@@ -972,7 +972,7 @@ navigation (single-pane vs sidebar).
       (income green with +). A long file shows its first 100 rows plus every
       row that will be left out, then "Show N more rows". Hovering a row shows
       the file's original line. Each value opens the step that shapes it (the account's
-      name Account, the payee Payee, the category Category, the tags Tags);
+      name Account, the payee Payee, the category Category, the tag and labels Tags & labels);
       "Something looks wrong?" opens Date (Account for an Econumo export). The
       Import button reads "Import N transactions" (the same N as the tile) and
       stays inside its button on a 390 px phone, wrapping to two lines when the
