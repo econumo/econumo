@@ -558,6 +558,7 @@
         "transactions": "Buchungen",
         "range": "{first} bis {last}",
         "accounts": "Konten",
+        "accounts_unavailable": "Ihre Konten konnten nicht geladen werden, daher ist unklar, welche Konten neu sind. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
         "categories": "Kategorien",
         "payees": "Empfänger",
         "new_count": "{count} neu",

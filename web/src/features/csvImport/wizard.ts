@@ -193,11 +193,18 @@ export function releaseTakenExtras(answers: WizardAnswers): WizardAnswers {
   return changed ? { ...answers, extras } : answers
 }
 
-// the folder the accounts list shows first; a hidden one only when every folder is hidden
+// the folder the accounts list shows first; never a hidden one (null when every folder is hidden)
 export function newAccountFolderId(folders: FolderDto[] | undefined): string | null {
   if (!folders || folders.length === 0) return null
   const ordered = [...folders].sort((a, b) => a.position - b.position)
-  return (ordered.find((f) => f.isVisible === 1) ?? ordered[0]).id
+  return ordered.find((f) => f.isVisible === 1)?.id ?? null
+}
+
+/** whether importing makes an account: a new one, or a name on imported rows the user has no account by */
+export function makesAccount(answers: WizardAnswers, rows: PreparedRow[], existing: ReadonlySet<string>): boolean {
+  if (answers.account?.kind === 'new') return true
+  if (answers.account?.kind !== 'column') return false
+  return rows.some((row) => row.status === 'ok' && row.account !== null && !existing.has(nameKey(row.account)))
 }
 
 // The open step stays listed: Extra details losing its last free column while it is open

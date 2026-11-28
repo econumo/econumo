@@ -558,6 +558,7 @@
         "transactions": "交易",
         "range": "{first} 至 {last}",
         "accounts": "账户",
+        "accounts_unavailable": "无法加载您的账户，因此无法判断哪些账户是新的。请检查网络连接后重试。",
         "categories": "分类",
         "payees": "收款人",
         "new_count": "{count} 个新增",

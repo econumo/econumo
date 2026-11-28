@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { headerHasValues, profileColumns } from './columns'
-import { parseCsvText } from './parse'
+import { parseCsvText, type ParsedFile } from './parse'
 
 describe('profileColumns', () => {
   it('types dates, numbers, text and empty columns', () => {
@@ -59,14 +59,17 @@ describe('profileColumns counts', () => {
   })
 })
 
+// parseCsvText keeps a first row of values as data, so the header checks read a file built by hand
+const fileOf = (header: string[], rows: string[][]): ParsedFile => ({ header, rows, delimiter: ',', rawLines: [], rowLines: [] })
+
 describe('header checks', () => {
   it('notes a header that is also one of its own column\'s values', () => {
-    const p = profileColumns(parseCsvText('Groceries,Memo\ngroceries,a\nFuel,b\n'))
+    const p = profileColumns(fileOf(['Groceries', 'Memo'], [['groceries', 'a'], ['Fuel', 'b']]))
     expect(p.map((c) => c.headerInValues)).toEqual([true, false])
   })
 
   it('reads a header as a value only when it is a date or a number with at most a currency', () => {
-    const has = (header: string) => headerHasValues(profileColumns(parseCsvText(`${header}\nx\n`)))
+    const has = (header: string) => headerHasValues(profileColumns(fileOf([header], [['x']])))
     expect(has('2024-01-02')).toBe(true)
     expect(has('-12.50 EUR')).toBe(true)
     expect(has('€12,50')).toBe(true)

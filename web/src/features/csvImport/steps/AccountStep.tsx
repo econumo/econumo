@@ -21,7 +21,7 @@ import { AnswerRow, Field, QuietButton, Segmented, SkippedNote } from '../contro
 import { accountCurrencies } from '../fileCurrency'
 import type { ParsedFile } from '../parse'
 import type { AccountChoice, PreparedRow } from '../prepare'
-import { distinctNames, existingCodes, hasGuess, nameKey, writableAccounts, type StepBodyProps } from '../wizard'
+import { distinctNames, existingCodes, hasGuess, missingAnswer, nameKey, writableAccounts, type StepBodyProps } from '../wizard'
 
 type Option = AccountChoice['kind']
 type NewAccount = Extract<AccountChoice, { kind: 'new' }>
@@ -139,7 +139,7 @@ const PICKER_MARK = '\u0000'
 
 export function PerRowAccounts({ file, rows, account, existing, onChange }: {
   file: ParsedFile
-  /** the prepared rows: each account says how many of them name it */
+  /** the rows that will be imported: each account says how many of them name it, and a name on none is not listed */
   rows?: PreparedRow[]
   account: PerRow
   /** the user's accounts a name matches: lowercased name -> its currency code */
@@ -149,7 +149,6 @@ export function PerRowAccounts({ file, rows, account, existing, onChange }: {
   const { t } = useTranslation()
   const { data: currencies = [] } = useCurrencies()
   const [changing, setChanging] = useState<ReadonlySet<string>>(() => new Set())
-  const names = useMemo(() => distinctNames(file, account.column), [file, account.column])
   const resolved = useMemo(() => accountCurrencies(file, account, currencies), [file, account, currencies])
   const counts = useMemo(() => {
     const found = new Map<string, number>()
@@ -160,6 +159,10 @@ export function PerRowAccounts({ file, rows, account, existing, onChange }: {
     }
     return found
   }, [rows])
+  const names = useMemo(
+    () => distinctNames(file, account.column).filter((name) => rows === undefined || counts.has(nameKey(name))),
+    [file, account.column, rows, counts],
+  )
   const codeOf = (currencyId: string | undefined) => currencies.find((c) => c.id === currencyId)?.code ?? ''
   const items: NamesListItem[] = names.map((name) => {
     const key = nameKey(name)
@@ -171,7 +174,7 @@ export function PerRowAccounts({ file, rows, account, existing, onChange }: {
     return {
       key,
       name,
-      count: rows ? (counts.get(key) ?? 0) : undefined,
+      count: rows ? counts.get(key) : undefined,
       status:
         existingCode !== undefined
           ? t('transactions.import_wizard.account.status_existing', { code: existingCode })
@@ -309,7 +312,11 @@ export function AccountStep({ state, setAnswers, choosing, change, closeChoices 
   }
 
   const accountLabel = t('transactions.import_wizard.steps.account')
-  const hasNewAccount = account?.kind === 'column' && distinctNames(state.file, account.column).some((name) => !existing.has(nameKey(name)))
+  // the rows that will be imported; before Date and Amount are answered none reads yet, so all count
+  const importable = (['date', 'amount'] as const).some((s) => missingAnswer(s, state.answers))
+    ? state.rows
+    : state.rows.filter((row) => row.status === 'ok')
+  const hasNewAccount = account?.kind === 'column' && importable.some((row) => row.account !== null && !existing.has(nameKey(row.account)))
   const nameless = account?.kind === 'column' ? state.rows.filter((row) => row.reason === 'no_account').length : 0
 
   return (
@@ -363,7 +370,7 @@ export function AccountStep({ state, setAnswers, choosing, change, closeChoices 
               {hasNewAccount ? <CurrencyAnswer state={state} account={account} onChange={set} /> : null}
               <PerRowAccounts
                 file={state.file}
-                rows={state.rows}
+                rows={importable}
                 account={account}
                 existing={existing}
                 onChange={set}

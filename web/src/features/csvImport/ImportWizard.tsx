@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
+import { createFolder, getAccountList } from '@/api/account'
 import { importTransactionList } from '@/api/transaction'
 import { queryKeys } from '@/app/queryKeys'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
@@ -29,6 +30,7 @@ import {
   claimPicked,
   distinctNames,
   hasGuess,
+  makesAccount,
   missingAnswer,
   nameKey,
   newAccountFolderId,
@@ -119,6 +121,8 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   const readToken = useRef(0)
   // accounts made for this file, so pressing Import again never makes them twice
   const created = useRef(new Map<string, string>())
+  // the visible folder made for them when every folder of the user's is hidden, made once too
+  const madeFolder = useRef<string | null>(null)
   // what the last import sent and got back: "Try the rest again" re-sends its failed chunks
   const lastRun = useRef<{ upload: Upload; result: ImportResult } | null>(null)
 
@@ -136,6 +140,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     setImportError(null)
     setProgress(null)
     created.current = new Map()
+    madeFolder.current = null
   }
 
   const handleFile = async (picked: File) => {
@@ -152,6 +157,8 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
 
   useEffect(() => {
     if (open) {
+      // a currency added on another device must not read as unknown and make an account in the default
+      void queryClient.invalidateQueries({ queryKey: queryKeys.currencies })
       trackEvent(METRICS.TRANSACTION_IMPORT_OPEN, { withFile: initialFile !== undefined })
       reset()
       if (initialFile) void handleFile(initialFile)
@@ -207,6 +214,16 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     [loaded, currencyList],
   )
 
+  // currencies read again (the dialog opened) resolve each account's code anew
+  useEffect(() => {
+    if (!loaded) return
+    setAnswersState((prev) => {
+      if (prev?.account?.kind !== 'column') return prev
+      const account = withAccountCurrencies(loaded.file, prev.account, currencyList)
+      return JSON.stringify(account.currencies) === JSON.stringify(prev.account.currencies) ? prev : { ...prev, account }
+    })
+  }, [loaded, currencyList])
+
   // a typed value or a skip is dropped once a changed answer makes the row read on its own
   useEffect(() => {
     if (loaded && answers) setFixes((prev) => pruneFixes(loaded.file, answers, prev))
@@ -248,12 +265,17 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   const continueHeld = state !== null && (step === 'account' || step === 'date' || step === 'amount') && missingAnswer(step, state.answers)
 
   const importCount = rows.filter((row) => row.status === 'ok').length
+  const writableNames = useMemo(() => new Set(writableAccounts(accountsQuery.data ?? [], user?.id).map((a) => nameKey(a.name))), [accountsQuery.data, user?.id])
+  const newAccount = answers !== null && makesAccount(answers, rows, writableNames)
+  // per-row names are matched against the user's accounts: without the list every name would read as new
+  const accountsMissing = answers?.account?.kind === 'column' && accountsQuery.data === undefined && accountsQuery.isError
   // a new account needs the user's folder: the server refuses a blank one once the user has any
   const canImport =
     state !== null &&
     online &&
     !importing &&
-    !foldersQuery.isPending &&
+    !(newAccount && foldersQuery.isPending) &&
+    !accountsMissing &&
     importCount > 0 &&
     !(['account', 'date', 'amount'] as const).some((s) => missingAnswer(s, state.answers))
 
@@ -284,7 +306,19 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     setImportError(null)
     setProgress(null)
     const { answers: current, file } = state
-    const existing = new Set(writableAccounts(accountsQuery.data ?? [], user?.id).map((a) => nameKey(a.name)))
+    let accountList = accountsQuery.data ?? []
+    if (current.account?.kind === 'column') {
+      // a per-row name is matched against the accounts as they are now: one made or renamed
+      // elsewhere since the list was read must not be made again
+      try {
+        accountList = await queryClient.fetchQuery({ queryKey: queryKeys.accounts, queryFn: getAccountList, staleTime: 0 })
+      } catch {
+        setImportError(t('transactions.import_wizard.preview.accounts_unavailable'))
+        setImporting(false)
+        return
+      }
+    }
+    const existing = new Set(writableAccounts(accountList, user?.id).map((a) => nameKey(a.name)))
     const importedNames = new Set(rows.flatMap((row) => (row.status === 'ok' && row.account ? [nameKey(row.account)] : [])))
     // only accounts the imported rows name: a name found only on left-out rows makes none
     const names =
@@ -293,7 +327,13 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
         : undefined
     let accountId: string | undefined
     try {
-      accountId = (await ensureAccounts(current, created.current, existing, names, newAccountFolderId(foldersQuery.data))).accountId
+      let folderId = newAccountFolderId(foldersQuery.data)
+      // every folder is hidden: an account put in one would be hidden too
+      if (folderId === null && (foldersQuery.data?.length ?? 0) > 0 && makesAccount(current, rows, existing)) {
+        madeFolder.current ??= (await createFolder(t('accounts.folders.default_folder'))).id
+        folderId = madeFolder.current
+      }
+      accountId = (await ensureAccounts(current, created.current, existing, names, folderId)).accountId
     } catch (error) {
       trackEvent(METRICS.TRANSACTION_IMPORT_FAIL, { failed: importCount })
       setImportError(apiErrorMessage(error))
@@ -407,6 +447,10 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
           {importError ? (
             <p role="alert" className="text-sm text-destructive">
               {importError}
+            </p>
+          ) : accountsMissing && step === 'preview' ? (
+            <p role="alert" className="text-sm text-destructive">
+              {t('transactions.import_wizard.preview.accounts_unavailable')}
             </p>
           ) : null}
         </>

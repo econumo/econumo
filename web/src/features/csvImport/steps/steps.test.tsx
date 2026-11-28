@@ -517,7 +517,7 @@ it('with nothing that fits, every part of the file is listed straight away', () 
 it('a file without a header row shows its values with no names beside them', () => {
   const file = parseCsvText('2026-01-01,-1,Tea\n2026-01-02,-5,Coffee\n2026-01-03,7,Salary\n')
   render(<ColumnChoices profiles={profileColumns(file)} label="Which?" selected={2} onSelect={vi.fn()} candidates={[2]} {...notes} />)
-  expect(screen.getByRole('radio', { name: 'Coffee · Salary' })).toBeChecked()
+  expect(screen.getByRole('radio', { name: 'Tea · Coffee · Salary' })).toBeChecked()
   expect(screen.queryByText(/from “/)).not.toBeInTheDocument()
 })
 

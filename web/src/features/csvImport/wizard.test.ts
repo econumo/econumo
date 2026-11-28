@@ -27,10 +27,10 @@ it('a per-row account column is released from extras too', () => {
   expect(releaseTakenExtras(before).extras.labels).toBeNull()
 })
 
-it('a new account goes to the first visible folder, a hidden one only when all are hidden', () => {
+it('a new account goes to the first visible folder, never a hidden one', () => {
   expect(newAccountFolderId([{ id: 'h', name: 'H', position: 0, isVisible: 0 }, { id: 'v', name: 'V', position: 1, isVisible: 1 }])).toBe('v')
   expect(newAccountFolderId([{ id: 'b', name: 'B', position: 1, isVisible: 1 }, { id: 'a', name: 'A', position: 0, isVisible: 1 }])).toBe('a')
-  expect(newAccountFolderId([{ id: 'h', name: 'H', position: 0, isVisible: 0 }])).toBe('h')
+  expect(newAccountFolderId([{ id: 'h', name: 'H', position: 0, isVisible: 0 }])).toBeNull()
   expect(newAccountFolderId([])).toBeNull()
 })
 

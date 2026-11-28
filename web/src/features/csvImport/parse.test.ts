@@ -21,6 +21,24 @@ describe('parseCsvText', () => {
     expect(parseCsvText('a|b\n1|2\n').delimiter).toBe('|')
   })
 
+  it('keeps the first row of a file with no header row as a transaction, under nameless columns', () => {
+    const p = parseCsvText('2026-01-02,-5,Coffee\n2026-01-03,-6,Tea\n')
+    expect(p.header).toEqual(['Column 1', 'Column 2', 'Column 3'])
+    expect(p.rows).toEqual([['2026-01-02', '-5', 'Coffee'], ['2026-01-03', '-6', 'Tea']])
+    expect(p.rawLines).toEqual(['2026-01-02,-5,Coffee', '2026-01-03,-6,Tea'])
+    expect(p.rowLines).toEqual([1, 2])
+  })
+
+  it('a one-row file with no header row still has its transaction', () => {
+    expect(parseCsvText('2026-01-02,-5\n').rows).toEqual([['2026-01-02', '-5']])
+  })
+
+  it('a header with a blank name over a date column is still a header', () => {
+    const p = parseCsvText(',Memo\n2026-01-02,Coffee\n')
+    expect(p.header).toEqual(['Column 1', 'Memo'])
+    expect(p.rows).toEqual([['2026-01-02', 'Coffee']])
+  })
+
   it('disambiguates duplicate headers', () => {
     expect(parseCsvText('Amount,Amount,Amount\n1,2,3\n').header).toEqual(['Amount', 'Amount (2)', 'Amount (3)'])
   })

@@ -38,8 +38,17 @@ function TransactionRow({ row, names, account, perRow, goTo }: {
 }) {
   const { t, i18n } = useTranslation()
   const signed = row.amount === null ? null : formatSigned(row.amount, account.currency)
-  const extras = names ? [names.payee, names.category, names.tag, ...names.labels].filter((v) => v !== '') : []
-  const details = [...(perRow && account.name ? [account.name] : []), ...extras]
+  // each value opens the step that shapes it
+  const details: { step: StepId; text: string }[] = [
+    ...(perRow && account.name ? [{ step: 'account' as const, text: account.name }] : []),
+    ...(names
+      ? [
+          { step: 'payee' as const, text: names.payee },
+          { step: 'category' as const, text: names.category },
+          ...[names.tag, ...names.labels].map((text) => ({ step: 'extras' as const, text })),
+        ]
+      : []),
+  ].filter((d) => d.text !== '')
   const fullDate = row.date === null ? '' : [formatDay(row.date, i18n.language), row.time].filter(Boolean).join(' ')
   return (
     <li className="flex items-center gap-3 border-b border-border px-3 py-2.5 last:border-0" title={row.raw}>
@@ -51,9 +60,16 @@ function TransactionRow({ row, names, account, perRow, goTo }: {
           {row.description || <span className="text-muted-foreground">{t('transactions.import_wizard.preview.no_description')}</span>}
         </StepLink>
         {details.length > 0 ? (
-          <StepLink step={extras.length > 0 ? 'extras' : 'account'} goTo={goTo} className="max-w-full truncate text-xs text-muted-foreground">
-            {details.join(' · ')}
-          </StepLink>
+          <span className="block max-w-full truncate text-xs text-muted-foreground">
+            {details.map((d, i) => (
+              <span key={i}>
+                {i > 0 ? ' · ' : null}
+                <StepLink step={d.step} goTo={goTo} className="inline">
+                  {d.text}
+                </StepLink>
+              </span>
+            ))}
+          </span>
         ) : null}
       </div>
       {signed ? (

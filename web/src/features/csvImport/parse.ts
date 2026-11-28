@@ -1,3 +1,5 @@
+import { firstRowIsData, profileColumns } from './columns'
+
 export type CsvDelimiter = ',' | ';' | '\t' | '|'
 
 export interface ParsedFile {
@@ -156,15 +158,22 @@ function parse(text: string): { file: ParsedFile; unterminated: boolean } {
   if (records.length === 0) {
     return { file: { header: [], rows: [], delimiter, rawLines: [], rowLines: [] }, unterminated }
   }
+  const withHeader = fileOf(uniqueNames(records[0].cells), records.slice(1), delimiter)
+  // a file with no header row: its first row is a transaction, kept as one under nameless columns
+  // (never shown by name: the steps show such a column by its values)
+  if (firstRowIsData(profileColumns(withHeader))) {
+    return { file: fileOf(uniqueNames(records[0].cells.map(() => '')), records, delimiter), unterminated }
+  }
+  return { file: withHeader, unterminated }
+}
+
+function fileOf(header: string[], records: RawRecord[], delimiter: CsvDelimiter): ParsedFile {
   return {
-    file: {
-      header: uniqueNames(records[0].cells),
-      rows: records.slice(1).map((r) => r.cells),
-      delimiter,
-      rawLines: records.slice(1).map((r) => r.raw),
-      rowLines: records.slice(1).map((r) => r.line),
-    },
-    unterminated,
+    header,
+    rows: records.map((r) => r.cells),
+    delimiter,
+    rawLines: records.map((r) => r.raw),
+    rowLines: records.map((r) => r.line),
   }
 }
 

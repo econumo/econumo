@@ -3,8 +3,9 @@ import { delay, http, HttpResponse } from 'msw'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { readMultipart, server } from '@/test/msw'
-import { coreHandlers, fixtureEur, fixtureUsd } from '@/test/fixtures'
+import { coreHandlers, fixtureAccounts, fixtureEur, fixtureUsd } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { queryKeys } from '@/app/queryKeys'
 import { ImportWizard } from './ImportWizard'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
@@ -24,8 +25,8 @@ function withAi(roles: Record<string, string>) {
 }
 const BANK_ROLES = { date: 'Booking date', amount: 'Amount', description: 'Details' }
 
-function renderWizard(props: { initialFile?: File; onClose?: () => void } = {}) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+function renderWizard(props: { initialFile?: File; onClose?: () => void; client?: QueryClient } = {}) {
+  const queryClient = props.client ?? new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(
     <QueryClientProvider client={queryClient}>
       <ImportWizard open onClose={props.onClose ?? (() => {})} onComplete={vi.fn()} initialFile={props.initialFile} />
@@ -141,6 +142,20 @@ it('picking the description as the date moves it: Description is left empty', as
   await user.click(screen.getByRole('radio', { name: /from “Details”/ }))
   // the AI's description went to Date: it is the user's to pick again
   expect(screen.getByRole('button', { name: /^Description/ })).toHaveAccessibleDescription('Not chosen yet')
+})
+
+it('on Check each value of a row opens the step that shapes it', async () => {
+  renderWizard({ initialFile: csv(EXPORT, 'econumo.csv') })
+  const user = userEvent.setup()
+  await screen.findByRole('heading', { name: 'Here is what will be added' })
+  const opens = async (value: string, heading: string) => {
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    await user.click(within(await screen.findByRole('list', { name: /transactions/i })).getByRole('button', { name: value }))
+    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
+  }
+  await opens('Food', 'How are the payments sorted?')
+  await opens('Cafe', 'Who was paid, or who paid you?')
+  await opens('Cash', 'Which account are these transactions from?')
 })
 
 it('Category and Payee left as None never block Import', async () => {
@@ -610,4 +625,90 @@ it('an unnamed new account holds Continue; Continue right after typing a name go
   await user.type(screen.getByLabelText('Account name'), 'Everyday')
   await user.click(screen.getByRole('button', { name: 'Continue' }))
   expect(await screen.findByRole('heading', { name: 'When did each payment happen?' })).toBeInTheDocument()
+})
+
+const PER_ROW = (rows: string) => csv('transaction_id,account_name,account_currency,category,description,tag,labels,payee,amount,date\n' + rows)
+
+function recordCreates() {
+  const made: Record<string, unknown>[] = []
+  server.use(
+    http.post('*/api/v1/account/create-account', async ({ request }) => {
+      made.push((await request.json()) as Record<string, unknown>)
+      return HttpResponse.json({ success: true, message: '', data: { item: { id: `made-${made.length}`, folderId: 'f1' }, transaction: null } })
+    }),
+    http.post('*/api/v1/transaction/import-transaction-list', () =>
+      HttpResponse.json({ success: true, message: '', data: { imported: 1, skipped: 0, errors: {} } }),
+    ),
+  )
+  return made
+}
+
+it('a per-row account made on another device after the list was read is not made again', async () => {
+  const made = recordCreates()
+  renderWizard({ initialFile: PER_ROW('a1,Travel,USD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
+  const user = userEvent.setup()
+  const importButton = await screen.findByRole('button', { name: 'Import 1 transaction' })
+  const travel = { ...fixtureAccounts[0], id: 'a-travel', name: 'Travel' }
+  server.use(...coreHandlers({ accounts: [...fixtureAccounts, travel] }))
+  await user.click(importButton)
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT, expect.anything()))
+  expect(made).toHaveLength(0)
+})
+
+it('per-row accounts wait for the accounts list: a failed read holds Import with a message', async () => {
+  server.use(http.get('*/api/v1/account/get-account-list', () => HttpResponse.json({ success: false, message: 'down', code: 0 }, { status: 500 })))
+  renderWizard({ initialFile: PER_ROW('a1,Travel,USD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
+  expect(await screen.findByRole('button', { name: 'Import 1 transaction' })).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('Your accounts couldn’t be loaded')
+})
+
+it('a currency added since the currencies were read still names a new account’s currency', async () => {
+  const made = recordCreates()
+  const cad = { ...fixtureUsd, id: 'cur-cad', code: 'CAD', name: 'Canadian Dollar', symbol: 'C$' }
+  server.use(...coreHandlers({ currencies: [fixtureUsd, fixtureEur, cad] }))
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  client.setQueryData(queryKeys.currencies, [fixtureUsd, fixtureEur])
+  renderWizard({ client, initialFile: PER_ROW('a1,WS Cash,CAD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Import 1 transaction' }))
+  await waitFor(() => expect(made).toHaveLength(1))
+  expect(made[0]).toMatchObject({ name: 'WS Cash', currencyId: 'cur-cad' })
+})
+
+it('Import into accounts that all exist does not wait for the folders', async () => {
+  server.use(http.get('*/api/v1/account/get-folder-list', async () => {
+    await delay('infinite')
+    return HttpResponse.json({})
+  }))
+  renderWizard({ initialFile: PER_ROW('a1,Cash,USD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
+  expect(await screen.findByRole('button', { name: 'Import 1 transaction' })).toBeEnabled()
+})
+
+it('with every folder hidden, a new account goes into a visible folder made for it', async () => {
+  const made = recordCreates()
+  const folders: string[] = []
+  server.use(
+    http.get('*/api/v1/account/get-folder-list', () =>
+      HttpResponse.json({ success: true, message: '', data: { items: [{ id: 'f-hidden', name: 'Hidden', position: 0, isVisible: 0 }] } }),
+    ),
+    http.post('*/api/v1/account/create-folder', async ({ request }) => {
+      folders.push(((await request.json()) as { name: string }).name)
+      return HttpResponse.json({ success: true, message: '', data: { item: { id: 'f-new', name: 'All accounts', position: 1, isVisible: 1 } } })
+    }),
+  )
+  renderWizard({ initialFile: PER_ROW('a1,Travel,USD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Import 1 transaction' }))
+  await waitFor(() => expect(made).toHaveLength(1))
+  expect(folders).toEqual(['All accounts'])
+  expect(made[0]).toMatchObject({ name: 'Travel', folderId: 'f-new' })
+})
+
+it('the accounts in the file leave out a name only skipped rows carry', async () => {
+  renderWizard({ initialFile: PER_ROW('a1,Cash,USD,Food,,,,,-4.5,2026-11-08 14:05:09\na2,Ghost,USD,Food,,,,,oops,2026-11-09 14:05:09\n') })
+  const user = userEvent.setup()
+  await screen.findByRole('heading', { name: 'Here is what will be added' })
+  await user.click(screen.getByRole('button', { name: /^Account/ }))
+  expect(await screen.findByText('Cash')).toBeInTheDocument()
+  expect(screen.queryByText('Ghost')).not.toBeInTheDocument()
 })

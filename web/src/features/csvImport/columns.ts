@@ -107,6 +107,22 @@ export function headerHasValues(profiles: ColumnProfile[]): boolean {
   return profiles.some(({ name }) => isDate(name) || isNumberHeader(name))
 }
 
+/** the header row is the file's first transaction: some header is a date or a number, a bank
+    reference, or one of its own column's values. parse.ts keeps such a row as data. */
+export function firstRowIsData(profiles: ColumnProfile[]): boolean {
+  if (headerHasValues(profiles)) return true
+  return profiles.some((p) => {
+    const name = p.name.trim()
+    if (name === '' || PLACEHOLDER.test(name)) return false
+    return p.headerInValues || looksInternal('text', [name]) || LONG_INTEGER.test(name)
+  })
+}
+
+/** every column is nameless ("Column 3"), as in a file with no header row: nothing to ask about */
+export function noColumnNames(profiles: ColumnProfile[]): boolean {
+  return profiles.every((p) => p.name.trim() === '' || PLACEHOLDER.test(p.name.trim()))
+}
+
 // A file with no header row has its first transaction read as the header; those cells never go
 // to the AI. With no word lists, only the cells' content can tell: a header that is a date, a
 // number, a bank reference or one of its own column's values is a transaction's cell, and a date
@@ -114,11 +130,9 @@ export function headerHasValues(profiles: ColumnProfile[]): boolean {
 // cells are both unreadable words ("unknown,Amount,Coffee") cannot be told from a header by
 // content and passes.
 export function headerLooksLikeData(profiles: ColumnProfile[]): boolean {
-  if (headerHasValues(profiles)) return true
+  if (firstRowIsData(profiles)) return true
   return profiles.some((p) => {
     const name = p.name.trim()
-    const blank = name === '' || PLACEHOLDER.test(name)
-    if (blank) return p.type === 'date' || p.type === 'number'
-    return p.headerInValues || looksInternal('text', [name]) || LONG_INTEGER.test(name)
+    return (name === '' || PLACEHOLDER.test(name)) && (p.type === 'date' || p.type === 'number')
   })
 }

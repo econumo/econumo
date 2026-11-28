@@ -558,6 +558,7 @@
         "transactions": "Transakcje",
         "range": "Od {first} do {last}",
         "accounts": "Konta",
+        "accounts_unavailable": "Nie udało się wczytać Twoich kont, więc nie wiadomo, które konta są nowe. Sprawdź połączenie i spróbuj ponownie.",
         "categories": "Kategorie",
         "payees": "Odbiorcy",
         "new_count": "Nowych: {count}",

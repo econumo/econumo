@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { suggestImportColumns } from '@/api/transaction'
-import { headerLooksLikeData, type ColumnProfile } from './columns'
+import { headerLooksLikeData, noColumnNames, type ColumnProfile } from './columns'
 import type { Role } from './prepare'
 
 /** As long as the server gives the AI: past this the wizard stops waiting and the steps start unanswered. */
@@ -8,9 +8,10 @@ export const COLUMN_GUESS_WAIT_MS = 8000
 
 type Roles = Partial<Record<Role, string>>
 
-/** whether a file's columns may go to the AI at all: not when its header row reads like a transaction */
+/** whether a file's columns may go to the AI at all: not when its header row reads like a
+    transaction, nor when it has no names to read (a file with no header row) */
 function canAskColumns(profiles: ColumnProfile[]): boolean {
-  return profiles.length > 0 && !headerLooksLikeData(profiles)
+  return profiles.length > 0 && !headerLooksLikeData(profiles) && !noColumnNames(profiles)
 }
 
 /** Asks the AI once per loaded file which columns hold what. Answers the roles once the reply

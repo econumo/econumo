@@ -558,6 +558,7 @@
         "transactions": "Transactions",
         "range": "{first} to {last}",
         "accounts": "Accounts",
+        "accounts_unavailable": "Your accounts couldn’t be loaded, so it isn’t clear which accounts are new. Check your connection and try again.",
         "categories": "Categories",
         "payees": "Payees",
         "new_count": "{count} new",

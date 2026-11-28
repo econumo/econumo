@@ -558,6 +558,7 @@
         "transactions": "Transazioni",
         "range": "Dal {first} al {last}",
         "accounts": "Conti",
+        "accounts_unavailable": "Non è stato possibile caricare i tuoi conti, quindi non è chiaro quali siano nuovi. Controlla la connessione e riprova.",
         "categories": "Categorie",
         "payees": "Beneficiari",
         "new_count": "{count} da creare",

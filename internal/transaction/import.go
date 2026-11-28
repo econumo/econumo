@@ -118,8 +118,23 @@ func (s *Service) runImport(ctx context.Context, userID vo.Id, req model.ImportR
 	if err != nil {
 		return err
 	}
+	// Only accounts the caller may add to: a guest share listed first under the same name
+	// would otherwise hold the name, and every row naming it would make an account of its own.
 	accountByName := newNameCache()
 	for _, a := range accounts {
+		if a.OwnerID != userID.String() {
+			id, perr := vo.ParseId(a.ID)
+			if perr != nil {
+				continue
+			}
+			can, cerr := imp.CanAddTransaction(ctx, userID, id)
+			if cerr != nil {
+				return cerr
+			}
+			if !can {
+				continue
+			}
+		}
 		accountByName.put(a.Name, a)
 	}
 

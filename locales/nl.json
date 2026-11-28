@@ -558,6 +558,7 @@
         "transactions": "Transacties",
         "range": "{first} tot {last}",
         "accounts": "Rekeningen",
+        "accounts_unavailable": "Uw rekeningen konden niet worden geladen, dus het is niet duidelijk welke rekeningen nieuw zijn. Controleer uw verbinding en probeer het opnieuw.",
         "categories": "Categorieën",
         "payees": "Begunstigden",
         "new_count": "{count} nieuw",

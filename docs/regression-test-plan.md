@@ -969,7 +969,8 @@ navigation (single-pane vs sidebar).
       out, e.g. "Left out (shared account)", is not shown), and the signed amount with the account's currency
       (income green with +). A long file shows its first 100 rows plus every
       row that will be left out, then "Show N more rows". Hovering a row shows
-      the file's original line. Each value opens the step that shapes it;
+      the file's original line. Each value opens the step that shapes it (the account's
+      name Account, the payee Payee, the category Category, the tags Tags);
       "Something looks wrong?" opens Date (Account for an Econumo export). The
       Import button reads "Import N transactions" (the same N as the tile) and
       stays inside its button on a 390 px phone, wrapping to two lines when the
@@ -1032,7 +1033,8 @@ navigation (single-pane vs sidebar).
       currency (last pick wins) and new accounts move to the picked
       currency. Under that, one
       line per name under "Accounts in your file", with how many
-      transactions it gets: a name matching a writable account (any letter
+      transactions it gets (only rows that will be imported: a name found
+      only on left-out rows is not listed); a name matching a writable account (any letter
       case) reads "Your existing account · EUR" with no currency choice;
       every other reads "New account · CAD" (the one code its own rows name when the app knows it,
       else the currency picked above) and a quiet "Change currency" opens a
@@ -1042,10 +1044,20 @@ navigation (single-pane vs sidebar).
       "The file says AUD, which isn't set up here. You can add it in
       Settings." under it
       Import creates the new accounts
-      (in the user's first visible folder, never a hidden one, or "General"
-      for a user with none) and
+      (in the user's first visible folder, never a hidden one: with every
+      folder hidden Import first makes a visible "All accounts" folder; or
+      "General" for a user with none) and
       puts each row in its account; a name found only on rows that will be
-      left out (no readable date or amount, or skipped) gets no account. Pressing Import again after an error
+      left out (no readable date or amount, or skipped) gets no account.
+      Names are matched against the accounts read again when Import is
+      pressed, so an account made on another device meanwhile is used, not
+      made twice; a name the user only holds as a guest share gets the user's
+      own account of that name, or one new account for all its rows. When
+      the accounts can't be read, Check says "Your accounts couldn't be
+      loaded, so it isn't clear which accounts are new. Check your
+      connection and try again." and Import stays disabled. A currency added
+      on another device is known as soon as the dialog opens. Import waits
+      for the folders only when it makes an account. Pressing Import again after an error
       never creates an account twice, also after choosing the file again or
       closing and reopening the dialog: an account the failed Import made is
       then listed as "Your existing account · …".
@@ -1095,7 +1107,12 @@ navigation (single-pane vs sidebar).
       cannot hold the role (a text column as Amount, an empty column) is
       ignored.
 - [ ] A file whose first line is only delimiters (`;;`) still reads its real
-      header from the next line. An import the server refuses as a whole
+      header from the next line. A file with no header row whose first row has
+      a date, an amount, a bank reference or one of its column's own values
+      (`2026-01-02,-5,Coffee` then `2026-01-03,-6,Tea`)
+      keeps that row as a transaction: Check lists and imports both, and the
+      steps show its columns by their values with no name beside them; a
+      header with a blank name over a date column (`,Memo`) stays a header. An import the server refuses as a whole
       (e.g. the chosen account was unshared meanwhile) shows "Import failed"
       with every row counted as failed, never "Import complete".
 - [ ] Non-UTF-8 file: a cp1251 statement (`Дата;Сумма;Описание`, saved in
