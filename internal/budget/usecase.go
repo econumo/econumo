@@ -49,7 +49,7 @@ type Service struct {
 	shiftedRates     AverageRateLookup
 }
 
-// SetTransactionLabels wires the reporting-label lookup. It is a setter rather
+// SetTransactionLabels wires the label lookup. It is a setter rather
 // than a constructor parameter because the transaction repo that backs it is
 // built after the budget service at composition time; called once, in BuildAPI.
 func (s *Service) SetTransactionLabels(l TransactionLabels) { s.txLabels = l }

@@ -147,13 +147,13 @@ it('surfaces a server rejection instead of silently staying open', async () => {
   server.use(
     // the default kind is reporting, so the default create posts here
     http.post('*/api/v1/label/create-label', () =>
-      HttpResponse.json({ success: false, message: 'Tag already exists.', code: 400, errors: {} }, { status: 400 }),
+      HttpResponse.json({ success: false, message: 'A tag or label with this name already exists.', code: 400, errors: {} }, { status: 400 }),
     ),
   )
   const { onClose } = renderDialog()
   await user.type(screen.getByLabelText(/name/i), 'Italy 2026')
   await user.click(screen.getByRole('button', { name: /create/i }))
-  expect(await screen.findByText('Tag already exists.')).toBeInTheDocument()
+  expect(await screen.findByText('A tag or label with this name already exists.')).toBeInTheDocument()
   expect(onClose).not.toHaveBeenCalled()
 })
 

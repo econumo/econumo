@@ -2829,7 +2829,7 @@
     },
     "tag": {
       "name_length": "El nombre del tag debe tener entre {min} y {max} caracteres.",
-      "already_exists": "El tag ya existe.",
+      "already_exists": "Ya existe un tag o una etiqueta con este nombre.",
       "cannot_be_merged": "Los tags seleccionados no se pueden combinar.",
       "list_empty": "La lista de tags está vacía."
     },

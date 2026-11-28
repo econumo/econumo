@@ -566,7 +566,7 @@ function LabelRow({
   )
 }
 
-function ReportingTagsFolder({
+function LabelsFolder({
   labels,
   currency,
   future,
@@ -809,7 +809,7 @@ export function BudgetTable({
           actions, drag handles, section/row wrappers) reach it, so it can
           never be renamed, moved, deleted, or become a drop target */}
       {!folded && labels.length > 0 ? (
-        <ReportingTagsFolder
+        <LabelsFolder
           labels={labels}
           currency={budgetCurrency}
           future={future}

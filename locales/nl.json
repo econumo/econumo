@@ -2829,7 +2829,7 @@
     },
     "tag": {
       "name_length": "Tagnaam moet {min}-{max} tekens bevatten.",
-      "already_exists": "Deze tag bestaat al.",
+      "already_exists": "Er bestaat al een tag of label met deze naam.",
       "cannot_be_merged": "De geselecteerde tags kunnen niet worden samengevoegd.",
       "list_empty": "De lijst met tags is leeg."
     },

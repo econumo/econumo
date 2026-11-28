@@ -45,7 +45,7 @@ type mergeLabelInput struct {
 func Register(read *applabel.ReadService, write *applabel.Service) webmcp.Register {
 	return func(s *sdk.Server) {
 		sdk.AddTool(s, webmcp.ReadOnlyTool("list_labels", "List labels",
-			"The user's labels (cross-cutting, budget-independent classifications): id, name, isArchived (0/1)."),
+			"The user's labels: a transaction can carry several, they are for reporting and take no part in budgeting (one tag per transaction is the budgeting classification, see list_tags). Fields: id, name, isArchived (0/1)."),
 			func(ctx context.Context, req *sdk.CallToolRequest, in emptyInput) (*sdk.CallToolResult, model.GetLabelListResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "list_labels")
 				userID, err := webmcp.UserID(ctx)
@@ -60,7 +60,7 @@ func Register(read *applabel.ReadService, write *applabel.Service) webmcp.Regist
 			})
 
 		sdk.AddTool(s, webmcp.WriteTool("create_label", "Create label",
-			"Create a new label owned by the caller. See list_labels for existing ids."),
+			"Create a new label (several per transaction, for reporting) owned by the caller. A label cannot share a name with one of the caller's tags. See list_labels for existing ids."),
 			func(ctx context.Context, req *sdk.CallToolRequest, in createLabelInput) (*sdk.CallToolResult, model.CreateLabelResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "create_label")
 				userID, err := webmcp.UserID(ctx)
