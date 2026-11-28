@@ -6,8 +6,13 @@ import { readMultipart, server } from '@/test/msw'
 import { coreHandlers, fixtureAccounts, fixtureEur, fixtureUsd } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { queryKeys } from '@/app/queryKeys'
+import { finishImportStep } from '@/features/onboarding/finishImport'
 import { ImportWizard } from './ImportWizard'
 
+vi.mock('@/features/onboarding/finishImport', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/onboarding/finishImport')>()
+  return { ...actual, finishImportStep: vi.fn(actual.finishImportStep) }
+})
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
 
 const BANK = 'Booking date,Amount,Details\n2026-01-02,-5.50,Coffee\n2026-01-03,100.00,Salary\n'
@@ -655,11 +660,19 @@ it('a per-row account made on another device after the list was read is not made
   expect(made).toHaveLength(0)
 })
 
-it('per-row accounts wait for the accounts list: a failed read holds Import with a message', async () => {
-  server.use(http.get('*/api/v1/account/get-account-list', () => HttpResponse.json({ success: false, message: 'down', code: 0 }, { status: 500 })))
-  renderWizard({ initialFile: PER_ROW('a1,Travel,USD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
-  expect(await screen.findByRole('button', { name: 'Import 1 transaction' })).toBeDisabled()
-  expect(screen.getByRole('alert')).toHaveTextContent('Your accounts couldn’t be loaded')
+it('a failed accounts read never starts the steps from no accounts; picking the file again tries again', async () => {
+  let fail = true
+  server.use(http.get('*/api/v1/account/get-account-list', () =>
+    fail ? HttpResponse.json({ success: false, message: 'down', code: 0 }, { status: 500 }) : HttpResponse.json({ success: true, message: '', data: { items: fixtureAccounts } }),
+  ))
+  renderWizard({ initialFile: csv(BANK) })
+  const user = userEvent.setup()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Your accounts couldn’t be loaded')
+  expect(screen.getByRole('button', { name: /^Amount/ })).toBeDisabled()
+  fail = false
+  await user.upload(screen.getByLabelText('Choose a file'), csv(BANK))
+  expect(await screen.findByRole('heading', { name: 'Which account are these transactions from?' })).toBeInTheDocument()
+  expect(screen.getByRole('radio', { name: 'An account I already have' })).toBeChecked()
 })
 
 it('a currency added since the currencies were read still names a new account’s currency', async () => {
@@ -711,4 +724,46 @@ it('the accounts in the file leave out a name only skipped rows carry', async ()
   await user.click(screen.getByRole('button', { name: /^Account/ }))
   expect(await screen.findByText('Cash')).toBeInTheDocument()
   expect(screen.queryByText('Ghost')).not.toBeInTheDocument()
+})
+
+// a chunk the server took before its answer was lost comes back as a replay: those rows landed
+it('rows answered as a replay settle the onboarding import step like imported ones', async () => {
+  vi.mocked(finishImportStep).mockClear()
+  server.use(http.post('*/api/v1/transaction/import-transaction-list', () =>
+    HttpResponse.json({ success: false, message: 'Operation is locked', code: 409, errors: {} }, { status: 409 }),
+  ))
+  renderWizard({ initialFile: csv(EXPORT, 'econumo.csv') })
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await waitFor(() => expect(finishImportStep).toHaveBeenCalled())
+})
+
+it('a visible folder made by an attempt whose answer was lost is not made again', async () => {
+  const made = recordCreates()
+  let folderMade = false
+  let creates = 0
+  server.use(
+    http.get('*/api/v1/account/get-folder-list', () =>
+      HttpResponse.json({
+        success: true,
+        message: '',
+        data: { items: [{ id: 'f-hidden', name: 'Hidden', position: 0, isVisible: 0 }, ...(folderMade ? [{ id: 'f-new', name: 'All accounts', position: 1, isVisible: 1 }] : [])] },
+      }),
+    ),
+    http.post('*/api/v1/account/create-folder', () => {
+      creates++
+      folderMade = true
+      return HttpResponse.json({ success: false, message: 'Lost', code: 0 }, { status: 500 })
+    }),
+  )
+  renderWizard({ initialFile: PER_ROW('a1,Travel,USD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
+  const user = userEvent.setup()
+  const importButton = await screen.findByRole('button', { name: 'Import 1 transaction' })
+  await user.click(importButton)
+  await screen.findByRole('alert')
+  await waitFor(() => expect(importButton).toBeEnabled())
+  await user.click(importButton)
+  await waitFor(() => expect(made).toHaveLength(1))
+  expect(creates).toBe(1)
+  expect(made[0]).toMatchObject({ folderId: 'f-new' })
 })

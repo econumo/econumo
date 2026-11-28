@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
-import { createFolder, getAccountList } from '@/api/account'
+import { createFolder, getAccountList, getFolderList } from '@/api/account'
 import { importTransactionList } from '@/api/transaction'
 import { queryKeys } from '@/app/queryKeys'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
@@ -145,6 +145,8 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
 
   const handleFile = async (picked: File) => {
     reset()
+    // picking the file again is how the user tries again after the accounts failed to load
+    if (accountsQuery.isError) void accountsQuery.refetch()
     const token = readToken.current
     const parsed = await readCsvFile(picked)
     if (token !== readToken.current) return
@@ -168,7 +170,10 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
 
   // the starting answers need to know whether the user has accounts and which currencies
   // exist, so they wait for those reads instead of starting from empty lists
-  const ready = !userQuery.isPending && !accountsQuery.isPending && !currenciesQuery.isPending
+  // a failed account read must not start from no accounts: "a new account" would be offered as
+  // the answer and the user's own account made twice
+  const ready = !userQuery.isPending && accountsQuery.data !== undefined && !currenciesQuery.isPending
+  const accountsFailed = accountsQuery.data === undefined && accountsQuery.isError
   const isExport = loaded !== null && isEconumoExport(loaded.file)
   // once per file: a reconnect after the steps opened asks nothing again
   const asksAi = open && loaded !== null && answers === null && !isExport && ready && online && isAiEnabled() && userAiActive(user)
@@ -267,15 +272,12 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   const importCount = rows.filter((row) => row.status === 'ok').length
   const writableNames = useMemo(() => new Set(writableAccounts(accountsQuery.data ?? [], user?.id).map((a) => nameKey(a.name))), [accountsQuery.data, user?.id])
   const newAccount = answers !== null && makesAccount(answers, rows, writableNames)
-  // per-row names are matched against the user's accounts: without the list every name would read as new
-  const accountsMissing = answers?.account?.kind === 'column' && accountsQuery.data === undefined && accountsQuery.isError
   // a new account needs the user's folder: the server refuses a blank one once the user has any
   const canImport =
     state !== null &&
     online &&
     !importing &&
     !(newAccount && foldersQuery.isPending) &&
-    !accountsMissing &&
     importCount > 0 &&
     !(['account', 'date', 'amount'] as const).some((s) => missingAnswer(s, state.answers))
 
@@ -284,7 +286,8 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   // savings); a failure there is retried by the Import step and never fails the import itself.
   const settle = async (result: ImportResult) => {
     scheduleAiRefresh(queryClient)
-    if (result.imported > 0) await finishImportStep(queryClient).catch(() => undefined)
+    // a replayed chunk landed in an earlier attempt: onboarding must not offer the import again
+    if (result.imported > 0 || (result.unconfirmed ?? 0) > 0) await finishImportStep(queryClient).catch(() => undefined)
     await queryClient.invalidateQueries()
   }
 
@@ -330,7 +333,8 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
       let folderId = newAccountFolderId(foldersQuery.data)
       // every folder is hidden: an account put in one would be hidden too
       if (folderId === null && (foldersQuery.data?.length ?? 0) > 0 && makesAccount(current, rows, existing)) {
-        madeFolder.current ??= (await createFolder(t('accounts.folders.default_folder'))).id
+        // read again first: a folder made by an attempt whose answer was lost is visible by now
+        madeFolder.current ??= newAccountFolderId(await getFolderList()) ?? (await createFolder(t('accounts.folders.default_folder'))).id
         folderId = madeFolder.current
       }
       accountId = (await ensureAccounts(current, created.current, existing, names, folderId)).accountId
@@ -448,7 +452,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
             <p role="alert" className="text-sm text-destructive">
               {importError}
             </p>
-          ) : accountsMissing && step === 'preview' ? (
+          ) : accountsFailed && loaded !== null && answers === null ? (
             <p role="alert" className="text-sm text-destructive">
               {t('transactions.import_wizard.preview.accounts_unavailable')}
             </p>
@@ -491,7 +495,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
           />
         </fieldset>
       ) : (
-        <FileStep fileName={loaded?.fileName ?? null} reading={loaded !== null && answers === null} error={fileError} onFile={(f) => void handleFile(f)} />
+        <FileStep fileName={loaded?.fileName ?? null} reading={loaded !== null && answers === null && !accountsFailed} error={fileError} onFile={(f) => void handleFile(f)} />
       )}
     </WizardShell>
   )

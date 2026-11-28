@@ -1053,9 +1053,13 @@ navigation (single-pane vs sidebar).
       pressed, so an account made on another device meanwhile is used, not
       made twice; a name the user only holds as a guest share gets the user's
       own account of that name, or one new account for all its rows. When
-      the accounts can't be read, Check says "Your accounts couldn't be
+      the accounts can't be read, Your file says "Your accounts couldn't be
       loaded, so it isn't clear which accounts are new. Check your
-      connection and try again." and Import stays disabled. A currency added
+      connection and try again." and the steps stay locked (choosing the file
+      again tries again); when they can't be read again at Import, Import
+      stops with the same message. During onboarding, rows answered as
+      already imported (a lost answer replayed) settle the Import step like
+      imported ones. A currency added
       on another device is known as soon as the dialog opens. Import waits
       for the folders only when it makes an account. Pressing Import again after an error
       never creates an account twice, also after choosing the file again or
@@ -1108,11 +1112,13 @@ navigation (single-pane vs sidebar).
       ignored.
 - [ ] A file whose first line is only delimiters (`;;`) still reads its real
       header from the next line. A file with no header row whose first row has
-      a date, an amount, a bank reference or one of its column's own values
+      a date over a date column or an amount over an amount column
       (`2026-01-02,-5,Coffee` then `2026-01-03,-6,Tea`)
       keeps that row as a transaction: Check lists and imports both, and the
       steps show its columns by their values with no name beside them; a
-      header with a blank name over a date column (`,Memo`) stays a header. An import the server refuses as a whole
+      header with a blank name over a date column (`,Memo`), a header that is
+      also one of its column's values (`Cleared` over Cleared/Uncleared) and a
+      header repeated further down stay the header. An import the server refuses as a whole
       (e.g. the chosen account was unshared meanwhile) shows "Import failed"
       with every row counted as failed, never "Import complete".
 - [ ] Non-UTF-8 file: a cp1251 statement (`Дата;Сумма;Описание`, saved in

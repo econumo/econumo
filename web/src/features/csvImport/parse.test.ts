@@ -29,8 +29,20 @@ describe('parseCsvText', () => {
     expect(p.rowLines).toEqual([1, 2])
   })
 
-  it('a one-row file with no header row still has its transaction', () => {
-    expect(parseCsvText('2026-01-02,-5\n').rows).toEqual([['2026-01-02', '-5']])
+  it('a header equal to one of its own column\'s values is still a header', () => {
+    const p = parseCsvText('Date,Amount,Cleared\n2026-01-02,-5,Uncleared\n2026-01-03,-6,Cleared\n')
+    expect(p.header).toEqual(['Date', 'Amount', 'Cleared'])
+    expect(p.rows).toHaveLength(2)
+  })
+
+  it('a header repeated further down the file is still the header', () => {
+    const p = parseCsvText('date,amount\n2026-01-02,-5\ndate,amount\n2026-01-03,-6\n')
+    expect(p.header).toEqual(['date', 'amount'])
+    expect(p.rows).toHaveLength(3)
+  })
+
+  it('a first row whose date or number sits over a column of text stays the header', () => {
+    expect(parseCsvText('2024,Memo\nCoffee,Tea\nCake,Pie\n').header).toEqual(['2024', 'Memo'])
   })
 
   it('a header with a blank name over a date column is still a header', () => {
