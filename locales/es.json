@@ -2240,7 +2240,7 @@
           "section_budget": "Tags",
           "section_reporting": "Etiquetas",
           "create_tag": "Crear tag o etiqueta",
-          "archived_item": "Archivada"
+          "archived_item": "Archivado"
         }
       },
       "modals": {
@@ -2280,7 +2280,7 @@
     "labels": {
       "pages": {
         "settings": {
-          "archived_item": "Archivado"
+          "archived_item": "Archivada"
         }
       },
       "modals": {

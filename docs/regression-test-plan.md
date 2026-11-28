@@ -943,8 +943,8 @@ navigation (single-pane vs sidebar).
 - [ ] Tags & labels (a file with Tags and Labels columns from another app):
       columns an export or the AI named come preselected and the step opens on "We’ll also
       bring along:" with one line per detail ("Labels: Mexico2025 ·
-      #oregon2410 (from “labels”)"). Change shows one row per detail (Budget
-      tag, Labels), each with a one-line hint and a dropdown of the
+      #oregon2410 (from “labels”)"). Change shows one row per detail (Tag,
+      Labels), each with a one-line hint and a dropdown of the
       text the earlier steps left free (ids and currency codes after a divider; never the category or payee column), written "first values
       — from “Header”", or "Don’t bring it", and "Done" under them. Giving
       one to the other detail takes it from the first. Labels asks
