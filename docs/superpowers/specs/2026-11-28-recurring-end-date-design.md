@@ -8,8 +8,10 @@ cancelled subscription). The user wants:
 
 1. an optional **end date** on a recurring transaction; once its last payment
    on or before that date is posted or skipped, the series is **completed** and
-   no longer displayed;
-2. a manual **Stop** that completes a series right away.
+   no longer displayed as an active series;
+2. a manual **Stop** that completes a series right away;
+3. completed series still **findable** (a collapsed block in Settings) and
+   **editable**, because people will stop one by mistake and need it back.
 
 ## Goals
 
@@ -17,13 +19,14 @@ cancelled subscription). The user wants:
 - Automatic completion when the schedule moves past the end date.
 - A Stop action on a recurring transaction.
 - A completed series disappears from every place that shows or expects
-  recurring payments.
+  recurring payments, except a collapsed "Completed" block in Settings.
+- A completed series can be edited and resumed.
 
 ## Non-goals
 
-- A "completed series" list, undo of Stop, or reopening (the data allows it
-  later; no UI now).
 - "Ends after N payments".
+- Completed series anywhere other than the Settings block (no Inbox, search,
+  budget or account-history presence).
 - Any change to transactions already posted from a series.
 
 ## Anti-goals
@@ -36,8 +39,9 @@ cancelled subscription). The user wants:
 
 - **A. Soft completion (picked).** Two nullable columns, `ends_at` and
   `completed_at`. Completed rows stay in the table and are filtered out of
-  every display. Posted transactions keep resolving their template, so their
-  repeat badge stays; leaves room for showing or undoing completed series later.
+  every active display. Posted transactions keep resolving their template, so
+  their repeat badge stays, and a completed series can be listed, edited and
+  resumed.
 - **B. Delete on completion.** Only `ends_at`; reaching it or Stop deletes the
   row like Delete. Less work, but Stop duplicates Delete and posted
   transactions lose their badge. Rejected.
@@ -55,11 +59,21 @@ cancelled subscription). The user wants:
 - **Stop**: new route `POST /api/v1/recurring/complete-recurring-transaction`
   `{id}`, same write-access rule as skip; sets `completed_at = now`. Stopping an
   already-completed series is a no-op success (idempotent).
-- **Completed series** cannot be posted, skipped or updated: those answer a
-  coded validation error `recurring.completed` (new catalogue key in all 11
-  locales). Delete still works.
-- **Hidden everywhere**:
-  - Settings recurring list, Inbox Due section and count, account history
+- **Completed series** cannot be posted or skipped: those answer a coded
+  validation error `recurring.completed` (new catalogue key in all 11 locales).
+  They can be **updated** (Save keeps them completed) and deleted.
+- **Resume**: `update-recurring-transaction` gains an optional `resume: true`.
+  It saves the form and clears `completed_at` in one write, with the create
+  rule applied: an end date before the next payment is a validation error on
+  `endsAt` (so a resumed series always has something to pay). `resume` on an
+  active series is ignored. A plain Save of a completed series never resumes
+  it, so fixing a typo on an ended series doesn't bring it back.
+- **Settings**: active series as today; below them a collapsed
+  "Completed (N)" block (closed by default, hidden when N = 0) listing
+  completed series, newest completion first, each showing "Ended {date}".
+  Tapping one opens the same preview/edit flow as an active series.
+- **Hidden everywhere else**:
+  - Settings active list, Inbox Due section and count, account history
     virtual rows, global search, transaction dialog's "post recurring" paths;
   - backend projections: Budget/Plan upcoming hints and the upcoming-payments
     panel (`internal/budget/projected_read.go`) skip completed templates, and
@@ -70,8 +84,8 @@ cancelled subscription). The user wants:
 - **Posted transaction's "Recurring · Monthly" row** (`ViewTransactionDialog`,
   wired from `AccountPage`/global search via `onOpenRecurring`): for a
   completed template it reads "Recurring · Monthly · Ended {date}" (date =
-  `completedAt`'s day) and is not clickable. Active templates keep today's
-  behaviour (opens the editor). Decided by the user.
+  `completedAt`'s day) (decided by the user). Since completed series are now
+  editable, the row still opens the series like an active one (my call).
 
 ## Wire contract
 
@@ -102,7 +116,12 @@ cancelled subscription). The user wants:
   posted stay."). Disabled offline via `useOnline` (Stop is not an offline
   write).
 - One shared selector of active templates (`completedAt == null`) used by every
-  display; badge lookups use the full list.
+  display; badge lookups and the Settings Completed block use the full list.
+- Completed series in `ViewRecurringDialog`: shows "Ended {date}", no
+  Post/Skip/Stop; Edit and Delete stay. `RecurringDialog` for a completed
+  series shows a short "This series has ended" note and a **Resume** button
+  beside Save (Save and resume in one write). Resume disabled offline.
+- Analytics: `appRecurringResume` on Resume success.
 - Preview shows the end date when set ("Until 15 Mar 2027").
 - Analytics: `appRecurringStop` fired on Stop success; end date set reuses the
   existing create/update events (builder may add a property, not a new key).
