@@ -557,6 +557,7 @@
         "amount_unreadable": "Can't read this amount",
         "transactions": "Transactions",
         "range": "{first} to {last}",
+        "accounts": "Accounts",
         "categories": "Categories",
         "payees": "Payees",
         "new_count": "{count} new",

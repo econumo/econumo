@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { http, HttpResponse } from 'msw'
 import { readMultipart, server } from '@/test/msw'
 import { api } from '@/api/client'
-import { coreHandlers } from '@/test/fixtures'
+import { coreHandlers, fixtureAccounts } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { cancelAiRefresh } from '@/features/onboarding/finishImport'
 import { ImportResultDialog } from '@/features/transactions/ImportResultDialog'
@@ -367,7 +367,7 @@ it('the AI reads only headers and types, and its answer is in every step it name
   ])
 })
 
-it('an Econumo export asks the AI nothing and shows its accounts on the Check step', async () => {
+it('an Econumo export asks the AI nothing and goes to the Check step', async () => {
   const asked = vi.fn()
   server.use(http.get('*/api/v1/transaction/suggest-import-columns', () => {
     asked()
@@ -379,10 +379,7 @@ it('an Econumo export asks the AI nothing and shows its accounts on the Check st
     null,
   )
   await screen.findByRole('heading', { name: "Here is what will be added" })
-  expect(screen.getByText('Accounts in your file')).toBeInTheDocument()
-  expect(within(screen.getByRole('list', { name: 'Accounts in your file' })).getByRole('listitem')).toHaveTextContent('Wallet New account · EUR')
-  await userEvent.setup().click(screen.getByRole('button', { name: 'Change currency' }))
-  expect(screen.getByRole('combobox', { name: 'Currency for Wallet' })).toHaveValue('EUR')
+  expect(screen.queryByText('Accounts in your file')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Mar 4, 2026 14:05:09' })).toHaveTextContent('Mar 4')
   expect(screen.getByRole('button', { name: 'Lunch' }).closest('li')).toHaveTextContent('Wallet · Cafe · Food')
   expect(screen.getByRole('button', { name: /^−4\.50/ })).toBeInTheDocument()
@@ -405,6 +402,45 @@ it('the tiles count the categories and payees that will be imported and how many
   const payees = screen.getByText('Payees').parentElement as HTMLElement
   expect(within(payees).getByText('2')).toBeInTheDocument()
   expect(within(payees).getByText('2 new')).toBeInTheDocument()
+})
+
+describe('the Accounts tile', () => {
+  const tile = () => screen.getByText('Accounts', { selector: 'div' }).parentElement as HTMLElement
+  const tileLabels = () => Array.from(screen.getByText('Transactions').parentElement!.parentElement!.children).map((c) => c.firstElementChild?.textContent)
+
+  it('counts the accounts a per-row file names, and how many are new', async () => {
+    server.use(...coreHandlers({ accounts: [{ ...fixtureAccounts[0], name: 'wallet' }] }))
+    renderWizard(
+      'transaction_id,account_name,account_currency,category,description,tag,labels,payee,amount,date\n' +
+        'a1,Wallet,EUR,Food,Kaffee,,,Cafe,-4.5,2026-03-04 14:05:09\n' +
+        'a2,Card,EUR,Food,Tee,,,Bar,-1,2026-03-05 10:00:00\n' +
+        'a3,Cash,EUR,Food,Bus,,,Bar,-2,2026-03-06 10:00:00\n' +
+        'a4,Gone,EUR,Food,Cake,,,Shop,-3,someday\n',
+    )
+    await screen.findByRole('heading', { name: 'Here is what will be added' })
+    expect(tileLabels()).toEqual(['Transactions', 'Accounts', 'Categories', 'Payees'])
+    expect(within(tile()).getByText('3')).toBeInTheDocument()
+    expect(within(tile()).getByText('2 new')).toBeInTheDocument()
+  })
+
+  it('is one new account for A new account', async () => {
+    renderWizard(PROBLEMS)
+    await openCheck(userEvent.setup())
+    expect(within(tile()).getByText('1')).toBeInTheDocument()
+    expect(within(tile()).getByText('1 new')).toBeInTheDocument()
+  })
+
+  it('is one existing account for An account I already have', async () => {
+    server.use(...coreHandlers({ accounts: [fixtureAccounts[0]] }))
+    renderWizard(PROBLEMS)
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: /Which account/ })
+    await user.click(within(await screen.findByRole('radiogroup', { name: 'Account' })).getAllByRole('radio')[0])
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    await screen.findByRole('heading', { name: 'Here is what will be added' })
+    expect(within(tile()).getByText('1')).toBeInTheDocument()
+    expect(within(tile()).getByText('all existing')).toBeInTheDocument()
+  })
 })
 
 it('a file without categories or payees shows zero and a dash under them', async () => {

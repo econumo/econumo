@@ -557,6 +557,7 @@
         "amount_unreadable": "Nie można odczytać tej kwoty",
         "transactions": "Transakcje",
         "range": "Od {first} do {last}",
+        "accounts": "Konta",
         "categories": "Kategorie",
         "payees": "Odbiorcy",
         "new_count": "Nowych: {count}",

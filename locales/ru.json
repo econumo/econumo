@@ -557,6 +557,7 @@
         "amount_unreadable": "Не удаётся прочитать сумму",
         "transactions": "Операции",
         "range": "С {first} по {last}",
+        "accounts": "Счета",
         "categories": "Категории",
         "payees": "Получатели",
         "new_count": "Новых: {count}",

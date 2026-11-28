@@ -557,6 +557,7 @@
         "amount_unreadable": "Dit bedrag is niet leesbaar",
         "transactions": "Transacties",
         "range": "{first} tot {last}",
+        "accounts": "Rekeningen",
         "categories": "Categorieën",
         "payees": "Begunstigden",
         "new_count": "{count} nieuw",

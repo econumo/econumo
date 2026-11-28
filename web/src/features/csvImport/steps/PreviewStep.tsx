@@ -11,8 +11,7 @@ import { cn } from '@/lib/utils'
 import { formatDay, formatShortDay, formatSigned, useAccountView, type AccountView } from '../accountView'
 import { parseAmountCell, type DecimalSeparator } from '../amounts'
 import { summarize, type PreparedRow, type RowFix, type StepId } from '../prepare'
-import { existingCodes, writableAccounts, type StepBodyProps } from '../wizard'
-import { PerRowAccounts } from './AccountStep'
+import { existingCodes, nameKey, writableAccounts, type StepBodyProps } from '../wizard'
 import { useNameResolution, type NameInFile, type ResolvedNames } from '../ownerLists'
 
 // rows shown before "show more"; rows that will be left out are always shown, so none needs hunting for
@@ -157,7 +156,7 @@ function ProblemRow({ row, sep, setFix }: { row: PreparedRow; sep: DecimalSepara
   )
 }
 
-export function PreviewStep({ state, setAnswers, setFixes, goTo }: StepBodyProps) {
+export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
   const { t, i18n } = useTranslation()
   const { data: user } = useUserData()
   const { data: accounts = [] } = useAccounts()
@@ -189,14 +188,24 @@ export function PreviewStep({ state, setAnswers, setFixes, goTo }: StepBodyProps
     .map(([reason, n]) => `${t(`transactions.import_wizard.skipped.${reason}`)}: ${n}`)
     .join(', ')
   // the names the Category and Payee lists show: distinct, among the rows that will be imported
-  const nameTile = (label: string, names: NameInFile[]) => {
+  const nameTile = (label: string, names: Pick<NameInFile, 'outcome'>[]) => {
     const created = names.filter((n) => n.outcome === 'new').length
     let note = '—'
     if (names.length > 0) note = created > 0 ? pluralPick(t('transactions.import_wizard.preview.new_count'), created, i18n.language) : t('transactions.import_wizard.preview.all_existing')
     return { label, value: String(names.length), note }
   }
+  // the accounts the import lands in; a single answer is one account, a column names one per distinct name
+  const accountNames: Pick<NameInFile, 'outcome'>[] = (() => {
+    const choice = answers.account
+    if (choice?.kind === 'new') return [{ outcome: 'new' }]
+    if (choice?.kind === 'existing') return [{ outcome: 'existing' }]
+    if (choice?.kind !== 'column') return []
+    const keys = new Set(rows.flatMap((row) => (row.status === 'ok' && row.account !== null ? [nameKey(row.account)] : [])))
+    return [...keys].map((key) => ({ outcome: existingNames.has(key) ? 'existing' : 'new' }) as const)
+  })()
   const tiles: { label: string; value: string; note?: string }[] = [
     { label: t('transactions.import_wizard.preview.transactions'), value: String(count) },
+    nameTile(t('transactions.import_wizard.preview.accounts'), accountNames),
     nameTile(t('transactions.import_wizard.preview.categories'), resolution.names.category),
     nameTile(t('transactions.import_wizard.preview.payees'), resolution.names.payee),
   ]
@@ -204,7 +213,7 @@ export function PreviewStep({ state, setAnswers, setFixes, goTo }: StepBodyProps
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {tiles.map((tile) => (
           <div key={tile.label} className="min-w-0 rounded-xl bg-econumo-card px-3 py-2.5">
             <div className="truncate text-xs text-muted-foreground">{tile.label}</div>
@@ -225,15 +234,6 @@ export function PreviewStep({ state, setAnswers, setFixes, goTo }: StepBodyProps
           </p>
         ) : null}
       </div>
-
-      {answers.account?.kind === 'column' ? (
-        <PerRowAccounts
-          file={state.file}
-          account={answers.account}
-          existing={existingNames}
-          onChange={(account) => setAnswers('account', { account })}
-        />
-      ) : null}
 
       {visible.length > 0 ? (
         <ul aria-label={t('transactions.import_wizard.preview.list')} className="overflow-hidden rounded-xl border border-border">

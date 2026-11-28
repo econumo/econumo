@@ -557,6 +557,7 @@
         "amount_unreadable": "Não é possível ler este montante",
         "transactions": "Transações",
         "range": "De {first} a {last}",
+        "accounts": "Contas",
         "categories": "Categorias",
         "payees": "Beneficiários",
         "new_count": "{count} a criar",

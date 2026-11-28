@@ -557,6 +557,7 @@
         "amount_unreadable": "Dieser Betrag ist nicht lesbar",
         "transactions": "Buchungen",
         "range": "{first} bis {last}",
+        "accounts": "Konten",
         "categories": "Kategorien",
         "payees": "Empfänger",
         "new_count": "{count} neu",

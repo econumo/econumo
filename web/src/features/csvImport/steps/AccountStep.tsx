@@ -1,5 +1,4 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
 import { fullCurrencyLabel } from '@/components/CurrencySelect'
@@ -138,7 +137,7 @@ function CurrencyAnswer({ state, account, onChange }: { state: StepBodyProps['st
 
 const PICKER_MARK = '\u0000'
 
-export function PerRowAccounts({ file, rows, account, existing, onChange, heading }: {
+export function PerRowAccounts({ file, rows, account, existing, onChange }: {
   file: ParsedFile
   /** the prepared rows: each account says how many of them name it */
   rows?: PreparedRow[]
@@ -146,7 +145,6 @@ export function PerRowAccounts({ file, rows, account, existing, onChange, headin
   /** the user's accounts a name matches: lowercased name -> its currency code */
   existing: ReadonlyMap<string, string>
   onChange: (account: PerRow) => void
-  heading?: ReactNode
 }) {
   const { t } = useTranslation()
   const { data: currencies = [] } = useCurrencies()
@@ -201,7 +199,7 @@ export function PerRowAccounts({ file, rows, account, existing, onChange, headin
         ) : null,
     }
   })
-  return <NamesList heading={heading ?? t('transactions.import_wizard.account.found')} items={items} />
+  return <NamesList heading={t('transactions.import_wizard.account.found')} items={items} />
 }
 
 function AccountList({ accounts, selected, label, onSelect }: {

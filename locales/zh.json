@@ -557,6 +557,7 @@
         "amount_unreadable": "无法识别此金额",
         "transactions": "交易",
         "range": "{first} 至 {last}",
+        "accounts": "账户",
         "categories": "分类",
         "payees": "收款人",
         "new_count": "{count} 个新增",

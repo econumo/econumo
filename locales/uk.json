@@ -557,6 +557,7 @@
         "amount_unreadable": "Не вдається прочитати суму",
         "transactions": "Операції",
         "range": "З {first} по {last}",
+        "accounts": "Рахунки",
         "categories": "Категорії",
         "payees": "Одержувачі",
         "new_count": "Нових: {count}",
