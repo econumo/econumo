@@ -237,10 +237,10 @@
           "label": "Tag"
         },
         "label": {
-          "label": "Tag raportowy"
+          "label": "Etykieta"
         },
         "tags": {
-          "label": "Tagi"
+          "label": "Tag i etykiety"
         },
         "author": {
           "label": "Autor"
@@ -418,7 +418,7 @@
         "category": "Kategoria",
         "description": "Opis",
         "payee": "Odbiorca",
-        "extras": "Tagi",
+        "extras": "Tagi i etykiety",
         "preview": "Sprawdź i importuj"
       },
       "file": {
@@ -515,13 +515,13 @@
         "status_existing": "Twój istniejący odbiorca"
       },
       "extras": {
-        "title": "Czy Twój plik ma tagi?",
+        "title": "Czy Twój plik ma tagi lub etykiety?",
         "leave_out": "Nie przenoś",
         "role": {
-          "tag": "Tag budżetowy",
-          "labels": "Tagi raportowe"
+          "tag": "Tag",
+          "labels": "Etykiety"
         },
-        "separator_question": "Gdy tagów jest kilka, oddziela je",
+        "separator_question": "Gdy etykiet jest kilka, oddziela je",
         "tab": "Tabulator",
         "newline": "Nowa linia",
         "custom_separator": "Inny znak",
@@ -531,14 +531,20 @@
         },
         "answer": "Przeniesiemy też:",
         "found": {
-          "tag": "Tagi budżetowe w Twoim pliku",
-          "labels": "Tagi raportowe w Twoim pliku"
+          "tag": "Tagi w Twoim pliku",
+          "labels": "Etykiety w Twoim pliku"
         },
-        "status_new": "Nowy tag",
-        "status_existing": "Twój istniejący tag",
+        "status_new": {
+          "tag": "Nowy tag",
+          "labels": "Nowa etykieta"
+        },
+        "status_existing": {
+          "tag": "Twój istniejący tag",
+          "labels": "Twoja istniejąca etykieta"
+        },
         "status_taken": {
-          "tag": "Pominięte: to już tag raportowy",
-          "labels": "Pominięte: to już tag budżetowy"
+          "tag": "Pominięte: to już etykieta",
+          "labels": "Pominięte: to już tag"
         }
       },
       "preview": {
@@ -575,7 +581,7 @@
         "no_account": "Brak nazwy konta",
         "user_skipped": "Pominięta przez Ciebie",
         "unconfirmed": "Wysłana, ale odpowiedź zaginęła: sprawdź konto",
-        "too_many_labels": "Ponad 50 tagów raportowych"
+        "too_many_labels": "Ponad 50 etykiet"
       },
       "continue": "Dalej",
       "step_of": "Krok {n} z {total} · {title}",
@@ -1150,7 +1156,7 @@
         "changed_category": "Kategoria została zmieniona na {name}. Utworzyć regułę dla podobnych importów?",
         "changed_payee": "Odbiorca został zmieniony na {name}. Utworzyć regułę dla podobnych importów?",
         "changed_tag": "Tag został zmieniony na {name}. Utworzyć regułę dla podobnych importów?",
-        "changed_labels": "Dodano tagi {names}. Utworzyć regułę dla podobnych importów?",
+        "changed_labels": "Dodano etykiety {names}. Utworzyć regułę dla podobnych importów?",
         "existing_rule": "Ta transakcja została sklasyfikowana przez regułę „{rule}”.",
         "match_count": "Pasuje do {count} transakcji w tym imporcie",
         "not_now": "Nie teraz",
@@ -1177,8 +1183,8 @@
         "case_sensitive": "Rozróżniaj wielkość liter",
         "category": "Kategoria",
         "payee": "Odbiorca",
-        "tag": "Tag budżetowy",
-        "labels": "Tagi raportowe",
+        "tag": "Tag",
+        "labels": "Etykiety",
         "match_count": "Pasuje do {count} zaimportowanych transakcji",
         "when": "Gdy",
         "then": "Wtedy",
@@ -1920,8 +1926,8 @@
             }
           },
           "labels": {
-            "heading": "Tagi raportowe",
-            "info": "Tagi raportowe pokazują, na co idą pieniądze. Oznaczaj osoby, zwierzęta lub miejsca — dziecko, psa, drugi dom — i sprawdzaj, ile wydajesz. Transakcja może mieć kilka tagów raportowych."
+            "heading": "Etykiety",
+            "info": "Etykiety pokazują, na co idą pieniądze. Oznaczaj osoby, zwierzęta lub miejsca — dziecko, psa, drugi dom — i sprawdzaj, ile wydajesz. Transakcja może mieć kilka etykiet."
           },
           "uncategorized": {
             "info": "Wydatki bez kategorii. Przypisz tym transakcjom kategorię, a trafią do budżetu powyżej, gdzie można je zaplanować."
@@ -2228,12 +2234,12 @@
     "tags": {
       "pages": {
         "settings": {
-          "menu_item": "Tagi",
-          "header": "Tagi",
-          "info": "Tagi budżetowe pomagają zaplanować projekt lub wydarzenie — wakacje, wesele, remont. Transakcja może mieć tylko jeden taki tag, dzięki czemu można zaplanować jej łączny wydatek. Tagi raportowe pokazują, dokąd trafiają pieniądze: oznaczaj osoby, zwierzęta lub miejsca. Takich tagów transakcja może mieć kilka — nie biorą udziału w budżetowaniu.",
-          "section_budget": "Tagi budżetowe",
-          "section_reporting": "Tagi raportowe",
-          "create_tag": "Utwórz tag",
+          "menu_item": "Tagi i etykiety",
+          "header": "Tagi i etykiety",
+          "info": "Tagi pomagają zaplanować projekt lub wydarzenie — wakacje, wesele, remont. Transakcja może mieć tylko jeden tag, dzięki czemu można zaplanować jej łączny wydatek. Etykiety pokazują, dokąd trafiają pieniądze: oznaczaj osoby, zwierzęta lub miejsca. Transakcja może mieć kilka etykiet — nie biorą udziału w budżetowaniu.",
+          "section_budget": "Tagi",
+          "section_reporting": "Etykiety",
+          "create_tag": "Utwórz tag lub etykietę",
           "archived_item": "W archiwum"
         }
       },
@@ -2252,15 +2258,15 @@
       "forms": {
         "tag": {
           "kind": {
-            "tag": "Tag budżetowy",
-            "label": "Tag raportowy",
-            "tag_option": "Tag budżetowy",
+            "tag": "Tag",
+            "label": "Etykieta",
+            "tag_option": "Tag",
             "tag_hint": "Zaplanuj projekt lub wydarzenie. Tylko jeden tag na transakcję.",
-            "label_option": "Tag raportowy",
-            "label_hint": "Analizuj, na co poszły pieniądze. Dozwolonych jest kilka tagów na transakcję.",
-            "locked_note": "Przeznaczenia tagu nie można zmienić po jego utworzeniu."
+            "label_option": "Etykieta",
+            "label_hint": "Analizuj, na co poszły pieniądze. Dozwolonych jest kilka etykiet na transakcję.",
+            "locked_note": "Po utworzeniu tag nie może stać się etykietą ani etykieta tagiem."
           },
-          "add_button": "Dodaj tag",
+          "add_button": "Dodaj tag lub etykietę",
           "name": {
             "label": "Nazwa",
             "validation": {
@@ -2279,20 +2285,20 @@
       },
       "modals": {
         "edit": {
-          "header": "Edytuj tag"
+          "header": "Edytuj etykietę"
         },
         "create": {
-          "header": "Nowy tag"
+          "header": "Nowa etykieta"
         },
         "delete": {
-          "title": "Usunąć tag?"
+          "title": "Usunąć etykietę?"
         }
       },
       "forms": {
         "label": {
           "name": {
             "validation": {
-              "invalid_name": "Nazwa tagu musi mieć od 3 do 64 znaków"
+              "invalid_name": "Nazwa etykiety musi mieć od 3 do 64 znaków"
             }
           }
         }
@@ -2472,7 +2478,7 @@
       "categories": "Kategorie",
       "payees": "Odbiorcy",
       "tags": "Tagi",
-      "labels": "Tagi raportowe",
+      "labels": "Etykiety",
       "recurring": "Cykliczne",
       "transactions": "Transakcje"
     },
@@ -2779,9 +2785,9 @@
       "rule_skip_not_applicable": "Reguła pomijania nie może być zastosowana do istniejących transakcji"
     },
     "label": {
-      "name_length": "Nazwa tagu musi mieć od {min} do {max} znaków.",
-      "cannot_be_merged": "Nie można scalić wybranych tagów.",
-      "list_empty": "Lista tagów jest pusta."
+      "name_length": "Nazwa etykiety musi mieć od {min} do {max} znaków.",
+      "cannot_be_merged": "Nie można scalić wybranych etykiet.",
+      "list_empty": "Lista etykiet jest pusta."
     },
     "debt": {
       "payments_dont_cover": "Płatności nie pokrywają salda. Zwiększ płatność lub ustaw późniejszą datę ostatniej płatności.",
@@ -2837,7 +2843,7 @@
       "account_not_available": "To konto jest niedostępne dla tej operacji.",
       "item_not_available": "Ta transakcja jest niedostępna dla tej operacji.",
       "invalid_import_file": "Prześlij prawidłowy plik CSV.",
-      "too_many_labels": "Transakcja może mieć maksymalnie 50 tagów raportowych.",
+      "too_many_labels": "Transakcja może mieć maksymalnie 50 etykiet.",
       "account_deleted": "To konto zostało usunięte.",
       "category_type_mismatch": "Typ kategorii musi odpowiadać typowi transakcji.",
       "day_changed": "Ten dzień został w międzyczasie zmieniony. Odśwież i spróbuj ponownie.",

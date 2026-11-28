@@ -131,7 +131,7 @@ it('the list shows each transaction the way it will be imported, read with a dec
   expect(importButton()).toHaveTextContent('Import 2 transactions')
 })
 
-it('a row shows only the names that will land on it, and a row with too many reporting tags is left out', async () => {
+it('a row shows only the names that will land on it, and a row with too many labels is left out', async () => {
   const many = Array.from({ length: 51 }, (_, i) => 'x' + i).join(';')
   // the values alone do not say which parts are tags, so they come from the AI's reading of the headers
   server.use(http.get('*/api/v1/transaction/suggest-import-columns', () => ok({ roles: { date: 'Date', amount: 'Amount', description: 'Details', tag: 'tag', labels: 'labels' } })))
@@ -139,10 +139,10 @@ it('a row shows only the names that will land on it, and a row with too many rep
   const user = userEvent.setup()
   await openCheck(user)
   await waitFor(() => expect(screen.getByRole('button', { name: 'Kaffee' }).closest('li')).toHaveTextContent(/Kaffee\s*Fun/))
-  // "health" is a reporting tag and "vacation" a budget tag already: both are left out of the row
+  // "health" is a label and "vacation" a tag already: both are left out of the row
   expect(screen.getByRole('button', { name: 'Kaffee' }).closest('li')).toHaveTextContent(/Kaffee\s*Fun/)
   expect(screen.getByRole('button', { name: 'Kaffee' }).closest('li')).not.toHaveTextContent(/health|vacation/)
-  expect(problemRow('Tee')).toHaveTextContent('More than 50 reporting tags')
+  expect(problemRow('Tee')).toHaveTextContent('More than 50 labels')
   expect(within(problemRow('Tee')).queryByRole('button', { name: 'Skip this row' })).not.toBeInTheDocument()
   expect(importButton()).toHaveTextContent('Import 1 transaction')
 })

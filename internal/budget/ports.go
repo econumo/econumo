@@ -88,7 +88,7 @@ type AverageRateLookup interface {
 	BaseCurrencyID(ctx context.Context) (vo.Id, error)
 }
 
-// TransactionLabels resolves the reporting labels attached to a set of
+// TransactionLabels resolves the labels attached to a set of
 // transactions. The budget's own transaction rows join category/payee/tag
 // only; labels are many-per-transaction, so they come from a separate batch
 // lookup over the transaction feature's join table.

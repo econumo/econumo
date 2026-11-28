@@ -86,7 +86,7 @@ interface BudgetTableProps extends ElementRowExtras {
   renderFolderHandle?: (bucket: FolderBucket) => ReactNode
   /** a folder line's ⋮ menu (real folders and No folder) */
   folderMenu?: (bucket: FolderBucket) => MenuAction[] | undefined
-  /** a reporting tag's ⋮ menu */
+  /** a label's ⋮ menu */
   labelMenu?: (label: LabelSpendDto) => MenuAction[] | undefined
   /** the Expenses line's ⋮ menu */
   sectionMenu?: MenuAction[]
@@ -443,7 +443,7 @@ function TagGroupRow({
   )
 }
 
-/** one reporting tag: the row columns, with the amount under Spent — a label has
+/** one label: the row columns, with the amount under Spent — a label has
  *  only one amount, so Budget and Available read as dashes */
 function LabelRow({
   label,

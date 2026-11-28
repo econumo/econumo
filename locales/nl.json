@@ -237,10 +237,10 @@
           "label": "Tag"
         },
         "label": {
-          "label": "Rapportagetag"
+          "label": "Label"
         },
         "tags": {
-          "label": "Tags"
+          "label": "Tag en labels"
         },
         "author": {
           "label": "Auteur"
@@ -418,7 +418,7 @@
         "category": "Categorie",
         "description": "Omschrijving",
         "payee": "Begunstigde",
-        "extras": "Tags",
+        "extras": "Tags en labels",
         "preview": "Controleren en importeren"
       },
       "file": {
@@ -515,13 +515,13 @@
         "status_existing": "Uw bestaande begunstigde"
       },
       "extras": {
-        "title": "Bevat uw bestand tags?",
+        "title": "Bevat uw bestand tags of labels?",
         "leave_out": "Niet meenemen",
         "role": {
-          "tag": "Budgettag",
-          "labels": "Rapportagetags"
+          "tag": "Tag",
+          "labels": "Labels"
         },
-        "separator_question": "Als er meerdere tags zijn, worden ze gescheiden door",
+        "separator_question": "Als er meerdere labels zijn, worden ze gescheiden door",
         "tab": "Tab",
         "newline": "Nieuwe regel",
         "custom_separator": "Iets anders",
@@ -531,14 +531,20 @@
         },
         "answer": "We nemen ook mee:",
         "found": {
-          "tag": "Budgettags in uw bestand",
-          "labels": "Rapportagetags in uw bestand"
+          "tag": "Tags in uw bestand",
+          "labels": "Labels in uw bestand"
         },
-        "status_new": "Nieuwe tag",
-        "status_existing": "Uw bestaande tag",
+        "status_new": {
+          "tag": "Nieuwe tag",
+          "labels": "Nieuw label"
+        },
+        "status_existing": {
+          "tag": "Uw bestaande tag",
+          "labels": "Uw bestaande label"
+        },
         "status_taken": {
-          "tag": "Weggelaten: al een rapportagetag",
-          "labels": "Weggelaten: al een budgettag"
+          "tag": "Weggelaten: al een label",
+          "labels": "Weggelaten: al een tag"
         }
       },
       "preview": {
@@ -575,7 +581,7 @@
         "no_account": "Geen rekeningnaam",
         "user_skipped": "Door u overgeslagen",
         "unconfirmed": "Verstuurd, maar het antwoord ging verloren: controleer de rekening",
-        "too_many_labels": "Meer dan 50 rapportagetags"
+        "too_many_labels": "Meer dan 50 labels"
       },
       "continue": "Doorgaan",
       "step_of": "Stap {n} van {total} · {title}",
@@ -1150,7 +1156,7 @@
         "changed_category": "U hebt de categorie ingesteld op {name}. Een regel maken voor vergelijkbare imports?",
         "changed_payee": "U hebt de begunstigde ingesteld op {name}. Een regel maken voor vergelijkbare imports?",
         "changed_tag": "U hebt de tag ingesteld op {name}. Een regel maken voor vergelijkbare imports?",
-        "changed_labels": "U hebt de tags {names} toegevoegd. Een regel maken voor vergelijkbare imports?",
+        "changed_labels": "U hebt de labels {names} toegevoegd. Een regel maken voor vergelijkbare imports?",
         "existing_rule": "Deze transactie is geclassificeerd door de regel “{rule}”.",
         "match_count": "Komt overeen met {count} transacties in deze import",
         "not_now": "Niet nu",
@@ -1177,8 +1183,8 @@
         "case_sensitive": "Hoofdlettergevoelig",
         "category": "Categorie",
         "payee": "Begunstigde",
-        "tag": "Budgettag",
-        "labels": "Rapportagetags",
+        "tag": "Tag",
+        "labels": "Labels",
         "match_count": "Komt overeen met {count} geïmporteerde transacties",
         "when": "Als",
         "then": "Dan",
@@ -1920,8 +1926,8 @@
             }
           },
           "labels": {
-            "heading": "Rapportagetags",
-            "info": "Rapportagetags laten zien waaraan uw geld wordt besteed. Markeer personen, huisdieren of plaatsen — een kind, een hond, een tweede woning — en zie hoeveel u uitgeeft. Een transactie kan meerdere rapportagetags dragen."
+            "heading": "Labels",
+            "info": "Labels laten zien waaraan uw geld wordt besteed. Markeer personen, huisdieren of plaatsen — een kind, een hond, een tweede woning — en zie hoeveel u uitgeeft. Een transactie kan meerdere labels dragen."
           },
           "uncategorized": {
             "info": "Uitgaven zonder categorie. Wijs deze transacties een categorie toe, dan verhuizen ze naar het budget hierboven, waar u ze kunt inplannen."
@@ -2228,12 +2234,12 @@
     "tags": {
       "pages": {
         "settings": {
-          "menu_item": "Tags",
-          "header": "Tags",
-          "info": "Budgettags helpen u een project of gebeurtenis te plannen — een vakantie, een bruiloft, een verbouwing. Een transactie kan er maar één dragen, zodat u de totale uitgave kunt plannen. Rapportagetags laten zien waar uw geld heen gaat: markeer personen, huisdieren of plaatsen. Daarvan kan een transactie er meerdere dragen — ze spelen geen rol in de budgettering.",
-          "section_budget": "Budgettags",
-          "section_reporting": "Rapportagetags",
-          "create_tag": "Tag aanmaken",
+          "menu_item": "Tags en labels",
+          "header": "Tags en labels",
+          "info": "Tags helpen u een project of gebeurtenis te plannen — een vakantie, een bruiloft, een verbouwing. Een transactie kan maar één tag dragen, zodat u de totale uitgave kunt plannen. Labels laten zien waar uw geld heen gaat: markeer personen, huisdieren of plaatsen. Een transactie kan meerdere labels dragen — ze spelen geen rol in de budgettering.",
+          "section_budget": "Tags",
+          "section_reporting": "Labels",
+          "create_tag": "Tag of label aanmaken",
           "archived_item": "Gearchiveerd"
         }
       },
@@ -2252,15 +2258,15 @@
       "forms": {
         "tag": {
           "kind": {
-            "tag": "Budgettag",
-            "label": "Rapportagetag",
-            "tag_option": "Budgettag",
+            "tag": "Tag",
+            "label": "Label",
+            "tag_option": "Tag",
             "tag_hint": "Plan een project of gebeurtenis. Slechts één tag per transactie.",
-            "label_option": "Rapportagetag",
-            "label_hint": "Analyseer waaraan het geld is besteed. Meerdere tags per transactie toegestaan.",
-            "locked_note": "Het doel van een tag kan na het aanmaken niet meer worden gewijzigd."
+            "label_option": "Label",
+            "label_hint": "Analyseer waaraan het geld is besteed. Meerdere labels per transactie toegestaan.",
+            "locked_note": "Na het aanmaken kan een tag geen label meer worden, en een label geen tag."
           },
-          "add_button": "Tag toevoegen",
+          "add_button": "Tag of label toevoegen",
           "name": {
             "label": "Naam",
             "validation": {
@@ -2279,20 +2285,20 @@
       },
       "modals": {
         "edit": {
-          "header": "Tag bewerken"
+          "header": "Label bewerken"
         },
         "create": {
-          "header": "Nieuwe tag"
+          "header": "Nieuw label"
         },
         "delete": {
-          "title": "Tag verwijderen?"
+          "title": "Label verwijderen?"
         }
       },
       "forms": {
         "label": {
           "name": {
             "validation": {
-              "invalid_name": "Tagnaam moet 3-64 tekens bevatten"
+              "invalid_name": "Labelnaam moet 3-64 tekens bevatten"
             }
           }
         }
@@ -2472,7 +2478,7 @@
       "categories": "Categorieën",
       "payees": "Begunstigden",
       "tags": "Tags",
-      "labels": "Rapportagetags",
+      "labels": "Labels",
       "recurring": "Terugkerend",
       "transactions": "Transacties"
     },
@@ -2779,9 +2785,9 @@
       "rule_skip_not_applicable": "Een overslaan-regel kan niet worden toegepast op bestaande transacties"
     },
     "label": {
-      "name_length": "Tagnaam moet {min}-{max} tekens bevatten.",
-      "cannot_be_merged": "De geselecteerde tags kunnen niet worden samengevoegd.",
-      "list_empty": "De lijst met tags is leeg."
+      "name_length": "Labelnaam moet {min}-{max} tekens bevatten.",
+      "cannot_be_merged": "De geselecteerde labels kunnen niet worden samengevoegd.",
+      "list_empty": "De lijst met labels is leeg."
     },
     "debt": {
       "payments_dont_cover": "De betalingen dekken het saldo niet. Verhoog de betaling of kies een latere datum voor de laatste betaling.",
@@ -2837,7 +2843,7 @@
       "account_not_available": "Deze rekening is niet beschikbaar voor deze bewerking.",
       "item_not_available": "Deze transactie is niet beschikbaar voor deze bewerking.",
       "invalid_import_file": "Upload een geldig CSV-bestand.",
-      "too_many_labels": "Een transactie kan maximaal 50 rapportagetags hebben.",
+      "too_many_labels": "Een transactie kan maximaal 50 labels hebben.",
       "account_deleted": "Deze rekening is verwijderd.",
       "category_type_mismatch": "Het categorietype moet overeenkomen met het transactietype.",
       "day_changed": "Deze dag is intussen gewijzigd. Vernieuw en probeer het opnieuw.",

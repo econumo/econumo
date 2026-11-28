@@ -50,7 +50,7 @@ func baseTxListRequest() model.BudgetTransactionListRequest {
 	return model.BudgetTransactionListRequest{BudgetId: txListBudgetID, PeriodStart: "2024-04-01"}
 }
 
-// A reporting tag narrows by category (that is the folder drill-down), so
+// A label narrows by category (that is the folder drill-down), so
 // these two pairings must pass the guard.
 func TestTxListGuardAllowsLabelWithCategoryAndUncategorized(t *testing.T) {
 	withCat := baseTxListRequest()
@@ -68,7 +68,7 @@ func TestTxListGuardAllowsLabelWithCategoryAndUncategorized(t *testing.T) {
 	}
 }
 
-// Pairing a reporting tag with another SELECTOR stays ambiguous about which
+// Pairing a label with another SELECTOR stays ambiguous about which
 // one narrows, so both combinations must keep failing.
 func TestTxListGuardStillRejectsLabelWithTagAndEnvelope(t *testing.T) {
 	withTag := baseTxListRequest()

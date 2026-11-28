@@ -19,7 +19,7 @@ const noFixes = new Map<number, RowFix>()
 const STATEMENT = 'Datum;Betrag;Text\n04.03.2026;-4,50;Kaffee\nirgendwann;12,00;Miete\n'
 
 describe('prepareRows', () => {
-  it('leaves out a row with more distinct reporting tags than a transaction holds, as the server would refuse it', () => {
+  it('leaves out a row with more distinct labels than a transaction holds, as the server would refuse it', () => {
     const many = Array.from({ length: 51 }, (_, i) => `t${i}`).join('|')
     // 50 distinct names once letter case and blanks are folded, like the server counts them
     const fifty = [...Array.from({ length: 50 }, (_, i) => `t${i}`), 'T0', ' ', 't1'].join('|')

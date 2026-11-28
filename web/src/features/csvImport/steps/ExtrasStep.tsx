@@ -158,9 +158,9 @@ export function ExtrasStep({ state, setAnswers, choosing, change, closeChoices, 
             count: entry.count,
             status:
               entry.outcome === 'existing'
-                ? t('transactions.import_wizard.extras.status_existing')
+                ? t(`transactions.import_wizard.extras.status_existing.${role}`)
                 : entry.outcome === 'new'
-                  ? t('transactions.import_wizard.extras.status_new')
+                  ? t(`transactions.import_wizard.extras.status_new.${role}`)
                   : entry.outcome === 'taken'
                     ? t(`transactions.import_wizard.extras.status_taken.${role}`)
                     : t('transactions.import_wizard.status_left_out'),

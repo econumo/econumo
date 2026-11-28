@@ -547,7 +547,7 @@ it('expanding the folder reveals the tags, tags still collapsed', async () => {
   expect(screen.queryByText('Groceries')).not.toBeInTheDocument()
 })
 
-it('explains reporting tags behind an info button, without toggling the fold', async () => {
+it('explains labels behind an info button, without toggling the fold', async () => {
   const user = userEvent.setup()
   renderTable(withLabels)
   const info = await screen.findByRole('button', { name: 'About' })
@@ -581,7 +581,7 @@ it('both fold levels persist in the budget period store', async () => {
   expect(unfolded['label-kid-a']).toBe(true)
 })
 
-it('a reporting tag with no children renders but is not expandable', async () => {
+it('a label with no children renders but is not expandable', async () => {
   const user = userEvent.setup()
   renderTable((budget) => {
     budget.structure.labels = [{ ...kidA, children: [] }]
@@ -593,7 +593,7 @@ it('a reporting tag with no children renders but is not expandable', async () =>
   expect(within(row).queryByRole('button', { name: /collapse|expand/i })).not.toBeInTheDocument()
 })
 
-it('the reporting tags folder is never part of the edit-structure surface', async () => {
+it('the labels folder is never part of the edit-structure surface', async () => {
   const user = userEvent.setup()
   const sectionWrapper = vi.fn((_bucket, _key, node) => node)
   renderTable(withLabels, {
@@ -669,7 +669,7 @@ it('clicking a category child under a tag reports tag and category together', as
   await user.click(screen.getByText('kid-A'))
   await user.click(await screen.findByRole('button', { name: 'transactions Groceries' }))
   // without the parent the dialog would send categoryId alone, which is the
-  // whole category rather than its slice under this reporting tag
+  // whole category rather than its slice under this label
   expect(onSpentClick).toHaveBeenCalledWith({
     id: 'cat-groceries', type: 1, name: 'Groceries', icon: 'local_grocery_store', currencyId: null,
     parent: { id: 'label-kid-a', type: 'label' },

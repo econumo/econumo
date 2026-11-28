@@ -47,7 +47,7 @@ export interface PhoneMonthViewProps {
   planMonth: PlanMonthFigures | null
   commentsByCell: Map<string, BudgetCommentDto[]>
   onOpenSheet: (target: SheetTarget) => void
-  /** rows whose only action is their transaction list (children, reporting tags) */
+  /** rows whose only action is their transaction list (children, labels) */
   onShowTransactions: (target: BudgetTransactionsTarget) => void
   /** the caller plans in the unarchived budget, online: a debt not set up offers Finish setup */
   canPlanDebts?: boolean

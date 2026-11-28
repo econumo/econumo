@@ -200,18 +200,18 @@ it('a categoryless non-transfer transaction shows Uncategorized as the hero name
   expect(await screen.findByText('Uncategorized')).toBeInTheDocument()
 })
 
-it('shows reporting tags under one Tags card, with the stored icon', async () => {
+it('shows labels under one Tag & labels card, with the stored icon', async () => {
   renderView({ transaction: { ...fixtureTransaction, labelIds: ['label1'] } as ViewTransaction })
   expect(await screen.findByText('health')).toBeInTheDocument()
-  expect(screen.getByText('Tags')).toBeInTheDocument()
+  expect(screen.getByText('Tag & labels')).toBeInTheDocument()
   // neither kind gets its own heading any more
-  expect(screen.queryByText('Reporting tag')).toBeNull()
+  expect(screen.queryByText('Label')).toBeNull()
   // the fixture's icon differs from DEFAULT_ICON.label on purpose, so this goes red
   // if the card ever renders the kind default instead of the row's stored icon
   expect(screen.getByText('sell')).toBeInTheDocument()
 })
 
-it('puts a budget tag and reporting tags on the same line', async () => {
+it('puts a tag and labels on the same line', async () => {
   renderView({
     // the dialog reads the resolved tag object, not tagId
     transaction: {
@@ -221,13 +221,13 @@ it('puts a budget tag and reporting tags on the same line', async () => {
       labelIds: ['label1'],
     } as unknown as ViewTransaction,
   })
-  await screen.findByText('Tags')
+  await screen.findByText('Tag & labels')
   // one shared heading, both kinds under it, and no per-kind headings left.
   // labels resolve from an async query, so await that one.
   expect(screen.getByText('vacation')).toBeInTheDocument()
   expect(await screen.findByText('health')).toBeInTheDocument()
   expect(screen.queryByText('Tag')).toBeNull()
-  expect(screen.queryByText('Reporting tag')).toBeNull()
+  expect(screen.queryByText('Label')).toBeNull()
 })
 
 it('renders no labels card when the transaction has no labels', async () => {

@@ -405,7 +405,7 @@ func (s *Service) importRow(
 		}
 		payeeID = namedID(p)
 	}
-	// Budget and reporting tags share one name space per owner: a name the
+	// Tags and labels share one name space per owner: a name the
 	// other kind already holds is left out of the row instead of failing it.
 	if overrideTag != nil {
 		id, _ := vo.ParseId(overrideTag.ID)

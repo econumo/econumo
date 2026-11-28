@@ -266,7 +266,7 @@ func (s *Service) checkReferences(ctx context.Context, userID vo.Id, st *model.N
 // follow-up ReplaceLabels one INSERT per id, both inside the open write
 // transaction (BulkUpdateTransactions caps its own id list at 100 for the
 // identical reason — see maxBulkUpdateIds in bulk.go). 50 is far past any
-// real classification (reporting labels tag a transaction along a handful of
+// real classification (labels tag a transaction along a handful of
 // axes, not hundreds) while keeping the per-request statement count small.
 const maxTransactionLabels = 50
 

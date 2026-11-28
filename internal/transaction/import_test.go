@@ -205,7 +205,7 @@ func TestImportReportsInvalidLabelNameAsRowError(t *testing.T) {
 	}
 }
 
-// A labels cell naming one of the owner's BUDGET tags (case-insensitively)
+// A labels cell naming one of the owner's tags (case-insensitively)
 // leaves that label out and still imports the row: tags and labels share one
 // per-owner name space, so creating it would be refused, and the import
 // never calls CreateLabel for it.

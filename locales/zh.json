@@ -237,10 +237,10 @@
           "label": "标签"
         },
         "label": {
-          "label": "统计标签"
+          "label": "标记"
         },
         "tags": {
-          "label": "标签"
+          "label": "标签和标记"
         },
         "author": {
           "label": "创建者"
@@ -418,7 +418,7 @@
         "category": "分类",
         "description": "说明",
         "payee": "收款人",
-        "extras": "标签",
+        "extras": "标签和标记",
         "preview": "核对并导入"
       },
       "file": {
@@ -515,13 +515,13 @@
         "status_existing": "您现有的收款人"
       },
       "extras": {
-        "title": "你的文件里有标签吗？",
+        "title": "你的文件里有标签或标记吗？",
         "leave_out": "不导入",
         "role": {
-          "tag": "预算标签",
-          "labels": "统计标签"
+          "tag": "标签",
+          "labels": "标记"
         },
-        "separator_question": "有多个标签时，它们之间用以下符号分隔",
+        "separator_question": "有多个标记时，它们之间用以下符号分隔",
         "tab": "制表符",
         "newline": "换行",
         "custom_separator": "其他",
@@ -531,14 +531,20 @@
         },
         "answer": "还会一起带过来：",
         "found": {
-          "tag": "您文件中的预算标签",
-          "labels": "您文件中的统计标签"
+          "tag": "您文件中的标签",
+          "labels": "您文件中的标记"
         },
-        "status_new": "新标签",
-        "status_existing": "您现有的标签",
+        "status_new": {
+          "tag": "新标签",
+          "labels": "新标记"
+        },
+        "status_existing": {
+          "tag": "您现有的标签",
+          "labels": "您现有的标记"
+        },
         "status_taken": {
-          "tag": "略过：已是统计标签",
-          "labels": "略过：已是预算标签"
+          "tag": "略过：已是标记",
+          "labels": "略过：已是标签"
         }
       },
       "preview": {
@@ -575,7 +581,7 @@
         "no_account": "没有账户名称",
         "user_skipped": "已由你跳过",
         "unconfirmed": "已发送，但回应丢失：请检查账户",
-        "too_many_labels": "统计标签超过 50 个"
+        "too_many_labels": "标记超过 50 个"
       },
       "continue": "继续",
       "step_of": "第 {n} 步，共 {total} 步 · {title}",
@@ -594,7 +600,7 @@
         "category": "文件中没有看起来像类别的内容，所以这里列出全部。",
         "description": "文件中没有看起来像描述的内容，所以这里列出全部。",
         "payee": "文件中没有看起来像收款方的内容，所以这里列出全部。",
-        "tags": "文件中没有看起来像标签的内容，所以这里列出全部。"
+        "tags": "文件中没有看起来像标签或标记的内容，所以这里列出全部。"
       },
       "only_one": {
         "date": "这是文件中唯一看起来像日期的部分。",
@@ -603,7 +609,7 @@
         "category": "这是文件中唯一看起来像类别的部分。",
         "description": "这是文件中唯一看起来像描述的部分。",
         "payee": "这是文件中唯一看起来像收款方的部分。",
-        "tags": "这是文件中唯一看起来像标签的部分。"
+        "tags": "这是文件中唯一看起来像标签或标记的部分。"
       },
       "now_used": "已用作{role}",
       "summary": {
@@ -1150,7 +1156,7 @@
         "changed_category": "分类已设置为“{name}”。是否为类似的导入创建规则？",
         "changed_payee": "收款人已设置为“{name}”。是否为类似的导入创建规则？",
         "changed_tag": "标签已设置为“{name}”。是否为类似的导入创建规则？",
-        "changed_labels": "已添加统计标签“{names}”。是否为类似的导入创建规则？",
+        "changed_labels": "已添加标记“{names}”。是否为类似的导入创建规则？",
         "existing_rule": "此交易已由规则“{rule}”分类。",
         "match_count": "匹配此次导入中的 {count} 笔交易",
         "not_now": "暂不",
@@ -1177,8 +1183,8 @@
         "case_sensitive": "区分大小写",
         "category": "分类",
         "payee": "收款人",
-        "tag": "预算标签",
-        "labels": "统计标签",
+        "tag": "标签",
+        "labels": "标记",
         "match_count": "匹配 {count} 笔已导入的交易",
         "when": "当",
         "then": "则",
@@ -1920,8 +1926,8 @@
             }
           },
           "labels": {
-            "heading": "统计标签",
-            "info": "统计标签显示钱花在了什么上。标记人物、宠物或地点——孩子、狗、第二处住所——即可看到你花了多少。一笔交易可以有多个统计标签。"
+            "heading": "标记",
+            "info": "标记显示钱花在了什么上。标记人物、宠物或地点——孩子、狗、第二处住所——即可看到你花了多少。一笔交易可以有多个标记。"
           },
           "uncategorized": {
             "info": "尚未归类的支出。为这些交易指定分类后，它们会进入上方的预算，你就可以为其做计划。"
@@ -2228,12 +2234,12 @@
     "tags": {
       "pages": {
         "settings": {
-          "menu_item": "标签",
-          "header": "标签",
-          "info": "预算标签帮助你规划一个项目或事件——一次旅行、一场婚礼、一次装修。一笔交易只能有一个这样的标签，以便规划它的总支出。统计标签显示钱花到了哪里：标记人物、宠物或地点。这类标签一笔交易可以有多个——它们不参与预算。",
-          "section_budget": "预算标签",
-          "section_reporting": "统计标签",
-          "create_tag": "创建标签",
+          "menu_item": "标签和标记",
+          "header": "标签和标记",
+          "info": "标签帮助你规划一个项目或事件——一次旅行、一场婚礼、一次装修。一笔交易只能有一个标签，以便规划它的总支出。标记显示钱花到了哪里：标记人物、宠物或地点。一笔交易可以有多个标记——它们不参与预算。",
+          "section_budget": "标签",
+          "section_reporting": "标记",
+          "create_tag": "创建标签或标记",
           "archived_item": "已归档"
         }
       },
@@ -2252,15 +2258,15 @@
       "forms": {
         "tag": {
           "kind": {
-            "tag": "预算标签",
-            "label": "统计标签",
-            "tag_option": "预算标签",
+            "tag": "标签",
+            "label": "标记",
+            "tag_option": "标签",
             "tag_hint": "规划一个项目或事件。每笔交易只能有一个标签。",
-            "label_option": "统计标签",
-            "label_hint": "分析钱花在了什么上。每笔交易可以有多个标签。",
-            "locked_note": "标签的用途在创建后无法更改。"
+            "label_option": "标记",
+            "label_hint": "分析钱花在了什么上。每笔交易可以有多个标记。",
+            "locked_note": "创建后，标签不能改为标记，标记也不能改为标签。"
           },
-          "add_button": "添加标签",
+          "add_button": "添加标签或标记",
           "name": {
             "label": "名称",
             "validation": {
@@ -2279,20 +2285,20 @@
       },
       "modals": {
         "edit": {
-          "header": "编辑标签"
+          "header": "编辑标记"
         },
         "create": {
-          "header": "新建标签"
+          "header": "新建标记"
         },
         "delete": {
-          "title": "删除标签？"
+          "title": "删除标记？"
         }
       },
       "forms": {
         "label": {
           "name": {
             "validation": {
-              "invalid_name": "标签名称需为 3-64 个字符"
+              "invalid_name": "标记名称需为 3-64 个字符"
             }
           }
         }
@@ -2472,7 +2478,7 @@
       "categories": "分类",
       "payees": "收款人",
       "tags": "标签",
-      "labels": "统计标签",
+      "labels": "标记",
       "recurring": "定期交易",
       "transactions": "交易"
     },
@@ -2779,9 +2785,9 @@
       "rule_skip_not_applicable": "跳过规则无法应用于现有交易"
     },
     "label": {
-      "name_length": "标签名称需为 {min}-{max} 个字符。",
-      "cannot_be_merged": "无法合并所选标签。",
-      "list_empty": "标签列表为空。"
+      "name_length": "标记名称需为 {min}-{max} 个字符。",
+      "cannot_be_merged": "无法合并所选标记。",
+      "list_empty": "标记列表为空。"
     },
     "debt": {
       "payments_dont_cover": "还款金额不足以还清余额。请提高每期还款额，或将最后还款日设得更晚。",
@@ -2837,7 +2843,7 @@
       "account_not_available": "该账户不可用于此操作。",
       "item_not_available": "该交易不可用于此操作。",
       "invalid_import_file": "请上传有效的 CSV 文件。",
-      "too_many_labels": "一笔交易最多可以有 50 个统计标签。",
+      "too_many_labels": "一笔交易最多可以有 50 个标记。",
       "account_deleted": "该账户已删除。",
       "category_type_mismatch": "类别类型必须与交易类型一致。",
       "day_changed": "这一天的记录已被更改。请刷新后重试。",

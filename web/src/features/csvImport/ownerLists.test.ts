@@ -15,7 +15,7 @@ const empty = (): OwnerNames => ({ categories: new Set(), payees: new Set(), tag
 const me: RowOwner = { ownerId: 'me', readOnly: false }
 
 describe('resolveNames', () => {
-  it('leaves out a budget tag named like a reporting tag and the reverse, in the lists or made earlier in the file', () => {
+  it('leaves out a tag named like a label and the reverse, in the lists or made earlier in the file', () => {
     const lists = { ...empty(), labels: new Set(['holiday']) }
     const rows = [row({ tag: 'Holiday' }), row({ tag: 'Trip', labels: 'trip;Food' }), row({ labels: 'Car' }), row({ tag: 'car' })]
     const { byRow, names } = resolveNames(rows, ';', () => me, () => lists)

@@ -16,7 +16,7 @@ export type NameRole = 'category' | 'payee' | 'tag' | 'labels'
 
 /** what the import does with a name: finds it, creates it, or leaves it out of the row
     (`left_out`: a shared account's owner lacks it and the importer may not add it;
-    `taken`: a budget tag and a reporting tag cannot share a name) */
+    `taken`: a tag and a label cannot share a name) */
 export type NameOutcome = 'existing' | 'new' | 'left_out' | 'taken'
 
 /** one owner's names, by `nameKey` (categories by `categoryKey`), archived ones included:
@@ -63,7 +63,7 @@ const PRIORITY: NameOutcome[] = ['new', 'existing', 'taken', 'left_out']
 
 /**
  * The server's name resolution, replayed: rows top-down, each row's category, payee, budget
- * tag, then reporting tags, in the lists of the row's account owner, adding what it creates
+ * tag, then labels, in the lists of the row's account owner, adding what it creates
  * as it goes. Only rows that will upload count: a name found only on a skipped row is never
  * created.
  */

@@ -83,8 +83,8 @@ it('lists tags and labels under separate section captions, each with its stored 
   expect(screen.getByText('health')).toBeInTheDocument()
   // the page title is 'Tags'; the two sections qualify the purposes
   expect(screen.getAllByText('Tags')).toHaveLength(1)
-  expect(screen.getByText('Budget tags')).toBeInTheDocument()
-  expect(screen.getByText('Reporting tags')).toBeInTheDocument()
+  expect(screen.getByText('Tags')).toBeInTheDocument()
+  expect(screen.getByText('Labels')).toBeInTheDocument()
   // the row icon is the row's OWN stored value, not a kind-derived constant
   expect(screen.getByText('flight')).toBeInTheDocument()
   expect(screen.getByText('sell')).toBeInTheDocument()

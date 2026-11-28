@@ -4,7 +4,7 @@ import type { Id } from '@/api/types'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { budgetCurrentPeriod, currentPeriod } from './period'
 
-/** the reporting-tags folder exists only in rendering: no folder row stands behind
+/** the labels folder exists only in rendering: no folder row stands behind
  *  it, so its fold state is keyed by a reserved literal no element id (a UUID) can
  *  collide with; the table and the phone view share it */
 export type BudgetMode = 'budget' | 'plan'

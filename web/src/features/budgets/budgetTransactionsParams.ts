@@ -10,7 +10,7 @@ export function budgetTransactionsParams(budgetId: Id, target: BudgetTransaction
   // which returns the complement of what the row shows.
   const isUncategorized = target.id === UNCATEGORIZED_ID
   const parentTagId = target.parent?.type === BudgetElementType.TAG ? target.parent.id : undefined
-  // a category listed under a reporting label narrows the same way; labelId is
+  // a category listed under a label narrows the same way; labelId is
   // the one filter the backend accepts alongside categoryId/uncategorized
   const parentLabelId = target.parent?.type === 'label' ? target.parent.id : undefined
   return {

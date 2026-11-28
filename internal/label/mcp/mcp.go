@@ -38,14 +38,14 @@ type archivedResult struct {
 }
 
 type mergeLabelInput struct {
-	SourceID string `json:"sourceId" jsonschema:"id (UUID) of the reporting tag to absorb and DELETE, from list_labels"`
-	TargetID string `json:"targetId" jsonschema:"id (UUID) of the reporting tag to keep, from list_labels"`
+	SourceID string `json:"sourceId" jsonschema:"id (UUID) of the label to absorb and DELETE, from list_labels"`
+	TargetID string `json:"targetId" jsonschema:"id (UUID) of the label to keep, from list_labels"`
 }
 
 func Register(read *applabel.ReadService, write *applabel.Service) webmcp.Register {
 	return func(s *sdk.Server) {
 		sdk.AddTool(s, webmcp.ReadOnlyTool("list_labels", "List labels",
-			"The user's reporting labels (cross-cutting, budget-independent classifications): id, name, isArchived (0/1)."),
+			"The user's labels (cross-cutting, budget-independent classifications): id, name, isArchived (0/1)."),
 			func(ctx context.Context, req *sdk.CallToolRequest, in emptyInput) (*sdk.CallToolResult, model.GetLabelListResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "list_labels")
 				userID, err := webmcp.UserID(ctx)
@@ -60,7 +60,7 @@ func Register(read *applabel.ReadService, write *applabel.Service) webmcp.Regist
 			})
 
 		sdk.AddTool(s, webmcp.WriteTool("create_label", "Create label",
-			"Create a new reporting label owned by the caller. See list_labels for existing ids."),
+			"Create a new label owned by the caller. See list_labels for existing ids."),
 			func(ctx context.Context, req *sdk.CallToolRequest, in createLabelInput) (*sdk.CallToolResult, model.CreateLabelResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "create_label")
 				userID, err := webmcp.UserID(ctx)
@@ -78,7 +78,7 @@ func Register(read *applabel.ReadService, write *applabel.Service) webmcp.Regist
 			})
 
 		sdk.AddTool(s, webmcp.DestructiveTool("merge_label", "Merge labels",
-			"Merge one reporting tag into another: moves every transaction and recurring template from sourceId to targetId, then DELETES sourceId. Cannot be undone; confirm with the user before calling."),
+			"Merge one label into another: moves every transaction and recurring template from sourceId to targetId, then DELETES sourceId. Cannot be undone; confirm with the user before calling."),
 			func(ctx context.Context, req *sdk.CallToolRequest, in mergeLabelInput) (*sdk.CallToolResult, model.MergeLabelResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "merge_label")
 				userID, err := webmcp.UserID(ctx)

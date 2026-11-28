@@ -255,7 +255,7 @@ type importsTransactionWriterSource interface {
 // importsTransactionAdapter is the transaction feature's create/update
 // use cases, narrowed to what an import touches. Update goes through the
 // labels-preserving variant: a tip amount correction changes only the
-// amount, never the reporting labels the user attached by hand.
+// amount, never the labels the user attached by hand.
 type importsTransactionAdapter struct {
 	svc importsTransactionWriterSource
 }
