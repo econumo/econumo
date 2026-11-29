@@ -79,6 +79,14 @@ ECONUMO_AI_DSN=econumo://billing.econumo.com?model=gpt-5-mini&decision_model=gpt
 - `decision_model` is allowed on `openai://` and `econumo://` only.
   `anthropic://…&decision_model=…` fails at boot (Anthropic has no Decisions
   API).
+- `anthropic://` is **deprecated** (Dmitry, 2026-11-28): Anthropic has no
+  Decisions API, so a deployment on it can never run the decision features.
+  It keeps working for completions in this release. At boot, an
+  `anthropic://` DSN logs one WARN (`ai dsn scheme is deprecated`, field
+  `scheme=anthropic`, never the DSN), and `docs/full.env.example`,
+  CLAUDE.md and the release notes mark it deprecated with the reason and the
+  replacement (`openai://` with `decision_model`, or `econumo://`). Removal is
+  a later release, not part of this work.
 - Config fields: keep `AIEnabled` meaning "completions configured" (`model`
   set) and add `AIDecisionModel string` + `AIDecisionsEnabled bool`. The
   endpoint and key are shared.
@@ -200,6 +208,9 @@ of the `input_json` part, and that questions carry only names and keys.
   area if `TestAIEval_Suggestions` doesn't already score payees separately)
   drive the production decision builders against the real Decisions API, in
   English and Russian, threshold `aieval.PassThreshold` (0.90) unchanged.
+- The completion areas move from Anthropic to OpenAI (my call, follows the
+  deprecation and production's switch): `aieval.EvalQuery` becomes an OpenAI
+  chat model, and the `ECONUMO_AI_EVAL_DSN` secret an `openai://` DSN.
 - They read a second variable, `ECONUMO_AI_EVAL_DECISION_DSN`
   (`openai://<key>@api.openai.com`, default query
   `decision_model=gpt-6-luna`), and skip when it is unset; the completion
@@ -260,9 +271,9 @@ Production follows `edge` (every push to `main` deploys), so order matters:
    before step 3.
 3. Merge econumo.
 
-Release notes: self-hosters with an Anthropic or local-model DSN lose icon,
-savings and payee suggestions; to keep them, use OpenAI with
-`decision_model=gpt-6-luna`.
+Release notes: `anthropic://` is deprecated. Self-hosters with an Anthropic
+or local-model DSN lose icon, savings and payee suggestions; to keep them, use
+OpenAI with `decision_model=gpt-6-luna`.
 
 ## Approaches considered
 
