@@ -283,14 +283,16 @@ describe('usePostRecurring with an end date', () => {
   })
 })
 
-it('useCompleteRecurring toasts a refusal', async () => {
+it('useCompleteRecurring toasts a refusal and refetches the list', async () => {
   server.use(http.post('*/api/v1/recurring/complete-recurring-transaction', () =>
     HttpResponse.json({ success: false, message: 'Recurring transaction not found', code: 400, errors: {} }, { status: 400 })))
-  const { wrapper } = makeWrapper()
+  const { queryClient, wrapper } = makeWrapper()
+  const spy = vi.spyOn(queryClient, 'invalidateQueries')
   const { result } = renderHook(() => useCompleteRecurring(), { wrapper })
   result.current.mutate('r1')
   await waitFor(() => expect(result.current.isError).toBe(true))
   expect(toast.error).toHaveBeenCalledWith('Recurring transaction not found')
+  expect(invalidatedKeys(spy)).toContain(JSON.stringify(queryKeys.recurring))
 })
 
 describe('usePostRecurring refused', () => {

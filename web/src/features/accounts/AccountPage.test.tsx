@@ -471,6 +471,32 @@ it('posting a future template renders the next occurrence as a new row, not the 
   expect(screen.getByTestId('tx-r1')).not.toBe(tapped)
 })
 
+it('a post refused because the series ended elsewhere closes the preview once the list refetches', async () => {
+  mockViewport(true)
+  const day = 24 * 3600 * 1000
+  const stamp = (d: Date) => `${d.toISOString().slice(0, 10)} 12:00:00`
+  const template = {
+    id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '9.99', categoryId: 'cat-food', payeeId: null, tagId: null, description: 'sub',
+    schedule: 'monthly', nextPaymentAt: stamp(new Date(Date.now() + 5 * day)), endsAt: null, completedAt: null as string | null,
+  }
+  let list = [template]
+  server.use(
+    ...coreHandlers({ recurring: [template], transactions: [] }),
+    http.post('*/api/v1/recurring/post-recurring-transaction', () => {
+      list = [{ ...template, completedAt: stamp(new Date()) }]
+      return HttpResponse.json({ success: false, message: 'This recurring transaction has ended.', code: 400, errors: {} }, { status: 400 })
+    }),
+  )
+  server.use(http.get('*/api/v1/recurring/get-recurring-transaction-list', () => HttpResponse.json({ success: true, message: '', data: { items: list } })))
+  renderPage()
+  const user = userEvent.setup()
+  await user.click(await screen.findByTestId('tx-r1'))
+  await user.click(await screen.findByRole('button', { name: 'Post' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Post' })).toBeNull())
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
 it('colours the Not posted label red only when the template is due', async () => {
   mockViewport(false)
   const day = 24 * 3600 * 1000

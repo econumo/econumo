@@ -24,7 +24,7 @@ import { entryKey } from './historyDrop'
 import type { HistoryDrop } from './historyDrop'
 import { useUserData } from '@/features/user/queries'
 import { useDeleteTransaction, useMoveTransaction } from '@/features/transactions/queries'
-import { useDeleteRecurring, usePostRecurring, useRecurring, useSkipRecurring } from '@/features/recurring/queries'
+import { isCompletedRecurring, useDeleteRecurring, usePostRecurring, useRecurring, useSkipRecurring } from '@/features/recurring/queries'
 import { ViewRecurringDialog } from '@/features/recurring/ViewRecurringDialog'
 import { recurringPostPayload } from '@/features/recurring/postPayload'
 import { useExchange } from '@/features/currencies/useExchange'
@@ -64,9 +64,13 @@ export function AccountPage() {
   const [recurringDeleteTarget, setRecurringDeleteTarget] = useState<RecurringDto | null>(null)
   const [preview, setPreview] = useState<ViewTransaction | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<ViewTransaction | null>(null)
-  // the template being previewed: reached either from its own (unposted) list row
-  // or from the provenance row inside a posted transaction's preview
-  const [recurringPreview, setRecurringPreview] = useState<RecurringDto | null>(null)
+  // the template being previewed from its own (unposted) list row, read from
+  // the live list: one completed or deleted elsewhere (a refused post or skip
+  // refetches the list) closes the preview instead of offering Post again
+  const [recurringPreviewId, setRecurringPreviewId] = useState<string | null>(null)
+  const recurringPreview = recurringPreviewId
+    ? (recurringList?.find((rt) => rt.id === recurringPreviewId && !isCompletedRecurring(rt)) ?? null)
+    : null
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const liveEntries = useAccountTransactions(id, search)
   // A drop shows at once: the list keeps the dropped arrangement until the
@@ -306,7 +310,7 @@ export function AccountPage() {
                 }
                 const rt = entry.transaction.recurring
                 if (rt) {
-                  setRecurringPreview(rt)
+                  setRecurringPreviewId(rt.id)
                 } else {
                   setPreview(entry.transaction)
                 }
@@ -464,17 +468,17 @@ export function AccountPage() {
       {recurringPreview ? (
         <ViewRecurringDialog
           recurring={recurringPreview}
-          onClose={() => setRecurringPreview(null)}
+          onClose={() => setRecurringPreviewId(null)}
           onPost={() => {
             postRecurring.mutate(recurringPostPayload(recurringPreview, accounts ?? [], exchangeFn), {
-              onSuccess: () => setRecurringPreview(null),
+              onSuccess: () => setRecurringPreviewId(null),
             })
           }}
           onSkip={() => {
-            skipRecurring.mutate(recurringPreview.id, { onSuccess: () => setRecurringPreview(null) })
+            skipRecurring.mutate(recurringPreview.id, { onSuccess: () => setRecurringPreviewId(null) })
           }}
           onEdit={() => {
-            setRecurringPreview(null)
+            setRecurringPreviewId(null)
             openRecurringModal({ recurring: recurringPreview })
           }}
           canChange={canChangeTransaction}

@@ -121,6 +121,7 @@ export function useSkipRecurring() {
 }
 
 export function useCompleteRecurring() {
+  const queryClient = useQueryClient()
   const replace = useReplaceRecurring()
   return useMutation({
     mutationFn: (id: Id) => recurringApi.completeRecurring(id),
@@ -128,11 +129,15 @@ export function useCompleteRecurring() {
       replace(item)
       trackEvent(METRICS.RECURRING_COMPLETE)
     },
-    onError: toastRefusal,
+    onError: (err) => {
+      toastRefusal(err)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
+    },
   })
 }
 
 export function useUncompleteRecurring() {
+  const queryClient = useQueryClient()
   const replace = useReplaceRecurring()
   return useMutation({
     mutationFn: (id: Id) => recurringApi.uncompleteRecurring(id),
@@ -140,7 +145,10 @@ export function useUncompleteRecurring() {
       replace(item)
       trackEvent(METRICS.RECURRING_UNCOMPLETE)
     },
-    onError: toastRefusal,
+    onError: (err) => {
+      toastRefusal(err)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
+    },
   })
 }
 
