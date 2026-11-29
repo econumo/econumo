@@ -37,7 +37,8 @@ import { SelectCard } from '@/features/transactions/SelectCard'
 import { TransactionDatePicker } from '@/features/transactions/TransactionDatePicker'
 import type { TransactionType } from '@/api/dto/transaction'
 import type { RecurringSchedule } from '@/api/dto/recurring'
-import { useCreateRecurring, useUpdateRecurring } from './queries'
+import { useCreateRecurring, useRecurring, useUpdateRecurring } from './queries'
+import { RecurringStatusAction } from './RecurringStatusAction'
 import { useRecurringForm, buildRecurringPayload } from './useRecurringForm'
 import { useFormErrors } from '@/hooks/useFormErrors'
 
@@ -57,6 +58,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
   const { data: user } = useUserData()
   const createRecurring = useCreateRecurring()
   const updateRecurring = useUpdateRecurring()
+  const { data: recurringList } = useRecurring()
 
   const { form, patch, setType, setSchedule, account } = useRecurringForm(params, visibleAccountsFirst(accounts, folders))
   const { errors, setErrors, clear: clearError } = useFormErrors<Record<string, string | undefined>>()
@@ -66,6 +68,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
   const isExpense = form.type === 'expense'
   const ownerId = account?.owner.id
   const canEditData = canChangeAccountData(account, user?.id)
+  const storedRecurring = form.isNew ? undefined : recurringList?.find((r) => r.id === form.id)
 
   const hiddenAccountIds = hiddenFolderAccountIds(accounts, folders)
   const currentCategories = categoryOptions(categories, form.type, ownerId)
@@ -348,6 +351,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
             onChange={(e) => patch({ description: e.target.value })}
           />
         </CardField>
+        {storedRecurring ? <RecurringStatusAction recurring={storedRecurring} canChange={canEditData} onDone={onDone} /> : null}
       </form>
 
       <TagDialog

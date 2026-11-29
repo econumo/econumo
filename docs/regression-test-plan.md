@@ -1404,6 +1404,10 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       list; when its end date had already passed it also clears the end date, so
       the rule repeats again from its next payment (set a new end in Edit).
       A completed rule's preview shows "Ended {date}" and no Post/Skip.
+- [ ] 📱 The recurring preview (Inbox Due, account page, search) and the edit
+      dialog also carry Complete (with the same confirmation) for an active
+      rule and Uncomplete for a completed one, as a small muted button; the
+      edit dialog closes after either. A new rule's dialog shows neither.
 - [ ] Complete and Uncomplete are disabled offline (the other write controls'
       offline rule applies); they work again once back online.
 - [ ] A completed rule is gone from the Inbox Due section and the Inbox badge,

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -304,4 +304,17 @@ describe('Ends on', () => {
     expect(await screen.findByText('The end date must be on or after the next payment.')).toBeInTheDocument()
     expect(useUiStore.getState().recurringModal).not.toBeNull()
   })
+})
+
+it('editing offers Complete or Uncomplete; creating offers neither', async () => {
+  const queryClient = renderDialog()
+  queryClient.setQueryData(queryKeys.recurring, [{ ...wireRecurringAsDto, endsAt: null, completedAt: '2026-06-02 01:00:00' }])
+  useUiStore.getState().openRecurringModal({ recurring: wireRecurringAsDto })
+  await screen.findByRole('heading', { name: 'Recurring transaction' })
+  expect(await screen.findByTestId('recurring-status-action')).toHaveTextContent('Uncomplete')
+
+  act(() => useUiStore.setState({ recurringModal: null }))
+  act(() => useUiStore.getState().openRecurringModal({}))
+  await screen.findByRole('button', { name: 'Add' })
+  expect(screen.queryByTestId('recurring-status-action')).toBeNull()
 })
