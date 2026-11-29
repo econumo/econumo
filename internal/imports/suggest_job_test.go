@@ -20,6 +20,7 @@ import (
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/fixture"
+	"github.com/econumo/econumo/prompts"
 )
 
 type completerCall struct {
@@ -60,14 +61,19 @@ func (c *fakeCompleter) Complete(ctx context.Context, userID, system, user strin
 // Decide answers step 2 from the same scripted replies: each row's "payeeId"
 // becomes a choice of the option the request gave that payee's name (an id it
 // did not offer is passed on as the choice, which the server ignores), at
-// confidence 0.9. The call is recorded with the request as its user text.
+// confidence 0.9. The call is recorded with the request as its user text and
+// a question's instructions as its system text.
 func (c *fakeCompleter) Decide(ctx context.Context, userID string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
 	raw, _ := json.Marshal(struct {
 		State     any                    `json:"state"`
 		Questions map[string]ai.Question `json:"questions"`
 	}{req.State, req.Questions})
 	deadline, _ := ctx.Deadline()
-	c.calls = append(c.calls, completerCall{userID: userID, user: string(raw), schema: "decision", deadline: deadline})
+	call := completerCall{userID: userID, user: string(raw), schema: "decision", deadline: deadline}
+	for _, q := range req.Questions {
+		call.system = q.Instructions
+	}
+	c.calls = append(c.calls, call)
 	if c.onCall != nil {
 		c.onCall()
 	}
@@ -993,6 +999,9 @@ func TestSuggestTwoStepPayee(t *testing.T) {
 	}
 	if strings.Contains(second.user, bb) || !strings.Contains(second.user, `"p1":"Blue Bottle Coffee"`) || strings.Contains(second.user, "Starbucks") || strings.Contains(second.user, "Cafes") {
 		t.Fatalf("step 2 request = %s", second.user)
+	}
+	if lead, _, _ := strings.Cut(prompts.Payee, "{{"); lead == "" || !strings.HasPrefix(second.system, lead) {
+		t.Fatalf("step 2 instructions = %q, want prompts.Payee", second.system)
 	}
 	if first.schema != "import_suggestions" || second.schema != "decision" {
 		t.Fatalf("schemas = %q, %q", first.schema, second.schema)

@@ -429,6 +429,7 @@ func (s *Service) askSuggestions(ctx context.Context, owner vo.Id, rows []sugges
 		// step 1's categories, and the payees answered, still stand
 		slog.Warn("import suggest payees failed", append([]any{"user_id", owner.String()}, ai.LogAttrs(err)...)...)
 	}
+	// noneOf has no consumer yet: the NoNewPayee work (PR #501) is its reader.
 	picks, _, unknown := readPayeeAnswers(answers, candidates, keys)
 	ai.LogUnknownKeys(owner.String(), "payees", unknown)
 	for k, id := range picks {

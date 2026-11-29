@@ -265,13 +265,17 @@ func buildPayeeDecision(rows []suggestRow, replies map[string]suggestReplyRow, c
 			criteria[keys.Key(c.ID)] = c.Name
 		}
 		criteria[payeeNone] = "none of these is the same merchant"
+		payee := strconv.Quote(aiPayee(r.Link))
 		merchants := make([]string, 0, len(replies[k].Merchants))
 		for _, m := range replies[k].Merchants {
 			merchants = append(merchants, strconv.Quote(m))
 		}
+		if len(merchants) == 0 {
+			merchants = []string{payee}
+		}
 		questions[k] = ai.Question{
 			Type:         ai.QuestionChoice,
-			Instructions: strings.NewReplacer("{{payee}}", strconv.Quote(aiPayee(r.Link)), "{{merchants}}", strings.Join(merchants, ", ")).Replace(prompts.Payee),
+			Instructions: strings.NewReplacer("{{payee}}", payee, "{{merchants}}", strings.Join(merchants, ", ")).Replace(prompts.Payee),
 			Criteria:     criteria,
 		}
 	}

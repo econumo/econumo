@@ -694,6 +694,8 @@ func TestBuildPayeeDecision_Keys(t *testing.T) {
 	require.True(t, strings.Contains(q2.Instructions, `"BLUE BOTTLE SF"`))
 	require.True(t, strings.Contains(q2.Instructions, `"Blue Bottle", "Blue Bottle Coffee"`))
 	require.False(t, strings.Contains(q0.Instructions, "{{"))
+	bare, _ := buildPayeeDecision([]suggestRow{sRow(sLink("ZOO MARKET 12", "", day))}, map[string]suggestReplyRow{}, map[string][]model.ImportNamed{"0": {bb}}, "en", "UTC")
+	require.True(t, strings.Contains(bare.Questions["0"].Instructions, `known as "ZOO MARKET 12".`))
 	id, ok := keys.ID("p2")
 	require.True(t, ok)
 	require.Equal(t, philz.ID, id)
