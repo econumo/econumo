@@ -26,7 +26,7 @@ const applied = (track: MockInstance<typeof metrics.trackEvent>) =>
 
 beforeEach(() => {
   localStorage.clear()
-  window.econumoConfig = { AI_ENABLED: true }
+  window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({
     matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
   }))

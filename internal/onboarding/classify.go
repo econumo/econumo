@@ -83,10 +83,23 @@ func (s *Service) classify(ctx context.Context, userID, budgetID vo.Id, accountI
 	if len(facts.Accounts) == 0 {
 		return nil
 	}
-	if !s.mayAsk(ctx, userID) {
-		return nil
+	byKey := make(map[string]promptAccount, len(facts.Accounts))
+	for _, a := range facts.Accounts {
+		byKey[a.Key] = a
 	}
-	answers, askErr := ai.DecideAll(ctx, s.decider, userID.String(), buildSavingsDecision(facts), ai.MaxDecisionQuestions)
+	// The ai option is re-read before each part: an opt-out mid-request sends
+	// no further part.
+	stateFor := func(ctx context.Context, keys []string) (any, bool) {
+		if !s.mayAsk(ctx, userID) {
+			return nil, false
+		}
+		part := promptFacts{Timezone: facts.Timezone, Language: facts.Language, Accounts: make([]promptAccount, 0, len(keys))}
+		for _, k := range keys {
+			part.Accounts = append(part.Accounts, byKey[k])
+		}
+		return part, true
+	}
+	answers, askErr := ai.DecideAllParts(ctx, s.decider, userID.String(), buildSavingsDecision(facts), ai.MaxDecisionQuestions, stateFor)
 	var picked []vo.Id
 	for i, a := range facts.Accounts {
 		if ans, ok := answers[a.Key]; ok && ans.Type == ai.QuestionNoul && ans.Noul >= savingsThreshold {

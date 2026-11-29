@@ -404,3 +404,32 @@ func TestClassify_OverTheCapSkipsTheJob(t *testing.T) {
 		t.Fatalf("marked = %v, calls = %d", b.marked, d.calls)
 	}
 }
+
+// The option is re-read before each part: opting out after the first part
+// sends no further part, and each part carries only its own accounts.
+func TestClassify_OptOutMidRequestSendsNoMoreParts(t *testing.T) {
+	accounts := manyAccounts{n: ai.MaxDecisionQuestions + 1}
+	var mu sync.Mutex
+	var sent []int
+	dec := decideFunc(func(_ context.Context, req ai.DecisionRequest) (map[string]ai.Answer, error) {
+		raw, _ := json.Marshal(req.State)
+		var st savingsState
+		_ = json.Unmarshal(raw, &st)
+		mu.Lock()
+		sent = append(sent, len(req.Questions))
+		mu.Unlock()
+		if len(st.Accounts) != len(req.Questions) {
+			t.Errorf("state carries %d accounts for %d questions", len(st.Accounts), len(req.Questions))
+		}
+		return map[string]ai.Answer{}, nil
+	})
+	b := &fakeBudgets{}
+	// one read reserves the job, one lets the first part go
+	svc := onboarding.NewService(b, accounts, &turnsOffAfter{n: 2})
+	svc.SetDecider(dec, nil)
+	svc.SetRunner(func(job func()) { job() })
+	schedule(context.Background(), svc, cash)
+	if len(sent) != 1 {
+		t.Fatalf("parts sent = %v, want only the one asked before the opt-out", sent)
+	}
+}

@@ -28,6 +28,9 @@ func (d *suggestDecider) Decide(ctx context.Context, _ string, req ai.DecisionRe
 	d.calls++
 	d.req = req
 	d.mu.Unlock()
+	if d.reply == nil {
+		return map[string]ai.Answer{}, nil
+	}
 	a, err := d.reply(ctx)
 	if err != nil {
 		return nil, err
@@ -237,5 +240,33 @@ func TestSuggestIcon_AClientGoneMidCallStillCachesTheAnswer(t *testing.T) {
 	suggest(t, svc, ctx, mortgage)
 	if icon := suggest(t, svc, context.Background(), mortgage); icon != "house" || d.count() != 1 {
 		t.Fatalf("icon %q, calls %d", icon, d.count())
+	}
+}
+
+// Only a well-formed answer is cached, even one suggesting nothing: a refusal,
+// another type or a missing answer is asked again next time.
+func TestSuggestIcon_OnlyRealAnswersAreCached(t *testing.T) {
+	for name, tc := range map[string]struct {
+		d     *suggestDecider
+		calls int
+	}{
+		"refusal":      {picking(ai.Answer{Type: "refusal", Choice: "house", Confidence: 1}), 2},
+		"wrong type":   {picking(ai.Answer{Type: ai.QuestionNoul, Choice: "house", Confidence: 1}), 2},
+		"empty answer": {picking(ai.Answer{}), 2},
+		"missing":      {&suggestDecider{reply: nil}, 2},
+		"low":          {picking(choice("house", 0.05)), 1},
+		"unknown icon": {picking(choice("rocket_ship", 1)), 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, _ := newSvc(tc.d, nil)
+			for range 2 {
+				if icon := suggest(t, svc, context.Background(), mortgage); icon != "" {
+					t.Fatalf("icon = %q", icon)
+				}
+			}
+			if n := tc.d.count(); n != tc.calls {
+				t.Fatalf("calls = %d, want %d", n, tc.calls)
+			}
+		})
 	}
 }

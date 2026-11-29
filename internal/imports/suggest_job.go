@@ -420,11 +420,31 @@ func (s *Service) askSuggestions(ctx context.Context, owner vo.Id, rows []sugges
 	if len(candidates) == 0 || s.decider == nil {
 		return replies, nil
 	}
-	if off, err := s.optedOut(ctx, owner); err != nil || off {
-		return nil, err
-	}
 	req, keys := buildPayeeDecision(rows, replies, candidates, language, timezone)
-	answers, err := ai.DecideAll(ctx, s.decider, owner.String(), req, ai.MaxDecisionQuestions)
+	// The opt-out is re-read before each part; one seen there drops the whole
+	// job's replies, as ask does.
+	var (
+		mu        sync.Mutex
+		optedOut  bool
+		optOutErr error
+	)
+	stateFor := func(ctx context.Context, _ []string) (any, bool) {
+		off, err := s.optedOut(ctx, owner)
+		if err != nil || off {
+			mu.Lock()
+			optedOut = true
+			if optOutErr == nil {
+				optOutErr = err
+			}
+			mu.Unlock()
+			return nil, false
+		}
+		return req.State, true
+	}
+	answers, err := ai.DecideAllParts(ctx, s.decider, owner.String(), req, ai.MaxDecisionQuestions, stateFor)
+	if optedOut {
+		return nil, optOutErr
+	}
 	if err != nil {
 		// step 1's categories, and the payees answered, still stand
 		slog.Warn("import suggest payees failed", append([]any{"user_id", owner.String()}, ai.LogAttrs(err)...)...)

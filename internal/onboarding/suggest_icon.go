@@ -80,7 +80,15 @@ func (s *Service) SuggestIcon(ctx context.Context, userID vo.Id, req model.Onboa
 	return out, nil
 }
 
-// askIcon asks the one question about item; "" is no usable answer.
+// errIconUnanswered is a reply without a well-formed answer (a refusal,
+// another type, none at all): unlike an answer below the threshold, it says
+// nothing about the name, so it is not cached.
+type errIconUnanswered struct{}
+
+func (errIconUnanswered) Error() string { return "icon question not answered" }
+
+// askIcon asks the one question about item; "" is an answer that picks no
+// catalogue icon.
 func (s *Service) askIcon(ctx context.Context, userID vo.Id, facts promptFacts, item iconItem, kind string) (string, error) {
 	callCtx, cancel := context.WithTimeout(ctx, suggestIconTimeout)
 	defer cancel()
@@ -88,7 +96,11 @@ func (s *Service) askIcon(ctx context.Context, userID vo.Id, facts promptFacts, 
 	if err != nil {
 		return "", err
 	}
-	return pickedIcon(answers[item.Key]), nil
+	a, ok := answers[item.Key]
+	if !ok || a.Type != ai.QuestionChoice {
+		return "", errIconUnanswered{}
+	}
+	return pickedIcon(a), nil
 }
 
 // iconCache is a small LRU of answered suggestions, so a user retyping a name
