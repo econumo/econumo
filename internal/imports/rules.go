@@ -18,8 +18,8 @@ func NormalizeText(s string) string {
 }
 
 // ruleText picks the event text a match_field reads. external_payee is the
-// text that becomes the transaction description; description is the
-// provider's memo, which only SimpleFIN supplies — Apple Wallet events fall
+// bank's merchant text (the transaction description, except on an Apple Pay
+// tap a rule gave a payee); description is the provider's memo, which only SimpleFIN supplies — Apple Wallet events fall
 // back to the payee so a description rule still has something to match.
 func ruleText(field string, ev model.IngestEvent) string {
 	if field == model.ImportRuleMatchFieldDescription && ev.Description != "" {
