@@ -680,6 +680,7 @@
     "make_recurring": "Ustaw jako cykliczną",
     "not_posted": "Niezaksięgowana",
     "complete": "Zakończ",
+    "complete_now": "Zakończ teraz",
     "uncomplete": "Wznów",
     "complete_confirm": {
       "title": "Zakończyć tę transakcję cykliczną?",

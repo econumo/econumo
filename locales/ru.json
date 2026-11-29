@@ -680,6 +680,7 @@
     "make_recurring": "Сделать регулярной",
     "not_posted": "Не проведена",
     "complete": "Завершить",
+    "complete_now": "Завершить сейчас",
     "uncomplete": "Возобновить",
     "complete_confirm": {
       "title": "Завершить эту регулярную транзакцию?",

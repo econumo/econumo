@@ -344,7 +344,6 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
                 recurring={storedRecurring}
                 canChange={canEditData}
                 onDone={onDone}
-                inline
               />
             ) : null}
           </div>

@@ -680,6 +680,7 @@
     "make_recurring": "Rendi ricorrente",
     "not_posted": "Non registrata",
     "complete": "Concludi",
+    "complete_now": "Concludi ora",
     "uncomplete": "Riprendi",
     "complete_confirm": {
       "title": "Concludere questa transazione ricorrente?",

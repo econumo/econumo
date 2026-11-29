@@ -680,6 +680,7 @@
     "make_recurring": "Make recurring",
     "not_posted": "Not posted",
     "complete": "Complete",
+    "complete_now": "Complete now",
     "uncomplete": "Uncomplete",
     "complete_confirm": {
       "title": "Complete this recurring transaction?",

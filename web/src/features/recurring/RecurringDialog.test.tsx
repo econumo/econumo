@@ -318,3 +318,22 @@ it('editing offers Complete or Uncomplete; creating offers neither', async () =>
   await screen.findByRole('button', { name: 'Add' })
   expect(screen.queryByTestId('recurring-status-action')).toBeNull()
 })
+
+it('Complete now asks first, then completes the series and closes the dialog', async () => {
+  let completedId: string | null = null
+  server.use(http.post('*/api/v1/recurring/complete-recurring-transaction', async ({ request }) => {
+    completedId = ((await request.json()) as { id: string }).id
+    return HttpResponse.json({ success: true, message: '', data: { item: { ...wireRecurringAsDto, completedAt: '2026-11-29 10:00:00' } } })
+  }))
+  const user = userEvent.setup()
+  const queryClient = renderDialog()
+  queryClient.setQueryData(queryKeys.recurring, [{ ...wireRecurringAsDto, endsAt: null, completedAt: null }])
+  useUiStore.getState().openRecurringModal({ recurring: wireRecurringAsDto })
+  const action = await screen.findByTestId('recurring-status-action')
+  expect(action).toHaveTextContent('Complete now')
+  await user.click(action)
+  expect(completedId).toBeNull()
+  await user.click(await screen.findByRole('button', { name: 'Complete' }))
+  await waitFor(() => expect(completedId).toBe('r1'))
+  await waitFor(() => expect(useUiStore.getState().recurringModal).toBeNull())
+})

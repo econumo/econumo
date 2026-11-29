@@ -680,6 +680,7 @@
     "make_recurring": "Als wiederkehrend festlegen",
     "not_posted": "Nicht gebucht",
     "complete": "Abschließen",
+    "complete_now": "Jetzt abschließen",
     "uncomplete": "Wieder aufnehmen",
     "complete_confirm": {
       "title": "Diese wiederkehrende Transaktion abschließen?",

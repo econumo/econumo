@@ -9,7 +9,6 @@ import { useAccounts } from '@/features/accounts/queries'
 import { useCategories, useLabels, usePayees, useTags } from '@/features/classifications/queries'
 import { recurringAsTransaction } from './asTransaction'
 import { isCompletedRecurring } from './queries'
-import { RecurringStatusAction } from './RecurringStatusAction'
 
 export interface ViewRecurringDialogProps {
   recurring: RecurringDto
@@ -75,54 +74,50 @@ export function ViewRecurringDialog({
            template is here to be acted on, and on this sheet it posts outright
            rather than opening a prefilled form: a due template is already the
            transaction the user meant. Editing is the schedule row in the body,
-           and deleting lives on the settings list, not here. Complete sits
-           under the row so a series can end without a trip to Settings. */
-        <div className="flex flex-col gap-1">
-          <div className="flex gap-3 [&_button]:h-11">
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon"
-              className="size-11"
-              aria-label={t('common.button.cancel.label')}
-              title={t('common.button.cancel.label')}
-              onClick={onClose}
-            >
-              <ChevronDown className="size-4" />
-            </Button>
-            {completed ? null : onPost ? (
-              <>
-                <Button type="button" className="flex-1" disabled={!canAct || postPending || skipPending} onClick={onPost}>
-                  {t('recurring.preview.post')}
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="icon"
-                  className="size-11"
-                  disabled={!canAct || skipPending || postPending}
-                  aria-label={t('recurring.preview.skip')}
-                  title={t('recurring.preview.skip')}
-                  onClick={onSkip}
-                >
-                  <EntityIcon name="step_over" className="text-xl" />
-                </Button>
-              </>
-            ) : (
-              /* no Post (the settings list, where a template need not be due):
-                 skip carries the row as a labelled button instead */
+           and deleting lives on the settings list, not here. */
+        <div className="flex gap-3 [&_button]:h-11">
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon"
+            className="size-11"
+            aria-label={t('common.button.cancel.label')}
+            title={t('common.button.cancel.label')}
+            onClick={onClose}
+          >
+            <ChevronDown className="size-4" />
+          </Button>
+          {completed ? null : onPost ? (
+            <>
+              <Button type="button" className="flex-1" disabled={!canAct || postPending || skipPending} onClick={onPost}>
+                {t('recurring.preview.post')}
+              </Button>
               <Button
                 type="button"
                 variant="secondary"
-                className="flex-1"
-                disabled={!canAct || skipPending}
+                size="icon"
+                className="size-11"
+                disabled={!canAct || skipPending || postPending}
+                aria-label={t('recurring.preview.skip')}
+                title={t('recurring.preview.skip')}
                 onClick={onSkip}
               >
-                {t('recurring.preview.skip')}
+                <EntityIcon name="step_over" className="text-xl" />
               </Button>
-            )}
-          </div>
-          <RecurringStatusAction recurring={recurring} canChange={canChange} />
+            </>
+          ) : (
+            /* no Post (the settings list, where a template need not be due):
+               skip carries the row as a labelled button instead */
+            <Button
+              type="button"
+              variant="secondary"
+              className="flex-1"
+              disabled={!canAct || skipPending}
+              onClick={onSkip}
+            >
+              {t('recurring.preview.skip')}
+            </Button>
+          )}
         </div>
       }
     />

@@ -680,6 +680,7 @@
     "make_recurring": "设为定期交易",
     "not_posted": "未入账",
     "complete": "完成",
+    "complete_now": "立即完成",
     "uncomplete": "恢复",
     "complete_confirm": {
       "title": "完成这笔定期交易？",

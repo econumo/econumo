@@ -680,6 +680,7 @@
     "make_recurring": "Terugkerend maken",
     "not_posted": "Niet geboekt",
     "complete": "Afronden",
+    "complete_now": "Nu afronden",
     "uncomplete": "Hervatten",
     "complete_confirm": {
       "title": "Deze terugkerende transactie afronden?",

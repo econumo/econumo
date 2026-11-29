@@ -680,6 +680,7 @@
     "make_recurring": "Rendre récurrente",
     "not_posted": "Non validée",
     "complete": "Terminer",
+    "complete_now": "Terminer maintenant",
     "uncomplete": "Reprendre",
     "complete_confirm": {
       "title": "Terminer cette transaction récurrente ?",

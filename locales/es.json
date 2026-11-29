@@ -680,6 +680,7 @@
     "make_recurring": "Hacer recurrente",
     "not_posted": "Sin registrar",
     "complete": "Finalizar",
+    "complete_now": "Finalizar ahora",
     "uncomplete": "Reanudar",
     "complete_confirm": {
       "title": "¿Finalizar esta transacción recurrente?",
