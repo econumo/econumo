@@ -78,7 +78,8 @@ navigation (single-pane vs sidebar).
 - [ ] Forgot password: send code → email arrives (console transport prints its
       plain-text part, code included, to server stdout in dev; through Resend or
       SMTP it arrives as HTML with the logo, heading, code box and Open Econumo
-      button) → enter code + new password → old password rejected, new one
+      button; in Apple Mail the logo is about 144px wide, the size of the
+      newsletter's, and its "e" lines up with the heading) → enter code + new password → old password rejected, new one
       works; all other sessions of the user are revoked.
 - [ ] Recovery with a wrong/expired code → clear error, password unchanged.
 - [ ] Registering `JÖRG@…` stores and shows `jörg@…`. Signing in and Forgot password work from any
