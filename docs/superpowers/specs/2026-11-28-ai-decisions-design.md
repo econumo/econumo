@@ -1,197 +1,200 @@
-# AI decisions: a second kind of AI call (OpenAI Decisions API)
+# AI decisions: a second kind of AI call, through OpenRouter
 
-Status: design, approved approach 2026-11-28. Touches econumo and billing.
+Status: design, 2026-11-28. Touches econumo and billing.
 
 ## Why
 
-Some of Econumo's AI calls are not writing anything: they pick one item from a
-list we supply, or answer yes/no. They go through a chat LLM today, which takes
-about 1–2 s per call and costs output tokens. OpenAI's Decisions API
-(`POST /v1/decisions`, model `gpt-6-luna`, generally available) answers exactly
-this kind of question: typed answers (a probability, one of the supplied
-choices, or a score), with per-choice probabilities and a confidence. In
-independent tests it answers in about 250–400 ms median, 4–10× faster than an
-LLM, bills input tokens only ($0.10 per million), and supports zero data
-retention and EU processing.
+Some of Econumo's AI calls write nothing: they pick one item from a list we
+supply, or answer yes/no. They go through a chat LLM today, which takes 2–4 s
+per call. A decision model answers exactly this kind of question with typed
+answers (a probability, one of the supplied options, or a score), per-option
+probabilities and a confidence. Measured on our own eval cases (see
+Measurements), OpenAI's `gpt-6-luna-decisions` is as accurate as the chat
+model and 3–5× faster than even Luna as a chat model (one icon: 0.36 s vs
+1.7 s; gpt-5-mini today: 3.7 s).
 
-So Econumo gets two kinds of AI call:
+OpenRouter serves decision models through one format
+(`POST /api/alpha/decisions`), including `openai/gpt-6-luna-decisions` and
+`typesafe/jev-1.14`, reports `usage.cost` on every reply, and works with
+Dmitry's own OpenAI key (BYOK). So Econumo standardises on OpenRouter for all
+AI:
 
-- **Completion** (existing `Complete`): writes text. Stays on the chat LLM.
-- **Decision** (new `Decide`): picks from a list or answers yes/no. Moves to the
-  Decisions API.
+- **Completion** (existing `Complete`): writes text. OpenAI-compatible chat
+  completions, OpenRouter's `/api/v1/chat/completions`.
+- **Decision** (new `Decide`): picks from a list or answers yes/no.
+  OpenRouter's `/api/alpha/decisions`.
 
-Reference: <https://developers.openai.com/api/docs/guides/decisions>,
-<https://developers.openai.com/api/reference/resources/decisions/methods/create>.
+References: <https://openrouter.ai/docs/guides/features/decisions>,
+<https://openrouter.ai/openai/gpt-6-luna-decisions>.
 
 ## Goals
 
-- Econumo speaks OpenAI's formats only: `/chat/completions` (today) and
-  `/decisions` (new). It never learns another provider's decision format.
-- One setting, `ECONUMO_AI_DSN`, configures both kinds.
-- Billing's `econumo://` gateway serves `/v1/decisions` next to
-  `/v1/chat/completions` and records usage per user, as it does for chat.
+- Econumo talks to OpenRouter only, directly (`openrouter://`) or through
+  billing (`econumo://`, a pass-through proxy for OpenRouter).
+- One setting, `ECONUMO_AI_DSN`, configures both kinds of call.
+- Billing's gateway serves `/v1/decisions` next to `/v1/chat/completions` and
+  records usage and cost per user.
 - Savings detection, the payee pick for imported rows, and the three icon
-  calls become decisions.
+  calls become decisions, on `openai/gpt-6-luna-decisions`.
+- The chat model becomes `openai/gpt-6-luna` (passes every eval, about twice
+  as fast as gpt-5-mini).
+- `openai://` and `anthropic://` are deprecated.
 
 ## Non-goals
 
-- Jev (TypeSafe / OpenRouter) or any other decision provider. Considered and
-  dropped: its wire format differs and billing would have to translate.
-- Moving text-writing calls (rule suggestions' match text and merchants,
-  `suggest-match-text`) off the LLM.
-- Prompt caching, images, conversation history, `score` questions: unused.
+- OpenAI's own `/v1/decisions` format (different shape; OpenRouter reaches
+  the same model).
+- Moving text-writing calls off the LLM: rule suggestions step 1
+  (`suggest.md`), `suggest-match-text` (`match_text.md`), the CSV column
+  guess (`transaction/suggest_columns.go`).
+- Images, `score` and `box` questions, prompt caching, provider routing
+  options.
+- Removing the deprecated schemes (a later release).
 
 ## Anti-goals
 
-- **No fallback.** A decision call never falls back to the old LLM prompt.
-  When no decision model is configured, those calls do not run at all. There
-  is one prompt path per feature and one set of evals. A self-hoster on
-  Anthropic or a local model keeps the text-writing features and loses the
-  decision ones (release-note item).
-- AI still never fails a request (unchanged rule). A decision failure changes
-  nothing and logs a WARN with ids and `err_type` only.
-- No data leaves beyond the AI data allowlist. Decisions do not widen it.
+- **No fallback.** A decision call never falls back to an LLM prompt. When no
+  decision model is configured, those calls do not run. One prompt path per
+  feature, one set of evals.
+- AI still never fails a request: a decision failure changes nothing and logs
+  a WARN with ids and `err_type` only.
+- Decisions do not widen the AI data allowlist.
 
-## Constraints from the API
+## Constraints from the API (verified in the spike)
 
-- `choice`: 2–255 choices, values unique strings. `predicate`: probability
-  0–1. At most 400 questions per request. Answers come back in question order,
-  each with the question's `name`; a `refusal` affects only its question.
-- Input: a string or messages (`developer` / `user`), user parts may be
-  `input_text` or `input_json` (≤ 256 KiB).
-- The guide recommends a fallback choice ("none") for uncovered inputs and
-  thresholds on probability / confidence tuned with labelled examples.
+- Path `POST https://openrouter.ai/api/alpha/decisions`, Bearer key. Alpha:
+  "the shape may change". Guarded by the scheduled evals (below).
+- Request: `model`, `state` (string, object or array: we send an object),
+  `questions` (an object keyed by our question ids). Question types used:
+  `noul` (`instructions`, optional `criteria: {"true": …, "false": …}`) and
+  `choice` (`instructions`, `criteria: {"<option key>": "<description>"}`).
+  Option keys: 1–64 chars of `A-Z a-z 0-9 _ -`.
+- Response: `id`, `model`, `provider`, `answers` keyed by question id —
+  `{"type":"noul","noul":0.11}`, `{"type":"choice","choice":"card","probabilities":{…},"confidence":0.91}`,
+  or `{"type":"refusal"}` — and `usage` with `input_tokens`, `output_tokens`,
+  `cost`, `is_byok`, `cost_details.upstream_inference_cost`.
+- Limits for `openai/gpt-6-luna-decisions`: at most **200 questions** per
+  request, at most **255 options** per choice (256 is refused). Nesting depth
+  64.
+- A refusal, a missing answer or an unexpected type means "not answered",
+  never a verdict.
 
 ## Design: econumo
 
 ### Configuration
 
-`ECONUMO_AI_DSN` gains one query parameter, `decision_model`:
-
 ```
-ECONUMO_AI_DSN=openai://<key>@api.openai.com?model=gpt-5-mini&decision_model=gpt-6-luna
-ECONUMO_AI_DSN=econumo://billing.econumo.com?model=gpt-5-mini&decision_model=gpt-6-luna
+ECONUMO_AI_DSN=openrouter://<key>@openrouter.ai?model=openai/gpt-6-luna&decision_model=openai/gpt-6-luna-decisions
+ECONUMO_AI_DSN=econumo://billing.econumo.com?model=openai/gpt-6-luna&decision_model=openai/gpt-6-luna-decisions
 ```
 
+- New scheme `openrouter://<key>@host`: chat at
+  `https://host/api/v1/chat/completions`, decisions at
+  `https://host/api/alpha/decisions`. A path in the DSN overrides the `/api`
+  root (loopback hosts and `?insecure=true` use plain http, as today).
+- `econumo://host` (unchanged meaning, now documented as the OpenRouter
+  proxy): chat at `https://host/v1/chat/completions`, decisions at
+  `https://host/v1/decisions`, each call signed per user (`Config.Sign`).
 - `model` and `decision_model` are each optional; at least one is required
-  (today `model` is required). `model` alone = completions only (today's
-  behaviour); `decision_model` alone = decisions only.
-- `decision_model` is allowed on `openai://` and `econumo://` only.
-  `anthropic://…&decision_model=…` fails at boot (Anthropic has no Decisions
-  API).
-- `anthropic://` is **deprecated** (Dmitry, 2026-11-28): Anthropic has no
-  Decisions API, so a deployment on it can never run the decision features.
-  It keeps working for completions in this release. At boot, an
-  `anthropic://` DSN logs one WARN (`ai dsn scheme is deprecated`, field
-  `scheme=anthropic`, never the DSN), and `docs/full.env.example`,
-  CLAUDE.md and the release notes mark it deprecated with the reason and the
-  replacement (`openai://` with `decision_model`, or `econumo://`). Removal is
-  a later release, not part of this work.
-- Config fields: keep `AIEnabled` meaning "completions configured" (`model`
-  set) and add `AIDecisionModel string` + `AIDecisionsEnabled bool`. The
-  endpoint and key are shared.
-- `parseAIDSN` today ignores unknown query parameters, so production can set
-  `decision_model` before this ships (see Rollout).
-- Document in `docs/full.env.example` (and the AI line of `.env.example` if it
-  shows the DSN), with a note that the decision features need an endpoint
-  implementing OpenAI's `/decisions`.
+  (today `model` is required). `model` alone = completions only;
+  `decision_model` alone = decisions only.
+- `decision_model` is allowed on `openrouter://` and `econumo://` only; on
+  `openai://` or `anthropic://` it fails at boot.
+- `json` (reply schemas) defaults to **on** for `openrouter://` and
+  `econumo://` (`json=0` turns it off), off for the deprecated schemes as
+  today. My call: the measured models support schemas, and the default is
+  what self-hosters will copy.
+- **Deprecated: `openai://` and `anthropic://`** (Dmitry, 2026-11-28). They
+  keep working for completions in this release, never for decisions. At boot
+  either logs one WARN (`ai dsn scheme is deprecated`, field `scheme`, never
+  the DSN). `docs/full.env.example`, `.env.example` (if it shows the DSN),
+  CLAUDE.md and the release notes mark them deprecated, with `openrouter://`
+  as the replacement. A local model (Ollama) has no supported path after
+  removal; release notes say so.
+- Config fields: `AIEnabled` keeps meaning "completions configured"; add
+  `AIChatURL`, `AIDecisionsURL` (full URLs, replacing the single endpoint for
+  the new schemes), `AIDecisionModel`, `AIDecisionsEnabled`.
+- Today's `parseAIDSN` ignores unknown query parameters, so production can
+  set `decision_model` before this ships.
 
 ### Client (`internal/infra/ai`)
 
-Add `func (c *Client) Decide(ctx, userID string, req DecisionRequest) ([]Answer, error)`:
+- `Complete` (unchanged behaviour) posts to the configured chat URL.
+  `openrouter://` reuses the OpenAI-compatible chat code path.
+- New `Decide(ctx, userID string, req DecisionRequest) (map[string]Answer, error)`
+  posts `{model, state, questions}` to the decisions URL, Bearer key or
+  per-user signed token exactly as `Complete`. `DecisionRequest` carries the
+  `state` object (allowlisted facts, marshalled JSON) and the questions;
+  `Answer` carries type, `Noul` probability, `Choice`, `Confidence`,
+  `Refused`. Answers are matched by question id.
+- Requests over 200 questions are split by a helper and the answer maps
+  merged; a failed part loses only its own answers.
+- Errors reuse `HTTPError` (status only), `TransportError`, `ResponseError`;
+  bodies are never logged. Decisions get a 30 s HTTP timeout (my call;
+  completions keep 90 s).
 
-- `POST {endpoint}/decisions` with `Authorization: Bearer` — the static key,
-  or for `econumo://` the per-user signed token (`Config.Sign`), exactly as
-  `Complete` does.
-- Request body: `model` (`decision_model`), `input` (a `developer` message
-  with the system instructions, a `user` message whose content is one
-  `input_json` part with the allowlisted facts), `questions`.
-- Question types used: `predicate` and `choice` only. Each question carries
-  `name` (an opaque key, `a1`, `p1`, …) and `instructions`; `choice` carries
-  `choices: [{value, description}]`.
-- Answer type: name, type, probability (predicate), choice + confidence
-  (choice), refused bool. Answers are matched by `name`, not position.
-- Errors reuse the existing types (`HTTPError` with the status only,
-  `TransportError`, `ResponseError`); a body is never logged. HTTP client
-  timeout 30 s for decisions (my call; completions keep 90 s).
-- A request with more than 400 questions is split by the caller's helper into
-  several requests (only reachable with an unusually large onboarding import).
-
-Features declare a small `Decider` port in their own package (like
-`Completer`), wired in `internal/server/server.go` only when
-`AIDecisionsEnabled`; a nil `Decider` means the feature's decision calls are
-off, the same way a nil completer works today. The `ai` user option
-(re-read right before each call), access level checks and per-user rate-limit
-scopes apply unchanged.
+Features declare a small `Decider` port in their own package, wired in
+`internal/server/server.go` only when `AIDecisionsEnabled`; nil means the
+feature's decision calls are off. The `ai` user option (re-read right before
+each call), the access-level check and the per-user rate-limit scopes apply
+unchanged.
 
 ### The calls that move
 
-All three below delete their LLM prompt, schema and reply parser; the system
-prompt Markdown in `prompts/` is rewritten as the decision instructions.
+Each deletes its LLM prompt builder, schema and reply parser. The Markdown in
+`prompts/` is rewritten as decision instructions.
 
-| Call | Today | Decision |
-|---|---|---|
-| Savings detection (`onboarding/classify.go`, `prompts/savings.md`) | one prompt, reply lists savings keys | one `predicate` per account: "is this a savings account?"; the account name and currency in the question's instructions. Selected when probability ≥ threshold. |
-| Payee pick for imported rows (step 2 of `imports/suggest_job.go`, `prompts/payee.md`) | one prompt over rows with their candidate payees | one `choice` per row: the row's candidates (already capped by `maxPayeeCandidates`) as values `p1…` with the payee name as description, plus value `none`. Picked when not `none` and confidence ≥ threshold. |
-| Icons: `onboarding/suggest_icon.go`, the category and account icon passes of `onboarding/review.go` (`prompts/suggest_icon.md`, `category_icons.md`, `account_icons.md`, `icon_rules.md`) | prompt with the catalogue list, reply names icons | one `choice` per item, the 255 catalogue names as values. No `none` value (255 is the cap): an answer below the confidence threshold means "no icon". |
+| Call | Decision |
+|---|---|
+| Savings detection (`onboarding/classify.go`, `prompts/savings.md`) | `state`: timezone, language, accounts (key, name, currency). One `noul` per account (`a1`…): "is account a1 ("<name>", <currency>) a savings account?" plus the definition from `savings.md`, criteria true/false. Savings when `noul` ≥ 0.5. |
+| Payee pick for imported rows (step 2 of `imports/suggest_job.go`, `prompts/payee.md`) | One `choice` per row: the row's candidates (already capped by `maxPayeeCandidates`) as option keys `p1…` with the payee name as description, plus `none`. Picked when the choice is a candidate and confidence ≥ threshold. |
+| Icons: `onboarding/suggest_icon.go`, the category and account passes of `onboarding/review.go` (`suggest_icon.md`, `category_icons.md`, `account_icons.md`, `icon_rules.md`) | One `choice` per item, the 255 catalogue names as option keys, each with a short human description (not just the name: the spike showed Jev choosing `chair` for Salary from bare names). No `none` key (255 is the cap): an answer below the threshold means "no icon". |
 
-Thresholds start at 0.5 and are tuned with the evals; they live next to each
-call as named constants.
-
-Choice values: payees use opaque keys (`p1`) with the name as description —
-names are not unique, and keys keep ids out of the prompt. Icons use the icon
-names themselves (unique, meaningful, and the guide recommends meaningful
-values).
-
-Unchanged and still on the LLM: rule suggestions step 1 (`suggest.md`: match
-text, merchants, category) and `suggest-match-text` (`match_text.md`). The
-payee step depends on step 1's merchants, so it runs only when both
-completions and decisions are configured.
+Thresholds are named constants next to each call, tuned with the evals. Start
+values from the spike: savings 0.5, payee 0.5, icons **0.1** (confidence
+spreads across near-synonym icons; 5 of 6 Luna answers under 0.5 were right).
 
 Payee answer meaning (my call, the conservative side): only a `none` answer
 at or above the threshold means "none of the candidates is this merchant". A
-real candidate below the threshold, a `refusal`, or a failed request means
-"no answer": nothing is assigned and nothing downstream treats it as "none"
-(on #501's branch that keeps `NoNewPayee=true`, so no duplicate payee is
-created next to an existing one).
+candidate below the threshold, a refusal or a failed request means "no
+answer": nothing is assigned and nothing downstream treats it as "none" (on
+PR #501's branch that keeps `NoNewPayee=true`, so no duplicate payee is
+created next to an existing one). The payee step depends on step 1's
+merchants, so it runs only when both completions and decisions are
+configured.
 
-Note: PR #501 (AI auto-assign of category and payee) reworks
-`suggest_job.go`; whichever lands second rebases onto the other. The payee
-decision applies to whatever payee pick exists on `main` then.
+PR #501 (AI auto-assign of category and payee) reworks `suggest_job.go`;
+whichever lands second rebases onto the other.
+
+Option keys: payees use opaque keys (`p1`) — names are not unique and keys
+keep ids out of the request. Icons use the icon names (unique, valid keys).
 
 ### Icon catalogue: 266 → 255
 
-Remove 11 icons from `icons/icons.json`:
-
-`change_history`, `all_inclusive`, `extension`, `fingerprint`,
-`assistant_navigation`, `functions`, `blur_on`, `gesture`,
-`not_listed_location`, `my_location`, `near_me`
-
+Remove from `icons/icons.json`: `change_history`, `all_inclusive`,
+`extension`, `fingerprint`, `assistant_navigation`, `functions`, `blur_on`,
+`gesture`, `not_listed_location`, `my_location`, `near_me`
 (`imagesearch_roller` stays: an eval fixture expects it for "Home
-improvement".) Stored icons are never rewritten: an account or category that
-already uses a removed name keeps rendering it (the icon font draws any name);
-the name just leaves the picker and the AI's choices. The avatar list
-(`internal/user/avatar.go`, `web/src/lib/avatars.ts`) is separate and keeps
-its icons. A test guards `len(icons) <= 255`.
+improvement"). Stored icons are never rewritten; a removed name keeps
+rendering where it is used. The avatar list (`internal/user/avatar.go`,
+`web/src/lib/avatars.ts`) is separate and unchanged. A test guards
+`len(icons) <= 255`. The icon descriptions live next to the catalogue (shape
+is the builder's call) and every catalogue name must have one (test).
 
 ### Frontend
 
 `/econumo-config.js` gains `AI_DECISIONS_ENABLED` next to `AI_ENABLED`
 (`internal/web/router`, `web/src/lib/config.ts`, the
-`web/public/econumo-config.js` fallback). Each SPA trigger checks the flag of
-the calls it leads to:
+`web/public/econumo-config.js` fallback):
 
 - Icon suggestion (`features/iconSuggestion/inline.ts`,
-  `useIconSuggestion.ts`): `AI_DECISIONS_ENABLED`.
-- Onboarding finish-import review (`features/onboarding/finishImport.ts`,
-  savings + icons): `AI_DECISIONS_ENABLED`.
-- Rule prompt match text (`RulePromptDialog.tsx`) and import suggestion
-  refresh (`suggestionRefresh.ts`): `AI_ENABLED`, as today.
-- The Profile AI opt-out shows when either flag is on (a decisions-only DSN
-  still sends data).
+  `useIconSuggestion.ts`) and the onboarding finish-import review
+  (`features/onboarding/finishImport.ts`): `AI_DECISIONS_ENABLED`.
+- Rule prompt match text (`RulePromptDialog.tsx`), import suggestion refresh
+  (`suggestionRefresh.ts`): `AI_ENABLED`, as today.
+- The Profile AI opt-out shows when either flag is on.
 
-No new user action, so no new analytics event. No UI change beyond features
-showing or not, by configuration.
+No new user action, so no new analytics event.
 
 ### Data allowlist
 
@@ -199,81 +202,66 @@ Decisions carry the same allowlisted data: account names and currency codes,
 payee names, the bank's payee text and the merchant names step 1 returned,
 category names and types, language, timezone, opaque keys. Never amounts,
 dates, descriptions, ids, user names or emails. Each decision request builder
-gets the same kind of guard test the prompt builders have: the exact key set
-of the `input_json` part, and that questions carry only names and keys.
+gets a guard test on the exact key set of its `state` and that questions
+carry only names and keys.
 
 ### Evals
 
-- The decision areas (savings, category icons, account icons, and a payee
-  area if `TestAIEval_Suggestions` doesn't already score payees separately)
-  drive the production decision builders against the real Decisions API, in
-  English and Russian, threshold `aieval.PassThreshold` (0.90) unchanged.
-- The completion areas move from Anthropic to OpenAI (my call, follows the
-  deprecation and production's switch): `aieval.EvalQuery` becomes an OpenAI
-  chat model, and the `ECONUMO_AI_EVAL_DSN` secret an `openai://` DSN.
-- They read a second variable, `ECONUMO_AI_EVAL_DECISION_DSN`
-  (`openai://<key>@api.openai.com`, default query
-  `decision_model=gpt-6-luna`), and skip when it is unset; the completion
-  areas keep `ECONUMO_AI_DSN`. `.github/workflows/ai-evals.yml` passes a new
-  secret of that name.
-- Before merge, the decision areas must pass. If one does not, tune the
-  instructions or the threshold, never the pass threshold.
+- `ECONUMO_AI_EVAL_DSN` becomes `openrouter://<key>@openrouter.ai` (Dmitry
+  updates the secret). `aieval.EvalQuery` becomes
+  `model=openai/gpt-6-luna&decision_model=openai/gpt-6-luna-decisions`.
+- The decision areas (savings, category icons, account icons, payee) drive
+  the production decision builders and thresholds, English and Russian,
+  `aieval.PassThreshold` (0.90) unchanged. The completion areas stay as they
+  are, now on Luna.
+- `ai-evals.yml` gains a weekly `schedule` run on `main`, the guard for the
+  alpha endpoint changing shape. The header comment's example DSN changes to
+  `openrouter://`.
+- Every area must pass before merge; fix instructions or thresholds, never
+  the pass threshold.
 
 ### Docs
 
-- `docs/regression-test-plan.md`: AI items for icons, savings and payee note
-  they need `decision_model`.
-- CLAUDE.md "AI integration": the two kinds of call and the no-fallback rule;
-  "Configuration": `decision_model`.
+- `docs/regression-test-plan.md`: icon, savings and payee items note they
+  need `decision_model`.
+- CLAUDE.md "AI integration": the two kinds of call, the no-fallback rule;
+  "Configuration": the schemes, `decision_model`, the deprecations.
 
 ## Design: billing
 
-### Configuration
-
-`AI_DSN` accepts a third scheme:
-
-```
-AI_DSN=openai://<openai-key>@api.openai.com      # -> https://api.openai.com/v1
-```
-
-`openrouter://` and `anthropic://` stay supported for chat.
-
-### `POST /v1/decisions`
-
-- Same handler as `/v1/chat/completions` (`internal/aiproxy`), parameterised
-  by upstream path: verify the econumo-ai:v1 token, read at most 1 MiB, require
-  a JSON object, forward the body byte for byte to `{endpoint}/decisions`
-  with the provider key, relay status, content type and body unchanged.
-- Enabled only when the provider is `openai`. Otherwise the route answers 404
-  in OpenAI's error shape, `{"error":{"message":"Decisions are not available","type":"not_found_error"}}`,
-  and econumo logs it as any AI failure.
-- Usage: the decision reply reports `usage.input_tokens` /
-  `usage.output_tokens` (chat: `prompt_tokens` / `completion_tokens`). The
-  usage reader accepts both. OpenAI reports no per-call cost, so `cost_usd`
-  is NULL (as for Anthropic). The reply has no `id`; `generation_id` takes
-  the `x-request-id` response header when present (my call). No schema
-  change: `model` (`gpt-6-luna`) tells decision rows apart.
-- Prompts and answers are never stored or logged (unchanged).
-- README "AI proxy" section documents the route and the `openai://` scheme.
+- `AI_DSN` is unchanged (`openrouter://<key>@openrouter.ai`).
+- New route `POST /v1/decisions`, the same handler as `/v1/chat/completions`
+  (`internal/aiproxy`) parameterised by upstream URL: verify the
+  econumo-ai:v1 token, read at most 1 MiB, require a JSON object, forward the
+  body byte for byte to `https://openrouter.ai/api/alpha/decisions` (derived
+  from the DSN host; `/api/v1` → `/api/alpha`), relay status, content type
+  and body unchanged.
+- Enabled only when the provider is `openrouter`; otherwise the route answers
+  404 in OpenAI's error shape (`{"error":{"message":"Decisions are not available","type":"not_found_error"}}`).
+- Usage: the decision reply has `usage.input_tokens` / `output_tokens`
+  (chat: `prompt_tokens` / `completion_tokens`); the reader accepts both.
+  Cost: `usage.cost`, plus `usage.cost_details.upstream_inference_cost` when
+  `is_byok` is true (with BYOK `cost` is only OpenRouter's fee). The same
+  rule fixes chat rows, which read `cost` alone today. `generation_id` is the
+  reply's `id`. No schema change; `model` tells decision rows apart.
+- Prompts and answers are never stored or logged.
+- README "AI proxy" documents the route and the BYOK cost rule.
+- Billing's own `anthropic://` scheme is out of scope.
 
 ## Rollout
 
-Production follows `edge` (every push to `main` deploys), so order matters:
+Production follows `edge` (every push to `main` deploys):
 
-1. Billing: ship `openai://` + `/v1/decisions` with `AI_DSN` still on
-   OpenRouter.
-2. Flip both env values together (my call; billing stays a byte-for-byte
-   pass-through, no model-name mapping): billing `AI_DSN=openai://…`, and
-   econumo `ECONUMO_AI_DSN=econumo://billing.econumo.com?model=gpt-5-mini&decision_model=gpt-6-luna`
-   (the chat model name loses OpenRouter's `openai/` prefix). Chat calls
-   made in the minute between the two fail, which is harmless: AI never fails
-   a request. Today's econumo code ignores `decision_model`, so this is safe
-   before step 3.
-3. Merge econumo.
+1. Now, settings only: production `ECONUMO_AI_DSN` model →
+   `openai/gpt-6-luna` (keep `json=1`). Measured win on its own.
+2. Ship billing's `/v1/decisions` and the BYOK cost rule.
+3. Add `&decision_model=openai/gpt-6-luna-decisions` to production's
+   `ECONUMO_AI_DSN` (ignored by today's code).
+4. Merge econumo.
 
-Release notes: `anthropic://` is deprecated. Self-hosters with an Anthropic
-or local-model DSN lose icon, savings and payee suggestions; to keep them, use
-OpenAI with `decision_model=gpt-6-luna`.
+Release notes: `openai://` and `anthropic://` are deprecated in favour of
+`openrouter://`; icon, savings and payee suggestions need a decision model,
+so a deployment on a deprecated scheme or a local model loses them.
 
 ## Measurements (spike, 2026-11-28, via OpenRouter `/api/alpha/decisions`)
 
@@ -324,25 +312,33 @@ client, so network included):
 
 ## Approaches considered
 
-1. **OpenAI's format end to end, billing passes through (chosen).** Econumo
-   speaks `/chat/completions` and `/decisions`; billing forwards both to
-   OpenAI. Least code, one format to test, self-hosters on OpenAI reach the
-   real API directly.
-2. **Billing translates OpenAI's format to Jev.** Faster model (≈160–270 ms
-   median vs 240–420 ms) and cheaper, but billing would own a two-way
-   translation (`input`→`state`, question list→map, `predicate`→`noul`,
-   choices→`criteria`, answers back) and Jev's data handling (region,
-   retention) is less clear. Dropped in favour of OpenAI only.
-3. **Keep the LLM prompts as a fallback when no decision model is set.** Every
-   moved feature keeps two paths and two eval sets. Rejected: no fallback;
-   self-hosters need an OpenAI-compatible decisions endpoint.
+1. **OpenRouter everywhere, billing a pass-through proxy (chosen).** One
+   provider and one key; decisions and chat both report cost; any decision
+   model (Luna, Jev, others) is a model-id change; BYOK keeps OpenAI's
+   inference behind Luna. Cost: the decisions path is alpha, guarded by
+   scheduled evals; Luna decisions have no EU in-region routing on
+   OpenRouter; self-hosters need an OpenRouter account.
+2. **OpenAI's formats end to end (`/chat/completions` + OpenAI's
+   `/v1/decisions`), billing on an `openai://` key.** GA API, OpenAI's data
+   controls, self-hosters with an OpenAI key work directly. Dropped: OpenAI
+   reports no per-call cost, so `cost_usd` would be empty for every call, and
+   it rules out other decision models.
+3. **Billing translates OpenAI's format to Jev.** Fastest model, but billing
+   would own a two-way translation. Dropped once OpenRouter turned out to
+   serve both Luna and Jev in one format.
+4. **Keep the LLM prompts as a fallback when no decision model is set.**
+   Rejected: no fallback, one path per feature.
 
 A second DSN variable for decisions was also rejected: one setting.
 
+Luna over Jev: as accurate as chat on our cases and ahead of Jev on category
+icons (32/33 vs 30/33), runs on Dmitry's OpenAI key. Jev is faster (one icon
+0.24 s vs 0.36 s) and stays one model-id change away.
+
 ## Left to the builder
 
-- Exact Go types of `DecisionRequest` / `Answer` and the split-at-400 helper.
-- Wording of the rewritten instructions, within the allowlist.
+- Exact Go types of `DecisionRequest` / `Answer` and the split-at-200 helper.
+- Wording of the rewritten instructions and the icon descriptions, within
+  the allowlist.
 - Final threshold values, from the evals.
-- Whether the payee step lives behind a separate `Decider` field or the
-  imports service gets both ports.
+- How the imports service receives both ports.
