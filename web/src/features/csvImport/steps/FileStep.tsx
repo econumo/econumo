@@ -3,6 +3,7 @@ import type { DragEvent } from 'react'
 import { FileUp, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
+import { InfoBox } from '@/components/InfoBox'
 
 export type FileError = 'too_big' | 'empty' | 'unreadable'
 
@@ -79,7 +80,7 @@ export function FileStep({ fileName, reading = false, error, aiNotice = false, o
         </p>
       ) : null}
       <p className="text-xs text-muted-foreground">{t('transactions.import_wizard.file.hint')}</p>
-      {aiNotice ? <p className="text-xs text-muted-foreground">{t('transactions.import_wizard.file.ai_notice')}</p> : null}
+      {aiNotice ? <InfoBox>{t('transactions.import_wizard.file.ai_notice')}</InfoBox> : null}
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {t(`transactions.import_wizard.file.error.${error}`)}
