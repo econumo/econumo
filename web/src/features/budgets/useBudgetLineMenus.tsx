@@ -463,6 +463,7 @@ export function useBudgetLineMenus({
         budgetCurrencyId={budget.meta.currencyId}
         side={envelopeDialog.side ?? 'expense'}
         serverError={envelopeError}
+        takenIcons={(budget?.structure.elements ?? []).filter((el) => isEnvelopeType(el.type) && el.id !== envelopeDialog.envelope?.id).map((el) => el.icon)}
         onClose={() => setEnvelopeDialog({ open: false, envelope: null, folderId: null })}
         onSubmit={(form) => {
           const close = () => setEnvelopeDialog({ open: false, envelope: null, folderId: null })

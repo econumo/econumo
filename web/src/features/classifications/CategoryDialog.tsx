@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { IconPicker } from '@/components/IconPicker'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
+import { useCategories } from '@/features/classifications/queries'
 import { useApplyIconSuggestion } from '@/features/iconSuggestion/useIconSuggestion'
 import { defaultCategoryIcon } from '@/lib/icons'
 import { isNotEmpty, isValidCategoryName } from '@/lib/validation'
@@ -32,8 +33,10 @@ export function CategoryDialog({ open, category, onClose, onSubmit, fixedType }:
   // a picked icon is the user's: no suggestion replaces it
   const [iconPicked, setIconPicked] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // an existing category's icon never changes on its own
-  useApplyIconSuggestion({ kind: 'category', name, type, enabled: open && isNew && !iconPicked }, icon, setIcon, 'dialog')
+  // an existing category's icon never changes on its own, so only a new one avoids the icons in use
+  const { data: categories = [] } = useCategories()
+  const exclude = categories.map((c) => c.icon)
+  useApplyIconSuggestion({ kind: 'category', name, type, enabled: open && isNew && !iconPicked, exclude }, icon, setIcon, 'dialog')
 
   useEffect(() => {
     if (open) {

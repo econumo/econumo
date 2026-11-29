@@ -308,19 +308,32 @@ it('shows no drag handles on a phone or tablet width', () => {
 
 describe('icon suggestions', () => {
   let asked: string[]
+  let excludes: (string | null)[]
 
   beforeEach(() => {
     window.econumoConfig = { AI_DECISIONS_ENABLED: true }
     asked = []
+    excludes = []
     vi.mocked(trackEvent).mockClear()
     server.use(
       http.get('*/api/v1/onboarding/suggest-icon', ({ request }) => {
         const name = new URL(request.url).searchParams.get('name') ?? ''
         asked.push(name)
+        excludes.push(new URL(request.url).searchParams.get('exclude'))
         const icons: Record<string, string> = { Mortgage: 'house', Salary: '' }
         return HttpResponse.json({ success: true, message: '', data: { icon: icons[name] ?? 'pets' } })
       }),
     )
+  })
+
+  it('asks for an icon the other rows do not show', async () => {
+    const user = userEvent.setup()
+    renderStep()
+    await user.type(within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own'), 'Mortgage{Enter}')
+    await waitFor(() => expect(asked).toEqual(['Mortgage']), { timeout: 3000 })
+    const list = (excludes[0] ?? '').split(',')
+    expect(list).toContain('shopping_cart')
+    expect(list).not.toContain('radio_button_unchecked')
   })
 
   const suggested = () => vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.ICON_SUGGESTION_APPLIED)

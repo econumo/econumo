@@ -134,3 +134,37 @@ it('shows the answer of a retry of the same name after an empty one', async () =
   await eventually(() => expect(result.current).toBe('home'))
   expect(asked).toHaveLength(2)
 })
+
+it('sends the icons to avoid as one sorted, comma-joined list without the placeholder', async () => {
+  serve()
+  const { result } = renderSuggestion({ kind: 'category', name: 'Mortgage', type: 'expense', enabled: true, exclude: ['home', 'house', 'radio_button_unchecked', 'home', ''] })
+  await eventually(() => expect(result.current).toBe('house'))
+  expect(asked[0].get('exclude')).toBe('home,house')
+})
+
+it('sends no exclude when there is nothing to avoid', async () => {
+  serve()
+  const { result } = renderSuggestion({ kind: 'envelope', name: 'Holidays', enabled: true, exclude: ['radio_button_unchecked'] })
+  await eventually(() => expect(result.current).toBe('house'))
+  expect(asked[0].has('exclude')).toBe(false)
+  expect(asked[0].get('kind')).toBe('envelope')
+})
+
+it('never returns a cached icon that is taken now, and asks again', async () => {
+  serve((name) => (asked.length > 1 ? 'savings' : name === 'Rent' ? 'house' : 'x'))
+  const { result, rerender } = renderSuggestion({ kind: 'category', name: 'Rent', type: 'expense', enabled: true })
+  await eventually(() => expect(result.current).toBe('house'))
+  rerender({ kind: 'category', name: 'Rent', type: 'expense', enabled: true, exclude: ['house'] })
+  await eventually(() => expect(result.current).toBe('savings'))
+  expect(asked).toHaveLength(2)
+  expect(asked[1].get('exclude')).toBe('house')
+})
+
+it('still answers from the cache when the cached icon is not taken', async () => {
+  serve()
+  const { result, rerender } = renderSuggestion({ kind: 'category', name: 'Rent', type: 'expense', enabled: true })
+  await eventually(() => expect(result.current).toBe('house'))
+  rerender({ kind: 'category', name: 'Rent', type: 'expense', enabled: true, exclude: ['home'] })
+  await eventually(() => expect(result.current).toBe('house'))
+  expect(asked).toHaveLength(1)
+})

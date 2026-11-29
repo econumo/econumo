@@ -7,12 +7,18 @@ import { queryKeys } from '@/app/queryKeys'
 import { userAiActive } from '@/features/user/queries'
 import { isAiDecisionsEnabled } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { placeholderIcon } from '@/lib/icons'
 import { getSessionUserId } from '@/lib/storage'
 import { answers } from './answers'
 
 export type IconSuggestionOptions = SuggestIconParams & {
   // false once the user picked an icon, or while the name is not theirs to rename
   enabled: boolean
+}
+
+// the icons to keep out of a suggestion: no placeholder, no repeats, a stable order
+export function normalizeExclude(exclude: string[] | undefined): string[] {
+  return [...new Set((exclude ?? []).filter((i) => i && i !== placeholderIcon))].sort()
 }
 
 const DEBOUNCE_MS = 600
@@ -22,32 +28,41 @@ const NAME_MAX = 64
 // The icon the server's AI suggests for a name being typed, once the typing has paused; null
 // while there is none. Without an AI provider, with the user's AI option off or readonly access, or offline it asks
 // nothing at all.
-export function useIconSuggestion({ kind, name, type, currency, enabled }: IconSuggestionOptions): string | null {
+export function useIconSuggestion({ kind, name, type, currency, enabled, exclude }: IconSuggestionOptions): string | null {
   const online = useOnline()
   // read from the cache on every render (no fetch, and no provider needed): an opt-out applies
   // from the next keystroke
   const aiOn = userAiActive(useContext(QueryClientContext)?.getQueryData<CurrentUserDto>(queryKeys.user))
   const trimmed = name.trim()
   const length = [...trimmed].length
+  const excluded = normalizeExclude(exclude)
+  const excludedKey = excluded.join(',')
   const key =
     enabled && online && isAiDecisionsEnabled() && aiOn && length >= NAME_MIN && length <= NAME_MAX
-      ? [getSessionUserId() ?? '', kind, type ?? '', currency ?? '', trimmed.toLowerCase()].join('\0')
+      ? [getSessionUserId() ?? '', kind, type ?? '', currency ?? '', trimmed.toLowerCase(), excludedKey].join('\0')
       : null
   const [answered, setAnswered] = useState<{ key: string; icon: string } | null>(null)
 
   useEffect(() => {
     if (!key) return
+    const baseKey = key.slice(0, key.lastIndexOf('\0'))
+    const taken = excludedKey ? excludedKey.split(',') : []
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      if (answers.has(key)) {
-        setAnswered({ key, icon: answers.get(key) ?? '' })
+      const cached = answers.get(baseKey)
+      // a cached icon that is taken now is not an answer any more
+      if (cached !== undefined && !taken.includes(cached)) {
+        setAnswered({ key, icon: cached })
         return
       }
-      suggestIcon({ kind, name: trimmed, ...(type ? { type } : {}), ...(currency ? { currency } : {}) }, controller.signal)
+      suggestIcon(
+        { kind, name: trimmed, ...(type ? { type } : {}), ...(currency ? { currency } : {}), ...(taken.length > 0 ? { exclude: taken } : {}) },
+        controller.signal,
+      )
         .then((icon) => {
           // "" may be a passing refusal (the limit, a slow provider): asked again next time,
           // which the server answers from its own cache when it was final
-          if (icon) answers.set(key, icon)
+          if (icon) answers.set(baseKey, icon)
           if (!controller.signal.aborted) setAnswered({ key, icon })
         })
         // a failed request is no suggestion; typing never shows an error
@@ -57,7 +72,7 @@ export function useIconSuggestion({ kind, name, type, currency, enabled }: IconS
       clearTimeout(timer)
       controller.abort()
     }
-  }, [key, kind, trimmed, type, currency])
+  }, [key, kind, trimmed, type, currency, excludedKey])
 
   return key !== null && answered?.key === key ? answered.icon || null : null
 }
