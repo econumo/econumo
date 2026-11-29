@@ -18,6 +18,10 @@ func (s *Service) UpdateRecurringTransaction(ctx context.Context, userID vo.Id, 
 	if err != nil {
 		return nil, err
 	}
+	endsAtSet, endsAt, err := req.EndsAtChange()
+	if err != nil {
+		return nil, endsAtInvalid()
+	}
 
 	var updated *model.RecurringTransaction
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
@@ -47,6 +51,10 @@ func (s *Service) UpdateRecurringTransaction(ctx context.Context, userID vo.Id, 
 			if cerr := s.checkCategoryKind(ctx, ownerID, st.Type, st.CategoryID, rt); cerr != nil {
 				return cerr
 			}
+		}
+		st.EndsAt = rt.EndsAt
+		if endsAtSet {
+			st.EndsAt = endsAt
 		}
 		rt.Update(st, s.clock.Now())
 		updated = rt

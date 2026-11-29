@@ -2651,6 +2651,10 @@
       "day_changed": "Dieser Tag wurde inzwischen geändert. Aktualisieren Sie und versuchen Sie es erneut.",
       "cannot_move": "Diese Transaktion kann nicht auf einen anderen Tag verschoben werden."
     },
+    "recurring": {
+      "completed": "Diese wiederkehrende Transaktion ist beendet.",
+      "ends_before_next_payment": "Das Enddatum muss am Tag der nächsten Zahlung oder danach liegen."
+    },
     "user": {
       "report_period_invalid": "ReportPeriod ist ungültig",
       "language_invalid": "Die Sprache ist ungültig",

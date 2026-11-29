@@ -5,6 +5,7 @@ import (
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/datetime"
+	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -55,6 +56,9 @@ func (s *Service) PostRecurringTransaction(ctx context.Context, userID vo.Id, re
 		if aerr := s.checkWriteAccess(ctx, userID, rt.AccountID); aerr != nil {
 			return aerr
 		}
+		if rt.IsCompleted() {
+			return s.refusePostOfCompleted(ctx, req.Id)
+		}
 		if req.LabelIds == nil {
 			labelIDs, lerr := s.labelIDsFor(ctx, rtID)
 			if lerr != nil {
@@ -80,4 +84,22 @@ func (s *Service) PostRecurringTransaction(ctx context.Context, userID vo.Id, re
 		Accounts:      accounts,
 		NextPaymentAt: rt.NextPaymentAt.Format(datetime.Layout),
 	}, nil
+}
+
+// refusePostOfCompleted answers a post to a completed series. A replay of the
+// post that completed it must still read as the operation lock, so the
+// operation id is claimed first; the refusal rolls that claim back.
+func (s *Service) refusePostOfCompleted(ctx context.Context, rawOpID string) error {
+	opID, err := vo.ParseId(rawOpID)
+	if err != nil {
+		return err
+	}
+	already, err := s.ops.Claim(ctx, opID, s.clock.Now())
+	if err != nil {
+		return err
+	}
+	if already {
+		return &errs.ValidationError{Msg: "Operation is locked", MsgCode: errs.CodeOperationLocked}
+	}
+	return errCompleted()
 }

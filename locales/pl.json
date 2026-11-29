@@ -2651,6 +2651,10 @@
       "day_changed": "Ten dzień został w międzyczasie zmieniony. Odśwież i spróbuj ponownie.",
       "cannot_move": "Tej transakcji nie można przenieść na inny dzień."
     },
+    "recurring": {
+      "completed": "Ta transakcja cykliczna została zakończona.",
+      "ends_before_next_payment": "Data zakończenia musi przypadać w dniu następnej płatności lub później."
+    },
     "user": {
       "report_period_invalid": "Nieprawidłowy okres raportu.",
       "language_invalid": "Nieprawidłowy język.",

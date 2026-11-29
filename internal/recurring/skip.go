@@ -25,6 +25,9 @@ func (s *Service) SkipRecurringTransaction(ctx context.Context, userID vo.Id, re
 		if aerr := s.checkWriteAccess(ctx, userID, rt.AccountID); aerr != nil {
 			return aerr
 		}
+		if rt.IsCompleted() {
+			return errCompleted()
+		}
 		rt.Advance(s.clock.Now())
 		if serr := s.repo.Save(ctx, rt); serr != nil {
 			return serr

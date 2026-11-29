@@ -2651,6 +2651,10 @@
       "day_changed": "Cette journée a été modifiée entre-temps. Actualisez et réessayez.",
       "cannot_move": "Cette transaction ne peut pas être déplacée vers un autre jour."
     },
+    "recurring": {
+      "completed": "Cette transaction récurrente est terminée.",
+      "ends_before_next_payment": "La date de fin doit être le jour du prochain paiement ou après."
+    },
     "user": {
       "report_period_invalid": "La période du rapport est incorrecte.",
       "language_invalid": "La langue est incorrecte.",

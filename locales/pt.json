@@ -2651,6 +2651,10 @@
       "day_changed": "Este dia foi alterado entretanto. Atualize e tente novamente.",
       "cannot_move": "Esta transação não pode ser movida para outro dia."
     },
+    "recurring": {
+      "completed": "Esta transação recorrente terminou.",
+      "ends_before_next_payment": "A data de fim tem de ser igual ou posterior ao próximo pagamento."
+    },
     "user": {
       "report_period_invalid": "O período do relatório está incorreto.",
       "language_invalid": "O idioma está incorreto.",

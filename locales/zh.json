@@ -2651,6 +2651,10 @@
       "day_changed": "这一天的记录已被更改。请刷新后重试。",
       "cannot_move": "此交易无法移到其他日期。"
     },
+    "recurring": {
+      "completed": "这笔定期交易已结束。",
+      "ends_before_next_payment": "结束日期不能早于下一次付款日期。"
+    },
     "user": {
       "report_period_invalid": "报表周期不正确。",
       "language_invalid": "语言不正确。",

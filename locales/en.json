@@ -2651,6 +2651,10 @@
       "day_changed": "This day changed meanwhile. Refresh and try again.",
       "cannot_move": "This transaction can't be moved to another day."
     },
+    "recurring": {
+      "completed": "This recurring transaction has ended.",
+      "ends_before_next_payment": "The end date must be on or after the next payment."
+    },
     "user": {
       "report_period_invalid": "ReportPeriod is incorrect",
       "language_invalid": "Language is incorrect",

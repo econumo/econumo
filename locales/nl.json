@@ -2651,6 +2651,10 @@
       "day_changed": "Deze dag is intussen gewijzigd. Vernieuw en probeer het opnieuw.",
       "cannot_move": "Deze transactie kan niet naar een andere dag worden verplaatst."
     },
+    "recurring": {
+      "completed": "Deze terugkerende transactie is beëindigd.",
+      "ends_before_next_payment": "De einddatum moet op of na de volgende betaling liggen."
+    },
     "user": {
       "report_period_invalid": "De rapportageperiode is onjuist.",
       "language_invalid": "Ongeldige taal",
