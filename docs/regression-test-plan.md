@@ -489,7 +489,8 @@ navigation (single-pane vs sidebar).
       placeholder icon, never a house, star or card: the New category, New
       envelope and New account dialogs, a new row on onboarding's Categories
       and Accounts steps, a category created inline from a picker, a category
-      created through the API or MCP without an icon, and the categories and
+      created through the API or MCP without an icon, an account created
+      through MCP without an icon, and the categories and
       accounts a CSV import creates. With AI the ring then changes to a
       suggested icon; items still on an old default (star, local_offer,
       category, wallet) are repainted the same way.

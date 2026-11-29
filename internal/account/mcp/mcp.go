@@ -19,7 +19,7 @@ type createAccountInput struct {
 	Name       string `json:"name" jsonschema:"account name"`
 	CurrencyID string `json:"currency_id" jsonschema:"currency id (UUID), from list_currencies"`
 	Balance    string `json:"balance,omitempty" jsonschema:"opening balance as a decimal string, e.g. 100.00; defaults to 0"`
-	Icon       string `json:"icon,omitempty" jsonschema:"optional icon name; defaults to 'wallet'"`
+	Icon       string `json:"icon,omitempty" jsonschema:"optional icon name; defaults to 'radio_button_unchecked' (an empty ring)"`
 	FolderID   string `json:"folder_id,omitempty" jsonschema:"account folder id (UUID), from an existing account's folderId in list_accounts; may be omitted only if you have no folders yet"`
 }
 
@@ -57,7 +57,7 @@ func Register(svc *appaccount.Service) webmcp.Register {
 				}
 				icon := in.Icon
 				if icon == "" {
-					icon = "wallet"
+					icon = model.PlaceholderIcon
 				}
 				balance := in.Balance
 				if balance == "" {
