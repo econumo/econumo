@@ -117,14 +117,13 @@ export function TransactionRow({ transaction: tx, pageAccount, dimmed, titleNote
               <Repeat className="size-3 text-muted-foreground" aria-label={t('recurring.preview.header')} />
             </span>
           ) : null}
-          {tx.isImported === 1 ? (
-            <span title={t('imports.badge')} className="ml-1 flex shrink-0 items-center">
-              <ArrowDownToLine className="size-3 text-muted-foreground" aria-label={t('imports.badge')} />
-            </span>
-          ) : null}
           {tx.isAiAssigned === 1 ? (
             <span title={t('transactions.ai_assigned')} className="ml-1 flex shrink-0 items-center">
               <Sparkles className="size-3 text-muted-foreground" aria-label={t('transactions.ai_assigned')} />
+            </span>
+          ) : tx.isImported === 1 ? (
+            <span title={t('imports.badge')} className="ml-1 flex shrink-0 items-center">
+              <ArrowDownToLine className="size-3 text-muted-foreground" aria-label={t('imports.badge')} />
             </span>
           ) : null}
           {titleNote ? <span className="ml-1.5 shrink-0 text-[13px] text-muted-foreground">{titleNote}</span> : null}

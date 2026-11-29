@@ -186,7 +186,7 @@ branch ran it):
 
 A small sparkle shows where the AI set a transaction's category and payee:
 
-- **List row**: a small `Sparkles` icon next to the import arrow (`TransactionRow`), with an
+- **List row**: a small `Sparkles` icon in place of the import arrow (`TransactionRow`; the sparkle already says it was imported), with an
   accessible label / title "Set by AI".
 - **Preview** (`ViewTransactionDialog`): the sparkle and "Set by AI" under the category.
 - Shown while any of the transaction's import links reads `assigned_by = 'ai'`; it goes away when

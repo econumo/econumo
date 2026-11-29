@@ -1466,11 +1466,12 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       after an Apple Pay tap; within 60 s of a SimpleFIN sync on the page that ran it), the
       transaction and the budget show the category and the new payee by name, and the payee is
       in Settings → Payees and the transaction payee picker.
-- [ ] AI mark 📱: a tap the AI filled shows a small sparkle next to the import arrow in the
+- [ ] AI mark 📱: a tap the AI filled shows a small sparkle instead of the import arrow in the
       account's list (on desktop, hovering it shows "Set by AI"), and its preview shows the sparkle and
       "Set by AI" under the category. A transaction the AI did not fill, or one a rule filled,
-      shows neither. Changing its category or payee by hand (online, or offline while the change
-      waits to be sent) removes the sparkle at once and it stays gone after the sync; editing only
+      shows no sparkle (an imported one shows the import arrow). Changing its category or payee by
+      hand (online, or offline while the change waits to be sent) swaps the sparkle back to the
+      import arrow at once and it stays that way after the sync; editing only
       its description, amount, date or tag keeps it. A rule applied to it afterwards that fills its
       empty payee removes the sparkle on every device after the next sync. "Set by AI" reads in
       all 11 languages.
