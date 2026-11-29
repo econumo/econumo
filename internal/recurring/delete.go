@@ -13,7 +13,7 @@ func (s *Service) DeleteRecurringTransaction(ctx context.Context, userID vo.Id, 
 		return nil, err
 	}
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		if lerr := s.repo.LockRow(ctx, id); lerr != nil {
+		if lerr := s.repo.LockRowForDelete(ctx, id); lerr != nil {
 			return lerr
 		}
 		rt, gerr := s.repo.GetByID(ctx, id)

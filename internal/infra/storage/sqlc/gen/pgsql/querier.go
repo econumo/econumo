@@ -484,6 +484,11 @@ type Querier interface {
 	// the status or schedule it read before another write committed. FOR NO KEY
 	// UPDATE lets the FOR KEY SHARE of a posted transaction's foreign key pass.
 	LockRecurringTransactionRow(ctx context.Context, id string) (string, error)
+	// The delete's lock. Plain FOR UPDATE conflicts with the FOR KEY SHARE a post's
+	// transaction insert takes through its recurring_id foreign key, so the post
+	// waits for the delete; with NO KEY UPDATE the delete would wait on that key
+	// share while the post waits on the delete's lock (deadlock).
+	LockRecurringTransactionRowForDelete(ctx context.Context, id string) (string, error)
 	// Locks the savings element a removal is about to drop, before its guard
 	// reads the element's data: a limit or comment writer that share-locked the
 	// row first has committed by the time the guard's EXISTS runs, and one that

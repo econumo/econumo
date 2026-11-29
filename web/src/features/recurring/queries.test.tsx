@@ -322,3 +322,16 @@ describe('usePostRecurring refused', () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 })
+
+it('useUncompleteRecurring toasts a refusal and refetches the list', async () => {
+  vi.mocked(toast.error).mockClear()
+  server.use(http.post('*/api/v1/recurring/uncomplete-recurring-transaction', () =>
+    HttpResponse.json({ success: false, message: 'Recurring transaction not found', code: 400, errors: {} }, { status: 400 })))
+  const { queryClient, wrapper } = makeWrapper()
+  const spy = vi.spyOn(queryClient, 'invalidateQueries')
+  const { result } = renderHook(() => useUncompleteRecurring(), { wrapper })
+  result.current.mutate('r1')
+  await waitFor(() => expect(result.current.isError).toBe(true))
+  expect(toast.error).toHaveBeenCalledWith('Recurring transaction not found')
+  expect(invalidatedKeys(spy)).toContain(JSON.stringify(queryKeys.recurring))
+})

@@ -14,6 +14,10 @@ type Repository interface {
 	// takes it before GetByID, because Save rewrites every column from what
 	// was read. A missing row is not an error.
 	LockRow(ctx context.Context, id vo.Id) error
+	// LockRowForDelete is LockRow for a row the transaction deletes: it also
+	// blocks a post's insert referencing the row, which the delete would
+	// otherwise wait on.
+	LockRowForDelete(ctx context.Context, id vo.Id) error
 	ListByAccountIDs(ctx context.Context, accountIDs []vo.Id) ([]*model.RecurringTransaction, error)
 	Save(ctx context.Context, rt *model.RecurringTransaction) error
 	Delete(ctx context.Context, id vo.Id) error

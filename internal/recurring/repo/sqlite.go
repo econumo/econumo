@@ -21,6 +21,10 @@ func (sqliteQuerier) LockRecurringTransactionRow(context.Context, backend.DBTX, 
 	return nil
 }
 
+func (sqliteQuerier) LockRecurringTransactionRowForDelete(context.Context, backend.DBTX, string) error {
+	return nil
+}
+
 func (sqliteQuerier) UpsertRecurringTransaction(ctx context.Context, db backend.DBTX, arg upsertParams) error {
 	return sqlitegen.New(db).UpsertRecurringTransaction(ctx, arg)
 }

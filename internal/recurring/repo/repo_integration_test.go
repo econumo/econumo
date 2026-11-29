@@ -400,4 +400,18 @@ func TestRecurringRepo_LockRow(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("LockRow on a missing row: %v", err)
 	}
+	if err := db.TX.WithTx(ctx, func(ctx context.Context) error {
+		if lerr := repo.LockRowForDelete(ctx, vo.MustParseId(missing)); lerr != nil {
+			return lerr
+		}
+		if lerr := repo.LockRowForDelete(ctx, vo.MustParseId(rtA)); lerr != nil {
+			return lerr
+		}
+		return repo.Delete(ctx, vo.MustParseId(rtA))
+	}); err != nil {
+		t.Fatalf("LockRowForDelete then Delete: %v", err)
+	}
+	if _, err := repo.GetByID(ctx, vo.MustParseId(rtA)); err == nil {
+		t.Fatal("the template survived its delete")
+	}
 }

@@ -11,6 +11,13 @@ WHERE id = $1;
 -- UPDATE lets the FOR KEY SHARE of a posted transaction's foreign key pass.
 SELECT id FROM recurring_transactions WHERE id = $1 FOR NO KEY UPDATE;
 
+-- name: LockRecurringTransactionRowForDelete :one
+-- The delete's lock. Plain FOR UPDATE conflicts with the FOR KEY SHARE a post's
+-- transaction insert takes through its recurring_id foreign key, so the post
+-- waits for the delete; with NO KEY UPDATE the delete would wait on that key
+-- share while the post waits on the delete's lock (deadlock).
+SELECT id FROM recurring_transactions WHERE id = $1 FOR UPDATE;
+
 -- name: UpsertRecurringTransaction :exec
 INSERT INTO recurring_transactions (id, user_id, account_id, account_recipient_id, category_id, payee_id, tag_id,
                                     type, amount, description, schedule, next_payment_at, scheduled_day, ends_at, completed_at, created_at, updated_at)

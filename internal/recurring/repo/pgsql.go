@@ -29,6 +29,14 @@ func (pgsqlQuerier) LockRecurringTransactionRow(ctx context.Context, db backend.
 	return err
 }
 
+func (pgsqlQuerier) LockRecurringTransactionRowForDelete(ctx context.Context, db backend.DBTX, id string) error {
+	_, err := pgsqlgen.New(db).LockRecurringTransactionRowForDelete(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	return err
+}
+
 func (pgsqlQuerier) UpsertRecurringTransaction(ctx context.Context, db backend.DBTX, arg upsertParams) error {
 	return pgsqlgen.New(db).UpsertRecurringTransaction(ctx, pgsqlgen.UpsertRecurringTransactionParams(arg))
 }
