@@ -140,6 +140,13 @@ text, merchants, category) and `suggest-match-text` (`match_text.md`). The
 payee step depends on step 1's merchants, so it runs only when both
 completions and decisions are configured.
 
+Payee answer meaning (my call, the conservative side): only a `none` answer
+at or above the threshold means "none of the candidates is this merchant". A
+real candidate below the threshold, a `refusal`, or a failed request means
+"no answer": nothing is assigned and nothing downstream treats it as "none"
+(on #501's branch that keeps `NoNewPayee=true`, so no duplicate payee is
+created next to an existing one).
+
 Note: PR #501 (AI auto-assign of category and payee) reworks
 `suggest_job.go`; whichever lands second rebases onto the other. The payee
 decision applies to whatever payee pick exists on `main` then.
@@ -172,6 +179,8 @@ the calls it leads to:
   savings + icons): `AI_DECISIONS_ENABLED`.
 - Rule prompt match text (`RulePromptDialog.tsx`) and import suggestion
   refresh (`suggestionRefresh.ts`): `AI_ENABLED`, as today.
+- The Profile AI opt-out shows when either flag is on (a decisions-only DSN
+  still sends data).
 
 No new user action, so no new analytics event. No UI change beyond features
 showing or not, by configuration.
@@ -240,13 +249,15 @@ AI_DSN=openai://<openai-key>@api.openai.com      # -> https://api.openai.com/v1
 
 Production follows `edge` (every push to `main` deploys), so order matters:
 
-1. Billing: ship `openai://` + `/v1/decisions`; switch billing's `AI_DSN` to
-   `openai://…`.
-2. Econumo production env: change `ECONUMO_AI_DSN` to
-   `econumo://billing.econumo.com?model=<openai chat model>&decision_model=gpt-6-luna`.
-   The chat model name changes from OpenRouter's `openai/gpt-5-mini` form to
-   OpenAI's `gpt-5-mini`. Today's code ignores `decision_model`, so this is
-   safe before step 3.
+1. Billing: ship `openai://` + `/v1/decisions` with `AI_DSN` still on
+   OpenRouter.
+2. Flip both env values together (my call; billing stays a byte-for-byte
+   pass-through, no model-name mapping): billing `AI_DSN=openai://…`, and
+   econumo `ECONUMO_AI_DSN=econumo://billing.econumo.com?model=gpt-5-mini&decision_model=gpt-6-luna`
+   (the chat model name loses OpenRouter's `openai/` prefix). Chat calls
+   made in the minute between the two fail, which is harmless: AI never fails
+   a request. Today's econumo code ignores `decision_model`, so this is safe
+   before step 3.
 3. Merge econumo.
 
 Release notes: self-hosters with an Anthropic or local-model DSN lose icon,
