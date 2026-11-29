@@ -57,7 +57,7 @@ func Provider(t *testing.T) *Completer {
 		t.Fatalf("ECONUMO_AI_DSN is invalid: %v", err)
 	}
 	if d.Dialect == config.AIDialectEconumo {
-		t.Skip("the AI eval suite needs an openai:// or anthropic:// DSN (econumo:// calls are signed per user)")
+		t.Skip("the AI eval suite needs an openrouter:// DSN (econumo:// calls are signed per user)")
 	}
 	t.Logf("provider: %s, model %s, json schema %v", d.Dialect, d.Model, d.JSONSchema)
 	return &Completer{

@@ -299,8 +299,10 @@ the quick-start subset. Non-obvious points:
   `docs/oidc-setup.md`.
 - `MAILER_DSN`: empty = console transport (stdout); `resend://<key>`, `smtp://` (STARTTLS
   required), `smtps://`. Parse errors never echo the DSN.
-- `ECONUMO_AI_DSN`: `openai://`, `anthropic://` or `econumo://` (gateway, signed with the
-  admin token) `…?model=<model>[&json=1]`. Unset = AI off.
+- `ECONUMO_AI_DSN`: `openrouter://<key>@host` or `econumo://` (billing proxy for OpenRouter,
+  signed with the admin token) `…?model=<chat>&decision_model=<decisions>`, each optional, at
+  least one; `json` defaults on. `openai://` and `anthropic://` are deprecated (chat only,
+  one boot WARN, `decision_model` refused). Unset = AI off.
 - `ECONUMO_IMPORT_SIMPLEFIN` (default on) switches the SimpleFIN provider; Apple Wallet import
   is always on. `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS` lifts the SimpleFIN SSRF guard.
 - Rate limits (`ECONUMO_RATE_LIMIT_*`) are in-memory. **No limit may be shared by unrelated
@@ -548,9 +550,15 @@ surface.
 
 ### AI integration (`internal/infra/ai`)
 
-Consumers: onboarding (savings detection, icons for imported or newly named categories and
-accounts), imports (rule suggestions, `suggest-match-text`) and transaction (the CSV import
-wizard's `suggest-import-columns`). System prompts are Markdown files in the top-level
+Two kinds of call, each with its own model (`model=` chat, `decision_model=` decisions, via
+OpenRouter). **Chat** (completions): rule suggestions step 1, `suggest-match-text`, the CSV
+import wizard's `suggest-import-columns`. **Decisions** (`/api/alpha/decisions`, one
+yes/no or pick-one answer per question with a confidence): onboarding savings detection (one
+noul per account, threshold 0.5), icon suggestions while typing plus the onboarding/import
+icon review (one choice per item over the 255-icon catalogue, described in
+`icons/descriptions.json`, threshold 0.1) and the import payee pick (step 2 of the rule
+suggestion job, one choice per row over candidates + none, threshold 0.5; runs only with
+both models). System prompts are Markdown files in the top-level
 `prompts/`; reply schemas live in `internal/{imports,onboarding}/prompts.go` and
 `internal/transaction/suggest_columns.go`.
 
@@ -561,6 +569,12 @@ wizard's `suggest-import-columns`). System prompts are Markdown files in the top
   reach the AI when they read as neither dates nor numbers; the content check in
   `web/src/features/csvImport` catches the rest). NEVER amounts, balances, plans, dates, descriptions/memos, entity ids, user
   names or emails.
+- **No fallback between kinds**: a decision call needs `decision_model`; without it savings,
+  icon and payee suggestions are off (a chat-only DSN, or a deprecated scheme, loses them; a
+  decisions-only DSN keeps them and loses the chat features). OpenRouter limits 200 questions
+  and 255 options per request, so an icon request carries at most 25 questions, a review at
+  most 100 items, each request only its own items. The SPA flag `AI_DECISIONS_ENABLED`
+  gates icon suggestion and the review refresh.
 - A user with the `ai` option off sends nothing; the option is re-read right before each
   provider call.
 - AI never fails a request: a failure, timeout or unusable reply changes nothing and logs a

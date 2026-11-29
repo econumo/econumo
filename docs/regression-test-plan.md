@@ -397,7 +397,7 @@ navigation (single-pane vs sidebar).
       their stored names.
 - [ ] Accounts skipped, then opened again after Budget & plan: a new account
       joins the budget at once: without AI as an everyday account, whatever
-      its name or icon; with AI (`ECONUMO_AI_DSN` set) it turns into a savings
+      its name or icon; with AI (`ECONUMO_AI_DSN` set with a `decision_model`) it turns into a savings
       account a few seconds later when the AI judges it one (e.g. "Emergency
       fund"; reload the budget to see it); the user's other accounts keep
       their budget membership and savings flags.
@@ -450,7 +450,7 @@ navigation (single-pane vs sidebar).
 - [ ] While onboarding is in progress, a CSV import from Settings → Data also
       settles the Import step through `finish-import` (the budget appears and,
       with AI, icons arrive).
-- [ ] With AI (`ECONUMO_AI_DSN` set), after an import the imported categories
+- [ ] With AI (`ECONUMO_AI_DSN` set with a `decision_model`), after an import the imported categories
       and accounts get matching icons later without a reload (the review
       screens refetch about 10 s, 30 s and 90 s after the import, also when
       onboarding was completed meanwhile; without AI there are no such
@@ -458,7 +458,7 @@ navigation (single-pane vs sidebar).
       budget the import created flags the accounts the AI judges savings, and
       an icon the user changed meanwhile is kept. Without AI the icons stay
       as imported.
-- [ ] With AI, typing a category name on the Categories step (a new row, or
+- [ ] With AI (needs `decision_model`; a chat-only DSN gives no icons), typing a category name on the Categories step (a new row, or
       a renamed default) changes the row's icon to a matching one about a
       second after typing pauses; the same for a new or renamed account row on
       Accounts. An untouched default category (Groceries, ...) and the
@@ -467,7 +467,7 @@ navigation (single-pane vs sidebar).
       changes any more. Without AI, or with the Profile's "Use AI features"
       switch off, no icon changes while typing (and no inline-created
       category gets one).
-- [ ] With AI, the New category and New account dialogs pick a matching icon
+- [ ] With AI (needs `decision_model`), the New category and New account dialogs pick a matching icon
       as the name is typed, until the user picks one; editing an existing
       category or account never changes its icon. Typing fast or a slow
       provider shows no error.
@@ -1437,6 +1437,9 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       of a SimpleFIN sync on the page that ran it); with no AI configured, none appears. 📱
 - [ ] Two taps at the same new merchant a second apart give ONE Suggested rules row with
       "2 transactions". 📱
+- [ ] A merchant whose name resembles one of the owner's existing payees gets that payee in its
+      Suggested rules row only on a server with both `model` and `decision_model`; with only
+      `model` the row still appears and keeps the chat model's category and payee. 📱
 - [ ] A payee-only expense suggestion never takes an income row from the same merchant (a refund
       gets its own row, read as income). 📱
 - [ ] Accepting a suggestion whose transaction already had a payee set by hand fills only the

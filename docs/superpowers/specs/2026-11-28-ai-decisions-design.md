@@ -325,7 +325,15 @@ client, so network included):
 - Decisions against Luna chat on the same work: savings 0.5–0.7 s vs 2.5 s,
   category icons 1.0–1.1 s vs 3.5 s, account icons 0.7 s vs 3.5 s, one icon
   0.36 s vs 1.7 s — 3–5× faster, with one more miss per icon area.
-- Not measured yet: the payee area as decisions, Jev cold start.
+- Payee as decisions (`suggest-payee-decision` area, three runs): en 12/12,
+  ru 12/12 (explicit none: en 3/3, ru 2/3); Suggestions payee 30/30 both
+  languages.
+- Icon descriptions (`icons/descriptions.json`): Jev category icons 30/33 ->
+  33/33; Luna answers under 0.5 confidence 6-7 -> 0-1 per run; one icon
+  275 ms on Luna, 190 ms on Jev (median). Production icon evals with
+  descriptions on Luna decisions: 33/33 and 16/16 in both languages.
+  Descriptions add about 65% input tokens.
+- Not measured: Jev cold start.
 
 ## Approaches considered
 
