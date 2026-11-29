@@ -315,3 +315,53 @@ func TestRecurringRepo_ListBySourceOrRecipientIDs(t *testing.T) {
 		t.Errorf("want both templates once each, got %d", len(both))
 	}
 }
+
+func TestRepo_RoundTripsEndAndCompleted(t *testing.T) {
+	repo, f := newRepo(t)
+	ctx := context.Background()
+	seed(t, f)
+
+	ends := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	done := time.Date(2026, 9, 1, 8, 30, 0, 0, time.UTC)
+	rtB := "0197c000-0000-7000-8000-00000000000e"
+	withBoth := template(rtA)
+	withBoth.EndsAt, withBoth.CompletedAt = &ends, &done
+	plain := template(rtB)
+	for _, rt := range []*model.RecurringTransaction{withBoth, plain} {
+		if err := repo.Save(ctx, rt); err != nil {
+			t.Fatalf("Save: %v", err)
+		}
+	}
+
+	got, err := repo.GetByID(ctx, vo.MustParseId(rtA))
+	if err != nil {
+		t.Fatalf("GetByID: %v", err)
+	}
+	if got.EndsAt == nil || !got.EndsAt.Equal(ends) || got.CompletedAt == nil || !got.CompletedAt.Equal(done) {
+		t.Fatalf("GetByID ends=%v completed=%v", got.EndsAt, got.CompletedAt)
+	}
+	list, err := repo.ListByAccountIDs(ctx, []vo.Id{vo.MustParseId(accountA)})
+	if err != nil {
+		t.Fatalf("ListByAccountIDs: %v", err)
+	}
+	byID := map[string]*model.RecurringTransaction{}
+	for _, rt := range list {
+		byID[rt.ID.String()] = rt
+	}
+	l := byID[rtA]
+	if l == nil || l.EndsAt == nil || !l.EndsAt.Equal(ends) || l.CompletedAt == nil || !l.CompletedAt.Equal(done) {
+		t.Fatalf("list row = %+v", l)
+	}
+	if p := byID[rtB]; p == nil || p.EndsAt != nil || p.CompletedAt != nil {
+		t.Fatalf("plain list row = %+v", p)
+	}
+
+	withBoth.EndsAt, withBoth.CompletedAt = nil, nil
+	if err := repo.Save(ctx, withBoth); err != nil {
+		t.Fatalf("re-Save: %v", err)
+	}
+	got, _ = repo.GetByID(ctx, vo.MustParseId(rtA))
+	if got.EndsAt != nil || got.CompletedAt != nil {
+		t.Fatalf("cleared: ends=%v completed=%v", got.EndsAt, got.CompletedAt)
+	}
+}

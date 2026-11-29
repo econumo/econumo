@@ -80,6 +80,8 @@ func (r *Repo) Save(ctx context.Context, rt *model.RecurringTransaction) error {
 		Schedule:           string(rt.Schedule),
 		NextPaymentAt:      rt.NextPaymentAt,
 		ScheduledDay:       rt.ScheduledDay,
+		EndsAt:             rt.EndsAt,
+		CompletedAt:        rt.CompletedAt,
 		CreatedAt:          rt.CreatedAt,
 		UpdatedAt:          rt.UpdatedAt,
 	})
@@ -197,7 +199,7 @@ func idArgs(ids []vo.Id) []any {
 
 func (r *Repo) list(ctx context.Context, where string, args []any) ([]*model.RecurringTransaction, error) {
 	query := `SELECT id, user_id, account_id, account_recipient_id, category_id, payee_id, tag_id,
-       type, amount, description, schedule, next_payment_at, scheduled_day, created_at, updated_at
+       type, amount, description, schedule, next_payment_at, scheduled_day, created_at, updated_at, ends_at, completed_at
 FROM recurring_transactions
 WHERE ` + where + `
 ORDER BY next_payment_at, id`
@@ -211,7 +213,7 @@ ORDER BY next_payment_at, id`
 		var row rtRow
 		if err := rows.Scan(&row.ID, &row.UserID, &row.AccountID, &row.AccountRecipientID,
 			&row.CategoryID, &row.PayeeID, &row.TagID, &row.Type, &row.Amount, &row.Description,
-			&row.Schedule, &row.NextPaymentAt, &row.ScheduledDay, &row.CreatedAt, &row.UpdatedAt); err != nil {
+			&row.Schedule, &row.NextPaymentAt, &row.ScheduledDay, &row.CreatedAt, &row.UpdatedAt, &row.EndsAt, &row.CompletedAt); err != nil {
 			return nil, err
 		}
 		rt, err := hydrate(row)
@@ -269,7 +271,7 @@ func hydrate(row rtRow) (*model.RecurringTransaction, error) {
 		AccountID: accountID, AccountRecipID: recip, Amount: row.Amount,
 		CategoryID: cat, PayeeID: payee, TagID: tag, Description: row.Description,
 		Schedule: model.RecurringSchedule(row.Schedule), NextPaymentAt: row.NextPaymentAt,
-		ScheduledDay: row.ScheduledDay, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		ScheduledDay: row.ScheduledDay, EndsAt: row.EndsAt, CompletedAt: row.CompletedAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}), nil
 }
 
