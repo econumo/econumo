@@ -478,6 +478,14 @@ navigation (single-pane vs sidebar).
       as the name is typed, until the user picks one; editing an existing
       category or account never changes its icon. Typing fast or a slow
       provider shows no error.
+- [ ] With AI (needs `decision_model`), typing a category name (New category
+      dialog, onboarding's Categories step) never suggests an icon another
+      non-archived category of the user already shows (e.g. with Groceries on
+      the shopping cart, typing "Supermarket" gets a different icon or keeps
+      the empty ring); the New envelope dialog suggests an icon as the name is
+      typed and avoids the icons of the budget's other envelopes, though it
+      may take one a category uses; typing an account name may suggest an icon
+      another account already shows.
 - [ ] With AI, a category created inline from the transaction dialog's
       category picker ("Create Mortgage") saves at once with the empty-ring placeholder
       and, a few seconds later, shows a matching icon in the picker and the

@@ -1,6 +1,6 @@
 # Distinct AI icons and a neutral placeholder
 
-Status: design, 2026-11-29; amended 2026-11-29: accounts may share icons (see below).
+Status: implemented 2026-11-29; amended 2026-11-29: accounts may share icons (see below).
 
 ## Why
 
