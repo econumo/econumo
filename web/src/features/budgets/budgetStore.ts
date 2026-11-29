@@ -4,7 +4,7 @@ import type { Id } from '@/api/types'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { budgetCurrentPeriod, currentPeriod } from './period'
 
-/** the reporting-tags folder exists only in rendering: no folder row stands behind
+/** the labels folder exists only in rendering: no folder row stands behind
  *  it, so its fold state is keyed by a reserved literal no element id (a UUID) can
  *  collide with; the table and the phone view share it */
 export type BudgetMode = 'budget' | 'plan'
@@ -160,7 +160,17 @@ export const useBudgetPeriodStore = create<BudgetPeriodState>()(
       planSumsShown: {},
       togglePlanSums: (key) => {
         trackEvent(METRICS.BUDGET_PLAN_TOGGLE_SUMS)
-        set((state) => ({ planSumsShown: toggleKey(state.planSumsShown, key) }))
+        // a line's Σ overrides its months' own Σ either way, so their choices go:
+        // otherwise a month toggled earlier would stay shown after the line hides
+        set((state) => {
+          const next = toggleKey(state.planSumsShown, key)
+          for (const k of Object.keys(next)) {
+            if (k.startsWith(`${key}@`)) {
+              delete next[k]
+            }
+          }
+          return { planSumsShown: next }
+        })
       },
       budgetFolds: {},
       toggleBudgetFold: (key) => set((state) => ({ budgetFolds: toggleKey(state.budgetFolds, key) })),

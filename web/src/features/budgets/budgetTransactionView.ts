@@ -43,7 +43,7 @@ export function budgetTransactionView(wireTx: BudgetTransactionDto, l: BudgetTra
     description: wireTx.description,
     payeeId: wireTx.payee?.id ?? null,
     tagId: wireTx.tag?.id ?? null,
-    // the budget wire carries the row's reporting labels; the preview
+    // the budget wire carries the row's labels; the preview
     // resolves them itself from the owner's label list
     labelIds: wireTx.labelIds ?? [],
     date: wireTx.spentAt,

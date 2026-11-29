@@ -22,9 +22,12 @@ import (
 // set flowing back into the labelIds belongs-to check.
 type stubImportLabelOwner struct {
 	account *model.ImportAccount
+	// admin: the caller may grow the account owner's lists
+	admin bool
 
 	labelsByOwner      map[string][]model.ImportNamed
 	labelsByOwnerCalls []vo.Id
+	tagsByOwner        map[string][]model.ImportNamed
 
 	nextLabelID      vo.Id
 	createLabelCalls []struct {
@@ -50,6 +53,10 @@ func (s *stubImportLabelOwner) CanAddTransaction(ctx context.Context, userID vo.
 	return true, nil
 }
 
+func (s *stubImportLabelOwner) CanCreateForAccountOwner(ctx context.Context, userID vo.Id, accountID vo.Id) (bool, error) {
+	return s.admin, nil
+}
+
 func (s *stubImportLabelOwner) CreateAccount(ctx context.Context, userID vo.Id, name string) (model.ImportAccount, error) {
 	return model.ImportAccount{}, nil
 }
@@ -63,7 +70,7 @@ func (s *stubImportLabelOwner) PayeesByOwner(ctx context.Context, ownerID vo.Id)
 }
 
 func (s *stubImportLabelOwner) TagsByOwner(ctx context.Context, ownerID vo.Id) ([]model.ImportNamed, error) {
-	return nil, nil
+	return s.tagsByOwner[ownerID.String()], nil
 }
 
 func (s *stubImportLabelOwner) LabelsByOwner(ctx context.Context, ownerID vo.Id) ([]model.ImportNamed, error) {
@@ -167,6 +174,7 @@ func TestImportRow_LabelAutoCreate_ScopesToAccountOwnerNotCaller(t *testing.T) {
 		account:       &model.ImportAccount{ID: acctID.String(), Name: "Shared", OwnerID: ownerID.String()},
 		labelsByOwner: map[string][]model.ImportNamed{}, // no existing labels anywhere -> forces auto-create
 		nextLabelID:   vo.NewId(),
+		admin:         true,
 	}
 	svc := &Service{importer: imp, repo: &stubImportRepo{}, tx: passthroughTx{}, clock: fixedClock{now: time.Now()}}
 
@@ -240,5 +248,66 @@ func TestImportOverride_LabelIds_BelongsToCheckScopesToAccountOwnerNotCaller(t *
 	}
 	if len(imp.labelsByOwnerCalls) == 0 || !imp.labelsByOwnerCalls[0].Equal(ownerID) {
 		t.Fatalf("LabelsByOwner calls = %v, want first call scoped to the account owner %s", imp.labelsByOwnerCalls, ownerID)
+	}
+}
+
+// stubImportGuestShare lists a guest share and the caller's own account under one name, the
+// guest share first (older), as AvailableAccounts orders them.
+type stubImportGuestShare struct {
+	stubImportLabelOwner
+	userID   vo.Id
+	guest    model.ImportAccount
+	own      model.ImportAccount
+	created  []string
+	savedFor []string
+}
+
+func (s *stubImportGuestShare) AvailableAccounts(ctx context.Context, userID vo.Id) ([]model.ImportAccount, error) {
+	return []model.ImportAccount{s.guest, s.own}, nil
+}
+
+func (s *stubImportGuestShare) CanAddTransaction(ctx context.Context, userID vo.Id, accountID vo.Id) (bool, error) {
+	return accountID.String() != s.guest.ID, nil
+}
+
+func (s *stubImportGuestShare) CreateAccount(ctx context.Context, userID vo.Id, name string) (model.ImportAccount, error) {
+	s.created = append(s.created, name)
+	return model.ImportAccount{ID: vo.NewId().String(), Name: name, OwnerID: userID.String()}, nil
+}
+
+func (s *stubImportGuestShare) SaveTransaction(ctx context.Context, t *model.Transaction) error {
+	s.savedFor = append(s.savedFor, t.AccountID.String())
+	return nil
+}
+
+// A name shared with the caller as a guest must not hide the caller's own account of that name:
+// the wizard matches per-row names against the accounts the caller can write to, and so must
+// the server, or every row would make an account of its own.
+func TestImportPerRowNameSkipsAGuestShareOfTheSameName(t *testing.T) {
+	userID := vo.NewId()
+	imp := &stubImportGuestShare{
+		userID: userID,
+		guest:  model.ImportAccount{ID: vo.NewId().String(), Name: "Cash", OwnerID: vo.NewId().String()},
+		own:    model.ImportAccount{ID: vo.NewId().String(), Name: "cash", OwnerID: userID.String()},
+	}
+	svc := &Service{importer: imp, repo: &stubImportRepo{}, tx: passthroughTx{}, clock: fixedClock{now: time.Now()}}
+	req := model.ImportRequest{
+		File:    []byte("Account,Date,Amount\nCash,2024-03-01,-10\nCash,2024-03-02,-20\n"),
+		Mapping: model.ImportMapping{Account: "Account", Date: "Date", Amount: "Amount"},
+	}
+	res, err := svc.ImportTransactionList(context.Background(), userID, req)
+	if err != nil {
+		t.Fatalf("ImportTransactionList: %v", err)
+	}
+	if res.Imported != 2 {
+		t.Fatalf("imported %d, want 2 (errors %v)", res.Imported, res.Errors)
+	}
+	if len(imp.created) != 0 {
+		t.Fatalf("created accounts %v, want none", imp.created)
+	}
+	for _, id := range imp.savedFor {
+		if id != imp.own.ID {
+			t.Fatalf("a row landed in %s, want the caller's own account %s", id, imp.own.ID)
+		}
 	}
 }

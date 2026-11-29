@@ -118,9 +118,9 @@ func NewHarness(t *testing.T, db *dbtest.DB) *Harness {
 		Analytics:          true,
 		DataSalt:           ignoredDataSalt, // set on purpose; the API must ignore it
 		CORSAllowedOrigins: []string{"*"},
-		// AppURL drives both the oauth redirect/handoff URLs and the mailer's
-		// WithAppLink wrapper (an extra trailing line on reset emails —
-		// resetCodeRe still matches, anchored on the code marker text).
+		// AppURL drives both the oauth redirect/handoff URLs and the app URL
+		// in the email footer (resetCodeRe still matches, anchored on the code
+		// marker text).
 		AppURL:           "https://app.example.test",
 		OIDCIssuerURL:    fakeIDP.IssuerURL(),
 		OIDCClientID:     fakeIDP.ClientID,
@@ -165,6 +165,8 @@ func NewHarness(t *testing.T, db *dbtest.DB) *Harness {
 		// Every discovery/token/JWKS/userinfo call for the fixed issuer above is
 		// rewritten onto the fake's real loopback address.
 		OAuthHTTPClient: &http.Client{Transport: fakeIDP.Transport(), Timeout: 10 * time.Second},
+		// get-billing-access reaches the stub portal, never the network.
+		BillingHTTPClient: &http.Client{Transport: billingAccessStub{key: cfg.AdminToken}},
 	})
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)

@@ -125,8 +125,8 @@ export function ViewTransactionDialog({ transaction: tx, onClose, onEdit, onDele
   }
   if (tx.tag || attachedLabels.length > 0) {
     cards.push({
-      // one card for both kinds: they are one concept to the user, and the
-      // stored icon is what tells a budget tag from a reporting one
+      // one card for the tag and the labels; the
+      // stored icon is what tells a tag from a label
       label: t('accounts.page.preview_transaction_modal.tags.label'),
       content: (
         <span className="flex flex-wrap gap-1.5">

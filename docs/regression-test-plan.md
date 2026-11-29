@@ -75,9 +75,12 @@ navigation (single-pane vs sidebar).
 - [ ] Login with correct credentials → lands on `/` (onboarding for a fresh
       user, Day 0 step 1); wrong password → error dialog, no session created.
 - [ ] "Remember email" checkbox pre-fills the email on next visit.
-- [ ] Forgot password: send code → email arrives (console transport prints to
-      server stdout in dev) → enter code + new password → old password rejected,
-      new one works; all other sessions of the user are revoked.
+- [ ] Forgot password: send code → email arrives (console transport prints its
+      plain-text part, code included, to server stdout in dev; through Resend or
+      SMTP it arrives as HTML with the logo, heading, code box and Open Econumo
+      button; in Apple Mail the logo is about 144px wide, the size of the
+      newsletter's, and its "e" lines up with the heading) → enter code + new password → old password rejected, new one
+      works; all other sessions of the user are revoked.
 - [ ] Recovery with a wrong/expired code → clear error, password unchanged.
 - [ ] Registering `JÖRG@…` stores and shows `jörg@…`. Signing in and Forgot password work from any
       case, the code goes to the stored `jörg@…` and the reset succeeds, and registering `JÖRG@…`
@@ -351,8 +354,8 @@ navigation (single-pane vs sidebar).
       first one leaves the other rows and the "· Main" chip unchanged. Under the Currencies
       label a hint reads "Select the currencies you use most often. You can
       add more later in Settings." above the currency chips. No note about missing exchange rates appears.
-- [ ] 📱 Accounts after a CSV import (accounts arrive in the instance base
-      currency): an existing, shown account's currency chip is tappable and
+- [ ] 📱 Accounts after a CSV import (accounts arrive in the currency picked
+      in the import wizard): an existing, shown account's currency chip is tappable and
       opens the currency list, and its balance is an input prefilled with the
       current balance (to the currency's decimals, in the UI language's
       number format); its name stays read-only and an archived one shows
@@ -403,21 +406,48 @@ navigation (single-pane vs sidebar).
       width (each account row stays on one line; no horizontal scroll;
       Save and continue and Skip reachable).
 - [ ] Import step: "Choose a CSV file" (a dashed, accent-tinted area) opens
-      the CSV import dialog; under it sit "Skip" on the left and "I don't
+      the "Import transactions" wizard (§5, CSV import); under it sit "Skip" on the left and "I don't
       have one" on the right, both skipping the step (there is no separate
       Import button). On a desktop the area also reads "or
       drop it here": dragging a file over it highlights it, dropping a .csv
-      opens the dialog with that file already read (column mapping shown),
-      and dropping another kind of file opens nothing and shows "Only CSV
+      opens the wizard with that file already read (on its Account step, or on
+      Check for an Econumo export), and dropping another kind of file opens nothing and shows "Only CSV
       files can be imported here."; a successful import sends one
       `onboarding/finish-import` (it creates the budget when the user has
       none), ticks Import only and opens Categories: Categories and Accounts
       stay open as review steps of what the import brought in (they are not
-      ticked); closing the dialog or importing nothing leaves the step open;
+      ticked); closing the wizard or importing nothing leaves the step open;
       "Skip" and "I don't have one" skip only Import. A failed finish-import shows the
       error with "Try again", which resends the same operation id; the drop
       area is disabled meanwhile. The Network tab shows no
       `update-onboarding` carrying `import`.
+- [ ] 📱 Import step with a bank statement and NO accounts (e.g.
+      `Buchungstag;Betrag;Verwendungszweck` with `03.11.2026;-12,50;REWE`,
+      `05.11.2026;2.500,00;Gehalt`): the wizard opens on Account with "A new
+      account" chosen (there is no "An account I already have"), the name EMPTY
+      (placeholder "e.g. Everyday card"; the Account step shows its attention
+      mark, the sidebar says "Name the new account" and Continue/Import are
+      blocked until a name is typed) and the currency the user's currency;
+      naming it and picking EUR, then importing, creates ONE account with
+      that name in EUR (in a "General" folder) holding exactly the file's rows,
+      2,487.50 here; the step is ticked and Categories opens. Nothing is
+      created before Import is pressed: closing the wizard earlier leaves no
+      account. Choosing "Each row says which account" and a column, then
+      taking that column for Category, and coming back to Account shows "A
+      new account" chosen WITH its name and currency fields (attention mark
+      until named).
+- [ ] Import step, some rows not sent (stop the server while the second of
+      two 500-row chunks uploads, then start it): the result dialog shows
+      "Import completed with errors" with the imported and failed counts and
+      "Try the rest again"; pressing it (server up) sends only the failed
+      chunk, the counts update, and the account holds every row once. While it
+      runs the dialog cannot be closed (no ✕; Escape, an outside click or a
+      swipe-down do nothing). Rows the
+      wizard skipped are listed with their reason and row number, never
+      re-sent. While the step waits for a failed `finish-import`, the drop area
+      stays disabled so the same file cannot be imported twice. With every
+      other step already done or skipped, the result dialog still shows and
+      Getting started completes (landing on Budget) only after it is closed.
 - [ ] While onboarding is in progress, a CSV import from Settings → Data also
       settles the Import step through `finish-import` (the budget appears and,
       with AI, icons arrive).
@@ -622,8 +652,11 @@ navigation (single-pane vs sidebar).
 - [ ] Account page in a narrow desktop browser window (phone layout): press and
       hold a row with the mouse for about half a second, then drag; a plain
       click still opens the preview.
-- [ ] CSV import that names a new category/payee/tag in different letter cases
-      ("Snacks" on one row, "snacks" on a later one) creates it as first spelled.
+- [ ] CSV import whose Category, Payee or Tags & labels step uses a column as
+      Category, Payee or Tag, naming a new one in different letter cases ("Snacks" on one row,
+      "snacks" on a later one), creates it once, as first spelled; for a
+      category the wizard's "Categories in your file" list has one "Snacks"
+      row reading "New category".
 - [ ] Account page 📱: dropping a row into another day's group moves it to that
       day (time of day kept, edit dialog shows the new date) at the drop
       position; while the row hovers another day, that day's header is
@@ -724,30 +757,389 @@ navigation (single-pane vs sidebar).
       imported row shows the import glyph (tooltip "Imported"), hand-entered
       rows do not; the preview dialog of an imported row lists "Imported from"
       (source · card · merchant amount currency · posted time).
-- [ ] **CSV import** 📱: pick a file, map columns (single amount and
-      inflow/outflow dual mode, date, category, payee, description, tags,
-      labels with separator), constant-value fields; result dialog shows
-      imported/failed counts and per-row errors; imported rows appear with
-      correct signs and classifications.
-- [ ] CSV import mapping layout: once a file is picked the dialog widens, every
-      field lines up at one width, and on desktop each column in a picker
-      (name plus sample value) stays on one line. "Change the tag separator"
-      shows under Reporting tags only while a column is mapped there. A note
-      under Budget tag says a transaction has one, and points to Reporting tags
-      for several.
-- [ ] Export transactions to CSV and import that file, with the UI in English
-      and in another language: every column maps by itself, the tags column
-      included, and the imported rows keep their budget tag and reporting tags,
-      also on a transaction with more than 10 reporting tags (the limit is 50,
-      as when entering a transaction).
-- [ ] Import with a broken row (bad date/amount) → partial result, failed rows
-      detailed, good rows imported.
+- [ ] **CSV import wizard** 📱 (Settings → Data → Import & export → Import
+      CSV, or Getting started's Import step): titled "Import transactions".
+      On a desktop it is one wide dialog in two panes: on the left the title
+      with ✕, the file (name and "N rows"; before a file "No file yet"), the
+      steps Account, Date, Amount, Category, Description, Payee, Extra
+      details, Check and import as a vertical list, and at the bottom "N
+      transactions ready · M left out"; on the right "Step 2 of 8 · Date" ("of
+      7" when Tags & labels is skipped), the step's question as a
+      heading, its answers, and Back / Continue (Import on the last step;
+      no Back on Account). Your file accepts a .csv picked or dropped; a file
+      over 10 MB says "This file is larger than 10 MB", an empty one "This file
+      is empty", a non-CSV one "This file couldn't be read as a spreadsheet
+      (CSV)", and each stays on Your file (the file step keeps "CSV" because
+      banks name their export that way). No step body, question or step-list
+      summary uses the words "column", "header", "mapping", "field" or "CSV",
+      in any of the 11 languages. Answer first: a step with an answer (one an
+      Econumo export or the AI gave, or one the user picked: Account's
+      per-row option, Date, Amount, Category, Description, Payee, Extra
+      details) opens on the
+      answer as a settings-style row (a rounded box): the answer in plain words
+      about the money — Date "Nov 3, 2026 · Nov 5, 2026 · Nov 7, 2026 …",
+      Amount "−12.50 € · +2,500.00 € · −4.99 € …" (income green), Category
+      "Strata · Interest · Car Insurance …", Description "REWE Markt Berlin ·
+      Gehalt November · Spotify …", Payee "WealthSimple · ICBC · IFS Premium
+      …", the per-row account
+      "Your file names the account for each transaction", Tags & labels "We’ll
+      also bring along:" with "Tag: … (from “tag”)" lines — with the
+      file's own name in small grey text under it ("from “Buchungstag”") and a
+      quiet "Change" on the right. Under the per-row account's row, a second
+      answer row for the currency, then a small grey heading "Accounts in your
+      file" over one line per account (no form fields): "WS Cash · 572
+      transactions" on the left and "New account · CAD" with a quiet "Change
+      currency" on the right, or "Your existing account · EUR" (the status
+      drops under the name on a phone). The footer's primary button reads Continue on
+      every step (Import on Check); over an answer it accepts it and
+      goes to the next step (never an empty footer, also on Account). It is
+      disabled on Account with no option answered and on Date or Amount with
+      no part picked, and on Account with a new account still unnamed, until
+      answered (pressing it right after typing a name goes on). A step with a complete answer opens on it, not its list:
+      Amount the AI read opens on "−5.50 · +100.00 …" from “amount”. Open questions (date order, decimal separator, "Spending
+      shows as" with Flip the signs, Labels' separator) and the grey
+      skipped-rows notes stay visible under the answer. Change answers
+      nothing. Change puts the choices IN PLACE of the answer row (the answer is not
+      shown twice), with the question
+      ("Which of these is the account?") and the short list; picking one
+      (also the one already chosen) closes the list and shows the answer
+      again. Money in and money out take two picks: the list stays open
+      after the first and folds back to the answer after the second. Tags & labels
+      take more than one pick: its list stays open, with a quiet "Done" that
+      goes back to the answer. An opened list stays open when the step is left and opened
+      again. A step with nothing to show (no answer, or values that read as
+      nothing) opens on its choices with NO row selected ("none of these"
+      included); picking one that reads shows the answer row. The choices are ONE rounded list with thin lines between rows (no
+      grid of cards), on Account's per-row option, Date, Amount ("Which of
+      these is money in?" / "…money out?" one under the other), Category,
+      Description and Payee: each row is a radio led by its first values, written as
+      dates or amounts where they read as such ("Nov 3, 2026 · Nov 5, 2026",
+      "−12.50 · 2,500.00"; a date whose day and month could swap stays as in
+      the file), the file's own name under them in small grey text ("from
+      “Buchungstag”"; none for a blank header or a file without a header
+      row); the whole row is tappable, the chosen one is tinted and listed
+      first, a "none of these" answer is the list's last row. Only what could
+      answer is listed: Account — short text that repeats on many rows (not
+      currency codes such as CAD/EUR, not ids, not long free text); Date —
+      dates; Amount — money; Category — short text that repeats (not
+      currency codes, not ids), the fewest different names first;
+      Description — text, the longest first; Payee and Tags & labels — text. Change lists every non-empty part of the file at once: the
+      plausible ones first, then a small muted "Other parts of your file"
+      divider and the rest, each one another step uses with a small grey tag
+      ("used for payee", "used for description"); picking one claims it from
+      that step. There is no "Show all". When the list truly has one entry
+      and no None, a muted line says so ("This is the only part of your
+      file that looks like a date."). When nothing fits, a muted line says
+      so ("Nothing in your file looks like a date, so here is everything.")
+      and every part is listed with no divider. On
+      an Econumo export, Change on the Account step lists "WS Cash · …
+      from “account_name”" first, then account_currency, transaction_id,
+      category, description and payee under "Other parts of your file". No table, no dropdowns of bare
+      header names. Change fires `appTransactionImportChangeAnswer` with the
+      step.
+- [ ] 📱 Step list: once a file is read every step can be opened in any order
+      by clicking it. Each step shows its answer in plain words under its name
+      ("New: Girokonto · EUR", "From WS Cash and 2 more accounts", "Oct 2,
+      2026", "−12.50 · +2,500.00", "Strata · Interest", "REWE Markt Berlin",
+      "WealthSimple · ICBC", "With tag", "12 to import · 1 left out";
+      "None" for a Category or Payee left out; never a header name). An
+      optional step (Category, Description, Payee, Extra details) nothing has
+      answered yet reads "Not chosen yet" in grey italics until it is answered
+      or left (then "None" / "No description"). A
+      step turns into a green check only once the user has been on it and left
+      it (Continue there, or another step picked while it was open); an
+      answer the AI or an export gave alone keeps the neutral numbered circle with its answer in grey
+      under the name, and the steps an Econumo export skips stay numbered
+      (Import is not held back by unseen steps); the open step is highlighted with its number
+      in magenta. A step whose required answer is missing (Account, Date,
+      Amount) shows a yellow warning mark instead, and Import stays disabled
+      until those are answered. Category and Payee are optional and never
+      carry a warning or hold Import back. Category and Payee are optional and never
+      carry a warning or hold Import back. Rows that will be skipped never put a mark on
+      a step: the step says so in grey with an info icon. Tags & labels appears
+      only when some column is left unused by the steps above it (Category
+      and Payee included). On a 390 px phone the list is the
+      first screen, with "Tap a step to answer it or change its answer." and a "Check N transactions" button; tapping a step
+      opens it full screen with ← (back to the list), the question and Back /
+      Continue at the bottom. Before a file is read the phone shows Your file
+      with ✕.
+- [ ] Bank statement without AI (`Buchungstag;Betrag;Verwendungszweck`,
+      decimal comma, `dd.mm.yyyy` dates with a day above 12): the wizard
+      assigns NO part of the file by itself: Account (no account selected,
+      also for a user with exactly one), Date and Amount carry the warning
+      mark and open on their lists with nothing selected; Category,
+      Description and Payee read "Not chosen yet". Dates and money are
+      listed first on their steps. Once Buchungstag, Betrag and
+      Verwendungszweck are picked, no date or decimal question is asked, and
+      Check shows `−12.50` for `-12,50` and `+2,500.00` for `2.500,00`, dated
+      as in the file. The same with any other header language. With AI on,
+      the same file opens with Date, Amount and Description already answered
+      (see AI on vs off).
+- [ ] Ambiguous dates (every date like `03/04/2026`, no day above 12): Date
+      asks "Is 03/04/2026 April 3 or March 4?" (day and month in the UI
+      language, no article in English) with a value from the file, and both
+      readings as full dates ("April 3, 2026" / "March 4, 2026") as two
+      side-by-side choices, preselected by the browser's language for slash
+      or dash dates (English US: month first; Russian, German: day first);
+      dotted dates (`03.11.2026`) are preselected day first in every browser
+      language, English US included ("Nov 3, 2026"); switching the answer moves every date
+      on Check and in the ✓ answer above it. Unreadable dates are counted in grey ("1 row has
+      no readable date and will be skipped"); unreadable amounts likewise on
+      Amount, rows with no account name on Account's per-row option.
+- [ ] Decimal separator: a column whose values never settle it (only
+      `-1,500` or `1.500` style values) asks "How much is -1,500?" with its two
+      readings (−1.5 and −1500, in the UI language's number format) as choices; the choice moves every amount on
+      Check. A file with `250,00` or `2.500,00` asks nothing.
+- [ ] Flip signs: a file that writes spending as positive (`12.50` for a
+      purchase): Amount shows "Spending shows as: −100.00", a fixed example in
+      the file's decimal notation (a decimal-comma file shows `−100,00`), and
+      `100.00` once flipped; turning on "Flip the signs" makes that row −12.50 on Check and
+      income positive; the ✓ answer shows the first three signed amounts as
+      they will be added (income green). In the choices, "One amount, minus
+      for spending" / "Money in and money out" switch how the file shows
+      money. With "Money in and money out" there is no switch: money in
+      imports as + and money out as −, whatever sign the file uses. The
+      choices show two lists, "Which of these is money in?" and "Which of
+      these is money out?", each with its own choice and "None of these is
+      money in/out"; the one chosen on one side carries "used for money out" /
+      "used for money in" on the other.
+- [ ] Description: choosing an answer picks it; "The file has no
+      description" is the last option and leaves descriptions empty.
+- [ ] Category and Payee 📱 (an Econumo export, or a file with Category and
+      Payee columns from another app): an export comes preselected; in another
+      file only the AI may answer them, otherwise the user picks;
+      Category ("How are the payments sorted?") opens on "Strata · Interest ·
+      Car Insurance …" from “category”, Payee ("Who was paid, or who paid
+      you?") on "WealthSimple · ICBC · IFS Premium …" from “payee”, each with
+      Continue. Change shows "Which of these is the category?" / "Which
+      of these says who was paid?", the likely parts, then the rest under "Other parts of your file", and "The
+      file has no category" / "The file has no payee";
+      picking None answers "Categories are left out. You can sort
+      transactions into categories later." (Payees likewise) and the step
+      list reads "None". One part of the file has one role, on every
+      step: picking a part another step uses (listed under "Other parts of your
+      file", tagged) takes it from there, the last pick wins; picking the amount as the category leaves
+      Amount with a warning mark and Import disabled until it is answered
+      again, picking the date as the description marks Date, and picking
+      the description as the date leaves Description at "Not chosen yet". The AI never gives a category or payee a
+      part Account, Date, Amount or Description reads. A bank statement with
+      neither (the German `Buchungstag;Betrag;Verwendungszweck` file, once
+      Description reads Verwendungszweck) answers calmly: "Your file has no categories. You can sort transactions into
+      categories later." and "Your file doesn’t say who was paid. You can add
+      payees later.", with Continue, no warning mark, and Import enabled.
+      On Description, a part Payee uses is listed under "Other parts of your
+      file" with "used for payee"; one that ends up on Description anyway (e.g. by the
+      AI guess) is never also uploaded as a category or payee. Under a chosen
+      column, Category lists "Categories in your file" and Payee "Payees in
+      your file": one row per name (letter case and spaces ignored), "Name ·
+      N transactions" on the left, "New category" / "Your existing category"
+      (archived ones count as existing; "New payee" / "Your existing payee")
+      on the right, counted from the rows that will be imported only (a name
+      found only on a skipped row is not listed). A name used by both income
+      and expense rows that exists for only one kind says which kind is new
+      ("New category · income"); one new for both kinds reads "New category
+      · income and expense". The 8 most used come first, then a quiet
+      "and N more" shows the rest in place. Description shows no such list.
+      The imported rows carry exactly those values.
+- [ ] Tags & labels (a file with Tags and Labels columns from another app):
+      columns an export or the AI named come preselected and the step opens on "We’ll also
+      bring along:" with one line per detail ("Labels: Mexico2025 ·
+      #oregon2410 (from “labels”)"). Change shows one row per detail (Tag,
+      Labels), each with a one-line hint and a dropdown of the
+      text the earlier steps left free (ids and currency codes after a divider; never the category or payee column), written "first values
+      — from “Header”", or "Don’t bring it", and "Done" under them. Giving
+      one to the other detail takes it from the first. Labels asks
+      how several tags are separated (";" by default, ",", "|", Tab, New
+      line, or something else). Under them, "Tags in your file" and
+      "Labels in your file" (the latter split by the chosen
+      separator, and updating when it changes) list each name as Category
+      does: "New tag"/"New label" or "Your existing tag"/"Your existing label", from the rows that will be
+      imported only, 8 then "and N more". Tags and labels share
+      one name space: a tag named like an existing (or earlier in the
+      file) label reads "Left out: already a label", a
+      label named like a tag "Left out: already a
+      tag", and the row imports without it. The imported rows carry exactly
+      those values.
+- [ ] 📱 Check and import: three tiles, Transactions, Categories and Payees
+      (the distinct names of the rows that will be imported, as in the "in your
+      file" lists; under each "N new", "already exist" or a dash when the file
+      has none), then "first date to last date" in the UI language's
+      date format ("Nov 3, 2026" in English, "03.11.2026" in German, never
+      ISO) and, when rows will be skipped, "N will be skipped (reason: count)".
+      Below, the transactions as they will be added, in file order: day and
+      month, description, "payee · category · tag · labels" (the
+      account's name first for a per-row account; a name the import leaves
+      out, e.g. "Left out (shared account)", is not shown), and the signed amount with the account's currency
+      (income green with +). A long file shows its first 100 rows plus every
+      row that will be left out, then "Show N more rows". Hovering a row shows
+      the file's original line. Each value opens the step that shapes it (the account's
+      name Account, the payee Payee, the category Category, the tag and labels Tags & labels);
+      "Something looks wrong?" opens Date (Account for an Econumo export). The
+      Import button reads "Import N transactions" (the same N as the tile) and
+      stays inside its button on a 390 px phone, wrapping to two lines when the
+      language or count makes it long (Russian "Импортировать 3 операции").
+- [ ] 📱 Problem rows on Check: rows that will be left out sit in the list
+      where they are in the file, on a pale yellow background with a "Left
+      out" badge, "Row 9: Kartengebühr", the reason in grey ("No readable
+      date", "No readable amount", "More than 50 labels" with no
+      field and no Skip) and the file's original line. A row with no
+      readable date has a date field, one with no readable amount an amount
+      field (read with the file's decimal separator; unreadable input says
+      "Can't read this amount"). Filling it turns the row into a transaction
+      in the list, adds it to the tiles and the Import count, and imports it
+      with the typed value; "Skip this row" leaves it out ("Skipped by you",
+      undone by "Don't skip"). Changing a step so that the row reads on its
+      own drops the typed value.
+- [ ] A file with an unclosed quote (`Date,Amount\n2026-01-02,"-5`) says "This
+      file couldn't be read as a spreadsheet (CSV)" and stays on Your file.
+- [ ] Lost responses (block the response, not the request, with the browser's
+      dev tools): "Try the rest again" after a chunk's response was lost imports
+      none of its rows twice; the result dialog counts that chunk's rows as
+      "sent, but the answer was lost: check the account" (neither imported nor
+      failed, title "Import completed with errors"); pressing Import
+      again after a lost create-account response uses the account already made
+      instead of creating a second one, unless the new account's name or
+      currency was edited in between (then that account is made as asked). For a user with no folders and "Each
+      row says which account" naming two new accounts, a lost response to the
+      first create still lets the second land in the "General" folder the
+      first made.
+- [ ] Account step: "An account I already have" (the default when the user
+      can write to an account; no account in it is selected, not even the only
+      one, and Account carries the warning mark until one is picked) lists only accounts the user owns
+      or holds an accepted admin/user share of (not a guest share, not a
+      pending invitation), and rows imported into a shared one land there.
+      With a user (not admin) share (also when "Each row says which account"
+      names the shared account), the Category, Payee and Tags & labels lists read
+      "Left out (shared account)" for each name the owner doesn't have yet,
+      and the rows import
+      with the owner's existing ones and without the new ones (nothing is
+      added to the owner's lists, nor to the importer's); with an admin share
+      they are created in the owner's lists as for the owner, and the owner
+      can edit and save the imported rows;
+      "A new account" asks a name and a currency (the user's currency, always
+      changeable; never read from a part of the file, also when every row
+      names `EUR`); "Each row says which
+      account" asks "Which of these is the account?", then answers "Your file
+      names the account for each transaction". When any name is new, a second
+      answer row says where new accounts' currency comes from: outside an
+      Econumo export no part of the file is taken for it until the user
+      points at one; picking a part with codes reads "Your file says each
+      account's currency", "from “account_currency”"; its Change asks "Which
+      of these is the currency?" (only parts holding codes, the account's own
+      not among them; the rest of the file follows under "Other parts of your file"; with no code column, nothing but the next line) plus "My file has
+      no currency". With none, or after picking that, the row reads "New
+      accounts will be in [USD ▾]" (a small currency picker, the user's
+      currency first) with "Your file doesn't say which currency" under it.
+      The part of the file the currency reads is not offered to Extra
+      details, and Category, Payee and Description offer it only under Show
+      all, tagged "used for currency"; picking it there takes it from the
+      currency (last pick wins) and new accounts move to the picked
+      currency. Under that, one
+      line per name under "Accounts in your file", with how many
+      transactions it gets (only rows that will be imported: a name found
+      only on left-out rows is not listed); a name matching a writable account (any letter
+      case) reads "Your existing account · EUR" with no currency choice;
+      every other reads "New account · CAD" (the one code its own rows name when the app knows it,
+      else the currency picked above) and a quiet "Change currency" opens a
+      small picker for that account only, which wins over the file and the
+      picker above and survives picking the account or currency again. A
+      code the app has no currency for reads "New account · USD" with the note
+      "The file says AUD, which isn't set up here. You can add it in
+      Settings." under it
+      Import creates the new accounts
+      (in the user's first visible folder, never a hidden one: with every
+      folder hidden Import first makes a visible "All accounts" folder; or
+      "General" for a user with none) and
+      puts each row in its account; a name found only on rows that will be
+      left out (no readable date or amount, or skipped) gets no account.
+      Names are matched against the accounts read again when Import is
+      pressed, so an account made on another device meanwhile is used, not
+      made twice; a name the user only holds as a guest share gets the user's
+      own account of that name, or one new account for all its rows. When
+      the accounts can't be read, Your file says "Your accounts couldn't be
+      loaded, so it isn't clear which accounts are new. Check your
+      connection and try again." and the steps stay locked (choosing the file
+      again tries again); when they can't be read again at Import, Import
+      stops with the same message. During onboarding, rows answered as
+      already imported (a lost answer replayed) settle the Import step like
+      imported ones. A currency added
+      on another device is known as soon as the dialog opens. Import waits
+      for the folders only when it makes an account. Pressing Import again after an error
+      never creates an account twice, also after choosing the file again or
+      closing and reopening the dialog: an account the failed Import made is
+      then listed as "Your existing account · …".
+- [ ] Econumo export: export transactions (§ CSV export) and import that file,
+      with the UI in English and in another language: the wizard skips
+      straight to Check, with "Accounts in your file" listing each account (on
+      the Account step: "Your file names the account for each transaction"
+      with "WS Cash · N transactions", and the step list reads "From WS Cash
+      and N more accounts"; transaction_id never shows among the choices); the currency row reads "Your file says each
+      account's currency" from “account_currency”, and a new account reads
+      "New account · CAD" (CAD stays CAD when the instance has CAD, also for
+      a user whose currency is USD; otherwise "New account · USD" with "The
+      file says CAD, which isn't set up here. You can add it in Settings."). Every column is used by itself, the tags column
+      included, and the imported rows keep their account, category, payee,
+      tag and labels, also on a transaction with more than 10
+      labels (the limit is 50, as when entering a transaction). The
+      step list still opens any step.
+- [ ] 📱 While importing (a large file shows the progress bar): the dialog
+      cannot be closed (no ✕; Escape, an outside click or a swipe-down do nothing), Back,
+      the step list and every answer are disabled, and Import cannot be
+      pressed twice. Afterwards the result dialog shows "Import complete" (or
+      "Import completed with errors" with the failed rows by reason and row
+      number); when a request failed, "Try the rest again" re-sends only the
+      failed part and never duplicates rows that landed. Offline, Import
+      stays disabled.
+- [ ] AI on vs off: with AI (`ECONUMO_AI_DSN` set, the Profile's "Use AI
+      features" on) a file with unusual headers (e.g. `Wertstellung;Umsatz;
+      Info`) shows "Reading your file…" on Your file (the step list locked)
+      until the AI answers (8 seconds at most), then opens Account with every
+      role the AI was sure of already answered, and the rest unanswered; the
+      model answers each role as a header plus "sure", and an unsure role, a
+      header the file lacks or a type that cannot hold it is dropped; the request
+      (`GET transaction/suggest-import-columns`) carries only the header
+      names, a type per column (`date`/`number`/`text`/`empty`), whether a
+      number column has negatives and the language, never a cell value, and
+      the server log shows `outcome=suggested`. Without AI (`outcome=no_ai`)
+      or with the switch off (`outcome=opted_out`), and when the AI fails or
+      times out, no request is waited for (or the wait ends) and every step
+      starts unanswered, with no message. An Econumo export sends no such
+      request, and neither does a file whose first row is a transaction (no
+      header row): a header cell that is a date or a number, a bank reference
+      (IBAN), one of its own column's values (`Groceries` over a column of
+      categories), or a blank header over a date or money column means no
+      request. A first row whose date and amount cells are both unreadable
+      words (`unknown,Amount,Coffee` over dated rows) cannot be told from a
+      header and is sent. A suggested column whose type
+      cannot hold the role (a text column as Amount, an empty column) is
+      ignored.
+- [ ] A file whose first line is only delimiters (`;;`) still reads its real
+      header from the next line. A file with no header row whose first row has
+      a date over a date column or an amount over an amount column
+      (`2026-01-02,-5,Coffee` then `2026-01-03,-6,Tea`)
+      keeps that row as a transaction: Check lists and imports both, and the
+      steps show its columns by their values with no name beside them; a
+      header with a blank name over a date column (`,Memo`), a header that is
+      also one of its column's values (`Cleared` over Cleared/Uncleared) and a
+      header repeated further down stay the header. An import the server refuses as a whole
+      (e.g. the chosen account was unshared meanwhile) shows "Import failed"
+      with every row counted as failed, never "Import complete".
+- [ ] Non-UTF-8 file: a cp1251 statement (`Дата;Сумма;Описание`, saved in
+      Windows-1251) shows readable Cyrillic headers and descriptions on every
+      step and imports them readable, with the UI and the browser in English
+      as well as in Russian; a Windows-1252 file with accents (`Müller`,
+      `Café`) reads correctly with a Russian browser too. A UTF-8 file with a
+      BOM reads the same as without. A semicolon file whose memo cells are
+      quoted over several lines with commas inside still splits on `;`.
+- [ ] Import with a broken row (bad date/amount) → Check counts it as skipped
+      with the reason, the good rows import, and the result dialog lists the
+      skipped rows by reason and original row number: the line the row starts
+      on in the file, also with blank lines or a multi-line quoted cell above
+      it.
 - [ ] Category type guard: a category only goes on a transaction of its own
       type. CSV: an income row (positive amount) whose category cell names an
       expense category ("Food") gets a new income category "Food" (a second
-      "Food" under Income), never the expense one; with a constant
-      "Category" picked for every row, the rows of the other type import
-      without a category. API/MCP: `create-transaction` with an expense type
+      "Food" under Income), never the expense one. API/MCP: `create-transaction` with an expense type
       and an income category (or the reverse) returns 400 with
       `errors.categoryId` = "The category type must match the transaction
       type."; so does an update that switches the type but keeps the old
@@ -782,7 +1174,7 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       `IMPORT_APPLE_WALLET` key.
 
 - [ ] Settings → Data group has two rows 📱: "Import & export" (only the CSV
-      import/export rows; dialogs open as before) and "Apple Wallet" (its own page;
+      import/export rows; Import CSV opens the import wizard) and "Apple Wallet" (its own page;
       back returns to Settings), followed by "Clear cache and reload" as the
       group's last row on the Settings page itself (not inside Import & export).
 - [ ] Before connecting 📱: the Apple Wallet page explains the feature, lists
@@ -1374,7 +1766,7 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       (type to search, "Not set" when empty) and the tag/label chips;
       Skip replaces them with "Matching transactions are not imported".
       As in the transaction dialog, typing a new name in Category or Payee
-      offers "Add «name»", which creates it and selects it, and the Tags "+"
+      offers "Add «name»", which creates it and selects it, and the Tag & labels "+"
       creates a tag or label and ticks it. The Category card's Expense / Income
       switch picks which kind the list shows and which kind a new category
       gets; switching it to the other kind clears a picked category. Only your own categories, payees, tags and labels are offered
@@ -1437,8 +1829,8 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
 For **each** of categories / tags / payees (and labels inside the tags page):
 
 - [ ] 📱 Create, rename, change icon (and type/kind where applicable:
-      expense/income category tabs, kind toggle — "Budget tag" is the tag entity,
-      "Reporting tag" is the label entity; kind locked after creation).
+      expense/income category tabs, kind toggle — "Tag" is the tag entity,
+      "Label" is the label entity; kind locked after creation).
 - [ ] Archive → item leaves active lists and pickers but history keeps it;
       unarchive restores; "active only" switch reveals archived entries.
 - [ ] Delete an unused item; deleting one in use warns / behaves per rules.
@@ -1448,6 +1840,13 @@ For **each** of categories / tags / payees (and labels inside the tags page):
 - [ ] Manual sort dialog + drag reorder persists order across reload and is
       reflected in transaction-dialog pickers.
 - [ ] Search (inline on desktop, search dialog on compact) and empty states.
+- [ ] 📱 A search field with text shows a ✕ at its right end (account page
+      transaction search, the settings lists, every picker sheet's search and
+      the desktop Currency dropdown); one tap empties it, restores the full
+      list and leaves the cursor in the field. The ✕ is not a Tab stop. An
+      empty field shows no ✕. Global search keeps its own ✕, which closes
+      search; the transaction form's inline Category / payee / account fields
+      on desktop have none.
 - [ ] Creating from within the transaction dialog (create-on-type) lands the
       item in the settings list too.
 
@@ -1573,10 +1972,14 @@ and on tablet/phone only with a hardware keyboard.
       The new value shows on the row and survives a reload, while the
       Expenses / Income totals, Balance and the Archived line still leave
       archived plans out.
-- [ ] 📱 Section order: the Reporting tags folder is the last expense section,
+- [ ] 📱 Section order: the Labels folder is the last expense section,
       below Uncategorized and Archived (desktop: right above the Total row;
       phone: right above the Total card), and still shows when neither of those
       has anything to show.
+- [ ] 📱 The Labels folder line shows in every month, also when no label
+      has spending that month (and for a user with no labels): unfolded, it
+      reads "No labelled spending this month" in grey; in a month with
+      labelled spending it lists only the labels that have some.
 - [ ] "Budget" / "Plan" (desktop and tablet) are plain words at the start
       of the month row, the current one underlined and bold. Switching between
       /budget and /plan moves neither the two words nor the ‹ › arrows by a
@@ -1593,7 +1996,7 @@ and on tablet/phone only with a hardware keyboard.
 - [ ] Budget view (desktop and tablet) uses the phone's order: Income
       (Planned · Received · To receive), Savings (Planned · Saved · Balance, only with
       savings accounts), Expenses (Budget · Spent · Available: folders, No
-      folder, Uncategorized, Archived, Reporting tags), then the Total row
+      folder, Uncategorized, Archived, Labels), then the Total row
       and the lines Income, Expenses, "Transfers outside budget" (only when not zero),
       Savings, Total savings and Balance at month end. Each section header
       folds its section; a folded header shows the section's sums in its
@@ -1653,7 +2056,7 @@ and on tablet/phone only with a hardware keyboard.
       - a category inside an unfolded envelope: Edit, Archive, Merge into…,
         Delete, the same way;
       - a savings row: Edit (the account) only, no Change currency, in both
-        the Budget view and the Plan grid; a reporting tag: Edit ("Edit (no
+        the Budget view and the Plan grid; a label: Edit ("Edit (no
         access)" for another user's tag);
       - a folder line: New envelope, New category, New tag (expense folders
         only), Edit (rename), Delete folder (greyed out as "Delete folder (not
@@ -1666,10 +2069,10 @@ and on tablet/phone only with a hardware keyboard.
       New category asks for a name and icon only (the type is the section's)
       and the category shows at once at the top of the folder the menu
       belongs to (or No folder). New tag asks for a name only, with no
-      Budget/Reporting choice (it always makes a budget tag), and the tag
+      Tag/Label choice (it always makes a tag), and the tag
       shows at once at the top of the folder the menu belongs to (or No
       folder), in the Budget view and the Plan grid alike, and appears on the
-      Tags page under Budget tags; a name a reporting tag already holds is
+      Tags & labels page under Tags; a name a label already holds is
       refused in the dialog, which stays open. New account opens the account dialog; the
       new account shows as a savings row of this budget.
       Regression: an income folder must stay under Income after a reload,
@@ -1696,7 +2099,7 @@ and on tablet/phone only with a hardware keyboard.
       it is empty (dragging across sections is not possible, and the server
       refuses it with "A folder cannot contain both income and expenses").
 - [ ] Budget view lines highlight on hover like rows (pointer cursor): the
-      Income, Savings and Expenses lines, folder lines, and Reporting tags. A
+      Income, Savings and Expenses lines, folder lines, and Labels. A
       click anywhere on such a line folds it, its sums included; in Edit
       structure the grip and the folder's "⋮" menu (and the menu's
       items) keep their own action and do not fold.
@@ -1826,8 +2229,8 @@ and on tablet/phone only with a hardware keyboard.
 - [ ] 📱 **Plan grid header and window** (desktop and tablet): there is
       ONE row of months — the grid's sticky month row, no strip above it. It
       starts with `Budget · Plan ‹ ›` over the names, then the month names
-      over their columns, also while the page scrolls. The month names are
-      plain labels (a click does nothing); the CURRENT calendar month's name
+      over their columns, also while the page scrolls. A click on a month
+      name highlights its column (see Plan crosshair); the CURRENT calendar month's name
       is bold, and no column is tinted. The window starts one month before the
       month selected in the Budget view. ‹ › move the window by one month,
       disabled at the budget's first and last month. Switching Budget ↔ Plan
@@ -1835,11 +2238,17 @@ and on tablet/phone only with a hardware keyboard.
 - [ ] Plan crosshair: selecting a month cell (click or arrows) lightly
       highlights its whole row and its whole month column — the month
       header, section/folder lines, every row and the totals; moving the
-      selection moves both. Clicking a name
-      or a folder line highlights nothing new (the previous selection stays).
+      selection moves both. A click anywhere else in the grid moves the
+      highlight too (the selected cell keeps its ring for the keyboard, and
+      the highlight returns to it once the selection moves): a month header highlights its
+      column alone, a name its row alone, and a month of a section, folder,
+      envelope-category, tag-group or totals line both that line and that
+      month. With nothing selected yet, ↑ / ↓ / ← / → after such a click
+      select a cell in the clicked month (in the clicked row when it is an
+      element row).
 - [ ] Plan keyboard stops, desktop: the keyboard cursor lives only in month
       cells. A name is never selected (by click or keys) and a click on it
-      does nothing — only its chevron folds the row's breakdown, and editing
+      only highlights its row — only its chevron folds the row's breakdown, and editing
       the element is the row ⋮ menu's Edit (Enter, Space, ← / → and Ctrl/⌘+C
       on the grid never open a dialog, fold a row or copy a name). Section
       and folder lines (including "No folder") are no stops either: ↑ / ↓ go
@@ -1898,12 +2307,17 @@ and on tablet/phone only with a hardware keyboard.
       shows NO figures by default, folded or open (an empty folder no dashes
       either). Its sums, when shown, use the same `actual · plan` form (`— · 55`
       when nothing happened yet against a plan), on one line. Hovering a line
-      shows a Σ button before
-      its ⋮ (on a tablet Σ shows without hover); Σ shows that line's sums
+      shows a Σ button before its ⋮; the ⋮'s room is kept while it is hidden,
+      so the Σ does not move when the ⋮ appears (on a tablet both show
+      without hover); Σ shows that line's sums
       and stays visible, pressed, until pressed again — only that line, and
       the choice survives a reload (per device). Hovering one month cell of
       an open line shows a Σ in that cell: clicking it shows that month's sum
-      only (click the sum to hide it again; also remembered per device). A section/folder line sums
+      only (click the sum to hide it again; also remembered per device). The
+      line's Σ overrides the months' own choices: after showing two months
+      one by one, the line's Σ shows every month, and pressing it again hides
+      every month, the first column included. A shown month with nothing to
+      sum reads as a dash. A section/folder line sums
       every row listed under it (the Archived line shows its rows' actuals,
       with no plan). A section with folders groups its loose rows under a "No
       folder" line. A click on a line folds it; folds are shared with the
@@ -2600,13 +3014,13 @@ and on tablet/phone only with a hardware keyboard.
       carry unmet plans.
 - [ ] 📱 Tapping an item's name never opens a sheet: on an envelope/tag with
       children it folds/unfolds them (chevron in place of the icon), on any
-      other row — expense, income, savings, a child, a reporting tag — it does
+      other row — expense, income, savings, a child, a label — it does
       nothing. Tapping a child's Spent opens its transactions directly.
-- [ ] 📱 Tapping a reporting tag's Spent opens its sheet ("kid-A · July"):
+- [ ] 📱 Tapping a label's Spent opens its sheet ("kid-A · July"):
       Spent only, no comments, no "Set budget", and "Transactions", which
       lists that tag's transactions for the month. The pencil opens the
-      reporting tag's own edit dialog (kind locked) in place of the sheet; it
-      is greyed out for a reporting tag that belongs to another user. A rename
+      label's own edit dialog (kind locked) in place of the sheet; it
+      is greyed out for a label that belongs to another user. A rename
       shows on the row at once.
 
 ### Debts
@@ -2728,7 +3142,7 @@ a second budget member account in USD, before running these.
       with their history; a partner or guest deleting their own category that carries a shared debt succeeds.
       Merging category A into B moves A's debts to B only when B has no debt at all, is a top-level
       category and its row has the same currency; otherwise A's debts are deleted with it. Payee and
-      reporting tag deletes and merges, and tag merges, never touch debts; deleting a tag can add payments:
+      label deletes and merges, and tag merges, never touch debts; deleting a tag can add payments:
       the expenses it carried in the debt's category now count for the debt (the debt's figures refresh
       at once). Deleting a debt (review screen's Danger zone, or the element's menu) asks first: "The debt
       and its history are deleted. The plans and transactions of its category or envelope are not
@@ -3264,7 +3678,8 @@ User C sees none of it.
       tap on an account this user owns); the import rule dialog makes no
       `suggest-match-text` request; onboarding's finish-import and
       save-accounts start no AI job, and neither does a CSV import (icons stay
-      default, no savings flagged).
+      default, no savings flagged); the import wizard's column guess reaches no
+      AI (`suggest-import-columns` logs `outcome=opted_out`).
       Switching it back on brings suggestions for new imports only.
       While on, below that card an "Imports" heading and two more switches
       appear, both on by default: "Suggest rules" and "Auto-categorize"
@@ -3728,7 +4143,7 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       header (below the action button on desktop), readable in light and dark mode, on: Settings,
       Personal settings and each of its pages (Change password, Change email, Sessions, API
       tokens, Connected apps, Sign-in methods), Accounts, Shared access, Budgets & Plans,
-      Recurring transactions, Categories, Tags, Payees, Currencies, Import & export (Import CSV
+      Recurring transactions, Categories, Tags & labels, Payees, Currencies, Import & export (Import CSV
       and Export CSV both disabled), Apple Wallet and its history, SimpleFIN and its history and
       runs, Import rules, Getting started, the OAuth consent page, and inside the account and
       recurring dialogs. It is NOT on Home, an account page, Budget, Plan, the Inbox or Reports.
@@ -3907,6 +4322,26 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 - [ ] Readonly/trial gating (cloud only, `ECONUMO_TRIAL` set): expired user
       gets 402 toasts on writes, subscription banner shows; security actions
       (logout, password, sessions) still work.
+- [ ] Subscription view (cloud only, billing answering
+      `get-access`): for a subscriber billing reports as renewing, with access
+      ending within 3 days, no "Your subscription ends in N days" banner shows,
+      not even for a moment while the page loads. Settings > Billing > Manage
+      subscription reads "Renews <date>" (ru "Продление …"), or "Active
+      subscription" (ru "Подписка активна") while the renewal date has just
+      passed and the payment is landing. A partner who
+      renews shows no "ends in" status and no Pay button on Connections, and
+      gets no partner banner. A scheduled cancellation reads "Subscription
+      ends <endsAt>". A failed renewal payment brings the dated warnings
+      back. With billing unreachable, an older billing, or no
+      `ECONUMO_BILLING_URL`, everything looks as before (`get-billing-access`
+      answers `available: false`, and without the URL the server makes no
+      outbound call). After a purchase changes the access, the next
+      `get-billing-access` asks billing again instead of serving the cached
+      answer.
+- [ ] Sale banner request (DevTools > Network, `get-offer`): it is sent only
+      after `get-billing-access` has answered, and each entry, the user's and
+      every connection's, carries `paid` (true for one who already pays) and
+      no user id.
 - [ ] 404 page renders for an unknown route; deep links (e.g. `/settings/
       profile/sessions`, `/account/<id>`) survive a hard reload.
 - [ ] API docs reachable from settings footer (`/api/doc`).
@@ -3973,8 +4408,7 @@ A dedicated pass on Mobile (375×812) and Tablet (768×1024):
 - [ ] One way to choose, everywhere. A field like Category (inline searchable
       dropdown on desktop / tablet, picker sheet on a phone): the Inbox folder
       for an accepted shared account (hidden folders marked with a crossed-out
-      eye), every CSV import column (each read with a sample value; the clear
-      row "—" unmaps it). A picker row that opens a checklist sheet: an
+      eye), the account under the import wizard's "An account I already have". A picker row that opens a checklist sheet: an
       envelope's categories, like a budget's Accounts / Savings accounts (the
       row names the ticked ones and counts them). A short fixed list (envelope
       status, recurring schedule, the end month when completing a budget): the
@@ -3996,7 +4430,7 @@ A dedicated pass on Mobile (375×812) and Tablet (768×1024):
       a budget's Accounts / Savings
       accounts checklist with 6+ accounts; Merge into on categories, tags and
       payees; the account on Map to account for Apple Wallet / SimpleFIN cards;
-      the fixed account, category, payee and tag of a CSV import): on a phone
+      the account under the import wizard's "An account I already have"): on a phone
       the search is the sheet's bottom row, right above the keyboard (above the
       sheet's OK / Merge buttons where it has them), with the list above it;
       typing filters and the first row is highlighted, ↑ / ↓ move the

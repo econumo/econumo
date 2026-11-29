@@ -221,6 +221,9 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   transaction (user row lock, then the operation-id claim), idempotent on its `id`. Progress
   is the `onboarding` user option; `completed` is terminal and written only by
   `complete-onboarding`. Onboarding never creates debts.
+- **CSV import** (`web/src/features/csvImport`, spec `2026-11-16-csv-import-wizard-design.md`):
+  the step wizard behind Getting started's Import step and Settings → Data; `prepareRows` builds
+  both the preview and the upload.
 - **Analytics** (`web/src/lib/analytics.ts`, the only file naming the vendor): identified
   only (nothing is sent without a session), hashed user id, synthetic `$host` so a
   self-hosted hostname never appears in a payload. Gated by the per-user `analytics` option
@@ -274,16 +277,18 @@ the quick-start subset. Non-obvious points:
 - Config parsing is strict: a malformed value fails at boot. Boolean fields whose default is
   on are stored inverted (`PasswordLoginDisabled`, `SimpleFINDisabled`, `FeedbackDisabled`)
   so a zero `config.Config` in tests keeps them on.
-- `ECONUMO_URL`: the public URL. Appended to transactional emails, required by every sign-in
-  provider slot (callbacks derive from it), and the issuer of the MCP OAuth server.
+- `ECONUMO_URL`: the public URL. Shown as the emails' Open Econumo button and last
+  plain-text line, required by every sign-in provider slot (callbacks derive from it), and
+  the issuer of the MCP OAuth server.
 - `ECONUMO_PASSWORD_LOGIN=false` refuses every password flow with
   `user.password_login_disabled` and requires at least one provider slot.
 - `ECONUMO_TRIAL`: trial days for self-registered users (`0` = permanent full access); after
   it they are `readonly` (HTTP 402 on writes).
 - `ECONUMO_ADMIN_PORT` + `ECONUMO_ADMIN_TOKEN`: a second, private listener for the payment
   portal (`/admin/set-access`, `/admin/user-context`, `/admin/affiliate-users`), never on the public mux. The token
-  (random, at least 32 chars) is also the HMAC key for billing links (`ECONUMO_BILLING_URL`)
-  and `econumo://` AI gateway tokens.
+  (random, at least 32 chars) is also the HMAC key for billing links (`ECONUMO_BILLING_URL`),
+  `econumo://` AI gateway tokens and the `econumo-access:v1` bearer of the server's
+  `get-access` call to billing (`GET /api/v1/user/get-billing-access`, cached per user).
 - `ECONUMO_AFFILIATES`: comma-separated `program:cookie` pairs; on new accounts the first
   program whose cookie holds a valid code is copied into the write-once, server-only user
   options `affiliate` (program) and `affiliate_code`, only when `ECONUMO_BILLING_URL` is also
@@ -386,7 +391,8 @@ global app and prints its secret once. CLI-created users never get a trial.
   every `POST`. The server checks the table BEFORE the handler and records the key inside the
   request's own DB transaction. A replay answers HTTP 409 with `common.operation_locked` and
   an additive `resourceId`. A non-2xx releases the key unless the handler pinned it
-  (`reqctx.PinIdempotency`: create/update/delete-transaction, `set-limit`, accept-suggestion).
+  (`reqctx.PinIdempotency`: create/update/delete-transaction, `set-limit`, accept-suggestion,
+  `create-account`).
   Absent key = no guard (MCP, other clients).
 - **Errors** are rendered in the caller's language when they carry a catalogue code
   (`internal/shared/errs/codes.go`); code-less errors keep literal English.
@@ -546,17 +552,25 @@ surface.
   suggestion may carry such a name (`payee_name`), created when the user saves the rule. Spec
   `2026-11-22-ai-import-suggestion-settings-design.md`. User options `ai_suggest_rules` and
   `ai_suggest_fill` (assign; `update-ai-suggestions`, absent = on); both off = no AI call.
+- **CSV import** (`transaction/import-transaction-list`) into another user's shared account:
+  only the owner or an admin of it may add categories, payees, tags or labels to the owner's
+  lists; a user-role member's rows use the owner's existing names and leave a new one empty.
 
 ### AI integration (`internal/infra/ai`)
 
 Consumers: onboarding (savings detection, icons for imported or newly named categories and
-accounts) and imports (rule suggestions, automatic category/payee assignment, `suggest-match-text`). System prompts are Markdown
-files in the top-level `prompts/`; reply schemas live in `internal/{imports,onboarding}/prompts.go`.
+accounts), imports (rule suggestions, automatic category/payee assignment, `suggest-match-text`)
+and transaction (the CSV import wizard's `suggest-import-columns`). System prompts are Markdown
+files in the top-level `prompts/`; reply schemas live in `internal/{imports,onboarding}/prompts.go`
+and `internal/transaction/suggest_columns.go`.
 
 - **Data allowlist, every prompt**: category names and types; payee, tag, label and account
   names; currency codes; language; timezone; a transaction's type and the bank's payee text;
-  opaque per-request keys (`a1`, `c1`, `p1`). NEVER amounts, balances, plans, dates,
-  descriptions/memos, entity ids, user names or emails.
+  opaque per-request keys (`a1`, `c1`, `p1`); CSV column header names and browser-computed
+  column types (accepted exception, decided 2026-11-27: with no header row, first-row cells may
+  reach the AI when they read as neither dates nor numbers; the content check in
+  `web/src/features/csvImport` catches the rest). NEVER amounts, balances, plans, dates, descriptions/memos, entity ids, user
+  names or emails.
 - A user with the `ai` option off sends nothing; the option is re-read right before each
   provider call.
 - AI never fails a request: a failure, timeout or unusable reply changes nothing and logs a

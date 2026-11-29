@@ -90,8 +90,8 @@ func TestCreateLabelRejectsDuplicateNamePerOwner(t *testing.T) {
 	if !ok {
 		t.Fatalf("want *ValidationError, got %v (%T)", err, err)
 	}
-	if ve.Msg != "Tag already exists." || ve.MsgCode != errs.CodeTagAlreadyExists {
-		t.Errorf("want %q/%q, got %q/%q", "Tag already exists.", errs.CodeTagAlreadyExists, ve.Msg, ve.MsgCode)
+	if ve.Msg != "A tag or label with this name already exists." || ve.MsgCode != errs.CodeTagAlreadyExists {
+		t.Errorf("want %q/%q, got %q/%q", "A tag or label with this name already exists.", errs.CodeTagAlreadyExists, ve.Msg, ve.MsgCode)
 	}
 
 	// A different owner may reuse the same name (per-owner uniqueness only).

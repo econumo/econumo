@@ -2896,7 +2896,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Label id (reporting label)",
+                        "description": "Label id",
                         "name": "labelId",
                         "in": "query"
                     },
@@ -8869,7 +8869,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates a reporting label for the authenticated user. Idempotent on the request id; the name must be unique among the user's labels.",
+                "description": "Creates a label for the authenticated user. Idempotent on the request id; the name must be unique among the user's labels.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12879,6 +12879,70 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/transaction/suggest-import-columns": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Asks the server's AI provider which CSV header holds the date, amount (or money in and out), description, payee, category, tag, labels and account. Only the header names, their browser-computed types and the caller's language are sent; never a cell value. Answers empty roles when there is no suggestion: no AI provider configured, AI turned off for the caller, read-only access, the caller over their per-user limit, or a failed, late (8 s) or unusable reply. A header not in the request is never suggested, and each header plays at most one role.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Transaction"
+                ],
+                "summary": "Suggest CSV import column roles",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "JSON array (1-60) of {name, type: date|number|text|empty, negatives} in file order; names 1-100 characters after trimming",
+                        "name": "columns",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.SuggestImportColumnsResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/transaction/update-transaction": {
             "post": {
                 "security": [
@@ -13275,6 +13339,55 @@ const docTemplate = `{
                         "description": "Payment Required",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/user/get-billing-access": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Returns the payment portal's view of the caller's subscription and of their connections' (paid, renewing). available is false, with user null and connections empty, when billing is not configured or did not answer.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Get billing access",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.GetBillingAccessResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
                         }
                     },
                     "500": {
@@ -15581,6 +15694,43 @@ const docTemplate = `{
                 }
             }
         },
+        "model.BillingAccessConnection": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "paid": {
+                    "type": "boolean"
+                },
+                "renewing": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "model.BillingAccessUser": {
+            "type": "object",
+            "properties": {
+                "discountUntil": {
+                    "type": "string"
+                },
+                "endsAt": {
+                    "type": "string"
+                },
+                "paid": {
+                    "type": "boolean"
+                },
+                "paymentFailed": {
+                    "type": "boolean"
+                },
+                "renewing": {
+                    "type": "boolean"
+                },
+                "renewsAt": {
+                    "type": "string"
+                }
+            }
+        },
         "model.BudgetAccountFilter": {
             "type": "object",
             "properties": {
@@ -15718,7 +15868,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "labelIds": {
-                    "description": "Reporting labels attached to the row. Always non-nil ([] when none) so a\nclient can render it without a null check, matching labelIds on the\ntransaction feature's own wire.",
+                    "description": "Labels attached to the row. Always non-nil ([] when none) so a\nclient can render it without a null check, matching labelIds on the\ntransaction feature's own wire.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -15798,7 +15948,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "labelIds": {
-                    "description": "Reporting labels attached to the row. Always non-nil ([] when none) so a\nclient can render it without a null check, matching labelIds on the\ntransaction feature's own wire.",
+                    "description": "Labels attached to the row. Always non-nil ([] when none) so a\nclient can render it without a null check, matching labelIds on the\ntransaction feature's own wire.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -17502,6 +17652,23 @@ const docTemplate = `{
                         "type": "integer",
                         "format": "int64"
                     }
+                }
+            }
+        },
+        "model.GetBillingAccessResult": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "type": "boolean"
+                },
+                "connections": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.BillingAccessConnection"
+                    }
+                },
+                "user": {
+                    "$ref": "#/definitions/model.BillingAccessUser"
                 }
             }
         },
@@ -20199,6 +20366,17 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/model.SavingsElementResult"
+                    }
+                }
+            }
+        },
+        "model.SuggestImportColumnsResult": {
+            "type": "object",
+            "properties": {
+                "roles": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
                     }
                 }
             }

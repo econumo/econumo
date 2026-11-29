@@ -257,7 +257,7 @@ type importsTransactionWriterSource interface {
 // variants: the importer's writes are not hand edits, so they leave
 // assigned_by to the importer. Update goes through the labels-preserving
 // variant: a tip amount correction changes only the amount, never the
-// reporting labels the user attached by hand.
+// labels the user attached by hand.
 type importsTransactionAdapter struct {
 	svc importsTransactionWriterSource
 }

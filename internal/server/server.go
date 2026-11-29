@@ -125,6 +125,10 @@ type Seams struct {
 	// calls when providers are built from cfg (nil = the default 10s client);
 	// the apiparity harness maps a fixed literal issuer onto its fake.
 	OAuthHTTPClient *http.Client
+	// BillingHTTPClient is the client for billing's get-access when
+	// ECONUMO_BILLING_URL is set (nil = a client with billing.Timeout); tests
+	// answer through a stub transport.
+	BillingHTTPClient *http.Client
 	// OnboardingCompleter, when non-nil, is the AI provider the onboarding
 	// savings classification asks instead of the configured one, and
 	// OnboardingRunner replaces how its background job starts; tests use them
@@ -138,6 +142,8 @@ type Seams struct {
 	// suggestion job.
 	ImportsCompleter appimports.Completer
 	ImportsJobRunner func(func())
+	// TransactionCompleter replaces the AI provider the CSV column guesser asks.
+	TransactionCompleter apptransaction.Completer
 }
 
 // BuildAPI wires every resource module over the given (already opened+migrated)
@@ -201,13 +207,10 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if mailTransport == nil {
 		mailTransport = MailTransport(cfg)
 	}
-	if cfg.AppURL != "" {
-		mailTransport = mailer.WithAppLink(mailTransport, cfg.AppURL)
-	}
-	resetMailer := mailer.NewResetSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo)
-	verifyMailer := mailer.NewVerifySender(mailTransport, cfg.MailFrom, cfg.MailReplyTo)
-	changeMailer := mailer.NewChangeEmailSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo)
-	identityMailer := mailer.NewIdentitySender(mailTransport, cfg.MailFrom, cfg.MailReplyTo)
+	resetMailer := mailer.NewResetSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL)
+	verifyMailer := mailer.NewVerifySender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL)
+	changeMailer := mailer.NewChangeEmailSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL)
+	identityMailer := mailer.NewIdentitySender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL)
 	limiterLimits := map[string]int{
 		appuser.RateScopeLogin:              cfg.RateLimitLogin,
 		appuser.RateScopeReset:              cfg.RateLimitReset,
@@ -231,6 +234,8 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		apponboarding.RateScopeSuggestIcon: 60,
 		// One icon review per CSV import, apart from the savings job's allowance.
 		apponboarding.RateScopeIcons: 20,
+		// The CSV import wizard asks once per parsed file.
+		apptransaction.RateScopeImportColumns: 20,
 		// No per-key cap: the caller of start-login/start-link is anonymous
 		// until the provider answers. The per-IP per-minute cap applies.
 		appoauth.RateScopeOAuthStart: 0,
@@ -241,12 +246,13 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	limiterIPExempt := map[string]bool{
 		// One user's own limit could fill the cap for a household behind one IP, and
 		// their effects stay inside the caller's account.
-		appimports.RateScopeIngest:         true,
-		appimports.RateScopePreviewRule:    true,
-		appimports.RateScopeSuggest:        true,
-		apponboarding.RateScopeClassify:    true,
-		apponboarding.RateScopeIcons:       true,
-		apponboarding.RateScopeSuggestIcon: true,
+		appimports.RateScopeIngest:            true,
+		appimports.RateScopePreviewRule:       true,
+		appimports.RateScopeSuggest:           true,
+		apponboarding.RateScopeClassify:       true,
+		apponboarding.RateScopeIcons:          true,
+		apponboarding.RateScopeSuggestIcon:    true,
+		apptransaction.RateScopeImportColumns: true,
 	}
 	// Ceilings per email address across all client IPs, above the per-address-and-IP
 	// limits. Reset and confirm-email take a 6-digit code, so their guess budget stays
@@ -290,7 +296,11 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	}
 	userReadSvc := appuser.NewReadService(userReadRepo, encodeSvc, clk)
 	billingSvc := appuser.NewBillingService(cfg.BillingURL, handoff.NewSigner(cfg.AdminToken), clk)
-	userHandlers := handleruser.NewHandlers(userSvc, userReadSvc, clk, billingSvc)
+	billingAccessSvc, err := newBillingAccessService(cfg, userRepo, connectionrepo.NewRepo(cfg.DatabaseDriver, txm), clk, seams.BillingHTTPClient)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	userHandlers := handleruser.NewHandlers(userSvc, userReadSvc, clk, billingSvc, billingAccessSvc)
 
 	oauthProviders := seams.OAuthProviders
 	if oauthProviders == nil {
@@ -494,6 +504,11 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		labelOwnership, NewTransactionAccountZeroer(accountSvc), txm, opGuard, clk,
 	)
 	transactionSvc.SetImportIconReviewer(onboardingSvc)
+	if seams.TransactionCompleter != nil {
+		transactionSvc.SetColumnAdvisor(seams.TransactionCompleter, NewTransactionAIFacts(userRepo, clk), authLimiter)
+	} else if aiClient != nil {
+		transactionSvc.SetColumnAdvisor(aiClient, NewTransactionAIFacts(userRepo, clk), authLimiter)
+	}
 	transactionHandlers := handlertransaction.NewHandlers(transactionSvc)
 
 	importsRepo := importsrepo.NewRepo(cfg.DatabaseDriver, txm)

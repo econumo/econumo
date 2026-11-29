@@ -7,6 +7,7 @@
     "list": {
       "list_empty": "Liste ist leer",
       "search": "Suchen",
+      "clear_search": "Suche löschen",
       "search_empty": "Nichts gefunden",
       "order_list": "Liste neu anordnen",
       "active_only": "Nur aktive"
@@ -97,14 +98,8 @@
       "back": {
         "label": "Zurück"
       },
-      "import": {
-        "label": "Importieren"
-      },
       "export": {
         "label": "Exportieren"
-      },
-      "change": {
-        "label": "Ändern"
       }
     },
     "date": {
@@ -239,13 +234,13 @@
           "label": "Zahlungsempfänger"
         },
         "tag": {
-          "label": "Budget-Tag"
+          "label": "Tag"
         },
         "label": {
-          "label": "Auswertungs-Tag"
+          "label": "Label"
         },
         "tags": {
-          "label": "Tags"
+          "label": "Tag und Labels"
         },
         "author": {
           "label": "Autor"
@@ -410,44 +405,231 @@
         }
       }
     },
-    "import_csv": {
-      "header": "CSV importieren",
-      "none": "Keine",
-      "file": {
-        "label": "CSV-Datei",
-        "hint": "Maximale Dateigröße: 10 MB"
-      },
-      "mapping": {
-        "description": "Ordnen Sie die Spalten Ihrer CSV-Datei den Transaktionsfeldern zu. Pflichtfelder sind mit einem Sternchen (*) markiert."
-      },
-      "amount_mode": {
-        "switch_to_single": "Zu einer einzelnen Betragsspalte wechseln",
-        "switch_to_dual": "In Eingangs-/Ausgangsspalten aufteilen"
-      },
-      "switch_to_manual": "Wert manuell eingeben",
-      "switch_to_csv": "CSV-Spalte verwenden",
-      "fields": {
+    "import_wizard": {
+      "title": "Buchungen importieren",
+      "steps_label": "Importschritte",
+      "needs_attention": "bitte prüfen",
+      "back": "Zurück",
+      "steps": {
+        "file": "Ihre Datei",
         "account": "Konto",
         "date": "Datum",
         "amount": "Betrag",
-        "amount_inflow": "Betrag (Eingang)",
-        "amount_outflow": "Betrag (Ausgang)",
         "category": "Kategorie",
         "description": "Beschreibung",
-        "description_placeholder": "Beschreibung für alle Transaktionen eingeben",
         "payee": "Zahlungsempfänger",
-        "tag": "Budget-Tag",
-        "labels": "Auswertungs-Tags"
+        "extras": "Tags und Labels",
+        "preview": "Prüfen und importieren"
       },
-      "labels_separator": {
-        "button": "Trennzeichen für Tags ändern",
-        "title": "Trennzeichen für Tags",
+      "file": {
+        "title": "Wählen Sie eine Datei Ihrer Bank oder einer anderen App",
+        "choose": "Datei auswählen",
+        "choose_another": "Andere Datei auswählen",
+        "drop_here": "oder hier ablegen",
+        "hint": "Eine Tabellendatei (CSV), bis zu 10 MB",
+        "error": {
+          "too_big": "Diese Datei ist größer als 10 MB",
+          "empty": "Diese Datei ist leer",
+          "unreadable": "Diese Datei konnte nicht als Tabelle (CSV) gelesen werden"
+        },
+        "none": "Noch keine Datei",
+        "reading": "Datei wird gelesen…"
+      },
+      "account": {
+        "skipped": "{count} Zeile hat keinen Kontonamen und wird übersprungen | {count} Zeilen haben keinen Kontonamen und werden übersprungen",
+        "title": "Von welchem Konto stammen diese Buchungen?",
+        "new": "Ein neues Konto",
+        "existing": "Ein Konto, das ich schon habe",
+        "column": "Jede Zeile nennt ihr Konto",
+        "name": "Kontoname",
+        "currency": "Währung",
+        "column_question": "Welches davon ist das Konto?",
+        "found": "Konten in Ihrer Datei",
+        "currency_of": "Währung für {name}",
+        "name_hint": "Sie können es später umbenennen",
+        "name_placeholder": "z. B. Girokonto",
+        "currency_unknown": "Die Datei nennt {code}, diese Währung ist hier nicht eingerichtet. Sie können sie in den Einstellungen hinzufügen.",
+        "per_row": "Ihre Datei nennt zu jeder Buchung das Konto",
+        "transactions": "{count} Buchung | {count} Buchungen",
+        "currency_question": "Welches davon ist die Währung?",
+        "currency_none": "Meine Datei enthält keine Währung",
+        "currency_from_file": "Ihre Datei nennt die Währung jedes Kontos",
+        "currency_default": "Neue Konten werden in {currency} angelegt",
+        "currency_default_hint": "Ihre Datei nennt keine Währung",
+        "currency_new_accounts": "Währung für neue Konten",
+        "status_existing": "Ihr bestehendes Konto · {code}",
+        "status_new": "Neues Konto · {code}",
+        "change_currency": "Währung ändern"
+      },
+      "date": {
+        "title": "Wann fand jede Zahlung statt?",
+        "question": "Ist {example} der {dmy} oder der {mdy}?",
+        "skipped": "{count} Zeile hat kein lesbares Datum und wird übersprungen | {count} Zeilen haben kein lesbares Datum und werden übersprungen",
+        "choose": "Welches davon ist das Datum?"
+      },
+      "amount": {
+        "none_in": "Nichts davon sind Eingänge",
+        "none_out": "Nichts davon sind Ausgänge",
+        "skipped": "{count} Zeile hat keinen lesbaren Betrag und wird übersprungen | {count} Zeilen haben keinen lesbaren Betrag und werden übersprungen",
+        "title": "Wie hoch war jede Zahlung?",
+        "single": "Ein Betrag, Minus für Ausgaben",
+        "dual": "Eingänge und Ausgänge",
+        "money_in": "Eingänge",
+        "money_out": "Ausgänge",
+        "separator_question": "Wie viel ist {example}?",
+        "spending": "Ausgaben erscheinen als: {example}",
+        "flip": "Vorzeichen umkehren",
+        "mode": "Wie Beträge dargestellt sind",
+        "flip_hint": "Einschalten, wenn Ihre Bank Zahlungen ohne Minus aufführt",
+        "example_label": "So sehen Zahlungen aus",
+        "choose": "Welches davon ist der Betrag?",
+        "choose_in": "Welches davon sind Eingänge?",
+        "choose_out": "Welches davon sind Ausgänge?"
+      },
+      "category": {
+        "title": "Wie sind die Zahlungen eingeordnet?",
+        "choose": "Welches davon ist die Kategorie?",
+        "none": "Die Datei hat keine Kategorie",
+        "none_found": "Ihre Datei hat keine Kategorien. Sie können die Buchungen später in Kategorien einordnen.",
+        "left_out": "Kategorien werden weggelassen. Sie können die Buchungen später in Kategorien einordnen.",
+        "found": "Kategorien in Ihrer Datei",
+        "status_new": "Neue Kategorie",
+        "status_existing": "Ihre bestehende Kategorie",
+        "kind_expense": "Ausgabe",
+        "kind_income": "Einnahme",
+        "kind_both": "Einnahme und Ausgabe"
+      },
+      "description": {
+        "none": "Die Datei hat keine Beschreibung",
+        "title": "Wofür war jede Zahlung?",
+        "choose": "Welches davon sagt, wofür sie war?"
+      },
+      "payee": {
+        "title": "Wer wurde bezahlt, oder wer hat Sie bezahlt?",
+        "choose": "Welches davon sagt, wer bezahlt wurde?",
+        "none": "Die Datei hat keinen Zahlungsempfänger",
+        "none_found": "Ihre Datei sagt nicht, wer bezahlt wurde. Sie können Zahlungsempfänger später hinzufügen.",
+        "left_out": "Zahlungsempfänger werden weggelassen. Sie können sie später hinzufügen.",
+        "found": "Empfänger in Ihrer Datei",
+        "status_new": "Neuer Empfänger",
+        "status_existing": "Ihr bestehender Empfänger"
+      },
+      "extras": {
+        "title": "Enthält Ihre Datei Tags oder Labels?",
+        "leave_out": "Nicht übernehmen",
+        "role": {
+          "tag": "Tag",
+          "labels": "Labels"
+        },
+        "separator_question": "Mehrere Labels sind getrennt durch",
         "tab": "Tabulator",
         "newline": "Zeilenumbruch",
-        "custom_label": "Eigenes Trennzeichen"
+        "custom_separator": "Etwas anderes",
+        "role_hint": {
+          "tag": "Ein Projekt oder eine Reise",
+          "labels": "Mehrere auf einmal sind möglich"
+        },
+        "answer": "Außerdem übernehmen wir:",
+        "found": {
+          "tag": "Tags in Ihrer Datei",
+          "labels": "Labels in Ihrer Datei"
+        },
+        "status_new": {
+          "tag": "Neues Tag",
+          "labels": "Neues Label"
+        },
+        "status_existing": {
+          "tag": "Ihr bestehendes Tag",
+          "labels": "Ihr bestehendes Label"
+        },
+        "status_taken": {
+          "tag": "Weggelassen: schon ein Label",
+          "labels": "Weggelassen: schon ein Tag"
+        }
       },
-      "tag_hint": "Eine Transaktion kann nur einen Budget-Tag haben. Für mehrere Tags verwenden Sie Auswertungs-Tags.",
-      "new_labels_count": "Dieser Import erstellt {count} neues Tag | Dieser Import erstellt {count} neue Tags"
+      "preview": {
+        "title": "Das wird hinzugefügt",
+        "nothing": "Noch wird nichts importiert.",
+        "skipped": "{count} wird übersprungen | {count} werden übersprungen",
+        "from_file": "Aus der Datei:",
+        "looks_wrong": "Stimmt etwas nicht?",
+        "skip_row": "Diese Zeile überspringen",
+        "unskip_row": "Nicht überspringen",
+        "fix_date": "Datum für diese Zeile",
+        "fix_amount": "Betrag für diese Zeile",
+        "no_description": "Keine Beschreibung",
+        "no_account": "Kein Konto gewählt",
+        "import": "{count} Buchung importieren | {count} Buchungen importieren",
+        "importing": "Wird importiert…",
+        "amount_unreadable": "Dieser Betrag ist nicht lesbar",
+        "transactions": "Buchungen",
+        "range": "{first} bis {last}",
+        "accounts": "Konten",
+        "accounts_unavailable": "Ihre Konten konnten nicht geladen werden, daher ist unklar, welche Konten neu sind. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+        "categories": "Kategorien",
+        "payees": "Empfänger",
+        "new_count": "{count} neu",
+        "all_existing": "bereits vorhanden",
+        "left_out": "Weggelassen",
+        "row": "Zeile {n}",
+        "list": "Hinzuzufügende Buchungen",
+        "show_more": "{count} weitere Zeile zeigen | {count} weitere Zeilen zeigen"
+      },
+      "skipped": {
+        "no_date": "Kein lesbares Datum",
+        "no_amount": "Kein lesbarer Betrag",
+        "no_account": "Kein Kontoname",
+        "user_skipped": "Von Ihnen übersprungen",
+        "unconfirmed": "Gesendet, aber die Antwort ging verloren: Prüfen Sie das Konto",
+        "too_many_labels": "Mehr als 50 Labels"
+      },
+      "continue": "Weiter",
+      "step_of": "Schritt {n} von {total} · {title}",
+      "list_hint": "Tippen Sie auf einen Schritt, um ihn zu beantworten oder zu ändern.",
+      "check_button": "{count} Buchung prüfen | {count} Buchungen prüfen",
+      "ready": "{count} Buchung bereit · {skipped} weggelassen | {count} Buchungen bereit · {skipped} weggelassen",
+      "rows": "{count} Zeile | {count} Zeilen",
+      "all_steps": "Alle Schritte",
+      "column_empty": "leer",
+      "column_reference": "Eine lange Referenznummer",
+      "other_parts": "Weitere Teile Ihrer Datei",
+      "nothing_fits": {
+        "date": "Nichts in Ihrer Datei sieht nach einem Datum aus, deshalb sehen Sie hier alles.",
+        "amount": "Nichts in Ihrer Datei sieht nach einem Betrag aus, deshalb sehen Sie hier alles.",
+        "account": "Nichts in Ihrer Datei sieht nach einem Kontonamen aus, deshalb sehen Sie hier alles.",
+        "category": "Nichts in Ihrer Datei sieht nach einer Kategorie aus, deshalb sehen Sie hier alles.",
+        "description": "Nichts in Ihrer Datei sieht nach einer Beschreibung aus, deshalb sehen Sie hier alles.",
+        "payee": "Nichts in Ihrer Datei sieht nach einem Empfänger aus, deshalb sehen Sie hier alles.",
+        "tags": "Nichts in Ihrer Datei sieht nach einem Tag oder einem Label aus, deshalb sehen Sie hier alles."
+      },
+      "only_one": {
+        "date": "Dies ist der einzige Teil Ihrer Datei, der nach einem Datum aussieht.",
+        "amount": "Dies ist der einzige Teil Ihrer Datei, der nach einem Betrag aussieht.",
+        "account": "Dies ist der einzige Teil Ihrer Datei, der nach einem Kontonamen aussieht.",
+        "category": "Dies ist der einzige Teil Ihrer Datei, der nach einer Kategorie aussieht.",
+        "description": "Dies ist der einzige Teil Ihrer Datei, der nach einer Beschreibung aussieht.",
+        "payee": "Dies ist der einzige Teil Ihrer Datei, der nach einem Empfänger aussieht.",
+        "tags": "Dies ist der einzige Teil Ihrer Datei, der nach einem Tag oder einem Label aussieht."
+      },
+      "now_used": "verwendet für {role}",
+      "summary": {
+        "not_chosen": "Nicht gewählt",
+        "new_account": "Neu: {name} · {currency}",
+        "name_new_account": "Neues Konto benennen",
+        "none": "Keine Beschreibung",
+        "with": "Mit {list}",
+        "nothing_extra": "Nichts weiter",
+        "check": "{count} zu importieren · {skipped} weggelassen | {count} zu importieren · {skipped} weggelassen",
+        "from_account": "Aus {name}",
+        "from_accounts": "Aus {name} und {count} weiteren Konto | Aus {name} und {count} weiteren Konten",
+        "nothing": "Keine",
+        "not_chosen_yet": "Noch nicht gewählt"
+      },
+      "from": "aus „{name}“",
+      "change": "Ändern",
+      "done": "Fertig",
+      "names_more": "und {count} weitere",
+      "status_left_out": "Weggelassen (geteiltes Konto)"
     },
     "import_result": {
       "success_title": "Import abgeschlossen",
@@ -455,11 +637,13 @@
       "error_title": "Import fehlgeschlagen",
       "imported": "{count} Transaktion importiert | {count} Transaktionen importiert",
       "failed": "{count} Transaktion fehlgeschlagen | {count} Transaktionen fehlgeschlagen",
+      "unconfirmed": "{count} Transaktion wurde gesendet, aber die Antwort ging verloren: Prüfen Sie das Konto | {count} Transaktionen wurden gesendet, aber die Antwort ging verloren: Prüfen Sie das Konto",
       "errors_detail": "Fehlerdetails",
       "row": "Zeile",
       "rows": "Zeilen",
       "more": "weitere",
-      "and_more": "und {count} weitere Fehler"
+      "and_more": "und {count} weitere Fehler",
+      "retry": "Den Rest erneut versuchen"
     },
     "export_csv": {
       "export_csv_form": {
@@ -954,15 +1138,25 @@
       "header": "Importiert aus"
     },
     "rules": {
-      "field": { "external_payee": "Zahlungsempfänger", "description": "Beschreibung" },
-      "type": { "contains": "enthält", "prefix": "beginnt mit", "exact": "ist genau" },
-      "action": { "classify": "Klassifizieren", "skip": "Überspringen" },
+      "field": {
+        "external_payee": "Zahlungsempfänger",
+        "description": "Beschreibung"
+      },
+      "type": {
+        "contains": "enthält",
+        "prefix": "beginnt mit",
+        "exact": "ist genau"
+      },
+      "action": {
+        "classify": "Klassifizieren",
+        "skip": "Überspringen"
+      },
       "prompt": {
         "title": "Importregel erstellen",
         "changed_category": "Sie haben die Kategorie auf {name} gesetzt. Regel für ähnliche Importe erstellen?",
         "changed_payee": "Sie haben den Zahlungsempfänger auf {name} gesetzt. Regel für ähnliche Importe erstellen?",
         "changed_tag": "Sie haben den Tag auf {name} gesetzt. Regel für ähnliche Importe erstellen?",
-        "changed_labels": "Sie haben die Tags {names} hinzugefügt. Regel für ähnliche Importe erstellen?",
+        "changed_labels": "Sie haben die Labels {names} hinzugefügt. Regel für ähnliche Importe erstellen?",
         "existing_rule": "Diese Transaktion wurde durch die Regel „{rule}“ klassifiziert.",
         "match_count": "Trifft auf {count} Transaktionen in diesem Import zu",
         "not_now": "Nicht jetzt",
@@ -989,8 +1183,8 @@
         "case_sensitive": "Groß-/Kleinschreibung beachten",
         "category": "Kategorie",
         "payee": "Zahlungsempfänger",
-        "tag": "Budget-Tag",
-        "labels": "Auswertungs-Tags",
+        "tag": "Tag",
+        "labels": "Labels",
         "match_count": "Trifft auf {count} importierte Transaktionen zu",
         "when": "Wenn",
         "then": "Dann",
@@ -1025,7 +1219,12 @@
       "account": "Konto",
       "reimport": "Erneut importieren",
       "reimport_hint": "Importieren Sie sie erneut, um sie wieder hinzuzufügen oder einer selbst erfassten Transaktion zuzuordnen, etwa einer Umbuchung.",
-      "reimported": { "created": "Erneut importiert", "matched": "Einer vorhandenen Transaktion zugeordnet", "queued": "Erneut importiert; sie wartet im Posteingang", "skipped": "Nicht hinzugefügt: Eine Überspringen-Regel oder ein ignoriertes Konto trifft zu" }
+      "reimported": {
+        "created": "Erneut importiert",
+        "matched": "Einer vorhandenen Transaktion zugeordnet",
+        "queued": "Erneut importiert; sie wartet im Posteingang",
+        "skipped": "Nicht hinzugefügt: Eine Überspringen-Regel oder ein ignoriertes Konto trifft zu"
+      }
     },
     "suggestions": {
       "dismiss": "Verwerfen",
@@ -1732,8 +1931,9 @@
             }
           },
           "labels": {
-            "heading": "Auswertungs-Tags",
-            "info": "Auswertungs-Tags zeigen, wofür Ihr Geld ausgegeben wird. Markieren Sie Personen, Haustiere oder Orte — ein Kind, einen Hund, ein Ferienhaus — und sehen Sie, wie viel Sie ausgeben. Eine Transaktion kann mehrere Auswertungs-Tags tragen."
+            "heading": "Labels",
+            "info": "Labels zeigen, wofür Ihr Geld ausgegeben wird. Markieren Sie Personen, Haustiere oder Orte — ein Kind, einen Hund, ein Ferienhaus — und sehen Sie, wie viel Sie ausgeben. Eine Transaktion kann mehrere Labels tragen.",
+            "empty": "Diesen Monat keine Ausgaben mit Labels"
           },
           "uncategorized": {
             "info": "Ausgaben ohne Kategorie. Weisen Sie diesen Transaktionen eine Kategorie zu, dann wandern sie in das Budget darüber und lassen sich einplanen."
@@ -2040,12 +2240,12 @@
     "tags": {
       "pages": {
         "settings": {
-          "menu_item": "Tags",
-          "header": "Tags",
-          "info": "Budget-Tags helfen Ihnen, ein Projekt oder Ereignis zu planen — einen Urlaub, eine Hochzeit, eine Renovierung. Eine Transaktion kann nur ein solches Tag tragen, sodass sich ihre Gesamtausgaben planen lassen. Auswertungs-Tags zeigen, wohin Ihr Geld fließt: Markieren Sie Personen, Haustiere oder Orte. Davon kann eine Transaktion mehrere tragen — sie sind an der Budgetierung nicht beteiligt.",
-          "section_budget": "Budget-Tags",
-          "section_reporting": "Auswertungs-Tags",
-          "create_tag": "Tag erstellen",
+          "menu_item": "Tags und Labels",
+          "header": "Tags und Labels",
+          "info": "Tags helfen Ihnen, ein Projekt oder Ereignis zu planen — einen Urlaub, eine Hochzeit, eine Renovierung. Eine Transaktion kann nur ein Tag tragen, sodass sich ihre Gesamtausgaben planen lassen. Labels zeigen, wohin Ihr Geld fließt: Markieren Sie Personen, Haustiere oder Orte. Eine Transaktion kann mehrere Labels tragen — sie sind an der Budgetierung nicht beteiligt.",
+          "section_budget": "Tags",
+          "section_reporting": "Labels",
+          "create_tag": "Tag oder Label erstellen",
           "archived_item": "Archiviert"
         }
       },
@@ -2064,15 +2264,15 @@
       "forms": {
         "tag": {
           "kind": {
-            "tag": "Budget-Tag",
-            "label": "Auswertungs-Tag",
-            "tag_option": "Budget-Tag",
+            "tag": "Tag",
+            "label": "Label",
+            "tag_option": "Tag",
             "tag_hint": "Planen Sie ein Projekt oder Ereignis. Nur ein Tag pro Transaktion.",
-            "label_option": "Auswertungs-Tag",
-            "label_hint": "Analysieren Sie, wofür das Geld ausgegeben wurde. Mehrere Tags pro Transaktion möglich.",
-            "locked_note": "Der Zweck eines Tags lässt sich nach dem Erstellen nicht mehr ändern."
+            "label_option": "Label",
+            "label_hint": "Analysieren Sie, wofür das Geld ausgegeben wurde. Mehrere Labels pro Transaktion möglich.",
+            "locked_note": "Aus einem Tag wird nach dem Erstellen kein Label mehr und aus einem Label kein Tag."
           },
-          "add_button": "Tag hinzufügen",
+          "add_button": "Tag oder Label hinzufügen",
           "name": {
             "label": "Name",
             "validation": {
@@ -2091,20 +2291,20 @@
       },
       "modals": {
         "edit": {
-          "header": "Tag bearbeiten"
+          "header": "Label bearbeiten"
         },
         "create": {
-          "header": "Neues Tag"
+          "header": "Neues Label"
         },
         "delete": {
-          "title": "Tag löschen?"
+          "title": "Label löschen?"
         }
       },
       "forms": {
         "label": {
           "name": {
             "validation": {
-              "invalid_name": "Der Tag-Name muss 3-64 Zeichen lang sein"
+              "invalid_name": "Der Label-Name muss 3-64 Zeichen lang sein"
             }
           }
         }
@@ -2284,7 +2484,7 @@
       "categories": "Kategorien",
       "payees": "Zahlungsempfänger",
       "tags": "Tags",
-      "labels": "Auswertungs-Tags",
+      "labels": "Labels",
       "recurring": "Wiederkehrend",
       "transactions": "Transaktionen"
     },
@@ -2342,6 +2542,9 @@
       "portal": "Abonnement verwalten",
       "status": {
         "trial": "Abonnement endet am {date}",
+        "trial_ends": "Testphase endet am {date}",
+        "renews": "Verlängert sich am {date}",
+        "active": "Abonnement aktiv",
         "readonly": "Abgelaufen"
       }
     },
@@ -2588,9 +2791,9 @@
       "rule_skip_not_applicable": "Eine Ausschlussregel kann nicht auf vorhandene Transaktionen angewendet werden"
     },
     "label": {
-      "name_length": "Der Tag-Name muss {min}-{max} Zeichen lang sein",
-      "cannot_be_merged": "Die ausgewählten Tags können nicht zusammengeführt werden.",
-      "list_empty": "Die Tag-Liste ist leer"
+      "name_length": "Der Label-Name muss {min}-{max} Zeichen lang sein",
+      "cannot_be_merged": "Die ausgewählten Labels können nicht zusammengeführt werden.",
+      "list_empty": "Die Label-Liste ist leer"
     },
     "debt": {
       "payments_dont_cover": "Die Zahlungen decken den Saldo nicht. Erhöhen Sie die Rate oder wählen Sie ein späteres Datum der letzten Zahlung.",
@@ -2632,7 +2835,7 @@
     },
     "tag": {
       "name_length": "Der Tag-Name muss {min}-{max} Zeichen lang sein",
-      "already_exists": "Das Tag existiert bereits.",
+      "already_exists": "Ein Tag oder Label mit diesem Namen existiert bereits.",
       "cannot_be_merged": "Die ausgewählten Tags können nicht zusammengeführt werden.",
       "list_empty": "Die Tag-Liste ist leer"
     },
@@ -2646,7 +2849,7 @@
       "account_not_available": "Dieses Konto ist für diesen Vorgang nicht verfügbar.",
       "item_not_available": "Diese Transaktion ist für diesen Vorgang nicht verfügbar.",
       "invalid_import_file": "Bitte laden Sie eine gültige CSV-Datei hoch",
-      "too_many_labels": "Eine Transaktion kann höchstens 50 Auswertungs-Tags haben.",
+      "too_many_labels": "Eine Transaktion kann höchstens 50 Labels haben.",
       "account_deleted": "Dieses Konto wurde gelöscht.",
       "category_type_mismatch": "Der Kategorietyp muss zum Transaktionstyp passen.",
       "day_changed": "Dieser Tag wurde inzwischen geändert. Aktualisieren Sie und versuchen Sie es erneut.",
@@ -2668,29 +2871,49 @@
     }
   },
   "emails": {
+    "common": {
+      "greeting": "Hallo {name},",
+      "greeting_anonymous": "Hallo,",
+      "code_label": "Bestätigungscode",
+      "code_text": "Ihr Bestätigungscode lautet: {code}.",
+      "tagline": "Geld verwalten. Gemeinsam.",
+      "open_app": "Econumo öffnen"
+    },
     "reset": {
       "subject": "Bestätigungscode zum Zurücksetzen des Passworts",
-      "body": "Hallo {name},\nIhr Bestätigungscode lautet: {code}.\n\nFalls Sie diesen Code nicht angefordert haben, ignorieren Sie diese E-Mail bitte.\n\n--\nEconumo — Geld verwalten. Gemeinsam.\n"
+      "heading": "Passwort zurücksetzen",
+      "body": "Geben Sie diesen Code in Econumo ein, um ein neues Passwort festzulegen.",
+      "note": "Falls Sie diesen Code nicht angefordert haben, ignorieren Sie diese E-Mail. Ihr Passwort bleibt unverändert."
     },
     "verify": {
       "subject": "Bestätigungscode für Ihre E-Mail-Adresse",
-      "body": "Hallo {name},\nIhr Bestätigungscode lautet: {code}.\n\nGeben Sie diesen Code auf dem Anmeldebildschirm ein, um Ihre E-Mail-Adresse zu bestätigen.\n\nFalls Sie kein Econumo-Konto erstellt haben, ignorieren Sie diese E-Mail bitte.\n\n--\nEconumo — Geld verwalten. Gemeinsam.\n"
+      "heading": "E-Mail-Adresse bestätigen",
+      "body": "Geben Sie diesen Code auf dem Anmeldebildschirm ein, um Ihre E-Mail-Adresse zu bestätigen.",
+      "note": "Falls Sie kein Econumo-Konto erstellt haben, ignorieren Sie diese E-Mail."
     },
     "change_email": {
       "subject": "Bestätigen Sie Ihre neue E-Mail-Adresse",
-      "body": "Hallo {name},\n\nVerwenden Sie diesen Code, um Ihre neue E-Mail-Adresse zu bestätigen: {code}\n\nDer Code ist 10 Minuten gültig. Falls Sie dies nicht angefordert haben, können Sie diese E-Mail ignorieren."
+      "heading": "Neue E-Mail-Adresse bestätigen",
+      "body": "Verwenden Sie diesen Code, um Ihre neue E-Mail-Adresse zu bestätigen. Er ist 10 Minuten gültig.",
+      "note": "Falls Sie dies nicht angefordert haben, ignorieren Sie diese E-Mail."
     },
     "change_email_notice": {
       "subject": "Änderung der E-Mail-Adresse angefordert",
-      "body": "Hallo {name},\n\nJemand hat angefordert, die E-Mail-Adresse Ihres Kontos in {email} zu ändern. Falls Sie das nicht waren, ändern Sie bitte umgehend Ihr Passwort."
+      "heading": "Änderung der E-Mail-Adresse angefordert",
+      "body": "Jemand hat angefordert, die E-Mail-Adresse Ihres Kontos in {email} zu ändern.",
+      "note": "Falls Sie das nicht waren, ändern Sie umgehend Ihr Passwort."
     },
     "identity_linked": {
       "subject": "Neue Anmeldemethode hinzugefügt",
-      "body": "Hallo {name},\n\nEin {provider}-Konto wurde soeben mit Ihrem Econumo-Konto verknüpft und kann jetzt zur Anmeldung verwendet werden.\n\nFalls Sie das nicht waren, trennen Sie das Konto in den Einstellungen und ändern Sie Ihr Passwort.\n\n--\nEconumo — Geld verwalten. Gemeinsam.\n"
+      "heading": "Neue Anmeldemethode hinzugefügt",
+      "body": "Ein {provider}-Konto wurde soeben mit Ihrem Econumo-Konto verknüpft und kann jetzt zur Anmeldung verwendet werden.",
+      "note": "Falls Sie das nicht waren, trennen Sie das Konto in den Einstellungen und ändern Sie Ihr Passwort."
     },
     "identity_unlinked": {
       "subject": "Anmeldemethode entfernt",
-      "body": "Hallo {name},\n\nDie Verknüpfung Ihres {provider}-Kontos mit Ihrem Econumo-Konto wurde soeben aufgehoben und kann nicht mehr zur Anmeldung verwendet werden.\n\nFalls Sie das nicht waren, ändern Sie Ihr Passwort und prüfen Sie die verknüpften Konten in den Einstellungen.\n\n--\nEconumo — Geld verwalten. Gemeinsam.\n"
+      "heading": "Anmeldemethode entfernt",
+      "body": "Die Verknüpfung Ihres {provider}-Kontos mit Ihrem Econumo-Konto wurde soeben aufgehoben. Es kann nicht mehr zur Anmeldung verwendet werden.",
+      "note": "Falls Sie das nicht waren, ändern Sie Ihr Passwort und prüfen Sie die verknüpften Konten in den Einstellungen."
     }
   }
 }

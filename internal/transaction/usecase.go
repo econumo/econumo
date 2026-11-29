@@ -41,6 +41,10 @@ type Service struct {
 	clock    port.Clock
 	icons    ImportIconReviewer
 	reclass  ReclassificationListener
+
+	columnAI      Completer
+	columnFacts   AIFacts
+	columnLimiter AttemptLimiter
 }
 
 // NewService wires the transaction service.
@@ -83,6 +87,12 @@ func sameID(a, b *vo.Id) bool {
 		return a == nil && b == nil
 	}
 	return a.Equal(*b)
+}
+
+// SetColumnAdvisor lets suggest-import-columns ask the AI; without it (the
+// default) every suggestion is empty.
+func (s *Service) SetColumnAdvisor(c Completer, facts AIFacts, limiter AttemptLimiter) {
+	s.columnAI, s.columnFacts, s.columnLimiter = c, facts, limiter
 }
 
 // party is one side of a transaction: the account and the request field that
@@ -277,7 +287,7 @@ func (s *Service) checkReferences(ctx context.Context, userID vo.Id, st *model.N
 // follow-up ReplaceLabels one INSERT per id, both inside the open write
 // transaction (BulkUpdateTransactions caps its own id list at 100 for the
 // identical reason — see maxBulkUpdateIds in bulk.go). 50 is far past any
-// real classification (reporting labels tag a transaction along a handful of
+// real classification (labels tag a transaction along a handful of
 // axes, not hundreds) while keeping the per-request statement count small.
 const maxTransactionLabels = 50
 
