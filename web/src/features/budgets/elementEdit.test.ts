@@ -1,7 +1,7 @@
 import type { AccountDto } from '@/api/dto/account'
 import { BudgetElementType, UNCATEGORIZED_ID } from '@/api/dto/budget'
 import { fixtureAccounts } from '@/test/fixtures'
-import { elementEditAccess } from './elementEdit'
+import { elementEditAccess, envelopeIconsTaken } from './elementEdit'
 
 const accounts = fixtureAccounts as unknown as AccountDto[]
 const owner = fixtureAccounts[0].owner.id
@@ -33,4 +33,28 @@ it('lets a savings account be edited by its owner or an admin, and not once it i
   expect(elementEditAccess(savings, 'u7', true, shared('admin'))).toBe(true)
   expect(elementEditAccess(savings, 'u7', true, shared('user'))).toBe(false)
   expect(elementEditAccess(savings, owner, true, [])).toBe(false)
+})
+
+describe('envelopeIconsTaken', () => {
+  const el = (id: string, type: BudgetElementType, icon: string) => ({ id, type, icon })
+  const budget = {
+    meta: { id: 'b1' },
+    structure: { elements: [el('e1', BudgetElementType.ENVELOPE, 'home'), el('c1', BudgetElementType.CATEGORY, 'pets'), el('e2', BudgetElementType.ENVELOPE, 'flight')] },
+  }
+  // get-budget strips income envelopes; the plan structure carries them
+  const plan = {
+    meta: { id: 'b1' },
+    structure: { elements: [el('e1', BudgetElementType.ENVELOPE, 'home'), el('i1', BudgetElementType.INCOME_ENVELOPE, 'savings'), el('ic', BudgetElementType.INCOME_CATEGORY, 'work')] },
+  }
+
+  it('takes the envelopes of both structures, income ones included, less the one being edited', () => {
+    expect(envelopeIconsTaken(budget, plan, 'e2').sort()).toEqual(['home', 'savings'])
+    expect(envelopeIconsTaken(budget, plan, undefined).sort()).toEqual(['flight', 'home', 'savings'])
+  })
+
+  it('ignores a plan of another budget, and works without one', () => {
+    expect(envelopeIconsTaken(budget, { ...plan, meta: { id: 'b2' } }, undefined).sort()).toEqual(['flight', 'home'])
+    expect(envelopeIconsTaken(budget, null, 'e1')).toEqual(['flight'])
+    expect(envelopeIconsTaken(null, null, undefined)).toEqual([])
+  })
 })
