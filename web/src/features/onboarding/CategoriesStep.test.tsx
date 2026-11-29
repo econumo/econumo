@@ -336,6 +336,14 @@ describe('icon suggestions', () => {
     expect(list).not.toContain('radio_button_unchecked')
   })
 
+  it('avoids the icons of live existing categories only, as the server does', async () => {
+    const user = userEvent.setup()
+    renderStep({ existing: [food, { id: 'cat-3', name: 'Old', type: 'expense', icon: 'delete', archived: true }] })
+    await user.type(within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own'), 'Mortgage{Enter}')
+    await waitFor(() => expect(asked).toEqual(['Mortgage']), { timeout: 3000 })
+    expect(excludes[0]).toBe('cake')
+  })
+
   const suggested = () => vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.ICON_SUGGESTION_APPLIED)
 
   it('a typed row takes the suggested icon; untouched defaults ask nothing', async () => {

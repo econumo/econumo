@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import type { MockInstance } from 'vitest'
 import { server } from '@/test/msw'
-import { coreHandlers } from '@/test/fixtures'
+import { coreHandlers, fixtureCategories } from '@/test/fixtures'
 import * as metrics from '@/lib/metrics'
 import { CategoryDialog } from './CategoryDialog'
 
@@ -54,7 +54,7 @@ it('a new category takes the icon suggested for its name, once reported', async 
   await user.type(screen.getByLabelText('Name'), 'Mortgage')
   await waitFor(() => expect(applied(track)).toHaveLength(1), { timeout: 3000 })
   expect(applied(track)[0][1]).toEqual({ kind: 'category', source: 'dialog' })
-  expect(Object.fromEntries(asked[0])).toEqual({ kind: 'category', name: 'Mortgage', type: 'expense', exclude: 'delete,payments,restaurant' })
+  expect(Object.fromEntries(asked[0])).toEqual({ kind: 'category', name: 'Mortgage', type: 'expense', exclude: 'payments,restaurant' })
   // another name: the icon follows, the metric does not fire again
   await user.clear(screen.getByLabelText('Name'))
   await user.type(screen.getByLabelText('Name'), 'Vet bills')
@@ -110,10 +110,20 @@ it('without AI nothing is asked and the default icon stays', async () => {
   expect(asked).toHaveLength(0)
 })
 
-it('asks for an icon other than the ones the user’s categories already show', async () => {
+it('asks for an icon other than the ones the user’s own live categories already show', async () => {
+  // a category of another owner (seen through a shared account) and an archived one are not in the server's pool
+  server.use(
+    http.get('*/api/v1/category/get-category-list', () =>
+      HttpResponse.json({
+        success: true,
+        message: '',
+        data: { items: [...fixtureCategories, { ...fixtureCategories[0], id: 'cat-theirs', ownerUserId: 'u2', name: 'Their food', icon: 'pets' }] },
+      }),
+    ),
+  )
   const user = userEvent.setup()
   renderDialog()
   await user.type(screen.getByLabelText('Name'), 'Mortgage')
   await waitFor(() => expect(asked).toHaveLength(1), { timeout: 3000 })
-  expect(asked[0].get('exclude')?.split(',').sort()).toEqual(['delete', 'payments', 'restaurant'])
+  expect(asked[0].get('exclude')?.split(',').sort()).toEqual(['payments', 'restaurant'])
 })

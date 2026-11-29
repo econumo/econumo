@@ -231,7 +231,7 @@ export function CategoriesStep({ existing, initialRows, initialOrder, onContinue
           name={row.name}
           type={row.type}
           enabled={!row.labelKey && !row.iconPicked}
-          exclude={[...rows.filter((r) => r.key !== row.key).map((r) => r.icon), ...existing.map((c) => c.icon)]}
+          exclude={[...rows.filter((r) => r.key !== row.key).map((r) => r.icon), ...live.map((c) => c.icon)]}
           current={row.icon}
           onApply={(icon) => applySuggested(row.key, icon)}
         />

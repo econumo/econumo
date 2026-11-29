@@ -8,6 +8,7 @@ import { IconPicker } from '@/components/IconPicker'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { useCategories } from '@/features/classifications/queries'
 import { useApplyIconSuggestion } from '@/features/iconSuggestion/useIconSuggestion'
+import { useUserData } from '@/features/user/queries'
 import { defaultCategoryIcon } from '@/lib/icons'
 import { isNotEmpty, isValidCategoryName } from '@/lib/validation'
 import type { CategoryDto, CategoryType } from '@/api/dto/category'
@@ -33,9 +34,11 @@ export function CategoryDialog({ open, category, onClose, onSubmit, fixedType }:
   // a picked icon is the user's: no suggestion replaces it
   const [iconPicked, setIconPicked] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // an existing category's icon never changes on its own, so only a new one avoids the icons in use
+  // an existing category's icon never changes on its own, so only a new one avoids the icons in use:
+  // those of the user's own live categories, the server's pool (not a shared account's owner's)
   const { data: categories = [] } = useCategories()
-  const exclude = categories.map((c) => c.icon)
+  const { data: user } = useUserData()
+  const exclude = categories.filter((c) => c.ownerUserId === user?.id && c.isArchived === 0).map((c) => c.icon)
   useApplyIconSuggestion({ kind: 'category', name, type, enabled: open && isNew && !iconPicked, exclude }, icon, setIcon, 'dialog')
 
   useEffect(() => {
