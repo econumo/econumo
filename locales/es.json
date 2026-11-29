@@ -349,7 +349,7 @@
       "empty": "Aún no hay transacciones recurrentes",
       "create": "Añadir transacción",
       "delete_question": "¿Eliminar esta transacción recurrente?",
-      "completed_block": "Finalizadas ({count})",
+      "completed_block": "Finalizada ({count}) | Finalizadas ({count})",
       "info": "Aquí están los pagos que se repiten según una periodicidad. El siguiente pago aparece en la página de la cuenta como sin registrar: no se añade nada automáticamente, tú decides si registrarlo u omitirlo, y la fecha pasa al siguiente."
     },
     "update": {

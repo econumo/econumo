@@ -349,7 +349,7 @@
       "empty": "Nessuna transazione ricorrente",
       "create": "Aggiungi transazione",
       "delete_question": "Eliminare questa transazione ricorrente?",
-      "completed_block": "Concluse ({count})",
+      "completed_block": "Conclusa ({count}) | Concluse ({count})",
       "info": "Qui trovi i pagamenti che si ripetono a intervalli regolari. Il prossimo pagamento compare nella pagina del conto come non registrato — non viene aggiunto nulla automaticamente: registralo o saltalo tu, e la data passa a quello successivo."
     },
     "update": {

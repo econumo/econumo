@@ -349,7 +349,7 @@
       "empty": "Aucune transaction récurrente pour l’instant",
       "create": "Ajouter une transaction",
       "delete_question": "Supprimer cette transaction récurrente ?",
-      "completed_block": "Terminées ({count})",
+      "completed_block": "Terminée ({count}) | Terminées ({count})",
       "info": "Les paiements qui se répètent selon un calendrier se trouvent ici. Le prochain paiement apparaît sur la page du compte comme non validé — rien n’est ajouté automatiquement : validez-le ou ignorez-le vous-même, et la date passe à la suivante."
     },
     "update": {

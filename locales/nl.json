@@ -349,7 +349,7 @@
       "empty": "Nog geen terugkerende transacties",
       "create": "Transactie toevoegen",
       "delete_question": "Deze terugkerende transactie verwijderen?",
-      "completed_block": "Afgerond ({count})",
+      "completed_block": "Afgerond ({count}) | Afgerond ({count})",
       "info": "Hier staan betalingen die volgens een schema worden herhaald. De volgende betaling verschijnt op de rekeningpagina als niet geboekt — er wordt niets automatisch toegevoegd: boek of sla de betaling zelf over, waarna de datum naar de volgende opschuift."
     },
     "update": {

@@ -349,7 +349,7 @@
       "empty": "Noch keine wiederkehrenden Transaktionen",
       "create": "Transaktion hinzufügen",
       "delete_question": "Diese wiederkehrende Transaktion löschen?",
-      "completed_block": "Abgeschlossen ({count})",
+      "completed_block": "Abgeschlossen ({count}) | Abgeschlossen ({count})",
       "info": "Hier finden Sie Zahlungen, die sich nach einem Zeitplan wiederholen. Die nächste Zahlung wird auf der Kontoseite als nicht gebucht angezeigt — es wird nichts automatisch hinzugefügt: Buchen oder überspringen Sie sie selbst, und das Datum rückt auf die nächste Zahlung vor."
     },
     "update": {

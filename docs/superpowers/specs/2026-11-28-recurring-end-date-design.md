@@ -84,10 +84,12 @@ cancelled subscription). The user wants:
 - **Repeat badge**: posted transactions still find their template (by
   `recurringId`) even when it is completed.
 - **Posted transaction's "Recurring · Monthly" row** (`ViewTransactionDialog`,
-  wired from `AccountPage`/global search via `onOpenRecurring`): for a
-  completed template it reads "Recurring · Monthly · Ended {date}" (date =
+  wired from `AccountPage` only via `onOpenRecurring`): for a completed
+  template it reads "Recurring · Monthly · Ended {date}" (date =
   `completedAt`'s day) (decided by the user). Since completed series are now
-  editable, the row still opens the series like an active one (my call).
+  editable, the row still opens the series like an active one (my call). The
+  global-search transaction preview has never shown a recurring row and is
+  unchanged (a possible follow-up).
 
 ## Wire contract
 

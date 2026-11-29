@@ -20,6 +20,7 @@ import { TransactionRow } from '@/features/transactions/TransactionRow'
 import { hiddenFolderAccountIds } from '@/features/transactions/useTransactionForm'
 import { useUserData } from '@/features/user/queries'
 import { dayKey, formatShortInstantDay, isFuture } from '@/lib/datetime'
+import { pluralPick } from '@/lib/plural'
 import { cn } from '@/lib/utils'
 import { recurringAsTransaction } from './asTransaction'
 import { isCompletedRecurring, useCompleteRecurring, useDeleteRecurring, useRecurring, useUncompleteRecurring } from './queries'
@@ -226,7 +227,7 @@ export function RecurringSettingsPage() {
       {completed.length > 0 ? (
         <Collapsible open={completedOpen} onOpenChange={setCompletedOpen} className="mt-4">
           <CollapsibleTrigger className="flex items-center gap-1.5 px-1 py-2 text-sm text-muted-foreground hover:text-foreground">
-            {t('settings.recurring.completed_block', { count: completed.length })}
+            {pluralPick(t('settings.recurring.completed_block'), completed.length, i18n.language)}
             <ChevronDown className={cn('size-4 transition-transform', completedOpen && 'rotate-180')} aria-hidden="true" />
           </CollapsibleTrigger>
           <CollapsibleContent>{completed.map(renderRow)}</CollapsibleContent>
