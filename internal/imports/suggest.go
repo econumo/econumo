@@ -760,10 +760,11 @@ type joinPart struct {
 
 // groupMissing is parallel to groups (see groupRowsMissing). Each row joins
 // the oldest open suggestion of its group's type whose rule ("contains <open
-// text>") would match the group and that fills a field the row lacks; rest
+// text>") would match the group, that fills a field the row lacks and that
+// agrees (when given) with what the row carries now; rest
 // keeps, per group, the rows no open suggestion takes, still under the
 // group's own classification.
-func mergeIntoOpen(groups []model.ImportSuggestion, groupMissing [][]missingFields, open []model.ImportSuggestion, income map[vo.Id]bool) (rest [][]vo.Id, joins map[vo.Id][]joinPart) {
+func mergeIntoOpen(groups []model.ImportSuggestion, groupMissing [][]missingFields, open []model.ImportSuggestion, income map[vo.Id]bool, agrees func(link vo.Id, o model.ImportSuggestion) bool) (rest [][]vo.Id, joins map[vo.Id][]joinPart) {
 	joins = map[vo.Id][]joinPart{}
 	rest = make([][]vo.Id, len(groups))
 	sorted := sortedOldestFirst(open)
@@ -783,7 +784,7 @@ func mergeIntoOpen(groups []model.ImportSuggestion, groupMissing [][]missingFiel
 		for r, link := range g.LinkIDs {
 			joined := false
 			for _, o := range candidates {
-				if !groupMissing[i][r].filledBy(o) {
+				if !groupMissing[i][r].filledBy(o) || (agrees != nil && !agrees(link, o)) {
 					continue
 				}
 				k, ok := parts[o.ID]

@@ -416,7 +416,11 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 		if err != nil {
 			return err
 		}
-		unjoined, parts := mergeIntoOpen(groups, groupMissing, vocab.liveOpen(open), vocab.income)
+		agrees, err := s.carriedAgreement(ctx, valid, vocab)
+		if err != nil {
+			return err
+		}
+		unjoined, parts := mergeIntoOpen(groups, groupMissing, vocab.liveOpen(open), vocab.income, agrees)
 		joins := make(map[vo.Id][]vo.Id, len(parts))
 		for id, ps := range parts {
 			for _, p := range ps {
@@ -607,6 +611,40 @@ func (s *Service) askSuggestions(ctx context.Context, owner vo.Id, rows []sugges
 		}
 	}
 	return replies, nil
+}
+
+// carriedAgreement reads the rows' transactions again, after this run's
+// assignments, and answers whether an open suggestion agrees with the
+// category and payee a row carries now, as the suggestion list judges it
+// (rowListed): a row joined to one it disagrees with would be hidden there
+// and released, leaving its merchant with no suggested rule.
+func (s *Service) carriedAgreement(ctx context.Context, valid []validSuggestion, vocab suggestVocabulary) (func(vo.Id, model.ImportSuggestion) bool, error) {
+	type carried struct{ category, payee *vo.Id }
+	now := make(map[vo.Id]carried, len(valid))
+	for _, v := range valid {
+		if v.Row.Link.TransactionID == nil {
+			continue
+		}
+		live, err := s.lister.GetByID(ctx, *v.Row.Link.TransactionID)
+		if isNotFoundErr(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		now[v.Row.Link.ID] = carried{category: live.CategoryID, payee: live.PayeeID}
+	}
+	return func(link vo.Id, o model.ImportSuggestion) bool {
+		c, ok := now[link]
+		if !ok {
+			return true
+		}
+		payee := suggestionPayee{id: o.PayeeID, keys: vocab.names.keys}
+		if o.PayeeID == nil && o.PayeeName != nil {
+			payee.name = similarityText(*o.PayeeName)
+		}
+		return carriedAgrees(o.CategoryID, c.category) && (c.payee == nil || payee.agrees(c.payee))
+	}, nil
 }
 
 func mustAtoi(s string) int {

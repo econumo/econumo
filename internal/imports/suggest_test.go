@@ -180,7 +180,7 @@ func missEach(groups []model.ImportSuggestion, m missingFields) [][]missingField
 
 func merge(g model.ImportSuggestion, m missingFields, open []model.ImportSuggestion, income map[vo.Id]bool) ([][]vo.Id, map[vo.Id][]joinPart) {
 	groups := []model.ImportSuggestion{g}
-	return mergeIntoOpen(groups, missEach(groups, m), open, income)
+	return mergeIntoOpen(groups, missEach(groups, m), open, income, nil)
 }
 
 func joinedLinks(joins map[vo.Id][]joinPart, id vo.Id) []vo.Id {
@@ -226,7 +226,7 @@ func TestMergeIntoOpenDecidesPerRow(t *testing.T) {
 	open := model.ImportSuggestion{ID: vo.NewId(), MatchField: model.ImportRuleMatchFieldExternalPayee, MatchText: "BLUE BOTTLE", PayeeID: &p}
 	lacksPayee, lacksCategory := vo.NewId(), vo.NewId()
 	g := model.ImportSuggestion{ID: vo.NewId(), MatchField: model.ImportRuleMatchFieldExternalPayee, MatchText: "BLUE BOTTLE", CategoryID: &coffee, LinkIDs: []vo.Id{lacksPayee, lacksCategory}}
-	rest, joins := mergeIntoOpen([]model.ImportSuggestion{g}, [][]missingFields{{{Payee: true}, {Category: true}}}, []model.ImportSuggestion{open}, nil)
+	rest, joins := mergeIntoOpen([]model.ImportSuggestion{g}, [][]missingFields{{{Payee: true}, {Category: true}}}, []model.ImportSuggestion{open}, nil, nil)
 	require.Equal(t, []vo.Id{lacksPayee}, joinedLinks(joins, open.ID))
 	require.Equal(t, []vo.Id{lacksCategory}, rest[0])
 	require.Equal(t, 0, joins[open.ID][0].group)

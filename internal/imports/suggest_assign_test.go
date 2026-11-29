@@ -1147,3 +1147,47 @@ func TestAssignReuseCategoryOnlyRowGetsTheAIsPayee(t *testing.T) {
 		t.Fatalf("assigned by = %q, want ai", got)
 	}
 }
+
+// A row the AI assigned values that disagree with an open suggestion does
+// not join it (the list would hide the row and release it): it opens its own
+// suggestion, under the values it now carries, and both are listed.
+func TestAssignedRowDoesNotJoinADisagreeingOpenSuggestion(t *testing.T) {
+	h, c, _ := suggestSetup(t)
+	coffee := h.category(t, userA, "Coffee")
+	restaurants := h.category(t, userA, "Restaurants")
+	py := h.payee(t, userA, "Blue Bottle")
+	open, _ := seedSuggestion(t, h, c, coffee, "")
+
+	c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","merchants":["Blue Bottle"],"categoryId":"` + restaurants + `"}]}`
+	if res := ingest(t, h, pushWithPayee("Blue Bottle", "evt-new")); res.Status != model.ImportIngestStatusCreated {
+		t.Fatalf("ingest: %s", res.Status)
+	}
+	links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+	var fresh model.ImportTransactionLink
+	for _, l := range links {
+		if l.ExternalTransactionID == "evt-new" {
+			fresh = l
+		}
+	}
+	if tx := txOf(t, h, fresh.ID); !idIs(tx.CategoryID, restaurants) || !idIs(tx.PayeeID, py) {
+		t.Fatalf("transaction = %+v, want Restaurants and Blue Bottle", tx)
+	}
+	got := openSuggestions(t, h, userA)
+	var own *model.ImportSuggestion
+	for i := range got {
+		switch got[i].ID {
+		case open.ID:
+			if len(got[i].LinkIDs) != 1 || slices.Contains(got[i].LinkIDs, fresh.ID) {
+				t.Fatalf("the Coffee suggestion took the assigned row: %+v", got[i])
+			}
+		default:
+			own = &got[i]
+		}
+	}
+	if own == nil || !idIs(own.CategoryID, restaurants) || !idIs(own.PayeeID, py) || len(own.LinkIDs) != 1 || own.LinkIDs[0] != fresh.ID {
+		t.Fatalf("suggestions = %+v, want one of its own for the assigned row", got)
+	}
+	if items := suggestionList(t, h, userA); len(items) != 2 {
+		t.Fatalf("listed = %+v, want both suggestions", items)
+	}
+}
