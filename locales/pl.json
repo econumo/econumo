@@ -349,7 +349,7 @@
       "empty": "Nie masz jeszcze transakcji cyklicznych",
       "create": "Dodaj transakcję",
       "delete_question": "Usunąć tę transakcję cykliczną?",
-      "completed_block": "Zakończona ({count}) | Zakończone ({count}) | Zakończone ({count})",
+      "completed_block": "Zakończona ({count}) | Zakończone ({count})",
       "info": "Tutaj znajdziesz płatności, które powtarzają się według harmonogramu. Najbliższa płatność pojawia się na stronie konta jako niezaksięgowana — nic nie jest dodawane automatycznie: zaksięguj ją lub pomiń samodzielnie, a data przesunie się na kolejną."
     },
     "update": {

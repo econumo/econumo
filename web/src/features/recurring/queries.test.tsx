@@ -254,7 +254,7 @@ describe('usePostRecurring with an end date', () => {
   }
   const payload = { recurringId: 'r1', id: 'op1', type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '50.5', amountRecipient: null, categoryId: 'c1', description: 'rent', payeeId: null, tagId: null, labelIds: [], date: '2026-08-31 00:00:00' } satisfies PostRecurringPayload
 
-  async function postWithEnd(endsAt: string, nextPaymentAt: string) {
+  async function postWithEnd(endsAt: string | undefined, nextPaymentAt: string) {
     server.use(http.post('*/api/v1/recurring/post-recurring-transaction', () =>
       HttpResponse.json({ success: true, message: '', data: { item: wireTx, accounts: [], nextPaymentAt } })))
     const { queryClient, wrapper } = makeWrapper()
@@ -269,6 +269,12 @@ describe('usePostRecurring with an end date', () => {
     const cached = await postWithEnd('2026-08-31 00:00:00', '2026-09-30 00:00:00')
     expect(cached.nextPaymentAt).toBe('2026-09-30 00:00:00')
     expect(cached.completedAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+  })
+
+  it('leaves a template cached without the field active', async () => {
+    const cached = await postWithEnd(undefined, '2026-09-30 00:00:00')
+    expect(cached.nextPaymentAt).toBe('2026-09-30 00:00:00')
+    expect(cached.completedAt).toBeNull()
   })
 
   it('leaves it active while the next payment is on or before the end', async () => {

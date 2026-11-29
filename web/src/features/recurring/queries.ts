@@ -144,7 +144,7 @@ export function useUncompleteRecurring() {
 // until the refetch lands, a local stamp keeps the template out of the due
 // lists
 function afterPost(rt: RecurringDto, nextPaymentAt: string): RecurringDto {
-  const pastEnd = rt.endsAt !== null && nextPaymentAt.slice(0, 10) > rt.endsAt.slice(0, 10)
+  const pastEnd = rt.endsAt != null && nextPaymentAt.slice(0, 10) > rt.endsAt.slice(0, 10)
   if (!pastEnd || isCompletedRecurring(rt)) return { ...rt, nextPaymentAt }
   return { ...rt, nextPaymentAt, completedAt: new Date().toISOString().slice(0, 19).replace('T', ' ') }
 }
