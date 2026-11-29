@@ -511,7 +511,7 @@ navigation (single-pane vs sidebar).
       through MCP without an icon, and the categories and
       accounts a CSV import creates. With AI the ring then changes to a
       suggested icon; items still on an old default (star, local_offer,
-      category, wallet) are repainted the same way.
+      category, wallet) keep it and are not repainted.
 - [ ] 📱 The icon picker (New category, New envelope, New account, edit
       dialogs) offers 256 icons, the empty ring last. It lists the new money
       and everyday icons (e.g. atm, contactless, request_quote, show_chart,

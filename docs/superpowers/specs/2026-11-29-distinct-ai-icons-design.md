@@ -85,9 +85,8 @@ return:
 
 - **Taken set**, per kind:
   - categories: icons of the user's own non-archived categories, income and
-    expense together, the items in this review included: an item left without
-    an answer keeps its icon, so freeing it could give the same icon twice (an
-    item on an AI icon such as `star` moves to its own best free icon). Reviews
+    expense together, the items in this review included (they show the
+    placeholder, never an AI choice, so nothing is lost). Reviews
     of one user run this read, the assignment and the writes one at a time;
   - accounts: icons of the user's own non-deleted accounts, excluding the items
     in this review.
@@ -170,9 +169,10 @@ Envelopes get no AI icon today. They now get the typing suggestion:
     placeholder;
   - SPA defaults `defaultCategoryIcon`, `defaultEnvelopeIcon`,
     `defaultAccountIcon` and the onboarding steps → placeholder.
-- The review's repaintable sets keep the old defaults and add the placeholder:
-  categories `{radio_button_unchecked, star, local_offer, category}`, accounts
-  `{radio_button_unchecked, wallet}`.
+- The review's repaintable sets are the placeholder alone, for categories and
+  accounts (Dmitry). An imported item still on an old default (`star`,
+  `local_offer`, `category`, `wallet`) is not repainted; the `Legacy*` icon
+  constants are gone.
 - Catalogue: `icons/icons.json` gets `radio_button_unchecked` as entry 256, so
   the picker shows it. The AI list is the catalogue minus the placeholder
   (exactly 255); `icons.Descriptions` keeps 255 entries (no description for the

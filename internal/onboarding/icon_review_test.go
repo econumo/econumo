@@ -542,7 +542,9 @@ func TestIconReview_KeysMapBackToIDs(t *testing.T) {
 	}
 }
 
-func TestIconReview_RepaintsThePlaceholderAndEveryOldDefault(t *testing.T) {
+// Only items still on the placeholder are repainted: an old default (star,
+// local_offer, category, wallet) is a regular icon now.
+func TestIconReview_RepaintsOnlyThePlaceholder(t *testing.T) {
 	svc, dec, _, timers := newIconSvc(false)
 	cats, accts := &recordingReplacer{}, &recordingReplacer{}
 	catIcons := []string{"radio_button_unchecked", "star", "local_offer", "category", "pets"}
@@ -577,20 +579,20 @@ func TestIconReview_RepaintsThePlaceholderAndEveryOldDefault(t *testing.T) {
 	}
 	slices.Sort(gotCats)
 	slices.Sort(gotAccts)
-	if strings.Join(gotCats, ",") != "category,local_offer,radio_button_unchecked,star" {
+	if strings.Join(gotCats, ",") != "radio_button_unchecked" {
 		t.Fatalf("repainted categories from %v", gotCats)
 	}
-	if strings.Join(gotAccts, ",") != "radio_button_unchecked,wallet" {
+	if strings.Join(gotAccts, ",") != "radio_button_unchecked" {
 		t.Fatalf("repainted accounts from %v", gotAccts)
 	}
 }
 
-func TestIconReview_RepaintsTheOldDefaultIconButNotAChosenOne(t *testing.T) {
+func TestIconReview_RepaintsThePlaceholderButNotAnOldDefault(t *testing.T) {
 	svc, dec, _, timers := newIconSvc(false)
 	cats := &recordingReplacer{}
 	rows := []model.CategoryResult{
-		{Id: cat1, Name: "Food", Type: "expense", Icon: model.LegacyDefaultIcon},
-		{Id: cat2, Name: "Rent", Type: "expense", Icon: "pets"},
+		{Id: cat1, Name: "Food", Type: "expense", Icon: model.PlaceholderIcon},
+		{Id: cat2, Name: "Rent", Type: "expense", Icon: "local_offer"},
 	}
 	svc.SetSteps(onboarding.Steps{
 		Categories: replacingCategories{iconCategories{rows: rows}, cats},
@@ -601,12 +603,12 @@ func TestIconReview_RepaintsTheOldDefaultIconButNotAChosenOne(t *testing.T) {
 	}
 	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1, cat2), nil)
 	timers.fire()
-	if len(cats.done) != 1 || cats.done[0] != (replacement{cat1, model.LegacyDefaultIcon, "restaurant"}) {
+	if len(cats.done) != 1 || cats.done[0] != (replacement{cat1, model.PlaceholderIcon, "restaurant"}) {
 		t.Fatalf("category icons = %+v", cats.done)
 	}
 	for _, r := range dec.requests() {
 		if got := strings.Join(r.asked(), ","); got != "Food" {
-			t.Fatalf("asked = %s: a category with a chosen icon was asked about", got)
+			t.Fatalf("asked = %s: a category with an icon was asked about", got)
 		}
 	}
 }
@@ -848,80 +850,37 @@ func TestReviewIcons_DistinctAcrossParts(t *testing.T) {
 	assertDistinct(t, cats.done, 60)
 }
 
-// An icon any of the user's categories shows is never given, the reviewed
-// ones' own included: a reviewed category on an AI icon (star) moves to its
-// best free icon rather than keeping it.
+// An icon another category of the user shows is never given, an old default
+// (star) included: it is a regular icon, and its category is not asked about.
 func TestReviewIcons_UserIconsAreTaken(t *testing.T) {
 	svc, dec, _, timers := newIconSvc(false)
 	cats := &recordingReplacer{}
 	svc.SetSteps(onboarding.Steps{
 		Categories: replacingCategories{iconCategories{rows: []model.CategoryResult{
-			{Id: cat1, Name: "Food", Type: "expense", Icon: model.ImportCategoryIcon},
-			{Id: cat2, Name: "Gifts", Type: "expense", Icon: model.LegacyStarIcon},
-			{Id: cat3, Name: "Market", Type: "expense", Icon: "shopping_cart"},
+			{Id: cat1, Name: "Food", Type: "expense", Icon: model.PlaceholderIcon},
+			{Id: cat2, Name: "Rewards", Type: "expense", Icon: model.PlaceholderIcon},
+			{Id: cat3, Name: "Gifts", Type: "expense", Icon: "star"},
 		}}, cats},
 		Accounts: iconAccounts{},
 	})
-	svc.SetIconUsage(fakeIconUsage{model.ImportCategoryIcon, model.LegacyStarIcon, "shopping_cart"})
+	svc.SetIconUsage(fakeIconUsage{model.PlaceholderIcon, model.PlaceholderIcon, "star", "shopping_cart"})
 	dec.answer = func(name string) ai.Answer {
 		return map[string]ai.Answer{
-			"Food":  {Type: ai.QuestionChoice, Choice: "shopping_cart", Probabilities: map[string]float64{"shopping_cart": 0.8, "local_grocery_store": 0.2}},
-			"Gifts": {Type: ai.QuestionChoice, Choice: "star", Probabilities: map[string]float64{"star": 0.7, "cake": 0.3}},
+			"Food":    {Type: ai.QuestionChoice, Choice: "shopping_cart", Probabilities: map[string]float64{"shopping_cart": 0.8, "local_grocery_store": 0.2}},
+			"Rewards": {Type: ai.QuestionChoice, Choice: "star", Probabilities: map[string]float64{"star": 0.7, "cake": 0.3}},
+			"Gifts":   {Type: ai.QuestionChoice, Choice: "redeem", Probabilities: map[string]float64{"redeem": 0.9}},
 		}[name]
 	}
-	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1, cat2), nil)
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1, cat2, cat3), nil)
 	timers.fire()
-	want := []replacement{{cat1, model.ImportCategoryIcon, "local_grocery_store"}, {cat2, model.LegacyStarIcon, "cake"}}
+	want := []replacement{{cat1, model.PlaceholderIcon, "local_grocery_store"}, {cat2, model.PlaceholderIcon, "cake"}}
 	if !slices.Equal(cats.done, want) {
 		t.Fatalf("category icons = %+v", cats.done)
 	}
-}
-
-// A reviewed category left without an answer keeps its AI icon, so that icon
-// is never given to another category of the same review.
-func TestReviewIcons_UnansweredItemKeepsItsIconTaken(t *testing.T) {
-	svc, dec, _, timers := newIconSvc(false)
-	cats := &recordingReplacer{}
-	svc.SetSteps(onboarding.Steps{
-		Categories: replacingCategories{iconCategories{rows: []model.CategoryResult{
-			{Id: cat1, Name: "Gifts", Type: "expense", Icon: model.LegacyStarIcon},
-			{Id: cat2, Name: "Rewards", Type: "expense", Icon: model.PlaceholderIcon},
-		}}, cats},
-		Accounts: iconAccounts{},
-	})
-	svc.SetIconUsage(fakeIconUsage{model.LegacyStarIcon, model.PlaceholderIcon})
-	dec.answer = func(name string) ai.Answer {
-		if name == "Rewards" {
-			return ai.Answer{Type: ai.QuestionChoice, Choice: "star", Probabilities: map[string]float64{"star": 0.8, "cake": 0.2}}
+	for _, r := range dec.requests() {
+		if slices.Contains(r.asked(), "Gifts") {
+			t.Fatal("a category on an old default was asked about")
 		}
-		return ai.Answer{Type: "refusal"}
-	}
-	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1, cat2), nil)
-	timers.fire()
-	if len(cats.done) != 1 || cats.done[0] != (replacement{cat2, model.PlaceholderIcon, "cake"}) {
-		t.Fatalf("category icons = %+v", cats.done)
-	}
-}
-
-// An icon a reviewed category shows stays taken while another, unreviewed
-// category shows it too.
-func TestReviewIcons_SharedOldIconStaysTaken(t *testing.T) {
-	svc, dec, _, timers := newIconSvc(false)
-	cats := &recordingReplacer{}
-	svc.SetSteps(onboarding.Steps{
-		Categories: replacingCategories{iconCategories{rows: []model.CategoryResult{
-			{Id: cat1, Name: "Gifts", Type: "expense", Icon: model.LegacyStarIcon},
-		}}, cats},
-		Accounts: iconAccounts{},
-	})
-	svc.SetIconUsage(fakeIconUsage{model.LegacyStarIcon, model.LegacyStarIcon})
-	dec.answer = func(string) ai.Answer {
-		return ai.Answer{Type: ai.QuestionChoice, Choice: "star", Probabilities: map[string]float64{"star": 0.7, "cake": 0.3}}
-	}
-	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1), nil)
-	timers.fire()
-	if len(cats.done) != 1 || cats.done[0] != (replacement{cat1, model.LegacyStarIcon, "cake"}) {
-		t.Fatalf("category icons = %+v", cats.done)
 	}
 }
 

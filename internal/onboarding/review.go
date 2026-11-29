@@ -308,12 +308,12 @@ func idSet(ids []vo.Id) map[string]bool {
 	return out
 }
 
-// repaintable are the icons an item still has when nobody chose one: the
-// create-time default and the icons the CSV import gives what it creates. Only
-// such items get an AI icon; an icon the user picked is never replaced.
+// repaintable is the icon an item has when nobody chose one: the placeholder,
+// which new and imported items start on. Only such items get an AI icon; any
+// other icon, an old default such as star or wallet included, stays.
 var (
-	repaintableCategory = map[string]bool{model.PlaceholderIcon: true, model.LegacyStarIcon: true, model.LegacyDefaultIcon: true, model.LegacyImportCategoryIcon: true}
-	repaintableAccount  = map[string]bool{model.PlaceholderIcon: true, model.LegacyImportAccountIcon: true}
+	repaintableCategory = map[string]bool{model.PlaceholderIcon: true}
+	repaintableAccount  = map[string]bool{model.PlaceholderIcon: true}
 )
 
 // reviewCategoryIcons asks for an icon per active own category in only still
@@ -417,10 +417,8 @@ func (s *Service) reviewIcons(ctx context.Context, userID vo.Id, facts promptFac
 	return askErr
 }
 
-// takenCategoryIcons are the icons the user's categories show, the reviewed
-// ones' own included: a reviewed category the review leaves without an
-// answer keeps its icon, so freeing it could hand the same icon to another.
-// The repaintable defaults other than an AI choice are never offered anyway.
+// takenCategoryIcons are the icons the user's categories show. The reviewed
+// ones show the placeholder, which is never an AI choice.
 func (s *Service) takenCategoryIcons(ctx context.Context, userID vo.Id) (map[string]bool, error) {
 	if s.iconUsage == nil {
 		return nil, nil
