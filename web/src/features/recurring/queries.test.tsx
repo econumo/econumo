@@ -292,3 +292,31 @@ it('useCompleteRecurring toasts a refusal', async () => {
   await waitFor(() => expect(result.current.isError).toBe(true))
   expect(toast.error).toHaveBeenCalledWith('Recurring transaction not found')
 })
+
+describe('usePostRecurring refused', () => {
+  const payload = { recurringId: 'r1', id: 'op1', type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '50.5', amountRecipient: null, categoryId: 'c1', description: 'rent', payeeId: null, tagId: null, labelIds: [], date: '2026-08-31 00:00:00' } satisfies PostRecurringPayload
+
+  beforeEach(() => {
+    vi.mocked(toast.error).mockClear()
+    server.use(http.post('*/api/v1/recurring/post-recurring-transaction', () =>
+      HttpResponse.json({ success: false, message: 'This recurring transaction is completed', code: 400, errors: {} }, { status: 400 })))
+  })
+
+  it('toasts the refusal and refetches the list', async () => {
+    const { queryClient, wrapper } = makeWrapper()
+    const spy = vi.spyOn(queryClient, 'invalidateQueries')
+    const { result } = renderHook(() => usePostRecurring(), { wrapper })
+    result.current.mutate(payload)
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(toast.error).toHaveBeenCalledWith('This recurring transaction is completed')
+    expect(invalidatedKeys(spy)).toContain(JSON.stringify(queryKeys.recurring))
+  })
+
+  it('leaves the toast to a caller that shows the refusal itself', async () => {
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => usePostRecurring({ toastRefusals: false }), { wrapper })
+    result.current.mutate(payload)
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+})

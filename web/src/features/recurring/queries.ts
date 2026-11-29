@@ -113,6 +113,10 @@ export function useSkipRecurring() {
       replace(item)
       void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
     },
+    onError: (err) => {
+      toastRefusal(err)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
+    },
   })
 }
 
@@ -149,7 +153,9 @@ function afterPost(rt: RecurringDto, nextPaymentAt: string): RecurringDto {
   return { ...rt, nextPaymentAt, completedAt: new Date().toISOString().slice(0, 19).replace('T', ' ') }
 }
 
-export function usePostRecurring() {
+// A refusal is usually a series completed on another device: the refetch drops
+// it. toastRefusals is off for a caller that shows the refusal itself.
+export function usePostRecurring({ toastRefusals = true }: { toastRefusals?: boolean } = {}) {
   const queryClient = useQueryClient()
   const invalidateBudget = useInvalidateBudgetUpcoming()
   return useMutation({
@@ -167,6 +173,10 @@ export function usePostRecurring() {
         (prev ?? []).map((r) => (r.id === payload.recurringId ? afterPost(r, result.nextPaymentAt) : r)),
       )
       invalidateBudget()
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
+    },
+    onError: (err) => {
+      if (toastRefusals) toastRefusal(err)
       void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
     },
   })

@@ -1,5 +1,8 @@
-import { apiErrorMessage, apiFieldErrors } from './apiError'
+import { toast } from 'sonner'
+import { apiErrorMessage, apiFieldErrors, toastRefusal } from './apiError'
 import i18n from '@/app/i18n'
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
 function axiosErr(data: unknown) {
   return { isAxiosError: true, response: { data } }
@@ -37,4 +40,11 @@ it('apiFieldErrors returns the field messages', () => {
   })
   expect(apiFieldErrors(err, 'name')).toEqual(['Это значение слишком длинное.'])
   expect(apiFieldErrors(err, 'other')).toBeUndefined()
+})
+
+it('toastRefusal leaves a 402 to the client read-only toast', () => {
+  toastRefusal({ isAxiosError: true, response: { status: 402, data: { success: false, message: 'Read only', errors: {} } } })
+  expect(toast.error).not.toHaveBeenCalled()
+  toastRefusal({ isAxiosError: true, response: { status: 400, data: { success: false, message: 'Refused', errors: {} } } })
+  expect(toast.error).toHaveBeenCalledWith('Refused')
 })
