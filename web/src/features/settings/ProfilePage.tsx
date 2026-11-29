@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router'
 import { Input } from '@/components/ui/input'
 import { CardField, cardFieldControlClass } from '@/components/CardField'
 import { LanguageDialog } from '@/components/LanguageDialog'
-import { getLocaleOptions, isAiEnabled, mcpUrl } from '@/lib/config'
+import { getLocaleOptions, isAiDecisionsEnabled, isAiEnabled, mcpUrl } from '@/lib/config'
 import i18n from '@/app/i18n'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { CurrencyField } from '@/features/currencies/CurrencyField'
@@ -208,7 +208,7 @@ export function ProfilePage() {
         {t('user.page.settings.profile.analytics.menu_item')}
         <ChevronRight className="size-4 text-muted-foreground" />
       </button>
-      {isAiEnabled() ? (
+      {isAiEnabled() || isAiDecisionsEnabled() ? (
         <button
           type="button"
           className="mt-2 flex w-full max-w-md items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"

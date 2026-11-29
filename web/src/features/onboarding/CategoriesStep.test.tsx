@@ -310,7 +310,7 @@ describe('icon suggestions', () => {
   let asked: string[]
 
   beforeEach(() => {
-    window.econumoConfig = { AI_ENABLED: true }
+    window.econumoConfig = { AI_DECISIONS_ENABLED: true }
     asked = []
     vi.mocked(trackEvent).mockClear()
     server.use(

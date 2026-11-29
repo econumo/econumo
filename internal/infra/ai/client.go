@@ -1,7 +1,7 @@
-// Package ai supplies OpenAI-compatible chat completions and Anthropic
-// Messages for AI features. With Config.JSONSchema a call may carry a JSON
-// schema the reply must follow; endpoints that reject schemas get the prompt
-// alone, which still asks for the JSON.
+// Package ai supplies OpenAI-compatible chat completions, Anthropic Messages
+// and OpenRouter decisions for AI features. With Config.JSONSchema a
+// completion may carry a JSON schema the reply must follow; endpoints that
+// reject schemas get the prompt alone, which still asks for the JSON.
 package ai
 
 import (
@@ -30,11 +30,17 @@ const maxResponseBytes = 1 << 20
 const anthropicMaxTokens = 8192
 
 type Config struct {
-	Dialect  string // "anthropic" for Messages; empty, "openai", or "econumo" for chat completions
-	Endpoint string // base URL including the API prefix, e.g. https://api.openai.com/v1
-	APIKey   string // empty for keyless local servers
-	Model    string
-	// JSONSchema sends each call's reply schema (the DSN's json=1). Off,
+	Dialect string // "anthropic" for Messages; empty, "openai", "openrouter" or "econumo" for chat completions
+	// ChatURL is the full completion URL, e.g.
+	// https://openrouter.ai/api/v1/chat/completions; Complete posts to it as is.
+	ChatURL string
+	// DecisionsURL is the full decisions URL, e.g.
+	// https://openrouter.ai/api/alpha/decisions; empty turns Decide off.
+	DecisionsURL  string
+	APIKey        string // empty for keyless local servers
+	Model         string
+	DecisionModel string
+	// JSONSchema sends each call's reply schema (the DSN's json flag). Off,
 	// schemas are never sent and the prompt alone asks for the JSON.
 	JSONSchema bool
 	// Sign, when set, supplies the bearer per call from the requesting
@@ -106,6 +112,9 @@ type HTTPError struct {
 }
 
 func (e *HTTPError) Error() string {
+	if e.Dialect == decisionsDialect {
+		return fmt.Sprintf("ai: decisions endpoint returned HTTP %d", e.StatusCode)
+	}
 	return fmt.Sprintf("ai: %s completion endpoint returned HTTP %d", e.Dialect, e.StatusCode)
 }
 
@@ -198,8 +207,9 @@ func (c *Client) dialect() string {
 }
 
 type Client struct {
-	cfg  Config
-	http *http.Client
+	cfg       Config
+	http      *http.Client
+	decisions *http.Client
 	// noSchema is set once the endpoint answered 400 to a request carrying a
 	// schema (local servers, older models): later calls send none.
 	noSchema atomic.Bool
@@ -212,7 +222,7 @@ func New(cfg Config) *Client {
 		// does Authorization. Keep this credential at the configured endpoint.
 		hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
-	return &Client{cfg: cfg, http: hc}
+	return &Client{cfg: cfg, http: hc, decisions: &http.Client{Timeout: 30 * time.Second}}
 }
 
 type message struct {
@@ -313,10 +323,8 @@ func (c *Client) Complete(ctx context.Context, userID, system, user string, sche
 }
 
 func (c *Client) send(ctx context.Context, userID, system, user string, schema *Schema) ([]byte, int, error) {
-	path := "/chat/completions"
 	var payload any
 	if c.cfg.Dialect == "anthropic" {
-		path = "/messages"
 		r := anthropicRequest{Model: c.cfg.Model, MaxTokens: anthropicMaxTokens, System: system, Messages: []message{{Role: "user", Content: user}}}
 		if schema != nil {
 			r.OutputConfig = &outputConfig{Format: outputFormat{Type: "json_schema", Schema: schema.JSON}}
@@ -333,7 +341,7 @@ func (c *Client) send(ctx context.Context, userID, system, user string, schema *
 	if err != nil {
 		return nil, 0, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(c.cfg.Endpoint, "/")+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.ChatURL, bytes.NewReader(body))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -343,18 +351,28 @@ func (c *Client) send(ctx context.Context, userID, system, user string, schema *
 		if c.cfg.APIKey != "" {
 			req.Header.Set("x-api-key", c.cfg.APIKey)
 		}
-	} else {
-		bearer := c.cfg.APIKey
-		if c.cfg.Sign != nil {
-			if bearer, err = c.cfg.Sign(userID); err != nil {
-				return nil, 0, fmt.Errorf("ai: signing the request: %w", err)
-			}
-		}
-		if bearer != "" {
-			req.Header.Set("Authorization", "Bearer "+bearer)
+	} else if err := c.setBearer(req, userID); err != nil {
+		return nil, 0, err
+	}
+	return do(c.http, req)
+}
+
+func (c *Client) setBearer(req *http.Request, userID string) error {
+	bearer := c.cfg.APIKey
+	if c.cfg.Sign != nil {
+		var err error
+		if bearer, err = c.cfg.Sign(userID); err != nil {
+			return fmt.Errorf("ai: signing the request: %w", err)
 		}
 	}
-	resp, err := c.http.Do(req)
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	return nil
+}
+
+func do(hc *http.Client, req *http.Request) ([]byte, int, error) {
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, 0, &TransportError{Op: "request", Err: err}
 	}

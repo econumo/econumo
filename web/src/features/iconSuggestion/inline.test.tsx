@@ -37,7 +37,7 @@ const iconOf = (queryClient: QueryClient) => queryClient.getQueryData<CategoryDt
 
 beforeEach(() => {
   setToken('token', 'u1')
-  window.econumoConfig = { AI_ENABLED: true }
+  window.econumoConfig = { AI_DECISIONS_ENABLED: true }
   vi.mocked(trackEvent).mockClear()
   suggested = async () => 'house'
   asked = 0
@@ -99,6 +99,15 @@ it('the server keeps an icon changed on another device: nothing patched or repor
   await waitFor(() => expect(queryClient.getQueryState(queryKeys.categories)?.isInvalidated).toBe(true))
   expect(iconOf(queryClient)).toBe('home')
   expect(applied()).toEqual([])
+})
+
+it('asks nothing when only the chat model is configured', async () => {
+  window.econumoConfig = { AI_ENABLED: true }
+  const { result } = setup()
+  await result.current.mutateAsync({ name: 'Mortgage', type: 'expense' })
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  expect(asked).toBe(0)
+  expect(updates).toEqual([])
 })
 
 it('no suggestion, no AI, or an icon given by a form changes nothing', async () => {

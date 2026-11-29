@@ -11,10 +11,21 @@ import (
 //go:embed icons.json
 var raw []byte
 
+//go:embed descriptions.json
+var rawDescriptions []byte
+
 var Names = func() []string {
 	var names []string
 	if err := json.Unmarshal(raw, &names); err != nil {
 		panic("icons: malformed icons.json: " + err.Error())
 	}
 	return names
+}()
+
+var Descriptions = func() map[string]string {
+	var d map[string]string
+	if err := json.Unmarshal(rawDescriptions, &d); err != nil {
+		panic("icons: malformed descriptions.json: " + err.Error())
+	}
+	return d
 }()

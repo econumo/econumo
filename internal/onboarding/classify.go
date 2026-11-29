@@ -2,7 +2,6 @@ package onboarding
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 
 	"github.com/econumo/econumo/internal/infra/ai"
@@ -35,78 +34,82 @@ func (s *Service) promptContext(ctx context.Context, userID vo.Id) promptFacts {
 	return f
 }
 
+// savingsThreshold is the lowest noul answer that marks an account savings.
+const savingsThreshold = 0.5
+
+var savingsCriteria = map[string]string{"true": "a savings account", "false": "an everyday account"}
+
+// buildSavingsDecision asks one noul question per account in facts, over the
+// facts themselves as the state.
+func buildSavingsDecision(facts promptFacts) ai.DecisionRequest {
+	questions := make(map[string]ai.Question, len(facts.Accounts))
+	for _, a := range facts.Accounts {
+		questions[a.Key] = ai.Question{
+			Type:         ai.QuestionNoul,
+			Instructions: strings.NewReplacer("{{key}}", a.Key, "{{name}}", a.Name, "{{currency}}", a.Currency).Replace(prompts.Savings),
+			Criteria:     savingsCriteria,
+		}
+	}
+	return ai.DecisionRequest{State: facts, Questions: questions}
+}
+
 // classify asks the AI which of the caller's own live accounts are savings and
 // flags those in the budget. Accounts of other users and deleted ones are never
-// sent. An unusable reply changes nothing.
+// sent. A refused, missing or unexpected answer leaves its account alone; the
+// answers that arrived are applied even when part of the request failed.
 func (s *Service) classify(ctx context.Context, userID, budgetID vo.Id, accountIDs []vo.Id, facts promptFacts) error {
+	if s.decider == nil {
+		return nil
+	}
 	accounts, err := s.accounts.AccountsByIDs(ctx, accountIDs)
 	if err != nil {
 		return err
 	}
 	keys := ai.NewKeys("a")
+	var asked []vo.Id
+	seen := map[string]bool{}
 	for _, a := range accounts {
-		if a.OwnerID == userID.String() && !a.IsDeleted {
-			facts.Accounts = append(facts.Accounts, promptAccount{Key: keys.Key(a.ID), Name: a.Name, Currency: a.CurrencyCode})
+		if a.OwnerID != userID.String() || a.IsDeleted || seen[a.ID] {
+			continue
 		}
+		id, perr := vo.ParseId(a.ID)
+		if perr != nil {
+			continue
+		}
+		seen[a.ID] = true
+		facts.Accounts = append(facts.Accounts, promptAccount{Key: keys.Key(a.ID), Name: a.Name, Currency: a.CurrencyCode})
+		asked = append(asked, id)
 	}
 	if len(facts.Accounts) == 0 {
 		return nil
 	}
-	body, err := json.Marshal(facts)
-	if err != nil {
-		return err
+	byKey := make(map[string]promptAccount, len(facts.Accounts))
+	for _, a := range facts.Accounts {
+		byKey[a.Key] = a
 	}
-	if !s.mayAsk(ctx, userID) {
-		return nil
-	}
-	reply, err := s.completer.Complete(ctx, userID.String(), prompts.Savings, string(body), savingsSchema)
-	if err != nil {
-		return err
-	}
-	picked, unknown, ok := parseReply(reply, keys)
-	if !ok {
-		return MalformedReplyError{}
-	}
-	ai.LogUnknownKeys(userID.String(), reviewSavings.part, unknown)
-	if len(picked) == 0 {
-		return nil
-	}
-	return s.budgets.MarkSavingsMembers(ctx, userID, budgetID, picked)
-}
-
-// parseReply reads {"savings":[...]} out of the reply (tolerating a code fence
-// or prose around it) and maps the keys back to the accounts asked about; it
-// also counts the keys the request never issued.
-func parseReply(reply string, keys *ai.Keys) ([]vo.Id, int, bool) {
-	start, end := strings.Index(reply, "{"), strings.LastIndex(reply, "}")
-	if start < 0 || end <= start {
-		return nil, 0, false
-	}
-	var parsed struct {
-		Savings []string `json:"savings"`
-	}
-	if err := json.Unmarshal([]byte(reply[start:end+1]), &parsed); err != nil {
-		return nil, 0, false
-	}
-	var out []vo.Id
-	seen := map[string]bool{}
-	unknown := 0
-	for _, key := range parsed.Savings {
-		raw, ok := keys.ID(key)
-		if !ok {
-			unknown++
-			continue
+	// The ai option is re-read before each part: an opt-out mid-request sends
+	// no further part.
+	stateFor := func(ctx context.Context, keys []string) (any, bool) {
+		if !s.mayAsk(ctx, userID) {
+			return nil, false
 		}
-		if id, err := vo.ParseId(raw); err == nil && !seen[raw] {
-			seen[raw] = true
-			out = append(out, id)
+		part := promptFacts{Timezone: facts.Timezone, Language: facts.Language, Accounts: make([]promptAccount, 0, len(keys))}
+		for _, k := range keys {
+			part.Accounts = append(part.Accounts, byKey[k])
+		}
+		return part, true
+	}
+	answers, askErr := ai.DecideAllParts(ctx, s.decider, userID.String(), buildSavingsDecision(facts), ai.MaxDecisionQuestions, stateFor)
+	var picked []vo.Id
+	for i, a := range facts.Accounts {
+		if ans, ok := answers[a.Key]; ok && ans.Type == ai.QuestionNoul && ans.Noul >= savingsThreshold {
+			picked = append(picked, asked[i])
 		}
 	}
-	return out, unknown, true
+	if len(picked) > 0 {
+		if err := s.budgets.MarkSavingsMembers(ctx, userID, budgetID, picked); err != nil {
+			return err
+		}
+	}
+	return askErr
 }
-
-// MalformedReplyError marks an AI reply that is not the expected JSON; its
-// type is all that is logged.
-type MalformedReplyError struct{}
-
-func (MalformedReplyError) Error() string { return "malformed AI reply" }

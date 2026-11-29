@@ -21,6 +21,7 @@ type Service struct {
 	entities  ClassificationLister
 	limiter   AttemptLimiter
 	completer Completer
+	decider   Decider
 	facts     OwnerFacts
 	run       func(func())
 	tx        port.TxRunner
@@ -65,6 +66,10 @@ func (s *Service) enabledSources(ctx context.Context, userID vo.Id) ([]model.Imp
 
 // SetSuggester turns on AI rule suggestions for newly imported transactions.
 func (s *Service) SetSuggester(c Completer, facts OwnerFacts) { s.completer, s.facts = c, facts }
+
+// SetDecider lets the suggestions pick an existing payee for a row (step 2),
+// which also needs the suggester's chat model; nil turns step 2 off.
+func (s *Service) SetDecider(d Decider) { s.decider = d }
 
 // SetJobRunner replaces how background jobs start (tests run them inline).
 func (s *Service) SetJobRunner(run func(func())) { s.run = run }

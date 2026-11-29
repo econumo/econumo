@@ -352,10 +352,11 @@ func fillable(rows []suggestRow, vocab suggestVocabulary) []suggestRow {
 	return out
 }
 
-// askSuggestions runs step 1 once per transaction type in rows (that type's
-// categories only), then, for the rows whose merchant name resembles some of
-// the owner's payees, step 2 to pick among those. Every call after the first
-// re-checks the opt-out; nil, nil means the owner opted out meanwhile.
+// askSuggestions runs step 1 on the chat model once per transaction type in
+// rows (that type's categories only), then, with a decision model, for the
+// rows whose merchant name resembles some of the owner's payees, step 2 to
+// pick among those. Every call after the first re-checks the opt-out; nil, nil
+// means the owner opted out meanwhile.
 func (s *Service) askSuggestions(ctx context.Context, owner vo.Id, rows []suggestRow, vocab suggestVocabulary, language, timezone string) (map[string]suggestReplyRow, error) {
 	calls := 0
 	ask := func(system, user string, schema *ai.Schema) (string, bool, error) {
@@ -416,26 +417,47 @@ func (s *Service) askSuggestions(ctx context.Context, owner vo.Id, rows []sugges
 			candidates[k] = list
 		}
 	}
-	if len(candidates) == 0 {
+	if len(candidates) == 0 || s.decider == nil {
 		return replies, nil
 	}
-	system, user, keys := buildPayeePrompt(rows, replies, candidates, language, timezone)
-	reply, ok, err := ask(system, user, payeeSchema)
-	if !ok {
-		return nil, err
+	req, keys := buildPayeeDecision(rows, replies, candidates, language, timezone)
+	// The opt-out is re-read before each part; one seen there drops the whole
+	// job's replies, as ask does.
+	var (
+		mu        sync.Mutex
+		optedOut  bool
+		optOutErr error
+	)
+	stateFor := func(ctx context.Context, _ []string) (any, bool) {
+		off, err := s.optedOut(ctx, owner)
+		if err != nil || off {
+			mu.Lock()
+			optedOut = true
+			if optOutErr == nil {
+				optOutErr = err
+			}
+			mu.Unlock()
+			return nil, false
+		}
+		return req.State, true
 	}
-	picks, perr := parsePayeeReply(reply)
-	if err == nil {
-		err = perr
+	answers, err := ai.DecideAllParts(ctx, s.decider, owner.String(), req, ai.MaxDecisionQuestions, stateFor)
+	if optedOut {
+		return nil, optOutErr
 	}
 	if err != nil {
-		// step 1's categories still stand without payees
+		// step 1's categories, and the payees answered, still stand
 		slog.Warn("import suggest payees failed", append([]any{"user_id", owner.String()}, ai.LogAttrs(err)...)...)
-		return replies, nil
 	}
-	ids, unknown := resolvePayees(picks, candidates, keys)
+	// noneOf has no consumer yet: the NoNewPayee work (PR #501) is its reader.
+	picks, _, unknown := readPayeeAnswers(answers, candidates, keys)
 	ai.LogUnknownKeys(owner.String(), "payees", unknown)
-	applyPayeeReply(replies, ids, candidates)
+	for k, id := range picks {
+		if r, ok := replies[k]; ok {
+			r.PayeeID = id
+			replies[k] = r
+		}
+	}
 	return replies, nil
 }
 

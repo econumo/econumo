@@ -14,9 +14,9 @@ import (
 	"github.com/econumo/econumo/internal/test/aieval"
 )
 
-// The AI eval suite of the onboarding prompts: it sends the real prompts to
-// the provider in ECONUMO_AI_DSN, one batched request per area and language as
-// production does, and scores the replies the production parsers keep.
+// The AI eval suite of the onboarding AI calls: it sends the real decision
+// requests to the provider in ECONUMO_AI_DSN, batched per area and language as
+// production does, and scores what the production thresholds keep.
 
 type evalAccount struct {
 	en, ru, currency string
@@ -71,8 +71,8 @@ var evalCategoryIconCases = []evalIconCase{
 	{"Restaurants", "Рестораны", "expense", []string{"restaurant", "restaurant_menu", "local_dining", "lunch_dining", "fastfood", "set_meal", "local_pizza", "room_service"}},
 	{"Gas", "Бензин", "expense", []string{"local_gas_station", "ev_station", "directions_car"}},
 	{"Public transit", "Общественный транспорт", "expense", []string{"directions_bus", "train", "subway", "tram", "commute", "airport_shuttle"}},
-	{"Taxi", "Такси", "expense", []string{"local_taxi", "directions_car", "time_to_leave", "commute", "electric_car"}},
-	{"Car insurance", "Автострахование", "expense", []string{"directions_car", "security", "health_and_safety", "car_repair", "time_to_leave", "electric_car", "umbrella", "local_police"}},
+	{"Taxi", "Такси", "expense", []string{"local_taxi", "directions_car", "commute", "electric_car"}},
+	{"Car insurance", "Автострахование", "expense", []string{"directions_car", "security", "health_and_safety", "car_repair", "electric_car", "umbrella", "local_police"}},
 	{"Internet", "Интернет", "expense", []string{"wifi", "cloud", "computer"}},
 	{"Mobile phone", "Мобильная связь", "expense", []string{"smartphone", "phone_iphone", "android"}},
 	{"Streaming", "Онлайн-кинотеатры", "expense", []string{"subscriptions", "movie", "theaters", "videocam", "music_note", "local_activity"}},
@@ -110,7 +110,7 @@ var evalAccountIconCases = []evalIconCase{
 	{"Bitcoin Wallet", "Криптокошелёк", "USD", []string{"currency_bitcoin", "wallet", "account_balance_wallet", "currency_exchange", "paid"}},
 	{"PayPal", "ЮMoney", "USD", []string{"account_balance_wallet", "wallet", "payments", "paid", "smartphone", "credit_card", "account_balance", "currency_exchange", "qr_code", "phone_iphone"}},
 	{"Mortgage", "Ипотека", "CAD", []string{"home", "house", "apartment", "real_estate_agent", "account_balance", "cottage", "villa", "home_work", "credit_score", "payments"}},
-	{"Car Loan", "Автокредит", "CAD", []string{"directions_car", "time_to_leave", "credit_score", "account_balance", "electric_car", "payments", "paid"}},
+	{"Car Loan", "Автокредит", "CAD", []string{"directions_car", "credit_score", "account_balance", "electric_car", "payments", "paid"}},
 	{"Euro Account", "Евровый счёт", "EUR", []string{"euro", "euro_symbol", "account_balance", "currency_exchange", "paid", "payments", "wallet", "account_balance_wallet"}},
 	{"Emergency Fund", "Подушка безопасности", "CAD", []string{"savings", "health_and_safety", "security", "emergency", "account_balance", "umbrella", "lock", "support", "wallet", "account_balance_wallet", "paid"}},
 	{"Line of Credit", "Кредитная линия", "CAD", []string{"credit_score", "credit_card", "account_balance", "payments", "paid", "account_balance_wallet", "currency_exchange"}},
@@ -152,7 +152,7 @@ func (f *evalBudgets) MarkSavingsMembers(_ context.Context, _, _ vo.Id, ids []vo
 	return nil
 }
 
-// evalIcons records the icons applyIcons writes; an item it leaves alone
+// evalIcons records the icons the review writes; an item it leaves alone
 // keeps its old icon.
 type evalIcons struct {
 	mu  sync.Mutex
@@ -211,6 +211,7 @@ func evalContext(t *testing.T) context.Context {
 
 func TestAIEval_Savings(t *testing.T) {
 	provider := aieval.Provider(t)
+	provider.RequireDecisions(t)
 	defer provider.Spend(t)
 	var areas []*aieval.Area
 	for _, lang := range aieval.Languages {
@@ -230,7 +231,7 @@ func TestAIEval_Savings(t *testing.T) {
 			ids = append(ids, id)
 		}
 		budgets := &evalBudgets{}
-		svc := &Service{accounts: evalAccounts{rows}, budgets: budgets, completer: provider}
+		svc := &Service{accounts: evalAccounts{rows}, budgets: budgets, decider: provider}
 		if err := svc.classify(evalContext(t), evalUser, vo.NewId(), ids, promptFacts{Language: lang.Code, Timezone: lang.Timezone}); err != nil {
 			t.Errorf("%s: %v", area.Name, err)
 			continue
@@ -256,6 +257,7 @@ func yesNo(b bool) string {
 
 func TestAIEval_CategoryIcons(t *testing.T) {
 	provider := aieval.Provider(t)
+	provider.RequireDecisions(t)
 	defer provider.Spend(t)
 	var areas []*aieval.Area
 	for _, lang := range aieval.Languages {
@@ -274,7 +276,7 @@ func TestAIEval_CategoryIcons(t *testing.T) {
 			only[id] = true
 			cases[id] = c
 		}
-		svc := &Service{completer: provider, steps: Steps{Categories: fake}}
+		svc := &Service{decider: provider, steps: Steps{Categories: fake}}
 		if err := svc.reviewCategoryIcons(evalContext(t), evalUser, promptFacts{Language: lang.Code, Timezone: lang.Timezone}, only); err != nil {
 			t.Errorf("%s: %v", area.Name, err)
 			continue
@@ -293,6 +295,7 @@ func TestAIEval_CategoryIcons(t *testing.T) {
 
 func TestAIEval_AccountIcons(t *testing.T) {
 	provider := aieval.Provider(t)
+	provider.RequireDecisions(t)
 	defer provider.Spend(t)
 	var areas []*aieval.Area
 	for _, lang := range aieval.Languages {
@@ -307,7 +310,7 @@ func TestAIEval_AccountIcons(t *testing.T) {
 			only[id] = true
 			cases[id] = c
 		}
-		svc := &Service{completer: provider, steps: Steps{Accounts: fake}}
+		svc := &Service{decider: provider, steps: Steps{Accounts: fake}}
 		if err := svc.reviewAccountIcons(evalContext(t), evalUser, promptFacts{Language: lang.Code, Timezone: lang.Timezone}, only); err != nil {
 			t.Errorf("%s: %v", area.Name, err)
 			continue

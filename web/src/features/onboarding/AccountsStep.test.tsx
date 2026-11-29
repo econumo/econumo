@@ -357,7 +357,7 @@ describe('icon suggestions', () => {
   let asked: URLSearchParams[]
 
   beforeEach(() => {
-    window.econumoConfig = { AI_ENABLED: true }
+    window.econumoConfig = { AI_DECISIONS_ENABLED: true }
     asked = []
   })
 
