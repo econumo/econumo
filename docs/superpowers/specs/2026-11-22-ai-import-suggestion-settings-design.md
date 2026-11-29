@@ -182,6 +182,27 @@ branch ran it):
 - Revision 1's `import_transaction_suggestions` table is dropped from the migration (it ended
   up recording only which links the AI filled, which `assigned_by` now says).
 
+## AI mark on transactions (2026-11-29, decided by the owner)
+
+A small sparkle shows where the AI set a transaction's category and payee:
+
+- **List row**: a small `Sparkles` icon next to the import arrow (`TransactionRow`), with an
+  accessible label / title "Set by AI".
+- **Preview** (`ViewTransactionDialog`): the sparkle and "Set by AI" under the category.
+- Shown while any of the transaction's import links reads `assigned_by = 'ai'`; it goes away when
+  a hand edit changes the category or payee (the clear above) or a rule writes them.
+- **API**: transaction list items (and every transaction DTO that carries `isImported`) gain an
+  additive `isAiAssigned` (int 0/1), filled by the same batch read as `isImported`.
+- **Revision**: the flag is part of the downloaded list, so any commit that changes whether a
+  transaction is AI-assigned bumps its account's `transactions_revision` (most already do, through
+  the transaction write in the same commit; a link-only change such as a rule re-stamp needs its
+  own bump). `revisionguard` must stay green.
+- **Client cache**: the stored transaction shape changes, so `FORMAT_VERSION` in the IndexedDB
+  transaction store is bumped. A queued offline edit that changes the category or payee shows the
+  row without the sparkle at once (overlay).
+- i18n "Set by AI" in all 11 catalogues. No analytics event (not a user action). MCP unchanged
+  unless its transaction DTO is shared, in which case the field rides along additively.
+
 ## Removed from revision 1
 
 - Routes `get-transaction-suggestion-list`, `fill-transaction-suggestion`,
