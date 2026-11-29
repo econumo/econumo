@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/econumo/econumo/icons"
 	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/onboarding"
@@ -131,6 +132,21 @@ func (d *iconDecider) requests() []iconRequest {
 
 func choice(icon string, confidence float64) ai.Answer {
 	return ai.Answer{Type: ai.QuestionChoice, Choice: icon, Confidence: confidence}
+}
+
+// distinctAnswers picks a different AI icon for every item name it is asked
+// about, at confidence.
+func distinctAnswers(confidence float64) func(name string) ai.Answer {
+	var mu sync.Mutex
+	picked := map[string]string{}
+	return func(name string) ai.Answer {
+		mu.Lock()
+		defer mu.Unlock()
+		if _, ok := picked[name]; !ok {
+			picked[name] = icons.AIChoices[len(picked)]
+		}
+		return choice(picked[name], confidence)
+	}
 }
 
 // fakeTimers holds scheduled callbacks until the test fires them.
@@ -549,7 +565,7 @@ func TestIconReview_RepaintsThePlaceholderAndEveryOldDefault(t *testing.T) {
 		Categories: replacingCategories{iconCategories{rows: catRows}, cats},
 		Accounts:   replacingAccounts{iconAccounts{rows: acctRows}, accts},
 	})
-	dec.answer = func(string) ai.Answer { return choice("home", 0.9) }
+	dec.answer = distinctAnswers(0.9)
 	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(catIDs...), ids(acctIDs...))
 	timers.fire()
 	var gotCats, gotAccts []string
@@ -611,7 +627,7 @@ func TestReviewIcons_SplitsAt25(t *testing.T) {
 		Categories: replacingCategories{iconCategories{rows: rows}, cats},
 		Accounts:   replacingAccounts{iconAccounts{}, &recordingReplacer{}},
 	})
-	dec.answer = func(string) ai.Answer { return choice("pets", 0.5) }
+	dec.answer = distinctAnswers(0.5)
 	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(created...), nil)
 	timers.fire()
 	var sizes []int
@@ -716,7 +732,7 @@ func TestReviewIcons_CapsAt100(t *testing.T) {
 		rows, created := manyCategories(130)
 		cats := &recordingReplacer{}
 		svc.SetSteps(onboarding.Steps{Categories: replacingCategories{iconCategories{rows: rows}, cats}, Accounts: iconAccounts{}})
-		dec.answer = func(string) ai.Answer { return choice("pets", 0.5) }
+		dec.answer = distinctAnswers(0.5)
 		svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(created...), ids(acct1))
 		timers.fire()
 		asked := 0
@@ -784,5 +800,132 @@ func TestReviewIcons_OptOutMidReviewSendsNoMoreParts(t *testing.T) {
 	timers.fire()
 	if n := len(dec.requests()); n != 1 {
 		t.Fatalf("requests = %d, want only the part asked before the opt-out", n)
+	}
+}
+
+// fakeIconUsage lists, per kind, one icon per item of the user's.
+type fakeIconUsage map[string][]string
+
+func (f fakeIconUsage) UsedIcons(_ context.Context, _ vo.Id, kind string) ([]string, error) {
+	return f[kind], nil
+}
+
+func assertDistinct(t *testing.T, done []replacement, want int) {
+	t.Helper()
+	seen := map[string]string{}
+	for _, r := range done {
+		if prev, dup := seen[r.to]; dup {
+			t.Fatalf("%s given to %s and %s", r.to, prev, r.id)
+		}
+		seen[r.to] = r.id
+	}
+	if len(done) != want {
+		t.Fatalf("applied = %d, want %d", len(done), want)
+	}
+}
+
+// Every item rates the same icons alike, across three parts: each icon goes
+// to one item only, and every item still gets one.
+func TestReviewIcons_DistinctAcrossParts(t *testing.T) {
+	svc, dec, _, timers := newIconSvc(false)
+	rows, created := manyCategories(60)
+	cats := &recordingReplacer{}
+	svc.SetSteps(onboarding.Steps{Categories: replacingCategories{iconCategories{rows: rows}, cats}, Accounts: iconAccounts{}})
+	shared := map[string]float64{"pets": 0.5}
+	for _, icon := range icons.AIChoices[:80] {
+		if icon != "pets" {
+			shared[icon] = 0.2
+		}
+	}
+	dec.answer = func(string) ai.Answer {
+		return ai.Answer{Type: ai.QuestionChoice, Choice: "pets", Confidence: 0.5, Probabilities: shared}
+	}
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(created...), nil)
+	timers.fire()
+	if len(dec.requests()) != 3 {
+		t.Fatalf("requests = %d", len(dec.requests()))
+	}
+	assertDistinct(t, cats.done, 60)
+}
+
+// An icon one of the user's other categories shows is never given; an icon
+// only the reviewed item itself shows is free again.
+func TestReviewIcons_UserIconsAreTaken(t *testing.T) {
+	svc, dec, _, timers := newIconSvc(false)
+	cats, accts := &recordingReplacer{}, &recordingReplacer{}
+	svc.SetSteps(onboarding.Steps{
+		Categories: replacingCategories{iconCategories{rows: []model.CategoryResult{
+			{Id: cat1, Name: "Food", Type: "expense", Icon: model.ImportCategoryIcon},
+			{Id: cat2, Name: "Market", Type: "expense", Icon: "shopping_cart"},
+		}}, cats},
+		Accounts: replacingAccounts{iconAccounts{rows: []model.OnboardingAccount{
+			{ID: acct1, OwnerID: me, Name: "Cash", CurrencyCode: "EUR", Icon: model.LegacyImportAccountIcon},
+			{ID: acct2, OwnerID: me, Name: "Purse", CurrencyCode: "EUR", Icon: model.LegacyImportAccountIcon},
+		}}, accts},
+	})
+	svc.SetIconUsage(fakeIconUsage{
+		model.SuggestIconCategory: {model.ImportCategoryIcon, "shopping_cart"},
+		// acct1 and acct2 are both under review; a third account shows payments
+		model.SuggestIconAccount: {model.LegacyImportAccountIcon, model.LegacyImportAccountIcon, "payments"},
+	})
+	dec.answer = func(name string) ai.Answer {
+		return map[string]ai.Answer{
+			"Food":  {Type: ai.QuestionChoice, Choice: "shopping_cart", Probabilities: map[string]float64{"shopping_cart": 0.8, "local_grocery_store": 0.2}},
+			"Cash":  {Type: ai.QuestionChoice, Choice: "wallet", Probabilities: map[string]float64{"wallet": 0.7, "payments": 0.3}},
+			"Purse": {Type: ai.QuestionChoice, Choice: "payments", Probabilities: map[string]float64{"payments": 0.9}},
+		}[name]
+	}
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1), ids(acct1, acct2))
+	timers.fire()
+	if len(cats.done) != 1 || cats.done[0] != (replacement{cat1, model.ImportCategoryIcon, "local_grocery_store"}) {
+		t.Fatalf("category icons = %+v", cats.done)
+	}
+	// Cash keeps wallet (the icon it already shows), so nothing is written for
+	// it; Purse's only pick is taken.
+	if len(accts.done) != 0 {
+		t.Fatalf("account icons = %+v", accts.done)
+	}
+}
+
+// An icon a reviewed item shows stays taken while another, unreviewed item
+// shows it too.
+func TestReviewIcons_SharedOldIconStaysTaken(t *testing.T) {
+	svc, dec, _, timers := newIconSvc(false)
+	accts := &recordingReplacer{}
+	svc.SetSteps(onboarding.Steps{
+		Categories: iconCategories{},
+		Accounts: replacingAccounts{iconAccounts{rows: []model.OnboardingAccount{
+			{ID: acct1, OwnerID: me, Name: "Cash", CurrencyCode: "EUR", Icon: model.LegacyImportAccountIcon},
+		}}, accts},
+	})
+	svc.SetIconUsage(fakeIconUsage{model.SuggestIconAccount: {model.LegacyImportAccountIcon, model.LegacyImportAccountIcon}})
+	dec.answer = func(string) ai.Answer {
+		return ai.Answer{Type: ai.QuestionChoice, Choice: "wallet", Probabilities: map[string]float64{"wallet": 0.7, "payments": 0.3}}
+	}
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), nil, ids(acct1))
+	timers.fire()
+	if len(accts.done) != 1 || accts.done[0] != (replacement{acct1, model.LegacyImportAccountIcon, "payments"}) {
+		t.Fatalf("account icons = %+v", accts.done)
+	}
+}
+
+// Categories and accounts are separate pools.
+func TestReviewIcons_PoolsSeparate(t *testing.T) {
+	svc, dec, _, timers := newIconSvc(false)
+	cats, accts := &recordingReplacer{}, &recordingReplacer{}
+	svc.SetSteps(onboarding.Steps{
+		Categories: replacingCategories{iconCategories{rows: []model.CategoryResult{
+			{Id: cat1, Name: "Savings", Type: "expense", Icon: model.ImportCategoryIcon},
+		}}, cats},
+		Accounts: replacingAccounts{iconAccounts{rows: []model.OnboardingAccount{
+			{ID: acct1, OwnerID: me, Name: "Savings", CurrencyCode: "EUR", Icon: model.ImportAccountIcon},
+		}}, accts},
+	})
+	svc.SetIconUsage(fakeIconUsage{model.SuggestIconCategory: {model.ImportCategoryIcon}, model.SuggestIconAccount: {model.ImportAccountIcon}})
+	dec.answer = func(string) ai.Answer { return choice("savings", 0.9) }
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1), ids(acct1))
+	timers.fire()
+	if len(cats.done) != 1 || cats.done[0].to != "savings" || len(accts.done) != 1 || accts.done[0].to != "savings" {
+		t.Fatalf("categories %+v, accounts %+v", cats.done, accts.done)
 	}
 }

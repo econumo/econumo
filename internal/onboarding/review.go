@@ -361,33 +361,32 @@ func (s *Service) reviewAccountIcons(ctx context.Context, userID vo.Id, facts pr
 }
 
 // reviewIcons asks about items (asked and from hold each item's id and icon,
-// by index) and replaces each icon picked; the first write error, else the
-// request's error, is returned after trying them all. Each part of the
-// request carries only its own items, and the ai option is re-read before
-// each part: an opt-out mid-review sends no further part.
+// by index), gives them distinct icons no other item of the user's of this
+// kind shows, and replaces each icon assigned; the first write error, else the
+// request's error, is returned after trying them all. Each part of the request
+// carries only its own items, and the ai option is re-read before each part:
+// an opt-out mid-review sends no further part.
 func (s *Service) reviewIcons(ctx context.Context, userID vo.Id, facts promptFacts, items []iconItem, kind string, asked, from []string, replace func(id vo.Id, from, to string) error) error {
 	if len(items) == 0 {
 		return nil
 	}
-	byKey := make(map[string]iconItem, len(items))
-	for _, it := range items {
-		byKey[it.Key] = it
+	answers, askErr := s.askIcons(ctx, userID, facts, items, kind)
+	// Read after the answers, so an icon the user picked meanwhile counts.
+	// Without the taken icons the review would hand out the duplicates it
+	// exists to avoid, so it writes nothing.
+	taken, err := s.takenIcons(ctx, userID, kind, from)
+	if err != nil {
+		return err
 	}
-	stateFor := func(ctx context.Context, keys []string) (any, bool) {
-		if !s.mayAsk(ctx, userID) {
-			return nil, false
-		}
-		part := make([]iconItem, 0, len(keys))
-		for _, k := range keys {
-			part = append(part, byKey[k])
-		}
-		return iconState{Timezone: facts.Timezone, Language: facts.Language, Items: part}, true
+	order := make([]string, len(items))
+	for i, it := range items {
+		order[i] = it.Key
 	}
-	answers, askErr := ai.DecideAllParts(ctx, s.decider, userID.String(), buildIconDecision(facts, items, kind), iconQuestionsPerRequest, stateFor)
+	assigned := assignIcons(order, answers, taken, iconThreshold)
 	var firstErr error
 	for i, it := range items {
-		icon := pickedIcon(answers[it.Key])
-		if icon == "" || icon == from[i] {
+		icon, ok := assigned[it.Key]
+		if !ok || icon == from[i] {
 			continue
 		}
 		id, err := vo.ParseId(asked[i])
@@ -402,6 +401,53 @@ func (s *Service) reviewIcons(ctx context.Context, userID vo.Id, facts promptFac
 		return firstErr
 	}
 	return askErr
+}
+
+// takenIcons are the icons the user's items of kind show, less one showing
+// per item under review (reviewed holds their current icons): an icon only a
+// reviewed item shows is free for the review to give.
+func (s *Service) takenIcons(ctx context.Context, userID vo.Id, kind string, reviewed []string) (map[string]bool, error) {
+	if s.iconUsage == nil {
+		return nil, nil
+	}
+	used, err := s.iconUsage.UsedIcons(ctx, userID, kind)
+	if err != nil {
+		return nil, err
+	}
+	count := make(map[string]int, len(used))
+	for _, icon := range used {
+		count[icon]++
+	}
+	for _, icon := range reviewed {
+		count[icon]--
+	}
+	taken := make(map[string]bool, len(count))
+	for icon, n := range count {
+		if n > 0 {
+			taken[icon] = true
+		}
+	}
+	return taken, nil
+}
+
+// askIcons sends one icon question per item, in parts of
+// iconQuestionsPerRequest, and returns the answers keyed by item key.
+func (s *Service) askIcons(ctx context.Context, userID vo.Id, facts promptFacts, items []iconItem, kind string) (map[string]ai.Answer, error) {
+	byKey := make(map[string]iconItem, len(items))
+	for _, it := range items {
+		byKey[it.Key] = it
+	}
+	stateFor := func(ctx context.Context, keys []string) (any, bool) {
+		if !s.mayAsk(ctx, userID) {
+			return nil, false
+		}
+		part := make([]iconItem, 0, len(keys))
+		for _, k := range keys {
+			part = append(part, byKey[k])
+		}
+		return iconState{Timezone: facts.Timezone, Language: facts.Language, Items: part}, true
+	}
+	return ai.DecideAllParts(ctx, s.decider, userID.String(), buildIconDecision(facts, items, kind), iconQuestionsPerRequest, stateFor)
 }
 
 // reviewSavings asks which live own accounts are savings, with the

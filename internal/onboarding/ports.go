@@ -40,6 +40,14 @@ type Decider interface {
 	Decide(ctx context.Context, userID string, req ai.DecisionRequest) (map[string]ai.Answer, error)
 }
 
+// IconUsage lists the icons a user's items show, one entry per item (an icon
+// two items show is listed twice): for model.SuggestIconCategory their own
+// non-archived categories, for model.SuggestIconAccount their own non-deleted
+// accounts.
+type IconUsage interface {
+	UsedIcons(ctx context.Context, userID vo.Id, kind string) ([]string, error)
+}
+
 // AttemptLimiter caps the AI classification per user; every job counts.
 type AttemptLimiter interface {
 	Allow(ctx context.Context, scope, key string) error

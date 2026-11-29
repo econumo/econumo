@@ -46,12 +46,35 @@ type DecisionRequest struct {
 }
 
 // Answer is the provider's answer to one question. A refusal, a missing answer
-// or an unexpected type means "not answered", never a verdict.
+// or an unexpected type means "not answered", never a verdict. Probabilities
+// holds a choice answer's probability per option key, when the provider sent
+// them.
 type Answer struct {
-	Type       string  `json:"type"`
-	Noul       float64 `json:"noul"`
-	Choice     string  `json:"choice"`
-	Confidence float64 `json:"confidence"`
+	Type          string             `json:"type"`
+	Noul          float64            `json:"noul"`
+	Choice        string             `json:"choice"`
+	Confidence    float64            `json:"confidence"`
+	Probabilities map[string]float64 `json:"probabilities,omitempty"`
+}
+
+// UnmarshalJSON reads probabilities on their own: an unreadable probabilities
+// field leaves them empty and keeps the rest of the answer.
+func (a *Answer) UnmarshalJSON(raw []byte) error {
+	type plain Answer
+	var v struct {
+		plain
+		Probabilities json.RawMessage `json:"probabilities"`
+	}
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return err
+	}
+	*a = Answer(v.plain)
+	a.Probabilities = nil
+	var probs map[string]float64
+	if len(v.Probabilities) > 0 && json.Unmarshal(v.Probabilities, &probs) == nil && len(probs) > 0 {
+		a.Probabilities = probs
+	}
+	return nil
 }
 
 func (a Answer) Refused() bool { return a.Type == "refusal" }
