@@ -63,7 +63,9 @@ than grow the catalogue.
 `ai.Answer` gains `Probabilities map[string]float64` (the `probabilities`
 object of a `choice` answer, keyed by option key). Existing fields and
 behaviour stay. Verified live 2026-11-28: OpenRouter's choice answers carry a
-probability for every option.
+probability for every option; billing's `econumo://` gateway relays the reply
+body unchanged. If an answer has no `probabilities`, its `choice` with its
+`confidence` is that item's only candidate (my call).
 
 ### Assignment (onboarding/import icon review)
 
@@ -95,15 +97,33 @@ an icon).
 ### Typing suggestion
 
 `SuggestIcon` (`internal/onboarding/suggest_icon.go`) sends the AI list minus
-the user's taken icons for that kind (same taken rule as above) as the
-question's criteria. The answer must still reach `iconThreshold`. The per-user
-cache key must include something that changes when the taken set changes (e.g.
-a hash of the taken icons), or the cache is dropped for this call; builder's
-call which.
+the taken icons as the question's criteria; the answer must still reach
+`iconThreshold`.
 
-The feature needs read access to the user's categories and accounts with their
-icons and archived/deleted flags: add a small port in `internal/onboarding`
-wired in `internal/server` (dependency rule: features never import features).
+- **Taken = client-sent plus server-known** (Dmitry chose A). The
+  `suggest-icon` request gains an optional `exclude` field: icon names the
+  client already shows for that kind, including unsaved rows in the onboarding
+  Accounts/Categories steps and the user's saved categories/accounts the SPA
+  has cached. The server adds the user's own saved icons for that kind (same
+  taken rule as the review). `Validate()`: at most 256 entries, each a
+  catalogue name; unknown names are ignored, not an error. Placeholder and
+  legacy default icons in `exclude` are ignored. Icon names are not user data,
+  so this stays within the AI data allowlist. The apiparity golden for
+  `suggest-icon` gains a scenario with `exclude`.
+- **Caches**: the server cache key includes a hash of the effective taken set
+  (or the call skips the cache; builder's call). The SPA's module-level
+  `answers` cache in `useIconSuggestion` must not return an icon that is in the
+  current exclude list (key by name plus the exclude set, or drop the cached
+  answer when its icon is excluded).
+- **SPA callers** pass `exclude`: onboarding `AccountsStep` / `CategoriesStep`
+  (icons of the other rows of the same kind), `AccountDialog` (cached
+  accounts' icons), `CategoryDialog` (cached categories' icons). Envelopes are
+  out of scope.
+
+The server side needs read access to the user's categories and accounts with
+their icons and archived/deleted flags: add a small port in
+`internal/onboarding` wired in `internal/server` (dependency rule: features
+never import features).
 
 ### Placeholder: the empty ring
 
@@ -195,8 +215,11 @@ sports and the avatar icons.
   of a realistic set (e.g. 3 savings-like accounts, 4 card accounts, categories
   "Groceries", "Supermarket", "Restaurants", "Cafe", "Coffee", "Takeout") that
   scores distinctness (no duplicate icons within each kind) and that every
-  assigned icon is in the case's accepted list. Existing icon areas keep
-  ≥ 90% per language.
+  assigned icon is in the case's accepted list.
+- The existing `category-icons` / `account-icons` areas keep scoring each
+  item's own top pick (no assignment), so they keep measuring the model; they
+  stay ≥ 90% per language (my call; the fixture set has 19 accounts that accept
+  the same few icons, which uniqueness would make unscorable).
 - Unit tests (no model): greedy assignment (ties, threshold, taken icons,
   placeholder never taken, separate pools), typing suggestion excludes taken
   icons, placeholder defaults on every create path, catalogue tests above.
