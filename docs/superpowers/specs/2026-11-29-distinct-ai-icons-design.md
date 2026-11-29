@@ -86,6 +86,8 @@ return:
 - **Candidates**: for each answered item (not refused, type `choice`), every
   (item, icon) pair with icon in the AI list, icon not taken, probability ≥
   `iconThreshold` (0.1).
+  The threshold applies to `probabilities[icon]` for the top pick and the
+  runners-up alike (my call; `confidence` is no longer read for icons).
 - **Greedy**: sort candidates by probability descending (ties: item order in
   the review, then icon name); walk the list, assign when both the item and the
   icon are still free. Items left without an icon keep the placeholder.
