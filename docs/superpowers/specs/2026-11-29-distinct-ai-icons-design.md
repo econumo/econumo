@@ -1,6 +1,6 @@
 # Distinct AI icons and a neutral placeholder
 
-Status: design, 2026-11-29.
+Status: design, 2026-11-29; amended 2026-11-29: accounts may share icons (see below).
 
 ## Why
 
@@ -12,8 +12,8 @@ shows (`star`) also reads as "favorite", not "no icon yet".
 
 ## Goals
 
-- The AI never gives two of the user's categories the same icon, and never
-  two of the user's accounts the same icon ("same" = the exact icon name;
+- The AI never gives two of the user's categories the same icon
+  (accounts may share icons, see "Accounts" below) ("same" = the exact icon name;
   look-alikes such as `coffee`/`local_cafe` are fine).
 - Icons the user already uses count as taken, in the onboarding/import review
   and in the suggestion while typing a new name.
@@ -56,6 +56,15 @@ shows (`star`) also reads as "favorite", not "no icon yet".
 
 Catalogue size: Dmitry chose to rebalance the existing 255 (option B) rather
 than grow the catalogue.
+
+## Accounts (amended)
+
+Accounts keep today's behaviour: each gets the model's own top pick, and two
+accounts may share an icon (Dmitry, after the spike: three cards scored
+`credit_card` at 0.82-0.98 and every other icon at 0.03 or less, so a
+distinct rule left two of three cards with the placeholder). Accounts get no
+taken set, no assignment and no `exclude`; everything below about the
+"accounts" pool is void.
 
 ## Design
 
