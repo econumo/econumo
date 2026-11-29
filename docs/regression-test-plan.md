@@ -482,10 +482,14 @@ navigation (single-pane vs sidebar).
       dialog, onboarding's Categories step) never suggests an icon another
       non-archived category of the user already shows (e.g. with Groceries on
       the shopping cart, typing "Supermarket" gets a different icon or keeps
-      the empty ring); the New envelope dialog suggests an icon as the name is
-      typed and avoids the icons of the budget's other envelopes, though it
-      may take one a category uses; typing an account name may suggest an icon
-      another account already shows.
+      the empty ring); an archived category's icon, or that of a category of
+      another owner seen through a shared account, may be suggested. Two rows
+      typed on the Categories step (e.g. "Mortgage" and "Rent") end on
+      different icons and then stop changing. The New envelope dialog suggests
+      an icon as the name is typed and avoids the icons of the budget's other
+      envelopes, income envelopes included, though it may take one a category
+      uses; typing an account name may suggest an icon another account already
+      shows.
 - [ ] With AI, a category created inline from the transaction dialog's
       category picker ("Create Mortgage") saves at once with the empty-ring placeholder
       and, a few seconds later, shows a matching icon in the picker and the
