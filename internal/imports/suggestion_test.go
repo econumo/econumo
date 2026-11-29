@@ -212,12 +212,14 @@ func TestSuggestionListCleanupFailureStillAnswers(t *testing.T) {
 	}
 }
 
+// The suggestion sets only the category, so a row whose payee the user set
+// stays listed; the saved rule's payee does not overwrite it.
 func TestAcceptFillsOnlyEmptyFields(t *testing.T) {
 	h, c, _ := suggestSetup(t)
 	cat := h.category(t, userA, "Coffee")
 	py := h.payee(t, userA, "Blue Bottle Coffee")
 	mine := h.payee(t, userA, "My Cafe")
-	s, links := seedSuggestion(t, h, c, cat, py)
+	s, links := seedSuggestion(t, h, c, cat, "")
 	h.setTx(t, links[0].TransactionID, "payee_id", mine)
 	rule := h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchValue: "blue bottle", CategoryID: cat, PayeeID: py})
 
@@ -264,6 +266,48 @@ func TestAcceptFillsOnlyEmptyFields(t *testing.T) {
 	if tx, _ := h.txns.GetByID(context.Background(), *links[0].TransactionID); tx.PayeeID == nil || tx.PayeeID.String() != mine {
 		t.Fatalf("apply overwrote the hand-set payee: %+v", tx)
 	}
+}
+
+// A row the list hides because its category disagrees with the suggestion
+// (a rule gave it another one and left the payee empty) is not filled by
+// accept either: it keeps its empty payee, is not counted, and leaves the
+// suggestion.
+func TestAcceptSkipsRowsThatDisagree(t *testing.T) {
+	h, c, _ := suggestSetup(t)
+	cat := h.category(t, userA, "Coffee")
+	other := h.category(t, userA, "Tea")
+	py := h.payee(t, userA, "Blue Bottle Coffee")
+	s, links := seedSuggestion(t, h, c, cat, py, "Blue Bottle", "SQ *BLUE BOTTLE #12")
+	h.setTx(t, links[1].TransactionID, "category_id", other)
+	if items := suggestionList(t, h, userA); len(items) != 1 || len(items[0].Transactions) != 1 || items[0].Transactions[0].TransactionId != links[0].TransactionID.String() {
+		t.Fatalf("listed = %+v, want only the empty row", items)
+	}
+	rule := h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchValue: "blue bottle", CategoryID: cat, PayeeID: py})
+
+	res, err := h.svc.AcceptSuggestion(context.Background(), vo.MustParseId(userA), model.AcceptImportSuggestionRequest{Id: s.ID.String(), RuleId: rule})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Updated != 1 {
+		t.Fatalf("updated = %d, want the listed row only", res.Updated)
+	}
+	first, _ := h.txns.GetByID(context.Background(), *links[0].TransactionID)
+	if first.CategoryID == nil || first.CategoryID.String() != cat || first.PayeeID == nil || first.PayeeID.String() != py {
+		t.Fatalf("listed row = %+v", first)
+	}
+	second, _ := h.txns.GetByID(context.Background(), *links[1].TransactionID)
+	if second.CategoryID == nil || second.CategoryID.String() != other || second.PayeeID != nil {
+		t.Fatalf("disagreeing row = %+v, want Tea and no payee", second)
+	}
+	link, err := h.repo.GetLink(context.Background(), links[1].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if link.AppliedRuleID != nil || link.AssignedBy != "" {
+		t.Fatalf("disagreeing link = %+v, want no rule stamp", link)
+	}
+	_, err = h.repo.GetSuggestion(context.Background(), s.ID)
+	wantNotFound(t, err)
 }
 
 func TestAcceptSkipsRowsRuleDoesNotMatch(t *testing.T) {

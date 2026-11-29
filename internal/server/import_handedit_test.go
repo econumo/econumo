@@ -278,3 +278,41 @@ func TestHandEditDisagreeingRowLeavesTheSuggestion(t *testing.T) {
 		t.Fatalf("suggested after setting Tea and clearing the payee = %v, want none", got)
 	}
 }
+
+// Saving the suggestion fills only the rows it lists: a tap the user moved to
+// Tea and cleared the payee of is hidden from the suggestion and stays as the
+// user left it, while a tap that only lost its payee gets it back.
+func TestHandEditDisagreeingRowIsNotFilledOnAccept(t *testing.T) {
+	h := newHandEditHarness(t)
+	moved, kept := h.tap("Blue Bottle"), h.tap("Blue Bottle")
+	payee := kept["payeeId"]
+	if moved["categoryId"] != h.coffee || kept["categoryId"] != h.coffee || payee == nil || moved["payeeId"] != payee {
+		t.Fatalf("after the AI: %v / %v", moved, kept)
+	}
+	tea := fixture.New(t, h.db).Category(fixture.Category{UserID: h.user, Name: "Tea"})
+	h.update(moved, map[string]any{"categoryId": tea, "payeeId": nil})
+	h.update(kept, map[string]any{"payeeId": nil})
+	if got := h.suggestedTransactions(); len(got) != 1 || got[0] != kept["id"] {
+		t.Fatalf("suggested = %v, want only the tap that lost its payee", got)
+	}
+	items, _ := h.do(h.full, http.MethodGet, "/api/v1/import/get-suggestion-list", nil)["items"].([]any)
+	sg := items[0].(map[string]any)
+
+	ruleID := vo.NewId().String()
+	h.do(h.full, http.MethodPost, "/api/v1/import/create-rule", map[string]any{
+		"id": ruleID, "action": "classify", "matchField": sg["matchField"], "matchType": "contains", "matchValue": sg["matchText"], "categoryId": sg["categoryId"], "payeeId": sg["payeeId"],
+	})
+	res := h.do(h.full, http.MethodPost, "/api/v1/import/accept-suggestion", map[string]any{"id": sg["id"], "ruleId": ruleID})
+	if res["updated"] != float64(1) {
+		t.Fatalf("accept: %v, want 1 updated", res)
+	}
+	if got := h.transaction(moved["id"].(string)); got["categoryId"] != tea || got["payeeId"] != nil {
+		t.Fatalf("moved tap = %v, want Tea and no payee", got)
+	}
+	if got := h.assignedBy(moved["id"]); got != "NULL" {
+		t.Fatalf("moved tap assigned by = %s, want NULL", got)
+	}
+	if got := h.transaction(kept["id"].(string)); got["categoryId"] != h.coffee || got["payeeId"] != payee {
+		t.Fatalf("listed tap = %v, want its payee back", got)
+	}
+}
