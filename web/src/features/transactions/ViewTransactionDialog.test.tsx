@@ -256,6 +256,16 @@ it('fetches no provenance for a hand-entered transaction', () => {
   expect(screen.queryByText('Imported from')).toBeNull()
 })
 
+it('says under the category when the AI set it', () => {
+  renderView({ transaction: { ...fixtureTransaction, isAiAssigned: 1 } as ViewTransaction })
+  expect(screen.getByText('Set by AI')).toBeInTheDocument()
+})
+
+it('says nothing about the AI when it did not set the category', () => {
+  renderView({ transaction: { ...fixtureTransaction, isAiAssigned: 0 } as ViewTransaction })
+  expect(screen.queryByText('Set by AI')).toBeNull()
+})
+
 describe('waiting change', () => {
   const payload: CreateTransactionDto = {
     id: 't1', type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '50.5', amountRecipient: null,

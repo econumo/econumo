@@ -164,6 +164,7 @@ export function useAccountTransactions(accountId: Id | undefined, search: string
         // `recurring` below is what marks this as a synthesized preview
         recurringId: null,
         isImported: 0,
+        isAiAssigned: 0,
         recurring: rt,
       }))
     // A template that is due or overdue is money the user still has to act on,

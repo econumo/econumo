@@ -21,7 +21,7 @@ const payload = (id: string, over: Partial<CreateTransactionDto> = {}): CreateTr
   id, type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '5', amountRecipient: null,
   categoryId: null, description: '', payeeId: null, tagId: null, labelIds: [], date: '2026-11-08 10:00:00', ...over,
 })
-const row = (id: string): TransactionDto => ({ ...payload(id), author: me, recurringId: null, isImported: 0 })
+const row = (id: string): TransactionDto => ({ ...payload(id), author: me, recurringId: null, isImported: 0, isAiAssigned: 0 })
 const accounts = [{ id: 'a1', transactionsRevision: 2 } as AccountDto]
 
 type Seen = { path: string; body: Record<string, unknown> }

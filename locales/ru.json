@@ -652,7 +652,8 @@
         "select_all": "Выбрать все",
         "deselect_all": "Снять выделение"
       }
-    }
+    },
+    "ai_assigned": "Заполнено ИИ"
   },
   "debts": {
     "list": {

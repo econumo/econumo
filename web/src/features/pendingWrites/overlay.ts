@@ -20,6 +20,10 @@ function applyPayload(row: TransactionDto, payload: CreateTransactionDto): Trans
   const sourceMoved = day(row.date) !== day(payload.date) || row.accountId !== payload.accountId
   const recipientMoved = day(row.date) !== day(payload.date) || row.accountRecipientId !== payload.accountRecipientId
   const next: TransactionDto = { ...row, ...payload, labelIds: [...payload.labelIds] }
+  // the server clears the AI mark on a hand edit of either field
+  if ((row.categoryId ?? null) !== (payload.categoryId ?? null) || (row.payeeId ?? null) !== (payload.payeeId ?? null)) {
+    next.isAiAssigned = 0
+  }
   if (sourceMoved) {
     next.sortKey = PENDING_SORT_KEY
   }
@@ -42,6 +46,7 @@ export function overlayTransactions(rows: TransactionDto[], ops: PendingOp[], me
         author: me,
         recurringId: null,
         isImported: 0,
+        isAiAssigned: 0,
         sortKey: PENDING_SORT_KEY,
         recipientSortKey: op.payload.type === 'transfer' ? PENDING_SORT_KEY : null,
       }

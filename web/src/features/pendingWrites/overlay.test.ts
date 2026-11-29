@@ -45,7 +45,7 @@ function pay(id: string, over: Partial<CreateTransactionDto> = {}): CreateTransa
 }
 
 function row(id: string, over: Partial<TransactionDto> = {}): TransactionDto {
-  return { ...pay(id), author: other, recurringId: 'r1', isImported: 1, sortKey: 'Zz', recipientSortKey: null, ...over }
+  return { ...pay(id), author: other, recurringId: 'r1', isImported: 1, isAiAssigned: 1, sortKey: 'Zz', recipientSortKey: null, ...over }
 }
 
 function account(id: string, balance: string): AccountDto {
@@ -62,7 +62,17 @@ describe('overlayTransactions', () => {
 
   it('updates payload fields and keeps server-owned ones', () => {
     const out = overlayTransactions([row('s1')], [op({ kind: 'tx-update', txId: 's1', payload: pay('s1', { description: 'new', amount: '5' }) })], me)
-    expect(out[0]).toMatchObject({ description: 'new', amount: '5', author: other, recurringId: 'r1', isImported: 1, sortKey: 'Zz' })
+    expect(out[0]).toMatchObject({ description: 'new', amount: '5', author: other, recurringId: 'r1', isImported: 1, isAiAssigned: 1, sortKey: 'Zz' })
+  })
+
+  it('drops the AI mark from a row whose category or payee a waiting edit changes', () => {
+    const server = [row('s1', { categoryId: 'c1', payeeId: 'p1' })]
+    const recategorized = overlayTransactions(server, [op({ kind: 'tx-update', txId: 's1', payload: pay('s1', { categoryId: 'c2', payeeId: 'p1' }) })], me)
+    expect(recategorized[0].isAiAssigned).toBe(0)
+    const repayeed = overlayTransactions(server, [op({ kind: 'tx-update', txId: 's1', payload: pay('s1', { categoryId: 'c1', payeeId: null }) })], me)
+    expect(repayeed[0].isAiAssigned).toBe(0)
+    const sameClassification = overlayTransactions(server, [op({ kind: 'tx-update', txId: 's1', payload: pay('s1', { categoryId: 'c1', payeeId: 'p1', amount: '7' }) })], me)
+    expect(sameClassification[0]).toMatchObject({ amount: '7', isAiAssigned: 1 })
   })
 
   it('gives a row moved to another day the pending key', () => {

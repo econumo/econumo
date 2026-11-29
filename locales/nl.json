@@ -652,7 +652,8 @@
         "select_all": "Alles selecteren",
         "deselect_all": "Selectie opheffen"
       }
-    }
+    },
+    "ai_assigned": "Ingesteld door AI"
   },
   "debts": {
     "list": {

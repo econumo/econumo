@@ -55,5 +55,6 @@ export function budgetTransactionView(wireTx: BudgetTransactionDto, l: BudgetTra
     // read-only anyway, so no recurring action is offered on it
     recurringId: null,
     isImported: 0,
+    isAiAssigned: 0,
   }
 }

@@ -145,7 +145,7 @@ it('useImportQueuedEvent prepends the transaction and drops the queue row', asyn
   const wireTx = {
     id: 't1', author: { id: 'u1', name: 'U', avatar: 'face:fuchsia' }, type: 'expense',
     accountId: 'a1', accountRecipientId: null, amount: '4.75', amountRecipient: null,
-    categoryId: 'c1', description: 'Blue Bottle', payeeId: null, tagId: null, labelIds: [], recurringId: null, isImported: 1,
+    categoryId: 'c1', description: 'Blue Bottle', payeeId: null, tagId: null, labelIds: [], recurringId: null, isImported: 1, isAiAssigned: 0,
     date: '2026-08-20 17:42:03',
   }
   server.use(http.post('*/api/v1/import/import-queued-event', () =>

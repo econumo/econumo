@@ -652,7 +652,8 @@
         "select_all": "Вибрати всі",
         "deselect_all": "Зняти вибір"
       }
-    }
+    },
+    "ai_assigned": "Заповнено ШІ"
   },
   "debts": {
     "list": {

@@ -59,7 +59,7 @@ function withRevisions(revs: Record<string, number>): AccountDto[] {
 const created: TransactionDto = {
   id: 't-new', author: fixtureOwner, type: 'expense', accountId: 'a1', accountRecipientId: null,
   amount: '3', amountRecipient: '3', categoryId: 'cat-food', description: 'tea', payeeId: null, tagId: null,
-  labelIds: [], date: '2026-07-03 10:00:00', recurringId: null, isImported: 0,
+  labelIds: [], date: '2026-07-03 10:00:00', recurringId: null, isImported: 0, isAiAssigned: 0,
 }
 
 function setup(overrides: Partial<Record<string, unknown>> = {}) {
@@ -260,7 +260,7 @@ it('an own write at +2 downloads that account', async () => {
 it('a balance correction at exactly +1 needs no download', async () => {
   const { result } = await booted()
   // the wire correction carries none of the list's provenance fields
-  const { labelIds: _l, recurringId: _r, isImported: _i, ...base } = created
+  const { labelIds: _l, recurringId: _r, isImported: _i, isAiAssigned: _a, ...base } = created
   const correction = { ...base, id: 't-corr', type: 'income' as const, description: '' }
   const a1 = withRevisions({ a1: 2 }).find((a) => a.id === 'a1')!
   act(() => result.current.accountEffects({ item: { ...a1, balance: '200' }, transaction: correction }))
@@ -273,12 +273,13 @@ it('a balance correction at exactly +1 needs no download', async () => {
   expect(row.labelIds).toEqual([])
   expect(row.recurringId).toBeNull()
   expect(row.isImported).toBe(0)
+  expect(row.isAiAssigned).toBe(0)
   expect(calls).toEqual(COLD)
 })
 
 it('an update that moves a row to another account rewrites both buckets under their new revisions', async () => {
   const { result } = await booted()
-  const moved = { ...fixtureTransactions[0], accountId: 'a2', labelIds: [], recurringId: null, isImported: 0 } as TransactionDto
+  const moved = { ...fixtureTransactions[0], accountId: 'a2', labelIds: [], recurringId: null, isImported: 0, isAiAssigned: 0 } as TransactionDto
   act(() => result.current.apply({ item: moved, accounts: withRevisions({ a1: 2, a2: 2 }) }, 'update'))
   await waitFor(async () => {
     const stored = await loadBuckets('u1')

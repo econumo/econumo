@@ -652,7 +652,8 @@
         "select_all": "Alle auswählen",
         "deselect_all": "Alle abwählen"
       }
-    }
+    },
+    "ai_assigned": "Von KI festgelegt"
   },
   "debts": {
     "list": {

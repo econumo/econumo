@@ -123,6 +123,17 @@ it('shows no import glyph on a hand-entered transaction', () => {
   expect(screen.queryByLabelText('Imported')).toBeNull()
 })
 
+it('marks a transaction the AI classified with a sparkle', () => {
+  renderRow({ isImported: 1, isAiAssigned: 1 })
+  expect(screen.getByLabelText('Set by AI')).toBeInTheDocument()
+  expect(screen.getByTitle('Set by AI')).toBeInTheDocument()
+})
+
+it('shows no sparkle when the AI did not classify the transaction', () => {
+  renderRow({ isImported: 1, isAiAssigned: 0 })
+  expect(screen.queryByLabelText('Set by AI')).toBeNull()
+})
+
 it('never promotes a label to the row title', () => {
   // the title chain is category -> description -> tag -> payee; a
   // label stays a badge, so a title-less row reads "Uncategorized"

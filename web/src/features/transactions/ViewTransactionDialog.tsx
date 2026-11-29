@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Repeat, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Repeat, Sparkles, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { RecurringSchedule } from '@/api/dto/recurring'
 import { Badge } from '@/components/ui/badge'
@@ -220,6 +220,12 @@ export function ViewTransactionDialog({ transaction: tx, onClose, onEdit, onDele
         <span className="mt-1 max-w-full truncate text-base font-medium" title={heroName}>
           {heroName}
         </span>
+        {tx.isAiAssigned === 1 ? (
+          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+            <Sparkles className="size-3" aria-hidden="true" />
+            {t('transactions.ai_assigned')}
+          </span>
+        ) : null}
         {/* Whatever sits beside the amount, an equal-width spacer opposite keeps
             the amount optically centred. The two are mutually exclusive: only a
             hand-entered transaction offers the action, only a posted one carries

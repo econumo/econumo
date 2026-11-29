@@ -652,7 +652,8 @@
         "select_all": "全选",
         "deselect_all": "取消全选"
       }
-    }
+    },
+    "ai_assigned": "由 AI 设置"
   },
   "debts": {
     "list": {

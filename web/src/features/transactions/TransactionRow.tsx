@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Repeat } from 'lucide-react'
+import { ArrowDownToLine, Repeat, Sparkles } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { EntityIcon } from '@/components/EntityIcon'
 import { UserAvatar } from '@/components/UserAvatar'
@@ -120,6 +120,11 @@ export function TransactionRow({ transaction: tx, pageAccount, dimmed, titleNote
           {tx.isImported === 1 ? (
             <span title={t('imports.badge')} className="ml-1 flex shrink-0 items-center">
               <ArrowDownToLine className="size-3 text-muted-foreground" aria-label={t('imports.badge')} />
+            </span>
+          ) : null}
+          {tx.isAiAssigned === 1 ? (
+            <span title={t('transactions.ai_assigned')} className="ml-1 flex shrink-0 items-center">
+              <Sparkles className="size-3 text-muted-foreground" aria-label={t('transactions.ai_assigned')} />
             </span>
           ) : null}
           {titleNote ? <span className="ml-1.5 shrink-0 text-[13px] text-muted-foreground">{titleNote}</span> : null}
