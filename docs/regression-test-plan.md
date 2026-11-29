@@ -1380,8 +1380,10 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       on a phone) as the transaction dialog.
 - [ ] Recurring settings page groups rules by account; actions are gated by
       write permission on shared accounts.
-- [ ] 📱 "Ends on" in the create/edit form is optional, with a clear button; empty
-      means the rule repeats forever. Create with an end date earlier than the
+- [ ] 📱 "Ends on" in the create/edit form is a small line inside the Repeats
+      card, optional, with a clear button; empty reads "Never" and means the
+      rule repeats forever. An active rule with an end date reads
+      "Monthly · Until {date}" in the recurring list. Create with an end date earlier than the
       first payment is refused with an error on that field. Editing a rule to an
       end date earlier than its next payment completes it on save (it moves to
       the "Completed" block).

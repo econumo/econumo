@@ -247,6 +247,16 @@ describe('completed templates', () => {
     expect(screen.getByTestId('recurring-r-old')).toHaveTextContent(`Ended ${formatShortInstantDay('2026-03-10 09:00:00', 'en')}`)
   })
 
+  it('an active template with an end date shows it after the schedule; a completed one shows only Ended', async () => {
+    server.use(...coreHandlers({ recurring: [{ ...wireRecurring, endsAt: '2027-02-12 00:00:00', completedAt: null }, completedNew] }))
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('rent')
+    expect(screen.getByTestId('recurring-r1')).toHaveTextContent('Monthly · Until Feb 12, 2027')
+    await user.click(screen.getByRole('button', { name: 'Completed (1)' }))
+    expect(screen.getByTestId('recurring-r-new')).not.toHaveTextContent('Until')
+  })
+
   it('an all-completed list shows the block, not the empty state', async () => {
     server.use(...coreHandlers({ recurring: [completedOld] }))
     renderPage()

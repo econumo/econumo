@@ -19,7 +19,7 @@ import { SettingsShell } from '@/features/settings/SettingsShell'
 import { TransactionRow } from '@/features/transactions/TransactionRow'
 import { hiddenFolderAccountIds } from '@/features/transactions/useTransactionForm'
 import { useUserData } from '@/features/user/queries'
-import { dayKey, formatShortInstantDay, isFuture } from '@/lib/datetime'
+import { dayKey, formatShortDay, formatShortInstantDay, isFuture } from '@/lib/datetime'
 import { pluralPick } from '@/lib/plural'
 import { cn } from '@/lib/utils'
 import { recurringAsTransaction } from './asTransaction'
@@ -122,7 +122,11 @@ export function RecurringSettingsPage() {
               transaction={asTransaction(rt)}
               pageAccount={accountOf(rt) as AccountDto}
               dimmed={false}
-              titleNote={scheduleLabel(rt)}
+              titleNote={
+                rt.endsAt && !isCompleted
+                  ? `${scheduleLabel(rt)} · ${t('recurring.until', { date: formatShortDay(rt.endsAt, i18n.language) })}`
+                  : scheduleLabel(rt)
+              }
               amountNote={
                 isCompleted ? (
                   <span data-testid={`recurring-ended-${rt.id}`}>
