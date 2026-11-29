@@ -27,7 +27,7 @@ func TestBuildIconDecision_UsesCatalogue(t *testing.T) {
 		{"envelope", "key,name", []iconItem{{Key: "e1", Name: "Wohnen"}}},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
-			req := buildIconDecision(facts, tc.items, tc.kind, nil)
+			req := buildIconDecision(facts, tc.items, tc.kind)
 			raw, err := json.Marshal(req.State)
 			if err != nil {
 				t.Fatal(err)
@@ -75,25 +75,23 @@ func TestBuildIconDecision_UsesCatalogue(t *testing.T) {
 		})
 	}
 	// an account named in a single suggestion without a currency sends none
-	req := buildIconDecision(facts, []iconItem{{Key: "a1", Name: "Revolut"}}, "account", nil)
+	req := buildIconDecision(facts, []iconItem{{Key: "a1", Name: "Revolut"}}, "account")
 	if raw, _ := json.Marshal(req.State); strings.Contains(string(raw), "currency") || strings.Contains(string(raw), "type") {
 		t.Fatalf("state = %s", raw)
 	}
 }
 
-// Taken icons are left out of the options; the shared descriptions stay whole.
-func TestBuildIconDecision_LeavesOutTaken(t *testing.T) {
-	req := buildIconDecision(promptFacts{}, []iconItem{{Key: "c1", Name: "Rent"}}, "category", map[string]bool{"house": true, "home": true, "rocket_ship": true})
+// Every question offers the whole AI list, whatever is taken: a taken icon is
+// skipped only when the answer is read. The instruction follows the kind.
+func TestBuildIconDecision_OffersTheWholeList(t *testing.T) {
+	req := buildIconDecision(promptFacts{}, []iconItem{{Key: "c1", Name: "Rent"}}, "category")
 	q := req.Questions["c1"]
-	if len(q.Criteria) != 253 || q.Criteria["house"] != "" || q.Criteria["home"] != "" || q.Criteria["cottage"] == "" {
+	if len(q.Criteria) != 255 || q.Criteria["house"] == "" {
 		t.Fatalf("criteria: %d options", len(q.Criteria))
-	}
-	if len(icons.Descriptions) != 255 || icons.Descriptions["house"] == "" {
-		t.Fatal("the shared descriptions changed")
 	}
 	instr := map[string]string{}
 	for _, kind := range []string{"category", "account", "envelope"} {
-		instr[kind] = buildIconDecision(promptFacts{}, []iconItem{{Key: "k1", Name: "x"}}, kind, nil).Questions["k1"].Instructions
+		instr[kind] = buildIconDecision(promptFacts{}, []iconItem{{Key: "k1", Name: "x"}}, kind).Questions["k1"].Instructions
 	}
 	if instr["category"] == instr["envelope"] || instr["account"] == instr["envelope"] || !strings.Contains(instr["envelope"], "envelope") {
 		t.Fatalf("instructions = %v", instr)

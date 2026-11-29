@@ -310,9 +310,11 @@ func sentCriteria(t *testing.T, d *suggestDecider) map[string]string {
 }
 
 // A category's taken icons are the client's exclude list and the icons the
-// user's categories show; the question offers neither.
-func TestSuggestIcon_ExcludedNotOffered(t *testing.T) {
-	d := picking(rated("cottage", map[string]float64{"cottage": 0.9}))
+// user's categories show. The question still offers the whole AI list, so the
+// probabilities keep their meaning against the threshold; a taken icon is
+// skipped only in the answer.
+func TestSuggestIcon_AsksOverTheWholeListSkipsTakenAfter(t *testing.T) {
+	d := picking(rated("house", map[string]float64{"house": 0.5, "home": 0.3, "cottage": 0.15}))
 	svc, _ := newSvc(d, nil)
 	svc.SetIconUsage(fakeIconUsage{"home", "i"})
 	req := mortgage
@@ -321,13 +323,7 @@ func TestSuggestIcon_ExcludedNotOffered(t *testing.T) {
 		t.Fatalf("icon = %q", icon)
 	}
 	criteria := sentCriteria(t, d)
-	if _, ok := criteria["house"]; ok {
-		t.Fatal("an excluded icon is offered")
-	}
-	if _, ok := criteria["home"]; ok {
-		t.Fatal("an icon a category shows is offered")
-	}
-	if len(criteria) != 253 || criteria["cottage"] == "" {
+	if len(criteria) != 255 || criteria["house"] == "" || criteria["home"] == "" {
 		t.Fatalf("criteria = %d options", len(criteria))
 	}
 }
@@ -388,8 +384,7 @@ func TestSuggestIcon_EnvelopeUsesClientExcludeOnly(t *testing.T) {
 	if usage.count() != 0 {
 		t.Fatal("the user's category icons were read for an envelope")
 	}
-	criteria := sentCriteria(t, d)
-	if _, ok := criteria["house"]; ok || len(criteria) != 254 {
+	if criteria := sentCriteria(t, d); len(criteria) != 255 {
 		t.Fatalf("criteria = %d options", len(criteria))
 	}
 	st := sentState(t, d)

@@ -106,9 +106,11 @@ an icon).
 
 ### Typing suggestion
 
-`SuggestIcon` (`internal/onboarding/suggest_icon.go`) sends the AI list minus
-the taken icons as the question's criteria; the answer must still reach
-`iconThreshold`.
+`SuggestIcon` (`internal/onboarding/suggest_icon.go`) sends the whole AI list
+as the question's criteria, taken icons included (left out, the model would
+renormalize over the rest and a poor fit could pass the threshold); the answer
+gives the best free icon whose `probabilities[icon]` reaches `iconThreshold`,
+else nothing.
 
 - **Taken = client-sent plus server-known** (Dmitry chose A). The
   `suggest-icon` request gains an optional `exclude` field: icon names the

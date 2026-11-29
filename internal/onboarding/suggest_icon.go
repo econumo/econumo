@@ -105,14 +105,14 @@ type errIconUnanswered struct{}
 
 func (errIconUnanswered) Error() string { return "icon question not answered" }
 
-// askIcon asks the one question about item over the icons not taken; "" is
-// an answer that picks no free catalogue icon. An account keeps the model's
+// askIcon asks the one question about item over the whole AI list; "" is an
+// answer that picks no free catalogue icon. An account keeps the model's
 // own top pick (accounts may share icons); a category or envelope gets the
 // free icon the answer rates highest.
 func (s *Service) askIcon(ctx context.Context, userID vo.Id, facts promptFacts, item iconItem, kind string, taken map[string]bool) (string, error) {
 	callCtx, cancel := context.WithTimeout(ctx, suggestIconTimeout)
 	defer cancel()
-	answers, err := ai.DecideAll(callCtx, s.decider, userID.String(), buildIconDecision(facts, []iconItem{item}, kind, taken), 1)
+	answers, err := ai.DecideAll(callCtx, s.decider, userID.String(), buildIconDecision(facts, []iconItem{item}, kind), 1)
 	if err != nil {
 		return "", err
 	}
