@@ -51,15 +51,15 @@ func Provider(t *testing.T) *Completer {
 	if !strings.Contains(dsn, "?") {
 		dsn = strings.TrimRight(dsn, "/") + "?" + EvalQuery
 	}
-	dialect, endpoint, key, model, jsonSchema, err := config.ParseAIDSN(dsn)
+	d, err := config.ParseAIDSN(dsn)
 	if err != nil {
 		t.Fatalf("ECONUMO_AI_DSN is invalid: %v", err)
 	}
-	if dialect == config.AIDialectEconumo {
+	if d.Dialect == config.AIDialectEconumo {
 		t.Skip("the AI eval suite needs an openai:// or anthropic:// DSN (econumo:// calls are signed per user)")
 	}
-	t.Logf("provider: %s, model %s, json schema %v", dialect, model, jsonSchema)
-	return &Completer{client: ai.New(ai.Config{Dialect: dialect, Endpoint: endpoint, APIKey: key, Model: model, JSONSchema: jsonSchema})}
+	t.Logf("provider: %s, model %s, json schema %v", d.Dialect, d.Model, d.JSONSchema)
+	return &Completer{client: ai.New(ai.Config{Dialect: d.Dialect, ChatURL: d.ChatURL, APIKey: d.APIKey, Model: d.Model, JSONSchema: d.JSONSchema})}
 }
 
 func (c *Completer) Complete(ctx context.Context, userID, system, user string, schema *ai.Schema) (string, error) {

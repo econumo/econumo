@@ -1,0 +1,151 @@
+package ai
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"sync"
+)
+
+const decisionsDialect = "decisions"
+
+const (
+	QuestionNoul   = "noul"
+	QuestionChoice = "choice"
+)
+
+// MaxDecisionQuestions is the most questions one decisions request may carry
+// (the provider refuses more).
+const MaxDecisionQuestions = 200
+
+// decideParallel bounds the parts of one DecideAll in flight at once.
+const decideParallel = 4
+
+// Question is one decision asked about the request's state. For a noul
+// question Criteria holds the "true" and "false" descriptions; for a choice
+// it maps each option key to its description.
+type Question struct {
+	Type         string            `json:"type"`
+	Instructions string            `json:"instructions"`
+	Criteria     map[string]string `json:"criteria,omitempty"`
+}
+
+// DecisionRequest is one batch of questions about a shared state. State is
+// marshalled as JSON and must hold only allowlisted facts.
+type DecisionRequest struct {
+	State     any
+	Questions map[string]Question
+}
+
+// Answer is the provider's answer to one question. A refusal, a missing answer
+// or an unexpected type means "not answered", never a verdict.
+type Answer struct {
+	Type       string  `json:"type"`
+	Noul       float64 `json:"noul"`
+	Choice     string  `json:"choice"`
+	Confidence float64 `json:"confidence"`
+}
+
+func (a Answer) Refused() bool { return a.Type == "refusal" }
+
+type Decider interface {
+	Decide(ctx context.Context, userID string, req DecisionRequest) (map[string]Answer, error)
+}
+
+type decisionPayload struct {
+	Model     string              `json:"model"`
+	State     any                 `json:"state"`
+	Questions map[string]Question `json:"questions"`
+}
+
+type decisionReply struct {
+	Answers map[string]Answer `json:"answers"`
+}
+
+var errDecisionsOff = errors.New("ai: decisions are not configured")
+
+// Decide sends one decisions request on behalf of userID and returns the
+// answers keyed by question id. Like Complete, errors carry the HTTP status
+// only: the body may echo the state or the key.
+func (c *Client) Decide(ctx context.Context, userID string, req DecisionRequest) (map[string]Answer, error) {
+	if c.cfg.DecisionsURL == "" || c.cfg.DecisionModel == "" {
+		return nil, errDecisionsOff
+	}
+	if len(req.Questions) == 0 {
+		return map[string]Answer{}, nil
+	}
+	body, err := json.Marshal(decisionPayload{Model: c.cfg.DecisionModel, State: req.State, Questions: req.Questions})
+	if err != nil {
+		return nil, err
+	}
+	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.DecisionsURL, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	hr.Header.Set("Content-Type", "application/json")
+	if err := c.setBearer(hr, userID); err != nil {
+		return nil, err
+	}
+	raw, status, err := do(c.decisions, hr)
+	if err != nil {
+		return nil, err
+	}
+	if status/100 != 2 {
+		return nil, &HTTPError{StatusCode: status, Dialect: decisionsDialect}
+	}
+	var out decisionReply
+	if err := json.Unmarshal(raw, &out); err != nil || out.Answers == nil {
+		return nil, ErrMalformedResponse
+	}
+	return out.Answers, nil
+}
+
+// DecideAll splits req into parts of at most perRequest questions (and never
+// more than MaxDecisionQuestions), each with the same state, runs up to four
+// at a time and merges the answers. A failed part loses only its own answers:
+// the result holds every answer received, and the error joins the failures.
+func DecideAll(ctx context.Context, d Decider, userID string, req DecisionRequest, perRequest int) (map[string]Answer, error) {
+	if perRequest <= 0 || perRequest > MaxDecisionQuestions {
+		perRequest = MaxDecisionQuestions
+	}
+	ids := make([]string, 0, len(req.Questions))
+	for id := range req.Questions {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+
+	var (
+		mu   sync.Mutex
+		wg   sync.WaitGroup
+		out  = make(map[string]Answer, len(ids))
+		errs []error
+		sem  = make(chan struct{}, decideParallel)
+	)
+	for part := range slices.Chunk(ids, perRequest) {
+		qs := make(map[string]Question, len(part))
+		for _, id := range part {
+			qs[id] = req.Questions[id]
+		}
+		sem <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-sem }()
+			answers, err := d.Decide(ctx, userID, DecisionRequest{State: req.State, Questions: qs})
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				errs = append(errs, err)
+				return
+			}
+			for id, a := range answers {
+				if _, asked := qs[id]; asked {
+					out[id] = a
+				}
+			}
+		})
+	}
+	wg.Wait()
+	return out, errors.Join(errs...)
+}
