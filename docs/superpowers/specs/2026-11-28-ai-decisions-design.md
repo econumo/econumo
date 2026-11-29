@@ -275,6 +275,43 @@ Release notes: `anthropic://` is deprecated. Self-hosters with an Anthropic
 or local-model DSN lose icon, savings and payee suggestions; to keep them, use
 OpenAI with `decision_model=gpt-6-luna`.
 
+## Measurements (spike, 2026-11-28, via OpenRouter `/api/alpha/decisions`)
+
+Our eval fixtures as decision questions, one batched request per area and
+language as production would send them, 3 runs each (latency from a homelab
+client, so network included):
+
+| Area (cases) | Luna decisions acc | Luna median | Jev 1.14 acc | Jev median |
+|---|---|---|---|---|
+| savings en / ru (32) | 32 / 32 | 461 / 712 ms | 32 / 32 | 243 / 245 ms |
+| category icons en / ru (33) | 32 / 32 | 998 / 1110 ms | 30 / 30 | 904 / 843 ms |
+| account icons en / ru (16) | 15 / 16 | 681 / 747 ms | 16 / 16 | 570 / 568 ms |
+
+- Single icon (the call a user waits on while typing a name), 16 calls:
+  Luna median 358 ms (p90 458, max 1127); Jev 238 ms (p90 258, max 278).
+  The same call through chat today: `openai/gpt-5-mini` 3.7 s median,
+  `openai/gpt-6-luna` chat 1.7 s.
+- Chat baseline accuracy (current prompts, `openai/gpt-5-mini`): savings
+  32/32 both languages, category icons 33/33 en, 31/33 ru.
+- Cost per batched category-icon request (33 questions × 255 choices): Luna
+  about $0.007 (≈70k input tokens), Jev about $0.005 (≈127k tokens).
+- Limits through OpenRouter: Luna accepts at most **200 questions** per
+  request (not OpenAI's 400) and 255 choices (256 is refused). Split
+  requests at 200.
+- Confidence spreads across near-synonym icons (`coffee` / `local_cafe`):
+  in one Luna category run, 5 of 6 answers under 0.5 confidence were
+  correct (Haircut→spa 0.05, Salary→payments 0.22). A 0.5 icon threshold
+  would drop good answers; around 0.1 drops the one wrong pick. Jev showed a
+  repeatable miss, Salary→`chair` (0.17–0.22); icon descriptions better than
+  the bare name would likely help.
+- BYOK: with an OpenAI key attached on OpenRouter, Luna replies carry
+  `usage.cost: 0` and `is_byok: true`, and the real price in
+  `usage.cost_details.upstream_inference_cost`. Billing must record
+  `cost + upstream_inference_cost` when `is_byok` is true (also true for chat
+  today, which reads `cost` only).
+- Not measured yet (account out of OpenRouter credit): chat account-icon
+  baseline, the payee area, Jev cold start.
+
 ## Approaches considered
 
 1. **OpenAI's format end to end, billing passes through (chosen).** Econumo
