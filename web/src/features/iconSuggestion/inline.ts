@@ -3,7 +3,7 @@ import type { CategoryDto } from '@/api/dto/category'
 import type { CurrentUserDto } from '@/api/dto/user'
 import { applySuggestedIcon, suggestIcon } from '@/api/onboarding'
 import { queryKeys } from '@/app/queryKeys'
-import { isAiEnabled } from '@/lib/config'
+import { isAiDecisionsEnabled } from '@/lib/config'
 import { userAiActive } from '@/features/user/queries'
 import { METRICS, trackEvent } from '@/lib/metrics'
 
@@ -12,7 +12,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 // while it still shows the icon it was created with (a change made meanwhile wins; the server
 // checks). Nothing is shown either way, a failure included.
 export async function suggestIconForCreatedCategory(queryClient: QueryClient, item: CategoryDto): Promise<void> {
-  if (!isAiEnabled() || !onlineManager.isOnline() || !userAiActive(queryClient.getQueryData<CurrentUserDto>(queryKeys.user))) return
+  if (!isAiDecisionsEnabled() || !onlineManager.isOnline() || !userAiActive(queryClient.getQueryData<CurrentUserDto>(queryKeys.user))) return
   try {
     const icon = await suggestIcon({ kind: 'category', name: item.name, type: item.type })
     if (!icon || icon === item.icon) return

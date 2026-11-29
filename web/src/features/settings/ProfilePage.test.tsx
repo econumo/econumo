@@ -287,8 +287,14 @@ it('toggles the analytics preference', async () => {
   await waitFor(() => expect(toggle).not.toBeChecked())
 })
 
+it('shows the AI features row with only the decision model configured', async () => {
+  window.econumoConfig = { AI_DECISIONS_ENABLED: true }
+  renderPage()
+  expect(await screen.findByRole('button', { name: 'AI features' })).toBeInTheDocument()
+})
+
 it('hides the AI features row when the server has no AI', async () => {
-  window.econumoConfig = { AI_ENABLED: false }
+  window.econumoConfig = { AI_ENABLED: false, AI_DECISIONS_ENABLED: false }
   renderPage()
   expect(await screen.findByText('Sign-in methods')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'AI features' })).not.toBeInTheDocument()

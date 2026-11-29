@@ -5,7 +5,7 @@ import { suggestIcon, type SuggestIconParams } from '@/api/onboarding'
 import { useOnline } from '@/hooks/useOnline'
 import { queryKeys } from '@/app/queryKeys'
 import { userAiActive } from '@/features/user/queries'
-import { isAiEnabled } from '@/lib/config'
+import { isAiDecisionsEnabled } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getSessionUserId } from '@/lib/storage'
 import { answers } from './answers'
@@ -30,7 +30,7 @@ export function useIconSuggestion({ kind, name, type, currency, enabled }: IconS
   const trimmed = name.trim()
   const length = [...trimmed].length
   const key =
-    enabled && online && isAiEnabled() && aiOn && length >= NAME_MIN && length <= NAME_MAX
+    enabled && online && isAiDecisionsEnabled() && aiOn && length >= NAME_MIN && length <= NAME_MAX
       ? [getSessionUserId() ?? '', kind, type ?? '', currency ?? '', trimmed.toLowerCase()].join('\0')
       : null
   const [answered, setAnswered] = useState<{ key: string; icon: string } | null>(null)
