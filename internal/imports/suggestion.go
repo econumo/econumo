@@ -387,6 +387,12 @@ func (s *Service) AcceptSuggestion(ctx context.Context, userID vo.Id, req model.
 				walked = append(walked, id)
 			}
 		}
+		// The rows it may write are locked in id order, after the suggestion
+		// (the AI job's order), and only then read: a write committed since
+		// the list was read is neither reverted nor missed by the checks.
+		if err := s.lockLinkedRows(ctx, walked); err != nil {
+			return err
+		}
 		// A row the list hides (it carries a value that disagrees with the
 		// suggestion) is not filled either; it is released with the rest.
 		vocab, err := s.activeEntities(ctx, userID)
@@ -447,6 +453,33 @@ func (s *Service) AcceptSuggestion(ctx context.Context, userID vo.Id, req model.
 	}
 	reqctx.AddLogAttr(ctx, "updated", out.Updated)
 	return out, nil
+}
+
+// lockLinkedRows takes the row lock of each live transaction the links point
+// at, in id order.
+func (s *Service) lockLinkedRows(ctx context.Context, linkIDs []vo.Id) error {
+	seen := map[vo.Id]bool{}
+	var ids []vo.Id
+	for _, id := range linkIDs {
+		l, err := s.repo.GetLink(ctx, id)
+		if isNotFoundErr(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if l.TransactionID != nil && !seen[*l.TransactionID] {
+			seen[*l.TransactionID] = true
+			ids = append(ids, *l.TransactionID)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i].String() < ids[j].String() })
+	for _, id := range ids {
+		if err := s.repo.LockTransactionRow(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DismissSuggestion is not remembered: a later tap from the same merchant
