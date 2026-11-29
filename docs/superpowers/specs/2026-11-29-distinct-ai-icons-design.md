@@ -132,14 +132,12 @@ Envelopes get no AI icon today. They now get the typing suggestion:
 - `suggest-icon` accepts `kind: "envelope"` (name only; an envelope has no
   type or currency). The decision instruction describes an envelope as a group
   of budget categories (a new per-item prompt next to the category one).
-- **One pool with categories** (my call): envelopes and categories sit in the
-  same budget rows, so an envelope and a category must not share an AI icon
-  either. For `kind` category or envelope, the server-known taken set is the
-  user's own non-archived categories plus the envelopes of budgets the user
-  can access; the client's `exclude` adds what it shows (the budget's
-  envelopes and categories in `EnvelopeDialog`, and envelopes in
-  `CategoryDialog` when the budget is known). The review assignment also counts
-  envelope icons as taken for categories.
+- **Their own pool** (Dmitry): an envelope aggregates categories, so it may
+  share an icon with a category. Envelopes only avoid each other, within one
+  budget: the client's `exclude` carries the icons of the budget's other
+  envelopes (`EnvelopeDialog` knows the budget). The request has no budget, so
+  the server adds nothing for `kind: "envelope"`; the review assignment does
+  not involve envelopes.
 - `EnvelopeDialog` uses the same icon-suggestion hook as `CategoryDialog`,
   with the same offline and opt-out gating, and fires the same analytics event
   (no new metric key unless the existing one is kind-specific).
