@@ -3,8 +3,12 @@ package onboarding
 import (
 	"container/list"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -43,11 +47,25 @@ func (s *Service) SuggestIcon(ctx context.Context, userID vo.Id, req model.Onboa
 		return out, nil
 	}
 	facts := s.promptContext(ctx, userID)
-	item := iconItem{Key: "c1", Name: strings.TrimSpace(req.Name), Type: req.Type}
-	if req.Kind == model.SuggestIconAccount {
-		item = iconItem{Key: "a1", Name: item.Name, Currency: strings.ToUpper(req.Currency)}
+	name := strings.TrimSpace(req.Name)
+	item := iconItem{Key: "c1", Name: name, Type: req.Type}
+	switch req.Kind {
+	case model.SuggestIconAccount:
+		item = iconItem{Key: "a1", Name: name, Currency: strings.ToUpper(req.Currency)}
+	case model.SuggestIconEnvelope:
+		item = iconItem{Key: "e1", Name: name}
 	}
-	key := strings.Join([]string{userID.String(), facts.Language, req.Kind, item.Type, item.Currency, strings.ToLower(item.Name)}, "\x00")
+	taken, err := s.suggestionTaken(ctx, userID, req)
+	if err != nil {
+		reqctx.AddLogAttr(ctx, "outcome", "failed")
+		slog.WarnContext(ctx, "onboarding icon suggestion failed", "user_id", userID.String(), "kind", req.Kind, "err_type", "icon_usage")
+		return out, nil
+	}
+	if len(taken) >= len(iconSet) {
+		reqctx.AddLogAttr(ctx, "outcome", "none")
+		return out, nil
+	}
+	key := strings.Join([]string{userID.String(), facts.Language, req.Kind, item.Type, item.Currency, strings.ToLower(item.Name), takenHash(taken)}, "\x00")
 	if icon, ok := s.iconCache.get(key); ok {
 		reqctx.AddLogAttr(ctx, "outcome", "cached")
 		out.Icon = icon
@@ -61,7 +79,7 @@ func (s *Service) SuggestIcon(ctx context.Context, userID vo.Id, req model.Onboa
 	}
 	// The form drops a request as soon as the name changes; the call it paid for
 	// still finishes, so its answer is cached for the next time that name is asked.
-	icon, err := s.askIcon(context.WithoutCancel(ctx), userID, facts, item, req.Kind)
+	icon, err := s.askIcon(context.WithoutCancel(ctx), userID, facts, item, req.Kind, taken)
 	if err != nil {
 		reqctx.AddLogAttr(ctx, "outcome", "failed")
 		if !errors.Is(err, context.Canceled) {
@@ -87,12 +105,14 @@ type errIconUnanswered struct{}
 
 func (errIconUnanswered) Error() string { return "icon question not answered" }
 
-// askIcon asks the one question about item; "" is an answer that picks no
-// catalogue icon.
-func (s *Service) askIcon(ctx context.Context, userID vo.Id, facts promptFacts, item iconItem, kind string) (string, error) {
+// askIcon asks the one question about item over the icons not taken; "" is
+// an answer that picks no free catalogue icon. An account keeps the model's
+// own top pick (accounts may share icons); a category or envelope gets the
+// free icon the answer rates highest.
+func (s *Service) askIcon(ctx context.Context, userID vo.Id, facts promptFacts, item iconItem, kind string, taken map[string]bool) (string, error) {
 	callCtx, cancel := context.WithTimeout(ctx, suggestIconTimeout)
 	defer cancel()
-	answers, err := ai.DecideAll(callCtx, s.decider, userID.String(), buildIconDecision(facts, []iconItem{item}, kind), 1)
+	answers, err := ai.DecideAll(callCtx, s.decider, userID.String(), buildIconDecision(facts, []iconItem{item}, kind, taken), 1)
 	if err != nil {
 		return "", err
 	}
@@ -100,7 +120,48 @@ func (s *Service) askIcon(ctx context.Context, userID vo.Id, facts promptFacts, 
 	if !ok || a.Type != ai.QuestionChoice {
 		return "", errIconUnanswered{}
 	}
-	return pickedIcon(a), nil
+	if kind == model.SuggestIconAccount {
+		return pickedIcon(a), nil
+	}
+	return assignIcons([]string{item.Key}, answers, taken, iconThreshold)[item.Key], nil
+}
+
+// suggestionTaken is the set of AI icons a suggestion must not offer: for a
+// category the client's exclude list plus the icons the user's categories
+// show; for an envelope the exclude list only (envelopes may share icons with
+// categories, and the request names no budget); for an account none.
+func (s *Service) suggestionTaken(ctx context.Context, userID vo.Id, req model.OnboardingSuggestIconRequest) (map[string]bool, error) {
+	if req.Kind == model.SuggestIconAccount {
+		return nil, nil
+	}
+	taken := map[string]bool{}
+	for _, icon := range req.Exclude {
+		if icon = strings.TrimSpace(icon); iconSet[icon] {
+			taken[icon] = true
+		}
+	}
+	if req.Kind == model.SuggestIconCategory && s.iconUsage != nil {
+		used, err := s.iconUsage.UsedIcons(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		for _, icon := range used {
+			if iconSet[icon] {
+				taken[icon] = true
+			}
+		}
+	}
+	return taken, nil
+}
+
+// takenHash names a taken set independently of its order, for the cache key.
+func takenHash(taken map[string]bool) string {
+	if len(taken) == 0 {
+		return ""
+	}
+	names := slices.Sorted(maps.Keys(taken))
+	sum := sha256.Sum256([]byte(strings.Join(names, ",")))
+	return hex.EncodeToString(sum[:16])
 }
 
 // iconCache is a small LRU of answered suggestions, so a user retyping a name

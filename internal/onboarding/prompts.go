@@ -32,20 +32,32 @@ type iconState struct {
 	Items    []iconItem `json:"items"`
 }
 
-// buildIconDecision asks one choice per item over the AI choices, each option
-// with its description; kind (model.SuggestIconCategory or
-// model.SuggestIconAccount) picks the instruction.
-func buildIconDecision(facts promptFacts, items []iconItem, kind string) ai.DecisionRequest {
+// buildIconDecision asks one choice per item over the AI choices not taken,
+// each option with its description; kind (a model.SuggestIcon* kind) picks
+// the instruction.
+func buildIconDecision(facts promptFacts, items []iconItem, kind string, taken map[string]bool) ai.DecisionRequest {
 	instruction := prompts.CategoryIcons
-	if kind == model.SuggestIconAccount {
+	switch kind {
+	case model.SuggestIconAccount:
 		instruction = prompts.AccountIcons
+	case model.SuggestIconEnvelope:
+		instruction = prompts.EnvelopeIcons
+	}
+	criteria := icons.Descriptions
+	if len(taken) > 0 {
+		criteria = make(map[string]string, len(icons.Descriptions))
+		for icon, d := range icons.Descriptions {
+			if !taken[icon] {
+				criteria[icon] = d
+			}
+		}
 	}
 	questions := make(map[string]ai.Question, len(items))
 	for _, it := range items {
 		questions[it.Key] = ai.Question{
 			Type:         ai.QuestionChoice,
 			Instructions: strings.NewReplacer("{{key}}", it.Key, "{{name}}", it.Name).Replace(instruction),
-			Criteria:     icons.Descriptions,
+			Criteria:     criteria,
 		}
 	}
 	return ai.DecisionRequest{State: iconState{Timezone: facts.Timezone, Language: facts.Language, Items: items}, Questions: questions}

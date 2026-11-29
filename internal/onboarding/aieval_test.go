@@ -120,6 +120,21 @@ var evalAccountIconCases = []evalIconCase{
 	{"Mastercard", "Карта Мир", "CAD", []string{"credit_card", "credit_score", "payments", "account_balance_wallet", "account_balance", "contactless"}},
 }
 
+var evalEnvelopeIconCases = []evalIconCase{
+	{"Food", "Еда", "", []string{"restaurant", "local_grocery_store", "shopping_cart", "lunch_dining", "local_dining", "restaurant_menu", "dinner_dining", "set_meal", "fastfood", "shopping_basket", "egg", "kitchen"}},
+	{"Housing", "Жильё", "", []string{"home", "house", "apartment", "home_work", "cottage", "villa", "real_estate_agent", "location_city"}},
+	{"Transport", "Транспорт", "", []string{"directions_car", "directions_bus", "commute", "train", "subway", "tram", "local_taxi", "electric_car", "airport_shuttle", "local_gas_station"}},
+	{"Fun", "Развлечения", "", []string{"celebration", "local_activity", "sports_esports", "theaters", "theater_comedy", "movie", "nightlife", "music_note", "sentiment_very_satisfied", "sentiment_satisfied_alt", "local_movies"}},
+	{"Kids", "Дети", "", []string{"child_care", "child_friendly", "toys", "bedroom_baby", "stroller", "crib", "family_restroom", "school"}},
+	{"Health", "Здоровье", "", []string{"medical_services", "local_hospital", "health_and_safety", "local_pharmacy", "medication", "favorite", "medical_information", "emergency", "spa", "self_improvement"}},
+	{"Bills", "Счета", "", []string{"receipt", "receipt_long", "request_quote", "payments", "paid", "bolt", "account_balance", "credit_card", "calendar_month"}},
+	{"Travel", "Путешествия", "", []string{"flight", "flight_takeoff", "luggage", "airplane_ticket", "local_airport", "beach_access", "hotel", "backpack", "explore", "map", "nights_stay"}},
+	{"Pets", "Питомцы", "", []string{"pets", "cruelty_free"}},
+	{"Savings goals", "Цели накоплений", "", []string{"savings", "flag", "emoji_events", "trending_up", "account_balance", "star", "paid", "account_balance_wallet"}},
+	{"Shopping", "Покупки", "", []string{"shopping_bag", "shopping_cart", "local_mall", "store", "storefront", "checkroom", "shopping_basket"}},
+	{"Education", "Образование", "", []string{"school", "menu_book", "book", "science"}},
+}
+
 func (c evalIconCase) name(lang string) string {
 	if lang == "ru" {
 		return c.ru
@@ -128,7 +143,7 @@ func (c evalIconCase) name(lang string) string {
 }
 
 func TestAIEval_FixturesUseCatalogueIcons(t *testing.T) {
-	for _, set := range [][]evalIconCase{evalCategoryIconCases, evalAccountIconCases} {
+	for _, set := range [][]evalIconCase{evalCategoryIconCases, evalAccountIconCases, evalEnvelopeIconCases} {
 		for _, c := range set {
 			for _, icon := range c.icons {
 				if !iconSet[icon] {
@@ -267,12 +282,19 @@ func TestAIEval_AccountIcons(t *testing.T) {
 	evalTopPicks(t, "account-icons", model.SuggestIconAccount, evalAccountIconCases)
 }
 
+func TestAIEval_EnvelopeIcons(t *testing.T) {
+	evalTopPicks(t, "envelope-icons", model.SuggestIconEnvelope, evalEnvelopeIconCases)
+}
+
 func evalIconItems(lang, kind string, cases []evalIconCase) []iconItem {
 	items := make([]iconItem, 0, len(cases))
 	for i, c := range cases {
-		if kind == model.SuggestIconCategory {
+		switch kind {
+		case model.SuggestIconCategory:
 			items = append(items, iconItem{Key: "c" + strconv.Itoa(i+1), Name: c.name(lang), Type: c.kind})
-		} else {
+		case model.SuggestIconEnvelope:
+			items = append(items, iconItem{Key: "e" + strconv.Itoa(i+1), Name: c.name(lang)})
+		default:
 			items = append(items, iconItem{Key: "a" + strconv.Itoa(i+1), Name: c.name(lang), Currency: evalCurrency(lang, c.kind)})
 		}
 	}

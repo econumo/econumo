@@ -458,7 +458,7 @@ func (s *Service) askIcons(ctx context.Context, userID vo.Id, facts promptFacts,
 		}
 		return iconState{Timezone: facts.Timezone, Language: facts.Language, Items: part}, true
 	}
-	return ai.DecideAllParts(ctx, s.decider, userID.String(), buildIconDecision(facts, items, kind), iconQuestionsPerRequest, stateFor)
+	return ai.DecideAllParts(ctx, s.decider, userID.String(), buildIconDecision(facts, items, kind, nil), iconQuestionsPerRequest, stateFor)
 }
 
 // reviewSavings asks which live own accounts are savings, with the

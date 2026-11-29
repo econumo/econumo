@@ -4,6 +4,12 @@
 == suggest-icon-account GET /api/v1/onboarding/suggest-icon?kind=account&name=Revolut&currency=EUR [owner] -> 200
 {"success":true,"message":"","data":{"icon":""}}
 
+== suggest-icon-envelope GET /api/v1/onboarding/suggest-icon?kind=envelope&name=Housing&exclude=home,house [owner] -> 200
+{"success":true,"message":"","data":{"icon":""}}
+
+== suggest-icon-exclude GET /api/v1/onboarding/suggest-icon?kind=category&name=Rent&type=expense&exclude=house,,rocket_ship [owner] -> 200
+{"success":true,"message":"","data":{"icon":""}}
+
 == suggest-icon-readonly GET /api/v1/onboarding/suggest-icon?kind=account&name=Cash [readonly] -> 200
 {"success":true,"message":"","data":{"icon":""}}
 
@@ -15,6 +21,9 @@
 
 == err:suggest-icon-blank-name GET /api/v1/onboarding/suggest-icon?kind=category&name=%20%20 [owner] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"name":["This value should not be blank."]}}
+
+== err:suggest-icon-too-many-excluded GET /api/v1/onboarding/suggest-icon?kind=category&name=Rent&exclude=x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"exclude":["This value is too long."]}}
 
 == err:suggest-icon-bad-type GET /api/v1/onboarding/suggest-icon?kind=category&name=Mortgage&type=transfer [owner] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"type":["The value you selected is not a valid choice."]}}

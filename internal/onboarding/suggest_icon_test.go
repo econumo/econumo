@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/econumo/econumo/icons"
 	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/onboarding"
@@ -268,5 +270,192 @@ func TestSuggestIcon_OnlyRealAnswersAreCached(t *testing.T) {
 				t.Fatalf("calls = %d, want %d", n, tc.calls)
 			}
 		})
+	}
+}
+
+// countingUsage counts how often the user's category icons are read.
+type countingUsage struct {
+	mu    sync.Mutex
+	calls int
+	icons []string
+	err   error
+}
+
+func (u *countingUsage) UsedIcons(context.Context, vo.Id) ([]string, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.calls++
+	return u.icons, u.err
+}
+
+func (u *countingUsage) count() int {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.calls
+}
+
+func rated(choice string, probs map[string]float64) ai.Answer {
+	return ai.Answer{Type: ai.QuestionChoice, Choice: choice, Confidence: probs[choice], Probabilities: probs}
+}
+
+func sentCriteria(t *testing.T, d *suggestDecider) map[string]string {
+	t.Helper()
+	if len(d.req.Questions) != 1 {
+		t.Fatalf("questions = %d", len(d.req.Questions))
+	}
+	for _, q := range d.req.Questions {
+		return q.Criteria
+	}
+	return nil
+}
+
+// A category's taken icons are the client's exclude list and the icons the
+// user's categories show; the question offers neither.
+func TestSuggestIcon_ExcludedNotOffered(t *testing.T) {
+	d := picking(rated("cottage", map[string]float64{"cottage": 0.9}))
+	svc, _ := newSvc(d, nil)
+	svc.SetIconUsage(fakeIconUsage{"home", "i"})
+	req := mortgage
+	req.Exclude = []string{"house", "rocket_ship", "house"}
+	if icon := suggest(t, svc, context.Background(), req); icon != "cottage" {
+		t.Fatalf("icon = %q", icon)
+	}
+	criteria := sentCriteria(t, d)
+	if _, ok := criteria["house"]; ok {
+		t.Fatal("an excluded icon is offered")
+	}
+	if _, ok := criteria["home"]; ok {
+		t.Fatal("an icon a category shows is offered")
+	}
+	if len(criteria) != 253 || criteria["cottage"] == "" {
+		t.Fatalf("criteria = %d options", len(criteria))
+	}
+}
+
+// The model's choice may still be a taken icon: the next free icon it rates
+// at or above the threshold is suggested instead.
+func TestSuggestIcon_TakenChoiceFallsToTheNextFree(t *testing.T) {
+	d := picking(rated("house", map[string]float64{"house": 0.8, "home": 0.15, "cottage": 0.05}))
+	svc, _ := newSvc(d, nil)
+	req := mortgage
+	req.Exclude = []string{"house"}
+	if icon := suggest(t, svc, context.Background(), req); icon != "home" {
+		t.Fatalf("icon = %q", icon)
+	}
+}
+
+func TestSuggestIcon_AllGoodIconsTaken(t *testing.T) {
+	d := picking(rated("house", map[string]float64{"house": 0.85, "cottage": 0.09}))
+	svc, _ := newSvc(d, nil)
+	svc.SetIconUsage(fakeIconUsage{"house"})
+	if icon := suggest(t, svc, context.Background(), mortgage); icon != "" || d.count() != 1 {
+		t.Fatalf("icon = %q, calls %d", icon, d.count())
+	}
+}
+
+// The threshold applies to the probability of the choice, not to the reply's
+// confidence, when the answer carries probabilities.
+func TestSuggestIcon_ThresholdOnTheChoiceProbability(t *testing.T) {
+	d := picking(ai.Answer{Type: ai.QuestionChoice, Choice: "house", Confidence: 0.9, Probabilities: map[string]float64{"house": 0.05}})
+	svc, _ := newSvc(d, nil)
+	if icon := suggest(t, svc, context.Background(), mortgage); icon != "" {
+		t.Fatalf("icon = %q", icon)
+	}
+}
+
+func TestSuggestIcon_EverythingTakenAsksNothing(t *testing.T) {
+	d := picking(choice("house", 1))
+	limiter := &countingLimiter{}
+	svc, _ := newSvc(d, limiter)
+	req := mortgage
+	req.Exclude = icons.AIChoices
+	if icon := suggest(t, svc, context.Background(), req); icon != "" || d.count() != 0 || len(limiter.scopes) != 0 {
+		t.Fatalf("icon = %q, calls %d, counted %d", icon, d.count(), len(limiter.scopes))
+	}
+}
+
+// An envelope may share an icon with a category: only the client's exclude
+// list (the budget's other envelopes) is taken, and only its name is sent.
+func TestSuggestIcon_EnvelopeUsesClientExcludeOnly(t *testing.T) {
+	d := picking(rated("home", map[string]float64{"home": 0.9}))
+	usage := &countingUsage{icons: []string{"home"}}
+	svc, _ := newSvc(d, nil)
+	svc.SetIconUsage(usage)
+	req := model.OnboardingSuggestIconRequest{Kind: "envelope", Name: " Housing ", Type: "expense", Currency: "EUR", Exclude: []string{"house"}}
+	if icon := suggest(t, svc, context.Background(), req); icon != "home" {
+		t.Fatalf("icon = %q", icon)
+	}
+	if usage.count() != 0 {
+		t.Fatal("the user's category icons were read for an envelope")
+	}
+	criteria := sentCriteria(t, d)
+	if _, ok := criteria["house"]; ok || len(criteria) != 254 {
+		t.Fatalf("criteria = %d options", len(criteria))
+	}
+	st := sentState(t, d)
+	if len(st.Items) != 1 || len(st.Items[0]) != 2 || st.Items[0]["name"] != "Housing" || st.Items[0]["key"] == "" {
+		t.Fatalf("state = %+v", st)
+	}
+	for _, q := range d.req.Questions {
+		if !strings.Contains(q.Instructions, "envelope") {
+			t.Fatalf("instructions = %s", q.Instructions)
+		}
+	}
+}
+
+// Accounts may share icons: neither the exclude list nor the user's icons
+// change what is offered, chosen or cached.
+func TestSuggestIcon_AccountIgnoresExclude(t *testing.T) {
+	d := picking(rated("credit_card", map[string]float64{"credit_card": 0.9}))
+	usage := &countingUsage{icons: []string{"credit_card"}}
+	svc, _ := newSvc(d, nil)
+	svc.SetIconUsage(usage)
+	req := model.OnboardingSuggestIconRequest{Kind: "account", Name: "Visa", Exclude: []string{"credit_card"}}
+	if icon := suggest(t, svc, context.Background(), req); icon != "credit_card" {
+		t.Fatalf("icon = %q", icon)
+	}
+	if len(sentCriteria(t, d)) != 255 || usage.count() != 0 {
+		t.Fatalf("criteria = %d, usage reads %d", len(sentCriteria(t, d)), usage.count())
+	}
+	req.Exclude = nil
+	if icon := suggest(t, svc, context.Background(), req); icon != "credit_card" || d.count() != 1 {
+		t.Fatalf("icon = %q, calls %d", icon, d.count())
+	}
+}
+
+// A cached answer never suggests an icon taken since: the taken set is part
+// of the cache key.
+func TestSuggestIcon_CacheRespectsTaken(t *testing.T) {
+	d := picking(rated("house", map[string]float64{"house": 0.9, "home": 0.2}))
+	usage := &countingUsage{}
+	svc, _ := newSvc(d, nil)
+	svc.SetIconUsage(usage)
+	if icon := suggest(t, svc, context.Background(), mortgage); icon != "house" {
+		t.Fatalf("icon = %q", icon)
+	}
+	excluded := mortgage
+	excluded.Exclude = []string{"house"}
+	if icon := suggest(t, svc, context.Background(), excluded); icon != "home" || d.count() != 2 {
+		t.Fatalf("icon = %q, calls %d", icon, d.count())
+	}
+	usage.mu.Lock()
+	usage.icons = []string{"house"}
+	usage.mu.Unlock()
+	if icon := suggest(t, svc, context.Background(), mortgage); icon != "home" || d.count() != 2 {
+		t.Fatalf("icon = %q, calls %d (the same taken set is cached)", icon, d.count())
+	}
+	// unknown names and the order of the list do not matter
+	excluded.Exclude = []string{"rocket_ship", "house", "house"}
+	if icon := suggest(t, svc, context.Background(), excluded); icon != "home" || d.count() != 2 {
+		t.Fatalf("icon = %q, calls %d", icon, d.count())
+	}
+}
+
+func TestSuggestIcon_UnreadableUsageSuggestsNothing(t *testing.T) {
+	d := picking(choice("house", 1))
+	svc, _ := newSvc(d, nil)
+	svc.SetIconUsage(&countingUsage{err: errors.New("down")})
+	if icon := suggest(t, svc, context.Background(), mortgage); icon != "" || d.count() != 0 {
+		t.Fatalf("icon = %q, calls %d", icon, d.count())
 	}
 }
