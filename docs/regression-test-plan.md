@@ -1437,9 +1437,9 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       of a SimpleFIN sync on the page that ran it); with no AI configured, none appears. 📱
 - [ ] Two taps at the same new merchant a second apart give ONE Suggested rules row with
       "2 transactions". 📱
-- [ ] A merchant whose name resembles one of the owner's existing payees gets that payee in its
-      Suggested rules row only on a server with both `model` and `decision_model`; with only
-      `model` the row still appears and keeps the chat model's category and payee. 📱
+- [ ] On a server with only `model`, a Suggested rules row keeps the chat model's category and gets a
+      payee only when the merchant matches an existing payee name exactly; with both `model` and
+      `decision_model` an existing payee with a similar name is picked by the decision. 📱
 - [ ] A payee-only expense suggestion never takes an income row from the same merchant (a refund
       gets its own row, read as income). 📱
 - [ ] Accepting a suggestion whose transaction already had a payee set by hand fills only the

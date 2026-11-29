@@ -330,8 +330,10 @@ client, so network included):
   languages.
 - Icon descriptions (`icons/descriptions.json`): Jev category icons 30/33 ->
   33/33; Luna answers under 0.5 confidence 6-7 -> 0-1 per run; one icon
-  275 ms on Luna, 190 ms on Jev (median). Production icon evals with
-  descriptions on Luna decisions: 33/33 and 16/16 in both languages.
+  275 ms on Luna, 190 ms on Jev (median). Luna decisions, spike prompts
+  (2026-11-28): 32/33 category and 15-16/16 account icons. Production prompts
+  with descriptions (Task 6 eval): Luna 33/33 and 16/16 in both languages;
+  Jev with descriptions 33/33 category and 16/16 account icons.
   Descriptions add about 65% input tokens.
 - Not measured: Jev cold start.
 

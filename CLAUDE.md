@@ -554,7 +554,7 @@ Two kinds of call, each with its own model (`model=` chat, `decision_model=` dec
 OpenRouter). **Chat** (completions): rule suggestions step 1, `suggest-match-text`, the CSV
 import wizard's `suggest-import-columns`. **Decisions** (`/api/alpha/decisions`, one
 yes/no or pick-one answer per question with a confidence): onboarding savings detection (one
-noul per account, threshold 0.5), icon suggestions while typing plus the onboarding/import
+0-1 yes/no probability per account, threshold 0.5), icon suggestions while typing plus the onboarding/import
 icon review (one choice per item over the 255-icon catalogue, described in
 `icons/descriptions.json`, threshold 0.1) and the import payee pick (step 2 of the rule
 suggestion job, one choice per row over candidates + none, threshold 0.5; runs only with
