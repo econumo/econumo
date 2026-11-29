@@ -615,16 +615,16 @@ it('the labels folder is never part of the edit-structure surface', async () => 
   expect(screen.queryByTestId('wrapped-label-kid-a')).not.toBeInTheDocument()
 })
 
-it('omits the labels block entirely when there are no labels', async () => {
+it('keeps the labels folder line in a month with no labelled spending and says so when unfolded', async () => {
+  const user = userEvent.setup()
   renderTable((budget) => {
     budget.structure.labels = []
   })
-  await screen.findByTestId('budget-table')
-  expect(screen.queryByTestId('budget-labels-section')).not.toBeInTheDocument()
-  // the heading itself carries its own testid, so this fails if the section
-  // ever renders headless (the untranslated catalog-key text is not a stable
-  // thing to assert against, before or after Task 8 lands real copy)
-  expect(screen.queryByTestId('budget-labels-heading')).not.toBeInTheDocument()
+  const section = await screen.findByTestId('budget-labels-section')
+  expect(within(section).getByTestId('budget-labels-heading')).toBeInTheDocument()
+  expect(screen.queryByTestId('budget-labels-empty')).not.toBeInTheDocument()
+  await user.click(within(section).getByRole('button', { name: 'Labels' }))
+  expect(within(section).getByTestId('budget-labels-empty')).toBeInTheDocument()
 })
 
 it('the labels block sits after Uncategorized and Archive, last before Total', async () => {

@@ -1927,7 +1927,8 @@
           },
           "labels": {
             "heading": "Etiquetas",
-            "info": "Las etiquetas muestran en qué se va tu dinero. Marca personas, mascotas o lugares — un hijo, un perro, una segunda vivienda — y comprueba cuánto gastas. Una transacción puede llevar varias etiquetas."
+            "info": "Las etiquetas muestran en qué se va tu dinero. Marca personas, mascotas o lugares — un hijo, un perro, una segunda vivienda — y comprueba cuánto gastas. Una transacción puede llevar varias etiquetas.",
+            "empty": "Este mes no hay gastos con etiquetas"
           },
           "uncategorized": {
             "info": "Gastos que aún no tienen categoría. Asigna una categoría a estas transacciones y pasarán al presupuesto de arriba, donde podrás planificarlos."

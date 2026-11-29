@@ -552,6 +552,15 @@ it('tapping a label opens its sheet', async () => {
   expect(props.onShowTransactions).not.toHaveBeenCalled()
 })
 
+it('keeps the labels card in a month with no labelled spending and says so when unfolded', async () => {
+  renderView({}, (b) => {
+    b.structure.labels = []
+  })
+  expect(screen.queryByTestId('phone-labels-empty')).not.toBeInTheDocument()
+  await userEvent.click(within(screen.getByTestId('phone-labels')).getByRole('button', { name: 'Labels' }))
+  expect(screen.getByTestId('phone-labels-empty')).toBeInTheDocument()
+})
+
 it('an empty income folder reads as dashes in its Planned and Received', async () => {
   renderView({
     planMonth: {

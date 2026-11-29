@@ -1927,7 +1927,8 @@
           },
           "labels": {
             "heading": "Étiquettes",
-            "info": "Les étiquettes montrent à quoi sert votre argent. Marquez des personnes, des animaux ou des lieux — un enfant, un chien, une résidence secondaire — et voyez combien vous dépensez. Une transaction peut porter plusieurs étiquettes."
+            "info": "Les étiquettes montrent à quoi sert votre argent. Marquez des personnes, des animaux ou des lieux — un enfant, un chien, une résidence secondaire — et voyez combien vous dépensez. Une transaction peut porter plusieurs étiquettes.",
+            "empty": "Aucune dépense étiquetée ce mois-ci"
           },
           "uncategorized": {
             "info": "Dépenses sans catégorie pour l'instant. Attribuez une catégorie à ces transactions et elles rejoindront le budget ci-dessus, où vous pourrez les planifier."

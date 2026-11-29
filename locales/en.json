@@ -1927,7 +1927,8 @@
           },
           "labels": {
             "heading": "Labels",
-            "info": "Labels show what your money goes on. Mark people, pets or places — a kid, a dog, a second home — and see how much you spend. A transaction can carry several labels."
+            "info": "Labels show what your money goes on. Mark people, pets or places — a kid, a dog, a second home — and see how much you spend. A transaction can carry several labels.",
+            "empty": "No labelled spending this month"
           },
           "uncategorized": {
             "info": "Spending with no category yet. Assign a category to these transactions and they move into the budget above, where you can plan for them."

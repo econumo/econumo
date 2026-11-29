@@ -1927,7 +1927,8 @@
           },
           "labels": {
             "heading": "Etykiety",
-            "info": "Etykiety pokazują, na co idą pieniądze. Oznaczaj osoby, zwierzęta lub miejsca — dziecko, psa, drugi dom — i sprawdzaj, ile wydajesz. Transakcja może mieć kilka etykiet."
+            "info": "Etykiety pokazują, na co idą pieniądze. Oznaczaj osoby, zwierzęta lub miejsca — dziecko, psa, drugi dom — i sprawdzaj, ile wydajesz. Transakcja może mieć kilka etykiet.",
+            "empty": "W tym miesiącu brak wydatków z etykietami"
           },
           "uncategorized": {
             "info": "Wydatki bez kategorii. Przypisz tym transakcjom kategorię, a trafią do budżetu powyżej, gdzie można je zaplanować."

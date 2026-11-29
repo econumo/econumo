@@ -1927,7 +1927,8 @@
           },
           "labels": {
             "heading": "Etichette",
-            "info": "Le etichette mostrano in cosa finiscono i tuoi soldi. Contrassegna persone, animali o luoghi — un figlio, un cane, una seconda casa — e scopri quanto spendi. Una transazione può avere diverse etichette."
+            "info": "Le etichette mostrano in cosa finiscono i tuoi soldi. Contrassegna persone, animali o luoghi — un figlio, un cane, una seconda casa — e scopri quanto spendi. Una transazione può avere diverse etichette.",
+            "empty": "Nessuna spesa con etichette questo mese"
           },
           "uncategorized": {
             "info": "Spese ancora senza categoria. Assegna una categoria a queste transazioni e passeranno nel budget qui sopra, dove potrai pianificarle."

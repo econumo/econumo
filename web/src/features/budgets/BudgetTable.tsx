@@ -609,7 +609,11 @@ function LabelsFolder({
         <span className="flex-1" />
         {actionsColumn ? <ActionsSpacer /> : null}
       </div>
-      {open ? (
+      {open && labels.length === 0 ? (
+        <p className={`${ROW_INDENT['in-folder']} px-2 py-1 text-xs text-muted-foreground`} data-testid="budget-labels-empty">
+          {t('budgets.page.budget.structure.labels.empty')}
+        </p>
+      ) : open ? (
         <ul>
           {labels.map((label) => (
             <LabelRow key={label.id} label={label} currency={currency} opts={opts} future={future} onLabelClick={onLabelClick} menu={labelMenu?.(label)} />
@@ -808,7 +812,7 @@ export function BudgetTable({
       {/* an ephemeral folder, last: none of the edit-mode props (folder
           actions, drag handles, section/row wrappers) reach it, so it can
           never be renamed, moved, deleted, or become a drop target */}
-      {!folded && labels.length > 0 ? (
+      {!folded ? (
         <LabelsFolder
           labels={labels}
           currency={budgetCurrency}

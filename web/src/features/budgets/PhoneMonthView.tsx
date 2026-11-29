@@ -650,8 +650,7 @@ export function PhoneMonthView({
         : null}
       {buckets.uncategorized.elements.length > 0 ? folderCard('__uncategorized__', '__uncategorized__', null, buckets.uncategorized) : null}
       {buckets.archive.elements.length > 0 ? folderCard('__archive__', 'archived', t('budgets.page.budget.structure.in_archive'), buckets.archive) : null}
-      {labels.length > 0 ? (
-        <Card testId="phone-labels">
+      <Card testId="phone-labels">
           <button
             type="button"
             aria-expanded={labelsOpen}
@@ -661,9 +660,14 @@ export function PhoneMonthView({
             {labelsOpen ? <ChevronDown className="size-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
             {t('budgets.page.budget.structure.labels.heading')}
           </button>
-          {labelsOpen ? labels.map(labelRow) : null}
+          {labelsOpen && labels.length === 0 ? (
+            <p className="px-2 pb-2 text-xs text-muted-foreground" data-testid="phone-labels-empty">
+              {t('budgets.page.budget.structure.labels.empty')}
+            </p>
+          ) : labelsOpen ? (
+            labels.map(labelRow)
+          ) : null}
         </Card>
-      ) : null}
 
 
       <section

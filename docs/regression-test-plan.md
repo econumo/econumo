@@ -1922,6 +1922,10 @@ and on tablet/phone only with a hardware keyboard.
       below Uncategorized and Archived (desktop: right above the Total row;
       phone: right above the Total card), and still shows when neither of those
       has anything to show.
+- [ ] 📱 The Labels folder line shows in every month, also when no label
+      has spending that month (and for a user with no labels): unfolded, it
+      reads "No labelled spending this month" in grey; in a month with
+      labelled spending it lists only the labels that have some.
 - [ ] "Budget" / "Plan" (desktop and tablet) are plain words at the start
       of the month row, the current one underlined and bold. Switching between
       /budget and /plan moves neither the two words nor the ‹ › arrows by a

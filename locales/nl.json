@@ -1927,7 +1927,8 @@
           },
           "labels": {
             "heading": "Labels",
-            "info": "Labels laten zien waaraan uw geld wordt besteed. Markeer personen, huisdieren of plaatsen — een kind, een hond, een tweede woning — en zie hoeveel u uitgeeft. Een transactie kan meerdere labels dragen."
+            "info": "Labels laten zien waaraan uw geld wordt besteed. Markeer personen, huisdieren of plaatsen — een kind, een hond, een tweede woning — en zie hoeveel u uitgeeft. Een transactie kan meerdere labels dragen.",
+            "empty": "Deze maand geen uitgaven met labels"
           },
           "uncategorized": {
             "info": "Uitgaven zonder categorie. Wijs deze transacties een categorie toe, dan verhuizen ze naar het budget hierboven, waar u ze kunt inplannen."
