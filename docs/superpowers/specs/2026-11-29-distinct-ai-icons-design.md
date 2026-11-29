@@ -78,11 +78,9 @@ return:
     expense together, excluding the items in this review;
   - accounts: icons of the user's own non-deleted accounts, excluding the items
     in this review.
-  Placeholder and legacy default icons (`radio_button_unchecked`, `star`,
-  `local_offer`, `category`, `wallet`, `credit_card`) never count as taken: they
-  mean "no real icon yet". (My call: `star`, `credit_card` and `wallet` are also
-  real catalogue icons, but most existing uses are defaults; treating them as
-  free keeps one old default from blocking a good suggestion.)
+  Every icon counts, old defaults (`star`, `credit_card`, `wallet`, …)
+  included: they are regular icons (Dmitry: as few exceptions as possible).
+  The placeholder is never an AI choice, so it never needs excluding.
 - **Candidates**: for each answered item (not refused, type `choice`), every
   (item, icon) pair with icon in the AI list, icon not taken, probability ≥
   `iconThreshold` (0.1).
@@ -108,8 +106,7 @@ the taken icons as the question's criteria; the answer must still reach
   Accounts/Categories steps and the user's saved categories/accounts the SPA
   has cached. The server adds the user's own saved icons for that kind (same
   taken rule as the review). `Validate()`: at most 256 entries, each a
-  catalogue name; unknown names are ignored, not an error. Placeholder and
-  legacy default icons in `exclude` are ignored. Icon names are not user data,
+  catalogue name; unknown names are ignored, not an error. Icon names are not user data,
   so this stays within the AI data allowlist. The apiparity golden for
   `suggest-icon` gains a scenario with `exclude`.
 - **Caches**: the server cache key includes a hash of the effective taken set
