@@ -4,14 +4,28 @@ import type { CreateRecurringDto, PostRecurringPayload, RecurringDto } from '@/a
 import type { Id } from '@/api/types'
 import type { TransactionDto } from '@/api/dto/transaction'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
+import { METRICS, trackEvent } from '@/lib/metrics'
 import { beginLocalWrite, noteOwnWrite, patchTransactions } from '@/features/transactions/revisionTracking'
+
+function byNextPayment(items: RecurringDto[]): RecurringDto[] {
+  return [...items].sort((a, b) => (a.nextPaymentAt < b.nextPaymentAt ? -1 : a.nextPaymentAt > b.nextPaymentAt ? 1 : 0))
+}
 
 export function useRecurring() {
   return useQuery({
     queryKey: queryKeys.recurring,
     queryFn: recurringApi.getRecurringList,
     staleTime: TEN_MINUTES,
-    select: (items) => [...items].sort((a, b) => (a.nextPaymentAt < b.nextPaymentAt ? -1 : a.nextPaymentAt > b.nextPaymentAt ? 1 : 0)),
+    select: byNextPayment,
+  })
+}
+
+export function useActiveRecurring() {
+  return useQuery({
+    queryKey: queryKeys.recurring,
+    queryFn: recurringApi.getRecurringList,
+    staleTime: TEN_MINUTES,
+    select: (items) => byNextPayment(items).filter((r) => r.completedAt === null),
   })
 }
 
@@ -82,9 +96,40 @@ export function useDeleteRecurring() {
   })
 }
 
+// posting or skipping the last payment completes the series on the server, and
+// neither answer says so
 export function useSkipRecurring() {
+  const queryClient = useQueryClient()
   const replace = useReplaceRecurring()
-  return useMutation({ mutationFn: (id: Id) => recurringApi.skipRecurring(id), onSuccess: replace })
+  return useMutation({
+    mutationFn: (id: Id) => recurringApi.skipRecurring(id),
+    onSuccess: (item) => {
+      replace(item)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
+    },
+  })
+}
+
+export function useCompleteRecurring() {
+  const replace = useReplaceRecurring()
+  return useMutation({
+    mutationFn: (id: Id) => recurringApi.completeRecurring(id),
+    onSuccess: (item) => {
+      replace(item)
+      trackEvent(METRICS.RECURRING_COMPLETE)
+    },
+  })
+}
+
+export function useUncompleteRecurring() {
+  const replace = useReplaceRecurring()
+  return useMutation({
+    mutationFn: (id: Id) => recurringApi.uncompleteRecurring(id),
+    onSuccess: (item) => {
+      replace(item)
+      trackEvent(METRICS.RECURRING_UNCOMPLETE)
+    },
+  })
 }
 
 export function usePostRecurring() {
@@ -105,6 +150,7 @@ export function usePostRecurring() {
         (prev ?? []).map((r) => (r.id === payload.recurringId ? { ...r, nextPaymentAt: result.nextPaymentAt } : r)),
       )
       invalidateBudget()
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
     },
   })
 }

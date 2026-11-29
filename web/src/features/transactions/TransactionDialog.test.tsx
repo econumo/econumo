@@ -567,7 +567,7 @@ it('posting a recurring template: regular add dialog + date prefill, submits to 
   const wireRecurringDto: RecurringDto = {
     id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '42.5', categoryId: 'cat-food', payeeId: null, tagId: null, labelIds: [], description: 'rent',
-    schedule: 'monthly', nextPaymentAt: `${dueDay} 00:00:00`,
+    schedule: 'monthly', nextPaymentAt: `${dueDay} 00:00:00`, endsAt: null, completedAt: null,
   }
   let createCalled = false
   let postBody: Record<string, unknown> | undefined
@@ -909,7 +909,7 @@ it('posting a template sends the chips the user actually left checked', async ()
   const wireRecurringWithLabels: RecurringDto = {
     id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '42.5', categoryId: 'cat-food', payeeId: null, tagId: null, labelIds: ['label1'],
-    description: 'rent', schedule: 'monthly', nextPaymentAt: '2026-07-05 00:00:00',
+    description: 'rent', schedule: 'monthly', nextPaymentAt: '2026-07-05 00:00:00', endsAt: null, completedAt: null,
   }
   server.use(...coreHandlers({ labels: [...fixtureLabels, wireLabel()] }))
   let postBody: Record<string, unknown> | undefined
@@ -1555,7 +1555,7 @@ describe('offline', () => {
     const template: RecurringDto = {
       id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
       amount: '42.5', categoryId: 'cat-food', payeeId: null, tagId: null, labelIds: [],
-      description: 'rent', schedule: 'monthly', nextPaymentAt: '2026-07-05 00:00:00',
+      description: 'rent', schedule: 'monthly', nextPaymentAt: '2026-07-05 00:00:00', endsAt: null, completedAt: null,
     }
     useUiStore.getState().openTransactionModal({ postRecurring: template })
     expect(await screen.findByRole('button', { name: 'Add' })).toBeDisabled()

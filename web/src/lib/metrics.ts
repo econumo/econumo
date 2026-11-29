@@ -141,6 +141,8 @@ export const METRICS = {
   BUDGET_TRANSACTIONS_OPEN: 'appBudgetTransactionsOpen',
   BUDGET_UPDATE_COMMENT: 'appBudgetUpdateComment',
   BUDGET_DELETE_COMMENT: 'appBudgetDeleteComment',
+  RECURRING_COMPLETE: 'appRecurringComplete',
+  RECURRING_UNCOMPLETE: 'appRecurringUncomplete',
   TAG_CREATE: 'appTagCreate',
   TAG_UPDATE: 'appTagUpdate',
   TAG_ORDER_LIST: 'appTagOrderList',

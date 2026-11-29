@@ -148,6 +148,7 @@ export function buildRecurringPayload(form: RecurringFormState): CreateRecurring
     description: form.description || '',
     schedule: form.schedule,
     nextPaymentAt: form.nextPaymentAt,
+    endsAt: null,
     // create-from-transaction only; edits never carry a source
     ...(form.sourceTransactionId ? { sourceTransactionId: realIdOf(form.sourceTransactionId) } : {}),
   }
