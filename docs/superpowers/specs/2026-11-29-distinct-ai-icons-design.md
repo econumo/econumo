@@ -1,0 +1,215 @@
+# Distinct AI icons and a neutral placeholder
+
+Status: design, 2026-11-29.
+
+## Why
+
+The AI icon suggestions hand out the same icon again and again: two savings
+accounts created in onboarding both get the piggy bank, and categories double
+up the same way. Each decision question is asked on its own, so nothing tells
+the model that "Groceries" already took the cart. The placeholder a new item
+shows (`star`) also reads as "favorite", not "no icon yet".
+
+## Goals
+
+- The AI never gives two of the user's categories the same icon, and never
+  two of the user's accounts the same icon ("same" = the exact icon name;
+  look-alikes such as `coffee`/`local_cafe` are fine).
+- Icons the user already uses count as taken, in the onboarding/import review
+  and in the suggestion while typing a new name.
+- One neutral placeholder, the empty ring (`radio_button_unchecked`), for every
+  new category, envelope and account until a real icon is picked. It is the
+  256th catalogue icon and never one of the AI's choices.
+- The 255 AI-choosable icons lean toward accounts and common categories.
+
+## Non-goals
+
+- Look-alike detection or icon similarity groups.
+- Rewriting icons users already have (existing `star`, `credit_card`, `wallet`
+  stay; stored icons are never rewritten).
+- Constraining what users pick by hand: two items may share an icon if the user
+  chooses so.
+- Envelopes, tags, labels and payees in the uniqueness rule (envelopes only get
+  the new placeholder).
+
+## Anti-goals
+
+- A far-fetched icon just to stay unique: when an item's best free icon is
+  below the existing confidence threshold (0.1), it keeps the placeholder.
+- Extra AI calls or added latency: uniqueness comes from the probabilities the
+  model already returns.
+- Repainting an icon the user picked (the conditional `ReplaceIcon` rule stays).
+
+## Approaches
+
+1. **Assign from the returned probabilities (chosen).** Each decision answer
+   carries `probabilities` over every option. Drop taken icons, then hand out
+   icons greedily: repeatedly take the highest remaining (item, icon)
+   probability, assign it, and remove that item and icon. No extra calls,
+   deterministic, testable without the model.
+2. Tell the model which icons are taken and ask item by item. Needs one request
+   per item in sequence (a 30-category import goes from ~1 s to 10+ s).
+   Rejected: slow for no better result.
+3. Keep today's picks and drop duplicates after. Losers get no icon. Rejected:
+   many items end up with the placeholder.
+
+Catalogue size: Dmitry chose to rebalance the existing 255 (option B) rather
+than grow the catalogue.
+
+## Design
+
+### Decision answers keep their probabilities
+
+`ai.Answer` gains `Probabilities map[string]float64` (the `probabilities`
+object of a `choice` answer, keyed by option key). Existing fields and
+behaviour stay. Verified live 2026-11-28: OpenRouter's choice answers carry a
+probability for every option.
+
+### Assignment (onboarding/import icon review)
+
+`reviewIcons` (`internal/onboarding/review.go`) already asks one `choice` per
+item, in parts of at most 25, at most 100 items per review. After all parts
+return:
+
+- **Taken set**, per kind:
+  - categories: icons of the user's own non-archived categories, income and
+    expense together, excluding the items in this review;
+  - accounts: icons of the user's own non-deleted accounts, excluding the items
+    in this review.
+  Placeholder and legacy default icons (`radio_button_unchecked`, `star`,
+  `local_offer`, `category`, `wallet`, `credit_card`) never count as taken: they
+  mean "no real icon yet". (My call: `star`, `credit_card` and `wallet` are also
+  real catalogue icons, but most existing uses are defaults; treating them as
+  free keeps one old default from blocking a good suggestion.)
+- **Candidates**: for each answered item (not refused, type `choice`), every
+  (item, icon) pair with icon in the AI list, icon not taken, probability ≥
+  `iconThreshold` (0.1).
+- **Greedy**: sort candidates by probability descending (ties: item order in
+  the review, then icon name); walk the list, assign when both the item and the
+  icon are still free. Items left without an icon keep the placeholder.
+- Writes go through the existing conditional `ReplaceIcon` unchanged.
+
+Categories and accounts are separate pools (a category and an account may share
+an icon).
+
+### Typing suggestion
+
+`SuggestIcon` (`internal/onboarding/suggest_icon.go`) sends the AI list minus
+the user's taken icons for that kind (same taken rule as above) as the
+question's criteria. The answer must still reach `iconThreshold`. The per-user
+cache key must include something that changes when the taken set changes (e.g.
+a hash of the taken icons), or the cache is dropped for this call; builder's
+call which.
+
+The feature needs read access to the user's categories and accounts with their
+icons and archived/deleted flags: add a small port in `internal/onboarding`
+wired in `internal/server` (dependency rule: features never import features).
+
+### Placeholder: the empty ring
+
+- Name: `radio_button_unchecked`. One constant on each side:
+  `model.PlaceholderIcon` (Go) and `placeholderIcon` (`web/src/lib/icons.ts`).
+- Used for every new item without a chosen icon:
+  - `model.DefaultIcon` (category create without icon; API/MCP) →
+    placeholder; `internal/debt/read.go` follows it;
+  - `model.ImportCategoryIcon` and `model.ImportAccountIcon` (CSV import) →
+    placeholder;
+  - SPA defaults `defaultCategoryIcon`, `defaultEnvelopeIcon`,
+    `defaultAccountIcon` and the onboarding steps → placeholder.
+- The review's repaintable sets keep the old defaults and add the placeholder:
+  categories `{radio_button_unchecked, star, local_offer, category}`, accounts
+  `{radio_button_unchecked, wallet}`.
+- Catalogue: `icons/icons.json` gets `radio_button_unchecked` as entry 256, so
+  the picker shows it. The AI list is the catalogue minus the placeholder
+  (exactly 255); `icons.Descriptions` keeps 255 entries (no description for the
+  placeholder). Tests: AI list ≤ 255 and excludes the placeholder; every AI
+  icon has a description.
+- Goldens (apiparity/mcpparity) that show a default icon change: regenerate and
+  inspect.
+
+### Catalogue rebalance (37 out, 37 in)
+
+The 16 avatar icons stay (the avatar pool in `internal/user/avatar.go` must be
+a subset of the catalogue). Eval fixtures that list a removed icon as an
+accepted alternative drop it from their lists.
+
+**Out (37):** `sports_volleyball`, `sports_baseball`, `sports_cricket`,
+`sports_rugby`, `sports_hockey`, `sports_football`, `kitesurfing`,
+`paragliding`, `snowshoeing`, `sledding`, `roller_skating`, `rowing`,
+`kayaking`, `scuba_diving`, `skateboarding`, `snowboarding`, `ice_skating`,
+`surfing`, `sports_motorsports`, `snowmobile`, `sentiment_neutral`,
+`sentiment_dissatisfied`, `mood`, `android`, `battery_6_bar`, `mouse`, `print`,
+`layers`, `tag`, `alarm`, `signpost`, `castle`, `factory`, `festival`, `mic`,
+`pest_control`, `soup_kitchen`.
+
+**In (37)**, with descriptions (all names verified in the Material Symbols
+metadata, 2026-11-29):
+
+| Icon | Description |
+|---|---|
+| atm | ATM: cash withdrawal, ATM fees |
+| local_atm | banknote with card: cash, ATM |
+| contactless | contactless symbol: tap-to-pay card |
+| add_card | card with plus: new card, prepaid card |
+| card_membership | membership card: store card, membership |
+| request_quote | document with dollar: invoices, bills to pay |
+| monetization_on | dollar coin: earnings, income, side income |
+| attach_money | dollar sign: money, USD account |
+| universal_currency | currency symbol: multi-currency account |
+| show_chart | line chart: stocks, investments |
+| pie_chart | pie chart: portfolio, budget split |
+| send_money | money in flight: transfers, remittances |
+| local_convenience_store | convenience store: corner shop, kiosk |
+| storefront | shop front: local shops, marketplace |
+| medication | pill bottle: medicine, prescriptions |
+| dentistry | tooth: dentist, dental care |
+| bakery_dining | croissant: bakery, pastries |
+| dinner_dining | plate of pasta: dinners, eating out |
+| liquor | bottle and glass: liquor store, spirits |
+| work | briefcase: job, salary, work expenses |
+| local_movies | film reel: cinema, movies |
+| car_rental | car with key: car rental, car sharing |
+| car_crash | crashed car: car insurance, accidents |
+| tire_repair | tire: tires, car service |
+| electrical_services | plug and wrench: electrician, electrical work |
+| plumbing | pipe wrench: plumber, plumbing |
+| cleaning_services | spray bottle: cleaning, housekeeping |
+| kitchen | fridge: kitchen, appliances |
+| family_restroom | family: family expenses, kids and parents |
+| content_cut | scissors: haircut, barber, hairdresser |
+| stroller | stroller: baby, toddler gear |
+| tv | television: TV, cable, streaming box |
+| photo_camera | camera: photography, photo prints |
+| gavel | gavel: legal fees, fines, court |
+| card_giftcard | gift box: gifts, presents |
+| pool | swimming pool: pool, swimming |
+| camping | tent: camping, outdoors |
+
+That leaves roughly 150 of the 255 for money/accounts and everyday categories
+(food, home, transport, health, kids, shopping, bills); the rest are hobbies,
+sports and the avatar icons.
+
+### Evals
+
+- New eval area per language in `internal/onboarding/aieval_test.go`: one review
+  of a realistic set (e.g. 3 savings-like accounts, 4 card accounts, categories
+  "Groceries", "Supermarket", "Restaurants", "Cafe", "Coffee", "Takeout") that
+  scores distinctness (no duplicate icons within each kind) and that every
+  assigned icon is in the case's accepted list. Existing icon areas keep
+  ≥ 90% per language.
+- Unit tests (no model): greedy assignment (ties, threshold, taken icons,
+  placeholder never taken, separate pools), typing suggestion excludes taken
+  icons, placeholder defaults on every create path, catalogue tests above.
+
+### Docs
+
+`docs/regression-test-plan.md`: new categories/accounts show the empty ring;
+onboarding/import gives distinct icons per kind; a typed name never gets an
+icon another category already uses. CLAUDE.md "AI integration": one line on the
+distinct-icon rule and the placeholder.
+
+## Left to the builder
+
+- Exact Go shapes of the taken-icons port and the assignment function.
+- Cache invalidation for the typing suggestion.
+- Wording of the eval case lists.
