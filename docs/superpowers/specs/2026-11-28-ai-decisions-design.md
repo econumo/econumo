@@ -183,9 +183,11 @@ keep ids out of the request. Icons use the icon names (unique, valid keys).
 
 ### Icon catalogue: 266 → 255
 
-Remove from `icons/icons.json`: `change_history`, `all_inclusive`,
-`extension`, `fingerprint`, `assistant_navigation`, `functions`, `blur_on`,
-`gesture`, `not_listed_location`, `my_location`, `near_me`
+Remove from `icons/icons.json`: `change_history`, `fingerprint`,
+`assistant_navigation`, `functions`, `not_listed_location`, `my_location`,
+`near_me`, `navigation`, `time_to_leave`, `mode_edit`, `sports_kabaddi`
+(`all_inclusive`, `extension`, `blur_on` and `gesture` stay: the avatar pool
+uses them)
 (`imagesearch_roller` stays: an eval fixture expects it for "Home
 improvement"). The catalogue is also the SPA's picker list
 (`web/src/lib/icons.ts` → `IconPicker`), so the 11 leave the picker too —
