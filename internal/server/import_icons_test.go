@@ -6,12 +6,14 @@ import (
 	"errors"
 	"mime/multipart"
 	"net/http"
-	"sort"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/econumo/econumo/internal/config"
+	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/test/fixture"
 )
 
@@ -76,30 +78,46 @@ func (e *onbEnv) idByName(table, name string) string {
 	return e.str(`SELECT id FROM `+table+` WHERE user_id = ? AND name = ?`, e.user, name)
 }
 
-type iconPrompt struct {
+// iconAsked is one item an icon request asks about.
+type iconAsked struct{ Key, Name, Type, Currency string }
+
+type iconRequest struct {
 	Timezone, Language string
-	Categories         []struct{ Key, Name, Type string }
-	Accounts           []struct{ Key, Name, Currency string }
+	Asked              []iconAsked
 }
 
-func (e *onbEnv) iconPrompts() map[string]iconPrompt {
+// iconRequests are the icon decision requests by kind ("categories",
+// "accounts"), each with the items its questions ask about.
+func (e *onbEnv) iconRequests() map[string][]iconRequest {
 	e.t.Helper()
-	out := map[string]iconPrompt{}
-	for i, raw := range e.ai.prompts {
-		var p iconPrompt
-		if err := json.Unmarshal([]byte(raw), &p); err != nil {
-			e.t.Fatal(err)
-		}
-		switch sys := e.ai.systems[i]; {
-		case strings.Contains(sys, `{"categories":`):
-			out["categories"] = p
-		case strings.Contains(sys, `{"accounts":`):
-			out["accounts"] = p
-		case strings.Contains(sys, `{"savings":`):
-			out["savings"] = p
+	out := map[string][]iconRequest{}
+	for _, kind := range []string{"categories", "accounts"} {
+		for _, i := range e.dec.of(kind) {
+			var st struct {
+				Timezone, Language string
+				Items              []iconAsked
+			}
+			if err := json.Unmarshal([]byte(e.dec.states[i]), &st); err != nil {
+				e.t.Fatal(err)
+			}
+			r := iconRequest{Timezone: st.Timezone, Language: st.Language}
+			for _, it := range st.Items {
+				if _, ok := e.dec.questions[i][it.Key]; ok {
+					r.Asked = append(r.Asked, it)
+				}
+			}
+			out[kind] = append(out[kind], r)
 		}
 	}
 	return out
+}
+
+func (e *onbEnv) iconCalls() int {
+	return len(e.dec.of("categories")) + len(e.dec.of("accounts"))
+}
+
+func pick(icon string) ai.Answer {
+	return ai.Answer{Type: ai.QuestionChoice, Choice: icon, Confidence: 0.4}
 }
 
 func TestCSVImport_ReviewsTheIconsOfWhatItCreated(t *testing.T) {
@@ -108,38 +126,41 @@ func TestCSVImport_ReviewsTheIconsOfWhatItCreated(t *testing.T) {
 	if _, err := e.db.Raw.Exec(e.db.Rebind(`UPDATE users SET timezone = ? WHERE id = ?`), "Europe/Berlin", e.user); err != nil {
 		t.Fatal(err)
 	}
-	e.ai.bySystem = func(string) (string, error) {
-		food, bonus, visa := e.idByName("categories", "Lebensmittel"), e.idByName("categories", "Bonus"), e.idByName("accounts", "Visa")
-		return `{"categories":[{"id":"` + strings.ToUpper(food) + `","icon":"shopping_cart"},{"id":"` + bonus + `","icon":"not_an_icon"},{"id":"` + w.salary + `","icon":"payments"}],` +
-			`"accounts":[{"id":"` + visa + `","icon":"credit_card"},{"id":"` + w.giro + `","icon":"savings"}]}`, nil
+	e.dec.icons = func(_, name string) ai.Answer {
+		return map[string]ai.Answer{
+			"Lebensmittel": pick("shopping_cart"), "Bonus": pick("not_an_icon"), "Gehalt": pick("payments"),
+			"Visa": pick("credit_card"), "Girokonto": pick("savings"),
+		}[name]
 	}
 	e.importCSV(iconsCSV)
 	food, bonus, visa := e.idByName("categories", "Lebensmittel"), e.idByName("categories", "Bonus"), e.idByName("accounts", "Visa")
 
-	if len(e.ai.prompts) != 2 {
-		t.Fatalf("prompts = %d, want category and account icons", len(e.ai.prompts))
+	reqs := e.iconRequests()
+	if e.iconCalls() != 2 || len(reqs["categories"]) != 1 || len(reqs["accounts"]) != 1 {
+		t.Fatalf("requests = %v, want one category and one account request", e.dec.kinds)
 	}
-	schemas := append([]string(nil), e.ai.schemas...)
-	sort.Strings(schemas)
-	if strings.Join(schemas, ",") != "account_icons,category_icons" {
-		t.Fatalf("schemas = %v", e.ai.schemas)
+	cats, accts := reqs["categories"][0], reqs["accounts"][0]
+	if len(cats.Asked) != 2 || len(accts.Asked) != 1 || accts.Asked[0].Name != "Visa" || accts.Asked[0].Key != "a1" || accts.Asked[0].Currency != "USD" {
+		t.Fatalf("requests = %+v", reqs)
 	}
-	parts := e.iconPrompts()
-	cats, accts := parts["categories"], parts["accounts"]
-	if len(cats.Categories) != 2 || len(accts.Accounts) != 1 || accts.Accounts[0].Name != "Visa" || accts.Accounts[0].Key != "a1" || accts.Accounts[0].Currency != "USD" {
-		t.Fatalf("prompts = %+v", parts)
-	}
-	for _, p := range []iconPrompt{cats, accts} {
-		if p.Language != "de" || p.Timezone != "Europe/Berlin" {
-			t.Fatalf("prompt facts = %+v", p)
+	for _, r := range []iconRequest{cats, accts} {
+		if r.Language != "de" || r.Timezone != "Europe/Berlin" {
+			t.Fatalf("request facts = %+v", r)
 		}
 	}
-	for i, raw := range e.ai.prompts {
-		if strings.Contains(raw, "Gehalt") || strings.Contains(raw, "Girokonto") {
-			t.Fatalf("prompt asks about an item the import did not create: %s", raw)
-		}
-		if left := time.Until(e.ai.deadlines[i]); left < 60*time.Second {
-			t.Fatalf("request %d has %s left, want its own 90 s budget", i, left)
+	for _, kind := range []string{"categories", "accounts"} {
+		for _, i := range e.dec.of(kind) {
+			if strings.Contains(e.dec.states[i], "Gehalt") || strings.Contains(e.dec.states[i], "Girokonto") {
+				t.Fatalf("request asks about an item the import did not create: %s", e.dec.states[i])
+			}
+			for _, q := range e.dec.questions[i] {
+				if q.Type != ai.QuestionChoice || len(q.Criteria) != 255 {
+					t.Fatalf("question = %s with %d options", q.Type, len(q.Criteria))
+				}
+			}
+			if left := time.Until(e.dec.deadlines[i]); left < 60*time.Second {
+				t.Fatalf("request %d has %s left, want its own 90 s budget", i, left)
+			}
 		}
 	}
 	if e.icon("categories", food) != "shopping_cart" || e.icon("categories", bonus) != model.ImportCategoryIcon || e.icon("accounts", visa) != "credit_card" {
@@ -151,8 +172,8 @@ func TestCSVImport_ReviewsTheIconsOfWhatItCreated(t *testing.T) {
 
 	// a second import that creates nothing asks nothing
 	e.importCSV("Date,Account,Amount,Category,Payee,Note\n2026-11-04,Visa,-3,Lebensmittel,,\n")
-	if len(e.ai.prompts) != 2 {
-		t.Fatalf("prompts = %d after an import that created nothing", len(e.ai.prompts))
+	if e.iconCalls() != 2 {
+		t.Fatalf("requests = %d after an import that created nothing", e.iconCalls())
 	}
 }
 
@@ -163,16 +184,13 @@ func TestCSVImport_ChunksAreReviewedOnce(t *testing.T) {
 	e.importChunk("Date,Account,Amount,Category,Payee,Note\n2026-11-01,Visa,-12.50,Lebensmittel,,\n")
 	e.importChunk("Date,Account,Amount,Category,Payee,Note\n2026-11-02,Girokonto,200,Bonus,,\n")
 	e.importChunk("Date,Account,Amount,Category,Payee,Note\n2026-11-03,Cash,-5,Kino,,\n")
-	if len(e.ai.prompts) != 0 {
-		t.Fatalf("prompts = %d before the import went quiet", len(e.ai.prompts))
+	if e.iconCalls() != 0 {
+		t.Fatalf("requests = %d before the import went quiet", e.iconCalls())
 	}
 	e.flushIcons()
-	if len(e.ai.prompts) != 2 {
-		t.Fatalf("prompts = %d, want one categories and one accounts request", len(e.ai.prompts))
-	}
-	parts := e.iconPrompts()
-	if len(parts["categories"].Categories) != 3 || len(parts["accounts"].Accounts) != 2 {
-		t.Fatalf("prompts = %+v", parts)
+	reqs := e.iconRequests()
+	if e.iconCalls() != 2 || len(reqs["categories"][0].Asked) != 3 || len(reqs["accounts"][0].Asked) != 2 {
+		t.Fatalf("requests = %+v", reqs)
 	}
 }
 
@@ -199,13 +217,9 @@ func TestCSVImport_EmptyChunksKeepOneReview(t *testing.T) {
 		t.Fatalf("timers: %d live of %d, want every chunk to reset one", live, scheduled)
 	}
 	e.flushIcons()
-	if len(e.ai.prompts) != 2 {
-		t.Fatalf("prompts = %d, want one review", len(e.ai.prompts))
-	}
-	parts := e.iconPrompts()
-	cats, accts := parts["categories"].Categories, parts["accounts"].Accounts
-	if len(cats) != 2 || len(accts) != 2 {
-		t.Fatalf("prompts = %+v", parts)
+	reqs := e.iconRequests()
+	if e.iconCalls() != 2 || len(reqs["categories"][0].Asked) != 2 || len(reqs["accounts"][0].Asked) != 2 {
+		t.Fatalf("requests = %+v", reqs)
 	}
 }
 
@@ -214,8 +228,8 @@ func TestCSVImport_OptedOutUserGetsNoIconReview(t *testing.T) {
 	e.f.Option(e.user, model.OptionAI, ptr("0"))
 	seedIconWorld(e)
 	e.importCSV(iconsCSV)
-	if len(e.ai.prompts) != 0 {
-		t.Fatalf("prompts = %d", len(e.ai.prompts))
+	if e.dec.calls() != 0 {
+		t.Fatalf("requests = %d", e.dec.calls())
 	}
 	if e.icon("accounts", e.idByName("accounts", "Visa")) != model.ImportAccountIcon {
 		t.Fatal("icon changed")
@@ -231,8 +245,19 @@ func TestCSVImport_OptOutBeforeTheCallSendsNothing(t *testing.T) {
 		e.beforeJob = nil
 	}
 	e.importCSV(iconsCSV)
-	if len(e.ai.prompts) != 0 {
-		t.Fatalf("prompts = %d", len(e.ai.prompts))
+	if e.dec.calls() != 0 {
+		t.Fatalf("requests = %d", e.dec.calls())
+	}
+}
+
+// Without a decision model an import asks for no icons.
+func TestCSVImport_NoDeciderAsksNoIcons(t *testing.T) {
+	e := newOnbEnv(t, stepNow, func(_ *config.Config, s *server.Seams) { s.OnboardingDecider = nil })
+	seedIconWorld(e)
+	e.dec.icons = func(string, string) ai.Answer { return pick("credit_card") }
+	e.importCSV(iconsCSV)
+	if e.dec.calls() != 0 || e.icon("accounts", e.idByName("accounts", "Visa")) != model.ImportAccountIcon {
+		t.Fatalf("requests = %d", e.dec.calls())
 	}
 }
 
@@ -241,18 +266,17 @@ func TestCSVImport_OptOutBeforeTheCallSendsNothing(t *testing.T) {
 func TestCSVImport_UserPickedIconWinsOverTheAI(t *testing.T) {
 	e := newOnbEnv(t, stepNow)
 	seedIconWorld(e)
-	e.ai.bySystem = func(string) (string, error) {
-		food, visa := e.idByName("categories", "Lebensmittel"), e.idByName("accounts", "Visa")
-		for _, q := range []struct{ sql, id string }{
-			{`UPDATE categories SET icon = 'pets', updated_at = '2001-01-01 00:00:00' WHERE id = ?`, food},
-			{`UPDATE accounts SET icon = 'face', updated_at = '2001-01-01 00:00:00' WHERE id = ?`, visa},
-		} {
-			if _, err := e.db.Raw.Exec(e.db.Rebind(q.sql), q.id); err != nil {
-				return "", err
+	e.dec.icons = func(_, name string) ai.Answer {
+		repaint := map[string]struct{ sql, table string }{
+			"Lebensmittel": {`UPDATE categories SET icon = 'pets', updated_at = '2001-01-01 00:00:00' WHERE id = ?`, "categories"},
+			"Visa":         {`UPDATE accounts SET icon = 'face', updated_at = '2001-01-01 00:00:00' WHERE id = ?`, "accounts"},
+		}
+		if q, ok := repaint[name]; ok {
+			if _, err := e.db.Raw.Exec(e.db.Rebind(q.sql), e.idByName(q.table, name)); err != nil {
+				t.Error(err)
 			}
 		}
-		bonus := e.idByName("categories", "Bonus")
-		return `{"categories":[{"id":"` + food + `","icon":"shopping_cart"},{"id":"` + bonus + `","icon":"payments"}],"accounts":[{"id":"` + visa + `","icon":"credit_card"}]}`, nil
+		return map[string]ai.Answer{"Lebensmittel": pick("shopping_cart"), "Bonus": pick("payments"), "Visa": pick("credit_card")}[name]
 	}
 	e.importCSV(iconsCSV)
 	food, bonus, visa := e.idByName("categories", "Lebensmittel"), e.idByName("categories", "Bonus"), e.idByName("accounts", "Visa")
@@ -266,27 +290,31 @@ func TestCSVImport_UserPickedIconWinsOverTheAI(t *testing.T) {
 	}
 }
 
-// Each icon request stands alone: one that fails, panics or answers garbage
-// leaves the other to apply, and the import itself never fails.
+// Each icon request stands alone: one that fails, panics or is refused leaves
+// the other to apply, and the import itself never fails.
 func TestCSVImport_EachIconPartAppliesWhenTheOtherFails(t *testing.T) {
-	parts := map[string]string{"categories": `{"categories":`, "accounts": `{"accounts":`}
-	for broken := range parts {
-		for _, how := range []string{"error", "garbage", "panic"} {
+	for _, broken := range []string{"categories", "accounts"} {
+		for _, how := range []string{"error", "refusal", "panic"} {
 			t.Run(broken+"_"+how, func(t *testing.T) {
 				e := newOnbEnv(t, stepNow)
 				seedIconWorld(e)
-				e.ai.bySystem = func(system string) (string, error) {
-					if strings.Contains(system, parts[broken]) {
-						switch how {
-						case "error":
-							return "", errors.New("provider down")
-						case "panic":
-							panic("boom")
-						}
-						return "not json at all", nil
+				e.dec.fail = func(kind string) error {
+					if kind != broken {
+						return nil
 					}
-					food, visa := e.idByName("categories", "Lebensmittel"), e.idByName("accounts", "Visa")
-					return `{"categories":[{"id":"` + food + `","icon":"shopping_cart"}],"accounts":[{"id":"` + visa + `","icon":"credit_card"}]}`, nil
+					switch how {
+					case "error":
+						return errors.New("provider down")
+					case "panic":
+						panic("boom")
+					}
+					return nil
+				}
+				e.dec.icons = func(kind, name string) ai.Answer {
+					if kind == broken {
+						return ai.Answer{Type: "refusal"}
+					}
+					return map[string]ai.Answer{"Lebensmittel": pick("shopping_cart"), "Visa": pick("credit_card")}[name]
 				}
 				e.importCSV(iconsCSV)
 				if got := e.icon("categories", e.idByName("categories", "Lebensmittel")) == "shopping_cart"; got != (broken != "categories") {
@@ -306,15 +334,15 @@ func TestCSVImport_InOnboardingIconsAreAskedOnce(t *testing.T) {
 	e := newOnbEnv(t, stepNow)
 	seedIconWorld(e)
 	e.importCSV(iconsCSV)
-	if len(e.ai.prompts) != 2 {
-		t.Fatalf("prompts after the import = %d", len(e.ai.prompts))
+	if e.iconCalls() != 2 || e.dec.calls() != 2 {
+		t.Fatalf("requests after the import = %v", e.dec.kinds)
 	}
 	if status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": fixture.NewID()}); status != 200 {
 		t.Fatalf("finish-import %d: %v", status, data)
 	}
-	parts := e.iconPrompts()
-	if len(e.ai.prompts) != 3 || len(parts["savings"].Accounts) != 2 {
-		t.Fatalf("prompts = %d, parts = %+v", len(e.ai.prompts), parts)
+	savings := e.dec.of("savings")
+	if e.iconCalls() != 2 || len(savings) != 1 || len(e.dec.questions[savings[0]]) != 2 {
+		t.Fatalf("requests = %v", e.dec.kinds)
 	}
 }
 

@@ -129,18 +129,20 @@ type Seams struct {
 	// ECONUMO_BILLING_URL is set (nil = a client with billing.Timeout); tests
 	// answer through a stub transport.
 	BillingHTTPClient *http.Client
-	// OnboardingCompleter, when non-nil, is the AI provider the onboarding
-	// savings classification asks instead of the configured one, and
-	// OnboardingRunner replaces how its background job starts; tests use them
-	// to observe the job inline without a network.
-	OnboardingCompleter apponboarding.Completer
-	OnboardingRunner    apponboarding.Runner
+	// OnboardingDecider, when non-nil, is the AI decision provider onboarding
+	// asks (savings, icon suggestions and the import's icon review) instead of
+	// the configured one, and OnboardingRunner replaces how its background
+	// jobs start; tests use them to observe the jobs inline without a network.
+	OnboardingDecider apponboarding.Decider
+	OnboardingRunner  apponboarding.Runner
 	// OnboardingScheduler replaces the timer that waits for a CSV import's
 	// last chunk before its icon review; tests fire it themselves.
 	OnboardingScheduler apponboarding.Scheduler
-	// ImportsCompleter and ImportsJobRunner do the same for the import rule
-	// suggestion job.
+	// ImportsCompleter, ImportsDecider and ImportsJobRunner do the same for the
+	// import rule suggestion job (step 1 asks the completer, step 2's payee
+	// pick the decider).
 	ImportsCompleter appimports.Completer
+	ImportsDecider   appimports.Decider
 	ImportsJobRunner func(func())
 	// TransactionCompleter replaces the AI provider the CSV column guesser asks.
 	TransactionCompleter apptransaction.Completer
@@ -414,11 +416,17 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	accountSvc := appaccount.NewService(
 		accountRepo, folderRepo, accountAccessRepo, accountCurrencyLookup, userOwnerLookup, accountAccessResolver, txm, opGuard, clk,
 	)
-	// One completion client shared by every feature that declares a Completer
-	// port; nil (no ECONUMO_AI_DSN) leaves those features without AI.
+	// One AI client shared by every feature that declares a Completer or a
+	// Decider port. It is handed out as a Completer only when the DSN names a
+	// chat model (cfg.AIEnabled) and as a Decider only when it names a decision
+	// model (cfg.AIDecisionsEnabled); nil (no ECONUMO_AI_DSN) leaves every
+	// feature without AI.
 	var aiClient *ai.Client
-	if cfg.AIEnabled {
-		aiCfg := ai.Config{Dialect: cfg.AIDialect, Endpoint: cfg.AIEndpoint, APIKey: cfg.AIAPIKey, Model: cfg.AIModel, JSONSchema: cfg.AIJSON}
+	if cfg.AIEnabled || cfg.AIDecisionsEnabled {
+		aiCfg := ai.Config{
+			Dialect: cfg.AIDialect, ChatURL: cfg.AIChatURL, DecisionsURL: cfg.AIDecisionsURL,
+			APIKey: cfg.AIAPIKey, Model: cfg.AIModel, DecisionModel: cfg.AIDecisionModel, JSONSchema: cfg.AIJSON,
+		}
 		if cfg.AIDialect == config.AIDialectEconumo {
 			// An econumo AI gateway: each call carries a short-lived
 			// token naming the user, signed with the admin token both sides share.
@@ -457,10 +465,10 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		Currencies: NewOnboardingCurrencies(currencyManageSvc, accountCurrencyLookup),
 		Budgets:    budgetSvc,
 	})
-	if seams.OnboardingCompleter != nil {
-		onboardingSvc.SetAdvisor(seams.OnboardingCompleter, authLimiter)
-	} else if aiClient != nil {
-		onboardingSvc.SetAdvisor(aiClient, authLimiter)
+	if seams.OnboardingDecider != nil {
+		onboardingSvc.SetDecider(seams.OnboardingDecider, authLimiter)
+	} else if cfg.AIDecisionsEnabled {
+		onboardingSvc.SetDecider(aiClient, authLimiter)
 	}
 	if seams.OnboardingRunner != nil {
 		onboardingSvc.SetRunner(seams.OnboardingRunner)
@@ -506,7 +514,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	transactionSvc.SetImportIconReviewer(onboardingSvc)
 	if seams.TransactionCompleter != nil {
 		transactionSvc.SetColumnAdvisor(seams.TransactionCompleter, NewTransactionAIFacts(userRepo, clk), authLimiter)
-	} else if aiClient != nil {
+	} else if cfg.AIEnabled {
 		transactionSvc.SetColumnAdvisor(aiClient, NewTransactionAIFacts(userRepo, clk), authLimiter)
 	}
 	transactionHandlers := handlertransaction.NewHandlers(transactionSvc)
@@ -539,12 +547,18 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	for name, p := range seams.ImportProviders {
 		importsSvc.RegisterProvider(name, p)
 	}
-	// The completion client is injected here, never imported by the feature:
-	// internal/imports declares the Completer interface and nothing more.
+	// The AI client is injected here, never imported by the feature:
+	// internal/imports declares the Completer and Decider interfaces and
+	// nothing more.
 	if seams.ImportsCompleter != nil {
 		importsSvc.SetSuggester(seams.ImportsCompleter, NewImportsOwnerFacts(userRepo, clk))
-	} else if aiClient != nil {
+	} else if cfg.AIEnabled {
 		importsSvc.SetSuggester(aiClient, NewImportsOwnerFacts(userRepo, clk))
+	}
+	if seams.ImportsDecider != nil {
+		importsSvc.SetDecider(seams.ImportsDecider)
+	} else if cfg.AIDecisionsEnabled {
+		importsSvc.SetDecider(aiClient)
 	}
 	if seams.ImportsJobRunner != nil {
 		importsSvc.SetJobRunner(seams.ImportsJobRunner)

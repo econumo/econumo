@@ -34,7 +34,7 @@ const eventually = (check: () => void) => waitFor(check, { timeout: 3000 })
 const settle = (ms = 900) => new Promise((resolve) => setTimeout(resolve, ms))
 
 beforeEach(() => {
-  window.econumoConfig = { AI_ENABLED: true }
+  window.econumoConfig = { AI_DECISIONS_ENABLED: true }
 })
 
 afterEach(() => {
@@ -77,6 +77,15 @@ it('asks nothing for a short name, while disabled, offline, or without AI', asyn
   onlineManager.setOnline(true)
   window.econumoConfig = {}
   rerender({ kind: 'category', name: 'Rent', enabled: true })
+  await settle()
+  expect(asked).toHaveLength(0)
+  expect(result.current).toBeNull()
+})
+
+it('asks nothing when only the chat model is configured', async () => {
+  serve()
+  window.econumoConfig = { AI_ENABLED: true }
+  const { result } = renderSuggestion({ kind: 'category', name: 'Mortgage', enabled: true })
   await settle()
   expect(asked).toHaveLength(0)
   expect(result.current).toBeNull()

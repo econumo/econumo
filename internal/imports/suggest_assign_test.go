@@ -778,19 +778,22 @@ func TestSuggestPartialOpenSuggestionCoversWithAssignmentOff(t *testing.T) {
 }
 
 // A well-known merchant the owner may already have a payee for (fuzzy
-// candidates) gets a new payee only once step 2 has answered and picked none:
-// a failed or unusable step 2 must not create "Blue Bottle" next to "Blue
-// Bottle Coffee".
+// candidates) gets a new payee only once the step 2 decision has answered
+// "none" at or above the threshold: a failed, unusable, missing or unsure
+// answer must not create "Blue Bottle" next to "Blue Bottle Coffee". The row
+// still gets step 1's category.
 func TestAssignNewPayeeOnlyWhenStepTwoPickedNone(t *testing.T) {
 	step1 := `{"rows":[{"key":"0","matchText":"Blue Bottle","merchants":["Blue Bottle"],"wellKnown":true,"categoryId":"%s"}]}`
 	for _, tc := range []struct {
 		name, step2 string
 		created     bool
 	}{
-		{"invalid_json", `not json`, false},
-		{"pick_not_a_candidate", `{"rows":[{"key":"0","payeeKey":"p9"}]}`, false},
-		{"null_pick", `{"rows":[{"key":"0","payeeKey":null}]}`, true},
-		{"row_left_out", `{"rows":[]}`, true},
+		{"decision_failed", `not json`, false},
+		{"pick_not_a_candidate", `{"rows":[{"key":"0","choice":"p9"}]}`, false},
+		{"answer_missing", `{"rows":[]}`, false},
+		{"none_low_confidence", `{"rows":[{"key":"0","choice":"none","confidence":0.4}]}`, false},
+		{"pick_low_confidence", `{"rows":[{"key":"0","choice":"p1","confidence":0.4}]}`, false},
+		{"none", `{"rows":[{"key":"0","choice":"none","confidence":0.5}]}`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h, c, _ := suggestSetup(t)
@@ -799,8 +802,8 @@ func TestAssignNewPayeeOnlyWhenStepTwoPickedNone(t *testing.T) {
 			h.payee(t, userA, "Blue Bottle Coffee")
 			c.replies = []string{strings.Replace(step1, "%s", cat, 1), tc.step2}
 			ingest(t, h, tap)
-			if len(c.calls) != 2 {
-				t.Fatalf("calls = %d, want both steps", len(c.calls))
+			if len(c.calls) != 2 || c.calls[1].schema != "decision" {
+				t.Fatalf("calls = %+v, want step 1 and a step 2 decision", c.calls)
 			}
 			links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
 			tx := txOf(t, h, links[0].ID)
@@ -814,6 +817,44 @@ func TestAssignNewPayeeOnlyWhenStepTwoPickedNone(t *testing.T) {
 				if got := openSuggestions(t, h, userA); len(got) != 1 || got[0].PayeeID != nil || got[0].PayeeName != nil {
 					t.Fatalf("rule suggestions = %+v, want no payee", got)
 				}
+			}
+		})
+	}
+}
+
+// Without a decision model step 2 is never asked: a row with candidates gets
+// its category and no new payee, while a row with no candidates still gets
+// the well-known merchant's new payee (it never needed step 2).
+func TestAssignNewPayeeWithoutDecider(t *testing.T) {
+	step1 := `{"rows":[{"key":"0","matchText":"Blue Bottle","merchants":["Blue Bottle"],"wellKnown":true,"categoryId":"%s"}]}`
+	for _, tc := range []struct {
+		name       string
+		candidates bool
+	}{
+		{"with_candidates", true},
+		{"no_candidates", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, c, _ := suggestSetup(t)
+			h.svc.SetDecider(nil)
+			h.mapCard(t, "Apple Card")
+			cat := h.category(t, userA, "Cafes")
+			if tc.candidates {
+				h.payee(t, userA, "Blue Bottle Coffee")
+			}
+			c.reply = strings.Replace(step1, "%s", cat, 1)
+			ingest(t, h, tap)
+			if len(c.calls) != 1 {
+				t.Fatalf("calls = %d, want step 1 only", len(c.calls))
+			}
+			links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+			tx := txOf(t, h, links[0].ID)
+			if !idIs(tx.CategoryID, cat) {
+				t.Fatalf("transaction = %+v, want step 1's category", tx)
+			}
+			created := !tc.candidates
+			if got := len(h.payees.created) == 1 && h.payees.created[0] == "Blue Bottle"; got != created || (tx.PayeeID != nil) != created {
+				t.Fatalf("payees created = %v, transaction payee = %v, want created = %v", h.payees.created, tx.PayeeID, created)
 			}
 		})
 	}

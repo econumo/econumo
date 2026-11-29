@@ -16,7 +16,7 @@ import (
 )
 
 // The AI eval suite of the import prompts: it sends the real prompts to the
-// provider in ECONUMO_AI_DSN (both suggestion steps, batched per language as
+// provider in ECONUMO_AI_DSN (both suggestion steps, step 2 as decisions, batched per language as
 // the job batches an owner's rows, and the rule editor's match text one row
 // at a time) and scores what the production validators keep.
 
@@ -245,6 +245,7 @@ func idName(id *vo.Id, names map[string]string) string {
 
 func TestAIEval_Suggestions(t *testing.T) {
 	provider := aieval.Provider(t)
+	provider.RequireDecisions(t)
 	defer provider.Spend(t)
 	owner := vo.NewId()
 	var areas []*aieval.Area
@@ -281,7 +282,7 @@ func TestAIEval_Suggestions(t *testing.T) {
 				Missing:  missingFields{Category: true, Payee: true},
 			}
 		}
-		svc := &Service{completer: provider, facts: evalFacts{}}
+		svc := &Service{completer: provider, decider: provider, facts: evalFacts{}}
 		replies, err := svc.askSuggestions(evalContext(t), owner, rows, vocab, lang.Code, lang.Timezone)
 		if err != nil {
 			t.Errorf("%s: %v", lang.Code, err)
@@ -345,6 +346,98 @@ func TestAIEval_MatchText(t *testing.T) {
 			}
 			area.Check(aieval.OneOf(text, want), c.payee, aieval.Show(text), aieval.ShowSet(want))
 		}
+	}
+	aieval.Finish(t, areas...)
+}
+
+// evalPayeeDecisionRow is one row sent straight to step 2: its merchant names
+// as step 1 would return them and its candidates as payeeCandidates would
+// offer them. want lists acceptable picks, "" = no payee.
+type evalPayeeDecisionRow struct {
+	payee      string
+	merchants  []string
+	candidates []string
+	want       []string
+}
+
+var evalPayeeDecisionCases = map[string][]evalPayeeDecisionRow{
+	"en": {
+		{"AMZN Mktp US*2K4", []string{"Amazon Marketplace"}, []string{"Amazon", "Ameriprise"}, []string{"Amazon"}},
+		{"TIM HORTON'S #0423", []string{"Tim Horton's"}, []string{"Tim Hortons", "Tim's Auto"}, []string{"Tim Hortons"}},
+		{"WAL-MART SUPERCENTER 1234", []string{"Walmart Supercenter", "Walmart"}, []string{"Walmart", "Wall Street Deli"}, []string{"Walmart"}},
+		{"SHELL OIL 57444", []string{"Shell"}, []string{"Shell", "Shellfish Market"}, []string{"Shell"}},
+		{"APPLE.COM/BILL", []string{"Apple"}, []string{"Apple", "Applebee's"}, []string{"Apple"}},
+		{"COSTCO GAS #552", []string{"Costco Gas", "Costco"}, []string{"Costco", "Costa Coffee"}, []string{"Costco"}},
+		{"NETFLIX.COM", []string{"Netflix"}, []string{"Netflix", "Net Zero"}, []string{"Netflix"}},
+		{"SPOTIFY P1A2B3C4", []string{"Spotify"}, []string{"Spotify", "Spotlight Cinema"}, []string{"Spotify"}},
+		{"SHELLY'S NAILS", []string{"Shelly's Nails"}, []string{"Shell"}, none},
+		{"METRO TRANSIT PASS", []string{"Metro Transit"}, []string{"Metro Supermarket"}, none},
+		{"APPLEBEE'S #88", []string{"Applebee's"}, []string{"Apple"}, none},
+		{"UBER *EATS", []string{"Uber Eats"}, []string{"Uber"}, []string{"Uber", ""}},
+	},
+	"ru": {
+		{"PYATEROCHKA 1234", []string{"Пятёрочка", "Pyaterochka"}, []string{"Пятёрочка", "Пять звёзд"}, []string{"Пятёрочка"}},
+		{"VKUSVILL", []string{"ВкусВилл"}, []string{"ВкусВилл", "Вкусно и точка"}, []string{"ВкусВилл"}},
+		{"LUKOIL AZS 77", []string{"Лукойл"}, []string{"Лукойл", "Лук и чеснок"}, []string{"Лукойл"}},
+		{"RIGLA", []string{"Ригла"}, []string{"Аптека Ригла", "Рига Тур"}, []string{"Аптека Ригла"}},
+		{"SHOKOLADNITSA", []string{"Шоколадница"}, []string{"Шоколадница", "Шоколадный магазин"}, []string{"Шоколадница"}},
+		{"YANDEX.PLUS", []string{"Яндекс Плюс"}, []string{"Яндекс Такси", "Яндекс Плюс"}, []string{"Яндекс Плюс"}},
+		{"YANDEX*TAXI", []string{"Яндекс Такси", "Yandex Taxi"}, []string{"Яндекс Такси", "Яндекс Плюс"}, []string{"Яндекс Такси"}},
+		{"WILDBERRIES", []string{"Wildberries"}, []string{"Wildberries", "Wild Bean Cafe"}, []string{"Wildberries"}},
+		{"MAGNIT MM 1234", []string{"Магнит"}, []string{"Магнит", "Магнитогорск Авто"}, []string{"Магнит"}},
+		{"МАГНИТ КОСМЕТИК", []string{"Магнит Косметик"}, []string{"Магнит"}, none},
+		{"OZON BANK", []string{"Ozon Bank"}, []string{"Ozon"}, none},
+		{"AEROEXPRESS", []string{"Аэроэкспресс"}, []string{"Аэрофлот"}, none},
+	},
+}
+
+// TestAIEval_PayeeDecision measures step 2 on its own: in the suggestion
+// area most rows never reach it (exactPayee settles them). A should-be-none
+// row passes on no payee; an explicit "none" at or above payeeThreshold is
+// logged separately, as nothing consumes it yet.
+func TestAIEval_PayeeDecision(t *testing.T) {
+	provider := aieval.Provider(t)
+	provider.RequireDecisions(t)
+	defer provider.Spend(t)
+	var areas []*aieval.Area
+	for _, lang := range aieval.Languages {
+		area := aieval.NewArea("suggest-payee-decision/" + lang.Code)
+		areas = append(areas, area)
+		cases := evalPayeeDecisionCases[lang.Code]
+		rows := make([]suggestRow, len(cases))
+		replies := map[string]suggestReplyRow{}
+		candidates := map[string][]model.ImportNamed{}
+		names := map[string]string{}
+		for i, c := range cases {
+			k := strconv.Itoa(i)
+			rows[i] = suggestRow{Link: model.ImportTransactionLink{ID: vo.NewId(), ExternalPayee: c.payee}}
+			replies[k] = suggestReplyRow{Merchants: c.merchants}
+			for _, n := range c.candidates {
+				id := vo.NewId().String()
+				names[id] = n
+				candidates[k] = append(candidates[k], model.ImportNamed{ID: id, Name: n})
+			}
+		}
+		req, keys := buildPayeeDecision(rows, replies, candidates, lang.Code, lang.Timezone)
+		answers, err := provider.Decide(evalContext(t), "eval", req)
+		if err != nil {
+			t.Errorf("%s: %v", lang.Code, err)
+			continue
+		}
+		picks, noneOf, _ := readPayeeAnswers(answers, candidates, keys)
+		explicit, shouldBeNone := 0, 0
+		for i, c := range cases {
+			k := strconv.Itoa(i)
+			got := names[picks[k]]
+			area.Check(aieval.OneOf(got, c.want), c.payee, aieval.Show(got), aieval.ShowSet(c.want))
+			if len(c.want) == 1 && c.want[0] == "" {
+				shouldBeNone++
+				if noneOf[k] {
+					explicit++
+				}
+			}
+		}
+		t.Logf("%s: explicit none on %d of %d should-be-none rows", lang.Code, explicit, shouldBeNone)
 	}
 	aieval.Finish(t, areas...)
 }

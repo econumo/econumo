@@ -3,19 +3,17 @@ package onboarding
 import (
 	"container/list"
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
-	"github.com/econumo/econumo/prompts"
 )
 
 // RateScopeSuggestIcon caps the icon suggestions per user: the forms ask while
@@ -29,15 +27,6 @@ const (
 	suggestIconCacheSize = 2048
 )
 
-type suggestIconFacts struct {
-	Timezone string `json:"timezone"`
-	Language string `json:"language"`
-	Kind     string `json:"kind"`
-	Name     string `json:"name"`
-	Type     string `json:"type,omitempty"`
-	Currency string `json:"currency,omitempty"`
-}
-
 // SuggestIcon asks the AI for the catalogue icon that fits a name the user is
 // typing. Every way it can come to nothing (no AI configured, over the per-user
 // limit, a failed, late or unusable reply) answers "" rather than an error, so
@@ -45,7 +34,7 @@ type suggestIconFacts struct {
 func (s *Service) SuggestIcon(ctx context.Context, userID vo.Id, req model.OnboardingSuggestIconRequest) (*model.OnboardingSuggestIconResult, error) {
 	out := &model.OnboardingSuggestIconResult{}
 	reqctx.AddLogAttr(ctx, "kind", req.Kind)
-	if s.completer == nil {
+	if s.decider == nil {
 		reqctx.AddLogAttr(ctx, "outcome", "no_ai")
 		return out, nil
 	}
@@ -53,16 +42,12 @@ func (s *Service) SuggestIcon(ctx context.Context, userID vo.Id, req model.Onboa
 		reqctx.AddLogAttr(ctx, "outcome", "opted_out")
 		return out, nil
 	}
-	f := s.promptContext(ctx, userID)
-	facts := suggestIconFacts{
-		Timezone: f.Timezone,
-		Language: f.Language,
-		Kind:     req.Kind,
-		Name:     strings.TrimSpace(req.Name),
-		Type:     req.Type,
-		Currency: strings.ToUpper(req.Currency),
+	facts := s.promptContext(ctx, userID)
+	item := iconItem{Key: "c1", Name: strings.TrimSpace(req.Name), Type: req.Type}
+	if req.Kind == model.SuggestIconAccount {
+		item = iconItem{Key: "a1", Name: item.Name, Currency: strings.ToUpper(req.Currency)}
 	}
-	key := strings.Join([]string{userID.String(), facts.Language, facts.Kind, facts.Type, facts.Currency, strings.ToLower(facts.Name)}, "\x00")
+	key := strings.Join([]string{userID.String(), facts.Language, req.Kind, item.Type, item.Currency, strings.ToLower(item.Name)}, "\x00")
 	if icon, ok := s.iconCache.get(key); ok {
 		reqctx.AddLogAttr(ctx, "outcome", "cached")
 		out.Icon = icon
@@ -76,12 +61,12 @@ func (s *Service) SuggestIcon(ctx context.Context, userID vo.Id, req model.Onboa
 	}
 	// The form drops a request as soon as the name changes; the call it paid for
 	// still finishes, so its answer is cached for the next time that name is asked.
-	icon, err := s.askIcon(context.WithoutCancel(ctx), userID, facts)
+	icon, err := s.askIcon(context.WithoutCancel(ctx), userID, facts, item, req.Kind)
 	if err != nil {
 		reqctx.AddLogAttr(ctx, "outcome", "failed")
 		if !errors.Is(err, context.Canceled) {
-			// Never log the prompt, the reply or the error text: they can carry the name.
-			slog.WarnContext(ctx, "onboarding icon suggestion failed", "user_id", userID.String(), "kind", req.Kind, "err_type", fmt.Sprintf("%T", err))
+			// Never log the request, the answer or the error text: they can carry the name.
+			slog.WarnContext(ctx, "onboarding icon suggestion failed", append([]any{"user_id", userID.String(), "kind", req.Kind}, ai.LogAttrs(err)...)...)
 		}
 		return out, nil
 	}
@@ -95,34 +80,27 @@ func (s *Service) SuggestIcon(ctx context.Context, userID vo.Id, req model.Onboa
 	return out, nil
 }
 
-// askIcon reads {"icon":"..."} out of the reply (tolerating a code fence or
-// prose around it); an icon outside the catalogue is no suggestion.
-func (s *Service) askIcon(ctx context.Context, userID vo.Id, facts suggestIconFacts) (string, error) {
-	body, err := json.Marshal(facts)
-	if err != nil {
-		return "", err
-	}
+// errIconUnanswered is a reply without a well-formed answer (a refusal,
+// another type, none at all): unlike an answer below the threshold, it says
+// nothing about the name, so it is not cached.
+type errIconUnanswered struct{}
+
+func (errIconUnanswered) Error() string { return "icon question not answered" }
+
+// askIcon asks the one question about item; "" is an answer that picks no
+// catalogue icon.
+func (s *Service) askIcon(ctx context.Context, userID vo.Id, facts promptFacts, item iconItem, kind string) (string, error) {
 	callCtx, cancel := context.WithTimeout(ctx, suggestIconTimeout)
 	defer cancel()
-	raw, err := s.completer.Complete(callCtx, userID.String(), prompts.SuggestIcon, string(body), suggestIconSchema)
+	answers, err := ai.DecideAll(callCtx, s.decider, userID.String(), buildIconDecision(facts, []iconItem{item}, kind), 1)
 	if err != nil {
 		return "", err
 	}
-	start, end := strings.Index(raw, "{"), strings.LastIndex(raw, "}")
-	if start < 0 || end <= start {
-		return "", MalformedReplyError{}
+	a, ok := answers[item.Key]
+	if !ok || a.Type != ai.QuestionChoice {
+		return "", errIconUnanswered{}
 	}
-	var parsed struct {
-		Icon string `json:"icon"`
-	}
-	if err := json.Unmarshal([]byte(raw[start:end+1]), &parsed); err != nil {
-		return "", MalformedReplyError{}
-	}
-	icon := strings.TrimSpace(parsed.Icon)
-	if !iconSet[icon] {
-		return "", nil
-	}
-	return icon, nil
+	return pickedIcon(a), nil
 }
 
 // iconCache is a small LRU of answered suggestions, so a user retyping a name

@@ -21,6 +21,7 @@ type Service struct {
 	entities  ClassificationLister
 	limiter   AttemptLimiter
 	completer Completer
+	decider   Decider
 	facts     OwnerFacts
 	payees    PayeeCreator
 	run       func(func())
@@ -70,6 +71,10 @@ func (s *Service) SetSuggester(c Completer, facts OwnerFacts) { s.completer, s.f
 // SetPayeeCreator lets the AI job create a payee for a well-known merchant;
 // without one it assigns existing payees only.
 func (s *Service) SetPayeeCreator(p PayeeCreator) { s.payees = p }
+
+// SetDecider lets the suggestions pick an existing payee for a row (step 2),
+// which also needs the suggester's chat model; nil turns step 2 off.
+func (s *Service) SetDecider(d Decider) { s.decider = d }
 
 // SetJobRunner replaces how background jobs start (tests run them inline).
 func (s *Service) SetJobRunner(run func(func())) { s.run = run }

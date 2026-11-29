@@ -469,33 +469,6 @@ func TestBuildSuggestPromptSendsOnlyTheAllowlist(t *testing.T) {
 	}
 }
 
-func TestBuildPayeePromptSendsOnlyTheAllowlist(t *testing.T) {
-	row := guardRow()
-	bb := namedList("Blue Bottle Coffee")
-	replies := map[string]suggestReplyRow{"0": {MatchText: "BLUE BOTTLE", Merchants: []string{"Blue Bottle"}}}
-	_, user, _ := buildPayeePrompt([]suggestRow{row}, replies, map[string][]model.ImportNamed{"0": bb}, "en", "UTC")
-	require.False(t, uuidPattern.MatchString(user))
-	require.Equal(t, keySet("language", "timezone", "rows", "rows[].key", "rows[].payee", "rows[].merchants",
-		"rows[].candidates", "rows[].candidates[].key", "rows[].candidates[].name"), jsonKeyPaths(t, user))
-	var p struct {
-		Rows []struct {
-			Key, Payee string
-			Merchants  []string
-			Candidates []struct{ Key, Name string }
-		}
-	}
-	require.NoError(t, json.Unmarshal([]byte(user), &p))
-	require.Equal(t, 1, len(p.Rows))
-	require.Equal(t, "0", p.Rows[0].Key)
-	require.Equal(t, "BLUE BOTTLE", p.Rows[0].Payee)
-	require.Equal(t, []string{"Blue Bottle"}, p.Rows[0].Merchants)
-	require.Equal(t, "p1", p.Rows[0].Candidates[0].Key)
-	require.Equal(t, "Blue Bottle Coffee", p.Rows[0].Candidates[0].Name)
-	for _, leak := range append(guardLeaks, row.Link.ID.String()) {
-		require.False(t, strings.Contains(user, leak))
-	}
-}
-
 type requireT struct{}
 
 var require requireT
@@ -737,49 +710,11 @@ func TestVocabularyKeepsEveryPayee(t *testing.T) {
 	require.True(t, ok)
 }
 
-func TestBuildPayeePromptSendsOnlyTheRowsCandidates(t *testing.T) {
-	day := time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)
-	rows := []suggestRow{sRow(sLink("PHILZ", "", day)), sRow(sLink("SQ *BLUE BOTTLE", "memo", day))}
-	bb := namedList("Blue Bottle Coffee")
-	replies := map[string]suggestReplyRow{"0": {MatchText: "PHILZ"}, "1": {MatchText: "BLUE BOTTLE", Merchants: []string{"Blue Bottle"}}}
-	sys, user, _ := buildPayeePrompt(rows, replies, map[string][]model.ImportNamed{"1": bb}, "en", "UTC")
-	require.NotEmpty(t, sys)
-	for _, want := range []string{"Blue Bottle Coffee", `"key":"p1"`, "SQ *BLUE BOTTLE", `"merchants":["Blue Bottle"]`, `"key":"1"`} {
-		require.True(t, strings.Contains(user, want))
-	}
-	for _, not := range []string{"PHILZ", `"key":"0"`, "categories", bb[0].ID} {
-		require.False(t, strings.Contains(user, not))
-	}
-}
-
-func TestParsePayeeReply(t *testing.T) {
-	_, err := parsePayeeReply("nope")
-	require.Error(t, err)
-	_, err = parsePayeeReply(`{"x":1}`)
-	require.Error(t, err)
-	m, err := parsePayeeReply(`{"rows":[{"key":"1","payeeKey":"abc"},{"key":"2"}]}`)
-	require.NoError(t, err)
-	require.Equal(t, map[string]string{"1": "abc"}, m)
-}
-
-func TestApplyPayeeReplyKeepsOnlyTheRowsCandidates(t *testing.T) {
-	a, b := namedList("Alpha"), namedList("Beta")
-	replies := map[string]suggestReplyRow{"0": {MatchText: "x"}, "1": {MatchText: "y"}}
-	applyPayeeReply(replies, map[string]string{"0": b[0].ID, "1": b[0].ID, "2": a[0].ID}, map[string][]model.ImportNamed{"0": a, "1": b})
-	require.Equal(t, "", replies["0"].PayeeID)
-	require.Equal(t, b[0].ID, replies["1"].PayeeID)
-	_, added := replies["2"]
-	require.False(t, added)
-}
-
 // Providers often wrap the JSON in a code fence or a sentence.
 func TestParseRepliesReadFencedJSON(t *testing.T) {
 	m, err := parseSuggestReply("```json\n{\"rows\":[{\"key\":\"0\",\"matchText\":\"x\"}]}\n```")
 	require.NoError(t, err)
 	require.Equal(t, "x", m["0"].MatchText)
-	p, err := parsePayeeReply("Here you go:\n```json\n{\"rows\":[{\"key\":\"1\",\"payeeKey\":\"abc\"}]}\n```")
-	require.NoError(t, err)
-	require.Equal(t, map[string]string{"1": "abc"}, p)
 	_, err = parseSuggestReply("```json\n```")
 	require.Error(t, err)
 }
@@ -811,7 +746,7 @@ func TestAIPayeeIgnoresACopiedDescription(t *testing.T) {
 }
 
 func TestReplySchemasFitStructuredOutputs(t *testing.T) {
-	for _, s := range []*ai.Schema{suggestSchema, payeeSchema, matchTextSchema} {
+	for _, s := range []*ai.Schema{suggestSchema, matchTextSchema} {
 		require.NoError(t, s.Check())
 	}
 }
@@ -826,12 +761,6 @@ func TestParseSuggestReplyNullsMissingAndRepeatedRows(t *testing.T) {
 	m, err = parseSuggestReply(`{"rows":[]}`)
 	require.NoError(t, err)
 	require.Empty(t, m)
-}
-
-func TestParsePayeeReplyNullsAndRepeatedRows(t *testing.T) {
-	m, err := parsePayeeReply(`{"rows":[{"key":"0","payeeKey":null},{"key":"1","payeeKey":"a"},{"key":"1","payeeKey":"b"}]}`)
-	require.NoError(t, err)
-	require.Equal(t, map[string]string{"1": "a"}, m)
 }
 
 var uuidPattern = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
@@ -858,24 +787,73 @@ func TestSuggestCategoryKeysRoundTrip(t *testing.T) {
 	require.Equal(t, "", m["2"].CategoryID)
 }
 
-// Step 2's payee keys are unique within the request and map back only for the
-// rows it carried.
-func TestPayeeKeysRoundTrip(t *testing.T) {
+// Step 2 asks one choice per row with candidates, over that row's candidates
+// under keys unique within the request (a payee that is a candidate of two
+// rows has one key) plus "none"; the state is only the language and timezone,
+// the instruction carries the row's payee text and step 1's merchant names.
+func TestBuildPayeeDecision_Keys(t *testing.T) {
 	day := time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)
-	rows := []suggestRow{sRow(sLink("SQ *BLUE BOTTLE", "", day)), sRow(sLink("BLUE BOTTLE SF", "", day))}
+	rows := []suggestRow{guardRow(), sRow(sLink("PHILZ", "", day)), sRow(sLink("BLUE BOTTLE SF", "", day))}
 	bb, philz := namedList("Blue Bottle Coffee")[0], namedList("Philz")[0]
-	candidates := map[string][]model.ImportNamed{"0": {bb}, "1": {philz, bb}}
-	replies := map[string]suggestReplyRow{"0": {MatchText: "BLUE BOTTLE"}, "1": {MatchText: "BLUE BOTTLE"}}
-	_, user, keys := buildPayeePrompt(rows, replies, candidates, "en", "UTC")
-	require.True(t, strings.Contains(user, `{"key":"p1","name":"Blue Bottle Coffee"}`))
-	require.True(t, strings.Contains(user, `{"key":"p2","name":"Philz"}`))
-	require.Equal(t, 2, strings.Count(user, `"key":"p1"`))
-	picks, err := parsePayeeReply(`{"rows":[{"key":"0","payeeKey":"p1"},{"key":"1","payeeKey":"p7"},{"key":"5","payeeKey":"p1"}]}`)
+	candidates := map[string][]model.ImportNamed{"0": {bb}, "2": {philz, bb}}
+	replies := map[string]suggestReplyRow{"0": {MatchText: "BLUE BOTTLE", Merchants: []string{"Blue Bottle"}}, "1": {MatchText: "PHILZ"}, "2": {MatchText: "BLUE BOTTLE", Merchants: []string{"Blue Bottle", "Blue Bottle Coffee"}}}
+	req, keys := buildPayeeDecision(rows, replies, candidates, "en", "UTC")
+
+	state, err := json.Marshal(req.State)
 	require.NoError(t, err)
-	ids, unknown := resolvePayees(picks, candidates, keys)
+	require.Equal(t, keySet("language", "timezone"), jsonKeyPaths(t, string(state)))
+	require.Equal(t, `{"language":"en","timezone":"UTC"}`, string(state))
+
+	require.Equal(t, 2, len(req.Questions))
+	q0, q2 := req.Questions["0"], req.Questions["2"]
+	require.Equal(t, ai.QuestionChoice, q0.Type)
+	require.Equal(t, ai.QuestionChoice, q2.Type)
+	require.Equal(t, map[string]string{"p1": "Blue Bottle Coffee", "none": "none of these is the same merchant"}, q0.Criteria)
+	require.Equal(t, map[string]string{"p1": "Blue Bottle Coffee", "p2": "Philz", "none": "none of these is the same merchant"}, q2.Criteria)
+	require.True(t, strings.Contains(q0.Instructions, `"BLUE BOTTLE"`))
+	require.True(t, strings.Contains(q0.Instructions, `"Blue Bottle"`))
+	require.True(t, strings.Contains(q2.Instructions, `"BLUE BOTTLE SF"`))
+	require.True(t, strings.Contains(q2.Instructions, `"Blue Bottle", "Blue Bottle Coffee"`))
+	require.False(t, strings.Contains(q0.Instructions, "{{"))
+	bare, _ := buildPayeeDecision([]suggestRow{sRow(sLink("ZOO MARKET 12", "", day))}, map[string]suggestReplyRow{}, map[string][]model.ImportNamed{"0": {bb}}, "en", "UTC")
+	require.True(t, strings.Contains(bare.Questions["0"].Instructions, `known as "ZOO MARKET 12".`))
+	id, ok := keys.ID("p2")
+	require.True(t, ok)
+	require.Equal(t, philz.ID, id)
+
+	all, err := json.Marshal(req.Questions)
+	require.NoError(t, err)
+	for _, raw := range []string{string(all), string(state)} {
+		require.False(t, uuidPattern.MatchString(raw))
+		for _, leak := range append(guardLeaks, "PHILZ") {
+			require.False(t, strings.Contains(raw, leak))
+		}
+	}
+}
+
+// Only a candidate or "none" at or above payeeThreshold is an answer; a lower
+// confidence, a refusal, another type, a key outside the row's candidates or a
+// missing answer leaves the row unanswered: no payee and not "none".
+func TestPayeeDecision_Meaning(t *testing.T) {
+	bb, philz := namedList("Blue Bottle Coffee")[0], namedList("Philz")[0]
+	keys := ai.NewKeys("p")
+	kb, kp := keys.Key(bb.ID), keys.Key(philz.ID)
+	candidates := map[string][]model.ImportNamed{"0": {bb}, "1": {bb}, "2": {bb}, "3": {bb}, "4": {bb}, "5": {bb}, "6": {bb}, "7": {bb}}
+	choice := func(key string, c float64) ai.Answer {
+		return ai.Answer{Type: ai.QuestionChoice, Choice: key, Confidence: c}
+	}
+	answers := map[string]ai.Answer{
+		"0": choice(kb, payeeThreshold),
+		"1": choice(kb, 0.49),
+		"2": choice("none", payeeThreshold),
+		"3": choice("none", 0.49),
+		"4": {Type: "refusal"},
+		"5": {Type: ai.QuestionNoul, Noul: 1, Confidence: 1},
+		"6": choice(kp, 0.9),
+		"9": choice(kb, 0.9),
+	}
+	picks, noneOf, unknown := readPayeeAnswers(answers, candidates, keys)
+	require.Equal(t, map[string]string{"0": bb.ID}, picks)
+	require.Equal(t, map[string]bool{"2": true}, noneOf)
 	require.Equal(t, 2, unknown)
-	require.Equal(t, map[string]string{"0": bb.ID}, ids)
-	applyPayeeReply(replies, ids, candidates)
-	require.Equal(t, bb.ID, replies["0"].PayeeID)
-	require.Equal(t, "", replies["1"].PayeeID)
 }

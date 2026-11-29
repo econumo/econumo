@@ -147,8 +147,9 @@ func newPayeeName(s validSuggestion) string {
 }
 
 // suggestReplyRow is step 1's answer for a row. CategoryID is the id
-// CategoryKey stands for (resolveCategories); PayeeID is filled from step 2,
-// never read from step 1's reply. A null field reads as empty.
+// CategoryKey stands for (resolveCategories); PayeeID is filled from step 1's
+// exact payee or step 2's decision, never read from step 1's reply. A null
+// field reads as empty.
 type suggestReplyRow struct {
 	Key         string   `json:"key"`
 	MatchText   string   `json:"matchText"`
@@ -157,8 +158,10 @@ type suggestReplyRow struct {
 	WellKnown   bool     `json:"wellKnown"`
 	CategoryID  string   `json:"-"`
 	PayeeID     string   `json:"-"`
-	// NoNewPayee: the row had payee candidates and step 2 failed or picked
-	// one it cannot use, so the owner may well have this merchant's payee.
+	// NoNewPayee: the row had payee candidates and step 2 did not answer
+	// "none" for it at or above payeeThreshold (no decision model, a failure,
+	// a low confidence, a refusal or a pick it cannot use), so the owner may
+	// well have this merchant's payee.
 	NoNewPayee bool `json:"-"`
 }
 
@@ -339,97 +342,84 @@ func cleanMerchants(names []string) []string {
 	return out
 }
 
-// buildPayeePrompt is step 2: only the rows with candidates, each with its
-// own, under short keys (p1, p2, ...) unique within the request: a payee that
-// is a candidate of two rows has one key.
-func buildPayeePrompt(rows []suggestRow, replies map[string]suggestReplyRow, candidates map[string][]model.ImportNamed, language, timezone string) (system, user string, keys *ai.Keys) {
-	type named struct {
-		Key  string `json:"key"`
-		Name string `json:"name"`
-	}
-	type promptRow struct {
-		Key        string   `json:"key"`
-		Payee      string   `json:"payee"`
-		Merchants  []string `json:"merchants"`
-		Candidates []named  `json:"candidates"`
-	}
-	payload := struct {
-		Language string      `json:"language"`
-		Timezone string      `json:"timezone"`
-		Rows     []promptRow `json:"rows"`
-	}{Language: language, Timezone: timezone, Rows: []promptRow{}}
-	keys = ai.NewKeys("p")
+// payeeThreshold is the lowest confidence a payee answer counts at, for a
+// candidate and for "none" alike.
+const payeeThreshold = 0.5
+
+const payeeNone = "none"
+
+type payeeState struct {
+	Language string `json:"language"`
+	Timezone string `json:"timezone"`
+}
+
+// buildPayeeDecision is step 2: one choice per row with candidates, over that
+// row's own candidates under short keys (p1, p2, ...) unique within the
+// request, so a payee that is a candidate of two rows has one key, plus
+// "none". The instruction carries the row's payee text and step 1's merchant
+// names.
+func buildPayeeDecision(rows []suggestRow, replies map[string]suggestReplyRow, candidates map[string][]model.ImportNamed, language, timezone string) (ai.DecisionRequest, *ai.Keys) {
+	keys := ai.NewKeys("p")
+	questions := map[string]ai.Question{}
 	for i, r := range rows {
 		k := strconv.Itoa(i)
 		list := candidates[k]
 		if len(list) == 0 {
 			continue
 		}
-		pr := promptRow{Key: k, Payee: aiPayee(r.Link), Merchants: replies[k].Merchants}
+		criteria := make(map[string]string, len(list)+1)
 		for _, c := range list {
-			pr.Candidates = append(pr.Candidates, named{Key: keys.Key(c.ID), Name: c.Name})
+			criteria[keys.Key(c.ID)] = c.Name
 		}
-		payload.Rows = append(payload.Rows, pr)
-	}
-	b, _ := json.Marshal(payload)
-	return prompts.Payee, string(b), keys
-}
-
-// parsePayeeReply reads each row's payee key; a repeated row keeps its first.
-func parsePayeeReply(reply string) (map[string]string, error) {
-	var out struct {
-		Rows []struct {
-			Key      string `json:"key"`
-			PayeeKey string `json:"payeeKey"`
-		} `json:"rows"`
-	}
-	if err := json.Unmarshal(replyJSON(reply), &out); err != nil || out.Rows == nil {
-		return nil, replyError{}
-	}
-	picks := map[string]string{}
-	for _, r := range out.Rows {
-		k := strings.TrimSpace(r.Key)
-		if _, seen := picks[k]; !seen && k != "" && r.PayeeKey != "" {
-			picks[k] = r.PayeeKey
+		criteria[payeeNone] = "none of these is the same merchant"
+		payee := strconv.Quote(aiPayee(r.Link))
+		merchants := make([]string, 0, len(replies[k].Merchants))
+		for _, m := range replies[k].Merchants {
+			merchants = append(merchants, strconv.Quote(m))
+		}
+		if len(merchants) == 0 {
+			merchants = []string{payee}
+		}
+		questions[k] = ai.Question{
+			Type:         ai.QuestionChoice,
+			Instructions: strings.NewReplacer("{{payee}}", payee, "{{merchants}}", strings.Join(merchants, ", ")).Replace(prompts.Payee),
+			Criteria:     criteria,
 		}
 	}
-	return picks, nil
+	return ai.DecisionRequest{State: payeeState{Language: language, Timezone: timezone}, Questions: questions}, keys
 }
 
-// resolvePayees maps step 2's payee keys back to ids for the rows the request
-// carried; a row or payee key it never issued is dropped and counted.
-func resolvePayees(picks map[string]string, candidates map[string][]model.ImportNamed, keys *ai.Keys) (ids map[string]string, unknown int) {
-	ids = make(map[string]string, len(picks))
-	for k, key := range picks {
-		if _, asked := candidates[k]; !asked {
+// readPayeeAnswers reads step 2's answers for the rows it asked about: picks
+// holds a row's candidate chosen at or above payeeThreshold, noneOf the rows
+// answered "none" at or above it. Anything else (a refusal, another type, a
+// lower confidence, a missing answer) is no answer: the row is in neither. A
+// row or payee key the request never issued for that row is counted.
+func readPayeeAnswers(answers map[string]ai.Answer, candidates map[string][]model.ImportNamed, keys *ai.Keys) (picks map[string]string, noneOf map[string]bool, unknown int) {
+	picks, noneOf = map[string]string{}, map[string]bool{}
+	for k, a := range answers {
+		list, asked := candidates[k]
+		if !asked {
 			unknown++
 			continue
 		}
-		id, ok := keys.ID(key)
+		if a.Type != ai.QuestionChoice || a.Confidence < payeeThreshold {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(a.Choice), payeeNone) {
+			noneOf[k] = true
+			continue
+		}
+		id, ok := keys.ID(a.Choice)
+		if ok && !slices.ContainsFunc(list, func(c model.ImportNamed) bool { return c.ID == id }) {
+			ok = false
+		}
 		if !ok {
 			unknown++
 			continue
 		}
-		ids[k] = id
+		picks[k] = id
 	}
-	return ids, unknown
-}
-
-// applyPayeeReply keeps a pick only when it is one of that row's candidates.
-func applyPayeeReply(replies map[string]suggestReplyRow, picks map[string]string, candidates map[string][]model.ImportNamed) {
-	for k, id := range picks {
-		r, ok := replies[k]
-		if !ok {
-			continue
-		}
-		for _, c := range candidates[k] {
-			if c.ID == id {
-				r.PayeeID = id
-				replies[k] = r
-				break
-			}
-		}
-	}
+	return picks, noneOf, unknown
 }
 
 // similarityQueries normalizes the merchant names and the match text, the
