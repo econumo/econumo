@@ -17,6 +17,8 @@ shows (`star`) also reads as "favorite", not "no icon yet".
   look-alikes such as `coffee`/`local_cafe` are fine).
 - Icons the user already uses count as taken, in the onboarding/import review
   and in the suggestion while typing a new name.
+- Envelopes follow the same rule (Dmitry, 2026-11-29): they get AI icon
+  suggestions while typing, like categories, and never an icon already used.
 - One neutral placeholder, the empty ring (`radio_button_unchecked`), for every
   new category, envelope and account until a real icon is picked. It is the
   256th catalogue icon and never one of the AI's choices.
@@ -29,8 +31,7 @@ shows (`star`) also reads as "favorite", not "no icon yet".
   stay; stored icons are never rewritten).
 - Constraining what users pick by hand: two items may share an icon if the user
   chooses so.
-- Envelopes, tags, labels and payees in the uniqueness rule (envelopes only get
-  the new placeholder).
+- Tags, labels and payees.
 
 ## Anti-goals
 
@@ -123,6 +124,28 @@ The server side needs read access to the user's categories and accounts with
 their icons and archived/deleted flags: add a small port in
 `internal/onboarding` wired in `internal/server` (dependency rule: features
 never import features).
+
+### Envelopes
+
+Envelopes get no AI icon today. They now get the typing suggestion:
+
+- `suggest-icon` accepts `kind: "envelope"` (name only; an envelope has no
+  type or currency). The decision instruction describes an envelope as a group
+  of budget categories (a new per-item prompt next to the category one).
+- **One pool with categories** (my call): envelopes and categories sit in the
+  same budget rows, so an envelope and a category must not share an AI icon
+  either. For `kind` category or envelope, the server-known taken set is the
+  user's own non-archived categories plus the envelopes of budgets the user
+  can access; the client's `exclude` adds what it shows (the budget's
+  envelopes and categories in `EnvelopeDialog`, and envelopes in
+  `CategoryDialog` when the budget is known). The review assignment also counts
+  envelope icons as taken for categories.
+- `EnvelopeDialog` uses the same icon-suggestion hook as `CategoryDialog`,
+  with the same offline and opt-out gating, and fires the same analytics event
+  (no new metric key unless the existing one is kind-specific).
+- Eval: an `envelope-icons` area per language (about 12 cases: "Food",
+  "Housing", "Transport", "Fun", "Kids", "Health", "Bills", "Travel", "Pets",
+  "Savings goals", …) at the usual ≥ 90%.
 
 ### Placeholder: the empty ring
 
