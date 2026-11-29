@@ -273,3 +273,48 @@ func TestUncomplete_ActiveIsNoop(t *testing.T) {
 		t.Fatalf("uncomplete of an active series changed it: %+v", got)
 	}
 }
+
+func (h *harness) postedCount(t *testing.T, rtID string) int {
+	t.Helper()
+	var n int
+	if err := h.db.QueryRow(`SELECT COUNT(*) FROM transactions WHERE recurring_id = ?`, rtID).Scan(&n); err != nil {
+		t.Fatalf("count posted: %v", err)
+	}
+	return n
+}
+
+func TestPost_CompletedSeriesLeavesNoTransaction(t *testing.T) {
+	h := newHarness(t)
+	tok := h.token(t)
+	item := createEndingTemplate(t, h, tok, "0197c400-0000-7000-8000-000000000005", "2026-08-31 00:00:00")
+	if status, env := h.do(t, http.MethodPost, postRoute, tok, postFinal(item.ID, "0197c401-0000-7000-8000-000000000005")); status != http.StatusOK {
+		t.Fatalf("post status=%d body=%s", status, env.raw)
+	}
+	status, env := h.do(t, http.MethodPost, postRoute, tok, postFinal(item.ID, "0197c401-0000-7000-8000-000000000015"))
+	assertValidationDenied(t, status, env, completedMsg)
+	if n := h.postedCount(t, item.ID); n != 1 {
+		t.Fatalf("posted transactions = %d, want only the final one", n)
+	}
+}
+
+// A Complete that commits between the post's insert and its template lock:
+// the trigger completes the series as the posted row lands, so the re-read
+// under the lock sees it and the whole post rolls back.
+func TestPost_CompletedWhilePostingRollsBack(t *testing.T) {
+	h := newHarness(t)
+	tok := h.token(t)
+	item := createEndingTemplate(t, h, tok, "0197c400-0000-7000-8000-000000000006", nil)
+	if _, err := h.db.Exec(`CREATE TRIGGER complete_mid_post AFTER INSERT ON transactions
+		WHEN NEW.recurring_id = '` + item.ID + `'
+		BEGIN UPDATE recurring_transactions SET completed_at = '2026-08-01 00:00:00' WHERE id = NEW.recurring_id; END`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+	status, env := h.do(t, http.MethodPost, postRoute, tok, postFinal(item.ID, "0197c401-0000-7000-8000-000000000006"))
+	assertValidationDenied(t, status, env, completedMsg)
+	if n := h.postedCount(t, item.ID); n != 0 {
+		t.Fatalf("posted transactions = %d, want 0 after the rollback", n)
+	}
+	if got := h.listedTemplate(t, tok, item.ID); got.CompletedAt != nil || got.NextPaymentAt != "2026-08-31 00:00:00" {
+		t.Fatalf("template changed by the refused post: completedAt=%s next=%s", strOrNil(got.CompletedAt), got.NextPaymentAt)
+	}
+}

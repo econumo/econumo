@@ -48,18 +48,14 @@ func (s *Service) PostRecurringTransaction(ctx context.Context, userID vo.Id, re
 	var created *model.CreateTransactionResult
 	var rt *model.RecurringTransaction
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		if lerr := s.repo.LockRow(ctx, rtID); lerr != nil {
-			return lerr
-		}
-		var gerr error
-		rt, gerr = s.repo.GetByID(ctx, rtID)
+		read, gerr := s.repo.GetByID(ctx, rtID)
 		if gerr != nil {
 			return gerr
 		}
-		if aerr := s.checkWriteAccess(ctx, userID, rt.AccountID); aerr != nil {
+		if aerr := s.checkWriteAccess(ctx, userID, read.AccountID); aerr != nil {
 			return aerr
 		}
-		if rt.IsCompleted() {
+		if read.IsCompleted() {
 			return s.refusePostOfCompleted(ctx, req.Id)
 		}
 		if req.LabelIds == nil {
@@ -72,6 +68,22 @@ func (s *Service) PostRecurringTransaction(ctx context.Context, userID vo.Id, re
 		created, gerr = s.creator.CreateTransactionFromRecurring(ctx, userID, createReq, rtID)
 		if gerr != nil {
 			return gerr
+		}
+		// The template is locked only after the insert, whose foreign keys
+		// share-lock the category, payee and tag: a delete or merge of one of
+		// those locks it first and then cascades onto the template, so locking
+		// the template first would deadlock against it. The schedule advances
+		// from the row read under the lock, and a series completed meanwhile
+		// rolls the whole post back, the created transaction included.
+		if lerr := s.repo.LockRow(ctx, rtID); lerr != nil {
+			return lerr
+		}
+		rt, gerr = s.repo.GetByID(ctx, rtID)
+		if gerr != nil {
+			return gerr
+		}
+		if rt.IsCompleted() {
+			return errCompleted()
 		}
 		rt.Advance(s.clock.Now())
 		return s.repo.Save(ctx, rt)
