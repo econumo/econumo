@@ -4,7 +4,8 @@ import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
 import { server } from '@/test/msw'
 import { queryKeys } from '@/app/queryKeys'
-import type { RecurringDto } from '@/api/dto/recurring'
+import type { PostRecurringPayload, RecurringDto } from '@/api/dto/recurring'
+import { toast } from 'sonner'
 import { trackEvent } from '@/lib/metrics'
 import { useActiveRecurring, useCompleteRecurring, useUncompleteRecurring, useCreateRecurring, useDeleteRecurring, usePostRecurring, useRecurring, useSkipRecurring, useUpdateRecurring } from './queries'
 
@@ -22,6 +23,7 @@ function makeWrapper() {
   return { queryClient, wrapper }
 }
 
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/metrics', async (orig) => ({ ...(await orig<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
 
 beforeEach(() => {
@@ -242,4 +244,45 @@ it('post and skip invalidate the recurring query', async () => {
   result.current.mutate({ recurringId: 'r1', id: 'op1', type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '50.5', amountRecipient: null, categoryId: 'c1', description: 'rent', payeeId: null, tagId: null, labelIds: [], date: '2026-08-31 00:00:00' })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
   expect(invalidatedKeys(spy)).toContain(recurringKey)
+})
+
+describe('usePostRecurring with an end date', () => {
+  const wireTx = {
+    id: 't1', author: { id: 'u1', name: 'U', avatar: 'face:fuchsia' }, type: 'expense',
+    accountId: 'a1', accountRecipientId: null, amount: '50.5', amountRecipient: null,
+    categoryId: 'c1', description: 'rent', payeeId: null, tagId: null, date: '2026-08-31 00:00:00',
+  }
+  const payload = { recurringId: 'r1', id: 'op1', type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '50.5', amountRecipient: null, categoryId: 'c1', description: 'rent', payeeId: null, tagId: null, labelIds: [], date: '2026-08-31 00:00:00' } satisfies PostRecurringPayload
+
+  async function postWithEnd(endsAt: string, nextPaymentAt: string) {
+    server.use(http.post('*/api/v1/recurring/post-recurring-transaction', () =>
+      HttpResponse.json({ success: true, message: '', data: { item: wireTx, accounts: [], nextPaymentAt } })))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData<RecurringDto[]>(queryKeys.recurring, [{ ...wireRecurring, endsAt } as RecurringDto])
+    const { result } = renderHook(() => usePostRecurring(), { wrapper })
+    result.current.mutate(payload)
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    return queryClient.getQueryData<RecurringDto[]>(queryKeys.recurring)![0]
+  }
+
+  it('marks the template completed when the schedule moves past the end', async () => {
+    const cached = await postWithEnd('2026-08-31 00:00:00', '2026-09-30 00:00:00')
+    expect(cached.nextPaymentAt).toBe('2026-09-30 00:00:00')
+    expect(cached.completedAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+  })
+
+  it('leaves it active while the next payment is on or before the end', async () => {
+    const cached = await postWithEnd('2026-09-30 00:00:00', '2026-09-30 00:00:00')
+    expect(cached.completedAt).toBeNull()
+  })
+})
+
+it('useCompleteRecurring toasts a refusal', async () => {
+  server.use(http.post('*/api/v1/recurring/complete-recurring-transaction', () =>
+    HttpResponse.json({ success: false, message: 'Recurring transaction not found', code: 400, errors: {} }, { status: 400 })))
+  const { wrapper } = makeWrapper()
+  const { result } = renderHook(() => useCompleteRecurring(), { wrapper })
+  result.current.mutate('r1')
+  await waitFor(() => expect(result.current.isError).toBe(true))
+  expect(toast.error).toHaveBeenCalledWith('Recurring transaction not found')
 })

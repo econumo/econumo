@@ -5,6 +5,7 @@ import type { Id } from '@/api/types'
 import type { TransactionDto } from '@/api/dto/transaction'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { toastRefusal } from '@/lib/apiError'
 import { beginLocalWrite, noteOwnWrite, patchTransactions } from '@/features/transactions/revisionTracking'
 
 function byNextPayment(items: RecurringDto[]): RecurringDto[] {
@@ -101,8 +102,8 @@ export function useDeleteRecurring() {
   })
 }
 
-// posting or skipping the last payment completes the series on the server, and
-// neither answer says so
+// skipping the last payment completes the series on the server; the refetch
+// keeps the list in step with it
 export function useSkipRecurring() {
   const queryClient = useQueryClient()
   const replace = useReplaceRecurring()
@@ -123,6 +124,7 @@ export function useCompleteRecurring() {
       replace(item)
       trackEvent(METRICS.RECURRING_COMPLETE)
     },
+    onError: toastRefusal,
   })
 }
 
@@ -134,7 +136,17 @@ export function useUncompleteRecurring() {
       replace(item)
       trackEvent(METRICS.RECURRING_UNCOMPLETE)
     },
+    onError: toastRefusal,
   })
+}
+
+// the server completes the series when the schedule moves past the end date;
+// until the refetch lands, a local stamp keeps the template out of the due
+// lists
+function afterPost(rt: RecurringDto, nextPaymentAt: string): RecurringDto {
+  const pastEnd = rt.endsAt !== null && nextPaymentAt.slice(0, 10) > rt.endsAt.slice(0, 10)
+  if (!pastEnd || isCompletedRecurring(rt)) return { ...rt, nextPaymentAt }
+  return { ...rt, nextPaymentAt, completedAt: new Date().toISOString().slice(0, 19).replace('T', ' ') }
 }
 
 export function usePostRecurring() {
@@ -152,7 +164,7 @@ export function usePostRecurring() {
         queryClient.setQueryData<TransactionDto[]>(queryKeys.transactions, (prev) => [result.item, ...(prev ?? [])])
       }
       queryClient.setQueryData<RecurringDto[]>(queryKeys.recurring, (prev) =>
-        (prev ?? []).map((r) => (r.id === payload.recurringId ? { ...r, nextPaymentAt: result.nextPaymentAt } : r)),
+        (prev ?? []).map((r) => (r.id === payload.recurringId ? afterPost(r, result.nextPaymentAt) : r)),
       )
       invalidateBudget()
       void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
