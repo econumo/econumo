@@ -459,11 +459,14 @@ func TestIngest_MappedCardCreatesTransaction(t *testing.T) {
 		t.Fatalf("created = %+v", h.txns.created)
 	}
 	req := h.txns.created[0]
-	if req.AccountId != acct1 || req.Type != "expense" || req.Amount.String() != vo.NewDecimal("4.75").String() || req.Date != "2026-08-20 10:42:03" || req.Description == nil || *req.Description != "Blue Bottle" || req.Id == "" {
+	if req.AccountId != acct1 || req.Type != "expense" || req.Amount.String() != vo.NewDecimal("4.75").String() || req.Date != "2026-08-20 10:42:03" || req.Id == "" {
 		t.Errorf("create request = %+v", req)
 	}
+	if req.Description != nil {
+		t.Errorf("a tap's transaction has no description, got %q", *req.Description)
+	}
 	links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
-	if len(links) != 1 || links[0].Status != model.ImportLinkStatusLinked || links[0].TransactionID == nil {
+	if len(links) != 1 || links[0].Status != model.ImportLinkStatusLinked || links[0].TransactionID == nil || links[0].ExternalPayee != "Blue Bottle" {
 		t.Fatalf("ledger = %+v", links)
 	}
 	// the exact key is now seen: re-delivery with a fresh payload hash is a duplicate at the ledger

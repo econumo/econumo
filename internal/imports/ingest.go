@@ -436,9 +436,15 @@ func (s *Service) place(ctx context.Context, src *model.ImportSource, ev model.I
 		return m.TransactionID, true, false, applied, nil
 	}
 	c := r.rules.classify(ev)
+	// A tap's merchant text stays on the import link (shown as the import
+	// details); copying it into the description only duplicated it.
+	description := optionalString(ev.Payee)
+	if model.ImportProviderIsPush(src.Provider) {
+		description = nil
+	}
 	res, err := s.txns.CreateTransaction(ctx, src.UserID, model.CreateTransactionRequest{
 		Id: vo.NewId().String(), Type: ev.Type.Alias(), Amount: vo.NewFlexString(r.amount), AccountId: r.accountID.String(),
-		Date: at.Format(datetime.Layout), Description: optionalString(ev.Payee),
+		Date: at.Format(datetime.Layout), Description: description,
 		CategoryId: idString2(c.CategoryID), PayeeId: idString2(c.PayeeID), TagId: idString2(c.TagID), LabelIds: idStrings(c.LabelIDs),
 	})
 	if err != nil {
