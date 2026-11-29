@@ -343,6 +343,7 @@
       "empty": "Nessuna transazione ricorrente",
       "create": "Aggiungi transazione",
       "delete_question": "Eliminare questa transazione ricorrente?",
+      "completed_block": "Conclusa ({count}) | Concluse ({count})",
       "info": "Qui trovi i pagamenti che si ripetono a intervalli regolari. Il prossimo pagamento compare nella pagina del conto come non registrato — non viene aggiunto nulla automaticamente: registralo o saltalo tu, e la data passa a quello successivo."
     },
     "update": {
@@ -427,6 +428,7 @@
         "choose_another": "Scegli un altro file",
         "drop_here": "oppure trascinalo qui",
         "hint": "Un file di foglio di calcolo (CSV), fino a 10 MB",
+        "ai_notice": "Per riconoscere le colonne, Econumo invia all’IA la prima riga del file.",
         "error": {
           "too_big": "Questo file supera i 10 MB",
           "empty": "Questo file è vuoto",
@@ -840,6 +842,11 @@
       "form": {
         "schedule": {
           "label": "Si ripete"
+        },
+        "ends_on": {
+          "label": "Termina il",
+          "placeholder": "Mai",
+          "clear": "Cancella data di fine"
         }
       }
     },
@@ -856,7 +863,17 @@
       "skip": "Salta"
     },
     "make_recurring": "Rendi ricorrente",
-    "not_posted": "Non registrata"
+    "not_posted": "Non registrata",
+    "complete": "Concludi",
+    "complete_now": "Concludi ora",
+    "uncomplete": "Riprendi",
+    "complete_confirm": {
+      "title": "Concludere questa transazione ricorrente?",
+      "body": "Non sono previsti altri pagamenti. Le transazioni già registrate restano.",
+      "confirm": "Concludi"
+    },
+    "until": "Fino al {date}",
+    "ended": "Conclusa il {date}"
   },
   "inbox": {
     "title": "Posta in arrivo",
@@ -1483,7 +1500,7 @@
             "menu_item": "Funzioni IA",
             "label": "Usa le funzioni IA",
             "description": "L'IA ti aiuta a tenere in ordine le tue finanze e rende Econumo più facile da usare.",
-            "promise": "I tuoi dati finanziari e personali restano privati e non vengono inviati all'IA.",
+            "promise": "Econumo invia all’IA solo ciò che serve a una funzione e ti chiede il permesso o ti avvisa prima di inviare i tuoi dati finanziari.",
             "imports_heading": "Importazioni",
             "suggest_rules_label": "Suggerisci regole",
             "suggest_fill_label": "Categorizza automaticamente"
@@ -2856,6 +2873,10 @@
       "category_type_mismatch": "Il tipo di categoria deve corrispondere al tipo di transazione.",
       "day_changed": "Questo giorno è stato modificato nel frattempo. Aggiorna e riprova.",
       "cannot_move": "Questa transazione non può essere spostata in un altro giorno."
+    },
+    "recurring": {
+      "completed": "Questa transazione ricorrente è terminata.",
+      "ends_before_next_payment": "La data di fine deve coincidere con il prossimo pagamento o essere successiva."
     },
     "user": {
       "report_period_invalid": "Il periodo del report non è corretto",

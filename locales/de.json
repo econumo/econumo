@@ -343,6 +343,7 @@
       "empty": "Noch keine wiederkehrenden Transaktionen",
       "create": "Transaktion hinzufügen",
       "delete_question": "Diese wiederkehrende Transaktion löschen?",
+      "completed_block": "Abgeschlossen ({count}) | Abgeschlossen ({count})",
       "info": "Hier finden Sie Zahlungen, die sich nach einem Zeitplan wiederholen. Die nächste Zahlung wird auf der Kontoseite als nicht gebucht angezeigt — es wird nichts automatisch hinzugefügt: Buchen oder überspringen Sie sie selbst, und das Datum rückt auf die nächste Zahlung vor."
     },
     "update": {
@@ -427,6 +428,7 @@
         "choose_another": "Andere Datei auswählen",
         "drop_here": "oder hier ablegen",
         "hint": "Eine Tabellendatei (CSV), bis zu 10 MB",
+        "ai_notice": "Damit Econumo die Spalten erkennt, wird die erste Zeile der Datei an die KI gesendet.",
         "error": {
           "too_big": "Diese Datei ist größer als 10 MB",
           "empty": "Diese Datei ist leer",
@@ -840,6 +842,11 @@
       "form": {
         "schedule": {
           "label": "Wiederholung"
+        },
+        "ends_on": {
+          "label": "Endet am",
+          "placeholder": "Nie",
+          "clear": "Enddatum entfernen"
         }
       }
     },
@@ -856,7 +863,17 @@
       "skip": "Überspringen"
     },
     "make_recurring": "Als wiederkehrend festlegen",
-    "not_posted": "Nicht gebucht"
+    "not_posted": "Nicht gebucht",
+    "complete": "Abschließen",
+    "complete_now": "Jetzt abschließen",
+    "uncomplete": "Wieder aufnehmen",
+    "complete_confirm": {
+      "title": "Diese wiederkehrende Transaktion abschließen?",
+      "body": "Es werden keine weiteren Zahlungen erwartet. Bereits gebuchte Transaktionen bleiben erhalten.",
+      "confirm": "Abschließen"
+    },
+    "until": "Bis {date}",
+    "ended": "Beendet am {date}"
   },
   "inbox": {
     "title": "Posteingang",
@@ -1483,7 +1500,7 @@
             "menu_item": "KI-Funktionen",
             "label": "KI-Funktionen verwenden",
             "description": "KI hilft Ihnen, Ordnung in Ihren Finanzen zu halten, und macht Econumo einfacher zu bedienen.",
-            "promise": "Ihre finanziellen und persönlichen Daten bleiben privat und werden nicht an die KI übermittelt.",
+            "promise": "Econumo sendet der KI nur, was eine Funktion braucht, und fragt Sie oder weist Sie darauf hin, bevor Finanzdaten gesendet werden.",
             "imports_heading": "Importe",
             "suggest_rules_label": "Regeln vorschlagen",
             "suggest_fill_label": "Automatisch kategorisieren"
@@ -2856,6 +2873,10 @@
       "category_type_mismatch": "Der Kategorietyp muss zum Transaktionstyp passen.",
       "day_changed": "Dieser Tag wurde inzwischen geändert. Aktualisieren Sie und versuchen Sie es erneut.",
       "cannot_move": "Diese Transaktion kann nicht auf einen anderen Tag verschoben werden."
+    },
+    "recurring": {
+      "completed": "Diese wiederkehrende Transaktion ist beendet.",
+      "ends_before_next_payment": "Das Enddatum muss am Tag der nächsten Zahlung oder danach liegen."
     },
     "user": {
       "report_period_invalid": "ReportPeriod ist ungültig",

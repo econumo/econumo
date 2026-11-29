@@ -8,9 +8,9 @@ import (
 
 // A link a rule classified before the column existed reads as 'rule'; a skip
 // row (a rule id, no transaction) and an unruled row stay NULL.
-func TestMigration20261122000000BackfillsAssignedBy(t *testing.T) {
+func TestMigration20261129000000BackfillsAssignedBy(t *testing.T) {
 	ctx := context.Background()
-	db := runUpTo(t, "assigned_by_backfill", "20261122000000")
+	db := runUpTo(t, "assigned_by_backfill", "20261129000000")
 	insert := `INSERT INTO import_transaction_links (id, source_id, external_account_id, external_transaction_id, transaction_id, status,
 		external_payee, external_description, external_amount, external_posted_at, applied_rule_id, imported_at)
 		VALUES (?, 's1', 'card', ?, ?, ?, 'Shop', '', 1, '2026-11-20 00:00:00', ?, '2026-11-20 00:00:00')`

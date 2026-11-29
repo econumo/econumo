@@ -343,6 +343,7 @@
       "empty": "Nog geen terugkerende transacties",
       "create": "Transactie toevoegen",
       "delete_question": "Deze terugkerende transactie verwijderen?",
+      "completed_block": "Afgerond ({count}) | Afgerond ({count})",
       "info": "Hier staan betalingen die volgens een schema worden herhaald. De volgende betaling verschijnt op de rekeningpagina als niet geboekt — er wordt niets automatisch toegevoegd: boek of sla de betaling zelf over, waarna de datum naar de volgende opschuift."
     },
     "update": {
@@ -427,6 +428,7 @@
         "choose_another": "Kies een ander bestand",
         "drop_here": "of sleep het hierheen",
         "hint": "Een spreadsheetbestand (CSV), tot 10 MB",
+        "ai_notice": "Om de kolommen te herkennen, stuurt Econumo de eerste regel van het bestand naar de AI.",
         "error": {
           "too_big": "Dit bestand is groter dan 10 MB",
           "empty": "Dit bestand is leeg",
@@ -840,6 +842,11 @@
       "form": {
         "schedule": {
           "label": "Herhaling"
+        },
+        "ends_on": {
+          "label": "Eindigt op",
+          "placeholder": "Nooit",
+          "clear": "Einddatum wissen"
         }
       }
     },
@@ -856,7 +863,17 @@
       "skip": "Overslaan"
     },
     "make_recurring": "Terugkerend maken",
-    "not_posted": "Niet geboekt"
+    "not_posted": "Niet geboekt",
+    "complete": "Afronden",
+    "complete_now": "Nu afronden",
+    "uncomplete": "Hervatten",
+    "complete_confirm": {
+      "title": "Deze terugkerende transactie afronden?",
+      "body": "Er worden geen betalingen meer verwacht. Al geboekte transacties blijven staan.",
+      "confirm": "Afronden"
+    },
+    "until": "Tot {date}",
+    "ended": "Beëindigd op {date}"
   },
   "inbox": {
     "title": "Postvak IN",
@@ -1483,7 +1500,7 @@
             "menu_item": "AI-functies",
             "label": "AI-functies gebruiken",
             "description": "AI helpt u uw financiën op orde te houden en maakt Econumo makkelijker te gebruiken.",
-            "promise": "Uw financiële en persoonlijke gegevens blijven privé en worden niet naar AI verstuurd.",
+            "promise": "Econumo stuurt de AI alleen wat een functie nodig heeft, en vraagt het je of laat het je weten voordat er financiële gegevens worden verstuurd.",
             "imports_heading": "Imports",
             "suggest_rules_label": "Regels voorstellen",
             "suggest_fill_label": "Automatisch categoriseren"
@@ -2856,6 +2873,10 @@
       "category_type_mismatch": "Het categorietype moet overeenkomen met het transactietype.",
       "day_changed": "Deze dag is intussen gewijzigd. Vernieuw en probeer het opnieuw.",
       "cannot_move": "Deze transactie kan niet naar een andere dag worden verplaatst."
+    },
+    "recurring": {
+      "completed": "Deze terugkerende transactie is beëindigd.",
+      "ends_before_next_payment": "De einddatum moet op of na de volgende betaling liggen."
     },
     "user": {
       "report_period_invalid": "De rapportageperiode is onjuist.",

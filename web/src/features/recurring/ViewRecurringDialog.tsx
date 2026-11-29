@@ -8,6 +8,7 @@ import { ViewTransactionDialog } from '@/features/transactions/ViewTransactionDi
 import { useAccounts } from '@/features/accounts/queries'
 import { useCategories, useLabels, usePayees, useTags } from '@/features/classifications/queries'
 import { recurringAsTransaction } from './asTransaction'
+import { isCompletedRecurring } from './queries'
 
 export interface ViewRecurringDialogProps {
   recurring: RecurringDto
@@ -51,6 +52,8 @@ export function ViewRecurringDialog({
   const { data: labels } = useLabels()
 
   const asTransaction = recurringAsTransaction(recurring, { accounts, categories, payees, tags, labels })
+  // a completed series expects no payment, so there is nothing to post or skip
+  const completed = isCompletedRecurring(recurring)
 
   return (
     <ViewTransactionDialog
@@ -64,6 +67,8 @@ export function ViewRecurringDialog({
       dismissible={dismissible}
       recurringSchedule={recurring.schedule}
       onOpenRecurring={onEdit}
+      recurringEndedAt={recurring.completedAt ?? undefined}
+      recurringEndsAt={recurring.endsAt ?? undefined}
       footer={
         /* hide | post | skip — small, wide, small. Post leads because a due
            template is here to be acted on, and on this sheet it posts outright
@@ -82,7 +87,7 @@ export function ViewRecurringDialog({
           >
             <ChevronDown className="size-4" />
           </Button>
-          {onPost ? (
+          {completed ? null : onPost ? (
             <>
               <Button type="button" className="flex-1" disabled={!canAct || postPending || skipPending} onClick={onPost}>
                 {t('recurring.preview.post')}

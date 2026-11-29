@@ -23,7 +23,7 @@ vitest.
 - Go is at `/usr/local/go/bin` (not on PATH): `export PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=go1.27.1`.
 - `.sql` query files ASCII-only; a `;` ends the query on the same line; run `sqlc generate`
   (config `internal/infra/storage/sqlc/sqlc.yaml`) after editing queries.
-- New migration version: `20261122000000` on both engines (`internal/infra/storage/migrations/{sqlite,pgsql}`).
+- New migration version: `20261129000000` on both engines (`internal/infra/storage/migrations/{sqlite,pgsql}`).
 - User options: `ai_suggest_rules`, `ai_suggest_fill`, values `"1"`/`"0"`, absent or empty = on.
 - Route paths exactly: `POST /api/v1/user/update-ai-suggestions` (body `{suggestRules: bool, suggestFill: bool}`, both required),
   `GET /api/v1/import/get-transaction-suggestion-list`, `POST /api/v1/import/fill-transaction-suggestion {id}`,
@@ -77,7 +77,7 @@ vitest.
 ### Task 2: Storage for transaction suggestions
 
 **Files:**
-- Create: `internal/infra/storage/migrations/sqlite/20261122000000.sql`, `.../pgsql/20261122000000.sql`
+- Create: `internal/infra/storage/migrations/sqlite/20261129000000.sql`, `.../pgsql/20261129000000.sql`
 - Modify: `internal/infra/storage/sqlc/query/{sqlite,pgsql}/imports.sql`, regenerate `gen/`
 - Modify: `internal/model/imports.go` (or wherever `ImportSuggestion` lives): new entity
 - Create: `internal/imports/repo/transaction_suggestion.go`; modify `internal/imports/repo/{repo,sqlite,pgsql}.go` (querier + adapters)

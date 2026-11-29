@@ -343,6 +343,7 @@
       "empty": "No recurring transactions yet",
       "create": "Add transaction",
       "delete_question": "Delete this recurring transaction?",
+      "completed_block": "Completed ({count}) | Completed ({count})",
       "info": "Payments that repeat on a schedule live here. The next payment shows on the account page as not posted — nothing is added automatically: post or skip it yourself, and the date moves to the following one."
     },
     "update": {
@@ -427,6 +428,7 @@
         "choose_another": "Choose another file",
         "drop_here": "or drop it here",
         "hint": "A spreadsheet file (CSV), up to 10 MB",
+        "ai_notice": "To recognize the columns, Econumo sends the file's first row to AI.",
         "error": {
           "too_big": "This file is larger than 10 MB",
           "empty": "This file is empty",
@@ -840,6 +842,11 @@
       "form": {
         "schedule": {
           "label": "Repeats"
+        },
+        "ends_on": {
+          "label": "Ends on",
+          "placeholder": "Never",
+          "clear": "Clear end date"
         }
       }
     },
@@ -856,7 +863,17 @@
       "skip": "Skip"
     },
     "make_recurring": "Make recurring",
-    "not_posted": "Not posted"
+    "not_posted": "Not posted",
+    "complete": "Complete",
+    "complete_now": "Complete now",
+    "uncomplete": "Uncomplete",
+    "complete_confirm": {
+      "title": "Complete this recurring transaction?",
+      "body": "No more payments will be expected. Transactions already posted stay.",
+      "confirm": "Complete"
+    },
+    "until": "Until {date}",
+    "ended": "Ended {date}"
   },
   "inbox": {
     "title": "Inbox",
@@ -1483,7 +1500,7 @@
             "menu_item": "AI features",
             "label": "Use AI features",
             "description": "AI helps you keep your finances organized and makes Econumo easier to use.",
-            "promise": "Your financial and personal data stays private and is never sent to AI.",
+            "promise": "Econumo sends AI only what a feature needs, and asks or tells you before any of your financial data is sent.",
             "imports_heading": "Imports",
             "suggest_rules_label": "Suggest rules",
             "suggest_fill_label": "Auto-categorize"
@@ -2856,6 +2873,10 @@
       "category_type_mismatch": "The category type must match the transaction type.",
       "day_changed": "This day changed meanwhile. Refresh and try again.",
       "cannot_move": "This transaction can't be moved to another day."
+    },
+    "recurring": {
+      "completed": "This recurring transaction has ended.",
+      "ends_before_next_payment": "The end date must be on or after the next payment."
     },
     "user": {
       "report_period_invalid": "ReportPeriod is incorrect",

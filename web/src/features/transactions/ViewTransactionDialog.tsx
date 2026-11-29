@@ -11,7 +11,7 @@ import { useLabels } from '@/features/classifications/queries'
 import { useTransactionImportLinks } from '@/features/imports/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { usePendingOpForTransaction } from '@/features/pendingWrites/hooks'
-import { formatDateTime, parseDateTime } from '@/lib/datetime'
+import { formatDateTime, formatShortDay, formatShortInstantDay, parseDateTime } from '@/lib/datetime'
 import { moneyFormat } from '@/lib/money'
 import type { CurrencyLike } from '@/lib/money'
 import type { ViewTransaction } from './useAccountTransactions'
@@ -37,6 +37,10 @@ interface ViewTransactionDialogProps {
   recurringSchedule?: RecurringSchedule
   /** opens the editor for the schedule above (the recurring row's click) */
   onOpenRecurring?: () => void
+  /** the template's completion time: the row then reads "{schedule} · Ended {date}" */
+  recurringEndedAt?: string
+  /** an active template's end date: the row then reads "{schedule} · Until {date}" */
+  recurringEndsAt?: string
   /** replaces the whole action row. The recurring dialog shows the same body with
       its own actions (hide/post/skip), so the layout lives in one component. */
   footer?: React.ReactNode
@@ -50,8 +54,19 @@ function canMakeRecurring(tx: ViewTransaction, onMakeRecurring?: () => void): bo
   return onMakeRecurring !== undefined && !tx.recurringId
 }
 
-export function ViewTransactionDialog({ transaction: tx, onClose, onEdit, onDelete, canChange, isShared, dismissible = true, fallbackCurrency, onMakeRecurring, recurringSchedule, onOpenRecurring, footer }: ViewTransactionDialogProps) {
-  const { t } = useTranslation()
+export function ViewTransactionDialog({ transaction: tx, onClose, onEdit, onDelete, canChange, isShared, dismissible = true, fallbackCurrency, onMakeRecurring, recurringSchedule, onOpenRecurring, recurringEndedAt, recurringEndsAt, footer }: ViewTransactionDialogProps) {
+  const { t, i18n } = useTranslation()
+  // a completed series has ended, so its stale end date says nothing more
+  const recurringRowText = () => {
+    const schedule = t(`recurring.schedule.${recurringSchedule}`)
+    if (recurringEndedAt) {
+      return `${schedule} · ${t('recurring.ended', { date: formatShortInstantDay(recurringEndedAt, i18n.language) })}`
+    }
+    if (recurringEndsAt) {
+      return `${schedule} · ${t('recurring.until', { date: formatShortDay(recurringEndsAt, i18n.language) })}`
+    }
+    return schedule
+  }
   // labels are owner-scoped like tags/categories/payees: the same globally
   // fetched list every editor resolves against, matched here by the ids the
   // transaction already carries (no separate owner-scoped lookup to invent).
@@ -290,7 +305,7 @@ export function ViewTransactionDialog({ transaction: tx, onClose, onEdit, onDele
               <span className="text-[11px] text-muted-foreground">{t('recurring.preview.header')}</span>
               <span className="flex items-center gap-2 text-sm">
                 <Repeat className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span className="truncate">{t(`recurring.schedule.${recurringSchedule}`)}</span>
+                <span className="truncate">{recurringRowText()}</span>
               </span>
             </span>
             <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

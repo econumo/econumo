@@ -81,7 +81,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
 
   const createTransaction = useCreateTransaction()
   const updateTransaction = useUpdateTransaction()
-  const postRecurring = usePostRecurring()
+  const postRecurring = usePostRecurring({ toastRefusals: false })
   const queuedOp = usePendingOpForTransaction(params.transaction?.id ?? '')
   const importQueued = useImportQueuedEvent()
   const createCategory = useCreateCategory()

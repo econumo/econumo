@@ -496,6 +496,8 @@ type RecurringTransaction struct {
 	ScheduledDay       int16
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	EndsAt             *time.Time
+	CompletedAt        *time.Time
 }
 
 type RecurringTransactionsLabel struct {

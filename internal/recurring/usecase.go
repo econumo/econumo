@@ -3,6 +3,7 @@ package recurring
 import (
 	"context"
 	"sort"
+	"time"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/datetime"
@@ -105,7 +106,21 @@ func toResult(rt *model.RecurringTransaction, labelIDs []string) model.Recurring
 		CreatedAt:          rt.CreatedAt.Format(datetime.Layout),
 		UpdatedAt:          rt.UpdatedAt.Format(datetime.Layout),
 		LabelIds:           labelIds,
+		EndsAt:             timeStr(rt.EndsAt),
+		CompletedAt:        timeStr(rt.CompletedAt),
 	}
+}
+
+func timeStr(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := t.Format(datetime.Layout)
+	return &s
+}
+
+func errCompleted() error {
+	return &errs.ValidationError{Msg: "recurring.completed", MsgCode: errs.CodeRecurringCompleted}
 }
 
 func idStr(id *vo.Id) *string {

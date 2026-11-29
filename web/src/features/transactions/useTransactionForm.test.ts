@@ -97,7 +97,7 @@ it('hydrates labelIds from a recurring template being posted', () => {
   const rt: RecurringDto = {
     id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '50', categoryId: 'cat1', payeeId: null, tagId: 'tg1', labelIds: ['l1'], description: 'rent',
-    schedule: 'monthly', nextPaymentAt: '2026-08-02 00:00:00',
+    schedule: 'monthly', nextPaymentAt: '2026-08-02 00:00:00', endsAt: null, completedAt: null,
   }
   expect(initialFormState({ postRecurring: rt }, [account({})], null).labelIds).toEqual(['l1'])
 })
@@ -108,7 +108,7 @@ it('seeds the date with now when the template being posted is overdue', () => {
   const rt: RecurringDto = {
     id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '50', categoryId: 'cat1', payeeId: null, tagId: null, labelIds: [], description: 'rent',
-    schedule: 'monthly', nextPaymentAt: '2026-06-15 00:00:00',
+    schedule: 'monthly', nextPaymentAt: '2026-06-15 00:00:00', endsAt: null, completedAt: null,
   }
   expect(initialFormState({ postRecurring: rt }, [account({})], null).date).toBe('2026-08-20 14:30:45')
 })
@@ -119,7 +119,7 @@ it('keeps the scheduled date when the template being posted is still in the futu
   const rt: RecurringDto = {
     id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '50', categoryId: 'cat1', payeeId: null, tagId: null, labelIds: [], description: 'rent',
-    schedule: 'monthly', nextPaymentAt: '2026-09-01 00:00:00',
+    schedule: 'monthly', nextPaymentAt: '2026-09-01 00:00:00', endsAt: null, completedAt: null,
   }
   expect(initialFormState({ postRecurring: rt }, [account({})], null).date).toBe('2026-09-01 00:00:00')
 })

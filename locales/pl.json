@@ -343,6 +343,7 @@
       "empty": "Nie masz jeszcze transakcji cyklicznych",
       "create": "Dodaj transakcję",
       "delete_question": "Usunąć tę transakcję cykliczną?",
+      "completed_block": "Zakończona ({count}) | Zakończone ({count})",
       "info": "Tutaj znajdziesz płatności, które powtarzają się według harmonogramu. Najbliższa płatność pojawia się na stronie konta jako niezaksięgowana — nic nie jest dodawane automatycznie: zaksięguj ją lub pomiń samodzielnie, a data przesunie się na kolejną."
     },
     "update": {
@@ -427,6 +428,7 @@
         "choose_another": "Wybierz inny plik",
         "drop_here": "lub upuść go tutaj",
         "hint": "Plik arkusza kalkulacyjnego (CSV), do 10 MB",
+        "ai_notice": "Aby rozpoznać kolumny, Econumo wysyła pierwszy wiersz pliku do AI.",
         "error": {
           "too_big": "Ten plik jest większy niż 10 MB",
           "empty": "Ten plik jest pusty",
@@ -840,6 +842,11 @@
       "form": {
         "schedule": {
           "label": "Powtarzanie"
+        },
+        "ends_on": {
+          "label": "Kończy się",
+          "placeholder": "Nigdy",
+          "clear": "Wyczyść datę końcową"
         }
       }
     },
@@ -856,7 +863,17 @@
       "skip": "Pomiń"
     },
     "make_recurring": "Ustaw jako cykliczną",
-    "not_posted": "Niezaksięgowana"
+    "not_posted": "Niezaksięgowana",
+    "complete": "Zakończ",
+    "complete_now": "Zakończ teraz",
+    "uncomplete": "Wznów",
+    "complete_confirm": {
+      "title": "Zakończyć tę transakcję cykliczną?",
+      "body": "Nie będą oczekiwane kolejne płatności. Już zaksięgowane transakcje pozostaną.",
+      "confirm": "Zakończ"
+    },
+    "until": "Do {date}",
+    "ended": "Zakończona {date}"
   },
   "inbox": {
     "title": "Skrzynka odbiorcza",
@@ -1483,7 +1500,7 @@
             "menu_item": "Funkcje AI",
             "label": "Używaj funkcji AI",
             "description": "AI pomaga utrzymać porządek w finansach i sprawia, że Econumo jest wygodniejsze w użyciu.",
-            "promise": "Twoje dane finansowe i osobowe pozostają prywatne i nie są przekazywane AI.",
+            "promise": "Econumo wysyła do AI tylko to, czego potrzebuje dana funkcja, i pyta cię lub uprzedza, zanim wyśle jakiekolwiek dane finansowe.",
             "imports_heading": "Importy",
             "suggest_rules_label": "Sugeruj reguły",
             "suggest_fill_label": "Kategoryzuj automatycznie"
@@ -2856,6 +2873,10 @@
       "category_type_mismatch": "Typ kategorii musi odpowiadać typowi transakcji.",
       "day_changed": "Ten dzień został w międzyczasie zmieniony. Odśwież i spróbuj ponownie.",
       "cannot_move": "Tej transakcji nie można przenieść na inny dzień."
+    },
+    "recurring": {
+      "completed": "Ta transakcja cykliczna została zakończona.",
+      "ends_before_next_payment": "Data zakończenia musi przypadać w dniu następnej płatności lub później."
     },
     "user": {
       "report_period_invalid": "Nieprawidłowy okres raportu.",

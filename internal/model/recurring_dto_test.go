@@ -1,10 +1,12 @@
 package model_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
@@ -69,6 +71,86 @@ func TestPostRecurringTransactionRequest_Validate(t *testing.T) {
 	for _, want := range []string{"recurringId", "id", "type", "amount", "accountId", "date"} {
 		if !strings.Contains(keys, want) {
 			t.Fatalf("missing field error %q in %q", want, keys)
+		}
+	}
+}
+
+func TestUpdateRequest_EndsAtChange(t *testing.T) {
+	cases := []struct {
+		name    string
+		body    string
+		wantSet bool
+		wantVal string
+		wantErr bool
+	}{
+		{"absent", `{}`, false, "", false},
+		{"null", `{"endsAt":null}`, true, "", false},
+		{"empty", `{"endsAt":""}`, true, "", false},
+		{"valid", `{"endsAt":"2027-03-15 00:00:00"}`, true, "2027-03-15 00:00:00", false},
+		{"malformed", `{"endsAt":"15.03.2027"}`, false, "", true},
+		{"not a string", `{"endsAt":5}`, false, "", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var req model.UpdateRecurringTransactionRequest
+			if err := json.Unmarshal([]byte(c.body), &req); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			set, val, err := req.EndsAtChange()
+			if c.wantErr {
+				if err == nil {
+					t.Fatalf("want error, got set=%v val=%v", set, val)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if set != c.wantSet {
+				t.Fatalf("set = %v, want %v", set, c.wantSet)
+			}
+			got := ""
+			if val != nil {
+				got = val.Format(datetime.Layout)
+			}
+			if got != c.wantVal {
+				t.Fatalf("value = %q, want %q", got, c.wantVal)
+			}
+		})
+	}
+}
+
+func TestRecurringRequests_ValidateEndsAt(t *testing.T) {
+	base := func() model.CreateRecurringTransactionRequest {
+		return model.CreateRecurringTransactionRequest{
+			Id: "0197b7e0-0000-7000-8000-000000000001", Type: "expense", Amount: vo.NewFlexString("50"),
+			AccountId: "0197b7e0-0000-7000-8000-000000000002",
+			Schedule:  "monthly", NextPaymentAt: "2026-08-01 00:00:00",
+		}
+	}
+	bad := "2027-13-01"
+	c := base()
+	c.EndsAt = &bad
+	if keys := strings.Join(fieldKeys(c.Validate()), ","); keys != "endsAt" {
+		t.Fatalf("create: field errors %q, want endsAt", keys)
+	}
+	empty := ""
+	c.EndsAt = &empty
+	if err := c.Validate(); err != nil {
+		t.Fatalf("create: empty endsAt rejected: %v", err)
+	}
+
+	for _, raw := range []string{`"2027-13-01"`, `5`} {
+		u := model.UpdateRecurringTransactionRequest{
+			Id: "0197b7e0-0000-7000-8000-000000000001", Type: "expense", Amount: vo.NewFlexString("50"),
+			AccountId: "0197b7e0-0000-7000-8000-000000000002",
+			Schedule:  "monthly", NextPaymentAt: "2026-08-01 00:00:00",
+			EndsAt: json.RawMessage(raw),
+		}
+		err := u.Validate()
+		v, ok := errs.AsValidation(err)
+		if !ok || len(v.Fields) != 1 || v.Fields[0].Key != "endsAt" || v.Fields[0].Code != errs.CodeInvalidFormat {
+			t.Fatalf("update %s: got %v", raw, err)
 		}
 	}
 }

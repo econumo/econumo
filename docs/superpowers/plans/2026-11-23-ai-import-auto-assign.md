@@ -20,7 +20,7 @@ read it whole). Base: `docs/superpowers/specs/2026-11-11-ai-import-rule-suggesti
 
 - Go: `export PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=go1.27.1`; sqlc at `~/go/bin/sqlc`.
 - `.sql` ASCII-only, `;` on the query's last line; `sqlc generate` after query edits.
-- Migration: edit the unreleased `20261122000000.sql` (both engines) to add
+- Migration: edit the unreleased `20261129000000.sql` (both engines) to add
   `ALTER TABLE import_suggestions ADD COLUMN payee_name TEXT DEFAULT NULL;`. No new version.
 - Options keep their names: `ai_suggest_rules`, `ai_suggest_fill` (= assign automatically); absent = on.
 - Route paths: keep `update-ai-suggestions`; remove `get-transaction-suggestion-list`,
@@ -64,7 +64,7 @@ read it whole). Base: `docs/superpowers/specs/2026-11-11-ai-import-rule-suggesti
 
 ### Task 3: Automatic assignment and `payee_name` in the job
 
-**Files:** migration `20261122000000.sql` (both engines, add column), queries + sqlc for `import_suggestions` insert/select with `payee_name`, `model.ImportSuggestion.PayeeName *string`, repo, `internal/imports/ports.go` (new `PayeeCreator interface { CreatePayee(ctx, ownerID vo.Id, name string) (model.ImportNamed, error) }`, a Service field set in the constructor/options like the other ports), `internal/server` wiring (reuse `TransactionImportPayees.CreatePayee` or an equivalent adapter in a glue file), `internal/imports/suggest_job.go`, `suggest.go` (grouping/merge/`liveOpen` with `PayeeName`), `suggestion.go` (`pendingSuggestionRows` agreement on name; list result `PayeeName`), tests in `suggest_job_test.go` / `suggestion_test.go`.
+**Files:** migration `20261129000000.sql` (both engines, add column), queries + sqlc for `import_suggestions` insert/select with `payee_name`, `model.ImportSuggestion.PayeeName *string`, repo, `internal/imports/ports.go` (new `PayeeCreator interface { CreatePayee(ctx, ownerID vo.Id, name string) (model.ImportNamed, error) }`, a Service field set in the constructor/options like the other ports), `internal/server` wiring (reuse `TransactionImportPayees.CreatePayee` or an equivalent adapter in a glue file), `internal/imports/suggest_job.go`, `suggest.go` (grouping/merge/`liveOpen` with `PayeeName`), `suggestion.go` (`pendingSuggestionRows` agreement on name; list result `PayeeName`), tests in `suggest_job_test.go` / `suggestion_test.go`.
 
 Behaviour: spec sections "Payee resolution per row", "Writing assignments", "Rule suggestions", "Interaction with Suggested rules". Key points: assignment happens only when `SuggestFill`; lock + re-read each transaction; empty fields only; move `applied_category_id`/`applied_payee_id` for written fields (not `applied_rule_id`); record `filled`; one payee per normalised name per run; archived match = no payee; per-row failure = skip + WARN; post-commit opt-out does not undo assignments but still removes the run's rule suggestions; reuse step assigns from the open rule suggestion.
 

@@ -198,6 +198,18 @@ it('counts due recurring templates, oldest first, and leaves future ones out', a
   expect(result.current.count).toBe(2)
 })
 
+it('leaves an overdue completed template out of the Due section and the count', async () => {
+  server.use(...coreHandlers({
+    recurring: [
+      template({ id: 'r-active', nextPaymentAt: daysFromNow(-2), completedAt: null }),
+      template({ id: 'r-done', nextPaymentAt: daysFromNow(-5), completedAt: daysFromNow(-1) }),
+    ],
+  }))
+  const { result } = renderHook(() => useInbox(), { wrapper: makeWrapper() })
+  await waitFor(() => expect(result.current.dueRecurring.map((r) => r.id)).toEqual(['r-active']))
+  expect(result.current.count).toBe(1)
+})
+
 it('is not loaded until the recurring list resolves', async () => {
   const wrapper = makeWrapper()
   server.use(...coreHandlers())

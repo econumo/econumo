@@ -160,7 +160,7 @@ suggestion then simply carries that `payee_id`.
 
 ## Storage
 
-All in the unreleased migration `20261122000000` (both engines; *my call*: nothing outside this
+All in the unreleased migration `20261129000000` (both engines; *my call*: nothing outside this
 branch ran it):
 
 - `import_transaction_links` gains `assigned_by TEXT DEFAULT NULL` (decided by the owner,
