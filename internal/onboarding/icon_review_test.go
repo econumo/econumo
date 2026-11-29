@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"regexp"
 	"sort"
 	"strings"
@@ -57,18 +59,77 @@ func (l *countingLimiter) Reserve(scope, _ string) error {
 	return nil
 }
 
-type recordedCall struct{ system, user string }
-
-type recordingAI struct {
-	mu    sync.Mutex
-	calls []recordedCall
+// iconDecider records every icon decision request and answers each asked
+// item by its name (answer), plus any extra answers.
+type iconDecider struct {
+	mu     sync.Mutex
+	reqs   []iconRequest
+	answer func(name string) ai.Answer
+	extra  map[string]ai.Answer
 }
 
-func (r *recordingAI) Complete(_ context.Context, _, system, user string, _ *ai.Schema) (string, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.calls = append(r.calls, recordedCall{system, user})
-	return `{}`, nil
+type iconRequest struct {
+	state struct {
+		Timezone, Language string
+		Items              []struct{ Key, Name, Type, Currency string }
+	}
+	raw       string
+	questions map[string]ai.Question
+}
+
+func (d *iconDecider) Decide(_ context.Context, _ string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
+	raw, err := json.Marshal(req.State)
+	if err != nil {
+		return nil, err
+	}
+	r := iconRequest{raw: string(raw), questions: req.Questions}
+	if err := json.Unmarshal(raw, &r.state); err != nil {
+		return nil, err
+	}
+	d.mu.Lock()
+	d.reqs = append(d.reqs, r)
+	answer, extra := d.answer, d.extra
+	d.mu.Unlock()
+	out := map[string]ai.Answer{}
+	for _, it := range r.state.Items {
+		if _, asked := req.Questions[it.Key]; asked && answer != nil {
+			out[it.Key] = answer(it.Name)
+		}
+	}
+	maps.Copy(out, extra)
+	return out, nil
+}
+
+// kind is "categories" or "accounts", from the request's question keys.
+func (r iconRequest) kind() string {
+	for k := range r.questions {
+		if strings.HasPrefix(k, "c") {
+			return "categories"
+		}
+	}
+	return "accounts"
+}
+
+// asked lists the names of the items the request asks about, sorted.
+func (r iconRequest) asked() []string {
+	var out []string
+	for _, it := range r.state.Items {
+		if _, ok := r.questions[it.Key]; ok {
+			out = append(out, it.Name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (d *iconDecider) requests() []iconRequest {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]iconRequest(nil), d.reqs...)
+}
+
+func choice(icon string, confidence float64) ai.Answer {
+	return ai.Answer{Type: ai.QuestionChoice, Choice: icon, Confidence: confidence}
 }
 
 // fakeTimers holds scheduled callbacks until the test fires them.
@@ -120,14 +181,14 @@ const (
 	acct2 = "019a0000-0000-7000-8000-0000000000a2"
 )
 
-func newIconSvc(aiOff bool) (*onboarding.Service, *recordingAI, *countingLimiter, *fakeTimers) {
+func newIconSvc(aiOff bool) (*onboarding.Service, *iconDecider, *countingLimiter, *fakeTimers) {
 	return newIconSvcWith(fakeTimezones{aiOff: aiOff})
 }
 
-func newIconSvcWith(users onboarding.UserFacts) (*onboarding.Service, *recordingAI, *countingLimiter, *fakeTimers) {
-	ai, lim, timers := &recordingAI{}, &countingLimiter{}, &fakeTimers{}
+func newIconSvcWith(users onboarding.UserFacts) (*onboarding.Service, *iconDecider, *countingLimiter, *fakeTimers) {
+	ai, lim, timers := &iconDecider{}, &countingLimiter{}, &fakeTimers{}
 	svc := onboarding.NewService(&fakeBudgets{}, fakeAccounts{}, users)
-	svc.SetAdvisor(ai, lim)
+	svc.SetDecider(ai, lim)
 	svc.SetRunner(func(job func()) { job() })
 	svc.SetScheduler(timers.schedule)
 	var cats []model.CategoryResult
@@ -144,25 +205,6 @@ func newIconSvcWith(users onboarding.UserFacts) (*onboarding.Service, *recording
 	return svc, ai, lim, timers
 }
 
-// askedNames lists the names a prompt asks about, sorted.
-func askedNames(t *testing.T, raw, key string) []string {
-	t.Helper()
-	var p map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(raw), &p); err != nil {
-		t.Fatal(err)
-	}
-	var rows []struct{ Name string }
-	if err := json.Unmarshal(p[key], &rows); err != nil {
-		t.Fatal(err)
-	}
-	var out []string
-	for _, r := range rows {
-		out = append(out, r.Name)
-	}
-	sort.Strings(out)
-	return out
-}
-
 // A large CSV arrives in chunks; the icons of everything the chunks created
 // are asked for once, after the last chunk, and count once against the icon
 // cap (never the savings job's).
@@ -173,8 +215,8 @@ func TestIconReview_ChunksOfOneImportAskOnce(t *testing.T) {
 	svc.ReviewImportedIcons(ctx, user, ids(cat1), ids(acct1))
 	svc.ReviewImportedIcons(ctx, user, ids(cat2), nil)
 	svc.ReviewImportedIcons(ctx, user, ids(cat3), ids(acct2))
-	if len(ai.calls) != 0 || len(lim.scopes) != 0 {
-		t.Fatalf("asked before the import went quiet: %d calls, %v", len(ai.calls), lim.scopes)
+	if len(ai.requests()) != 0 || len(lim.scopes) != 0 {
+		t.Fatalf("asked before the import went quiet: %d calls, %v", len(ai.requests()), lim.scopes)
 	}
 	for _, d := range timers.delays {
 		if d != 15*time.Second {
@@ -182,35 +224,27 @@ func TestIconReview_ChunksOfOneImportAskOnce(t *testing.T) {
 		}
 	}
 	timers.fire()
-	if len(ai.calls) != 2 {
-		t.Fatalf("calls = %d, want one categories and one accounts request", len(ai.calls))
+	if len(ai.requests()) != 2 {
+		t.Fatalf("calls = %d, want one categories and one accounts request", len(ai.requests()))
 	}
 	if len(lim.scopes) != 1 || lim.scopes[0] != onboarding.RateScopeIcons || onboarding.RateScopeIcons == onboarding.RateScopeClassify {
 		t.Fatalf("reservations = %v", lim.scopes)
 	}
-	for _, c := range ai.calls {
-		switch {
-		case strings.Contains(c.system, `{"categories":`):
-			if got := askedNames(t, c.user, "categories"); strings.Join(got, ",") != "Food,Fun,Rent" {
-				t.Fatalf("categories asked = %v", got)
-			}
-		case strings.Contains(c.system, `{"accounts":`):
-			if got := askedNames(t, c.user, "accounts"); strings.Join(got, ",") != "Cash,Visa" {
-				t.Fatalf("accounts asked = %v", got)
-			}
-		default:
-			t.Fatalf("unexpected request: %s", c.system)
+	for _, r := range ai.requests() {
+		want := map[string]string{"categories": "Food,Fun,Rent", "accounts": "Cash,Visa"}[r.kind()]
+		if got := strings.Join(r.asked(), ","); got != want {
+			t.Fatalf("%s asked = %s", r.kind(), got)
 		}
-		if !strings.Contains(c.user, `"language":"de"`) {
-			t.Fatalf("prompt = %s", c.user)
+		if !strings.Contains(r.raw, `"language":"de"`) {
+			t.Fatalf("state = %s", r.raw)
 		}
 	}
 
 	// the next import starts a fresh review
 	svc.ReviewImportedIcons(ctx, user, ids(cat1), nil)
 	timers.fire()
-	if len(ai.calls) != 3 || len(lim.scopes) != 2 {
-		t.Fatalf("calls = %d, reservations = %v", len(ai.calls), lim.scopes)
+	if len(ai.requests()) != 3 || len(lim.scopes) != 2 {
+		t.Fatalf("calls = %d, reservations = %v", len(ai.requests()), lim.scopes)
 	}
 }
 
@@ -218,8 +252,8 @@ func TestIconReview_OptedOutAtTheEndAsksNothing(t *testing.T) {
 	svc, ai, lim, timers := newIconSvc(true)
 	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1), ids(acct1))
 	timers.fire()
-	if len(ai.calls) != 0 || len(lim.scopes) != 0 {
-		t.Fatalf("calls = %d, reservations = %v", len(ai.calls), lim.scopes)
+	if len(ai.requests()) != 0 || len(lim.scopes) != 0 {
+		t.Fatalf("calls = %d, reservations = %v", len(ai.requests()), lim.scopes)
 	}
 }
 
@@ -271,31 +305,32 @@ func TestPrompts_SendOnlyTheAllowlist(t *testing.T) {
 	schedule(ctx, csvc, cash, deposit)
 
 	want := map[string]string{
-		"categories": "categories,categories[].key,categories[].name,categories[].type,language,timezone",
-		"accounts":   "accounts,accounts[].currency,accounts[].key,accounts[].name,language,timezone",
+		"categories": "items,items[].key,items[].name,items[].type,language,timezone",
+		"accounts":   "items,items[].currency,items[].key,items[].name,language,timezone",
 	}
-	if len(ai.calls) != 2 {
-		t.Fatalf("calls = %d", len(ai.calls))
+	reqs := ai.requests()
+	if len(reqs) != 2 {
+		t.Fatalf("requests = %d", len(reqs))
 	}
-	for _, call := range ai.calls {
-		key := "accounts"
-		if strings.Contains(call.system, `{"categories":`) {
-			key = "categories"
+	sent := []string{d.state}
+	for _, r := range reqs {
+		if got := jsonKeyPaths(t, r.raw); got != want[r.kind()] {
+			t.Fatalf("%s state keys = %s", r.kind(), got)
 		}
-		if got := jsonKeyPaths(t, call.user); got != want[key] {
-			t.Fatalf("%s prompt keys = %s", key, got)
+		sent = append(sent, r.raw)
+		for _, q := range r.questions {
+			sent = append(sent, q.Instructions)
 		}
 	}
-	if got := jsonKeyPaths(t, d.state); got != want["accounts"] {
+	if got := jsonKeyPaths(t, d.state); got != "accounts,accounts[].currency,accounts[].key,accounts[].name,language,timezone" {
 		t.Fatalf("savings state keys = %s", got)
 	}
-	sent := []recordedCall{{user: d.state}}
 	for _, q := range d.asked {
-		sent = append(sent, recordedCall{user: q.Instructions})
+		sent = append(sent, q.Instructions)
 	}
-	for _, call := range append(ai.calls, sent...) {
-		if uuidPattern.MatchString(call.user) {
-			t.Fatalf("prompt carries a UUID: %s", call.user)
+	for _, text := range sent {
+		if uuidPattern.MatchString(text) {
+			t.Fatalf("a request carries a UUID: %s", text)
 		}
 	}
 }
@@ -308,8 +343,8 @@ func TestIconReview_EmptyChunksKeepTheReviewWaiting(t *testing.T) {
 	user := vo.MustParseId(me)
 	svc.ReviewImportedIcons(ctx, user, nil, nil)
 	timers.fire()
-	if len(ai.calls) != 0 || len(lim.scopes) != 0 || len(timers.delays) != 0 {
-		t.Fatalf("an empty chunk with nothing pending scheduled a review: %d calls, %d timers", len(ai.calls), len(timers.delays))
+	if len(ai.requests()) != 0 || len(lim.scopes) != 0 || len(timers.delays) != 0 {
+		t.Fatalf("an empty chunk with nothing pending scheduled a review: %d calls, %d timers", len(ai.requests()), len(timers.delays))
 	}
 	svc.ReviewImportedIcons(ctx, user, ids(cat1), nil)
 	for range 2 {
@@ -317,14 +352,12 @@ func TestIconReview_EmptyChunksKeepTheReviewWaiting(t *testing.T) {
 	}
 	svc.ReviewImportedIcons(ctx, user, ids(cat2), ids(acct1))
 	timers.fire()
-	if len(ai.calls) != 2 || len(lim.scopes) != 1 || len(timers.delays) != 4 {
-		t.Fatalf("calls = %d, reservations = %v, timers = %d", len(ai.calls), lim.scopes, len(timers.delays))
+	if len(ai.requests()) != 2 || len(lim.scopes) != 1 || len(timers.delays) != 4 {
+		t.Fatalf("calls = %d, reservations = %v, timers = %d", len(ai.requests()), lim.scopes, len(timers.delays))
 	}
-	for _, c := range ai.calls {
-		if strings.Contains(c.system, `{"categories":`) {
-			if got := askedNames(t, c.user, "categories"); strings.Join(got, ",") != "Food,Rent" {
-				t.Fatalf("categories asked = %v", got)
-			}
+	for _, r := range ai.requests() {
+		if got := strings.Join(r.asked(), ","); r.kind() == "categories" && got != "Food,Rent" {
+			t.Fatalf("categories asked = %v", got)
 		}
 	}
 }
@@ -354,12 +387,12 @@ func TestIconReview_TransientFailureRetriesOnce(t *testing.T) {
 		svc, ai, lim, timers := newIconSvcWith(&flakyOptOut{fails: 1})
 		svc.ReviewImportedIcons(context.Background(), user, ids(cat1), ids(acct1))
 		timers.fire()
-		if len(ai.calls) != 0 || len(timers.pending) != 1 {
-			t.Fatalf("calls = %d, rescheduled = %d", len(ai.calls), len(timers.pending))
+		if len(ai.requests()) != 0 || len(timers.pending) != 1 {
+			t.Fatalf("calls = %d, rescheduled = %d", len(ai.requests()), len(timers.pending))
 		}
 		timers.fire()
-		if len(ai.calls) != 2 || len(lim.scopes) != 1 {
-			t.Fatalf("calls = %d, reservations = %v", len(ai.calls), lim.scopes)
+		if len(ai.requests()) != 2 || len(lim.scopes) != 1 {
+			t.Fatalf("calls = %d, reservations = %v", len(ai.requests()), lim.scopes)
 		}
 	})
 	t.Run("gives up", func(t *testing.T) {
@@ -367,8 +400,8 @@ func TestIconReview_TransientFailureRetriesOnce(t *testing.T) {
 		svc.ReviewImportedIcons(context.Background(), user, ids(cat1), nil)
 		timers.fire()
 		timers.fire()
-		if len(ai.calls) != 0 || len(timers.pending) != 0 {
-			t.Fatalf("calls = %d, still scheduled = %d", len(ai.calls), len(timers.pending))
+		if len(ai.requests()) != 0 || len(timers.pending) != 0 {
+			t.Fatalf("calls = %d, still scheduled = %d", len(ai.requests()), len(timers.pending))
 		}
 	})
 	t.Run("a new chunk gets its own retry", func(t *testing.T) {
@@ -381,8 +414,8 @@ func TestIconReview_TransientFailureRetriesOnce(t *testing.T) {
 			t.Fatalf("a re-armed review was dropped on its first failure")
 		}
 		timers.fire()
-		if len(ai.calls) != 1 {
-			t.Fatalf("calls = %d", len(ai.calls))
+		if len(ai.requests()) != 1 {
+			t.Fatalf("calls = %d", len(ai.requests()))
 		}
 	})
 	t.Run("opted out", func(t *testing.T) {
@@ -404,18 +437,18 @@ func TestIconReview_HeldWhileALaterRequestIsInFlight(t *testing.T) {
 	svc.ReviewImportedIcons(ctx, user, ids(cat1), ids(acct1))
 	release := svc.ImportStarted(user)
 	timers.fire() // the old quiet period runs out during the slow request
-	if len(ai.calls) != 0 {
-		t.Fatalf("review fired mid-import: %d calls", len(ai.calls))
+	if len(ai.requests()) != 0 {
+		t.Fatalf("review fired mid-import: %d calls", len(ai.requests()))
 	}
 	svc.ReviewImportedIcons(ctx, user, ids(cat2), nil)
 	timers.fire()
-	if len(ai.calls) != 0 {
-		t.Fatalf("review fired while a request was still in flight: %d calls", len(ai.calls))
+	if len(ai.requests()) != 0 {
+		t.Fatalf("review fired while a request was still in flight: %d calls", len(ai.requests()))
 	}
 	release()
 	timers.fire()
-	if len(ai.calls) != 2 {
-		t.Fatalf("calls = %d, want one categories and one accounts request", len(ai.calls))
+	if len(ai.requests()) != 2 {
+		t.Fatalf("calls = %d, want one categories and one accounts request", len(ai.requests()))
 	}
 
 	// a failing request releases without a commit and the pending ids still run
@@ -424,8 +457,8 @@ func TestIconReview_HeldWhileALaterRequestIsInFlight(t *testing.T) {
 	release()
 	release()
 	timers.fire()
-	if len(ai.calls) != 3 {
-		t.Fatalf("calls = %d after a failed request", len(ai.calls))
+	if len(ai.requests()) != 3 {
+		t.Fatalf("calls = %d after a failed request", len(ai.requests()))
 	}
 }
 
@@ -461,19 +494,10 @@ func (r replacingAccounts) ReplaceIcon(ctx context.Context, u, id vo.Id, from, t
 	return r.recordingReplacer.ReplaceIcon(ctx, u, id, from, to)
 }
 
-type routedAI struct{ categories, accounts string }
-
-func (r routedAI) Complete(_ context.Context, _, system, _ string, _ *ai.Schema) (string, error) {
-	if strings.Contains(system, `{"categories":`) {
-		return r.categories, nil
-	}
-	return r.accounts, nil
-}
-
-// The reply's keys map back to the ids they stood for; a key the request never
-// issued is dropped and counted in one WARN per request.
+// The answers' keys map back to the ids they stood for; an answer to a key
+// the request never asked is dropped.
 func TestIconReview_KeysMapBackToIDs(t *testing.T) {
-	svc, _, _, timers := newIconSvc(false)
+	svc, dec, _, timers := newIconSvc(false)
 	cats, accts := &recordingReplacer{}, &recordingReplacer{}
 	var catRows []model.CategoryResult
 	for i, id := range []string{cat1, cat2} {
@@ -486,11 +510,10 @@ func TestIconReview_KeysMapBackToIDs(t *testing.T) {
 			{ID: acct2, OwnerID: me, Name: "Cash", CurrencyCode: "EUR", Icon: model.ImportAccountIcon},
 		}}, accts},
 	})
-	svc.SetAdvisor(routedAI{
-		categories: `{"categories":[{"key":"C2","icon":"home"},{"key":"c9","icon":"pets"},{"key":"` + cat1 + `","icon":"cake"}]}`,
-		accounts:   `{"accounts":[{"key":"a1","icon":"credit_card"},{"key":"a2","icon":"payments"}]}`,
-	}, &countingLimiter{})
-	logs := captureLogs(t)
+	dec.answer = func(name string) ai.Answer {
+		return map[string]ai.Answer{"Rent": choice("home", 0.8), "Visa": choice("credit_card", 0.6), "Cash": choice("payments", 0.3)}[name]
+	}
+	dec.extra = map[string]ai.Answer{"c9": choice("pets", 1), cat1: choice("cake", 1)}
 	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1, cat2), ids(acct1, acct2))
 	timers.fire()
 	if len(cats.done) != 1 || cats.done[0] != (replacement{cat2, model.ImportCategoryIcon, "home"}) {
@@ -500,14 +523,10 @@ func TestIconReview_KeysMapBackToIDs(t *testing.T) {
 	if len(accts.done) != 2 || accts.done[0] != (replacement{acct1, model.ImportAccountIcon, "credit_card"}) || accts.done[1] != (replacement{acct2, model.ImportAccountIcon, "payments"}) {
 		t.Fatalf("account icons = %+v", accts.done)
 	}
-	out := logs.String()
-	if strings.Count(out, `msg="ai reply named unknown keys"`) != 1 || !strings.Contains(out, "part=categories count=2") || strings.Contains(out, cat1) {
-		t.Fatalf("logs = %s", out)
-	}
 }
 
 func TestIconReview_RepaintsTheOldDefaultIconButNotAChosenOne(t *testing.T) {
-	svc, _, _, timers := newIconSvc(false)
+	svc, dec, _, timers := newIconSvc(false)
 	cats := &recordingReplacer{}
 	rows := []model.CategoryResult{
 		{Id: cat1, Name: "Food", Type: "expense", Icon: model.LegacyDefaultIcon},
@@ -517,10 +536,89 @@ func TestIconReview_RepaintsTheOldDefaultIconButNotAChosenOne(t *testing.T) {
 		Categories: replacingCategories{iconCategories{rows: rows}, cats},
 		Accounts:   replacingAccounts{iconAccounts{}, &recordingReplacer{}},
 	})
-	svc.SetAdvisor(routedAI{categories: `{"categories":[{"key":"c1","icon":"restaurant"},{"key":"c2","icon":"home"}]}`}, &countingLimiter{})
+	dec.answer = func(name string) ai.Answer {
+		return map[string]ai.Answer{"Food": choice("restaurant", 0.9), "Rent": choice("home", 0.9)}[name]
+	}
 	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1, cat2), nil)
 	timers.fire()
 	if len(cats.done) != 1 || cats.done[0] != (replacement{cat1, model.LegacyDefaultIcon, "restaurant"}) {
 		t.Fatalf("category icons = %+v", cats.done)
+	}
+	for _, r := range dec.requests() {
+		if got := strings.Join(r.asked(), ","); got != "Food" {
+			t.Fatalf("asked = %s: a category with a chosen icon was asked about", got)
+		}
+	}
+}
+
+// 60 categories go out as three requests of at most 25 questions, each over
+// the whole catalogue, and every answer applies.
+func TestReviewIcons_SplitsAt25(t *testing.T) {
+	svc, dec, _, timers := newIconSvc(false)
+	cats := &recordingReplacer{}
+	var rows []model.CategoryResult
+	var created []string
+	for i := range 60 {
+		id := fmt.Sprintf("019a0000-0000-7000-8000-0000000010%02d", i)
+		created = append(created, id)
+		rows = append(rows, model.CategoryResult{Id: id, Name: fmt.Sprintf("Category %d", i), Type: "expense", Icon: model.ImportCategoryIcon})
+	}
+	svc.SetSteps(onboarding.Steps{
+		Categories: replacingCategories{iconCategories{rows: rows}, cats},
+		Accounts:   replacingAccounts{iconAccounts{}, &recordingReplacer{}},
+	})
+	dec.answer = func(string) ai.Answer { return choice("pets", 0.5) }
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(created...), nil)
+	timers.fire()
+	var sizes []int
+	for _, r := range dec.requests() {
+		sizes = append(sizes, len(r.questions))
+		for _, q := range r.questions {
+			if q.Type != ai.QuestionChoice || len(q.Criteria) != 255 {
+				t.Fatalf("question = %s with %d options", q.Type, len(q.Criteria))
+			}
+		}
+	}
+	sort.Ints(sizes)
+	if fmt.Sprint(sizes) != "[10 25 25]" {
+		t.Fatalf("request sizes = %v", sizes)
+	}
+	if len(cats.done) != 60 {
+		t.Fatalf("applied = %d", len(cats.done))
+	}
+}
+
+// An answer below iconThreshold, a refusal or an icon outside the catalogue
+// leaves the item's icon alone; an answer at the threshold applies.
+func TestReviewIcons_SkipsLowAndRefused(t *testing.T) {
+	svc, dec, _, timers := newIconSvc(false)
+	cats, accts := &recordingReplacer{}, &recordingReplacer{}
+	svc.SetSteps(onboarding.Steps{
+		Categories: replacingCategories{iconCategories{rows: []model.CategoryResult{
+			{Id: cat1, Name: "Food", Type: "expense", Icon: model.ImportCategoryIcon},
+			{Id: cat2, Name: "Rent", Type: "expense", Icon: model.ImportCategoryIcon},
+			{Id: cat3, Name: "Fun", Type: "expense", Icon: model.ImportCategoryIcon},
+		}}, cats},
+		Accounts: replacingAccounts{iconAccounts{rows: []model.OnboardingAccount{
+			{ID: acct1, OwnerID: me, Name: "Visa", CurrencyCode: "EUR", Icon: model.ImportAccountIcon},
+			{ID: acct2, OwnerID: me, Name: "Cash", CurrencyCode: "EUR", Icon: model.ImportAccountIcon},
+		}}, accts},
+	})
+	dec.answer = func(name string) ai.Answer {
+		return map[string]ai.Answer{
+			"Food": choice("restaurant", 0.09),
+			"Rent": choice("home", 0.1),
+			"Fun":  {Type: "refusal", Choice: "celebration", Confidence: 1},
+			"Visa": choice("rocket_ship", 1),
+			"Cash": {Type: ai.QuestionNoul, Choice: "payments", Confidence: 1},
+		}[name]
+	}
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1, cat2, cat3), ids(acct1, acct2))
+	timers.fire()
+	if len(cats.done) != 1 || cats.done[0] != (replacement{cat2, model.ImportCategoryIcon, "home"}) {
+		t.Fatalf("category icons = %+v", cats.done)
+	}
+	if len(accts.done) != 0 {
+		t.Fatalf("account icons = %+v", accts.done)
 	}
 }

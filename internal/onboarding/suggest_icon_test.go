@@ -4,15 +4,50 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/onboarding"
 	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
+
+// suggestDecider answers the one question of a suggestion with reply.
+type suggestDecider struct {
+	mu    sync.Mutex
+	calls int
+	req   ai.DecisionRequest
+	reply func(ctx context.Context) (ai.Answer, error)
+}
+
+func (d *suggestDecider) Decide(ctx context.Context, _ string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
+	d.mu.Lock()
+	d.calls++
+	d.req = req
+	d.mu.Unlock()
+	a, err := d.reply(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]ai.Answer{}
+	for k := range req.Questions {
+		out[k] = a
+	}
+	return out, nil
+}
+
+func (d *suggestDecider) count() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.calls
+}
+
+func picking(a ai.Answer) *suggestDecider {
+	return &suggestDecider{reply: func(context.Context) (ai.Answer, error) { return a, nil }}
+}
 
 func suggest(t *testing.T, svc *onboarding.Service, ctx context.Context, req model.OnboardingSuggestIconRequest) string {
 	t.Helper()
@@ -25,6 +60,24 @@ func suggest(t *testing.T, svc *onboarding.Service, ctx context.Context, req mod
 
 var mortgage = model.OnboardingSuggestIconRequest{Kind: "category", Name: " Hypothek ", Type: "expense"}
 
+type suggestState struct {
+	Timezone, Language string
+	Items              []map[string]string
+}
+
+func sentState(t *testing.T, d *suggestDecider) suggestState {
+	t.Helper()
+	raw, err := json.Marshal(d.req.State)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st suggestState
+	if err := json.Unmarshal(raw, &st); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
 func TestSuggestIcon_NoAISuggestsNothing(t *testing.T) {
 	svc, _ := newSvc(nil, nil)
 	if icon := suggest(t, svc, context.Background(), mortgage); icon != "" {
@@ -32,47 +85,60 @@ func TestSuggestIcon_NoAISuggestsNothing(t *testing.T) {
 	}
 }
 
-func TestSuggestIcon_ReturnsTheAIPick(t *testing.T) {
-	c := replying("```json\n{\"icon\":\" house \"}\n```")
-	svc, _ := newSvc(c, nil)
+func TestSuggestIcon_OneQuestion(t *testing.T) {
+	d := picking(choice("house", 0.4))
+	svc, _ := newSvc(d, nil)
 	ctx := reqctx.WithLanguage(context.Background(), "de")
 	if icon := suggest(t, svc, ctx, mortgage); icon != "house" {
 		t.Fatalf("icon = %q", icon)
 	}
-	var sent map[string]string
-	if err := json.Unmarshal([]byte(c.user), &sent); err != nil {
-		t.Fatal(err)
+	if d.count() != 1 || len(d.req.Questions) != 1 {
+		t.Fatalf("calls = %d, questions = %d", d.count(), len(d.req.Questions))
 	}
-	if sent["name"] != "Hypothek" || sent["kind"] != "category" || sent["type"] != "expense" || sent["language"] != "de" || sent["timezone"] != "Europe/Zurich" {
-		t.Fatalf("prompt = %s", c.user)
+	for _, q := range d.req.Questions {
+		if q.Type != ai.QuestionChoice || len(q.Criteria) != 255 {
+			t.Fatalf("question = %s with %d options", q.Type, len(q.Criteria))
+		}
 	}
-	if !strings.Contains(c.system, "credit_card") {
-		t.Fatal("the system prompt does not list the icon catalogue")
+	st := sentState(t, d)
+	if len(st.Items) != 1 || st.Items[0]["name"] != "Hypothek" || st.Items[0]["type"] != "expense" || st.Language != "de" || st.Timezone != "Europe/Zurich" {
+		t.Fatalf("state = %+v", st)
+	}
+
+	// below the threshold there is no suggestion
+	low := picking(choice("house", 0.09))
+	svc, _ = newSvc(low, nil)
+	if icon := suggest(t, svc, ctx, mortgage); icon != "" || low.count() != 1 {
+		t.Fatalf("icon = %q, calls %d", icon, low.count())
 	}
 }
 
 func TestSuggestIcon_SendsTheAccountCurrency(t *testing.T) {
-	c := replying(`{"icon":"savings"}`)
-	svc, _ := newSvc(c, nil)
-	req := model.OnboardingSuggestIconRequest{Kind: "account", Name: "Tagesgeld", Currency: "EUR"}
+	d := picking(choice("savings", 0.9))
+	svc, _ := newSvc(d, nil)
+	req := model.OnboardingSuggestIconRequest{Kind: "account", Name: "Tagesgeld", Currency: "eur"}
 	if icon := suggest(t, svc, context.Background(), req); icon != "savings" {
 		t.Fatalf("icon = %q", icon)
 	}
-	if !strings.Contains(c.user, `"currency":"EUR"`) || strings.Contains(c.user, `"type"`) {
-		t.Fatalf("prompt = %s", c.user)
+	st := sentState(t, d)
+	if len(st.Items) != 1 || st.Items[0]["currency"] != "EUR" || st.Items[0]["type"] != "" {
+		t.Fatalf("state = %+v", st)
+	}
+	if _, ok := st.Items[0]["type"]; ok {
+		t.Fatalf("an account carries a type: %+v", st)
 	}
 }
 
-func TestSuggestIcon_UnusableRepliesSuggestNothing(t *testing.T) {
-	for name, c := range map[string]*fakeCompleter{
-		"unknown icon": replying(`{"icon":"rocket_ship"}`),
-		"malformed":    replying(`{"icon":`),
-		"wrong shape":  replying(`{"icon":["home"]}`),
-		"prose":        replying(`home`),
-		"error":        {reply: func(context.Context) (string, error) { return "", errors.New("down") }},
+func TestSuggestIcon_UnusableAnswersSuggestNothing(t *testing.T) {
+	for name, d := range map[string]*suggestDecider{
+		"unknown icon": picking(choice("rocket_ship", 1)),
+		"refusal":      picking(ai.Answer{Type: "refusal", Choice: "house", Confidence: 1}),
+		"wrong type":   picking(ai.Answer{Type: ai.QuestionNoul, Choice: "house", Confidence: 1}),
+		"no answer":    picking(ai.Answer{}),
+		"error":        {reply: func(context.Context) (ai.Answer, error) { return ai.Answer{}, errors.New("down") }},
 	} {
 		t.Run(name, func(t *testing.T) {
-			svc, _ := newSvc(c, nil)
+			svc, _ := newSvc(d, nil)
 			if icon := suggest(t, svc, context.Background(), mortgage); icon != "" {
 				t.Fatalf("icon = %q", icon)
 			}
@@ -82,13 +148,13 @@ func TestSuggestIcon_UnusableRepliesSuggestNothing(t *testing.T) {
 
 func TestSuggestIcon_GivesTheAIEightSeconds(t *testing.T) {
 	var left time.Duration
-	c := &fakeCompleter{reply: func(ctx context.Context) (string, error) {
-		if d, ok := ctx.Deadline(); ok {
-			left = time.Until(d)
+	d := &suggestDecider{reply: func(ctx context.Context) (ai.Answer, error) {
+		if dl, ok := ctx.Deadline(); ok {
+			left = time.Until(dl)
 		}
-		return "", context.DeadlineExceeded
+		return ai.Answer{}, context.DeadlineExceeded
 	}}
-	svc, _ := newSvc(c, nil)
+	svc, _ := newSvc(d, nil)
 	if icon := suggest(t, svc, context.Background(), mortgage); icon != "" {
 		t.Fatalf("icon = %q", icon)
 	}
@@ -98,33 +164,33 @@ func TestSuggestIcon_GivesTheAIEightSeconds(t *testing.T) {
 }
 
 func TestSuggestIcon_OverTheLimitSuggestsNothing(t *testing.T) {
-	c := replying(`{"icon":"house"}`)
-	svc, _ := newSvc(c, denyLimiter{})
-	if icon := suggest(t, svc, context.Background(), mortgage); icon != "" || c.calls != 0 {
-		t.Fatalf("icon = %q, calls %d", icon, c.calls)
+	d := picking(choice("house", 1))
+	svc, _ := newSvc(d, denyLimiter{})
+	if icon := suggest(t, svc, context.Background(), mortgage); icon != "" || d.count() != 0 {
+		t.Fatalf("icon = %q, calls %d", icon, d.count())
 	}
 }
 
 func TestSuggestIcon_OptedOutAsksNothingAndCountsNothing(t *testing.T) {
-	c := replying(`{"icon":"house"}`)
+	d := picking(choice("house", 1))
 	limiter := &countingLimiter{}
 	svc := onboarding.NewService(&fakeBudgets{}, fakeAccounts{}, fakeTimezones{aiOff: true})
-	svc.SetAdvisor(c, limiter)
-	if icon := suggest(t, svc, context.Background(), mortgage); icon != "" || c.calls != 0 || len(limiter.scopes) != 0 {
-		t.Fatalf("icon %q, calls %d, counted %d", icon, c.calls, len(limiter.scopes))
+	svc.SetDecider(d, limiter)
+	if icon := suggest(t, svc, context.Background(), mortgage); icon != "" || d.count() != 0 || len(limiter.scopes) != 0 {
+		t.Fatalf("icon %q, calls %d, counted %d", icon, d.count(), len(limiter.scopes))
 	}
 }
 
 func TestSuggestIcon_CachesPerUserNameAndLanguage(t *testing.T) {
-	c := replying(`{"icon":"house"}`)
+	d := picking(choice("house", 1))
 	limiter := &countingLimiter{}
-	svc, _ := newSvc(c, limiter)
+	svc, _ := newSvc(d, limiter)
 	ctx := reqctx.WithLanguage(context.Background(), "de")
 	suggest(t, svc, ctx, mortgage)
 	again := mortgage
 	again.Name = "hypothek"
-	if icon := suggest(t, svc, ctx, again); icon != "house" || c.calls != 1 || len(limiter.scopes) != 1 {
-		t.Fatalf("icon %q, calls %d, counted %d", icon, c.calls, len(limiter.scopes))
+	if icon := suggest(t, svc, ctx, again); icon != "house" || d.count() != 1 || len(limiter.scopes) != 1 {
+		t.Fatalf("icon %q, calls %d, counted %d", icon, d.count(), len(limiter.scopes))
 	}
 	// another language, kind, type or user asks again
 	suggest(t, svc, reqctx.WithLanguage(context.Background(), "fr"), mortgage)
@@ -134,42 +200,42 @@ func TestSuggestIcon_CachesPerUserNameAndLanguage(t *testing.T) {
 	if _, err := svc.SuggestIcon(ctx, vo.MustParseId(theirs), mortgage); err != nil {
 		t.Fatal(err)
 	}
-	if c.calls != 4 {
-		t.Fatalf("calls = %d", c.calls)
+	if d.count() != 4 {
+		t.Fatalf("calls = %d", d.count())
 	}
 }
 
 func TestSuggestIcon_FailuresAreNotCached(t *testing.T) {
 	fail := true
-	c := &fakeCompleter{reply: func(context.Context) (string, error) {
+	d := &suggestDecider{reply: func(context.Context) (ai.Answer, error) {
 		if fail {
-			return "", errors.New("down")
+			return ai.Answer{}, errors.New("down")
 		}
-		return `{"icon":"house"}`, nil
+		return choice("house", 1), nil
 	}}
-	svc, _ := newSvc(c, nil)
+	svc, _ := newSvc(d, nil)
 	suggest(t, svc, context.Background(), mortgage)
 	fail = false
-	if icon := suggest(t, svc, context.Background(), mortgage); icon != "house" || c.calls != 2 {
-		t.Fatalf("icon %q, calls %d", icon, c.calls)
+	if icon := suggest(t, svc, context.Background(), mortgage); icon != "house" || d.count() != 2 {
+		t.Fatalf("icon %q, calls %d", icon, d.count())
 	}
 }
 
 func TestSuggestIcon_AClientGoneMidCallStillCachesTheAnswer(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &fakeCompleter{reply: func(callCtx context.Context) (string, error) {
+	d := &suggestDecider{reply: func(callCtx context.Context) (ai.Answer, error) {
 		cancel() // the client aborts while the provider is answering
 		if err := callCtx.Err(); err != nil {
-			return "", err
+			return ai.Answer{}, err
 		}
 		if _, ok := callCtx.Deadline(); !ok {
-			return "", errors.New("no deadline")
+			return ai.Answer{}, errors.New("no deadline")
 		}
-		return `{"icon":"house"}`, nil
+		return choice("house", 1), nil
 	}}
-	svc, _ := newSvc(c, nil)
+	svc, _ := newSvc(d, nil)
 	suggest(t, svc, ctx, mortgage)
-	if icon := suggest(t, svc, context.Background(), mortgage); icon != "house" || c.calls != 1 {
-		t.Fatalf("icon %q, calls %d", icon, c.calls)
+	if icon := suggest(t, svc, context.Background(), mortgage); icon != "house" || d.count() != 1 {
+		t.Fatalf("icon %q, calls %d", icon, d.count())
 	}
 }

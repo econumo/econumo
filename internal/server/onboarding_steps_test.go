@@ -127,17 +127,39 @@ func (c *recordingCompleter) Complete(ctx context.Context, _, system, user strin
 }
 
 // recordingDecider is the onboarding decision provider: it records every
-// request and answers each account question by the account's name.
+// request and answers each savings question by the account's name and each
+// icon question through icons.
 type recordingDecider struct {
 	mu        sync.Mutex
+	kinds     []string
 	states    []string
 	questions []map[string]ai.Question
 	deadlines []time.Time
 	// savings marks the named accounts savings (noul 1); every other account
 	// is answered everyday (noul 0).
 	savings map[string]bool
-	// fail, when set, answers instead (an error, or a panic).
-	fail func() error
+	// icons answers the icon question about the named item of a request of
+	// kind "categories" or "accounts"; nil answers none.
+	icons func(kind, name string) ai.Answer
+	// fail, when set, answers a request of the kind it is given ("savings",
+	// "categories" or "accounts") instead, by an error or a panic; nil goes on.
+	fail func(kind string) error
+}
+
+// decisionKind tells a savings request (noul questions) from a category or
+// account icon request (choice questions keyed c… or a…).
+func decisionKind(questions map[string]ai.Question) string {
+	for key, q := range questions {
+		switch {
+		case q.Type == ai.QuestionNoul:
+			return "savings"
+		case strings.HasPrefix(key, "c"):
+			return "categories"
+		default:
+			return "accounts"
+		}
+	}
+	return ""
 }
 
 func (d *recordingDecider) Decide(ctx context.Context, _ string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
@@ -145,17 +167,21 @@ func (d *recordingDecider) Decide(ctx context.Context, _ string, req ai.Decision
 	if err != nil {
 		return nil, err
 	}
+	kind := decisionKind(req.Questions)
 	d.mu.Lock()
 	deadline, _ := ctx.Deadline()
 	d.deadlines = append(d.deadlines, deadline)
+	d.kinds = append(d.kinds, kind)
 	d.states = append(d.states, string(raw))
 	d.questions = append(d.questions, req.Questions)
-	savings, fail := d.savings, d.fail
+	savings, icons, fail := d.savings, d.icons, d.fail
 	d.mu.Unlock()
 	if fail != nil {
-		return nil, fail()
+		if err := fail(kind); err != nil {
+			return nil, err
+		}
 	}
-	var st struct{ Accounts []struct{ Key, Name string } }
+	var st struct{ Accounts, Items []struct{ Key, Name string } }
 	if err := json.Unmarshal(raw, &st); err != nil {
 		return nil, err
 	}
@@ -169,6 +195,11 @@ func (d *recordingDecider) Decide(ctx context.Context, _ string, req ai.Decision
 			out[a.Key] = ai.Answer{Type: ai.QuestionNoul, Noul: v}
 		}
 	}
+	for _, it := range st.Items {
+		if _, asked := req.Questions[it.Key]; asked && icons != nil {
+			out[it.Key] = icons(kind, it.Name)
+		}
+	}
 	return out, nil
 }
 
@@ -178,14 +209,14 @@ func (d *recordingDecider) calls() int {
 	return len(d.states)
 }
 
-// promptsFor are the prompts sent with a system prompt carrying marker.
-func (c *recordingCompleter) promptsFor(marker string) []string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	var out []string
-	for i, sys := range c.systems {
-		if strings.Contains(sys, marker) {
-			out = append(out, c.prompts[i])
+// of lists the indexes of the requests of kind.
+func (d *recordingDecider) of(kind string) []int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []int
+	for i, k := range d.kinds {
+		if k == kind {
+			out = append(out, i)
 		}
 	}
 	return out
@@ -198,7 +229,6 @@ type onbEnv struct {
 	url   string
 	user  string
 	token string
-	ai    *recordingCompleter
 	dec   *recordingDecider
 	eur   string
 	// beforeJob runs when a background job starts, after it was scheduled.
@@ -253,15 +283,13 @@ func newOnbEnv(t *testing.T, now time.Time, opts ...onbOption) *onbEnv {
 	exp := now.Add(24 * time.Hour)
 	f.AccessToken(fixture.AccessToken{UserID: user, Kind: "personal", TokenHash: appuser.HashAccessToken(token), ExpiresAt: &exp})
 	eur := f.Currency(fixture.Currency{Code: "EUR", Symbol: "€", Name: "Euro"})
-	ai := &recordingCompleter{names: dbNames(db)}
 	dec := &recordingDecider{}
-	e := &onbEnv{t: t, db: db, f: f, user: user, token: token, ai: ai, dec: dec, eur: eur}
+	e := &onbEnv{t: t, db: db, f: f, user: user, token: token, dec: dec, eur: eur}
 	cfg := baseTestConfig(db.Engine)
 	seams := server.Seams{
-		Clock:               stepClock{t: now},
-		Avatars:             appuser.FixedAvatarPicker(appuser.DefaultAvatar),
-		OnboardingCompleter: ai,
-		OnboardingDecider:   dec,
+		Clock:             stepClock{t: now},
+		Avatars:           appuser.FixedAvatarPicker(appuser.DefaultAvatar),
+		OnboardingDecider: dec,
 		OnboardingRunner: func(job func()) {
 			if e.beforeJob != nil {
 				e.beforeJob()
@@ -525,9 +553,9 @@ func TestSaveAccounts_AccountsFirstCreatesTheBudget(t *testing.T) {
 	}
 	// Only the new accounts reach the classifier, never the earlier one; it is
 	// a decision, one question per account, and no chat prompt at all.
-	if e.dec.calls() != 1 || len(e.ai.prompts) != 0 || strings.Contains(e.dec.states[0], earlier) || strings.Contains(e.dec.states[0], "Earlier") || strings.Contains(e.dec.states[0], ids["s"]) ||
+	if e.dec.calls() != 1 || strings.Contains(e.dec.states[0], earlier) || strings.Contains(e.dec.states[0], "Earlier") || strings.Contains(e.dec.states[0], ids["s"]) ||
 		!strings.Contains(e.dec.states[0], `"name":"Savings"`) || len(e.dec.questions[0]) != 3 {
-		t.Fatalf("states = %v, prompts = %d", e.dec.states, len(e.ai.prompts))
+		t.Fatalf("states = %v", e.dec.states)
 	}
 	for key, q := range e.dec.questions[0] {
 		if q.Type != ai.QuestionNoul || strings.Contains(q.Instructions, ids["s"]) || !strings.Contains(q.Instructions, key) {
@@ -607,8 +635,8 @@ func TestSaveAccounts_FailureOnTheLastRowRollsEverythingBack(t *testing.T) {
 	if n := e.count(`SELECT COUNT(*) FROM folders WHERE user_id = ?`, e.user); n != 0 {
 		t.Fatalf("folders = %d", n)
 	}
-	if e.budgetCount() != 0 || e.onboarding() != "started" || len(e.ai.prompts) != 0 || e.dec.calls() != 0 {
-		t.Fatalf("budget %d, onboarding %q, prompts %d, decisions %d", e.budgetCount(), e.onboarding(), len(e.ai.prompts), e.dec.calls())
+	if e.budgetCount() != 0 || e.onboarding() != "started" || e.dec.calls() != 0 {
+		t.Fatalf("budget %d, onboarding %q, decisions %d", e.budgetCount(), e.onboarding(), e.dec.calls())
 	}
 	if e.count(`SELECT transactions_revision FROM accounts WHERE id = ?`, other) != revision {
 		t.Fatal("revision moved")
@@ -822,10 +850,9 @@ func TestUpdateOnboarding_NeverReopensAStepTheServerMarked(t *testing.T) {
 	}
 }
 
-// The configured AI client is a Completer only with a chat model and a
-// Decider only with a decision model: the savings classification needs the
-// decision model, the icon suggestion the chat model, and neither stands in
-// for the other.
+// The configured AI client is a Decider only with a decision model: the
+// savings classification and the icon suggestion both need it, and a chat
+// model alone stands in for neither.
 func TestOnboarding_AIClientFollowsTheConfiguredModels(t *testing.T) {
 	for _, tc := range []struct {
 		name            string
@@ -839,14 +866,14 @@ func TestOnboarding_AIClientFollowsTheConfiguredModels(t *testing.T) {
 				hits[r.URL.Path]++
 				mu.Unlock()
 				if r.URL.Path == "/decisions" {
-					_, _ = io.WriteString(w, `{"answers":{"a1":{"type":"noul","noul":0.9}}}`)
+					_, _ = io.WriteString(w, `{"answers":{"a1":{"type":"noul","noul":0.9},"c1":{"type":"choice","choice":"house","confidence":0.9}}}`)
 					return
 				}
 				_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"{\"icon\":\"house\"}"}}]}`)
 			}))
 			t.Cleanup(endpoint.Close)
 			e := newOnbEnv(t, stepNow, func(cfg *config.Config, s *server.Seams) {
-				s.OnboardingCompleter, s.OnboardingDecider = nil, nil
+				s.OnboardingDecider = nil
 				cfg.AIDialect = config.AIDialectOpenRouter
 				cfg.AIChatURL, cfg.AIDecisionsURL = endpoint.URL+"/chat", endpoint.URL+"/decisions"
 				cfg.AIAPIKey = "test-key"
@@ -862,13 +889,14 @@ func TestOnboarding_AIClientFollowsTheConfiguredModels(t *testing.T) {
 				t.Fatalf("save-accounts %d: %v", status, data)
 			}
 			savings := e.isSavings(data["budgetId"].(string), stringMap(t, data["accounts"])["s"])
-			if status, _ := e.get(suggestIconPath("category", "Hypothek") + "&type=expense"); status != 200 {
+			status, icon := e.get(suggestIconPath("category", "Hypothek") + "&type=expense")
+			if status != 200 {
 				t.Fatalf("suggest-icon %d", status)
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			if savings != tc.decisions || (hits["/decisions"] > 0) != tc.decisions || (hits["/chat"] > 0) != tc.chat {
-				t.Fatalf("savings %v, hits %v", savings, hits)
+			if savings != tc.decisions || (icon["icon"] == "house") != tc.decisions || hits["/decisions"] != map[bool]int{true: 2}[tc.decisions] || hits["/chat"] != 0 {
+				t.Fatalf("savings %v, icon %v, hits %v", savings, icon, hits)
 			}
 		})
 	}

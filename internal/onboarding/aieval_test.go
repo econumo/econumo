@@ -14,10 +14,9 @@ import (
 	"github.com/econumo/econumo/internal/test/aieval"
 )
 
-// The AI eval suite of the onboarding AI calls: it sends the real prompts and
-// decision requests to the provider in ECONUMO_AI_DSN, batched per area and
-// language as production does, and scores what the production parsers and
-// thresholds keep.
+// The AI eval suite of the onboarding AI calls: it sends the real decision
+// requests to the provider in ECONUMO_AI_DSN, batched per area and language as
+// production does, and scores what the production thresholds keep.
 
 type evalAccount struct {
 	en, ru, currency string
@@ -153,7 +152,7 @@ func (f *evalBudgets) MarkSavingsMembers(_ context.Context, _, _ vo.Id, ids []vo
 	return nil
 }
 
-// evalIcons records the icons applyIcons writes; an item it leaves alone
+// evalIcons records the icons the review writes; an item it leaves alone
 // keeps its old icon.
 type evalIcons struct {
 	mu  sync.Mutex
@@ -258,6 +257,7 @@ func yesNo(b bool) string {
 
 func TestAIEval_CategoryIcons(t *testing.T) {
 	provider := aieval.Provider(t)
+	provider.RequireDecisions(t)
 	defer provider.Spend(t)
 	var areas []*aieval.Area
 	for _, lang := range aieval.Languages {
@@ -276,7 +276,7 @@ func TestAIEval_CategoryIcons(t *testing.T) {
 			only[id] = true
 			cases[id] = c
 		}
-		svc := &Service{completer: provider, steps: Steps{Categories: fake}}
+		svc := &Service{decider: provider, steps: Steps{Categories: fake}}
 		if err := svc.reviewCategoryIcons(evalContext(t), evalUser, promptFacts{Language: lang.Code, Timezone: lang.Timezone}, only); err != nil {
 			t.Errorf("%s: %v", area.Name, err)
 			continue
@@ -295,6 +295,7 @@ func TestAIEval_CategoryIcons(t *testing.T) {
 
 func TestAIEval_AccountIcons(t *testing.T) {
 	provider := aieval.Provider(t)
+	provider.RequireDecisions(t)
 	defer provider.Spend(t)
 	var areas []*aieval.Area
 	for _, lang := range aieval.Languages {
@@ -309,7 +310,7 @@ func TestAIEval_AccountIcons(t *testing.T) {
 			only[id] = true
 			cases[id] = c
 		}
-		svc := &Service{completer: provider, steps: Steps{Accounts: fake}}
+		svc := &Service{decider: provider, steps: Steps{Accounts: fake}}
 		if err := svc.reviewAccountIcons(evalContext(t), evalUser, promptFacts{Language: lang.Code, Timezone: lang.Timezone}, only); err != nil {
 			t.Errorf("%s: %v", area.Name, err)
 			continue

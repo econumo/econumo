@@ -125,9 +125,9 @@ func TestFinishImport_CreatesTheBudgetOnceAndOnlyMarksImport(t *testing.T) {
 
 	// One request ran, after the commit: the savings decision, with timezone and
 	// language and never the profile currency, over every live account. The
-	// icons are the CSV import's to ask for, so no chat prompt is sent here.
-	if e.dec.calls() != 1 || len(e.ai.prompts) != 0 {
-		t.Fatalf("decisions = %d, prompts = %d", e.dec.calls(), len(e.ai.prompts))
+	// icons are the CSV import's to ask for, so no icon request is sent here.
+	if e.dec.calls() != 1 || len(e.dec.of("savings")) != 1 {
+		t.Fatalf("decisions = %d (%v)", e.dec.calls(), e.dec.kinds)
 	}
 	var p struct {
 		Timezone, Language string
@@ -157,8 +157,8 @@ func TestFinishImport_CreatesTheBudgetOnceAndOnlyMarksImport(t *testing.T) {
 			t.Fatalf("again %d: %v", status, again)
 		}
 	}
-	if e.budgetCount() != 1 || e.dec.calls() != 1 || len(e.ai.prompts) != 0 || e.onboarding() != "import" {
-		t.Fatalf("budgets %d, decisions %d, prompts %d, onboarding %q", e.budgetCount(), e.dec.calls(), len(e.ai.prompts), e.onboarding())
+	if e.budgetCount() != 1 || e.dec.calls() != 1 || e.onboarding() != "import" {
+		t.Fatalf("budgets %d, decisions %d, onboarding %q", e.budgetCount(), e.dec.calls(), e.onboarding())
 	}
 }
 
@@ -171,7 +171,7 @@ func TestFinishImport_AIFailuresChangeNothing(t *testing.T) {
 			e := newOnbEnv(t, stepNow)
 			w := seedImport(e)
 			e.dec.savings = map[string]bool{"Tagesgeld": true}
-			e.dec.fail = fail
+			e.dec.fail = func(string) error { return fail() }
 			status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": fixture.NewID()})
 			if status != 200 || data["budgetId"] == "" {
 				t.Fatalf("status %d: %v", status, data)
@@ -184,15 +184,14 @@ func TestFinishImport_AIFailuresChangeNothing(t *testing.T) {
 	}
 }
 
-// No fallback: with a chat model and no decision model, finish-import asks
-// nothing about savings.
+// Without a decision model finish-import asks nothing about savings.
 func TestFinishImport_NoDeciderAsksNoSavings(t *testing.T) {
 	e := newOnbEnv(t, stepNow, func(_ *config.Config, s *server.Seams) { s.OnboardingDecider = nil })
 	w := seedImport(e)
-	e.ai.reply = func() (string, error) { return `{"savings":["a2"]}`, nil }
+	e.dec.savings = map[string]bool{"Tagesgeld": true}
 	status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": fixture.NewID()})
-	if status != 200 || e.isSavings(data["budgetId"].(string), w.deposit) || len(e.ai.prompts) != 0 {
-		t.Fatalf("status %d: %v, prompts %d", status, data, len(e.ai.prompts))
+	if status != 200 || e.isSavings(data["budgetId"].(string), w.deposit) || e.dec.calls() != 0 {
+		t.Fatalf("status %d: %v, decisions %d", status, data, e.dec.calls())
 	}
 }
 
@@ -211,8 +210,8 @@ func TestFinishImport_ExistingBudgetGetsNoSavings(t *testing.T) {
 	if e.isSavings(budget, w.deposit) {
 		t.Fatal("savings flag set in a budget the import did not create")
 	}
-	if len(e.ai.prompts) != 0 || e.dec.calls() != 0 {
-		t.Fatalf("prompts = %d, decisions = %d", len(e.ai.prompts), e.dec.calls())
+	if e.dec.calls() != 0 {
+		t.Fatalf("decisions = %d", e.dec.calls())
 	}
 }
 
@@ -225,8 +224,8 @@ func TestFinishImport_ClaimedIDStartsNoJob(t *testing.T) {
 	}
 	// save-categories created the budget; its id is now claimed
 	status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": op})
-	if status != 400 || len(e.ai.prompts) != 0 || e.dec.calls() != 0 || e.onboarding() != "categories" {
-		t.Fatalf("status %d: %v, prompts %d, decisions %d, onboarding %q", status, data, len(e.ai.prompts), e.dec.calls(), e.onboarding())
+	if status != 400 || e.dec.calls() != 0 || e.onboarding() != "categories" {
+		t.Fatalf("status %d: %v, decisions %d, onboarding %q", status, data, e.dec.calls(), e.onboarding())
 	}
 	if status, _ := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": "nope"}); status != 400 {
 		t.Fatalf("bad id: %d", status)
@@ -574,8 +573,8 @@ func TestOnboarding_OptedOutUserStartsNoAIJob(t *testing.T) {
 	if status, data := e.post("/api/v1/onboarding/save-accounts", body); status != 200 {
 		t.Fatalf("save-accounts %d: %v", status, data)
 	}
-	if len(e.ai.prompts) != 0 || e.dec.calls() != 0 {
-		t.Fatalf("prompts = %d, decisions = %d", len(e.ai.prompts), e.dec.calls())
+	if e.dec.calls() != 0 {
+		t.Fatalf("decisions = %d", e.dec.calls())
 	}
 }
 
@@ -592,7 +591,7 @@ func TestOnboarding_OptOutAfterSchedulingSendsNothing(t *testing.T) {
 	if status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": fixture.NewID()}); status != 200 {
 		t.Fatalf("finish-import %d: %v", status, data)
 	}
-	if len(e.ai.prompts) != 0 || e.dec.calls() != 0 {
-		t.Fatalf("prompts = %d, decisions = %d", len(e.ai.prompts), e.dec.calls())
+	if e.dec.calls() != 0 {
+		t.Fatalf("decisions = %d", e.dec.calls())
 	}
 }

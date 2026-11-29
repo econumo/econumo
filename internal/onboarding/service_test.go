@@ -65,19 +65,6 @@ func (fakeTimezones) StoredTimezone(context.Context, vo.Id) (string, error) {
 
 func (f fakeTimezones) AIInactive(context.Context, vo.Id) (bool, error) { return f.aiOff, nil }
 
-type fakeCompleter struct {
-	calls  int
-	system string
-	user   string
-	reply  func(ctx context.Context) (string, error)
-}
-
-func (f *fakeCompleter) Complete(ctx context.Context, _, system, user string, _ *ai.Schema) (string, error) {
-	f.calls++
-	f.system, f.user = system, user
-	return f.reply(ctx)
-}
-
 type denyLimiter struct{}
 
 func (denyLimiter) Allow(context.Context, string, string) error {
@@ -95,10 +82,6 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-func replying(s string) *fakeCompleter {
-	return &fakeCompleter{reply: func(context.Context) (string, error) { return s, nil }}
-}
-
 // fakeCategorySteps owns an expense category (id cash) and an income one
 // (id deposit).
 type fakeCategorySteps struct{ onboarding.CategorySteps }
@@ -107,12 +90,12 @@ func (fakeCategorySteps) OwnCategories(context.Context, vo.Id) ([]model.Category
 	return []model.CategoryResult{{Id: cash, Name: "Loan", Type: "expense"}, {Id: deposit, Name: "Salary", Type: "income"}}, nil
 }
 
-func newSvc(c onboarding.Completer, l onboarding.AttemptLimiter) (*onboarding.Service, *fakeBudgets) {
+func newSvc(d onboarding.Decider, l onboarding.AttemptLimiter) (*onboarding.Service, *fakeBudgets) {
 	b := &fakeBudgets{}
 	svc := onboarding.NewService(b, fakeAccounts{}, fakeTimezones{})
 	svc.SetSteps(onboarding.Steps{Categories: fakeCategorySteps{}})
-	if c != nil {
-		svc.SetAdvisor(c, l)
+	if d != nil {
+		svc.SetDecider(d, l)
 	}
 	svc.SetRunner(func(job func()) { job() })
 	return svc, b
@@ -230,16 +213,6 @@ func TestClassify_NoDeciderNoCall(t *testing.T) {
 	schedule(context.Background(), svc, allIDs...)
 	if len(b.marked) != 0 {
 		t.Fatalf("marked = %v", b.marked)
-	}
-}
-
-// No fallback: a chat model alone never runs the savings detection.
-func TestClassify_CompleterAloneAsksNothing(t *testing.T) {
-	c := replying(`{"savings":["a2"]}`)
-	svc, b := newSvc(c, nil)
-	schedule(context.Background(), svc, allIDs...)
-	if c.calls != 0 || len(b.marked) != 0 {
-		t.Fatalf("calls = %d, marked = %v", c.calls, b.marked)
 	}
 }
 

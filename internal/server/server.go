@@ -129,14 +129,12 @@ type Seams struct {
 	// ECONUMO_BILLING_URL is set (nil = a client with billing.Timeout); tests
 	// answer through a stub transport.
 	BillingHTTPClient *http.Client
-	// OnboardingCompleter and OnboardingDecider, when non-nil, are the AI
-	// chat and decision providers onboarding asks instead of the configured
-	// ones (the icon jobs ask the completer, the savings classification the
-	// decider), and OnboardingRunner replaces how its background jobs start;
-	// tests use them to observe the jobs inline without a network.
-	OnboardingCompleter apponboarding.Completer
-	OnboardingDecider   apponboarding.Decider
-	OnboardingRunner    apponboarding.Runner
+	// OnboardingDecider, when non-nil, is the AI decision provider onboarding
+	// asks (savings, icon suggestions and the import's icon review) instead of
+	// the configured one, and OnboardingRunner replaces how its background
+	// jobs start; tests use them to observe the jobs inline without a network.
+	OnboardingDecider apponboarding.Decider
+	OnboardingRunner  apponboarding.Runner
 	// OnboardingScheduler replaces the timer that waits for a CSV import's
 	// last chunk before its icon review; tests fire it themselves.
 	OnboardingScheduler apponboarding.Scheduler
@@ -465,11 +463,6 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		Currencies: NewOnboardingCurrencies(currencyManageSvc, accountCurrencyLookup),
 		Budgets:    budgetSvc,
 	})
-	if seams.OnboardingCompleter != nil {
-		onboardingSvc.SetAdvisor(seams.OnboardingCompleter, authLimiter)
-	} else if cfg.AIEnabled {
-		onboardingSvc.SetAdvisor(aiClient, authLimiter)
-	}
 	if seams.OnboardingDecider != nil {
 		onboardingSvc.SetDecider(seams.OnboardingDecider, authLimiter)
 	} else if cfg.AIDecisionsEnabled {

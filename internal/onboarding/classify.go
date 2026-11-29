@@ -100,9 +100,3 @@ func (s *Service) classify(ctx context.Context, userID, budgetID vo.Id, accountI
 	}
 	return askErr
 }
-
-// MalformedReplyError marks an AI reply that is not the expected JSON; its
-// type is all that is logged.
-type MalformedReplyError struct{}
-
-func (MalformedReplyError) Error() string { return "malformed AI reply" }

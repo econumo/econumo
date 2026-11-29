@@ -1,8 +1,8 @@
 // Package onboarding holds the Day 0 setup writes the SPA's first-run flow
 // makes. Each write answers at once; when an AI decision model is configured,
 // a background job then asks it which of the new accounts are savings
-// accounts, and with a chat model, after an import, which icons fit the
-// categories and accounts; the answers are applied.
+// accounts and, after an import, which icons fit the new categories and
+// accounts; the answers are applied.
 package onboarding
 
 import (
@@ -29,9 +29,9 @@ const RateScopeIcons = "import-ai-icons"
 // starts: a large file arrives in several requests and is reviewed once.
 const iconReviewQuiet = 15 * time.Second
 
-// classifyTimeout bounds the savings-only job; reviewTimeout the import review,
-// whose reply (an icon per category and account, chosen from the whole
-// catalogue) takes real providers far longer. Both run in the background.
+// classifyTimeout bounds the savings-only job; reviewTimeout the import
+// review, whose icon requests (one per iconQuestionsPerRequest items, each
+// question over the whole catalogue) can be many. Both run in the background.
 const (
 	classifyTimeout = 15 * time.Second
 	reviewTimeout   = 90 * time.Second
@@ -55,7 +55,6 @@ type Service struct {
 	budgets   BudgetWriter
 	accounts  AccountReader
 	users     UserFacts
-	completer Completer
 	decider   Decider
 	limiter   AttemptLimiter
 	run       Runner
@@ -72,14 +71,9 @@ func NewService(budgets BudgetWriter, accounts AccountReader, users UserFacts) *
 	return &Service{budgets: budgets, accounts: accounts, users: users, run: GoRunner, schedule: AfterFunc, iconCache: newIconCache(suggestIconCacheSize), pendingIcons: map[string]*pendingIcons{}, iconInflight: map[string]int{}}
 }
 
-// SetAdvisor enables the chat-model jobs: the icon suggestions and reviews.
-func (s *Service) SetAdvisor(c Completer, limiter AttemptLimiter) {
-	s.completer, s.limiter = c, limiter
-}
-
-// SetDecider enables the decision-model jobs: the background savings
-// classification. Without a decider no savings job runs; there is no chat
-// fallback.
+// SetDecider enables the AI: the background savings classification, the
+// icon suggestions and the import's icon review. Without a decider none of
+// them runs; there is no chat fallback.
 func (s *Service) SetDecider(d Decider, limiter AttemptLimiter) {
 	s.decider, s.limiter = d, limiter
 }
@@ -105,13 +99,11 @@ func (s *Service) scheduleClassify(ctx context.Context, userID, budgetID vo.Id, 
 }
 
 // jobSpec is a background job's time budget, cap scope (RateScopeClassify
-// when empty), whether it asks the decision model rather than the chat model,
-// and static log messages; part names the request of a job split in several
-// (logged as "part").
+// when empty) and static log messages; part names the request of a job split
+// in several (logged as "part").
 type jobSpec struct {
 	timeout                   time.Duration
 	scope                     string
-	decision                  bool
 	skipped, panicked, failed string
 	part                      string
 }
@@ -119,14 +111,12 @@ type jobSpec struct {
 var (
 	jobClassify = jobSpec{
 		timeout:  classifyTimeout,
-		decision: true,
 		skipped:  "onboarding savings classification skipped",
 		panicked: "onboarding savings classification panicked",
 		failed:   "onboarding savings classification failed",
 	}
 	jobReview = jobSpec{
 		timeout:  reviewTimeout,
-		decision: true,
 		skipped:  "onboarding import review skipped",
 		panicked: "onboarding import review panicked",
 		failed:   "onboarding import review failed",
@@ -161,7 +151,7 @@ func (s *Service) reserveJob(ctx context.Context, userID vo.Id, logs jobSpec) bo
 // is a failure to find out (an unreadable preference, a limiter fault), not
 // an opt-out or a full cap.
 func (s *Service) reserve(ctx context.Context, userID vo.Id, logs jobSpec) (bool, error) {
-	if (logs.decision && s.decider == nil) || (!logs.decision && s.completer == nil) {
+	if s.decider == nil {
 		return false, nil
 	}
 	if s.users != nil {

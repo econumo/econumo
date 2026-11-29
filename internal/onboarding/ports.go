@@ -33,14 +33,9 @@ type UserFacts interface {
 	AIInactive(ctx context.Context, userID vo.Id) (bool, error)
 }
 
-// Completer is one chat completion with the configured AI provider. userID
-// names the requesting user (the econumo gateway scheme signs a token for it).
-type Completer interface {
-	Complete(ctx context.Context, userID, system, user string, schema *ai.Schema) (string, error)
-}
-
 // Decider answers decision questions with the configured AI decision model.
-// userID names the requesting user, as for Completer.
+// userID names the requesting user (the econumo gateway scheme signs a token
+// for it).
 type Decider interface {
 	Decide(ctx context.Context, userID string, req ai.DecisionRequest) (map[string]ai.Answer, error)
 }
