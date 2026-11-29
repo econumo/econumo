@@ -25,16 +25,17 @@ import (
 // pass. Models drift between runs, so up to 10% may fail before the area does.
 const PassThreshold = 0.90
 
-// EvalQuery is the model and options the suite measures. The DSN usually names
-// only the provider, key and host (`anthropic://<key>@api.anthropic.com`), so
-// the measured model lives in the code, next to the cases it was tuned on; a
-// DSN that carries its own query (a local experiment) is used as given.
-const EvalQuery = "model=claude-haiku-5-5&json=1"
+// EvalQuery is the models the suite measures. The DSN usually names only the
+// provider, key and host (`openrouter://<key>@openrouter.ai`), so the measured
+// models live in the code, next to the cases they were tuned on; a DSN that
+// carries its own query (a local experiment) is used as given.
+const EvalQuery = "model=openai/gpt-6-luna&decision_model=openai/gpt-6-luna-decisions"
 
 // Completer is the configured provider. Each call that fails is retried once,
 // so a transient provider error does not count as a wrong answer.
 type Completer struct {
 	client   *ai.Client
+	decision string
 	Calls    atomic.Int64
 	CharsIn  atomic.Int64
 	CharsOut atomic.Int64
@@ -59,7 +60,36 @@ func Provider(t *testing.T) *Completer {
 		t.Skip("the AI eval suite needs an openai:// or anthropic:// DSN (econumo:// calls are signed per user)")
 	}
 	t.Logf("provider: %s, model %s, json schema %v", d.Dialect, d.Model, d.JSONSchema)
-	return &Completer{client: ai.New(ai.Config{Dialect: d.Dialect, ChatURL: d.ChatURL, APIKey: d.APIKey, Model: d.Model, JSONSchema: d.JSONSchema})}
+	return &Completer{
+		decision: d.DecisionModel,
+		client: ai.New(ai.Config{
+			Dialect: d.Dialect, ChatURL: d.ChatURL, DecisionsURL: d.DecisionsURL, APIKey: d.APIKey,
+			Model: d.Model, DecisionModel: d.DecisionModel, JSONSchema: d.JSONSchema,
+		}),
+	}
+}
+
+// RequireDecisions skips the test when the DSN names no decision model.
+func (c *Completer) RequireDecisions(t *testing.T) {
+	t.Helper()
+	if c.decision == "" {
+		t.Skip("the DSN has no decision_model: the decision evals need one")
+	}
+}
+
+func (c *Completer) Decide(ctx context.Context, userID string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
+	var out map[string]ai.Answer
+	var err error
+	for attempt := 0; attempt < 2; attempt++ {
+		if attempt > 0 {
+			time.Sleep(2 * time.Second)
+		}
+		c.Calls.Add(1)
+		if out, err = c.client.Decide(ctx, userID, req); err == nil {
+			return out, nil
+		}
+	}
+	return nil, err
 }
 
 func (c *Completer) Complete(ctx context.Context, userID, system, user string, schema *ai.Schema) (string, error) {
