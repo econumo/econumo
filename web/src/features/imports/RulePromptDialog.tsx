@@ -376,8 +376,9 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
   const [busy, setBusy] = useState(false)
   // Save found the suggested payee archived and the rule would set nothing: nothing was posted
   const [payeeArchived, setPayeeArchived] = useState(false)
-  // Save found the chosen existing payee archived since the list loaded: nothing was posted
-  const [chosenPayeeArchived, setChosenPayeeArchived] = useState(false)
+  // Save found the chosen existing payee archived, deleted or merged away since the list loaded:
+  // nothing was posted
+  const [chosenPayeeLost, setChosenPayeeLost] = useState<'' | 'archived' | 'gone'>('')
 
   const ownerId = user?.id
   // a payee of that name made since the suggestion was written (or on another device) is used as is;
@@ -430,8 +431,11 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
     let saving = spec
     let newPayee = false
     if (!newPayeeName && payeeId !== '') {
-      const known = await freshPayees()
-      if (known.find((p) => p.id === payeeId)?.isArchived) {
+      const chosen = (await freshPayees()).find((p) => p.id === payeeId)
+      if (!chosen) {
+        return 'chosen-payee-gone' as const
+      }
+      if (chosen.isArchived) {
         return 'chosen-payee-archived' as const
       }
     }
@@ -472,9 +476,9 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
         setPayeeArchived(true)
         return
       }
-      if (saved === 'chosen-payee-archived') {
+      if (saved === 'chosen-payee-archived' || saved === 'chosen-payee-gone') {
         setPayeeId('')
-        setChosenPayeeArchived(true)
+        setChosenPayeeLost(saved === 'chosen-payee-gone' ? 'gone' : 'archived')
         return
       }
       const { accepted, stored } = saved
@@ -540,12 +544,12 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
               setPayeeId(id ?? '')
               setNewPayeeName('')
               setPayeeArchived(false)
-              setChosenPayeeArchived(false)
+              setChosenPayeeLost('')
             }}
             options={payeeOptions} />
         </SelectCard>
-        {(chosenPayeeArchived || ((payeeArchived || named?.kind === 'archived') && categoryId === '')) && knownPayeeId === '' && (
-          <p className="px-1 text-sm text-destructive" role="alert">{t('imports.suggestions.payee_archived')}</p>
+        {(chosenPayeeLost !== '' || ((payeeArchived || named?.kind === 'archived') && categoryId === '')) && knownPayeeId === '' && (
+          <p className="px-1 text-sm text-destructive" role="alert">{t(chosenPayeeLost === 'gone' ? 'imports.suggestions.payee_gone' : 'imports.suggestions.payee_archived')}</p>
         )}
         <p className="min-h-4 px-1 text-xs text-muted-foreground" aria-live="polite">
           {!previewable || preview.isError
