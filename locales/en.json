@@ -428,6 +428,7 @@
         "choose_another": "Choose another file",
         "drop_here": "or drop it here",
         "hint": "A spreadsheet file (CSV), up to 10 MB",
+        "ai_notice": "To recognize the columns, Econumo sends the file's first row to AI.",
         "error": {
           "too_big": "This file is larger than 10 MB",
           "empty": "This file is empty",
@@ -1495,7 +1496,7 @@
             "menu_item": "AI features",
             "label": "Use AI features",
             "description": "AI helps you keep your finances organized and makes Econumo easier to use.",
-            "promise": "Your financial and personal data stays private and is never sent to AI."
+            "promise": "Econumo sends AI only what a feature needs, and asks or tells you before any of your financial data is sent."
           }
         }
       }

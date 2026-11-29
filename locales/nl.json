@@ -428,6 +428,7 @@
         "choose_another": "Kies een ander bestand",
         "drop_here": "of sleep het hierheen",
         "hint": "Een spreadsheetbestand (CSV), tot 10 MB",
+        "ai_notice": "Om de kolommen te herkennen, stuurt Econumo de eerste regel van het bestand naar de AI.",
         "error": {
           "too_big": "Dit bestand is groter dan 10 MB",
           "empty": "Dit bestand is leeg",
@@ -1495,7 +1496,7 @@
             "menu_item": "AI-functies",
             "label": "AI-functies gebruiken",
             "description": "AI helpt u uw financiën op orde te houden en maakt Econumo makkelijker te gebruiken.",
-            "promise": "Uw financiële en persoonlijke gegevens blijven privé en worden niet naar AI verstuurd."
+            "promise": "Econumo stuurt de AI alleen wat een functie nodig heeft, en vraagt het je of laat het je weten voordat er financiële gegevens worden verstuurd."
           }
         }
       }

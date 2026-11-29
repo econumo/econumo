@@ -428,6 +428,7 @@
         "choose_another": "Andere Datei auswählen",
         "drop_here": "oder hier ablegen",
         "hint": "Eine Tabellendatei (CSV), bis zu 10 MB",
+        "ai_notice": "Damit Econumo die Spalten erkennt, wird die erste Zeile der Datei an die KI gesendet.",
         "error": {
           "too_big": "Diese Datei ist größer als 10 MB",
           "empty": "Diese Datei ist leer",
@@ -1495,7 +1496,7 @@
             "menu_item": "KI-Funktionen",
             "label": "KI-Funktionen verwenden",
             "description": "KI hilft Ihnen, Ordnung in Ihren Finanzen zu halten, und macht Econumo einfacher zu bedienen.",
-            "promise": "Ihre finanziellen und persönlichen Daten bleiben privat und werden nicht an die KI übermittelt."
+            "promise": "Econumo sendet der KI nur, was eine Funktion braucht, und fragt Sie oder weist Sie darauf hin, bevor Finanzdaten gesendet werden."
           }
         }
       }
