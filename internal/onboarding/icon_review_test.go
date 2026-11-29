@@ -803,11 +803,11 @@ func TestReviewIcons_OptOutMidReviewSendsNoMoreParts(t *testing.T) {
 	}
 }
 
-// fakeIconUsage lists, per kind, one icon per item of the user's.
-type fakeIconUsage map[string][]string
+// fakeIconUsage lists one icon per category of the user's.
+type fakeIconUsage []string
 
-func (f fakeIconUsage) UsedIcons(_ context.Context, _ vo.Id, kind string) ([]string, error) {
-	return f[kind], nil
+func (f fakeIconUsage) UsedIcons(context.Context, vo.Id) ([]string, error) {
+	return f, nil
 }
 
 func assertDistinct(t *testing.T, done []replacement, want int) {
@@ -849,83 +849,105 @@ func TestReviewIcons_DistinctAcrossParts(t *testing.T) {
 }
 
 // An icon one of the user's other categories shows is never given; an icon
-// only the reviewed item itself shows is free again.
+// only the reviewed category itself shows is free again.
 func TestReviewIcons_UserIconsAreTaken(t *testing.T) {
 	svc, dec, _, timers := newIconSvc(false)
-	cats, accts := &recordingReplacer{}, &recordingReplacer{}
+	cats := &recordingReplacer{}
 	svc.SetSteps(onboarding.Steps{
 		Categories: replacingCategories{iconCategories{rows: []model.CategoryResult{
 			{Id: cat1, Name: "Food", Type: "expense", Icon: model.ImportCategoryIcon},
-			{Id: cat2, Name: "Market", Type: "expense", Icon: "shopping_cart"},
+			{Id: cat2, Name: "Gifts", Type: "expense", Icon: model.LegacyStarIcon},
+			{Id: cat3, Name: "Market", Type: "expense", Icon: "shopping_cart"},
 		}}, cats},
-		Accounts: replacingAccounts{iconAccounts{rows: []model.OnboardingAccount{
-			{ID: acct1, OwnerID: me, Name: "Cash", CurrencyCode: "EUR", Icon: model.LegacyImportAccountIcon},
-			{ID: acct2, OwnerID: me, Name: "Purse", CurrencyCode: "EUR", Icon: model.LegacyImportAccountIcon},
-		}}, accts},
+		Accounts: iconAccounts{},
 	})
-	svc.SetIconUsage(fakeIconUsage{
-		model.SuggestIconCategory: {model.ImportCategoryIcon, "shopping_cart"},
-		// acct1 and acct2 are both under review; a third account shows payments
-		model.SuggestIconAccount: {model.LegacyImportAccountIcon, model.LegacyImportAccountIcon, "payments"},
-	})
+	svc.SetIconUsage(fakeIconUsage{model.ImportCategoryIcon, model.LegacyStarIcon, "shopping_cart"})
 	dec.answer = func(name string) ai.Answer {
 		return map[string]ai.Answer{
 			"Food":  {Type: ai.QuestionChoice, Choice: "shopping_cart", Probabilities: map[string]float64{"shopping_cart": 0.8, "local_grocery_store": 0.2}},
-			"Cash":  {Type: ai.QuestionChoice, Choice: "wallet", Probabilities: map[string]float64{"wallet": 0.7, "payments": 0.3}},
-			"Purse": {Type: ai.QuestionChoice, Choice: "payments", Probabilities: map[string]float64{"payments": 0.9}},
+			"Gifts": {Type: ai.QuestionChoice, Choice: "star", Probabilities: map[string]float64{"star": 0.7, "cake": 0.3}},
 		}[name]
 	}
-	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1), ids(acct1, acct2))
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1, cat2), nil)
 	timers.fire()
+	// Gifts keeps star (the icon it already shows), so nothing is written for it.
 	if len(cats.done) != 1 || cats.done[0] != (replacement{cat1, model.ImportCategoryIcon, "local_grocery_store"}) {
 		t.Fatalf("category icons = %+v", cats.done)
 	}
-	// Cash keeps wallet (the icon it already shows), so nothing is written for
-	// it; Purse's only pick is taken.
-	if len(accts.done) != 0 {
-		t.Fatalf("account icons = %+v", accts.done)
+}
+
+// An icon a reviewed category shows stays taken while another, unreviewed
+// category shows it too.
+func TestReviewIcons_SharedOldIconStaysTaken(t *testing.T) {
+	svc, dec, _, timers := newIconSvc(false)
+	cats := &recordingReplacer{}
+	svc.SetSteps(onboarding.Steps{
+		Categories: replacingCategories{iconCategories{rows: []model.CategoryResult{
+			{Id: cat1, Name: "Gifts", Type: "expense", Icon: model.LegacyStarIcon},
+		}}, cats},
+		Accounts: iconAccounts{},
+	})
+	svc.SetIconUsage(fakeIconUsage{model.LegacyStarIcon, model.LegacyStarIcon})
+	dec.answer = func(string) ai.Answer {
+		return ai.Answer{Type: ai.QuestionChoice, Choice: "star", Probabilities: map[string]float64{"star": 0.7, "cake": 0.3}}
+	}
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1), nil)
+	timers.fire()
+	if len(cats.done) != 1 || cats.done[0] != (replacement{cat1, model.LegacyStarIcon, "cake"}) {
+		t.Fatalf("category icons = %+v", cats.done)
 	}
 }
 
-// An icon a reviewed item shows stays taken while another, unreviewed item
-// shows it too.
-func TestReviewIcons_SharedOldIconStaysTaken(t *testing.T) {
+// Accounts keep each one's own top pick: two accounts may share an icon, and
+// an icon another account shows is no obstacle.
+func TestReviewIcons_AccountsMayShare(t *testing.T) {
 	svc, dec, _, timers := newIconSvc(false)
 	accts := &recordingReplacer{}
 	svc.SetSteps(onboarding.Steps{
 		Categories: iconCategories{},
 		Accounts: replacingAccounts{iconAccounts{rows: []model.OnboardingAccount{
-			{ID: acct1, OwnerID: me, Name: "Cash", CurrencyCode: "EUR", Icon: model.LegacyImportAccountIcon},
+			{ID: acct1, OwnerID: me, Name: "Visa", CurrencyCode: "EUR", Icon: model.ImportAccountIcon},
+			{ID: acct2, OwnerID: me, Name: "Amex", CurrencyCode: "EUR", Icon: model.ImportAccountIcon},
 		}}, accts},
 	})
-	svc.SetIconUsage(fakeIconUsage{model.SuggestIconAccount: {model.LegacyImportAccountIcon, model.LegacyImportAccountIcon}})
+	svc.SetIconUsage(fakeIconUsage{"credit_card"})
 	dec.answer = func(string) ai.Answer {
-		return ai.Answer{Type: ai.QuestionChoice, Choice: "wallet", Probabilities: map[string]float64{"wallet": 0.7, "payments": 0.3}}
+		return ai.Answer{Type: ai.QuestionChoice, Choice: "credit_card", Confidence: 0.9, Probabilities: map[string]float64{"credit_card": 0.9, "contactless": 0.1}}
 	}
-	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), nil, ids(acct1))
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), nil, ids(acct1, acct2))
 	timers.fire()
-	if len(accts.done) != 1 || accts.done[0] != (replacement{acct1, model.LegacyImportAccountIcon, "payments"}) {
+	if len(accts.done) != 2 || accts.done[0].to != "credit_card" || accts.done[1].to != "credit_card" {
 		t.Fatalf("account icons = %+v", accts.done)
 	}
 }
 
-// Categories and accounts are separate pools.
-func TestReviewIcons_PoolsSeparate(t *testing.T) {
+type failingIconUsage struct{}
+
+func (failingIconUsage) UsedIcons(context.Context, vo.Id) ([]string, error) {
+	return nil, errors.New("database is down")
+}
+
+// When the category icons in use cannot be read the review writes nothing
+// and logs a WARN carrying ids and the error type only.
+func TestReviewIcons_UnreadableUsageWritesNothing(t *testing.T) {
+	logs := captureLogs(t)
 	svc, dec, _, timers := newIconSvc(false)
-	cats, accts := &recordingReplacer{}, &recordingReplacer{}
+	cats := &recordingReplacer{}
 	svc.SetSteps(onboarding.Steps{
 		Categories: replacingCategories{iconCategories{rows: []model.CategoryResult{
-			{Id: cat1, Name: "Savings", Type: "expense", Icon: model.ImportCategoryIcon},
+			{Id: cat1, Name: "Food", Type: "expense", Icon: model.ImportCategoryIcon},
 		}}, cats},
-		Accounts: replacingAccounts{iconAccounts{rows: []model.OnboardingAccount{
-			{ID: acct1, OwnerID: me, Name: "Savings", CurrencyCode: "EUR", Icon: model.ImportAccountIcon},
-		}}, accts},
+		Accounts: iconAccounts{},
 	})
-	svc.SetIconUsage(fakeIconUsage{model.SuggestIconCategory: {model.ImportCategoryIcon}, model.SuggestIconAccount: {model.ImportAccountIcon}})
-	dec.answer = func(string) ai.Answer { return choice("savings", 0.9) }
-	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1), ids(acct1))
+	svc.SetIconUsage(failingIconUsage{})
+	dec.answer = func(string) ai.Answer { return choice("restaurant", 0.9) }
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1), nil)
 	timers.fire()
-	if len(cats.done) != 1 || cats.done[0].to != "savings" || len(accts.done) != 1 || accts.done[0].to != "savings" {
-		t.Fatalf("categories %+v, accounts %+v", cats.done, accts.done)
+	if len(cats.done) != 0 {
+		t.Fatalf("category icons = %+v", cats.done)
+	}
+	out := logs.String()
+	if !strings.Contains(out, "level=WARN") || !strings.Contains(out, "part=categories") || !strings.Contains(out, "err_type=") || strings.Contains(out, "database is down") || strings.Contains(out, "Food") {
+		t.Fatalf("logs = %s", out)
 	}
 }

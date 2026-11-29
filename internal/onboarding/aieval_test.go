@@ -306,16 +306,6 @@ func evalTopPicks(t *testing.T, name, kind string, cases []evalIconCase) {
 	aieval.Finish(t, areas...)
 }
 
-var evalDistinctAccountCases = []evalIconCase{
-	{"Savings Account", "Накопительный счёт", "CAD", []string{"savings", "account_balance", "trending_up", "wallet", "account_balance_wallet", "paid", "payments", "monetization_on", "lock"}},
-	{"Emergency Fund", "Подушка безопасности", "CAD", []string{"savings", "health_and_safety", "security", "emergency", "account_balance", "umbrella", "lock", "support", "wallet", "account_balance_wallet", "paid"}},
-	{"High-Interest Savings", "Вклад под высокий процент", "CAD", []string{"savings", "trending_up", "show_chart", "bar_chart", "account_balance", "paid", "monetization_on", "lock", "currency_exchange"}},
-	{"Visa", "Visa", "CAD", []string{"credit_card", "credit_score", "contactless", "add_card", "card_membership", "payments", "account_balance_wallet"}},
-	{"Mastercard", "Mastercard", "CAD", []string{"credit_card", "credit_score", "contactless", "add_card", "card_membership", "payments", "account_balance_wallet"}},
-	{"Amex", "Amex", "CAD", []string{"credit_card", "credit_score", "contactless", "add_card", "card_membership", "payments", "account_balance_wallet"}},
-	{"Debit Card", "Дебетовая карта", "CAD", []string{"credit_card", "contactless", "add_card", "card_membership", "account_balance", "account_balance_wallet", "payments", "wallet", "local_atm", "atm"}},
-}
-
 var evalDistinctCategoryCases = []evalIconCase{
 	{"Groceries", "Продукты", "expense", []string{"local_grocery_store", "shopping_cart", "shopping_basket", "store", "egg", "local_convenience_store", "storefront", "kitchen"}},
 	{"Supermarket", "Супермаркет", "expense", []string{"local_grocery_store", "shopping_cart", "shopping_basket", "store", "storefront", "local_convenience_store", "local_mall", "shopping_bag"}},
@@ -325,72 +315,52 @@ var evalDistinctCategoryCases = []evalIconCase{
 	{"Takeout", "Еда навынос", "expense", []string{"fastfood", "local_pizza", "lunch_dining", "local_shipping", "set_meal", "restaurant", "local_dining"}},
 }
 
-// The distinct-icons areas run the whole import review over items that
-// compete for the same icons and score what it writes: an item scores when
-// its icon is one it accepts and no other item of the area got it (the
-// placeholder is a miss).
+// The distinct-icons areas run the whole import review over categories that
+// compete for the same icons and score what it writes: a category scores when
+// its icon is one it accepts and no other category of the area got it (the
+// placeholder is a miss). Accounts may share icons, so they have no such area.
 func TestAIEval_DistinctIcons(t *testing.T) {
 	provider := aieval.Provider(t)
 	provider.RequireDecisions(t)
 	defer provider.Spend(t)
 	var areas []*aieval.Area
 	for _, lang := range aieval.Languages {
-		facts := promptFacts{Language: lang.Code, Timezone: lang.Timezone}
-		for _, kind := range []string{model.SuggestIconCategory, model.SuggestIconAccount} {
-			cases := evalDistinctCategoryCases
-			if kind == model.SuggestIconAccount {
-				cases = evalDistinctAccountCases
+		area := aieval.NewArea("distinct-category-icons/" + lang.Code)
+		areas = append(areas, area)
+		cases := evalDistinctCategoryCases
+		cats := evalCategorySteps{evalIcons: &evalIcons{set: map[string]string{}}}
+		only := map[string]bool{}
+		ids := make([]string, len(cases))
+		for i, c := range cases {
+			ids[i] = strings.ToLower(vo.NewId().String())
+			only[ids[i]] = true
+			cats.rows = append(cats.rows, model.CategoryResult{Id: ids[i], Name: c.name(lang.Code), Type: c.kind, Icon: model.ImportCategoryIcon})
+		}
+		svc := &Service{decider: provider, steps: Steps{Categories: cats}}
+		if err := svc.reviewCategoryIcons(evalContext(t), evalUser, promptFacts{Language: lang.Code, Timezone: lang.Timezone}, only); err != nil {
+			t.Errorf("%s: %v", area.Name, err)
+			continue
+		}
+		given := map[string]int{}
+		for _, icon := range cats.set {
+			given[icon]++
+		}
+		for i, c := range cases {
+			got, ok := cats.set[ids[i]]
+			if !ok {
+				got = icons.Placeholder
 			}
-			area := aieval.NewArea("distinct-" + kind + "-icons/" + lang.Code)
-			areas = append(areas, area)
-			written := &evalIcons{set: map[string]string{}}
-			only := map[string]bool{}
-			ids := make([]string, len(cases))
-			cats := evalCategorySteps{evalIcons: written}
-			accts := evalAccountSteps{evalIcons: written}
-			for i, c := range cases {
-				ids[i] = strings.ToLower(vo.NewId().String())
-				only[ids[i]] = true
-				if kind == model.SuggestIconCategory {
-					cats.rows = append(cats.rows, model.CategoryResult{Id: ids[i], Name: c.name(lang.Code), Type: c.kind, Icon: model.ImportCategoryIcon})
-				} else {
-					accts.rows = append(accts.rows, model.OnboardingAccount{ID: ids[i], OwnerID: evalUser.String(), Name: c.name(lang.Code), CurrencyCode: evalCurrency(lang.Code, c.kind), Icon: model.ImportAccountIcon})
-				}
-			}
-			svc := &Service{decider: provider, steps: Steps{Categories: cats, Accounts: accts}}
-			var err error
-			if kind == model.SuggestIconCategory {
-				err = svc.reviewCategoryIcons(evalContext(t), evalUser, facts, only)
-			} else {
-				err = svc.reviewAccountIcons(evalContext(t), evalUser, facts, only)
-			}
-			if err != nil {
-				t.Errorf("%s: %v", area.Name, err)
-				continue
-			}
-			given := map[string]int{}
-			for _, icon := range written.set {
-				given[icon]++
-			}
-			for i, c := range cases {
-				got, ok := written.set[ids[i]]
-				if !ok {
-					got = icons.Placeholder
-				}
-				area.Check(aieval.OneOf(got, c.icons) && given[got] == 1, c.name(lang.Code), aieval.Show(got), aieval.ShowSet(c.icons))
-			}
+			area.Check(aieval.OneOf(got, c.icons) && given[got] == 1, c.name(lang.Code), aieval.Show(got), aieval.ShowSet(c.icons))
 		}
 	}
 	aieval.Finish(t, areas...)
 }
 
 func TestAIEval_DistinctFixturesUseCatalogueIcons(t *testing.T) {
-	for _, set := range [][]evalIconCase{evalDistinctCategoryCases, evalDistinctAccountCases} {
-		for _, c := range set {
-			for _, icon := range c.icons {
-				if !iconSet[icon] {
-					t.Errorf("%s: %q is not an AI icon", c.en, icon)
-				}
+	for _, c := range evalDistinctCategoryCases {
+		for _, icon := range c.icons {
+			if !iconSet[icon] {
+				t.Errorf("%s: %q is not an AI icon", c.en, icon)
 			}
 		}
 	}

@@ -82,8 +82,8 @@ func (s *Service) SetDecider(d Decider, limiter AttemptLimiter) {
 // SetSteps wires the dependencies of the three step writes.
 func (s *Service) SetSteps(steps Steps) { s.steps = steps }
 
-// SetIconUsage wires what the import's icon review reads as taken; nil
-// leaves every icon free.
+// SetIconUsage wires the category icons the import's icon review reads as
+// taken; nil leaves every icon free.
 func (s *Service) SetIconUsage(u IconUsage) { s.iconUsage = u }
 
 // SetRunner replaces how background jobs start (tests run them inline).

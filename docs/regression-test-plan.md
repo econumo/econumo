@@ -459,6 +459,12 @@ navigation (single-pane vs sidebar).
       budget the import created flags the accounts the AI judges savings, and
       an icon the user changed meanwhile is kept. Without AI the icons stay
       as imported.
+- [ ] With AI (needs `decision_model`), importing categories that would fit
+      the same icon (e.g. Groceries and Supermarket, Cafe and Coffee) gives
+      each a different icon, and none takes an icon another category of the
+      user already shows; one with no other fitting icon keeps the empty ring.
+      Accounts may share an icon (Visa, Mastercard and Amex can all show the
+      credit card).
 - [ ] With AI (needs `decision_model`; a chat-only DSN gives no icons), typing a category name on the Categories step (a new row, or
       a renamed default) changes the row's icon to a matching one about a
       second after typing pauses; the same for a new or renamed account row on

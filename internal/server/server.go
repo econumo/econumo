@@ -465,7 +465,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		Currencies: NewOnboardingCurrencies(currencyManageSvc, accountCurrencyLookup),
 		Budgets:    budgetSvc,
 	})
-	onboardingSvc.SetIconUsage(NewOnboardingIconUsage(categoryRepo, accountRepo))
+	onboardingSvc.SetIconUsage(NewOnboardingIconUsage(categoryRepo))
 	if seams.OnboardingDecider != nil {
 		onboardingSvc.SetDecider(seams.OnboardingDecider, authLimiter)
 	} else if cfg.AIDecisionsEnabled {

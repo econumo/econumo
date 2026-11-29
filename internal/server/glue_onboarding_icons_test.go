@@ -6,9 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	accountrepo "github.com/econumo/econumo/internal/account/repo"
 	categoryrepo "github.com/econumo/econumo/internal/category/repo"
-	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -24,25 +22,14 @@ func TestOnboardingIconUsage(t *testing.T) {
 	f.Category(fixture.Category{UserID: me, Icon: "home", Type: 1})
 	f.Category(fixture.Category{UserID: me, Icon: "pets", Archived: true})
 	f.Category(fixture.Category{UserID: other, Icon: "cake"})
-	f.Account(fixture.Account{UserID: me, Icon: "savings"})
-	f.Account(fixture.Account{UserID: me, Icon: "wallet"})
-	f.Account(fixture.Account{UserID: me, Icon: "paid", Deleted: true})
-	f.Connect(me, other)
-	shared := f.Account(fixture.Account{UserID: other, Icon: "credit_card"})
-	f.AccountAccess(shared, me, 1)
 
-	u := server.NewOnboardingIconUsage(categoryrepo.NewRepo(db.Engine, db.TX), accountrepo.NewRepo(db.Engine, db.TX))
-	for kind, want := range map[string]string{model.SuggestIconCategory: "home,home", model.SuggestIconAccount: "savings,wallet"} {
-		got, err := u.UsedIcons(context.Background(), vo.MustParseId(me), kind)
-		if err != nil {
-			t.Fatal(err)
-		}
-		slices.Sort(got)
-		if strings.Join(got, ",") != want {
-			t.Fatalf("%s icons = %v, want %s", kind, got, want)
-		}
+	u := server.NewOnboardingIconUsage(categoryrepo.NewRepo(db.Engine, db.TX))
+	got, err := u.UsedIcons(context.Background(), vo.MustParseId(me))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got, err := u.UsedIcons(context.Background(), vo.MustParseId(me), "envelope"); err == nil {
-		t.Fatalf("unknown kind = %v", got)
+	slices.Sort(got)
+	if strings.Join(got, ",") != "home,home" {
+		t.Fatalf("category icons = %v", got)
 	}
 }

@@ -361,31 +361,42 @@ func (s *Service) reviewAccountIcons(ctx context.Context, userID vo.Id, facts pr
 }
 
 // reviewIcons asks about items (asked and from hold each item's id and icon,
-// by index), gives them distinct icons no other item of the user's of this
-// kind shows, and replaces each icon assigned; the first write error, else the
-// request's error, is returned after trying them all. Each part of the request
-// carries only its own items, and the ai option is re-read before each part:
-// an opt-out mid-review sends no further part.
+// by index) and replaces each icon picked; the first write error, else the
+// request's error, is returned after trying them all. Categories get distinct
+// icons no other category of the user's shows; accounts each get their own
+// top pick, so two accounts may share one (the model rates every card
+// credit_card and nothing else, so a distinct rule left cards blank). Each
+// part of the request carries only its own items, and the ai option is
+// re-read before each part: an opt-out mid-review sends no further part.
 func (s *Service) reviewIcons(ctx context.Context, userID vo.Id, facts promptFacts, items []iconItem, kind string, asked, from []string, replace func(id vo.Id, from, to string) error) error {
 	if len(items) == 0 {
 		return nil
 	}
 	answers, askErr := s.askIcons(ctx, userID, facts, items, kind)
-	// Read after the answers, so an icon the user picked meanwhile counts.
-	// Without the taken icons the review would hand out the duplicates it
-	// exists to avoid, so it writes nothing.
-	taken, err := s.takenIcons(ctx, userID, kind, from)
-	if err != nil {
-		return err
+	picked := make(map[string]string, len(items))
+	if kind == model.SuggestIconCategory {
+		// Read after the answers, so an icon the user picked meanwhile counts.
+		// Without the taken icons the review would hand out the duplicates it
+		// exists to avoid, so it writes nothing.
+		taken, err := s.takenCategoryIcons(ctx, userID, from)
+		if err != nil {
+			return err
+		}
+		order := make([]string, len(items))
+		for i, it := range items {
+			order[i] = it.Key
+		}
+		picked = assignIcons(order, answers, taken, iconThreshold)
+	} else {
+		for _, it := range items {
+			if icon := pickedIcon(answers[it.Key]); icon != "" {
+				picked[it.Key] = icon
+			}
+		}
 	}
-	order := make([]string, len(items))
-	for i, it := range items {
-		order[i] = it.Key
-	}
-	assigned := assignIcons(order, answers, taken, iconThreshold)
 	var firstErr error
 	for i, it := range items {
-		icon, ok := assigned[it.Key]
+		icon, ok := picked[it.Key]
 		if !ok || icon == from[i] {
 			continue
 		}
@@ -403,14 +414,14 @@ func (s *Service) reviewIcons(ctx context.Context, userID vo.Id, facts promptFac
 	return askErr
 }
 
-// takenIcons are the icons the user's items of kind show, less one showing
-// per item under review (reviewed holds their current icons): an icon only a
-// reviewed item shows is free for the review to give.
-func (s *Service) takenIcons(ctx context.Context, userID vo.Id, kind string, reviewed []string) (map[string]bool, error) {
+// takenCategoryIcons are the icons the user's categories show, less one
+// showing per category under review (reviewed holds their current icons): an
+// icon only a reviewed category shows is free for the review to give.
+func (s *Service) takenCategoryIcons(ctx context.Context, userID vo.Id, reviewed []string) (map[string]bool, error) {
 	if s.iconUsage == nil {
 		return nil, nil
 	}
-	used, err := s.iconUsage.UsedIcons(ctx, userID, kind)
+	used, err := s.iconUsage.UsedIcons(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
