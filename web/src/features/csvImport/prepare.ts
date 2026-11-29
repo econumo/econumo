@@ -70,7 +70,7 @@ export interface PreparedRow {
 
 const PLAIN_DECIMAL = /^-?\d+(\.\d+)?$/
 
-/** the most reporting tags one transaction holds; the server refuses a row with more */
+/** the most labels one transaction holds; the server refuses a row with more */
 export const MAX_LABELS = 50
 
 /** a labels cell as the server reads it: split, trimmed, blanks dropped, one per name whatever the letter case */

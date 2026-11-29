@@ -2751,7 +2751,7 @@ it('a section ⋮ menu creates a folder on that section\'s side', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New folder' })).not.toBeInTheDocument())
 })
 
-it('a folder ⋮ menu creates a budget tag in that folder; income folders never offer one', async () => {
+it('a folder ⋮ menu creates a tag in that folder; income folders never offer one', async () => {
   const plan = fixtureWirePlan as unknown as BudgetPlanDto
   const planWithFolders: BudgetPlanDto = {
     ...plan,

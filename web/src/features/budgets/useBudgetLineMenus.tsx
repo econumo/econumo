@@ -215,7 +215,7 @@ export function useBudgetLineMenus({
       {
         label: t('common.button.edit.label'),
         disabled: !access,
-        // a category, tag or reporting tag another member owns: only its owner edits it
+        // a category, tag or label another member owns: only its owner edits it
         reason: access ? undefined : t('budgets.page.plan.menu.no_access'),
         onSelect: () => editFromSheet(target),
       },

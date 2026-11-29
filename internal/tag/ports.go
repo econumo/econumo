@@ -19,7 +19,7 @@ type AccountAccess interface {
 	HasAdminGrant(ctx context.Context, accountID, userID vo.Id) (bool, error)
 }
 
-// LabelNames exposes the reporting-tag names of one owner. Both classification
+// LabelNames exposes the label names of one owner. Both classification
 // kinds share a single user-facing namespace ("tag"), so a name taken by either
 // blocks the other; this feature cannot import the label feature to check.
 type LabelNames interface {

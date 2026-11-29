@@ -67,7 +67,7 @@ type RecurringTransaction struct {
 	CategoryID     *vo.Id
 	PayeeID        *vo.Id
 	TagID          *vo.Id
-	// LabelIDs are the reporting labels attached to this template (nil/empty =
+	// LabelIDs are the labels attached to this template (nil/empty =
 	// none). Posting copies them onto the created transaction; see
 	// model.Transaction.LabelIDs for the same many-relation shape.
 	LabelIDs      []vo.Id

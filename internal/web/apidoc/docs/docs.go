@@ -2896,7 +2896,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Label id (reporting label)",
+                        "description": "Label id",
                         "name": "labelId",
                         "in": "query"
                     },
@@ -8869,7 +8869,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates a reporting label for the authenticated user. Idempotent on the request id; the name must be unique among the user's labels.",
+                "description": "Creates a label for the authenticated user. Idempotent on the request id; the name must be unique among the user's labels.",
                 "consumes": [
                     "application/json"
                 ],
@@ -15799,7 +15799,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "labelIds": {
-                    "description": "Reporting labels attached to the row. Always non-nil ([] when none) so a\nclient can render it without a null check, matching labelIds on the\ntransaction feature's own wire.",
+                    "description": "Labels attached to the row. Always non-nil ([] when none) so a\nclient can render it without a null check, matching labelIds on the\ntransaction feature's own wire.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -15879,7 +15879,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "labelIds": {
-                    "description": "Reporting labels attached to the row. Always non-nil ([] when none) so a\nclient can render it without a null check, matching labelIds on the\ntransaction feature's own wire.",
+                    "description": "Labels attached to the row. Always non-nil ([] when none) so a\nclient can render it without a null check, matching labelIds on the\ntransaction feature's own wire.",
                     "type": "array",
                     "items": {
                         "type": "string"

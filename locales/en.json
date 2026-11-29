@@ -237,10 +237,10 @@
           "label": "Tag"
         },
         "label": {
-          "label": "Reporting tag"
+          "label": "Label"
         },
         "tags": {
-          "label": "Tags"
+          "label": "Tag & labels"
         },
         "author": {
           "label": "Author"
@@ -418,7 +418,7 @@
         "category": "Category",
         "description": "Description",
         "payee": "Payee",
-        "extras": "Tags",
+        "extras": "Tags & labels",
         "preview": "Check and import"
       },
       "file": {
@@ -515,13 +515,13 @@
         "status_existing": "Your existing payee"
       },
       "extras": {
-        "title": "Does your file have tags?",
+        "title": "Does your file have tags or labels?",
         "leave_out": "Don’t bring it",
         "role": {
-          "tag": "Budget tag",
-          "labels": "Reporting tags"
+          "tag": "Tag",
+          "labels": "Labels"
         },
-        "separator_question": "When there are several tags, they are separated by",
+        "separator_question": "When there are several labels, they are separated by",
         "tab": "Tab",
         "newline": "New line",
         "custom_separator": "Something else",
@@ -531,14 +531,20 @@
         },
         "answer": "We’ll also bring along:",
         "found": {
-          "tag": "Budget tags in your file",
-          "labels": "Reporting tags in your file"
+          "tag": "Tags in your file",
+          "labels": "Labels in your file"
         },
-        "status_new": "New tag",
-        "status_existing": "Your existing tag",
+        "status_new": {
+          "tag": "New tag",
+          "labels": "New label"
+        },
+        "status_existing": {
+          "tag": "Your existing tag",
+          "labels": "Your existing label"
+        },
         "status_taken": {
-          "tag": "Left out: already a reporting tag",
-          "labels": "Left out: already a budget tag"
+          "tag": "Left out: already a label",
+          "labels": "Left out: already a tag"
         }
       },
       "preview": {
@@ -575,7 +581,7 @@
         "no_account": "No account name",
         "user_skipped": "Skipped by you",
         "unconfirmed": "Sent, but the answer was lost: check the account",
-        "too_many_labels": "More than 50 reporting tags"
+        "too_many_labels": "More than 50 labels"
       },
       "continue": "Continue",
       "step_of": "Step {n} of {total} · {title}",
@@ -1920,8 +1926,9 @@
             }
           },
           "labels": {
-            "heading": "Reporting tags",
-            "info": "Reporting tags show what your money goes on. Mark people, pets or places — a kid, a dog, a second home — and see how much you spend. A transaction can carry several reporting tags."
+            "heading": "Labels",
+            "info": "Labels show what your money goes on. Mark people, pets or places — a kid, a dog, a second home — and see how much you spend. A transaction can carry several labels.",
+            "empty": "No labelled spending this month"
           },
           "uncategorized": {
             "info": "Spending with no category yet. Assign a category to these transactions and they move into the budget above, where you can plan for them."
@@ -2228,12 +2235,12 @@
     "tags": {
       "pages": {
         "settings": {
-          "menu_item": "Tags",
-          "header": "Tags",
-          "info": "Budget tags help you plan a project or event — a vacation, a wedding, a home renovation. A transaction can take only one such tag, so you can plan its total spending. Reporting tags show where your money goes: mark people, pets or places. A transaction can carry several of them — they take no part in budgeting.",
-          "section_budget": "Budget tags",
-          "section_reporting": "Reporting tags",
-          "create_tag": "Create tag",
+          "menu_item": "Tags & labels",
+          "header": "Tags & labels",
+          "info": "Tags help you plan a project or event — a vacation, a wedding, a home renovation. A transaction can take only one tag, so you can plan its total spending. Labels show where your money goes: mark people, pets or places. A transaction can carry several labels — they take no part in budgeting.",
+          "section_budget": "Tags",
+          "section_reporting": "Labels",
+          "create_tag": "Create tag or label",
           "archived_item": "Archived"
         }
       },
@@ -2252,15 +2259,15 @@
       "forms": {
         "tag": {
           "kind": {
-            "tag": "Budget tag",
-            "label": "Reporting tag",
-            "tag_option": "Budget tag",
+            "tag": "Tag",
+            "label": "Label",
+            "tag_option": "Tag",
             "tag_hint": "Plan a project or event. Only one tag per transaction.",
-            "label_option": "Reporting tag",
-            "label_hint": "Analyse what the money went on. Several tags per transaction allowed.",
-            "locked_note": "A tag's purpose can't be changed after it's created."
+            "label_option": "Label",
+            "label_hint": "Analyse what the money went on. Several labels per transaction allowed.",
+            "locked_note": "A tag can't become a label, or a label a tag, after it's created."
           },
-          "add_button": "Add tag",
+          "add_button": "Add tag or label",
           "name": {
             "label": "Name",
             "validation": {
@@ -2279,20 +2286,20 @@
       },
       "modals": {
         "edit": {
-          "header": "Edit tag"
+          "header": "Edit label"
         },
         "create": {
-          "header": "New tag"
+          "header": "New label"
         },
         "delete": {
-          "title": "Delete tag?"
+          "title": "Delete label?"
         }
       },
       "forms": {
         "label": {
           "name": {
             "validation": {
-              "invalid_name": "Tag name must be 3-64 characters"
+              "invalid_name": "Label name must be 3-64 characters"
             }
           }
         }
@@ -2779,9 +2786,9 @@
       "rule_skip_not_applicable": "A skip rule cannot be applied to existing transactions"
     },
     "label": {
-      "name_length": "Tag name must be {min}-{max} characters",
-      "cannot_be_merged": "The selected tags cannot be merged",
-      "list_empty": "Tags list is empty"
+      "name_length": "Label name must be {min}-{max} characters",
+      "cannot_be_merged": "The selected labels cannot be merged",
+      "list_empty": "Labels list is empty"
     },
     "debt": {
       "payments_dont_cover": "The payments do not cover the balance. Raise the payment or set a later last payment date.",
@@ -2823,7 +2830,7 @@
     },
     "tag": {
       "name_length": "Tag name must be {min}-{max} characters",
-      "already_exists": "Tag already exists.",
+      "already_exists": "A tag or label with this name already exists.",
       "cannot_be_merged": "The selected tags cannot be merged",
       "list_empty": "Tags list is empty"
     },
@@ -2837,7 +2844,7 @@
       "account_not_available": "This account is not available for this operation.",
       "item_not_available": "This transaction is not available for this operation.",
       "invalid_import_file": "Please upload a valid CSV file",
-      "too_many_labels": "A transaction can have at most 50 reporting tags.",
+      "too_many_labels": "A transaction can have at most 50 labels.",
       "account_deleted": "This account has been deleted",
       "category_type_mismatch": "The category type must match the transaction type.",
       "day_changed": "This day changed meanwhile. Refresh and try again.",

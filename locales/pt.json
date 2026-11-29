@@ -234,13 +234,13 @@
           "label": "Beneficiário"
         },
         "tag": {
-          "label": "Etiqueta"
+          "label": "Tag"
         },
         "label": {
-          "label": "Etiqueta de relatório"
+          "label": "Etiqueta"
         },
         "tags": {
-          "label": "Etiquetas"
+          "label": "Tag e etiquetas"
         },
         "author": {
           "label": "Autor"
@@ -418,7 +418,7 @@
         "category": "Categoria",
         "description": "Descrição",
         "payee": "Beneficiário",
-        "extras": "Etiquetas",
+        "extras": "Tags e etiquetas",
         "preview": "Verificar e importar"
       },
       "file": {
@@ -515,11 +515,11 @@
         "status_existing": "O seu beneficiário existente"
       },
       "extras": {
-        "title": "O seu ficheiro tem etiquetas?",
+        "title": "O seu ficheiro tem tags ou etiquetas?",
         "leave_out": "Não trazer",
         "role": {
-          "tag": "Etiqueta de orçamento",
-          "labels": "Etiquetas de relatório"
+          "tag": "Tag",
+          "labels": "Etiquetas"
         },
         "separator_question": "Quando há várias etiquetas, são separadas por",
         "tab": "Tabulação",
@@ -531,14 +531,20 @@
         },
         "answer": "Também vamos trazer:",
         "found": {
-          "tag": "Etiquetas de orçamento no seu ficheiro",
-          "labels": "Etiquetas de relatório no seu ficheiro"
+          "tag": "Tags no seu ficheiro",
+          "labels": "Etiquetas no seu ficheiro"
         },
-        "status_new": "Etiqueta nova",
-        "status_existing": "A sua etiqueta existente",
+        "status_new": {
+          "tag": "Tag nova",
+          "labels": "Etiqueta nova"
+        },
+        "status_existing": {
+          "tag": "A sua tag existente",
+          "labels": "A sua etiqueta existente"
+        },
         "status_taken": {
-          "tag": "Omitido: já é uma etiqueta de relatório",
-          "labels": "Omitido: já é uma etiqueta de orçamento"
+          "tag": "Omitida: já é uma etiqueta",
+          "labels": "Omitida: já é uma tag"
         }
       },
       "preview": {
@@ -575,7 +581,7 @@
         "no_account": "Sem nome de conta",
         "user_skipped": "Ignorada por si",
         "unconfirmed": "Enviada, mas a resposta perdeu-se: verifique a conta",
-        "too_many_labels": "Mais de 50 etiquetas de relatório"
+        "too_many_labels": "Mais de 50 etiquetas"
       },
       "continue": "Continuar",
       "step_of": "Passo {n} de {total} · {title}",
@@ -594,7 +600,7 @@
         "category": "Nada no seu ficheiro se parece com uma categoria, por isso aqui está tudo.",
         "description": "Nada no seu ficheiro se parece com uma descrição, por isso aqui está tudo.",
         "payee": "Nada no seu ficheiro se parece com um beneficiário, por isso aqui está tudo.",
-        "tags": "Nada no seu ficheiro se parece com uma etiqueta, por isso aqui está tudo."
+        "tags": "Nada no seu ficheiro se parece com uma tag ou uma etiqueta, por isso aqui está tudo."
       },
       "only_one": {
         "date": "Esta é a única parte do seu ficheiro que se parece com uma data.",
@@ -603,7 +609,7 @@
         "category": "Esta é a única parte do seu ficheiro que se parece com uma categoria.",
         "description": "Esta é a única parte do seu ficheiro que se parece com uma descrição.",
         "payee": "Esta é a única parte do seu ficheiro que se parece com um beneficiário.",
-        "tags": "Esta é a única parte do seu ficheiro que se parece com uma etiqueta."
+        "tags": "Esta é a única parte do seu ficheiro que se parece com uma tag ou uma etiqueta."
       },
       "now_used": "usado para {role}",
       "summary": {
@@ -1149,7 +1155,7 @@
         "title": "Criar uma regra de importação",
         "changed_category": "Definiu a categoria como {name}. Criar uma regra para importações semelhantes?",
         "changed_payee": "Definiu o beneficiário como {name}. Criar uma regra para importações semelhantes?",
-        "changed_tag": "Definiu a etiqueta como {name}. Criar uma regra para importações semelhantes?",
+        "changed_tag": "Definiu a tag como {name}. Criar uma regra para importações semelhantes?",
         "changed_labels": "Adicionou as etiquetas {names}. Criar uma regra para importações semelhantes?",
         "existing_rule": "Esta transação foi classificada pela regra “{rule}”.",
         "match_count": "Corresponde a {count} transações nesta importação",
@@ -1177,8 +1183,8 @@
         "case_sensitive": "Sensível a maiúsculas e minúsculas",
         "category": "Categoria",
         "payee": "Beneficiário",
-        "tag": "Etiqueta de orçamento",
-        "labels": "Etiquetas de relatório",
+        "tag": "Tag",
+        "labels": "Etiquetas",
         "match_count": "Corresponde a {count} transações importadas",
         "when": "Quando",
         "then": "Então",
@@ -1908,7 +1914,7 @@
             "delete_folder": "Eliminar pasta"
           },
           "empty_folder": {
-            "note": "Esta pasta está vazia. Mova para aqui uma categoria, etiqueta ou envelope, ou crie um novo envelope."
+            "note": "Esta pasta está vazia. Mova para aqui uma categoria, tag ou envelope, ou crie um novo envelope."
           },
           "empty_envelope": {
             "note": "Este envelope está vazio. Arraste uma categoria para aqui ou escolha categorias em Editar."
@@ -1920,8 +1926,9 @@
             }
           },
           "labels": {
-            "heading": "Etiquetas de relatório",
-            "info": "As etiquetas de relatório mostram em que é gasto o seu dinheiro. Marque pessoas, animais ou lugares — um filho, um cão, uma segunda casa — e veja quanto gasta. Uma transação pode ter várias etiquetas de relatório."
+            "heading": "Etiquetas",
+            "info": "As etiquetas mostram em que é gasto o seu dinheiro. Marque pessoas, animais ou lugares — um filho, um cão, uma segunda casa — e veja quanto gasta. Uma transação pode ter várias etiquetas.",
+            "empty": "Sem despesas com etiquetas este mês"
           },
           "uncategorized": {
             "info": "Despesas ainda sem categoria. Atribua uma categoria a estas transações e passarão para o orçamento acima, onde poderá planeá-las."
@@ -1992,7 +1999,7 @@
         "edit": {
           "no_access_envelope": "Não pode editar este envelope — o seu papel neste orçamento é só de leitura.",
           "no_access_category": "Não pode editar esta categoria — pertence a outro utilizador.",
-          "no_access_tag": "Não pode editar esta etiqueta — pertence a outro utilizador."
+          "no_access_tag": "Não pode editar esta tag — pertence a outro utilizador."
         },
         "comments": {
           "title": "Comentários",
@@ -2228,44 +2235,44 @@
     "tags": {
       "pages": {
         "settings": {
-          "menu_item": "Etiquetas",
-          "header": "Etiquetas",
-          "info": "As etiquetas de orçamento ajudam a planear um projeto ou evento — umas férias, um casamento, uma renovação. Uma transação só pode ter uma destas, para que possa planear a sua despesa total. As etiquetas de relatório mostram para onde vai o seu dinheiro: marque pessoas, animais ou lugares. Destas, uma transação pode ter várias — não participam no orçamento.",
-          "section_budget": "Etiquetas de orçamento",
-          "section_reporting": "Etiquetas de relatório",
-          "create_tag": "Criar etiqueta",
+          "menu_item": "Tags e etiquetas",
+          "header": "Tags e etiquetas",
+          "info": "As tags ajudam a planear um projeto ou evento — umas férias, um casamento, uma renovação. Uma transação só pode ter uma tag, para que possa planear a sua despesa total. As etiquetas mostram para onde vai o seu dinheiro: marque pessoas, animais ou lugares. Uma transação pode ter várias etiquetas — não participam no orçamento.",
+          "section_budget": "Tags",
+          "section_reporting": "Etiquetas",
+          "create_tag": "Criar tag ou etiqueta",
           "archived_item": "Em arquivo"
         }
       },
       "modals": {
         "edit": {
-          "header": "Editar etiqueta"
+          "header": "Editar tag"
         },
         "create": {
-          "header": "Nova etiqueta"
+          "header": "Nova tag"
         },
         "delete": {
-          "title": "Eliminar etiqueta?",
+          "title": "Eliminar tag?",
           "question": "Tem a certeza de que quer eliminar “{name}”?"
         }
       },
       "forms": {
         "tag": {
           "kind": {
-            "tag": "Etiqueta de orçamento",
-            "label": "Etiqueta de relatório",
-            "tag_option": "Etiqueta de orçamento",
-            "tag_hint": "Planeie um projeto ou evento. Apenas uma etiqueta por transação.",
-            "label_option": "Etiqueta de relatório",
+            "tag": "Tag",
+            "label": "Etiqueta",
+            "tag_option": "Tag",
+            "tag_hint": "Planeie um projeto ou evento. Apenas uma tag por transação.",
+            "label_option": "Etiqueta",
             "label_hint": "Analise em que foi gasto o dinheiro. São permitidas várias etiquetas por transação.",
-            "locked_note": "A finalidade de uma etiqueta não pode ser alterada depois de criada."
+            "locked_note": "Depois de criada, uma tag não pode passar a etiqueta, nem uma etiqueta a tag."
           },
-          "add_button": "Adicionar etiqueta",
+          "add_button": "Adicionar tag ou etiqueta",
           "name": {
             "label": "Nome",
             "validation": {
               "required_field": "Campo obrigatório",
-              "invalid_name": "O nome da etiqueta deve ter entre 3 e 64 caracteres"
+              "invalid_name": "O nome da tag deve ter entre 3 e 64 caracteres"
             }
           }
         }
@@ -2471,8 +2478,8 @@
       "accounts": "Contas",
       "categories": "Categorias",
       "payees": "Beneficiários",
-      "tags": "Etiquetas",
-      "labels": "Etiquetas de relatório",
+      "tags": "Tags",
+      "labels": "Etiquetas",
       "recurring": "Recorrentes",
       "transactions": "Transações"
     },
@@ -2822,10 +2829,10 @@
       "list_empty": "A lista de beneficiários está vazia."
     },
     "tag": {
-      "name_length": "O nome da etiqueta deve ter entre {min} e {max} caracteres.",
-      "already_exists": "A etiqueta já existe.",
-      "cannot_be_merged": "As etiquetas selecionadas não podem ser mescladas.",
-      "list_empty": "A lista de etiquetas está vazia."
+      "name_length": "O nome da tag deve ter entre {min} e {max} caracteres.",
+      "already_exists": "Já existe uma tag ou etiqueta com este nome.",
+      "cannot_be_merged": "As tags selecionadas não podem ser mescladas.",
+      "list_empty": "A lista de tags está vazia."
     },
     "token": {
       "name_length": "O nome do token deve ter entre {min} e {max} caracteres.",
@@ -2837,7 +2844,7 @@
       "account_not_available": "Esta conta não está disponível para esta operação.",
       "item_not_available": "Esta transação não está disponível para esta operação.",
       "invalid_import_file": "Carregue um ficheiro CSV válido.",
-      "too_many_labels": "Uma transação pode ter no máximo 50 etiquetas de relatório.",
+      "too_many_labels": "Uma transação pode ter no máximo 50 etiquetas.",
       "account_deleted": "Esta conta foi eliminada.",
       "category_type_mismatch": "O tipo de categoria deve corresponder ao tipo de transação.",
       "day_changed": "Este dia foi alterado entretanto. Atualize e tente novamente.",

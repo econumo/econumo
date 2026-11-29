@@ -156,7 +156,7 @@ export function sheetCell(target: SheetTarget, baseCurrencyId: Id): SheetCell {
     case 'plan':
       return { id: target.cell.element.id, name: target.cell.element.name, currencyId: target.cell.element.currencyId, amount: target.cell.planned }
     case 'label':
-      // a reporting tag has no amount to set; its spend is already in the budget currency
+      // a label has no amount to set; its spend is already in the budget currency
       return { id: target.label.id, name: target.label.name, currencyId: baseCurrencyId, amount: '0' }
   }
 }
@@ -173,7 +173,7 @@ export function sheetDebt(target: SheetTarget): ElementDebtDto | undefined {
   }
 }
 
-/** the hint on the target's plan figure; Uncategorized and reporting tags hold no plan.
+/** the hint on the target's plan figure; Uncategorized and labels hold no plan.
  *  `period`: the period key ('YYYY-MM-01') the figure is for and the budget's period
  *  start day, which the hint of a row carrying a debt needs: while the debt is not paid
  *  off it replaces the expense hint with the debt's (a plan below the scheduled amount). */
@@ -268,7 +268,7 @@ export function sheetIcon(target: SheetTarget): string {
   }
 }
 
-/** a reporting tag is not a budget element: it edits through its own dialog */
+/** a label is not a budget element: it edits through its own dialog */
 export function sheetElement(target: Exclude<SheetTarget, { kind: 'label' }>): SheetElement {
   switch (target.kind) {
     case 'expense':

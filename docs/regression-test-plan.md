@@ -651,8 +651,8 @@ navigation (single-pane vs sidebar).
 - [ ] Account page in a narrow desktop browser window (phone layout): press and
       hold a row with the mouse for about half a second, then drag; a plain
       click still opens the preview.
-- [ ] CSV import whose Category, Payee or Tags step uses a column as
-      Category, Payee or Budget tag, naming a new one in different letter cases ("Snacks" on one row,
+- [ ] CSV import whose Category, Payee or Tags & labels step uses a column as
+      Category, Payee or Tag, naming a new one in different letter cases ("Snacks" on one row,
       "snacks" on a later one), creates it once, as first spelled; for a
       category the wizard's "Categories in your file" list has one "Snacks"
       row reading "New category".
@@ -763,7 +763,7 @@ navigation (single-pane vs sidebar).
       steps Account, Date, Amount, Category, Description, Payee, Extra
       details, Check and import as a vertical list, and at the bottom "N
       transactions ready · M left out"; on the right "Step 2 of 8 · Date" ("of
-      7" when Tags is skipped), the step's question as a
+      7" when Tags & labels is skipped), the step's question as a
       heading, its answers, and Back / Continue (Import on the last step;
       no Back on Account). Your file accepts a .csv picked or dropped; a file
       over 10 MB says "This file is larger than 10 MB", an empty one "This file
@@ -781,8 +781,8 @@ navigation (single-pane vs sidebar).
       "Strata · Interest · Car Insurance …", Description "REWE Markt Berlin ·
       Gehalt November · Spotify …", Payee "WealthSimple · ICBC · IFS Premium
       …", the per-row account
-      "Your file names the account for each transaction", Tags "We’ll
-      also bring along:" with "Budget tag: … (from “tag”)" lines — with the
+      "Your file names the account for each transaction", Tags & labels "We’ll
+      also bring along:" with "Tag: … (from “tag”)" lines — with the
       file's own name in small grey text under it ("from “Buchungstag”") and a
       quiet "Change" on the right. Under the per-row account's row, a second
       answer row for the currency, then a small grey heading "Accounts in your
@@ -796,14 +796,14 @@ navigation (single-pane vs sidebar).
       no part picked, and on Account with a new account still unnamed, until
       answered (pressing it right after typing a name goes on). A step with a complete answer opens on it, not its list:
       Amount the AI read opens on "−5.50 · +100.00 …" from “amount”. Open questions (date order, decimal separator, "Spending
-      shows as" with Flip the signs, Reporting tags' separator) and the grey
+      shows as" with Flip the signs, Labels' separator) and the grey
       skipped-rows notes stay visible under the answer. Change answers
       nothing. Change puts the choices IN PLACE of the answer row (the answer is not
       shown twice), with the question
       ("Which of these is the account?") and the short list; picking one
       (also the one already chosen) closes the list and shows the answer
       again. Money in and money out take two picks: the list stays open
-      after the first and folds back to the answer after the second. Tags
+      after the first and folds back to the answer after the second. Tags & labels
       take more than one pick: its list stays open, with a quiet "Done" that
       goes back to the answer. An opened list stays open when the step is left and opened
       again. A step with nothing to show (no answer, or values that read as
@@ -822,7 +822,7 @@ navigation (single-pane vs sidebar).
       currency codes such as CAD/EUR, not ids, not long free text); Date —
       dates; Amount — money; Category — short text that repeats (not
       currency codes, not ids), the fewest different names first;
-      Description — text, the longest first; Payee and Tags — text. Change lists every non-empty part of the file at once: the
+      Description — text, the longest first; Payee and Tags & labels — text. Change lists every non-empty part of the file at once: the
       plausible ones first, then a small muted "Other parts of your file"
       divider and the rest, each one another step uses with a small grey tag
       ("used for payee", "used for description"); picking one claims it from
@@ -840,7 +840,7 @@ navigation (single-pane vs sidebar).
       by clicking it. Each step shows its answer in plain words under its name
       ("New: Girokonto · EUR", "From WS Cash and 2 more accounts", "Oct 2,
       2026", "−12.50 · +2,500.00", "Strata · Interest", "REWE Markt Berlin",
-      "WealthSimple · ICBC", "With budget tag", "12 to import · 1 left out";
+      "WealthSimple · ICBC", "With tag", "12 to import · 1 left out";
       "None" for a Category or Payee left out; never a header name). An
       optional step (Category, Description, Payee, Extra details) nothing has
       answered yet reads "Not chosen yet" in grey italics until it is answered
@@ -855,7 +855,7 @@ navigation (single-pane vs sidebar).
       until those are answered. Category and Payee are optional and never
       carry a warning or hold Import back. Category and Payee are optional and never
       carry a warning or hold Import back. Rows that will be skipped never put a mark on
-      a step: the step says so in grey with an info icon. Tags appears
+      a step: the step says so in grey with an info icon. Tags & labels appears
       only when some column is left unused by the steps above it (Category
       and Payee included). On a 390 px phone the list is the
       first screen, with "Tap a step to answer it or change its answer." and a "Check N transactions" button; tapping a step
@@ -940,23 +940,23 @@ navigation (single-pane vs sidebar).
       · income and expense". The 8 most used come first, then a quiet
       "and N more" shows the rest in place. Description shows no such list.
       The imported rows carry exactly those values.
-- [ ] Tags (a file with Tags and Labels columns from another app):
+- [ ] Tags & labels (a file with Tags and Labels columns from another app):
       columns an export or the AI named come preselected and the step opens on "We’ll also
-      bring along:" with one line per detail ("Reporting tags: Mexico2025 ·
-      #oregon2410 (from “labels”)"). Change shows one row per detail (Budget
-      tag, Reporting tags), each with a one-line hint and a dropdown of the
+      bring along:" with one line per detail ("Labels: Mexico2025 ·
+      #oregon2410 (from “labels”)"). Change shows one row per detail (Tag,
+      Labels), each with a one-line hint and a dropdown of the
       text the earlier steps left free (ids and currency codes after a divider; never the category or payee column), written "first values
       — from “Header”", or "Don’t bring it", and "Done" under them. Giving
-      one to the other detail takes it from the first. Reporting tags asks
+      one to the other detail takes it from the first. Labels asks
       how several tags are separated (";" by default, ",", "|", Tab, New
-      line, or something else). Under them, "Budget tags in your file" and
-      "Reporting tags in your file" (the latter split by the chosen
-      separator, and updating when it changes) list each tag as Category
-      does: "New tag" or "Your existing tag", from the rows that will be
-      imported only, 8 then "and N more". Budget and reporting tags share
-      one name space: a budget tag named like an existing (or earlier in the
-      file) reporting tag reads "Left out: already a reporting tag", a
-      reporting tag named like a budget tag "Left out: already a budget
+      line, or something else). Under them, "Tags in your file" and
+      "Labels in your file" (the latter split by the chosen
+      separator, and updating when it changes) list each name as Category
+      does: "New tag"/"New label" or "Your existing tag"/"Your existing label", from the rows that will be
+      imported only, 8 then "and N more". Tags and labels share
+      one name space: a tag named like an existing (or earlier in the
+      file) label reads "Left out: already a label", a
+      label named like a tag "Left out: already a
       tag", and the row imports without it. The imported rows carry exactly
       those values.
 - [ ] 📱 Check and import: three tiles, Transactions, Categories and Payees
@@ -966,13 +966,13 @@ navigation (single-pane vs sidebar).
       date format ("Nov 3, 2026" in English, "03.11.2026" in German, never
       ISO) and, when rows will be skipped, "N will be skipped (reason: count)".
       Below, the transactions as they will be added, in file order: day and
-      month, description, "payee · category · tag · reporting tags" (the
+      month, description, "payee · category · tag · labels" (the
       account's name first for a per-row account; a name the import leaves
       out, e.g. "Left out (shared account)", is not shown), and the signed amount with the account's currency
       (income green with +). A long file shows its first 100 rows plus every
       row that will be left out, then "Show N more rows". Hovering a row shows
       the file's original line. Each value opens the step that shapes it (the account's
-      name Account, the payee Payee, the category Category, the tags Tags);
+      name Account, the payee Payee, the category Category, the tag and labels Tags & labels);
       "Something looks wrong?" opens Date (Account for an Econumo export). The
       Import button reads "Import N transactions" (the same N as the tile) and
       stays inside its button on a 390 px phone, wrapping to two lines when the
@@ -980,7 +980,7 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 Problem rows on Check: rows that will be left out sit in the list
       where they are in the file, on a pale yellow background with a "Left
       out" badge, "Row 9: Kartengebühr", the reason in grey ("No readable
-      date", "No readable amount", "More than 50 reporting tags" with no
+      date", "No readable amount", "More than 50 labels" with no
       field and no Skip) and the file's original line. A row with no
       readable date has a date field, one with no readable amount an amount
       field (read with the file's decimal separator; unreadable input says
@@ -1008,7 +1008,7 @@ navigation (single-pane vs sidebar).
       or holds an accepted admin/user share of (not a guest share, not a
       pending invitation), and rows imported into a shared one land there.
       With a user (not admin) share (also when "Each row says which account"
-      names the shared account), the Category, Payee and Tags lists read
+      names the shared account), the Category, Payee and Tags & labels lists read
       "Left out (shared account)" for each name the owner doesn't have yet,
       and the rows import
       with the owner's existing ones and without the new ones (nothing is
@@ -1078,8 +1078,8 @@ navigation (single-pane vs sidebar).
       a user whose currency is USD; otherwise "New account · USD" with "The
       file says CAD, which isn't set up here. You can add it in Settings."). Every column is used by itself, the tags column
       included, and the imported rows keep their account, category, payee,
-      budget tag and reporting tags, also on a transaction with more than 10
-      reporting tags (the limit is 50, as when entering a transaction). The
+      tag and labels, also on a transaction with more than 10
+      labels (the limit is 50, as when entering a transaction). The
       step list still opens any step.
 - [ ] 📱 While importing (a large file shows the progress bar): the dialog
       cannot be closed (no ✕; Escape, an outside click or a swipe-down do nothing), Back,
@@ -1712,7 +1712,7 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       (type to search, "Not set" when empty) and the tag/label chips;
       Skip replaces them with "Matching transactions are not imported".
       As in the transaction dialog, typing a new name in Category or Payee
-      offers "Add «name»", which creates it and selects it, and the Tags "+"
+      offers "Add «name»", which creates it and selects it, and the Tag & labels "+"
       creates a tag or label and ticks it. The Category card's Expense / Income
       switch picks which kind the list shows and which kind a new category
       gets; switching it to the other kind clears a picked category. Only your own categories, payees, tags and labels are offered
@@ -1775,8 +1775,8 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
 For **each** of categories / tags / payees (and labels inside the tags page):
 
 - [ ] 📱 Create, rename, change icon (and type/kind where applicable:
-      expense/income category tabs, kind toggle — "Budget tag" is the tag entity,
-      "Reporting tag" is the label entity; kind locked after creation).
+      expense/income category tabs, kind toggle — "Tag" is the tag entity,
+      "Label" is the label entity; kind locked after creation).
 - [ ] Archive → item leaves active lists and pickers but history keeps it;
       unarchive restores; "active only" switch reveals archived entries.
 - [ ] Delete an unused item; deleting one in use warns / behaves per rules.
@@ -1918,10 +1918,14 @@ and on tablet/phone only with a hardware keyboard.
       The new value shows on the row and survives a reload, while the
       Expenses / Income totals, Balance and the Archived line still leave
       archived plans out.
-- [ ] 📱 Section order: the Reporting tags folder is the last expense section,
+- [ ] 📱 Section order: the Labels folder is the last expense section,
       below Uncategorized and Archived (desktop: right above the Total row;
       phone: right above the Total card), and still shows when neither of those
       has anything to show.
+- [ ] 📱 The Labels folder line shows in every month, also when no label
+      has spending that month (and for a user with no labels): unfolded, it
+      reads "No labelled spending this month" in grey; in a month with
+      labelled spending it lists only the labels that have some.
 - [ ] "Budget" / "Plan" (desktop and tablet) are plain words at the start
       of the month row, the current one underlined and bold. Switching between
       /budget and /plan moves neither the two words nor the ‹ › arrows by a
@@ -1938,7 +1942,7 @@ and on tablet/phone only with a hardware keyboard.
 - [ ] Budget view (desktop and tablet) uses the phone's order: Income
       (Planned · Received · To receive), Savings (Planned · Saved · Balance, only with
       savings accounts), Expenses (Budget · Spent · Available: folders, No
-      folder, Uncategorized, Archived, Reporting tags), then the Total row
+      folder, Uncategorized, Archived, Labels), then the Total row
       and the lines Income, Expenses, "Transfers outside budget" (only when not zero),
       Savings, Total savings and Balance at month end. Each section header
       folds its section; a folded header shows the section's sums in its
@@ -1998,7 +2002,7 @@ and on tablet/phone only with a hardware keyboard.
       - a category inside an unfolded envelope: Edit, Archive, Merge into…,
         Delete, the same way;
       - a savings row: Edit (the account) only, no Change currency, in both
-        the Budget view and the Plan grid; a reporting tag: Edit ("Edit (no
+        the Budget view and the Plan grid; a label: Edit ("Edit (no
         access)" for another user's tag);
       - a folder line: New envelope, New category, New tag (expense folders
         only), Edit (rename), Delete folder (greyed out as "Delete folder (not
@@ -2011,10 +2015,10 @@ and on tablet/phone only with a hardware keyboard.
       New category asks for a name and icon only (the type is the section's)
       and the category shows at once at the top of the folder the menu
       belongs to (or No folder). New tag asks for a name only, with no
-      Budget/Reporting choice (it always makes a budget tag), and the tag
+      Tag/Label choice (it always makes a tag), and the tag
       shows at once at the top of the folder the menu belongs to (or No
       folder), in the Budget view and the Plan grid alike, and appears on the
-      Tags page under Budget tags; a name a reporting tag already holds is
+      Tags & labels page under Tags; a name a label already holds is
       refused in the dialog, which stays open. New account opens the account dialog; the
       new account shows as a savings row of this budget.
       Regression: an income folder must stay under Income after a reload,
@@ -2041,7 +2045,7 @@ and on tablet/phone only with a hardware keyboard.
       it is empty (dragging across sections is not possible, and the server
       refuses it with "A folder cannot contain both income and expenses").
 - [ ] Budget view lines highlight on hover like rows (pointer cursor): the
-      Income, Savings and Expenses lines, folder lines, and Reporting tags. A
+      Income, Savings and Expenses lines, folder lines, and Labels. A
       click anywhere on such a line folds it, its sums included; in Edit
       structure the grip and the folder's "⋮" menu (and the menu's
       items) keep their own action and do not fold.
@@ -2956,13 +2960,13 @@ and on tablet/phone only with a hardware keyboard.
       carry unmet plans.
 - [ ] 📱 Tapping an item's name never opens a sheet: on an envelope/tag with
       children it folds/unfolds them (chevron in place of the icon), on any
-      other row — expense, income, savings, a child, a reporting tag — it does
+      other row — expense, income, savings, a child, a label — it does
       nothing. Tapping a child's Spent opens its transactions directly.
-- [ ] 📱 Tapping a reporting tag's Spent opens its sheet ("kid-A · July"):
+- [ ] 📱 Tapping a label's Spent opens its sheet ("kid-A · July"):
       Spent only, no comments, no "Set budget", and "Transactions", which
       lists that tag's transactions for the month. The pencil opens the
-      reporting tag's own edit dialog (kind locked) in place of the sheet; it
-      is greyed out for a reporting tag that belongs to another user. A rename
+      label's own edit dialog (kind locked) in place of the sheet; it
+      is greyed out for a label that belongs to another user. A rename
       shows on the row at once.
 
 ### Debts
@@ -3084,7 +3088,7 @@ a second budget member account in USD, before running these.
       with their history; a partner or guest deleting their own category that carries a shared debt succeeds.
       Merging category A into B moves A's debts to B only when B has no debt at all, is a top-level
       category and its row has the same currency; otherwise A's debts are deleted with it. Payee and
-      reporting tag deletes and merges, and tag merges, never touch debts; deleting a tag can add payments:
+      label deletes and merges, and tag merges, never touch debts; deleting a tag can add payments:
       the expenses it carried in the debt's category now count for the debt (the debt's figures refresh
       at once). Deleting a debt (review screen's Danger zone, or the element's menu) asks first: "The debt
       and its history are deleted. The plans and transactions of its category or envelope are not
@@ -4077,7 +4081,7 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       header (below the action button on desktop), readable in light and dark mode, on: Settings,
       Personal settings and each of its pages (Change password, Change email, Sessions, API
       tokens, Connected apps, Sign-in methods), Accounts, Shared access, Budgets & Plans,
-      Recurring transactions, Categories, Tags, Payees, Currencies, Import & export (Import CSV
+      Recurring transactions, Categories, Tags & labels, Payees, Currencies, Import & export (Import CSV
       and Export CSV both disabled), Apple Wallet and its history, SimpleFIN and its history and
       runs, Import rules, Getting started, the OAuth consent page, and inside the account and
       recurring dialogs. It is NOT on Home, an account page, Budget, Plan, the Inbox or Reports.

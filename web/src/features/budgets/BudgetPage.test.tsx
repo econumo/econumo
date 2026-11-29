@@ -965,13 +965,13 @@ describe('managing categories, tags and accounts from the ⋮ menus', () => {
     expect(calls[1].body).toMatchObject({ budgetId: 'b1', id: 'cat-new', folderId: 'bf1', afterId: null })
   })
 
-  it('New tag in a folder creates a budget tag there', async () => {
+  it('New tag in a folder creates a tag there', async () => {
     const calls = setup()
     const user = userEvent.setup()
     renderPage()
     await user.click(within(await screen.findByTestId('budget-folder-Essentials')).getByRole('button', { name: 'menu Essentials' }))
     await user.click(await screen.findByRole('menuitem', { name: 'New tag' }))
-    // a budget line can only be a budget tag: no budget/reporting choice
+    // a budget line can only be a tag: no tag/label choice
     const dialog = await screen.findByRole('dialog', { name: 'New tag' })
     expect(within(dialog).queryByRole('radiogroup')).toBeNull()
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Wedding')

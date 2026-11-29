@@ -815,7 +815,7 @@ func TestImport_RowMappedSharedAccount_NamesResolveInTheOwnersLists(t *testing.T
 	}
 }
 
-// Budget and reporting tags share one name space: a name the other kind
+// Tags and labels share one name space: a name the other kind
 // already holds, in the owner's lists or created earlier in the same file, is
 // left out of the row and the row still imports.
 func TestImport_TagAndLabelNamesTakenByTheOtherKindAreLeftOut(t *testing.T) {

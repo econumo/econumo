@@ -90,7 +90,7 @@ export function ElementSheet({
   const foreign = cell.currencyId !== baseCurrencyId
   const future = month > currentPeriod(startDay)
   const isUncategorized = cell.id === UNCATEGORIZED_ID
-  // a reporting tag is not a budget cell: no comment thread
+  // a label is not a budget cell: no comment thread
   const hasThread = !isUncategorized && target.kind !== 'label'
   const fmtIn = (amount: string, c: CurrencyDto | undefined) =>
     moneyFormat(amount, c, { showCurrency: false, useNativePrecision: false, maxPrecision: c?.fractionDigits ?? 2 })

@@ -234,13 +234,13 @@
           "label": "Zahlungsempfänger"
         },
         "tag": {
-          "label": "Budget-Tag"
+          "label": "Tag"
         },
         "label": {
-          "label": "Auswertungs-Tag"
+          "label": "Label"
         },
         "tags": {
-          "label": "Tags"
+          "label": "Tag und Labels"
         },
         "author": {
           "label": "Autor"
@@ -418,7 +418,7 @@
         "category": "Kategorie",
         "description": "Beschreibung",
         "payee": "Zahlungsempfänger",
-        "extras": "Tags",
+        "extras": "Tags und Labels",
         "preview": "Prüfen und importieren"
       },
       "file": {
@@ -515,13 +515,13 @@
         "status_existing": "Ihr bestehender Empfänger"
       },
       "extras": {
-        "title": "Enthält Ihre Datei Tags?",
+        "title": "Enthält Ihre Datei Tags oder Labels?",
         "leave_out": "Nicht übernehmen",
         "role": {
-          "tag": "Budget-Tag",
-          "labels": "Auswertungs-Tags"
+          "tag": "Tag",
+          "labels": "Labels"
         },
-        "separator_question": "Mehrere Tags sind getrennt durch",
+        "separator_question": "Mehrere Labels sind getrennt durch",
         "tab": "Tabulator",
         "newline": "Zeilenumbruch",
         "custom_separator": "Etwas anderes",
@@ -531,14 +531,20 @@
         },
         "answer": "Außerdem übernehmen wir:",
         "found": {
-          "tag": "Budget-Tags in Ihrer Datei",
-          "labels": "Auswertungs-Tags in Ihrer Datei"
+          "tag": "Tags in Ihrer Datei",
+          "labels": "Labels in Ihrer Datei"
         },
-        "status_new": "Neues Tag",
-        "status_existing": "Ihr bestehendes Tag",
+        "status_new": {
+          "tag": "Neues Tag",
+          "labels": "Neues Label"
+        },
+        "status_existing": {
+          "tag": "Ihr bestehendes Tag",
+          "labels": "Ihr bestehendes Label"
+        },
         "status_taken": {
-          "tag": "Weggelassen: schon ein Auswertungs-Tag",
-          "labels": "Weggelassen: schon ein Budget-Tag"
+          "tag": "Weggelassen: schon ein Label",
+          "labels": "Weggelassen: schon ein Tag"
         }
       },
       "preview": {
@@ -575,7 +581,7 @@
         "no_account": "Kein Kontoname",
         "user_skipped": "Von Ihnen übersprungen",
         "unconfirmed": "Gesendet, aber die Antwort ging verloren: Prüfen Sie das Konto",
-        "too_many_labels": "Mehr als 50 Auswertungs-Tags"
+        "too_many_labels": "Mehr als 50 Labels"
       },
       "continue": "Weiter",
       "step_of": "Schritt {n} von {total} · {title}",
@@ -1150,7 +1156,7 @@
         "changed_category": "Sie haben die Kategorie auf {name} gesetzt. Regel für ähnliche Importe erstellen?",
         "changed_payee": "Sie haben den Zahlungsempfänger auf {name} gesetzt. Regel für ähnliche Importe erstellen?",
         "changed_tag": "Sie haben den Tag auf {name} gesetzt. Regel für ähnliche Importe erstellen?",
-        "changed_labels": "Sie haben die Tags {names} hinzugefügt. Regel für ähnliche Importe erstellen?",
+        "changed_labels": "Sie haben die Labels {names} hinzugefügt. Regel für ähnliche Importe erstellen?",
         "existing_rule": "Diese Transaktion wurde durch die Regel „{rule}“ klassifiziert.",
         "match_count": "Trifft auf {count} Transaktionen in diesem Import zu",
         "not_now": "Nicht jetzt",
@@ -1177,8 +1183,8 @@
         "case_sensitive": "Groß-/Kleinschreibung beachten",
         "category": "Kategorie",
         "payee": "Zahlungsempfänger",
-        "tag": "Budget-Tag",
-        "labels": "Auswertungs-Tags",
+        "tag": "Tag",
+        "labels": "Labels",
         "match_count": "Trifft auf {count} importierte Transaktionen zu",
         "when": "Wenn",
         "then": "Dann",
@@ -1920,8 +1926,9 @@
             }
           },
           "labels": {
-            "heading": "Auswertungs-Tags",
-            "info": "Auswertungs-Tags zeigen, wofür Ihr Geld ausgegeben wird. Markieren Sie Personen, Haustiere oder Orte — ein Kind, einen Hund, ein Ferienhaus — und sehen Sie, wie viel Sie ausgeben. Eine Transaktion kann mehrere Auswertungs-Tags tragen."
+            "heading": "Labels",
+            "info": "Labels zeigen, wofür Ihr Geld ausgegeben wird. Markieren Sie Personen, Haustiere oder Orte — ein Kind, einen Hund, ein Ferienhaus — und sehen Sie, wie viel Sie ausgeben. Eine Transaktion kann mehrere Labels tragen.",
+            "empty": "Diesen Monat keine Ausgaben mit Labels"
           },
           "uncategorized": {
             "info": "Ausgaben ohne Kategorie. Weisen Sie diesen Transaktionen eine Kategorie zu, dann wandern sie in das Budget darüber und lassen sich einplanen."
@@ -2228,12 +2235,12 @@
     "tags": {
       "pages": {
         "settings": {
-          "menu_item": "Tags",
-          "header": "Tags",
-          "info": "Budget-Tags helfen Ihnen, ein Projekt oder Ereignis zu planen — einen Urlaub, eine Hochzeit, eine Renovierung. Eine Transaktion kann nur ein solches Tag tragen, sodass sich ihre Gesamtausgaben planen lassen. Auswertungs-Tags zeigen, wohin Ihr Geld fließt: Markieren Sie Personen, Haustiere oder Orte. Davon kann eine Transaktion mehrere tragen — sie sind an der Budgetierung nicht beteiligt.",
-          "section_budget": "Budget-Tags",
-          "section_reporting": "Auswertungs-Tags",
-          "create_tag": "Tag erstellen",
+          "menu_item": "Tags und Labels",
+          "header": "Tags und Labels",
+          "info": "Tags helfen Ihnen, ein Projekt oder Ereignis zu planen — einen Urlaub, eine Hochzeit, eine Renovierung. Eine Transaktion kann nur ein Tag tragen, sodass sich ihre Gesamtausgaben planen lassen. Labels zeigen, wohin Ihr Geld fließt: Markieren Sie Personen, Haustiere oder Orte. Eine Transaktion kann mehrere Labels tragen — sie sind an der Budgetierung nicht beteiligt.",
+          "section_budget": "Tags",
+          "section_reporting": "Labels",
+          "create_tag": "Tag oder Label erstellen",
           "archived_item": "Archiviert"
         }
       },
@@ -2252,15 +2259,15 @@
       "forms": {
         "tag": {
           "kind": {
-            "tag": "Budget-Tag",
-            "label": "Auswertungs-Tag",
-            "tag_option": "Budget-Tag",
+            "tag": "Tag",
+            "label": "Label",
+            "tag_option": "Tag",
             "tag_hint": "Planen Sie ein Projekt oder Ereignis. Nur ein Tag pro Transaktion.",
-            "label_option": "Auswertungs-Tag",
-            "label_hint": "Analysieren Sie, wofür das Geld ausgegeben wurde. Mehrere Tags pro Transaktion möglich.",
-            "locked_note": "Der Zweck eines Tags lässt sich nach dem Erstellen nicht mehr ändern."
+            "label_option": "Label",
+            "label_hint": "Analysieren Sie, wofür das Geld ausgegeben wurde. Mehrere Labels pro Transaktion möglich.",
+            "locked_note": "Aus einem Tag wird nach dem Erstellen kein Label mehr und aus einem Label kein Tag."
           },
-          "add_button": "Tag hinzufügen",
+          "add_button": "Tag oder Label hinzufügen",
           "name": {
             "label": "Name",
             "validation": {
@@ -2279,20 +2286,20 @@
       },
       "modals": {
         "edit": {
-          "header": "Tag bearbeiten"
+          "header": "Label bearbeiten"
         },
         "create": {
-          "header": "Neues Tag"
+          "header": "Neues Label"
         },
         "delete": {
-          "title": "Tag löschen?"
+          "title": "Label löschen?"
         }
       },
       "forms": {
         "label": {
           "name": {
             "validation": {
-              "invalid_name": "Der Tag-Name muss 3-64 Zeichen lang sein"
+              "invalid_name": "Der Label-Name muss 3-64 Zeichen lang sein"
             }
           }
         }
@@ -2472,7 +2479,7 @@
       "categories": "Kategorien",
       "payees": "Zahlungsempfänger",
       "tags": "Tags",
-      "labels": "Auswertungs-Tags",
+      "labels": "Labels",
       "recurring": "Wiederkehrend",
       "transactions": "Transaktionen"
     },
@@ -2779,9 +2786,9 @@
       "rule_skip_not_applicable": "Eine Ausschlussregel kann nicht auf vorhandene Transaktionen angewendet werden"
     },
     "label": {
-      "name_length": "Der Tag-Name muss {min}-{max} Zeichen lang sein",
-      "cannot_be_merged": "Die ausgewählten Tags können nicht zusammengeführt werden.",
-      "list_empty": "Die Tag-Liste ist leer"
+      "name_length": "Der Label-Name muss {min}-{max} Zeichen lang sein",
+      "cannot_be_merged": "Die ausgewählten Labels können nicht zusammengeführt werden.",
+      "list_empty": "Die Label-Liste ist leer"
     },
     "debt": {
       "payments_dont_cover": "Die Zahlungen decken den Saldo nicht. Erhöhen Sie die Rate oder wählen Sie ein späteres Datum der letzten Zahlung.",
@@ -2823,7 +2830,7 @@
     },
     "tag": {
       "name_length": "Der Tag-Name muss {min}-{max} Zeichen lang sein",
-      "already_exists": "Das Tag existiert bereits.",
+      "already_exists": "Ein Tag oder Label mit diesem Namen existiert bereits.",
       "cannot_be_merged": "Die ausgewählten Tags können nicht zusammengeführt werden.",
       "list_empty": "Die Tag-Liste ist leer"
     },
@@ -2837,7 +2844,7 @@
       "account_not_available": "Dieses Konto ist für diesen Vorgang nicht verfügbar.",
       "item_not_available": "Diese Transaktion ist für diesen Vorgang nicht verfügbar.",
       "invalid_import_file": "Bitte laden Sie eine gültige CSV-Datei hoch",
-      "too_many_labels": "Eine Transaktion kann höchstens 50 Auswertungs-Tags haben.",
+      "too_many_labels": "Eine Transaktion kann höchstens 50 Labels haben.",
       "account_deleted": "Dieses Konto wurde gelöscht.",
       "category_type_mismatch": "Der Kategorietyp muss zum Transaktionstyp passen.",
       "day_changed": "Dieser Tag wurde inzwischen geändert. Aktualisieren Sie und versuchen Sie es erneut.",
