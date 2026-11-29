@@ -53,6 +53,7 @@ type ImportTransactionLink struct {
 	ExternalAmount        string // decimal text, e.g. "12.50000000"
 	ExternalCurrency      string // "" -> NULL
 	ExternalPostedAt      time.Time
+	AssignedBy            string // "" -> NULL
 }
 
 func (b *Builder) ImportTransactionLink(l ImportTransactionLink) string {
@@ -69,10 +70,10 @@ func (b *Builder) ImportTransactionLink(l ImportTransactionLink) string {
 	if posted.IsZero() {
 		posted = b.now()
 	}
-	b.insert(`INSERT INTO import_transaction_links (id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?)`,
+	b.insert(`INSERT INTO import_transaction_links (id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, ?)`,
 		id, l.SourceID, nullable(l.RunID), nullable(l.EventID), l.ExternalAccountID, l.ExternalTransactionID, nullable(l.TransactionID), status,
-		l.ExternalPayee, l.ExternalDescription, l.ExternalAmount, nullable(l.ExternalCurrency), posted, b.now())
+		l.ExternalPayee, l.ExternalDescription, l.ExternalAmount, nullable(l.ExternalCurrency), posted, b.now(), nullable(l.AssignedBy))
 	return id
 }
 

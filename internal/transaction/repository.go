@@ -63,7 +63,8 @@ type Repository interface {
 	// by transaction id (string), for attaching to already-hydrated results.
 	LabelsByTransactionIDs(ctx context.Context, ids []vo.Id) (map[string][]string, error)
 
-	// ImportedTransactionIDs reports which of the given transactions carry at
-	// least one live import link (the list endpoint's isImported flag).
-	ImportedTransactionIDs(ctx context.Context, ids []vo.Id) (map[string]bool, error)
+	// ImportMarks reports, for those of the given transactions that carry at
+	// least one live import link, the list endpoints' isImported and
+	// isAiAssigned flags. A transaction without a link has no entry.
+	ImportMarks(ctx context.Context, ids []vo.Id) (map[string]model.TransactionImportMark, error)
 }

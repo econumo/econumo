@@ -67,7 +67,8 @@ func TestAssignedByApplyRuleAfterTheAI(t *testing.T) {
 }
 
 // Re-stamping a hand-edited row changes nothing on the transaction, but the
-// snapshot now names the rule, and so does assigned_by.
+// snapshot now names the rule, and so does assigned_by. The row loses its AI
+// mark, so its account's revision moves exactly once.
 func TestAssignedByRuleWhenApplyRuleRestamps(t *testing.T) {
 	h, c, _ := suggestSetup(t)
 	cat := h.category(t, userA, "Coffee")
@@ -75,6 +76,7 @@ func TestAssignedByRuleWhenApplyRuleRestamps(t *testing.T) {
 	_, links := seedAssigned(t, h, c, cat, "")
 	h.setTx(t, links[0].TransactionID, "payee_id", py)
 	rule := h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchValue: "blue bottle", PayeeID: py})
+	before := accountRevision(t, h, acct1)
 	res, err := h.svc.ApplyRule(context.Background(), vo.MustParseId(userA), model.ApplyImportRuleRequest{RuleId: rule, Scope: model.ImportRuleScopeAll, IncludeEdited: true})
 	if err != nil || res.Updated != 0 {
 		t.Fatalf("apply = %+v, %v", res, err)
@@ -86,6 +88,18 @@ func TestAssignedByRuleWhenApplyRuleRestamps(t *testing.T) {
 	if l.AssignedBy != model.ImportAssignedByRule {
 		t.Fatalf("assigned by = %q, want rule", l.AssignedBy)
 	}
+	if got := accountRevision(t, h, acct1) - before; got != 1 {
+		t.Fatalf("revision moved by %d, want 1", got)
+	}
+}
+
+func accountRevision(t *testing.T, h *harness, accountID string) int64 {
+	t.Helper()
+	var n int64
+	if err := h.db.Raw.QueryRow(h.db.Rebind(`SELECT transactions_revision FROM accounts WHERE id = ?`), accountID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
 
 // Accepting a rule suggestion that fills a field the AI left empty takes the

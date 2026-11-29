@@ -84,6 +84,14 @@ type Transaction struct {
 	RecipientSortKey *string
 }
 
+// TransactionImportMark is what a transaction's import links put on the
+// transaction lists: any link at all (Imported), any link the AI classified
+// (AIAssigned). The zero value is a transaction without links.
+type TransactionImportMark struct {
+	Imported   bool
+	AIAssigned bool
+}
+
 // NewState bundles the fields for constructing/reconstructing a Transaction.
 // Optional ids are nil when absent; AmountRecipient is nil unless set.
 type NewState struct {

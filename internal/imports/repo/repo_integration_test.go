@@ -980,3 +980,49 @@ func TestClearAssignedByTransaction(t *testing.T) {
 		}
 	}
 }
+
+// isAiAssigned rides on the downloaded transaction list, so a link write that
+// flips it moves the account's revision even when the transaction is untouched;
+// one that only swaps 'rule' for nothing changes nothing visible and does not.
+func TestLinkAssignedByFlipBumpsRevision(t *testing.T) {
+	repo, db := setup(t)
+	ctx := context.Background()
+	f := fixture.New(t, db)
+	srcID := f.ImportSource(fixture.ImportSource{UserID: userA, Name: "iPhone"})
+	txID := vo.MustParseId(f.Transaction(fixture.Transaction{UserID: userA, AccountID: acct1, Type: 0, Amount: "4.50000000", Description: "coffee"}))
+	rev := func() int64 {
+		t.Helper()
+		var n int64
+		if err := db.Raw.QueryRow(db.Rebind(`SELECT transactions_revision FROM accounts WHERE id = ?`), acct1).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	l := newLink(srcID, "tap", &txID, model.ImportLinkStatusLinked)
+	l.AssignedBy = model.ImportAssignedByAI
+	if err := repo.InsertLink(ctx, l); err != nil {
+		t.Fatal(err)
+	}
+	steps := []struct {
+		name string
+		do   func() error
+		bump int64
+	}{
+		{"ai to rule", func() error { l.AssignedBy = model.ImportAssignedByRule; return repo.UpdateLink(ctx, l) }, 1},
+		{"rule to none", func() error { l.AssignedBy = model.ImportAssignedByNone; return repo.UpdateLink(ctx, l) }, 0},
+		{"none to ai", func() error { l.AssignedBy = model.ImportAssignedByAI; return repo.UpdateLink(ctx, l) }, 1},
+		{"ai kept", func() error { return repo.UpdateLink(ctx, l) }, 0},
+		{"hand edit clears ai", func() error { return repo.ClearAssignedByTransaction(ctx, txID) }, 1},
+		{"none to rule", func() error { l.AssignedBy = model.ImportAssignedByRule; return repo.UpdateLink(ctx, l) }, 0},
+		{"hand edit clears rule", func() error { return repo.ClearAssignedByTransaction(ctx, txID) }, 0},
+	}
+	for _, s := range steps {
+		before := rev()
+		if err := s.do(); err != nil {
+			t.Fatalf("%s: %v", s.name, err)
+		}
+		if got := rev() - before; got != s.bump {
+			t.Fatalf("%s: revision moved by %d, want %d", s.name, got, s.bump)
+		}
+	}
+}

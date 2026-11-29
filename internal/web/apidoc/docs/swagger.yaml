@@ -189,6 +189,8 @@ definitions:
         type: string
       id:
         type: string
+      isAiAssigned:
+        type: integer
       isImported:
         type: integer
       labelIds:
@@ -3587,6 +3589,11 @@ definitions:
         type: string
       id:
         type: string
+      isAiAssigned:
+        description: |-
+          IsAiAssigned is 1 while any of those links says the AI set the
+          category and payee (assigned_by 'ai'); int 0/1 like isImported.
+        type: integer
       isImported:
         description: |-
           IsImported is 1 when at least one import link (any provider) points at

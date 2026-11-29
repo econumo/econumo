@@ -376,6 +376,9 @@ func (r *Repo) GetLinkByExternalKey(ctx context.Context, sourceID vo.Id, externa
 // transaction: the user has just reclassified it by hand.
 func (r *Repo) ClearAssignedByTransaction(ctx context.Context, transactionID vo.Id) error {
 	id := transactionID.String()
+	if err := r.rev.BumpWhere(ctx, "id = ? AND EXISTS (SELECT 1 FROM import_transaction_links WHERE transaction_id = transactions.id AND assigned_by = 'ai')", id); err != nil {
+		return err
+	}
 	return r.q.ClearImportTransactionLinksAssignedBy(ctx, r.db(ctx), &id)
 }
 
@@ -564,14 +567,17 @@ func (r *Repo) GetLink(ctx context.Context, id vo.Id) (*model.ImportTransactionL
 	return linkFromRow(row)
 }
 
-// UpdateLink moves isImported only when the link points at another transaction.
+// UpdateLink moves isImported only when the link points at another
+// transaction, and isAiAssigned when the link gains or loses the 'ai' marker,
+// which a rule re-stamp does without touching the transaction.
 func (r *Repo) UpdateLink(ctx context.Context, l *model.ImportTransactionLink) error {
 	stored, err := r.q.GetImportTransactionLinkByID(ctx, r.db(ctx), l.ID.String())
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	newTx := optionalID(l.TransactionID)
-	if !sameID(stored.TransactionID, newTx) {
+	switch {
+	case !sameID(stored.TransactionID, newTx):
 		for _, id := range []*string{stored.TransactionID, newTx} {
 			if id == nil {
 				continue
@@ -579,6 +585,10 @@ func (r *Repo) UpdateLink(ctx context.Context, l *model.ImportTransactionLink) e
 			if err := r.rev.BumpWhere(ctx, "id = ?", *id); err != nil {
 				return err
 			}
+		}
+	case newTx != nil && isAI(stored.AssignedBy) != (l.AssignedBy == model.ImportAssignedByAI):
+		if err := r.rev.BumpWhere(ctx, "id = ?", *newTx); err != nil {
+			return err
 		}
 	}
 	return r.q.UpdateImportTransactionLink(ctx, r.db(ctx), updateLinkParams{
@@ -588,6 +598,10 @@ func (r *Repo) UpdateLink(ctx context.Context, l *model.ImportTransactionLink) e
 		AppliedTagID: optionalID(l.AppliedTagID), AppliedRuleID: optionalID(l.AppliedRuleID), AssignedBy: assignedByColumn(l.AssignedBy),
 		ID: l.ID.String(),
 	})
+}
+
+func isAI(column *string) bool {
+	return column != nil && model.ImportAssignedBy(*column) == model.ImportAssignedByAI
 }
 
 func assignedByColumn(a model.ImportAssignedBy) *string {

@@ -15449,6 +15449,9 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "isAiAssigned": {
+                    "type": "integer"
+                },
                 "isImported": {
                     "type": "integer"
                 },
@@ -20555,6 +20558,10 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "isAiAssigned": {
+                    "description": "IsAiAssigned is 1 while any of those links says the AI set the\ncategory and payee (assigned_by 'ai'); int 0/1 like isImported.",
+                    "type": "integer"
                 },
                 "isImported": {
                     "description": "IsImported is 1 when at least one import link (any provider) points at\nthis transaction — int 0/1 like isArchived. Full provenance is a\nseparate per-transaction read (stage 2), so the list carries only the flag.",
