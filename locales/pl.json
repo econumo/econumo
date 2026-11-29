@@ -428,6 +428,7 @@
         "choose_another": "Wybierz inny plik",
         "drop_here": "lub upuść go tutaj",
         "hint": "Plik arkusza kalkulacyjnego (CSV), do 10 MB",
+        "ai_notice": "Aby rozpoznać kolumny, Econumo wysyła pierwszy wiersz pliku (nazwy kolumn) do AI.",
         "error": {
           "too_big": "Ten plik jest większy niż 10 MB",
           "empty": "Ten plik jest pusty",

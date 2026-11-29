@@ -71,6 +71,22 @@ it('picking a file in the dialog moves on to the Account step', async () => {
   expect(await screen.findByRole('heading', { name: 'Which account are these transactions from?' })).toBeInTheDocument()
 })
 
+it('with AI on, the file step says the first row goes to AI; with AI off it says nothing', async () => {
+  const notice = "To recognize the columns, Econumo sends the file's first row (the column names) to AI."
+  window.econumoConfig = { AI_ENABLED: true }
+  const { unmount } = render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ImportWizard open onClose={() => {}} onComplete={vi.fn()} />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText(notice)).toBeInTheDocument()
+  unmount()
+  window.econumoConfig = {}
+  renderWizard()
+  expect(await screen.findByLabelText('Choose a file')).toBeInTheDocument()
+  expect(screen.queryByText(notice)).not.toBeInTheDocument()
+})
+
 it('any step opens from the step list, and Back and Continue walk the steps in order', async () => {
   withAi(BANK_ROLES)
   renderWizard({ initialFile: csv(BANK) })

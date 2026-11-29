@@ -428,6 +428,7 @@
         "choose_another": "选择其他文件",
         "drop_here": "或拖放到这里",
         "hint": "表格文件（CSV），最大 10 MB",
+        "ai_notice": "为识别各列，Econumo 会将文件的第一行（列名）发送给 AI。",
         "error": {
           "too_big": "此文件超过 10 MB",
           "empty": "此文件是空的",

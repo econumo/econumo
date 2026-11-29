@@ -428,6 +428,7 @@
         "choose_another": "Kies een ander bestand",
         "drop_here": "of sleep het hierheen",
         "hint": "Een spreadsheetbestand (CSV), tot 10 MB",
+        "ai_notice": "Om de kolommen te herkennen, stuurt Econumo de eerste regel van het bestand (de kolomnamen) naar AI.",
         "error": {
           "too_big": "Dit bestand is groter dan 10 MB",
           "empty": "Dit bestand is leeg",

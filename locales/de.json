@@ -428,6 +428,7 @@
         "choose_another": "Andere Datei auswählen",
         "drop_here": "oder hier ablegen",
         "hint": "Eine Tabellendatei (CSV), bis zu 10 MB",
+        "ai_notice": "Um die Spalten zu erkennen, sendet Econumo die erste Zeile der Datei (die Spaltennamen) an eine KI.",
         "error": {
           "too_big": "Diese Datei ist größer als 10 MB",
           "empty": "Diese Datei ist leer",

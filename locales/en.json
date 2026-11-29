@@ -428,6 +428,7 @@
         "choose_another": "Choose another file",
         "drop_here": "or drop it here",
         "hint": "A spreadsheet file (CSV), up to 10 MB",
+        "ai_notice": "To recognize the columns, Econumo sends the file's first row (the column names) to AI.",
         "error": {
           "too_big": "This file is larger than 10 MB",
           "empty": "This file is empty",

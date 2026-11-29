@@ -428,6 +428,7 @@
         "choose_another": "Choisir un autre fichier",
         "drop_here": "ou déposez-le ici",
         "hint": "Un fichier tableur (CSV), jusqu’à 10 Mo",
+        "ai_notice": "Pour reconnaître les colonnes, Econumo envoie la première ligne du fichier (les noms des colonnes) à une IA.",
         "error": {
           "too_big": "Ce fichier dépasse 10 Mo",
           "empty": "Ce fichier est vide",

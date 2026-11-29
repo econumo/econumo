@@ -428,6 +428,7 @@
         "choose_another": "Escolher outro ficheiro",
         "drop_here": "ou largue-o aqui",
         "hint": "Um ficheiro de folha de cálculo (CSV), até 10 MB",
+        "ai_notice": "Para reconhecer as colunas, o Econumo envia a primeira linha do arquivo (os nomes das colunas) para uma IA.",
         "error": {
           "too_big": "Este ficheiro tem mais de 10 MB",
           "empty": "Este ficheiro está vazio",

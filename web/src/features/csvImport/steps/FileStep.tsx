@@ -12,10 +12,12 @@ interface FileStepProps {
   /** the file is loaded and its columns are being read (the AI's answer is awaited) */
   reading?: boolean
   error: FileError | null
+  /** AI will read the file's first row to recognize the columns, so the step says so */
+  aiNotice?: boolean
   onFile: (file: File) => void
 }
 
-export function FileStep({ fileName, reading = false, error, onFile }: FileStepProps) {
+export function FileStep({ fileName, reading = false, error, aiNotice = false, onFile }: FileStepProps) {
   const { t } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
@@ -77,6 +79,7 @@ export function FileStep({ fileName, reading = false, error, onFile }: FileStepP
         </p>
       ) : null}
       <p className="text-xs text-muted-foreground">{t('transactions.import_wizard.file.hint')}</p>
+      {aiNotice ? <p className="text-xs text-muted-foreground">{t('transactions.import_wizard.file.ai_notice')}</p> : null}
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {t(`transactions.import_wizard.file.error.${error}`)}
