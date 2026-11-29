@@ -1335,8 +1335,9 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       (toast with the outcome), Discard removes it.
 - [ ] Map card → account (the picker lists my accounts plus accounts shared
       with me as admin or user; guest-only shares are absent): the queue replays — toast "N imported, N matched, N skipped";
-      imported transactions appear on the account with the glyph and no description (the
-      merchant text shows only in the transaction's import details); a same-amount
+      imported transactions appear on the account with the glyph; a tap a rule gave a payee
+      has no description (the payee names the merchant, the import details keep the bank's
+      text), an unclassified tap keeps the merchant text as its description; a same-amount
       hand-entered transaction within ±3 days is adopted (no duplicate) and shows
       the provenance card.
 - [ ] A card mapped to an account shared with me (two users, A shares "Joint"

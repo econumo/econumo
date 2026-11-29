@@ -436,10 +436,12 @@ func (s *Service) place(ctx context.Context, src *model.ImportSource, ev model.I
 		return m.TransactionID, true, false, applied, nil
 	}
 	c := r.rules.classify(ev)
-	// A tap's merchant text stays on the import link (shown as the import
-	// details); copying it into the description only duplicated it.
+	// A tap a rule gave a payee needs no description: the payee names the
+	// merchant and the import details keep the bank's text. An unclassified
+	// tap keeps the text, its only readable label for sharers, search, export
+	// and MCP, and the only copy once Apple Wallet is disconnected.
 	description := optionalString(ev.Payee)
-	if model.ImportProviderIsPush(src.Provider) {
+	if model.ImportProviderIsPush(src.Provider) && c.PayeeID != nil {
 		description = nil
 	}
 	res, err := s.txns.CreateTransaction(ctx, src.UserID, model.CreateTransactionRequest{

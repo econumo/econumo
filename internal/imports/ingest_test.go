@@ -462,8 +462,8 @@ func TestIngest_MappedCardCreatesTransaction(t *testing.T) {
 	if req.AccountId != acct1 || req.Type != "expense" || req.Amount.String() != vo.NewDecimal("4.75").String() || req.Date != "2026-08-20 10:42:03" || req.Id == "" {
 		t.Errorf("create request = %+v", req)
 	}
-	if req.Description != nil {
-		t.Errorf("a tap's transaction has no description, got %q", *req.Description)
+	if req.Description == nil || *req.Description != "Blue Bottle" {
+		t.Errorf("an unclassified tap keeps the merchant text as its description: %+v", req.Description)
 	}
 	links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
 	if len(links) != 1 || links[0].Status != model.ImportLinkStatusLinked || links[0].TransactionID == nil || links[0].ExternalPayee != "Blue Bottle" {
@@ -472,6 +472,25 @@ func TestIngest_MappedCardCreatesTransaction(t *testing.T) {
 	// the exact key is now seen: re-delivery with a fresh payload hash is a duplicate at the ledger
 	if again := ingest(t, h, `{"account":"Apple Card","payee":"Blue Bottle","amount":"4.75","currency":"USD","occurredAt":"2026-08-20T10:42:03-07:00","eventId":"evt-1","type":"expense"}`); again.Status != model.ImportIngestStatusDuplicate {
 		t.Errorf("re-delivery = %+v", again)
+	}
+}
+
+func TestIngest_TapWithARulePayeeHasNoDescription(t *testing.T) {
+	h := setup(t)
+	uid := vo.MustParseId(userA)
+	payee := h.f.Payee(fixture.Payee{UserID: userA, Name: "Blue Bottle"})
+	h.entities.add(h.entities.payees, uid, payee, "Blue Bottle")
+	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchValue: "blue bottle", PayeeID: payee})
+	h.mapCard(t, "Apple Card")
+	if res := ingest(t, h, tap); res.Status != model.ImportIngestStatusCreated {
+		t.Fatalf("status = %s", res.Status)
+	}
+	req := h.txns.created[0]
+	if req.PayeeId == nil || *req.PayeeId != payee {
+		t.Fatalf("the rule must set the payee: %+v", req)
+	}
+	if req.Description != nil {
+		t.Errorf("the payee already names the merchant, got description %q", *req.Description)
 	}
 }
 
