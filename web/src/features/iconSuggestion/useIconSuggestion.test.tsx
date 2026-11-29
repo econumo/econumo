@@ -168,3 +168,15 @@ it('still answers from the cache when the cached icon is not taken', async () =>
   await eventually(() => expect(result.current).toBe('house'))
   expect(asked).toHaveLength(1)
 })
+
+it('keeps its answer while a changed exclude is pending, unless the answer is taken now', async () => {
+  serve()
+  const { result, rerender } = renderSuggestion({ kind: 'category', name: 'Rent', type: 'expense', enabled: true })
+  await eventually(() => expect(result.current).toBe('house'))
+  rerender({ kind: 'category', name: 'Rent', type: 'expense', enabled: true, exclude: ['home'] })
+  expect(result.current).toBe('house')
+  rerender({ kind: 'category', name: 'Rent', type: 'expense', enabled: true, exclude: ['home', 'house'] })
+  expect(result.current).toBeNull()
+  rerender({ kind: 'category', name: 'Mortgage', type: 'expense', enabled: true, exclude: ['home'] })
+  expect(result.current).toBeNull()
+})

@@ -37,22 +37,22 @@ export function useIconSuggestion({ kind, name, type, currency, enabled, exclude
   const length = [...trimmed].length
   const excluded = normalizeExclude(exclude)
   const excludedKey = excluded.join(',')
-  const key =
+  const baseKey =
     enabled && online && isAiDecisionsEnabled() && aiOn && length >= NAME_MIN && length <= NAME_MAX
-      ? [getSessionUserId() ?? '', kind, type ?? '', currency ?? '', trimmed.toLowerCase(), excludedKey].join('\0')
+      ? [getSessionUserId() ?? '', kind, type ?? '', currency ?? '', trimmed.toLowerCase()].join('\0')
       : null
-  const [answered, setAnswered] = useState<{ key: string; icon: string } | null>(null)
+  const key = baseKey === null ? null : `${baseKey}\0${excludedKey}`
+  const [answered, setAnswered] = useState<{ key: string; baseKey: string; icon: string } | null>(null)
 
   useEffect(() => {
-    if (!key) return
-    const baseKey = key.slice(0, key.lastIndexOf('\0'))
+    if (!key || baseKey === null) return
     const taken = excludedKey ? excludedKey.split(',') : []
     const controller = new AbortController()
     const timer = setTimeout(() => {
       const cached = answers.get(baseKey)
       // a cached icon that is taken now is not an answer any more
       if (cached !== undefined && !taken.includes(cached)) {
-        setAnswered({ key, icon: cached })
+        setAnswered({ key, baseKey, icon: cached })
         return
       }
       suggestIcon(
@@ -63,7 +63,7 @@ export function useIconSuggestion({ kind, name, type, currency, enabled, exclude
           // "" may be a passing refusal (the limit, a slow provider): asked again next time,
           // which the server answers from its own cache when it was final
           if (icon) answers.set(baseKey, icon)
-          if (!controller.signal.aborted) setAnswered({ key, icon })
+          if (!controller.signal.aborted) setAnswered({ key, baseKey, icon })
         })
         // a failed request is no suggestion; typing never shows an error
         .catch(() => undefined)
@@ -72,9 +72,14 @@ export function useIconSuggestion({ kind, name, type, currency, enabled, exclude
       clearTimeout(timer)
       controller.abort()
     }
-  }, [key, kind, trimmed, type, currency, excludedKey])
+  }, [key, baseKey, kind, trimmed, type, currency, excludedKey])
 
-  return key !== null && answered?.key === key ? answered.icon || null : null
+  if (key === null || !answered?.icon) return null
+  if (answered.key === key) return answered.icon
+  // Only the icons to avoid moved (another row took or freed one): the answer stands while the
+  // new one is pending unless its icon is taken now. Dropping it would put the row back on its
+  // starting icon, which moves the other rows' lists again, and the rows would flip forever.
+  return answered.baseKey === baseKey && !excluded.includes(answered.icon) ? answered.icon : null
 }
 
 // where a suggestion was applied, for the metric

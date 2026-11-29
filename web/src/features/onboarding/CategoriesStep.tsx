@@ -14,7 +14,7 @@ import { IconSuggestion } from '@/features/iconSuggestion/useIconSuggestion'
 import { useUserData } from '@/features/user/queries'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { apiErrorMessage } from '@/lib/apiError'
-import { defaultCategoryIcon } from '@/lib/icons'
+import { defaultCategoryIcon, placeholderIcon } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import type { CategoryRow } from './draft'
 import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from './defaults'
@@ -120,6 +120,14 @@ export function CategoriesStep({ existing, initialRows, initialOrder, onContinue
     setReordered(true)
   }
   const update = (key: string, patch: Partial<CategoryRow>) => setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+  // Two rows answered with the same icon in one batch would each see it taken by the other and
+  // both give it up, then both take it back: the row applied first keeps it, the other asks again.
+  const applySuggested = (key: string, icon: string) =>
+    setRows((prev) =>
+      icon !== placeholderIcon && prev.some((r) => r.key !== key && r.icon === icon)
+        ? prev
+        : prev.map((r) => (r.key === key ? { ...r, icon } : r)),
+    )
   const remove = (key: string) => setRows((prev) => prev.filter((r) => r.key !== key))
 
   // a name the user already has as an archived category means that category: it is restored, not duplicated
@@ -225,7 +233,7 @@ export function CategoriesStep({ existing, initialRows, initialOrder, onContinue
           enabled={!row.labelKey && !row.iconPicked}
           exclude={[...rows.filter((r) => r.key !== row.key).map((r) => r.icon), ...existing.map((c) => c.icon)]}
           current={row.icon}
-          onApply={(icon) => update(row.key, { icon })}
+          onApply={(icon) => applySuggested(row.key, icon)}
         />
         <div className="flex items-center gap-3">
           {handle(row.name, props)}

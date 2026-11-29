@@ -392,6 +392,64 @@ describe('icon suggestions', () => {
     expect(asked).toEqual(['Mortgage'])
   })
 
+  const iconsOf = (fn: ReturnType<typeof vi.fn>) => Object.fromEntries(submitted(fn).map((r) => [r.name, r.icon]))
+
+  it('two typed rows with different suggestions settle, each keeping its icon, and stop asking', async () => {
+    const errors = vi.spyOn(console, 'error')
+    server.use(
+      http.get('*/api/v1/onboarding/suggest-icon', ({ request }) => {
+        const name = new URL(request.url).searchParams.get('name') ?? ''
+        asked.push(name)
+        return HttpResponse.json({ success: true, message: '', data: { icon: name === 'Rent' ? 'home' : 'house' } })
+      }),
+    )
+    const user = userEvent.setup()
+    const { onContinue } = renderStep({ existing: [food] })
+    const add = within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own')
+    await user.type(add, 'Mortgage{Enter}')
+    await waitFor(() => expect(asked).toEqual(['Mortgage']), { timeout: 3000 })
+    await user.type(add, 'Rent{Enter}')
+    await waitFor(() => expect(asked).toEqual(['Mortgage', 'Rent']), { timeout: 3000 })
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    expect(asked).toHaveLength(2)
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(iconsOf(onContinue)).toEqual({ Mortgage: 'house', Rent: 'home' })
+    expect(errors.mock.calls.flat().join(' ')).not.toContain('Maximum update depth')
+    errors.mockRestore()
+  })
+
+  it('two rows suggested the same icon at once: the earlier keeps it, the later asks again for another', async () => {
+    const errors = vi.spyOn(console, 'error')
+    const { answers } = await import('@/features/iconSuggestion/answers')
+    answers.set(['', 'category', 'expense', '', 'mortgage'].join('\0'), 'house')
+    answers.set(['', 'category', 'expense', '', 'rent'].join('\0'), 'house')
+    const excluded: (string | null)[] = []
+    server.use(
+      http.get('*/api/v1/onboarding/suggest-icon', ({ request }) => {
+        const params = new URL(request.url).searchParams
+        asked.push(params.get('name') ?? '')
+        excluded.push(params.get('exclude'))
+        return HttpResponse.json({ success: true, message: '', data: { icon: (params.get('exclude') ?? '').includes('house') ? 'savings' : 'house' } })
+      }),
+    )
+    const user = userEvent.setup()
+    const { onContinue } = renderStep({
+      existing: [food],
+      initialRows: [
+        { key: 'r1', name: 'Mortgage', type: 'expense', icon: 'radio_button_unchecked' },
+        { key: 'r2', name: 'Rent', type: 'expense', icon: 'radio_button_unchecked' },
+      ],
+    })
+    await waitFor(() => expect(asked).toEqual(['Rent']), { timeout: 3000 })
+    expect(excluded[0]?.split(',')).toContain('house')
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    expect(asked).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(iconsOf(onContinue)).toEqual({ Mortgage: 'house', Rent: 'savings' })
+    expect(errors.mock.calls.flat().join(' ')).not.toContain('Maximum update depth')
+    errors.mockRestore()
+  })
+
   it('without AI nothing is asked', async () => {
     window.econumoConfig = {}
     const user = userEvent.setup()
