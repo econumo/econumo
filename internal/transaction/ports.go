@@ -154,8 +154,8 @@ type Importer interface {
 	// payees, tags and labels to the account owner's lists: they own the
 	// account or hold an accepted admin grant on it, as the category API asks.
 	CanCreateForAccountOwner(ctx context.Context, userID vo.Id, accountID vo.Id) (bool, error)
-	// CreateAccount creates a new account (base currency, first/new folder, icon
-	// 'wallet', balance 0) and returns its view.
+	// CreateAccount creates a new account (base currency, first/new folder, the
+	// placeholder icon, balance 0) and returns its view.
 	CreateAccount(ctx context.Context, userID vo.Id, name string) (model.ImportAccount, error)
 
 	// CategoriesByOwner / PayeesByOwner / TagsByOwner / LabelsByOwner return the
@@ -165,7 +165,7 @@ type Importer interface {
 	TagsByOwner(ctx context.Context, ownerID vo.Id) ([]model.ImportNamed, error)
 	LabelsByOwner(ctx context.Context, ownerID vo.Id) ([]model.ImportNamed, error)
 	// CreateCategory creates a category (income type when income==true, else
-	// expense; icon 'category'). CreatePayee/CreateTag create by name.
+	// expense; the placeholder icon). CreatePayee/CreateTag create by name.
 	CreateCategory(ctx context.Context, ownerID vo.Id, name string, income bool) (model.ImportNamed, error)
 	CreatePayee(ctx context.Context, ownerID vo.Id, name string) (model.ImportNamed, error)
 	CreateTag(ctx context.Context, ownerID vo.Id, name string) (model.ImportNamed, error)

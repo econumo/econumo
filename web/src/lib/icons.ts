@@ -22,3 +22,15 @@ export const defaultAccountIcon = placeholderIcon
 export const defaultCategoryIcon = placeholderIcon
 
 export const defaultEnvelopeIcon = placeholderIcon
+
+// The icon picker page to open on: the one holding the current icon. The placeholder is the
+// catalogue's last entry, so a new item opens on the first page instead.
+export function startPageOf(pages: readonly (readonly string[])[], value: string): number {
+  if (value === placeholderIcon) {
+    return 0
+  }
+  return Math.max(
+    0,
+    pages.findIndex((page) => page.includes(value)),
+  )
+}

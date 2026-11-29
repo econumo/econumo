@@ -103,3 +103,14 @@ func TestIconNamesAreValidOptionKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestNewMoneyIconsJoinTheMoneyGroup(t *testing.T) {
+	money := []string{
+		"atm", "local_atm", "contactless", "add_card", "card_membership", "request_quote",
+		"monetization_on", "attach_money", "universal_currency", "show_chart", "pie_chart", "send_money",
+	}
+	at := slices.Index(icons.Names, "account_balance_wallet")
+	if at < 0 || at+1+len(money) > len(icons.Names) || !slices.Equal(icons.Names[at+1:at+1+len(money)], money) {
+		t.Fatalf("the new money icons do not follow account_balance_wallet: %v", icons.Names[at+1:min(at+1+len(money), len(icons.Names))])
+	}
+}
