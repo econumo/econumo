@@ -309,8 +309,18 @@ client, so network included):
   `usage.cost_details.upstream_inference_cost`. Billing must record
   `cost + upstream_inference_cost` when `is_byok` is true (also true for chat
   today, which reads `cost` only).
-- Not measured yet (account out of OpenRouter credit): chat account-icon
-  baseline, the payee area, Jev cold start.
+- **Luna as a chat model on today's prompts** (`openai/gpt-6-luna`, json=1,
+  via OpenRouter, full `make ai-eval`): every area passes. Savings 32/32 both
+  languages, category icons 33/33 both, account icons 16/16 both, import
+  match 25/25 en and 23/23 ru, import category 30/30 both, import payee 30/30
+  both, match text 15/16 both (PAYPAL *STEAMGAMES→STEAM, СБЕР ПЕРЕВОД→СБЕР).
+  Median latency per call: savings 2.5 s, category icons 3.5 s, account
+  icons 3.5 s, import suggestions 6.1 s, import payees 1.4 s, match text
+  2.1 s; one icon 1.7 s (gpt-5-mini: 3.7 s).
+- Decisions against Luna chat on the same work: savings 0.5–0.7 s vs 2.5 s,
+  category icons 1.0–1.1 s vs 3.5 s, account icons 0.7 s vs 3.5 s, one icon
+  0.36 s vs 1.7 s — 3–5× faster, with one more miss per icon area.
+- Not measured yet: the payee area as decisions, Jev cold start.
 
 ## Approaches considered
 
