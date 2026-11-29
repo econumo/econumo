@@ -489,6 +489,11 @@ navigation (single-pane vs sidebar).
       envelope and New account dialogs, a new row on onboarding's Categories
       and Accounts steps, and a category created inline from a picker. With
       AI the star or card then changes to a suggested icon.
+- [ ] 📱 The icon picker (New category, New envelope, New account, edit
+      dialogs) offers 255 icons and no longer lists change_history,
+      all_inclusive, extension, fingerprint, assistant_navigation, functions,
+      blur_on, gesture, not_listed_location, my_location or near_me; an
+      account or category that already uses one of them still shows it.
 - [ ] Onboarding never creates debts, with or without AI: after an import or
       after planning a loan category (e.g. "Mortgage") on Budget & plan, the
       budget shows no debt line and the Debts list stays empty.
