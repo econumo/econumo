@@ -4,6 +4,13 @@ SELECT id, user_id, account_id, account_recipient_id, category_id, payee_id, tag
 FROM recurring_transactions
 WHERE id = $1;
 
+-- name: LockRecurringTransactionRow :one
+-- Taken by every template write before it reads the row: Save upserts every
+-- column, so without it a concurrent post, skip or update would write back
+-- the status or schedule it read before another write committed. FOR NO KEY
+-- UPDATE lets the FOR KEY SHARE of a posted transaction's foreign key pass.
+SELECT id FROM recurring_transactions WHERE id = $1 FOR NO KEY UPDATE;
+
 -- name: UpsertRecurringTransaction :exec
 INSERT INTO recurring_transactions (id, user_id, account_id, account_recipient_id, category_id, payee_id, tag_id,
                                     type, amount, description, schedule, next_payment_at, scheduled_day, ends_at, completed_at, created_at, updated_at)

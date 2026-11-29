@@ -15,6 +15,12 @@ func (sqliteQuerier) GetRecurringTransactionByID(ctx context.Context, db backend
 	return sqlitegen.New(db).GetRecurringTransactionByID(ctx, id)
 }
 
+// SQLite has no row-level lock modes; its single writer already serializes
+// concurrent template writes.
+func (sqliteQuerier) LockRecurringTransactionRow(context.Context, backend.DBTX, string) error {
+	return nil
+}
+
 func (sqliteQuerier) UpsertRecurringTransaction(ctx context.Context, db backend.DBTX, arg upsertParams) error {
 	return sqlitegen.New(db).UpsertRecurringTransaction(ctx, arg)
 }

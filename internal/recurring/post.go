@@ -48,6 +48,9 @@ func (s *Service) PostRecurringTransaction(ctx context.Context, userID vo.Id, re
 	var created *model.CreateTransactionResult
 	var rt *model.RecurringTransaction
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if lerr := s.repo.LockRow(ctx, rtID); lerr != nil {
+			return lerr
+		}
 		var gerr error
 		rt, gerr = s.repo.GetByID(ctx, rtID)
 		if gerr != nil {

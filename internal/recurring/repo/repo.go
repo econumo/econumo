@@ -25,6 +25,7 @@ type (
 
 type querier interface {
 	GetRecurringTransactionByID(ctx context.Context, db backend.DBTX, id string) (rtRow, error)
+	LockRecurringTransactionRow(ctx context.Context, db backend.DBTX, id string) error
 	UpsertRecurringTransaction(ctx context.Context, db backend.DBTX, arg upsertParams) error
 	DeleteRecurringTransaction(ctx context.Context, db backend.DBTX, id string) error
 	DeleteRecurringLabels(ctx context.Context, db backend.DBTX, recurringTransactionID string) error
@@ -63,6 +64,10 @@ func (r *Repo) GetByID(ctx context.Context, id vo.Id) (*model.RecurringTransacti
 		return nil, err
 	}
 	return hydrate(row)
+}
+
+func (r *Repo) LockRow(ctx context.Context, id vo.Id) error {
+	return r.q.LockRecurringTransactionRow(ctx, r.db(ctx), id.String())
 }
 
 func (r *Repo) Save(ctx context.Context, rt *model.RecurringTransaction) error {

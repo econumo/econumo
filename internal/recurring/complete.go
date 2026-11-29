@@ -31,6 +31,9 @@ func (s *Service) changeStatus(ctx context.Context, userID vo.Id, rawID string, 
 	}
 	var rt *model.RecurringTransaction
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if lerr := s.repo.LockRow(ctx, id); lerr != nil {
+			return lerr
+		}
 		var gerr error
 		rt, gerr = s.repo.GetByID(ctx, id)
 		if gerr != nil {

@@ -479,6 +479,11 @@ type Querier interface {
 	// Plain FOR UPDATE is required: it is the only mode that conflicts with the KEY SHARE
 	// lock a concurrent grant INSERT takes on this row through its foreign key.
 	LockOAuthClient(ctx context.Context, id string) (string, error)
+	// Taken by every template write before it reads the row: Save upserts every
+	// column, so without it a concurrent post, skip or update would write back
+	// the status or schedule it read before another write committed. FOR NO KEY
+	// UPDATE lets the FOR KEY SHARE of a posted transaction's foreign key pass.
+	LockRecurringTransactionRow(ctx context.Context, id string) (string, error)
 	// Locks the savings element a removal is about to drop, before its guard
 	// reads the element's data: a limit or comment writer that share-locked the
 	// row first has committed by the time the guard's EXISTS runs, and one that

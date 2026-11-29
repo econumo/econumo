@@ -365,3 +365,39 @@ func TestRepo_RoundTripsEndAndCompleted(t *testing.T) {
 		t.Fatalf("cleared: ends=%v completed=%v", got.EndsAt, got.CompletedAt)
 	}
 }
+
+func TestRecurringRepo_LockRow(t *testing.T) {
+	db := dbtest.New(t)
+	repo := recurringrepo.NewRepo(db.Engine, db.TX)
+	seed(t, fixture.New(t, db))
+	ctx := context.Background()
+	if err := repo.Save(ctx, template(rtA)); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	err := db.TX.WithTx(ctx, func(ctx context.Context) error {
+		if lerr := repo.LockRow(ctx, vo.MustParseId(rtA)); lerr != nil {
+			return lerr
+		}
+		rt, gerr := repo.GetByID(ctx, vo.MustParseId(rtA))
+		if gerr != nil {
+			return gerr
+		}
+		rt.Complete(fixedTime)
+		return repo.Save(ctx, rt)
+	})
+	if err != nil {
+		t.Fatalf("lock, read and save in one tx: %v", err)
+	}
+	got, _ := repo.GetByID(ctx, vo.MustParseId(rtA))
+	if got.CompletedAt == nil {
+		t.Fatal("the save after the lock was not committed")
+	}
+
+	missing := "0197c000-0000-7000-8000-0000000000ff"
+	if err := db.TX.WithTx(ctx, func(ctx context.Context) error {
+		return repo.LockRow(ctx, vo.MustParseId(missing))
+	}); err != nil {
+		t.Fatalf("LockRow on a missing row: %v", err)
+	}
+}
