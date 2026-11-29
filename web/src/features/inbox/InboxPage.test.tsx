@@ -303,10 +303,14 @@ it('puts Due first and Sharing last, marking overdue templates and today\'s apar
 
 it('posting a due template from the Inbox drops it and lowers the badge', async () => {
   let posted: Record<string, unknown> | null = null
+  // the list answers as the server would after the post: the refetch that
+  // follows must not bring the old due date back
+  let list = [dueTemplate()]
   server.use(
     ...coreHandlers({ recurring: [dueTemplate()], transactions: [] }),
     http.post('*/api/v1/recurring/post-recurring-transaction', async ({ request }) => {
       posted = (await request.json()) as Record<string, unknown>
+      list = [dueTemplate({ nextPaymentAt: daysFromNow(25) })]
       return HttpResponse.json({
         success: true, message: '',
         data: {
@@ -321,6 +325,7 @@ it('posting a due template from the Inbox drops it and lowers the badge', async 
       })
     }),
   )
+  server.use(http.get('*/api/v1/recurring/get-recurring-transaction-list', () => HttpResponse.json({ success: true, message: '', data: { items: list } })))
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const router = createMemoryRouter(
     [{ element: <div><InboxButton variant="row" /><Outlet /></div>, children: [{ path: '/inbox', element: <InboxPage /> }] }],
@@ -344,11 +349,15 @@ it('posting a due template from the Inbox drops it and lowers the badge', async 
 })
 
 it('skipping a due template from the Inbox drops it', async () => {
+  let list = [dueTemplate()]
   server.use(
     ...coreHandlers({ recurring: [dueTemplate()] }),
-    http.post('*/api/v1/recurring/skip-recurring-transaction', () =>
-      HttpResponse.json({ success: true, message: '', data: { item: dueTemplate({ nextPaymentAt: daysFromNow(25) }) } })),
+    http.post('*/api/v1/recurring/skip-recurring-transaction', () => {
+      list = [dueTemplate({ nextPaymentAt: daysFromNow(25) })]
+      return HttpResponse.json({ success: true, message: '', data: { item: list[0] } })
+    }),
   )
+  server.use(http.get('*/api/v1/recurring/get-recurring-transaction-list', () => HttpResponse.json({ success: true, message: '', data: { items: list } })))
   renderInbox()
   const user = userEvent.setup()
   await user.click(await screen.findByTestId('due-r1'))

@@ -343,6 +343,7 @@
       "empty": "No recurring transactions yet",
       "create": "Add transaction",
       "delete_question": "Delete this recurring transaction?",
+      "completed_block": "Completed ({count}) | Completed ({count})",
       "info": "Payments that repeat on a schedule live here. The next payment shows on the account page as not posted — nothing is added automatically: post or skip it yourself, and the date moves to the following one."
     },
     "update": {
@@ -839,6 +840,11 @@
       "form": {
         "schedule": {
           "label": "Repeats"
+        },
+        "ends_on": {
+          "label": "Ends on",
+          "placeholder": "Never",
+          "clear": "Clear end date"
         }
       }
     },
@@ -855,7 +861,17 @@
       "skip": "Skip"
     },
     "make_recurring": "Make recurring",
-    "not_posted": "Not posted"
+    "not_posted": "Not posted",
+    "complete": "Complete",
+    "complete_now": "Complete now",
+    "uncomplete": "Uncomplete",
+    "complete_confirm": {
+      "title": "Complete this recurring transaction?",
+      "body": "No more payments will be expected. Transactions already posted stay.",
+      "confirm": "Complete"
+    },
+    "until": "Until {date}",
+    "ended": "Ended {date}"
   },
   "inbox": {
     "title": "Inbox",
@@ -2849,6 +2865,10 @@
       "category_type_mismatch": "The category type must match the transaction type.",
       "day_changed": "This day changed meanwhile. Refresh and try again.",
       "cannot_move": "This transaction can't be moved to another day."
+    },
+    "recurring": {
+      "completed": "This recurring transaction has ended.",
+      "ends_before_next_payment": "The end date must be on or after the next payment."
     },
     "user": {
       "report_period_invalid": "ReportPeriod is incorrect",

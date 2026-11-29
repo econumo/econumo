@@ -680,6 +680,16 @@ definitions:
       user:
         $ref: '#/definitions/model.CurrentUserResult'
     type: object
+  model.CompleteRecurringTransactionRequest:
+    properties:
+      id:
+        type: string
+    type: object
+  model.CompleteRecurringTransactionResult:
+    properties:
+      item:
+        $ref: '#/definitions/model.RecurringTransactionResult'
+    type: object
   model.ConfirmEmailChangeRequest:
     properties:
       code:
@@ -1064,6 +1074,9 @@ definitions:
       categoryId:
         type: string
       description:
+        type: string
+      endsAt:
+        description: EndsAt absent, null or "" means the series has no end.
         type: string
       id:
         type: string
@@ -3108,9 +3121,13 @@ definitions:
         type: string
       categoryId:
         type: string
+      completedAt:
+        type: string
       createdAt:
         type: string
       description:
+        type: string
+      endsAt:
         type: string
       id:
         type: string
@@ -3677,6 +3694,16 @@ definitions:
     type: object
   model.UnarchiveTagResult:
     type: object
+  model.UncompleteRecurringTransactionRequest:
+    properties:
+      id:
+        type: string
+    type: object
+  model.UncompleteRecurringTransactionResult:
+    properties:
+      item:
+        $ref: '#/definitions/model.RecurringTransactionResult'
+    type: object
   model.UnlinkIdentityRequest:
     properties:
       provider:
@@ -4027,6 +4054,12 @@ definitions:
       categoryId:
         type: string
       description:
+        type: string
+      endsAt:
+        description: |-
+          EndsAt is raw so absent can be told from null: absent keeps the stored
+          end date (an older SPA bundle that does not know the field must not wipe
+          one set elsewhere), null or "" clears it. Read it through EndsAtChange.
         type: string
       id:
         type: string
@@ -11052,6 +11085,52 @@ paths:
       summary: Update a payee
       tags:
       - Payee
+  /api/v1/recurring/complete-recurring-transaction:
+    post:
+      consumes:
+      - application/json
+      description: 'Ends a recurring transaction template now: no more payments are
+        expected. Completing an already completed template changes nothing.'
+      parameters:
+      - description: Complete recurring transaction request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CompleteRecurringTransactionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.CompleteRecurringTransactionResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Complete a recurring transaction
+      tags:
+      - Recurring
   /api/v1/recurring/create-recurring-transaction:
     post:
       consumes:
@@ -11262,6 +11341,53 @@ paths:
       security:
       - Bearer: []
       summary: Skip a recurring transaction
+      tags:
+      - Recurring
+  /api/v1/recurring/uncomplete-recurring-transaction:
+    post:
+      consumes:
+      - application/json
+      description: Resumes a completed recurring transaction template. An end date
+        before the next payment is cleared. Uncompleting an active template changes
+        nothing.
+      parameters:
+      - description: Uncomplete recurring transaction request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UncompleteRecurringTransactionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.UncompleteRecurringTransactionResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Uncomplete a recurring transaction
       tags:
       - Recurring
   /api/v1/recurring/update-recurring-transaction:

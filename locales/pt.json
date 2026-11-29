@@ -343,6 +343,7 @@
       "empty": "Ainda não existem transações recorrentes",
       "create": "Adicionar transação",
       "delete_question": "Eliminar esta transação recorrente?",
+      "completed_block": "Concluída ({count}) | Concluídas ({count})",
       "info": "Os pagamentos que se repetem com uma periodicidade definida ficam aqui. O próximo pagamento aparece na página da conta como não lançado — nada é adicionado automaticamente: lance-o ou ignore-o manualmente e a data passa para o pagamento seguinte."
     },
     "update": {
@@ -839,6 +840,11 @@
       "form": {
         "schedule": {
           "label": "Repetição"
+        },
+        "ends_on": {
+          "label": "Termina em",
+          "placeholder": "Nunca",
+          "clear": "Limpar data de fim"
         }
       }
     },
@@ -855,7 +861,17 @@
       "skip": "Ignorar"
     },
     "make_recurring": "Tornar recorrente",
-    "not_posted": "Não lançada"
+    "not_posted": "Não lançada",
+    "complete": "Concluir",
+    "complete_now": "Concluir agora",
+    "uncomplete": "Retomar",
+    "complete_confirm": {
+      "title": "Concluir esta transação recorrente?",
+      "body": "Não serão esperados mais pagamentos. As transações já lançadas mantêm-se.",
+      "confirm": "Concluir"
+    },
+    "until": "Até {date}",
+    "ended": "Terminou em {date}"
   },
   "inbox": {
     "title": "Caixa de entrada",
@@ -2849,6 +2865,10 @@
       "category_type_mismatch": "O tipo de categoria deve corresponder ao tipo de transação.",
       "day_changed": "Este dia foi alterado entretanto. Atualize e tente novamente.",
       "cannot_move": "Esta transação não pode ser movida para outro dia."
+    },
+    "recurring": {
+      "completed": "Esta transação recorrente terminou.",
+      "ends_before_next_payment": "A data de fim tem de ser igual ou posterior ao próximo pagamento."
     },
     "user": {
       "report_period_invalid": "O período do relatório está incorreto.",

@@ -4,6 +4,7 @@
 package model
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -33,6 +34,8 @@ type RecurringTransactionResult struct {
 	CreatedAt          string   `json:"createdAt"`
 	UpdatedAt          string   `json:"updatedAt"`
 	LabelIds           []string `json:"labelIds"`
+	EndsAt             *string  `json:"endsAt"`
+	CompletedAt        *string  `json:"completedAt"`
 }
 
 // GetRecurringTransactionListResult is the response: {items: [...]}.
@@ -55,6 +58,8 @@ type CreateRecurringTransactionRequest struct {
 	Description        *string       `json:"description"`
 	Schedule           string        `json:"schedule"`
 	NextPaymentAt      string        `json:"nextPaymentAt"`
+	// EndsAt absent, null or "" means the series has no end.
+	EndsAt *string `json:"endsAt"`
 	// SourceTransactionId, when set, is an existing transaction the template is
 	// created FROM; it is linked to the new template (its recurringId) in the
 	// same write, so the source immediately reads as the series' first instance.
@@ -68,7 +73,19 @@ type CreateRecurringTransactionRequest struct {
 // Validate enforces tier-1 NotBlank on id/type/amount/accountId/schedule/nextPaymentAt
 // and checks that schedule is valid and nextPaymentAt matches the datetime format.
 func (r CreateRecurringTransactionRequest) Validate() error {
-	return validateRecurringFields(r.Id, r.Type, r.Amount.String(), r.AccountId, r.Schedule, r.NextPaymentAt)
+	var endsAtErr error
+	if r.EndsAt != nil {
+		_, endsAtErr = parseEndsAt(*r.EndsAt)
+	}
+	return validateRecurringFields(r.Id, r.Type, r.Amount.String(), r.AccountId, r.Schedule, r.NextPaymentAt, endsAtErr)
+}
+
+// EndsAtValue parses endsAt; absent, null and "" all mean no end.
+func (r CreateRecurringTransactionRequest) EndsAtValue() (*time.Time, error) {
+	if r.EndsAt == nil {
+		return nil, nil
+	}
+	return parseEndsAt(*r.EndsAt)
 }
 
 // CreateRecurringTransactionResult is the create response: {item}.
@@ -90,6 +107,10 @@ type UpdateRecurringTransactionRequest struct {
 	Description        *string       `json:"description"`
 	Schedule           string        `json:"schedule"`
 	NextPaymentAt      string        `json:"nextPaymentAt"`
+	// EndsAt is raw so absent can be told from null: absent keeps the stored
+	// end date (an older SPA bundle that does not know the field must not wipe
+	// one set elsewhere), null or "" clears it. Read it through EndsAtChange.
+	EndsAt json.RawMessage `json:"endsAt" swaggertype:"string"`
 	// LabelIds replaces the full label set (nil/empty clears it); ignored for a
 	// transfer. See CreateRecurringTransactionRequest.LabelIds for the
 	// validation rule.
@@ -99,7 +120,28 @@ type UpdateRecurringTransactionRequest struct {
 // Validate enforces tier-1 NotBlank on id/type/amount/accountId/schedule/nextPaymentAt
 // and checks that schedule is valid and nextPaymentAt matches the datetime format.
 func (r UpdateRecurringTransactionRequest) Validate() error {
-	return validateRecurringFields(r.Id, r.Type, r.Amount.String(), r.AccountId, r.Schedule, r.NextPaymentAt)
+	_, _, endsAtErr := r.EndsAtChange()
+	return validateRecurringFields(r.Id, r.Type, r.Amount.String(), r.AccountId, r.Schedule, r.NextPaymentAt, endsAtErr)
+}
+
+// EndsAtChange reports whether the request changes the end date (set=false
+// when the field is absent) and, if so, the new value (nil clears it).
+func (r UpdateRecurringTransactionRequest) EndsAtChange() (set bool, value *time.Time, err error) {
+	if len(r.EndsAt) == 0 {
+		return false, nil, nil
+	}
+	var raw *string
+	if err := json.Unmarshal(r.EndsAt, &raw); err != nil {
+		return false, nil, err
+	}
+	if raw == nil {
+		return true, nil, nil
+	}
+	value, err = parseEndsAt(*raw)
+	if err != nil {
+		return false, nil, err
+	}
+	return true, value, nil
 }
 
 // UpdateRecurringTransactionResult is the update response: {item}.
@@ -159,6 +201,36 @@ type PostRecurringTransactionResult struct {
 	NextPaymentAt string            `json:"nextPaymentAt"`
 }
 
+// CompleteRecurringTransactionRequest is the complete-recurring-transaction body.
+type CompleteRecurringTransactionRequest struct {
+	Id string `json:"id"`
+}
+
+// Validate enforces id NotBlank.
+func (r CompleteRecurringTransactionRequest) Validate() error {
+	return validateNotBlank([]blankCheck{{"id", r.Id}}, nil)
+}
+
+// CompleteRecurringTransactionResult is the complete response: {item}.
+type CompleteRecurringTransactionResult struct {
+	Item RecurringTransactionResult `json:"item"`
+}
+
+// UncompleteRecurringTransactionRequest is the uncomplete-recurring-transaction body.
+type UncompleteRecurringTransactionRequest struct {
+	Id string `json:"id"`
+}
+
+// Validate enforces id NotBlank.
+func (r UncompleteRecurringTransactionRequest) Validate() error {
+	return validateNotBlank([]blankCheck{{"id", r.Id}}, nil)
+}
+
+// UncompleteRecurringTransactionResult is the uncomplete response: {item}.
+type UncompleteRecurringTransactionResult struct {
+	Item RecurringTransactionResult `json:"item"`
+}
+
 // SkipRecurringTransactionRequest is the skip-recurring-transaction body.
 type SkipRecurringTransactionRequest struct {
 	Id string `json:"id"`
@@ -196,10 +268,22 @@ func validateNotBlank(checks []blankCheck, extra []errs.FieldError) error {
 	return nil
 }
 
+func parseEndsAt(s string) (*time.Time, error) {
+	if s == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(datetime.Layout, s)
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
 // validateRecurringFields checks that id/type/amount/accountId/schedule/nextPaymentAt
-// are not blank, and that schedule is a valid RecurringSchedule and nextPaymentAt
-// matches the datetime format.
-func validateRecurringFields(id, typ, amount, accountID, schedule, nextPaymentAt string) error {
+// are not blank, that schedule is a valid RecurringSchedule and nextPaymentAt
+// matches the datetime format, and reports endsAtErr (an unparsable endsAt) on
+// the endsAt field.
+func validateRecurringFields(id, typ, amount, accountID, schedule, nextPaymentAt string, endsAtErr error) error {
 	var extra []errs.FieldError
 	if strings.TrimSpace(schedule) != "" {
 		if _, ok := ParseRecurringSchedule(schedule); !ok {
@@ -210,6 +294,9 @@ func validateRecurringFields(id, typ, amount, accountID, schedule, nextPaymentAt
 		if _, err := time.Parse(datetime.Layout, nextPaymentAt); err != nil {
 			extra = append(extra, errs.FieldError{Key: "nextPaymentAt", Message: "This value is not a valid datetime.", Code: errs.CodeInvalidDatetime})
 		}
+	}
+	if endsAtErr != nil {
+		extra = append(extra, errs.FieldError{Key: "endsAt", Message: "This value is not valid.", Code: errs.CodeInvalidFormat})
 	}
 	return validateNotBlank([]blankCheck{
 		{"id", id}, {"type", typ}, {"amount", amount},

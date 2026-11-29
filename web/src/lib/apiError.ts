@@ -23,9 +23,10 @@ export function apiErrorMessage(err: unknown): string {
 }
 
 // A refusal the server answered, as a toast; a request with no response is
-// left to the app's global no-response toast.
+// left to the app's global no-response toast, and a 402 to the client's
+// read-only toast.
 export function toastRefusal(err: unknown): void {
-  if (isAxiosError(err) && err.response) {
+  if (isAxiosError(err) && err.response && err.response.status !== 402) {
     toast.error(apiErrorMessage(err))
   }
 }

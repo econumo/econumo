@@ -343,6 +343,7 @@
       "empty": "Nog geen terugkerende transacties",
       "create": "Transactie toevoegen",
       "delete_question": "Deze terugkerende transactie verwijderen?",
+      "completed_block": "Afgerond ({count}) | Afgerond ({count})",
       "info": "Hier staan betalingen die volgens een schema worden herhaald. De volgende betaling verschijnt op de rekeningpagina als niet geboekt — er wordt niets automatisch toegevoegd: boek of sla de betaling zelf over, waarna de datum naar de volgende opschuift."
     },
     "update": {
@@ -839,6 +840,11 @@
       "form": {
         "schedule": {
           "label": "Herhaling"
+        },
+        "ends_on": {
+          "label": "Eindigt op",
+          "placeholder": "Nooit",
+          "clear": "Einddatum wissen"
         }
       }
     },
@@ -855,7 +861,17 @@
       "skip": "Overslaan"
     },
     "make_recurring": "Terugkerend maken",
-    "not_posted": "Niet geboekt"
+    "not_posted": "Niet geboekt",
+    "complete": "Afronden",
+    "complete_now": "Nu afronden",
+    "uncomplete": "Hervatten",
+    "complete_confirm": {
+      "title": "Deze terugkerende transactie afronden?",
+      "body": "Er worden geen betalingen meer verwacht. Al geboekte transacties blijven staan.",
+      "confirm": "Afronden"
+    },
+    "until": "Tot {date}",
+    "ended": "Beëindigd op {date}"
   },
   "inbox": {
     "title": "Postvak IN",
@@ -2849,6 +2865,10 @@
       "category_type_mismatch": "Het categorietype moet overeenkomen met het transactietype.",
       "day_changed": "Deze dag is intussen gewijzigd. Vernieuw en probeer het opnieuw.",
       "cannot_move": "Deze transactie kan niet naar een andere dag worden verplaatst."
+    },
+    "recurring": {
+      "completed": "Deze terugkerende transactie is beëindigd.",
+      "ends_before_next_payment": "De einddatum moet op of na de volgende betaling liggen."
     },
     "user": {
       "report_period_invalid": "De rapportageperiode is onjuist.",

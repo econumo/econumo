@@ -11,7 +11,7 @@ import type { Id } from '@/api/types'
 import { dayKey, formatDate, formatDayHeading, isFuture, isToday, isYesterday } from '@/lib/datetime'
 import { useAccounts } from '@/features/accounts/queries'
 import { useCategories, useLabels, usePayees, useTags } from '@/features/classifications/queries'
-import { useRecurring } from '@/features/recurring/queries'
+import { useActiveRecurring } from '@/features/recurring/queries'
 import { compareTransactions } from './order'
 import { useTransactions } from './queries'
 
@@ -125,7 +125,7 @@ export function useAccountTransactions(accountId: Id | undefined, search: string
   const { data: transactions } = useTransactions()
   const lookups = useTransactionLookups()
   const { accounts, categories, payees, tags, labels } = lookups
-  const { data: recurring } = useRecurring()
+  const { data: recurring } = useActiveRecurring()
 
   return useMemo(() => {
     if (!transactions || !accountId) {

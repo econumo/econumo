@@ -343,6 +343,7 @@
       "empty": "Nessuna transazione ricorrente",
       "create": "Aggiungi transazione",
       "delete_question": "Eliminare questa transazione ricorrente?",
+      "completed_block": "Conclusa ({count}) | Concluse ({count})",
       "info": "Qui trovi i pagamenti che si ripetono a intervalli regolari. Il prossimo pagamento compare nella pagina del conto come non registrato — non viene aggiunto nulla automaticamente: registralo o saltalo tu, e la data passa a quello successivo."
     },
     "update": {
@@ -839,6 +840,11 @@
       "form": {
         "schedule": {
           "label": "Si ripete"
+        },
+        "ends_on": {
+          "label": "Termina il",
+          "placeholder": "Mai",
+          "clear": "Cancella data di fine"
         }
       }
     },
@@ -855,7 +861,17 @@
       "skip": "Salta"
     },
     "make_recurring": "Rendi ricorrente",
-    "not_posted": "Non registrata"
+    "not_posted": "Non registrata",
+    "complete": "Concludi",
+    "complete_now": "Concludi ora",
+    "uncomplete": "Riprendi",
+    "complete_confirm": {
+      "title": "Concludere questa transazione ricorrente?",
+      "body": "Non sono previsti altri pagamenti. Le transazioni già registrate restano.",
+      "confirm": "Concludi"
+    },
+    "until": "Fino al {date}",
+    "ended": "Conclusa il {date}"
   },
   "inbox": {
     "title": "Posta in arrivo",
@@ -2849,6 +2865,10 @@
       "category_type_mismatch": "Il tipo di categoria deve corrispondere al tipo di transazione.",
       "day_changed": "Questo giorno è stato modificato nel frattempo. Aggiorna e riprova.",
       "cannot_move": "Questa transazione non può essere spostata in un altro giorno."
+    },
+    "recurring": {
+      "completed": "Questa transazione ricorrente è terminata.",
+      "ends_before_next_payment": "La data di fine deve coincidere con il prossimo pagamento o essere successiva."
     },
     "user": {
       "report_period_invalid": "Il periodo del report non è corretto",

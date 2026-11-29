@@ -7,7 +7,7 @@ import { useCategories, useLabels, usePayees, useTags } from '@/features/classif
 import { useExchange } from '@/features/currencies/useExchange'
 import { recurringAsTransaction } from '@/features/recurring/asTransaction'
 import { recurringPostPayload } from '@/features/recurring/postPayload'
-import { usePostRecurring, useRecurring, useSkipRecurring } from '@/features/recurring/queries'
+import { usePostRecurring, useActiveRecurring, useSkipRecurring } from '@/features/recurring/queries'
 import { ViewRecurringDialog } from '@/features/recurring/ViewRecurringDialog'
 import { TransactionRow } from '@/features/transactions/TransactionRow'
 import { isToday, dayKey, parseDateTime } from '@/lib/datetime'
@@ -21,7 +21,7 @@ export function DueRecurringSection({ items }: { items: RecurringDto[] }) {
   const { data: payees } = usePayees()
   const { data: tags } = useTags()
   const { data: labels } = useLabels()
-  const { data: recurringList } = useRecurring()
+  const { data: recurringList } = useActiveRecurring()
   const exchangeFn = useExchange()
   const postRecurring = usePostRecurring()
   const skipRecurring = useSkipRecurring()

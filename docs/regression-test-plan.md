@@ -1781,6 +1781,43 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       on a phone) as the transaction dialog.
 - [ ] Recurring settings page groups rules by account; actions are gated by
       write permission on shared accounts.
+- [ ] 📱 "Ends on" in the create/edit form is a small line inside the Repeats
+      card, optional, with a clear button; empty reads "Never" and means the
+      rule repeats forever. An active rule with an end date reads
+      "Monthly · Until {date}" in the recurring list. Create with an end date earlier than the
+      first payment is refused with an error on that field. Editing a rule to an
+      end date earlier than its next payment completes it on save (it moves to
+      the "Completed" block).
+- [ ] The end date is inclusive: a rule ending on the 15th still has its
+      payment due on the 15th. Post (or Skip) the last payment on or before the
+      end date: the rule completes automatically and leaves the active list; a
+      payment after the end date is never offered.
+- [ ] 📱 Settings → Recurring shows a collapsed "Completed (N)" block below the
+      active rules: closed by default, hidden when N is 0, newest completion
+      first, each row reading "Ended {date}". Tapping a row opens the same
+      preview/edit flow as an active rule; Edit and Save keep it completed.
+- [ ] 📱 Row menu of an active rule: Post, Edit, Complete, Delete. Complete asks
+      for confirmation ("No more payments will be expected. Transactions already
+      posted stay."); confirming moves the rule to "Completed (N)", cancelling
+      changes nothing. Transactions already posted stay.
+- [ ] 📱 Row menu of a completed rule: Edit, Uncomplete, Delete (no Post, no Skip,
+      no confirmation on Uncomplete). Uncomplete returns the rule to the active
+      list; when its end date had already passed it also clears the end date, so
+      the rule repeats again from its next payment (set a new end in Edit).
+      A completed rule's preview shows "Ended {date}" and no Post/Skip.
+- [ ] 📱 The edit dialog's "Ends on" line ends with "Complete now" (same
+      confirmation as the row menu) for an active rule and "Uncomplete" for a
+      completed one; the dialog closes after either. A new rule's dialog shows
+      neither, and the recurring preview has no such button.
+- [ ] Complete and Uncomplete are disabled offline (the other write controls'
+      offline rule applies); they work again once back online.
+- [ ] A completed rule is gone from the Inbox Due section and the Inbox badge,
+      from the account page's not-posted rows, from global search's "Recurring"
+      group, and from the Budget/Plan upcoming hints and still-due lists; its
+      posted transactions keep the repeat badge.
+- [ ] A transaction posted by a completed rule: its "Recurring · Monthly · Ended
+      {date}" row still opens the rule (edit form). For an active rule the row
+      reads "Recurring · Monthly" as before.
 
 ## 7. Classifications (categories, tags, labels, payees)
 

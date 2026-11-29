@@ -10,7 +10,7 @@ import { dayKey } from '@/lib/datetime'
 import { moneyFormat, type CurrencyLike } from '@/lib/money'
 import { matchesTerms, rankByName, type ClassificationType, type TermFields } from '@/lib/search'
 import { recurringAsTransaction } from '@/features/recurring/asTransaction'
-import { useRecurring } from '@/features/recurring/queries'
+import { useActiveRecurring } from '@/features/recurring/queries'
 import { compareTransactions } from '@/features/transactions/order'
 import { useTransactions } from '@/features/transactions/queries'
 import {
@@ -102,7 +102,7 @@ function inScope(tx: ViewTransaction, scope: SearchScope): boolean {
 export function useGlobalSearch(query: string, scope: SearchScope): GlobalSearchResult {
   const { t } = useTranslation()
   const { data: transactions } = useTransactions()
-  const { data: recurring } = useRecurring()
+  const { data: recurring } = useActiveRecurring()
   const { data: user } = useUserData()
   const lookups = useTransactionLookups()
 

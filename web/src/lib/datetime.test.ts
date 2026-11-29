@@ -1,4 +1,4 @@
-import { formatDateTime, parseDateTime, formatDate, dayKey, formatDayHeading, isToday, isYesterday, isFuture } from './datetime'
+import { formatDateTime, parseDateTime, formatDate, dayKey, formatDayHeading, isToday, isYesterday, isFuture, formatShortDay, formatShortInstantDay, parseUtcDateTime } from './datetime'
 
 afterEach(() => vi.useRealTimers())
 
@@ -48,4 +48,18 @@ it('flags datetimes from tomorrow onward as future', () => {
   expect(isFuture('2026-07-03 23:59:59')).toBe(false)
   expect(isFuture('2026-07-04 00:00:00')).toBe(true)
   expect(isFuture('2026-07-05 09:00:00')).toBe(true)
+})
+
+it('parseUtcDateTime reads a server stamp as UTC', () => {
+  expect(parseUtcDateTime('2026-06-02 01:00:00').toISOString()).toBe('2026-06-02T01:00:00.000Z')
+})
+
+it('a completion just past UTC midnight is the previous day west of UTC', () => {
+  expect(formatShortInstantDay('2026-06-02 01:00:00', 'en', 'America/New_York')).toBe('Jun 1, 2026')
+  expect(formatShortInstantDay('2026-06-02 01:00:00', 'en', 'UTC')).toBe('Jun 2, 2026')
+  expect(formatShortInstantDay('2026-06-01 23:30:00', 'en', 'Asia/Tokyo')).toBe('Jun 2, 2026')
+})
+
+it('an end date is a calendar day, shown as written', () => {
+  expect(formatShortDay('2027-03-15 00:00:00', 'en')).toBe('Mar 15, 2027')
 })

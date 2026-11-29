@@ -10,7 +10,7 @@ const exchangeFn = (from: string, to: string, amount: string) => (from === to ? 
 const template = (overrides: Partial<RecurringDto> = {}): RecurringDto => ({
   id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
   amount: '50.5', categoryId: 'cat-food', payeeId: 'p1', tagId: 'tg1', labelIds: ['lb1'], description: 'rent',
-  schedule: 'monthly', nextPaymentAt: '2026-08-02 00:00:00', ...overrides,
+  schedule: 'monthly', nextPaymentAt: '2026-08-02 00:00:00', endsAt: null, completedAt: null, ...overrides,
 })
 
 it('posts an expense with the template amount, date and classifications', () => {

@@ -8,7 +8,7 @@ import { useAccounts, useFolders } from '@/features/accounts/queries'
 import { usePendingInvites, type PendingInvite } from '@/features/connections/pendingInvites'
 import { canWriteToAccount } from '@/features/connections/shared'
 import { useImportQueue, useImportSources, useImportSuggestions } from '@/features/imports/queries'
-import { useRecurring } from '@/features/recurring/queries'
+import { useActiveRecurring } from '@/features/recurring/queries'
 import { useFailedWrites, useStoredQueueSettled } from '@/features/pendingWrites/hooks'
 import type { PendingOp } from '@/features/pendingWrites/types'
 import { hiddenFolderAccountIds } from '@/features/transactions/useTransactionForm'
@@ -73,13 +73,13 @@ export function useInbox(): Inbox {
   // way they are shown none, so their list never decides the offline notice
   const noSuggestions = !userAiActive(user)
   const importsOffline = useUnavailableOffline(queue, sources, ...(noSuggestions ? [] : [suggestionList]))
-  const recurring = useRecurring()
+  const recurring = useActiveRecurring()
   const { data: accounts } = useAccounts()
   const folders = useFolders()
   const foldersKnown = folders.data !== undefined || folders.isError
   // a hidden folder's accounts are out of the way on purpose, so they don't ask for attention
   const hiddenAccountIds = hiddenFolderAccountIds(accounts ?? [], folders.data ?? [])
-  // useRecurring already sorts by next payment, so the oldest debt leads
+  // useActiveRecurring already sorts by next payment, so the oldest debt leads
   const dueRecurring = foldersKnown
     ? (recurring.data ?? []).filter((rt) => !hiddenAccountIds.has(rt.accountId) && isDueRecurring(rt, accounts, user?.id))
     : []

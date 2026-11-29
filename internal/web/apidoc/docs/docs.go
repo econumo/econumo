@@ -11147,6 +11147,81 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/recurring/complete-recurring-transaction": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Ends a recurring transaction template now: no more payments are expected. Completing an already completed template changes nothing.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Recurring"
+                ],
+                "summary": "Complete a recurring transaction",
+                "parameters": [
+                    {
+                        "description": "Complete recurring transaction request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.CompleteRecurringTransactionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.CompleteRecurringTransactionResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/recurring/create-recurring-transaction": {
             "post": {
                 "security": [
@@ -11463,6 +11538,81 @@ const docTemplate = `{
                                     "properties": {
                                         "data": {
                                             "$ref": "#/definitions/model.SkipRecurringTransactionResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/recurring/uncomplete-recurring-transaction": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Resumes a completed recurring transaction template. An end date before the next payment is cleared. Uncompleting an active template changes nothing.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Recurring"
+                ],
+                "summary": "Uncomplete a recurring transaction",
+                "parameters": [
+                    {
+                        "description": "Uncomplete recurring transaction request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.UncompleteRecurringTransactionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.UncompleteRecurringTransactionResult"
                                         }
                                     }
                                 }
@@ -16094,6 +16244,22 @@ const docTemplate = `{
                 }
             }
         },
+        "model.CompleteRecurringTransactionRequest": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.CompleteRecurringTransactionResult": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "$ref": "#/definitions/model.RecurringTransactionResult"
+                }
+            }
+        },
         "model.ConfirmEmailChangeRequest": {
             "type": "object",
             "properties": {
@@ -16671,6 +16837,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "description": {
+                    "type": "string"
+                },
+                "endsAt": {
+                    "description": "EndsAt absent, null or \"\" means the series has no end.",
                     "type": "string"
                 },
                 "id": {
@@ -19756,10 +19926,16 @@ const docTemplate = `{
                 "categoryId": {
                     "type": "string"
                 },
+                "completedAt": {
+                    "type": "string"
+                },
                 "createdAt": {
                     "type": "string"
                 },
                 "description": {
+                    "type": "string"
+                },
+                "endsAt": {
                     "type": "string"
                 },
                 "id": {
@@ -20612,6 +20788,22 @@ const docTemplate = `{
         "model.UnarchiveTagResult": {
             "type": "object"
         },
+        "model.UncompleteRecurringTransactionRequest": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.UncompleteRecurringTransactionResult": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "$ref": "#/definitions/model.RecurringTransactionResult"
+                }
+            }
+        },
         "model.UnlinkIdentityRequest": {
             "type": "object",
             "properties": {
@@ -21142,6 +21334,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "description": {
+                    "type": "string"
+                },
+                "endsAt": {
+                    "description": "EndsAt is raw so absent can be told from null: absent keeps the stored\nend date (an older SPA bundle that does not know the field must not wipe\none set elsewhere), null or \"\" clears it. Read it through EndsAtChange.",
                     "type": "string"
                 },
                 "id": {

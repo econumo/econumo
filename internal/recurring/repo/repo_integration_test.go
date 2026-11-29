@@ -315,3 +315,103 @@ func TestRecurringRepo_ListBySourceOrRecipientIDs(t *testing.T) {
 		t.Errorf("want both templates once each, got %d", len(both))
 	}
 }
+
+func TestRepo_RoundTripsEndAndCompleted(t *testing.T) {
+	repo, f := newRepo(t)
+	ctx := context.Background()
+	seed(t, f)
+
+	ends := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	done := time.Date(2026, 9, 1, 8, 30, 0, 0, time.UTC)
+	rtB := "0197c000-0000-7000-8000-00000000000e"
+	withBoth := template(rtA)
+	withBoth.EndsAt, withBoth.CompletedAt = &ends, &done
+	plain := template(rtB)
+	for _, rt := range []*model.RecurringTransaction{withBoth, plain} {
+		if err := repo.Save(ctx, rt); err != nil {
+			t.Fatalf("Save: %v", err)
+		}
+	}
+
+	got, err := repo.GetByID(ctx, vo.MustParseId(rtA))
+	if err != nil {
+		t.Fatalf("GetByID: %v", err)
+	}
+	if got.EndsAt == nil || !got.EndsAt.Equal(ends) || got.CompletedAt == nil || !got.CompletedAt.Equal(done) {
+		t.Fatalf("GetByID ends=%v completed=%v", got.EndsAt, got.CompletedAt)
+	}
+	list, err := repo.ListByAccountIDs(ctx, []vo.Id{vo.MustParseId(accountA)})
+	if err != nil {
+		t.Fatalf("ListByAccountIDs: %v", err)
+	}
+	byID := map[string]*model.RecurringTransaction{}
+	for _, rt := range list {
+		byID[rt.ID.String()] = rt
+	}
+	l := byID[rtA]
+	if l == nil || l.EndsAt == nil || !l.EndsAt.Equal(ends) || l.CompletedAt == nil || !l.CompletedAt.Equal(done) {
+		t.Fatalf("list row = %+v", l)
+	}
+	if p := byID[rtB]; p == nil || p.EndsAt != nil || p.CompletedAt != nil {
+		t.Fatalf("plain list row = %+v", p)
+	}
+
+	withBoth.EndsAt, withBoth.CompletedAt = nil, nil
+	if err := repo.Save(ctx, withBoth); err != nil {
+		t.Fatalf("re-Save: %v", err)
+	}
+	got, _ = repo.GetByID(ctx, vo.MustParseId(rtA))
+	if got.EndsAt != nil || got.CompletedAt != nil {
+		t.Fatalf("cleared: ends=%v completed=%v", got.EndsAt, got.CompletedAt)
+	}
+}
+
+func TestRecurringRepo_LockRow(t *testing.T) {
+	db := dbtest.New(t)
+	repo := recurringrepo.NewRepo(db.Engine, db.TX)
+	seed(t, fixture.New(t, db))
+	ctx := context.Background()
+	if err := repo.Save(ctx, template(rtA)); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	err := db.TX.WithTx(ctx, func(ctx context.Context) error {
+		if lerr := repo.LockRow(ctx, vo.MustParseId(rtA)); lerr != nil {
+			return lerr
+		}
+		rt, gerr := repo.GetByID(ctx, vo.MustParseId(rtA))
+		if gerr != nil {
+			return gerr
+		}
+		rt.Complete(fixedTime)
+		return repo.Save(ctx, rt)
+	})
+	if err != nil {
+		t.Fatalf("lock, read and save in one tx: %v", err)
+	}
+	got, _ := repo.GetByID(ctx, vo.MustParseId(rtA))
+	if got.CompletedAt == nil {
+		t.Fatal("the save after the lock was not committed")
+	}
+
+	missing := "0197c000-0000-7000-8000-0000000000ff"
+	if err := db.TX.WithTx(ctx, func(ctx context.Context) error {
+		return repo.LockRow(ctx, vo.MustParseId(missing))
+	}); err != nil {
+		t.Fatalf("LockRow on a missing row: %v", err)
+	}
+	if err := db.TX.WithTx(ctx, func(ctx context.Context) error {
+		if lerr := repo.LockRowForDelete(ctx, vo.MustParseId(missing)); lerr != nil {
+			return lerr
+		}
+		if lerr := repo.LockRowForDelete(ctx, vo.MustParseId(rtA)); lerr != nil {
+			return lerr
+		}
+		return repo.Delete(ctx, vo.MustParseId(rtA))
+	}); err != nil {
+		t.Fatalf("LockRowForDelete then Delete: %v", err)
+	}
+	if _, err := repo.GetByID(ctx, vo.MustParseId(rtA)); err == nil {
+		t.Fatal("the template survived its delete")
+	}
+}
