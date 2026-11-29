@@ -16,7 +16,7 @@ import (
 )
 
 // The AI eval suite of the import prompts: it sends the real prompts to the
-// provider in ECONUMO_AI_DSN (both suggestion steps, batched per language as
+// provider in ECONUMO_AI_DSN (both suggestion steps, step 2 as decisions, batched per language as
 // the job batches an owner's rows, and the rule editor's match text one row
 // at a time) and scores what the production validators keep.
 
@@ -193,6 +193,7 @@ func idName(id *vo.Id, names map[string]string) string {
 
 func TestAIEval_Suggestions(t *testing.T) {
 	provider := aieval.Provider(t)
+	provider.RequireDecisions(t)
 	defer provider.Spend(t)
 	owner := vo.NewId()
 	var areas []*aieval.Area
@@ -228,7 +229,7 @@ func TestAIEval_Suggestions(t *testing.T) {
 				Missing:  missingFields{Category: true, Payee: true},
 			}
 		}
-		svc := &Service{completer: provider, facts: evalFacts{}}
+		svc := &Service{completer: provider, decider: provider, facts: evalFacts{}}
 		replies, err := svc.askSuggestions(evalContext(t), owner, rows, vocab, lang.Code, lang.Timezone)
 		if err != nil {
 			t.Errorf("%s: %v", lang.Code, err)

@@ -23,7 +23,7 @@ func TestPromptFiles(t *testing.T) {
 
 func TestPlaceholdersSubstituted(t *testing.T) {
 	for name, text := range map[string]string{
-		"Suggest": Suggest, "Payee": Payee, "MatchText": MatchText, "ImportColumns": ImportColumns,
+		"Suggest": Suggest, "MatchText": MatchText, "ImportColumns": ImportColumns,
 	} {
 		if strings.TrimSpace(text) == "" {
 			t.Errorf("%s is empty", name)
@@ -38,6 +38,7 @@ func TestPlaceholdersSubstituted(t *testing.T) {
 		placeholders []string
 	}{
 		"Savings":       {Savings, []string{"{{key}}", "{{name}}", "{{currency}}"}},
+		"Payee":         {Payee, []string{"{{payee}}", "{{merchants}}"}},
 		"CategoryIcons": {CategoryIcons, []string{"{{key}}", "{{name}}"}},
 		"AccountIcons":  {AccountIcons, []string{"{{key}}", "{{name}}"}},
 	} {

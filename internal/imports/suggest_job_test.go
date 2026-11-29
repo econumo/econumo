@@ -57,6 +57,59 @@ func (c *fakeCompleter) Complete(ctx context.Context, userID, system, user strin
 	return keyedReply(c.reply, user), c.err
 }
 
+// Decide answers step 2 from the same scripted replies: each row's "payeeId"
+// becomes a choice of the option the request gave that payee's name (an id it
+// did not offer is passed on as the choice, which the server ignores), at
+// confidence 0.9. The call is recorded with the request as its user text.
+func (c *fakeCompleter) Decide(ctx context.Context, userID string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
+	raw, _ := json.Marshal(struct {
+		State     any                    `json:"state"`
+		Questions map[string]ai.Question `json:"questions"`
+	}{req.State, req.Questions})
+	deadline, _ := ctx.Deadline()
+	c.calls = append(c.calls, completerCall{userID: userID, user: string(raw), schema: "decision", deadline: deadline})
+	if c.onCall != nil {
+		c.onCall()
+	}
+	if c.panic {
+		panic("boom")
+	}
+	reply := c.reply
+	if n := len(c.calls) - 1; n < len(c.replies) {
+		reply = c.replies[n]
+	}
+	if c.err != nil {
+		return nil, c.err
+	}
+	return decideByReply(reply, req)
+}
+
+func decideByReply(reply string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
+	var parsed struct {
+		Rows []struct{ Key, PayeeID string }
+	}
+	if err := json.Unmarshal([]byte(reply), &parsed); err != nil {
+		return nil, errors.New("unusable decision reply")
+	}
+	out := map[string]ai.Answer{}
+	for _, r := range parsed.Rows {
+		q, asked := req.Questions[r.Key]
+		if r.PayeeID == "" || !asked {
+			continue
+		}
+		choice := r.PayeeID
+		if name, ok := entityNames.Load(r.PayeeID); ok {
+			for k, desc := range q.Criteria {
+				if desc == name.(string) {
+					choice = k
+				}
+			}
+		}
+		out[r.Key] = ai.Answer{Type: ai.QuestionChoice, Choice: choice, Confidence: 0.9}
+	}
+	return out, nil
+}
+
 // entityNames maps the ids of the entities the fakes handed the service to
 // their names, so a test can write a reply with ids (keyedReply).
 var entityNames sync.Map
@@ -128,8 +181,12 @@ func (d denyScope) Allow(_ context.Context, scope, _ string) error {
 }
 func (d denyScope) Reserve(string, string) error { return nil }
 
+// wireSuggest also makes c the decider when it is one.
 func (h *harness) wireSuggest(c imports.Completer, facts imports.OwnerFacts) {
 	h.svc.SetSuggester(c, facts)
+	if d, ok := c.(imports.Decider); ok {
+		h.svc.SetDecider(d)
+	}
 	h.svc.SetJobRunner(func(run func()) { run() })
 }
 
@@ -701,12 +758,20 @@ func (c *gatedCompleter) Complete(_ context.Context, _, _, user string, _ *ai.Sc
 	return keyedReply(c.reply, user), nil
 }
 
+func (c *gatedCompleter) Decide(_ context.Context, _ string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
+	c.mu.Lock()
+	c.calls++
+	c.mu.Unlock()
+	return decideByReply(c.reply, req)
+}
+
 func TestSuggestJobsForOneOwnerRunOneAtATime(t *testing.T) {
 	h, _, facts := suggestSetup(t)
 	h.mapCard(t, "Apple Card")
 	py := h.payee(t, userA, "Blue Bottle Coffee")
 	c := &gatedCompleter{reply: `{"rows":[{"key":"0","matchText":"Blue Bottle","merchants":["Blue Bottle"],"payeeId":"` + py + `"}]}`, started: make(chan struct{}, 2)}
 	h.svc.SetSuggester(c, facts)
+	h.svc.SetDecider(c)
 	var queued []func()
 	h.svc.SetJobRunner(func(run func()) { queued = append(queued, run) })
 	ingest(t, h, tap)
@@ -926,13 +991,10 @@ func TestSuggestTwoStepPayee(t *testing.T) {
 	if strings.Contains(first.user, "Blue Bottle Coffee") || strings.Contains(first.user, "Starbucks") || strings.Contains(first.user, `"payees"`) || !strings.Contains(first.user, "Cafes") {
 		t.Fatalf("step 1 prompt = %s", first.user)
 	}
-	if strings.Contains(second.user, bb) || !strings.Contains(second.user, `{"key":"p1","name":"Blue Bottle Coffee"}`) || strings.Contains(second.user, "Starbucks") || strings.Contains(second.user, "Cafes") {
-		t.Fatalf("step 2 prompt = %s", second.user)
+	if strings.Contains(second.user, bb) || !strings.Contains(second.user, `"p1":"Blue Bottle Coffee"`) || strings.Contains(second.user, "Starbucks") || strings.Contains(second.user, "Cafes") {
+		t.Fatalf("step 2 request = %s", second.user)
 	}
-	if first.system == second.system {
-		t.Fatal("the two steps share a system prompt")
-	}
-	if first.schema != "import_suggestions" || second.schema != "import_payees" {
+	if first.schema != "import_suggestions" || second.schema != "decision" {
 		t.Fatalf("schemas = %q, %q", first.schema, second.schema)
 	}
 	got := openSuggestions(t, h, userA)
@@ -1030,7 +1092,7 @@ func TestSuggestFindsPayeeBeyondFiveHundred(t *testing.T) {
 		`{"rows":[{"key":"0","payeeId":"` + zoo + `"}]}`,
 	}
 	ingest(t, h, pushWithPayee("ZOO MARKET 12", "evt-zoo"))
-	if len(c.calls) != 2 || !strings.Contains(c.calls[1].user, `{"key":"p1","name":"Zoo Market"}`) || strings.Contains(c.calls[1].user, zoo) {
+	if len(c.calls) != 2 || !strings.Contains(c.calls[1].user, `"p1":"Zoo Market"`) || strings.Contains(c.calls[1].user, zoo) {
 		t.Fatalf("calls = %+v", c.calls)
 	}
 	if got := openSuggestions(t, h, userA); len(got) != 1 || got[0].PayeeID == nil || got[0].PayeeID.String() != zoo {
@@ -1338,7 +1400,7 @@ func TestSuggestPayeeEqualToLaterAliasGoesToStepTwo(t *testing.T) {
 	if len(c.calls) != 2 {
 		t.Fatalf("calls = %d, want step 2", len(c.calls))
 	}
-	if !strings.Contains(c.calls[1].user, `"name":"Blue"`) {
+	if !strings.Contains(c.calls[1].user, `"p1":"Blue"`) {
 		t.Fatalf("step 2 prompt lacks the alias payee: %s", c.calls[1].user)
 	}
 	got := openSuggestions(t, h, userA)
@@ -1394,7 +1456,7 @@ func TestSuggestBatchStepTwoCarriesOnlyTheLooseRows(t *testing.T) {
 	if len(c.calls) != 2 {
 		t.Fatalf("calls = %d, want one step 1 and one step 2", len(c.calls))
 	}
-	if second := c.calls[1].user; !strings.Contains(second, `"name":"Bakery Joy Cafe"`) || strings.Contains(second, loose) || strings.Contains(second, `"key":"0"`) {
+	if second := c.calls[1].user; !strings.Contains(second, `"p1":"Bakery Joy Cafe"`) || strings.Contains(second, loose) || strings.Contains(second, `"0":{`) || strings.Contains(second, "Corner Shop") {
 		t.Fatalf("step 2 prompt = %s", second)
 	}
 	var payees []string
@@ -1458,5 +1520,30 @@ func TestSuggestVanishedLinkKeepsTheOtherSuggestions(t *testing.T) {
 	got := openSuggestions(t, h, userA)
 	if len(got) != 1 || got[0].MatchText != "Corner Shop" || len(got[0].LinkIDs) != 1 {
 		t.Fatalf("suggestions = %+v, want only Corner Shop", got)
+	}
+}
+
+// Step 2 needs a decision model: without one it is not attempted, step 1's
+// answers still apply and no payee is picked.
+func TestPayeeStep_NeedsBothPorts(t *testing.T) {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(old)
+	h, c, _ := suggestSetup(t)
+	h.svc.SetDecider(nil)
+	h.mapCard(t, "Apple Card")
+	cat := h.category(t, userA, "Cafes")
+	h.payee(t, userA, "Blue Bottle Coffee")
+	c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","merchants":["Blue Bottle"],"categoryId":"` + cat + `"}]}`
+	ingest(t, h, tap)
+	if len(c.calls) != 1 {
+		t.Fatalf("calls = %d, want step 1 only", len(c.calls))
+	}
+	if got := openSuggestions(t, h, userA); len(got) != 1 || got[0].PayeeID != nil || got[0].CategoryID == nil || got[0].CategoryID.String() != cat {
+		t.Fatalf("suggestions = %+v", got)
+	}
+	if strings.Contains(buf.String(), "WARN") {
+		t.Fatalf("step 2 was attempted: %s", buf.String())
 	}
 }

@@ -138,9 +138,11 @@ type Seams struct {
 	// OnboardingScheduler replaces the timer that waits for a CSV import's
 	// last chunk before its icon review; tests fire it themselves.
 	OnboardingScheduler apponboarding.Scheduler
-	// ImportsCompleter and ImportsJobRunner do the same for the import rule
-	// suggestion job.
+	// ImportsCompleter, ImportsDecider and ImportsJobRunner do the same for the
+	// import rule suggestion job (step 1 asks the completer, step 2's payee
+	// pick the decider).
 	ImportsCompleter appimports.Completer
+	ImportsDecider   appimports.Decider
 	ImportsJobRunner func(func())
 	// TransactionCompleter replaces the AI provider the CSV column guesser asks.
 	TransactionCompleter apptransaction.Completer
@@ -544,12 +546,18 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	for name, p := range seams.ImportProviders {
 		importsSvc.RegisterProvider(name, p)
 	}
-	// The completion client is injected here, never imported by the feature:
-	// internal/imports declares the Completer interface and nothing more.
+	// The AI client is injected here, never imported by the feature:
+	// internal/imports declares the Completer and Decider interfaces and
+	// nothing more.
 	if seams.ImportsCompleter != nil {
 		importsSvc.SetSuggester(seams.ImportsCompleter, NewImportsOwnerFacts(userRepo, clk))
 	} else if cfg.AIEnabled {
 		importsSvc.SetSuggester(aiClient, NewImportsOwnerFacts(userRepo, clk))
+	}
+	if seams.ImportsDecider != nil {
+		importsSvc.SetDecider(seams.ImportsDecider)
+	} else if cfg.AIDecisionsEnabled {
+		importsSvc.SetDecider(aiClient)
 	}
 	if seams.ImportsJobRunner != nil {
 		importsSvc.SetJobRunner(seams.ImportsJobRunner)

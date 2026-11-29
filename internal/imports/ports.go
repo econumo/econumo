@@ -73,6 +73,12 @@ type Completer interface {
 	Complete(ctx context.Context, userID, system, user string, schema *ai.Schema) (string, error)
 }
 
+// Decider answers decision questions with the configured AI decision model;
+// nil = no decision model. userID names the requesting user, as for Completer.
+type Decider interface {
+	Decide(ctx context.Context, userID string, req ai.DecisionRequest) (map[string]ai.Answer, error)
+}
+
 // OwnerFacts is what the suggestion job needs about an account owner.
 type OwnerFacts interface {
 	OwnerFacts(ctx context.Context, userID vo.Id) (OwnerInfo, error)

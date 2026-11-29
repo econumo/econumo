@@ -352,10 +352,11 @@ func fillable(rows []suggestRow, vocab suggestVocabulary) []suggestRow {
 	return out
 }
 
-// askSuggestions runs step 1 once per transaction type in rows (that type's
-// categories only), then, for the rows whose merchant name resembles some of
-// the owner's payees, step 2 to pick among those. Every call after the first
-// re-checks the opt-out; nil, nil means the owner opted out meanwhile.
+// askSuggestions runs step 1 on the chat model once per transaction type in
+// rows (that type's categories only), then, with a decision model, for the
+// rows whose merchant name resembles some of the owner's payees, step 2 to
+// pick among those. Every call after the first re-checks the opt-out; nil, nil
+// means the owner opted out meanwhile.
 func (s *Service) askSuggestions(ctx context.Context, owner vo.Id, rows []suggestRow, vocab suggestVocabulary, language, timezone string) (map[string]suggestReplyRow, error) {
 	calls := 0
 	ask := func(system, user string, schema *ai.Schema) (string, bool, error) {
@@ -416,26 +417,26 @@ func (s *Service) askSuggestions(ctx context.Context, owner vo.Id, rows []sugges
 			candidates[k] = list
 		}
 	}
-	if len(candidates) == 0 {
+	if len(candidates) == 0 || s.decider == nil {
 		return replies, nil
 	}
-	system, user, keys := buildPayeePrompt(rows, replies, candidates, language, timezone)
-	reply, ok, err := ask(system, user, payeeSchema)
-	if !ok {
+	if off, err := s.optedOut(ctx, owner); err != nil || off {
 		return nil, err
 	}
-	picks, perr := parsePayeeReply(reply)
-	if err == nil {
-		err = perr
-	}
+	req, keys := buildPayeeDecision(rows, replies, candidates, language, timezone)
+	answers, err := ai.DecideAll(ctx, s.decider, owner.String(), req, ai.MaxDecisionQuestions)
 	if err != nil {
-		// step 1's categories still stand without payees
+		// step 1's categories, and the payees answered, still stand
 		slog.Warn("import suggest payees failed", append([]any{"user_id", owner.String()}, ai.LogAttrs(err)...)...)
-		return replies, nil
 	}
-	ids, unknown := resolvePayees(picks, candidates, keys)
+	picks, _, unknown := readPayeeAnswers(answers, candidates, keys)
 	ai.LogUnknownKeys(owner.String(), "payees", unknown)
-	applyPayeeReply(replies, ids, candidates)
+	for k, id := range picks {
+		if r, ok := replies[k]; ok {
+			r.PayeeID = id
+			replies[k] = r
+		}
+	}
 	return replies, nil
 }
 

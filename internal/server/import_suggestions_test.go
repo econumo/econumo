@@ -1,14 +1,17 @@
 package server_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	appai "github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -185,8 +188,9 @@ func TestImportSuggestionsStopWhenUserOptsOutOfAI(t *testing.T) {
 	}
 }
 
-// Step 1 sends no payees; step 2 sends only the candidates resembling the
-// merchant step 1 named, and the suggestion carries the payee it picked.
+// Step 1 sends no payees; step 2, a decision, offers only the candidates
+// resembling the merchant step 1 named, and the suggestion carries the payee
+// it picked.
 func TestImportSuggestionsTwoStepPayee(t *testing.T) {
 	db := dbtest.New(t)
 	f := fixture.New(t, db)
@@ -203,17 +207,14 @@ func TestImportSuggestionsTwoStepPayee(t *testing.T) {
 	f.Category(fixture.Category{UserID: user, Name: "Wages", Type: 1})
 	bb := f.Payee(fixture.Payee{UserID: user, Name: "Blue Bottle Coffee"})
 	f.Payee(fixture.Payee{UserID: user, Name: "Starbucks"})
-	step := 0
 	ai := &recordingCompleter{names: dbNames(db), reply: func() (string, error) {
-		step++
-		if step == 1 {
-			return `{"rows":[{"key":"0","matchText":"Blue Bottle","merchants":["Blue Bottle"],"categoryId":"` + cat + `"}]}`, nil
-		}
-		return `{"rows":[{"key":"0","payeeId":"` + bb + `"}]}`, nil
+		return `{"rows":[{"key":"0","matchText":"Blue Bottle","merchants":["Blue Bottle"],"categoryId":"` + cat + `"}]}`, nil
 	}}
+	decider := &payeeDecider{pick: "Blue Bottle Coffee"}
 	ts := httptest.NewServer(server.BuildAPI(baseTestConfig(db.Engine), db.Raw, server.Seams{
 		Avatars:          appuser.FixedAvatarPicker(appuser.DefaultAvatar),
 		ImportsCompleter: ai,
+		ImportsDecider:   decider,
 		ImportsJobRunner: func(job func()) { job() },
 	}))
 	t.Cleanup(ts.Close)
@@ -244,14 +245,14 @@ func TestImportSuggestionsTwoStepPayee(t *testing.T) {
 		"account": "Apple Card", "payee": "Blue Bottle", "amount": "4.75", "currency": "USD",
 		"occurredAt": time.Now().UTC().Add(-time.Hour).Format(time.RFC3339), "eventId": "evt-1",
 	})
-	if len(ai.prompts) != 2 {
-		t.Fatalf("AI calls = %d, want 2", len(ai.prompts))
+	if len(ai.prompts) != 1 || len(decider.requests) != 1 {
+		t.Fatalf("AI calls = %d, decisions = %d, want 1 each", len(ai.prompts), len(decider.requests))
 	}
 	if p := ai.prompts[0]; strings.Contains(p, "Blue Bottle Coffee") || strings.Contains(p, "Starbucks") || strings.Contains(p, "Wages") || !strings.Contains(p, "Cafes") {
 		t.Fatalf("step 1 prompt = %s", p)
 	}
-	if p := ai.prompts[1]; strings.Contains(p, bb) || !strings.Contains(p, `{"key":"p1","name":"Blue Bottle Coffee"}`) || strings.Contains(p, "Starbucks") || strings.Contains(p, "Cafes") {
-		t.Fatalf("step 2 prompt = %s", p)
+	if p := decider.requests[0]; strings.Contains(p, bb) || !strings.Contains(p, `"p1":"Blue Bottle Coffee"`) || strings.Contains(p, "Starbucks") || strings.Contains(p, "Cafes") {
+		t.Fatalf("step 2 request = %s", p)
 	}
 	items, _ := do(full, http.MethodGet, "/api/v1/import/get-suggestion-list", nil)["items"].([]any)
 	if len(items) != 1 {
@@ -260,4 +261,31 @@ func TestImportSuggestionsTwoStepPayee(t *testing.T) {
 	if item := items[0].(map[string]any); item["payeeId"] != bb || item["categoryId"] != cat {
 		t.Fatalf("item = %v", item)
 	}
+}
+
+// payeeDecider answers every step 2 question with the option whose
+// description is pick, and records each request as JSON.
+type payeeDecider struct {
+	mu       sync.Mutex
+	pick     string
+	requests []string
+}
+
+func (d *payeeDecider) Decide(_ context.Context, _ string, req appai.DecisionRequest) (map[string]appai.Answer, error) {
+	raw, _ := json.Marshal(struct {
+		State     any                       `json:"state"`
+		Questions map[string]appai.Question `json:"questions"`
+	}{req.State, req.Questions})
+	d.mu.Lock()
+	d.requests = append(d.requests, string(raw))
+	d.mu.Unlock()
+	out := map[string]appai.Answer{}
+	for id, q := range req.Questions {
+		for k, desc := range q.Criteria {
+			if desc == d.pick {
+				out[id] = appai.Answer{Type: appai.QuestionChoice, Choice: k, Confidence: 0.9}
+			}
+		}
+	}
+	return out, nil
 }

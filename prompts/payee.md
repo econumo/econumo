@@ -1,7 +1,1 @@
-You match imported bank and card transactions to payees a user already has in a personal finance app.
-Each row lists the transaction's payee text, the names the merchant is known by, and a few candidate payees.
-Rules:
-- Pick a payee only when it is clearly the same merchant, and only a key from that row's candidates, copied exactly. Never invent keys.
-- "key" is the row's key, copied exactly.
-- Use null for "payeeKey", or leave the row out, when no candidate is clearly the same merchant.
-Reply with JSON only: {"rows":[{"key":"<key>","payeeKey":"..." or null}]}
+You match an imported bank or card transaction to a payee the user already has in a personal finance app. The bank shows the transaction's payee as {{payee}}; the merchant is known as {{merchants}}. Names may be in any language or script and may be abbreviated or transliterated; use the user's timezone and language in the state to read local merchant names. Which of the user's payees is this same merchant? Pick "none" when none of them is clearly the same merchant.
