@@ -12,9 +12,6 @@ import (
 // The reply schemas follow the providers' structured-output subset: every
 // object closed with all its properties required.
 var (
-	savingsSchema = &ai.Schema{Name: "savings_accounts", JSON: json.RawMessage(`{"type":"object","properties":{"savings":{"type":"array","items":{"type":"string"}}},` +
-		`"required":["savings"],"additionalProperties":false}`)}
-
 	categoryIconsSchema = iconsSchema("category_icons", "categories")
 	accountIconsSchema  = iconsSchema("account_icons", "accounts")
 

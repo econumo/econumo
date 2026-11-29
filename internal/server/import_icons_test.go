@@ -95,8 +95,6 @@ func (e *onbEnv) iconPrompts() map[string]iconPrompt {
 			out["categories"] = p
 		case strings.Contains(sys, `{"accounts":`):
 			out["accounts"] = p
-		case strings.Contains(sys, `{"savings":`):
-			out["savings"] = p
 		}
 	}
 	return out
@@ -312,9 +310,8 @@ func TestCSVImport_InOnboardingIconsAreAskedOnce(t *testing.T) {
 	if status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": fixture.NewID()}); status != 200 {
 		t.Fatalf("finish-import %d: %v", status, data)
 	}
-	parts := e.iconPrompts()
-	if len(e.ai.prompts) != 3 || len(parts["savings"].Accounts) != 2 {
-		t.Fatalf("prompts = %d, parts = %+v", len(e.ai.prompts), parts)
+	if len(e.ai.prompts) != 2 || e.dec.calls() != 1 || len(e.dec.questions[0]) != 2 {
+		t.Fatalf("prompts = %d, decisions = %d", len(e.ai.prompts), e.dec.calls())
 	}
 }
 

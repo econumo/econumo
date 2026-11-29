@@ -14,9 +14,10 @@ import (
 	"github.com/econumo/econumo/internal/test/aieval"
 )
 
-// The AI eval suite of the onboarding prompts: it sends the real prompts to
-// the provider in ECONUMO_AI_DSN, one batched request per area and language as
-// production does, and scores the replies the production parsers keep.
+// The AI eval suite of the onboarding AI calls: it sends the real prompts and
+// decision requests to the provider in ECONUMO_AI_DSN, batched per area and
+// language as production does, and scores what the production parsers and
+// thresholds keep.
 
 type evalAccount struct {
 	en, ru, currency string
@@ -211,6 +212,7 @@ func evalContext(t *testing.T) context.Context {
 
 func TestAIEval_Savings(t *testing.T) {
 	provider := aieval.Provider(t)
+	provider.RequireDecisions(t)
 	defer provider.Spend(t)
 	var areas []*aieval.Area
 	for _, lang := range aieval.Languages {
@@ -230,7 +232,7 @@ func TestAIEval_Savings(t *testing.T) {
 			ids = append(ids, id)
 		}
 		budgets := &evalBudgets{}
-		svc := &Service{accounts: evalAccounts{rows}, budgets: budgets, completer: provider}
+		svc := &Service{accounts: evalAccounts{rows}, budgets: budgets, decider: provider}
 		if err := svc.classify(evalContext(t), evalUser, vo.NewId(), ids, promptFacts{Language: lang.Code, Timezone: lang.Timezone}); err != nil {
 			t.Errorf("%s: %v", area.Name, err)
 			continue

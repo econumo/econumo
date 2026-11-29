@@ -327,3 +327,21 @@ func TestDecide_NilStateSendsEmptyObject(t *testing.T) {
 		t.Fatalf("state = %s", state)
 	}
 }
+
+type panickingDecider struct{}
+
+func (panickingDecider) Decide(context.Context, string, DecisionRequest) (map[string]Answer, error) {
+	panic("boom")
+}
+
+// A part runs on its own goroutine, out of reach of the caller's recover, so a
+// panic there becomes that part's error instead of ending the process.
+func TestDecideAll_PanicIsAnError(t *testing.T) {
+	got, err := DecideAll(context.Background(), panickingDecider{}, "u1", DecisionRequest{Questions: questions(3)}, 0)
+	if err == nil || len(got) != 0 {
+		t.Fatalf("answers = %v, err = %v", got, err)
+	}
+	if strings.Contains(err.Error(), "boom") {
+		t.Fatalf("error echoes the panic value: %v", err)
+	}
+}

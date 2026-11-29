@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/test/fixture"
 )
 
@@ -88,9 +90,7 @@ func TestFinishImport_CreatesTheBudgetOnceAndOnlyMarksImport(t *testing.T) {
 	e := newOnbEnv(t, stepNow)
 	w := seedImport(e)
 	e.setProfileCurrency(e.f.Currency(fixture.Currency{Code: "CHF", Symbol: "Fr", Name: "Franc"}))
-	e.ai.reply = func() (string, error) {
-		return `{"savings":["` + w.deposit + `","` + fixture.NewID() + `"]}`, nil
-	}
+	e.dec.savings = map[string]bool{"Tagesgeld": true}
 	if _, err := e.db.Raw.Exec(e.db.Rebind(`UPDATE users SET timezone = ? WHERE id = ?`), "Europe/Berlin", e.user); err != nil {
 		t.Fatal(err)
 	}
@@ -123,24 +123,24 @@ func TestFinishImport_CreatesTheBudgetOnceAndOnlyMarksImport(t *testing.T) {
 		t.Fatalf("user = %v", user)
 	}
 
-	// One request ran, after the commit: savings, with timezone and language and
-	// never the profile currency, over every live account. The icons are the
-	// CSV import's to ask for, so none is asked here.
-	if len(e.ai.prompts) != 1 || !strings.Contains(e.ai.systems[0], `{"savings":`) {
-		t.Fatalf("prompts = %d", len(e.ai.prompts))
+	// One request ran, after the commit: the savings decision, with timezone and
+	// language and never the profile currency, over every live account. The
+	// icons are the CSV import's to ask for, so no chat prompt is sent here.
+	if e.dec.calls() != 1 || len(e.ai.prompts) != 0 {
+		t.Fatalf("decisions = %d, prompts = %d", e.dec.calls(), len(e.ai.prompts))
 	}
 	var p struct {
 		Timezone, Language string
 		Accounts           []struct{ Key, Name, Currency string }
 	}
-	raw := e.ai.prompts[0]
+	raw := e.dec.states[0]
 	if err := json.Unmarshal([]byte(raw), &p); err != nil {
 		t.Fatal(err)
 	}
-	if p.Language != "de" || p.Timezone != "Europe/Berlin" || strings.Contains(raw, "CHF") || len(p.Accounts) != 4 {
-		t.Fatalf("savings prompt = %s", raw)
+	if p.Language != "de" || p.Timezone != "Europe/Berlin" || strings.Contains(raw, "CHF") || len(p.Accounts) != 4 || len(e.dec.questions[0]) != 4 {
+		t.Fatalf("savings state = %s", raw)
 	}
-	if left := time.Until(e.ai.deadlines[0]); left < 60*time.Second {
+	if left := time.Until(e.dec.deadlines[0]); left < 60*time.Second {
 		t.Fatalf("the request has %s left, want its 90 s budget", left)
 	}
 	if e.icon("categories", w.food) != model.ImportCategoryIcon || e.icon("accounts", w.card) != "wallet" {
@@ -157,40 +157,42 @@ func TestFinishImport_CreatesTheBudgetOnceAndOnlyMarksImport(t *testing.T) {
 			t.Fatalf("again %d: %v", status, again)
 		}
 	}
-	if e.budgetCount() != 1 || len(e.ai.prompts) != 1 || e.onboarding() != "import" {
-		t.Fatalf("budgets %d, prompts %d, onboarding %q", e.budgetCount(), len(e.ai.prompts), e.onboarding())
+	if e.budgetCount() != 1 || e.dec.calls() != 1 || len(e.ai.prompts) != 0 || e.onboarding() != "import" {
+		t.Fatalf("budgets %d, decisions %d, prompts %d, onboarding %q", e.budgetCount(), e.dec.calls(), len(e.ai.prompts), e.onboarding())
 	}
 }
 
 func TestFinishImport_AIFailuresChangeNothing(t *testing.T) {
-	for name, reply := range map[string]func() (string, error){
-		"error":     func() (string, error) { return "", errors.New("provider down") },
-		"malformed": func() (string, error) { return "I think the deposit is savings", nil },
+	for name, fail := range map[string]func() error{
+		"error": func() error { return errors.New("provider down") },
+		"panic": func() error { panic("boom") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newOnbEnv(t, stepNow)
 			w := seedImport(e)
-			e.ai.reply = reply
+			e.dec.savings = map[string]bool{"Tagesgeld": true}
+			e.dec.fail = fail
 			status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": fixture.NewID()})
 			if status != 200 || data["budgetId"] == "" {
 				t.Fatalf("status %d: %v", status, data)
 			}
 			budget := data["budgetId"].(string)
-			if len(e.ai.prompts) != 1 || e.icon("categories", w.food) != model.ImportCategoryIcon || e.icon("accounts", w.deposit) != "wallet" || e.isSavings(budget, w.deposit) {
+			if e.dec.calls() != 1 || e.icon("categories", w.food) != model.ImportCategoryIcon || e.icon("accounts", w.deposit) != "wallet" || e.isSavings(budget, w.deposit) {
 				t.Fatal("a failed job changed something")
 			}
 		})
 	}
 }
 
-// A savings request that panics changes nothing and does not fail the step.
-func TestFinishImport_SavingsPanicChangesNothing(t *testing.T) {
-	e := newOnbEnv(t, stepNow)
+// No fallback: with a chat model and no decision model, finish-import asks
+// nothing about savings.
+func TestFinishImport_NoDeciderAsksNoSavings(t *testing.T) {
+	e := newOnbEnv(t, stepNow, func(_ *config.Config, s *server.Seams) { s.OnboardingDecider = nil })
 	w := seedImport(e)
-	e.ai.reply = func() (string, error) { panic("boom") }
+	e.ai.reply = func() (string, error) { return `{"savings":["a2"]}`, nil }
 	status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": fixture.NewID()})
-	if status != 200 || e.isSavings(data["budgetId"].(string), w.deposit) {
-		t.Fatalf("status %d: %v", status, data)
+	if status != 200 || e.isSavings(data["budgetId"].(string), w.deposit) || len(e.ai.prompts) != 0 {
+		t.Fatalf("status %d: %v, prompts %d", status, data, len(e.ai.prompts))
 	}
 }
 
@@ -201,9 +203,7 @@ func TestFinishImport_ExistingBudgetGetsNoSavings(t *testing.T) {
 	w := seedImport(e)
 	budget := e.f.Budget(fixture.Budget{UserID: e.user})
 	e.f.BudgetAccount(budget, w.deposit)
-	e.ai.reply = func() (string, error) {
-		return `{"savings":["` + w.deposit + `"]}`, nil
-	}
+	e.dec.savings = map[string]bool{"Tagesgeld": true}
 	status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": fixture.NewID()})
 	if status != 200 || data["budgetId"] != budget || e.budgetCount() != 1 {
 		t.Fatalf("status %d: %v", status, data)
@@ -211,8 +211,8 @@ func TestFinishImport_ExistingBudgetGetsNoSavings(t *testing.T) {
 	if e.isSavings(budget, w.deposit) {
 		t.Fatal("savings flag set in a budget the import did not create")
 	}
-	if len(e.ai.prompts) != 0 {
-		t.Fatalf("prompts = %d", len(e.ai.prompts))
+	if len(e.ai.prompts) != 0 || e.dec.calls() != 0 {
+		t.Fatalf("prompts = %d, decisions = %d", len(e.ai.prompts), e.dec.calls())
 	}
 }
 
@@ -225,8 +225,8 @@ func TestFinishImport_ClaimedIDStartsNoJob(t *testing.T) {
 	}
 	// save-categories created the budget; its id is now claimed
 	status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": op})
-	if status != 400 || len(e.ai.prompts) != 0 || e.onboarding() != "categories" {
-		t.Fatalf("status %d: %v, prompts %d, onboarding %q", status, data, len(e.ai.prompts), e.onboarding())
+	if status != 400 || len(e.ai.prompts) != 0 || e.dec.calls() != 0 || e.onboarding() != "categories" {
+		t.Fatalf("status %d: %v, prompts %d, decisions %d, onboarding %q", status, data, len(e.ai.prompts), e.dec.calls(), e.onboarding())
 	}
 	if status, _ := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": "nope"}); status != 400 {
 		t.Fatalf("bad id: %d", status)
@@ -574,8 +574,8 @@ func TestOnboarding_OptedOutUserStartsNoAIJob(t *testing.T) {
 	if status, data := e.post("/api/v1/onboarding/save-accounts", body); status != 200 {
 		t.Fatalf("save-accounts %d: %v", status, data)
 	}
-	if len(e.ai.prompts) != 0 {
-		t.Fatalf("prompts = %d", len(e.ai.prompts))
+	if len(e.ai.prompts) != 0 || e.dec.calls() != 0 {
+		t.Fatalf("prompts = %d, decisions = %d", len(e.ai.prompts), e.dec.calls())
 	}
 }
 
@@ -592,7 +592,7 @@ func TestOnboarding_OptOutAfterSchedulingSendsNothing(t *testing.T) {
 	if status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": fixture.NewID()}); status != 200 {
 		t.Fatalf("finish-import %d: %v", status, data)
 	}
-	if len(e.ai.prompts) != 0 {
-		t.Fatalf("prompts = %d", len(e.ai.prompts))
+	if len(e.ai.prompts) != 0 || e.dec.calls() != 0 {
+		t.Fatalf("prompts = %d, decisions = %d", len(e.ai.prompts), e.dec.calls())
 	}
 }

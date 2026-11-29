@@ -1,6 +1,8 @@
-// Package prompts embeds the AI system prompts as Markdown files; each file is
-// exactly the text the model receives, apart from the {{...}} placeholders
-// substituted at init and the trailing newline.
+// Package prompts embeds the AI system prompts and decision instructions as
+// Markdown files; each file is exactly the text the model receives, apart from
+// the {{...}} placeholders and the trailing newline. Placeholders are filled at
+// init, except Savings' {{key}}, {{name}} and {{currency}}, which its caller
+// fills for each account it asks about.
 package prompts
 
 import (

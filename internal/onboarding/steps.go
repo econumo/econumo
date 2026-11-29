@@ -321,8 +321,8 @@ func (s *Service) applyCategoryOrder(ctx context.Context, userID vo.Id, wanted [
 // the visible currencies, then puts the new accounts in a budget: a new one
 // over all the user's live accounts when they have none, else their default
 // budget. The step is marked done in the same transaction. After the commit,
-// when an AI provider is configured, the new accounts are classified as savings
-// or not in the background.
+// when an AI decision model is configured, the new accounts are classified as
+// savings or not in the background.
 func (s *Service) SaveAccounts(ctx context.Context, userID vo.Id, req model.OnboardingSaveAccountsRequest) (*model.OnboardingSaveAccountsResult, error) {
 	out := &model.OnboardingSaveAccountsResult{Accounts: map[string]string{}}
 	var classify []vo.Id

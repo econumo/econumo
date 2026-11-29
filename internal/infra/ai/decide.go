@@ -72,6 +72,7 @@ type decisionReply struct {
 
 var (
 	errDecisionsOff     = errors.New("ai: decisions are not configured")
+	errDecisionPanicked = errors.New("ai: a decisions request panicked")
 	errTooManyQuestions = fmt.Errorf("ai: a decisions request carries at most %d questions", MaxDecisionQuestions)
 	errTooManyChoices   = fmt.Errorf("ai: a choice question carries at most %d options", MaxDecisionChoices)
 )
@@ -162,7 +163,7 @@ func DecideAll(ctx context.Context, d Decider, userID string, req DecisionReques
 		sem <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-sem }()
-			answers, err := d.Decide(ctx, userID, DecisionRequest{State: req.State, Questions: qs})
+			answers, err := decidePart(ctx, d, userID, DecisionRequest{State: req.State, Questions: qs})
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -178,4 +179,16 @@ func DecideAll(ctx context.Context, d Decider, userID string, req DecisionReques
 	}
 	wg.Wait()
 	return out, errors.Join(errs...)
+}
+
+// decidePart is one Decide call whose panic becomes its error: it runs on a
+// goroutine of its own, where the caller's recover cannot reach. The panic
+// value is dropped, as it can carry request text.
+func decidePart(ctx context.Context, d Decider, userID string, req DecisionRequest) (answers map[string]Answer, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			answers, err = nil, errDecisionPanicked
+		}
+	}()
+	return d.Decide(ctx, userID, req)
 }

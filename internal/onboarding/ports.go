@@ -39,6 +39,12 @@ type Completer interface {
 	Complete(ctx context.Context, userID, system, user string, schema *ai.Schema) (string, error)
 }
 
+// Decider answers decision questions with the configured AI decision model.
+// userID names the requesting user, as for Completer.
+type Decider interface {
+	Decide(ctx context.Context, userID string, req ai.DecisionRequest) (map[string]ai.Answer, error)
+}
+
 // AttemptLimiter caps the AI classification per user; every job counts.
 type AttemptLimiter interface {
 	Allow(ctx context.Context, scope, key string) error

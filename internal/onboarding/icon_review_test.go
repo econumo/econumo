@@ -266,8 +266,8 @@ func TestPrompts_SendOnlyTheAllowlist(t *testing.T) {
 	ctx := reqctx.WithLanguage(context.Background(), "de")
 	svc.ReviewImportedIcons(ctx, vo.MustParseId(me), ids(cat1), ids(acct1))
 	timers.fire()
-	c := replying(`{"savings":[]}`)
-	csvc, _ := newSvc(c, nil)
+	d := answering(nil)
+	csvc, _ := newSavingsSvc(d, nil)
 	schedule(ctx, csvc, cash, deposit)
 
 	want := map[string]string{
@@ -286,10 +286,14 @@ func TestPrompts_SendOnlyTheAllowlist(t *testing.T) {
 			t.Fatalf("%s prompt keys = %s", key, got)
 		}
 	}
-	if got := jsonKeyPaths(t, c.user); got != want["accounts"] {
-		t.Fatalf("savings prompt keys = %s", got)
+	if got := jsonKeyPaths(t, d.state); got != want["accounts"] {
+		t.Fatalf("savings state keys = %s", got)
 	}
-	for _, call := range append(ai.calls, recordedCall{user: c.user}) {
+	sent := []recordedCall{{user: d.state}}
+	for _, q := range d.asked {
+		sent = append(sent, recordedCall{user: q.Instructions})
+	}
+	for _, call := range append(ai.calls, sent...) {
 		if uuidPattern.MatchString(call.user) {
 			t.Fatalf("prompt carries a UUID: %s", call.user)
 		}

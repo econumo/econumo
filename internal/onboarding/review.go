@@ -21,9 +21,9 @@ const StepImport = "import"
 // transaction it creates the budget when the user has none (over every live own
 // account outside a hidden folder, when there is one) and marks the import step
 // done. The categories and accounts steps stay open: they become reviews of
-// what the import created. After the commit, when an AI provider is configured,
-// a background request flags the savings accounts in the budget this call
-// created. The icons of
+// what the import created. After the commit, when an AI decision model is
+// configured, a background request flags the savings accounts in the budget
+// this call created. The icons of
 // what the import created were already asked for by the import itself
 // (ReviewImportedIcons), so this call asks for none.
 func (s *Service) FinishImport(ctx context.Context, userID vo.Id, req model.OnboardingFinishImportRequest) (*model.OnboardingFinishImportResult, error) {
