@@ -283,9 +283,9 @@ client, so network included):
 
 | Area (cases) | Luna decisions acc | Luna median | Jev 1.14 acc | Jev median |
 |---|---|---|---|---|
-| savings en / ru (32) | 32 / 32 | 461 / 712 ms | 32 / 32 | 243 / 245 ms |
-| category icons en / ru (33) | 32 / 32 | 998 / 1110 ms | 30 / 30 | 904 / 843 ms |
-| account icons en / ru (16) | 15 / 16 | 681 / 747 ms | 16 / 16 | 570 / 568 ms |
+| savings en / ru (32) | 32, 32 | 461 / 712 ms | 32, 32 | 243 / 245 ms |
+| category icons en / ru (33) | 32, 32 | 998 / 1110 ms | 30, 30 | 904 / 843 ms |
+| account icons en / ru (16) | 15, 16 | 681 / 747 ms | 16, 16 | 570 / 568 ms |
 
 - Single icon (the call a user waits on while typing a name), 16 calls:
   Luna median 358 ms (p90 458, max 1127); Jev 238 ms (p90 258, max 278).
