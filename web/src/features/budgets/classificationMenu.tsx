@@ -37,7 +37,7 @@ type Pending = { kind: 'category'; item: CategoryDto } | { kind: 'tag'; item: Ta
 /**
  * The budget's ⋮ menus manage the categories and tags behind their lines the way
  * the Categories and Tags pages do: archive or unarchive, merge, delete, and create
- * a category or a budget tag right where it is wanted. Categories and tags are
+ * a category or a tag right where it is wanted. Categories and tags are
  * personal, so only their owner may change them; for anyone else the actions show
  * greyed out.
  */
@@ -60,7 +60,7 @@ export function useClassificationMenu(budgetId: Id) {
   const [merging, setMerging] = useState<Pending | null>(null)
   const [deleting, setDeleting] = useState<Pending | null>(null)
   const [creating, setCreating] = useState<{ type: CategoryType; folderId: Id | null } | null>(null)
-  // the folder (null: No folder) a new budget tag is placed in; undefined while closed
+  // the folder (null: No folder) a new tag is placed in; undefined while closed
   const [creatingTagIn, setCreatingTagIn] = useState<Id | null | undefined>(undefined)
 
   const resolve = (ref: ClassificationRef): Pending | null => {
@@ -108,7 +108,7 @@ export function useClassificationMenu(budgetId: Id) {
     onSelect: () => setCreating({ type, folderId }),
   })
 
-  /** New tag: a budget tag (tags are expense-only), placed like New category */
+  /** New tag: a tag (tags are expense-only), placed like New category */
   const newTagAction = (folderId: Id | null): MenuAction => ({
     label: t('classifications.tags.modals.create.header'),
     disabled: !online,

@@ -108,7 +108,7 @@ func newPassEnv(t *testing.T, cfg appuser.DeletionConfig) *passEnv {
 		mail:  &passMailer{failTo: map[string]bool{}},
 	}
 	svc.SetDeletion(e.store, e.audit, userrepo.NewDeletionRequestRepo(db.Engine, db.TX), cfg)
-	svc.SetDeletionSender(mailer.NewDeletionSender(e.mail, "noreply@econumo.test", ""))
+	svc.SetDeletionSender(mailer.NewDeletionSender(e.mail, "noreply@econumo.test", "", ""))
 	svc.SetDataWiper(noopWiper{})
 	return e
 }

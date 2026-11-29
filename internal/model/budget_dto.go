@@ -152,7 +152,7 @@ type ElementDebtResult struct {
 	MonthlyToFinish     string `json:"monthlyToFinish"`
 }
 
-// LabelSpendResult is one reporting label in the budget's labels block. It has
+// LabelSpendResult is one label in the budget's labels block. It has
 // no budgeted/available fields on purpose: a label carries no limit and takes no
 // part in envelope math, so only its period spend is meaningful. Amounts across
 // labels deliberately overlap and do not sum to total spend.
@@ -862,7 +862,7 @@ type BudgetTransactionResult struct {
 	Category    *TxCategoryResult `json:"category"`
 	Payee       *TxPayeeResult    `json:"payee"`
 	Tag         *TxTagResult      `json:"tag"`
-	// Reporting labels attached to the row. Always non-nil ([] when none) so a
+	// Labels attached to the row. Always non-nil ([] when none) so a
 	// client can render it without a null check, matching labelIds on the
 	// transaction feature's own wire.
 	LabelIds []string `json:"labelIds"`

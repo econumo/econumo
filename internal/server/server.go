@@ -19,6 +19,7 @@ import (
 	apponboarding "github.com/econumo/econumo/internal/onboarding"
 	"github.com/econumo/econumo/internal/shared/port"
 	appsystem "github.com/econumo/econumo/internal/system"
+	apptransaction "github.com/econumo/econumo/internal/transaction"
 	appuser "github.com/econumo/econumo/internal/user"
 	"github.com/econumo/econumo/internal/web/router"
 )
@@ -66,6 +67,8 @@ type Seams struct {
 	// suggestion job.
 	ImportsCompleter appimports.Completer
 	ImportsJobRunner func(func())
+	// TransactionCompleter replaces the AI provider the CSV column guesser asks.
+	TransactionCompleter apptransaction.Completer
 }
 
 // BuildAPI wires every resource module over the given (already opened+migrated)

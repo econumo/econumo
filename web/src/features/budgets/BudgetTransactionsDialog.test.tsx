@@ -282,7 +282,7 @@ it("a tag's Uncategorized child requests uncategorized=1 and tagId, and no categ
   expect(params.has('categoryId')).toBe(false)
 })
 
-it("a partner's row previews with its reporting tags", async () => {
+it("a partner's row previews with its labels", async () => {
   // not in the caller's own transaction list, so the preview is SYNTHESIZED
   // from the budget wire — which now carries labelIds
   server.use(

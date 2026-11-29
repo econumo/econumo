@@ -39,9 +39,9 @@ func newRegrantEnv(t *testing.T, emailVerification bool) *regrantEnv {
 		userrepo.NewAccessTokenRepo(db.Engine, db.TX),
 		server.NewUserCurrencyLookup(currencyrepo.New(db.Engine, db.TX)),
 		server.NewUserBudgetAccess(db.Engine, db.TX),
-		pwreqs, mailer.NewResetSender(cap, "noreply@econumo.test", ""),
-		userrepo.NewEmailVerificationRepo(db.Engine, db.TX), mailer.NewVerifySender(cap, "noreply@econumo.test", ""),
-		userrepo.NewEmailChangeRequestRepo(db.Engine, db.TX), mailer.NewChangeEmailSender(cap, "noreply@econumo.test", ""),
+		pwreqs, mailer.NewResetSender(cap, "noreply@econumo.test", "", ""),
+		userrepo.NewEmailVerificationRepo(db.Engine, db.TX), mailer.NewVerifySender(cap, "noreply@econumo.test", "", ""),
+		userrepo.NewEmailChangeRequestRepo(db.Engine, db.TX), mailer.NewChangeEmailSender(cap, "noreply@econumo.test", "", ""),
 		appuser.FixedAvatarPicker(appuser.DefaultAvatar), clk, nil, true, 14, emailVerification)
 	audit := userrepo.NewAuditRepo(db.Engine, db.TX)
 	svc.SetDeletion(userrepo.NewDeletionRepo(db.Engine, db.TX), audit, userrepo.NewDeletionRequestRepo(db.Engine, db.TX),

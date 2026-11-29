@@ -98,14 +98,8 @@
       "back": {
         "label": "Terug"
       },
-      "import": {
-        "label": "Importeren"
-      },
       "export": {
         "label": "Exporteren"
-      },
-      "change": {
-        "label": "Wijzigen"
       }
     },
     "date": {
@@ -243,10 +237,10 @@
           "label": "Tag"
         },
         "label": {
-          "label": "Rapportagetag"
+          "label": "Label"
         },
         "tags": {
-          "label": "Tags"
+          "label": "Tag en labels"
         },
         "author": {
           "label": "Auteur"
@@ -411,44 +405,231 @@
         }
       }
     },
-    "import_csv": {
-      "header": "CSV importeren",
-      "none": "Geen",
-      "file": {
-        "label": "CSV-bestand",
-        "hint": "Maximale bestandsgrootte: 10 MB"
-      },
-      "mapping": {
-        "description": "Koppel de kolommen uit uw CSV-bestand aan de transactievelden. Verplichte velden zijn gemarkeerd met een sterretje (*)."
-      },
-      "amount_mode": {
-        "switch_to_single": "Overschakelen naar één bedragkolom",
-        "switch_to_dual": "Splitsen in kolommen voor bij- en afschrijvingen"
-      },
-      "switch_to_manual": "Handmatig een waarde invoeren",
-      "switch_to_csv": "Een CSV-kolom gebruiken",
-      "fields": {
+    "import_wizard": {
+      "title": "Transacties importeren",
+      "steps_label": "Importstappen",
+      "needs_attention": "vraagt uw aandacht",
+      "back": "Terug",
+      "steps": {
+        "file": "Uw bestand",
         "account": "Rekening",
         "date": "Datum",
         "amount": "Bedrag",
-        "amount_inflow": "Bedrag (bijschrijving)",
-        "amount_outflow": "Bedrag (afschrijving)",
         "category": "Categorie",
         "description": "Omschrijving",
-        "description_placeholder": "Voer een omschrijving in voor alle transacties",
         "payee": "Begunstigde",
-        "tag": "Budgettag",
-        "labels": "Rapportagetags"
+        "extras": "Tags en labels",
+        "preview": "Controleren en importeren"
       },
-      "labels_separator": {
-        "button": "Scheidingsteken voor tags wijzigen",
-        "title": "Scheidingsteken voor tags",
+      "file": {
+        "title": "Kies een bestand van uw bank of een andere app",
+        "choose": "Kies een bestand",
+        "choose_another": "Kies een ander bestand",
+        "drop_here": "of sleep het hierheen",
+        "hint": "Een spreadsheetbestand (CSV), tot 10 MB",
+        "error": {
+          "too_big": "Dit bestand is groter dan 10 MB",
+          "empty": "Dit bestand is leeg",
+          "unreadable": "Dit bestand kon niet als spreadsheet (CSV) worden gelezen"
+        },
+        "none": "Nog geen bestand",
+        "reading": "Uw bestand wordt gelezen…"
+      },
+      "account": {
+        "skipped": "{count} regel heeft geen rekeningnaam en wordt overgeslagen | {count} regels hebben geen rekeningnaam en worden overgeslagen",
+        "title": "Van welke rekening zijn deze transacties?",
+        "new": "Een nieuwe rekening",
+        "existing": "Een rekening die ik al heb",
+        "column": "Elke regel vermeldt de rekening",
+        "name": "Naam van de rekening",
+        "currency": "Valuta",
+        "column_question": "Welke hiervan is de rekening?",
+        "found": "Rekeningen in uw bestand",
+        "currency_of": "Valuta voor {name}",
+        "name_hint": "U kunt de naam later wijzigen",
+        "name_placeholder": "bijv. Dagelijkse pas",
+        "currency_unknown": "Het bestand noemt {code}, die hier niet is ingesteld. U kunt deze toevoegen in Instellingen.",
+        "per_row": "Uw bestand vermeldt bij elke transactie de rekening",
+        "transactions": "{count} transactie | {count} transacties",
+        "currency_question": "Welke hiervan is de valuta?",
+        "currency_none": "Mijn bestand vermeldt geen valuta",
+        "currency_from_file": "Uw bestand vermeldt de valuta van elke rekening",
+        "currency_default": "Nieuwe rekeningen worden in {currency} aangemaakt",
+        "currency_default_hint": "Uw bestand vermeldt geen valuta",
+        "currency_new_accounts": "Valuta voor nieuwe rekeningen",
+        "status_existing": "Uw bestaande rekening · {code}",
+        "status_new": "Nieuwe rekening · {code}",
+        "change_currency": "Valuta wijzigen"
+      },
+      "date": {
+        "title": "Wanneer vond elke betaling plaats?",
+        "question": "Is {example} {dmy} of {mdy}?",
+        "skipped": "{count} regel heeft geen leesbare datum en wordt overgeslagen | {count} regels hebben geen leesbare datum en worden overgeslagen",
+        "choose": "Welke hiervan is de datum?"
+      },
+      "amount": {
+        "none_in": "Geen hiervan is geld erin",
+        "none_out": "Geen hiervan is geld eruit",
+        "skipped": "{count} regel heeft geen leesbaar bedrag en wordt overgeslagen | {count} regels hebben geen leesbaar bedrag en worden overgeslagen",
+        "title": "Hoeveel was elke betaling?",
+        "single": "Eén bedrag, min voor uitgaven",
+        "dual": "Geld erin en geld eruit",
+        "money_in": "Geld erin",
+        "money_out": "Geld eruit",
+        "separator_question": "Hoeveel is {example}?",
+        "spending": "Uitgaven staan er als: {example}",
+        "flip": "Tekens omdraaien",
+        "mode": "Hoe bedragen worden weergegeven",
+        "flip_hint": "Zet aan als uw bank betalingen zonder min toont",
+        "example_label": "Zo zien betalingen eruit",
+        "choose": "Welke hiervan is het bedrag?",
+        "choose_in": "Welke hiervan is geld erin?",
+        "choose_out": "Welke hiervan is geld eruit?"
+      },
+      "category": {
+        "title": "Hoe zijn de betalingen ingedeeld?",
+        "choose": "Welke hiervan is de categorie?",
+        "none": "Het bestand heeft geen categorie",
+        "none_found": "Uw bestand heeft geen categorieën. U kunt de transacties later in categorieën indelen.",
+        "left_out": "Categorieën worden weggelaten. U kunt de transacties later in categorieën indelen.",
+        "found": "Categorieën in uw bestand",
+        "status_new": "Nieuwe categorie",
+        "status_existing": "Uw bestaande categorie",
+        "kind_expense": "uitgave",
+        "kind_income": "inkomsten",
+        "kind_both": "inkomsten en uitgave"
+      },
+      "description": {
+        "none": "Het bestand heeft geen omschrijving",
+        "title": "Waarvoor was elke betaling?",
+        "choose": "Welke hiervan zegt waarvoor het was?"
+      },
+      "payee": {
+        "title": "Wie is er betaald, of wie heeft u betaald?",
+        "choose": "Welke hiervan zegt wie er betaald is?",
+        "none": "Het bestand heeft geen begunstigde",
+        "none_found": "Uw bestand zegt niet wie er betaald is. U kunt begunstigden later toevoegen.",
+        "left_out": "Begunstigden worden weggelaten. U kunt ze later toevoegen.",
+        "found": "Begunstigden in uw bestand",
+        "status_new": "Nieuwe begunstigde",
+        "status_existing": "Uw bestaande begunstigde"
+      },
+      "extras": {
+        "title": "Bevat uw bestand tags of labels?",
+        "leave_out": "Niet meenemen",
+        "role": {
+          "tag": "Tag",
+          "labels": "Labels"
+        },
+        "separator_question": "Als er meerdere labels zijn, worden ze gescheiden door",
         "tab": "Tab",
         "newline": "Nieuwe regel",
-        "custom_label": "Eigen scheidingsteken"
+        "custom_separator": "Iets anders",
+        "role_hint": {
+          "tag": "Een project of een reis",
+          "labels": "Meerdere tegelijk kan"
+        },
+        "answer": "We nemen ook mee:",
+        "found": {
+          "tag": "Tags in uw bestand",
+          "labels": "Labels in uw bestand"
+        },
+        "status_new": {
+          "tag": "Nieuwe tag",
+          "labels": "Nieuw label"
+        },
+        "status_existing": {
+          "tag": "Uw bestaande tag",
+          "labels": "Uw bestaande label"
+        },
+        "status_taken": {
+          "tag": "Weggelaten: al een label",
+          "labels": "Weggelaten: al een tag"
+        }
       },
-      "tag_hint": "Een transactie kan maar één budgettag hebben. Gebruik voor meerdere tags Rapportagetags.",
-      "new_labels_count": "Deze import maakt {count} nieuwe tag aan | Deze import maakt {count} nieuwe tags aan"
+      "preview": {
+        "title": "Dit wordt toegevoegd",
+        "nothing": "Er wordt nog niets geïmporteerd.",
+        "skipped": "{count} wordt overgeslagen | {count} worden overgeslagen",
+        "from_file": "Uit het bestand:",
+        "looks_wrong": "Klopt er iets niet?",
+        "skip_row": "Deze regel overslaan",
+        "unskip_row": "Niet overslaan",
+        "fix_date": "Datum voor deze regel",
+        "fix_amount": "Bedrag voor deze regel",
+        "no_description": "Geen omschrijving",
+        "no_account": "Geen rekening gekozen",
+        "import": "{count} transactie importeren | {count} transacties importeren",
+        "importing": "Bezig met importeren…",
+        "amount_unreadable": "Dit bedrag is niet leesbaar",
+        "transactions": "Transacties",
+        "range": "{first} tot {last}",
+        "accounts": "Rekeningen",
+        "accounts_unavailable": "Uw rekeningen konden niet worden geladen, dus het is niet duidelijk welke rekeningen nieuw zijn. Controleer uw verbinding en probeer het opnieuw.",
+        "categories": "Categorieën",
+        "payees": "Begunstigden",
+        "new_count": "{count} nieuw",
+        "all_existing": "bestaan al",
+        "left_out": "Weggelaten",
+        "row": "Regel {n}",
+        "list": "Toe te voegen transacties",
+        "show_more": "Nog {count} regel tonen | Nog {count} regels tonen"
+      },
+      "skipped": {
+        "no_date": "Geen leesbare datum",
+        "no_amount": "Geen leesbaar bedrag",
+        "no_account": "Geen rekeningnaam",
+        "user_skipped": "Door u overgeslagen",
+        "unconfirmed": "Verstuurd, maar het antwoord ging verloren: controleer de rekening",
+        "too_many_labels": "Meer dan 50 labels"
+      },
+      "continue": "Doorgaan",
+      "step_of": "Stap {n} van {total} · {title}",
+      "list_hint": "Tik op een stap om die te beantwoorden of uw antwoord te wijzigen.",
+      "check_button": "{count} transactie controleren | {count} transacties controleren",
+      "ready": "{count} transactie klaar · {skipped} weggelaten | {count} transacties klaar · {skipped} weggelaten",
+      "rows": "{count} regel | {count} regels",
+      "all_steps": "Alle stappen",
+      "column_empty": "leeg",
+      "column_reference": "Een lang referentienummer",
+      "other_parts": "Andere delen van uw bestand",
+      "nothing_fits": {
+        "date": "Niets in uw bestand lijkt op een datum, dus hier is alles.",
+        "amount": "Niets in uw bestand lijkt op een bedrag, dus hier is alles.",
+        "account": "Niets in uw bestand lijkt op een rekeningnaam, dus hier is alles.",
+        "category": "Niets in uw bestand lijkt op een categorie, dus hier is alles.",
+        "description": "Niets in uw bestand lijkt op een omschrijving, dus hier is alles.",
+        "payee": "Niets in uw bestand lijkt op een begunstigde, dus hier is alles.",
+        "tags": "Niets in uw bestand lijkt op een tag of een label, dus hier is alles."
+      },
+      "only_one": {
+        "date": "Dit is het enige deel van uw bestand dat op een datum lijkt.",
+        "amount": "Dit is het enige deel van uw bestand dat op een bedrag lijkt.",
+        "account": "Dit is het enige deel van uw bestand dat op een rekeningnaam lijkt.",
+        "category": "Dit is het enige deel van uw bestand dat op een categorie lijkt.",
+        "description": "Dit is het enige deel van uw bestand dat op een omschrijving lijkt.",
+        "payee": "Dit is het enige deel van uw bestand dat op een begunstigde lijkt.",
+        "tags": "Dit is het enige deel van uw bestand dat op een tag of een label lijkt."
+      },
+      "now_used": "gebruikt voor {role}",
+      "summary": {
+        "not_chosen": "Niet gekozen",
+        "new_account": "Nieuw: {name} · {currency}",
+        "name_new_account": "Geef de nieuwe rekening een naam",
+        "none": "Geen omschrijving",
+        "with": "Met {list}",
+        "nothing_extra": "Verder niets",
+        "check": "{count} te importeren · {skipped} weggelaten | {count} te importeren · {skipped} weggelaten",
+        "from_account": "Van {name}",
+        "from_accounts": "Van {name} en nog {count} rekening | Van {name} en nog {count} rekeningen",
+        "nothing": "Geen",
+        "not_chosen_yet": "Nog niet gekozen"
+      },
+      "from": "uit ‘{name}’",
+      "change": "Wijzigen",
+      "done": "Klaar",
+      "names_more": "en nog {count}",
+      "status_left_out": "Weggelaten (gedeelde rekening)"
     },
     "import_result": {
       "success_title": "Import voltooid",
@@ -456,11 +637,13 @@
       "error_title": "Import mislukt",
       "imported": "{count} transactie geïmporteerd | {count} transacties geïmporteerd",
       "failed": "{count} transactie mislukt | {count} transacties mislukt",
+      "unconfirmed": "{count} transactie is verstuurd, maar het antwoord ging verloren: controleer de rekening | {count} transacties zijn verstuurd, maar het antwoord ging verloren: controleer de rekening",
       "errors_detail": "Foutdetails",
       "row": "Rij",
       "rows": "Rijen",
       "more": "meer",
-      "and_more": "en nog {count} fout(en)"
+      "and_more": "en nog {count} fout(en)",
+      "retry": "De rest opnieuw proberen"
     },
     "export_csv": {
       "export_csv_form": {
@@ -956,15 +1139,25 @@
       "header": "Geïmporteerd uit"
     },
     "rules": {
-      "field": { "external_payee": "Begunstigde", "description": "Omschrijving" },
-      "type": { "contains": "bevat", "prefix": "begint met", "exact": "is precies" },
-      "action": { "classify": "Classificeren", "skip": "Overslaan" },
+      "field": {
+        "external_payee": "Begunstigde",
+        "description": "Omschrijving"
+      },
+      "type": {
+        "contains": "bevat",
+        "prefix": "begint met",
+        "exact": "is precies"
+      },
+      "action": {
+        "classify": "Classificeren",
+        "skip": "Overslaan"
+      },
       "prompt": {
         "title": "Importregel maken",
         "changed_category": "U hebt de categorie ingesteld op {name}. Een regel maken voor vergelijkbare imports?",
         "changed_payee": "U hebt de begunstigde ingesteld op {name}. Een regel maken voor vergelijkbare imports?",
         "changed_tag": "U hebt de tag ingesteld op {name}. Een regel maken voor vergelijkbare imports?",
-        "changed_labels": "U hebt de tags {names} toegevoegd. Een regel maken voor vergelijkbare imports?",
+        "changed_labels": "U hebt de labels {names} toegevoegd. Een regel maken voor vergelijkbare imports?",
         "existing_rule": "Deze transactie is geclassificeerd door de regel “{rule}”.",
         "match_count": "Komt overeen met {count} transacties in deze import",
         "not_now": "Niet nu",
@@ -991,8 +1184,8 @@
         "case_sensitive": "Hoofdlettergevoelig",
         "category": "Categorie",
         "payee": "Begunstigde",
-        "tag": "Budgettag",
-        "labels": "Rapportagetags",
+        "tag": "Tag",
+        "labels": "Labels",
         "match_count": "Komt overeen met {count} geïmporteerde transacties",
         "when": "Als",
         "then": "Dan",
@@ -1027,7 +1220,12 @@
       "account": "Rekening",
       "reimport": "Opnieuw importeren",
       "reimport_hint": "Importeer haar opnieuw om haar terug te zetten, of om haar te koppelen aan een transactie die u zelf hebt ingevoerd, zoals een overboeking.",
-      "reimported": { "created": "Opnieuw geïmporteerd", "matched": "Gekoppeld aan een bestaande transactie", "queued": "Opnieuw geïmporteerd; ze wacht in de inbox", "skipped": "Niet toegevoegd: een overslaanregel of een genegeerde rekening is van toepassing" }
+      "reimported": {
+        "created": "Opnieuw geïmporteerd",
+        "matched": "Gekoppeld aan een bestaande transactie",
+        "queued": "Opnieuw geïmporteerd; ze wacht in de inbox",
+        "skipped": "Niet toegevoegd: een overslaanregel of een genegeerde rekening is van toepassing"
+      }
     },
     "suggestions": {
       "dismiss": "Negeren",
@@ -1764,8 +1962,9 @@
             }
           },
           "labels": {
-            "heading": "Rapportagetags",
-            "info": "Rapportagetags laten zien waaraan uw geld wordt besteed. Markeer personen, huisdieren of plaatsen — een kind, een hond, een tweede woning — en zie hoeveel u uitgeeft. Een transactie kan meerdere rapportagetags dragen."
+            "heading": "Labels",
+            "info": "Labels laten zien waaraan uw geld wordt besteed. Markeer personen, huisdieren of plaatsen — een kind, een hond, een tweede woning — en zie hoeveel u uitgeeft. Een transactie kan meerdere labels dragen.",
+            "empty": "Deze maand geen uitgaven met labels"
           },
           "uncategorized": {
             "info": "Uitgaven zonder categorie. Wijs deze transacties een categorie toe, dan verhuizen ze naar het budget hierboven, waar u ze kunt inplannen."
@@ -2072,12 +2271,12 @@
     "tags": {
       "pages": {
         "settings": {
-          "menu_item": "Tags",
-          "header": "Tags",
-          "info": "Budgettags helpen u een project of gebeurtenis te plannen — een vakantie, een bruiloft, een verbouwing. Een transactie kan er maar één dragen, zodat u de totale uitgave kunt plannen. Rapportagetags laten zien waar uw geld heen gaat: markeer personen, huisdieren of plaatsen. Daarvan kan een transactie er meerdere dragen — ze spelen geen rol in de budgettering.",
-          "section_budget": "Budgettags",
-          "section_reporting": "Rapportagetags",
-          "create_tag": "Tag aanmaken",
+          "menu_item": "Tags en labels",
+          "header": "Tags en labels",
+          "info": "Tags helpen u een project of gebeurtenis te plannen — een vakantie, een bruiloft, een verbouwing. Een transactie kan maar één tag dragen, zodat u de totale uitgave kunt plannen. Labels laten zien waar uw geld heen gaat: markeer personen, huisdieren of plaatsen. Een transactie kan meerdere labels dragen — ze spelen geen rol in de budgettering.",
+          "section_budget": "Tags",
+          "section_reporting": "Labels",
+          "create_tag": "Tag of label aanmaken",
           "archived_item": "Gearchiveerd"
         }
       },
@@ -2096,15 +2295,15 @@
       "forms": {
         "tag": {
           "kind": {
-            "tag": "Budgettag",
-            "label": "Rapportagetag",
-            "tag_option": "Budgettag",
+            "tag": "Tag",
+            "label": "Label",
+            "tag_option": "Tag",
             "tag_hint": "Plan een project of gebeurtenis. Slechts één tag per transactie.",
-            "label_option": "Rapportagetag",
-            "label_hint": "Analyseer waaraan het geld is besteed. Meerdere tags per transactie toegestaan.",
-            "locked_note": "Het doel van een tag kan na het aanmaken niet meer worden gewijzigd."
+            "label_option": "Label",
+            "label_hint": "Analyseer waaraan het geld is besteed. Meerdere labels per transactie toegestaan.",
+            "locked_note": "Na het aanmaken kan een tag geen label meer worden, en een label geen tag."
           },
-          "add_button": "Tag toevoegen",
+          "add_button": "Tag of label toevoegen",
           "name": {
             "label": "Naam",
             "validation": {
@@ -2123,20 +2322,20 @@
       },
       "modals": {
         "edit": {
-          "header": "Tag bewerken"
+          "header": "Label bewerken"
         },
         "create": {
-          "header": "Nieuwe tag"
+          "header": "Nieuw label"
         },
         "delete": {
-          "title": "Tag verwijderen?"
+          "title": "Label verwijderen?"
         }
       },
       "forms": {
         "label": {
           "name": {
             "validation": {
-              "invalid_name": "Tagnaam moet 3-64 tekens bevatten"
+              "invalid_name": "Labelnaam moet 3-64 tekens bevatten"
             }
           }
         }
@@ -2316,7 +2515,7 @@
       "categories": "Categorieën",
       "payees": "Begunstigden",
       "tags": "Tags",
-      "labels": "Rapportagetags",
+      "labels": "Labels",
       "recurring": "Terugkerend",
       "transactions": "Transacties"
     },
@@ -2623,9 +2822,9 @@
       "rule_skip_not_applicable": "Een overslaan-regel kan niet worden toegepast op bestaande transacties"
     },
     "label": {
-      "name_length": "Tagnaam moet {min}-{max} tekens bevatten.",
-      "cannot_be_merged": "De geselecteerde tags kunnen niet worden samengevoegd.",
-      "list_empty": "De lijst met tags is leeg."
+      "name_length": "Labelnaam moet {min}-{max} tekens bevatten.",
+      "cannot_be_merged": "De geselecteerde labels kunnen niet worden samengevoegd.",
+      "list_empty": "De lijst met labels is leeg."
     },
     "debt": {
       "payments_dont_cover": "De betalingen dekken het saldo niet. Verhoog de betaling of kies een latere datum voor de laatste betaling.",
@@ -2667,7 +2866,7 @@
     },
     "tag": {
       "name_length": "Tagnaam moet {min}-{max} tekens bevatten.",
-      "already_exists": "Deze tag bestaat al.",
+      "already_exists": "Er bestaat al een tag of label met deze naam.",
       "cannot_be_merged": "De geselecteerde tags kunnen niet worden samengevoegd.",
       "list_empty": "De lijst met tags is leeg."
     },
@@ -2681,7 +2880,7 @@
       "account_not_available": "Deze rekening is niet beschikbaar voor deze bewerking.",
       "item_not_available": "Deze transactie is niet beschikbaar voor deze bewerking.",
       "invalid_import_file": "Upload een geldig CSV-bestand.",
-      "too_many_labels": "Een transactie kan maximaal 50 rapportagetags hebben.",
+      "too_many_labels": "Een transactie kan maximaal 50 labels hebben.",
       "account_deleted": "Deze rekening is verwijderd.",
       "category_type_mismatch": "Het categorietype moet overeenkomen met het transactietype.",
       "day_changed": "Deze dag is intussen gewijzigd. Vernieuw en probeer het opnieuw.",
@@ -2705,37 +2904,61 @@
     }
   },
   "emails": {
+    "common": {
+      "greeting": "Hallo {name},",
+      "greeting_anonymous": "Hallo,",
+      "code_label": "Bevestigingscode",
+      "code_text": "Uw bevestigingscode is: {code}.",
+      "tagline": "Beheer geld. Samen.",
+      "open_app": "Econumo openen"
+    },
     "reset": {
       "subject": "Bevestigingscode voor het resetten van uw wachtwoord",
-      "body": "Hallo {name},\nUw bevestigingscode is: {code}.\n\nAls u deze code niet hebt aangevraagd, kunt u dit bericht negeren.\n\n--\nEconumo — Beheer geld. Samen.\n"
+      "heading": "Stel uw wachtwoord opnieuw in",
+      "body": "Voer deze code in Econumo in om een nieuw wachtwoord te kiezen.",
+      "note": "Als u deze code niet hebt aangevraagd, kunt u dit bericht negeren. Uw wachtwoord blijft ongewijzigd."
     },
     "verify": {
       "subject": "Verificatiecode voor uw e-mailadres",
-      "body": "Hallo {name},\nUw bevestigingscode is: {code}.\n\nVoer deze code in op het inlogscherm om uw e-mailadres te bevestigen.\n\nAls u geen Econumo-account hebt aangemaakt, kunt u dit bericht negeren.\n\n--\nEconumo — Beheer geld. Samen.\n"
+      "heading": "Bevestig uw e-mailadres",
+      "body": "Voer deze code in op het inlogscherm om uw e-mailadres te bevestigen.",
+      "note": "Als u geen Econumo-account hebt aangemaakt, kunt u dit bericht negeren."
     },
     "change_email": {
       "subject": "Bevestig uw nieuwe e-mailadres",
-      "body": "Hallo {name},\n\nGebruik deze code om uw nieuwe e-mailadres te bevestigen: {code}\n\nDe code verloopt over 10 minuten. Als u dit niet hebt aangevraagd, kunt u dit bericht negeren."
+      "heading": "Bevestig uw nieuwe e-mailadres",
+      "body": "Gebruik deze code om uw nieuwe e-mailadres te bevestigen. De code verloopt over 10 minuten.",
+      "note": "Als u dit niet hebt aangevraagd, kunt u dit bericht negeren."
     },
     "change_email_notice": {
       "subject": "Wijziging van e-mailadres aangevraagd",
-      "body": "Hallo {name},\n\nIemand heeft aangevraagd om het e-mailadres van uw account te wijzigen in {email}. Als u dit niet was, wijzig dan onmiddellijk uw wachtwoord."
+      "heading": "Wijziging van e-mailadres aangevraagd",
+      "body": "Iemand heeft aangevraagd om het e-mailadres van uw account te wijzigen in {email}.",
+      "note": "Als u dit niet was, wijzig dan onmiddellijk uw wachtwoord."
     },
     "identity_linked": {
       "subject": "Nieuwe aanmeldmethode toegevoegd",
-      "body": "Hallo {name},\n\nUw {provider}-account is zojuist aan uw Econumo-account gekoppeld en kan nu worden gebruikt om in te loggen.\n\nAls u dit niet was, ontkoppel het account dan in Instellingen en wijzig uw wachtwoord.\n\n--\nEconumo — Geld beheren. Samen.\n"
+      "heading": "Nieuwe aanmeldmethode toegevoegd",
+      "body": "Uw {provider}-account is zojuist aan uw Econumo-account gekoppeld en kan nu worden gebruikt om in te loggen.",
+      "note": "Als u dit niet was, ontkoppel het account dan in Instellingen en wijzig uw wachtwoord."
     },
     "identity_unlinked": {
       "subject": "Aanmeldmethode verwijderd",
-      "body": "Hallo {name},\n\nUw {provider}-account is zojuist ontkoppeld van uw Econumo-account en kan niet meer worden gebruikt om in te loggen.\n\nAls u dit niet was, wijzig dan uw wachtwoord en controleer de gekoppelde accounts in Instellingen.\n\n--\nEconumo — Geld beheren. Samen.\n"
+      "heading": "Aanmeldmethode verwijderd",
+      "body": "Uw {provider}-account is zojuist ontkoppeld van uw Econumo-account en kan niet meer worden gebruikt om in te loggen.",
+      "note": "Als u dit niet was, wijzig dan uw wachtwoord en controleer de gekoppelde accounts in Instellingen."
     },
     "inactivity_notice": {
       "subject": "Uw Econumo-gegevens staan gepland voor verwijdering",
-      "body": "Hallo {name},\n\nVolgens ons beleid verwijderen we de gegevens van gebruikers die {days} dagen inactief zijn geweest. Als u uw gegevens wilt behouden, log dan in."
+      "heading": "Uw gegevens staan gepland voor verwijdering",
+      "body": "Volgens ons beleid verwijderen we de gegevens van gebruikers die {days} dagen inactief zijn geweest.",
+      "note": "Als u uw gegevens wilt behouden, log dan in."
     },
     "delete_data": {
       "subject": "Bevestig het verwijderen van uw gegevens",
-      "body": "Hallo {name},\n\nGebruik deze code om te bevestigen dat u uw Econumo-gegevens wilt verwijderen: {code}\n\nDe code verloopt over 10 minuten. Als u dit niet hebt aangevraagd, wijzig dan uw wachtwoord."
+      "heading": "Bevestig het verwijderen van uw gegevens",
+      "body": "Gebruik deze code om te bevestigen dat u uw Econumo-gegevens wilt verwijderen. De code verloopt over 10 minuten.",
+      "note": "Als u dit niet hebt aangevraagd, wijzig dan uw wachtwoord."
     }
   }
 }

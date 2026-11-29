@@ -74,7 +74,7 @@ func newSelfDeleteEnvWrapped(t *testing.T, wrap func(appuser.Repository, *testCl
 		requests: userrepo.NewDeletionRequestRepo(db.Engine, db.TX),
 	}
 	svc.SetDeletion(e.store, userrepo.NewAuditRepo(db.Engine, db.TX), e.requests, appuser.DeletionConfig{InactiveMonths: 12, DeletionDays: 30})
-	svc.SetDeletionSender(mailer.NewDeletionSender(e.mail, "noreply@econumo.test", ""))
+	svc.SetDeletionSender(mailer.NewDeletionSender(e.mail, "noreply@econumo.test", "", ""))
 	return e
 }
 
@@ -96,7 +96,7 @@ func (e *selfDeleteEnv) marked(t *testing.T, uid vo.Id) model.DeletionState {
 	return st
 }
 
-var deletionCodeRe = regexp.MustCompile(`delete your Econumo data: (\d{6})`)
+var deletionCodeRe = regexp.MustCompile(`Your confirmation code is: (\d{6})`)
 
 func (e *selfDeleteEnv) lastCode(t *testing.T) string {
 	t.Helper()

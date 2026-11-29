@@ -10,7 +10,7 @@ import (
 
 func TestDeletionSender_InactivityNotice(t *testing.T) {
 	c := &captureMailer{}
-	s := NewDeletionSender(c, "from@econumo.test", "reply@econumo.test")
+	s := NewDeletionSender(c, "from@econumo.test", "reply@econumo.test", "")
 	if err := s.SendInactivityNotice(context.Background(), "de", "user@x.test", "Alice", 365); err != nil {
 		t.Fatalf("send: %v", err)
 	}
@@ -25,8 +25,8 @@ func TestDeletionSender_InactivityNotice(t *testing.T) {
 		t.Errorf("subject = %q, want the German one", m.Subject)
 	}
 	for _, want := range []string{"Alice", "365"} {
-		if !strings.Contains(m.Text, want) {
-			t.Errorf("body missing %q:\n%s", want, m.Text)
+		if !strings.Contains(m.Text, want) || !strings.Contains(m.HTML, want) {
+			t.Errorf("text or html missing %q:\n%s", want, m.Text)
 		}
 	}
 	if len(m.Cc) != 0 {
@@ -34,23 +34,24 @@ func TestDeletionSender_InactivityNotice(t *testing.T) {
 	}
 }
 
-func TestDeletionSender_InactivityNoticeCarriesAppLinkOnce(t *testing.T) {
+func TestDeletionSender_InactivityNoticeEnglish(t *testing.T) {
 	c := &captureMailer{}
-	s := NewDeletionSender(WithAppLink(c, "https://app.econumo.test"), "from@econumo.test", "")
+	s := NewDeletionSender(c, "from@econumo.test", "", testAppURL)
 	if err := s.SendInactivityNotice(context.Background(), "en", "user@x.test", "Alice", 365); err != nil {
 		t.Fatalf("send: %v", err)
 	}
-	if n := strings.Count(c.msg.Text, "https://app.econumo.test"); n != 1 {
-		t.Errorf("app URL appears %d times, want once:\n%s", n, c.msg.Text)
+	want := "Hi Alice,\n\nUnder our policy we delete the data of users inactive for 365 days.\n\nIf you want to keep your data, sign in.\n\n--\nEconumo — Manage money. Together.\n" + testAppURL + "\n"
+	if c.msg.Text != want {
+		t.Fatalf("en body drifted:\n%q\nwant:\n%q", c.msg.Text, want)
 	}
-	if !strings.HasSuffix(c.msg.Text, "\nhttps://app.econumo.test") {
-		t.Errorf("app URL should end the body:\n%s", c.msg.Text)
+	if n := strings.Count(c.msg.Text, testAppURL); n != 1 {
+		t.Errorf("app URL appears %d times, want once", n)
 	}
 }
 
 func TestDeletionSender_DeletionCode(t *testing.T) {
 	c := &captureMailer{}
-	s := NewDeletionSender(c, "from@econumo.test", "reply@econumo.test")
+	s := NewDeletionSender(c, "from@econumo.test", "reply@econumo.test", "")
 	ctx := reqctx.WithLanguage(context.Background(), "en")
 	if err := s.SendDeletionCode(ctx, "user@x.test", "Alice", "abc123def456"); err != nil {
 		t.Fatalf("send: %v", err)
@@ -60,8 +61,8 @@ func TestDeletionSender_DeletionCode(t *testing.T) {
 		t.Errorf("message = %+v", m)
 	}
 	for _, want := range []string{"Alice", "abc123def456"} {
-		if !strings.Contains(m.Text, want) {
-			t.Errorf("body missing %q:\n%s", want, m.Text)
+		if !strings.Contains(m.Text, want) || !strings.Contains(m.HTML, want) {
+			t.Errorf("text or html missing %q:\n%s", want, m.Text)
 		}
 	}
 	if len(m.Cc) != 0 {
