@@ -297,7 +297,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
           </>
         )}
 
-        <CardField label={t('recurring.modal.form.schedule.label')} htmlFor="rt-schedule">
+        <CardField label={t('recurring.modal.form.schedule.label')} htmlFor="rt-schedule" error={errors.endsAt}>
           <div className="[&_button]:h-auto [&_button]:w-full [&_button]:border-0 [&_button]:bg-transparent [&_button]:p-0 [&_button]:text-sm [&_button]:shadow-none [&_button]:focus-visible:ring-0">
             <OptionSelect
               id="rt-schedule"
@@ -309,12 +309,11 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
               options={SCHEDULE_ORDER.map((schedule) => ({ value: schedule, label: t(`recurring.schedule.${schedule}`) }))}
             />
           </div>
-        </CardField>
-
-        <CardField label={t('recurring.modal.form.ends_on.label')} error={errors.endsAt}>
-          <div className="flex items-center gap-2">
+          <div className="mt-1.5 flex min-w-0 items-center gap-2 border-t border-border/60 pt-1.5">
+            <span className="shrink-0 text-xs text-muted-foreground">{t('recurring.modal.form.ends_on.label')}</span>
             <TransactionDatePicker
               variant="field"
+              className="flex-1 text-xs md:text-xs"
               label={t('recurring.modal.form.ends_on.label')}
               placeholder={t('recurring.modal.form.ends_on.placeholder')}
               value={form.endsAt ? dayKey(form.endsAt) : ''}
@@ -334,7 +333,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
                   patch({ endsAt: null })
                 }}
               >
-                <X className="size-4" />
+                <X className="size-3.5" />
               </button>
             ) : null}
           </div>
