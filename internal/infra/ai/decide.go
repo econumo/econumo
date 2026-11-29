@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"sync"
@@ -20,6 +21,10 @@ const (
 // MaxDecisionQuestions is the most questions one decisions request may carry
 // (the provider refuses more).
 const MaxDecisionQuestions = 200
+
+// MaxDecisionChoices is the most options one choice question may carry (the
+// provider refuses 256).
+const MaxDecisionChoices = 255
 
 // decideParallel bounds the parts of one DecideAll in flight at once.
 const decideParallel = 4
@@ -62,10 +67,14 @@ type decisionPayload struct {
 }
 
 type decisionReply struct {
-	Answers map[string]Answer `json:"answers"`
+	Answers map[string]json.RawMessage `json:"answers"`
 }
 
-var errDecisionsOff = errors.New("ai: decisions are not configured")
+var (
+	errDecisionsOff     = errors.New("ai: decisions are not configured")
+	errTooManyQuestions = fmt.Errorf("ai: a decisions request carries at most %d questions", MaxDecisionQuestions)
+	errTooManyChoices   = fmt.Errorf("ai: a choice question carries at most %d options", MaxDecisionChoices)
+)
 
 // Decide sends one decisions request on behalf of userID and returns the
 // answers keyed by question id. Like Complete, errors carry the HTTP status
@@ -77,7 +86,20 @@ func (c *Client) Decide(ctx context.Context, userID string, req DecisionRequest)
 	if len(req.Questions) == 0 {
 		return map[string]Answer{}, nil
 	}
-	body, err := json.Marshal(decisionPayload{Model: c.cfg.DecisionModel, State: req.State, Questions: req.Questions})
+	if len(req.Questions) > MaxDecisionQuestions {
+		return nil, errTooManyQuestions
+	}
+	for _, q := range req.Questions {
+		if len(q.Criteria) > MaxDecisionChoices {
+			return nil, errTooManyChoices
+		}
+	}
+	state := req.State
+	if state == nil {
+		// The provider refuses a null state.
+		state = struct{}{}
+	}
+	body, err := json.Marshal(decisionPayload{Model: c.cfg.DecisionModel, State: state, Questions: req.Questions})
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +122,15 @@ func (c *Client) Decide(ctx context.Context, userID string, req DecisionRequest)
 	if err := json.Unmarshal(raw, &out); err != nil || out.Answers == nil {
 		return nil, ErrMalformedResponse
 	}
-	return out.Answers, nil
+	answers := make(map[string]Answer, len(out.Answers))
+	for id, rawAnswer := range out.Answers {
+		var a Answer
+		// One unreadable answer leaves only that question unanswered.
+		if json.Unmarshal(rawAnswer, &a) == nil {
+			answers[id] = a
+		}
+	}
+	return answers, nil
 }
 
 // DecideAll splits req into parts of at most perRequest questions (and never

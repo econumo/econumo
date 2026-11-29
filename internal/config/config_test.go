@@ -989,9 +989,9 @@ func TestLoad_DeprecatedAIScheme(t *testing.T) {
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	for _, tc := range []struct{ dsn, scheme string }{
-		{"openai://k@api.openai.com?model=m", "openai"},
-		{"anthropic://k@api.anthropic.com?model=m", "anthropic"},
-		{"openrouter://k@openrouter.ai?model=m", ""},
+		{"openai://sk-SECRET-test@api.openai.com?model=m", "openai"},
+		{"anthropic://sk-SECRET-test@api.anthropic.com?model=m", "anthropic"},
+		{"openrouter://sk-SECRET-test@openrouter.ai?model=m", ""},
 	} {
 		h := &recordingHandler{}
 		slog.SetDefault(slog.New(h))
@@ -1015,15 +1015,17 @@ func TestLoad_DeprecatedAIScheme(t *testing.T) {
 			t.Fatalf("%s: deprecation records = %d", tc.dsn, len(hits))
 		}
 		var scheme string
+		full := hits[0].Message
 		hits[0].Attrs(func(a slog.Attr) bool {
 			if a.Key == "scheme" {
 				scheme = a.Value.String()
 			}
-			if a.Value.String() == "k" || strings.Contains(a.Value.String(), "k@") {
-				t.Errorf("%s: record carries the key in %s", tc.dsn, a.Key)
-			}
+			full += " " + a.Key + "=" + a.Value.String()
 			return true
 		})
+		if strings.Contains(full, "SECRET") {
+			t.Fatalf("%s: record carries the key: %s", tc.dsn, full)
+		}
 		if scheme != tc.scheme {
 			t.Fatalf("%s: scheme attr = %q", tc.dsn, scheme)
 		}

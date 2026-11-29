@@ -262,3 +262,68 @@ func TestDecideAll_AtMostFourInFlight(t *testing.T) {
 		t.Fatalf("max in flight = %d", m)
 	}
 }
+
+func TestDecide_SkipsMalformedAnswer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"answers":{"c1":{"type":"choice","choice":"card","confidence":"high"},"a1":{"type":"noul","noul":0.4}}}`)
+	}))
+	defer srv.Close()
+	got, err := decideClient(srv.URL).Decide(context.Background(), "u1", DecisionRequest{Questions: map[string]Question{"a1": {}, "c1": {}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["c1"]; ok {
+		t.Fatalf("malformed c1 must be left unanswered: %+v", got["c1"])
+	}
+	if got["a1"].Noul != 0.4 {
+		t.Fatalf("a1 = %+v", got["a1"])
+	}
+}
+
+func TestDecide_RefusesOversizedRequests(t *testing.T) {
+	var calls atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		_, _ = io.WriteString(w, `{"answers":{}}`)
+	}))
+	defer srv.Close()
+	options := make(map[string]string, MaxDecisionChoices+1)
+	for i := range MaxDecisionChoices + 1 {
+		options[fmt.Sprintf("o%d", i)] = "d"
+	}
+	for name, qs := range map[string]map[string]Question{
+		"too many questions": questions(MaxDecisionQuestions + 1),
+		"too many choices":   {"c1": {Type: QuestionChoice, Instructions: "i", Criteria: options}},
+	} {
+		if _, err := decideClient(srv.URL).Decide(context.Background(), "u1", DecisionRequest{Questions: qs}); err == nil {
+			t.Fatalf("%s: expected an error", name)
+		}
+	}
+	if calls.Load() != 0 {
+		t.Fatalf("calls = %d", calls.Load())
+	}
+	delete(options, "o0")
+	if _, err := decideClient(srv.URL).Decide(context.Background(), "u1", DecisionRequest{Questions: map[string]Question{"c1": {Type: QuestionChoice, Criteria: options}}}); err != nil {
+		t.Fatalf("255 options must pass: %v", err)
+	}
+}
+
+func TestDecide_NilStateSendsEmptyObject(t *testing.T) {
+	var state json.RawMessage
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			State json.RawMessage `json:"state"`
+		}
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		state = body.State
+		_, _ = io.WriteString(w, `{"answers":{}}`)
+	}))
+	defer srv.Close()
+	if _, err := decideClient(srv.URL).Decide(context.Background(), "u1", DecisionRequest{Questions: map[string]Question{"a1": {}}}); err != nil {
+		t.Fatal(err)
+	}
+	if string(state) != "{}" {
+		t.Fatalf("state = %s", state)
+	}
+}
