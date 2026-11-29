@@ -61,7 +61,7 @@ func TestBuildIconDecision_UsesCatalogue(t *testing.T) {
 				if q.Type != ai.QuestionChoice {
 					t.Fatalf("%s type = %q", it.Key, q.Type)
 				}
-				if len(q.Criteria) != 255 || len(icons.Names) != 255 || !maps.Equal(q.Criteria, icons.Descriptions) {
+				if len(q.Criteria) != 255 || len(icons.AIChoices) != 255 || !maps.Equal(q.Criteria, icons.Descriptions) || q.Criteria[icons.Placeholder] != "" {
 					t.Fatalf("%s criteria: %d options, want the 255 described catalogue icons", it.Key, len(q.Criteria))
 				}
 				if !strings.Contains(q.Instructions, it.Key) || !strings.Contains(q.Instructions, `"`+it.Name+`"`) {
@@ -90,6 +90,7 @@ func TestPickedIcon(t *testing.T) {
 		{ai.Answer{Type: "refusal", Choice: "home", Confidence: 1}, ""},
 		{ai.Answer{Type: ai.QuestionNoul, Choice: "home", Confidence: 1}, ""},
 		{ai.Answer{Type: ai.QuestionChoice, Choice: "rocket_ship", Confidence: 1}, ""},
+		{ai.Answer{Type: ai.QuestionChoice, Choice: icons.Placeholder, Confidence: 1}, ""},
 		{ai.Answer{}, ""},
 	} {
 		if got := pickedIcon(tc.a); got != tc.want {

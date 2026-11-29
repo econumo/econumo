@@ -312,8 +312,8 @@ func idSet(ids []vo.Id) map[string]bool {
 // create-time default and the icons the CSV import gives what it creates. Only
 // such items get an AI icon; an icon the user picked is never replaced.
 var (
-	repaintableCategory = map[string]bool{model.DefaultIcon: true, model.LegacyDefaultIcon: true, model.ImportCategoryIcon: true}
-	repaintableAccount  = map[string]bool{model.ImportAccountIcon: true}
+	repaintableCategory = map[string]bool{model.PlaceholderIcon: true, model.LegacyStarIcon: true, model.LegacyDefaultIcon: true, model.LegacyImportCategoryIcon: true}
+	repaintableAccount  = map[string]bool{model.PlaceholderIcon: true, model.LegacyImportAccountIcon: true}
 )
 
 // reviewCategoryIcons asks for an icon per active own category in only still

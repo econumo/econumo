@@ -473,29 +473,39 @@ navigation (single-pane vs sidebar).
       category or account never changes its icon. Typing fast or a slow
       provider shows no error.
 - [ ] With AI, a category created inline from the transaction dialog's
-      category picker ("Create Mortgage") saves at once with the default icon
+      category picker ("Create Mortgage") saves at once with the empty-ring placeholder
       and, a few seconds later, shows a matching icon in the picker and the
       category list without a reload; if its icon was changed in the
       meantime (here or on another device), that icon stays, and a rename
-      made meanwhile is kept. Without AI it keeps the default icon.
+      made meanwhile is kept. Without AI it keeps the placeholder.
 - [ ] With AI, a name that got a suggested icon and is then renamed to
       something with no match (e.g. "Rent" -> "Xyz") goes back to the
-      default icon instead of keeping the old suggestion.
+      empty-ring placeholder instead of keeping the old suggestion.
 - [ ] 📱 A readonly (lapsed trial) user gets no AI on a server with AI: the New category and
-      New account dialogs keep the default icon while a name is typed, and Settings > Profile
+      New account dialogs keep the empty-ring placeholder while a name is typed, and Settings > Profile
       still shows their AI switch as they left it. After access is restored (`user:set-access`),
       icons are suggested again and any Suggested rules they had come back in the Inbox.
-- [ ] 📱 A new category or envelope starts with a star icon and a new
-      account with a credit card, never a house: the New category, New
+- [ ] 📱 A new category, envelope or account starts with the empty-ring
+      placeholder icon, never a house, star or card: the New category, New
       envelope and New account dialogs, a new row on onboarding's Categories
-      and Accounts steps, and a category created inline from a picker. With
-      AI the star or card then changes to a suggested icon.
+      and Accounts steps, a category created inline from a picker, a category
+      created through the API or MCP without an icon, and the categories and
+      accounts a CSV import creates. With AI the ring then changes to a
+      suggested icon; items still on an old default (star, local_offer,
+      category, wallet) are repainted the same way.
 - [ ] 📱 The icon picker (New category, New envelope, New account, edit
-      dialogs) offers 255 icons and no longer lists change_history,
+      dialogs) offers 256 icons, the empty ring last. It lists the new money
+      and everyday icons (e.g. atm, contactless, request_quote, show_chart,
+      send_money, storefront, medication, dentistry, liquor, work,
+      car_crash, plumbing, cleaning_services, content_cut, stroller, gavel,
+      card_giftcard, camping) and no longer lists change_history,
       fingerprint, assistant_navigation, functions, not_listed_location,
-      my_location, near_me, navigation, time_to_leave, mode_edit or
-      sports_kabaddi; an account or category that already uses one of them
-      still shows it.
+      my_location, near_me, navigation, time_to_leave, mode_edit,
+      sports_kabaddi, nor the 37 removed in the rebalance (e.g.
+      sports_volleyball, kayaking, surfing, snowmobile, mood, android, mouse,
+      print, layers, tag, alarm, castle, factory, mic, soup_kitchen); an
+      account or category that already uses one of them still shows it, and
+      tags keep their tag icon.
 - [ ] Onboarding never creates debts, with or without AI: after an import or
       after planning a loan category (e.g. "Mortgage") on Budget & plan, the
       budget shows no debt line and the Debts list stays empty.

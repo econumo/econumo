@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -522,6 +523,49 @@ func TestIconReview_KeysMapBackToIDs(t *testing.T) {
 	sort.Slice(accts.done, func(i, j int) bool { return accts.done[i].id < accts.done[j].id })
 	if len(accts.done) != 2 || accts.done[0] != (replacement{acct1, model.ImportAccountIcon, "credit_card"}) || accts.done[1] != (replacement{acct2, model.ImportAccountIcon, "payments"}) {
 		t.Fatalf("account icons = %+v", accts.done)
+	}
+}
+
+func TestIconReview_RepaintsThePlaceholderAndEveryOldDefault(t *testing.T) {
+	svc, dec, _, timers := newIconSvc(false)
+	cats, accts := &recordingReplacer{}, &recordingReplacer{}
+	catIcons := []string{"radio_button_unchecked", "star", "local_offer", "category", "pets"}
+	var catRows []model.CategoryResult
+	var catIDs []string
+	for i, icon := range catIcons {
+		id := fmt.Sprintf("00000000-0000-7000-8000-0000000001%02d", i)
+		catIDs = append(catIDs, id)
+		catRows = append(catRows, model.CategoryResult{Id: id, Name: "Cat " + icon, Type: "expense", Icon: icon})
+	}
+	acctIcons := []string{"radio_button_unchecked", "wallet", "credit_card"}
+	var acctRows []model.OnboardingAccount
+	var acctIDs []string
+	for i, icon := range acctIcons {
+		id := fmt.Sprintf("00000000-0000-7000-8000-0000000002%02d", i)
+		acctIDs = append(acctIDs, id)
+		acctRows = append(acctRows, model.OnboardingAccount{ID: id, OwnerID: me, Name: "Acct " + icon, CurrencyCode: "EUR", Icon: icon})
+	}
+	svc.SetSteps(onboarding.Steps{
+		Categories: replacingCategories{iconCategories{rows: catRows}, cats},
+		Accounts:   replacingAccounts{iconAccounts{rows: acctRows}, accts},
+	})
+	dec.answer = func(string) ai.Answer { return choice("home", 0.9) }
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(catIDs...), ids(acctIDs...))
+	timers.fire()
+	var gotCats, gotAccts []string
+	for _, r := range cats.done {
+		gotCats = append(gotCats, r.from)
+	}
+	for _, r := range accts.done {
+		gotAccts = append(gotAccts, r.from)
+	}
+	slices.Sort(gotCats)
+	slices.Sort(gotAccts)
+	if strings.Join(gotCats, ",") != "category,local_offer,radio_button_unchecked,star" {
+		t.Fatalf("repainted categories from %v", gotCats)
+	}
+	if strings.Join(gotAccts, ",") != "radio_button_unchecked,wallet" {
+		t.Fatalf("repainted accounts from %v", gotAccts)
 	}
 }
 
