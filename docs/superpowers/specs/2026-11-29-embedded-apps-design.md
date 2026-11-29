@@ -108,7 +108,7 @@ app:update <id> --no-manifest                   # the app stops being embeddable
   "version": 1,
   "name": "Share",
   "names": { "ru": "..." },
-  "icon": "share",
+  "icon": "<a name from icons/icons.json>",
   "origin": "https://share.econumo.com",
   "scope": "read",
   "page": "/embed",
@@ -124,6 +124,10 @@ app:update <id> --no-manifest                   # the app stops being embeddable
 - A URL given to the CLI is fetched once; Econumo never refetches on its own. An app's
   release that changes the manifest needs `app:update` again.
 - `app:show` and `app:list` print whether an app is embeddable.
+- A manifest change that alters `origin` or `scope`, and `--no-manifest`, revoke every live
+  embed grant of the app in the same transaction (designer's call): users turn the app on
+  again and see the new facts. The CLI prints how many were revoked. Other changes keep
+  grants. The shell therefore never posts a token to an origin the user did not approve.
 
 ### Turning an app on
 
@@ -139,9 +143,14 @@ because the party receiving tokens is Econumo's own shell.
 - "Turn off" revokes the embed grant and its tokens, like `revoke-connected-app`. The
   existing Connected apps page lists embed grants too, labelled as shown in Econumo.
 - Reclaim, deactivate, `app:disconnect` and `app:delete` treat embed grants like any grant.
-- The 90-day idle expiry applies; minting a token counts as use.
+- The 90-day idle expiry applies; minting a token counts as use. Today only the refresh
+  path moves `last_used_at` and `expires_at`, so the mint needs a new touch query on both
+  engines.
+- An embed grant and a code-flow grant of the same app (share connected standalone) are
+  independent (designer's call): both are listed on Connected apps, "Turn off" revokes only
+  the embed grant, and revoking the standalone one leaves the embedded app on.
 
-### Routes (all under `/api/v1/authserver/`, session only)
+### Routes (all under `/api/v1/authserver/`)
 
 | Route | Purpose |
 |---|---|
@@ -150,13 +159,18 @@ because the party receiving tokens is Econumo's own shell.
 | `POST disable-app` | revoke it |
 | `POST issue-app-token` | mint an access token under the live embed grant |
 
-- `issue-app-token` and `enable-app` accept only a `session` token of scope `full`. A PAT or
-  an OAuth token gets the frozen 401.
+- `enable-app` and `issue-app-token` accept only a `session` token of scope `full`; a PAT or
+  an OAuth token gets the frozen 401. `model.Principal` carries no token kind today (a
+  full-scope PAT is indistinguishable from a session), so the kind is added to the principal
+  and checked in the handler. The other two routes accept what the rest of the API accepts.
+- `issue-app-token` is sent WITHOUT an `Idempotency-Key`: a mint is not a retried write, a
+  replay must return a token and not 409, and a key per mint would fill `idempotency_keys`.
 - `issue-app-token` takes the user row lock, captures the generation, and inserts through
   the existing fenced `IssueOAuthAccessToken`. Token lifetime 15 minutes (not the 1 hour of
   exchanged tokens: nothing revokes these on sign-out). Returns `{token, expiresAt}`.
-- `enable-app`, `disable-app` and `issue-app-token` join `ReadonlyAllowedPaths` for apps
-  whose scope cannot write (all of them in this step), so an expired trial keeps its apps.
+- `enable-app`, `disable-app` and `issue-app-token` join `ReadonlyAllowedPaths`
+  unconditionally, so an expired trial keeps its apps. The allowlist is a static path map;
+  when a writing scope exists, the handlers refuse it for a readonly caller with 402.
 - Per-user rate limit on `issue-app-token` (own scope).
 - Every new route gets apiparity scenarios, error codes in the catalogue and all 11 locales.
 
@@ -197,7 +211,9 @@ origin and accepts messages only from the frame's own window with that origin.
 | app | `launcher` | `mark`, `text`; updates the sidebar row at once |
 | app | `token` | asks for a fresh token |
 
-Unknown types are ignored by both sides. The contract is documented in `docs/apps.md` with a
+`navigate` is honoured only for routes inside the signed-in application layout. Anything
+else (`/oauth/*`, `/login`, `/logout`, `/register`, absolute URLs, another app's routes) is
+ignored. Unknown types are ignored by both sides. The contract is documented in `docs/apps.md` with a
 reference client of about a hundred lines.
 
 **Identity for the app's server.** The app's backend verifies a token by calling
@@ -240,9 +256,14 @@ register the app and assert its own user ids. This goes in `docs/apps.md`.
 
 ## Open questions for Dmitry
 
-1. Share's API calls: this design assumes share talks to Econumo from its server. If share's
+1. Does share need Econumo data after the frame is closed (a viewer opening a share link
+   later, a share that refreshes)? An embed token lasts 15 minutes, has no refresh token and
+   exists only while the owner's Econumo is open. If yes, share keeps its standalone
+   connection for that and the embedded page is only where shares are created and managed,
+   or the grant model here must change.
+2. Share's API calls: this design assumes share talks to Econumo from its server. If share's
    frame must call Econumo from the browser, registered app origins need CORS on the routes
    their scope admits, which is an addition to this design.
-2. Sidebar placement: below navigation and above accounts is a guess.
-3. Household for the family apps: left out here on purpose; needs a decision before the
+3. Sidebar placement: below navigation and above accounts is a guess.
+4. Household for the family apps: left out here on purpose; needs a decision before the
    calendar.
