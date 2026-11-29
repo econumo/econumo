@@ -349,6 +349,7 @@
       "empty": "Nog geen terugkerende transacties",
       "create": "Transactie toevoegen",
       "delete_question": "Deze terugkerende transactie verwijderen?",
+      "completed_block": "Afgerond ({count})",
       "info": "Hier staan betalingen die volgens een schema worden herhaald. De volgende betaling verschijnt op de rekeningpagina als niet geboekt — er wordt niets automatisch toegevoegd: boek of sla de betaling zelf over, waarna de datum naar de volgende opschuift."
     },
     "update": {
@@ -656,6 +657,11 @@
       "form": {
         "schedule": {
           "label": "Herhaling"
+        },
+        "ends_on": {
+          "label": "Eindigt op",
+          "placeholder": "Nooit",
+          "clear": "Einddatum wissen"
         }
       }
     },
@@ -672,7 +678,16 @@
       "skip": "Overslaan"
     },
     "make_recurring": "Terugkerend maken",
-    "not_posted": "Niet geboekt"
+    "not_posted": "Niet geboekt",
+    "complete": "Afronden",
+    "uncomplete": "Hervatten",
+    "complete_confirm": {
+      "title": "Deze terugkerende transactie afronden?",
+      "body": "Er worden geen betalingen meer verwacht. Al geboekte transacties blijven staan.",
+      "confirm": "Afronden"
+    },
+    "until": "Tot {date}",
+    "ended": "Beëindigd op {date}"
   },
   "inbox": {
     "title": "Postvak IN",

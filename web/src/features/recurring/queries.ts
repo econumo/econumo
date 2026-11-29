@@ -20,12 +20,17 @@ export function useRecurring() {
   })
 }
 
+// a template without the field (an older cached list) reads as active
+export function isCompletedRecurring(rt: RecurringDto): boolean {
+  return rt.completedAt !== null && rt.completedAt !== undefined
+}
+
 export function useActiveRecurring() {
   return useQuery({
     queryKey: queryKeys.recurring,
     queryFn: recurringApi.getRecurringList,
     staleTime: TEN_MINUTES,
-    select: (items) => byNextPayment(items).filter((r) => r.completedAt === null),
+    select: (items) => byNextPayment(items).filter((r) => !isCompletedRecurring(r)),
   })
 }
 

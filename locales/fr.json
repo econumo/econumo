@@ -349,6 +349,7 @@
       "empty": "Aucune transaction récurrente pour l’instant",
       "create": "Ajouter une transaction",
       "delete_question": "Supprimer cette transaction récurrente ?",
+      "completed_block": "Terminées ({count})",
       "info": "Les paiements qui se répètent selon un calendrier se trouvent ici. Le prochain paiement apparaît sur la page du compte comme non validé — rien n’est ajouté automatiquement : validez-le ou ignorez-le vous-même, et la date passe à la suivante."
     },
     "update": {
@@ -656,6 +657,11 @@
       "form": {
         "schedule": {
           "label": "Répétition"
+        },
+        "ends_on": {
+          "label": "Se termine le",
+          "placeholder": "Jamais",
+          "clear": "Effacer la date de fin"
         }
       }
     },
@@ -672,7 +678,16 @@
       "skip": "Ignorer"
     },
     "make_recurring": "Rendre récurrente",
-    "not_posted": "Non validée"
+    "not_posted": "Non validée",
+    "complete": "Terminer",
+    "uncomplete": "Reprendre",
+    "complete_confirm": {
+      "title": "Terminer cette transaction récurrente ?",
+      "body": "Aucun autre paiement ne sera attendu. Les transactions déjà validées sont conservées.",
+      "confirm": "Terminer"
+    },
+    "until": "Jusqu’au {date}",
+    "ended": "Terminée le {date}"
   },
   "inbox": {
     "title": "Boîte de réception",

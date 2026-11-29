@@ -43,6 +43,10 @@ export function formatDayHeading(day: string, lang = 'en'): string {
   return `${ordinal(d.getDate())} ${month} ${d.getFullYear()}`
 }
 
+export function formatShortDay(dateTime: string, lang: string): string {
+  return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', year: 'numeric' }).format(parseDateTime(dayKey(dateTime)))
+}
+
 export function isToday(day: string): boolean {
   return day === formatDate(new Date())
 }

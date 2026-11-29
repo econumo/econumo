@@ -1,4 +1,4 @@
-import { ChevronLeft, Plus } from 'lucide-react'
+import { ChevronLeft, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import { dayKey, formatDate, formatDateTime, parseDateTime } from '@/lib/datetim
 import { moneyFormat } from '@/lib/money'
 import { tryNormalize } from '@/lib/decimal'
 import { isNotEmpty, isValidFormula } from '@/lib/validation'
+import { apiFieldErrors } from '@/lib/apiError'
 import { useUiStore } from '@/app/uiStore'
 import type { OpenRecurringParams } from '@/app/uiStore'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
@@ -108,8 +109,13 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
         await updateRecurring.mutateAsync(payload)
       }
       onDone()
-    } catch {
-      // dialog stays open on failure
+    } catch (err) {
+      // dialog stays open on failure; an end date before the first payment is
+      // refused on create and belongs under the field
+      const endsAtError = apiFieldErrors(err, 'endsAt')?.[0]
+      if (endsAtError) {
+        setErrors({ endsAt: endsAtError })
+      }
     }
   }
 
@@ -302,6 +308,35 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
               onValueChange={(v) => setSchedule(v as RecurringSchedule)}
               options={SCHEDULE_ORDER.map((schedule) => ({ value: schedule, label: t(`recurring.schedule.${schedule}`) }))}
             />
+          </div>
+        </CardField>
+
+        <CardField label={t('recurring.modal.form.ends_on.label')} error={errors.endsAt}>
+          <div className="flex items-center gap-2">
+            <TransactionDatePicker
+              variant="field"
+              label={t('recurring.modal.form.ends_on.label')}
+              placeholder={t('recurring.modal.form.ends_on.placeholder')}
+              value={form.endsAt ? dayKey(form.endsAt) : ''}
+              onChange={(day) => {
+                clearError('endsAt')
+                patch({ endsAt: `${formatDate(day)} 00:00:00` })
+              }}
+            />
+            {form.endsAt ? (
+              <button
+                type="button"
+                aria-label={t('recurring.modal.form.ends_on.clear')}
+                title={t('recurring.modal.form.ends_on.clear')}
+                className="shrink-0 text-muted-foreground hover:text-foreground"
+                onClick={() => {
+                  clearError('endsAt')
+                  patch({ endsAt: null })
+                }}
+              >
+                <X className="size-4" />
+              </button>
+            ) : null}
           </div>
         </CardField>
 

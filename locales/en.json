@@ -349,6 +349,7 @@
       "empty": "No recurring transactions yet",
       "create": "Add transaction",
       "delete_question": "Delete this recurring transaction?",
+      "completed_block": "Completed ({count})",
       "info": "Payments that repeat on a schedule live here. The next payment shows on the account page as not posted — nothing is added automatically: post or skip it yourself, and the date moves to the following one."
     },
     "update": {
@@ -656,6 +657,11 @@
       "form": {
         "schedule": {
           "label": "Repeats"
+        },
+        "ends_on": {
+          "label": "Ends on",
+          "placeholder": "Never",
+          "clear": "Clear end date"
         }
       }
     },
@@ -672,7 +678,16 @@
       "skip": "Skip"
     },
     "make_recurring": "Make recurring",
-    "not_posted": "Not posted"
+    "not_posted": "Not posted",
+    "complete": "Complete",
+    "uncomplete": "Uncomplete",
+    "complete_confirm": {
+      "title": "Complete this recurring transaction?",
+      "body": "No more payments will be expected. Transactions already posted stay.",
+      "confirm": "Complete"
+    },
+    "until": "Until {date}",
+    "ended": "Ended {date}"
   },
   "inbox": {
     "title": "Inbox",

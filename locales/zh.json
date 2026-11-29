@@ -349,6 +349,7 @@
       "empty": "暂无定期交易",
       "create": "添加交易",
       "delete_question": "删除这笔定期交易？",
+      "completed_block": "已完成（{count}）",
       "info": "这里存放按计划重复的付款。下一笔付款会在账户页面显示为未入账——系统不会自动添加任何内容：请您自行入账或跳过，日期随即顺延至下一次。"
     },
     "update": {
@@ -656,6 +657,11 @@
       "form": {
         "schedule": {
           "label": "重复周期"
+        },
+        "ends_on": {
+          "label": "结束日期",
+          "placeholder": "永不",
+          "clear": "清除结束日期"
         }
       }
     },
@@ -672,7 +678,16 @@
       "skip": "跳过"
     },
     "make_recurring": "设为定期交易",
-    "not_posted": "未入账"
+    "not_posted": "未入账",
+    "complete": "完成",
+    "uncomplete": "恢复",
+    "complete_confirm": {
+      "title": "完成这笔定期交易？",
+      "body": "将不再预期任何付款。已入账的交易会保留。",
+      "confirm": "完成"
+    },
+    "until": "截至 {date}",
+    "ended": "已于 {date} 结束"
   },
   "inbox": {
     "title": "收件箱",

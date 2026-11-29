@@ -349,6 +349,7 @@
       "empty": "Nie masz jeszcze transakcji cyklicznych",
       "create": "Dodaj transakcję",
       "delete_question": "Usunąć tę transakcję cykliczną?",
+      "completed_block": "Zakończone ({count})",
       "info": "Tutaj znajdziesz płatności, które powtarzają się według harmonogramu. Najbliższa płatność pojawia się na stronie konta jako niezaksięgowana — nic nie jest dodawane automatycznie: zaksięguj ją lub pomiń samodzielnie, a data przesunie się na kolejną."
     },
     "update": {
@@ -656,6 +657,11 @@
       "form": {
         "schedule": {
           "label": "Powtarzanie"
+        },
+        "ends_on": {
+          "label": "Kończy się",
+          "placeholder": "Nigdy",
+          "clear": "Wyczyść datę końcową"
         }
       }
     },
@@ -672,7 +678,16 @@
       "skip": "Pomiń"
     },
     "make_recurring": "Ustaw jako cykliczną",
-    "not_posted": "Niezaksięgowana"
+    "not_posted": "Niezaksięgowana",
+    "complete": "Zakończ",
+    "uncomplete": "Wznów",
+    "complete_confirm": {
+      "title": "Zakończyć tę transakcję cykliczną?",
+      "body": "Nie będą oczekiwane kolejne płatności. Już zaksięgowane transakcje pozostaną.",
+      "confirm": "Zakończ"
+    },
+    "until": "Do {date}",
+    "ended": "Zakończona {date}"
   },
   "inbox": {
     "title": "Skrzynka odbiorcza",

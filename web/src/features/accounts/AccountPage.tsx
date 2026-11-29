@@ -429,6 +429,7 @@ export function AccountPage() {
             openRecurringModal({ fromTransaction: txToMakeRecurring })
           }}
           recurringSchedule={previewRecurring?.schedule}
+          recurringEndedAt={previewRecurring?.completedAt ?? undefined}
           onOpenRecurring={
             previewRecurring
               ? () => {
