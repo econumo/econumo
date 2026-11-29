@@ -428,7 +428,7 @@
         "choose_another": "选择其他文件",
         "drop_here": "或拖放到这里",
         "hint": "表格文件（CSV），最大 10 MB",
-        "ai_notice": "为识别各列，Econumo 会将文件的第一行（列名）发送给 AI。",
+        "ai_notice": "为了识别各列，Econumo 会将文件的第一行发送给 AI。",
         "error": {
           "too_big": "此文件超过 10 MB",
           "empty": "此文件是空的",
@@ -1496,7 +1496,7 @@
             "menu_item": "AI 功能",
             "label": "使用 AI 功能",
             "description": "AI 帮助您让财务井井有条，让 Econumo 更易于使用。",
-            "promise": "您的财务和个人数据始终保密，不会发送给 AI。"
+            "promise": "Econumo 只向 AI 发送功能所需的信息，在发送任何财务数据之前都会先征求你的同意或提前告知你。"
           }
         }
       }

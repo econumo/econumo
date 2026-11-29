@@ -428,7 +428,7 @@
         "choose_another": "Elegir otro archivo",
         "drop_here": "o suéltalo aquí",
         "hint": "Un archivo de hoja de cálculo (CSV), hasta 10 MB",
-        "ai_notice": "Para reconocer las columnas, Econumo envía la primera fila del archivo (los nombres de las columnas) a una IA.",
+        "ai_notice": "Para reconocer las columnas, Econumo envía la primera fila del archivo a la IA.",
         "error": {
           "too_big": "Este archivo supera los 10 MB",
           "empty": "Este archivo está vacío",
@@ -1496,7 +1496,7 @@
             "menu_item": "Funciones de IA",
             "label": "Usar funciones de IA",
             "description": "La IA te ayuda a mantener tus finanzas en orden y hace que Econumo sea más fácil de usar.",
-            "promise": "Tus datos financieros y personales siguen siendo privados y no se envían a la IA."
+            "promise": "Econumo envía a la IA solo lo que necesita cada función y te pregunta o te avisa antes de enviar cualquier dato financiero."
           }
         }
       }

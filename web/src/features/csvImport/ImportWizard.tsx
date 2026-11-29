@@ -495,7 +495,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
           />
         </fieldset>
       ) : (
-        <FileStep fileName={loaded?.fileName ?? null} reading={loaded !== null && answers === null && !accountsFailed} error={fileError} aiNotice={isAiEnabled() && userAiActive(user)} onFile={(f) => void handleFile(f)} />
+        <FileStep fileName={loaded?.fileName ?? null} reading={loaded !== null && answers === null && !accountsFailed} error={fileError} aiNotice={online && !isExport && isAiEnabled() && userAiActive(user)} onFile={(f) => void handleFile(f)} />
       )}
     </WizardShell>
   )

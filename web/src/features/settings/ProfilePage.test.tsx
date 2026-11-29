@@ -323,7 +323,7 @@ it('turns AI features off, tracks it and refreshes the suggestions', async () =>
   const dialog = await screen.findByRole('dialog')
   const texts = Array.from(dialog.querySelectorAll('p'), (p) => p.textContent)
   expect(texts).toEqual([
-    'Your financial and personal data stays private and is never sent to AI.',
+    'Econumo sends AI only what a feature needs, and asks or tells you before any of your financial data is sent.',
     'AI helps you keep your finances organized and makes Econumo easier to use.',
   ])
   const toggle = within(dialog).getByRole('switch', { name: /use ai features/i })

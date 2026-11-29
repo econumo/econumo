@@ -72,7 +72,7 @@ it('picking a file in the dialog moves on to the Account step', async () => {
 })
 
 it('with AI on, the file step says the first row goes to AI; with AI off it says nothing', async () => {
-  const notice = "To recognize the columns, Econumo sends the file's first row (the column names) to AI."
+  const notice = "To recognize the columns, Econumo sends the file's first row to AI."
   window.econumoConfig = { AI_ENABLED: true }
   const { unmount } = render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
