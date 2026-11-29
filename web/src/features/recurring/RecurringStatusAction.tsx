@@ -10,10 +10,12 @@ export function RecurringStatusAction({
   recurring,
   canChange,
   onDone,
+  inline = false,
 }: {
   recurring: RecurringDto
   canChange: boolean
   onDone?: () => void
+  inline?: boolean
 }) {
   const { t } = useTranslation()
   const online = useOnline()
@@ -22,22 +24,36 @@ export function RecurringStatusAction({
   const [confirmOpen, setConfirmOpen] = useState(false)
   const completed = isCompletedRecurring(recurring)
   const pending = completeRecurring.isPending || uncompleteRecurring.isPending
+  const disabled = !canChange || !online || pending
+  const label = completed ? t('recurring.uncomplete') : t('recurring.complete')
+  const act = () =>
+    completed ? uncompleteRecurring.mutate(recurring.id, { onSuccess: () => onDone?.() }) : setConfirmOpen(true)
 
   return (
     <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        data-testid="recurring-status-action"
-        className="self-center text-muted-foreground"
-        disabled={!canChange || !online || pending}
-        onClick={() =>
-          completed ? uncompleteRecurring.mutate(recurring.id, { onSuccess: () => onDone?.() }) : setConfirmOpen(true)
-        }
-      >
-        {completed ? t('recurring.uncomplete') : t('recurring.complete')}
-      </Button>
+      {inline ? (
+        <button
+          type="button"
+          data-testid="recurring-status-action"
+          className="shrink-0 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
+          disabled={disabled}
+          onClick={act}
+        >
+          {label}
+        </button>
+      ) : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          data-testid="recurring-status-action"
+          className="self-center text-muted-foreground"
+          disabled={disabled}
+          onClick={act}
+        >
+          {label}
+        </Button>
+      )}
       <ConfirmDialog
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}

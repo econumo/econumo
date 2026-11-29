@@ -339,6 +339,14 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
                 <X className="size-3.5" />
               </button>
             ) : null}
+            {storedRecurring ? (
+              <RecurringStatusAction
+                recurring={storedRecurring}
+                canChange={canEditData}
+                onDone={onDone}
+                inline
+              />
+            ) : null}
           </div>
         </CardField>
 
@@ -351,7 +359,6 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
             onChange={(e) => patch({ description: e.target.value })}
           />
         </CardField>
-        {storedRecurring ? <RecurringStatusAction recurring={storedRecurring} canChange={canEditData} onDone={onDone} /> : null}
       </form>
 
       <TagDialog
