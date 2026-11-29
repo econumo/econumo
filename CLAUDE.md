@@ -299,9 +299,8 @@ the quick-start subset. Non-obvious points:
   `docs/oidc-setup.md`.
 - `MAILER_DSN`: empty = console transport (stdout); `resend://<key>`, `smtp://` (STARTTLS
   required), `smtps://`. Parse errors never echo the DSN.
-- `ECONUMO_AI_DSN`: `openrouter://<key>@host` or `econumo://` (billing proxy for OpenRouter,
-  signed with the admin token) `…?model=<chat>&decision_model=<decisions>`, each optional, at
-  least one; `json` defaults on. `openai://` and `anthropic://` are deprecated (chat only,
+- `ECONUMO_AI_DSN`: `openrouter://<key>@host` or `econumo://`
+  `…?model=<chat>&decision_model=<decisions>`, each optional, at least one; `json` defaults on. `openai://` and `anthropic://` are deprecated (chat only,
   one boot WARN, `decision_model` refused). Unset = AI off.
 - `ECONUMO_IMPORT_SIMPLEFIN` (default on) switches the SimpleFIN provider; Apple Wallet import
   is always on. `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS` lifts the SimpleFIN SSRF guard.
