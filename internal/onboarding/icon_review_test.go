@@ -622,3 +622,123 @@ func TestReviewIcons_SkipsLowAndRefused(t *testing.T) {
 		t.Fatalf("account icons = %+v", accts.done)
 	}
 }
+
+// manyCategories are n own categories still on the import's icon, with ids
+// in creation order.
+func manyCategories(n int) ([]model.CategoryResult, []string) {
+	var rows []model.CategoryResult
+	var created []string
+	for i := range n {
+		id := fmt.Sprintf("019a0000-0000-7000-8000-00000000%04d", i)
+		created = append(created, id)
+		rows = append(rows, model.CategoryResult{Id: id, Name: fmt.Sprintf("Category %d", i), Type: "expense", Icon: model.ImportCategoryIcon})
+	}
+	return rows, created
+}
+
+// Each part's state holds only the items its questions ask about.
+func TestReviewIcons_PartStateHoldsOnlyItsItems(t *testing.T) {
+	svc, dec, _, timers := newIconSvc(false)
+	rows, created := manyCategories(60)
+	svc.SetSteps(onboarding.Steps{Categories: replacingCategories{iconCategories{rows: rows}, &recordingReplacer{}}, Accounts: iconAccounts{}})
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(created...), nil)
+	timers.fire()
+	reqs := dec.requests()
+	if len(reqs) != 3 {
+		t.Fatalf("requests = %d", len(reqs))
+	}
+	for _, r := range reqs {
+		var items []string
+		for _, it := range r.state.Items {
+			items = append(items, it.Key)
+		}
+		var asked []string
+		for k := range r.questions {
+			asked = append(asked, k)
+		}
+		sort.Strings(items)
+		sort.Strings(asked)
+		if strings.Join(items, ",") != strings.Join(asked, ",") {
+			t.Fatalf("state items %v, questions %v", items, asked)
+		}
+	}
+}
+
+// A review asks about at most 100 items, categories first; the rest keep
+// their icon.
+func TestReviewIcons_CapsAt100(t *testing.T) {
+	t.Run("categories", func(t *testing.T) {
+		svc, dec, _, timers := newIconSvc(false)
+		rows, created := manyCategories(130)
+		cats := &recordingReplacer{}
+		svc.SetSteps(onboarding.Steps{Categories: replacingCategories{iconCategories{rows: rows}, cats}, Accounts: iconAccounts{}})
+		dec.answer = func(string) ai.Answer { return choice("pets", 0.5) }
+		svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(created...), ids(acct1))
+		timers.fire()
+		asked := 0
+		for _, r := range dec.requests() {
+			if r.kind() != "categories" {
+				t.Fatalf("accounts asked past the cap: %v", r.asked())
+			}
+			asked += len(r.questions)
+		}
+		if len(dec.requests()) != 4 || asked != 100 || len(cats.done) != 100 {
+			t.Fatalf("requests %d, asked %d, applied %d", len(dec.requests()), asked, len(cats.done))
+		}
+		applied := map[string]bool{}
+		for _, d := range cats.done {
+			applied[d.id] = true
+		}
+		if !applied[created[99]] || applied[created[100]] {
+			t.Fatal("the cap did not keep the first 100 in order")
+		}
+	})
+	t.Run("then accounts", func(t *testing.T) {
+		svc, dec, _, timers := newIconSvc(false)
+		rows, created := manyCategories(99)
+		svc.SetSteps(onboarding.Steps{Categories: iconCategories{rows: rows}, Accounts: iconAccounts{rows: []model.OnboardingAccount{
+			{ID: acct1, OwnerID: me, Name: "Visa", CurrencyCode: "EUR", Icon: model.ImportAccountIcon},
+			{ID: acct2, OwnerID: me, Name: "Cash", CurrencyCode: "EUR", Icon: model.ImportAccountIcon},
+		}}})
+		svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(created...), ids(acct1, acct2))
+		timers.fire()
+		var accounts []string
+		for _, r := range dec.requests() {
+			if r.kind() == "accounts" {
+				accounts = append(accounts, r.asked()...)
+			}
+		}
+		if strings.Join(accounts, ",") != "Visa" {
+			t.Fatalf("accounts asked = %v", accounts)
+		}
+	})
+}
+
+// turnsOffAfter turns the AI off after its first n reads.
+type turnsOffAfter struct {
+	mu    sync.Mutex
+	n     int
+	reads int
+}
+
+func (*turnsOffAfter) StoredTimezone(context.Context, vo.Id) (string, error) { return "UTC", nil }
+func (o *turnsOffAfter) AIInactive(context.Context, vo.Id) (bool, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.reads++
+	return o.reads > o.n, nil
+}
+
+// The option is re-read before each part: opting out mid-review sends no
+// further part.
+func TestReviewIcons_OptOutMidReviewSendsNoMoreParts(t *testing.T) {
+	// one read reserves the job, one lets the first part go
+	svc, dec, _, timers := newIconSvcWith(&turnsOffAfter{n: 2})
+	rows, created := manyCategories(60)
+	svc.SetSteps(onboarding.Steps{Categories: iconCategories{rows: rows}, Accounts: iconAccounts{}})
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(created...), nil)
+	timers.fire()
+	if n := len(dec.requests()); n != 1 {
+		t.Fatalf("requests = %d, want only the part asked before the opt-out", n)
+	}
+}

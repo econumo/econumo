@@ -139,6 +139,14 @@ func (c *Client) Decide(ctx context.Context, userID string, req DecisionRequest)
 // at a time and merges the answers. A failed part loses only its own answers:
 // the result holds every answer received, and the error joins the failures.
 func DecideAll(ctx context.Context, d Decider, userID string, req DecisionRequest, perRequest int) (map[string]Answer, error) {
+	return DecideAllParts(ctx, d, userID, req, perRequest, nil)
+}
+
+// DecideAllParts is DecideAll with each part's state built by stateFor from
+// that part's sorted question ids (req.State is then unused), right before
+// the part is sent; a part stateFor declines (ok false) is not sent and is no
+// error. A nil stateFor sends req.State with every part.
+func DecideAllParts(ctx context.Context, d Decider, userID string, req DecisionRequest, perRequest int, stateFor func(ctx context.Context, ids []string) (state any, ok bool)) (map[string]Answer, error) {
 	if perRequest <= 0 || perRequest > MaxDecisionQuestions {
 		perRequest = MaxDecisionQuestions
 	}
@@ -163,7 +171,16 @@ func DecideAll(ctx context.Context, d Decider, userID string, req DecisionReques
 		sem <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-sem }()
-			answers, err := decidePart(ctx, d, userID, DecisionRequest{State: req.State, Questions: qs})
+			answers, sent, err := decidePart(ctx, d, userID, func() (DecisionRequest, bool) {
+				if stateFor == nil {
+					return DecisionRequest{State: req.State, Questions: qs}, true
+				}
+				state, ok := stateFor(ctx, part)
+				return DecisionRequest{State: state, Questions: qs}, ok
+			})
+			if !sent && err == nil {
+				return
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -181,14 +198,20 @@ func DecideAll(ctx context.Context, d Decider, userID string, req DecisionReques
 	return out, errors.Join(errs...)
 }
 
-// decidePart is one Decide call whose panic becomes its error: it runs on a
-// goroutine of its own, where the caller's recover cannot reach. The panic
-// value is dropped, as it can carry request text.
-func decidePart(ctx context.Context, d Decider, userID string, req DecisionRequest) (answers map[string]Answer, err error) {
+// decidePart builds one part's request and sends it, unless build declines
+// (sent false); a panic in either becomes its error: it runs on a goroutine of
+// its own, where the caller's recover cannot reach. The panic value is
+// dropped, as it can carry request text.
+func decidePart(ctx context.Context, d Decider, userID string, build func() (DecisionRequest, bool)) (answers map[string]Answer, sent bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			answers, err = nil, errDecisionPanicked
+			answers, sent, err = nil, false, errDecisionPanicked
 		}
 	}()
-	return d.Decide(ctx, userID, req)
+	req, ok := build()
+	if !ok {
+		return nil, false, nil
+	}
+	answers, err = d.Decide(ctx, userID, req)
+	return answers, true, err
 }

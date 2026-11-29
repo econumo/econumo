@@ -345,3 +345,47 @@ func TestDecideAll_PanicIsAnError(t *testing.T) {
 		t.Fatalf("error echoes the panic value: %v", err)
 	}
 }
+
+// Each part gets the state stateFor builds from exactly that part's sorted
+// question ids; a part stateFor declines is not sent and is no error.
+func TestDecideAllParts_StatePerPart(t *testing.T) {
+	var mu sync.Mutex
+	var seen [][]string
+	f := &fakeDecider{}
+	stateFor := func(_ context.Context, ids []string) (any, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		seen = append(seen, append([]string(nil), ids...))
+		return strings.Join(ids, ","), ids[0] != "q050"
+	}
+	got, err := DecideAllParts(context.Background(), f, "u1", DecisionRequest{State: "shared", Questions: questions(60)}, 25, stateFor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Slice(seen, func(i, j int) bool { return seen[i][0] < seen[j][0] })
+	if len(seen) != 3 || len(seen[0]) != 25 || seen[0][0] != "q000" || seen[0][24] != "q024" || seen[1][0] != "q025" || seen[2][0] != "q050" || len(seen[2]) != 10 {
+		t.Fatalf("parts = %v", seen)
+	}
+	if !sort.StringsAreSorted(seen[0]) {
+		t.Fatalf("ids not sorted: %v", seen[0])
+	}
+	if !reflect.DeepEqual(sortedSizes(f), []int{25, 25}) {
+		t.Fatalf("sent sizes = %v, want the declined part unsent", f.sizes)
+	}
+	for _, s := range f.states {
+		if s == "shared" || !strings.HasPrefix(s.(string), "q0") {
+			t.Fatalf("state = %v", s)
+		}
+	}
+	if len(got) != 50 {
+		t.Fatalf("answers = %d", len(got))
+	}
+}
+
+func TestDecideAllParts_StateForPanicIsAnError(t *testing.T) {
+	f := &fakeDecider{}
+	_, err := DecideAllParts(context.Background(), f, "u1", DecisionRequest{Questions: questions(3)}, 25, func(context.Context, []string) (any, bool) { panic("boom") })
+	if !errors.Is(err, errDecisionPanicked) || len(f.sizes) != 0 {
+		t.Fatalf("err = %v, sent %d", err, len(f.sizes))
+	}
+}

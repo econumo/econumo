@@ -238,6 +238,7 @@ func (s *Service) startIconReview(userID vo.Id, gen int) {
 	if !ok {
 		return
 	}
+	capIconReview(p)
 	if len(p.categories) > 0 {
 		only := idSet(p.categories)
 		s.runJob(userID, reviewCategories, p.facts, func(jobCtx context.Context, facts promptFacts) error {
@@ -285,6 +286,18 @@ func (s *Service) retryIconReview(userID vo.Id, p *pendingIcons, err error) {
 	gen := p.gen
 	s.pendingIcons[key] = p
 	p.stop = s.schedule(iconReviewQuiet, func() { s.startIconReview(userID, gen) })
+}
+
+// maxIconReviewItems caps what one review asks about: the whole review counts
+// once against RateScopeIcons, and every item is a question over the whole
+// catalogue.
+const maxIconReviewItems = 100
+
+// capIconReview keeps the first maxIconReviewItems of a review's ids,
+// categories first; the rest keep their icon.
+func capIconReview(p *pendingIcons) {
+	p.categories = p.categories[:min(len(p.categories), maxIconReviewItems)]
+	p.accounts = p.accounts[:min(len(p.accounts), maxIconReviewItems-len(p.categories))]
 }
 
 func idSet(ids []vo.Id) map[string]bool {
@@ -349,12 +362,28 @@ func (s *Service) reviewAccountIcons(ctx context.Context, userID vo.Id, facts pr
 
 // reviewIcons asks about items (asked and from hold each item's id and icon,
 // by index) and replaces each icon picked; the first write error, else the
-// request's error, is returned after trying them all.
+// request's error, is returned after trying them all. Each part of the
+// request carries only its own items, and the ai option is re-read before
+// each part: an opt-out mid-review sends no further part.
 func (s *Service) reviewIcons(ctx context.Context, userID vo.Id, facts promptFacts, items []iconItem, kind string, asked, from []string, replace func(id vo.Id, from, to string) error) error {
-	if len(items) == 0 || !s.mayAsk(ctx, userID) {
+	if len(items) == 0 {
 		return nil
 	}
-	answers, askErr := ai.DecideAll(ctx, s.decider, userID.String(), buildIconDecision(facts, items, kind), iconQuestionsPerRequest)
+	byKey := make(map[string]iconItem, len(items))
+	for _, it := range items {
+		byKey[it.Key] = it
+	}
+	stateFor := func(ctx context.Context, keys []string) (any, bool) {
+		if !s.mayAsk(ctx, userID) {
+			return nil, false
+		}
+		part := make([]iconItem, 0, len(keys))
+		for _, k := range keys {
+			part = append(part, byKey[k])
+		}
+		return iconState{Timezone: facts.Timezone, Language: facts.Language, Items: part}, true
+	}
+	answers, askErr := ai.DecideAllParts(ctx, s.decider, userID.String(), buildIconDecision(facts, items, kind), iconQuestionsPerRequest, stateFor)
 	var firstErr error
 	for i, it := range items {
 		icon := pickedIcon(answers[it.Key])
