@@ -978,3 +978,110 @@ func TestReviewIcons_UnreadableUsageWritesNothing(t *testing.T) {
 		t.Fatalf("logs = %s", out)
 	}
 }
+
+// liveCategories is a category store whose icons the reviews' writes change,
+// read back as the icons in use. UsedIcons holds its answer (briefly) until a
+// second reader has read too, so two reviews that are not serialized read the
+// same taken set.
+type liveCategories struct {
+	onboarding.CategorySteps
+	mu      sync.Mutex
+	rows    []model.CategoryResult
+	readers int
+	both    chan struct{}
+}
+
+func (c *liveCategories) OwnCategories(context.Context, vo.Id) ([]model.CategoryResult, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.rows), nil
+}
+
+func (c *liveCategories) ReplaceIcon(_ context.Context, _, id vo.Id, from, to string) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i := range c.rows {
+		if strings.EqualFold(c.rows[i].Id, id.String()) && c.rows[i].Icon == from {
+			c.rows[i].Icon = to
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (c *liveCategories) UsedIcons(context.Context, vo.Id) ([]string, error) {
+	c.mu.Lock()
+	var out []string
+	for _, r := range c.rows {
+		out = append(out, r.Icon)
+	}
+	if c.readers++; c.readers == 2 {
+		close(c.both)
+	}
+	c.mu.Unlock()
+	select {
+	case <-c.both:
+	case <-time.After(300 * time.Millisecond):
+	}
+	return out, nil
+}
+
+// gatedDecider answers every item pets (then cake), but only once two
+// requests are waiting, so two reviews hold their answers at the same time.
+type gatedDecider struct {
+	mu      sync.Mutex
+	waiting int
+	both    chan struct{}
+}
+
+func (d *gatedDecider) Decide(_ context.Context, _ string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
+	d.mu.Lock()
+	if d.waiting++; d.waiting == 2 {
+		close(d.both)
+	}
+	d.mu.Unlock()
+	select {
+	case <-d.both:
+	case <-time.After(2 * time.Second):
+	}
+	out := map[string]ai.Answer{}
+	for key := range req.Questions {
+		out[key] = ai.Answer{Type: ai.QuestionChoice, Choice: "pets", Probabilities: map[string]float64{"pets": 0.8, "cake": 0.2}}
+	}
+	return out, nil
+}
+
+// Two category reviews of one user running at once never give the same icon:
+// the second reads the taken set after the first has written.
+func TestReviewIcons_ConcurrentReviewsStayDistinct(t *testing.T) {
+	store := &liveCategories{both: make(chan struct{}), rows: []model.CategoryResult{
+		{Id: cat1, Name: "Vet", Type: "expense", Icon: model.PlaceholderIcon},
+		{Id: cat2, Name: "Pet food", Type: "expense", Icon: model.PlaceholderIcon},
+	}}
+	svc := onboarding.NewService(&fakeBudgets{}, fakeAccounts{}, fakeTimezones{})
+	svc.SetDecider(&gatedDecider{both: make(chan struct{})}, &countingLimiter{})
+	var wg sync.WaitGroup
+	svc.SetRunner(func(job func()) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			job()
+		}()
+	})
+	timers := &fakeTimers{}
+	svc.SetScheduler(timers.schedule)
+	svc.SetSteps(onboarding.Steps{Categories: store, Accounts: iconAccounts{}})
+	svc.SetIconUsage(store)
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1), nil)
+	timers.fire()
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat2), nil)
+	timers.fire()
+	wg.Wait()
+	got := map[string]string{}
+	for _, r := range store.rows {
+		got[r.Name] = r.Icon
+	}
+	if got["Vet"] == got["Pet food"] || got["Vet"] == model.PlaceholderIcon || got["Pet food"] == model.PlaceholderIcon {
+		t.Fatalf("icons = %v", got)
+	}
+}

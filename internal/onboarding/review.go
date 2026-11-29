@@ -375,6 +375,9 @@ func (s *Service) reviewIcons(ctx context.Context, userID vo.Id, facts promptFac
 	answers, askErr := s.askIcons(ctx, userID, facts, items, kind)
 	picked := make(map[string]string, len(items))
 	if kind == model.SuggestIconCategory {
+		// The AI call stays outside the lock: a review waiting on another's
+		// answers would spend its own timeout.
+		defer s.lockCategoryIcons(userID)()
 		// Read after the answers, so an icon the user picked meanwhile counts.
 		// Without the taken icons the review would hand out the duplicates it
 		// exists to avoid, so it writes nothing.
