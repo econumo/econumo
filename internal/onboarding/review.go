@@ -378,7 +378,7 @@ func (s *Service) reviewIcons(ctx context.Context, userID vo.Id, facts promptFac
 		// Read after the answers, so an icon the user picked meanwhile counts.
 		// Without the taken icons the review would hand out the duplicates it
 		// exists to avoid, so it writes nothing.
-		taken, err := s.takenCategoryIcons(ctx, userID, from)
+		taken, err := s.takenCategoryIcons(ctx, userID)
 		if err != nil {
 			return err
 		}
@@ -414,10 +414,11 @@ func (s *Service) reviewIcons(ctx context.Context, userID vo.Id, facts promptFac
 	return askErr
 }
 
-// takenCategoryIcons are the icons the user's categories show, less one
-// showing per category under review (reviewed holds their current icons): an
-// icon only a reviewed category shows is free for the review to give.
-func (s *Service) takenCategoryIcons(ctx context.Context, userID vo.Id, reviewed []string) (map[string]bool, error) {
+// takenCategoryIcons are the icons the user's categories show, the reviewed
+// ones' own included: a reviewed category the review leaves without an
+// answer keeps its icon, so freeing it could hand the same icon to another.
+// The repaintable defaults other than an AI choice are never offered anyway.
+func (s *Service) takenCategoryIcons(ctx context.Context, userID vo.Id) (map[string]bool, error) {
 	if s.iconUsage == nil {
 		return nil, nil
 	}
@@ -425,18 +426,9 @@ func (s *Service) takenCategoryIcons(ctx context.Context, userID vo.Id, reviewed
 	if err != nil {
 		return nil, err
 	}
-	count := make(map[string]int, len(used))
+	taken := make(map[string]bool, len(used))
 	for _, icon := range used {
-		count[icon]++
-	}
-	for _, icon := range reviewed {
-		count[icon]--
-	}
-	taken := make(map[string]bool, len(count))
-	for icon, n := range count {
-		if n > 0 {
-			taken[icon] = true
-		}
+		taken[icon] = true
 	}
 	return taken, nil
 }

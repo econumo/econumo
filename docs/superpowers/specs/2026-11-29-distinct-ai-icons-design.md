@@ -85,7 +85,10 @@ return:
 
 - **Taken set**, per kind:
   - categories: icons of the user's own non-archived categories, income and
-    expense together, excluding the items in this review;
+    expense together, the items in this review included: an item left without
+    an answer keeps its icon, so freeing it could give the same icon twice (an
+    item on an AI icon such as `star` moves to its own best free icon). Reviews
+    of one user run this read, the assignment and the writes one at a time;
   - accounts: icons of the user's own non-deleted accounts, excluding the items
     in this review.
   Every icon counts, old defaults (`star`, `credit_card`, `wallet`, …)

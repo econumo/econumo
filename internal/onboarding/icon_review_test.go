@@ -848,8 +848,9 @@ func TestReviewIcons_DistinctAcrossParts(t *testing.T) {
 	assertDistinct(t, cats.done, 60)
 }
 
-// An icon one of the user's other categories shows is never given; an icon
-// only the reviewed category itself shows is free again.
+// An icon any of the user's categories shows is never given, the reviewed
+// ones' own included: a reviewed category on an AI icon (star) moves to its
+// best free icon rather than keeping it.
 func TestReviewIcons_UserIconsAreTaken(t *testing.T) {
 	svc, dec, _, timers := newIconSvc(false)
 	cats := &recordingReplacer{}
@@ -870,8 +871,34 @@ func TestReviewIcons_UserIconsAreTaken(t *testing.T) {
 	}
 	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1, cat2), nil)
 	timers.fire()
-	// Gifts keeps star (the icon it already shows), so nothing is written for it.
-	if len(cats.done) != 1 || cats.done[0] != (replacement{cat1, model.ImportCategoryIcon, "local_grocery_store"}) {
+	want := []replacement{{cat1, model.ImportCategoryIcon, "local_grocery_store"}, {cat2, model.LegacyStarIcon, "cake"}}
+	if !slices.Equal(cats.done, want) {
+		t.Fatalf("category icons = %+v", cats.done)
+	}
+}
+
+// A reviewed category left without an answer keeps its AI icon, so that icon
+// is never given to another category of the same review.
+func TestReviewIcons_UnansweredItemKeepsItsIconTaken(t *testing.T) {
+	svc, dec, _, timers := newIconSvc(false)
+	cats := &recordingReplacer{}
+	svc.SetSteps(onboarding.Steps{
+		Categories: replacingCategories{iconCategories{rows: []model.CategoryResult{
+			{Id: cat1, Name: "Gifts", Type: "expense", Icon: model.LegacyStarIcon},
+			{Id: cat2, Name: "Rewards", Type: "expense", Icon: model.PlaceholderIcon},
+		}}, cats},
+		Accounts: iconAccounts{},
+	})
+	svc.SetIconUsage(fakeIconUsage{model.LegacyStarIcon, model.PlaceholderIcon})
+	dec.answer = func(name string) ai.Answer {
+		if name == "Rewards" {
+			return ai.Answer{Type: ai.QuestionChoice, Choice: "star", Probabilities: map[string]float64{"star": 0.8, "cake": 0.2}}
+		}
+		return ai.Answer{Type: "refusal"}
+	}
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1, cat2), nil)
+	timers.fire()
+	if len(cats.done) != 1 || cats.done[0] != (replacement{cat2, model.PlaceholderIcon, "cake"}) {
 		t.Fatalf("category icons = %+v", cats.done)
 	}
 }
