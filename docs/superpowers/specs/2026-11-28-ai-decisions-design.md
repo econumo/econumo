@@ -127,8 +127,15 @@ ECONUMO_AI_DSN=econumo://billing.econumo.com?model=openai/gpt-6-luna&decision_mo
   `state` object (allowlisted facts, marshalled JSON) and the questions;
   `Answer` carries type, `Noul` probability, `Choice`, `Confidence`,
   `Refused`. Answers are matched by question id.
-- Requests over 200 questions are split by a helper and the answer maps
-  merged; a failed part loses only its own answers.
+- Requests are split by a helper and the answer maps merged; a failed part
+  loses only its own answers. Limits (my call, from the spike): at most 200
+  questions per request, and at most **25 icon questions** per request, since
+  each carries all 255 options with descriptions (about 15–20 KB and 2k
+  tokens a question: 25 ≈ 500 KB, 55k tokens, about 1 s). Parts of one job
+  run at most 4 at a time. This keeps every request under billing's 1 MiB
+  body cap and every reply (255 probabilities × 25 answers ≈ 200 KB) under
+  the client's 1 MiB reply cap, so neither cap changes. A large onboarding
+  import with hundreds of categories just makes more parts.
 - Errors reuse `HTTPError` (status only), `TransportError`, `ResponseError`;
   bodies are never logged. Decisions get a 30 s HTTP timeout (my call;
   completions keep 90 s).
@@ -163,6 +170,11 @@ created next to an existing one). The payee step depends on step 1's
 merchants, so it runs only when both completions and decisions are
 configured.
 
+The payee decision is not measured yet. It lands as its own commit after
+savings and icons (my call); if its eval area cannot reach the pass
+threshold, step 2 stays on the chat model in this release (not a fallback:
+the call simply does not move yet) and the spec is updated.
+
 PR #501 (AI auto-assign of category and payee) reworks `suggest_job.go`;
 whichever lands second rebases onto the other.
 
@@ -175,8 +187,11 @@ Remove from `icons/icons.json`: `change_history`, `all_inclusive`,
 `extension`, `fingerprint`, `assistant_navigation`, `functions`, `blur_on`,
 `gesture`, `not_listed_location`, `my_location`, `near_me`
 (`imagesearch_roller` stays: an eval fixture expects it for "Home
-improvement"). Stored icons are never rewritten; a removed name keeps
-rendering where it is used. The avatar list (`internal/user/avatar.go`,
+improvement"). The catalogue is also the SPA's picker list
+(`web/src/lib/icons.ts` → `IconPicker`), so the 11 leave the picker too —
+intended (Dmitry: "removing some questionable icons"); the regression plan
+gets an icon-picker item. Stored icons are never rewritten; a removed name
+keeps rendering where it is used. The avatar list (`internal/user/avatar.go`,
 `web/src/lib/avatars.ts`) is separate and unchanged. A test guards
 `len(icons) <= 255`. The icon descriptions live next to the catalogue (shape
 is the builder's call) and every catalogue name must have one (test).
