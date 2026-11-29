@@ -8,6 +8,7 @@ body,table,td,a,p,h1{font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSyste
 @media (max-width:660px){
  .container{width:100%!important;border-radius:0!important;}
  .px{padding-left:20px!important;padding-right:20px!important;}
+ .px-logo{padding-left:9px!important;}
  .h1{font-size:26px!important;line-height:32px!important;}
  .code{font-size:30px!important;letter-spacing:6px!important;}
 }
@@ -16,7 +17,7 @@ body,table,td,a,p,h1{font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSyste
 <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;color:#faf6ec;">{{if .Code}}{{.CodeText}}{{else}}{{.Body}}{{end}}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#faf6ec;"><tr><td align="center" style="padding:28px 0;">
 <table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;background:#ffffff;border-radius:16px;color:#1f1b13;">
-<tr><td class="px" style="padding:28px 40px 0;"><img src="cid:econumo-logo" width="144" height="32" alt="Econumo" style="display:block;border:0;width:144px;max-width:144px;height:32px;"></td></tr>
+<tr><td class="px px-logo" style="padding:28px 40px 0 29px;"><img src="cid:econumo-logo" width="144" height="32" alt="Econumo" style="display:block;border:0;width:144px;max-width:144px;height:32px;"></td></tr>
 <tr><td class="px" style="padding:32px 40px 0;">
  <h1 class="h1" style="margin:0 0 14px;font-size:30px;line-height:36px;font-weight:800;letter-spacing:-0.5px;color:#1f1b13;">{{.Heading}}</h1>
  <p style="margin:0 0 12px;font-size:17px;line-height:27px;color:#4a4436;">{{.Greeting}}</p>
