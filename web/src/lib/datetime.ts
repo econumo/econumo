@@ -43,8 +43,26 @@ export function formatDayHeading(day: string, lang = 'en'): string {
   return `${ordinal(d.getDate())} ${month} ${d.getFullYear()}`
 }
 
+// parseUtcDateTime parses the API's server-stamped "YYYY-MM-DD HH:mm:ss"
+// instants, which are UTC (parseDateTime treats them as LOCAL time — correct
+// for user-entered transaction dates, wrong for server-side timestamps).
+export function parseUtcDateTime(s: string): Date {
+  const [datePart, timePart = '00:00:00'] = s.split(' ')
+  const [y, m, d] = datePart.split('-').map(Number)
+  const [hh, mm, ss] = timePart.split(':').map(Number)
+  return new Date(Date.UTC(y, m - 1, d, hh, mm, ss))
+}
+
+const shortDayOptions = { day: 'numeric', month: 'short', year: 'numeric' } as const
+
+// a calendar day (an end date): no zone conversion
 export function formatShortDay(dateTime: string, lang: string): string {
-  return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', year: 'numeric' }).format(parseDateTime(dayKey(dateTime)))
+  return new Intl.DateTimeFormat(lang, shortDayOptions).format(parseDateTime(dayKey(dateTime)))
+}
+
+// a server instant (a completion time), shown as the viewer's local day
+export function formatShortInstantDay(utcDateTime: string, lang: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat(lang, { ...shortDayOptions, timeZone }).format(parseUtcDateTime(utcDateTime))
 }
 
 export function isToday(day: string): boolean {

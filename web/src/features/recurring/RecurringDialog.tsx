@@ -114,7 +114,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
       // refused on create and belongs under the field
       const endsAtError = apiFieldErrors(err, 'endsAt')?.[0]
       if (endsAtError) {
-        setErrors({ endsAt: endsAtError })
+        setErrors((prev) => ({ ...prev, endsAt: endsAtError }))
       }
     }
   }

@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
-import { formatDateTime, formatShortDay } from '@/lib/datetime'
+import { formatDateTime, formatShortInstantDay } from '@/lib/datetime'
 import { useUiStore } from '@/app/uiStore'
 import { RecurringSettingsPage } from './RecurringSettingsPage'
 
@@ -243,8 +243,8 @@ describe('completed templates', () => {
     await user.click(toggle)
     const ids = Array.from(document.querySelectorAll('[data-testid^="recurring-r-"]')).map((el) => el.getAttribute('data-testid'))
     expect(ids).toEqual(['recurring-r-new', 'recurring-r-old'])
-    expect(screen.getByTestId('recurring-r-new')).toHaveTextContent(`Ended ${formatShortDay('2026-06-02 09:00:00', 'en')}`)
-    expect(screen.getByTestId('recurring-r-old')).toHaveTextContent(`Ended ${formatShortDay('2026-03-10 09:00:00', 'en')}`)
+    expect(screen.getByTestId('recurring-r-new')).toHaveTextContent(`Ended ${formatShortInstantDay('2026-06-02 09:00:00', 'en')}`)
+    expect(screen.getByTestId('recurring-r-old')).toHaveTextContent(`Ended ${formatShortInstantDay('2026-03-10 09:00:00', 'en')}`)
   })
 
   it('an all-completed list shows the block, not the empty state', async () => {

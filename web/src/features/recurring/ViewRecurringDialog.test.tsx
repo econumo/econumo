@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
-import { formatDateTime, formatShortDay } from '@/lib/datetime'
+import { formatDateTime, formatShortDay, formatShortInstantDay } from '@/lib/datetime'
 import type { RecurringDto } from '@/api/dto/recurring'
 import { ViewRecurringDialog } from './ViewRecurringDialog'
 
@@ -127,7 +127,7 @@ it('a completed template reads "Ended" and offers neither Post nor Skip', async 
   const completed = { ...fixtureRecurring, endsAt: '2026-05-01 00:00:00', completedAt: '2026-06-02 09:00:00' }
   for (const onPost of [vi.fn(), undefined]) {
     renderView({ recurring: completed, onPost })
-    expect(await screen.findByText(`Monthly · Ended ${formatShortDay('2026-06-02 09:00:00', 'en')}`)).toBeInTheDocument()
+    expect(await screen.findByText(`Monthly · Ended ${formatShortInstantDay('2026-06-02 09:00:00', 'en')}`)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Post' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull()
     cleanup()
@@ -142,4 +142,14 @@ it('an active template with an end date shows "Until" on the schedule row', asyn
 it('an active template without an end date shows the schedule alone', async () => {
   renderView()
   expect(await screen.findByText('Monthly')).toBeInTheDocument()
+})
+
+it('shows the completion in the viewer\'s timezone, not the UTC day', async () => {
+  const tz = process.env.TZ
+  process.env.TZ = 'America/New_York'
+  onTestFinished(() => {
+    process.env.TZ = tz
+  })
+  renderView({ recurring: { ...fixtureRecurring, completedAt: '2026-06-02 01:00:00' } })
+  expect(await screen.findByText('Monthly · Ended Jun 1, 2026')).toBeInTheDocument()
 })

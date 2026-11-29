@@ -11,7 +11,7 @@ import { useLabels } from '@/features/classifications/queries'
 import { useTransactionImportLinks } from '@/features/imports/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { usePendingOpForTransaction } from '@/features/pendingWrites/hooks'
-import { formatDateTime, formatShortDay, parseDateTime } from '@/lib/datetime'
+import { formatDateTime, formatShortDay, formatShortInstantDay, parseDateTime } from '@/lib/datetime'
 import { moneyFormat } from '@/lib/money'
 import type { CurrencyLike } from '@/lib/money'
 import type { ViewTransaction } from './useAccountTransactions'
@@ -60,7 +60,7 @@ export function ViewTransactionDialog({ transaction: tx, onClose, onEdit, onDele
   const recurringRowText = () => {
     const schedule = t(`recurring.schedule.${recurringSchedule}`)
     if (recurringEndedAt) {
-      return `${schedule} · ${t('recurring.ended', { date: formatShortDay(recurringEndedAt, i18n.language) })}`
+      return `${schedule} · ${t('recurring.ended', { date: formatShortInstantDay(recurringEndedAt, i18n.language) })}`
     }
     if (recurringEndsAt) {
       return `${schedule} · ${t('recurring.until', { date: formatShortDay(recurringEndsAt, i18n.language) })}`

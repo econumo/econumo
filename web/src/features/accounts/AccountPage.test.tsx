@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureAccounts, fixtureOwner, fixtureUser } from '@/test/fixtures'
 import { useUiStore } from '@/app/uiStore'
-import { formatShortDay } from '@/lib/datetime'
+import { formatShortInstantDay } from '@/lib/datetime'
 import { AccountPage } from './AccountPage'
 import { TransactionDialog } from '@/features/transactions/TransactionDialog'
 
@@ -349,7 +349,7 @@ it('a transaction posted by a completed template reads "Ended" and still opens t
   await user.click(await screen.findByTestId('tx-t-posted'))
   const dialog = await screen.findByRole('dialog', { name: 'Transaction details' })
   const row = within(dialog).getByRole('button', { name: /Recurring transaction/i })
-  expect(row).toHaveTextContent(`Monthly · Ended ${formatShortDay('2026-07-20 09:00:00', 'en')}`)
+  expect(row).toHaveTextContent(`Monthly · Ended ${formatShortInstantDay('2026-07-20 09:00:00', 'en')}`)
   await user.click(row)
   await waitFor(() => expect(useUiStore.getState().recurringModal?.recurring?.id).toBe('r1'))
 })

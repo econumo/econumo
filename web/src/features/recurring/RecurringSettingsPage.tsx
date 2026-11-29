@@ -19,7 +19,7 @@ import { SettingsShell } from '@/features/settings/SettingsShell'
 import { TransactionRow } from '@/features/transactions/TransactionRow'
 import { hiddenFolderAccountIds } from '@/features/transactions/useTransactionForm'
 import { useUserData } from '@/features/user/queries'
-import { dayKey, formatShortDay, isFuture } from '@/lib/datetime'
+import { dayKey, formatShortInstantDay, isFuture } from '@/lib/datetime'
 import { cn } from '@/lib/utils'
 import { recurringAsTransaction } from './asTransaction'
 import { isCompletedRecurring, useCompleteRecurring, useDeleteRecurring, useRecurring, useUncompleteRecurring } from './queries'
@@ -125,7 +125,7 @@ export function RecurringSettingsPage() {
               amountNote={
                 isCompleted ? (
                   <span data-testid={`recurring-ended-${rt.id}`}>
-                    {t('recurring.ended', { date: formatShortDay(rt.completedAt as string, i18n.language) })}
+                    {t('recurring.ended', { date: formatShortInstantDay(rt.completedAt as string, i18n.language) })}
                   </span>
                 ) : (
                   /* a past next payment means the template is due — post or skip it */
