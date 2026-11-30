@@ -199,6 +199,11 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 	joined := map[vo.Id][]vo.Id{}
 	preJoined := map[vo.Id][]vo.Id{}
 	ownCategory := map[vo.Id]vo.Id{}
+	// ownOpen: the open suggestion whose category the reuse wrote into a row it
+	// then sent to the AI (its payee could not be written); placed: the rows
+	// the AI step put into a suggestion.
+	ownOpen := map[vo.Id]vo.Id{}
+	placed := map[vo.Id]bool{}
 	defer func() {
 		all := make(map[vo.Id][]vo.Id, len(preJoined)+len(joined))
 		for id, links := range preJoined {
@@ -209,6 +214,20 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 		}
 		s.undoIfOptedOut(ctx, owner, inserted, all)
 	}()
+	// Runs before the undo above. A row the reuse half wrote that the AI step
+	// did not place (the call failed, was skipped or left the row out) still
+	// carries that suggestion's category: it joins it, while it agrees.
+	defer func() {
+		pending := map[vo.Id][]vo.Id{}
+		for l, id := range ownOpen {
+			if !placed[l] {
+				pending[id] = append(pending[id], l)
+			}
+		}
+		for id, links := range s.rejoinOpen(ctx, owner, pending, rows) {
+			joined[id] = append(joined[id], links...)
+		}
+	}()
 	if len(covered) > 0 {
 		var joinedNow map[vo.Id][]vo.Id
 		var back map[vo.Id]bool
@@ -216,6 +235,7 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 		err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 			joinedNow, back, off = nil, map[vo.Id]bool{}, false
 			clear(ownCategory)
+			clear(ownOpen)
 			sendBack := func(links []vo.Id) {
 				for _, l := range links {
 					back[l] = true
@@ -333,6 +353,7 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 							back[l] = true
 							if c, ok := categories[l]; ok {
 								ownCategory[l] = c
+								ownOpen[l] = id
 							}
 						}
 					}
@@ -355,6 +376,10 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 			joinedNow = joins
 			return nil
 		})
+		if err != nil {
+			// rolled back: the reuse wrote nothing
+			clear(ownOpen)
+		}
 		if err != nil || off {
 			return err
 		}
@@ -391,6 +416,7 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 	}
 	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
 		inserted, joined = nil, map[vo.Id][]vo.Id{}
+		clear(placed)
 		// The call took seconds: a user who opted out meanwhile gets nothing
 		// stored, a kind of suggestion turned off meanwhile is not written, and
 		// one who settled suggestions gets them re-read, as do categories and
@@ -463,11 +489,22 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 		for i, v := range valid {
 			validRows[i] = v.Row
 		}
-		agrees, err := s.carriedAgreement(ctx, validRows, vocab, open)
+		now, err := s.carriedNow(ctx, validRows)
 		if err != nil {
 			return err
 		}
-		groups, groupMissing := groupRowsMissing(valid, agrees)
+		agrees := agreementWith(now, vocab, open)
+		// grouped by what each row carries now (assigned by this run or the
+		// reuse, or set by hand meanwhile), the AI's answer only where it
+		// still lacks a value: a suggestion that disagrees with a row would be
+		// hidden by the list
+		carried := valid[:0:0]
+		for _, v := range valid {
+			if v, ok := asCarried(v, now, vocab); ok {
+				carried = append(carried, v)
+			}
+		}
+		groups, groupMissing := groupRowsMissing(carried, agrees)
 		unjoined, parts := mergeIntoOpen(groups, groupMissing, vocab.liveOpen(open), vocab.income, agrees)
 		joins := make(map[vo.Id][]vo.Id, len(parts))
 		for id, ps := range parts {
@@ -493,28 +530,159 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 		for id, links := range joins {
 			if !goneSet[id] {
 				joined[id] = links
+				for _, l := range links {
+					placed[l] = true
+				}
 			}
 		}
-		now := s.clk.Now().UTC()
+		at := s.clk.Now().UTC()
 		for i, links := range unjoined {
 			if len(links) == 0 {
 				continue
 			}
 			g := groups[i]
 			g.LinkIDs = links
-			g.UserID, g.CreatedAt, g.UpdatedAt = owner, now, now
+			g.UserID, g.CreatedAt, g.UpdatedAt = owner, at, at
 			if err := s.repo.InsertSuggestion(ctx, &g); err != nil {
 				return err
 			}
 			inserted = append(inserted, g.ID)
+			for _, l := range links {
+				placed[l] = true
+			}
 		}
 		return nil
 	})
 	if err != nil {
 		// rolled back: nothing of it to undo
-		inserted, joined = nil, nil
+		inserted, joined = nil, map[vo.Id][]vo.Id{}
+		clear(placed)
 	}
 	return err
+}
+
+// asCarried restates a row's answer as the classification it carries now:
+// a field the row has a value for counts only when this run's assignment
+// wrote it (assigned_by 'ai'), and then with that value; an empty field takes
+// the AI's answer. ok is false when nothing is left for a suggestion to set.
+func asCarried(v validSuggestion, now map[vo.Id]carriedRow, vocab suggestVocabulary) (validSuggestion, bool) {
+	c, read := now[v.Row.Link.ID]
+	if !read {
+		return v, true
+	}
+	active := func(id *vo.Id) *vo.Id {
+		if id == nil || !vocab.active[*id] {
+			return nil
+		}
+		return id
+	}
+	m := missingFields{
+		Category: c.category == nil || (c.ai && v.Row.Missing.Category),
+		Payee:    c.payee == nil || (c.ai && v.Row.Missing.Payee),
+	}
+	switch {
+	case !m.Category:
+		v.CategoryID = nil
+	case c.category != nil:
+		v.CategoryID = active(c.category)
+	}
+	switch {
+	case !m.Payee:
+		v.PayeeID, v.PayeeName = nil, ""
+	case c.payee != nil:
+		v.PayeeID, v.PayeeName = active(c.payee), ""
+	}
+	v.Row.Missing = m
+	sets := model.ImportSuggestion{CategoryID: v.CategoryID, PayeeID: v.PayeeID}
+	if v.PayeeName != "" {
+		sets.PayeeName = &v.PayeeName
+	}
+	return v, m.filledBy(sets)
+}
+
+// rejoinOpen joins rows to the open suggestions given (by id), each while it
+// is open and agrees with what the row carries; it returns the joins made.
+// Best effort, on a short deadline of its own: the job's may be spent.
+func (s *Service) rejoinOpen(ctx context.Context, owner vo.Id, pending map[vo.Id][]vo.Id, rows []suggestRow) map[vo.Id][]vo.Id {
+	if len(pending) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), suggestUndoTimeout)
+	defer cancel()
+	byLink := make(map[vo.Id]suggestRow, len(rows))
+	for _, r := range rows {
+		byLink[r.Link.ID] = r
+	}
+	var out map[vo.Id][]vo.Id
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		out = nil
+		facts, err := s.facts.OwnerFacts(ctx, owner)
+		if err != nil || stopped(facts) || !facts.SuggestRules {
+			return err
+		}
+		vocab, err := s.suggestVocabulary(ctx, owner)
+		if err != nil {
+			return err
+		}
+		fresh, err := s.repo.ListOpenSuggestionsByUser(ctx, owner)
+		if err != nil {
+			return err
+		}
+		byID := map[vo.Id]model.ImportSuggestion{}
+		for _, o := range vocab.liveOpen(fresh) {
+			byID[o.ID] = o
+		}
+		joins := map[vo.Id][]vo.Id{}
+		for id, links := range pending {
+			if _, open := byID[id]; open {
+				joins[id] = links
+			}
+		}
+		gone, err := s.lockSuggestions(ctx, owner, slices.Collect(maps.Keys(joins)))
+		if err != nil {
+			return err
+		}
+		for _, id := range gone {
+			delete(joins, id)
+		}
+		var joinRows []suggestRow
+		for _, links := range joins {
+			for _, l := range links {
+				joinRows = append(joinRows, byLink[l])
+			}
+		}
+		agrees, err := s.carriedAgreement(ctx, joinRows, vocab, fresh)
+		if err != nil {
+			return err
+		}
+		for id, links := range joins {
+			var kept []vo.Id
+			for _, l := range links {
+				if byLink[l].Missing.filledBy(byID[id]) && agrees(l, byID[id]) {
+					kept = append(kept, l)
+				}
+			}
+			if len(kept) == 0 {
+				delete(joins, id)
+			} else {
+				joins[id] = kept
+			}
+		}
+		gone, err = s.addSuggestionLinks(ctx, joins)
+		if err != nil {
+			return err
+		}
+		for _, id := range gone {
+			delete(joins, id)
+		}
+		out = joins
+		return nil
+	})
+	if err != nil {
+		slog.Warn("import suggest rejoin failed", "user_id", owner.String(), "err_type", fmt.Sprintf("%T", err))
+		return nil
+	}
+	return out
 }
 
 // fillable keeps the rows the switched-on kinds could use. A rule suggestion
@@ -669,15 +837,22 @@ func (s *Service) askSuggestions(ctx context.Context, owner vo.Id, rows []sugges
 // suggestions as read, before liveOpen resolved their new-payee
 // names: a name agrees with any payee of that name.
 func (s *Service) carriedAgreement(ctx context.Context, rows []suggestRow, vocab suggestVocabulary, open []model.ImportSuggestion) (func(vo.Id, model.ImportSuggestion) bool, error) {
-	payees := make(map[vo.Id]suggestionPayee, len(open))
-	for _, o := range open {
-		if o.PayeeID != nil && !vocab.active[*o.PayeeID] {
-			o.PayeeID = nil
-		}
-		payees[o.ID] = vocab.names.payeeOf(&o)
+	now, err := s.carriedNow(ctx, rows)
+	if err != nil {
+		return nil, err
 	}
-	type carried struct{ category, payee *vo.Id }
-	now := make(map[vo.Id]carried, len(rows))
+	return agreementWith(now, vocab, open), nil
+}
+
+// carriedRow is what a row's transaction carries now, and whether its link
+// says the AI classified it.
+type carriedRow struct {
+	category, payee *vo.Id
+	ai              bool
+}
+
+func (s *Service) carriedNow(ctx context.Context, rows []suggestRow) (map[vo.Id]carriedRow, error) {
+	now := make(map[vo.Id]carriedRow, len(rows))
 	for _, r := range rows {
 		if r.Link.TransactionID == nil {
 			continue
@@ -689,7 +864,25 @@ func (s *Service) carriedAgreement(ctx context.Context, rows []suggestRow, vocab
 		if err != nil {
 			return nil, err
 		}
-		now[r.Link.ID] = carried{category: live.CategoryID, payee: live.PayeeID}
+		l, err := s.repo.GetLink(ctx, r.Link.ID)
+		if isNotFoundErr(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		now[r.Link.ID] = carriedRow{category: live.CategoryID, payee: live.PayeeID, ai: l.AssignedBy == model.ImportAssignedByAI}
+	}
+	return now, nil
+}
+
+func agreementWith(now map[vo.Id]carriedRow, vocab suggestVocabulary, open []model.ImportSuggestion) func(vo.Id, model.ImportSuggestion) bool {
+	payees := make(map[vo.Id]suggestionPayee, len(open))
+	for _, o := range open {
+		if o.PayeeID != nil && !vocab.active[*o.PayeeID] {
+			o.PayeeID = nil
+		}
+		payees[o.ID] = vocab.names.payeeOf(&o)
 	}
 	return func(link vo.Id, o model.ImportSuggestion) bool {
 		c, ok := now[link]
@@ -701,7 +894,7 @@ func (s *Service) carriedAgreement(ctx context.Context, rows []suggestRow, vocab
 			payee = vocab.names.payeeOf(&o)
 		}
 		return carriedAgrees(o.CategoryID, c.category) && (c.payee == nil || payee.agrees(c.payee))
-	}, nil
+	}
 }
 
 func mustAtoi(s string) int {

@@ -1145,6 +1145,38 @@ func TestAssignReuseCategoryOnlyRowGetsTheAIsPayee(t *testing.T) {
 	if got := assignedBy(t, h, links[0].ID); got != model.ImportAssignedByAI {
 		t.Fatalf("assigned by = %q, want ai", got)
 	}
+	// grouped by what it carries (Coffee), not by the AI's Cafes: it joins the
+	// open Coffee suggestion, which agrees with it
+	if got := openSuggestions(t, h, userA); len(got) != 1 || !idIs(got[0].CategoryID, coffee) || !slices.Contains(got[0].LinkIDs, links[0].ID) {
+		t.Fatalf("rule suggestions = %+v, want the row under the Coffee suggestion", got)
+	}
+}
+
+// The same half-filled row when the AI call fails: it still carries the open
+// suggestion's category, so it joins that suggestion after all.
+func TestAssignReuseCategoryOnlyRowRejoinsWhenTheAIFails(t *testing.T) {
+	owner := vo.MustParseId(userA)
+	h, c, facts := suggestSetup(t)
+	rec := &onLockRepo{Repository: h.repo}
+	h.withRepo(rec)
+	h.wireSuggest(c, facts)
+	h.mapCard(t, "Apple Card")
+	coffee := h.category(t, userA, "Coffee")
+	archived := h.payee(t, userA, "Blue Bottle Coffee")
+	open := seedOpenSuggestion(t, h, coffee, archived)
+	rec.onLock = func() { archiveNamed(h.entities.payees[owner], archived) }
+	c.err = errors.New("provider down")
+	ingest(t, h, tap)
+	if len(c.calls) == 0 {
+		t.Fatal("want the half-filled row sent to the AI")
+	}
+	links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+	if tx := txOf(t, h, links[0].ID); !idIs(tx.CategoryID, coffee) {
+		t.Fatalf("transaction = %+v, want the suggestion's category", tx)
+	}
+	if got := openSuggestions(t, h, userA); len(got) != 1 || got[0].ID != open.ID || !slices.Contains(got[0].LinkIDs, links[0].ID) {
+		t.Fatalf("rule suggestions = %+v, want the row joined to the open one", got)
+	}
 }
 
 // A row the AI assigned values that disagree with an open suggestion does

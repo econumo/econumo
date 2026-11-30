@@ -234,10 +234,14 @@ A row that still has an empty field the suggestion sets but carries a value that
 with it is never listed, whoever classified it (decided 2026-11-24: once a hand edit clears
 `assigned_by`, such a row would otherwise reappear, and accepting would write the
 suggestion's other field onto it). The job therefore never joins such a row to an open
-suggestion, neither after the AI call nor in the reuse step before it, and never groups it under
-a new suggestion it disagrees with (it gets one under its own classification): the reuse reads the rows'
+suggestion, neither after the AI call nor in the reuse step before it: the reuse reads the rows'
 current values (locked when it is about to fill them) and sends a disagreeing row to the AI,
-including one that already disagreed when the job looked (a rule's payee).
+including one that already disagreed when the job looked (a rule's payee). After the AI call the
+rows are grouped by what they carry now (a value this run or the reuse assigned, or one set
+meanwhile), the AI's answer only for a field still empty, so no new suggestion disagrees with its
+rows; a row left with nothing a suggestion could set gets none. A row the reuse half filled
+(its open suggestion's payee archived meanwhile) that the AI step does not place, because the
+call failed, was skipped or left it out, joins that open suggestion afterwards while it agrees.
 
 ## Suggested rules: saving a new payee
 

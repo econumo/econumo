@@ -2231,3 +2231,42 @@ func TestSuggestCategorisedRowDoesNotJoinADisagreeingGroup(t *testing.T) {
 		t.Fatalf("list = %+v, want both suggestions", items)
 	}
 }
+
+// Two rows the user categorised Tea while the AI call ran (the AI said
+// Coffee), and one the AI gave Restaurants: no row is dropped for disagreeing
+// with the majority's answer. The Restaurants row gets its suggestion; the
+// Tea rows carry everything the AI had for them, so none lists them.
+func TestSuggestGroupsByWhatRowsCarry(t *testing.T) {
+	h, p := bankHarness(t)
+	c := &fakeCompleter{}
+	h.wireSuggest(c, fakeFacts{userA: {language: "en"}})
+	h.svc.RegisterProvider(model.ImportProviderSimpleFIN, p)
+	coffee := h.category(t, userA, "Coffee")
+	restaurants := h.category(t, userA, "Restaurants")
+	tea := h.category(t, userA, "Tea")
+	h.f.ImportAccountLink(fixture.ImportAccountLink{SourceID: bankSource, ExternalAccountID: "ACT-1", AccountID: acct1})
+	p.txs = []model.ExternalTransaction{
+		extTx("ACT-1", "a", "-5.00", now.AddDate(0, 0, -1).Unix(), "Corner Shop"),
+		extTx("ACT-1", "b", "-6.00", now.AddDate(0, 0, -2).Unix(), "Corner Shop"),
+		extTx("ACT-1", "c", "-7.00", now.AddDate(0, 0, -3).Unix(), "Corner Shop"),
+	}
+	c.reply = `{"rows":[{"key":"0","matchText":"Corner Shop","categoryId":"` + coffee + `"},{"key":"1","matchText":"Corner Shop","categoryId":"` + coffee + `"},{"key":"2","matchText":"Corner Shop","categoryId":"` + restaurants + `"}]}`
+	c.onCall = func() {
+		for _, ext := range []string{"a", "b"} {
+			id := txOf(t, h, bankLinkID(t, h, ext)).ID
+			h.setTx(t, &id, "category_id", tea)
+		}
+	}
+	if _, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq()); err != nil {
+		t.Fatal(err)
+	}
+	rules := openSuggestions(t, h, userA)
+	if len(rules) != 1 || !idIs(rules[0].CategoryID, restaurants) || len(rules[0].LinkIDs) != 1 || rules[0].LinkIDs[0] != bankLinkID(t, h, "c") {
+		t.Fatalf("rule suggestions = %+v, want one Restaurants suggestion for the third row", rules)
+	}
+	for _, ext := range []string{"a", "b"} {
+		if tx := txOf(t, h, bankLinkID(t, h, ext)); !idIs(tx.CategoryID, tea) {
+			t.Fatalf("row %s = %+v, want the hand-set Tea kept", ext, tx)
+		}
+	}
+}

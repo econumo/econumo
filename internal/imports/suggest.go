@@ -717,8 +717,16 @@ func groupRowsMissing(valid []validSuggestion, agrees func(link vo.Id, o model.I
 				}
 			}
 			if len(sug.LinkIDs) == 0 {
-				// nothing the remaining rows propose fills them: they cannot be grouped
-				break
+				// the majority's classification takes none of the rows: those
+				// proposing it cannot be grouped, the others still can
+				var others []validSuggestion
+				for _, s := range left {
+					if classification(s) != classification(best) {
+						others = append(others, s)
+					}
+				}
+				rows = others
+				continue
 			}
 			out = append(out, sug)
 			missing = append(missing, m)
