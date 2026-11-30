@@ -344,14 +344,13 @@ describe('icon suggestions', () => {
     expect(excludes[0]).toBe('cake')
   })
 
-  it('avoids the icons of the categories live in this step: restored ones yes, archived here no', async () => {
+  it('avoids the icons of the categories live in this step: a restored one counts', async () => {
     const user = userEvent.setup()
     renderStep({ existing: [food, { id: 'cat-3', name: 'Old', type: 'expense', icon: 'delete', archived: true }] })
-    await user.click(screen.getByRole('button', { name: 'Archive Groceries' }))
     await user.click(screen.getByRole('button', { name: 'Restore Old' }))
     await user.type(within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own'), 'Mortgage{Enter}')
     await waitFor(() => expect(asked).toEqual(['Mortgage']), { timeout: 3000 })
-    expect(excludes[0]).toBe('delete')
+    expect(excludes[0]).toBe('cake,delete')
   })
 
   const suggested = () => vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.ICON_SUGGESTION_APPLIED)

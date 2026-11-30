@@ -488,10 +488,11 @@ navigation (single-pane vs sidebar).
       dialog, onboarding's Categories step) never suggests an icon another
       non-archived category of the user already shows (e.g. with Groceries on
       the shopping cart, typing "Supermarket" gets a different icon or keeps
-      the empty ring); an archived category's icon, or that of a category of
+      the empty ring); the icon of an already archived category, or that of a category of
       another owner seen through a shared account, may be suggested. On the
       Categories step a category restored there counts as live (its icon is
-      not suggested). Two rows
+      not suggested); one archived on that step still counts until the step is
+      saved. Two rows
       typed on the Categories step (e.g. "Mortgage" and "Rent") end on
       different icons and then stop changing; a row renamed away from its
       suggestion whose old icon another row shows by now gets the empty ring.

@@ -109,37 +109,49 @@ it('asks nothing for a readonly user, whose AI option is still on', async () => 
   expect(result.current).toBeNull()
 })
 
-it('an empty answer is remembered: the same name asks nothing again, whatever the icons to avoid', async () => {
-  serve(() => '')
-  const { result, rerender } = renderSuggestion({ kind: 'category', name: 'Misc', enabled: true })
+it('an empty answer is not remembered: retyping the name asks again and shows the new answer', async () => {
+  serve((name) => (name === 'Mortgage' && asked.length > 1 ? 'house' : ''))
+  const { result, rerender } = renderSuggestion({ kind: 'category', name: 'Mortgage', type: 'expense', enabled: true })
   await eventually(() => expect(asked).toHaveLength(1))
   await settle(100)
   expect(result.current).toBeNull()
-  rerender({ kind: 'category', name: 'Other', enabled: true })
+  rerender({ kind: 'category', name: 'Other', type: 'expense', enabled: true })
   await eventually(() => expect(asked).toHaveLength(2))
-  rerender({ kind: 'category', name: 'Misc', enabled: true })
-  await settle()
-  rerender({ kind: 'category', name: 'Misc', enabled: true, exclude: ['home'] })
-  await settle()
-  expect(asked).toHaveLength(2)
-  expect(result.current).toBeNull()
+  rerender({ kind: 'category', name: 'Mortgage', type: 'expense', enabled: true })
+  await eventually(() => expect(result.current).toBe('house'))
+  expect(asked).toHaveLength(3)
 })
 
-// Every icon the Categories step applies changes the other rows' lists: rows without a
-// suggestion must not ask again each time.
-it('rows whose lists keep changing ask once per name', async () => {
-  serve((name) => (name === 'Rent' ? 'house' : ''))
-  const names = ['Rent', 'Misc', 'Other', 'Stuff']
-  const rows = names.map((name) => renderSuggestion({ kind: 'category', name, type: 'expense', enabled: true }))
-  await eventually(() => expect(asked).toHaveLength(names.length))
-  let exclude: string[] = []
-  for (const icon of ['car', 'star', 'coffee', 'gift', 'pets']) {
-    exclude = [...exclude, icon]
-    for (const [i, row] of rows.entries()) row.rerender({ kind: 'category', name: names[i], type: 'expense', enabled: true, exclude })
+it('an empty answer is asked again once the icons to avoid change, and not otherwise', async () => {
+  serve((name) => (name === 'Rent' || asked.length < 2 ? '' : 'home'))
+  const { result, rerender } = renderSuggestion({ kind: 'category', name: 'Misc', type: 'expense', enabled: true, exclude: ['home'] })
+  await eventually(() => expect(asked).toHaveLength(1))
+  await settle(100)
+  expect(result.current).toBeNull()
+  rerender({ kind: 'category', name: 'Misc', type: 'expense', enabled: true, exclude: ['home'] })
+  await settle()
+  expect(asked).toHaveLength(1)
+  rerender({ kind: 'category', name: 'Misc', type: 'expense', enabled: true, exclude: [] })
+  await eventually(() => expect(result.current).toBe('home'))
+  expect(asked).toHaveLength(2)
+})
+
+// Rows on the Categories step see their lists change as the others apply icons: a row asks
+// again only when its own list changed, never on a re-render.
+it('two rows ask a bounded number of times as their lists change', async () => {
+  serve((name) => (name === 'Rent' ? 'house' : asked.length > 2 ? 'home' : ''))
+  const rent = renderSuggestion({ kind: 'category', name: 'Rent', type: 'expense', enabled: true })
+  const misc = renderSuggestion({ kind: 'category', name: 'Misc', type: 'expense', enabled: true })
+  await eventually(() => expect(asked).toHaveLength(2))
+  await eventually(() => expect(rent.result.current).toBe('house'))
+  expect(misc.result.current).toBeNull()
+  for (let i = 0; i < 3; i++) {
+    rent.rerender({ kind: 'category', name: 'Rent', type: 'expense', enabled: true, exclude: ['car'] })
+    misc.rerender({ kind: 'category', name: 'Misc', type: 'expense', enabled: true, exclude: ['house'] })
     await settle(700)
   }
-  expect(asked).toHaveLength(names.length)
-  expect(rows[0].result.current).toBe('house')
+  expect(asked).toHaveLength(3)
+  expect(misc.result.current).toBe('home')
 })
 
 it('a remembered icon taken now is asked about again, and an empty answer then does not forget it', async () => {
