@@ -651,3 +651,98 @@ it('hides the import suggestion switches once AI is turned off', async () => {
 
   await waitFor(() => expect(within(dialog).queryByRole('switch', { name: 'Suggest rules' })).not.toBeInTheDocument())
 })
+
+it('an info button by each AI switch shows what data the AI uses', async () => {
+  window.econumoConfig = { AI_ENABLED: true }
+  vi.mocked(trackEvent).mockClear()
+  const user = userEvent.setup()
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: 'AI features' }))
+  const dialog = await screen.findByRole('dialog')
+  const infos = within(dialog).getAllByRole('button', { name: 'What data the AI uses' })
+  expect(infos).toHaveLength(3)
+  const [main, rules, fill] = infos
+  expect(main).toHaveAccessibleDescription('Use AI features')
+  expect(rules).toHaveAccessibleDescription('Suggest rules')
+  expect(fill).toHaveAccessibleDescription('Auto-categorize')
+  for (const button of infos) {
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(document.getElementById(button.getAttribute('aria-controls')!)).toBeNull()
+  }
+
+  await user.click(main)
+  expect(main).toHaveAttribute('aria-expanded', 'true')
+  const mainInfo = document.getElementById(main.getAttribute('aria-controls')!)!
+  expect(within(mainInfo).getByText('This switch covers every AI feature:')).toBeInTheDocument()
+  expect(within(mainInfo).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    "Suggest rules and Auto-categorize: a transaction's merchant text, whether it is income or an expense, its account's name and currency, your category names and payees that might match.",
+    "The match text of a new import rule: the transaction's merchant text.",
+    "Icons for categories and accounts you add or import: their names, and a category's type or an account's currency.",
+    "Spotting savings accounts in Getting started: your accounts' names and currencies.",
+    'Recognizing the columns of a CSV file: its first row and what kind of values each column holds.',
+  ])
+  expect(within(mainInfo).getByText(/^Never sent: amounts, balances, budget plans, dates, notes or descriptions, your name or email\. The one exception/)).toBeInTheDocument()
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_INFO_OPEN, { feature: 'ai' })
+
+  await user.click(rules)
+  const rulesInfo = document.getElementById(rules.getAttribute('aria-controls')!)!
+  expect(within(rulesInfo).getByText(/^Proposes an import rule for a merchant/)).toBeInTheDocument()
+  expect(within(rulesInfo).getByText('The AI sees:')).toBeInTheDocument()
+  expect(within(rulesInfo).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    'the merchant text your bank gives the transaction',
+    'whether it is income or an expense',
+    "the account's name and currency",
+    'your category names',
+    'the names of your payees that might match',
+    'your language and time zone',
+  ])
+  expect(within(rulesInfo).getByText('Never sent: amounts, balances, budget plans, dates, notes or descriptions, your name or email.')).toBeInTheDocument()
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_INFO_OPEN, { feature: 'suggest_rules' })
+
+  await user.click(fill)
+  const fillInfo = document.getElementById(fill.getAttribute('aria-controls')!)!
+  expect(within(fillInfo).getByText('Fills in the category and payee of new imported transactions that no rule categorized.')).toBeInTheDocument()
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_INFO_OPEN, { feature: 'suggest_fill' })
+
+  // closing tracks nothing and leaves the switches alone
+  vi.mocked(trackEvent).mockClear()
+  await user.click(main)
+  expect(main).toHaveAttribute('aria-expanded', 'false')
+  expect(document.getElementById(main.getAttribute('aria-controls')!)).toBeNull()
+  expect(trackEvent).not.toHaveBeenCalled()
+  expect(within(dialog).getByRole('switch', { name: /use ai features/i })).toBeChecked()
+  expect(within(dialog).getByRole('switch', { name: 'Suggest rules' })).toBeChecked()
+})
+
+it('the AI info buttons work offline and the switches still save', async () => {
+  window.econumoConfig = { AI_ENABLED: true }
+  let body: unknown
+  server.use(
+    http.post('*/api/v1/user/update-ai-suggestions', async ({ request }) => {
+      body = await request.json()
+      return HttpResponse.json({
+        success: true, message: '',
+        data: { user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai_suggest_fill', value: '0' }] } },
+      })
+    }),
+  )
+  const user = userEvent.setup()
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: 'AI features' }))
+  const dialog = await screen.findByRole('dialog')
+  const fillInfo = within(dialog).getAllByRole('button', { name: 'What data the AI uses' })[2]
+  act(() => onlineManager.setOnline(false))
+  try {
+    expect(fillInfo).toBeEnabled()
+    await user.click(fillInfo)
+    expect(fillInfo).toHaveAttribute('aria-expanded', 'true')
+  } finally {
+    act(() => onlineManager.setOnline(true))
+  }
+
+  const fill = within(dialog).getByRole('switch', { name: 'Auto-categorize' })
+  await user.click(fill)
+
+  await waitFor(() => expect(body).toEqual({ suggestRules: true, suggestFill: false }))
+  await waitFor(() => expect(fill).not.toBeChecked())
+})

@@ -1503,7 +1503,27 @@
             "promise": "Econumo stuurt de AI alleen wat een functie nodig heeft, en vraagt het je of laat het je weten voordat er financiële gegevens worden verstuurd.",
             "imports_heading": "Imports",
             "suggest_rules_label": "Regels voorstellen",
-            "suggest_fill_label": "Automatisch categoriseren"
+            "suggest_fill_label": "Automatisch categoriseren",
+            "info_button": "Welke gegevens de AI gebruikt",
+            "info_sees": "De AI ziet:",
+            "info_payee": "de handelaarstekst die uw bank aan de transactie geeft",
+            "info_type": "of het inkomsten of een uitgave is",
+            "info_account": "de naam en valuta van de rekening",
+            "info_categories": "uw categorienamen",
+            "info_payees": "de namen van uw begunstigden die zouden kunnen passen",
+            "info_locale": "uw taal en tijdzone",
+            "info_never": "Nooit verstuurd: bedragen, saldi, budgetplannen, datums, notities of omschrijvingen, uw naam of e-mailadres.",
+            "info_imports_shared": "Regels voorstellen en Automatisch categoriseren delen één verzoek; staan beide uit, dan wordt er niets verstuurd.",
+            "suggest_rules_info": "Stelt een importregel voor voor een handelaar van wie de geïmporteerde transacties geen categorie hebben. Er verandert niets tot u de regel opslaat.",
+            "suggest_fill_info": "Vult de categorie en begunstigde in van nieuwe geïmporteerde transacties die geen regel heeft gecategoriseerd.",
+            "label_info": "Deze schakelaar geldt voor alle AI-functies:",
+            "feature_imports": "Regels voorstellen en Automatisch categoriseren: de handelaarstekst van een transactie, of het inkomsten of een uitgave is, de naam en valuta van de rekening, uw categorienamen en begunstigden die zouden kunnen passen.",
+            "feature_match_text": "De zoektekst van een nieuwe importregel: de handelaarstekst van de transactie.",
+            "feature_icons": "Pictogrammen voor categorieën en rekeningen die u toevoegt of importeert: hun namen, en het type van een categorie of de valuta van een rekening.",
+            "feature_savings": "Spaarrekeningen herkennen in Aan de slag: de namen en valuta van uw rekeningen.",
+            "feature_columns": "De kolommen van een CSV-bestand herkennen: de eerste regel en wat voor waarden elke kolom bevat.",
+            "feature_locale": "Elk verzoek bevat ook uw taal en, behalve bij CSV-bestanden, uw tijdzone.",
+            "info_never_all": "Nooit verstuurd: bedragen, saldi, budgetplannen, datums, notities of omschrijvingen, uw naam of e-mailadres. De enige uitzondering is de eerste regel van een CSV-bestand, die een transactie kan zijn als het bestand geen kolomnamen heeft."
           }
         }
       }

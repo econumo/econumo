@@ -24,6 +24,7 @@ export const METRICS = {
   USER_UPDATE_AI: 'appUserUpdateAi',
   USER_AI_SUGGESTIONS_UPDATE: 'appUserAiSuggestionsUpdate',
   USER_AI_SETTINGS_OPEN: 'appUserAiSettingsOpen',
+  USER_AI_INFO_OPEN: 'appUserAiInfoOpen',
   CURRENCY_CREATE: 'appCurrencyCreate',
   CURRENCY_UPDATE: 'appCurrencyUpdate',
   CURRENCY_DELETE: 'appCurrencyDelete',

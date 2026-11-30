@@ -1,11 +1,80 @@
+import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Info } from 'lucide-react'
 import { ResponsiveDialog } from '@/components/ResponsiveDialog'
 import { Switch } from '@/components/ui/switch'
 import { useOnline } from '@/hooks/useOnline'
+import { METRICS, trackEvent } from '@/lib/metrics'
 
 export interface AiSuggestionSwitches {
   suggestRules: boolean
   suggestFill: boolean
+}
+
+type AiInfoFeature = 'ai' | 'suggest_rules' | 'suggest_fill'
+
+function SwitchRow({ id, feature, label, infoOpen, onToggleInfo, info, children }: {
+  id: string
+  feature: AiInfoFeature
+  label: string
+  infoOpen: boolean
+  onToggleInfo: (feature: AiInfoFeature) => void
+  info: ReactNode
+  children: ReactNode
+}) {
+  const { t } = useTranslation()
+  const infoId = `${id}-info`
+  return (
+    <div className="rounded-lg bg-econumo-card px-4 py-3.5">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-1">
+          <label id={`${id}-label`} htmlFor={id} className="text-sm">
+            {label}
+          </label>
+          <button
+            type="button"
+            aria-label={t('user.page.settings.profile.ai.info_button')}
+            aria-describedby={`${id}-label`}
+            aria-expanded={infoOpen}
+            aria-controls={infoId}
+            onClick={() => onToggleInfo(feature)}
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Info className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+        {children}
+      </div>
+      {infoOpen ? (
+        <div id={infoId} className="mt-2 flex flex-col gap-2 text-sm text-muted-foreground">
+          {info}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function ImportsInfo({ summary }: { summary: string }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <p>{summary}</p>
+      <div>
+        <p>{t('user.page.settings.profile.ai.info_sees')}</p>
+        <ul className="list-disc pl-5">
+          <li>{t('user.page.settings.profile.ai.info_payee')}</li>
+          <li>{t('user.page.settings.profile.ai.info_type')}</li>
+          <li>{t('user.page.settings.profile.ai.info_account')}</li>
+          <li>{t('user.page.settings.profile.ai.info_categories')}</li>
+          <li>{t('user.page.settings.profile.ai.info_payees')}</li>
+          <li>{t('user.page.settings.profile.ai.info_locale')}</li>
+        </ul>
+      </div>
+      <p>{t('user.page.settings.profile.ai.info_never')}</p>
+      <p>{t('user.page.settings.profile.ai.info_imports_shared')}</p>
+    </>
+  )
 }
 
 export function AiDialog({ open, onClose, enabled, onChange, suggestRules, suggestFill, onSuggestionsChange }: {
@@ -19,6 +88,13 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
 }) {
   const { t } = useTranslation()
   const online = useOnline()
+  const [infoOpen, setInfoOpen] = useState<Record<AiInfoFeature, boolean>>({ ai: false, suggest_rules: false, suggest_fill: false })
+  const toggleInfo = (feature: AiInfoFeature) => {
+    if (!infoOpen[feature]) {
+      trackEvent(METRICS.USER_AI_INFO_OPEN, { feature })
+    }
+    setInfoOpen((prev) => ({ ...prev, [feature]: !prev[feature] }))
+  }
   return (
     <ResponsiveDialog open={open} onOpenChange={(o) => !o && onClose()} title={t('user.page.settings.profile.ai.menu_item')}>
       <div className="flex flex-col gap-4">
@@ -27,37 +103,64 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
           <p>{t('user.page.settings.profile.ai.promise')}</p>
           <p className="text-muted-foreground">{t('user.page.settings.profile.ai.description')}</p>
         </div>
-        <div className="flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5">
-          <label htmlFor="profile-ai" className="text-sm">
-            {t('user.page.settings.profile.ai.label')}
-          </label>
+        <SwitchRow
+          id="profile-ai"
+          feature="ai"
+          label={t('user.page.settings.profile.ai.label')}
+          infoOpen={infoOpen.ai}
+          onToggleInfo={toggleInfo}
+          info={
+            <>
+              <div>
+                <p>{t('user.page.settings.profile.ai.label_info')}</p>
+                <ul className="list-disc pl-5">
+                  <li>{t('user.page.settings.profile.ai.feature_imports')}</li>
+                  <li>{t('user.page.settings.profile.ai.feature_match_text')}</li>
+                  <li>{t('user.page.settings.profile.ai.feature_icons')}</li>
+                  <li>{t('user.page.settings.profile.ai.feature_savings')}</li>
+                  <li>{t('user.page.settings.profile.ai.feature_columns')}</li>
+                </ul>
+              </div>
+              <p>{t('user.page.settings.profile.ai.feature_locale')}</p>
+              <p>{t('user.page.settings.profile.ai.info_never_all')}</p>
+            </>
+          }
+        >
           <Switch id="profile-ai" disabled={!online} checked={enabled} onCheckedChange={onChange} />
-        </div>
+        </SwitchRow>
         {enabled ? (
           <div className="flex flex-col gap-2">
             <div className="text-sm text-muted-foreground">{t('user.page.settings.profile.ai.imports_heading')}</div>
-            <div className="flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5">
-              <label htmlFor="profile-ai-suggest-rules" className="text-sm">
-                {t('user.page.settings.profile.ai.suggest_rules_label')}
-              </label>
+            <SwitchRow
+              id="profile-ai-suggest-rules"
+              feature="suggest_rules"
+              label={t('user.page.settings.profile.ai.suggest_rules_label')}
+              infoOpen={infoOpen.suggest_rules}
+              onToggleInfo={toggleInfo}
+              info={<ImportsInfo summary={t('user.page.settings.profile.ai.suggest_rules_info')} />}
+            >
               <Switch
                 id="profile-ai-suggest-rules"
                 disabled={!online}
                 checked={suggestRules}
                 onCheckedChange={(checked) => onSuggestionsChange({ suggestRules: checked, suggestFill })}
               />
-            </div>
-            <div className="flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5">
-              <label htmlFor="profile-ai-suggest-fill" className="text-sm">
-                {t('user.page.settings.profile.ai.suggest_fill_label')}
-              </label>
+            </SwitchRow>
+            <SwitchRow
+              id="profile-ai-suggest-fill"
+              feature="suggest_fill"
+              label={t('user.page.settings.profile.ai.suggest_fill_label')}
+              infoOpen={infoOpen.suggest_fill}
+              onToggleInfo={toggleInfo}
+              info={<ImportsInfo summary={t('user.page.settings.profile.ai.suggest_fill_info')} />}
+            >
               <Switch
                 id="profile-ai-suggest-fill"
                 disabled={!online}
                 checked={suggestFill}
                 onCheckedChange={(checked) => onSuggestionsChange({ suggestRules, suggestFill: checked })}
               />
-            </div>
+            </SwitchRow>
           </div>
         ) : null}
       </div>

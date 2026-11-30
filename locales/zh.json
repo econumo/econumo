@@ -1503,7 +1503,27 @@
             "promise": "Econumo 只向 AI 发送功能所需的信息，在发送任何财务数据之前都会先征求你的同意或提前告知你。",
             "imports_heading": "导入",
             "suggest_rules_label": "建议规则",
-            "suggest_fill_label": "自动分类"
+            "suggest_fill_label": "自动分类",
+            "info_button": "AI 使用哪些数据",
+            "info_sees": "AI 能看到：",
+            "info_payee": "银行为该笔交易提供的商户文本",
+            "info_type": "这是收入还是支出",
+            "info_account": "账户的名称和货币",
+            "info_categories": "您的分类名称",
+            "info_payees": "可能匹配的收款人名称",
+            "info_locale": "您的语言和时区",
+            "info_never": "绝不发送：金额、余额、预算计划、日期、备注或描述、您的姓名或电子邮箱。",
+            "info_imports_shared": "“建议规则”和“自动分类”共用一个请求；两者都关闭时，不发送任何内容。",
+            "suggest_rules_info": "为导入交易没有分类的商户建议一条导入规则。在您保存之前，不会有任何更改。",
+            "suggest_fill_info": "为没有被任何规则分类的新导入交易填写分类和收款人。",
+            "label_info": "此开关涵盖所有 AI 功能：",
+            "feature_imports": "建议规则和自动分类：交易的商户文本、是收入还是支出、所属账户的名称和货币、您的分类名称以及可能匹配的收款人。",
+            "feature_match_text": "新导入规则的匹配文本：交易的商户文本。",
+            "feature_icons": "您添加或导入的分类和账户的图标：它们的名称，以及分类的类型或账户的货币。",
+            "feature_savings": "在“快速入门”中识别储蓄账户：您账户的名称和货币。",
+            "feature_columns": "识别 CSV 文件的列：文件的第一行以及每列包含的值的类型。",
+            "feature_locale": "每个请求还会附带您的语言，以及（CSV 文件除外）您的时区。",
+            "info_never_all": "绝不发送：金额、余额、预算计划、日期、备注或描述、您的姓名或电子邮箱。唯一的例外是 CSV 文件的第一行：如果文件没有列名，它可能是一笔交易。"
           }
         }
       }

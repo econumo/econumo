@@ -79,6 +79,10 @@ should still get one when it is a well-known brand.
   read-only allowlist.
 - AiDialog: heading "Imports", switches "Suggest rules" and "Auto-categorize" (all 11
   catalogues). Shown only while "Use AI features" is on.
+- Each of the three switches has an info button (requested by the owner 2026-11-29) that
+  opens, inline under the switch, what the AI sees and what is never sent, taken from the
+  prompt builders and the data allowlist; "Use AI features" lists every AI feature it covers.
+  Opening one fires `appUserAiInfoOpen {feature}`.
 - Both off: the job makes no AI call. "Use AI features" off: nothing runs; open rule
   suggestions are deleted as today.
 

@@ -3746,6 +3746,21 @@ User C sees none of it.
       keeps the other as it was; turning both off in quick succession leaves
       both off. A refused switch write shows one error toast, even when a
       quick second toggle after it went through.
+- [ ] AI data info 📱 (the AI features dialog): "Use AI features", "Suggest
+      rules" and "Auto-categorize" each have an (i) button after their label
+      (screen reader: "What data the AI uses"). Tapping it opens a text right
+      under that switch, and tapping again closes it; the switch does not
+      flip. "Use AI features" lists five features (Suggest rules and
+      Auto-categorize, the match text of a new import rule, icons, savings
+      accounts in Getting started, CSV columns) with the data each sends, and
+      ends with "Never sent: amounts, balances, budget plans, dates, notes or
+      descriptions, your name or email." plus the CSV first-row exception.
+      "Suggest rules" and "Auto-categorize" each give one line on what the
+      switch does, "The AI sees:" with six items (merchant text, income or
+      expense, account name and currency, category names, payees that might
+      match, language and time zone), the same "Never sent" line and a note
+      that both share one request. The buttons also work offline; the same
+      in German ("Welche Daten die KI verwendet").
 - [ ] Create a personal token with scope "full" — it works everywhere; an
       "ingest" token (created via "Configure on this iPhone" or the API) is
       rejected with 401 on every non-import route and accepted on

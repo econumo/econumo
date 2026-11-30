@@ -1503,7 +1503,27 @@
             "promise": "O Econumo envia à IA apenas o que cada funcionalidade precisa e pergunta-lhe ou avisa-o antes de enviar quaisquer dados financeiros.",
             "imports_heading": "Importações",
             "suggest_rules_label": "Sugerir regras",
-            "suggest_fill_label": "Categorizar automaticamente"
+            "suggest_fill_label": "Categorizar automaticamente",
+            "info_button": "Que dados a IA utiliza",
+            "info_sees": "A IA vê:",
+            "info_payee": "o texto do comerciante que o seu banco dá à transação",
+            "info_type": "se é uma receita ou uma despesa",
+            "info_account": "o nome e a moeda da conta",
+            "info_categories": "os nomes das suas categorias",
+            "info_payees": "os nomes dos seus beneficiários que possam corresponder",
+            "info_locale": "o seu idioma e fuso horário",
+            "info_never": "Nunca enviados: montantes, saldos, planos do orçamento, datas, notas ou descrições, o seu nome ou e-mail.",
+            "info_imports_shared": "Sugerir regras e Categorizar automaticamente partilham um único pedido; com ambas desligadas, nada é enviado.",
+            "suggest_rules_info": "Propõe uma regra de importação para um comerciante cujas transações importadas não têm categoria. Nada muda até a guardar.",
+            "suggest_fill_info": "Preenche a categoria e o beneficiário das novas transações importadas que nenhuma regra categorizou.",
+            "label_info": "Este interruptor abrange todas as funcionalidades de IA:",
+            "feature_imports": "Sugerir regras e Categorizar automaticamente: o texto do comerciante de uma transação, se é receita ou despesa, o nome e a moeda da sua conta, os nomes das suas categorias e os beneficiários que possam corresponder.",
+            "feature_match_text": "O texto de correspondência de uma nova regra de importação: o texto do comerciante da transação.",
+            "feature_icons": "Ícones para as categorias e contas que adiciona ou importa: os seus nomes, e o tipo de uma categoria ou a moeda de uma conta.",
+            "feature_savings": "Identificar contas poupança nos Primeiros passos: os nomes e as moedas das suas contas.",
+            "feature_columns": "Reconhecer as colunas de um ficheiro CSV: a primeira linha e o tipo de valores de cada coluna.",
+            "feature_locale": "Cada pedido inclui também o seu idioma e, exceto nos ficheiros CSV, o seu fuso horário.",
+            "info_never_all": "Nunca enviados: montantes, saldos, planos do orçamento, datas, notas ou descrições, o seu nome ou e-mail. A única exceção é a primeira linha de um ficheiro CSV, que pode ser uma transação se o ficheiro não tiver nomes de colunas."
           }
         }
       }

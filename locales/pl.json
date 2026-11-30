@@ -1503,7 +1503,27 @@
             "promise": "Econumo wysyła do AI tylko to, czego potrzebuje dana funkcja, i pyta cię lub uprzedza, zanim wyśle jakiekolwiek dane finansowe.",
             "imports_heading": "Importy",
             "suggest_rules_label": "Sugeruj reguły",
-            "suggest_fill_label": "Kategoryzuj automatycznie"
+            "suggest_fill_label": "Kategoryzuj automatycznie",
+            "info_button": "Jakich danych używa AI",
+            "info_sees": "AI widzi:",
+            "info_payee": "tekst sprzedawcy, który bank nadaje transakcji",
+            "info_type": "czy to przychód, czy wydatek",
+            "info_account": "nazwę i walutę konta",
+            "info_categories": "nazwy twoich kategorii",
+            "info_payees": "nazwy twoich odbiorców, którzy mogą pasować",
+            "info_locale": "twój język i strefę czasową",
+            "info_never": "Nigdy nie są wysyłane: kwoty, salda, plany budżetu, daty, notatki ani opisy, twoje imię ani adres e-mail.",
+            "info_imports_shared": "Sugerowanie reguł i automatyczna kategoryzacja korzystają z jednego zapytania; gdy obie są wyłączone, nic nie jest wysyłane.",
+            "suggest_rules_info": "Proponuje regułę importu dla sprzedawcy, którego zaimportowane transakcje nie mają kategorii. Nic się nie zmienia, dopóki jej nie zapiszesz.",
+            "suggest_fill_info": "Uzupełnia kategorię i odbiorcę nowych zaimportowanych transakcji, których nie skategoryzowała żadna reguła.",
+            "label_info": "Ten przełącznik obejmuje wszystkie funkcje AI:",
+            "feature_imports": "Sugerowanie reguł i automatyczna kategoryzacja: tekst sprzedawcy transakcji, czy to przychód, czy wydatek, nazwa i waluta jej konta, nazwy twoich kategorii i odbiorcy, którzy mogą pasować.",
+            "feature_match_text": "Tekst dopasowania nowej reguły importu: tekst sprzedawcy transakcji.",
+            "feature_icons": "Ikony kategorii i kont, które dodajesz lub importujesz: ich nazwy oraz typ kategorii lub waluta konta.",
+            "feature_savings": "Rozpoznawanie kont oszczędnościowych w Pierwszych krokach: nazwy i waluty twoich kont.",
+            "feature_columns": "Rozpoznawanie kolumn pliku CSV: jego pierwszy wiersz i rodzaj wartości w każdej kolumnie.",
+            "feature_locale": "Każde zapytanie zawiera też twój język i, poza plikami CSV, twoją strefę czasową.",
+            "info_never_all": "Nigdy nie są wysyłane: kwoty, salda, plany budżetu, daty, notatki ani opisy, twoje imię ani adres e-mail. Jedynym wyjątkiem jest pierwszy wiersz pliku CSV, który może być transakcją, jeśli plik nie ma nazw kolumn."
           }
         }
       }

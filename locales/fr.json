@@ -1503,7 +1503,27 @@
             "promise": "Econumo n’envoie à l’IA que ce dont une fonctionnalité a besoin, et vous demande votre accord ou vous prévient avant d’envoyer vos données financières.",
             "imports_heading": "Imports",
             "suggest_rules_label": "Suggérer des règles",
-            "suggest_fill_label": "Catégoriser automatiquement"
+            "suggest_fill_label": "Catégoriser automatiquement",
+            "info_button": "Quelles données l’IA utilise",
+            "info_sees": "L’IA voit :",
+            "info_payee": "le texte du commerçant que votre banque donne à la transaction",
+            "info_type": "s’il s’agit d’un revenu ou d’une dépense",
+            "info_account": "le nom et la devise du compte",
+            "info_categories": "les noms de vos catégories",
+            "info_payees": "les noms de vos bénéficiaires qui pourraient correspondre",
+            "info_locale": "votre langue et votre fuseau horaire",
+            "info_never": "Jamais envoyés : montants, soldes, plans de budget, dates, notes ou descriptions, votre nom ou votre e-mail.",
+            "info_imports_shared": "Suggérer des règles et Catégoriser automatiquement partagent une seule requête ; si les deux sont désactivés, rien n’est envoyé.",
+            "suggest_rules_info": "Propose une règle d’import pour un commerçant dont les transactions importées n’ont pas de catégorie. Rien ne change tant que vous ne l’enregistrez pas.",
+            "suggest_fill_info": "Remplit la catégorie et le bénéficiaire des nouvelles transactions importées qu’aucune règle n’a catégorisées.",
+            "label_info": "Ce bouton couvre toutes les fonctionnalités d’IA :",
+            "feature_imports": "Suggérer des règles et Catégoriser automatiquement : le texte du commerçant d’une transaction, s’il s’agit d’un revenu ou d’une dépense, le nom et la devise de son compte, les noms de vos catégories et les bénéficiaires qui pourraient correspondre.",
+            "feature_match_text": "Le texte de correspondance d’une nouvelle règle d’import : le texte du commerçant de la transaction.",
+            "feature_icons": "Icônes des catégories et comptes que vous ajoutez ou importez : leurs noms, et le type d’une catégorie ou la devise d’un compte.",
+            "feature_savings": "Repérer les comptes d’épargne dans Premiers pas : les noms et devises de vos comptes.",
+            "feature_columns": "Reconnaître les colonnes d’un fichier CSV : sa première ligne et le type de valeurs de chaque colonne.",
+            "feature_locale": "Chaque requête inclut aussi votre langue et, sauf pour les fichiers CSV, votre fuseau horaire.",
+            "info_never_all": "Jamais envoyés : montants, soldes, plans de budget, dates, notes ou descriptions, votre nom ou votre e-mail. Seule exception : la première ligne d’un fichier CSV, qui peut être une transaction si le fichier n’a pas de noms de colonnes."
           }
         }
       }

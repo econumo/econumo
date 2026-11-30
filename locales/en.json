@@ -1503,7 +1503,27 @@
             "promise": "Econumo sends AI only what a feature needs, and asks or tells you before any of your financial data is sent.",
             "imports_heading": "Imports",
             "suggest_rules_label": "Suggest rules",
-            "suggest_fill_label": "Auto-categorize"
+            "suggest_fill_label": "Auto-categorize",
+            "info_button": "What data the AI uses",
+            "info_sees": "The AI sees:",
+            "info_payee": "the merchant text your bank gives the transaction",
+            "info_type": "whether it is income or an expense",
+            "info_account": "the account's name and currency",
+            "info_categories": "your category names",
+            "info_payees": "the names of your payees that might match",
+            "info_locale": "your language and time zone",
+            "info_never": "Never sent: amounts, balances, budget plans, dates, notes or descriptions, your name or email.",
+            "info_imports_shared": "Suggest rules and Auto-categorize share one request; with both off, nothing is sent.",
+            "suggest_rules_info": "Proposes an import rule for a merchant whose imported transactions have no category. Nothing changes until you save it.",
+            "suggest_fill_info": "Fills in the category and payee of new imported transactions that no rule categorized.",
+            "label_info": "This switch covers every AI feature:",
+            "feature_imports": "Suggest rules and Auto-categorize: a transaction's merchant text, whether it is income or an expense, its account's name and currency, your category names and payees that might match.",
+            "feature_match_text": "The match text of a new import rule: the transaction's merchant text.",
+            "feature_icons": "Icons for categories and accounts you add or import: their names, and a category's type or an account's currency.",
+            "feature_savings": "Spotting savings accounts in Getting started: your accounts' names and currencies.",
+            "feature_columns": "Recognizing the columns of a CSV file: its first row and what kind of values each column holds.",
+            "feature_locale": "Each request also carries your language and, except for CSV files, your time zone.",
+            "info_never_all": "Never sent: amounts, balances, budget plans, dates, notes or descriptions, your name or email. The one exception is a CSV file's first row, which can be a transaction when the file has no column names."
           }
         }
       }
