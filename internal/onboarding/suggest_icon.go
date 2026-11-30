@@ -205,31 +205,38 @@ func (c *iconCache) put(key string, a ai.Answer) {
 // ApplySuggestedIcon gives the caller's category a catalogue icon the client
 // was suggested after creating it, through the category feature's conditional
 // icon write: only while the category still shows ExpectedIcon, so an icon the
-// user changed meanwhile wins, and never touching the name.
+// user changed meanwhile wins, and never touching the name. It holds the
+// user's category icon assignment and writes nothing while another of the
+// user's live categories shows the icon (another row applied it first).
 func (s *Service) ApplySuggestedIcon(ctx context.Context, userID vo.Id, req model.OnboardingApplySuggestedIconRequest) (*model.OnboardingApplySuggestedIconResult, error) {
 	icon := strings.TrimSpace(req.Icon)
 	if !iconSet[icon] {
 		return nil, invalidChoice("icon")
 	}
 	id := vo.MustParseId(strings.TrimSpace(req.CategoryId))
+	defer s.lockCategoryIcons(userID)()
 	own, err := s.steps.Categories.OwnCategories(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	found := false
+	found, taken := false, false
 	for _, c := range own {
 		if strings.EqualFold(c.Id, id.String()) {
 			found = true
-			break
+		} else if c.IsArchived == 0 && c.Icon == icon {
+			taken = true
 		}
 	}
 	if !found {
 		return nil, errs.NewNotFound("Category not found")
 	}
+	reqctx.AddLogAttr(ctx, "category_id", id.String())
+	if taken {
+		return &model.OnboardingApplySuggestedIconResult{Applied: false}, nil
+	}
 	applied, err := s.steps.Categories.ReplaceIcon(ctx, userID, id, strings.TrimSpace(req.ExpectedIcon), icon)
 	if err != nil {
 		return nil, err
 	}
-	reqctx.AddLogAttr(ctx, "category_id", id.String())
 	return &model.OnboardingApplySuggestedIconResult{Applied: applied}, nil
 }

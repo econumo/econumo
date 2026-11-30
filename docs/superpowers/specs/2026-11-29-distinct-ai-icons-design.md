@@ -123,11 +123,19 @@ else nothing.
   catalogue name; unknown names are ignored, not an error. Icon names are not user data,
   so this stays within the AI data allowlist. The apiparity golden for
   `suggest-icon` gains a scenario with `exclude`.
-- **Caches**: the server cache key includes a hash of the effective taken set
-  (or the call skips the cache; builder's call). The SPA's module-level
-  `answers` cache in `useIconSuggestion` must not return an icon that is in the
-  current exclude list (key by name plus the exclude set, or drop the cached
-  answer when its icon is excluded).
+- **Caches** (amended after review): the server caches the model's raw answer
+  (with its probabilities) keyed by user, language, kind, type, currency and
+  name, NOT by the taken set, and applies the current taken set to it on every
+  read: keyed by the taken set, every icon the Categories step applied made
+  every row ask the AI again. The SPA's module-level `answers` cache keeps ""
+  answers too, keyed by the same base key without the exclude list, and asks
+  again only when the remembered icon is in the current exclude list; a ""
+  answer never needs a new question because of an exclude change.
+- **Applying** (`apply-suggested-icon`): holds the user's category icon
+  assignment lock (the review's) and writes nothing (`applied: false`) while
+  another of the user's live categories shows the icon. Out of scope: two tabs
+  creating categories with the same suggested icon at once through
+  `create-category` (that write has no taken check).
 - **SPA callers** pass `exclude`: onboarding `AccountsStep` / `CategoriesStep`
   (icons of the other rows of the same kind), `AccountDialog` (cached
   accounts' icons), `CategoryDialog` (cached categories' icons). Envelopes are

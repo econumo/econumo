@@ -91,6 +91,29 @@ func TestApplySuggestedIcon_ChangesOnlyAnUnchangedIcon(t *testing.T) {
 	}
 }
 
+// A suggestion is refused when another of the user's own live categories
+// shows the icon by now (another row applied it first); archived ones and
+// other users' categories do not count.
+func TestApplySuggestedIcon_RefusesAnIconTakenSince(t *testing.T) {
+	e := newOnbEnv(t, stepNow)
+	cat := e.f.Category(fixture.Category{UserID: e.user, Name: "Mortgage", Icon: "home"})
+	other := e.f.Category(fixture.Category{UserID: e.user, Name: "Rent", Icon: "house"})
+	e.f.Category(fixture.Category{UserID: e.user, Name: "Old", Icon: "cottage", Archived: true})
+	stranger := e.f.User(fixture.User{Name: "Other", Email: "other@example.test"})
+	e.f.Category(fixture.Category{UserID: stranger, Name: "Theirs", Icon: "apartment"})
+	const path = "/api/v1/onboarding/apply-suggested-icon"
+	status, data := e.post(path, map[string]any{"categoryId": cat, "icon": "house", "expectedIcon": "home"})
+	if status != 200 || data["applied"] != false || e.icon("categories", cat) != "home" || e.icon("categories", other) != "house" {
+		t.Fatalf("taken: status %d: %v, icon %s", status, data, e.icon("categories", cat))
+	}
+	for _, icon := range []string{"cottage", "apartment"} {
+		status, data = e.post(path, map[string]any{"categoryId": cat, "icon": icon, "expectedIcon": e.icon("categories", cat)})
+		if status != 200 || data["applied"] != true || e.icon("categories", cat) != icon {
+			t.Fatalf("%s: status %d: %v, icon %s", icon, status, data, e.icon("categories", cat))
+		}
+	}
+}
+
 func TestApplySuggestedIcon_Refusals(t *testing.T) {
 	e := newOnbEnv(t, stepNow)
 	other := e.f.User(fixture.User{Name: "Other", Email: "other@example.test"})

@@ -484,3 +484,29 @@ func TestSuggestIcon_UnreadableUsageSuggestsNothing(t *testing.T) {
 		t.Fatalf("icon = %q, calls %d", icon, d.count())
 	}
 }
+
+// An applied suggestion waits for a running icon review of the same user, so
+// it reads the categories after the review's writes.
+func TestApplySuggestedIcon_WaitsForTheUsersIconAssignment(t *testing.T) {
+	svc, _, _, _ := newIconSvc(false)
+	release := svc.LockCategoryIcons(vo.MustParseId(me))
+	done := make(chan error, 1)
+	go func() {
+		_, err := svc.ApplySuggestedIcon(context.Background(), vo.MustParseId(me), model.OnboardingApplySuggestedIconRequest{CategoryId: cat1, Icon: "house", ExpectedIcon: model.ImportCategoryIcon})
+		done <- err
+	}()
+	select {
+	case <-done:
+		t.Fatal("applied while the user's icon assignment was held")
+	case <-time.After(50 * time.Millisecond):
+	}
+	release()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("never applied")
+	}
+}

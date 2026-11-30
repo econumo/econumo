@@ -11,3 +11,8 @@ import (
 func (s *Service) Schedule(ctx context.Context, userID, budgetID vo.Id, accountIDs []vo.Id) {
 	s.scheduleClassify(ctx, userID, budgetID, accountIDs)
 }
+
+// LockCategoryIcons exposes the user's category icon assignment lock.
+func (s *Service) LockCategoryIcons(userID vo.Id) func() {
+	return s.lockCategoryIcons(userID)
+}
