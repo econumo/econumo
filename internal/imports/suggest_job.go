@@ -278,6 +278,43 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 				sendBack(joins[id])
 				delete(joins, id)
 			}
+			// As after the AI call: a row carrying a value the suggestion
+			// disagrees with (a rule's, or the user's while the job waited)
+			// would be hidden by the list and released, so it goes to the AI
+			// instead of joining. Where the reuse writes, the rows are locked
+			// first, so what is checked here is what the reuse sees.
+			var joinLinks []vo.Id
+			var joinRows []suggestRow
+			for _, links := range joins {
+				for _, l := range links {
+					joinLinks = append(joinLinks, l)
+					joinRows = append(joinRows, byLink[l])
+				}
+			}
+			if facts.SuggestFill {
+				if err := s.lockLinkedRows(ctx, joinLinks); err != nil {
+					return err
+				}
+			}
+			agrees, err := s.carriedAgreement(ctx, joinRows, vocab)
+			if err != nil {
+				return err
+			}
+			for id, links := range joins {
+				var kept []vo.Id
+				for _, l := range links {
+					if agrees(l, byID[id]) {
+						kept = append(kept, l)
+					} else {
+						back[l] = true
+					}
+				}
+				if len(kept) == 0 {
+					delete(joins, id)
+				} else {
+					joins[id] = kept
+				}
+			}
 			if facts.SuggestFill {
 				// an uncategorised row the reuse could not fill in full
 				// (edited, moved, failed, a value archived meanwhile) is left
@@ -423,7 +460,11 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 		if err != nil {
 			return err
 		}
-		agrees, err := s.carriedAgreement(ctx, valid, vocab)
+		validRows := make([]suggestRow, len(valid))
+		for i, v := range valid {
+			validRows[i] = v.Row
+		}
+		agrees, err := s.carriedAgreement(ctx, validRows, vocab)
 		if err != nil {
 			return err
 		}
@@ -625,21 +666,21 @@ func (s *Service) askSuggestions(ctx context.Context, owner vo.Id, rows []sugges
 // category and payee a row carries now, as the suggestion list judges it
 // (rowListed): a row joined to one it disagrees with would be hidden there
 // and released, leaving its merchant with no suggested rule.
-func (s *Service) carriedAgreement(ctx context.Context, valid []validSuggestion, vocab suggestVocabulary) (func(vo.Id, model.ImportSuggestion) bool, error) {
+func (s *Service) carriedAgreement(ctx context.Context, rows []suggestRow, vocab suggestVocabulary) (func(vo.Id, model.ImportSuggestion) bool, error) {
 	type carried struct{ category, payee *vo.Id }
-	now := make(map[vo.Id]carried, len(valid))
-	for _, v := range valid {
-		if v.Row.Link.TransactionID == nil {
+	now := make(map[vo.Id]carried, len(rows))
+	for _, r := range rows {
+		if r.Link.TransactionID == nil {
 			continue
 		}
-		live, err := s.lister.GetByID(ctx, *v.Row.Link.TransactionID)
+		live, err := s.lister.GetByID(ctx, *r.Link.TransactionID)
 		if isNotFoundErr(err) {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		now[v.Row.Link.ID] = carried{category: live.CategoryID, payee: live.PayeeID}
+		now[r.Link.ID] = carried{category: live.CategoryID, payee: live.PayeeID}
 	}
 	return func(link vo.Id, o model.ImportSuggestion) bool {
 		c, ok := now[link]

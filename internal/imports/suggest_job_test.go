@@ -2088,3 +2088,92 @@ func TestPayeeStep_NeedsBothPorts(t *testing.T) {
 		t.Fatalf("step 2 was attempted: %s", buf.String())
 	}
 }
+
+// ctxHookFacts runs onRead with the job's context, so a write made there
+// lands inside the job's own DB transaction when it has one open.
+type ctxHookFacts struct {
+	inner  imports.OwnerFacts
+	reads  int
+	onRead func(ctx context.Context, n int)
+}
+
+func (f *ctxHookFacts) OwnerFacts(ctx context.Context, owner vo.Id) (imports.OwnerInfo, error) {
+	f.reads++
+	f.onRead(ctx, f.reads)
+	return f.inner.OwnerFacts(ctx, owner)
+}
+
+func (h *harness) setOnlyTx(t *testing.T, ctx context.Context, column, value string) {
+	t.Helper()
+	q := h.db.TX.Querier(ctx)
+	if _, err := q.ExecContext(ctx, h.db.Rebind(`UPDATE transactions SET `+column+` = ? WHERE id IN (SELECT transaction_id FROM import_transaction_links)`), value); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A row an open suggestion covered when the job looked, given another payee
+// by hand while the job waited for the join, carries a value that disagrees
+// with the suggestion: it goes to the AI instead of joining (the list would
+// hide it and accepting would release it).
+func TestSuggestPreAIJoinSkipsARowEditedToDisagree(t *testing.T) {
+	t.Run("assignment on, nothing classified", func(t *testing.T) {
+		h, c, facts := suggestSetup(t)
+		h.mapCard(t, "Apple Card")
+		coffee := h.category(t, userA, "Coffee")
+		cafes := h.category(t, userA, "Cafes")
+		mine := h.payee(t, userA, "Corner Shop")
+		open := seedOpenSuggestion(t, h, coffee, h.payee(t, userA, "Blue Bottle Coffee"))
+		h.wireSuggest(c, &ctxHookFacts{inner: facts, onRead: func(ctx context.Context, n int) {
+			if n == 2 {
+				h.setOnlyTx(t, ctx, "payee_id", mine)
+			}
+		}})
+		c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","categoryId":"` + cafes + `"}]}`
+		ingest(t, h, tap)
+		links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+		// the reuse wrote nothing: the category is the AI's
+		if tx := txOf(t, h, links[0].ID); !idIs(tx.CategoryID, cafes) || !idIs(tx.PayeeID, mine) {
+			t.Fatalf("transaction = %+v, want the AI's category and the hand-set payee", tx)
+		}
+		for _, g := range openSuggestions(t, h, userA) {
+			if g.ID == open.ID && slices.Contains(g.LinkIDs, links[0].ID) {
+				t.Fatalf("the disagreeing row joined the open suggestion: %+v", g)
+			}
+		}
+	})
+	for _, tc := range []struct {
+		name    string
+		fillOff bool
+	}{{"assignment off", true}, {"assignment on", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, c, facts := suggestSetup(t)
+			facts[userA] = ownerFact{language: "en", fillOff: tc.fillOff}
+			h.mapCard(t, "Apple Card")
+			coffee := h.category(t, userA, "Coffee")
+			suggested := h.payee(t, userA, "Blue Bottle Coffee")
+			mine := h.payee(t, userA, "Corner Shop")
+			open := seedOpenSuggestion(t, h, coffee, suggested)
+			// categorised at import: only the payee is missing when the job looks
+			h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchValue: "blue bottle", CategoryID: coffee})
+			h.wireSuggest(c, &ctxHookFacts{inner: facts, onRead: func(ctx context.Context, n int) {
+				if n == 2 {
+					h.setOnlyTx(t, ctx, "payee_id", mine)
+				}
+			}})
+			c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","categoryId":"` + coffee + `"}]}`
+			ingest(t, h, tap)
+			links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+			if tx := txOf(t, h, links[0].ID); !idIs(tx.PayeeID, mine) {
+				t.Fatalf("transaction = %+v, want the hand-set payee kept", tx)
+			}
+			for _, g := range openSuggestions(t, h, userA) {
+				if g.ID == open.ID && slices.Contains(g.LinkIDs, links[0].ID) {
+					t.Fatalf("the disagreeing row joined the open suggestion: %+v", g)
+				}
+			}
+			if len(c.calls) != 1 {
+				t.Fatalf("calls = %d, want the row sent to the AI", len(c.calls))
+			}
+		})
+	}
+}

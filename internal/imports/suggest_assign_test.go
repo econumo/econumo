@@ -472,13 +472,12 @@ func TestAssignFromOpenSuggestionOnReuse(t *testing.T) {
 	h.mapCard(t, "Apple Card")
 	cat := h.category(t, userA, "Coffee")
 	ruled := h.payee(t, userA, "Blue Bottle Coffee")
-	other := h.payee(t, userA, "Some Cafe")
 	// the row arrives with its payee set, so only the category is missing
 	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchValue: "blue bottle", PayeeID: ruled})
-	catID, otherID := vo.MustParseId(cat), vo.MustParseId(other)
+	catID, ruledID := vo.MustParseId(cat), vo.MustParseId(ruled)
 	open := &model.ImportSuggestion{
 		ID: vo.NewId(), UserID: vo.MustParseId(userA), MatchField: model.ImportRuleMatchFieldExternalPayee, MatchText: "BLUE BOTTLE",
-		CategoryID: &catID, PayeeID: &otherID, Status: model.ImportSuggestionStatusOpen, CreatedAt: now, UpdatedAt: now,
+		CategoryID: &catID, PayeeID: &ruledID, Status: model.ImportSuggestionStatusOpen, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := h.repo.InsertSuggestion(context.Background(), open); err != nil {
 		t.Fatal(err)
@@ -489,7 +488,7 @@ func TestAssignFromOpenSuggestionOnReuse(t *testing.T) {
 	}
 	links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
 	if tx := txOf(t, h, links[0].ID); !idIs(tx.CategoryID, cat) || !idIs(tx.PayeeID, ruled) {
-		t.Fatalf("transaction = %+v, want the suggestion's category and the rule's payee", tx)
+		t.Fatalf("transaction = %+v, want the suggestion's category and the payee kept", tx)
 	}
 	if got := assignRecords(t, h, userA); len(got) != 1 || got[0] != links[0].ID {
 		t.Fatalf("records = %+v, want the row", got)
