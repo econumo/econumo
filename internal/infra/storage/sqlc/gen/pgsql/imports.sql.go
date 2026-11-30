@@ -1589,11 +1589,12 @@ func (q *Queries) LockImportSuggestion(ctx context.Context, id string) (int64, e
 }
 
 const lockImportTransactionRow = `-- name: LockImportTransactionRow :exec
-SELECT id FROM transactions WHERE id = $1 FOR UPDATE
+SELECT id FROM transactions WHERE id = $1 FOR NO KEY UPDATE
 `
 
 // The AI assignment reads the transaction and writes it back whole: the row
 // lock keeps a concurrent edit from landing between the read and the write.
+// NO KEY UPDATE, as LockTransactionRow: a link insert's FK check passes.
 func (q *Queries) LockImportTransactionRow(ctx context.Context, id string) error {
 	_, err := q.db.ExecContext(ctx, lockImportTransactionRow, id)
 	return err

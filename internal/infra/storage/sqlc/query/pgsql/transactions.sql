@@ -8,8 +8,10 @@ WHERE id = $1;
 
 -- name: LockTransactionRow :exec
 -- A hand edit reads the transaction and writes it back whole: the row lock
--- keeps a concurrent write (the import AI job) from landing in between.
-SELECT id FROM transactions WHERE id = $1 FOR UPDATE;
+-- keeps a concurrent write (the import AI job) from landing in between. NO KEY
+-- UPDATE still serializes writers but lets the FOR KEY SHARE of a foreign key
+-- check (an import link inserted for the transaction) through.
+SELECT id FROM transactions WHERE id = $1 FOR NO KEY UPDATE;
 
 -- name: UpsertTransaction :exec
 INSERT INTO transactions (id, user_id, account_id, account_recipient_id, category_id, payee_id, tag_id, description, created_at, updated_at, spent_at, type, amount, amount_recipient, recurring_id, sort_key, recipient_sort_key)

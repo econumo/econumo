@@ -166,11 +166,13 @@ func (q *Queries) ListTransactionsByAccount(ctx context.Context, accountID strin
 }
 
 const lockTransactionRow = `-- name: LockTransactionRow :exec
-SELECT id FROM transactions WHERE id = $1 FOR UPDATE
+SELECT id FROM transactions WHERE id = $1 FOR NO KEY UPDATE
 `
 
 // A hand edit reads the transaction and writes it back whole: the row lock
-// keeps a concurrent write (the import AI job) from landing in between.
+// keeps a concurrent write (the import AI job) from landing in between. NO KEY
+// UPDATE still serializes writers but lets the FOR KEY SHARE of a foreign key
+// check (an import link inserted for the transaction) through.
 func (q *Queries) LockTransactionRow(ctx context.Context, id string) error {
 	_, err := q.db.ExecContext(ctx, lockTransactionRow, id)
 	return err

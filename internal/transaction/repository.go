@@ -18,7 +18,7 @@ type Repository interface {
 	GetByID(ctx context.Context, id vo.Id) (*model.Transaction, error)
 
 	// LockRow holds the transaction's row until the caller's DB transaction
-	// ends (FOR UPDATE on PostgreSQL; SQLite serializes writers). A missing
+	// ends (FOR NO KEY UPDATE on PostgreSQL; SQLite serializes writers). A missing
 	// row locks nothing.
 	LockRow(ctx context.Context, id vo.Id) error
 

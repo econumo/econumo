@@ -478,6 +478,7 @@ type Querier interface {
 	LockImportSuggestion(ctx context.Context, id string) (int64, error)
 	// The AI assignment reads the transaction and writes it back whole: the row
 	// lock keeps a concurrent edit from landing between the read and the write.
+	// NO KEY UPDATE, as LockTransactionRow: a link insert's FK check passes.
 	LockImportTransactionRow(ctx context.Context, id string) error
 	// The merge target's lock. The target is kept, so it needs no FOR UPDATE, and
 	// FOR NO KEY UPDATE lets the FOR KEY SHARE of a foreign key check pass: a
@@ -509,7 +510,9 @@ type Querier interface {
 	// comes later waits and then finds the row gone.
 	LockSavingsElement(ctx context.Context, arg LockSavingsElementParams) ([]string, error)
 	// A hand edit reads the transaction and writes it back whole: the row lock
-	// keeps a concurrent write (the import AI job) from landing in between.
+	// keeps a concurrent write (the import AI job) from landing in between. NO KEY
+	// UPDATE still serializes writers but lets the FOR KEY SHARE of a foreign key
+	// check (an import link inserted for the transaction) through.
 	LockTransactionRow(ctx context.Context, id string) error
 	// The row lock behind every existing-row write and credential mint (see
 	// user.Repository.LockRow). FOR NO KEY UPDATE is the same lock mode the old
