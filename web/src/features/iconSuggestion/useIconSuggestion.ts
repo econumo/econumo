@@ -87,14 +87,15 @@ export function useIconSuggestion({ kind, name, type, currency, enabled, exclude
 // where a suggestion was applied, for the metric
 export type IconSuggestionSource = 'dialog' | 'onboarding' | 'inline'
 
-// Applies a suggestion through onApply while the hook is enabled; the metric fires the first
-// time a suggestion changes the item's icon. `current` is the icon shown now. An icon put there
+// Applies a suggestion through onApply while the hook is enabled; onApply returns false when it
+// refused the icon (another row took it first). The metric fires the first time a suggestion
+// changes the item's icon. `current` is the icon shown now. An icon put there
 // for an earlier name gives way to the item's starting icon as soon as the name changes, until
 // the new name has a suggestion of its own; an icon set any other way is never touched.
 export function useApplyIconSuggestion(
   options: IconSuggestionOptions,
   current: string,
-  onApply: (icon: string) => void,
+  onApply: (icon: string) => boolean | void,
   source: IconSuggestionSource,
 ): void {
   const suggestion = useIconSuggestion(options)
@@ -121,15 +122,16 @@ export function useApplyIconSuggestion(
     }
     if (suggestion) {
       if (suggestion === current) return
+      if (apply.current(suggestion) === false) return
       if (applied.current === null) start.current = current
       applied.current = suggestion
-      apply.current(suggestion)
       if (!reported.current) {
         reported.current = true
         trackEvent(METRICS.ICON_SUGGESTION_APPLIED, { kind: options.kind, source })
       }
     } else if (applied.current !== null && start.current !== null) {
-      apply.current(start.current)
+      // the starting icon may show on another row by now
+      if (apply.current(start.current) === false) apply.current(placeholderIcon)
       applied.current = null
       start.current = null
     }
@@ -143,7 +145,7 @@ export function IconSuggestion({
   current,
   onApply,
   ...options
-}: IconSuggestionOptions & { current: string; onApply: (icon: string) => void }) {
+}: IconSuggestionOptions & { current: string; onApply: (icon: string) => boolean | void }) {
   useApplyIconSuggestion(options, current, onApply, 'onboarding')
   return null
 }

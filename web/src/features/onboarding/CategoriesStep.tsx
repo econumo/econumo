@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive, ArchiveRestore, GripVertical, Plus, Trash2 } from 'lucide-react'
@@ -87,7 +87,14 @@ export function CategoriesStep({ existing, initialRows, initialOrder, onContinue
   // seeded (an import landing late), the defaults the user has not renamed are withdrawn
   const [fromDefaults] = useState(() => !(initialRows && initialRows.length > 0) && live.length === 0)
   const withdrawn = fromDefaults && live.length > 0
-  const rows = stored.filter((r) => !(withdrawn && r.defaultKey && r.labelKey)).map((r) => labelled(r, t))
+  const hidden = (r: CategoryRow) => Boolean(withdrawn && r.defaultKey && r.labelKey)
+  const rows = stored.filter((r) => !hidden(r)).map((r) => labelled(r, t))
+  // the rows as the suggestions applied in this commit left them: every row's suggestion runs in
+  // its own effect, before the state they set is rendered
+  const latest = useRef(stored)
+  useLayoutEffect(() => {
+    latest.current = stored
+  })
   const [order, setOrder] = useState<string[]>(initialOrder ?? [])
   const [reordered, setReordered] = useState(Boolean(initialOrder && initialOrder.length > 0))
   const [drafts, setDrafts] = useState<Record<CategoryType, string>>({ expense: '', income: '' })
@@ -122,12 +129,14 @@ export function CategoriesStep({ existing, initialRows, initialOrder, onContinue
   const update = (key: string, patch: Partial<CategoryRow>) => setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)))
   // Two rows answered with the same icon in one batch would each see it taken by the other and
   // both give it up, then both take it back: the row applied first keeps it, the other asks again.
-  const applySuggested = (key: string, icon: string) =>
-    setRows((prev) =>
-      icon !== placeholderIcon && prev.some((r) => r.key !== key && r.icon === icon)
-        ? prev
-        : prev.map((r) => (r.key === key ? { ...r, icon } : r)),
-    )
+  // Only shown rows count; false when refused.
+  const applySuggested = (key: string, icon: string) => {
+    if (icon !== placeholderIcon && latest.current.some((r) => r.key !== key && !hidden(r) && r.icon === icon)) return false
+    const place = (list: CategoryRow[]) => list.map((r) => (r.key === key ? { ...r, icon } : r))
+    latest.current = place(latest.current)
+    setRows(place)
+    return true
+  }
   const remove = (key: string) => setRows((prev) => prev.filter((r) => r.key !== key))
 
   // a name the user already has as an archived category means that category: it is restored, not duplicated
@@ -231,7 +240,7 @@ export function CategoriesStep({ existing, initialRows, initialOrder, onContinue
           name={row.name}
           type={row.type}
           enabled={!row.labelKey && !row.iconPicked}
-          exclude={[...rows.filter((r) => r.key !== row.key).map((r) => r.icon), ...live.map((c) => c.icon)]}
+          exclude={[...rows.filter((r) => r.key !== row.key).map((r) => r.icon), ...existing.filter((c) => !finallyArchived(c)).map((c) => c.icon)]}
           current={row.icon}
           onApply={(icon) => applySuggested(row.key, icon)}
         />
