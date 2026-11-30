@@ -3722,8 +3722,9 @@ User C sees none of it.
 - [ ] AI features 📱 (Settings → Profile → Preferences, after Usage
       statistics): the row shows only when the server has an AI provider
       (`ECONUMO_AI_DSN`); without one it is absent. Tapping it opens a dialog
-      (bottom sheet on a phone) laid out like Usage statistics: first "Your
-      financial and personal data stays private and is never sent to AI.", then,
+      (bottom sheet on a phone) laid out like Usage statistics: first "Econumo
+      sends AI only what a feature needs, and asks or tells you before any of your financial
+      data is sent.", then,
       muted, "AI helps you keep your finances organized and makes Econumo easier
       to use.", then a card with a "Use AI features" switch (no other text), on
       for a user who never touched it. Check the same order and register in
