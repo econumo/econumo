@@ -495,13 +495,16 @@ it('a new account goes into the user’s first folder and the rows into the acco
   withAi(BANK_ROLES)
   let created: Record<string, unknown> | null = null
   let accountId: string | undefined
+  let reviewAccountIds: string | undefined
   server.use(
     http.post('*/api/v1/account/create-account', async ({ request }) => {
       created = (await request.json()) as Record<string, unknown>
       return HttpResponse.json({ success: true, message: '', data: { item: { id: 'made-by-server', folderId: 'f1' }, transaction: null } })
     }),
     http.post('*/api/v1/transaction/import-transaction-list', async ({ request }) => {
-      accountId = (await readMultipart(request)).accountId
+      const fields = await readMultipart(request)
+      accountId = fields.accountId
+      reviewAccountIds = fields.reviewAccountIds
       return HttpResponse.json({ success: true, message: '', data: { imported: 2, skipped: 0, errors: {} } })
     }),
   )
@@ -510,12 +513,15 @@ it('a new account goes into the user’s first folder and the rows into the acco
   await toCheckWithNewAccount(user)
   await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
   await waitFor(() => expect(accountId).toBe('made-by-server'))
+  // the account the wizard made is named for the server's AI icon review, as an imported one is
+  expect(reviewAccountIds).toBe('made-by-server')
   expect(created).toMatchObject({ name: 'statement', folderId: 'f1' })
   expect(created!.id).not.toBe('made-by-server')
 })
 
 it('an Econumo export makes each new account in the currency its rows name', async () => {
   const made: Record<string, unknown>[] = []
+  const reviewed: (string | undefined)[] = []
   const cad = { ...fixtureUsd, id: 'cur-cad', code: 'CAD', name: 'Canadian Dollar', symbol: 'C$' }
   server.use(
     ...coreHandlers({ currencies: [fixtureUsd, fixtureEur, cad] }),
@@ -524,9 +530,10 @@ it('an Econumo export makes each new account in the currency its rows name', asy
       made.push(body)
       return HttpResponse.json({ success: true, message: '', data: { item: { id: `made-${made.length}`, folderId: 'f1' }, transaction: null } })
     }),
-    http.post('*/api/v1/transaction/import-transaction-list', () =>
-      HttpResponse.json({ success: true, message: '', data: { imported: 2, skipped: 0, errors: {} } }),
-    ),
+    http.post('*/api/v1/transaction/import-transaction-list', async ({ request }) => {
+      reviewed.push((await readMultipart(request)).reviewAccountIds)
+      return HttpResponse.json({ success: true, message: '', data: { imported: 2, skipped: 0, errors: {} } })
+    }),
   )
   renderWizard({
     initialFile: csv(
@@ -540,6 +547,7 @@ it('an Econumo export makes each new account in the currency its rows name', asy
   await waitFor(() => expect(made).toHaveLength(1))
   // "Cash" is the user's own account; only WS Cash is made, in CAD
   expect(made[0]).toMatchObject({ name: 'WS Cash', currencyId: 'cur-cad' })
+  await waitFor(() => expect(reviewed).toEqual(['made-1']))
 })
 
 it('a new account never goes into a hidden folder', async () => {

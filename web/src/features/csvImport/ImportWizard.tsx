@@ -354,6 +354,9 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     try {
       const upload = buildUpload(rows, current)
       if (accountId) upload.fields.accountId = accountId
+      // accounts made here start on the placeholder: the server's AI icon review covers them
+      // like the accounts an import creates itself
+      if (created.current.size > 0) upload.fields.reviewAccountIds = [...new Set(created.current.values())].join(',')
       const skipped = rows.filter((row) => row.status === 'skipped' && row.reason !== 'user_skipped')
       const result = await runChunks(upload, importTransactionList, { skipped, onProgress: (done, total) => setProgress({ done, total }) })
       reportRun(result)

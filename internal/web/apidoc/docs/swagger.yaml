@@ -12046,6 +12046,11 @@ paths:
         in: formData
         name: labelsSeparator
         type: string
+      - description: Ids (comma-joined) of accounts the client created for this import,
+          for the AI icon review
+        in: formData
+        name: reviewAccountIds
+        type: string
       produces:
       - application/json
       responses:
