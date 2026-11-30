@@ -2270,3 +2270,50 @@ func TestSuggestGroupsByWhatRowsCarry(t *testing.T) {
 		}
 	}
 }
+
+type suggestionWriteRecorder struct {
+	imports.Repository
+	touched []vo.Id
+}
+
+func (r *suggestionWriteRecorder) DeleteSuggestion(ctx context.Context, id vo.Id) error {
+	r.touched = append(r.touched, id)
+	return r.Repository.DeleteSuggestion(ctx, id)
+}
+
+func (r *suggestionWriteRecorder) ReleaseSuggestionLinks(ctx context.Context, id vo.Id, links []vo.Id) (bool, error) {
+	r.touched = append(r.touched, id)
+	return r.Repository.ReleaseSuggestionLinks(ctx, id, links)
+}
+
+// The undo after an opt-out deletes the suggestions it stored and releases
+// the ones it joined in one pass in id order, as the AI-off cleanup deletes
+// them, so the two cannot deadlock.
+func TestSuggestOptOutUndoTouchesSuggestionsInIDOrder(t *testing.T) {
+	h, p := bankHarness(t)
+	rec := &suggestionWriteRecorder{Repository: h.repo}
+	h.withRepo(rec)
+	h.svc.RegisterProvider(model.ImportProviderSimpleFIN, p)
+	c := &fakeCompleter{}
+	// reads: the first look, the check before the call, the write, then the
+	// undo's check
+	h.wireSuggest(c, &optOutAfter{n: 3})
+	coffee := h.category(t, userA, "Coffee")
+	open := seedOpenSuggestion(t, h, coffee, "")
+	h.f.ImportAccountLink(fixture.ImportAccountLink{SourceID: bankSource, ExternalAccountID: "ACT-1", AccountID: acct1})
+	p.txs = []model.ExternalTransaction{
+		extTx("ACT-1", "a", "-5.00", now.AddDate(0, 0, -1).Unix(), "Blue Bottle"),
+		extTx("ACT-1", "b", "-6.00", now.AddDate(0, 0, -2).Unix(), "Corner Shop"),
+	}
+	c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","categoryId":"` + coffee + `"},{"key":"1","matchText":"Corner Shop","categoryId":"` + coffee + `"}]}`
+	if _, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq()); err != nil {
+		t.Fatal(err)
+	}
+	// the released suggestion is left with no rows, so it goes too
+	if got := openSuggestions(t, h, userA); len(got) != 0 {
+		t.Fatalf("rule suggestions = %+v, want the join and the new one undone", got)
+	}
+	if len(rec.touched) != 2 || !slices.Contains(rec.touched, open.ID) || !slices.IsSortedFunc(rec.touched, func(a, b vo.Id) int { return strings.Compare(a.String(), b.String()) }) {
+		t.Fatalf("undo touched %v, want both in id order", rec.touched)
+	}
+}

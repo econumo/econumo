@@ -920,14 +920,29 @@ func (s *Service) undoIfOptedOut(ctx context.Context, owner vo.Id, inserted []vo
 	if facts, err := s.facts.OwnerFacts(ctx, owner); err != nil || !facts.AIOff {
 		return
 	}
-	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		for _, id := range inserted {
-			if err := s.repo.DeleteSuggestion(ctx, id); err != nil {
-				return err
-			}
+	// One pass in id order, as ClearSuggestions deletes: the AI-off cleanup
+	// may run at the same time.
+	stored := make(map[vo.Id]bool, len(inserted))
+	ids := make([]vo.Id, 0, len(inserted)+len(joined))
+	for _, id := range inserted {
+		stored[id] = true
+		ids = append(ids, id)
+	}
+	for id := range joined {
+		if !stored[id] {
+			ids = append(ids, id)
 		}
-		for id, links := range joined {
-			if _, err := s.repo.ReleaseSuggestionLinks(ctx, id, links); err != nil {
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i].String() < ids[j].String() })
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		for _, id := range ids {
+			if stored[id] {
+				if err := s.repo.DeleteSuggestion(ctx, id); err != nil {
+					return err
+				}
+				continue
+			}
+			if _, err := s.repo.ReleaseSuggestionLinks(ctx, id, joined[id]); err != nil {
 				return err
 			}
 		}
