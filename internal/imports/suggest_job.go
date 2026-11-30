@@ -455,7 +455,6 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 		if !facts.SuggestRules {
 			return nil
 		}
-		groups, groupMissing := groupRowsMissing(valid)
 		open, err := s.repo.ListOpenSuggestionsByUser(ctx, owner)
 		if err != nil {
 			return err
@@ -468,6 +467,7 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 		if err != nil {
 			return err
 		}
+		groups, groupMissing := groupRowsMissing(valid, agrees)
 		unjoined, parts := mergeIntoOpen(groups, groupMissing, vocab.liveOpen(open), vocab.income, agrees)
 		joins := make(map[vo.Id][]vo.Id, len(parts))
 		for id, ps := range parts {

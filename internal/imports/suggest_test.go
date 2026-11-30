@@ -293,7 +293,7 @@ func TestGroupRowsSplitsByTypeAndCarriesMissing(t *testing.T) {
 	b := validOf(sLink("ACME", "", time.Time{}), "ACME", &c)
 	b.Row.Type = model.TransactionTypeIncome
 	b.Row.Missing = missingFields{Category: true}
-	groups, missing := groupRowsMissing([]validSuggestion{a, a2, b})
+	groups, missing := groupRowsMissing([]validSuggestion{a, a2, b}, nil)
 	require.Len(t, groups, 2)
 	require.Equal(t, model.TransactionTypeExpense, groups[0].Type)
 	require.Equal(t, model.TransactionTypeIncome, groups[1].Type)
@@ -543,7 +543,7 @@ func TestGroupRowsSplitsRowsTheMajorityDoesNotFill(t *testing.T) {
 	needsPayee.Row.Missing = missingFields{Payee: true}
 	needsCategory := validSuggestion{Row: sRow(sLink("BB", "", day.AddDate(0, 0, 1))), MatchField: model.ImportRuleMatchFieldExternalPayee, MatchText: "BB", CategoryID: &cat}
 	needsCategory.Row.Missing = missingFields{Category: true}
-	groups, missing := groupRowsMissing([]validSuggestion{needsPayee, needsCategory})
+	groups, missing := groupRowsMissing([]validSuggestion{needsPayee, needsCategory}, nil)
 	require.Len(t, groups, 2)
 	require.Equal(t, cat, *groups[0].CategoryID)
 	require.Nil(t, groups[0].PayeeID)

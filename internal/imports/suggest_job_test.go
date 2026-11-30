@@ -1710,9 +1710,20 @@ func TestSuggestAssignsEachRowItsOwnValues(t *testing.T) {
 	if _, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq()); err != nil {
 		t.Fatal(err)
 	}
+	// each row's rule suggestion agrees with what the row now carries, so the
+	// list shows every row: the Restaurants one is not put under Coffee
 	rules := openSuggestions(t, h, userA)
-	if len(rules) != 1 || !idIs(rules[0].CategoryID, coffee) || len(rules[0].LinkIDs) != 3 {
+	byCategory := map[string][]vo.Id{}
+	for _, r := range rules {
+		if r.CategoryID != nil {
+			byCategory[r.CategoryID.String()] = r.LinkIDs
+		}
+	}
+	if len(rules) != 2 || len(byCategory[coffee]) != 2 || len(byCategory[restaurants]) != 1 || byCategory[restaurants][0] != bankLinkID(t, h, "c") {
 		t.Fatalf("rule suggestions = %+v", rules)
+	}
+	if items := suggestionList(t, h, userA); len(items) != 2 {
+		t.Fatalf("list = %+v, want both suggestions", items)
 	}
 	want := map[vo.Id]string{
 		bankLinkID(t, h, "a"): coffee,
@@ -2175,5 +2186,48 @@ func TestSuggestPreAIJoinSkipsARowEditedToDisagree(t *testing.T) {
 				t.Fatalf("calls = %d, want the row sent to the AI", len(c.calls))
 			}
 		})
+	}
+}
+
+// A row a rule categorised (Tea) that lacks only its payee is not put under
+// the majority's Coffee+payee suggestion, which disagrees with its category
+// (the list would hide it): it gets a payee-only suggestion of its own.
+func TestSuggestCategorisedRowDoesNotJoinADisagreeingGroup(t *testing.T) {
+	h, p := bankHarness(t)
+	c := &fakeCompleter{}
+	h.wireSuggest(c, fakeFacts{userA: {language: "en"}})
+	h.svc.RegisterProvider(model.ImportProviderSimpleFIN, p)
+	coffee := h.category(t, userA, "Coffee")
+	tea := h.category(t, userA, "Tea")
+	shop := h.payee(t, userA, "Corner Shop")
+	h.f.ImportAccountLink(fixture.ImportAccountLink{SourceID: bankSource, ExternalAccountID: "ACT-1", AccountID: acct1})
+	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchValue: "corner shop tea", CategoryID: tea})
+	p.txs = []model.ExternalTransaction{
+		extTx("ACT-1", "a", "-5.00", now.AddDate(0, 0, -1).Unix(), "Corner Shop"),
+		extTx("ACT-1", "b", "-6.00", now.AddDate(0, 0, -2).Unix(), "Corner Shop"),
+		extTx("ACT-1", "c", "-7.00", now.AddDate(0, 0, -3).Unix(), "Corner Shop Tea"),
+	}
+	row := func(key string) string {
+		return `{"key":"` + key + `","matchText":"Corner Shop","merchants":["Corner Shop"],"categoryId":"` + coffee + `","payeeId":"` + shop + `"}`
+	}
+	c.reply = `{"rows":[` + row("0") + `,` + row("1") + `,` + row("2") + `]}`
+	if _, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq()); err != nil {
+		t.Fatal(err)
+	}
+	if tx := txOf(t, h, bankLinkID(t, h, "c")); !idIs(tx.CategoryID, tea) {
+		t.Fatalf("tea row = %+v, want the rule's category kept", tx)
+	}
+	var withTea *model.ImportSuggestion
+	rules := openSuggestions(t, h, userA)
+	for i := range rules {
+		if slices.Contains(rules[i].LinkIDs, bankLinkID(t, h, "c")) {
+			withTea = &rules[i]
+		}
+	}
+	if withTea == nil || (withTea.CategoryID != nil && !idIs(withTea.CategoryID, tea)) || !idIs(withTea.PayeeID, shop) || len(withTea.LinkIDs) != 1 {
+		t.Fatalf("rule suggestions = %+v, want the tea row in a suggestion of its own", rules)
+	}
+	if items := suggestionList(t, h, userA); len(items) != 2 {
+		t.Fatalf("list = %+v, want both suggestions", items)
 	}
 }

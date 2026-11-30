@@ -662,14 +662,17 @@ func idPtrKey(id *vo.Id) string {
 }
 
 func groupRows(valid []validSuggestion) []model.ImportSuggestion {
-	groups, _ := groupRowsMissing(valid)
+	groups, _ := groupRowsMissing(valid, nil)
 	return groups
 }
 
 // groupRowsMissing also returns, parallel to each group's LinkIDs, which
 // fields each row lacks, so mergeIntoOpen joins a row only to a suggestion
-// that fills one of them.
-func groupRowsMissing(valid []validSuggestion) ([]model.ImportSuggestion, [][]missingFields) {
+// that fills one of them. agrees (when given) is whether a group agrees with
+// what a row carries now: a row it disagrees with (its own assigned category,
+// a rule's) would be hidden by the list, so it goes round again under its own
+// classification.
+func groupRowsMissing(valid []validSuggestion, agrees func(link vo.Id, o model.ImportSuggestion) bool) ([]model.ImportSuggestion, [][]missingFields) {
 	type bucket struct {
 		field, text string
 		rows        []validSuggestion
@@ -706,7 +709,7 @@ func groupRowsMissing(valid []validSuggestion) ([]model.ImportSuggestion, [][]mi
 			var m []missingFields
 			var left []validSuggestion
 			for _, s := range rows {
-				if s.Row.Missing.filledBy(sug) {
+				if s.Row.Missing.filledBy(sug) && (agrees == nil || agrees(s.Row.Link.ID, sug)) {
 					sug.LinkIDs = append(sug.LinkIDs, s.Row.Link.ID)
 					m = append(m, s.Row.Missing)
 				} else {
