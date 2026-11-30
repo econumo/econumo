@@ -6,6 +6,8 @@ import type { ImportResultDto } from '@/api/transaction'
 import { apiErrorMessage } from '@/lib/apiError'
 import { buildCsvText, chunkRows } from '@/lib/csv'
 import { defaultAccountIcon } from '@/lib/icons'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import type { AccountIconFor } from '@/features/iconSuggestion/newAccount'
 import type { PreparedRow, WizardAnswers, buildUpload } from './prepare'
 import { newAccountFolderId } from './wizard'
 
@@ -180,19 +182,43 @@ function attemptsOf(created: Map<string, string>) {
 // and refuses a blank folder otherwise, so later accounts follow the first into its folder. With
 // no folder known once an account exists (its create was replayed, or a stale folder list from
 // an earlier attempt), the folder the server made is read back before the next create.
+// `iconFor` suggests each new account's icon, asked for all of them at once; the account is
+// created on the placeholder when there is none.
 export async function ensureAccounts(
   answers: WizardAnswers,
   created: Map<string, string>,
   existingNames: Set<string>,
   names?: ReadonlyMap<string, string>,
   folderId: string | null = null,
+  iconFor?: AccountIconFor,
 ): Promise<{ accountId?: string }> {
   let folder = folderId
   const attempts = attemptsOf(created)
-  const create = async (slot: string, name: string, currencyId: string) => {
-    const key = JSON.stringify([slot, name.trim(), currencyId])
+  const wanted: { slot: string; name: string; currencyId: string }[] = []
+  const choice = answers.account
+  if (choice?.kind === 'new') {
+    wanted.push({ slot: NEW_ACCOUNT, name: choice.name, currencyId: choice.currencyId })
+  } else if (choice?.kind === 'column') {
+    for (const name of names ? names.keys() : Object.keys(choice.currencies)) {
+      const key = name.toLowerCase()
+      if (existingNames.has(key)) continue
+      const currencyId = Object.hasOwn(choice.currencies, key) ? choice.currencies[key] : choice.currencyId
+      wanted.push({ slot: `${PER_ROW}${key}`, name: names?.get(key) ?? name, currencyId })
+    }
+  }
+  const keyOf = (w: (typeof wanted)[number]) => JSON.stringify([w.slot, w.name.trim(), w.currencyId])
+  // asked for all at once before the first create; a failed suggestion is no icon, never a failed import
+  const icons = await Promise.all(
+    wanted.map((w) => (iconFor && !created.has(keyOf(w)) ? iconFor(w.name, w.currencyId).catch(() => '') : Promise.resolve(''))),
+  )
+  let accountId: string | undefined
+  for (const [i, w] of wanted.entries()) {
+    const key = keyOf(w)
     const existing = created.get(key)
-    if (existing) return existing
+    if (existing) {
+      accountId = existing
+      continue
+    }
     const attempt = attempts.get(key) ?? { requestId: uuidv7(), idempotencyKey: uuidv7() }
     attempts.set(key, attempt)
     if (folder === null && created.size > 0) folder = newAccountFolderId(await getFolderList())
@@ -200,30 +226,19 @@ export async function ensureAccounts(
     try {
       // the request id only guards the operation; the server mints the account's own id
       const made = await createAccount(
-        { id: attempt.requestId, name, currencyId, balance: '0', icon: defaultAccountIcon, folderId: folder },
+        { id: attempt.requestId, name: w.name, currencyId: w.currencyId, balance: '0', icon: icons[i] || defaultAccountIcon, folderId: folder },
         { idempotencyKey: attempt.idempotencyKey },
       )
       folder = made.item.folderId ?? folder
       id = made.item.id
+      if (icons[i]) trackEvent(METRICS.ICON_SUGGESTION_APPLIED, { kind: 'account', source: 'import' })
     } catch (error) {
       const replayed = replayOf(error)?.resourceId
       if (!replayed) throw error
       id = replayed
     }
     created.set(key, id)
-    return id
+    accountId = id
   }
-  const choice = answers.account
-  if (choice?.kind === 'new') {
-    return { accountId: await create(NEW_ACCOUNT, choice.name, choice.currencyId) }
-  }
-  if (choice?.kind === 'column') {
-    for (const name of names ? names.keys() : Object.keys(choice.currencies)) {
-      const key = name.toLowerCase()
-      if (existingNames.has(key)) continue
-      const currencyId = Object.hasOwn(choice.currencies, key) ? choice.currencies[key] : choice.currencyId
-      await create(`${PER_ROW}${key}`, names?.get(key) ?? name, currencyId)
-    }
-  }
-  return {}
+  return choice?.kind === 'new' ? { accountId } : {}
 }

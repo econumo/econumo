@@ -22,6 +22,7 @@ import { withAccountCurrencies } from './fileCurrency'
 import { applyAiGuess, initialAnswers, isEconumoExport, redetectFormats } from './guess'
 import { readCsvFile, type ParsedFile } from './parse'
 import { buildUpload, prepareRows, pruneFixes, type RowFix, type StepId, type WizardAnswers } from './prepare'
+import { newAccountIconSuggester } from '@/features/iconSuggestion/newAccount'
 import { ensureAccounts, mergeRetry, runChunks, type ImportResult } from './upload'
 import { stepSummary } from './stepSummary'
 import { useColumnGuess } from './useColumnGuess'
@@ -337,7 +338,8 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
         madeFolder.current ??= newAccountFolderId(await getFolderList()) ?? (await createFolder(t('accounts.folders.default_folder'))).id
         folderId = madeFolder.current
       }
-      accountId = (await ensureAccounts(current, created.current, existing, names, folderId)).accountId
+      const iconFor = newAccountIconSuggester(queryClient, (id) => currencyList.find((c) => c.id === id)?.code ?? null)
+      accountId = (await ensureAccounts(current, created.current, existing, names, folderId, iconFor)).accountId
     } catch (error) {
       trackEvent(METRICS.TRANSACTION_IMPORT_FAIL, { failed: importCount })
       setImportError(apiErrorMessage(error))

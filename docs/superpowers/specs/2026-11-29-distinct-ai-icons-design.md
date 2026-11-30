@@ -106,12 +106,15 @@ return:
 Categories and accounts are separate pools (a category and an account may share
 an icon).
 
-The CSV wizard creates its new accounts itself (`create-account`, on the
-placeholder) before the import, so the import request gains an optional
-multipart field `reviewAccountIds` (comma-joined, at most 100, malformed ids
-skipped) naming them; the review takes them with the accounts the import
-created, and as always asks only about the caller's own live accounts still on
-the placeholder (amended after review).
+The CSV wizard creates its new accounts itself (`create-account`) before the
+import, so the import's review never sees them. Instead the wizard asks
+`suggest-icon` (kind `account`, the name and currency code, no `exclude`) for
+every account it is about to create, all at once, and creates each with the
+answer, or the placeholder when there is none. It asks under the same gate as
+every other suggestion (`AI_DECISIONS_ENABLED`, online, the user's AI option
+active); a failed or late answer (bounded client-side at 10 s, beyond the
+server's 8 s) is the placeholder and never fails the import (amended after
+review).
 
 ### Typing suggestion
 

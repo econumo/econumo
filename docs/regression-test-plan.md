@@ -459,7 +459,11 @@ navigation (single-pane vs sidebar).
       budget the import created flags the accounts the AI judges savings, and
       an icon the user changed meanwhile is kept. Without AI the icons stay
       as imported. The accounts the CSV wizard makes itself (A new account,
-      or one per name in an account column) get icons the same way.
+      or one per name in an account column) are created with the icon the AI
+      suggests for their name and currency, already on the first refetch;
+      without AI, offline, or with the AI option off they are created on the
+      empty ring, and a failing or slow suggestion still creates the account
+      (on the ring) and the import goes ahead.
 - [ ] With AI (needs `decision_model`), importing categories that would fit
       the same icon (e.g. Groceries and Supermarket, Cafe and Coffee) gives
       each a different icon, and none takes an icon another category of the
@@ -521,7 +525,8 @@ navigation (single-pane vs sidebar).
       created through the API or MCP without an icon, an account created
       through MCP without an icon, and the categories and
       accounts a CSV import creates. With AI the ring then changes to a
-      suggested icon; items still on an old default (star, local_offer,
+      suggested icon (the CSV wizard's own new accounts are created with it
+      straight away); items still on an old default (star, local_offer,
       category, wallet) keep it and are not repainted.
 - [ ] 📱 The icon picker (New category, New envelope, New account, edit
       dialogs) offers 256 icons, the empty ring last. It lists the new money

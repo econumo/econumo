@@ -83,7 +83,7 @@ export function useIconSuggestion({ kind, name, type, currency, enabled, exclude
 }
 
 // where a suggestion was applied, for the metric
-export type IconSuggestionSource = 'dialog' | 'onboarding' | 'inline'
+export type IconSuggestionSource = 'dialog' | 'onboarding' | 'inline' | 'import'
 
 // Applies a suggestion through onApply while the hook is enabled; onApply returns false when it
 // refused the icon (another row took it first). The metric fires the first time a suggestion

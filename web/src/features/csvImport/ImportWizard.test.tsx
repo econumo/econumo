@@ -514,6 +514,88 @@ it('a new account goes into the user’s first folder and the rows into the acco
   expect(created!.id).not.toBe('made-by-server')
 })
 
+// the wizard creates its accounts itself, so it asks for their icons as it creates them
+it('a new account is created with the icon the AI suggests for its name', async () => {
+  withAi(BANK_ROLES)
+  window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
+  let created: Record<string, unknown> | null = null
+  const asked: Record<string, string>[] = []
+  let imported = false
+  server.use(
+    http.get('*/api/v1/onboarding/suggest-icon', ({ request }) => {
+      asked.push(Object.fromEntries(new URL(request.url).searchParams))
+      return HttpResponse.json({ success: true, message: '', data: { icon: 'account_balance' } })
+    }),
+    http.post('*/api/v1/account/create-account', async ({ request }) => {
+      created = (await request.json()) as Record<string, unknown>
+      return HttpResponse.json({ success: true, message: '', data: { item: { id: 'made-by-server', folderId: 'f1' }, transaction: null } })
+    }),
+    http.post('*/api/v1/transaction/import-transaction-list', () => {
+      imported = true
+      return HttpResponse.json({ success: true, message: '', data: { imported: 2, skipped: 0, errors: {} } })
+    }),
+  )
+  renderWizard({ initialFile: csv(BANK) })
+  const user = userEvent.setup()
+  await toCheckWithNewAccount(user)
+  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await waitFor(() => expect(imported).toBe(true))
+  expect(asked).toEqual([{ kind: 'account', name: 'statement', currency: expect.any(String) }])
+  expect(created).toMatchObject({ name: 'statement', icon: 'account_balance' })
+})
+
+it('without AI decisions a new account is created on the placeholder and nothing is asked', async () => {
+  withAi(BANK_ROLES)
+  let created: Record<string, unknown> | null = null
+  let asked = 0
+  let imported = false
+  server.use(
+    http.get('*/api/v1/onboarding/suggest-icon', () => {
+      asked++
+      return HttpResponse.json({ success: true, message: '', data: { icon: 'account_balance' } })
+    }),
+    http.post('*/api/v1/account/create-account', async ({ request }) => {
+      created = (await request.json()) as Record<string, unknown>
+      return HttpResponse.json({ success: true, message: '', data: { item: { id: 'made-by-server', folderId: 'f1' }, transaction: null } })
+    }),
+    http.post('*/api/v1/transaction/import-transaction-list', () => {
+      imported = true
+      return HttpResponse.json({ success: true, message: '', data: { imported: 2, skipped: 0, errors: {} } })
+    }),
+  )
+  renderWizard({ initialFile: csv(BANK) })
+  const user = userEvent.setup()
+  await toCheckWithNewAccount(user)
+  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await waitFor(() => expect(imported).toBe(true))
+  expect(asked).toBe(0)
+  expect(created).toMatchObject({ name: 'statement', icon: 'radio_button_unchecked' })
+})
+
+it('a failed icon suggestion still creates the account on the placeholder and imports', async () => {
+  withAi(BANK_ROLES)
+  window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
+  let created: Record<string, unknown> | null = null
+  let accountId: string | undefined
+  server.use(
+    http.get('*/api/v1/onboarding/suggest-icon', () => HttpResponse.json({ success: false, message: 'down', code: 0 }, { status: 500 })),
+    http.post('*/api/v1/account/create-account', async ({ request }) => {
+      created = (await request.json()) as Record<string, unknown>
+      return HttpResponse.json({ success: true, message: '', data: { item: { id: 'made-by-server', folderId: 'f1' }, transaction: null } })
+    }),
+    http.post('*/api/v1/transaction/import-transaction-list', async ({ request }) => {
+      accountId = (await readMultipart(request)).accountId
+      return HttpResponse.json({ success: true, message: '', data: { imported: 2, skipped: 0, errors: {} } })
+    }),
+  )
+  renderWizard({ initialFile: csv(BANK) })
+  const user = userEvent.setup()
+  await toCheckWithNewAccount(user)
+  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await waitFor(() => expect(accountId).toBe('made-by-server'))
+  expect(created).toMatchObject({ name: 'statement', icon: 'radio_button_unchecked' })
+})
+
 it('an Econumo export makes each new account in the currency its rows name', async () => {
   const made: Record<string, unknown>[] = []
   const cad = { ...fixtureUsd, id: 'cur-cad', code: 'CAD', name: 'Canadian Dollar', symbol: 'C$' }
