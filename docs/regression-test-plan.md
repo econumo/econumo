@@ -458,13 +458,19 @@ navigation (single-pane vs sidebar).
       refetches), the
       budget the import created flags the accounts the AI judges savings, and
       an icon the user changed meanwhile is kept. Without AI the icons stay
-      as imported.
+      as imported. The accounts the CSV wizard makes itself (A new account,
+      or one per name in an account column) get icons the same way.
 - [ ] With AI (needs `decision_model`), importing categories that would fit
       the same icon (e.g. Groceries and Supermarket, Cafe and Coffee) gives
       each a different icon, and none takes an icon another category of the
       user already shows; one with no other fitting icon keeps the empty ring.
       Accounts may share an icon (Visa, Mastercard and Amex can all show the
       credit card).
+- [ ] With AI, on the Categories step with several typed rows, each name is
+      asked about once: picking or applying an icon on one row does not make
+      the other rows ask again (server log: one `suggest-icon` with outcome
+      `suggested`/`none` per name, later ones `cached` or none at all), and a
+      row with no suggestion keeps the empty ring.
 - [ ] With AI (needs `decision_model`; a chat-only DSN gives no icons), typing a category name on the Categories step (a new row, or
       a renamed default) changes the row's icon to a matching one about a
       second after typing pauses; the same for a new or renamed account row on
@@ -483,10 +489,14 @@ navigation (single-pane vs sidebar).
       non-archived category of the user already shows (e.g. with Groceries on
       the shopping cart, typing "Supermarket" gets a different icon or keeps
       the empty ring); an archived category's icon, or that of a category of
-      another owner seen through a shared account, may be suggested. Two rows
+      another owner seen through a shared account, may be suggested. On the
+      Categories step a category restored there counts as live and one archived
+      there does not. Two rows
       typed on the Categories step (e.g. "Mortgage" and "Rent") end on
-      different icons and then stop changing. The New envelope dialog suggests
-      an icon as the name is typed and avoids the icons of the budget's other
+      different icons and then stop changing; a row renamed away from its
+      suggestion whose old icon another row shows by now gets the empty ring.
+      The New envelope dialog suggests
+      an icon as the name is typed (once the budget's plan has loaded) and avoids the icons of the budget's other
       envelopes, income envelopes included, though it may take one a category
       uses; typing an account name may suggest an icon another account already
       shows.
