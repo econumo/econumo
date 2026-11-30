@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -418,31 +419,60 @@ func TestSuggestIcon_AccountIgnoresExclude(t *testing.T) {
 	}
 }
 
-// A cached answer never suggests an icon taken since: the taken set is part
-// of the cache key.
+// The cache holds the model's answer, not the pick: a changed taken set is
+// applied to the cached answer on every read, so a cached answer never
+// suggests an icon taken since and taking an icon asks the AI nothing again.
 func TestSuggestIcon_CacheRespectsTaken(t *testing.T) {
 	d := picking(rated("house", map[string]float64{"house": 0.9, "home": 0.2}))
+	limiter := &countingLimiter{}
 	usage := &countingUsage{}
-	svc, _ := newSvc(d, nil)
+	svc, _ := newSvc(d, limiter)
 	svc.SetIconUsage(usage)
 	if icon := suggest(t, svc, context.Background(), mortgage); icon != "house" {
 		t.Fatalf("icon = %q", icon)
 	}
 	excluded := mortgage
 	excluded.Exclude = []string{"house"}
-	if icon := suggest(t, svc, context.Background(), excluded); icon != "home" || d.count() != 2 {
+	if icon := suggest(t, svc, context.Background(), excluded); icon != "home" || d.count() != 1 {
 		t.Fatalf("icon = %q, calls %d", icon, d.count())
 	}
 	usage.mu.Lock()
 	usage.icons = []string{"house"}
 	usage.mu.Unlock()
-	if icon := suggest(t, svc, context.Background(), mortgage); icon != "home" || d.count() != 2 {
-		t.Fatalf("icon = %q, calls %d (the same taken set is cached)", icon, d.count())
-	}
-	// unknown names and the order of the list do not matter
-	excluded.Exclude = []string{"rocket_ship", "house", "house"}
-	if icon := suggest(t, svc, context.Background(), excluded); icon != "home" || d.count() != 2 {
+	if icon := suggest(t, svc, context.Background(), mortgage); icon != "home" || d.count() != 1 {
 		t.Fatalf("icon = %q, calls %d", icon, d.count())
+	}
+	excluded.Exclude = []string{"home"}
+	if icon := suggest(t, svc, context.Background(), excluded); icon != "" || d.count() != 1 {
+		t.Fatalf("icon = %q, calls %d", icon, d.count())
+	}
+	if len(limiter.scopes) != 1 {
+		t.Fatalf("counted %d", len(limiter.scopes))
+	}
+}
+
+// Many rows asking while their exclude lists change (every applied icon
+// changes them) cost one AI call per name, not one per taken set.
+func TestSuggestIcon_ChangingExcludesAskOncePerName(t *testing.T) {
+	d := picking(rated("house", map[string]float64{"house": 0.05}))
+	svc, _ := newSvc(d, nil)
+	names := []string{"Rent", "Food", "Fun"}
+	var exclude []string
+	for _, icon := range []string{"", "car", "star", "coffee", "gift"} {
+		if icon != "" {
+			exclude = append(exclude, icon)
+		}
+		for _, n := range names {
+			req := mortgage
+			req.Name = n
+			req.Exclude = slices.Clone(exclude)
+			if got := suggest(t, svc, context.Background(), req); got != "" {
+				t.Fatalf("icon = %q", got)
+			}
+		}
+	}
+	if d.count() != len(names) {
+		t.Fatalf("calls = %d, want %d", d.count(), len(names))
 	}
 }
 

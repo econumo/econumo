@@ -3,12 +3,8 @@ package onboarding
 import (
 	"container/list"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"log/slog"
-	"maps"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -65,10 +61,12 @@ func (s *Service) SuggestIcon(ctx context.Context, userID vo.Id, req model.Onboa
 		reqctx.AddLogAttr(ctx, "outcome", "none")
 		return out, nil
 	}
-	key := strings.Join([]string{userID.String(), facts.Language, req.Kind, item.Type, item.Currency, strings.ToLower(item.Name), takenHash(taken)}, "\x00")
-	if icon, ok := s.iconCache.get(key); ok {
+	// The cache holds the model's answer, not the pick: the taken set changes
+	// with every icon the client applies, and is applied afresh on each read.
+	key := strings.Join([]string{userID.String(), facts.Language, req.Kind, item.Type, item.Currency, strings.ToLower(item.Name)}, "\x00")
+	if a, ok := s.iconCache.get(key); ok {
 		reqctx.AddLogAttr(ctx, "outcome", "cached")
-		out.Icon = icon
+		out.Icon = iconFor(item.Key, a, req.Kind, taken)
 		return out, nil
 	}
 	if s.limiter != nil {
@@ -79,7 +77,7 @@ func (s *Service) SuggestIcon(ctx context.Context, userID vo.Id, req model.Onboa
 	}
 	// The form drops a request as soon as the name changes; the call it paid for
 	// still finishes, so its answer is cached for the next time that name is asked.
-	icon, err := s.askIcon(context.WithoutCancel(ctx), userID, facts, item, req.Kind, taken)
+	a, err := s.askIcon(context.WithoutCancel(ctx), userID, facts, item, req.Kind)
 	if err != nil {
 		reqctx.AddLogAttr(ctx, "outcome", "failed")
 		if !errors.Is(err, context.Canceled) {
@@ -88,7 +86,8 @@ func (s *Service) SuggestIcon(ctx context.Context, userID vo.Id, req model.Onboa
 		}
 		return out, nil
 	}
-	s.iconCache.put(key, icon)
+	s.iconCache.put(key, a)
+	icon := iconFor(item.Key, a, req.Kind, taken)
 	if icon == "" {
 		reqctx.AddLogAttr(ctx, "outcome", "none")
 	} else {
@@ -105,25 +104,29 @@ type errIconUnanswered struct{}
 
 func (errIconUnanswered) Error() string { return "icon question not answered" }
 
-// askIcon asks the one question about item over the whole AI list; "" is an
-// answer that picks no free catalogue icon. An account keeps the model's
-// own top pick (accounts may share icons); a category or envelope gets the
-// free icon the answer rates highest.
-func (s *Service) askIcon(ctx context.Context, userID vo.Id, facts promptFacts, item iconItem, kind string, taken map[string]bool) (string, error) {
+// askIcon asks the one question about item over the whole AI list.
+func (s *Service) askIcon(ctx context.Context, userID vo.Id, facts promptFacts, item iconItem, kind string) (ai.Answer, error) {
 	callCtx, cancel := context.WithTimeout(ctx, suggestIconTimeout)
 	defer cancel()
 	answers, err := ai.DecideAll(callCtx, s.decider, userID.String(), buildIconDecision(facts, []iconItem{item}, kind), 1)
 	if err != nil {
-		return "", err
+		return ai.Answer{}, err
 	}
 	a, ok := answers[item.Key]
 	if !ok || a.Type != ai.QuestionChoice {
-		return "", errIconUnanswered{}
+		return ai.Answer{}, errIconUnanswered{}
 	}
+	return a, nil
+}
+
+// iconFor is the suggestion an answer makes; "" picks no free catalogue icon.
+// An account keeps the model's own top pick (accounts may share icons); a
+// category or envelope gets the free icon the answer rates highest.
+func iconFor(key string, a ai.Answer, kind string, taken map[string]bool) string {
 	if kind == model.SuggestIconAccount {
-		return pickedIcon(a), nil
+		return pickedIcon(a)
 	}
-	return assignIcons([]string{item.Key}, answers, taken, iconThreshold)[item.Key], nil
+	return assignIcons([]string{key}, map[string]ai.Answer{key: a}, taken, iconThreshold)[key]
 }
 
 // suggestionTaken is the set of AI icons a suggestion must not offer: for a
@@ -154,16 +157,6 @@ func (s *Service) suggestionTaken(ctx context.Context, userID vo.Id, req model.O
 	return taken, nil
 }
 
-// takenHash names a taken set independently of its order, for the cache key.
-func takenHash(taken map[string]bool) string {
-	if len(taken) == 0 {
-		return ""
-	}
-	names := slices.Sorted(maps.Keys(taken))
-	sum := sha256.Sum256([]byte(strings.Join(names, ",")))
-	return hex.EncodeToString(sum[:16])
-}
-
 // iconCache is a small LRU of answered suggestions, so a user retyping a name
 // (or the SPA asking again after a reload) costs no second round trip.
 type iconCache struct {
@@ -173,32 +166,35 @@ type iconCache struct {
 	items map[string]*list.Element
 }
 
-type iconCacheEntry struct{ key, icon string }
+type iconCacheEntry struct {
+	key    string
+	answer ai.Answer
+}
 
 func newIconCache(max int) *iconCache {
 	return &iconCache{max: max, order: list.New(), items: map[string]*list.Element{}}
 }
 
-func (c *iconCache) get(key string) (string, bool) {
+func (c *iconCache) get(key string) (ai.Answer, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	el, ok := c.items[key]
 	if !ok {
-		return "", false
+		return ai.Answer{}, false
 	}
 	c.order.MoveToFront(el)
-	return el.Value.(*iconCacheEntry).icon, true
+	return el.Value.(*iconCacheEntry).answer, true
 }
 
-func (c *iconCache) put(key, icon string) {
+func (c *iconCache) put(key string, a ai.Answer) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if el, ok := c.items[key]; ok {
-		el.Value.(*iconCacheEntry).icon = icon
+		el.Value.(*iconCacheEntry).answer = a
 		c.order.MoveToFront(el)
 		return
 	}
-	c.items[key] = c.order.PushFront(&iconCacheEntry{key: key, icon: icon})
+	c.items[key] = c.order.PushFront(&iconCacheEntry{key: key, answer: a})
 	if c.order.Len() > c.max {
 		oldest := c.order.Back()
 		c.order.Remove(oldest)
