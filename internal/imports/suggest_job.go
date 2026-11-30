@@ -296,7 +296,7 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 					return err
 				}
 			}
-			agrees, err := s.carriedAgreement(ctx, joinRows, vocab)
+			agrees, err := s.carriedAgreement(ctx, joinRows, vocab, fresh)
 			if err != nil {
 				return err
 			}
@@ -464,7 +464,7 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 		for i, v := range valid {
 			validRows[i] = v.Row
 		}
-		agrees, err := s.carriedAgreement(ctx, validRows, vocab)
+		agrees, err := s.carriedAgreement(ctx, validRows, vocab, open)
 		if err != nil {
 			return err
 		}
@@ -665,8 +665,17 @@ func (s *Service) askSuggestions(ctx context.Context, owner vo.Id, rows []sugges
 // assignments, and answers whether an open suggestion agrees with the
 // category and payee a row carries now, as the suggestion list judges it
 // (rowListed): a row joined to one it disagrees with would be hidden there
-// and released, leaving its merchant with no suggested rule.
-func (s *Service) carriedAgreement(ctx context.Context, rows []suggestRow, vocab suggestVocabulary) (func(vo.Id, model.ImportSuggestion) bool, error) {
+// and released, leaving its merchant with no suggested rule. open is the
+// suggestions as read, before liveOpen resolved their new-payee
+// names: a name agrees with any payee of that name.
+func (s *Service) carriedAgreement(ctx context.Context, rows []suggestRow, vocab suggestVocabulary, open []model.ImportSuggestion) (func(vo.Id, model.ImportSuggestion) bool, error) {
+	payees := make(map[vo.Id]suggestionPayee, len(open))
+	for _, o := range open {
+		if o.PayeeID != nil && !vocab.active[*o.PayeeID] {
+			o.PayeeID = nil
+		}
+		payees[o.ID] = vocab.names.payeeOf(&o)
+	}
 	type carried struct{ category, payee *vo.Id }
 	now := make(map[vo.Id]carried, len(rows))
 	for _, r := range rows {
@@ -687,9 +696,9 @@ func (s *Service) carriedAgreement(ctx context.Context, rows []suggestRow, vocab
 		if !ok {
 			return true
 		}
-		payee := suggestionPayee{id: o.PayeeID, keys: vocab.names.keys}
-		if o.PayeeID == nil && o.PayeeName != nil {
-			payee.name = similarityText(*o.PayeeName)
+		payee, read := payees[o.ID]
+		if !read {
+			payee = vocab.names.payeeOf(&o)
 		}
 		return carriedAgrees(o.CategoryID, c.category) && (c.payee == nil || payee.agrees(c.payee))
 	}, nil

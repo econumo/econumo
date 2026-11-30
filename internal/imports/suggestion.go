@@ -124,17 +124,23 @@ func (v activeIDs) listed(sg *model.ImportSuggestion) suggestionPayee {
 	if sg.PayeeID != nil && !v.payees[*sg.PayeeID] {
 		sg.PayeeID = nil
 	}
-	// a new-payee name agrees with any payee of that name, not only the
-	// one it resolves to
+	return v.names.payeeOf(sg)
+}
+
+// payeeOf resolves sg's new-payee name (resolveName) and returns the payee sg
+// then sets. A new-payee name agrees with any payee of that name, not only
+// the one it resolves to. The list and the import job both judge agreement
+// through it.
+func (n payeeNames) payeeOf(sg *model.ImportSuggestion) suggestionPayee {
 	var payeeName string
 	if sg.PayeeID == nil && sg.PayeeName != nil {
 		payeeName = similarityText(*sg.PayeeName)
 	}
-	v.names.resolveName(sg)
+	n.resolveName(sg)
 	if sg.PayeeID == nil && sg.PayeeName == nil {
 		payeeName = ""
 	}
-	return suggestionPayee{id: sg.PayeeID, name: payeeName, keys: v.names.keys}
+	return suggestionPayee{id: sg.PayeeID, name: payeeName, keys: n.keys}
 }
 
 // activeIDs is the caller's non-archived categories and payees, as

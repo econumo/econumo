@@ -1219,3 +1219,38 @@ func TestAssignCreatedPayeeJoinsTheOpenSuggestionNamingIt(t *testing.T) {
 		t.Fatalf("rule suggestions = %+v, want the row joined to the open one", got)
 	}
 }
+
+// An open suggestion naming a new payee agrees with any payee of that name,
+// as the list judges it: with two payees of one name, a row carrying the one
+// the name does not resolve to still joins (and is not sent to the AI).
+func TestAssignNamedSuggestionAgreesWithAnyPayeeOfThatName(t *testing.T) {
+	h, c, _ := suggestSetup(t)
+	h.mapCard(t, "Apple Card")
+	cat := h.category(t, userA, "Groceries")
+	h.payee(t, userA, "Whole Foods")
+	second := h.payee(t, userA, "WHOLE FOODS")
+	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchValue: "blue bottle", PayeeID: second})
+	catID := vo.MustParseId(cat)
+	name := "Whole Foods"
+	open := &model.ImportSuggestion{
+		ID: vo.NewId(), UserID: vo.MustParseId(userA), MatchField: model.ImportRuleMatchFieldExternalPayee, MatchText: "BLUE BOTTLE",
+		CategoryID: &catID, PayeeName: &name, Status: model.ImportSuggestionStatusOpen, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := h.repo.InsertSuggestion(context.Background(), open); err != nil {
+		t.Fatal(err)
+	}
+	ingest(t, h, tap)
+	if len(c.calls) != 0 {
+		t.Fatalf("calls = %d, want the row joined without the AI", len(c.calls))
+	}
+	links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+	if tx := txOf(t, h, links[0].ID); !idIs(tx.CategoryID, cat) || !idIs(tx.PayeeID, second) {
+		t.Fatalf("transaction = %+v, want the suggestion's category and the payee kept", tx)
+	}
+	if got := openSuggestions(t, h, userA); len(got) != 1 || !slices.Contains(got[0].LinkIDs, links[0].ID) {
+		t.Fatalf("rule suggestions = %+v, want the row joined", got)
+	}
+	if items := suggestionList(t, h, userA); len(items) != 1 || len(items[0].Transactions) != 1 {
+		t.Fatalf("list = %+v, want the row listed", items)
+	}
+}
