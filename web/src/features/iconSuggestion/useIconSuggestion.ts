@@ -50,7 +50,9 @@ export function useIconSuggestion({ kind, name, type, currency, enabled, exclude
     const controller = new AbortController()
     const timer = setTimeout(() => {
       const cached = answers.get(baseKey)
-      // a cached icon that is taken now is not an answer any more
+      // A remembered answer stands for any icons to avoid unless its icon is taken now: "" stays
+      // "" (avoiding more never finds one), and every icon the Categories step applies changes
+      // the other rows' lists, so asking again on each change would ask every row each time.
       if (cached !== undefined && !taken.includes(cached)) {
         setAnswered({ key, baseKey, icon: cached })
         return
@@ -60,9 +62,9 @@ export function useIconSuggestion({ kind, name, type, currency, enabled, exclude
         controller.signal,
       )
         .then((icon) => {
-          // "" may be a passing refusal (the limit, a slow provider): asked again next time,
-          // which the server answers from its own cache when it was final
-          if (icon) answers.set(baseKey, icon)
+          // "" (also a passing refusal: the limit, a slow provider) is remembered as well, for
+          // this page's lifetime; it never replaces an icon remembered for when it is free again
+          if (icon || cached === undefined) answers.set(baseKey, icon)
           if (!controller.signal.aborted) setAnswered({ key, baseKey, icon })
         })
         // a failed request is no suggestion; typing never shows an error

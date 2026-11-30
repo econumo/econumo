@@ -109,7 +109,7 @@ it('asks nothing for a readonly user, whose AI option is still on', async () => 
   expect(result.current).toBeNull()
 })
 
-it('an empty answer is no suggestion and is asked again later (it may have been a passing failure)', async () => {
+it('an empty answer is remembered: the same name asks nothing again, whatever the icons to avoid', async () => {
   serve(() => '')
   const { result, rerender } = renderSuggestion({ kind: 'category', name: 'Misc', enabled: true })
   await eventually(() => expect(asked).toHaveLength(1))
@@ -118,20 +118,40 @@ it('an empty answer is no suggestion and is asked again later (it may have been 
   rerender({ kind: 'category', name: 'Other', enabled: true })
   await eventually(() => expect(asked).toHaveLength(2))
   rerender({ kind: 'category', name: 'Misc', enabled: true })
-  await eventually(() => expect(asked).toHaveLength(3))
+  await settle()
+  rerender({ kind: 'category', name: 'Misc', enabled: true, exclude: ['home'] })
+  await settle()
+  expect(asked).toHaveLength(2)
+  expect(result.current).toBeNull()
 })
 
-it('shows the answer of a retry of the same name after an empty one', async () => {
-  let calls = 0
-  serve(() => (++calls === 1 ? '' : 'home'))
-  const { result, rerender } = renderSuggestion({ kind: 'category', name: 'Misc', enabled: true })
-  await eventually(() => expect(asked).toHaveLength(1))
+// Every icon the Categories step applies changes the other rows' lists: rows without a
+// suggestion must not ask again each time.
+it('rows whose lists keep changing ask once per name', async () => {
+  serve((name) => (name === 'Rent' ? 'house' : ''))
+  const names = ['Rent', 'Misc', 'Other', 'Stuff']
+  const rows = names.map((name) => renderSuggestion({ kind: 'category', name, type: 'expense', enabled: true }))
+  await eventually(() => expect(asked).toHaveLength(names.length))
+  let exclude: string[] = []
+  for (const icon of ['car', 'star', 'coffee', 'gift', 'pets']) {
+    exclude = [...exclude, icon]
+    for (const [i, row] of rows.entries()) row.rerender({ kind: 'category', name: names[i], type: 'expense', enabled: true, exclude })
+    await settle(700)
+  }
+  expect(asked).toHaveLength(names.length)
+  expect(rows[0].result.current).toBe('house')
+})
+
+it('a remembered icon taken now is asked about again, and an empty answer then does not forget it', async () => {
+  serve(() => (asked.length > 1 ? '' : 'house'))
+  const { result, rerender } = renderSuggestion({ kind: 'category', name: 'Rent', type: 'expense', enabled: true })
+  await eventually(() => expect(result.current).toBe('house'))
+  rerender({ kind: 'category', name: 'Rent', type: 'expense', enabled: true, exclude: ['house'] })
+  await eventually(() => expect(asked).toHaveLength(2))
   await settle(100)
   expect(result.current).toBeNull()
-  onlineManager.setOnline(false)
-  rerender({ kind: 'category', name: 'Misc', enabled: true })
-  onlineManager.setOnline(true)
-  await eventually(() => expect(result.current).toBe('home'))
+  rerender({ kind: 'category', name: 'Rent', type: 'expense', enabled: true, exclude: [] })
+  await eventually(() => expect(result.current).toBe('house'))
   expect(asked).toHaveLength(2)
 })
 
