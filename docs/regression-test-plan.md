@@ -490,8 +490,8 @@ navigation (single-pane vs sidebar).
       the shopping cart, typing "Supermarket" gets a different icon or keeps
       the empty ring); an archived category's icon, or that of a category of
       another owner seen through a shared account, may be suggested. On the
-      Categories step a category restored there counts as live and one archived
-      there does not. Two rows
+      Categories step a category restored there counts as live (its icon is
+      not suggested). Two rows
       typed on the Categories step (e.g. "Mortgage" and "Rent") end on
       different icons and then stop changing; a row renamed away from its
       suggestion whose old icon another row shows by now gets the empty ring.
