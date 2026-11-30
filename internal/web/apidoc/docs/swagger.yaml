@@ -10610,8 +10610,8 @@ paths:
         may share icons, so exclude has no effect on them. Answers icon "" when there
         is no suggestion: no AI provider configured, the caller over their per-user
         limit, a failed, late (8 s) or unusable reply, or no free icon that fits.
-        Answers are cached per user, name and taken icons. Read-only; the name is
-        never logged.'
+        The model''s raw answer is cached per user and name; taken icons are applied
+        afresh on every read. Read-only; the name is never logged.'
       parameters:
       - description: category, account or envelope
         in: query

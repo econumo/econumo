@@ -86,7 +86,7 @@ func (s *Service) SuggestIcon(ctx context.Context, userID vo.Id, req model.Onboa
 		}
 		return out, nil
 	}
-	s.iconCache.put(key, a)
+	s.iconCache.put(key, prunedAnswer(a))
 	icon := iconFor(item.Key, a, req.Kind, taken)
 	if icon == "" {
 		reqctx.AddLogAttr(ctx, "outcome", "none")
@@ -155,6 +155,22 @@ func (s *Service) suggestionTaken(ctx context.Context, userID vo.Id, req model.O
 		}
 	}
 	return taken, nil
+}
+
+// prunedAnswer drops the probabilities no read can use (below the threshold), so a cached
+// answer stays small; the choice is kept.
+func prunedAnswer(a ai.Answer) ai.Answer {
+	if len(a.Probabilities) == 0 {
+		return a
+	}
+	kept := make(map[string]float64, len(a.Probabilities))
+	for icon, p := range a.Probabilities {
+		if p >= iconThreshold || icon == a.Choice {
+			kept[icon] = p
+		}
+	}
+	a.Probabilities = kept
+	return a
 }
 
 // iconCache is a small LRU of answered suggestions, so a user retyping a name
