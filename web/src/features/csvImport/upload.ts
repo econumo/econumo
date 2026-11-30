@@ -182,7 +182,7 @@ function attemptsOf(created: Map<string, string>) {
 // and refuses a blank folder otherwise, so later accounts follow the first into its folder. With
 // no folder known once an account exists (its create was replayed, or a stale folder list from
 // an earlier attempt), the folder the server made is read back before the next create.
-// `iconFor` suggests each new account's icon, asked for all of them at once; the account is
+// `iconFor` suggests each new account's icon, asked before the first create, a few at a time; the account is
 // created on the placeholder when there is none.
 export async function ensureAccounts(
   answers: WizardAnswers,
@@ -207,7 +207,7 @@ export async function ensureAccounts(
     }
   }
   const keyOf = (w: (typeof wanted)[number]) => JSON.stringify([w.slot, w.name.trim(), w.currencyId])
-  // asked for all at once before the first create; a failed suggestion is no icon, never a failed import
+  // asked before the first create (the suggester limits how many run at once); a failed suggestion is no icon, never a failed import
   const icons = await Promise.all(
     wanted.map((w) => (iconFor && !created.has(keyOf(w)) ? iconFor(w.name, w.currencyId).catch(() => '') : Promise.resolve(''))),
   )

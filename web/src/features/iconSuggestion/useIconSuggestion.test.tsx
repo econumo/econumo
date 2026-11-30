@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureUser } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
+import { availableIcons, placeholderIcon } from '@/lib/icons'
 import { useIconSuggestion, type IconSuggestionOptions } from './useIconSuggestion'
 
 let asked: URLSearchParams[]
@@ -154,15 +155,15 @@ it('two rows ask a bounded number of times as their lists change', async () => {
   expect(misc.result.current).toBe('home')
 })
 
-it('a remembered icon taken now is asked about again, and an empty answer then does not forget it', async () => {
+it('an envelope’s remembered icon taken now is asked about again, and an empty answer then does not forget it', async () => {
   serve(() => (asked.length > 1 ? '' : 'house'))
-  const { result, rerender } = renderSuggestion({ kind: 'category', name: 'Rent', type: 'expense', enabled: true })
+  const { result, rerender } = renderSuggestion({ kind: 'envelope', name: 'Rent', enabled: true })
   await eventually(() => expect(result.current).toBe('house'))
-  rerender({ kind: 'category', name: 'Rent', type: 'expense', enabled: true, exclude: ['house'] })
+  rerender({ kind: 'envelope', name: 'Rent', enabled: true, exclude: ['house'] })
   await eventually(() => expect(asked).toHaveLength(2))
   await settle(100)
   expect(result.current).toBeNull()
-  rerender({ kind: 'category', name: 'Rent', type: 'expense', enabled: true, exclude: [] })
+  rerender({ kind: 'envelope', name: 'Rent', enabled: true, exclude: [] })
   await eventually(() => expect(result.current).toBe('house'))
   expect(asked).toHaveLength(2)
 })
@@ -211,4 +212,26 @@ it('keeps its answer while a changed exclude is pending, unless the answer is ta
   expect(result.current).toBeNull()
   rerender({ kind: 'category', name: 'Mortgage', type: 'expense', enabled: true, exclude: ['home'] })
   expect(result.current).toBeNull()
+})
+
+it('sends only catalogue icons (never the placeholder), within the server’s cap', async () => {
+  serve()
+  const exclude = [...availableIcons.filter((i) => i !== placeholderIcon).slice(0, 300), 'legacy_custom_icon', placeholderIcon]
+  renderSuggestion({ kind: 'category', name: 'Mortgage', type: 'expense', enabled: true, exclude })
+  await eventually(() => expect(asked).toHaveLength(1))
+  const sent = (asked[0].get('exclude') ?? '').split(',')
+  expect(sent.length).toBeLessThanOrEqual(256)
+  expect(sent).toContain(availableIcons.find((i) => i !== placeholderIcon))
+  expect(sent).not.toContain('legacy_custom_icon')
+  expect(sent).not.toContain(placeholderIcon)
+})
+
+it('a category always asks the server, even for a name answered before; an account does not', async () => {
+  serve()
+  const cat = renderSuggestion({ kind: 'category', name: 'Mortgage', type: 'expense', enabled: true })
+  await eventually(() => expect(cat.result.current).toBe('house'))
+  cat.rerender({ kind: 'category', name: 'Other', type: 'expense', enabled: true })
+  await eventually(() => expect(asked).toHaveLength(2))
+  cat.rerender({ kind: 'category', name: 'Mortgage', type: 'expense', enabled: true })
+  await eventually(() => expect(asked).toHaveLength(3))
 })

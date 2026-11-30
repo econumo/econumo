@@ -72,3 +72,36 @@ it('a suggestion that takes too long is no icon', async () => {
     vi.useRealTimers()
   }
 })
+
+it('keeps at most 4 suggestions in flight, and a queued one is not timed out while it waits', async () => {
+  let inFlight = 0
+  let peak = 0
+  const releases: (() => void)[] = []
+  suggested = () => {
+    inFlight++
+    peak = Math.max(peak, inFlight)
+    return new Promise((resolve) =>
+      releases.push(() => {
+        inFlight--
+        resolve('account_balance')
+      }),
+    )
+  }
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const iconFor = newAccountIconSuggester(client(), currencyCode)!
+    const all = Array.from({ length: 8 }, (_unused, n) => iconFor(`Account ${n}`, 'c1'))
+    await vi.waitFor(() => expect(asked).toHaveLength(4))
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(asked).toHaveLength(4)
+    releases.splice(0).forEach((r) => r())
+    await vi.waitFor(() => expect(asked).toHaveLength(8))
+    // the queued four started 9 s ago on the clock, yet none has timed out
+    await vi.advanceTimersByTimeAsync(5_000)
+    releases.splice(0).forEach((r) => r())
+    expect(await Promise.all(all)).toEqual(Array(8).fill('account_balance'))
+    expect(peak).toBeLessThanOrEqual(4)
+  } finally {
+    vi.useRealTimers()
+  }
+})

@@ -7,7 +7,7 @@ import { queryKeys } from '@/app/queryKeys'
 import { userAiActive } from '@/features/user/queries'
 import { isAiDecisionsEnabled } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { placeholderIcon } from '@/lib/icons'
+import { availableIcons, placeholderIcon } from '@/lib/icons'
 import { getSessionUserId } from '@/lib/storage'
 import { answers } from './answers'
 
@@ -16,9 +16,14 @@ export type IconSuggestionOptions = SuggestIconParams & {
   enabled: boolean
 }
 
-// the icons to keep out of a suggestion: no placeholder, no repeats, a stable order
+const selectable = new Set(availableIcons.filter((i) => i !== placeholderIcon))
+// the server refuses a longer list
+const EXCLUDE_MAX = 256
+
+// the icons to keep out of a suggestion: only those the AI can pick (an old or custom icon
+// string is no use to it), no repeats, a stable order, within the server's cap
 export function normalizeExclude(exclude: string[] | undefined): string[] {
-  return [...new Set((exclude ?? []).filter((i) => i && i !== placeholderIcon))].sort()
+  return [...new Set((exclude ?? []).filter((i) => selectable.has(i)))].sort().slice(0, EXCLUDE_MAX)
 }
 
 const DEBOUNCE_MS = 600
@@ -52,8 +57,10 @@ export function useIconSuggestion({ kind, name, type, currency, enabled, exclude
       const cached = answers.get(baseKey)
       // A remembered icon stands for any icons to avoid unless it is taken now. "" is never
       // remembered: it may be a refusal, a timeout, or the only good icon being taken for now.
-      // The server keeps the model's raw answer, so asking again costs no AI call.
-      if (cached !== undefined && !taken.includes(cached)) {
+      // The server keeps the model's raw answer, so asking again costs no AI call. A category
+      // always asks: the server also avoids the icons the user's categories show, which this
+      // tab's list may be missing (another tab just used one).
+      if (kind !== 'category' && cached !== undefined && !taken.includes(cached)) {
         setAnswered({ key, baseKey, icon: cached })
         return
       }
