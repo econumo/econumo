@@ -240,7 +240,7 @@ including one that already disagreed when the job looked (a rule's payee). After
 rows are grouped by what they carry now (a value this run or the reuse assigned, or one set
 meanwhile), the AI's answer only for a field still empty, so no new suggestion disagrees with its
 rows; a row left with nothing a suggestion could set gets none. A row the reuse half filled
-(its open suggestion's payee archived meanwhile) that the AI step does not place, because the
+(its open suggestion's category or payee archived meanwhile) that the AI step does not place, because the
 call failed, was skipped or left it out, joins that open suggestion afterwards while it agrees.
 
 ## Suggested rules: saving a new payee

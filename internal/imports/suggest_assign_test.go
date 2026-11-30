@@ -1117,6 +1117,33 @@ func TestAssignReuseHalfFilledRowGoesToAI(t *testing.T) {
 	}
 }
 
+// The same row when the AI call fails: it carries the payee the reuse wrote,
+// so it joins the open suggestion after all.
+func TestAssignReuseHalfFilledRowRejoinsWhenTheAIFails(t *testing.T) {
+	owner := vo.MustParseId(userA)
+	h, c, facts := suggestSetup(t)
+	rec := &onLockRepo{Repository: h.repo}
+	h.withRepo(rec)
+	h.wireSuggest(c, facts)
+	h.mapCard(t, "Apple Card")
+	coffee := h.category(t, userA, "Coffee")
+	payee := h.payee(t, userA, "Blue Bottle Coffee")
+	open := seedOpenSuggestion(t, h, coffee, payee)
+	rec.onLock = func() { archiveNamed(h.entities.categories[owner], coffee) }
+	c.err = errors.New("provider down")
+	ingest(t, h, tap)
+	if len(c.calls) != 1 {
+		t.Fatalf("calls = %d, want the half-filled row sent to the AI", len(c.calls))
+	}
+	links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+	if tx := txOf(t, h, links[0].ID); tx.CategoryID != nil || !idIs(tx.PayeeID, payee) {
+		t.Fatalf("transaction = %+v, want only the suggestion's payee", tx)
+	}
+	if got := openSuggestions(t, h, userA); len(got) != 1 || got[0].ID != open.ID || !slices.Contains(got[0].LinkIDs, links[0].ID) {
+		t.Fatalf("rule suggestions = %+v, want the row joined to the open one", got)
+	}
+}
+
 // The reverse half: the suggestion's payee is archived while the job waits
 // for the row lock, so the reuse writes only its category and the row goes to
 // the AI, whose payee then fills the payee the reuse left empty.

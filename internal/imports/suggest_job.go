@@ -199,9 +199,9 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 	joined := map[vo.Id][]vo.Id{}
 	preJoined := map[vo.Id][]vo.Id{}
 	ownCategory := map[vo.Id]vo.Id{}
-	// ownOpen: the open suggestion whose category the reuse wrote into a row it
-	// then sent to the AI (its payee could not be written); placed: the rows
-	// the AI step put into a suggestion.
+	// ownOpen: the open suggestion the reuse wrote a field of into a row it
+	// then sent to the AI (the other field could not be written); placed: the
+	// rows the AI step put into a suggestion.
 	ownOpen := map[vo.Id]vo.Id{}
 	placed := map[vo.Id]bool{}
 	defer func() {
@@ -216,7 +216,8 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 	}()
 	// Runs before the undo above. A row the reuse half wrote that the AI step
 	// did not place (the call failed, was skipped or left the row out) still
-	// carries that suggestion's category: it joins it, while it agrees.
+	// carries what the reuse wrote from that suggestion: it joins it, while
+	// it agrees.
 	defer func() {
 		pending := map[vo.Id][]vo.Id{}
 		for l, id := range ownOpen {
@@ -353,6 +354,8 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 							back[l] = true
 							if c, ok := categories[l]; ok {
 								ownCategory[l] = c
+							}
+							if w := written[l]; w.Category || w.Payee {
 								ownOpen[l] = id
 							}
 						}
