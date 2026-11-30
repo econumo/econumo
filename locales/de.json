@@ -1512,18 +1512,18 @@
             "info_categories": "Ihre Kategorienamen",
             "info_payees": "die Namen Ihrer Zahlungsempfänger, die passen könnten",
             "info_locale": "Ihre Sprache und Zeitzone",
-            "info_never": "Nie gesendet: Beträge, Salden, Budgetpläne, Daten, Notizen oder Beschreibungen, Ihr Name oder Ihre E-Mail-Adresse.",
-            "info_imports_shared": "„Regeln vorschlagen“ und „Automatisch kategorisieren“ teilen sich eine Anfrage; sind beide aus, wird nichts gesendet.",
+            "info_never": "Nie gesendet: Beträge, Salden, Budgetpläne, Datumsangaben, Notizen oder Beschreibungen, Ihr Name oder Ihre E-Mail-Adresse.",
+            "info_imports_shared": "„Regeln vorschlagen“ und „Automatisch kategorisieren“ nutzen dieselben KI-Anfragen; sind beide aus, werden diese nicht gestellt.",
             "suggest_rules_info": "Schlägt eine Importregel für einen Händler vor, dessen importierte Buchungen keine Kategorie haben. Nichts ändert sich, bevor Sie sie speichern.",
             "suggest_fill_info": "Füllt Kategorie und Zahlungsempfänger neuer importierter Buchungen aus, die keine Regel kategorisiert hat.",
             "label_info": "Dieser Schalter gilt für alle KI-Funktionen:",
             "feature_imports": "Regeln vorschlagen und Automatisch kategorisieren: der Händlertext einer Buchung, ob sie Einnahme oder Ausgabe ist, Name und Währung ihres Kontos, Ihre Kategorienamen und Zahlungsempfänger, die passen könnten.",
-            "feature_match_text": "Der Suchtext einer neuen Importregel: der Händlertext der Buchung.",
+            "feature_match_text": "Den Text einer neuen Importregel vorausfüllen: der Händlertext der Buchung.",
             "feature_icons": "Symbole für Kategorien und Konten, die Sie anlegen oder importieren: ihre Namen sowie der Typ einer Kategorie oder die Währung eines Kontos.",
             "feature_savings": "Sparkonten erkennen in „Erste Schritte“: Namen und Währungen Ihrer Konten.",
             "feature_columns": "Spalten einer CSV-Datei erkennen: ihre erste Zeile und welche Art von Werten jede Spalte enthält.",
             "feature_locale": "Jede Anfrage enthält außerdem Ihre Sprache und, außer bei CSV-Dateien, Ihre Zeitzone.",
-            "info_never_all": "Nie gesendet: Beträge, Salden, Budgetpläne, Daten, Notizen oder Beschreibungen, Ihr Name oder Ihre E-Mail-Adresse. Einzige Ausnahme ist die erste Zeile einer CSV-Datei, die eine Buchung sein kann, wenn die Datei keine Spaltennamen hat."
+            "info_never_all": "Nie gesendet: Beträge, Salden, Budgetpläne, Datumsangaben, Notizen oder Beschreibungen, Ihr Name oder Ihre E-Mail-Adresse. Einzige Ausnahme ist die erste Zeile einer CSV-Datei, die eine Buchung sein kann, wenn die Datei keine Spaltennamen hat."
           }
         }
       }

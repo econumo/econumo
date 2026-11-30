@@ -676,7 +676,7 @@ it('an info button by each AI switch shows what data the AI uses', async () => {
   expect(within(mainInfo).getByText('This switch covers every AI feature:')).toBeInTheDocument()
   expect(within(mainInfo).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
     "Suggest rules and Auto-categorize: a transaction's merchant text, whether it is income or an expense, its account's name and currency, your category names and payees that might match.",
-    "The match text of a new import rule: the transaction's merchant text.",
+    "Pre-filling the text of a new import rule: the transaction's merchant text.",
     "Icons for categories and accounts you add or import: their names, and a category's type or an account's currency.",
     "Spotting savings accounts in Getting started: your accounts' names and currencies.",
     'Recognizing the columns of a CSV file: its first row and what kind of values each column holds.',
