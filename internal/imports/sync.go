@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
@@ -124,6 +125,9 @@ func (s *Service) syncAccount(ctx context.Context, src *model.ImportSource, run 
 	snapshot := *run
 	var placed []model.ImportTransactionLink
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.lockTipTargets(ctx, src, account.ID, rows); err != nil {
+			return err
+		}
 		for _, row := range rows {
 			payload := EncodePullEvent(row)
 			ev := &model.ImportEvent{
@@ -177,6 +181,79 @@ func (s *Service) syncAccount(ctx context.Context, src *model.ImportSource, run 
 		return err
 	}
 	*created = append(*created, placed...)
+	return nil
+}
+
+// lockTipTargets takes, in id order, the row lock of every transaction a
+// tip-adopt of these rows could correct: on the mapped account, within the
+// matcher's window of a row, not a transfer, and still carrying the amount of
+// one of its push links. The account's rows stay one transaction (all or
+// nothing, counters included), so each correction holds its lock to commit;
+// taken in bank-row order they could deadlock on PostgreSQL with the AI job,
+// accept-suggestion and bulk edits, which lock in id order. Rows this sync
+// creates have no push link, so nothing outside this set is ever corrected.
+func (s *Service) lockTipTargets(ctx context.Context, src *model.ImportSource, externalAccountID string, rows []model.ExternalTransaction) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	links, err := s.repo.ListAccountLinksBySource(ctx, src.ID)
+	if err != nil {
+		return err
+	}
+	al := findAccountLink(links, externalAccountID)
+	if al == nil || al.Mode == model.ImportAccountLinkModeIgnore || al.AccountID == nil {
+		return nil
+	}
+	first, last := time.Unix(rows[0].Posted, 0).UTC(), time.Unix(rows[0].Posted, 0).UTC()
+	for _, r := range rows[1:] {
+		at := time.Unix(r.Posted, 0).UTC()
+		if at.Before(first) {
+			first = at
+		}
+		if at.After(last) {
+			last = at
+		}
+	}
+	// a day either side more than place reads: a row's wall clock is in its
+	// own zone
+	window := max(s.cfg.MatchDays, s.cfg.TipDays) + 1
+	txs, err := s.lister.ListByAccount(ctx, *al.AccountID, first.AddDate(0, 0, -window), last.AddDate(0, 0, window+1))
+	if err != nil {
+		return err
+	}
+	providers := map[vo.Id]string{}
+	var ids []vo.Id
+	for _, t := range txs {
+		c := candidateLeg(t, *al.AccountID)
+		if c.Transfer {
+			continue
+		}
+		tl, err := s.repo.ListLinksByTransaction(ctx, t.ID)
+		if err != nil {
+			return err
+		}
+		for _, l := range tl {
+			provider, seen := providers[l.SourceID]
+			if !seen {
+				ls, err := s.repo.GetSource(ctx, l.SourceID)
+				if err != nil {
+					return err
+				}
+				provider = ls.Provider
+				providers[l.SourceID] = provider
+			}
+			if model.ImportProviderIsPush(provider) && vo.NewDecimal(c.Amount).Equals(vo.NewDecimal(l.ExternalAmount)) {
+				ids = append(ids, t.ID)
+				break
+			}
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i].String() < ids[j].String() })
+	for _, id := range ids {
+		if err := s.repo.LockTransactionRow(ctx, id); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
