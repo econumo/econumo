@@ -58,6 +58,12 @@ WHERE source_id = sqlc.arg(source_id) AND lower(external_account_id) = lower(sql
 UPDATE import_transaction_links SET assigned_by = NULL
 WHERE transaction_id = ? AND assigned_by IS NOT NULL;
 
+-- name: ClearImportTransactionSiblingLinksAI :exec
+-- A rule has just written the transaction's classification through another
+-- of its rows, so the AI's no longer stands.
+UPDATE import_transaction_links SET assigned_by = NULL
+WHERE transaction_id = ? AND id <> ? AND assigned_by = 'ai';
+
 -- name: ListImportTransactionLinksByTransaction :many
 SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by
 FROM import_transaction_links

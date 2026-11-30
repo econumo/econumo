@@ -167,7 +167,11 @@ branch ran it):
   2026-11-24): who wrote the transaction's current classification through the import system.
   `'rule'`: an import rule at import time, apply-rule, or accepting a rule suggestion.
   `'ai'`: automatic assignment. NULL: the import's own data, an adopted transaction, a queued
-  event the user filled in, a skip, or anything else. Every path that writes the applied
+  event the user filled in, a skip, or anything else. A transaction can have several links (a
+  tap the AI classified, later adopted by a bank sync); when a rule writes its classification
+  through one link, that link reads `'rule'` and every other link's `'ai'` is cleared to NULL in
+  the same commit (*my call*: those links did not apply the rule, so `'rule'` would misattribute
+  their snapshots; NULL says only that the AI's classification no longer stands). Every path that writes the applied
   snapshot sets it in the same write (`setApplied` and its siblings). Backfill: `'rule'` where
   `applied_rule_id IS NOT NULL AND transaction_id IS NOT NULL` (skip rows have no transaction).
   Internal for now (no API field); it is what a future "AI"/"by rule" marker would read.

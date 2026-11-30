@@ -180,7 +180,7 @@ func (s *Service) applyRuleRow(ctx context.Context, userID vo.Id, scanned *model
 		return false, false, err
 	}
 	setApplied(l, next)
-	if err := s.repo.UpdateLink(ctx, l); err != nil {
+	if err := s.updateRuleLink(ctx, l); err != nil {
 		return false, false, err
 	}
 	return true, false, s.repo.ReplaceLinkAppliedLabels(ctx, l.ID, next.LabelIDs)
@@ -201,11 +201,22 @@ func (s *Service) restampEdited(ctx context.Context, l *model.ImportTransactionL
 	next.RuleID = &rule.ID
 	return s.tx.WithTx(ctx, func(ctx context.Context) error {
 		setApplied(l, next)
-		if err := s.repo.UpdateLink(ctx, l); err != nil {
+		if err := s.updateRuleLink(ctx, l); err != nil {
 			return err
 		}
 		return s.repo.ReplaceLinkAppliedLabels(ctx, l.ID, next.LabelIDs)
 	})
+}
+
+// updateRuleLink stores a link a rule has just classified the transaction
+// through. Another import of the same transaction (a tap adopted by a bank
+// sync) may still say the AI classified it; the rule replaced that, so the
+// mark goes in the same commit, which moves the revision once.
+func (s *Service) updateRuleLink(ctx context.Context, l *model.ImportTransactionLink) error {
+	if err := s.repo.UpdateLink(ctx, l); err != nil {
+		return err
+	}
+	return s.repo.ClearSiblingAIMarks(ctx, *l.TransactionID, l.ID)
 }
 
 // scopedLinks narrows to rows that are linked to a live transaction: a

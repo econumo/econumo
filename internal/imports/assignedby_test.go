@@ -195,3 +195,40 @@ func TestAssignedByReimportStartsFresh(t *testing.T) {
 		t.Fatalf("reimported row assigned by = %q, want none", got)
 	}
 }
+
+// A rule writing through the bank's row of a transaction the AI classified
+// through the tap's row replaces the AI's classification: no row keeps the
+// AI mark, and the account's revision moves once.
+func TestAssignedByRuleThroughASiblingRowClearsTheAIMark(t *testing.T) {
+	h, c, _ := suggestSetup(t)
+	cat := h.category(t, userA, "Coffee")
+	py := h.payee(t, userA, "Blue Bottle Coffee")
+	_, links := seedAssigned(t, h, c, cat, "")
+	tapLink := links[0].ID
+
+	h.f.ImportSource(fixture.ImportSource{ID: bankSource, UserID: userA, Provider: model.ImportProviderSimpleFIN, Name: "Bank", CredentialCiphertext: "v1:iv:ct"})
+	p := &fakeProvider{accounts: []model.ExternalAccount{{ID: "ACT-1", Name: "Checking", Currency: "USD", Balance: "10", OrgName: "Big Bank"}}}
+	h.svc.RegisterProvider(model.ImportProviderSimpleFIN, p)
+	h.f.ImportAccountLink(fixture.ImportAccountLink{SourceID: bankSource, ExternalAccountID: "ACT-1", AccountID: acct1})
+	h.txns.candidates = []*model.Transaction{txOf(t, h, tapLink)}
+	p.txs = []model.ExternalTransaction{extTx("ACT-1", "T1", "-5.25", time.Date(2026, 8, 21, 12, 0, 0, 0, time.UTC).Unix(), "Blue Bottle")}
+	if res, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq()); err != nil || res.Run.MatchedCount != 1 {
+		t.Fatalf("sync = %+v, %v", res, err)
+	}
+
+	rule := h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchValue: "blue bottle", PayeeID: py})
+	before := accountRevision(t, h, acct1)
+	res, err := h.svc.ApplyRule(context.Background(), vo.MustParseId(userA), model.ApplyImportRuleRequest{RuleId: rule, Scope: model.ImportRuleScopeSource, ScopeSourceId: bankSource})
+	if err != nil || res.Updated != 1 {
+		t.Fatalf("apply = %+v, %v", res, err)
+	}
+	if got := assignedBy(t, h, bankLinkID(t, h, "T1")); got != model.ImportAssignedByRule {
+		t.Fatalf("bank row assigned by = %q, want rule", got)
+	}
+	if got := assignedBy(t, h, tapLink); got == model.ImportAssignedByAI {
+		t.Fatal("tap row still reads as the AI's after the rule replaced its classification")
+	}
+	if got := accountRevision(t, h, acct1) - before; got != 1 {
+		t.Fatalf("revision moved by %d, want 1", got)
+	}
+}

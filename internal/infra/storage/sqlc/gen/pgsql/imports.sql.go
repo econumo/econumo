@@ -22,6 +22,23 @@ func (q *Queries) ClearImportTransactionLinksAssignedBy(ctx context.Context, tra
 	return err
 }
 
+const clearImportTransactionSiblingLinksAI = `-- name: ClearImportTransactionSiblingLinksAI :exec
+UPDATE import_transaction_links SET assigned_by = NULL
+WHERE transaction_id = $1 AND id <> $2 AND assigned_by = 'ai'
+`
+
+type ClearImportTransactionSiblingLinksAIParams struct {
+	TransactionID *string
+	ID            string
+}
+
+// A rule has just written the transaction's classification through another
+// of its rows, so the AI's no longer stands.
+func (q *Queries) ClearImportTransactionSiblingLinksAI(ctx context.Context, arg ClearImportTransactionSiblingLinksAIParams) error {
+	_, err := q.db.ExecContext(ctx, clearImportTransactionSiblingLinksAI, arg.TransactionID, arg.ID)
+	return err
+}
+
 const deleteImportAccountLink = `-- name: DeleteImportAccountLink :exec
 DELETE FROM import_account_links WHERE id = $1
 `

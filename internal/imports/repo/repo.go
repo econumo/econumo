@@ -27,6 +27,7 @@ type (
 	updateRunParams           = sqlitegen.UpdateImportRunParams
 	insertLinkParams          = sqlitegen.InsertImportTransactionLinkParams
 	linkByExternalKeyPs       = sqlitegen.GetImportTransactionLinkByExternalKeyParams
+	siblingLinksAIPs          = sqlitegen.ClearImportTransactionSiblingLinksAIParams
 	accountLinkRow            = sqlitegen.ImportAccountLink
 	insertAccountLinkParams   = sqlitegen.InsertImportAccountLinkParams
 	updateAccountLinkParams   = sqlitegen.UpdateImportAccountLinkParams
@@ -72,6 +73,7 @@ type querier interface {
 	GetImportTransactionLinkByExternalKey(ctx context.Context, db backend.DBTX, p linkByExternalKeyPs) (linkRow, error)
 	ListImportTransactionLinksByTransaction(ctx context.Context, db backend.DBTX, transactionID *string) ([]linkRow, error)
 	ClearImportTransactionLinksAssignedBy(ctx context.Context, db backend.DBTX, transactionID *string) error
+	ClearImportTransactionSiblingLinksAI(ctx context.Context, db backend.DBTX, p siblingLinksAIPs) error
 
 	GetImportSourceByUserProvider(ctx context.Context, db backend.DBTX, p sourceByUserProviderPs) (sourceRow, error)
 	ListImportSourcesByUser(ctx context.Context, db backend.DBTX, userID string) ([]sourceRow, error)
@@ -380,6 +382,16 @@ func (r *Repo) ClearAssignedByTransaction(ctx context.Context, transactionID vo.
 		return err
 	}
 	return r.q.ClearImportTransactionLinksAssignedBy(ctx, r.db(ctx), &id)
+}
+
+// ClearSiblingAIMarks drops the 'ai' marker from the transaction's other
+// links: a rule has just written its classification through keepLinkID.
+func (r *Repo) ClearSiblingAIMarks(ctx context.Context, transactionID, keepLinkID vo.Id) error {
+	id, keep := transactionID.String(), keepLinkID.String()
+	if err := r.rev.BumpWhere(ctx, "id = ? AND EXISTS (SELECT 1 FROM import_transaction_links WHERE transaction_id = transactions.id AND id <> ? AND assigned_by = 'ai')", id, keep); err != nil {
+		return err
+	}
+	return r.q.ClearImportTransactionSiblingLinksAI(ctx, r.db(ctx), siblingLinksAIPs{TransactionID: &id, ID: keep})
 }
 
 func (r *Repo) ListLinksByTransaction(ctx context.Context, transactionID vo.Id) ([]model.ImportTransactionLink, error) {

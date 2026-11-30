@@ -435,7 +435,7 @@ func (s *Service) AcceptSuggestion(ctx context.Context, userID vo.Id, req model.
 				l.AppliedPayeeID = next.PayeeID
 			}
 			l.AppliedRuleID, l.AssignedBy = next.RuleID, model.ImportAssignedByRule
-			if err := s.repo.UpdateLink(ctx, l); err != nil {
+			if err := s.updateRuleLink(ctx, l); err != nil {
 				return err
 			}
 			out.Updated++

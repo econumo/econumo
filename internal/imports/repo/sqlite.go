@@ -55,6 +55,10 @@ func (sqliteQuerier) ClearImportTransactionLinksAssignedBy(ctx context.Context, 
 	return sqlitegen.New(db).ClearImportTransactionLinksAssignedBy(ctx, transactionID)
 }
 
+func (sqliteQuerier) ClearImportTransactionSiblingLinksAI(ctx context.Context, db backend.DBTX, p siblingLinksAIPs) error {
+	return sqlitegen.New(db).ClearImportTransactionSiblingLinksAI(ctx, p)
+}
+
 func (sqliteQuerier) ListImportTransactionLinksByTransaction(ctx context.Context, db backend.DBTX, transactionID *string) ([]linkRow, error) {
 	return sqlitegen.New(db).ListImportTransactionLinksByTransaction(ctx, transactionID)
 }

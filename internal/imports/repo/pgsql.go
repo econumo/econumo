@@ -59,6 +59,10 @@ func (pgsqlQuerier) ClearImportTransactionLinksAssignedBy(ctx context.Context, d
 	return pgsqlgen.New(db).ClearImportTransactionLinksAssignedBy(ctx, transactionID)
 }
 
+func (pgsqlQuerier) ClearImportTransactionSiblingLinksAI(ctx context.Context, db backend.DBTX, p siblingLinksAIPs) error {
+	return pgsqlgen.New(db).ClearImportTransactionSiblingLinksAI(ctx, pgsqlgen.ClearImportTransactionSiblingLinksAIParams(p))
+}
+
 func (pgsqlQuerier) ListImportTransactionLinksByTransaction(ctx context.Context, db backend.DBTX, transactionID *string) ([]linkRow, error) {
 	rows, err := pgsqlgen.New(db).ListImportTransactionLinksByTransaction(ctx, transactionID)
 	if err != nil {
