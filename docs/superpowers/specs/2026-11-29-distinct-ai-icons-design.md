@@ -106,6 +106,13 @@ return:
 Categories and accounts are separate pools (a category and an account may share
 an icon).
 
+The CSV wizard creates its new accounts itself (`create-account`, on the
+placeholder) before the import, so the import request gains an optional
+multipart field `reviewAccountIds` (comma-joined, at most 100, malformed ids
+skipped) naming them; the review takes them with the accounts the import
+created, and as always asks only about the caller's own live accounts still on
+the placeholder (amended after review).
+
 ### Typing suggestion
 
 `SuggestIcon` (`internal/onboarding/suggest_icon.go`) sends the whole AI list
@@ -156,7 +163,9 @@ Envelopes get no AI icon today. They now get the typing suggestion:
 - **Their own pool** (Dmitry): an envelope aggregates categories, so it may
   share an icon with a category. Envelopes only avoid each other, within one
   budget: the client's `exclude` carries the icons of the budget's other
-  envelopes (`EnvelopeDialog` knows the budget). The request has no budget, so
+  envelopes (`EnvelopeDialog` knows the budget; the budget's icon of an
+  envelope wins over the plan's, the plan adds the income envelopes, and no
+  suggestion is made until this budget's plan is loaded). The request has no budget, so
   the server adds nothing for `kind: "envelope"`; the review assignment does
   not involve envelopes.
 - `EnvelopeDialog` uses the same icon-suggestion hook as `CategoryDialog`,
