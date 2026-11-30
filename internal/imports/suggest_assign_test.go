@@ -1191,3 +1191,32 @@ func TestAssignedRowDoesNotJoinADisagreeingOpenSuggestion(t *testing.T) {
 		t.Fatalf("listed = %+v, want both suggestions", items)
 	}
 }
+
+// An open suggestion that names a new payee, and a row the AI gives that
+// payee, created in the same run: the row joins the suggestion rather than
+// opening a second one for the merchant.
+func TestAssignCreatedPayeeJoinsTheOpenSuggestionNamingIt(t *testing.T) {
+	h, c, _ := suggestSetup(t)
+	h.mapCard(t, "Apple Card")
+	cat := h.category(t, userA, "Coffee")
+	name := "Blue Bottle"
+	open := &model.ImportSuggestion{
+		ID: vo.NewId(), UserID: vo.MustParseId(userA), MatchField: model.ImportRuleMatchFieldExternalPayee, MatchText: "BLUE BOTTLE",
+		PayeeName: &name, Status: model.ImportSuggestionStatusOpen, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := h.repo.InsertSuggestion(context.Background(), open); err != nil {
+		t.Fatal(err)
+	}
+	c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","merchants":["Blue Bottle"],"wellKnown":true,"categoryId":"` + cat + `"}]}`
+	ingest(t, h, tap)
+	if len(c.calls) != 1 {
+		t.Fatalf("calls = %d, want the row sent to the AI", len(c.calls))
+	}
+	links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+	if tx := txOf(t, h, links[0].ID); !idIs(tx.CategoryID, cat) || tx.PayeeID == nil || len(h.payees.created) != 1 || h.payees.created[0] != name {
+		t.Fatalf("transaction = %+v, payees created = %v", tx, h.payees.created)
+	}
+	if got := openSuggestions(t, h, userA); len(got) != 1 || got[0].ID != open.ID || !slices.Contains(got[0].LinkIDs, links[0].ID) {
+		t.Fatalf("rule suggestions = %+v, want the row joined to the open one", got)
+	}
+}

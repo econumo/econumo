@@ -407,6 +407,13 @@ func (s *Service) suggestForOwner(ctx context.Context, owner vo.Id, candidates [
 					valid[i].PayeeID, valid[i].PayeeName = &id, ""
 				}
 			}
+			if len(created) > 0 {
+				// an open suggestion naming a payee created just now reads as
+				// that payee, so the rows given it join the suggestion
+				if vocab, err = s.suggestVocabulary(ctx, owner); err != nil {
+					return err
+				}
+			}
 		}
 		if !facts.SuggestRules {
 			return nil
