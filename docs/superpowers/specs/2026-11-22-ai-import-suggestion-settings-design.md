@@ -198,7 +198,9 @@ A small sparkle shows where the AI set a transaction's category and payee:
   accessible label / title "Set by AI".
 - **Preview** (`ViewTransactionDialog`): the sparkle and "Set by AI" under the category.
 - Shown while any of the transaction's import links reads `assigned_by = 'ai'`; it goes away when
-  a hand edit changes the category or payee (the clear above) or a rule writes them.
+  a hand edit changes the category or payee (the clear above) or a rule writes them. Merging
+  categories, payees or tags keeps it (decided by the controller): a merge consolidates the lists,
+  it does not reclassify the transaction.
 - **API**: transaction list items (and every transaction DTO that carries `isImported`) gain an
   additive `isAiAssigned` (int 0/1), filled by the same batch read as `isImported`.
 - **Revision**: the flag is part of the downloaded list, so any commit that changes whether a
