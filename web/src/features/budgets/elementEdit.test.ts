@@ -48,13 +48,19 @@ describe('envelopeIconsTaken', () => {
   }
 
   it('takes the envelopes of both structures, income ones included, less the one being edited', () => {
-    expect(envelopeIconsTaken(budget, plan, 'e2').sort()).toEqual(['home', 'savings'])
-    expect(envelopeIconsTaken(budget, plan, undefined).sort()).toEqual(['flight', 'home', 'savings'])
+    expect(envelopeIconsTaken(budget, plan, 'e2')!.sort()).toEqual(['home', 'savings'])
+    expect(envelopeIconsTaken(budget, plan, undefined)!.sort()).toEqual(['flight', 'home', 'savings'])
   })
 
-  it('ignores a plan of another budget, and works without one', () => {
-    expect(envelopeIconsTaken(budget, { ...plan, meta: { id: 'b2' } }, undefined).sort()).toEqual(['flight', 'home'])
-    expect(envelopeIconsTaken(budget, null, 'e1')).toEqual(['flight'])
-    expect(envelopeIconsTaken(null, null, undefined)).toEqual([])
+  it('the budget’s icon of an envelope wins over an older one in the plan', () => {
+    const stale = { ...plan, structure: { elements: [el('e1', BudgetElementType.ENVELOPE, 'house'), el('e2', BudgetElementType.ENVELOPE, 'flight')] } }
+    expect(envelopeIconsTaken(budget, stale, undefined)!.sort()).toEqual(['flight', 'home'])
+  })
+
+  it('is not known until this budget’s plan is loaded', () => {
+    expect(envelopeIconsTaken(budget, { ...plan, meta: { id: 'b2' } }, undefined)).toBeNull()
+    expect(envelopeIconsTaken(budget, null, 'e1')).toBeNull()
+    expect(envelopeIconsTaken(budget, undefined, 'e1')).toBeNull()
+    expect(envelopeIconsTaken(null, plan, undefined)).toBeNull()
   })
 })

@@ -111,6 +111,14 @@ describe('icon suggestion', () => {
     expect(asked).toHaveLength(0)
   })
 
+  it('asks nothing while the icons to avoid are not known yet', async () => {
+    const user = userEvent.setup()
+    renderNew({ takenIcons: null })
+    await user.type(screen.getByLabelText('Name'), 'Holidays')
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    expect(asked).toHaveLength(0)
+  })
+
   it('without AI nothing is asked', async () => {
     window.econumoConfig = {}
     const user = userEvent.setup()

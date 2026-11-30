@@ -35,8 +35,9 @@ interface EnvelopeDialogProps {
   side: 'expense' | 'income'
   /** the server's refusal of the last save, shown under the categories */
   serverError?: string | null
-  /** the icons the budget's other envelopes show, kept out of the suggestion */
-  takenIcons?: string[]
+  /** the icons the budget's other envelopes show, kept out of the suggestion; null while not
+      known yet, which holds the suggestion back */
+  takenIcons?: string[] | null
   onClose: () => void
   onSubmit: (form: { name: string; icon: string; currencyId: Id; categories: Id[]; isArchived: 0 | 1 }) => void
 }
@@ -58,7 +59,7 @@ export function EnvelopeDialog({ open, envelope, budgetCurrencyId, side, serverE
   const [categoriesOpen, setCategoriesOpen] = useState(false)
   // a picked icon is the user's: no suggestion replaces it; an existing envelope's never changes on its own
   const [iconPicked, setIconPicked] = useState(false)
-  useApplyIconSuggestion({ kind: 'envelope', name, enabled: open && isNew && !iconPicked, exclude: takenIcons }, icon, setIcon, 'dialog')
+  useApplyIconSuggestion({ kind: 'envelope', name, enabled: open && isNew && !iconPicked && takenIcons !== null, exclude: takenIcons ?? undefined }, icon, setIcon, 'dialog')
 
   useEffect(() => {
     if (open) {
