@@ -12762,12 +12762,6 @@ const docTemplate = `{
                         "description": "Separator that splits the mapped labels cell (default ;)",
                         "name": "labelsSeparator",
                         "in": "formData"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Ids (comma-joined) of accounts the client created for this import, for the AI icon review",
-                        "name": "reviewAccountIds",
-                        "in": "formData"
                     }
                 ],
                 "responses": {

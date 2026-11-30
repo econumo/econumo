@@ -74,10 +74,6 @@ type ImportRequest struct {
 	PayeeId     *string
 	TagId       *string
 	LabelIds    *string // comma-joined id list; applies to every row
-	// ReviewAccountIds names (comma-joined) the accounts the client created
-	// for this import itself, so the icon review covers them like the
-	// accounts the import created.
-	ReviewAccountIds *string
 	// LabelsSeparator splits the mapped labels cell; the caller may use any
 	// delimiter (a CSV from another tool need not match the export default),
 	// so this is read from the request rather than hardcoded.

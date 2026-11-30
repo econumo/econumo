@@ -73,30 +73,9 @@ func (s *Service) ImportTransactionList(ctx context.Context, userID vo.Id, req m
 	// every request, even one that created nothing, so a file sent in several
 	// requests keeps its review waiting until the last one
 	if s.icons != nil {
-		s.icons.ReviewImportedIcons(ctx, userID, created.categories, append(created.accounts, reviewAccountIDs(req.ReviewAccountIds)...))
+		s.icons.ReviewImportedIcons(ctx, userID, created.categories, created.accounts)
 	}
 	return result, nil
-}
-
-// maxReviewAccountIDs caps the client-named accounts per request, as the icon
-// review caps its items.
-const maxReviewAccountIDs = 100
-
-// reviewAccountIDs parses the client-named accounts of reviewAccountIds. It
-// is only a hint for the icon review, which asks about the caller's own live
-// accounts still on the placeholder alone, so a malformed id is skipped, not
-// refused.
-func reviewAccountIDs(raw *string) []vo.Id {
-	var out []vo.Id
-	for part := range strings.SplitSeq(trimPtr(raw), ",") {
-		if len(out) == maxReviewAccountIDs {
-			break
-		}
-		if id, err := vo.ParseId(strings.TrimSpace(part)); err == nil {
-			out = append(out, id)
-		}
-	}
-	return out
 }
 
 // importCreated collects what an import created, for the icon review that

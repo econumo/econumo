@@ -30,19 +30,11 @@ func (e *onbEnv) importCSV(csv string) {
 // importChunk posts one request of an import, leaving the quiet period running.
 func (e *onbEnv) importChunk(csv string) {
 	e.t.Helper()
-	e.importChunkWith(csv, nil)
-}
-
-func (e *onbEnv) importChunkWith(csv string, fields map[string]string) {
-	e.t.Helper()
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	fw, _ := mw.CreateFormFile("file", "import.csv")
 	_, _ = fw.Write([]byte(csv))
 	_ = mw.WriteField("mapping", iconsMapping)
-	for k, v := range fields {
-		_ = mw.WriteField(k, v)
-	}
 	_ = mw.Close()
 	req, _ := http.NewRequest(http.MethodPost, e.url+"/api/v1/transaction/import-transaction-list", &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
@@ -182,31 +174,6 @@ func TestCSVImport_ReviewsTheIconsOfWhatItCreated(t *testing.T) {
 	e.importCSV("Date,Account,Amount,Category,Payee,Note\n2026-11-04,Visa,-3,Lebensmittel,,\n")
 	if e.iconCalls() != 2 {
 		t.Fatalf("requests = %d after an import that created nothing", e.iconCalls())
-	}
-}
-
-// The CSV wizard creates its new accounts itself before the import and names
-// them in reviewAccountIds: they are reviewed with what the import created.
-// Only the caller's own live accounts still on the placeholder are asked
-// about; anything else in the list is ignored.
-func TestCSVImport_ReviewsTheAccountsTheClientCreated(t *testing.T) {
-	e := newOnbEnv(t, stepNow)
-	w := seedIconWorld(e)
-	picked := e.f.Account(fixture.Account{UserID: e.user, Name: "Sparbuch", CurrencyID: e.eur, Icon: "savings"})
-	other := e.f.User(fixture.User{Name: "Other", Email: "other@example.test"})
-	theirs := e.f.Account(fixture.Account{UserID: other, Name: "Theirs", CurrencyID: e.eur, Icon: model.ImportAccountIcon})
-	e.dec.icons = func(_, name string) ai.Answer {
-		return map[string]ai.Answer{"Girokonto": pick("account_balance"), "Sparbuch": pick("home"), "Theirs": pick("home")}[name]
-	}
-	ids := strings.Join([]string{w.giro, picked, theirs, "nope", strings.ToUpper(w.giro)}, ",")
-	e.importChunkWith("Date,Account,Amount,Category,Payee,Note\n2026-11-02,Girokonto,3000,Gehalt,,\n", map[string]string{"reviewAccountIds": ids})
-	e.flushIcons()
-	reqs := e.iconRequests()
-	if e.iconCalls() != 1 || len(reqs["accounts"]) != 1 || len(reqs["accounts"][0].Asked) != 1 || reqs["accounts"][0].Asked[0].Name != "Girokonto" {
-		t.Fatalf("requests = %+v", reqs)
-	}
-	if e.icon("accounts", w.giro) != "account_balance" || e.icon("accounts", picked) != "savings" || e.icon("accounts", theirs) != model.ImportAccountIcon {
-		t.Fatalf("icons: giro %s, picked %s, theirs %s", e.icon("accounts", w.giro), e.icon("accounts", picked), e.icon("accounts", theirs))
 	}
 }
 

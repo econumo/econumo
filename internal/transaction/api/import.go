@@ -41,7 +41,6 @@ const maxImportRequest = maxImportUpload + (1 << 20)
 // @Param       tagId      formData string false "Override tag id"
 // @Param       labelIds   formData string false "Override label ids (comma-joined), applied to every row"
 // @Param       labelsSeparator formData string false "Separator that splits the mapped labels cell (default ;)"
-// @Param       reviewAccountIds formData string false "Ids (comma-joined) of accounts the client created for this import, for the AI icon review"
 // @Success     200 {object} apidoc.JsonResponseOk{data=model.ImportResult}
 // @Failure     400 {object} apidoc.JsonResponseError
 // @Failure     401 {object} apidoc.JsonResponseUnauthorized
@@ -79,16 +78,15 @@ func (h *Handlers) ImportTransactionList(w http.ResponseWriter, r *http.Request)
 	}
 
 	req := model.ImportRequest{
-		Mapping:          mapping,
-		AccountId:        optFormValue(r, "accountId"),
-		Date:             optFormValue(r, "date"),
-		CategoryId:       optFormValue(r, "categoryId"),
-		Description:      optFormValue(r, "description"),
-		PayeeId:          optFormValue(r, "payeeId"),
-		TagId:            optFormValue(r, "tagId"),
-		LabelIds:         optFormValue(r, "labelIds"),
-		ReviewAccountIds: optFormValue(r, "reviewAccountIds"),
-		LabelsSeparator:  labelsSeparator,
+		Mapping:         mapping,
+		AccountId:       optFormValue(r, "accountId"),
+		Date:            optFormValue(r, "date"),
+		CategoryId:      optFormValue(r, "categoryId"),
+		Description:     optFormValue(r, "description"),
+		PayeeId:         optFormValue(r, "payeeId"),
+		TagId:           optFormValue(r, "tagId"),
+		LabelIds:        optFormValue(r, "labelIds"),
+		LabelsSeparator: labelsSeparator,
 	}
 
 	// file (optional at this layer; the service reports "No file provided").
