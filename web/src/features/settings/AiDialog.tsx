@@ -143,20 +143,6 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
         {enabled ? (
           <div className="flex flex-col gap-2">
             <SwitchRow
-              id="profile-ai-suggest-rules"
-              feature="suggest_rules"
-              label={t('user.page.settings.profile.ai.suggest_rules_label')}
-              onOpenInfo={openInfo}
-              infoButtonRef={infoButtonRef('suggest_rules')}
-            >
-              <Switch
-                id="profile-ai-suggest-rules"
-                disabled={!online}
-                checked={suggestRules}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules: checked, suggestFill, suggestIcons })}
-              />
-            </SwitchRow>
-            <SwitchRow
               id="profile-ai-suggest-fill"
               feature="suggest_fill"
               label={t('user.page.settings.profile.ai.suggest_fill_label')}
@@ -168,6 +154,20 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
                 disabled={!online}
                 checked={suggestFill}
                 onCheckedChange={(checked) => onSuggestionsChange({ suggestRules, suggestFill: checked, suggestIcons })}
+              />
+            </SwitchRow>
+            <SwitchRow
+              id="profile-ai-suggest-rules"
+              feature="suggest_rules"
+              label={t('user.page.settings.profile.ai.suggest_rules_label')}
+              onOpenInfo={openInfo}
+              infoButtonRef={infoButtonRef('suggest_rules')}
+            >
+              <Switch
+                id="profile-ai-suggest-rules"
+                disabled={!online}
+                checked={suggestRules}
+                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules: checked, suggestFill, suggestIcons })}
               />
             </SwitchRow>
             <SwitchRow

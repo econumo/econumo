@@ -3809,8 +3809,8 @@ User C sees none of it.
       AI (`suggest-import-columns` logs `outcome=opted_out`).
       Switching it back on brings suggestions for new imports only.
       While on, three more switches appear right below that card, with no group
-      headings, all on by default: "Suggest rules", "Auto-categorize" and
-      "Suggest icons" (German "Regeln vorschlagen", "Automatisch kategorisieren",
+      headings, all on by default, in this order: "Auto-categorize", "Suggest rules"
+      and "Suggest icons" (German "Automatisch kategorisieren", "Regeln vorschlagen",
       "Symbole vorschlagen");
       they are disabled offline and vanish when "Use AI
       features" is switched off. Turning one off persists across a reload and
