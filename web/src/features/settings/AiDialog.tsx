@@ -12,9 +12,10 @@ export interface AiSuggestionSwitches {
   suggestRules: boolean
   suggestFill: boolean
   suggestIcons: boolean
+  importFiles: boolean
 }
 
-type AiInfoFeature = 'suggest_rules' | 'suggest_fill' | 'suggest_icons'
+type AiInfoFeature = 'suggest_rules' | 'suggest_fill' | 'suggest_icons' | 'import_files'
 
 function SwitchRow({ id, feature, label, onOpenInfo, infoButtonRef, children }: {
   id: string
@@ -96,7 +97,27 @@ function IconsInfo() {
   )
 }
 
-export function AiDialog({ open, onClose, enabled, onChange, suggestRules, suggestFill, suggestIcons, onSuggestionsChange }: {
+// sourced from the column guesser's payload (internal/transaction/suggest_columns.go): the header
+// names, each column's kind of values and negatives flag, and the language
+function ImportFilesInfo() {
+  const { t } = useTranslation()
+  return (
+    <>
+      <p>{t('user.page.settings.profile.ai.import_files_info')}</p>
+      <div>
+        <p>{t('user.page.settings.profile.ai.info_sees')}</p>
+        <ul className="list-disc pl-5">
+          <li>{t('user.page.settings.profile.ai.info_import_files_row')}</li>
+          <li>{t('user.page.settings.profile.ai.info_import_files_types')}</li>
+          <li>{t('user.page.settings.profile.ai.info_language')}</li>
+        </ul>
+      </div>
+      <p>{t('user.page.settings.profile.ai.info_import_files_never')}</p>
+    </>
+  )
+}
+
+export function AiDialog({ open, onClose, enabled, onChange, suggestRules, suggestFill, suggestIcons, importFiles, onSuggestionsChange }: {
   open: boolean
   onClose: () => void
   enabled: boolean
@@ -104,6 +125,7 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
   suggestRules: boolean
   suggestFill: boolean
   suggestIcons: boolean
+  importFiles: boolean
   onSuggestionsChange: (next: AiSuggestionSwitches) => void
 }) {
   const { t } = useTranslation()
@@ -125,6 +147,7 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
     suggest_rules: t('user.page.settings.profile.ai.suggest_rules_label'),
     suggest_fill: t('user.page.settings.profile.ai.suggest_fill_label'),
     suggest_icons: t('user.page.settings.profile.ai.suggest_icons_label'),
+    import_files: t('user.page.settings.profile.ai.import_files_label'),
   }
   return (
     <ResponsiveDialog open={open} onOpenChange={(o) => !o && onClose()} title={t('user.page.settings.profile.ai.menu_item')}>
@@ -153,7 +176,7 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
                 id="profile-ai-suggest-fill"
                 disabled={!online}
                 checked={suggestFill}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules, suggestFill: checked, suggestIcons })}
+                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules, suggestFill: checked, suggestIcons, importFiles })}
               />
             </SwitchRow>
             <SwitchRow
@@ -167,7 +190,7 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
                 id="profile-ai-suggest-rules"
                 disabled={!online}
                 checked={suggestRules}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules: checked, suggestFill, suggestIcons })}
+                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules: checked, suggestFill, suggestIcons, importFiles })}
               />
             </SwitchRow>
             <SwitchRow
@@ -181,7 +204,21 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
                 id="profile-ai-suggest-icons"
                 disabled={!online}
                 checked={suggestIcons}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules, suggestFill, suggestIcons: checked })}
+                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules, suggestFill, suggestIcons: checked, importFiles })}
+              />
+            </SwitchRow>
+            <SwitchRow
+              id="profile-ai-import-files"
+              feature="import_files"
+              label={t('user.page.settings.profile.ai.import_files_label')}
+              onOpenInfo={openInfo}
+              infoButtonRef={infoButtonRef('import_files')}
+            >
+              <Switch
+                id="profile-ai-import-files"
+                disabled={!online}
+                checked={importFiles}
+                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules, suggestFill, suggestIcons, importFiles: checked })}
               />
             </SwitchRow>
           </div>
@@ -200,6 +237,8 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
           <div className="flex flex-col gap-2 text-sm text-muted-foreground">
             {shownInfo === 'suggest_icons' ? (
               <IconsInfo />
+            ) : shownInfo === 'import_files' ? (
+              <ImportFilesInfo />
             ) : (
               <ImportsInfo
                 summary={t(shownInfo === 'suggest_rules' ? 'user.page.settings.profile.ai.suggest_rules_info' : 'user.page.settings.profile.ai.suggest_fill_info')}

@@ -590,6 +590,10 @@ and `internal/transaction/suggest_columns.go`.
   drop taken icons via the client `exclude` plus saved categories). Envelopes (typing kind
   `envelope`) avoid only the same budget's other envelopes (client `exclude`) and may share with
   categories; accounts may share icons (top pick). Spec `2026-11-29-distinct-ai-icons-design.md`.
+- **Import files switch**: the AI reading of imported files (the CSV wizard's
+  `suggest-import-columns` today, PDF statements later) runs only while
+  `AIFactsInfo.ImportFilesAIInactive()` is false: AI active and user option `ai_import_files`
+  (`update-ai-suggestions`, absent = on); off answers empty roles (`outcome=opted_out`).
 - **Icon switch and on-create icons** (spec `2026-11-30-ai-suggest-icons-design.md`): every
   icon request (typing suggestion, import review, new items) passes ONE gate,
   `onboarding.mayAskIcons`: decision model, AI active, user option `ai_suggest_icons`

@@ -3,7 +3,7 @@ import { delay, http, HttpResponse } from 'msw'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { readMultipart, server } from '@/test/msw'
-import { coreHandlers, fixtureAccounts, fixtureEur, fixtureUsd } from '@/test/fixtures'
+import { coreHandlers, fixtureAccounts, fixtureEur, fixtureUsd, fixtureUser } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { queryKeys } from '@/app/queryKeys'
 import { finishImportStep } from '@/features/onboarding/finishImport'
@@ -85,6 +85,24 @@ it('with AI on, the file step says the first row goes to AI; with AI off it says
   renderWizard()
   expect(await screen.findByLabelText('Choose a file')).toBeInTheDocument()
   expect(screen.queryByText(notice)).not.toBeInTheDocument()
+})
+
+it('with "Analyze import files" off, the wizard asks no AI and says nothing about it', async () => {
+  const notice = "To recognize the columns, Econumo sends the file's first row to AI."
+  let asked = 0
+  window.econumoConfig = { AI_ENABLED: true }
+  server.use(
+    ...coreHandlers({ user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai_import_files', value: '0' }] } }),
+    http.get('*/api/v1/transaction/suggest-import-columns', () => {
+      asked++
+      return HttpResponse.json({ success: true, message: '', data: { roles: BANK_ROLES } })
+    }),
+  )
+  renderWizard({ initialFile: csv(BANK) })
+  await screen.findByRole('heading', { name: 'Which account are these transactions from?' })
+  expect(screen.queryByText(notice)).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^Date.*needs your attention/ })).toBeInTheDocument()
+  expect(asked).toBe(0)
 })
 
 it('any step opens from the step list, and Back and Continue walk the steps in order', async () => {

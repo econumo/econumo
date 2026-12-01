@@ -489,16 +489,16 @@ it('shows the import suggestion switches only while AI is on and saves a change'
   await user.click(await screen.findByRole('button', { name: 'AI features' }))
   const dialog = await screen.findByRole('dialog')
   expect(within(dialog).queryByText('Imports')).toBeNull()
-  expect(within(dialog).getAllByRole('switch').map((s) => s.id)).toEqual(['profile-ai', 'profile-ai-suggest-fill', 'profile-ai-suggest-rules', 'profile-ai-suggest-icons'])
+  expect(within(dialog).getAllByRole('switch').map((s) => s.id)).toEqual(['profile-ai', 'profile-ai-suggest-fill', 'profile-ai-suggest-rules', 'profile-ai-suggest-icons', 'profile-ai-import-files'])
   const rules = within(dialog).getByRole('switch', { name: 'Suggest rules' })
   expect(rules).toBeChecked()
   expect(within(dialog).getByRole('switch', { name: 'Auto-categorize' })).toBeChecked()
 
   await user.click(rules)
 
-  await waitFor(() => expect(body).toEqual({ suggestRules: false, suggestFill: true, suggestIcons: true }))
+  await waitFor(() => expect(body).toEqual({ suggestRules: false, suggestFill: true, suggestIcons: true, importFiles: true }))
   await waitFor(() => expect(rules).not.toBeChecked())
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: false, fill: true, icons: true })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: false, fill: true, icons: true, importFiles: true })
 })
 
 it('shows the Suggest icons switch only while AI is on, saves a change and disables it offline', async () => {
@@ -530,20 +530,54 @@ it('shows the Suggest icons switch only while AI is on, saves a change and disab
 
   await user.click(icons)
 
-  await waitFor(() => expect(body).toEqual({ suggestRules: true, suggestFill: true, suggestIcons: false }))
+  await waitFor(() => expect(body).toEqual({ suggestRules: true, suggestFill: true, suggestIcons: false, importFiles: true }))
   await waitFor(() => expect(icons).not.toBeChecked())
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: true, fill: true, icons: false })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: true, fill: true, icons: false, importFiles: true })
+})
+
+it('the Analyze import files switch comes last, on by default, disabled offline, and saves with the others', async () => {
+  window.econumoConfig = { AI_ENABLED: true }
+  vi.mocked(trackEvent).mockClear()
+  let body: unknown
+  server.use(
+    http.post('*/api/v1/user/update-ai-suggestions', async ({ request }) => {
+      body = await request.json()
+      return HttpResponse.json({
+        success: true, message: '',
+        data: { user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai_import_files', value: '0' }] } },
+      })
+    }),
+  )
+  const user = userEvent.setup()
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: 'AI features' }))
+  const dialog = await screen.findByRole('dialog')
+  const files = within(dialog).getByRole('switch', { name: 'Analyze import files' })
+  expect(within(dialog).getAllByRole('switch').at(-1)).toBe(files)
+  expect(files).toBeChecked()
+  act(() => onlineManager.setOnline(false))
+  try {
+    expect(files).toBeDisabled()
+  } finally {
+    act(() => onlineManager.setOnline(true))
+  }
+
+  await user.click(files)
+
+  await waitFor(() => expect(body).toEqual({ suggestRules: true, suggestFill: true, suggestIcons: true, importFiles: false }))
+  await waitFor(() => expect(files).not.toBeChecked())
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: true, fill: true, icons: true, importFiles: false })
 })
 
 it('suggestion toggles are sent one at a time, so the latest toggle wins on the server and in the cache', async () => {
   window.econumoConfig = { AI_ENABLED: true }
-  const bodies: { suggestRules: boolean; suggestFill: boolean; suggestIcons: boolean }[] = []
+  const bodies: { suggestRules: boolean; suggestFill: boolean; suggestIcons: boolean; importFiles: boolean }[] = []
   const releases: (() => void)[] = []
   let inFlight = 0
   let maxInFlight = 0
   server.use(
     http.post('*/api/v1/user/update-ai-suggestions', async ({ request }) => {
-      const body = (await request.json()) as { suggestRules: boolean; suggestFill: boolean; suggestIcons: boolean }
+      const body = (await request.json()) as { suggestRules: boolean; suggestFill: boolean; suggestIcons: boolean; importFiles: boolean }
       bodies.push(body)
       inFlight++
       maxInFlight = Math.max(maxInFlight, inFlight)
@@ -554,6 +588,7 @@ it('suggestion toggles are sent one at a time, so the latest toggle wins on the 
         { name: 'ai_suggest_rules', value: body.suggestRules ? '1' : '0' },
         { name: 'ai_suggest_fill', value: body.suggestFill ? '1' : '0' },
         { name: 'ai_suggest_icons', value: body.suggestIcons ? '1' : '0' },
+        { name: 'ai_import_files', value: body.importFiles ? '1' : '0' },
       ]
       return HttpResponse.json({ success: true, message: '', data: { user: { ...fixtureUser, options } } })
     }),
@@ -578,9 +613,9 @@ it('suggestion toggles are sent one at a time, so the latest toggle wins on the 
   releases[0]()
   await waitFor(() => expect(bodies).toHaveLength(2))
   expect(fill).not.toBeChecked()
-  expect(bodies).toEqual([{ suggestRules: false, suggestFill: true, suggestIcons: true }, { suggestRules: false, suggestFill: false, suggestIcons: true }])
+  expect(bodies).toEqual([{ suggestRules: false, suggestFill: true, suggestIcons: true, importFiles: true }, { suggestRules: false, suggestFill: false, suggestIcons: true, importFiles: true }])
   releases[1]()
-  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: false, fill: false, icons: true }))
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: false, fill: false, icons: true, importFiles: true }))
   expect(maxInFlight).toBe(1)
   const cached = queryClient.getQueryData<typeof fixtureUser>(queryKeys.user)
   expect(cached?.options.filter((o) => o.name.startsWith('ai_suggest_'))).toEqual([
@@ -647,7 +682,7 @@ it('a late suggestion switch answer does not revert the main AI switch changed m
 
   release()
   await waitFor(() => expect(answered).toBe(true))
-  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: false, fill: true, icons: true }))
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: false, fill: true, icons: true, importFiles: true }))
   expect(main).not.toBeChecked()
   const options = queryClient.getQueryData<typeof fixtureUser>(queryKeys.user)?.options ?? []
   expect(options).toContainEqual({ name: 'ai', value: '0' })
@@ -702,8 +737,9 @@ it('an info button by each AI switch opens a modal on what data the AI uses', as
   await user.click(await screen.findByRole('button', { name: 'AI features' }))
   const dialog = await screen.findByRole('dialog', { name: 'AI features' })
   const infos = within(dialog).getAllByRole('button', { name: 'What data the AI uses' })
-  expect(infos).toHaveLength(3)
-  const [fill, rules, icons] = infos
+  expect(infos).toHaveLength(4)
+  const [fill, rules, icons, files] = infos
+  expect(files).toHaveAccessibleDescription('Analyze import files')
   expect(rules).toHaveAccessibleDescription('Suggest rules')
   expect(fill).toHaveAccessibleDescription('Auto-categorize')
   expect(icons).toHaveAccessibleDescription('Suggest icons')
@@ -757,6 +793,19 @@ it('an info button by each AI switch opens a modal on what data the AI uses', as
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Suggest icons' })).not.toBeInTheDocument())
   await waitFor(() => expect(icons).toHaveFocus())
 
+  await user.click(files)
+  const filesInfo = await screen.findByRole('dialog', { name: 'Analyze import files' })
+  expect(within(filesInfo).getByText(/^Recognizes the columns of a file you import/)).toBeInTheDocument()
+  expect(within(filesInfo).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    "the file's first row: its column names, or the text cells of the first transaction when the file has none",
+    'what kind of values each column holds (dates, numbers, text or nothing) and whether its numbers include negative ones',
+    'your language',
+  ])
+  expect(within(filesInfo).getByText('Never sent: the other rows of the file, amounts, balances, your name or email.')).toBeInTheDocument()
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_INFO_OPEN, { feature: 'import_files' })
+  await user.click(infoCloseButton(filesInfo))
+  await waitFor(() => expect(files).toHaveFocus())
+
   expect(within(dialog).getByRole('switch', { name: /use ai features/i })).toBeChecked()
   expect(within(dialog).getByRole('switch', { name: 'Suggest rules' })).toBeChecked()
   expect(within(dialog).getByRole('switch', { name: 'Suggest icons' })).toBeChecked()
@@ -793,6 +842,6 @@ it('the AI info buttons work offline and the switches still save', async () => {
   const fill = within(dialog).getByRole('switch', { name: 'Auto-categorize' })
   await user.click(fill)
 
-  await waitFor(() => expect(body).toEqual({ suggestRules: true, suggestFill: false, suggestIcons: true }))
+  await waitFor(() => expect(body).toEqual({ suggestRules: true, suggestFill: false, suggestIcons: true, importFiles: true }))
   await waitFor(() => expect(fill).not.toBeChecked())
 })

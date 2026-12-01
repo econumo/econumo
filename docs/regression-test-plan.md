@@ -1171,7 +1171,7 @@ navigation (single-pane vs sidebar).
       names, a type per column (`date`/`number`/`text`/`empty`), whether a
       number column has negatives and the language, never a cell value, and
       the server log shows `outcome=suggested`. Without AI (`outcome=no_ai`)
-      or with the switch off (`outcome=opted_out`), and when the AI fails or
+      or with the "Use AI features" or "Analyze import files" switch off (`outcome=opted_out`), and when the AI fails or
       times out, no request is waited for (or the wait ends) and every step
       starts unanswered, with no message. An Econumo export sends no such
       request, and neither does a file whose first row is a transaction (no
@@ -3808,10 +3808,10 @@ User C sees none of it.
       default, no savings flagged); the import wizard's column guess reaches no
       AI (`suggest-import-columns` logs `outcome=opted_out`).
       Switching it back on brings suggestions for new imports only.
-      While on, three more switches appear right below that card, with no group
-      headings, all on by default, in this order: "Auto-categorize", "Suggest rules"
-      and "Suggest icons" (German "Automatisch kategorisieren", "Regeln vorschlagen",
-      "Symbole vorschlagen");
+      While on, four more switches appear right below that card, with no group
+      headings, all on by default, in this order: "Auto-categorize", "Suggest rules",
+      "Suggest icons" and "Analyze import files" (German "Automatisch kategorisieren",
+      "Regeln vorschlagen", "Symbole vorschlagen", "Importdateien analysieren");
       they are disabled offline and vanish when "Use AI
       features" is switched off. Turning one off persists across a reload and
       keeps the others as they were; turning two off in quick succession leaves
@@ -3825,8 +3825,15 @@ User C sees none of it.
       created anywhere keep the ring. Rule suggestions, Auto-categorize and
       the savings flags in Getting started still work. Switching it back on
       brings icons for items created afterwards only.
+- [ ] "Analyze import files" off 📱 (AI on): the CSV import wizard's Your
+      file step shows no "sends the file's first row to AI" notice and does not
+      wait on "Reading your file…"; no `suggest-import-columns` request is made
+      (a hand-made request answers empty roles, server log `outcome=opted_out`)
+      and every step starts unanswered, as with AI off. Icons, rule suggestions
+      and Auto-categorize still work. Switching it back on brings the column
+      guess for the next file.
 - [ ] AI data info 📱 (the AI features dialog): "Suggest rules",
-      "Auto-categorize" and "Suggest icons" each have an (i) button after their label ("Use AI features" has none)
+      "Auto-categorize", "Suggest icons" and "Analyze import files" each have an (i) button after their label ("Use AI features" has none)
       (screen reader: "What data the AI uses"). Tapping it opens a modal (a
       bottom sheet on phones) over the AI dialog, titled with that switch's
       name, with a Close button; the switch does not flip. Close, Escape or
@@ -3842,7 +3849,13 @@ User C sees none of it.
       suggests one while a name is typed, never changing a picked icon, then
       "The AI sees:" with four items (the item's name, a category's type, an
       account's currency, language and time zone) and the same "Never sent"
-      line. The buttons also work offline; the same
+      line. "Analyze import files" says it recognizes the columns of an
+      imported file and that reading PDF statements will use it too, then
+      "The AI sees:" with three items (the file's first row, or the first
+      transaction's text cells when there are no column names; each column's
+      kind of values and whether its numbers include negatives; the language)
+      and "Never sent: the other rows of the file, amounts, balances, your name
+      or email." The buttons also work offline; the same
       in German ("Welche Daten die KI verwendet").
 - [ ] Create a personal token with scope "full" — it works everywhere; an
       "ingest" token (created via "Configure on this iPhone" or the API) is

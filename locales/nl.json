@@ -1520,6 +1520,12 @@
             "info_icon_name": "de naam van de categorie, rekening of envelop",
             "info_icon_type": "het type van een categorie: inkomsten of uitgave",
             "info_icon_currency": "de valuta van een rekening",
+            "import_files_label": "Importbestanden analyseren",
+            "import_files_info": "Herkent de kolommen van een bestand dat u importeert (datum, bedrag, begunstigde enzovoort), zodat u ze niet met de hand hoeft te koppelen. Ook het lezen van pdf-afschriften zal deze schakelaar gebruiken.",
+            "info_import_files_row": "de eerste regel van het bestand: de kolomnamen of, als het die niet heeft, de tekstcellen van de eerste transactie",
+            "info_import_files_types": "wat voor waarden elke kolom bevat (datums, getallen, tekst of niets) en of de getallen negatieve bevatten",
+            "info_language": "uw taal",
+            "info_import_files_never": "Nooit verstuurd: de andere regels van het bestand, bedragen, saldi, uw naam of e-mailadres.",
             "suggest_fill_info_new_payee": "Als de handelaar een bekend merk is waarvoor u nog geen begunstigde hebt, wordt er een nieuwe begunstigde aangemaakt.",
             "suggest_rules_info_new_payee": "Een voorgestelde regel kan een nieuwe begunstigde voorstellen voor een bekend merk; die wordt pas aangemaakt wanneer u de regel opslaat."
           }

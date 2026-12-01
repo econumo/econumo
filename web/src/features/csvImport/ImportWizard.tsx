@@ -10,7 +10,7 @@ import { queryKeys } from '@/app/queryKeys'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
 import { useCurrencies } from '@/features/currencies/queries'
 import { finishImportStep, scheduleAiRefresh } from '@/features/onboarding/finishImport'
-import { useUserData, userAiActive, userCurrencyId } from '@/features/user/queries'
+import { useUserData, userAiImportFilesActive, userCurrencyId } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { useIsPhone } from '@/hooks/useIsPhone'
 import { apiErrorMessage } from '@/lib/apiError'
@@ -177,7 +177,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   const accountsFailed = accountsQuery.data === undefined && accountsQuery.isError
   const isExport = loaded !== null && isEconumoExport(loaded.file)
   // once per file: a reconnect after the steps opened asks nothing again
-  const asksAi = open && loaded !== null && answers === null && !isExport && ready && online && isAiEnabled() && userAiActive(user)
+  const asksAi = open && loaded !== null && answers === null && !isExport && ready && online && isAiEnabled() && userAiImportFilesActive(user)
   const aiRoles = useColumnGuess(asksAi ? loaded.profiles : null)
   // The AI's roles are the only assignment a bank statement gets, so the File step waits for them
   // (capped) and every step opens with its final answers: none flips under the user.
@@ -497,7 +497,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
           />
         </fieldset>
       ) : (
-        <FileStep fileName={loaded?.fileName ?? null} reading={loaded !== null && answers === null && !accountsFailed} error={fileError} aiNotice={online && !isExport && isAiEnabled() && userAiActive(user)} onFile={(f) => void handleFile(f)} />
+        <FileStep fileName={loaded?.fileName ?? null} reading={loaded !== null && answers === null && !accountsFailed} error={fileError} aiNotice={online && !isExport && isAiEnabled() && userAiImportFilesActive(user)} onFile={(f) => void handleFile(f)} />
       )}
     </WizardShell>
   )

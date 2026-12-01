@@ -10,7 +10,7 @@ import { useUpdateName, useUpdateAvatar, useUpdateDefaultBudget, useUpdatePasswo
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 
-type Switches = { suggestRules: boolean; suggestFill: boolean; suggestIcons: boolean }
+type Switches = { suggestRules: boolean; suggestFill: boolean; suggestIcons: boolean; importFiles: boolean }
 const withSwitches = (rules: string, fill: string, icons: string) => ({
   ...fixtureUser,
   options: [...fixtureUser.options, { name: 'ai_suggest_rules', value: rules }, { name: 'ai_suggest_fill', value: fill }, { name: 'ai_suggest_icons', value: icons }],
@@ -45,8 +45,8 @@ describe('queued suggestion switch writes', () => {
     const { queryClient, wrapper } = makeWrapper()
     queryClient.setQueryData(queryKeys.user, withSwitches('1', '1', '1'))
     const { result } = renderHook(() => [useUpdateAiSuggestions(), useUpdateAiSuggestions()] as const, { wrapper })
-    const first = result.current[0].mutateAsync({ suggestRules: false, suggestFill: true, suggestIcons: true }).catch(() => undefined)
-    const second = result.current[1].mutateAsync({ suggestRules: false, suggestFill: false, suggestIcons: false }).catch(() => undefined)
+    const first = result.current[0].mutateAsync({ suggestRules: false, suggestFill: true, suggestIcons: true, importFiles: true }).catch(() => undefined)
+    const second = result.current[1].mutateAsync({ suggestRules: false, suggestFill: false, suggestIcons: false, importFiles: false }).catch(() => undefined)
     await waitFor(() => expect(releases).toHaveLength(1))
     releases[0]()
     await waitFor(() => expect(releases).toHaveLength(2))

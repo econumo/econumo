@@ -1520,6 +1520,12 @@
             "info_icon_name": "分类、账户或信封的名称",
             "info_icon_type": "分类的类型：收入或支出",
             "info_icon_currency": "账户的货币",
+            "import_files_label": "分析导入文件",
+            "import_files_info": "识别您导入的文件中的各列（日期、金额、收款人等），这样您就不必手动对应。将来读取 PDF 对账单也会使用此开关。",
+            "info_import_files_row": "文件的第一行：列名；若文件没有列名，则为第一笔交易中的文本单元格",
+            "info_import_files_types": "每列包含哪类值（日期、数字、文本或为空），以及其中的数字是否包含负数",
+            "info_language": "您的语言",
+            "info_import_files_never": "绝不发送：文件的其他行、金额、余额、您的姓名或电子邮箱。",
             "suggest_fill_info_new_payee": "如果商户是您尚未建立收款人的知名品牌，会创建一个新的收款人。",
             "suggest_rules_info_new_payee": "建议的规则可以为知名品牌提议一个新的收款人；只有在您保存规则时才会创建。"
           }
