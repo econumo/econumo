@@ -16,7 +16,7 @@ type Querier interface {
 	AddEnvelopeCategory(ctx context.Context, arg AddEnvelopeCategoryParams) error
 	BumpUserCredentialsGeneration(ctx context.Context, id string) (int64, error)
 	ClaimOAuthClient(ctx context.Context, arg ClaimOAuthClientParams) (int64, error)
-	// A hand edit of the transaction's category or payee: nobody but the user
+	// A hand edit that changed the transaction: nobody but the user
 	// classified it any more.
 	ClearImportTransactionLinksAssignedBy(ctx context.Context, transactionID *string) error
 	// A rule has just written the transaction's classification through another

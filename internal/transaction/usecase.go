@@ -2,7 +2,9 @@ package transaction
 
 import (
 	"context"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
@@ -40,7 +42,7 @@ type Service struct {
 	ops      port.OperationGuard
 	clock    port.Clock
 	icons    ImportIconReviewer
-	reclass  ReclassificationListener
+	handEdit HandEditListener
 
 	columnAI      Completer
 	columnFacts   AIFacts
@@ -69,24 +71,55 @@ func NewService(
 // (the default) starts none.
 func (s *Service) SetImportIconReviewer(r ImportIconReviewer) { s.icons = r }
 
-// SetReclassificationListener reports hand edits of a category or payee; nil
-// (the default) reports none.
-func (s *Service) SetReclassificationListener(l ReclassificationListener) { s.reclass = l }
+// SetHandEditListener reports hand edits; nil (the default) reports none.
+func (s *Service) SetHandEditListener(l HandEditListener) { s.handEdit = l }
 
-// reportHandReclassification tells the listener when a hand edit moved the
-// transaction's category or payee.
-func (s *Service) reportHandReclassification(ctx context.Context, t *model.Transaction, oldCategory, oldPayee *vo.Id) error {
-	if s.reclass == nil || (sameID(oldCategory, t.CategoryID) && sameID(oldPayee, t.PayeeID)) {
-		return nil
-	}
-	return s.reclass.ReclassifiedByHand(ctx, t.ID)
+// carried is what a transaction's downloaded row shows the user, compared
+// before and after a hand edit. Amounts are normalized: the stored text and a
+// request's may spell one value differently. The recipient side counts only on
+// a transfer: an older non-transfer row may still store one, and the edit drops
+// it unseen.
+type carried struct {
+	typ                          model.TransactionType
+	account, recipient           string
+	amount, amountRecipient      string
+	category, payee, tag         string
+	labels, description, spentAt string
 }
 
-func sameID(a, b *vo.Id) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
+func carriedOf(t *model.Transaction, labels []string) carried {
+	c := carried{
+		typ: t.Type, account: t.AccountID.String(),
+		amount:   vo.NewDecimal(t.Amount).String(),
+		category: optIDString(t.CategoryID), payee: optIDString(t.PayeeID), tag: optIDString(t.TagID),
+		description: t.Description, spentAt: t.SpentAt.UTC().Format(time.RFC3339Nano),
 	}
-	return a.Equal(*b)
+	if t.Type.IsTransfer() {
+		c.recipient = optIDString(t.AccountRecipID)
+		if t.AmountRecipient != nil {
+			c.amountRecipient = vo.NewDecimal(*t.AmountRecipient).String()
+		}
+	}
+	sorted := slices.Clone(labels)
+	slices.Sort(sorted)
+	c.labels = strings.Join(slices.Compact(sorted), ",")
+	return c
+}
+
+func optIDString(id *vo.Id) string {
+	if id == nil {
+		return ""
+	}
+	return id.String()
+}
+
+// reportHandEdit tells the listener when a hand edit changed anything the
+// transaction carries.
+func (s *Service) reportHandEdit(ctx context.Context, t *model.Transaction, before carried, labels []string) error {
+	if s.handEdit == nil || carriedOf(t, labels) == before {
+		return nil
+	}
+	return s.handEdit.EditedByHand(ctx, t.ID)
 }
 
 // SetColumnAdvisor lets suggest-import-columns ask the AI; without it (the

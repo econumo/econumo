@@ -250,7 +250,7 @@ func (f *fakeTxns) UpdateTransactionReplacingLabels(ctx context.Context, _ vo.Id
 }
 
 // UpdateTransaction is the labels-preserving update: it writes the
-// classification columns and leaves the label rows alone.
+// classification columns and the description and leaves the label rows alone.
 func (f *fakeTxns) UpdateTransaction(ctx context.Context, userID vo.Id, req model.UpdateTransactionRequest) (*model.UpdateTransactionResult, error) {
 	f.updated = append(f.updated, req)
 	f.updatedBy = append(f.updatedBy, userID)
@@ -259,10 +259,14 @@ func (f *fakeTxns) UpdateTransaction(ctx context.Context, userID vo.Id, req mode
 	}
 	// the real update-transaction pins the request's Idempotency-Key
 	reqctx.PinIdempotency(ctx)
+	description := ""
+	if req.Description != nil {
+		description = *req.Description
+	}
 	q := f.db.TX.Querier(ctx)
 	if _, err := q.ExecContext(ctx, f.db.Rebind(
-		`UPDATE transactions SET category_id = ?, payee_id = ?, tag_id = ? WHERE id = ?`),
-		optID(req.CategoryId), optID(req.PayeeId), optID(req.TagId), req.Id); err != nil {
+		`UPDATE transactions SET category_id = ?, payee_id = ?, tag_id = ?, description = ? WHERE id = ?`),
+		optID(req.CategoryId), optID(req.PayeeId), optID(req.TagId), description, req.Id); err != nil {
 		return nil, err
 	}
 	return &model.UpdateTransactionResult{}, nil

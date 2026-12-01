@@ -12,23 +12,25 @@ import (
 	apptransaction "github.com/econumo/econumo/internal/transaction"
 )
 
-type recordingReclassifications struct {
+type recordingHandEdits struct {
 	ids []string
 	err error
 }
 
-func (r *recordingReclassifications) ReclassifiedByHand(_ context.Context, transactionID vo.Id) error {
+func (r *recordingHandEdits) EditedByHand(_ context.Context, transactionID vo.Id) error {
 	r.ids = append(r.ids, transactionID.String())
 	return r.err
 }
 
 type handEditFixture struct {
+	db                   *dbtest.DB
 	svc                  *apptransaction.Service
-	rec                  *recordingReclassifications
+	rec                  *recordingHandEdits
 	uid                  vo.Id
 	account, other       string
 	category, category2  string
 	payee, payee2, tagID string
+	label                string
 }
 
 func newHandEditFixture(t *testing.T) handEditFixture {
@@ -37,8 +39,9 @@ func newHandEditFixture(t *testing.T) handEditFixture {
 	f := fixture.New(t, db)
 	userID := f.User(fixture.User{})
 	h := handEditFixture{
+		db:        db,
 		svc:       newWriteService(t, db),
-		rec:       &recordingReclassifications{},
+		rec:       &recordingHandEdits{},
 		uid:       mustID(t, userID),
 		account:   f.Account(fixture.Account{UserID: userID}),
 		other:     f.Account(fixture.Account{UserID: userID}),
@@ -47,8 +50,9 @@ func newHandEditFixture(t *testing.T) handEditFixture {
 		payee:     f.Payee(fixture.Payee{UserID: userID}),
 		payee2:    f.Payee(fixture.Payee{UserID: userID}),
 		tagID:     f.Tag(fixture.Tag{UserID: userID}),
+		label:     f.Label(fixture.Label{UserID: userID}),
 	}
-	h.svc.SetReclassificationListener(h.rec)
+	h.svc.SetHandEditListener(h.rec)
 	return h
 }
 
@@ -71,9 +75,10 @@ func (h handEditFixture) create(t *testing.T) model.UpdateTransactionRequest {
 
 func strp(s string) *string { return &s }
 
-// A hand edit is a category or payee change made through update-transaction
-// or the MCP tools; amount, date, description and tag edits are not.
-func TestUpdateTransactionReportsAHandReclassification(t *testing.T) {
+// A hand edit is any change to what the transaction carries, made through
+// update-transaction or the MCP tools; a save that changes nothing is not, and
+// neither is the importer's write.
+func TestUpdateTransactionReportsAHandEdit(t *testing.T) {
 	type update func(*apptransaction.Service, context.Context, vo.Id, model.UpdateTransactionRequest) (*model.UpdateTransactionResult, error)
 	plain := (*apptransaction.Service).UpdateTransaction
 	preserving := (*apptransaction.Service).UpdateTransactionPreservingLabels
@@ -91,9 +96,18 @@ func TestUpdateTransactionReportsAHandReclassification(t *testing.T) {
 		{"made a transfer", plain, func(h handEditFixture, r *model.UpdateTransactionRequest) {
 			r.Type, r.CategoryId, r.PayeeId, r.AccountRecipientId = "transfer", nil, nil, &h.other
 		}, true},
-		{"description, amount, date and tag", plain, func(h handEditFixture, r *model.UpdateTransactionRequest) {
-			r.Description, r.Amount, r.Date, r.TagId = strp("tea"), vo.NewFlexString("12.00"), "2024-04-02 00:00:00", &h.tagID
-		}, false},
+		{"description", plain, func(h handEditFixture, r *model.UpdateTransactionRequest) { r.Description = strp("tea") }, true},
+		{"description keeping labels", preserving, func(h handEditFixture, r *model.UpdateTransactionRequest) { r.Description = strp("tea") }, true},
+		{"amount", plain, func(h handEditFixture, r *model.UpdateTransactionRequest) { r.Amount = vo.NewFlexString("12.00") }, true},
+		{"date", plain, func(h handEditFixture, r *model.UpdateTransactionRequest) { r.Date = "2024-04-02 00:00:00" }, true},
+		{"time of day", plain, func(h handEditFixture, r *model.UpdateTransactionRequest) { r.Date = "2024-04-01 09:30:00" }, true},
+		{"tag", plain, func(h handEditFixture, r *model.UpdateTransactionRequest) { r.TagId = &h.tagID }, true},
+		{"account", plain, func(h handEditFixture, r *model.UpdateTransactionRequest) { r.AccountId = h.other }, true},
+		{"labels", plain, func(h handEditFixture, r *model.UpdateTransactionRequest) { r.LabelIds = []string{h.label} }, true},
+		{"nothing", plain, func(handEditFixture, *model.UpdateTransactionRequest) {}, false},
+		{"nothing keeping labels", preserving, func(handEditFixture, *model.UpdateTransactionRequest) {}, false},
+		{"the same amount written differently", plain, func(h handEditFixture, r *model.UpdateTransactionRequest) { r.Amount = vo.NewFlexString("10") }, false},
+		{"description by the importer", automated, func(h handEditFixture, r *model.UpdateTransactionRequest) { r.Description = strp("tea") }, false},
 		{"category by the importer", automated, func(h handEditFixture, r *model.UpdateTransactionRequest) { r.CategoryId = &h.category2 }, false},
 		{"payee by the importer keeping labels", automatedPreserving, func(h handEditFixture, r *model.UpdateTransactionRequest) { r.PayeeId = &h.payee2 }, false},
 	} {
@@ -115,6 +129,22 @@ func TestUpdateTransactionReportsAHandReclassification(t *testing.T) {
 	}
 }
 
+// An older expense may still store a recipient amount; the save drops it, but
+// the user changed nothing they can see.
+func TestUpdateTransactionIgnoresAStoredRecipientAmountOnAnExpense(t *testing.T) {
+	h := newHandEditFixture(t)
+	req := h.create(t)
+	if _, err := h.db.Raw.ExecContext(context.Background(), h.db.Rebind(`UPDATE transactions SET amount_recipient = ? WHERE id = ?`), "10", req.Id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.svc.UpdateTransaction(context.Background(), h.uid, req); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if len(h.rec.ids) != 0 {
+		t.Fatalf("reported = %v, want none", h.rec.ids)
+	}
+}
+
 // The report runs inside the edit's transaction: when it fails, the edit does
 // not land.
 func TestUpdateTransactionRollsBackWhenTheReportFails(t *testing.T) {
@@ -133,7 +163,7 @@ func TestUpdateTransactionRollsBackWhenTheReportFails(t *testing.T) {
 
 func TestUpdateTransactionWithoutAListener(t *testing.T) {
 	h := newHandEditFixture(t)
-	h.svc.SetReclassificationListener(nil)
+	h.svc.SetHandEditListener(nil)
 	req := h.create(t)
 	req.CategoryId = &h.category2
 	if _, err := h.svc.UpdateTransaction(context.Background(), h.uid, req); err != nil {
@@ -141,9 +171,8 @@ func TestUpdateTransactionWithoutAListener(t *testing.T) {
 	}
 }
 
-// Bulk reports each transaction whose category or payee it changed, and only
-// those.
-func TestBulkUpdateTransactionsReportsHandReclassifications(t *testing.T) {
+// Bulk reports each transaction it changed, and only those.
+func TestBulkUpdateTransactionsReportsHandEdits(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		req    func(h handEditFixture) model.BulkUpdateTransactionsRequest
@@ -160,7 +189,7 @@ func TestBulkUpdateTransactionsReportsHandReclassifications(t *testing.T) {
 		}, false},
 		{"tag only", func(h handEditFixture) model.BulkUpdateTransactionsRequest {
 			return model.BulkUpdateTransactionsRequest{TagId: &h.tagID}
-		}, false},
+		}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHandEditFixture(t)

@@ -62,17 +62,41 @@ describe('overlayTransactions', () => {
 
   it('updates payload fields and keeps server-owned ones', () => {
     const out = overlayTransactions([row('s1')], [op({ kind: 'tx-update', txId: 's1', payload: pay('s1', { description: 'new', amount: '5' }) })], me)
-    expect(out[0]).toMatchObject({ description: 'new', amount: '5', author: other, recurringId: 'r1', isImported: 1, isAiAssigned: 1, sortKey: 'Zz' })
+    expect(out[0]).toMatchObject({ description: 'new', amount: '5', author: other, recurringId: 'r1', isImported: 1, sortKey: 'Zz' })
   })
 
-  it('drops the AI mark from a row whose category or payee a waiting edit changes', () => {
-    const server = [row('s1', { categoryId: 'c1', payeeId: 'p1' })]
-    const recategorized = overlayTransactions(server, [op({ kind: 'tx-update', txId: 's1', payload: pay('s1', { categoryId: 'c2', payeeId: 'p1' }) })], me)
-    expect(recategorized[0].isAiAssigned).toBe(0)
-    const repayeed = overlayTransactions(server, [op({ kind: 'tx-update', txId: 's1', payload: pay('s1', { categoryId: 'c1', payeeId: null }) })], me)
-    expect(repayeed[0].isAiAssigned).toBe(0)
-    const sameClassification = overlayTransactions(server, [op({ kind: 'tx-update', txId: 's1', payload: pay('s1', { categoryId: 'c1', payeeId: 'p1', amount: '7' }) })], me)
-    expect(sameClassification[0]).toMatchObject({ amount: '7', isAiAssigned: 1 })
+  it('drops the AI mark from a row a waiting edit changes in any field', () => {
+    const stored = { categoryId: 'c1', payeeId: 'p1', labelIds: ['l1', 'l2'] }
+    const server = [row('s1', { ...stored, amount: '10.00' })]
+    const edits: Partial<CreateTransactionDto>[] = [
+      { categoryId: 'c2' },
+      { payeeId: null },
+      { description: 'with a friend' },
+      { amount: '7' },
+      { date: '2026-11-08 11:00:00' },
+      { tagId: 't1' },
+      { labelIds: ['l1'] },
+      { accountId: 'a2' },
+      { type: 'income' },
+      { type: 'transfer', categoryId: null, payeeId: null, labelIds: [], accountRecipientId: 'a2', amountRecipient: '10' },
+    ]
+    for (const edit of edits) {
+      const out = overlayTransactions(server, [op({ kind: 'tx-update', txId: 's1', payload: pay('s1', { ...stored, labelIds: ['l2', 'l1'], ...edit }) })], me)
+      expect(out[0].isAiAssigned, JSON.stringify(edit)).toBe(0)
+    }
+  })
+
+  it('keeps the AI mark on a row a waiting save leaves as it was, a transfer judged by its recipient too', () => {
+    const server = [row('s1', { categoryId: 'c1', payeeId: 'p1', labelIds: ['l1', 'l2'], amount: '10.00', amountRecipient: '10.00' })]
+    const out = overlayTransactions(server, [op({ kind: 'tx-update', txId: 's1', payload: pay('s1', { categoryId: 'c1', payeeId: 'p1', labelIds: ['l2', 'l1'], amount: '10' }) })], me)
+    expect(out[0].isAiAssigned).toBe(1)
+    const transfer = [row('s2', { type: 'transfer', accountRecipientId: 'a2', amountRecipient: '9.50' })]
+    const recipientMoved = pay('s2', { type: 'transfer', accountRecipientId: 'a3', amountRecipient: '9.5' })
+    expect(overlayTransactions(transfer, [op({ kind: 'tx-update', txId: 's2', payload: recipientMoved })], me)[0].isAiAssigned).toBe(0)
+    const recipientAmount = pay('s2', { type: 'transfer', accountRecipientId: 'a2', amountRecipient: '9' })
+    expect(overlayTransactions(transfer, [op({ kind: 'tx-update', txId: 's2', payload: recipientAmount })], me)[0].isAiAssigned).toBe(0)
+    const same = pay('s2', { type: 'transfer', accountRecipientId: 'a2', amountRecipient: '9.5' })
+    expect(overlayTransactions(transfer, [op({ kind: 'tx-update', txId: 's2', payload: same })], me)[0].isAiAssigned).toBe(1)
   })
 
   it('gives a row moved to another day the pending key', () => {

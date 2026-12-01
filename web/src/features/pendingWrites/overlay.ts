@@ -16,12 +16,43 @@ const bySeq = (ops: PendingOp[]) => [...ops].sort((a, b) => a.seq - b.seq)
 
 const day = (date: string) => date.slice(0, 10)
 
+const sameDecimal = (a: string | null | undefined, b: string | null | undefined) =>
+  a == null || b == null ? a == null && b == null : cmp(a, b) === 0
+
+const sameIds = (a: Id[] | undefined, b: Id[] | undefined) => {
+  const x = new Set(a ?? [])
+  const y = new Set(b ?? [])
+  return x.size === y.size && [...x].every((id) => y.has(id))
+}
+
+/**
+ * Whether the edit changes anything the row carries, compared as the server compares the stored
+ * row. The recipient side counts only on a transfer: a listed expense or income repeats its
+ * amount as amountRecipient, while the form sends null.
+ */
+function changesRow(row: TransactionDto, payload: CreateTransactionDto): boolean {
+  const transfer = row.type === 'transfer' && payload.type === 'transfer'
+  return (
+    row.type !== payload.type ||
+    row.accountId !== payload.accountId ||
+    (transfer && (row.accountRecipientId ?? null) !== (payload.accountRecipientId ?? null)) ||
+    !sameDecimal(row.amount, payload.amount) ||
+    (transfer && !sameDecimal(row.amountRecipient, payload.amountRecipient)) ||
+    (row.categoryId ?? null) !== (payload.categoryId ?? null) ||
+    (row.payeeId ?? null) !== (payload.payeeId ?? null) ||
+    (row.tagId ?? null) !== (payload.tagId ?? null) ||
+    !sameIds(row.labelIds, payload.labelIds) ||
+    (row.description ?? '') !== (payload.description ?? '') ||
+    row.date !== payload.date
+  )
+}
+
 function applyPayload(row: TransactionDto, payload: CreateTransactionDto): TransactionDto {
   const sourceMoved = day(row.date) !== day(payload.date) || row.accountId !== payload.accountId
   const recipientMoved = day(row.date) !== day(payload.date) || row.accountRecipientId !== payload.accountRecipientId
   const next: TransactionDto = { ...row, ...payload, labelIds: [...payload.labelIds] }
-  // the server clears the AI mark on a hand edit of either field
-  if ((row.categoryId ?? null) !== (payload.categoryId ?? null) || (row.payeeId ?? null) !== (payload.payeeId ?? null)) {
+  // the server clears the AI mark on any hand edit that changes the row
+  if (changesRow(row, payload)) {
     next.isAiAssigned = 0
   }
   if (sourceMoved) {

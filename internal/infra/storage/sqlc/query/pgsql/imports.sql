@@ -63,7 +63,7 @@ WHERE source_id = sqlc.arg(source_id) AND lower(external_account_id) = lower(sql
 ;
 
 -- name: ClearImportTransactionLinksAssignedBy :exec
--- A hand edit of the transaction's category or payee: nobody but the user
+-- A hand edit that changed the transaction: nobody but the user
 -- classified it any more.
 UPDATE import_transaction_links SET assigned_by = NULL
 WHERE transaction_id = $1 AND assigned_by IS NOT NULL;

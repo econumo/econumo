@@ -89,6 +89,12 @@ export function ViewTransactionDialog({ transaction: tx, onClose, onEdit, onDele
 
   const heroIcon = isTransfer ? 'sync_alt' : tx.category?.icon || 'question_mark'
   const heroName = isTransfer ? typeLabel : (tx.category?.name ?? t('common.uncategorized'))
+  const aiMarked = tx.isAiAssigned === 1 && !isTransfer
+  const aiMark = (
+    <span title={t('transactions.ai_assigned')} className="flex shrink-0 items-center text-muted-foreground">
+      <Sparkles className="size-3" role="img" aria-label={t('transactions.ai_assigned')} />
+    </span>
+  )
   const sign = tx.type === 'expense' ? '-' : tx.type === 'income' ? '+' : ''
   const amountClass = tx.type === 'expense' ? 'text-expense' : tx.type === 'income' ? 'text-income' : ''
 
@@ -132,7 +138,8 @@ export function ViewTransactionDialog({ transaction: tx, onClose, onEdit, onDele
     cards.push({
       label: payeeLabel,
       content: (
-        <span className="flex items-center gap-2 text-sm">
+        <span className="flex items-center gap-1.5 text-sm">
+          {aiMarked ? aiMark : null}
           <span className="truncate">{tx.payee.name}</span>
         </span>
       ),
@@ -232,15 +239,12 @@ export function ViewTransactionDialog({ transaction: tx, onClose, onEdit, onDele
             </span>
           ) : null}
         </span>
-        <span className="mt-1 max-w-full truncate text-base font-medium" title={heroName}>
-          {heroName}
-        </span>
-        {tx.isAiAssigned === 1 ? (
-          <span className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Sparkles className="size-3" aria-hidden="true" />
-            {t('transactions.ai_assigned')}
+        <span className="mt-1 flex max-w-full items-center gap-1.5">
+          {aiMarked && tx.category ? aiMark : null}
+          <span className="truncate text-base font-medium" title={heroName}>
+            {heroName}
           </span>
-        ) : null}
+        </span>
         {/* Whatever sits beside the amount, an equal-width spacer opposite keeps
             the amount optically centred. The two are mutually exclusive: only a
             hand-entered transaction offers the action, only a posted one carries

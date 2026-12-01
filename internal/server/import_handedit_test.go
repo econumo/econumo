@@ -167,34 +167,51 @@ func (h *handEditHarness) suggestedTransactions() []string {
 	return out
 }
 
-// A hand edit of the category through update-transaction makes the user the
-// classifier: the row loses 'ai', so putting the AI's category back no longer
-// keeps it under the suggestion. A description-only edit changes nothing.
+// Any hand edit through update-transaction makes the user the classifier: the
+// row loses 'ai', and with it its place under the agreeing suggestion, so
+// putting the AI's category back does not list it again. A save that changes
+// nothing keeps both.
 func TestHandEditClearsAssignedByAI(t *testing.T) {
 	h := newHandEditHarness(t)
 	tx := h.tap("Blue Bottle")
-	if tx["categoryId"] != h.coffee || h.assignedBy(tx["id"]) != "ai" {
-		t.Fatalf("after the AI: category %v, assigned by %s", tx["categoryId"], h.assignedBy(tx["id"]))
+	if tx["categoryId"] != h.coffee || tx["payeeId"] == nil || tx["description"] != "" || h.assignedBy(tx["id"]) != "ai" {
+		t.Fatalf("after the AI: %v, assigned by %s; want Coffee, a payee and no description", tx, h.assignedBy(tx["id"]))
 	}
 
-	h.update(tx, map[string]any{"description": "with a friend"})
+	h.update(tx, nil)
 	if got := h.assignedBy(tx["id"]); got != "ai" {
-		t.Fatalf("description edit: assigned by = %s, want ai", got)
+		t.Fatalf("save without changes: assigned by = %s, want ai", got)
 	}
 	if got := h.suggestedTransactions(); len(got) != 1 || got[0] != tx["id"] {
-		t.Fatalf("suggested after a description edit = %v, want the tap", got)
+		t.Fatalf("suggested after a save without changes = %v, want the tap", got)
 	}
 
-	tea := fixture.New(t, h.db).Category(fixture.Category{UserID: h.user, Name: "Tea"})
-	tx = h.transaction(tx["id"].(string))
-	h.update(tx, map[string]any{"categoryId": tea})
+	h.update(h.transaction(tx["id"].(string)), map[string]any{"description": "with a friend"})
 	if got := h.assignedBy(tx["id"]); got != "NULL" {
+		t.Fatalf("description edit: assigned by = %s, want NULL", got)
+	}
+	if got := h.suggestedTransactions(); len(got) != 0 {
+		t.Fatalf("suggested after a description edit = %v, want none", got)
+	}
+
+	amount := h.tap("Blue Bottle")
+	if got := h.assignedBy(amount["id"]); got != "ai" {
+		t.Fatalf("second tap after the AI: assigned by = %s", got)
+	}
+	h.update(amount, map[string]any{"amount": "5.25"})
+	if got := h.assignedBy(amount["id"]); got != "NULL" {
+		t.Fatalf("amount edit: assigned by = %s, want NULL", got)
+	}
+
+	recategorized := h.tap("Blue Bottle")
+	tea := fixture.New(t, h.db).Category(fixture.Category{UserID: h.user, Name: "Tea"})
+	h.update(recategorized, map[string]any{"categoryId": tea})
+	if got := h.assignedBy(recategorized["id"]); got != "NULL" {
 		t.Fatalf("category edit: assigned by = %s, want NULL", got)
 	}
-	tx = h.transaction(tx["id"].(string))
-	h.update(tx, map[string]any{"categoryId": h.coffee})
+	h.update(h.transaction(recategorized["id"].(string)), map[string]any{"categoryId": h.coffee})
 	if got := h.suggestedTransactions(); len(got) != 0 {
-		t.Fatalf("suggested after the hand edit = %v, want none", got)
+		t.Fatalf("suggested after the hand edits = %v, want none", got)
 	}
 }
 
@@ -231,9 +248,9 @@ func TestHandEditClearsAssignedByRule(t *testing.T) {
 func TestMCPHandEditsClearAssignedBy(t *testing.T) {
 	h := newHandEditHarness(t)
 	tea := fixture.New(t, h.db).Category(fixture.Category{UserID: h.user, Name: "Tea"})
-	single := h.tap("Blue Bottle")
+	single, described := h.tap("Blue Bottle"), h.tap("Blue Bottle")
 	a, b := h.tap("Blue Bottle"), h.tap("Blue Bottle")
-	for _, tx := range []map[string]any{single, a, b} {
+	for _, tx := range []map[string]any{single, described, a, b} {
 		if got := h.assignedBy(tx["id"]); got != "ai" {
 			t.Fatalf("after the AI: assigned by = %s", got)
 		}
@@ -248,6 +265,14 @@ func TestMCPHandEditsClearAssignedBy(t *testing.T) {
 	}
 	if got := h.assignedBy(a["id"]); got != "ai" {
 		t.Fatalf("update_transaction touched another row: %s", got)
+	}
+
+	h.mcp("update_transaction", map[string]any{
+		"id": described["id"], "type": described["type"], "amount": described["amount"], "account_id": described["accountId"], "date": described["date"],
+		"category_id": described["categoryId"], "payee_id": described["payeeId"], "description": "with a friend",
+	})
+	if got := h.assignedBy(described["id"]); got != "NULL" {
+		t.Fatalf("update_transaction of the description: assigned by = %s, want NULL", got)
 	}
 
 	h.mcp("bulk_update_transactions", map[string]any{"ids": []any{a["id"], b["id"]}, "category_id": tea})

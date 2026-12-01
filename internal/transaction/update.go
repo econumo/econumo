@@ -24,8 +24,8 @@ func parseSpentAt(v string) (time.Time, error) {
 // UpdateTransaction applies a full update to the transaction (access required on
 // the target account) and returns it plus the refreshed account list. This is
 // the REST contract: req.LabelIds fully replaces the label set, same as
-// categoryId/payeeId/tagId (omitting it clears). It is a hand edit: a changed
-// category or payee is reported to the ReclassificationListener.
+// categoryId/payeeId/tagId (omitting it clears). It is a hand edit: any change
+// is reported to the HandEditListener.
 func (s *Service) UpdateTransaction(ctx context.Context, userID vo.Id, req model.UpdateTransactionRequest) (*model.UpdateTransactionResult, error) {
 	return s.updateTransaction(ctx, userID, req, updateMode{handEdit: true})
 }
@@ -45,7 +45,7 @@ func (s *Service) UpdateTransactionPreservingLabels(ctx context.Context, userID 
 // AutomatedUpdateTransaction and AutomatedUpdateTransactionPreservingLabels
 // are the same writes made by automation on the user's behalf (the importer's
 // rules, accepted suggestions and AI): they are not hand edits, so nothing is
-// reported to the ReclassificationListener.
+// reported to the HandEditListener.
 func (s *Service) AutomatedUpdateTransaction(ctx context.Context, userID vo.Id, req model.UpdateTransactionRequest) (*model.UpdateTransactionResult, error) {
 	return s.updateTransaction(ctx, userID, req, updateMode{})
 }
@@ -86,9 +86,9 @@ func (s *Service) updateTransaction(ctx context.Context, userID vo.Id, req model
 		if aerr := s.checkWriteAccess(ctx, userID, accountID, "account.account.not_available"); aerr != nil {
 			return aerr
 		}
-		// A hand edit compares the stored category and payee with its own: the
-		// row lock makes it read what a concurrent writer (the import AI job,
-		// which holds the same lock) committed instead of a stale row.
+		// A hand edit compares the stored row with what it writes: the row lock
+		// makes it read what a concurrent writer (the import AI job, which
+		// holds the same lock) committed instead of a stale row.
 		if mode.handEdit {
 			if lerr := s.repo.LockRow(ctx, id); lerr != nil {
 				return lerr
@@ -105,19 +105,21 @@ func (s *Service) updateTransaction(ctx context.Context, userID vo.Id, req model
 			return aerr
 		}
 		labelIDs := req.LabelIds
-		if mode.preserveLabels {
-			// Seed with what's ACTUALLY persisted (not req.LabelIds, which the
-			// preserving caller never populates), so checkReferences's full
-			// replace below ends up replacing the label set with itself — a
-			// true no-op — rather than clearing it. One lookup, scoped to this
-			// transaction; unlike the (reverted) bulk-update attempt at this
-			// same pattern, the result is genuinely used by the Save+
-			// ReplaceLabels calls that follow.
+		var stored []string
+		if mode.preserveLabels || mode.handEdit {
+			// The persisted labels: a hand edit compares them with what it
+			// writes, and the preserving path seeds with them (not
+			// req.LabelIds, which its caller never populates), so
+			// checkReferences's full replace below ends up replacing the label
+			// set with itself — a true no-op — rather than clearing it.
 			existing, lerr := s.repo.LabelsByTransactionIDs(ctx, []vo.Id{id})
 			if lerr != nil {
 				return lerr
 			}
-			labelIDs = existing[id.String()]
+			stored = existing[id.String()]
+			if mode.preserveLabels {
+				labelIDs = stored
+			}
 		}
 		now := s.clock.Now()
 		st, berr := buildState(id, userID, typ, accountID, req.Amount.String(),
@@ -137,7 +139,7 @@ func (s *Service) updateTransaction(ctx context.Context, userID vo.Id, req model
 		// As in create, this runs after every write-access check.
 		oldParties := partySet(t)
 		oldSpentAt := t.SpentAt
-		oldCategory, oldPayee := t.CategoryID, t.PayeeID
+		before := carriedOf(t, stored)
 		for _, p := range stateParties(&st) {
 			if containsID(oldParties, p.id) {
 				continue
@@ -154,7 +156,7 @@ func (s *Service) updateTransaction(ctx context.Context, userID vo.Id, req model
 			return lerr
 		}
 		if mode.handEdit {
-			if herr := s.reportHandReclassification(ctx, t, oldCategory, oldPayee); herr != nil {
+			if herr := s.reportHandEdit(ctx, t, before, labelIDStrings(t.LabelIDs)); herr != nil {
 				return herr
 			}
 		}

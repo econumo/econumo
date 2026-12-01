@@ -35,8 +35,8 @@ func TestHandEditWaitsForAConcurrentAIWrite(t *testing.T) {
 	category := f.Category(fixture.Category{UserID: userID, Type: 0})
 	payee := f.Payee(fixture.Payee{UserID: userID})
 	svc := newWriteService(t, db)
-	rec := &recordingReclassifications{}
-	svc.SetReclassificationListener(rec)
+	rec := &recordingHandEdits{}
+	svc.SetHandEditListener(rec)
 	uid := mustID(t, userID)
 	created, err := svc.CreateTransaction(ctx, uid, model.CreateTransactionRequest{
 		Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("10.00"), AccountId: account, Date: "2024-04-01 00:00:00",

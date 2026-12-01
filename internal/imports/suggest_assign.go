@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -123,8 +124,10 @@ func (s *Service) lockAssignRows(ctx context.Context, owner vo.Id, list []assign
 // categorised keeps its empty payee (the owner's call), except for the row's
 // ownCategory still in place: then only its payee is written. The applied
 // snapshot moves for the fields written, as a rule's write does, so a later
-// apply-rule may replace them. It reports which of the two fields the row has once
-// written; a value archived meanwhile leaves its field empty.
+// apply-rule may replace them. A payee written also clears a tap's description
+// that is still the merchant text (tapDescription). It reports which of the
+// two fields the row has once written; a value archived meanwhile leaves its
+// field empty.
 func (s *Service) assignRow(ctx context.Context, owner vo.Id, a assignment, created map[string]vo.Id) (*vo.Id, missingFields, bool, error) {
 	if a.row.Link.TransactionID == nil {
 		return nil, missingFields{}, false, nil
@@ -168,13 +171,39 @@ func (s *Service) assignRow(ctx context.Context, owner vo.Id, a assignment, crea
 		next.PayeeID, l.AppliedPayeeID = payeeID, payeeID
 	}
 	l.AssignedBy = model.ImportAssignedByAI
-	if _, err := s.txns.UpdateTransaction(ctx, owner, updateRequest(live, next)); err != nil {
+	req := updateRequest(live, next)
+	if payeeID != nil {
+		stale, err := s.tapDescription(ctx, l, live)
+		if err != nil {
+			return nil, missingFields{}, false, err
+		}
+		if stale {
+			req.Description = nil
+		}
+	}
+	if _, err := s.txns.UpdateTransaction(ctx, owner, req); err != nil {
 		return nil, missingFields{}, false, err
 	}
 	if err := s.repo.UpdateLink(ctx, l); err != nil {
 		return nil, missingFields{}, false, err
 	}
 	return newPayee, missingFields{Category: next.CategoryID != nil, Payee: next.PayeeID != nil}, true, nil
+}
+
+// tapDescription is whether the transaction's description is still the
+// merchant text a push provider's tap was created with: the stand-in for a
+// payee it did not have, which the payee written now replaces. A description
+// the user changed, or a pull provider's (the bank's record), is not.
+func (s *Service) tapDescription(ctx context.Context, l *model.ImportTransactionLink, live *model.Transaction) (bool, error) {
+	text := strings.TrimSpace(l.ExternalPayee)
+	if text == "" || strings.TrimSpace(live.Description) != text {
+		return false, nil
+	}
+	src, err := s.repo.GetSource(ctx, l.SourceID)
+	if err != nil {
+		return false, err
+	}
+	return model.ImportProviderIsPush(src.Provider), nil
 }
 
 // createPayee creates the payee of a new-payee name. A refusal because that

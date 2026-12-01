@@ -1529,14 +1529,19 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       payee. No Inbox item appears for the assignment itself. Without a reload (refocus the app
       after an Apple Pay tap; within 60 s of a SimpleFIN sync on the page that ran it), the
       transaction and the budget show the category and the new payee by name, and the payee is
-      in Settings → Payees and the transaction payee picker.
+      in Settings → Payees and the transaction payee picker. A tap that gets a payee this way
+      loses its description (the merchant text, now the payee's job); one that gets only a
+      category keeps it, and so does a tap whose description was edited before the AI answered.
+      A SimpleFIN row given a payee keeps the bank's text as its description.
 - [ ] AI mark 📱: a tap the AI filled shows a small sparkle instead of the import arrow in the
-      account's list (on desktop, hovering it shows "Set by AI"), and its preview shows the sparkle and
-      "Set by AI" under the category. A transaction the AI did not fill, or one a rule filled,
-      shows no sparkle (an imported one shows the import arrow). Changing its category or payee by
-      hand (online, or offline while the change waits to be sent) swaps the sparkle back to the
-      import arrow at once and it stays that way after the sync; editing only
-      its description, amount, date or tag keeps it. A rule applied to it afterwards that fills its
+      account's list (on desktop, hovering it shows "Set by AI"), and its preview shows the same small
+      sparkle in front of the category name and in front of the payee name (the payee only when it has
+      one; no separate "Set by AI" line; hovering a sparkle shows "Set by AI"). A transaction the AI did not fill, or one a rule filled,
+      shows no sparkle (an imported one shows the import arrow). Changing anything on it by hand
+      (category, payee, description, amount, date, tag, labels or account; online, or offline
+      while the change waits to be sent) swaps the list's sparkle back to the import arrow and
+      drops both sparkles from the preview at once, and it stays that way after the sync; opening it and saving without a change keeps the sparkle. A
+      rule applied to it afterwards that fills its
       empty payee removes the sparkle on every device after the next sync. "Set by AI" reads in
       all 11 languages.
 - [ ] Automatic assignment never changes a value already set 📱: a payee a rule set is kept
@@ -1548,15 +1553,15 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       off nothing is assigned or suggested.
 - [ ] Rule suggestions for auto-filled taps 📱: with both switches on, taps at the same merchant
       are filled AND listed under Suggested rules ("<n> transactions"); saving the rule fills
-      nothing more on them and closes with no "Updated 0 transactions" toast. Changing one tap's
-      category by hand removes it from that suggestion.
+      nothing more on them and closes with no "Updated 0 transactions" toast. Changing anything on
+      one tap by hand (even only its description) removes it from that suggestion.
 - [ ] A hand edit after an AI fill 📱: change an auto-filled tap's category (or payee) by hand,
       then set it back to the value the AI chose: the tap is no longer listed under that Suggested
       rules row. Giving it another category and clearing its payee also removes it (it never
-      comes back under a suggestion it disagrees with). Editing only its description, amount,
-      date or tag keeps it listed. The same holds
-      for a category changed through the MCP `update_transaction` or `bulk_update_transactions`
-      tools.
+      comes back under a suggestion it disagrees with). Editing only its description or amount
+      removes it too; saving it without a change keeps it listed. The same holds
+      for a category or description changed through the MCP `update_transaction` tool, and a
+      category or tag changed through `bulk_update_transactions`.
 - [ ] With both switches on and a Suggested rules row that sets only a payee (no category) for a
       merchant, a new tap there still gets a category within about a minute and is listed under
       that row; with "Auto-categorize" off it is only listed, with no AI call. 📱
@@ -3823,9 +3828,11 @@ User C sees none of it.
       brings icons for items created afterwards only.
 - [ ] AI data info 📱 (the AI features dialog): "Use AI features", "Suggest
       rules", "Auto-categorize" and "Suggest icons" each have an (i) button after their label
-      (screen reader: "What data the AI uses"). Tapping it opens a text right
-      under that switch, and tapping again closes it; the switch does not
-      flip. "Use AI features" lists five features (Suggest rules and
+      (screen reader: "What data the AI uses"). Tapping it opens a modal (a
+      bottom sheet on phones) over the AI dialog, titled with that switch's
+      name, with a Close button; the switch does not flip. Close, Escape or
+      tapping outside it closes only the modal: the AI dialog stays open and
+      keyboard focus is back on the (i) button. "Use AI features" lists five features (Suggest rules and
       Auto-categorize, pre-filling a new import rule, icons, savings
       accounts in Getting started, CSV columns) with the data each sends, and
       ends with "Never sent: amounts, balances, budget plans, dates, notes or

@@ -34,6 +34,11 @@ should still get one when it is a well-known brand.
 5. AI-assigned values count like a rule's write: a rule applied later may replace them
    (*my proposal, accepted*).
 6. Rule suggestions keep counting an auto-assigned transaction while its values agree with them.
+7. (2026-11-30) When the AI writes a payee onto an Apple Pay tap whose description is still the
+   merchant text it was created with, the same write clears the description (see "Writing
+   assignments" step 3). A description the user changed and a SimpleFIN row's are kept.
+8. (2026-11-30) Any hand edit that changes anything the transaction carries clears the AI mark
+   (`assigned_by`), not only a category or payee change (see "Storage").
 
 ## Goals
 
@@ -50,7 +55,8 @@ should still get one when it is a well-known brand.
   transactions.
 - No change to which rows qualify: ongoing live imports only, account owner only, never
   readonly (rule-suggestions spec, "Which transactions qualify").
-- No new categories are ever created. No tags, labels or descriptions.
+- No new categories are ever created. No tags, labels or descriptions (a description is only
+  ever cleared, see "Writing assignments" step 3).
 - No MCP surface.
 
 ## Anti-goals
@@ -132,7 +138,13 @@ match text placeable, category of the right type), under the owner's job lock:
 3. Write only empty fields through `txns.UpdateTransaction` (revision bump, sort keys untouched)
    and move the ledger's `applied_category_id` / `applied_payee_id` snapshot for the fields
    written (like a rule's write: a later apply-rule may replace them; `applied_rule_id` stays
-   unset).
+   unset). **Duplicate description** (decided by the owner, 2026-11-30): when a payee is
+   written, the row's link is from a push provider (`ImportProviderIsPush`, i.e. Apple Pay)
+   and the transaction's description still equals that link's `external_payee` (both
+   trimmed: the merchant text the tap was created with, untouched by the user), the same
+   update clears the description, as a tap a rule gave a payee at import time is created
+   without one. A description the user changed, a pull provider's (SimpleFIN: the bank's
+   record) and a row given only a category keep theirs.
 4. Set the link's `assigned_by` to `'ai'` (same write as the applied snapshot).
 
 Rows the pre-AI reuse step attached to an open rule suggestion get that suggestion's
@@ -179,13 +191,16 @@ branch ran it):
   snapshot sets it in the same write (`setApplied` and its siblings). Backfill: `'rule'` where
   `applied_rule_id IS NOT NULL AND transaction_id IS NOT NULL` (skip rows have no transaction).
   Internal for now (no API field); it is what a future "AI"/"by rule" marker would read.
-  A **hand edit** that changes the transaction's category or payee clears it to NULL, whether it
-  was `'ai'` or `'rule'` (decided by the owner, 2026-11-24: the user classified it now). Hand
-  edits are the user-facing writes: `update-transaction` (incl. queued offline writes) and the
-  MCP update/bulk-update tools. Editing only amount, date, description or tags leaves it.
+  A **hand edit** that changes anything the transaction carries clears it to NULL, whether it
+  was `'ai'` or `'rule'` (decided by the owner, 2026-11-24 for the category and payee: the user
+  classified it now; widened by the owner, 2026-11-30, to every field: type, amount, recipient
+  amount, account and recipient account, category, payee, tag, labels, description, date).
+  The stored row is compared before and after the write (amounts as decimals, labels as a
+  set); a save that changes nothing leaves it. Hand edits are the user-facing writes:
+  `update-transaction` (incl. queued offline writes) and the MCP update/bulk-update tools.
   Writes made by the importer itself (rules, apply-rule, accept, AI) set it as listed above and
   never count as hand edits. The transaction feature signals the edit through a port wired in
-  `internal/server` (features never import features).
+  `internal/server` (features never import features), `HandEditListener.EditedByHand`.
 - `import_suggestions` gains `payee_name TEXT DEFAULT NULL`.
 - Revision 1's `import_transaction_suggestions` table is dropped from the migration (it ended
   up recording only which links the AI filled, which `assigned_by` now says).
@@ -198,7 +213,7 @@ A small sparkle shows where the AI set a transaction's category and payee:
   accessible label / title "Set by AI".
 - **Preview** (`ViewTransactionDialog`): the sparkle and "Set by AI" under the category.
 - Shown while any of the transaction's import links reads `assigned_by = 'ai'`; it goes away when
-  a hand edit changes the category or payee (the clear above) or a rule writes them. Merging
+  a hand edit changes anything on the transaction (the clear above) or a rule writes them. Merging
   categories, payees or tags keeps it (decided by the controller): a merge consolidates the lists,
   it does not reclassify the transaction.
 - **API**: transaction list items (and every transaction DTO that carries `isImported`) gain an
@@ -208,8 +223,9 @@ A small sparkle shows where the AI set a transaction's category and payee:
   the transaction write in the same commit; a link-only change such as a rule re-stamp needs its
   own bump). `revisionguard` must stay green.
 - **Client cache**: the stored transaction shape changes, so `FORMAT_VERSION` in the IndexedDB
-  transaction store is bumped. A queued offline edit that changes the category or payee shows the
-  row without the sparkle at once (overlay).
+  transaction store is bumped. A queued offline edit that changes any field of the row shows it
+  without the sparkle at once (overlay, the same comparison as the server's); one that changes
+  nothing keeps it.
 - i18n "Set by AI" in all 11 catalogues. No analytics event (not a user action). MCP unchanged
   unless its transaction DTO is shared, in which case the field rides along additively.
 
@@ -230,6 +246,9 @@ sets when its link is `assigned_by = 'ai'` and every field the suggestion sets e
 transaction's current value (revision 1's agreement check, unchanged). A suggestion's
 `payee_name` counts as "sets the payee"; it agrees when the transaction's payee has that name
 (normalised). Accepting such a suggestion has nothing to fill on those rows and releases them.
+Since any hand edit clears `assigned_by` (2026-11-30), a filled row the user edited in any way
+(only its description, say) is no longer listed under the agreeing suggestion either; a save
+without a change keeps it listed.
 A row that still has an empty field the suggestion sets but carries a value that disagrees
 with it is never listed, whoever classified it (decided 2026-11-24: once a hand edit clears
 `assigned_by`, such a row would otherwise reappear, and accepting would write the
