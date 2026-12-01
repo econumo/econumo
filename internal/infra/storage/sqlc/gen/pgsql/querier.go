@@ -16,6 +16,12 @@ type Querier interface {
 	AddEnvelopeCategory(ctx context.Context, arg AddEnvelopeCategoryParams) error
 	BumpUserCredentialsGeneration(ctx context.Context, id string) (int64, error)
 	ClaimOAuthClient(ctx context.Context, arg ClaimOAuthClientParams) (int64, error)
+	// A hand edit that changed the transaction: nobody but the user
+	// classified it any more.
+	ClearImportTransactionLinksAssignedBy(ctx context.Context, transactionID *string) error
+	// A rule has just written the transaction's classification through another
+	// of its rows, so the AI's no longer stands.
+	ClearImportTransactionSiblingLinksAI(ctx context.Context, arg ClearImportTransactionSiblingLinksAIParams) error
 	// Single use: the DELETE is the read, so two concurrent exchanges of one code
 	// cannot both get a row.
 	ConsumeOAuthCode(ctx context.Context, codeHash string) (OauthAuthorizationCode, error)
@@ -470,6 +476,10 @@ type Querier interface {
 	// unblocked.
 	LockDebtBudget(ctx context.Context, id string) (string, error)
 	LockImportSuggestion(ctx context.Context, id string) (int64, error)
+	// The AI assignment reads the transaction and writes it back whole: the row
+	// lock keeps a concurrent edit from landing between the read and the write.
+	// NO KEY UPDATE, as LockTransactionRow: a link insert's FK check passes.
+	LockImportTransactionRow(ctx context.Context, id string) error
 	// The merge target's lock. The target is kept, so it needs no FOR UPDATE, and
 	// FOR NO KEY UPDATE lets the FOR KEY SHARE of a foreign key check pass: a
 	// transaction moved onto the target while the merge runs does not wait on it
@@ -479,6 +489,11 @@ type Querier interface {
 	// Plain FOR UPDATE is required: it is the only mode that conflicts with the KEY SHARE
 	// lock a concurrent grant INSERT takes on this row through its foreign key.
 	LockOAuthClient(ctx context.Context, id string) (string, error)
+	// Serializes payee creation per owner until the transaction ends: payees has
+	// no unique name constraint, so the exact-name check and the insert must not
+	// interleave with another create for the same owner. An advisory lock, not the
+	// users row, because creates run inside long import transactions.
+	LockPayeeOwner(ctx context.Context, userID string) error
 	// Taken by every template write before it reads the row: Save upserts every
 	// column, so without it a concurrent post, skip or update would write back
 	// the status or schedule it read before another write committed. FOR NO KEY
@@ -494,6 +509,11 @@ type Querier interface {
 	// row first has committed by the time the guard's EXISTS runs, and one that
 	// comes later waits and then finds the row gone.
 	LockSavingsElement(ctx context.Context, arg LockSavingsElementParams) ([]string, error)
+	// A hand edit reads the transaction and writes it back whole: the row lock
+	// keeps a concurrent write (the import AI job) from landing in between. NO KEY
+	// UPDATE still serializes writers but lets the FOR KEY SHARE of a foreign key
+	// check (an import link inserted for the transaction) through.
+	LockTransactionRow(ctx context.Context, id string) error
 	// The row lock behind every existing-row write and credential mint (see
 	// user.Repository.LockRow). FOR NO KEY UPDATE is the same lock mode the old
 	// no-op UPDATE took (it touched no key column), without writing a tuple

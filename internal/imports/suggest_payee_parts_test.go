@@ -41,7 +41,7 @@ func (f *offAfter) OwnerFacts(context.Context, vo.Id) (OwnerInfo, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads++
-	return OwnerInfo{AIOff: f.reads > f.n}, nil
+	return OwnerInfo{AIOff: f.reads > f.n, SuggestRules: true, SuggestFill: true}, nil
 }
 
 // The payee step re-reads the ai option before each part: an opt-out after

@@ -654,7 +654,8 @@
         "select_all": "Zaznacz wszystkie",
         "deselect_all": "Odznacz wszystkie"
       }
-    }
+    },
+    "ai_assigned": "Ustawione przez AI"
   },
   "debts": {
     "list": {
@@ -1246,6 +1247,9 @@
     "suggestions": {
       "dismiss": "Odrzuć",
       "hint": "Reguły zasugerowane przez AI dla automatycznie zaimportowanych transakcji. Dotknij reguły, aby ją przejrzeć i zapisać.",
+      "new_payee": "{name} (nowy)",
+      "payee_archived": "Sugerowany odbiorca jest zarchiwizowany. Wybierz odbiorcę lub zamknij.",
+      "payee_gone": "Wybrany odbiorca już nie istnieje. Wybierz odbiorcę lub zamknij.",
       "prompt_summary": "Sugerowana dla {count} transakcji | Sugerowana dla {count} transakcji | Sugerowana dla {count} transakcji",
       "transactions": "{count} transakcja | {count} transakcje | {count} transakcji"
     }
@@ -1496,7 +1500,23 @@
             "menu_item": "Funkcje AI",
             "label": "Używaj funkcji AI",
             "description": "AI pomaga utrzymać porządek w finansach i sprawia, że Econumo jest wygodniejsze w użyciu.",
-            "promise": "Econumo wysyła do AI tylko to, czego potrzebuje dana funkcja, i pyta cię lub uprzedza, zanim wyśle jakiekolwiek dane finansowe."
+            "promise": "Econumo wysyła do AI tylko to, czego potrzebuje dana funkcja, i pyta cię lub uprzedza, zanim wyśle jakiekolwiek dane finansowe.",
+            "suggest_rules_label": "Sugeruj reguły",
+            "suggest_fill_label": "Kategoryzuj automatycznie",
+            "info_button": "Jakich danych używa AI",
+            "info_sees": "AI widzi:",
+            "info_payee": "tekst sprzedawcy, który bank nadaje transakcji",
+            "info_type": "czy to przychód, czy wydatek",
+            "info_account": "nazwę i walutę konta",
+            "info_categories": "nazwy twoich kategorii",
+            "info_payees": "nazwy twoich odbiorców, którzy mogą pasować",
+            "info_locale": "twój język i strefę czasową",
+            "info_never": "Nigdy nie są wysyłane: kwoty, salda, plany budżetu, daty, notatki ani opisy, twoje imię ani adres e-mail.",
+            "info_imports_shared": "Sugerowanie reguł i automatyczna kategoryzacja korzystają z tych samych zapytań do AI; gdy obie są wyłączone, nie są one wysyłane.",
+            "suggest_rules_info": "Proponuje regułę importu dla sprzedawcy, którego zaimportowane transakcje nie mają kategorii. Nic się nie zmienia, dopóki jej nie zapiszesz.",
+            "suggest_fill_info": "Uzupełnia kategorię i odbiorcę nowych zaimportowanych transakcji, których nie skategoryzowała żadna reguła.",
+            "suggest_fill_info_new_payee": "Jeśli sprzedawca jest znaną marką, dla której nie masz jeszcze odbiorcy, zostanie utworzony nowy odbiorca.",
+            "suggest_rules_info_new_payee": "Proponowana reguła może zaproponować nowego odbiorcę dla znanej marki; zostanie on utworzony dopiero po zapisaniu reguły."
           }
         }
       }

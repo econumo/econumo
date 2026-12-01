@@ -654,7 +654,8 @@
         "select_all": "Alles selecteren",
         "deselect_all": "Selectie opheffen"
       }
-    }
+    },
+    "ai_assigned": "Ingesteld door AI"
   },
   "debts": {
     "list": {
@@ -1246,6 +1247,9 @@
     "suggestions": {
       "dismiss": "Negeren",
       "hint": "Door AI voorgestelde regels voor automatisch geïmporteerde transacties. Tik op een regel om die te bekijken en op te slaan.",
+      "new_payee": "{name} (nieuw)",
+      "payee_archived": "De voorgestelde begunstigde is gearchiveerd. Kies een begunstigde of sluit dit venster.",
+      "payee_gone": "De gekozen begunstigde bestaat niet meer. Kies een begunstigde of sluit dit venster.",
       "prompt_summary": "Voorgesteld voor {count} transactie | Voorgesteld voor {count} transacties",
       "transactions": "{count} transactie | {count} transacties"
     }
@@ -1496,7 +1500,23 @@
             "menu_item": "AI-functies",
             "label": "AI-functies gebruiken",
             "description": "AI helpt u uw financiën op orde te houden en maakt Econumo makkelijker te gebruiken.",
-            "promise": "Econumo stuurt de AI alleen wat een functie nodig heeft, en vraagt het je of laat het je weten voordat er financiële gegevens worden verstuurd."
+            "promise": "Econumo stuurt de AI alleen wat een functie nodig heeft, en vraagt het je of laat het je weten voordat er financiële gegevens worden verstuurd.",
+            "suggest_rules_label": "Regels voorstellen",
+            "suggest_fill_label": "Automatisch categoriseren",
+            "info_button": "Welke gegevens de AI gebruikt",
+            "info_sees": "De AI ziet:",
+            "info_payee": "de handelaarstekst die uw bank aan de transactie geeft",
+            "info_type": "of het inkomsten of een uitgave is",
+            "info_account": "de naam en valuta van de rekening",
+            "info_categories": "uw categorienamen",
+            "info_payees": "de namen van uw begunstigden die zouden kunnen passen",
+            "info_locale": "uw taal en tijdzone",
+            "info_never": "Nooit verstuurd: bedragen, saldi, budgetplannen, datums, notities of omschrijvingen, uw naam of e-mailadres.",
+            "info_imports_shared": "Regels voorstellen en Automatisch categoriseren gebruiken dezelfde AI-verzoeken; staan beide uit, dan worden die niet gedaan.",
+            "suggest_rules_info": "Stelt een importregel voor voor een handelaar van wie de geïmporteerde transacties geen categorie hebben. Er verandert niets tot u de regel opslaat.",
+            "suggest_fill_info": "Vult de categorie en begunstigde in van nieuwe geïmporteerde transacties die geen regel heeft gecategoriseerd.",
+            "suggest_fill_info_new_payee": "Als de handelaar een bekend merk is waarvoor u nog geen begunstigde hebt, wordt er een nieuwe begunstigde aangemaakt.",
+            "suggest_rules_info_new_payee": "Een voorgestelde regel kan een nieuwe begunstigde voorstellen voor een bekend merk; die wordt pas aangemaakt wanneer u de regel opslaat."
           }
         }
       }

@@ -54,6 +54,16 @@ type ImportIconReviewer interface {
 	ReviewImportedIcons(ctx context.Context, userID vo.Id, categoryIDs, accountIDs []vo.Id)
 }
 
+// HandEditListener is told, inside the edit's DB transaction, about every
+// transaction the user changed by hand: any field it carries (type, amounts,
+// accounts, category, payee, tag, labels, description, date). A save that
+// changes nothing is not reported. An error rolls the edit back. Writes made
+// on the user's behalf by automation (the importer's rules and AI) are never
+// reported.
+type HandEditListener interface {
+	EditedByHand(ctx context.Context, transactionID vo.Id) error
+}
+
 // UserLookup resolves the author (id, name, avatar).
 type UserLookup interface {
 	GetOwner(ctx context.Context, userID string) (model.OwnerView, error)

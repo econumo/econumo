@@ -92,7 +92,7 @@ describe('restoring the stored transactions', () => {
   const row = (id: string, accountId: string) => ({
     id, type: 'expense', accountId, accountRecipientId: null, amount: '1', amountRecipient: '1',
     categoryId: null, description: id, payeeId: null, tagId: null, labelIds: [], date: '2026-07-01 00:00:00',
-    recurringId: null, isImported: 0, authorId: fixtureOwner.id,
+    recurringId: null, isImported: 0, isAiAssigned: 0, authorId: fixtureOwner.id,
   })
   const bucket = (accountId: string, ids: string[]): Bucket =>
     ({ accountId, revision: 1, items: ids.map((id) => row(id, accountId)), authors: [fixtureOwner] }) as Bucket

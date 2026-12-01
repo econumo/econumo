@@ -654,7 +654,8 @@
         "select_all": "Tout sélectionner",
         "deselect_all": "Tout désélectionner"
       }
-    }
+    },
+    "ai_assigned": "Défini par l'IA"
   },
   "debts": {
     "list": {
@@ -1246,6 +1247,9 @@
     "suggestions": {
       "dismiss": "Ignorer",
       "hint": "Règles suggérées par l'IA pour les transactions importées automatiquement. Touchez-en une pour la vérifier et l'enregistrer.",
+      "new_payee": "{name} (nouveau)",
+      "payee_archived": "Le bénéficiaire suggéré est archivé. Choisissez un bénéficiaire ou fermez.",
+      "payee_gone": "Le bénéficiaire choisi n'existe plus. Choisissez un bénéficiaire ou fermez.",
       "prompt_summary": "Suggérée pour {count} transaction | Suggérée pour {count} transactions",
       "transactions": "{count} transaction | {count} transactions"
     }
@@ -1496,7 +1500,23 @@
             "menu_item": "Fonctionnalités d'IA",
             "label": "Utiliser les fonctionnalités d'IA",
             "description": "L'IA vous aide à garder vos finances en ordre et rend Econumo plus simple à utiliser.",
-            "promise": "Econumo n’envoie à l’IA que ce dont une fonctionnalité a besoin, et vous demande votre accord ou vous prévient avant d’envoyer vos données financières."
+            "promise": "Econumo n’envoie à l’IA que ce dont une fonctionnalité a besoin, et vous demande votre accord ou vous prévient avant d’envoyer vos données financières.",
+            "suggest_rules_label": "Suggérer des règles",
+            "suggest_fill_label": "Catégoriser automatiquement",
+            "info_button": "Quelles données l’IA utilise",
+            "info_sees": "L’IA voit :",
+            "info_payee": "le texte du commerçant que votre banque donne à la transaction",
+            "info_type": "s’il s’agit d’un revenu ou d’une dépense",
+            "info_account": "le nom et la devise du compte",
+            "info_categories": "les noms de vos catégories",
+            "info_payees": "les noms de vos bénéficiaires qui pourraient correspondre",
+            "info_locale": "votre langue et votre fuseau horaire",
+            "info_never": "Jamais envoyés : montants, soldes, plans de budget, dates, notes ou descriptions, votre nom ou votre e-mail.",
+            "info_imports_shared": "Suggérer des règles et Catégoriser automatiquement utilisent les mêmes requêtes à l’IA ; si les deux sont désactivés, elles ne sont pas faites.",
+            "suggest_rules_info": "Propose une règle d’import pour un commerçant dont les transactions importées n’ont pas de catégorie. Rien ne change tant que vous ne l’enregistrez pas.",
+            "suggest_fill_info": "Remplit la catégorie et le bénéficiaire des nouvelles transactions importées qu’aucune règle n’a catégorisées.",
+            "suggest_fill_info_new_payee": "Si le commerçant est une marque connue pour laquelle vous n’avez pas encore de bénéficiaire, un nouveau bénéficiaire est créé.",
+            "suggest_rules_info_new_payee": "Une règle suggérée peut proposer un nouveau bénéficiaire pour une marque connue ; il n’est créé que lorsque vous enregistrez la règle."
           }
         }
       }

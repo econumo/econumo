@@ -39,4 +39,4 @@ export interface AccountItemDto {
 }
 
 /** The correction's wire shape lacks the list's provenance fields; a correction never has any. */
-export type CorrectionDto = Omit<TransactionDto, 'labelIds' | 'recurringId' | 'isImported'>
+export type CorrectionDto = Omit<TransactionDto, 'labelIds' | 'recurringId' | 'isImported' | 'isAiAssigned'>

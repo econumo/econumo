@@ -109,7 +109,7 @@ export function useAccountItemEffects() {
     if (result.transaction) {
       if (patch) {
         // stored under the new revision, so it must match the list's row exactly
-        const row: TransactionDto = { labelIds: [], recurringId: null, isImported: 0, ...result.transaction }
+        const row: TransactionDto = { labelIds: [], recurringId: null, isImported: 0, isAiAssigned: 0, ...result.transaction }
         queryClient.setQueryData<TransactionDto[]>(queryKeys.transactions, (prev) => [row, ...(prev ?? [])])
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.budget })

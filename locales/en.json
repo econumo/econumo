@@ -654,7 +654,8 @@
         "select_all": "Select all",
         "deselect_all": "Deselect all"
       }
-    }
+    },
+    "ai_assigned": "Set by AI"
   },
   "debts": {
     "list": {
@@ -1246,6 +1247,9 @@
     "suggestions": {
       "dismiss": "Dismiss",
       "hint": "AI-suggested rules for automatically imported transactions. Tap one to review and save it.",
+      "new_payee": "{name} (new)",
+      "payee_archived": "The suggested payee is archived. Choose a payee, or close.",
+      "payee_gone": "The chosen payee no longer exists. Choose a payee, or close.",
       "prompt_summary": "Suggested for {count} transaction | Suggested for {count} transactions",
       "transactions": "{count} transaction | {count} transactions"
     }
@@ -1496,7 +1500,23 @@
             "menu_item": "AI features",
             "label": "Use AI features",
             "description": "AI helps you keep your finances organized and makes Econumo easier to use.",
-            "promise": "Econumo sends AI only what a feature needs, and asks or tells you before any of your financial data is sent."
+            "promise": "Econumo sends AI only what a feature needs, and asks or tells you before any of your financial data is sent.",
+            "suggest_rules_label": "Suggest rules",
+            "suggest_fill_label": "Auto-categorize",
+            "info_button": "What data the AI uses",
+            "info_sees": "The AI sees:",
+            "info_payee": "the merchant text your bank gives the transaction",
+            "info_type": "whether it is income or an expense",
+            "info_account": "the account's name and currency",
+            "info_categories": "your category names",
+            "info_payees": "the names of your payees that might match",
+            "info_locale": "your language and time zone",
+            "info_never": "Never sent: amounts, balances, budget plans, dates, notes or descriptions, your name or email.",
+            "info_imports_shared": "Suggest rules and Auto-categorize use the same AI requests; with both off, these are not made.",
+            "suggest_rules_info": "Proposes an import rule for a merchant whose imported transactions have no category. Nothing changes until you save it.",
+            "suggest_fill_info": "Fills in the category and payee of new imported transactions that no rule categorized.",
+            "suggest_fill_info_new_payee": "If the merchant is a well-known brand you don't have a payee for yet, a new payee is created.",
+            "suggest_rules_info_new_payee": "A suggested rule can propose a new payee for a well-known brand; it's created only when you save the rule."
           }
         }
       }

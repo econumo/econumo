@@ -378,10 +378,8 @@ func (s *Service) place(ctx context.Context, src *model.ImportSource, ev model.I
 		return vo.Id{}, false, false, model.ImportClassification{}, err
 	}
 	providers := map[vo.Id]string{}
-	byID := make(map[vo.Id]*model.Transaction, len(txs))
 	candidates := make([]model.ImportCandidate, 0, len(txs))
 	for _, t := range txs {
-		byID[t.ID] = t
 		c := candidateLeg(t, r.accountID)
 		links, err := s.repo.ListLinksByTransaction(ctx, t.ID)
 		if err != nil {
@@ -406,7 +404,16 @@ func (s *Service) place(ctx context.Context, src *model.ImportSource, ev model.I
 	matchEv.PostedAt = at
 	if m := Match(matchEv, src.ID, candidates, s.cfg); m.Kind != MatchCreate {
 		if correctAmount && m.Kind == MatchTipAdopt && m.CorrectAmount {
-			cand := byID[m.TransactionID]
+			// Locked and read again before the update is built: a
+			// classification written since the candidate list was read
+			// (the AI job, a hand edit) must not be reverted.
+			if err := s.repo.LockTransactionRow(ctx, m.TransactionID); err != nil {
+				return vo.Id{}, false, false, model.ImportClassification{}, err
+			}
+			cand, err := s.lister.GetByID(ctx, m.TransactionID)
+			if err != nil {
+				return vo.Id{}, false, false, model.ImportClassification{}, err
+			}
 			req := model.UpdateTransactionRequest{
 				Id: cand.ID.String(), Type: cand.Type.Alias(), AccountId: cand.AccountID.String(),
 				Amount: vo.NewFlexString(r.amount), Date: cand.SpentAt.Format(datetime.Layout),

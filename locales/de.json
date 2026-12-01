@@ -654,7 +654,8 @@
         "select_all": "Alle auswählen",
         "deselect_all": "Alle abwählen"
       }
-    }
+    },
+    "ai_assigned": "Von KI festgelegt"
   },
   "debts": {
     "list": {
@@ -1246,6 +1247,9 @@
     "suggestions": {
       "dismiss": "Verwerfen",
       "hint": "KI-vorgeschlagene Regeln für automatisch importierte Transaktionen. Tippen Sie auf eine, um sie zu prüfen und zu speichern.",
+      "new_payee": "{name} (neu)",
+      "payee_archived": "Der vorgeschlagene Zahlungsempfänger ist archiviert. Wählen Sie einen Zahlungsempfänger aus oder schließen Sie das Fenster.",
+      "payee_gone": "Der gewählte Zahlungsempfänger existiert nicht mehr. Wählen Sie einen Zahlungsempfänger aus oder schließen Sie das Fenster.",
       "prompt_summary": "Vorgeschlagen für {count} Transaktion | Vorgeschlagen für {count} Transaktionen",
       "transactions": "{count} Transaktion | {count} Transaktionen"
     }
@@ -1496,7 +1500,23 @@
             "menu_item": "KI-Funktionen",
             "label": "KI-Funktionen verwenden",
             "description": "KI hilft Ihnen, Ordnung in Ihren Finanzen zu halten, und macht Econumo einfacher zu bedienen.",
-            "promise": "Econumo sendet der KI nur, was eine Funktion braucht, und fragt Sie oder weist Sie darauf hin, bevor Finanzdaten gesendet werden."
+            "promise": "Econumo sendet der KI nur, was eine Funktion braucht, und fragt Sie oder weist Sie darauf hin, bevor Finanzdaten gesendet werden.",
+            "suggest_rules_label": "Regeln vorschlagen",
+            "suggest_fill_label": "Automatisch kategorisieren",
+            "info_button": "Welche Daten die KI verwendet",
+            "info_sees": "Die KI sieht:",
+            "info_payee": "den Händlertext, den Ihre Bank der Buchung gibt",
+            "info_type": "ob es eine Einnahme oder eine Ausgabe ist",
+            "info_account": "Name und Währung des Kontos",
+            "info_categories": "Ihre Kategorienamen",
+            "info_payees": "die Namen Ihrer Zahlungsempfänger, die passen könnten",
+            "info_locale": "Ihre Sprache und Zeitzone",
+            "info_never": "Nie gesendet: Beträge, Salden, Budgetpläne, Datumsangaben, Notizen oder Beschreibungen, Ihr Name oder Ihre E-Mail-Adresse.",
+            "info_imports_shared": "„Regeln vorschlagen“ und „Automatisch kategorisieren“ nutzen dieselben KI-Anfragen; sind beide aus, werden diese nicht gestellt.",
+            "suggest_rules_info": "Schlägt eine Importregel für einen Händler vor, dessen importierte Buchungen keine Kategorie haben. Nichts ändert sich, bevor Sie sie speichern.",
+            "suggest_fill_info": "Füllt Kategorie und Zahlungsempfänger neuer importierter Buchungen aus, die keine Regel kategorisiert hat.",
+            "suggest_fill_info_new_payee": "Ist der Händler eine bekannte Marke, für die Sie noch keinen Zahlungsempfänger haben, wird ein neuer Zahlungsempfänger angelegt.",
+            "suggest_rules_info_new_payee": "Eine vorgeschlagene Regel kann für eine bekannte Marke einen neuen Zahlungsempfänger vorschlagen; er wird erst angelegt, wenn Sie die Regel speichern."
           }
         }
       }

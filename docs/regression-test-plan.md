@@ -1418,9 +1418,9 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       Budget.
 - [ ] Inbox count 📱: the badge equals due recurring templates + pending invites +
       sources whose last sync failed/partially failed + failed imports + queued
-      imports + suggested rules; skipped rows are not counted.
-- [ ] Inbox page 📱: sections appear in order Due, To review, Suggested rules, Sync problems,
-      Failed imports, Skipped (collapsed), Sharing; empty sections are hidden; with
+      imports + suggested rules; skipped rows are not
+      counted.
+- [ ] Inbox page 📱: sections appear in order Due, To review, Suggested rules, Sync problems, Failed imports, Skipped (collapsed), Sharing; empty sections are hidden; with
       nothing pending it reads "All caught up". On desktop the heading has no
       breadcrumb above it (the Inbox is not part of Settings).
 - [ ] Inbox clears itself 📱: accepting/declining an invite, importing/skipping
@@ -1471,6 +1471,26 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       to all your imports?". Save is disabled offline and when neither a category nor a
       payee is set. The category picker lists only categories of the suggestion's kind
       (expense or income).
+- [ ] Suggested rule with a new payee 📱 (server with AI, an Apple Pay tap at a well-known chain
+      such as Starbucks that has no payee of that name yet, with "Auto-categorize" off so the
+      tap stays unfilled): the Suggested rules row reads
+      "→ <category> · Starbucks (new)" and the editor's payee field shows "Starbucks (new)". Dismiss
+      creates no payee (Settings → Payees unchanged). On another such suggestion, Save creates the
+      payee "Starbucks" (listed in Settings → Payees and in the transaction payee picker without a
+      reload), the rule naming it, and fills the transactions. If a payee of that name already
+      exists in another case or with punctuation (e.g. "starbucks."), the row and the editor show
+      that payee without "(new)" and Save creates none; when such a payee was created on another
+      device after the Inbox loaded, Save still creates none and the rule names that payee. If the only payee of that name is archived, the
+      row and the editor show no payee (no "(new)"), and Save creates none and saves the rule
+      without a payee. On a payee-only suggestion (no category) whose payee is archived, the
+      editor says "The suggested payee is archived. Choose a payee, or close." and Save stays off
+      until a payee or category is picked; when the payee is archived after the editor opened,
+      Save posts no rule (no error toast) and shows the same message. On a suggestion naming an
+      existing payee that is archived (in Settings → Payees) while the editor is open, Save posts
+      no rule, the payee field empties and the same message shows until a payee is picked or the
+      field is cleared. Picking another payee in the editor saves the rule with that payee and
+      creates none. With the network dropped right after tapping Save and Save tapped again,
+      Settings → Payees shows ONE "Starbucks".
 - [ ] Suggested rule retry 📱: when Save created the rule but the accept failed (an error
       toast), Cancel, reopen the row and Save again: Import rules shows ONE rule for it, and an
       edited match on the retry is saved into that same rule.
@@ -1483,6 +1503,51 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       no matching rule, whose category or payee stays empty, adds a Suggested rules row to the
       Inbox within about a minute, without a reload once the app is refocused (or within 60 s
       of a SimpleFIN sync on the page that ran it); with no AI configured, none appears. 📱
+- [ ] Automatic assignment 📱 (server with `ECONUMO_AI_DSN`, "Auto-categorize" on): an Apple
+      Pay tap at a well-known merchant (e.g. Starbucks), no rule matching it, gets a category
+      and a payee within about a minute (the payee is created when the owner has none of that
+      name); a tap at an unknown local shop gets a category and no
+      payee. No Inbox item appears for the assignment itself. Without a reload (refocus the app
+      after an Apple Pay tap; within 60 s of a SimpleFIN sync on the page that ran it), the
+      transaction and the budget show the category and the new payee by name, and the payee is
+      in Settings → Payees and the transaction payee picker. A tap that gets a payee this way
+      loses its description (the merchant text, now the payee's job); one that gets only a
+      category keeps it, and so does a tap whose description was edited before the AI answered.
+      A SimpleFIN row given a payee keeps the bank's text as its description.
+- [ ] AI mark 📱: a tap the AI filled shows a small sparkle instead of the import arrow in the
+      account's list (on desktop, hovering it shows "Set by AI"), and its preview shows the same small
+      sparkle in front of the category name and in front of the payee name (the payee only when it has
+      one; no separate "Set by AI" line; hovering a sparkle shows "Set by AI"). A transaction the AI did not fill, or one a rule filled,
+      shows no sparkle (an imported one shows the import arrow). Changing anything on it by hand
+      (category, payee, description, amount, date, tag, labels or account; online, or offline
+      while the change waits to be sent) swaps the list's sparkle back to the import arrow and
+      drops both sparkles from the preview at once, and it stays that way after the sync; so does
+      dragging it into another day. Opening it and saving without a change, or dragging it to
+      another place within its day, keeps the sparkle. A
+      rule applied to it afterwards that fills its
+      empty payee removes the sparkle on every device after the next sync. "Set by AI" reads in
+      all 11 languages.
+- [ ] Automatic assignment never changes a value already set 📱: a payee a rule set is kept
+      while the AI fills the empty category. A tap whose category a rule set (payee left empty),
+      or one given a category by hand within the minute before the AI answers, gets nothing
+      assigned: its payee stays empty, though a Suggested rules row may still appear for it.
+- [ ] With "Auto-categorize" off 📱, new taps stay without a category
+      and payee (rule suggestions still appear while "Suggest rules" is on); with both switches
+      off nothing is assigned or suggested.
+- [ ] Rule suggestions for auto-filled taps 📱: with both switches on, taps at the same merchant
+      are filled AND listed under Suggested rules ("<n> transactions"); saving the rule fills
+      nothing more on them and closes with no "Updated 0 transactions" toast. Changing anything on
+      one tap by hand (even only its description) removes it from that suggestion.
+- [ ] A hand edit after an AI fill 📱: change an auto-filled tap's category (or payee) by hand,
+      then set it back to the value the AI chose: the tap is no longer listed under that Suggested
+      rules row. Giving it another category and clearing its payee also removes it (it never
+      comes back under a suggestion it disagrees with). Editing only its description or amount
+      removes it too; saving it without a change keeps it listed. The same holds
+      for a category or description changed through the MCP `update_transaction` tool, and a
+      category or tag changed through `bulk_update_transactions`.
+- [ ] With both switches on and a Suggested rules row that sets only a payee (no category) for a
+      merchant, a new tap there still gets a category within about a minute and is listed under
+      that row; with "Auto-categorize" off it is only listed, with no AI call. 📱
 - [ ] Two taps at the same new merchant a second apart give ONE Suggested rules row with
       "2 transactions". 📱
 - [ ] On a server with only `model`, a Suggested rules row keeps the chat model's category and gets a
@@ -1515,6 +1580,10 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       merchant gets its own row. 📱
 - [ ] Dismiss, then the next tap at that merchant suggests again (dismissal is not
       remembered). 📱
+- [ ] The "Suggest rules" AI switch 📱: with it off there is no Suggested rules section and its
+      rows leave the badge; switching it back on shows its open rows again.
+- [ ] Switching "Use AI features" off clears Suggested rules from the Inbox and the badge at
+      once; they do not come back after switching it on again. 📱
 - [ ] The AI match text in "Create an import rule" (server with AI): opening the editor from an
       imported transaction fills the match with a short merchant text found in the payee,
       at least 3 characters (a row with no payee text keeps the default and sends no AI request), still editable; with no
@@ -3705,8 +3774,9 @@ User C sees none of it.
 - [ ] AI features 📱 (Settings → Profile → Preferences, after Usage
       statistics): the row shows only when the server has an AI provider
       (`ECONUMO_AI_DSN`); without one it is absent. Tapping it opens a dialog
-      (bottom sheet on a phone) laid out like Usage statistics: first "Your
-      financial and personal data stays private and is never sent to AI.", then,
+      (bottom sheet on a phone) laid out like Usage statistics: first "Econumo
+      sends AI only what a feature needs, and asks or tells you before any of your financial
+      data is sent.", then,
       muted, "AI helps you keep your finances organized and makes Econumo easier
       to use.", then a card with a "Use AI features" switch (no other text), on
       for a user who never touched it. Check the same order and register in
@@ -3721,6 +3791,28 @@ User C sees none of it.
       default, no savings flagged); the import wizard's column guess reaches no
       AI (`suggest-import-columns` logs `outcome=opted_out`).
       Switching it back on brings suggestions for new imports only.
+      While on, two more switches appear right below that card, with no group
+      heading, both on by default: "Auto-categorize" first, then "Suggest rules"
+      (German "Automatisch kategorisieren", "Regeln vorschlagen");
+      they are disabled offline and vanish when "Use AI
+      features" is switched off. Turning one off persists across a reload and
+      keeps the other as it was; turning both off in quick succession leaves
+      both off. A refused switch write shows one error toast, even when a
+      quick second toggle after it went through.
+- [ ] AI data info 📱 (the AI features dialog): "Suggest rules" and
+      "Auto-categorize" each have an (i) button after their label ("Use AI features" has none)
+      (screen reader: "What data the AI uses"). Tapping it opens a modal (a
+      bottom sheet on phones) over the AI dialog, titled with that switch's
+      name, with a Close button; the switch does not flip. Close, Escape or
+      tapping outside it closes only the modal: the AI dialog stays open and
+      keyboard focus is back on the (i) button.
+      "Suggest rules" and "Auto-categorize" each give one line on what the
+      switch does, one on the AI possibly creating a payee for a well-known
+      brand (for a rule, only when you save it), "The AI sees:" with six items (merchant text, income or
+      expense, account name and currency, category names, payees that might
+      match, language and time zone), the same "Never sent" line and a note
+      that both use the same requests. The buttons also work offline; the same
+      in German ("Welche Daten die KI verwendet").
 - [ ] Create a personal token with scope "full" — it works everywhere; an
       "ingest" token (created via "Configure on this iPhone" or the API) is
       rejected with 401 on every non-import route and accepted on

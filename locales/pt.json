@@ -654,7 +654,8 @@
         "select_all": "Selecionar todas",
         "deselect_all": "Desselecionar todas"
       }
-    }
+    },
+    "ai_assigned": "Definido pela IA"
   },
   "debts": {
     "list": {
@@ -1246,6 +1247,9 @@
     "suggestions": {
       "dismiss": "Ignorar",
       "hint": "Regras sugeridas pela IA para as transações importadas automaticamente. Toque numa para a rever e guardar.",
+      "new_payee": "{name} (novo)",
+      "payee_archived": "O beneficiário sugerido está arquivado. Escolha um beneficiário ou feche.",
+      "payee_gone": "O beneficiário escolhido já não existe. Escolha um beneficiário ou feche.",
       "prompt_summary": "Sugerida para {count} transação | Sugerida para {count} transações",
       "transactions": "{count} transação | {count} transações"
     }
@@ -1496,7 +1500,23 @@
             "menu_item": "Funcionalidades de IA",
             "label": "Utilizar funcionalidades de IA",
             "description": "A IA ajuda-o a manter as suas finanças organizadas e torna o Econumo mais fácil de utilizar.",
-            "promise": "O Econumo envia à IA apenas o que cada funcionalidade precisa e pergunta-lhe ou avisa-o antes de enviar quaisquer dados financeiros."
+            "promise": "O Econumo envia à IA apenas o que cada funcionalidade precisa e pergunta-lhe ou avisa-o antes de enviar quaisquer dados financeiros.",
+            "suggest_rules_label": "Sugerir regras",
+            "suggest_fill_label": "Categorizar automaticamente",
+            "info_button": "Que dados a IA utiliza",
+            "info_sees": "A IA vê:",
+            "info_payee": "o texto do comerciante que o seu banco dá à transação",
+            "info_type": "se é uma receita ou uma despesa",
+            "info_account": "o nome e a moeda da conta",
+            "info_categories": "os nomes das suas categorias",
+            "info_payees": "os nomes dos seus beneficiários que possam corresponder",
+            "info_locale": "o seu idioma e fuso horário",
+            "info_never": "Nunca enviados: montantes, saldos, planos do orçamento, datas, notas ou descrições, o seu nome ou e-mail.",
+            "info_imports_shared": "Sugerir regras e Categorizar automaticamente utilizam os mesmos pedidos à IA; com ambas desligadas, não são feitos.",
+            "suggest_rules_info": "Propõe uma regra de importação para um comerciante cujas transações importadas não têm categoria. Nada muda até a guardar.",
+            "suggest_fill_info": "Preenche a categoria e o beneficiário das novas transações importadas que nenhuma regra categorizou.",
+            "suggest_fill_info_new_payee": "Se o comerciante for uma marca conhecida para a qual ainda não tem beneficiário, é criado um novo beneficiário.",
+            "suggest_rules_info_new_payee": "Uma regra sugerida pode propor um novo beneficiário para uma marca conhecida; só é criado quando guardar a regra."
           }
         }
       }

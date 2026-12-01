@@ -29,6 +29,8 @@ import {
   useAcceptImportSuggestion,
   useApplyImportRule,
   useCreateImportRule,
+  useCreateSuggestedPayee,
+  useFreshPayees,
   useImportRules,
   useSuggestMatchText,
   usePreviewImportRule,
@@ -36,13 +38,15 @@ import {
 } from './queries'
 import { RuleCondition } from './RuleCondition'
 import { describeMatch } from './ruleSummary'
-import { ruleSpec, suggestionSpec } from './suggestionRule'
+import { resolveSuggestedPayee, ruleSpec, suggestionSpec } from './suggestionRule'
 
 const PREVIEW_DEBOUNCE_MS = 300
 // mirrors model.MaxImportRuleLabels — the server rejects a longer set
 const MAX_RULE_LABELS = 10
 
 const ALL_SCOPE: ImportRuleScopeDto = { scope: 'all', runId: '', scopeSourceId: '' }
+// the payee picker's entry for a suggested payee that does not exist yet; never sent
+const NEW_PAYEE = 'new-payee'
 
 type Step = 'define' | 'apply' | 'all'
 
@@ -365,44 +369,87 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
   const [matchValue, setMatchValue] = useState(suggestion.matchText)
   const [categoryId, setCategoryId] = useState(suggestion.categoryId)
   const [payeeId, setPayeeId] = useState(suggestion.payeeId)
+  // the suggested payee to create on Save; picking any payee drops it
+  const [newPayeeName, setNewPayeeName] = useState(suggestion.payeeName || '')
   const [step, setStep] = useState<'define' | 'all'>('define')
   const [ruleId, setRuleId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // Save found the suggested payee archived and the rule would set nothing: nothing was posted
+  const [payeeArchived, setPayeeArchived] = useState(false)
+  // Save found the chosen existing payee archived, deleted or merged away since the list loaded:
+  // nothing was posted
+  const [chosenPayeeLost, setChosenPayeeLost] = useState<'' | 'archived' | 'gone'>('')
+
+  const ownerId = user?.id
+  // a payee of that name made since the suggestion was written (or on another device) is used as is;
+  // one archived meanwhile means no payee, and nothing to create
+  const named = newPayeeName ? resolveSuggestedPayee(payees, newPayeeName, ownerId) : undefined
+  const proposedName = named?.kind === 'archived' ? '' : newPayeeName
+  const knownPayeeId = newPayeeName ? (named?.kind === 'active' ? named.payee.id : '') : payeeId
 
   const spec: ImportRuleSpecDto = useMemo(() => ({
     sourceId: '', action: 'classify', matchField, matchType, matchValue, isCaseSensitive: false,
-    categoryId, payeeId, tagId: '', labelIds: [], priority: 0,
-  }), [matchField, matchType, matchValue, categoryId, payeeId])
-  // the server refuses (and will not preview) a classify rule that sets nothing
-  const complete = spec.matchValue.trim() !== '' && (categoryId !== '' || payeeId !== '')
+    categoryId, payeeId: knownPayeeId, tagId: '', labelIds: [], priority: 0,
+  }), [matchField, matchType, matchValue, categoryId, knownPayeeId])
+  // the server refuses (and will not preview) a classify rule that sets nothing; a payee still to
+  // be created is set only once Save makes it, so it allows Save but no preview
+  const previewable = spec.matchValue.trim() !== '' && (categoryId !== '' || knownPayeeId !== '')
+  const complete = previewable || (spec.matchValue.trim() !== '' && proposedName !== '')
 
   const preview = usePreviewImportRule()
   const allPreview = usePreviewImportRule()
   const create = useCreateImportRule()
   const update = useUpdateImportRule()
   const accept = useAcceptImportSuggestion()
+  const createPayee = useCreateSuggestedPayee()
+  const freshPayees = useFreshPayees()
   const { mutate: runPreview } = preview
 
   useEffect(() => {
-    if (step !== 'define' || !complete) {
+    if (step !== 'define' || !previewable) {
       return
     }
     const handle = setTimeout(() => runPreview({ spec, scope: ALL_SCOPE }), PREVIEW_DEBOUNCE_MS)
     return () => clearTimeout(handle)
-  }, [spec, step, complete, runPreview])
+  }, [spec, step, previewable, runPreview])
 
-  const ownerId = user?.id
   const own = <T extends { ownerUserId: string }>(rows: T[]) => rows.filter((r) => !ownerId || r.ownerUserId === ownerId)
   const fieldLabel = matchField === 'description' ? t('imports.rules.field.description') : t('imports.rules.field.external_payee')
   const typeLabel = t(`imports.rules.type.${matchType}`)
+  const payeeValue = named?.kind === 'new' ? NEW_PAYEE : knownPayeeId
+  const payeeOptions = [
+    ...own(payees).filter((p) => !p.isArchived || p.id === knownPayeeId).map((p) => ({ value: p.id, label: p.name })),
+    ...(payeeValue === NEW_PAYEE ? [{ value: NEW_PAYEE, label: t('imports.suggestions.new_payee', { name: newPayeeName }) }] : []),
+  ]
 
   // The rule takes the suggestion's own id: a Save after a failed accept, a reload or a Cancel
   // replays the rule already stored (create-rule answers it as stored) and brings what this dialog
   // edits up to date, keeping what the rules page may have changed on it since, so one suggestion
   // never leaves two rules behind. A rule deleted meanwhile is simply created again under that id.
+  // A suggested new payee is created first, so the rule can name it.
   const saveAndAccept = async () => {
-    let rule = await create.mutateAsync({ spec, id: suggestion.id })
-    const changed = suggestionSpec(rule, spec)
+    let saving = spec
+    let newPayee = false
+    if (!newPayeeName && payeeId !== '') {
+      const chosen = (await freshPayees()).find((p) => p.id === payeeId)
+      if (!chosen) {
+        return 'chosen-payee-gone' as const
+      }
+      if (chosen.isArchived) {
+        return 'chosen-payee-archived' as const
+      }
+    }
+    if (proposedName) {
+      const made = await createPayee.mutateAsync({ suggestionId: suggestion.id, name: proposedName, ownerUserId: ownerId })
+      saving = { ...spec, payeeId: made.payee?.id ?? '' }
+      newPayee = made.created
+    }
+    // the server refuses a classify rule that sets nothing
+    if (saving.categoryId === '' && saving.payeeId === '') {
+      return undefined
+    }
+    let rule = await create.mutateAsync({ spec: saving, id: suggestion.id })
+    const changed = suggestionSpec(rule, saving)
     if (changed) {
       rule = await update.mutateAsync({ id: rule.id, spec: changed })
     }
@@ -413,7 +460,8 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
       changes: {
         changedMatch: matchField !== suggestion.matchField || matchType !== 'contains' || matchValue !== suggestion.matchText,
         changedCategory: categoryId !== suggestion.categoryId,
-        changedPayee: payeeId !== suggestion.payeeId,
+        changedPayee: suggestion.payeeName ? newPayeeName === '' : payeeId !== suggestion.payeeId,
+        ...(newPayee ? { newPayee: true as const } : {}),
       },
     })
     return { accepted, stored: ruleSpec(rule) }
@@ -422,7 +470,18 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
   const save = async () => {
     setBusy(true)
     try {
-      const { accepted, stored } = await saveAndAccept()
+      const saved = await saveAndAccept()
+      if (saved === undefined) {
+        setNewPayeeName('')
+        setPayeeArchived(true)
+        return
+      }
+      if (saved === 'chosen-payee-archived' || saved === 'chosen-payee-gone') {
+        setPayeeId('')
+        setChosenPayeeLost(saved === 'chosen-payee-gone' ? 'gone' : 'archived')
+        return
+      }
+      const { accepted, stored } = saved
       // the stored rule may carry more than the dialog edits, so the preview uses the rule itself
       // the accept filled the suggestion's own rows, so this counts the others; a row the user
       // edited by hand (one of the suggestion's own included) is left for them, never offered
@@ -431,8 +490,9 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
         setStep('all')
         return
       }
-      // an accept that had already landed (its answer lost) has no count to report
-      if (!accepted.alreadyGone) {
+      // an accept that had already landed (its answer lost) has no count to report, and one that
+      // updated nothing (the AI job had already filled the rows) has nothing to report
+      if (!accepted.alreadyGone && accepted.updated > 0) {
         toast.success(t('imports.rules.prompt.applied_toast', { count: accepted.updated }))
       }
       onDone()
@@ -476,12 +536,23 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
             options={own(categories).filter((c) => (!c.isArchived || c.id === categoryId) && (!suggestion.type || c.type === suggestion.type)).map((c) => ({ value: c.id, label: c.name, icon: c.icon || 'pending' }))} />
         </SelectCard>
         <SelectCard label={t('imports.rules.editor.payee')}>
-          <EntitySelect aria-label={t('imports.rules.editor.payee')} value={payeeId || null} clearable placeholder={t('imports.rules.editor.not_set')}
-            onChange={(id) => setPayeeId(id ?? '')}
-            options={own(payees).filter((p) => !p.isArchived || p.id === payeeId).map((p) => ({ value: p.id, label: p.name }))} />
+          <EntitySelect aria-label={t('imports.rules.editor.payee')} value={payeeValue || null} clearable placeholder={t('imports.rules.editor.not_set')}
+            onChange={(id) => {
+              if (id === NEW_PAYEE) {
+                return
+              }
+              setPayeeId(id ?? '')
+              setNewPayeeName('')
+              setPayeeArchived(false)
+              setChosenPayeeLost('')
+            }}
+            options={payeeOptions} />
         </SelectCard>
+        {(chosenPayeeLost !== '' || ((payeeArchived || named?.kind === 'archived') && categoryId === '')) && knownPayeeId === '' && (
+          <p className="px-1 text-sm text-destructive" role="alert">{t(chosenPayeeLost === 'gone' ? 'imports.suggestions.payee_gone' : 'imports.suggestions.payee_archived')}</p>
+        )}
         <p className="min-h-4 px-1 text-xs text-muted-foreground" aria-live="polite">
-          {!complete || preview.isError
+          {!previewable || preview.isError
             ? ''
             : preview.data === undefined || preview.isPending
               ? t('common.app.modal.loading.data_loading')
@@ -489,7 +560,7 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
         </p>
         <div className={dialogActionsClass}>
           <Button type="button" variant="secondary" onClick={onDone}>{t('common.button.cancel.label')}</Button>
-          <Button type="button" disabled={busy || !online || !complete} onClick={() => void save()}>{t('common.button.save.label')}</Button>
+          <Button type="button" disabled={busy || !online || !complete || (newPayeeName !== '' && ownerId === undefined)} onClick={() => void save()}>{t('common.button.save.label')}</Button>
         </div>
       </div>
     </ResponsiveDialog>

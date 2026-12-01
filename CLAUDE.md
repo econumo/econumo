@@ -386,7 +386,7 @@ global app and prints its secret once. CLI-created users never get a trial.
   the six public `oauth` routes.
 - **Read-only access**: a `readonly` caller gets HTTP 402 on any `POST` outside the
   middleware's allowlist (account security actions, `update-analytics`, `update-ai`,
-  `update-last-seen-version`, declining or approving a `read` authorization). `GET` is never
+  `update-ai-suggestions`, `update-last-seen-version`, declining or approving a `read` authorization). `GET` is never
   restricted.
 - **`Idempotency-Key`** (`internal/web/middleware/idempotency.go`): the SPA sends a UUIDv7 on
   every `POST`. The server checks the table BEFORE the handler and records the key inside the
@@ -542,7 +542,22 @@ surface.
 - **AI rule suggestions** (spec `2026-11-11-ai-import-rule-suggestions-design.md`): after a
   live import leaves rows unclassified, a background job proposes a rule, landing in the
   owner's Inbox. One open suggestion per (owner, merchant, type); one owner's jobs run one at
-  a time.
+  a time. The same AI pass also ASSIGNS the category and payee to those transactions that
+  still have NO category (a rule- or hand-set category means nothing is assigned, even an
+  empty payee; empty fields only, under a transaction row lock, like a rule's write; the link
+  then reads `assigned_by = 'ai'`, which keeps an agreeing rule suggestion listed). The link's
+  `assigned_by` (`rule`/`ai`/NULL) is rewritten by every write of its applied snapshot; a path
+  that leaves the transaction's classification alone keeps it; a hand edit that changes any
+  field the transaction carries (`update-transaction`, MCP update/bulk, a `move-transaction`
+  into another day; a save with no change or a same-day reorder does not count) clears it via the transaction feature's `HandEditListener` (the importer's
+  own writes use `AutomatedUpdateTransaction*`). The AI's payee also clears an Apple Pay tap's
+  description while it is still the merchant text. A missing payee is created only for a merchant the AI flags `wellKnown`
+  whose name no payee carries (an archived one included), and, for a row with similar payees
+  (step 2's candidates), only when the payee decision answered "none" at or above its
+  threshold; no decision model or no such answer = no new payee for that row. A rule
+  suggestion may carry such a name (`payee_name`), created when the user saves the rule. Spec
+  `2026-11-22-ai-import-suggestion-settings-design.md`. User options `ai_suggest_rules` and
+  `ai_suggest_fill` (assign; `update-ai-suggestions`, absent = on); both off = no AI call.
 - **CSV import** (`transaction/import-transaction-list`) into another user's shared account:
   only the owner or an admin of it may add categories, payees, tags or labels to the owner's
   lists; a user-role member's rows use the owner's existing names and leave a new one empty.
@@ -550,16 +565,16 @@ surface.
 ### AI integration (`internal/infra/ai`)
 
 Two kinds of call, each with its own model (`model=` chat, `decision_model=` decisions, via
-OpenRouter). **Chat** (completions): rule suggestions step 1, `suggest-match-text`, the CSV
-import wizard's `suggest-import-columns`. **Decisions** (`/api/alpha/decisions`, one
-yes/no or pick-one answer per question with a confidence): onboarding savings detection (one
-0-1 yes/no probability per account, threshold 0.5), icon suggestions while typing plus the onboarding/import
-icon review (one choice per item over the 255-icon catalogue, described in
-`icons/descriptions.json`, threshold 0.1) and the import payee pick (step 2 of the rule
-suggestion job, one choice per row over candidates + none, threshold 0.5; runs only with
-both models). System prompts are Markdown files in the top-level
-`prompts/`; reply schemas live in `internal/{imports,onboarding}/prompts.go` and
-`internal/transaction/suggest_columns.go`.
+OpenRouter). **Chat** (completions): step 1 of the import job (rule suggestions and automatic
+category/payee assignment), `suggest-match-text`, the CSV import wizard's
+`suggest-import-columns`. **Decisions** (`/api/alpha/decisions`, one yes/no or pick-one answer
+per question with a confidence): onboarding savings detection (one 0-1 yes/no probability per
+account, threshold 0.5), icon suggestions while typing plus the onboarding/import icon review
+(one choice per item over the 255-icon catalogue, described in `icons/descriptions.json`,
+threshold 0.1) and the import payee pick (step 2 of the import job, one choice per row over
+candidates + none, threshold 0.5; runs only with both models). System prompts are Markdown
+files in the top-level `prompts/`; reply schemas live in `internal/{imports,onboarding}/prompts.go`
+and `internal/transaction/suggest_columns.go`.
 
 - **Data allowlist, every prompt**: category names and types; payee, tag, label, envelope and
   account names; currency codes; language; timezone; a transaction's type and the bank's payee text;
@@ -576,8 +591,9 @@ both models). System prompts are Markdown files in the top-level
   `envelope`) avoid only the same budget's other envelopes (client `exclude`) and may share with
   categories; accounts may share icons (top pick). Spec `2026-11-29-distinct-ai-icons-design.md`.
 - **No fallback between kinds**: a decision call needs `decision_model`; without it savings,
-  icon and payee suggestions are off (a chat-only DSN, or a deprecated scheme, loses them; a
-  decisions-only DSN keeps them and loses the chat features). OpenRouter limits 200 questions
+  icon suggestions and the import payee pick among candidates are off (a chat-only DSN, or a
+  deprecated scheme, loses them, while exact payee matches and new payees for rows with no
+  candidates still work; a decisions-only DSN keeps them and loses the chat features). OpenRouter limits 200 questions
   and 255 options per request, so an icon request carries at most 25 questions, a review at
   most 100 items, each request only its own items. The SPA flag `AI_DECISIONS_ENABLED`
   gates icon suggestion and the review refresh.

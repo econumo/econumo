@@ -654,7 +654,8 @@
         "select_all": "全选",
         "deselect_all": "取消全选"
       }
-    }
+    },
+    "ai_assigned": "由 AI 设置"
   },
   "debts": {
     "list": {
@@ -1246,6 +1247,9 @@
     "suggestions": {
       "dismiss": "忽略",
       "hint": "AI 为自动导入的交易建议的规则。点按某条规则即可查看并保存。",
+      "new_payee": "{name}（新）",
+      "payee_archived": "建议的收款人已归档。请选择收款人或关闭。",
+      "payee_gone": "所选收款人已不存在。请选择收款人或关闭。",
       "prompt_summary": "建议用于 {count} 笔交易 | 建议用于 {count} 笔交易",
       "transactions": "{count} 笔交易 | {count} 笔交易"
     }
@@ -1496,7 +1500,23 @@
             "menu_item": "AI 功能",
             "label": "使用 AI 功能",
             "description": "AI 帮助您让财务井井有条，让 Econumo 更易于使用。",
-            "promise": "Econumo 只向 AI 发送功能所需的信息，在发送任何财务数据之前都会先征求你的同意或提前告知你。"
+            "promise": "Econumo 只向 AI 发送功能所需的信息，在发送任何财务数据之前都会先征求你的同意或提前告知你。",
+            "suggest_rules_label": "建议规则",
+            "suggest_fill_label": "自动分类",
+            "info_button": "AI 使用哪些数据",
+            "info_sees": "AI 能看到：",
+            "info_payee": "银行为该笔交易提供的商户文本",
+            "info_type": "这是收入还是支出",
+            "info_account": "账户的名称和货币",
+            "info_categories": "您的分类名称",
+            "info_payees": "可能匹配的收款人名称",
+            "info_locale": "您的语言和时区",
+            "info_never": "绝不发送：金额、余额、预算计划、日期、备注或描述、您的姓名或电子邮箱。",
+            "info_imports_shared": "“建议规则”和“自动分类”使用相同的 AI 请求；两者都关闭时，不会发出这些请求。",
+            "suggest_rules_info": "为导入交易没有分类的商户建议一条导入规则。在您保存之前，不会有任何更改。",
+            "suggest_fill_info": "为没有被任何规则分类的新导入交易填写分类和收款人。",
+            "suggest_fill_info_new_payee": "如果商户是您尚未建立收款人的知名品牌，会创建一个新的收款人。",
+            "suggest_rules_info_new_payee": "建议的规则可以为知名品牌提议一个新的收款人；只有在您保存规则时才会创建。"
           }
         }
       }

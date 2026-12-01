@@ -14524,6 +14524,75 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/user/update-ai-suggestions": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Turns AI rule suggestions and AI suggestions for blank fields of imported transactions on or off for the authenticated user (nothing is deleted when one is turned off) and returns the refreshed user.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Update AI import suggestion switches",
+                "parameters": [
+                    {
+                        "description": "Update AI suggestions request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.UpdateAISuggestionsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.UpdateAISuggestionsResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/user/update-analytics": {
             "post": {
                 "security": [
@@ -15535,6 +15604,9 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "isAiAssigned": {
+                    "type": "integer"
                 },
                 "isImported": {
                     "type": "integer"
@@ -18529,6 +18601,10 @@ const docTemplate = `{
                 "payeeId": {
                     "type": "string"
                 },
+                "payeeName": {
+                    "description": "a payee to create on save, for a well-known merchant; \"\" when none",
+                    "type": "string"
+                },
                 "transactions": {
                     "description": "newest first",
                     "type": "array",
@@ -20665,6 +20741,10 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "isAiAssigned": {
+                    "description": "IsAiAssigned is 1 while any of those links says the AI set the\ncategory and payee (assigned_by 'ai'); int 0/1 like isImported.",
+                    "type": "integer"
+                },
                 "isImported": {
                     "description": "IsImported is 1 when at least one import link (any provider) points at\nthis transaction — int 0/1 like isArchived. Full provenance is a\nseparate per-transaction read (stage 2), so the list carries only the flag.",
                     "type": "integer"
@@ -20830,6 +20910,25 @@ const docTemplate = `{
             }
         },
         "model.UpdateAIResult": {
+            "type": "object",
+            "properties": {
+                "user": {
+                    "$ref": "#/definitions/model.CurrentUserResult"
+                }
+            }
+        },
+        "model.UpdateAISuggestionsRequest": {
+            "type": "object",
+            "properties": {
+                "suggestFill": {
+                    "type": "boolean"
+                },
+                "suggestRules": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "model.UpdateAISuggestionsResult": {
             "type": "object",
             "properties": {
                 "user": {

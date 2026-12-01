@@ -38,48 +38,22 @@ func (s *Service) GetSuggestionList(ctx context.Context, userID vo.Id) (*model.G
 			s.dropSuggestions(ctx, userID, open)
 			return out, nil
 		}
-		// hidden, not dropped: restoring access brings them back
-		if facts.Readonly {
+		// hidden, not dropped: restoring access or the switch brings them back
+		if facts.Readonly || !facts.SuggestRules {
 			return out, nil
 		}
 	}
-	categories, err := s.entities.CategoriesByOwner(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	payees, err := s.entities.PayeesByOwner(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	activeCategories, income := map[vo.Id]bool{}, map[vo.Id]bool{}
-	for _, c := range categories {
-		id, perr := vo.ParseId(c.ID)
-		if perr != nil {
-			continue
-		}
-		if !c.Archived {
-			activeCategories[id] = true
-		}
-		if c.Income {
-			income[id] = true
-		}
-	}
-	activePayees, err := idSet(activeNamed(payees), nil)
+	vocab, err := s.activeEntities(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
 	look := &suggestionLookup{codes: map[vo.Id]string{}, owned: map[vo.Id]bool{}}
 	for i := range open {
 		sg := &open[i]
-		if sg.CategoryID != nil && !activeCategories[*sg.CategoryID] {
-			sg.CategoryID = nil
-		}
-		if sg.PayeeID != nil && !activePayees[*sg.PayeeID] {
-			sg.PayeeID = nil
-		}
+		payee := vocab.listed(sg)
 		var rows []model.ImportSuggestionTransactionResult
-		if sg.CategoryID != nil || sg.PayeeID != nil {
-			rows, err = s.pendingSuggestionRows(ctx, userID, sg, income, look)
+		if sg.CategoryID != nil || sg.PayeeID != nil || sg.PayeeName != nil {
+			rows, err = s.pendingSuggestionRows(ctx, userID, sg, payee, vocab.income, look)
 			if err != nil {
 				return nil, err
 			}
@@ -99,21 +73,22 @@ func (s *Service) GetSuggestionList(ctx context.Context, userID vo.Id) (*model.G
 		}
 		out.Items = append(out.Items, model.ImportSuggestionResult{
 			Id: sg.ID.String(), MatchField: sg.MatchField, MatchText: sg.MatchText, Type: sg.Type.Alias(),
-			CategoryId: idString(sg.CategoryID), PayeeId: idString(sg.PayeeID), Transactions: rows,
+			CategoryId: idString(sg.CategoryID), PayeeId: idString(sg.PayeeID), PayeeName: derefString(sg.PayeeName), Transactions: rows,
 		})
 	}
 	return out, nil
 }
 
 // dropSuggestions deletes the open suggestions of a user who opted out of AI,
-// best effort: they are hidden either way and the next read retries.
+// both kinds, best effort: they are hidden either way and the next read retries.
 func (s *Service) dropSuggestions(ctx context.Context, userID vo.Id, open []model.ImportSuggestion) {
 	if err := s.deleteSuggestions(ctx, open); err != nil {
 		slog.Warn("import suggestion cleanup failed", "user_id", userID.String(), "err_type", fmt.Sprintf("%T", err))
 	}
 }
 
-// ClearSuggestions deletes the user's open suggestions: they turned AI off.
+// ClearSuggestions deletes the user's open rule suggestions: they turned AI
+// off.
 func (s *Service) ClearSuggestions(ctx context.Context, userID vo.Id) error {
 	open, err := s.repo.ListOpenSuggestionsByUser(ctx, userID)
 	if err != nil {
@@ -122,18 +97,87 @@ func (s *Service) ClearSuggestions(ctx context.Context, userID vo.Id) error {
 	return s.deleteSuggestions(ctx, open)
 }
 
+// deleteSuggestions deletes in id order, the order a job locks them in.
 func (s *Service) deleteSuggestions(ctx context.Context, open []model.ImportSuggestion) error {
-	if len(open) == 0 {
-		return nil
+	ids := make([]vo.Id, 0, len(open))
+	for _, sg := range open {
+		ids = append(ids, sg.ID)
 	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i].String() < ids[j].String() })
 	return s.tx.WithTx(ctx, func(ctx context.Context) error {
-		for _, sg := range open {
-			if err := s.repo.DeleteSuggestion(ctx, sg.ID); err != nil {
+		for _, id := range ids {
+			if err := s.repo.DeleteSuggestion(ctx, id); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+// listed narrows sg to what the list offers: an archived category or payee
+// is dropped and a new-payee name reads as the payee it now resolves to. It
+// returns the payee sg then sets.
+func (v activeIDs) listed(sg *model.ImportSuggestion) suggestionPayee {
+	if sg.CategoryID != nil && !v.categories[*sg.CategoryID] {
+		sg.CategoryID = nil
+	}
+	if sg.PayeeID != nil && !v.payees[*sg.PayeeID] {
+		sg.PayeeID = nil
+	}
+	return v.names.payeeOf(sg)
+}
+
+// payeeOf resolves sg's new-payee name (resolveName) and returns the payee sg
+// then sets. A new-payee name agrees with any payee of that name, not only
+// the one it resolves to. The list and the import job both judge agreement
+// through it.
+func (n payeeNames) payeeOf(sg *model.ImportSuggestion) suggestionPayee {
+	var payeeName string
+	if sg.PayeeID == nil && sg.PayeeName != nil {
+		payeeName = similarityText(*sg.PayeeName)
+	}
+	n.resolveName(sg)
+	if sg.PayeeID == nil && sg.PayeeName == nil {
+		payeeName = ""
+	}
+	return suggestionPayee{id: sg.PayeeID, name: payeeName, keys: n.keys}
+}
+
+// activeIDs is the caller's non-archived categories and payees, as
+// a suggestion may name them, plus which categories are income ones, and
+// every payee's name for a suggestion's new-payee name.
+type activeIDs struct {
+	categories, payees, income map[vo.Id]bool
+	names                      payeeNames
+}
+
+func (s *Service) activeEntities(ctx context.Context, userID vo.Id) (activeIDs, error) {
+	categories, err := s.entities.CategoriesByOwner(ctx, userID)
+	if err != nil {
+		return activeIDs{}, err
+	}
+	payees, err := s.entities.PayeesByOwner(ctx, userID)
+	if err != nil {
+		return activeIDs{}, err
+	}
+	v := activeIDs{categories: map[vo.Id]bool{}, income: map[vo.Id]bool{}}
+	for _, c := range categories {
+		id, perr := vo.ParseId(c.ID)
+		if perr != nil {
+			continue
+		}
+		if !c.Archived {
+			v.categories[id] = true
+		}
+		if c.Income {
+			v.income[id] = true
+		}
+	}
+	if v.payees, err = idSet(activeNamed(payees), nil); err != nil {
+		return activeIDs{}, err
+	}
+	v.names = newPayeeNames(payees)
+	return v, nil
 }
 
 // suggestionLookup caches per-account answers within one list read: many
@@ -145,8 +189,13 @@ type suggestionLookup struct {
 
 // pendingSuggestionRows keeps a transaction while it is live, on an account
 // the caller owns, still of the suggestion's type (an edit can change it) and
-// still empty in a field the suggestion would set.
-func (s *Service) pendingSuggestionRows(ctx context.Context, userID vo.Id, sg *model.ImportSuggestion, income map[vo.Id]bool, look *suggestionLookup) ([]model.ImportSuggestionTransactionResult, error) {
+// still empty in a field the suggestion would set. A row the AI job filled in
+// (assigned_by 'ai') also stays while it carries every value the suggestion sets: the rule is
+// still worth offering for it. A row that carries a different value than the
+// suggestion sets counts against it and goes, even with another field still
+// empty and whoever classified it. A new-payee name sets the payee and is carried by any
+// payee of that name (normalized).
+func (s *Service) pendingSuggestionRows(ctx context.Context, userID vo.Id, sg *model.ImportSuggestion, payee suggestionPayee, income map[vo.Id]bool, look *suggestionLookup) ([]model.ImportSuggestionTransactionResult, error) {
 	type pending struct {
 		live *model.Transaction
 		link *model.ImportTransactionLink
@@ -157,12 +206,7 @@ func (s *Service) pendingSuggestionRows(ctx context.Context, userID vo.Id, sg *m
 		if err != nil {
 			return nil, err
 		}
-		if live == nil || live.Type != sg.Type {
-			continue
-		}
-		wantsCategory := sg.CategoryID != nil && live.CategoryID == nil && categoryFits(*sg.CategoryID, income, live.Type)
-		wantsPayee := sg.PayeeID != nil && live.PayeeID == nil
-		if wantsCategory || wantsPayee {
+		if rowListed(sg, l, live, payee, income) {
 			kept = append(kept, pending{live: live, link: l})
 		}
 	}
@@ -192,6 +236,46 @@ func (s *Service) pendingSuggestionRows(ctx context.Context, userID vo.Id, sg *m
 		})
 	}
 	return rows, nil
+}
+
+// rowListed is the list's check for one row of sg (as listed narrowed it),
+// shared with accept so it never fills a row the user was not shown.
+func rowListed(sg *model.ImportSuggestion, l *model.ImportTransactionLink, live *model.Transaction, payee suggestionPayee, income map[vo.Id]bool) bool {
+	if live == nil || live.Type != sg.Type {
+		return false
+	}
+	wantsCategory := sg.CategoryID != nil && live.CategoryID == nil && categoryFits(*sg.CategoryID, income, live.Type)
+	wantsPayee := (sg.PayeeID != nil || sg.PayeeName != nil) && live.PayeeID == nil
+	if wantsCategory || wantsPayee {
+		return carriedAgrees(sg.CategoryID, live.CategoryID) && (live.PayeeID == nil || payee.agrees(live.PayeeID))
+	}
+	return l.AssignedBy == model.ImportAssignedByAI && agrees(sg.CategoryID, live.CategoryID) && payee.agrees(live.PayeeID)
+}
+
+// agrees: a field the suggestion does not set agrees with any value.
+func agrees(want, have *vo.Id) bool {
+	return want == nil || (have != nil && *have == *want)
+}
+
+// suggestionPayee is the payee a suggestion sets: an id, or a new-payee name
+// (normalized), which also names the payee it resolved to, if any.
+type suggestionPayee struct {
+	id   *vo.Id
+	name string
+	keys map[vo.Id]string
+}
+
+// agrees: a name agrees with a payee of that name, whichever one.
+func (p suggestionPayee) agrees(have *vo.Id) bool {
+	if p.name != "" {
+		return have != nil && p.keys[*have] == p.name
+	}
+	return agrees(p.id, have)
+}
+
+// carriedAgrees: an empty field does not disagree.
+func carriedAgrees(want, have *vo.Id) bool {
+	return have == nil || agrees(want, have)
 }
 
 // suggestionTarget resolves a suggestion's link to its live transaction, or
@@ -259,9 +343,9 @@ func (s *Service) ownedOpenSuggestion(ctx context.Context, userID vo.Id, rawID s
 
 // AcceptSuggestion runs after the client created a rule from the suggestion.
 // It is not apply-rule: that skips any row the user touched, while here a
-// row whose payee was set by hand still gets its empty category. A field the
-// user set is never overwritten, and a row the saved rule no longer matches
-// is left alone.
+// row whose payee was set by hand still gets its empty category. It fills
+// only the rows the list shows (rowListed), a field the user set is never
+// overwritten, and a row the saved rule no longer matches is left alone.
 func (s *Service) AcceptSuggestion(ctx context.Context, userID vo.Id, req model.AcceptImportSuggestionRequest) (*model.AcceptImportSuggestionResult, error) {
 	sg, err := s.ownedOpenSuggestion(ctx, userID, req.Id)
 	if err != nil {
@@ -309,12 +393,26 @@ func (s *Service) AcceptSuggestion(ctx context.Context, userID vo.Id, req model.
 				walked = append(walked, id)
 			}
 		}
+		// The rows it may write are locked in id order, after the suggestion
+		// (the AI job's order), and only then read: a write committed since
+		// the list was read is neither reverted nor missed by the checks.
+		if err := s.lockLinkedRows(ctx, walked); err != nil {
+			return err
+		}
+		// A row the list hides (it carries a value that disagrees with the
+		// suggestion) is not filled either; it is released with the rest.
+		vocab, err := s.activeEntities(ctx, userID)
+		if err != nil {
+			return err
+		}
+		shown := *sg
+		payee := vocab.listed(&shown)
 		for _, linkID := range walked {
 			l, live, err := s.suggestionTarget(ctx, userID, linkID)
 			if err != nil {
 				return err
 			}
-			if live == nil || live.Type != sg.Type || (rule.SourceID != nil && *rule.SourceID != l.SourceID) || !matchRule(*rule, linkEvent(l)) {
+			if !rowListed(&shown, l, live, payee, vocab.income) || (rule.SourceID != nil && *rule.SourceID != l.SourceID) || !matchRule(*rule, linkEvent(l)) {
 				continue
 			}
 			next := model.ImportClassification{CategoryID: live.CategoryID, PayeeID: live.PayeeID, TagID: live.TagID, LabelIDs: live.LabelIDs}
@@ -342,8 +440,8 @@ func (s *Service) AcceptSuggestion(ctx context.Context, userID vo.Id, req model.
 			if fillPayee {
 				l.AppliedPayeeID = next.PayeeID
 			}
-			l.AppliedRuleID = next.RuleID
-			if err := s.repo.UpdateLink(ctx, l); err != nil {
+			l.AppliedRuleID, l.AssignedBy = next.RuleID, model.ImportAssignedByRule
+			if err := s.updateRuleLink(ctx, l); err != nil {
 				return err
 			}
 			out.Updated++
@@ -361,6 +459,33 @@ func (s *Service) AcceptSuggestion(ctx context.Context, userID vo.Id, req model.
 	}
 	reqctx.AddLogAttr(ctx, "updated", out.Updated)
 	return out, nil
+}
+
+// lockLinkedRows takes the row lock of each live transaction the links point
+// at, in id order.
+func (s *Service) lockLinkedRows(ctx context.Context, linkIDs []vo.Id) error {
+	seen := map[vo.Id]bool{}
+	var ids []vo.Id
+	for _, id := range linkIDs {
+		l, err := s.repo.GetLink(ctx, id)
+		if isNotFoundErr(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if l.TransactionID != nil && !seen[*l.TransactionID] {
+			seen[*l.TransactionID] = true
+			ids = append(ids, *l.TransactionID)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i].String() < ids[j].String() })
+	for _, id := range ids {
+		if err := s.repo.LockTransactionRow(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DismissSuggestion is not remembered: a later tap from the same merchant
