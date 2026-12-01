@@ -3798,9 +3798,11 @@ User C sees none of it.
       quick second toggle after it went through.
 - [ ] AI data info 📱 (the AI features dialog): "Use AI features", "Suggest
       rules" and "Auto-categorize" each have an (i) button after their label
-      (screen reader: "What data the AI uses"). Tapping it opens a text right
-      under that switch, and tapping again closes it; the switch does not
-      flip. "Use AI features" lists five features (Suggest rules and
+      (screen reader: "What data the AI uses"). Tapping it opens a modal (a
+      bottom sheet on phones) over the AI dialog, titled with that switch's
+      name, with a Close button; the switch does not flip. Close, Escape or
+      tapping outside it closes only the modal: the AI dialog stays open and
+      keyboard focus is back on the (i) button. "Use AI features" lists five features (Suggest rules and
       Auto-categorize, pre-filling a new import rule, icons, savings
       accounts in Getting started, CSV columns) with the data each sends, and
       ends with "Never sent: amounts, balances, budget plans, dates, notes or
