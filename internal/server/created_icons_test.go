@@ -7,12 +7,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/test/fixture"
+	appuser "github.com/econumo/econumo/internal/user"
 )
 
 // mcp calls one MCP tool as the env's user and fails unless it succeeded.
@@ -81,6 +83,7 @@ func probs(p map[string]float64) ai.Answer {
 // of the user's shows.
 func TestCreatedIcons_RESTCategoryGetsAFreeIcon(t *testing.T) {
 	e := newOnbEnv(t, stepNow)
+	e.exec(`UPDATE users SET language = ? WHERE id = ?`, "de", e.user)
 	e.f.Category(fixture.Category{UserID: e.user, Name: "Shop", Type: 0, Icon: "shopping_cart"})
 	e.dec.icons = func(_, name string) ai.Answer {
 		return probs(map[string]float64{"shopping_cart": 0.7, "local_grocery_store": 0.3})
@@ -143,6 +146,41 @@ func TestCreatedIcons_RESTEnvelopeIsDistinctWithinItsBudget(t *testing.T) {
 	}
 	if asked := e.askedNames("envelopes"); !slices.Equal(asked, []string{"Eating out"}) {
 		t.Fatalf("asked = %v", asked)
+	}
+}
+
+// A partner adding an envelope to the owner's budget: the owner's settings,
+// language and time zone apply, not the partner's request.
+func TestCreatedIcons_EnvelopeByAPartnerUsesTheOwnersFacts(t *testing.T) {
+	e := newOnbEnv(t, stepNow)
+	e.exec(`UPDATE users SET language = ?, timezone = ? WHERE id = ?`, "fr", "Europe/Paris", e.user)
+	partner := e.f.User(fixture.User{Name: "Partner", Email: "partner@example.test"})
+	partnerToken := "eco_pat_created-icons-partner-token-000000000000000"
+	exp := stepNow.Add(24 * time.Hour)
+	e.f.AccessToken(fixture.AccessToken{UserID: partner, Kind: "personal", TokenHash: appuser.HashAccessToken(partnerToken), ExpiresAt: &exp})
+	budget := e.f.Budget(fixture.Budget{UserID: e.user, StartedAt: "2026-01-01 00:00:00"})
+	e.f.BudgetAccess(budget, partner, int(model.BudgetRoleUser), true)
+	e.dec.icons = func(string, string) ai.Answer { return pick("restaurant") }
+
+	raw, _ := json.Marshal(map[string]any{"budgetId": budget, "id": fixture.NewID(), "name": "Essen", "icon": model.PlaceholderIcon, "currencyId": e.eur, "categories": []string{}})
+	req, _ := http.NewRequest(http.MethodPost, e.url+"/api/v1/budget/create-envelope", strings.NewReader(string(raw)))
+	req.Header.Set("Authorization", "Bearer "+partnerToken)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept-Language", "de")
+	req.Header.Set("X-Timezone", "Asia/Tokyo")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("create-envelope: %d", resp.StatusCode)
+	}
+	if got := e.str(`SELECT icon FROM budgets_envelopes WHERE budget_id = ?`, budget); got != "restaurant" {
+		t.Fatalf("icon = %q", got)
+	}
+	if n := len(e.dec.states); n != 1 || !strings.Contains(e.dec.states[0], `"language":"fr"`) || !strings.Contains(e.dec.states[0], `"timezone":"Europe/Paris"`) {
+		t.Fatalf("states = %v", e.dec.states)
 	}
 }
 
@@ -266,5 +304,12 @@ func TestCreatedIcons_ImportCategoryForASharedAccountOwner(t *testing.T) {
 	slices.Sort(asked)
 	if !slices.Equal(asked, []string{"Kino", "Lebensmittel"}) {
 		t.Fatalf("asked = %v, want each category once", asked)
+	}
+}
+
+func (e *onbEnv) exec(query string, args ...any) {
+	e.t.Helper()
+	if _, err := e.db.Raw.Exec(e.db.Rebind(query), args...); err != nil {
+		e.t.Fatalf("%s: %v", query, err)
 	}
 }

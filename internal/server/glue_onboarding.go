@@ -69,6 +69,7 @@ func (r *OnboardingAccountReader) AccountsByIDs(ctx context.Context, ids []vo.Id
 
 type onboardingUserFactsRepo interface {
 	GetTimezone(ctx context.Context, id vo.Id) (string, error)
+	GetLanguage(ctx context.Context, id vo.Id) (string, error)
 	GetByID(ctx context.Context, id vo.Id) (*model.User, error)
 }
 
@@ -84,6 +85,10 @@ func NewOnboardingUserFacts(users onboardingUserFactsRepo, clk port.Clock) *Onbo
 
 func (t *OnboardingUserFacts) StoredTimezone(ctx context.Context, userID vo.Id) (string, error) {
 	return t.users.GetTimezone(ctx, userID)
+}
+
+func (t *OnboardingUserFacts) StoredLanguage(ctx context.Context, userID vo.Id) (string, error) {
+	return t.users.GetLanguage(ctx, userID)
 }
 
 func (t *OnboardingUserFacts) AIInactive(ctx context.Context, userID vo.Id) (bool, error) {

@@ -26,11 +26,12 @@ type AccountReader interface {
 }
 
 // UserFacts is what the AI jobs read about the user: the stored IANA timezone
-// ("" when never seen) and whether AI is inactive for them, opted out or
+// ("" when never seen) and language ("" when unknown), and whether AI is inactive for them, opted out or
 // read-only (then no job starts). IconAIInactive is also true while their
 // "Suggest icons" switch is off.
 type UserFacts interface {
 	StoredTimezone(ctx context.Context, userID vo.Id) (string, error)
+	StoredLanguage(ctx context.Context, userID vo.Id) (string, error)
 	AIInactive(ctx context.Context, userID vo.Id) (bool, error)
 	IconAIInactive(ctx context.Context, userID vo.Id) (bool, error)
 }

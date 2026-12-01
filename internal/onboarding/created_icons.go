@@ -33,7 +33,7 @@ func (s *Service) AssignCreatedIcons(ctx context.Context, ownerID vo.Id, kind st
 		return
 	}
 	only := idSet(ids[:min(len(ids), maxIconReviewItems)])
-	s.runJob(ownerID, withPart(jobCreatedIcons, kind), s.promptContext(ctx, ownerID), func(jobCtx context.Context, facts promptFacts) error {
+	s.runJob(ownerID, withPart(jobCreatedIcons, kind), s.ownerPromptContext(ctx, ownerID), func(jobCtx context.Context, facts promptFacts) error {
 		switch kind {
 		case model.SuggestIconCategory:
 			return s.reviewCategoryIcons(jobCtx, ownerID, facts, only)
@@ -44,6 +44,22 @@ func (s *Service) AssignCreatedIcons(ctx context.Context, ownerID vo.Id, kind st
 		}
 		return nil
 	})
+}
+
+// ownerPromptContext is the owner's stored language and timezone: the request
+// that created the items may be another user's (a partner adding an envelope
+// to the owner's budget, an import into the owner's shared account). An
+// unreadable fact is left empty; an unknown language is English.
+func (s *Service) ownerPromptContext(ctx context.Context, ownerID vo.Id) promptFacts {
+	f := promptFacts{Language: "en"}
+	if s.users == nil {
+		return f
+	}
+	if lang, err := s.users.StoredLanguage(ctx, ownerID); err == nil && lang != "" {
+		f.Language = lang
+	}
+	f.Timezone, _ = s.users.StoredTimezone(ctx, ownerID)
+	return f
 }
 
 // reviewEnvelopeIcons asks for an icon per live envelope of the budget in only

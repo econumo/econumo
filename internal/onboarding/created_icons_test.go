@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
@@ -81,23 +82,33 @@ func newCreatedSvc(users onboarding.UserFacts) (*onboarding.Service, *iconDecide
 }
 
 func TestAssignCreatedIcons_CategoryGetsAFreeIcon(t *testing.T) {
-	svc, dec, lim, cats, _, _ := newCreatedSvc(fakeTimezones{})
+	svc, dec, lim, cats, _, _ := newCreatedSvc(fakeTimezones{language: "fr"})
 	svc.SetIconUsage(fakeIconUsage{model.PlaceholderIcon, model.PlaceholderIcon, "shopping_cart"})
 	dec.answer = func(string) ai.Answer {
 		return ai.Answer{Type: ai.QuestionChoice, Choice: "shopping_cart", Probabilities: map[string]float64{"shopping_cart": 0.7, "local_grocery_store": 0.3}}
 	}
-	ctx := reqctx.WithLanguage(context.Background(), "de")
+	// the creator's request (German, Tokyo) may not be the owner's: the owner's stored facts apply
+	ctx := reqctx.WithExplicitLocation(reqctx.WithLanguage(context.Background(), "de"), time.FixedZone("Asia/Tokyo", 9*3600))
 	svc.AssignCreatedIcons(ctx, vo.MustParseId(me), model.SuggestIconCategory, vo.Id{}, ids(cat1))
 
 	reqs := dec.requests()
-	if len(reqs) != 1 || strings.Join(reqs[0].asked(), ",") != "Food" || reqs[0].state.Language != "de" {
-		t.Fatalf("requests = %+v", reqs)
+	if len(reqs) != 1 || strings.Join(reqs[0].asked(), ",") != "Food" || reqs[0].state.Language != "fr" || reqs[0].state.Timezone != "Europe/Zurich" {
+		t.Fatalf("requests = %d, first state = %s", len(reqs), reqs[0].raw)
 	}
 	if want := []replacement{{cat1, model.PlaceholderIcon, "local_grocery_store"}}; !slices.Equal(cats.done, want) {
 		t.Fatalf("category icons = %+v", cats.done)
 	}
 	if !slices.Equal(lim.scopes, []string{onboarding.RateScopeSuggestIcon}) {
 		t.Fatalf("reservations = %v", lim.scopes)
+	}
+}
+
+func TestAssignCreatedIcons_UnknownOwnerLanguageIsEnglish(t *testing.T) {
+	svc, dec, _, _, _, _ := newCreatedSvc(fakeTimezones{})
+	dec.answer = func(string) ai.Answer { return choice("restaurant", 0.9) }
+	svc.AssignCreatedIcons(reqctx.WithLanguage(context.Background(), "de"), vo.MustParseId(me), model.SuggestIconCategory, vo.Id{}, ids(cat1))
+	if reqs := dec.requests(); len(reqs) != 1 || reqs[0].state.Language != "en" {
+		t.Fatalf("requests = %d, first state = %s", len(reqs), reqs[0].raw)
 	}
 }
 

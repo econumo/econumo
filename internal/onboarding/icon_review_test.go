@@ -395,6 +395,7 @@ type flakyOptOut struct {
 }
 
 func (*flakyOptOut) StoredTimezone(context.Context, vo.Id) (string, error) { return "UTC", nil }
+func (*flakyOptOut) StoredLanguage(context.Context, vo.Id) (string, error) { return "", nil }
 func (f *flakyOptOut) IconAIInactive(ctx context.Context, id vo.Id) (bool, error) {
 	return f.AIInactive(ctx, id)
 }
@@ -796,6 +797,7 @@ type turnsOffAfter struct {
 }
 
 func (*turnsOffAfter) StoredTimezone(context.Context, vo.Id) (string, error) { return "UTC", nil }
+func (*turnsOffAfter) StoredLanguage(context.Context, vo.Id) (string, error) { return "", nil }
 func (o *turnsOffAfter) IconAIInactive(ctx context.Context, id vo.Id) (bool, error) {
 	return o.AIInactive(ctx, id)
 }

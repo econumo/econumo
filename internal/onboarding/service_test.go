@@ -57,7 +57,12 @@ func (fakeAccounts) AccountsByIDs(_ context.Context, ids []vo.Id) ([]model.Onboa
 	return out, nil
 }
 
-type fakeTimezones struct{ aiOff, iconsOff bool }
+type fakeTimezones struct {
+	aiOff, iconsOff bool
+	language        string
+}
+
+func (f fakeTimezones) StoredLanguage(context.Context, vo.Id) (string, error) { return f.language, nil }
 
 func (fakeTimezones) StoredTimezone(context.Context, vo.Id) (string, error) {
 	return "Europe/Zurich", nil
