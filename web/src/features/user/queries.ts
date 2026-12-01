@@ -240,6 +240,16 @@ export function userAiSuggestFill(user: CurrentUserDto | undefined): boolean {
   return userOption(user, UserOptions.AI_SUGGEST_FILL) !== '0'
 }
 
+export function userAiSuggestIcons(user: CurrentUserDto | undefined): boolean {
+  return userOption(user, UserOptions.AI_SUGGEST_ICONS) !== '0'
+}
+
+// Whether AI icons may be asked for now: AI active for the user and "Suggest icons" on. The
+// server applies the same gate (and needs a decision model, see isAiDecisionsEnabled).
+export function userAiIconsActive(user: CurrentUserDto | undefined): boolean {
+  return userAiActive(user) && userAiSuggestIcons(user)
+}
+
 function withOption(user: CurrentUserDto, name: UserOptions, value: string): CurrentUserDto {
   const options = user.options.some((o) => o.name === name)
     ? user.options.map((o) => (o.name === name ? { ...o, value } : o))
@@ -247,7 +257,7 @@ function withOption(user: CurrentUserDto, name: UserOptions, value: string): Cur
   return { ...user, options }
 }
 
-const aiSuggestionOptions = [UserOptions.AI_SUGGEST_RULES, UserOptions.AI_SUGGEST_FILL]
+const aiSuggestionOptions = [UserOptions.AI_SUGGEST_RULES, UserOptions.AI_SUGGEST_FILL, UserOptions.AI_SUGGEST_ICONS]
 
 // The cached user with only the named option rows taken from another copy of the user.
 function withOptionsFrom(current: CurrentUserDto | undefined, from: CurrentUserDto, names: UserOptions[]): CurrentUserDto {
@@ -259,8 +269,8 @@ function withOptionsFrom(current: CurrentUserDto | undefined, from: CurrentUserD
   }, current)
 }
 
-// Only the two switch rows: a whole user from this write could revert another write in between,
-// such as the main AI switch.
+// Only the suggestion switch rows: a whole user from this write could revert another write in
+// between, such as the main AI switch.
 function withAiSuggestionOptions(current: CurrentUserDto | undefined, from: CurrentUserDto): CurrentUserDto {
   return withOptionsFrom(current, from, aiSuggestionOptions)
 }
@@ -273,7 +283,7 @@ const suggestionBatches = new WeakMap<QueryClient, { server: CurrentUserDto | un
 
 const updateAiSuggestionsKey = ['user', 'update-ai-suggestions'] as const
 
-// Each switch posts both values, taking the other from the cached user, so the cache changes at
+// Each switch posts every value, taking the others from the cached user, so the cache changes at
 // once (onMutate runs at the click, even for a queued write): a second toggle before the first
 // answer must read the first one's value. The writes are queued in one scope so the server
 // commits them in click order and the latest toggle wins.
@@ -294,15 +304,20 @@ export function useUpdateAiSuggestions() {
   return useMutation({
     mutationKey: updateAiSuggestionsKey,
     scope: { id: 'user-update-ai-suggestions' },
-    mutationFn: (body: { suggestRules: boolean; suggestFill: boolean }) => userApi.updateAiSuggestions(body),
-    onMutate: async ({ suggestRules, suggestFill }) => {
+    mutationFn: (body: { suggestRules: boolean; suggestFill: boolean; suggestIcons: boolean }) => userApi.updateAiSuggestions(body),
+    onMutate: async ({ suggestRules, suggestFill, suggestIcons }) => {
       await queryClient.cancelQueries({ queryKey: queryKeys.user })
       const previous = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)
       if (!othersPending() || !suggestionBatches.has(queryClient)) {
         suggestionBatches.set(queryClient, { server: previous })
       }
       if (previous) {
-        const next = withOption(withOption(previous, UserOptions.AI_SUGGEST_RULES, suggestRules ? '1' : '0'), UserOptions.AI_SUGGEST_FILL, suggestFill ? '1' : '0')
+        const switches: [UserOptions, boolean][] = [
+          [UserOptions.AI_SUGGEST_RULES, suggestRules],
+          [UserOptions.AI_SUGGEST_FILL, suggestFill],
+          [UserOptions.AI_SUGGEST_ICONS, suggestIcons],
+        ]
+        const next = switches.reduce((user, [name, on]) => withOption(user, name, on ? '1' : '0'), previous)
         queryClient.setQueryData(queryKeys.user, next)
       }
     },
@@ -316,12 +331,12 @@ export function useUpdateAiSuggestions() {
       else toastWriteError(err)
       if (!othersPending()) settleSuggestionBatch()
     },
-    onSuccess: (user, { suggestRules, suggestFill }) => {
+    onSuccess: (user, { suggestRules, suggestFill, suggestIcons }) => {
       const batch = suggestionBatches.get(queryClient)
       if (batch) batch.server = withAiSuggestionOptions(batch.server, user)
       if (!othersPending()) settleSuggestionBatch()
       void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
-      trackEvent(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: suggestRules, fill: suggestFill })
+      trackEvent(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: suggestRules, fill: suggestFill, icons: suggestIcons })
     },
   })
 }

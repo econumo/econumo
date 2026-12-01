@@ -4,7 +4,7 @@ import type { CurrentUserDto } from '@/api/dto/user'
 import { suggestIcon, type SuggestIconParams } from '@/api/onboarding'
 import { useOnline } from '@/hooks/useOnline'
 import { queryKeys } from '@/app/queryKeys'
-import { userAiActive } from '@/features/user/queries'
+import { userAiIconsActive } from '@/features/user/queries'
 import { isAiDecisionsEnabled } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { availableIcons, placeholderIcon } from '@/lib/icons'
@@ -31,13 +31,13 @@ const NAME_MIN = 2
 const NAME_MAX = 64
 
 // The icon the server's AI suggests for a name being typed, once the typing has paused; null
-// while there is none. Without an AI provider, with the user's AI option off or readonly access, or offline it asks
-// nothing at all.
+// while there is none. Without an AI provider, with the user's AI or "Suggest icons" option off
+// or readonly access, or offline it asks nothing at all.
 export function useIconSuggestion({ kind, name, type, currency, enabled, exclude }: IconSuggestionOptions): string | null {
   const online = useOnline()
   // read from the cache on every render (no fetch, and no provider needed): an opt-out applies
   // from the next keystroke
-  const aiOn = userAiActive(useContext(QueryClientContext)?.getQueryData<CurrentUserDto>(queryKeys.user))
+  const aiOn = userAiIconsActive(useContext(QueryClientContext)?.getQueryData<CurrentUserDto>(queryKeys.user))
   const trimmed = name.trim()
   const length = [...trimmed].length
   const excluded = normalizeExclude(exclude)
@@ -90,7 +90,7 @@ export function useIconSuggestion({ kind, name, type, currency, enabled, exclude
 }
 
 // where a suggestion was applied, for the metric
-export type IconSuggestionSource = 'dialog' | 'onboarding' | 'inline' | 'import'
+export type IconSuggestionSource = 'dialog' | 'onboarding' | 'import'
 
 // Applies a suggestion through onApply while the hook is enabled; onApply returns false when it
 // refused the icon (another row took it first). The metric fires the first time a suggestion

@@ -52,6 +52,7 @@ it('asks nothing with AI decisions off, offline, or the user’s AI option off',
   onlineManager.setOnline(true)
   expect(newAccountIconSuggester(client({ id: 'u1', options: [{ name: UserOptions.AI, value: '0' }] }), currencyCode)).toBeUndefined()
   expect(newAccountIconSuggester(client({ id: 'u1', accessLevel: 'readonly', options: [] }), currencyCode)).toBeUndefined()
+  expect(newAccountIconSuggester(client({ id: 'u1', options: [{ name: UserOptions.AI_SUGGEST_ICONS, value: '0' }] }), currencyCode)).toBeUndefined()
   expect(asked).toEqual([])
 })
 

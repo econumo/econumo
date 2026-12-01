@@ -10,9 +10,10 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 export interface AiSuggestionSwitches {
   suggestRules: boolean
   suggestFill: boolean
+  suggestIcons: boolean
 }
 
-type AiInfoFeature = 'ai' | 'suggest_rules' | 'suggest_fill'
+type AiInfoFeature = 'ai' | 'suggest_rules' | 'suggest_fill' | 'suggest_icons'
 
 function SwitchRow({ id, feature, label, infoOpen, onToggleInfo, info, children }: {
   id: string
@@ -77,18 +78,40 @@ function ImportsInfo({ summary }: { summary: string }) {
   )
 }
 
-export function AiDialog({ open, onClose, enabled, onChange, suggestRules, suggestFill, onSuggestionsChange }: {
+// sourced from the icon prompt builders (internal/onboarding/prompts.go): the item's name, a
+// category's type, an account's currency code, the language and the time zone
+function IconsInfo() {
+  const { t } = useTranslation()
+  return (
+    <>
+      <p>{t('user.page.settings.profile.ai.suggest_icons_info')}</p>
+      <div>
+        <p>{t('user.page.settings.profile.ai.info_sees')}</p>
+        <ul className="list-disc pl-5">
+          <li>{t('user.page.settings.profile.ai.info_icon_name')}</li>
+          <li>{t('user.page.settings.profile.ai.info_icon_type')}</li>
+          <li>{t('user.page.settings.profile.ai.info_icon_currency')}</li>
+          <li>{t('user.page.settings.profile.ai.info_locale')}</li>
+        </ul>
+      </div>
+      <p>{t('user.page.settings.profile.ai.info_never')}</p>
+    </>
+  )
+}
+
+export function AiDialog({ open, onClose, enabled, onChange, suggestRules, suggestFill, suggestIcons, onSuggestionsChange }: {
   open: boolean
   onClose: () => void
   enabled: boolean
   onChange: (enabled: boolean) => void
   suggestRules: boolean
   suggestFill: boolean
+  suggestIcons: boolean
   onSuggestionsChange: (next: AiSuggestionSwitches) => void
 }) {
   const { t } = useTranslation()
   const online = useOnline()
-  const [infoOpen, setInfoOpen] = useState<Record<AiInfoFeature, boolean>>({ ai: false, suggest_rules: false, suggest_fill: false })
+  const [infoOpen, setInfoOpen] = useState<Record<AiInfoFeature, boolean>>({ ai: false, suggest_rules: false, suggest_fill: false, suggest_icons: false })
   const toggleInfo = (feature: AiInfoFeature) => {
     if (!infoOpen[feature]) {
       trackEvent(METRICS.USER_AI_INFO_OPEN, { feature })
@@ -143,7 +166,7 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
                 id="profile-ai-suggest-rules"
                 disabled={!online}
                 checked={suggestRules}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules: checked, suggestFill })}
+                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules: checked, suggestFill, suggestIcons })}
               />
             </SwitchRow>
             <SwitchRow
@@ -158,7 +181,27 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
                 id="profile-ai-suggest-fill"
                 disabled={!online}
                 checked={suggestFill}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules, suggestFill: checked })}
+                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules, suggestFill: checked, suggestIcons })}
+              />
+            </SwitchRow>
+          </div>
+        ) : null}
+        {enabled ? (
+          <div className="flex flex-col gap-2">
+            <div className="text-sm text-muted-foreground">{t('user.page.settings.profile.ai.icons_heading')}</div>
+            <SwitchRow
+              id="profile-ai-suggest-icons"
+              feature="suggest_icons"
+              label={t('user.page.settings.profile.ai.suggest_icons_label')}
+              infoOpen={infoOpen.suggest_icons}
+              onToggleInfo={toggleInfo}
+              info={<IconsInfo />}
+            >
+              <Switch
+                id="profile-ai-suggest-icons"
+                disabled={!online}
+                checked={suggestIcons}
+                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules, suggestFill, suggestIcons: checked })}
               />
             </SwitchRow>
           </div>
