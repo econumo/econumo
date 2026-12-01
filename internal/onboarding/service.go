@@ -117,8 +117,8 @@ func NewService(budgets BudgetWriter, accounts AccountReader, users UserFacts) *
 }
 
 // SetDecider enables the AI: the background savings classification, the
-// icon suggestions and the import's icon review. Without a decider none of
-// them runs; there is no chat fallback.
+// icon suggestions, the import's icon review and the icons of new items.
+// Without a decider none of them runs; there is no chat fallback.
 func (s *Service) SetDecider(d Decider, limiter AttemptLimiter) {
 	s.decider, s.limiter = d, limiter
 }
