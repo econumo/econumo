@@ -82,8 +82,14 @@ type userLock struct {
 // lockCategoryIcons holds the user's category icon assignment: from reading
 // the icons in use to the last write, so two reviews of one user never both
 // read a taken set without the other's writes. The returned func releases it.
-func (s *Service) lockCategoryIcons(userID vo.Id) func() {
-	key := userID.String()
+func (s *Service) lockCategoryIcons(userID vo.Id) func() { return s.lockIcons(userID.String()) }
+
+// lockEnvelopeIcons does the same for the envelopes of one budget.
+func (s *Service) lockEnvelopeIcons(budgetID vo.Id) func() {
+	return s.lockIcons("envelope:" + budgetID.String())
+}
+
+func (s *Service) lockIcons(key string) func() {
 	s.assignMu.Lock()
 	if s.assignLocks == nil {
 		s.assignLocks = map[string]*userLock{}

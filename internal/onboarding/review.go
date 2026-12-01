@@ -333,7 +333,11 @@ func (s *Service) reviewCategoryIcons(ctx context.Context, userID vo.Id, facts p
 			asked, from = append(asked, c.Id), append(from, c.Icon)
 		}
 	}
-	return s.reviewIcons(ctx, userID, facts, items, model.SuggestIconCategory, asked, from, func(id vo.Id, from, to string) error {
+	pool := &iconPool{
+		lock:  func() func() { return s.lockCategoryIcons(userID) },
+		taken: func(ctx context.Context) (map[string]bool, error) { return s.takenCategoryIcons(ctx, userID) },
+	}
+	return s.reviewIcons(ctx, userID, facts, items, model.SuggestIconCategory, pool, asked, from, func(id vo.Id, from, to string) error {
 		_, err := s.steps.Categories.ReplaceIcon(ctx, userID, id, from, to)
 		return err
 	})
@@ -354,34 +358,42 @@ func (s *Service) reviewAccountIcons(ctx context.Context, userID vo.Id, facts pr
 			asked, from = append(asked, a.ID), append(from, a.Icon)
 		}
 	}
-	return s.reviewIcons(ctx, userID, facts, items, model.SuggestIconAccount, asked, from, func(id vo.Id, from, to string) error {
+	return s.reviewIcons(ctx, userID, facts, items, model.SuggestIconAccount, nil, asked, from, func(id vo.Id, from, to string) error {
 		_, err := s.steps.Accounts.ReplaceIcon(ctx, userID, id, from, to)
 		return err
 	})
 }
 
+// iconPool is a kind whose items get distinct icons (a user's categories, a
+// budget's envelopes): lock holds its assignment from reading the icons in
+// use to the last write, taken reads them.
+type iconPool struct {
+	lock  func() func()
+	taken func(ctx context.Context) (map[string]bool, error)
+}
+
 // reviewIcons asks about items (asked and from hold each item's id and icon,
 // by index) and replaces each icon picked; the first write error, else the
-// request's error, is returned after trying them all. Categories get distinct
-// icons no other category of the user's shows; accounts each get their own
-// top pick, so two accounts may share one (the model rates every card
-// credit_card and nothing else, so a distinct rule left cards blank). Each
-// part of the request carries only its own items, and the icon gate is
+// request's error, is returned after trying them all. Items of a pool get
+// distinct icons nothing else in it shows; without one (accounts) each item
+// gets its own top pick, so two accounts may share one (the model rates every
+// card credit_card and nothing else, so a distinct rule left cards blank).
+// Each part of the request carries only its own items, and the icon gate is
 // re-read before each part: an opt-out mid-review sends no further part.
-func (s *Service) reviewIcons(ctx context.Context, userID vo.Id, facts promptFacts, items []iconItem, kind string, asked, from []string, replace func(id vo.Id, from, to string) error) error {
+func (s *Service) reviewIcons(ctx context.Context, userID vo.Id, facts promptFacts, items []iconItem, kind string, pool *iconPool, asked, from []string, replace func(id vo.Id, from, to string) error) error {
 	if len(items) == 0 {
 		return nil
 	}
 	answers, askErr := s.askIcons(ctx, userID, facts, items, kind)
 	picked := make(map[string]string, len(items))
-	if kind == model.SuggestIconCategory {
+	if pool != nil {
 		// The AI call stays outside the lock: a review waiting on another's
 		// answers would spend its own timeout.
-		defer s.lockCategoryIcons(userID)()
+		defer pool.lock()()
 		// Read after the answers, so an icon the user picked meanwhile counts.
 		// Without the taken icons the review would hand out the duplicates it
 		// exists to avoid, so it writes nothing.
-		taken, err := s.takenCategoryIcons(ctx, userID)
+		taken, err := pool.taken(ctx)
 		if err != nil {
 			return err
 		}
