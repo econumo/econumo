@@ -21,8 +21,8 @@ should still get one when it is a well-known brand.
 ## Decisions made with the owner
 
 1. Two switches under "Use AI features", both **on** by default:
-   **Auto-categorize** (assign category and payee) and **Suggest rules**, under a heading
-   "Imports" (shortened 2026-11-24 at the owner's request).
+   **Auto-categorize** (assign category and payee) and **Suggest rules**, first under a heading
+   "Imports" (shortened 2026-11-24 at the owner's request), with no heading since 2026-11-30.
 2. Automatic assignment writes straight onto the transaction (no Inbox step), empty fields only,
    and only when the transaction still has **no category** after the owner's import rules ran
    (2026-11-24, decided by the owner): a transaction a rule or the user categorised is left
@@ -83,12 +83,16 @@ should still get one when it is a well-known brand.
   `ai_suggest_fill` (unreleased, but already wired through route, goldens and SPA; *my call*).
 - `POST /api/v1/user/update-ai-suggestions {suggestRules, suggestFill}` unchanged, on the
   read-only allowlist.
-- AiDialog: heading "Imports", switches "Suggest rules" and "Auto-categorize" (all 11
-  catalogues). Shown only while "Use AI features" is on.
-- Each of the three switches has an info button (requested by the owner 2026-11-29) that
-  opens, inline under the switch, what the AI sees and what is never sent, taken from the
-  prompt builders and the data allowlist; "Use AI features" lists every AI feature it covers.
-  Opening one fires `appUserAiInfoOpen {feature}`.
+- AiDialog: switches "Auto-categorize" then "Suggest rules" (all 11 catalogues), with no group
+  heading above them (the "Imports" heading was dropped 2026-11-30). Shown only while "Use AI
+  features" is on.
+- Each of the two import switches has an info button (requested by the owner 2026-11-29) that
+  opens a small dialog with what the AI sees and what is never sent, taken from the prompt
+  builders and the data allowlist. The main "Use AI features" switch has no info button (the
+  owner removed it 2026-11-30). Opening one fires `appUserAiInfoOpen {feature}`
+  (`suggest_fill` / `suggest_rules`).
+- A switch writes only its own change; the request fills the other value from the cached user
+  at the click, so two quick flips never send a stale value.
 - Both off: the job makes no AI call. "Use AI features" off: nothing runs; open rule
   suggestions are deleted as today.
 
