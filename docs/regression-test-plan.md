@@ -1510,7 +1510,10 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       payee. No Inbox item appears for the assignment itself. Without a reload (refocus the app
       after an Apple Pay tap; within 60 s of a SimpleFIN sync on the page that ran it), the
       transaction and the budget show the category and the new payee by name, and the payee is
-      in Settings → Payees and the transaction payee picker.
+      in Settings → Payees and the transaction payee picker. A tap that gets a payee this way
+      loses its description (the merchant text, now the payee's job); one that gets only a
+      category keeps it, and so does a tap whose description was edited before the AI answered.
+      A SimpleFIN row given a payee keeps the bank's text as its description.
 - [ ] AI mark 📱: a tap the AI filled shows a small sparkle instead of the import arrow in the
       account's list (on desktop, hovering it shows "Set by AI"), and its preview shows the sparkle and
       "Set by AI" under the category. A transaction the AI did not fill, or one a rule filled,

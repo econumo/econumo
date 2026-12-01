@@ -50,7 +50,8 @@ should still get one when it is a well-known brand.
   transactions.
 - No change to which rows qualify: ongoing live imports only, account owner only, never
   readonly (rule-suggestions spec, "Which transactions qualify").
-- No new categories are ever created. No tags, labels or descriptions.
+- No new categories are ever created. No tags, labels or descriptions (a description is only
+  ever cleared, see "Writing assignments" step 3).
 - No MCP surface.
 
 ## Anti-goals
@@ -132,7 +133,13 @@ match text placeable, category of the right type), under the owner's job lock:
 3. Write only empty fields through `txns.UpdateTransaction` (revision bump, sort keys untouched)
    and move the ledger's `applied_category_id` / `applied_payee_id` snapshot for the fields
    written (like a rule's write: a later apply-rule may replace them; `applied_rule_id` stays
-   unset).
+   unset). **Duplicate description** (decided by the owner, 2026-11-30): when a payee is
+   written, the row's link is from a push provider (`ImportProviderIsPush`, i.e. Apple Pay)
+   and the transaction's description still equals that link's `external_payee` (both
+   trimmed: the merchant text the tap was created with, untouched by the user), the same
+   update clears the description, as a tap a rule gave a payee at import time is created
+   without one. A description the user changed, a pull provider's (SimpleFIN: the bank's
+   record) and a row given only a category keep theirs.
 4. Set the link's `assigned_by` to `'ai'` (same write as the applied snapshot).
 
 Rows the pre-AI reuse step attached to an open rule suggestion get that suggestion's

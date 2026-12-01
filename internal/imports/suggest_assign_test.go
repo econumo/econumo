@@ -1313,3 +1313,59 @@ func TestAssignNamedSuggestionAgreesWithAnyPayeeOfThatName(t *testing.T) {
 		t.Fatalf("list = %+v, want the row listed", items)
 	}
 }
+
+// A tap keeps the bank's merchant text as its description only while it has
+// no payee: once the AI names the payee, the untouched text goes in the same
+// write. Text the user changed stays, and so does the description of a row
+// the AI gives only a category.
+func TestAssignClearsAnUntouchedTapDescriptionWithItsPayee(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		reply     func(cat string) string
+		edit      string
+		wantPayee bool
+		want      string
+	}{
+		{"payee assigned", func(cat string) string {
+			return `{"rows":[{"key":"0","matchText":"Blue Bottle","merchants":["Blue Bottle"],"wellKnown":true,"categoryId":"` + cat + `"}]}`
+		}, "", true, ""},
+		{"description edited meanwhile", func(cat string) string {
+			return `{"rows":[{"key":"0","matchText":"Blue Bottle","merchants":["Blue Bottle"],"wellKnown":true,"categoryId":"` + cat + `"}]}`
+		}, "with a friend", true, "with a friend"},
+		{"category only", func(cat string) string {
+			return `{"rows":[{"key":"0","matchText":"Blue Bottle","merchants":["Blue Bottle"],"wellKnown":false,"categoryId":"` + cat + `"}]}`
+		}, "", false, "Blue Bottle"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, c, _ := suggestSetup(t)
+			h.mapCard(t, "Apple Card")
+			cat := h.category(t, userA, "Coffee")
+			c.reply = tc.reply(cat)
+			if tc.edit != "" {
+				c.onCall = func() {
+					links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+					h.setTx(t, links[0].TransactionID, "description", tc.edit)
+				}
+			}
+			ingest(t, h, tap)
+			links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+			tx := txOf(t, h, links[0].ID)
+			if !idIs(tx.CategoryID, cat) || (tx.PayeeID != nil) != tc.wantPayee || tx.Description != tc.want {
+				t.Fatalf("transaction = %+v, want payee %v and description %q", tx, tc.wantPayee, tc.want)
+			}
+		})
+	}
+}
+
+// A bank row's description is the bank's record, not a stand-in for the
+// payee: the AI's payee leaves it.
+func TestAssignKeepsABankRowDescription(t *testing.T) {
+	h, p, c, _ := assignSetup(t)
+	groceries := h.category(t, userA, "Groceries")
+	c.reply = `{"rows":[{"key":"0","matchText":"WHOLEFDS","merchants":["Whole Foods"],"wellKnown":true,"categoryId":"` + groceries + `"}]}`
+	syncRows(t, h, p, extTx("ACT-1", "a", "-5.00", now.AddDate(0, 0, -1).Unix(), "WHOLEFDS MKT 10234"))
+	tx := txOf(t, h, bankLinkID(t, h, "a"))
+	if tx.PayeeID == nil || tx.Description != "WHOLEFDS MKT 10234" {
+		t.Fatalf("bank row = %+v, want the payee and the bank's text", tx)
+	}
+}
