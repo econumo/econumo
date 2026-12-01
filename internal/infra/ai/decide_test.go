@@ -83,6 +83,32 @@ func TestDecide_ParsesAnswers(t *testing.T) {
 	}
 }
 
+// A choice answer keeps its per-option probabilities; an unreadable
+// probabilities field leaves them empty and keeps the answer.
+func TestDecide_ParsesProbabilities(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"answers":{`+
+			`"c1":{"type":"choice","choice":"savings","confidence":0.6,"probabilities":{"savings":0.6,"wallet":0.3,"paid":0.1}},`+
+			`"c2":{"type":"choice","choice":"wallet","confidence":0.7,"probabilities":"lots"},`+
+			`"c3":{"type":"choice","choice":"paid","confidence":0.8,"probabilities":{"paid":0.8,"wallet":"x"}},`+
+			`"c4":{"type":"choice","choice":"home","confidence":0.9}}}`)
+	}))
+	defer srv.Close()
+	got, err := decideClient(srv.URL).Decide(context.Background(), "u1", DecisionRequest{Questions: map[string]Question{"c1": {}, "c2": {}, "c3": {}, "c4": {}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]float64{"savings": 0.6, "wallet": 0.3, "paid": 0.1}; !reflect.DeepEqual(got["c1"].Probabilities, want) || got["c1"].Choice != "savings" || got["c1"].Confidence != 0.6 {
+		t.Fatalf("c1 = %+v", got["c1"])
+	}
+	for id, choice := range map[string]string{"c2": "wallet", "c3": "paid", "c4": "home"} {
+		a, ok := got[id]
+		if !ok || a.Type != QuestionChoice || a.Choice != choice || len(a.Probabilities) != 0 {
+			t.Fatalf("%s = %+v (present %v)", id, a, ok)
+		}
+	}
+}
+
 func TestDecide_SignsPerUser(t *testing.T) {
 	var gotAuth string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

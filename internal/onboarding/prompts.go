@@ -15,7 +15,7 @@ import (
 const iconThreshold = 0.1
 
 // iconQuestionsPerRequest keeps an icon request small: every question
-// carries the whole described catalogue.
+// carries every described AI choice.
 const iconQuestionsPerRequest = 25
 
 // iconItem is one category (Type) or account (Currency) asked about.
@@ -32,13 +32,18 @@ type iconState struct {
 	Items    []iconItem `json:"items"`
 }
 
-// buildIconDecision asks one choice per item over the catalogue, each option
-// with its description; kind (model.SuggestIconCategory or
-// model.SuggestIconAccount) picks the instruction.
+// buildIconDecision asks one choice per item over every AI choice, each option
+// with its description; kind (a model.SuggestIcon* kind) picks the
+// instruction. Taken icons stay among the options: left out, the model would
+// spread its probabilities over the rest and a poor fit could pass
+// iconThreshold, so they are skipped only when the answer is read.
 func buildIconDecision(facts promptFacts, items []iconItem, kind string) ai.DecisionRequest {
 	instruction := prompts.CategoryIcons
-	if kind == model.SuggestIconAccount {
+	switch kind {
+	case model.SuggestIconAccount:
 		instruction = prompts.AccountIcons
+	case model.SuggestIconEnvelope:
+		instruction = prompts.EnvelopeIcons
 	}
 	questions := make(map[string]ai.Question, len(items))
 	for _, it := range items {
@@ -51,8 +56,8 @@ func buildIconDecision(facts promptFacts, items []iconItem, kind string) ai.Deci
 	return ai.DecisionRequest{State: iconState{Timezone: facts.Timezone, Language: facts.Language, Items: items}, Questions: questions}
 }
 
-// pickedIcon is the catalogue icon an answer chose at or above
-// iconThreshold, or "" (a refusal, another type, a low confidence or a name
+// pickedIcon is the AI choice an answer chose at or above iconThreshold, or ""
+// (a refusal, another type, a low confidence, the placeholder or a name
 // outside the catalogue).
 func pickedIcon(a ai.Answer) string {
 	if a.Type != ai.QuestionChoice || a.Confidence < iconThreshold || !iconSet[a.Choice] {
@@ -62,8 +67,8 @@ func pickedIcon(a ai.Answer) string {
 }
 
 var iconSet = func() map[string]bool {
-	m := make(map[string]bool, len(icons.Names))
-	for _, i := range icons.Names {
+	m := make(map[string]bool, len(icons.AIChoices))
+	for _, i := range icons.AIChoices {
 		m[i] = true
 	}
 	return m

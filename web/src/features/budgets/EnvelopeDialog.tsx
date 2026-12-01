@@ -9,6 +9,7 @@ import { CurrencyField } from '@/features/currencies/CurrencyField'
 import { IconPicker } from '@/components/IconPicker'
 import { ChecklistSheet, PickerRow } from '@/components/ChecklistField'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
+import { useApplyIconSuggestion } from '@/features/iconSuggestion/useIconSuggestion'
 import { defaultEnvelopeIcon } from '@/lib/icons'
 import { isNotEmpty } from '@/lib/validation'
 import type { Id } from '@/api/types'
@@ -34,13 +35,16 @@ interface EnvelopeDialogProps {
   side: 'expense' | 'income'
   /** the server's refusal of the last save, shown under the categories */
   serverError?: string | null
+  /** the icons the budget's other envelopes show, kept out of the suggestion; null while not
+      known yet, which holds the suggestion back */
+  takenIcons?: string[] | null
   onClose: () => void
   onSubmit: (form: { name: string; icon: string; currencyId: Id; categories: Id[]; isArchived: 0 | 1 }) => void
 }
 
 const isValidEnvelopeName = (v: string) => v.length >= 3 && v.length <= 64
 
-export function EnvelopeDialog({ open, envelope, budgetCurrencyId, side, serverError = null, onClose, onSubmit }: EnvelopeDialogProps) {
+export function EnvelopeDialog({ open, envelope, budgetCurrencyId, side, serverError = null, takenIcons, onClose, onSubmit }: EnvelopeDialogProps) {
   const { t } = useTranslation()
   const { data: user } = useUserData()
   const { data: categories = [] } = useCategories()
@@ -53,6 +57,9 @@ export function EnvelopeDialog({ open, envelope, budgetCurrencyId, side, serverE
   const [isArchived, setIsArchived] = useState<0 | 1>(0)
   const [error, setError] = useState<string | null>(null)
   const [categoriesOpen, setCategoriesOpen] = useState(false)
+  // a picked icon is the user's: no suggestion replaces it; an existing envelope's never changes on its own
+  const [iconPicked, setIconPicked] = useState(false)
+  useApplyIconSuggestion({ kind: 'envelope', name, enabled: open && isNew && !iconPicked && takenIcons !== null, exclude: takenIcons ?? undefined }, icon, setIcon, 'dialog')
 
   useEffect(() => {
     if (open) {
@@ -62,6 +69,7 @@ export function EnvelopeDialog({ open, envelope, budgetCurrencyId, side, serverE
       setSelected(new Set(envelope?.children.map((c) => c.id) ?? []))
       setIsArchived(envelope?.isArchived ?? 0)
       setError(null)
+      setIconPicked(false)
     }
   }, [open, envelope, budgetCurrencyId, user])
 
@@ -186,7 +194,14 @@ export function EnvelopeDialog({ open, envelope, budgetCurrencyId, side, serverE
 
         <div className="flex min-h-0 flex-1 flex-col gap-2">
           <Label>{t('budgets.form.budget_envelope.icon.label')}</Label>
-          <IconPicker fill value={icon} onChange={setIcon} aria-label={t('budgets.form.budget_envelope.icon.label')} />
+          <IconPicker
+            fill
+            value={icon}
+            onChange={(picked) => {
+              setIcon(picked)
+              setIconPicked(true)
+            }}
+            aria-label={t('budgets.form.budget_envelope.icon.label')} />
         </div>
       </form>
 

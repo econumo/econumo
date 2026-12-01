@@ -3,6 +3,7 @@ import { useAccounts } from '@/features/accounts/queries'
 import { useCurrencies } from '@/features/currencies/queries'
 import { useUserData } from '@/features/user/queries'
 import { abs, isNegative } from '@/lib/decimal'
+import { placeholderIcon } from '@/lib/icons'
 import { moneyFormat, type CurrencyLike } from '@/lib/money'
 import type { PreparedRow, WizardAnswers } from './prepare'
 import { nameKey, writableAccounts } from './wizard'
@@ -27,16 +28,16 @@ export function useAccountView(answers: WizardAnswers): (row: PreparedRow | null
       return { name: found?.name ?? null, icon: found?.icon || 'account_balance_wallet', currency: found?.currency ?? null }
     }
     if (account?.kind === 'new') {
-      return { name: account.name, icon: 'account_balance_wallet', currency: currencies.find((c) => c.id === account.currencyId) ?? null }
+      return { name: account.name, icon: placeholderIcon, currency: currencies.find((c) => c.id === account.currencyId) ?? null }
     }
     if (account?.kind === 'column' && row && row.account !== null) {
       const key = nameKey(row.account)
       const found = writable.find((a) => nameKey(a.name) === key)
       if (found) return { name: found.name, icon: found.icon || 'account_balance_wallet', currency: found.currency }
       const currencyId = Object.hasOwn(account.currencies, key) ? account.currencies[key] : account.currencyId
-      return { name: row.account, icon: 'account_balance_wallet', currency: currencies.find((c) => c.id === currencyId) ?? null }
+      return { name: row.account, icon: placeholderIcon, currency: currencies.find((c) => c.id === currencyId) ?? null }
     }
-    return { name: null, icon: 'account_balance_wallet', currency: null }
+    return { name: null, icon: placeholderIcon, currency: null }
   }
 }
 

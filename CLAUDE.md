@@ -574,13 +574,20 @@ candidates + none, threshold 0.5; runs only with both models). System prompts ar
 files in the top-level `prompts/`; reply schemas live in `internal/{imports,onboarding}/prompts.go`
 and `internal/transaction/suggest_columns.go`.
 
-- **Data allowlist, every prompt**: category names and types; payee, tag, label and account
-  names; currency codes; language; timezone; a transaction's type and the bank's payee text;
+- **Data allowlist, every prompt**: category names and types; payee, tag, label, envelope and
+  account names; currency codes; language; timezone; a transaction's type and the bank's payee text;
   opaque per-request keys (`a1`, `c1`, `p1`); CSV column header names and browser-computed
   column types (accepted exception, decided 2026-11-27: with no header row, first-row cells may
   reach the AI when they read as neither dates nor numbers; the content check in
   `web/src/features/csvImport` catches the rest). NEVER amounts, balances, plans, dates, descriptions/memos, entity ids, user
   names or emails.
+- **Icons**: every new category, envelope and account starts on the placeholder
+  `radio_button_unchecked` (catalogue entry 256, never an AI choice) in the API, MCP, CSV import
+  and SPA. A category never gets an AI icon another non-archived category of the user shows
+  (the import review assigns across items from the decision probabilities; typing suggestions
+  drop taken icons via the client `exclude` plus saved categories). Envelopes (typing kind
+  `envelope`) avoid only the same budget's other envelopes (client `exclude`) and may share with
+  categories; accounts may share icons (top pick). Spec `2026-11-29-distinct-ai-icons-design.md`.
 - **No fallback between kinds**: a decision call needs `decision_model`; without it savings,
   icon suggestions and the import payee pick among candidates are off (a chat-only DSN, or a
   deprecated scheme, loses them, while exact payee matches and new payees for rows with no

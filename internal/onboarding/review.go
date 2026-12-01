@@ -308,12 +308,12 @@ func idSet(ids []vo.Id) map[string]bool {
 	return out
 }
 
-// repaintable are the icons an item still has when nobody chose one: the
-// create-time default and the icons the CSV import gives what it creates. Only
-// such items get an AI icon; an icon the user picked is never replaced.
+// repaintable is the icon an item has when nobody chose one: the placeholder,
+// which new and imported items start on. Only such items get an AI icon; any
+// other icon, an old default such as star or wallet included, stays.
 var (
-	repaintableCategory = map[string]bool{model.DefaultIcon: true, model.LegacyDefaultIcon: true, model.ImportCategoryIcon: true}
-	repaintableAccount  = map[string]bool{model.ImportAccountIcon: true}
+	repaintableCategory = map[string]bool{model.PlaceholderIcon: true}
+	repaintableAccount  = map[string]bool{model.PlaceholderIcon: true}
 )
 
 // reviewCategoryIcons asks for an icon per active own category in only still
@@ -362,32 +362,45 @@ func (s *Service) reviewAccountIcons(ctx context.Context, userID vo.Id, facts pr
 
 // reviewIcons asks about items (asked and from hold each item's id and icon,
 // by index) and replaces each icon picked; the first write error, else the
-// request's error, is returned after trying them all. Each part of the
-// request carries only its own items, and the ai option is re-read before
-// each part: an opt-out mid-review sends no further part.
+// request's error, is returned after trying them all. Categories get distinct
+// icons no other category of the user's shows; accounts each get their own
+// top pick, so two accounts may share one (the model rates every card
+// credit_card and nothing else, so a distinct rule left cards blank). Each
+// part of the request carries only its own items, and the ai option is
+// re-read before each part: an opt-out mid-review sends no further part.
 func (s *Service) reviewIcons(ctx context.Context, userID vo.Id, facts promptFacts, items []iconItem, kind string, asked, from []string, replace func(id vo.Id, from, to string) error) error {
 	if len(items) == 0 {
 		return nil
 	}
-	byKey := make(map[string]iconItem, len(items))
-	for _, it := range items {
-		byKey[it.Key] = it
-	}
-	stateFor := func(ctx context.Context, keys []string) (any, bool) {
-		if !s.mayAsk(ctx, userID) {
-			return nil, false
+	answers, askErr := s.askIcons(ctx, userID, facts, items, kind)
+	picked := make(map[string]string, len(items))
+	if kind == model.SuggestIconCategory {
+		// The AI call stays outside the lock: a review waiting on another's
+		// answers would spend its own timeout.
+		defer s.lockCategoryIcons(userID)()
+		// Read after the answers, so an icon the user picked meanwhile counts.
+		// Without the taken icons the review would hand out the duplicates it
+		// exists to avoid, so it writes nothing.
+		taken, err := s.takenCategoryIcons(ctx, userID)
+		if err != nil {
+			return err
 		}
-		part := make([]iconItem, 0, len(keys))
-		for _, k := range keys {
-			part = append(part, byKey[k])
+		order := make([]string, len(items))
+		for i, it := range items {
+			order[i] = it.Key
 		}
-		return iconState{Timezone: facts.Timezone, Language: facts.Language, Items: part}, true
+		picked = assignIcons(order, answers, taken, iconThreshold)
+	} else {
+		for _, it := range items {
+			if icon := pickedIcon(answers[it.Key]); icon != "" {
+				picked[it.Key] = icon
+			}
+		}
 	}
-	answers, askErr := ai.DecideAllParts(ctx, s.decider, userID.String(), buildIconDecision(facts, items, kind), iconQuestionsPerRequest, stateFor)
 	var firstErr error
 	for i, it := range items {
-		icon := pickedIcon(answers[it.Key])
-		if icon == "" || icon == from[i] {
+		icon, ok := picked[it.Key]
+		if !ok || icon == from[i] {
 			continue
 		}
 		id, err := vo.ParseId(asked[i])
@@ -402,6 +415,43 @@ func (s *Service) reviewIcons(ctx context.Context, userID vo.Id, facts promptFac
 		return firstErr
 	}
 	return askErr
+}
+
+// takenCategoryIcons are the icons the user's categories show. The reviewed
+// ones show the placeholder, which is never an AI choice.
+func (s *Service) takenCategoryIcons(ctx context.Context, userID vo.Id) (map[string]bool, error) {
+	if s.iconUsage == nil {
+		return nil, nil
+	}
+	used, err := s.iconUsage.UsedIcons(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	taken := make(map[string]bool, len(used))
+	for _, icon := range used {
+		taken[icon] = true
+	}
+	return taken, nil
+}
+
+// askIcons sends one icon question per item, in parts of
+// iconQuestionsPerRequest, and returns the answers keyed by item key.
+func (s *Service) askIcons(ctx context.Context, userID vo.Id, facts promptFacts, items []iconItem, kind string) (map[string]ai.Answer, error) {
+	byKey := make(map[string]iconItem, len(items))
+	for _, it := range items {
+		byKey[it.Key] = it
+	}
+	stateFor := func(ctx context.Context, keys []string) (any, bool) {
+		if !s.mayAsk(ctx, userID) {
+			return nil, false
+		}
+		part := make([]iconItem, 0, len(keys))
+		for _, k := range keys {
+			part = append(part, byKey[k])
+		}
+		return iconState{Timezone: facts.Timezone, Language: facts.Language, Items: part}, true
+	}
+	return ai.DecideAllParts(ctx, s.decider, userID.String(), buildIconDecision(facts, items, kind), iconQuestionsPerRequest, stateFor)
 }
 
 // reviewSavings asks which live own accounts are savings, with the

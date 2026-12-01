@@ -61,10 +61,49 @@ type Service struct {
 	schedule  Scheduler
 	steps     Steps
 	iconCache *iconCache
+	iconUsage IconUsage
 
 	iconsMu      sync.Mutex
 	pendingIcons map[string]*pendingIcons
 	iconInflight map[string]int
+
+	// zero-value safe: built lazily under assignMu
+	assignMu    sync.Mutex
+	assignLocks map[string]*userLock
+}
+
+// userLock is one user's lock, dropped from the map once nobody holds or waits
+// for it.
+type userLock struct {
+	mu   sync.Mutex
+	refs int
+}
+
+// lockCategoryIcons holds the user's category icon assignment: from reading
+// the icons in use to the last write, so two reviews of one user never both
+// read a taken set without the other's writes. The returned func releases it.
+func (s *Service) lockCategoryIcons(userID vo.Id) func() {
+	key := userID.String()
+	s.assignMu.Lock()
+	if s.assignLocks == nil {
+		s.assignLocks = map[string]*userLock{}
+	}
+	l := s.assignLocks[key]
+	if l == nil {
+		l = &userLock{}
+		s.assignLocks[key] = l
+	}
+	l.refs++
+	s.assignMu.Unlock()
+	l.mu.Lock()
+	return func() {
+		l.mu.Unlock()
+		s.assignMu.Lock()
+		if l.refs--; l.refs == 0 {
+			delete(s.assignLocks, key)
+		}
+		s.assignMu.Unlock()
+	}
 }
 
 func NewService(budgets BudgetWriter, accounts AccountReader, users UserFacts) *Service {
@@ -80,6 +119,10 @@ func (s *Service) SetDecider(d Decider, limiter AttemptLimiter) {
 
 // SetSteps wires the dependencies of the three step writes.
 func (s *Service) SetSteps(steps Steps) { s.steps = steps }
+
+// SetIconUsage wires the category icons the import's icon review reads as
+// taken; nil leaves every icon free.
+func (s *Service) SetIconUsage(u IconUsage) { s.iconUsage = u }
 
 // SetRunner replaces how background jobs start (tests run them inline).
 func (s *Service) SetRunner(r Runner) { s.run = r }
