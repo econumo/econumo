@@ -1,0 +1,64 @@
+name: Publish MCP Registry
+
+# Lists the hosted MCP server (app.econumo.com/mcp) in the official MCP
+# Registry as io.github.econumo/econumo, from deploy/mcp/server.json. Run by
+# hand when the listing changes. GitHub OIDC is the only login that can claim
+# the org namespace: `mcp-publisher login github` grants only the personal
+# one (modelcontextprotocol/registry#1468). The registry version is the
+# highest published release.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.1
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" -C "$RUNNER_TEMP" mcp-publisher
+
+      - name: Stamp the release version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(.github/scripts/latest-release.sh)"
+          version="${version#v}"
+          jq --arg v "$version" '.version = $v' deploy/mcp/server.json > "$RUNNER_TEMP/server.json"
+          mv "$RUNNER_TEMP/server.json" deploy/mcp/server.json
+          cat deploy/mcp/server.json
+
+      - name: Validate
+        working-directory: deploy/mcp
+        run: $RUNNER_TEMP/mcp-publisher validate
+
+      - name: Log in with GitHub OIDC
+        run: $RUNNER_TEMP/mcp-publisher login github-oidc
+
+      - name: Publish
+        working-directory: deploy/mcp
+        run: $RUNNER_TEMP/mcp-publisher publish
+
+      - name: Show the listing
+        run: curl --fail --silent --show-error "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.econumo/econumo"
