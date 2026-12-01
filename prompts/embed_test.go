@@ -11,8 +11,8 @@ func TestPromptFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 7 {
-		t.Fatalf("want 7 prompt files, got %d", len(entries))
+	if len(entries) != 8 {
+		t.Fatalf("want 8 prompt files, got %d", len(entries))
 	}
 	for _, e := range entries {
 		if strings.TrimSpace(load(e.Name())) == "" {
@@ -41,6 +41,7 @@ func TestPlaceholdersSubstituted(t *testing.T) {
 		"Payee":         {Payee, []string{"{{payee}}", "{{merchants}}"}},
 		"CategoryIcons": {CategoryIcons, []string{"{{key}}", "{{name}}"}},
 		"AccountIcons":  {AccountIcons, []string{"{{key}}", "{{name}}"}},
+		"EnvelopeIcons": {EnvelopeIcons, []string{"{{key}}", "{{name}}"}},
 	} {
 		rest := tc.text
 		for _, p := range tc.placeholders {

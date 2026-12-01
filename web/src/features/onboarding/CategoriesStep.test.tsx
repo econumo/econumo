@@ -308,19 +308,49 @@ it('shows no drag handles on a phone or tablet width', () => {
 
 describe('icon suggestions', () => {
   let asked: string[]
+  let excludes: (string | null)[]
 
   beforeEach(() => {
     window.econumoConfig = { AI_DECISIONS_ENABLED: true }
     asked = []
+    excludes = []
     vi.mocked(trackEvent).mockClear()
     server.use(
       http.get('*/api/v1/onboarding/suggest-icon', ({ request }) => {
         const name = new URL(request.url).searchParams.get('name') ?? ''
         asked.push(name)
+        excludes.push(new URL(request.url).searchParams.get('exclude'))
         const icons: Record<string, string> = { Mortgage: 'house', Salary: '' }
         return HttpResponse.json({ success: true, message: '', data: { icon: icons[name] ?? 'pets' } })
       }),
     )
+  })
+
+  it('asks for an icon the other rows do not show', async () => {
+    const user = userEvent.setup()
+    renderStep()
+    await user.type(within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own'), 'Mortgage{Enter}')
+    await waitFor(() => expect(asked).toEqual(['Mortgage']), { timeout: 3000 })
+    const list = (excludes[0] ?? '').split(',')
+    expect(list).toContain('shopping_cart')
+    expect(list).not.toContain('radio_button_unchecked')
+  })
+
+  it('avoids the icons of live existing categories only, as the server does', async () => {
+    const user = userEvent.setup()
+    renderStep({ existing: [food, { id: 'cat-3', name: 'Old', type: 'expense', icon: 'delete', archived: true }] })
+    await user.type(within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own'), 'Mortgage{Enter}')
+    await waitFor(() => expect(asked).toEqual(['Mortgage']), { timeout: 3000 })
+    expect(excludes[0]).toBe('cake')
+  })
+
+  it('avoids the icons of the categories live in this step: a restored one counts', async () => {
+    const user = userEvent.setup()
+    renderStep({ existing: [food, { id: 'cat-3', name: 'Old', type: 'expense', icon: 'delete', archived: true }] })
+    await user.click(screen.getByRole('button', { name: 'Restore Old' }))
+    await user.type(within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own'), 'Mortgage{Enter}')
+    await waitFor(() => expect(asked).toEqual(['Mortgage']), { timeout: 3000 })
+    expect(excludes[0]).toBe('cake,delete')
   })
 
   const suggested = () => vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.ICON_SUGGESTION_APPLIED)
@@ -348,7 +378,7 @@ describe('icon suggestions', () => {
     await user.type(input, 'Salary')
     await waitFor(() => expect(asked).toEqual(['Mortgage', 'Salary']), { timeout: 3000 })
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
-    expect(submitted(onContinue).find((r) => r.name === 'Salary')).toMatchObject({ icon: 'star' })
+    expect(submitted(onContinue).find((r) => r.name === 'Salary')).toMatchObject({ icon: 'radio_button_unchecked' })
   })
 
   it('a renamed default asks for its new name', async () => {
@@ -377,6 +407,122 @@ describe('icon suggestions', () => {
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
     expect(submitted(onContinue).find((r) => r.name === 'Vet')).toMatchObject({ icon: 'wallet', iconPicked: true })
     expect(asked).toEqual(['Mortgage'])
+  })
+
+  const iconsOf = (fn: ReturnType<typeof vi.fn>) => Object.fromEntries(submitted(fn).map((r) => [r.name, r.icon]))
+
+  it('two typed rows with different suggestions settle, each keeping its icon, and stop asking', async () => {
+    const errors = vi.spyOn(console, 'error')
+    server.use(
+      http.get('*/api/v1/onboarding/suggest-icon', ({ request }) => {
+        const name = new URL(request.url).searchParams.get('name') ?? ''
+        asked.push(name)
+        return HttpResponse.json({ success: true, message: '', data: { icon: name === 'Rent' ? 'home' : 'house' } })
+      }),
+    )
+    const user = userEvent.setup()
+    const { onContinue } = renderStep({ existing: [food] })
+    const add = within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own')
+    await user.type(add, 'Mortgage{Enter}')
+    await waitFor(() => expect(asked).toEqual(['Mortgage']), { timeout: 3000 })
+    await user.type(add, 'Rent{Enter}')
+    await waitFor(() => expect(asked).toEqual(['Mortgage', 'Rent']), { timeout: 3000 })
+    // Mortgage's list changed once Rent took its icon, so it asks once more (a category always asks the server)
+    await waitFor(() => expect(asked).toEqual(['Mortgage', 'Rent', 'Mortgage']), { timeout: 3000 })
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    expect(asked).toHaveLength(3)
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(iconsOf(onContinue)).toEqual({ Mortgage: 'house', Rent: 'home' })
+    expect(errors.mock.calls.flat().join(' ')).not.toContain('Maximum update depth')
+    errors.mockRestore()
+  })
+
+  it('two rows suggested the same icon at once: the earlier keeps it, the later asks again for another', async () => {
+    const errors = vi.spyOn(console, 'error')
+    const excluded: (string | null)[] = []
+    server.use(
+      http.get('*/api/v1/onboarding/suggest-icon', ({ request }) => {
+        const params = new URL(request.url).searchParams
+        asked.push(params.get('name') ?? '')
+        excluded.push(params.get('exclude'))
+        return HttpResponse.json({ success: true, message: '', data: { icon: (params.get('exclude') ?? '').includes('house') ? 'savings' : 'house' } })
+      }),
+    )
+    const user = userEvent.setup()
+    const { onContinue } = renderStep({
+      existing: [food],
+      initialRows: [
+        { key: 'r1', name: 'Mortgage', type: 'expense', icon: 'radio_button_unchecked' },
+        { key: 'r2', name: 'Rent', type: 'expense', icon: 'radio_button_unchecked' },
+      ],
+    })
+    await waitFor(() => expect(asked.length).toBeGreaterThanOrEqual(3), { timeout: 3000 })
+    expect(excluded.some((e) => e?.split(',').includes('house'))).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    const settled = asked.length
+    expect(settled).toBeLessThanOrEqual(4)
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(iconsOf(onContinue)).toEqual({ Mortgage: 'house', Rent: 'savings' })
+    expect(errors.mock.calls.flat().join(' ')).not.toContain('Maximum update depth')
+    errors.mockRestore()
+  })
+
+  const serveIcons = (icons: Record<string, string>) =>
+    server.use(
+      http.get('*/api/v1/onboarding/suggest-icon', ({ request }) => {
+        const name = new URL(request.url).searchParams.get('name') ?? ''
+        asked.push(name)
+        return HttpResponse.json({ success: true, message: '', data: { icon: icons[name] ?? '' } })
+      }),
+    )
+
+  it('a default withdrawn from view does not keep its icon from a typed row', async () => {
+    serveIcons({ Mortgage: 'shopping_cart' })
+    const user = userEvent.setup()
+    const onContinue = vi.fn()
+    const props = { onContinue, onSkip: vi.fn(), pending: false }
+    const { rerender } = render(<CategoriesStep existing={[]} {...props} />)
+    rerender(<CategoriesStep existing={[pay]} {...props} />)
+    await user.type(within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own'), 'Mortgage{Enter}')
+    await waitFor(() => expect(suggested()).toHaveLength(1), { timeout: 3000 })
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(iconsOf(onContinue)).toEqual({ Mortgage: 'shopping_cart' })
+  })
+
+  it('a suggestion another row took first is not counted as applied', async () => {
+    serveIcons({ Mortgage: 'house', Rent: 'house' })
+    const user = userEvent.setup()
+    const { onContinue } = renderStep({
+      existing: [food],
+      initialRows: [
+        { key: 'r1', name: 'Mortgage', type: 'expense', icon: 'radio_button_unchecked' },
+        { key: 'r2', name: 'Rent', type: 'expense', icon: 'radio_button_unchecked' },
+      ],
+    })
+    await waitFor(() => expect(asked).toEqual(['Mortgage', 'Rent', 'Rent']), { timeout: 3000 })
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    expect(suggested()).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(iconsOf(onContinue)).toEqual({ Mortgage: 'house', Rent: 'radio_button_unchecked' })
+  })
+
+  it('a row whose starting icon another row shows by now goes back to the placeholder', async () => {
+    serveIcons({ Mortgage: 'house', Food: 'shopping_cart' })
+    const user = userEvent.setup()
+    const { onContinue } = renderStep()
+    const first = screen.getAllByTestId('category-row')[0]
+    const input = within(first).getByLabelText('Category name')
+    await user.clear(input)
+    await user.type(input, 'Mortgage')
+    await waitFor(() => expect(suggested()).toHaveLength(1), { timeout: 3000 })
+    await user.type(within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own'), 'Food{Enter}')
+    await waitFor(() => expect(suggested()).toHaveLength(2), { timeout: 3000 })
+    await user.clear(input)
+    await user.type(input, 'Stuff')
+    await waitFor(() => expect(asked).toContain('Stuff'), { timeout: 3000 })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(iconsOf(onContinue)).toMatchObject({ Stuff: 'radio_button_unchecked', Food: 'shopping_cart' })
   })
 
   it('without AI nothing is asked', async () => {

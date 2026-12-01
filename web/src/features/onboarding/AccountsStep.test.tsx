@@ -128,7 +128,7 @@ it('picks the cash icon for Cash and never guesses the piggy bank from a savings
   expect(within(rowsEls()[0]).getByText('payments')).toBeInTheDocument()
   await addAccount(user)
   await user.type(nameInputs()[1], 'Savings')
-  expect(within(rowsEls()[1]).getByText('credit_card')).toBeInTheDocument()
+  expect(within(rowsEls()[1]).getByText('radio_button_unchecked')).toBeInTheDocument()
   expect(within(rowsEls()[1]).queryByText('savings')).not.toBeInTheDocument()
 })
 

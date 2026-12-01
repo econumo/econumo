@@ -52,7 +52,7 @@ import { useClassificationMenu } from './classificationMenu'
 import type { ClassificationRef } from './classificationMenu'
 import { EnvelopeDialog } from './EnvelopeDialog'
 import type { EnvelopeDialogTarget } from './EnvelopeDialog'
-import { elementEditAccess, isEnvelopeType } from './elementEdit'
+import { elementEditAccess, envelopeIconsTaken, isEnvelopeType } from './elementEdit'
 import type { MenuAction } from './monthLayout'
 import { planCellFigures, sheetElement } from './phoneMonth'
 import type { PlanCellFigures, SheetTarget } from './phoneMonth'
@@ -463,6 +463,7 @@ export function useBudgetLineMenus({
         budgetCurrencyId={budget.meta.currencyId}
         side={envelopeDialog.side ?? 'expense'}
         serverError={envelopeError}
+        takenIcons={envelopeIconsTaken(budget, plan, envelopeDialog.envelope?.id)}
         onClose={() => setEnvelopeDialog({ open: false, envelope: null, folderId: null })}
         onSubmit={(form) => {
           const close = () => setEnvelopeDialog({ open: false, envelope: null, folderId: null })

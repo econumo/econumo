@@ -10635,14 +10635,18 @@ paths:
   /api/v1/onboarding/suggest-icon:
     get:
       description: 'Asks the server''s AI provider for the icon from the app''s icon
-        catalogue that fits a category or account name the user is typing (with the
-        category''s type or the account''s currency code when given, and the caller''s
-        language and timezone). Answers icon "" when there is no suggestion: no AI
-        provider configured, the caller over their per-user limit, a failed, late
-        (8 s) or unusable reply, or no icon that fits. Answers are cached per user
-        and name. Read-only; the name is never logged.'
+        catalogue that fits a category, account or envelope name the user is typing
+        (with the category''s type or the account''s currency code when given, and
+        the caller''s language and timezone). A category or envelope suggestion never
+        offers a taken icon: for a category the icons in exclude plus the icons of
+        the caller''s own categories, for an envelope the icons in exclude only. Accounts
+        may share icons, so exclude has no effect on them. Answers icon "" when there
+        is no suggestion: no AI provider configured, the caller over their per-user
+        limit, a failed, late (8 s) or unusable reply, or no free icon that fits.
+        The model''s raw answer is cached per user and name; taken icons are applied
+        afresh on every read. Read-only; the name is never logged.'
       parameters:
-      - description: category or account
+      - description: category, account or envelope
         in: query
         name: kind
         required: true
@@ -10659,6 +10663,11 @@ paths:
       - description: Currency code (accounts)
         in: query
         name: currency
+        type: string
+      - description: Comma-separated icon names the client already shows for that
+          kind (at most 256; names outside the catalogue are ignored)
+        in: query
+        name: exclude
         type: string
       produces:
       - application/json

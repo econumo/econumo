@@ -12,11 +12,25 @@ const unique = Array.from(new Set(icons))
 // carousel picker shows the whole catalogue.
 export const availableIcons = unique
 
-// Neutral on purpose: a new item shows it until the user or an icon suggestion
-// picks a real one, so it must not read as a wrong guess (the catalogue's
-// first entry, a house, did).
-export const defaultAccountIcon = 'credit_card'
+// The empty ring a new category, envelope or account shows until the user or
+// an icon suggestion picks a real icon: it must not read as a wrong guess.
+// Mirrors icons.Placeholder on the server.
+export const placeholderIcon = 'radio_button_unchecked'
 
-export const defaultCategoryIcon = 'star'
+export const defaultAccountIcon = placeholderIcon
 
-export const defaultEnvelopeIcon = 'star'
+export const defaultCategoryIcon = placeholderIcon
+
+export const defaultEnvelopeIcon = placeholderIcon
+
+// The icon picker page to open on: the one holding the current icon. The placeholder is the
+// catalogue's last entry, so a new item opens on the first page instead.
+export function startPageOf(pages: readonly (readonly string[])[], value: string): number {
+  if (value === placeholderIcon) {
+    return 0
+  }
+  return Math.max(
+    0,
+    pages.findIndex((page) => page.includes(value)),
+  )
+}

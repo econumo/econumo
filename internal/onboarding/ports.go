@@ -40,6 +40,12 @@ type Decider interface {
 	Decide(ctx context.Context, userID string, req ai.DecisionRequest) (map[string]ai.Answer, error)
 }
 
+// IconUsage lists the icons a user's own non-archived categories show, one
+// entry per category (an icon two categories show is listed twice).
+type IconUsage interface {
+	UsedIcons(ctx context.Context, userID vo.Id) ([]string, error)
+}
+
 // AttemptLimiter caps the AI classification per user; every job counts.
 type AttemptLimiter interface {
 	Allow(ctx context.Context, scope, key string) error

@@ -24,6 +24,7 @@ func TestBuildIconDecision_UsesCatalogue(t *testing.T) {
 	}{
 		{"category", "key,name,type", []iconItem{{Key: "c1", Name: "Lebensmittel", Type: "expense"}, {Key: "c2", Name: "Bonus {{name}}", Type: "income"}}},
 		{"account", "currency,key,name", []iconItem{{Key: "a1", Name: "Visa", Currency: "EUR"}, {Key: "a2", Name: "Tagesgeld", Currency: "CHF"}}},
+		{"envelope", "key,name", []iconItem{{Key: "e1", Name: "Wohnen"}}},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			req := buildIconDecision(facts, tc.items, tc.kind)
@@ -61,7 +62,7 @@ func TestBuildIconDecision_UsesCatalogue(t *testing.T) {
 				if q.Type != ai.QuestionChoice {
 					t.Fatalf("%s type = %q", it.Key, q.Type)
 				}
-				if len(q.Criteria) != 255 || len(icons.Names) != 255 || !maps.Equal(q.Criteria, icons.Descriptions) {
+				if len(q.Criteria) != 255 || len(icons.AIChoices) != 255 || !maps.Equal(q.Criteria, icons.Descriptions) || q.Criteria[icons.Placeholder] != "" {
 					t.Fatalf("%s criteria: %d options, want the 255 described catalogue icons", it.Key, len(q.Criteria))
 				}
 				if !strings.Contains(q.Instructions, it.Key) || !strings.Contains(q.Instructions, `"`+it.Name+`"`) {
@@ -80,6 +81,23 @@ func TestBuildIconDecision_UsesCatalogue(t *testing.T) {
 	}
 }
 
+// Every question offers the whole AI list, whatever is taken: a taken icon is
+// skipped only when the answer is read. The instruction follows the kind.
+func TestBuildIconDecision_OffersTheWholeList(t *testing.T) {
+	req := buildIconDecision(promptFacts{}, []iconItem{{Key: "c1", Name: "Rent"}}, "category")
+	q := req.Questions["c1"]
+	if len(q.Criteria) != 255 || q.Criteria["house"] == "" {
+		t.Fatalf("criteria: %d options", len(q.Criteria))
+	}
+	instr := map[string]string{}
+	for _, kind := range []string{"category", "account", "envelope"} {
+		instr[kind] = buildIconDecision(promptFacts{}, []iconItem{{Key: "k1", Name: "x"}}, kind).Questions["k1"].Instructions
+	}
+	if instr["category"] == instr["envelope"] || instr["account"] == instr["envelope"] || !strings.Contains(instr["envelope"], "envelope") {
+		t.Fatalf("instructions = %v", instr)
+	}
+}
+
 func TestPickedIcon(t *testing.T) {
 	for _, tc := range []struct {
 		a    ai.Answer
@@ -90,6 +108,7 @@ func TestPickedIcon(t *testing.T) {
 		{ai.Answer{Type: "refusal", Choice: "home", Confidence: 1}, ""},
 		{ai.Answer{Type: ai.QuestionNoul, Choice: "home", Confidence: 1}, ""},
 		{ai.Answer{Type: ai.QuestionChoice, Choice: "rocket_ship", Confidence: 1}, ""},
+		{ai.Answer{Type: ai.QuestionChoice, Choice: icons.Placeholder, Confidence: 1}, ""},
 		{ai.Answer{}, ""},
 	} {
 		if got := pickedIcon(tc.a); got != tc.want {
