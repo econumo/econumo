@@ -59,3 +59,13 @@ Spec: `docs/superpowers/specs/2026-11-30-ai-suggest-icons-design.md` (binding). 
 7. SPA switch, gating, delayed refetch (vitest).
 8. i18n (11 catalogues), regression plan, CLAUDE.md AI-integration bullet.
 9. Verify (go build/vet/gofmt, listed go tests, tsc, lint, vitest).
+
+## Addendum: "Analyze import files"
+
+1. Option `ai_import_files` + `importFiles` in `update-ai-suggestions` (model/user tests,
+   apiparity body + golden, swagger).
+2. `AIFactsInfo.ImportFilesOff` + `ImportFilesAIInactive()`; `SuggestImportColumns` gates on it;
+   glue reads the option (transaction unit test, server test with the recording completer).
+3. SPA: `userAiImportFiles`, mutation body/optimistic update/metric, AiDialog fifth switch with
+   info modal, ImportWizard skips the column request and the AI notice while off.
+4. i18n (11), regression plan, CLAUDE.md.

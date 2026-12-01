@@ -78,3 +78,25 @@ nothing; exclusions respected; envelopes per budget. SPA: switch + info, preview
 option is off, delayed refetch. apiparity/mcpparity goldens if response shapes change (they
 should not, except the user options). Regression plan items; CLAUDE.md AI-integration bullet;
 i18n in all 11 catalogues.
+
+## Addendum: "Analyze import files" switch (Dmitry, 2026-11-30)
+
+"Add a feature flag for import analysis (we analyze the 1st line of csv) and in the future we will
+read pdfs."
+
+- A fifth switch, "Analyze import files", LAST in the AI settings dialog (after Suggest icons), no
+  heading, on by default, disabled offline, its own info button opening the same modal. User
+  option `ai_import_files` (`"1"`/`"0"`, absent = on), saved through `update-ai-suggestions` with
+  a fourth required field `importFiles`; the read-only allowlist entry stays.
+- Gate: the CSV wizard's column detection (`suggest-import-columns`) asks the AI only while AI is
+  active (opted in, full access), `ai_import_files` is on and a chat model is configured; off, it
+  answers its existing empty roles with `outcome=opted_out` and the wizard maps by hand, as with
+  AI off. The server is the source of truth; the SPA also skips the request. The predicate is
+  named for import files, not CSV (`AIFactsInfo.ImportFilesAIInactive`), so PDF reading can use
+  it.
+- Info text follows the prompt payload (`askColumns`): the file's first row (its column names,
+  or the text cells of the first transaction when the file has none), each column's kind of
+  values (date, number, text, empty) and whether its numbers include negatives, and the
+  language. Never the other rows, amounts, balances, the user's name or email.
+- Metrics: `USER_AI_SUGGESTIONS_UPDATE` gains `importFiles`, `USER_AI_INFO_OPEN` the feature
+  `import_files`.
