@@ -520,7 +520,8 @@ navigation (single-pane vs sidebar).
       MCP `create_category` without an icon, `create_account` without an
       icon, `create_envelope` with `radio_button_unchecked`, and rows left on
       the ring on onboarding's Categories and Accounts steps (one AI request
-      per step). A category never gets an icon another live category of its
+      per step), and a category a CSV import creates for a partner whose
+      shared account it imports into (asked under the partner's settings). A category never gets an icon another live category of its
       owner shows, an envelope none another live envelope of the same budget
       shows (another budget's may), an account may share one. An icon picked
       before the answer arrives (here or on another device) stays, and an

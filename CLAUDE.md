@@ -596,7 +596,8 @@ and `internal/transaction/suggest_columns.go`.
   transaction; `server.CreatedIcons` defers through `TxManager.AfterCommit` to
   `AssignCreatedIcons` (one background request per transaction, owner and kind; the category
   or account owner, the budget owner for envelopes), which writes only over the placeholder.
-  CSV-import creates are skipped there: the import's own review covers them.
+  What a CSV import creates for the importer is skipped there (`transaction.ImportingUser`): the
+  import's own review covers it.
 - **No fallback between kinds**: a decision call needs `decision_model`; without it savings,
   icon suggestions and the import payee pick among candidates are off (a chat-only DSN, or a
   deprecated scheme, loses them, while exact payee matches and new payees for rows with no
