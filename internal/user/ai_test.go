@@ -61,8 +61,8 @@ func TestUpdateAISuggestions(t *testing.T) {
 	svc, _, _, _, _, _, _ := newChangeEmailEnv(t)
 	ctx := context.Background()
 	uid := createChangeEmailUser(t, svc, "Me", "me@econumo.test", "secretpass1")
-	rules, fill := false, true
-	res, err := svc.UpdateAISuggestions(ctx, uid, model.UpdateAISuggestionsRequest{SuggestRules: &rules, SuggestFill: &fill})
+	rules, fill, icons := false, true, false
+	res, err := svc.UpdateAISuggestions(ctx, uid, model.UpdateAISuggestionsRequest{SuggestRules: &rules, SuggestFill: &fill, SuggestIcons: &icons})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,11 +72,15 @@ func TestUpdateAISuggestions(t *testing.T) {
 			got[o.Name] = *o.Value
 		}
 	}
-	if got[model.OptionAISuggestRules] != "0" || got[model.OptionAISuggestFill] != "1" {
+	if got[model.OptionAISuggestRules] != "0" || got[model.OptionAISuggestFill] != "1" || got[model.OptionAISuggestIcons] != "0" {
 		t.Fatalf("options = %+v", res.User.Options)
 	}
-	ve, ok := errs.AsValidation(model.UpdateAISuggestionsRequest{SuggestRules: &rules}.Validate())
+	ve, ok := errs.AsValidation(model.UpdateAISuggestionsRequest{SuggestRules: &rules, SuggestIcons: &icons}.Validate())
 	if !ok || len(ve.Fields) != 1 || ve.Fields[0].Key != "suggestFill" {
+		t.Fatalf("validate = %+v", ve)
+	}
+	ve, ok = errs.AsValidation(model.UpdateAISuggestionsRequest{SuggestRules: &rules, SuggestFill: &fill}.Validate())
+	if !ok || len(ve.Fields) != 1 || ve.Fields[0].Key != "suggestIcons" {
 		t.Fatalf("validate = %+v", ve)
 	}
 }

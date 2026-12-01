@@ -31,9 +31,11 @@ const (
 	// reads as on, so no backfill is needed.
 	OptionAI = "ai"
 	// OptionAISuggestRules and OptionAISuggestFill switch the two kinds of AI
-	// import suggestion ("0" off, "1" on); absent reads as on.
+	// import suggestion, OptionAISuggestIcons the AI icons for categories,
+	// accounts and envelopes ("0" off, "1" on); absent reads as on.
 	OptionAISuggestRules = "ai_suggest_rules"
 	OptionAISuggestFill  = "ai_suggest_fill"
+	OptionAISuggestIcons = "ai_suggest_icons"
 	// OptionLastSeenVersion is the newest release whose "what's new" notice the
 	// user has seen (a vX.Y.Z string); absent for users predating it.
 	OptionLastSeenVersion = "last_seen_version"
@@ -221,6 +223,10 @@ func (u *User) AISuggestRules() bool { return u.optionOnByDefault(OptionAISugges
 // imported transactions.
 func (u *User) AISuggestFill() bool { return u.optionOnByDefault(OptionAISuggestFill) }
 
+// AISuggestIcons reports whether AI may pick icons for the user's new
+// categories, accounts and envelopes.
+func (u *User) AISuggestIcons() bool { return u.optionOnByDefault(OptionAISuggestIcons) }
+
 func (u *User) optionOnByDefault(name string) bool {
 	o := u.Option(name)
 	if o == nil || o.Value == nil || *o.Value == "" {
@@ -341,14 +347,15 @@ func (u *User) SetAI(enabled bool, id vo.Id, now time.Time) {
 	u.Options = append(u.Options, NewUserOption(id, OptionAI, &v, now))
 }
 
-// SetAISuggestions writes both suggestion switches, appending the option rows
-// that are absent (rulesID and fillID name the new rows).
-func (u *User) SetAISuggestions(rules, fill bool, rulesID, fillID vo.Id, now time.Time) {
-	u.setBoolOption(OptionAISuggestRules, rules, rulesID, now)
-	u.setBoolOption(OptionAISuggestFill, fill, fillID, now)
+// SetAISuggestions writes the three suggestion switches, appending the option
+// rows that are absent (newID names each new row).
+func (u *User) SetAISuggestions(rules, fill, icons bool, newID func() vo.Id, now time.Time) {
+	u.setBoolOption(OptionAISuggestRules, rules, newID, now)
+	u.setBoolOption(OptionAISuggestFill, fill, newID, now)
+	u.setBoolOption(OptionAISuggestIcons, icons, newID, now)
 }
 
-func (u *User) setBoolOption(name string, on bool, id vo.Id, now time.Time) {
+func (u *User) setBoolOption(name string, on bool, newID func() vo.Id, now time.Time) {
 	v := "0"
 	if on {
 		v = "1"
@@ -357,7 +364,7 @@ func (u *User) setBoolOption(name string, on bool, id vo.Id, now time.Time) {
 		o.setValue(&v, now)
 		return
 	}
-	u.Options = append(u.Options, NewUserOption(id, name, &v, now))
+	u.Options = append(u.Options, NewUserOption(newID(), name, &v, now))
 }
 
 // SetOnboardingProgress stores the step states of an onboarding still in

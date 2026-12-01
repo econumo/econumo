@@ -115,12 +115,12 @@ func (s *Service) UpdateAI(ctx context.Context, userID vo.Id, req model.UpdateAI
 	return &model.UpdateAIResult{User: cur}, nil
 }
 
-// UpdateAISuggestions writes the caller's two AI import suggestion switches and
-// returns the refreshed current user. Turning one off deletes nothing: the
-// suggestions are only hidden.
+// UpdateAISuggestions writes the caller's AI suggestion switches (import rules,
+// import fill, icons) and returns the refreshed current user. Turning one off
+// deletes nothing: the suggestions are only hidden.
 func (s *Service) UpdateAISuggestions(ctx context.Context, userID vo.Id, req model.UpdateAISuggestionsRequest) (*model.UpdateAISuggestionsResult, error) {
 	u, err := s.mutate(ctx, userID, func(u *model.User, now time.Time) error {
-		u.SetAISuggestions(*req.SuggestRules, *req.SuggestFill, s.repo.NextIdentity(), s.repo.NextIdentity(), now)
+		u.SetAISuggestions(*req.SuggestRules, *req.SuggestFill, *req.SuggestIcons, s.repo.NextIdentity, now)
 		return nil
 	})
 	if err != nil {

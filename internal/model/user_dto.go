@@ -265,11 +265,12 @@ type UpdateAIResult struct {
 // update-ai-suggestions
 // ---------------------------------------------------------------------------
 
-// UpdateAISuggestionsRequest is the update-ai-suggestions request body; both
-// switches are required.
+// UpdateAISuggestionsRequest is the update-ai-suggestions request body; every
+// switch is required.
 type UpdateAISuggestionsRequest struct {
 	SuggestRules *bool `json:"suggestRules"`
 	SuggestFill  *bool `json:"suggestFill"`
+	SuggestIcons *bool `json:"suggestIcons"`
 }
 
 func (r UpdateAISuggestionsRequest) Validate() error {
@@ -279,6 +280,9 @@ func (r UpdateAISuggestionsRequest) Validate() error {
 	}
 	if r.SuggestFill == nil {
 		fields = append(fields, errs.FieldError{Key: "suggestFill", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	}
+	if r.SuggestIcons == nil {
+		fields = append(fields, errs.FieldError{Key: "suggestIcons", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
 	}
 	if len(fields) > 0 {
 		return errs.NewValidation("Validation failed", fields...)
