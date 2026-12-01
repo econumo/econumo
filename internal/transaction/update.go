@@ -86,14 +86,6 @@ func (s *Service) updateTransaction(ctx context.Context, userID vo.Id, req model
 		if aerr := s.checkWriteAccess(ctx, userID, accountID, "account.account.not_available"); aerr != nil {
 			return aerr
 		}
-		// A hand edit compares the stored row with what it writes: the row lock
-		// makes it read what a concurrent writer (the import AI job, which
-		// holds the same lock) committed instead of a stale row.
-		if mode.handEdit {
-			if lerr := s.repo.LockRow(ctx, id); lerr != nil {
-				return lerr
-			}
-		}
 		t, gerr := s.repo.GetByID(ctx, id)
 		if gerr != nil {
 			return gerr
@@ -103,6 +95,15 @@ func (s *Service) updateTransaction(ctx context.Context, userID vo.Id, req model
 		// would let them overwrite and relocate a stranger's transaction.
 		if aerr := s.checkWriteAccess(ctx, userID, t.AccountID, "transaction.transaction.not_available"); aerr != nil {
 			return aerr
+		}
+		// A hand edit compares the stored row with what it writes: the row lock
+		// makes it read what a concurrent writer (the import AI job, which
+		// holds the same lock) committed instead of a stale row. Taken only
+		// once the plain read above has shown the row is the caller's to edit.
+		if mode.handEdit {
+			if t, gerr = s.lockAndReread(ctx, userID, id); gerr != nil {
+				return gerr
+			}
 		}
 		labelIDs := req.LabelIds
 		var stored []string

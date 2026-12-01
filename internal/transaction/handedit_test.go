@@ -3,6 +3,7 @@ package transaction_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/econumo/econumo/internal/model"
@@ -249,9 +250,10 @@ func (r *orderRepo) GetByID(ctx context.Context, id vo.Id) (*model.Transaction, 
 	return r.Repository.GetByID(ctx, id)
 }
 
-// A hand edit locks the transaction row before it reads it, so the category
-// and payee it compares are the ones a concurrent writer (the import AI job)
-// committed. The race itself needs two connections (handedit_pgsql_test.go);
+// A hand edit locks the transaction row before the read it compares and
+// writes from, so it sees what a concurrent writer (the import AI job)
+// committed. A first plain read checks the caller may write to the row's
+// account before any lock is taken. The race itself needs two connections (handedit_pgsql_test.go);
 // this is the engine-independent guard on the order.
 func TestHandEditsLockTheRowBeforeReadingIt(t *testing.T) {
 	db := dbtest.NewSQLite(t)
@@ -275,11 +277,11 @@ func TestHandEditsLockTheRowBeforeReadingIt(t *testing.T) {
 		want []string
 	}{
 		{"update", func() error { _, err := svc.UpdateTransaction(context.Background(), uid, req); return err },
-			[]string{"LockRow " + a, "GetByID " + a}},
+			[]string{"GetByID " + a, "LockRow " + a, "GetByID " + a}},
 		{"update keeping labels", func() error {
 			_, err := svc.UpdateTransactionPreservingLabels(context.Background(), uid, req)
 			return err
-		}, []string{"LockRow " + a, "GetByID " + a}},
+		}, []string{"GetByID " + a, "LockRow " + a, "GetByID " + a}},
 		{"bulk", func() error {
 			_, err := svc.BulkUpdateTransactions(context.Background(), uid, model.BulkUpdateTransactionsRequest{Ids: []string{b, a}, ClearCategory: true})
 			return err
@@ -287,7 +289,7 @@ func TestHandEditsLockTheRowBeforeReadingIt(t *testing.T) {
 		{"move", func() error {
 			_, err := svc.MoveTransaction(context.Background(), uid, model.MoveTransactionRequest{Id: a, AccountId: account, FromDate: "2024-04-01", Date: "2024-04-01"})
 			return err
-		}, []string{"LockRow " + a, "GetByID " + a}},
+		}, []string{"GetByID " + a, "LockRow " + a, "GetByID " + a}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec.calls = nil
@@ -314,5 +316,54 @@ func sortedLocksThenReads(a, b string) []string {
 	if hi < lo {
 		lo, hi = hi, lo
 	}
-	return []string{"LockRow " + lo, "LockRow " + hi, "GetByID " + b, "GetByID " + a}
+	return []string{"GetByID " + b, "GetByID " + a, "LockRow " + lo, "LockRow " + hi, "GetByID " + b, "GetByID " + a}
+}
+
+// A row on an account the caller may not write to is refused before its lock
+// is taken: no caller can hold a stranger's rows until its request fails.
+func TestHandEditsNeverLockAStrangersRow(t *testing.T) {
+	db := dbtest.NewSQLite(t)
+	f := fixture.New(t, db)
+	userID, strangerID := f.User(fixture.User{}), f.User(fixture.User{Email: "stranger@example.test"})
+	account := f.Account(fixture.Account{UserID: userID})
+	theirs := f.Account(fixture.Account{UserID: strangerID})
+	category := f.Category(fixture.Category{UserID: userID, Type: 0})
+	theirCategory := f.Category(fixture.Category{UserID: strangerID, Type: 0})
+	rec := &orderRepo{}
+	svc := newWriteServiceWithRepo(t, db, func(r apptransaction.Repository) apptransaction.Repository {
+		rec.Repository = r
+		return rec
+	})
+	uid := mustID(t, userID)
+	mine := createExpense(t, svc, uid, account, category, "2024-04-01")
+	stranger := createExpense(t, svc, mustID(t, strangerID), theirs, theirCategory, "2024-04-01")
+	for _, tc := range []struct {
+		name string
+		run  func() error
+	}{
+		{"update", func() error {
+			_, err := svc.UpdateTransaction(context.Background(), uid, model.UpdateTransactionRequest{Id: stranger, Type: "expense", Amount: vo.NewFlexString("1"), AccountId: account, Date: "2024-04-01 00:00:00"})
+			return err
+		}},
+		{"bulk", func() error {
+			_, err := svc.BulkUpdateTransactions(context.Background(), uid, model.BulkUpdateTransactionsRequest{Ids: []string{mine, stranger}, ClearCategory: true})
+			return err
+		}},
+		{"move", func() error {
+			_, err := svc.MoveTransaction(context.Background(), uid, model.MoveTransactionRequest{Id: stranger, AccountId: account, FromDate: "2024-04-01", Date: "2024-04-02"})
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec.calls = nil
+			if err := tc.run(); err == nil {
+				t.Fatal("the stranger's transaction was edited")
+			}
+			for _, c := range rec.calls {
+				if strings.HasPrefix(c, "LockRow") {
+					t.Fatalf("calls = %v, want no lock taken", rec.calls)
+				}
+			}
+		})
+	}
 }

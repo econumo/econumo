@@ -71,6 +71,25 @@ func NewService(
 // (the default) starts none.
 func (s *Service) SetImportIconReviewer(r ImportIconReviewer) { s.icons = r }
 
+// lockAndReread locks a transaction row the caller has been shown, by a plain
+// read, to be allowed to write, and reads it again under the lock, checking
+// access once more in case the row moved in between: a caller never holds a
+// lock on a stranger's row, and the read a write relies on still comes after
+// the lock.
+func (s *Service) lockAndReread(ctx context.Context, userID, id vo.Id) (*model.Transaction, error) {
+	if err := s.repo.LockRow(ctx, id); err != nil {
+		return nil, err
+	}
+	t, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkWriteAccess(ctx, userID, t.AccountID, "transaction.transaction.not_available"); err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
 // SetHandEditListener reports hand edits; nil (the default) reports none.
 func (s *Service) SetHandEditListener(l HandEditListener) { s.handEdit = l }
 
