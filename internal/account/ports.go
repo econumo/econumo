@@ -10,6 +10,13 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
+// CreatedIcons hears of an account created on the placeholder icon. It is
+// called inside the create's transaction with the account's owner; the
+// implementation acts only once that transaction commits.
+type CreatedIcons interface {
+	AccountCreated(ctx context.Context, ownerID, id vo.Id)
+}
+
 // CurrencyLookup resolves a currency by id for the account-result embed, and
 // gates which currencies a user may denominate a new/changed account in.
 type CurrencyLookup interface {

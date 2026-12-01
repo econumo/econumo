@@ -18,7 +18,7 @@ import { isNotEmpty, isValidName } from '@/lib/validation'
 import { RouterPage } from '@/app/router-pages'
 import { useCurrencies } from '@/features/currencies/queries'
 import { UserOptions } from '@/api/dto/user'
-import { useUserData, useUpdateName, useUpdateCurrency, useUpdateAnalytics, useUpdateAi, useUpdateAiSuggestions, userAiOn, userAiSuggestRules, userAiSuggestFill, userCurrencyId, userOption } from '@/features/user/queries'
+import { useUserData, useUpdateName, useUpdateCurrency, useUpdateAnalytics, useUpdateAi, useUpdateAiSuggestions, userAiOn, userAiSuggestRules, userAiSuggestFill, userAiSuggestIcons, userAiImportFiles, userCurrencyId, userOption } from '@/features/user/queries'
 import { RecoveryDialog } from '@/features/auth/RecoveryDialog'
 import { usePasswordLoginAvailable } from '@/features/auth/oauthQueries'
 import { SettingsShell } from './SettingsShell'
@@ -313,6 +313,8 @@ export function ProfilePage() {
         onChange={(checked) => updateAi.mutate(checked)}
         suggestRules={userAiSuggestRules(user)}
         suggestFill={userAiSuggestFill(user)}
+        suggestIcons={userAiSuggestIcons(user)}
+        importFiles={userAiImportFiles(user)}
         onSuggestionsChange={(next) => updateAiSuggestions.mutate(next)}
       />
 

@@ -187,6 +187,16 @@ func TestSuggestIcon_OptedOutAsksNothingAndCountsNothing(t *testing.T) {
 	}
 }
 
+func TestSuggestIcon_IconsOffAsksNothingAndCountsNothing(t *testing.T) {
+	d := picking(choice("house", 1))
+	limiter := &countingLimiter{}
+	svc := onboarding.NewService(&fakeBudgets{}, fakeAccounts{}, fakeTimezones{iconsOff: true})
+	svc.SetDecider(d, limiter)
+	if icon := suggest(t, svc, context.Background(), mortgage); icon != "" || d.count() != 0 || len(limiter.scopes) != 0 {
+		t.Fatalf("icon %q, calls %d, counted %d", icon, d.count(), len(limiter.scopes))
+	}
+}
+
 func TestSuggestIcon_CachesPerUserNameAndLanguage(t *testing.T) {
 	d := picking(choice("house", 1))
 	limiter := &countingLimiter{}

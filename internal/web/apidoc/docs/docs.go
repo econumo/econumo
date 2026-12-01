@@ -14531,7 +14531,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Turns AI rule suggestions and AI suggestions for blank fields of imported transactions on or off for the authenticated user (nothing is deleted when one is turned off) and returns the refreshed user.",
+                "description": "Turns AI rule suggestions, AI suggestions for blank fields of imported transactions, AI icons for new categories, accounts and envelopes and the AI reading of imported files on or off for the authenticated user (nothing is deleted when one is turned off) and returns the refreshed user.",
                 "consumes": [
                     "application/json"
                 ],
@@ -14541,7 +14541,7 @@ const docTemplate = `{
                 "tags": [
                     "User"
                 ],
-                "summary": "Update AI import suggestion switches",
+                "summary": "Update AI suggestion switches",
                 "parameters": [
                     {
                         "description": "Update AI suggestions request",
@@ -20920,7 +20920,13 @@ const docTemplate = `{
         "model.UpdateAISuggestionsRequest": {
             "type": "object",
             "properties": {
+                "importFiles": {
+                    "type": "boolean"
+                },
                 "suggestFill": {
+                    "type": "boolean"
+                },
+                "suggestIcons": {
                     "type": "boolean"
                 },
                 "suggestRules": {

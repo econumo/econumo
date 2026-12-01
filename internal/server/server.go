@@ -232,7 +232,8 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		// Each onboarding classification is a paid AI round trip; Day 0 needs a handful.
 		apponboarding.RateScopeClassify: 20,
 		// The new category and account forms ask while the user types (after a
-		// pause, and only for names not answered before); 60 covers a long Day 0.
+		// pause, and only for names not answered before), and items saved still
+		// on the placeholder ask once more; 60 covers a long Day 0.
 		apponboarding.RateScopeSuggestIcon: 60,
 		// One icon review per CSV import, apart from the savings job's allowance.
 		apponboarding.RateScopeIcons: 20,
@@ -478,6 +479,10 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		onboardingSvc.SetScheduler(seams.OnboardingScheduler)
 	}
 	onboardingHandlers := handleronboarding.NewHandlers(onboardingSvc)
+	createdIcons := NewCreatedIcons(txm, onboardingSvc)
+	categorySvc.SetCreatedIcons(createdIcons)
+	accountSvc.SetCreatedIcons(createdIcons)
+	budgetSvc.SetCreatedIcons(createdIcons)
 
 	connectionRepo := connectionrepo.NewRepo(cfg.DatabaseDriver, txm)
 	connectionInviteRepo := connectionrepo.NewInviteRepo(cfg.DatabaseDriver, txm)

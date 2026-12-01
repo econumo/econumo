@@ -42,6 +42,7 @@ type Service struct {
 	txLabels  TransactionLabels
 	recurring RecurringSource
 	debts     DebtSource
+	newIcons  CreatedIcons
 
 	// shiftedConvertor/shiftedRates convert periods starting on a day other than
 	// the 1st at the rates inside each window; nil falls back to the defaults.
@@ -58,6 +59,10 @@ func (s *Service) SetTransactionLabels(l TransactionLabels) { s.txLabels = l }
 // projection; a setter for the same reason as SetTransactionLabels. Unset, the
 // projection is empty.
 func (s *Service) SetRecurring(r RecurringSource) { s.recurring = r }
+
+// SetCreatedIcons wires who hears of an envelope created on the placeholder
+// icon; unset, nobody does.
+func (s *Service) SetCreatedIcons(c CreatedIcons) { s.newIcons = c }
 
 // SetDebts wires the debt source; the debt service is built after this one.
 // Unset, no element shows a debt.

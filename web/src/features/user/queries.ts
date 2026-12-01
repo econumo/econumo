@@ -240,6 +240,26 @@ export function userAiSuggestFill(user: CurrentUserDto | undefined): boolean {
   return userOption(user, UserOptions.AI_SUGGEST_FILL) !== '0'
 }
 
+export function userAiSuggestIcons(user: CurrentUserDto | undefined): boolean {
+  return userOption(user, UserOptions.AI_SUGGEST_ICONS) !== '0'
+}
+
+export function userAiImportFiles(user: CurrentUserDto | undefined): boolean {
+  return userOption(user, UserOptions.AI_IMPORT_FILES) !== '0'
+}
+
+// Whether AI may read an imported file now (a CSV's first row; PDF statements later): AI active
+// for the user and "Analyze import files" on. The server applies the same gate.
+export function userAiImportFilesActive(user: CurrentUserDto | undefined): boolean {
+  return userAiActive(user) && userAiImportFiles(user)
+}
+
+// Whether AI icons may be asked for now: AI active for the user and "Suggest icons" on. The
+// server applies the same gate (and needs a decision model, see isAiDecisionsEnabled).
+export function userAiIconsActive(user: CurrentUserDto | undefined): boolean {
+  return userAiActive(user) && userAiSuggestIcons(user)
+}
+
 function withOption(user: CurrentUserDto, name: UserOptions, value: string): CurrentUserDto {
   const options = user.options.some((o) => o.name === name)
     ? user.options.map((o) => (o.name === name ? { ...o, value } : o))
@@ -247,7 +267,7 @@ function withOption(user: CurrentUserDto, name: UserOptions, value: string): Cur
   return { ...user, options }
 }
 
-const aiSuggestionOptions = [UserOptions.AI_SUGGEST_RULES, UserOptions.AI_SUGGEST_FILL]
+const aiSuggestionOptions = [UserOptions.AI_SUGGEST_RULES, UserOptions.AI_SUGGEST_FILL, UserOptions.AI_SUGGEST_ICONS, UserOptions.AI_IMPORT_FILES]
 
 // The cached user with only the named option rows taken from another copy of the user.
 function withOptionsFrom(current: CurrentUserDto | undefined, from: CurrentUserDto, names: UserOptions[]): CurrentUserDto {
@@ -259,8 +279,8 @@ function withOptionsFrom(current: CurrentUserDto | undefined, from: CurrentUserD
   }, current)
 }
 
-// Only the two switch rows: a whole user from this write could revert another write in between,
-// such as the main AI switch.
+// Only the suggestion switch rows: a whole user from this write could revert another write in
+// between, such as the main AI switch.
 function withAiSuggestionOptions(current: CurrentUserDto | undefined, from: CurrentUserDto): CurrentUserDto {
   return withOptionsFrom(current, from, aiSuggestionOptions)
 }
@@ -273,19 +293,24 @@ const suggestionBatches = new WeakMap<QueryClient, { server: CurrentUserDto | un
 
 const updateAiSuggestionsKey = ['user', 'update-ai-suggestions'] as const
 
-type AiSuggestionSwitches = { suggestRules: boolean; suggestFill: boolean }
+type AiSuggestionSwitches = { suggestRules: boolean; suggestFill: boolean; suggestIcons: boolean; importFiles: boolean }
 
 // The full body of each queued write, by its variables: fixed in onMutate (at the click, even for
 // a queued write), so it never carries a later click's change, which a refused later write would
 // otherwise leave applied.
 const suggestionBodies = new WeakMap<Partial<AiSuggestionSwitches>, AiSuggestionSwitches>()
 
-// A switch names only its own change; the other value comes from the cached user at the click,
+// A switch names only its own change; the other values come from the cached user at the click,
 // which already carries every earlier click's optimistic change, never from the caller's props,
 // which can lag a render behind. The writes are queued in one scope so the server commits them
 // in click order and the latest toggle wins.
 function suggestionBody(user: CurrentUserDto | undefined, change: Partial<AiSuggestionSwitches>): AiSuggestionSwitches {
-  return { suggestRules: change.suggestRules ?? userAiSuggestRules(user), suggestFill: change.suggestFill ?? userAiSuggestFill(user) }
+  return {
+    suggestRules: change.suggestRules ?? userAiSuggestRules(user),
+    suggestFill: change.suggestFill ?? userAiSuggestFill(user),
+    suggestIcons: change.suggestIcons ?? userAiSuggestIcons(user),
+    importFiles: change.importFiles ?? userAiImportFiles(user),
+  }
 }
 
 export function useUpdateAiSuggestions() {
@@ -310,13 +335,20 @@ export function useUpdateAiSuggestions() {
     onMutate: async (change) => {
       await queryClient.cancelQueries({ queryKey: queryKeys.user })
       const previous = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)
-      const { suggestRules, suggestFill } = suggestionBody(previous, change)
-      suggestionBodies.set(change, { suggestRules, suggestFill })
+      const body = suggestionBody(previous, change)
+      const { suggestRules, suggestFill, suggestIcons, importFiles } = body
+      suggestionBodies.set(change, body)
       if (!othersPending() || !suggestionBatches.has(queryClient)) {
         suggestionBatches.set(queryClient, { server: previous })
       }
       if (previous) {
-        const next = withOption(withOption(previous, UserOptions.AI_SUGGEST_RULES, suggestRules ? '1' : '0'), UserOptions.AI_SUGGEST_FILL, suggestFill ? '1' : '0')
+        const switches: [UserOptions, boolean][] = [
+          [UserOptions.AI_SUGGEST_RULES, suggestRules],
+          [UserOptions.AI_SUGGEST_FILL, suggestFill],
+          [UserOptions.AI_SUGGEST_ICONS, suggestIcons],
+          [UserOptions.AI_IMPORT_FILES, importFiles],
+        ]
+        const next = switches.reduce((user, [name, on]) => withOption(user, name, on ? '1' : '0'), previous)
         queryClient.setQueryData(queryKeys.user, next)
       }
     },
@@ -331,12 +363,12 @@ export function useUpdateAiSuggestions() {
       if (!othersPending()) settleSuggestionBatch()
     },
     onSuccess: (user, change) => {
-      const { suggestRules, suggestFill } = suggestionBodies.get(change) ?? suggestionBody(user, change)
+      const { suggestRules, suggestFill, suggestIcons, importFiles } = suggestionBodies.get(change) ?? suggestionBody(user, change)
       const batch = suggestionBatches.get(queryClient)
       if (batch) batch.server = withAiSuggestionOptions(batch.server, user)
       if (!othersPending()) settleSuggestionBatch()
       void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
-      trackEvent(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: suggestRules, fill: suggestFill })
+      trackEvent(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: suggestRules, fill: suggestFill, icons: suggestIcons, importFiles })
     },
   })
 }

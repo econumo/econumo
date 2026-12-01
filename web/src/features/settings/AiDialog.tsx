@@ -6,14 +6,17 @@ import { ResponsiveDialog } from '@/components/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { useOnline } from '@/hooks/useOnline'
+import { isAiDecisionsEnabled, isAiEnabled } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 
 export interface AiSuggestionSwitches {
   suggestRules: boolean
   suggestFill: boolean
+  suggestIcons: boolean
+  importFiles: boolean
 }
 
-type AiInfoFeature = 'suggest_rules' | 'suggest_fill'
+type AiInfoFeature = 'suggest_rules' | 'suggest_fill' | 'suggest_icons' | 'import_files'
 
 function SwitchRow({ id, feature, label, onOpenInfo, infoButtonRef, children }: {
   id: string
@@ -74,17 +77,64 @@ function ImportsInfo({ summary, newPayee }: { summary: string; newPayee: string 
   )
 }
 
-export function AiDialog({ open, onClose, enabled, onChange, suggestRules, suggestFill, onSuggestionsChange }: {
+// sourced from the icon prompt builders (internal/onboarding/prompts.go): the item's name, a
+// category's type, an account's currency code, the language and the time zone
+function IconsInfo() {
+  const { t } = useTranslation()
+  return (
+    <>
+      <p>{t('user.page.settings.profile.ai.suggest_icons_info')}</p>
+      <div>
+        <p>{t('user.page.settings.profile.ai.info_sees')}</p>
+        <ul className="list-disc pl-5">
+          <li>{t('user.page.settings.profile.ai.info_icon_name')}</li>
+          <li>{t('user.page.settings.profile.ai.info_icon_type')}</li>
+          <li>{t('user.page.settings.profile.ai.info_icon_currency')}</li>
+          <li>{t('user.page.settings.profile.ai.info_locale')}</li>
+        </ul>
+      </div>
+      <p>{t('user.page.settings.profile.ai.info_never')}</p>
+    </>
+  )
+}
+
+// sourced from the column guesser's payload (internal/transaction/suggest_columns.go): the header
+// names, each column's kind of values and negatives flag, and the language
+function ImportFilesInfo() {
+  const { t } = useTranslation()
+  return (
+    <>
+      <p>{t('user.page.settings.profile.ai.import_files_info')}</p>
+      <div>
+        <p>{t('user.page.settings.profile.ai.info_sees')}</p>
+        <ul className="list-disc pl-5">
+          <li>{t('user.page.settings.profile.ai.info_import_files_row')}</li>
+          <li>{t('user.page.settings.profile.ai.info_import_files_types')}</li>
+          <li>{t('user.page.settings.profile.ai.info_language')}</li>
+        </ul>
+      </div>
+      <p>{t('user.page.settings.profile.ai.info_import_files_never')}</p>
+    </>
+  )
+}
+
+export function AiDialog({ open, onClose, enabled, onChange, suggestRules, suggestFill, suggestIcons, importFiles, onSuggestionsChange }: {
   open: boolean
   onClose: () => void
   enabled: boolean
   onChange: (enabled: boolean) => void
   suggestRules: boolean
   suggestFill: boolean
+  suggestIcons: boolean
+  importFiles: boolean
   onSuggestionsChange: (change: Partial<AiSuggestionSwitches>) => void
 }) {
   const { t } = useTranslation()
   const online = useOnline()
+  // a switch shows only when the server has the model its feature needs: the import jobs and
+  // the column guess ask the chat model, icons the decision model
+  const chat = isAiEnabled()
+  const decisions = isAiDecisionsEnabled()
   // the feature stays set after closing so the sheet keeps its text while it animates out
   const [infoOpen, setInfoOpen] = useState(false)
   const [shownInfo, setShownInfo] = useState<AiInfoFeature>('suggest_rules')
@@ -101,6 +151,8 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
   const infoTitles: Record<AiInfoFeature, string> = {
     suggest_rules: t('user.page.settings.profile.ai.suggest_rules_label'),
     suggest_fill: t('user.page.settings.profile.ai.suggest_fill_label'),
+    suggest_icons: t('user.page.settings.profile.ai.suggest_icons_label'),
+    import_files: t('user.page.settings.profile.ai.import_files_label'),
   }
   return (
     <ResponsiveDialog open={open} onOpenChange={(o) => !o && onClose()} title={t('user.page.settings.profile.ai.menu_item')}>
@@ -118,34 +170,70 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
         </SwitchRow>
         {enabled ? (
           <div className="flex flex-col gap-2">
-            <SwitchRow
-              id="profile-ai-suggest-fill"
-              feature="suggest_fill"
-              label={t('user.page.settings.profile.ai.suggest_fill_label')}
-              onOpenInfo={openInfo}
-              infoButtonRef={infoButtonRef('suggest_fill')}
-            >
-              <Switch
+            {chat ? (
+              <SwitchRow
                 id="profile-ai-suggest-fill"
-                disabled={!online}
-                checked={suggestFill}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestFill: checked })}
-              />
-            </SwitchRow>
-            <SwitchRow
-              id="profile-ai-suggest-rules"
-              feature="suggest_rules"
-              label={t('user.page.settings.profile.ai.suggest_rules_label')}
-              onOpenInfo={openInfo}
-              infoButtonRef={infoButtonRef('suggest_rules')}
-            >
-              <Switch
+                feature="suggest_fill"
+                label={t('user.page.settings.profile.ai.suggest_fill_label')}
+                onOpenInfo={openInfo}
+                infoButtonRef={infoButtonRef('suggest_fill')}
+              >
+                <Switch
+                  id="profile-ai-suggest-fill"
+                  disabled={!online}
+                  checked={suggestFill}
+                  onCheckedChange={(checked) => onSuggestionsChange({ suggestFill: checked })}
+                />
+              </SwitchRow>
+            ) : null}
+            {chat ? (
+              <SwitchRow
                 id="profile-ai-suggest-rules"
-                disabled={!online}
-                checked={suggestRules}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules: checked })}
-              />
-            </SwitchRow>
+                feature="suggest_rules"
+                label={t('user.page.settings.profile.ai.suggest_rules_label')}
+                onOpenInfo={openInfo}
+                infoButtonRef={infoButtonRef('suggest_rules')}
+              >
+                <Switch
+                  id="profile-ai-suggest-rules"
+                  disabled={!online}
+                  checked={suggestRules}
+                  onCheckedChange={(checked) => onSuggestionsChange({ suggestRules: checked })}
+                />
+              </SwitchRow>
+            ) : null}
+            {decisions ? (
+              <SwitchRow
+                id="profile-ai-suggest-icons"
+                feature="suggest_icons"
+                label={t('user.page.settings.profile.ai.suggest_icons_label')}
+                onOpenInfo={openInfo}
+                infoButtonRef={infoButtonRef('suggest_icons')}
+              >
+                <Switch
+                  id="profile-ai-suggest-icons"
+                  disabled={!online}
+                  checked={suggestIcons}
+                  onCheckedChange={(checked) => onSuggestionsChange({ suggestIcons: checked })}
+                />
+              </SwitchRow>
+            ) : null}
+            {chat ? (
+              <SwitchRow
+                id="profile-ai-import-files"
+                feature="import_files"
+                label={t('user.page.settings.profile.ai.import_files_label')}
+                onOpenInfo={openInfo}
+                infoButtonRef={infoButtonRef('import_files')}
+              >
+                <Switch
+                  id="profile-ai-import-files"
+                  disabled={!online}
+                  checked={importFiles}
+                  onCheckedChange={(checked) => onSuggestionsChange({ importFiles: checked })}
+                />
+              </SwitchRow>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -160,10 +248,16 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
       >
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-            <ImportsInfo
-              summary={t(shownInfo === 'suggest_rules' ? 'user.page.settings.profile.ai.suggest_rules_info' : 'user.page.settings.profile.ai.suggest_fill_info')}
-              newPayee={t(shownInfo === 'suggest_rules' ? 'user.page.settings.profile.ai.suggest_rules_info_new_payee' : 'user.page.settings.profile.ai.suggest_fill_info_new_payee')}
-            />
+            {shownInfo === 'suggest_icons' ? (
+              <IconsInfo />
+            ) : shownInfo === 'import_files' ? (
+              <ImportFilesInfo />
+            ) : (
+              <ImportsInfo
+                summary={t(shownInfo === 'suggest_rules' ? 'user.page.settings.profile.ai.suggest_rules_info' : 'user.page.settings.profile.ai.suggest_fill_info')}
+                newPayee={t(shownInfo === 'suggest_rules' ? 'user.page.settings.profile.ai.suggest_rules_info_new_payee' : 'user.page.settings.profile.ai.suggest_fill_info_new_payee')}
+              />
+            )}
           </div>
           <Button type="button" variant="secondary" className="h-11 w-full" onClick={() => setInfoOpen(false)}>
             {t('common.button.close.label')}

@@ -10,13 +10,20 @@ import { useUpdateName, useUpdateAvatar, useUpdateDefaultBudget, useUpdatePasswo
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 
-type Switches = { suggestRules: boolean; suggestFill: boolean }
-const withSwitches = (rules: string, fill: string) => ({
+type Switches = { suggestRules: boolean; suggestFill: boolean; suggestIcons: boolean; importFiles: boolean }
+const withSwitches = (rules: string, fill: string, icons = '1', files = '1') => ({
   ...fixtureUser,
-  options: [...fixtureUser.options, { name: 'ai_suggest_rules', value: rules }, { name: 'ai_suggest_fill', value: fill }],
+  options: [
+    ...fixtureUser.options,
+    { name: 'ai_suggest_rules', value: rules },
+    { name: 'ai_suggest_fill', value: fill },
+    { name: 'ai_suggest_icons', value: icons },
+    { name: 'ai_import_files', value: files },
+  ],
 })
+const on = (v: boolean) => (v ? '1' : '0')
 const switchesOf = (queryClient: QueryClient) =>
-  queryClient.getQueryData<typeof fixtureUser>(queryKeys.user)?.options.filter((o) => o.name.startsWith('ai_suggest_'))
+  queryClient.getQueryData<typeof fixtureUser>(queryKeys.user)?.options.filter((o) => o.name.startsWith('ai_suggest_') || o.name === 'ai_import_files')
 
 describe('queued suggestion switch writes', () => {
   beforeEach(() => vi.mocked(toast.error).mockClear())
@@ -31,7 +38,7 @@ describe('queued suggestion switch writes', () => {
         const taken = ok[n++]
         await new Promise<void>((resolve) => releases.push(resolve))
         if (!taken) return HttpResponse.json({ success: false, message: 'Not allowed', code: 0, errors: {} }, { status: 400 })
-        return HttpResponse.json({ success: true, message: '', data: { user: withSwitches(body.suggestRules ? '1' : '0', body.suggestFill ? '1' : '0') } })
+        return HttpResponse.json({ success: true, message: '', data: { user: withSwitches(on(body.suggestRules), on(body.suggestFill), on(body.suggestIcons), on(body.importFiles)) } })
       }),
       // the refetch after a failure never answers, so only the restore can settle the cache
       http.get('*/api/v1/user/get-user-data', () => new Promise<never>(() => {})),
@@ -54,40 +61,55 @@ describe('queued suggestion switch writes', () => {
     return queryClient
   }
 
-  it('each write sends its own change and the other switch as the writes before it left it', async () => {
+  it('each write sends its own change and the other switches as the writes before it left them', async () => {
     const bodies: Switches[] = []
     server.use(
       http.post('*/api/v1/user/update-ai-suggestions', async ({ request }) => {
         const body = (await request.json()) as Switches
         bodies.push(body)
-        return HttpResponse.json({ success: true, message: '', data: { user: withSwitches(body.suggestRules ? '1' : '0', body.suggestFill ? '1' : '0') } })
+        return HttpResponse.json({ success: true, message: '', data: { user: withSwitches(on(body.suggestRules), on(body.suggestFill), on(body.suggestIcons), on(body.importFiles)) } })
       }),
     )
     const { queryClient, wrapper } = makeWrapper()
     queryClient.setQueryData(queryKeys.user, withSwitches('1', '1'))
-    const { result } = renderHook(() => [useUpdateAiSuggestions(), useUpdateAiSuggestions()] as const, { wrapper })
-    // both before a rerender: neither caller has seen the other's change
-    await Promise.all([result.current[0].mutateAsync({ suggestRules: false }), result.current[1].mutateAsync({ suggestFill: false })])
-    expect(bodies).toEqual([{ suggestRules: false, suggestFill: true }, { suggestRules: false, suggestFill: false }])
-    expect(switchesOf(queryClient)).toEqual([{ name: 'ai_suggest_rules', value: '0' }, { name: 'ai_suggest_fill', value: '0' }])
+    const { result } = renderHook(() => [useUpdateAiSuggestions(), useUpdateAiSuggestions(), useUpdateAiSuggestions(), useUpdateAiSuggestions()] as const, { wrapper })
+    // all before a rerender: no caller has seen another's change
+    await Promise.all([
+      result.current[0].mutateAsync({ suggestRules: false }),
+      result.current[1].mutateAsync({ suggestFill: false }),
+      result.current[2].mutateAsync({ suggestIcons: false }),
+      result.current[3].mutateAsync({ importFiles: false }),
+    ])
+    expect(bodies).toEqual([
+      { suggestRules: false, suggestFill: true, suggestIcons: true, importFiles: true },
+      { suggestRules: false, suggestFill: false, suggestIcons: true, importFiles: true },
+      { suggestRules: false, suggestFill: false, suggestIcons: false, importFiles: true },
+      { suggestRules: false, suggestFill: false, suggestIcons: false, importFiles: false },
+    ])
+    expect(switchesOf(queryClient)).toEqual([
+      { name: 'ai_suggest_rules', value: '0' },
+      { name: 'ai_suggest_fill', value: '0' },
+      { name: 'ai_suggest_icons', value: '0' },
+      { name: 'ai_import_files', value: '0' },
+    ])
   })
 
   it('both refused: the cache is back to what the server had before the first', async () => {
     const queryClient = await run([false, false])
-    expect(switchesOf(queryClient)).toEqual([{ name: 'ai_suggest_rules', value: '1' }, { name: 'ai_suggest_fill', value: '1' }])
+    expect(switchesOf(queryClient)).toEqual([{ name: 'ai_suggest_rules', value: '1' }, { name: 'ai_suggest_fill', value: '1' }, { name: 'ai_suggest_icons', value: '1' }, { name: 'ai_import_files', value: '1' }])
     expect(toast.error).toHaveBeenCalledTimes(1)
   })
 
   it('the first refused, the second taken: the refusal is still shown, once', async () => {
     const queryClient = await run([false, true])
-    expect(switchesOf(queryClient)).toEqual([{ name: 'ai_suggest_rules', value: '0' }, { name: 'ai_suggest_fill', value: '0' }])
+    expect(switchesOf(queryClient)).toEqual([{ name: 'ai_suggest_rules', value: '0' }, { name: 'ai_suggest_fill', value: '0' }, { name: 'ai_suggest_icons', value: '1' }, { name: 'ai_import_files', value: '1' }])
     expect(toast.error).toHaveBeenCalledTimes(1)
     expect(toast.error).toHaveBeenCalledWith('Not allowed')
   })
 
   it('the first taken, the second refused: the cache shows the first one\'s values', async () => {
     const queryClient = await run([true, false])
-    expect(switchesOf(queryClient)).toEqual([{ name: 'ai_suggest_rules', value: '0' }, { name: 'ai_suggest_fill', value: '1' }])
+    expect(switchesOf(queryClient)).toEqual([{ name: 'ai_suggest_rules', value: '0' }, { name: 'ai_suggest_fill', value: '1' }, { name: 'ai_suggest_icons', value: '1' }, { name: 'ai_import_files', value: '1' }])
   })
 })
 

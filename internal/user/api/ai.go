@@ -34,8 +34,8 @@ func (h *Handlers) UpdateAI(w http.ResponseWriter, r *http.Request) {
 // UpdateAISuggestions handles POST /api/v1/user/update-ai-suggestions (auth).
 // Like update-ai it documents no 402: the route is on the read-only allowlist.
 //
-// @Summary     Update AI import suggestion switches
-// @Description Turns AI rule suggestions and AI suggestions for blank fields of imported transactions on or off for the authenticated user (nothing is deleted when one is turned off) and returns the refreshed user.
+// @Summary     Update AI suggestion switches
+// @Description Turns AI rule suggestions, AI suggestions for blank fields of imported transactions, AI icons for new categories, accounts and envelopes and the AI reading of imported files on or off for the authenticated user (nothing is deleted when one is turned off) and returns the refreshed user.
 // @Tags        User
 // @Accept      json
 // @Produce     json

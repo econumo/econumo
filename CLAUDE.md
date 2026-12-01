@@ -590,6 +590,20 @@ and `internal/transaction/suggest_columns.go`.
   drop taken icons via the client `exclude` plus saved categories). Envelopes (typing kind
   `envelope`) avoid only the same budget's other envelopes (client `exclude`) and may share with
   categories; accounts may share icons (top pick). Spec `2026-11-29-distinct-ai-icons-design.md`.
+- **Import files switch**: the AI reading of imported files (the CSV wizard's
+  `suggest-import-columns` today, PDF statements later) runs only while
+  `AIFactsInfo.ImportFilesAIInactive()` is false: AI active and user option `ai_import_files`
+  (`update-ai-suggestions`, absent = on); off answers empty roles (`outcome=opted_out`).
+- **Icon switch and on-create icons** (spec `2026-11-30-ai-suggest-icons-design.md`): every
+  icon request (typing suggestion, import review, new items) passes ONE gate,
+  `onboarding.mayAskIcons`: decision model, AI active, user option `ai_suggest_icons`
+  (`update-ai-suggestions`, absent = on). A category, account or envelope created on the
+  placeholder from any client calls its feature's `CreatedIcons` port inside the create's
+  transaction; `server.CreatedIcons` defers through `TxManager.AfterCommit` to
+  `AssignCreatedIcons` (one background request per transaction, owner and kind; the category
+  or account owner, the budget owner for envelopes), which writes only over the placeholder.
+  What a CSV import creates for the importer is skipped there (`transaction.ImportingUser`): the
+  import's own review covers it.
 - **No fallback between kinds**: a decision call needs `decision_model`; without it savings,
   icon suggestions and the import payee pick among candidates are off (a chat-only DSN, or a
   deprecated scheme, loses them, while exact payee matches and new payees for rows with no

@@ -1515,6 +1515,17 @@
             "info_imports_shared": "Sugerir regras e Categorizar automaticamente utilizam os mesmos pedidos à IA; com ambas desligadas, não são feitos.",
             "suggest_rules_info": "Propõe uma regra de importação para um comerciante cujas transações importadas não têm categoria. Nada muda até a guardar.",
             "suggest_fill_info": "Preenche a categoria e o beneficiário das novas transações importadas que nenhuma regra categorizou.",
+            "suggest_icons_label": "Sugerir ícones",
+            "suggest_icons_info": "Escolhe um ícone para uma categoria, conta ou envelope que adiciona ou importa sem escolher um, e sugere um enquanto escreve o nome. Um ícone que tenha escolhido nunca é alterado.",
+            "info_icon_name": "o nome da categoria, conta ou envelope",
+            "info_icon_type": "o tipo de uma categoria: receita ou despesa",
+            "info_icon_currency": "a moeda de uma conta",
+            "import_files_label": "Analisar ficheiros importados",
+            "import_files_info": "Reconhece as colunas de um ficheiro que importa (data, montante, beneficiário, etc.), para não ter de as associar à mão. A leitura de extratos em PDF também usará este interruptor.",
+            "info_import_files_row": "a primeira linha do ficheiro: os nomes das colunas ou, se não os tiver, as células de texto da primeira transação",
+            "info_import_files_types": "que tipo de valores contém cada coluna (datas, números, texto ou nada) e se os seus números incluem negativos",
+            "info_language": "o seu idioma",
+            "info_import_files_never": "Nunca enviados: as restantes linhas do ficheiro, montantes, saldos, o seu nome ou e-mail.",
             "suggest_fill_info_new_payee": "Se o comerciante for uma marca conhecida para a qual ainda não tem beneficiário, é criado um novo beneficiário.",
             "suggest_rules_info_new_payee": "Uma regra sugerida pode propor um novo beneficiário para uma marca conhecida; só é criado quando guardar a regra."
           }

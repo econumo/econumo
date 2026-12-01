@@ -1515,6 +1515,17 @@
             "info_imports_shared": "Suggest rules and Auto-categorize use the same AI requests; with both off, these are not made.",
             "suggest_rules_info": "Proposes an import rule for a merchant whose imported transactions have no category. Nothing changes until you save it.",
             "suggest_fill_info": "Fills in the category and payee of new imported transactions that no rule categorized.",
+            "suggest_icons_label": "Suggest icons",
+            "suggest_icons_info": "Picks an icon for a category, account or envelope you add or import without choosing one, and suggests one while you type its name. An icon you picked is never changed.",
+            "info_icon_name": "the name of the category, account or envelope",
+            "info_icon_type": "a category's type: income or expense",
+            "info_icon_currency": "an account's currency",
+            "import_files_label": "Analyze import files",
+            "import_files_info": "Recognizes the columns of a file you import (date, amount, payee and so on), so you don't have to match them by hand. Reading PDF statements will use this switch too.",
+            "info_import_files_row": "the file's first row: its column names, or the text cells of the first transaction when the file has none",
+            "info_import_files_types": "what kind of values each column holds (dates, numbers, text or nothing) and whether its numbers include negative ones",
+            "info_language": "your language",
+            "info_import_files_never": "Never sent: the other rows of the file, amounts, balances, your name or email.",
             "suggest_fill_info_new_payee": "If the merchant is a well-known brand you don't have a payee for yet, a new payee is created.",
             "suggest_rules_info_new_payee": "A suggested rule can propose a new payee for a well-known brand; it's created only when you save the rule."
           }

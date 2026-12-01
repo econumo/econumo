@@ -1515,6 +1515,17 @@
             "info_imports_shared": "Sugerir reglas y Categorizar automáticamente usan las mismas solicitudes a la IA; con ambas desactivadas, no se hacen.",
             "suggest_rules_info": "Propone una regla de importación para un comercio cuyas transacciones importadas no tienen categoría. Nada cambia hasta que la guardes.",
             "suggest_fill_info": "Rellena la categoría y el beneficiario de las nuevas transacciones importadas que ninguna regla categorizó.",
+            "suggest_icons_label": "Sugerir iconos",
+            "suggest_icons_info": "Elige un icono para una categoría, cuenta o sobre que añades o importas sin elegir uno, y sugiere uno mientras escribes su nombre. Un icono que hayas elegido nunca se cambia.",
+            "info_icon_name": "el nombre de la categoría, cuenta o sobre",
+            "info_icon_type": "el tipo de una categoría: ingreso o gasto",
+            "info_icon_currency": "la moneda de una cuenta",
+            "import_files_label": "Analizar archivos importados",
+            "import_files_info": "Reconoce las columnas de un archivo que importas (fecha, importe, beneficiario, etc.), para que no tengas que asignarlas a mano. La lectura de extractos en PDF también usará este interruptor.",
+            "info_import_files_row": "la primera fila del archivo: los nombres de sus columnas o, si no los tiene, las celdas de texto de la primera transacción",
+            "info_import_files_types": "qué tipo de valores contiene cada columna (fechas, números, texto o nada) y si sus números incluyen negativos",
+            "info_language": "tu idioma",
+            "info_import_files_never": "Nunca se envían: las demás filas del archivo, importes, saldos, tu nombre ni tu correo electrónico.",
             "suggest_fill_info_new_payee": "Si el comercio es una marca conocida para la que aún no tienes beneficiario, se crea uno nuevo.",
             "suggest_rules_info_new_payee": "Una regla sugerida puede proponer un nuevo beneficiario para una marca conocida; solo se crea cuando guardas la regla."
           }

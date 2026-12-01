@@ -77,6 +77,9 @@ type EnvelopeStore interface {
 	ListEnvelopes(ctx context.Context, budgetID vo.Id) ([]*model.BudgetEnvelope, error)
 	GetEnvelope(ctx context.Context, id vo.Id) (*model.BudgetEnvelope, error)
 	SaveEnvelope(ctx context.Context, e *model.BudgetEnvelope) error
+	// ReplaceEnvelopeIcon sets the icon of the budget's envelope only while it
+	// is from; it reports whether a row changed.
+	ReplaceEnvelopeIcon(ctx context.Context, budgetID, id vo.Id, from, to string, now time.Time) (bool, error)
 	DeleteEnvelope(ctx context.Context, id vo.Id) error
 	// EnvelopeCategoryIDs returns the category ids assigned to an envelope.
 	EnvelopeCategoryIDs(ctx context.Context, envelopeID vo.Id) ([]vo.Id, error)

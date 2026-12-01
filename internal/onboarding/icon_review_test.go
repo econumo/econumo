@@ -274,6 +274,15 @@ func TestIconReview_OptedOutAtTheEndAsksNothing(t *testing.T) {
 	}
 }
 
+func TestIconReview_IconsOffAsksNothing(t *testing.T) {
+	svc, ai, lim, timers := newIconSvcWith(fakeTimezones{iconsOff: true})
+	svc.ReviewImportedIcons(context.Background(), vo.MustParseId(me), ids(cat1), ids(acct1))
+	timers.fire()
+	if len(ai.requests()) != 0 || len(lim.scopes) != 0 {
+		t.Fatalf("calls = %d, reservations = %v", len(ai.requests()), lim.scopes)
+	}
+}
+
 // jsonKeyPaths lists every key path in a JSON document ("accounts[].name").
 func jsonKeyPaths(t *testing.T, raw string) string {
 	t.Helper()
@@ -386,6 +395,10 @@ type flakyOptOut struct {
 }
 
 func (*flakyOptOut) StoredTimezone(context.Context, vo.Id) (string, error) { return "UTC", nil }
+func (*flakyOptOut) StoredLanguage(context.Context, vo.Id) (string, error) { return "", nil }
+func (f *flakyOptOut) IconAIInactive(ctx context.Context, id vo.Id) (bool, error) {
+	return f.AIInactive(ctx, id)
+}
 func (f *flakyOptOut) AIInactive(context.Context, vo.Id) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -784,6 +797,10 @@ type turnsOffAfter struct {
 }
 
 func (*turnsOffAfter) StoredTimezone(context.Context, vo.Id) (string, error) { return "UTC", nil }
+func (*turnsOffAfter) StoredLanguage(context.Context, vo.Id) (string, error) { return "", nil }
+func (o *turnsOffAfter) IconAIInactive(ctx context.Context, id vo.Id) (bool, error) {
+	return o.AIInactive(ctx, id)
+}
 func (o *turnsOffAfter) AIInactive(context.Context, vo.Id) (bool, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()

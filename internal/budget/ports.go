@@ -11,6 +11,13 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
+// CreatedIcons hears of an envelope created on the placeholder icon. It is
+// called inside the create's transaction with the budget's owner; the
+// implementation acts only once that transaction commits.
+type CreatedIcons interface {
+	EnvelopeCreated(ctx context.Context, ownerID, budgetID, id vo.Id)
+}
+
 // Connections reports whether two users hold a connection link — the
 // precondition for sharing a budget (grant-access may only target a connected
 // user). Satisfied by the connection feature at wiring time.

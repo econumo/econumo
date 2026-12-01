@@ -101,6 +101,15 @@ it('asks nothing while the user has turned AI off', async () => {
   expect(result.current).toBeNull()
 })
 
+it('asks nothing while the user has turned Suggest icons off', async () => {
+  serve()
+  const iconsOff = { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai_suggest_icons', value: '0' }] }
+  const { result } = renderSuggestion({ kind: 'category', name: 'Mortgage', enabled: true }, iconsOff)
+  await settle()
+  expect(asked).toHaveLength(0)
+  expect(result.current).toBeNull()
+})
+
 it('asks nothing for a readonly user, whose AI option is still on', async () => {
   serve()
   const readonly = { ...fixtureUser, accessLevel: 'readonly' as const }

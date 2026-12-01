@@ -11,6 +11,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { applyMove } from '@/lib/ordering'
 import { isPendingForMe } from '@/features/connections/shared'
 import { useUserData } from '@/features/user/queries'
+import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
 import { usePendingOps } from '@/features/pendingWrites/hooks'
 import { overlayAccounts } from '@/features/pendingWrites/overlay'
 import { beginLocalWrite, noteOwnWrite } from '@/features/transactions/revisionTracking'
@@ -126,11 +127,13 @@ export function useAccountItemEffects() {
 }
 
 export function useCreateAccount() {
+  const queryClient = useQueryClient()
   const applyItem = useAccountItemEffects()
   return useMutation({
     mutationFn: (form: accountApi.CreateAccountForm) => accountApi.createAccount(form),
     onSuccess: (result) => {
       applyItem(result, { checkFirstFolder: true })
+      scheduleIconRefresh(queryClient, 'account', result.item.icon)
       trackEvent(METRICS.ACCOUNT_CREATE)
     },
   })

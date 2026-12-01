@@ -482,7 +482,7 @@ navigation (single-pane vs sidebar).
       untouched Cash row keep theirs; once the user picks an icon, typing
       never changes it again. After Save and continue no icon of these rows
       changes any more. Without AI, or with the Profile's "Use AI features"
-      switch off, no icon changes while typing (and no inline-created
+      or "Suggest icons" switch off, no icon changes while typing (and no inline-created
       category gets one).
 - [ ] With AI (needs `decision_model`), the New category and New account dialogs pick a matching icon
       as the name is typed, until the user picks one; editing an existing
@@ -507,10 +507,28 @@ navigation (single-pane vs sidebar).
       shows.
 - [ ] With AI, a category created inline from the transaction dialog's
       category picker ("Create Mortgage") saves at once with the empty-ring placeholder
-      and, a few seconds later, shows a matching icon in the picker and the
-      category list without a reload; if its icon was changed in the
+      and, within about 15 s, shows a matching icon in the picker and the
+      category list without a reload (the server picks it; the app makes no
+      `suggest-icon` or `apply-suggested-icon` request for it); if its icon was changed in the
       meantime (here or on another device), that icon stays, and a rename
-      made meanwhile is kept. Without AI it keeps the placeholder.
+      made meanwhile is kept. Without AI, or with "Suggest icons" off, it keeps the placeholder.
+- [ ] With AI (needs `decision_model`) and "Suggest icons" on, the server
+      gives a category, account or envelope created on the empty ring an icon
+      a few seconds after the create, whichever client made it: the New
+      category / New account / New envelope dialog saved before its preview
+      arrived (the list shows the icon about 15 s later without a reload), an
+      MCP `create_category` without an icon, `create_account` without an
+      icon, `create_envelope` with `radio_button_unchecked`, and rows left on
+      the ring on onboarding's Categories and Accounts steps (one AI request
+      per step), and a category a CSV import creates for a partner whose
+      shared account it imports into (asked under the partner's settings). A category never gets an icon another live category of its
+      owner shows, an envelope none another live envelope of the same budget
+      shows (another budget's may), an account may share one. An icon picked
+      before the answer arrives (here or on another device) stays, and an
+      item created with a chosen icon is never asked about. With "Suggest
+      icons" or "Use AI features" off, read-only access, or no decision model,
+      new items keep the ring and no AI request is made (server log:
+      `new item icons` lines only on failure, with ids and `err_type`).
 - [ ] With AI, a name that got a suggested icon and is then renamed to
       something with no match (e.g. "Rent" -> "Xyz") goes back to the
       empty-ring placeholder instead of keeping the old suggestion.
@@ -552,7 +570,8 @@ navigation (single-pane vs sidebar).
       that existed before the import keep their icons, and so does an icon the
       user changed meanwhile. An import that creates nothing new sends no AI
       request. With the Profile's "Use AI features" switch off (or without AI on
-      the server) the icons stay as imported and no refetches run.
+      the server) the icons stay as imported and no refetches run; with only
+      "Suggest icons" off the icons stay as imported too.
 - [ ] Steps per device: Install app appears only where the browser can
       install or show home-screen instructions (a standalone PWA shows
       none); the Install button or "Done" marks it done and Skip skips it. On
@@ -1152,7 +1171,7 @@ navigation (single-pane vs sidebar).
       names, a type per column (`date`/`number`/`text`/`empty`), whether a
       number column has negatives and the language, never a cell value, and
       the server log shows `outcome=suggested`. Without AI (`outcome=no_ai`)
-      or with the switch off (`outcome=opted_out`), and when the AI fails or
+      or with the "Use AI features" or "Analyze import files" switch off (`outcome=opted_out`), and when the AI fails or
       times out, no request is waited for (or the wait ends) and every step
       starts unanswered, with no message. An Econumo export sends no such
       request, and neither does a file whose first row is a transaction (no
@@ -3791,16 +3810,36 @@ User C sees none of it.
       default, no savings flagged); the import wizard's column guess reaches no
       AI (`suggest-import-columns` logs `outcome=opted_out`).
       Switching it back on brings suggestions for new imports only.
-      While on, two more switches appear right below that card, with no group
-      heading, both on by default: "Auto-categorize" first, then "Suggest rules"
-      (German "Automatisch kategorisieren", "Regeln vorschlagen");
+      While on, four more switches appear right below that card, with no group
+      headings, all on by default, in this order: "Auto-categorize", "Suggest rules",
+      "Suggest icons" and "Analyze import files" (German "Automatisch kategorisieren",
+      "Regeln vorschlagen", "Symbole vorschlagen", "Importdateien analysieren").
+      Each shows only when the server has the model its feature needs: with a
+      chat model only (`ECONUMO_AI_DSN` with `model=` and no `decision_model=`)
+      "Suggest icons" is missing; with a decision model only, "Suggest icons" is
+      the only one; with both, all four show;
       they are disabled offline and vanish when "Use AI
       features" is switched off. Turning one off persists across a reload and
-      keeps the other as it was; turning both off in quick succession leaves
+      keeps the others as they were; turning two off in quick succession leaves
       both off. A refused switch write shows one error toast, even when a
       quick second toggle after it went through.
-- [ ] AI data info 📱 (the AI features dialog): "Suggest rules" and
-      "Auto-categorize" each have an (i) button after their label ("Use AI features" has none)
+- [ ] "Suggest icons" off 📱 (AI on): the New category, New account and New
+      envelope dialogs and onboarding's Categories and Accounts steps show no
+      icon preview while a name is typed (no `suggest-icon` request), the CSV
+      wizard creates its new accounts on the empty ring, a CSV import's icon
+      review sends no request (imported items keep the ring), and items
+      created anywhere keep the ring. Rule suggestions, Auto-categorize and
+      the savings flags in Getting started still work. Switching it back on
+      brings icons for items created afterwards only.
+- [ ] "Analyze import files" off 📱 (AI on): the CSV import wizard's Your
+      file step shows no "sends the file's first row to AI" notice and does not
+      wait on "Reading your file…"; no `suggest-import-columns` request is made
+      (a hand-made request answers empty roles, server log `outcome=opted_out`)
+      and every step starts unanswered, as with AI off. Icons, rule suggestions
+      and Auto-categorize still work. Switching it back on brings the column
+      guess for the next file.
+- [ ] AI data info 📱 (the AI features dialog): "Suggest rules",
+      "Auto-categorize", "Suggest icons" and "Analyze import files" each have an (i) button after their label ("Use AI features" has none)
       (screen reader: "What data the AI uses"). Tapping it opens a modal (a
       bottom sheet on phones) over the AI dialog, titled with that switch's
       name, with a Close button; the switch does not flip. Close, Escape or
@@ -3811,7 +3850,18 @@ User C sees none of it.
       brand (for a rule, only when you save it), "The AI sees:" with six items (merchant text, income or
       expense, account name and currency, category names, payees that might
       match, language and time zone), the same "Never sent" line and a note
-      that both use the same requests. The buttons also work offline; the same
+      that both use the same requests. "Suggest icons" says it picks icons for
+      categories, accounts and envelopes added or imported without one and
+      suggests one while a name is typed, never changing a picked icon, then
+      "The AI sees:" with four items (the item's name, a category's type, an
+      account's currency, language and time zone) and the same "Never sent"
+      line. "Analyze import files" says it recognizes the columns of an
+      imported file and that reading PDF statements will use it too, then
+      "The AI sees:" with three items (the file's first row, or the first
+      transaction's text cells when there are no column names; each column's
+      kind of values and whether its numbers include negatives; the language)
+      and "Never sent: the other rows of the file, amounts, balances, your name
+      or email." The buttons also work offline; the same
       in German ("Welche Daten die KI verwendet").
 - [ ] Create a personal token with scope "full" — it works everywhere; an
       "ingest" token (created via "Configure on this iPhone" or the API) is

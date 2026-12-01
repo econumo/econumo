@@ -26,11 +26,14 @@ type AccountReader interface {
 }
 
 // UserFacts is what the AI jobs read about the user: the stored IANA timezone
-// ("" when never seen) and whether AI is inactive for them, opted out or
-// read-only (then no job starts).
+// ("" when never seen) and language ("" when unknown), and whether AI is inactive for them, opted out or
+// read-only (then no job starts). IconAIInactive is also true while their
+// "Suggest icons" switch is off.
 type UserFacts interface {
 	StoredTimezone(ctx context.Context, userID vo.Id) (string, error)
+	StoredLanguage(ctx context.Context, userID vo.Id) (string, error)
 	AIInactive(ctx context.Context, userID vo.Id) (bool, error)
+	IconAIInactive(ctx context.Context, userID vo.Id) (bool, error)
 }
 
 // Decider answers decision questions with the configured AI decision model.
@@ -121,7 +124,7 @@ type CurrencySteps interface {
 
 // BudgetSteps is the budget feature's create, update, add-account,
 // remove-account and set-limit use cases, plus the reads that pick the budget, its current period
-// and the categories' recent history.
+// and the categories' recent history, and the envelopes' icons.
 type BudgetSteps interface {
 	CreateBudget(ctx context.Context, userID vo.Id, req model.CreateBudgetRequest) (*model.CreateBudgetResult, error)
 	UpdateBudget(ctx context.Context, userID vo.Id, req model.UpdateBudgetRequest) (*model.UpdateBudgetResult, error)
@@ -135,4 +138,9 @@ type BudgetSteps interface {
 	SetLimit(ctx context.Context, userID vo.Id, req model.SetLimitRequest) (*model.SetLimitResult, error)
 	DefaultBudget(ctx context.Context, userID vo.Id, preferred string) (id vo.Id, writable, found bool, err error)
 	CurrentPeriod(ctx context.Context, userID, budgetID vo.Id) (time.Time, error)
+	// EnvelopeIcons lists the budget's envelopes, archived ones included, for
+	// a caller who may update it.
+	EnvelopeIcons(ctx context.Context, userID, budgetID vo.Id) ([]model.BudgetEnvelope, error)
+	// ReplaceEnvelopeIcon changes the icon only while the envelope still shows from.
+	ReplaceEnvelopeIcon(ctx context.Context, userID, budgetID, envelopeID vo.Id, from, to string) (bool, error)
 }

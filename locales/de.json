@@ -1515,6 +1515,17 @@
             "info_imports_shared": "„Regeln vorschlagen“ und „Automatisch kategorisieren“ nutzen dieselben KI-Anfragen; sind beide aus, werden diese nicht gestellt.",
             "suggest_rules_info": "Schlägt eine Importregel für einen Händler vor, dessen importierte Buchungen keine Kategorie haben. Nichts ändert sich, bevor Sie sie speichern.",
             "suggest_fill_info": "Füllt Kategorie und Zahlungsempfänger neuer importierter Buchungen aus, die keine Regel kategorisiert hat.",
+            "suggest_icons_label": "Symbole vorschlagen",
+            "suggest_icons_info": "Wählt ein Symbol für eine Kategorie, ein Konto oder einen Umschlag, die Sie ohne Symbol anlegen oder importieren, und schlägt eines vor, während Sie den Namen eingeben. Ein Symbol, das Sie gewählt haben, wird nie geändert.",
+            "info_icon_name": "der Name der Kategorie, des Kontos oder des Umschlags",
+            "info_icon_type": "der Typ einer Kategorie: Einnahme oder Ausgabe",
+            "info_icon_currency": "die Währung eines Kontos",
+            "import_files_label": "Importdateien analysieren",
+            "import_files_info": "Erkennt die Spalten einer Datei, die Sie importieren (Datum, Betrag, Zahlungsempfänger usw.), damit Sie sie nicht von Hand zuordnen müssen. Auch das Lesen von PDF-Kontoauszügen wird diesen Schalter verwenden.",
+            "info_import_files_row": "die erste Zeile der Datei: ihre Spaltennamen oder, wenn sie keine hat, die Textzellen der ersten Buchung",
+            "info_import_files_types": "welche Art von Werten jede Spalte enthält (Datumsangaben, Zahlen, Text oder nichts) und ob ihre Zahlen negative enthalten",
+            "info_language": "Ihre Sprache",
+            "info_import_files_never": "Nie gesendet: die übrigen Zeilen der Datei, Beträge, Salden, Ihr Name oder Ihre E-Mail-Adresse.",
             "suggest_fill_info_new_payee": "Ist der Händler eine bekannte Marke, für die Sie noch keinen Zahlungsempfänger haben, wird ein neuer Zahlungsempfänger angelegt.",
             "suggest_rules_info_new_payee": "Eine vorgeschlagene Regel kann für eine bekannte Marke einen neuen Zahlungsempfänger vorschlagen; er wird erst angelegt, wenn Sie die Regel speichern."
           }

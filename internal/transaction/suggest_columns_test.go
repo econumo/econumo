@@ -224,12 +224,13 @@ func TestSuggestImportColumnsEmptyWhen(t *testing.T) {
 		limiter   columnsLimiter
 		wantCalls int
 	}{
-		"no_completer":    {},
-		"ai_off":          {completer: &columnsCompleter{reply: `{"date":{"header":"Buchungstag","sure":true}}`}, facts: apptransaction.AIFactsInfo{AIOff: true}},
-		"readonly":        {completer: &columnsCompleter{reply: `{"date":{"header":"Buchungstag","sure":true}}`}, facts: apptransaction.AIFactsInfo{Readonly: true}},
-		"completer_error": {completer: &columnsCompleter{err: errors.New("boom")}, wantCalls: 1},
-		"bad_json":        {completer: &columnsCompleter{reply: "the first one"}, wantCalls: 1},
-		"rate_limited":    {completer: &columnsCompleter{reply: `{"date":{"header":"Buchungstag","sure":true}}`}, limiter: columnsLimiter{deny: true}},
+		"no_completer":     {},
+		"ai_off":           {completer: &columnsCompleter{reply: `{"date":{"header":"Buchungstag","sure":true}}`}, facts: apptransaction.AIFactsInfo{AIOff: true}},
+		"readonly":         {completer: &columnsCompleter{reply: `{"date":{"header":"Buchungstag","sure":true}}`}, facts: apptransaction.AIFactsInfo{Readonly: true}},
+		"import_files_off": {completer: &columnsCompleter{reply: `{"date":{"header":"Buchungstag","sure":true}}`}, facts: apptransaction.AIFactsInfo{ImportFilesOff: true}},
+		"completer_error":  {completer: &columnsCompleter{err: errors.New("boom")}, wantCalls: 1},
+		"bad_json":         {completer: &columnsCompleter{reply: "the first one"}, wantCalls: 1},
+		"rate_limited":     {completer: &columnsCompleter{reply: `{"date":{"header":"Buchungstag","sure":true}}`}, limiter: columnsLimiter{deny: true}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

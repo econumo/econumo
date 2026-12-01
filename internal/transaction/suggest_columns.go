@@ -51,7 +51,8 @@ var importColumnsSchema = func() *ai.Schema {
 // SuggestImportColumns asks the AI which CSV header plays which role. Only
 // header names, browser-computed column types and the language go out. Every
 // way it can come to nothing (no AI, opted out, readonly, over the limit, a
-// failed, late or unusable reply) answers empty roles, never an error.
+// failed, late or unusable reply, "Analyze import files" off) answers empty
+// roles, never an error.
 func (s *Service) SuggestImportColumns(ctx context.Context, userID vo.Id, req model.SuggestImportColumnsRequest) (*model.SuggestImportColumnsResult, error) {
 	out := &model.SuggestImportColumnsResult{Roles: map[string]string{}}
 	if s.columnAI == nil || s.columnFacts == nil {
@@ -64,7 +65,7 @@ func (s *Service) SuggestImportColumns(ctx context.Context, userID vo.Id, req mo
 		slog.WarnContext(ctx, "import columns suggestion failed", append([]any{"user_id", userID.String()}, ai.LogAttrs(err)...)...)
 		return out, nil
 	}
-	if facts.AIOff || facts.Readonly {
+	if facts.ImportFilesAIInactive() {
 		reqctx.AddLogAttr(ctx, "outcome", "opted_out")
 		return out, nil
 	}

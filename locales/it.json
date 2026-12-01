@@ -1515,6 +1515,17 @@
             "info_imports_shared": "Suggerisci regole e Categorizza automaticamente usano le stesse richieste all’IA; con entrambe disattivate, non vengono fatte.",
             "suggest_rules_info": "Propone una regola di importazione per un esercente le cui transazioni importate non hanno categoria. Nulla cambia finché non la salvi.",
             "suggest_fill_info": "Compila la categoria e il beneficiario delle nuove transazioni importate che nessuna regola ha categorizzato.",
+            "suggest_icons_label": "Suggerisci icone",
+            "suggest_icons_info": "Sceglie un’icona per una categoria, un conto o una busta che aggiungi o importi senza sceglierne una, e ne suggerisce una mentre ne scrivi il nome. Un’icona che hai scelto non viene mai cambiata.",
+            "info_icon_name": "il nome della categoria, del conto o della busta",
+            "info_icon_type": "il tipo di una categoria: entrata o spesa",
+            "info_icon_currency": "la valuta di un conto",
+            "import_files_label": "Analizza i file importati",
+            "import_files_info": "Riconosce le colonne di un file che importi (data, importo, beneficiario e così via), così non devi abbinarle a mano. Anche la lettura degli estratti conto in PDF userà questo interruttore.",
+            "info_import_files_row": "la prima riga del file: i nomi delle colonne o, se non ne ha, le celle di testo della prima transazione",
+            "info_import_files_types": "che tipo di valori contiene ogni colonna (date, numeri, testo o niente) e se i suoi numeri includono valori negativi",
+            "info_language": "la tua lingua",
+            "info_import_files_never": "Mai inviati: le altre righe del file, importi, saldi, il tuo nome o la tua email.",
             "suggest_fill_info_new_payee": "Se l’esercente è un marchio noto per cui non hai ancora un beneficiario, ne viene creato uno nuovo.",
             "suggest_rules_info_new_payee": "Una regola suggerita può proporre un nuovo beneficiario per un marchio noto; viene creato solo quando salvi la regola."
           }
