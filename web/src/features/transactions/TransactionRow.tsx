@@ -117,7 +117,7 @@ export function TransactionRow({ transaction: tx, pageAccount, dimmed, titleNote
               <Repeat className="size-3 text-muted-foreground" aria-label={t('recurring.preview.header')} />
             </span>
           ) : null}
-          {tx.isAiAssigned === 1 ? (
+          {tx.isAiAssigned === 1 && (tx.category || tx.payee) ? (
             <span title={t('transactions.ai_assigned')} className="ml-1 flex shrink-0 items-center">
               <Sparkles className="size-3 text-muted-foreground" aria-label={t('transactions.ai_assigned')} />
             </span>
