@@ -1653,6 +1653,7 @@ func (f *fakePayees) CreatePayee(ctx context.Context, owner vo.Id, name string) 
 		return model.ImportNamed{}, err
 	}
 	f.h.entities.add(f.h.entities.payees, owner, id, name)
+	f.h.entities.trackCreated(id, f.h.db)
 	f.created = append(f.created, name)
 	return model.ImportNamed{ID: id, Name: name, OwnerID: owner.String()}, nil
 }

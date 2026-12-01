@@ -1369,3 +1369,48 @@ func TestAssignKeepsABankRowDescription(t *testing.T) {
 		t.Fatalf("bank row = %+v, want the payee and the bank's text", tx)
 	}
 }
+
+// onWriteRepo runs onWrite once, right after the first link write it sees: a
+// change committed by another request while the job is still on its rows.
+type onWriteRepo struct {
+	imports.Repository
+	onWrite func()
+}
+
+func (r *onWriteRepo) UpdateLink(ctx context.Context, l *model.ImportTransactionLink) error {
+	err := r.Repository.UpdateLink(ctx, l)
+	if f := r.onWrite; f != nil {
+		r.onWrite = nil
+		f()
+	}
+	return err
+}
+
+// A category archived while earlier rows of the batch were written is not
+// written to the later ones: each row checks its values again.
+func TestAssignRechecksTheVocabularyPerRow(t *testing.T) {
+	owner := vo.MustParseId(userA)
+	h, p, c, facts := assignSetup(t)
+	rec := &onWriteRepo{Repository: h.repo}
+	h.withRepo(rec)
+	h.svc.RegisterProvider(model.ImportProviderSimpleFIN, p)
+	h.wireSuggest(c, facts)
+	groceries := h.category(t, userA, "Groceries")
+	c.onCall = func() { rec.onWrite = func() { archiveNamed(h.entities.categories[owner], groceries) } }
+	c.reply = `{"rows":[` +
+		`{"key":"0","matchText":"WHOLEFDS","categoryId":"` + groceries + `"},` +
+		`{"key":"1","matchText":"WHOLEFDS","categoryId":"` + groceries + `"}]}`
+	syncRows(t, h, p,
+		extTx("ACT-1", "a", "-5.00", now.AddDate(0, 0, -2).Unix(), "WHOLEFDS MKT 10234"),
+		extTx("ACT-1", "b", "-6.00", now.AddDate(0, 0, -1).Unix(), "WHOLEFDS MKT 555"),
+	)
+	filled := 0
+	for _, id := range []string{"a", "b"} {
+		if tx := txOf(t, h, bankLinkID(t, h, id)); idIs(tx.CategoryID, groceries) {
+			filled++
+		}
+	}
+	if filled != 1 {
+		t.Fatalf("rows given the category = %d, want only the one written before it was archived", filled)
+	}
+}

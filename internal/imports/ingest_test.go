@@ -310,6 +310,10 @@ type fakeEntities struct {
 	// cancellation), which every caller must handle without leaving
 	// half-finished state behind (e.g. a sync run stuck at "running").
 	err error
+	// created holds the payees the AI job created in the database: listed
+	// only while their row exists, so a create rolled back with its row's
+	// savepoint is gone again, as from the real lister.
+	created map[string]*dbtest.DB
 }
 
 func newFakeEntities() *fakeEntities {
@@ -317,6 +321,13 @@ func newFakeEntities() *fakeEntities {
 		categories: map[vo.Id][]model.ImportNamed{}, payees: map[vo.Id][]model.ImportNamed{},
 		tags: map[vo.Id][]model.ImportNamed{}, labels: map[vo.Id][]model.ImportNamed{},
 	}
+}
+
+func (f *fakeEntities) trackCreated(id string, db *dbtest.DB) {
+	if f.created == nil {
+		f.created = map[string]*dbtest.DB{}
+	}
+	f.created[id] = db
 }
 
 func (f *fakeEntities) add(m map[vo.Id][]model.ImportNamed, owner vo.Id, id, name string) {
@@ -329,8 +340,24 @@ func (f *fakeEntities) CategoriesByOwner(_ context.Context, o vo.Id) ([]model.Im
 	}
 	return rememberNames(f.categories[o]), nil
 }
-func (f *fakeEntities) PayeesByOwner(_ context.Context, o vo.Id) ([]model.ImportNamed, error) {
-	return rememberNames(f.payees[o]), nil
+func (f *fakeEntities) PayeesByOwner(ctx context.Context, o vo.Id) ([]model.ImportNamed, error) {
+	list := f.payees[o]
+	if len(f.created) > 0 {
+		list = nil
+		for _, p := range f.payees[o] {
+			if db, ok := f.created[p.ID]; ok {
+				var n int
+				if err := db.TX.Querier(ctx).QueryRowContext(ctx, db.Rebind(`SELECT COUNT(*) FROM payees WHERE id = ?`), p.ID).Scan(&n); err != nil {
+					return nil, err
+				}
+				if n == 0 {
+					continue
+				}
+			}
+			list = append(list, p)
+		}
+	}
+	return rememberNames(list), nil
 }
 func (f *fakeEntities) TagsByOwner(_ context.Context, o vo.Id) ([]model.ImportNamed, error) {
 	return f.tags[o], nil
