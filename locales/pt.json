@@ -1516,6 +1516,8 @@
             "info_imports_shared": "Sugerir regras e Categorizar automaticamente utilizam os mesmos pedidos à IA; com ambas desligadas, não são feitos.",
             "suggest_rules_info": "Propõe uma regra de importação para um comerciante cujas transações importadas não têm categoria. Nada muda até a guardar.",
             "suggest_fill_info": "Preenche a categoria e o beneficiário das novas transações importadas que nenhuma regra categorizou.",
+            "suggest_fill_info_new_payee": "Se o comerciante for uma marca conhecida para a qual ainda não tem beneficiário, é criado um novo beneficiário.",
+            "suggest_rules_info_new_payee": "Uma regra sugerida pode propor um novo beneficiário para uma marca conhecida; só é criado quando guardar a regra.",
             "label_info": "Este interruptor abrange todas as funcionalidades de IA:",
             "feature_imports": "Sugerir regras e Categorizar automaticamente: o texto do comerciante de uma transação, se é receita ou despesa, o nome e a moeda da sua conta, os nomes das suas categorias e os beneficiários que possam corresponder.",
             "feature_match_text": "Preencher o texto de uma nova regra de importação: o texto do comerciante da transação.",

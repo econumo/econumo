@@ -3809,7 +3809,8 @@ User C sees none of it.
       ends with "Never sent: amounts, balances, budget plans, dates, notes or
       descriptions, your name or email." plus the CSV first-row exception.
       "Suggest rules" and "Auto-categorize" each give one line on what the
-      switch does, "The AI sees:" with six items (merchant text, income or
+      switch does, one on the AI possibly creating a payee for a well-known
+      brand (for a rule, only when you save it), "The AI sees:" with six items (merchant text, income or
       expense, account name and currency, category names, payees that might
       match, language and time zone), the same "Never sent" line and a note
       that both use the same requests. The buttons also work offline; the same

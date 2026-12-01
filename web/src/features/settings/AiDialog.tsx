@@ -69,11 +69,12 @@ function AllFeaturesInfo() {
   )
 }
 
-function ImportsInfo({ summary }: { summary: string }) {
+function ImportsInfo({ summary, newPayee }: { summary: string; newPayee: string }) {
   const { t } = useTranslation()
   return (
     <>
       <p>{summary}</p>
+      <p>{newPayee}</p>
       <div>
         <p>{t('user.page.settings.profile.ai.info_sees')}</p>
         <ul className="list-disc pl-5">
@@ -187,6 +188,7 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
             ) : (
               <ImportsInfo
                 summary={t(shownInfo === 'suggest_rules' ? 'user.page.settings.profile.ai.suggest_rules_info' : 'user.page.settings.profile.ai.suggest_fill_info')}
+                newPayee={t(shownInfo === 'suggest_rules' ? 'user.page.settings.profile.ai.suggest_rules_info_new_payee' : 'user.page.settings.profile.ai.suggest_fill_info_new_payee')}
               />
             )}
           </div>

@@ -1516,6 +1516,8 @@
             "info_imports_shared": "Suggest rules and Auto-categorize use the same AI requests; with both off, these are not made.",
             "suggest_rules_info": "Proposes an import rule for a merchant whose imported transactions have no category. Nothing changes until you save it.",
             "suggest_fill_info": "Fills in the category and payee of new imported transactions that no rule categorized.",
+            "suggest_fill_info_new_payee": "If the merchant is a well-known brand you don't have a payee for yet, a new payee is created.",
+            "suggest_rules_info_new_payee": "A suggested rule can propose a new payee for a well-known brand; it's created only when you save the rule.",
             "label_info": "This switch covers every AI feature:",
             "feature_imports": "Suggest rules and Auto-categorize: a transaction's merchant text, whether it is income or an expense, its account's name and currency, your category names and payees that might match.",
             "feature_match_text": "Pre-filling the text of a new import rule: the transaction's merchant text.",

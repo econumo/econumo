@@ -693,6 +693,7 @@ it('an info button by each AI switch opens a modal on what data the AI uses', as
   await user.click(rules)
   const rulesInfo = await screen.findByRole('dialog', { name: 'Suggest rules' })
   expect(within(rulesInfo).getByText(/^Proposes an import rule for a merchant/)).toBeInTheDocument()
+  expect(within(rulesInfo).getByText("A suggested rule can propose a new payee for a well-known brand; it's created only when you save the rule.")).toBeInTheDocument()
   expect(within(rulesInfo).getByText('The AI sees:')).toBeInTheDocument()
   expect(within(rulesInfo).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
     'the merchant text your bank gives the transaction',
@@ -714,6 +715,7 @@ it('an info button by each AI switch opens a modal on what data the AI uses', as
   await user.click(fill)
   const fillInfo = await screen.findByRole('dialog', { name: 'Auto-categorize' })
   expect(within(fillInfo).getByText('Fills in the category and payee of new imported transactions that no rule categorized.')).toBeInTheDocument()
+  expect(within(fillInfo).getByText("If the merchant is a well-known brand you don't have a payee for yet, a new payee is created.")).toBeInTheDocument()
   expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_INFO_OPEN, { feature: 'suggest_fill' })
 
   vi.mocked(trackEvent).mockClear()

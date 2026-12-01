@@ -1516,6 +1516,8 @@
             "info_imports_shared": "Sugerowanie reguł i automatyczna kategoryzacja korzystają z tych samych zapytań do AI; gdy obie są wyłączone, nie są one wysyłane.",
             "suggest_rules_info": "Proponuje regułę importu dla sprzedawcy, którego zaimportowane transakcje nie mają kategorii. Nic się nie zmienia, dopóki jej nie zapiszesz.",
             "suggest_fill_info": "Uzupełnia kategorię i odbiorcę nowych zaimportowanych transakcji, których nie skategoryzowała żadna reguła.",
+            "suggest_fill_info_new_payee": "Jeśli sprzedawca jest znaną marką, dla której nie masz jeszcze odbiorcy, zostanie utworzony nowy odbiorca.",
+            "suggest_rules_info_new_payee": "Proponowana reguła może zaproponować nowego odbiorcę dla znanej marki; zostanie on utworzony dopiero po zapisaniu reguły.",
             "label_info": "Ten przełącznik obejmuje wszystkie funkcje AI:",
             "feature_imports": "Sugerowanie reguł i automatyczna kategoryzacja: tekst sprzedawcy transakcji, czy to przychód, czy wydatek, nazwa i waluta jej konta, nazwy twoich kategorii i odbiorcy, którzy mogą pasować.",
             "feature_match_text": "Wstępne wypełnianie tekstu nowej reguły importu: tekst sprzedawcy transakcji.",

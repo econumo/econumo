@@ -1516,6 +1516,8 @@
             "info_imports_shared": "Regels voorstellen en Automatisch categoriseren gebruiken dezelfde AI-verzoeken; staan beide uit, dan worden die niet gedaan.",
             "suggest_rules_info": "Stelt een importregel voor voor een handelaar van wie de geïmporteerde transacties geen categorie hebben. Er verandert niets tot u de regel opslaat.",
             "suggest_fill_info": "Vult de categorie en begunstigde in van nieuwe geïmporteerde transacties die geen regel heeft gecategoriseerd.",
+            "suggest_fill_info_new_payee": "Als de handelaar een bekend merk is waarvoor u nog geen begunstigde hebt, wordt er een nieuwe begunstigde aangemaakt.",
+            "suggest_rules_info_new_payee": "Een voorgestelde regel kan een nieuwe begunstigde voorstellen voor een bekend merk; die wordt pas aangemaakt wanneer u de regel opslaat.",
             "label_info": "Deze schakelaar geldt voor alle AI-functies:",
             "feature_imports": "Regels voorstellen en Automatisch categoriseren: de handelaarstekst van een transactie, of het inkomsten of een uitgave is, de naam en valuta van de rekening, uw categorienamen en begunstigden die zouden kunnen passen.",
             "feature_match_text": "De tekst van een nieuwe importregel vooraf invullen: de handelaarstekst van de transactie.",
