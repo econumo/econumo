@@ -1522,14 +1522,8 @@
             "info_icon_name": "o nome da categoria, conta ou envelope",
             "info_icon_type": "o tipo de uma categoria: receita ou despesa",
             "info_icon_currency": "a moeda de uma conta",
-            "label_info": "Este interruptor abrange todas as funcionalidades de IA:",
-            "feature_imports": "Sugerir regras e Categorizar automaticamente: o texto do comerciante de uma transação, se é receita ou despesa, o nome e a moeda da sua conta, os nomes das suas categorias e os beneficiários que possam corresponder.",
-            "feature_match_text": "Preencher o texto de uma nova regra de importação: o texto do comerciante da transação.",
-            "feature_icons": "Ícones para as categorias e contas que adiciona ou importa: os seus nomes, e o tipo de uma categoria ou a moeda de uma conta.",
-            "feature_savings": "Identificar contas poupança nos Primeiros passos: os nomes e as moedas das suas contas.",
-            "feature_columns": "Reconhecer as colunas de um ficheiro CSV: a primeira linha e o tipo de valores de cada coluna.",
-            "feature_locale": "Cada pedido inclui também o seu idioma e, exceto nos ficheiros CSV, o seu fuso horário.",
-            "info_never_all": "Nunca enviados: montantes, saldos, planos do orçamento, datas, notas ou descrições, o seu nome ou e-mail. A única exceção é a primeira linha de um ficheiro CSV, que pode ser uma transação se o ficheiro não tiver nomes de colunas."
+            "suggest_fill_info_new_payee": "Se o comerciante for uma marca conhecida para a qual ainda não tem beneficiário, é criado um novo beneficiário.",
+            "suggest_rules_info_new_payee": "Uma regra sugerida pode propor um novo beneficiário para uma marca conhecida; só é criado quando guardar a regra."
           }
         }
       }

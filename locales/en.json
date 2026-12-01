@@ -1522,14 +1522,8 @@
             "info_icon_name": "the name of the category, account or envelope",
             "info_icon_type": "a category's type: income or expense",
             "info_icon_currency": "an account's currency",
-            "label_info": "This switch covers every AI feature:",
-            "feature_imports": "Suggest rules and Auto-categorize: a transaction's merchant text, whether it is income or an expense, its account's name and currency, your category names and payees that might match.",
-            "feature_match_text": "Pre-filling the text of a new import rule: the transaction's merchant text.",
-            "feature_icons": "Icons for categories and accounts you add or import: their names, and a category's type or an account's currency.",
-            "feature_savings": "Spotting savings accounts in Getting started: your accounts' names and currencies.",
-            "feature_columns": "Recognizing the columns of a CSV file: its first row and what kind of values each column holds.",
-            "feature_locale": "Each request also carries your language and, except for CSV files, your time zone.",
-            "info_never_all": "Never sent: amounts, balances, budget plans, dates, notes or descriptions, your name or email. The one exception is a CSV file's first row, which can be a transaction when the file has no column names."
+            "suggest_fill_info_new_payee": "If the merchant is a well-known brand you don't have a payee for yet, a new payee is created.",
+            "suggest_rules_info_new_payee": "A suggested rule can propose a new payee for a well-known brand; it's created only when you save the rule."
           }
         }
       }

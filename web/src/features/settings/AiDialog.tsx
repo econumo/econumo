@@ -14,14 +14,14 @@ export interface AiSuggestionSwitches {
   suggestIcons: boolean
 }
 
-type AiInfoFeature = 'ai' | 'suggest_rules' | 'suggest_fill' | 'suggest_icons'
+type AiInfoFeature = 'suggest_rules' | 'suggest_fill' | 'suggest_icons'
 
 function SwitchRow({ id, feature, label, onOpenInfo, infoButtonRef, children }: {
   id: string
-  feature: AiInfoFeature
+  feature?: AiInfoFeature
   label: string
-  onOpenInfo: (feature: AiInfoFeature) => void
-  infoButtonRef: (el: HTMLButtonElement | null) => void
+  onOpenInfo?: (feature: AiInfoFeature) => void
+  infoButtonRef?: (el: HTMLButtonElement | null) => void
   children: ReactNode
 }) {
   const { t } = useTranslation()
@@ -32,6 +32,7 @@ function SwitchRow({ id, feature, label, onOpenInfo, infoButtonRef, children }: 
           <label id={`${id}-label`} htmlFor={id} className="text-sm">
             {label}
           </label>
+          {feature && onOpenInfo ? (
           <button
             ref={infoButtonRef}
             type="button"
@@ -43,6 +44,7 @@ function SwitchRow({ id, feature, label, onOpenInfo, infoButtonRef, children }: 
           >
             <Info className="size-4" aria-hidden="true" />
           </button>
+          ) : null}
         </div>
         {children}
       </div>
@@ -50,31 +52,12 @@ function SwitchRow({ id, feature, label, onOpenInfo, infoButtonRef, children }: 
   )
 }
 
-function AllFeaturesInfo() {
-  const { t } = useTranslation()
-  return (
-    <>
-      <div>
-        <p>{t('user.page.settings.profile.ai.label_info')}</p>
-        <ul className="list-disc pl-5">
-          <li>{t('user.page.settings.profile.ai.feature_imports')}</li>
-          <li>{t('user.page.settings.profile.ai.feature_match_text')}</li>
-          <li>{t('user.page.settings.profile.ai.feature_icons')}</li>
-          <li>{t('user.page.settings.profile.ai.feature_savings')}</li>
-          <li>{t('user.page.settings.profile.ai.feature_columns')}</li>
-        </ul>
-      </div>
-      <p>{t('user.page.settings.profile.ai.feature_locale')}</p>
-      <p>{t('user.page.settings.profile.ai.info_never_all')}</p>
-    </>
-  )
-}
-
-function ImportsInfo({ summary }: { summary: string }) {
+function ImportsInfo({ summary, newPayee }: { summary: string; newPayee: string }) {
   const { t } = useTranslation()
   return (
     <>
       <p>{summary}</p>
+      <p>{newPayee}</p>
       <div>
         <p>{t('user.page.settings.profile.ai.info_sees')}</p>
         <ul className="list-disc pl-5">
@@ -127,7 +110,7 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
   const online = useOnline()
   // the feature stays set after closing so the sheet keeps its text while it animates out
   const [infoOpen, setInfoOpen] = useState(false)
-  const [shownInfo, setShownInfo] = useState<AiInfoFeature>('ai')
+  const [shownInfo, setShownInfo] = useState<AiInfoFeature>('suggest_rules')
   // the info dialog has no Radix trigger, so focus is handed back to its button by hand
   const infoButtons = useRef<Partial<Record<AiInfoFeature, HTMLButtonElement | null>>>({})
   const infoButtonRef = (feature: AiInfoFeature) => (el: HTMLButtonElement | null) => {
@@ -139,7 +122,6 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
     setInfoOpen(true)
   }
   const infoTitles: Record<AiInfoFeature, string> = {
-    ai: t('user.page.settings.profile.ai.label'),
     suggest_rules: t('user.page.settings.profile.ai.suggest_rules_label'),
     suggest_fill: t('user.page.settings.profile.ai.suggest_fill_label'),
     suggest_icons: t('user.page.settings.profile.ai.suggest_icons_label'),
@@ -154,10 +136,7 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
         </div>
         <SwitchRow
           id="profile-ai"
-          feature="ai"
           label={t('user.page.settings.profile.ai.label')}
-          onOpenInfo={openInfo}
-          infoButtonRef={infoButtonRef('ai')}
         >
           <Switch id="profile-ai" disabled={!online} checked={enabled} onCheckedChange={onChange} />
         </SwitchRow>
@@ -225,13 +204,12 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
       >
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-            {shownInfo === 'ai' ? (
-              <AllFeaturesInfo />
-            ) : shownInfo === 'suggest_icons' ? (
+            {shownInfo === 'suggest_icons' ? (
               <IconsInfo />
             ) : (
               <ImportsInfo
                 summary={t(shownInfo === 'suggest_rules' ? 'user.page.settings.profile.ai.suggest_rules_info' : 'user.page.settings.profile.ai.suggest_fill_info')}
+                newPayee={t(shownInfo === 'suggest_rules' ? 'user.page.settings.profile.ai.suggest_rules_info_new_payee' : 'user.page.settings.profile.ai.suggest_fill_info_new_payee')}
               />
             )}
           </div>

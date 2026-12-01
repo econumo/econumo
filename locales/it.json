@@ -1522,14 +1522,8 @@
             "info_icon_name": "il nome della categoria, del conto o della busta",
             "info_icon_type": "il tipo di una categoria: entrata o spesa",
             "info_icon_currency": "la valuta di un conto",
-            "label_info": "Questo interruttore riguarda tutte le funzioni IA:",
-            "feature_imports": "Suggerisci regole e Categorizza automaticamente: il testo dell’esercente di una transazione, se è un’entrata o una spesa, il nome e la valuta del suo conto, i nomi delle tue categorie e i beneficiari che potrebbero corrispondere.",
-            "feature_match_text": "Precompilare il testo di una nuova regola di importazione: il testo dell’esercente della transazione.",
-            "feature_icons": "Icone per le categorie e i conti che aggiungi o importi: i loro nomi, e il tipo di una categoria o la valuta di un conto.",
-            "feature_savings": "Riconoscere i conti di risparmio in Per iniziare: i nomi e le valute dei tuoi conti.",
-            "feature_columns": "Riconoscere le colonne di un file CSV: la sua prima riga e che tipo di valori contiene ogni colonna.",
-            "feature_locale": "Ogni richiesta include anche la tua lingua e, tranne per i file CSV, il tuo fuso orario.",
-            "info_never_all": "Mai inviati: importi, saldi, piani di budget, date, note o descrizioni, il tuo nome o la tua email. L’unica eccezione è la prima riga di un file CSV, che può essere una transazione se il file non ha nomi di colonna."
+            "suggest_fill_info_new_payee": "Se l’esercente è un marchio noto per cui non hai ancora un beneficiario, ne viene creato uno nuovo.",
+            "suggest_rules_info_new_payee": "Una regola suggerita può proporre un nuovo beneficiario per un marchio noto; viene creato solo quando salvi la regola."
           }
         }
       }

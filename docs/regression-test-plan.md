@@ -3826,19 +3826,16 @@ User C sees none of it.
       created anywhere keep the ring. Rule suggestions, Auto-categorize and
       the savings flags in Getting started still work. Switching it back on
       brings icons for items created afterwards only.
-- [ ] AI data info 📱 (the AI features dialog): "Use AI features", "Suggest
-      rules", "Auto-categorize" and "Suggest icons" each have an (i) button after their label
+- [ ] AI data info 📱 (the AI features dialog): "Suggest rules",
+      "Auto-categorize" and "Suggest icons" each have an (i) button after their label ("Use AI features" has none)
       (screen reader: "What data the AI uses"). Tapping it opens a modal (a
       bottom sheet on phones) over the AI dialog, titled with that switch's
       name, with a Close button; the switch does not flip. Close, Escape or
       tapping outside it closes only the modal: the AI dialog stays open and
-      keyboard focus is back on the (i) button. "Use AI features" lists five features (Suggest rules and
-      Auto-categorize, pre-filling a new import rule, icons, savings
-      accounts in Getting started, CSV columns) with the data each sends, and
-      ends with "Never sent: amounts, balances, budget plans, dates, notes or
-      descriptions, your name or email." plus the CSV first-row exception.
+      keyboard focus is back on the (i) button.
       "Suggest rules" and "Auto-categorize" each give one line on what the
-      switch does, "The AI sees:" with six items (merchant text, income or
+      switch does, one on the AI possibly creating a payee for a well-known
+      brand (for a rule, only when you save it), "The AI sees:" with six items (merchant text, income or
       expense, account name and currency, category names, payees that might
       match, language and time zone), the same "Never sent" line and a note
       that both use the same requests. "Suggest icons" says it picks icons for

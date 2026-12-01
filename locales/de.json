@@ -1522,14 +1522,8 @@
             "info_icon_name": "der Name der Kategorie, des Kontos oder des Umschlags",
             "info_icon_type": "der Typ einer Kategorie: Einnahme oder Ausgabe",
             "info_icon_currency": "die Währung eines Kontos",
-            "label_info": "Dieser Schalter gilt für alle KI-Funktionen:",
-            "feature_imports": "Regeln vorschlagen und Automatisch kategorisieren: der Händlertext einer Buchung, ob sie Einnahme oder Ausgabe ist, Name und Währung ihres Kontos, Ihre Kategorienamen und Zahlungsempfänger, die passen könnten.",
-            "feature_match_text": "Den Text einer neuen Importregel vorausfüllen: der Händlertext der Buchung.",
-            "feature_icons": "Symbole für Kategorien und Konten, die Sie anlegen oder importieren: ihre Namen sowie der Typ einer Kategorie oder die Währung eines Kontos.",
-            "feature_savings": "Sparkonten erkennen in „Erste Schritte“: Namen und Währungen Ihrer Konten.",
-            "feature_columns": "Spalten einer CSV-Datei erkennen: ihre erste Zeile und welche Art von Werten jede Spalte enthält.",
-            "feature_locale": "Jede Anfrage enthält außerdem Ihre Sprache und, außer bei CSV-Dateien, Ihre Zeitzone.",
-            "info_never_all": "Nie gesendet: Beträge, Salden, Budgetpläne, Datumsangaben, Notizen oder Beschreibungen, Ihr Name oder Ihre E-Mail-Adresse. Einzige Ausnahme ist die erste Zeile einer CSV-Datei, die eine Buchung sein kann, wenn die Datei keine Spaltennamen hat."
+            "suggest_fill_info_new_payee": "Ist der Händler eine bekannte Marke, für die Sie noch keinen Zahlungsempfänger haben, wird ein neuer Zahlungsempfänger angelegt.",
+            "suggest_rules_info_new_payee": "Eine vorgeschlagene Regel kann für eine bekannte Marke einen neuen Zahlungsempfänger vorschlagen; er wird erst angelegt, wenn Sie die Regel speichern."
           }
         }
       }

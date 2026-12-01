@@ -1522,14 +1522,8 @@
             "info_icon_name": "de naam van de categorie, rekening of envelop",
             "info_icon_type": "het type van een categorie: inkomsten of uitgave",
             "info_icon_currency": "de valuta van een rekening",
-            "label_info": "Deze schakelaar geldt voor alle AI-functies:",
-            "feature_imports": "Regels voorstellen en Automatisch categoriseren: de handelaarstekst van een transactie, of het inkomsten of een uitgave is, de naam en valuta van de rekening, uw categorienamen en begunstigden die zouden kunnen passen.",
-            "feature_match_text": "De tekst van een nieuwe importregel vooraf invullen: de handelaarstekst van de transactie.",
-            "feature_icons": "Pictogrammen voor categorieën en rekeningen die u toevoegt of importeert: hun namen, en het type van een categorie of de valuta van een rekening.",
-            "feature_savings": "Spaarrekeningen herkennen in Aan de slag: de namen en valuta van uw rekeningen.",
-            "feature_columns": "De kolommen van een CSV-bestand herkennen: de eerste regel en wat voor waarden elke kolom bevat.",
-            "feature_locale": "Elk verzoek bevat ook uw taal en, behalve bij CSV-bestanden, uw tijdzone.",
-            "info_never_all": "Nooit verstuurd: bedragen, saldi, budgetplannen, datums, notities of omschrijvingen, uw naam of e-mailadres. De enige uitzondering is de eerste regel van een CSV-bestand, die een transactie kan zijn als het bestand geen kolomnamen heeft."
+            "suggest_fill_info_new_payee": "Als de handelaar een bekend merk is waarvoor u nog geen begunstigde hebt, wordt er een nieuwe begunstigde aangemaakt.",
+            "suggest_rules_info_new_payee": "Een voorgestelde regel kan een nieuwe begunstigde voorstellen voor een bekend merk; die wordt pas aangemaakt wanneer u de regel opslaat."
           }
         }
       }
