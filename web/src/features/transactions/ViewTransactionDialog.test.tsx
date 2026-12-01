@@ -256,14 +256,30 @@ it('fetches no provenance for a hand-entered transaction', () => {
   expect(screen.queryByText('Imported from')).toBeNull()
 })
 
-it('says under the category when the AI set it', () => {
-  renderView({ transaction: { ...fixtureTransaction, isAiAssigned: 1 } as ViewTransaction })
-  expect(screen.getByText('Set by AI')).toBeInTheDocument()
+const aiPayee = { id: 'p1', name: 'Blue Bottle', ownerUserId: 'u1', isArchived: 0, position: 0 }
+
+it('puts the AI sparkle in front of the category and the payee when the AI set them', () => {
+  renderView({ transaction: { ...fixtureTransaction, payeeId: 'p1', payee: aiPayee, isAiAssigned: 1 } as unknown as ViewTransaction })
+  const marks = screen.getAllByRole('img', { name: 'Set by AI' })
+  expect(marks).toHaveLength(2)
+  const [categoryMark, payeeMark] = marks
+  expect(categoryMark.closest('span[title="Set by AI"]')!.nextElementSibling).toHaveTextContent('Food')
+  expect(payeeMark.closest('span[title="Set by AI"]')!.nextElementSibling).toHaveTextContent('Blue Bottle')
+  // the mark is an icon, not a line of its own
+  expect(screen.queryByText('Set by AI')).toBeNull()
 })
 
-it('says nothing about the AI when it did not set the category', () => {
-  renderView({ transaction: { ...fixtureTransaction, isAiAssigned: 0 } as ViewTransaction })
-  expect(screen.queryByText('Set by AI')).toBeNull()
+it('marks only the category when the AI set no payee', () => {
+  renderView({ transaction: { ...fixtureTransaction, isAiAssigned: 1 } as ViewTransaction })
+  const marks = screen.getAllByRole('img', { name: 'Set by AI' })
+  expect(marks).toHaveLength(1)
+  expect(marks[0].closest('span[title="Set by AI"]')!.nextElementSibling).toHaveTextContent('Food')
+})
+
+it('shows no AI sparkle when the AI did not set the transaction', () => {
+  renderView({ transaction: { ...fixtureTransaction, payeeId: 'p1', payee: aiPayee, isAiAssigned: 0 } as unknown as ViewTransaction })
+  expect(screen.queryByRole('img', { name: 'Set by AI' })).toBeNull()
+  expect(screen.getByText('Blue Bottle')).toBeInTheDocument()
 })
 
 describe('waiting change', () => {

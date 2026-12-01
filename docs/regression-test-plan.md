@@ -1515,12 +1515,13 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       category keeps it, and so does a tap whose description was edited before the AI answered.
       A SimpleFIN row given a payee keeps the bank's text as its description.
 - [ ] AI mark 📱: a tap the AI filled shows a small sparkle instead of the import arrow in the
-      account's list (on desktop, hovering it shows "Set by AI"), and its preview shows the sparkle and
-      "Set by AI" under the category. A transaction the AI did not fill, or one a rule filled,
+      account's list (on desktop, hovering it shows "Set by AI"), and its preview shows the same small
+      sparkle in front of the category name and in front of the payee name (the payee only when it has
+      one; no separate "Set by AI" line; hovering a sparkle shows "Set by AI"). A transaction the AI did not fill, or one a rule filled,
       shows no sparkle (an imported one shows the import arrow). Changing anything on it by hand
       (category, payee, description, amount, date, tag, labels or account; online, or offline
-      while the change waits to be sent) swaps the sparkle back to the import arrow at once and it
-      stays that way after the sync; opening it and saving without a change keeps the sparkle. A
+      while the change waits to be sent) swaps the list's sparkle back to the import arrow and
+      drops both sparkles from the preview at once, and it stays that way after the sync; opening it and saving without a change keeps the sparkle. A
       rule applied to it afterwards that fills its
       empty payee removes the sparkle on every device after the next sync. "Set by AI" reads in
       all 11 languages.
