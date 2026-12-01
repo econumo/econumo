@@ -27,11 +27,18 @@ type AIFacts interface {
 }
 
 // AIFactsInfo: the stored language ("" when unknown); Readonly when the
-// effective access level is readonly and AIOff when the user opted out of AI.
-// Either one means no AI call.
+// effective access level is readonly, AIOff when the user opted out of AI and
+// ImportFilesOff when their "Analyze import files" switch is off.
 type AIFactsInfo struct {
-	Language        string
-	Readonly, AIOff bool
+	Language                        string
+	Readonly, AIOff, ImportFilesOff bool
+}
+
+// ImportFilesAIInactive is the gate of every AI reading of an imported file
+// (a CSV's first row today, PDF statements later): any of the three means no
+// AI call.
+func (f AIFactsInfo) ImportFilesAIInactive() bool {
+	return f.AIOff || f.Readonly || f.ImportFilesOff
 }
 
 // AttemptLimiter caps the AI calls per user. A nil limiter disables
