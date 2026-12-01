@@ -7,7 +7,7 @@ Spec: `docs/superpowers/specs/2026-11-30-ai-suggest-icons-design.md` (binding). 
 
 - **Option** `ai_suggest_icons` (absent = on), written by `update-ai-suggestions` with a third
   required field `suggestIcons`.
-- **Gate** (one predicate, `onboarding.Service.iconsAllowed`): a decider is configured AND the
+- **Gate** (one predicate, `onboarding.Service.mayAskIcons`): a decider is configured AND the
   user's AI is active (opted in, full access) AND `ai_suggest_icons` is on. `UserFacts` gains
   `IconAIInactive` (one user read). Used by `suggest-icon`, the CSV/onboarding import icon review
   (reserve + per-part re-check) and the on-create job. The savings paths keep `AIInactive`.
@@ -21,9 +21,10 @@ Spec: `docs/superpowers/specs/2026-11-30-ai-suggest-icons-design.md` (binding). 
   - `budget.CreatedIcons.EnvelopeCreated(ctx, ownerID, budgetID, id)` (owner = budget owner)
 - **Glue** `server.CreatedIcons`: collects ids per (owner, kind, budget) per transaction through
   `TxValue` and registers one `AfterCommit` that calls
-  `onboarding.AssignCreatedIcons(ctx, ownerID, kind, budgetID, ids)` per group. Creates made by
-  the CSV import glue carry a context mark and are skipped: the import's own icon review covers
-  them (batched, one rate unit).
+  `onboarding.AssignCreatedIcons(ctx, ownerID, kind, budgetID, ids)` per group. Creates a CSV
+  import makes for the importing user (`transaction.ImportingUser(ctx)`) are skipped: the
+  import's own icon review covers them (batched, one rate unit); a category it creates for a
+  shared account's owner still goes through the on-create job.
 - **Job** `AssignCreatedIcons`: gate + rate limit (`RateScopeSuggestIcon`, counted once per
   group), prompt facts from the request, then `runJob` (fresh context, timeout, panic recovery,
   injectable runner) running the existing reviews restricted to the ids:
@@ -36,11 +37,12 @@ Spec: `docs/superpowers/specs/2026-11-30-ai-suggest-icons-design.md` (binding). 
   access, not archived). Icon changes bump no revision for any kind (same as update-*).
 - **SPA**: `UserOptions.AI_SUGGEST_ICONS`, `userAiSuggestIcons`, `userAiIconsActive`;
   `updateAiSuggestions` body + optimistic update carry three fields; AiDialog third switch with
-  info under its own "Icons" heading; `useIconSuggestion`, `newAccountIconSuggester` and
-  `scheduleAiRefresh` read the icons gate; `inline.ts` (client post-create ask + apply) is
-  replaced by `scheduleIconRefresh(queryClient, kind, icon)` (one refetch 15 s later, only for a
-  placeholder icon with icons active), called from the create hooks of categories, accounts and
-  envelopes. METRICS: existing keys, `icons` prop on `USER_AI_SUGGESTIONS_UPDATE`, feature
+  info under its own "Icons" heading; `useIconSuggestion` and `newAccountIconSuggester` read the
+  icons gate (`scheduleAiRefresh` keeps the plain AI gate: it also shows savings flags);
+  `inline.ts` (client post-create ask + apply) is replaced by
+  `scheduleIconRefresh(queryClient, kind, icon)` (one refetch 15 s later, only for a placeholder
+  icon with icons active), called from the create hooks of categories, accounts and envelopes
+  and after the onboarding Categories/Accounts saves. METRICS: existing keys, `icons` prop on `USER_AI_SUGGESTIONS_UPDATE`, feature
   `suggest_icons` on `USER_AI_INFO_OPEN`.
 
 ## Tasks

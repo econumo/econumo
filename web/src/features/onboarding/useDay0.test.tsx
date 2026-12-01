@@ -7,11 +7,14 @@ import { coreHandlers } from '@/test/fixtures'
 import type { CurrentUserDto } from '@/api/dto/user'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
+import { placeholderIcon } from '@/lib/icons'
 import { useDay0 } from './useDay0'
 import { loadDraft, saveDraft, emptyDraft, type AccountRow, type CategoryRow } from './draft'
 import { stepRoutes, userWith, type StepServer } from './onboardingRoutes.test-utils'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
+vi.mock('@/features/iconSuggestion/refresh', () => ({ scheduleIconRefresh: vi.fn() }))
 
 const rows: AccountRow[] = [
   { key: 'r1', name: 'Cash', balance: '0', currencyId: 'cur-usd', icon: 'payments' },
@@ -57,6 +60,7 @@ const onboardingOf = () => queryClient.getQueryData<CurrentUserDto>(queryKeys.us
 beforeEach(() => {
   localStorage.clear()
   vi.mocked(trackEvent).mockClear()
+  vi.mocked(scheduleIconRefresh).mockClear()
 })
 
 afterEach(() => expect(legacyCalls).toEqual([]))
@@ -81,6 +85,20 @@ describe('useDay0', () => {
     expect(draft.budgetId).toBe('b-onb')
     expect(draft.ops.categories).toBeUndefined()
     expect(draft.categoryOrder).toEqual(order)
+  })
+
+  it('rows saved on the placeholder look for the server’s icons later; rows with icons do not', async () => {
+    const { result } = await ready()
+    await act(() => result.current.saveCategories(cats))
+    expect(scheduleIconRefresh).not.toHaveBeenCalled()
+    await act(() => result.current.saveAccounts([{ ...rows[0], icon: placeholderIcon }, rows[1]], [], 'cur-usd'))
+    expect(scheduleIconRefresh).toHaveBeenCalledWith(queryClient, 'account', placeholderIcon)
+  })
+
+  it('a category row saved on the placeholder looks for the server’s icon later', async () => {
+    const { result } = await ready()
+    await act(() => result.current.saveCategories([{ ...cats[1], icon: placeholderIcon }]))
+    expect(scheduleIconRefresh).toHaveBeenCalledWith(queryClient, 'category', placeholderIcon)
   })
 
   it('saveCategories sends no order when the list was not reordered, and works with no new rows', async () => {

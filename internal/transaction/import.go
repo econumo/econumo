@@ -65,7 +65,7 @@ func (s *Service) ImportTransactionList(ctx context.Context, userID vo.Id, req m
 
 	var created *importCreated
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		created = &importCreated{}
+		created = &importCreated{user: userID}
 		return s.runImport(withImportCreated(ctx, created), userID, req, overrideAccountID, overrideDateStr, dualMode, header, records, result)
 	}); err != nil {
 		return nil, err
@@ -78,11 +78,23 @@ func (s *Service) ImportTransactionList(ctx context.Context, userID vo.Id, req m
 	return result, nil
 }
 
-// importCreated collects what an import created, for the icon review that
-// follows its commit. A row that fails after creating its account or category
-// still leaves it created, so it is reviewed too.
+// importCreated collects what an import by user created, for the icon review
+// that follows its commit. A row that fails after creating its account or
+// category still leaves it created, so it is reviewed too.
 type importCreated struct {
+	user                 vo.Id
 	categories, accounts []vo.Id
+}
+
+// ImportingUser names the user whose CSV import runs in ctx. What the import
+// creates for that user is left to its own icon review (ReviewImportedIcons);
+// a category it creates for a shared account's owner is not part of it.
+func ImportingUser(ctx context.Context) (vo.Id, bool) {
+	c, ok := ctx.Value(importCreatedKey{}).(*importCreated)
+	if !ok {
+		return vo.Id{}, false
+	}
+	return c.user, true
 }
 
 type importCreatedKey struct{}

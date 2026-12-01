@@ -238,3 +238,33 @@ func TestCreatedIcons_OnboardingStepAsksOnceForItsPlaceholderRows(t *testing.T) 
 		t.Fatalf("icons = %s %s %s", e.categoryIcon("Food"), e.categoryIcon("Fun"), e.categoryIcon("Rent"))
 	}
 }
+
+// A CSV import into a partner's shared account creates the category for the
+// partner; the import's own review covers only the importer's items, so the
+// partner's category gets its icon from the on-create assignment.
+func TestCreatedIcons_ImportCategoryForASharedAccountOwner(t *testing.T) {
+	e := newOnbEnv(t, stepNow)
+	partner := e.f.User(fixture.User{Name: "Partner", Email: "partner@example.test"})
+	e.f.Connect(e.user, partner)
+	joint := e.f.Account(fixture.Account{UserID: partner, Name: "Joint", CurrencyID: e.eur, Icon: "savings"})
+	e.f.AccountInFolder(e.f.Folder(fixture.Folder{UserID: partner, Name: "Main"}), joint)
+	e.f.AccountAccess(joint, e.user, int(model.RoleAdmin))
+	e.dec.icons = func(_, name string) ai.Answer {
+		return map[string]ai.Answer{"Kino": pick("local_movies"), "Lebensmittel": pick("shopping_cart")}[name]
+	}
+	e.importCSV("Date,Account,Amount,Category,Payee,Note\n" +
+		"2026-11-01,Joint,-12.50,Kino,,\n" +
+		"2026-11-02,Girokonto,-30,Lebensmittel,,\n")
+
+	if got := e.str(`SELECT icon FROM categories WHERE user_id = ? AND name = ?`, partner, "Kino"); got != "local_movies" {
+		t.Fatalf("partner's category icon = %q", got)
+	}
+	if got := e.categoryIcon("Lebensmittel"); got != "shopping_cart" {
+		t.Fatalf("importer's category icon = %q", got)
+	}
+	asked := e.askedNames("categories")
+	slices.Sort(asked)
+	if !slices.Equal(asked, []string{"Kino", "Lebensmittel"}) {
+		t.Fatalf("asked = %v, want each category once", asked)
+	}
+}

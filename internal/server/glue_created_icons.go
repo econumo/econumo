@@ -11,6 +11,7 @@ import (
 	appcategory "github.com/econumo/econumo/internal/category"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
+	apptransaction "github.com/econumo/econumo/internal/transaction"
 )
 
 type createdIconsAssigner interface {
@@ -68,17 +69,10 @@ type createdBatch struct {
 
 type createdIconsKey struct{}
 
-// importIconReviewKey marks a create made by the CSV import: the import's own
-// icon review asks about everything it created, in one batch after its last
-// chunk, so asking here as well would pay twice.
-type importIconReviewKey struct{}
-
-func withImportIconReview(ctx context.Context) context.Context {
-	return context.WithValue(ctx, importIconReviewKey{}, true)
-}
-
 func (c *CreatedIcons) note(ctx context.Context, g createdGroup, id vo.Id) {
-	if ctx.Value(importIconReviewKey{}) != nil {
+	// The CSV import's own review asks about what it creates for the importer,
+	// in one batch after its last chunk; asking here as well would pay twice.
+	if importer, ok := apptransaction.ImportingUser(ctx); ok && importer.Equal(g.owner) {
 		return
 	}
 	v, inTx := c.tx.TxValue(ctx, createdIconsKey{}, func() any { return &createdBatch{ids: map[createdGroup][]vo.Id{}} })

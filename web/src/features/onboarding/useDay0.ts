@@ -7,6 +7,8 @@ import type { Id } from '@/api/types'
 import { queryKeys } from '@/app/queryKeys'
 import { useAccounts } from '@/features/accounts/queries'
 import { useUserData } from '@/features/user/queries'
+import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
+import { placeholderIcon } from '@/lib/icons'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { claimedElsewhere, finishImportStep, notUser } from './finishImport'
 import { emptyDraft, loadDraft, saveDraft, type AccountRow, type CategoryRow, type Day0Draft, type Day0Step } from './draft'
@@ -142,6 +144,8 @@ export function useDay0() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.budgets })
       void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
       void queryClient.invalidateQueries({ queryKey: queryKeys.budgetPlan })
+      // rows saved on the ring get their icon from the server shortly after
+      if (rows.some((r) => r.icon === placeholderIcon)) scheduleIconRefresh(queryClient, 'category', placeholderIcon)
       if (order && order.length > 0) {
         trackEvent(METRICS.CATEGORY_ORDER_LIST)
       }
@@ -193,6 +197,7 @@ export function useDay0() {
       }
       // accounts, folders, visible currencies, the profile currency and the budget all moved
       void queryClient.invalidateQueries({ predicate: notUser })
+      if (fresh.some((r) => r.icon === placeholderIcon)) scheduleIconRefresh(queryClient, 'account', placeholderIcon)
       const selected = new Set([mainCurrencyId, ...extraCurrencyIds, ...rows.map((r) => r.currencyId)])
       trackEvent(METRICS.ONBOARDING_ACCOUNTS_COMPLETE, {
         accounts: fresh.length,
