@@ -3789,9 +3789,9 @@ User C sees none of it.
       default, no savings flagged); the import wizard's column guess reaches no
       AI (`suggest-import-columns` logs `outcome=opted_out`).
       Switching it back on brings suggestions for new imports only.
-      While on, below that card an "Imports" heading and two more switches
-      appear, both on by default: "Suggest rules" and "Auto-categorize"
-      (German "Importe", "Regeln vorschlagen", "Automatisch kategorisieren");
+      While on, two more switches appear right below that card, with no group
+      heading, both on by default: "Suggest rules" and "Auto-categorize"
+      (German "Regeln vorschlagen", "Automatisch kategorisieren");
       they are disabled offline and vanish when "Use AI
       features" is switched off. Turning one off persists across a reload and
       keeps the other as it was; turning both off in quick succession leaves

@@ -488,7 +488,7 @@ it('shows the import suggestion switches only while AI is on and saves a change'
   renderPage()
   await user.click(await screen.findByRole('button', { name: 'AI features' }))
   const dialog = await screen.findByRole('dialog')
-  expect(within(dialog).getByText('Imports')).toBeInTheDocument()
+  expect(within(dialog).queryByText('Imports')).toBeNull()
   const rules = within(dialog).getByRole('switch', { name: 'Suggest rules' })
   expect(rules).toBeChecked()
   expect(within(dialog).getByRole('switch', { name: 'Auto-categorize' })).toBeChecked()

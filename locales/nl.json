@@ -1501,7 +1501,6 @@
             "label": "AI-functies gebruiken",
             "description": "AI helpt u uw financiën op orde te houden en maakt Econumo makkelijker te gebruiken.",
             "promise": "Econumo stuurt de AI alleen wat een functie nodig heeft, en vraagt het je of laat het je weten voordat er financiële gegevens worden verstuurd.",
-            "imports_heading": "Imports",
             "suggest_rules_label": "Regels voorstellen",
             "suggest_fill_label": "Automatisch categoriseren",
             "info_button": "Welke gegevens de AI gebruikt",

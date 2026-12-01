@@ -1501,7 +1501,6 @@
             "label": "使用 AI 功能",
             "description": "AI 帮助您让财务井井有条，让 Econumo 更易于使用。",
             "promise": "Econumo 只向 AI 发送功能所需的信息，在发送任何财务数据之前都会先征求你的同意或提前告知你。",
-            "imports_heading": "导入",
             "suggest_rules_label": "建议规则",
             "suggest_fill_label": "自动分类",
             "info_button": "AI 使用哪些数据",

@@ -1501,7 +1501,6 @@
             "label": "KI-Funktionen verwenden",
             "description": "KI hilft Ihnen, Ordnung in Ihren Finanzen zu halten, und macht Econumo einfacher zu bedienen.",
             "promise": "Econumo sendet der KI nur, was eine Funktion braucht, und fragt Sie oder weist Sie darauf hin, bevor Finanzdaten gesendet werden.",
-            "imports_heading": "Importe",
             "suggest_rules_label": "Regeln vorschlagen",
             "suggest_fill_label": "Automatisch kategorisieren",
             "info_button": "Welche Daten die KI verwendet",

@@ -1501,7 +1501,6 @@
             "label": "Utiliser les fonctionnalités d'IA",
             "description": "L'IA vous aide à garder vos finances en ordre et rend Econumo plus simple à utiliser.",
             "promise": "Econumo n’envoie à l’IA que ce dont une fonctionnalité a besoin, et vous demande votre accord ou vous prévient avant d’envoyer vos données financières.",
-            "imports_heading": "Imports",
             "suggest_rules_label": "Suggérer des règles",
             "suggest_fill_label": "Catégoriser automatiquement",
             "info_button": "Quelles données l’IA utilise",

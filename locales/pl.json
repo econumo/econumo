@@ -1501,7 +1501,6 @@
             "label": "Używaj funkcji AI",
             "description": "AI pomaga utrzymać porządek w finansach i sprawia, że Econumo jest wygodniejsze w użyciu.",
             "promise": "Econumo wysyła do AI tylko to, czego potrzebuje dana funkcja, i pyta cię lub uprzedza, zanim wyśle jakiekolwiek dane finansowe.",
-            "imports_heading": "Importy",
             "suggest_rules_label": "Sugeruj reguły",
             "suggest_fill_label": "Kategoryzuj automatycznie",
             "info_button": "Jakich danych używa AI",

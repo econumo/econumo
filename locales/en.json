@@ -1501,7 +1501,6 @@
             "label": "Use AI features",
             "description": "AI helps you keep your finances organized and makes Econumo easier to use.",
             "promise": "Econumo sends AI only what a feature needs, and asks or tells you before any of your financial data is sent.",
-            "imports_heading": "Imports",
             "suggest_rules_label": "Suggest rules",
             "suggest_fill_label": "Auto-categorize",
             "info_button": "What data the AI uses",
