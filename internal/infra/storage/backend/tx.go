@@ -40,11 +40,17 @@ type txState struct {
 	mu     sync.Mutex
 	values map[any]any
 	hooks  []txHook
+	after  []afterHook
 }
 
 type txHook struct {
 	key any
 	fn  func(ctx context.Context) error
+}
+
+type afterHook struct {
+	key any
+	fn  func(ctx context.Context)
 }
 
 // TxValue returns the value attached to the active transaction under key,
@@ -87,6 +93,28 @@ func (m *TxManager) BeforeCommit(ctx context.Context, key any, fn func(ctx conte
 		}
 	}
 	st.hooks = append(st.hooks, txHook{key: key, fn: fn})
+	return true
+}
+
+// AfterCommit registers fn once per transaction per key; it runs right after
+// the outermost COMMIT succeeds, with the context the outermost WithTx was
+// given (no transaction in it), and never when the transaction rolls back.
+// Work started there sees the committed rows. It reports false when no
+// transaction is active. Rolling back a savepoint does not unregister it, so
+// fn must tolerate rows that were undone.
+func (m *TxManager) AfterCommit(ctx context.Context, key any, fn func(ctx context.Context)) bool {
+	st, ok := dbtxFromCtx(ctx)
+	if !ok {
+		return false
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for _, h := range st.after {
+		if h.key == key {
+			return true
+		}
+	}
+	st.after = append(st.after, afterHook{key: key, fn: fn})
 	return true
 }
 
@@ -224,6 +252,12 @@ func (m *TxManager) top(ctx context.Context, fn func(ctx context.Context) error)
 			return
 		}
 		committed = true
+		st.mu.Lock()
+		after := append([]afterHook(nil), st.after...)
+		st.mu.Unlock()
+		for _, h := range after {
+			h.fn(ctx)
+		}
 	}()
 
 	if err = fn(txCtx); err != nil {
