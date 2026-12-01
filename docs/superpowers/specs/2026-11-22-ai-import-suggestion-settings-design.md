@@ -197,7 +197,10 @@ branch ran it):
   amount, account and recipient account, category, payee, tag, labels, description, date).
   The stored row is compared before and after the write (amounts as decimals, labels as a
   set); a save that changes nothing leaves it. Hand edits are the user-facing writes:
-  `update-transaction` (incl. queued offline writes) and the MCP update/bulk-update tools.
+  `update-transaction` (incl. queued offline writes), the MCP update/bulk-update tools and a
+  `move-transaction` drag into another day (it changes the date; a reorder within the day
+  changes only the sort key, which is not compared). Like `update-transaction`, the move locks
+  the row before reading it.
   Writes made by the importer itself (rules, apply-rule, accept, AI) set it as listed above and
   never count as hand edits. The transaction feature signals the edit through a port wired in
   `internal/server` (features never import features), `HandEditListener.EditedByHand`.
