@@ -139,15 +139,15 @@ type recordingDecider struct {
 	// is answered everyday (noul 0).
 	savings map[string]bool
 	// icons answers the icon question about the named item of a request of
-	// kind "categories" or "accounts"; nil answers none.
+	// kind "categories", "envelopes" or "accounts"; nil answers none.
 	icons func(kind, name string) ai.Answer
 	// fail, when set, answers a request of the kind it is given ("savings",
 	// "categories" or "accounts") instead, by an error or a panic; nil goes on.
 	fail func(kind string) error
 }
 
-// decisionKind tells a savings request (noul questions) from a category or
-// account icon request (choice questions keyed c… or a…).
+// decisionKind tells a savings request (noul questions) from a category,
+// envelope or account icon request (choice questions keyed c…, e… or a…).
 func decisionKind(questions map[string]ai.Question) string {
 	for key, q := range questions {
 		switch {
@@ -155,6 +155,8 @@ func decisionKind(questions map[string]ai.Question) string {
 			return "savings"
 		case strings.HasPrefix(key, "c"):
 			return "categories"
+		case strings.HasPrefix(key, "e"):
+			return "envelopes"
 		default:
 			return "accounts"
 		}

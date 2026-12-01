@@ -180,7 +180,7 @@ func (a *TransactionImportAccounts) CreateAccount(ctx context.Context, userID vo
 	if err != nil {
 		return model.ImportAccount{}, err
 	}
-	res, err := a.svc.CreateAccount(ctx, userID, model.CreateAccountRequest{
+	res, err := a.svc.CreateAccount(withImportIconReview(ctx), userID, model.CreateAccountRequest{
 		Id:         vo.NewId().String(),
 		Name:       name,
 		CurrencyId: currencyID,
@@ -235,7 +235,7 @@ func (c *TransactionImportCategories) CreateCategory(ctx context.Context, ownerI
 		typ = "income"
 	}
 	icon := model.ImportCategoryIcon
-	res, err := c.svc.CreateCategory(ctx, ownerID, model.CreateCategoryRequest{
+	res, err := c.svc.CreateCategory(withImportIconReview(ctx), ownerID, model.CreateCategoryRequest{
 		Id: vo.NewId().String(), Name: name, Type: typ, Icon: &icon,
 	})
 	if err != nil {

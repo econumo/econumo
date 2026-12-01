@@ -478,6 +478,10 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		onboardingSvc.SetScheduler(seams.OnboardingScheduler)
 	}
 	onboardingHandlers := handleronboarding.NewHandlers(onboardingSvc)
+	createdIcons := NewCreatedIcons(txm, onboardingSvc)
+	categorySvc.SetCreatedIcons(createdIcons)
+	accountSvc.SetCreatedIcons(createdIcons)
+	budgetSvc.SetCreatedIcons(createdIcons)
 
 	connectionRepo := connectionrepo.NewRepo(cfg.DatabaseDriver, txm)
 	connectionInviteRepo := connectionrepo.NewInviteRepo(cfg.DatabaseDriver, txm)
