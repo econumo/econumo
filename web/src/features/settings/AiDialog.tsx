@@ -142,7 +142,6 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
         </SwitchRow>
         {enabled ? (
           <div className="flex flex-col gap-2">
-            <div className="text-sm text-muted-foreground">{t('user.page.settings.profile.ai.imports_heading')}</div>
             <SwitchRow
               id="profile-ai-suggest-rules"
               feature="suggest_rules"
@@ -171,11 +170,6 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
                 onCheckedChange={(checked) => onSuggestionsChange({ suggestRules, suggestFill: checked, suggestIcons })}
               />
             </SwitchRow>
-          </div>
-        ) : null}
-        {enabled ? (
-          <div className="flex flex-col gap-2">
-            <div className="text-sm text-muted-foreground">{t('user.page.settings.profile.ai.icons_heading')}</div>
             <SwitchRow
               id="profile-ai-suggest-icons"
               feature="suggest_icons"
