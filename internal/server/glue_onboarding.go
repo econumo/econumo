@@ -94,6 +94,14 @@ func (t *OnboardingUserFacts) AIInactive(ctx context.Context, userID vo.Id) (boo
 	return !u.AIActive(t.clk.Now()), nil
 }
 
+func (t *OnboardingUserFacts) IconAIInactive(ctx context.Context, userID vo.Id) (bool, error) {
+	u, err := t.users.GetByID(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	return !u.AIActive(t.clk.Now()) || !u.AISuggestIcons(), nil
+}
+
 var (
 	_ apponboarding.UserSteps   = (*appuser.Service)(nil)
 	_ apponboarding.BudgetSteps = (*appbudget.Service)(nil)

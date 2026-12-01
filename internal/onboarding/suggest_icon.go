@@ -38,7 +38,7 @@ func (s *Service) SuggestIcon(ctx context.Context, userID vo.Id, req model.Onboa
 		reqctx.AddLogAttr(ctx, "outcome", "no_ai")
 		return out, nil
 	}
-	if !s.mayAsk(ctx, userID) {
+	if !s.mayAskIcons(ctx, userID) {
 		reqctx.AddLogAttr(ctx, "outcome", "opted_out")
 		return out, nil
 	}

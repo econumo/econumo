@@ -57,13 +57,17 @@ func (fakeAccounts) AccountsByIDs(_ context.Context, ids []vo.Id) ([]model.Onboa
 	return out, nil
 }
 
-type fakeTimezones struct{ aiOff bool }
+type fakeTimezones struct{ aiOff, iconsOff bool }
 
 func (fakeTimezones) StoredTimezone(context.Context, vo.Id) (string, error) {
 	return "Europe/Zurich", nil
 }
 
 func (f fakeTimezones) AIInactive(context.Context, vo.Id) (bool, error) { return f.aiOff, nil }
+
+func (f fakeTimezones) IconAIInactive(context.Context, vo.Id) (bool, error) {
+	return f.aiOff || f.iconsOff, nil
+}
 
 type denyLimiter struct{}
 
@@ -373,6 +377,19 @@ func TestClassify_OptedOutUserStartsNoJob(t *testing.T) {
 	}
 }
 
+// The icons switch governs icons only: the savings classification still runs.
+func TestClassify_IconsOffStillClassifies(t *testing.T) {
+	d := answering(map[string]ai.Answer{"Tagesgeld": noul(1)})
+	b := &fakeBudgets{}
+	svc := onboarding.NewService(b, fakeAccounts{}, fakeTimezones{iconsOff: true})
+	svc.SetDecider(d, nil)
+	svc.SetRunner(func(job func()) { job() })
+	schedule(context.Background(), svc, allIDs...)
+	if d.calls != 1 || len(b.marked) == 0 {
+		t.Fatalf("marked = %v, calls = %d", b.marked, d.calls)
+	}
+}
+
 // optOutAfter reads "on" for the first n preference reads, then "off".
 type optOutAfter struct {
 	fakeTimezones
@@ -382,6 +399,10 @@ type optOutAfter struct {
 func (f *optOutAfter) AIInactive(context.Context, vo.Id) (bool, error) {
 	f.reads++
 	return f.reads > f.n, nil
+}
+
+func (f *optOutAfter) IconAIInactive(ctx context.Context, id vo.Id) (bool, error) {
+	return f.AIInactive(ctx, id)
 }
 
 func TestClassify_OptOutAfterSchedulingSendsNothing(t *testing.T) {

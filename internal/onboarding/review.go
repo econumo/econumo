@@ -366,7 +366,7 @@ func (s *Service) reviewAccountIcons(ctx context.Context, userID vo.Id, facts pr
 // icons no other category of the user's shows; accounts each get their own
 // top pick, so two accounts may share one (the model rates every card
 // credit_card and nothing else, so a distinct rule left cards blank). Each
-// part of the request carries only its own items, and the ai option is
+// part of the request carries only its own items, and the icon gate is
 // re-read before each part: an opt-out mid-review sends no further part.
 func (s *Service) reviewIcons(ctx context.Context, userID vo.Id, facts promptFacts, items []iconItem, kind string, asked, from []string, replace func(id vo.Id, from, to string) error) error {
 	if len(items) == 0 {
@@ -442,7 +442,7 @@ func (s *Service) askIcons(ctx context.Context, userID vo.Id, facts promptFacts,
 		byKey[it.Key] = it
 	}
 	stateFor := func(ctx context.Context, keys []string) (any, bool) {
-		if !s.mayAsk(ctx, userID) {
+		if !s.mayAskIcons(ctx, userID) {
 			return nil, false
 		}
 		part := make([]iconItem, 0, len(keys))

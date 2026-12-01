@@ -143,12 +143,14 @@ func (s *Service) scheduleClassify(ctx context.Context, userID, budgetID vo.Id, 
 
 // jobSpec is a background job's time budget, cap scope (RateScopeClassify
 // when empty) and static log messages; part names the request of a job split
-// in several (logged as "part").
+// in several (logged as "part"). An icons job also needs the user's icon
+// switch on.
 type jobSpec struct {
 	timeout                   time.Duration
 	scope                     string
 	skipped, panicked, failed string
 	part                      string
+	icons                     bool
 }
 
 var (
@@ -170,6 +172,7 @@ var (
 		skipped:  "import icon review skipped",
 		panicked: "import icon review panicked",
 		failed:   "import icon review failed",
+		icons:    true,
 	}
 )
 
@@ -197,11 +200,8 @@ func (s *Service) reserve(ctx context.Context, userID vo.Id, logs jobSpec) (bool
 	if s.decider == nil {
 		return false, nil
 	}
-	if s.users != nil {
-		off, err := s.users.AIInactive(ctx, userID)
-		if err != nil || off {
-			return false, err
-		}
+	if off, err := s.inactive(ctx, userID, logs.icons); err != nil || off {
+		return false, err
 	}
 	if s.limiter != nil {
 		scope := logs.scope
@@ -228,11 +228,31 @@ func (s *Service) reserve(ctx context.Context, userID vo.Id, logs jobSpec) (bool
 // mayAsk re-reads the preference right before a provider call: the user may
 // have opted out since the job was scheduled. Unreadable asks nothing.
 func (s *Service) mayAsk(ctx context.Context, userID vo.Id) bool {
-	if s.users == nil {
-		return true
-	}
-	off, err := s.users.AIInactive(ctx, userID)
+	off, err := s.inactive(ctx, userID, false)
 	return err == nil && !off
+}
+
+// mayAskIcons is the one gate of every icon request (the typing suggestion,
+// the import review and the icons of new items): a decision model is
+// configured and the user's AI is active with "Suggest icons" on. It is
+// re-read right before each provider call; unreadable asks nothing.
+func (s *Service) mayAskIcons(ctx context.Context, userID vo.Id) bool {
+	if s.decider == nil {
+		return false
+	}
+	off, err := s.inactive(ctx, userID, true)
+	return err == nil && !off
+}
+
+func (s *Service) inactive(ctx context.Context, userID vo.Id, icons bool) (bool, error) {
+	switch {
+	case s.users == nil:
+		return false, nil
+	case icons:
+		return s.users.IconAIInactive(ctx, userID)
+	default:
+		return s.users.AIInactive(ctx, userID)
+	}
 }
 
 // runJob starts job through the runner with a fresh context (the request's is
