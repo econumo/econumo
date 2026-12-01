@@ -77,8 +77,19 @@ func (s *Service) BulkUpdateTransactions(ctx context.Context, userID vo.Id, req 
 	locks := slices.Clone(ids)
 	slices.SortFunc(locks, func(a, b vo.Id) int { return strings.Compare(a.String(), b.String()) })
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		// Locked in id order before any read, as a single update does, so two
-		// overlapping bulk edits cannot deadlock.
+		// Every row is shown to be the caller's to edit by a plain read before
+		// any is locked, so a request naming a stranger's rows holds none of
+		// them. Then they are locked in id order before the reads the writes
+		// use, so two overlapping bulk edits cannot deadlock.
+		for _, id := range ids {
+			t, gerr := s.repo.GetByID(ctx, id)
+			if gerr != nil {
+				return gerr
+			}
+			if aerr := s.checkWriteAccess(ctx, userID, t.AccountID, "transaction.transaction.not_available"); aerr != nil {
+				return aerr
+			}
+		}
 		for _, id := range locks {
 			if lerr := s.repo.LockRow(ctx, id); lerr != nil {
 				return lerr
