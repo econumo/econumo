@@ -1540,7 +1540,9 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       shows no sparkle (an imported one shows the import arrow). Changing anything on it by hand
       (category, payee, description, amount, date, tag, labels or account; online, or offline
       while the change waits to be sent) swaps the list's sparkle back to the import arrow and
-      drops both sparkles from the preview at once, and it stays that way after the sync; opening it and saving without a change keeps the sparkle. A
+      drops both sparkles from the preview at once, and it stays that way after the sync; so does
+      dragging it into another day. Opening it and saving without a change, or dragging it to
+      another place within its day, keeps the sparkle. A
       rule applied to it afterwards that fills its
       empty payee removes the sparkle on every device after the next sync. "Set by AI" reads in
       all 11 languages.

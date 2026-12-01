@@ -126,7 +126,7 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
   suggestFill: boolean
   suggestIcons: boolean
   importFiles: boolean
-  onSuggestionsChange: (next: AiSuggestionSwitches) => void
+  onSuggestionsChange: (change: Partial<AiSuggestionSwitches>) => void
 }) {
   const { t } = useTranslation()
   const online = useOnline()
@@ -176,7 +176,7 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
                 id="profile-ai-suggest-fill"
                 disabled={!online}
                 checked={suggestFill}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules, suggestFill: checked, suggestIcons, importFiles })}
+                onCheckedChange={(checked) => onSuggestionsChange({ suggestFill: checked })}
               />
             </SwitchRow>
             <SwitchRow
@@ -190,7 +190,7 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
                 id="profile-ai-suggest-rules"
                 disabled={!online}
                 checked={suggestRules}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules: checked, suggestFill, suggestIcons, importFiles })}
+                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules: checked })}
               />
             </SwitchRow>
             <SwitchRow
@@ -204,7 +204,7 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
                 id="profile-ai-suggest-icons"
                 disabled={!online}
                 checked={suggestIcons}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules, suggestFill, suggestIcons: checked, importFiles })}
+                onCheckedChange={(checked) => onSuggestionsChange({ suggestIcons: checked })}
               />
             </SwitchRow>
             <SwitchRow
@@ -218,7 +218,7 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
                 id="profile-ai-import-files"
                 disabled={!online}
                 checked={importFiles}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules, suggestFill, suggestIcons, importFiles: checked })}
+                onCheckedChange={(checked) => onSuggestionsChange({ importFiles: checked })}
               />
             </SwitchRow>
           </div>

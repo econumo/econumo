@@ -215,6 +215,46 @@ func TestHandEditClearsAssignedByAI(t *testing.T) {
 	}
 }
 
+func (h *handEditHarness) revision() int {
+	h.t.Helper()
+	var rev int
+	if err := h.db.Raw.QueryRow(h.db.Rebind(`SELECT transactions_revision FROM accounts WHERE id = ?`), h.account).Scan(&rev); err != nil {
+		h.t.Fatal(err)
+	}
+	return rev
+}
+
+func (h *handEditHarness) move(tx map[string]any, to string, above any) {
+	h.t.Helper()
+	h.do(h.full, http.MethodPost, "/api/v1/transaction/move-transaction", map[string]any{
+		"id": tx["id"], "accountId": h.account, "fromDate": tx["date"].(string)[:10], "date": to, "aboveId": above,
+	})
+}
+
+// Dragging an AI-filled tap into another day is a hand edit of its date: the
+// mark goes in the same commit, one revision bump. A reorder within the day
+// keeps it.
+func TestMoveToAnotherDayClearsAssignedByAI(t *testing.T) {
+	h := newHandEditHarness(t)
+	reordered, moved := h.tap("Blue Bottle"), h.tap("Blue Bottle")
+	h.move(reordered, reordered["date"].(string)[:10], moved["id"])
+	if got := h.assignedBy(reordered["id"]); got != "ai" {
+		t.Fatalf("same-day reorder: assigned by = %s, want ai", got)
+	}
+	before := h.revision()
+	day, err := time.Parse("2006-01-02", moved["date"].(string)[:10])
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.move(moved, day.AddDate(0, 0, -1).Format("2006-01-02"), nil)
+	if got := h.assignedBy(moved["id"]); got != "NULL" {
+		t.Fatalf("move to another day: assigned by = %s, want NULL", got)
+	}
+	if got := h.revision(); got != before+1 {
+		t.Fatalf("revision = %d, want %d", got, before+1)
+	}
+}
+
 // A rule's classification is cleared by a hand payee edit the same way, and
 // apply-rule, an importer write, stamps 'rule' again.
 func TestHandEditClearsAssignedByRule(t *testing.T) {

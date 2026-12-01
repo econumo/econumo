@@ -37,20 +37,13 @@ func (s *Service) assign(ctx context.Context, owner vo.Id, list []assignment) (m
 	written := map[vo.Id]missingFields{}
 	categories := map[vo.Id]vo.Id{}
 	s.lockAssignRows(ctx, owner, list)
-	// The locks can take a while: a category or payee archived meanwhile is
-	// not written, and neither is a new payee whose name an archived one took.
-	vocab, err := s.suggestVocabulary(ctx, owner)
-	if err != nil {
-		return nil, nil, nil, err
-	}
 	for _, a := range list {
-		a = vocab.current(a)
 		var newPayee *vo.Id
 		var set missingFields
 		var wrote bool
 		err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 			var err error
-			newPayee, set, wrote, err = s.assignRow(ctx, owner, a, created)
+			a, newPayee, set, wrote, err = s.assignRow(ctx, owner, a, created)
 			return err
 		})
 		if err != nil {
@@ -128,20 +121,29 @@ func (s *Service) lockAssignRows(ctx context.Context, owner vo.Id, list []assign
 // that is still the merchant text (tapDescription). It reports which of the
 // two fields the row has once written; a value archived meanwhile leaves its
 // field empty.
-func (s *Service) assignRow(ctx context.Context, owner vo.Id, a assignment, created map[string]vo.Id) (*vo.Id, missingFields, bool, error) {
+func (s *Service) assignRow(ctx context.Context, owner vo.Id, a assignment, created map[string]vo.Id) (assignment, *vo.Id, missingFields, bool, error) {
 	if a.row.Link.TransactionID == nil {
-		return nil, missingFields{}, false, nil
+		return a, nil, missingFields{}, false, nil
 	}
 	txID := *a.row.Link.TransactionID
 	if err := s.repo.LockTransactionRow(ctx, txID); err != nil {
-		return nil, missingFields{}, false, err
+		return a, nil, missingFields{}, false, err
 	}
+	// Read for each row, under its lock: the locks can take a while, and so
+	// can the earlier rows of the run, so a category or payee archived
+	// meanwhile is not written, nor a new payee whose name an archived one
+	// took. Reference validation alone would accept an archived owned one.
+	vocab, err := s.suggestVocabulary(ctx, owner)
+	if err != nil {
+		return a, nil, missingFields{}, false, err
+	}
+	a = vocab.current(a)
 	l, live, err := s.suggestionTarget(ctx, owner, a.row.Link.ID)
 	if err != nil || live == nil || live.ID != txID || live.Type != a.row.Type {
-		return nil, missingFields{}, false, err
+		return a, nil, missingFields{}, false, err
 	}
 	if live.CategoryID != nil && (a.ownCategory == nil || !live.CategoryID.Equal(*a.ownCategory)) {
-		return nil, missingFields{}, false, nil
+		return a, nil, missingFields{}, false, nil
 	}
 	fillCategory := a.categoryID != nil && live.CategoryID == nil
 	payeeID := a.payeeID
@@ -155,13 +157,13 @@ func (s *Service) assignRow(ctx context.Context, owner vo.Id, a assignment, crea
 		} else if s.payees != nil {
 			id, err := s.createPayee(ctx, owner, a.payeeName)
 			if err != nil {
-				return nil, missingFields{}, false, err
+				return a, nil, missingFields{}, false, err
 			}
 			payeeID, newPayee = id, id
 		}
 	}
 	if !fillCategory && payeeID == nil {
-		return nil, missingFields{}, false, nil
+		return a, nil, missingFields{}, false, nil
 	}
 	next := model.ImportClassification{CategoryID: live.CategoryID, PayeeID: live.PayeeID, TagID: live.TagID, LabelIDs: live.LabelIDs}
 	if fillCategory {
@@ -175,19 +177,19 @@ func (s *Service) assignRow(ctx context.Context, owner vo.Id, a assignment, crea
 	if payeeID != nil {
 		stale, err := s.tapDescription(ctx, l, live)
 		if err != nil {
-			return nil, missingFields{}, false, err
+			return a, nil, missingFields{}, false, err
 		}
 		if stale {
 			req.Description = nil
 		}
 	}
 	if _, err := s.txns.UpdateTransaction(ctx, owner, req); err != nil {
-		return nil, missingFields{}, false, err
+		return a, nil, missingFields{}, false, err
 	}
 	if err := s.repo.UpdateLink(ctx, l); err != nil {
-		return nil, missingFields{}, false, err
+		return a, nil, missingFields{}, false, err
 	}
-	return newPayee, missingFields{Category: next.CategoryID != nil, Payee: next.PayeeID != nil}, true, nil
+	return a, newPayee, missingFields{Category: next.CategoryID != nil, Payee: next.PayeeID != nil}, true, nil
 }
 
 // tapDescription is whether the transaction's description is still the

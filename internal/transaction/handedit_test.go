@@ -145,6 +145,27 @@ func TestUpdateTransactionIgnoresAStoredRecipientAmountOnAnExpense(t *testing.T)
 	}
 }
 
+// Dragging a transaction into another day changes its date, a hand edit; a
+// reorder within its day changes only its position, which is not.
+func TestMoveTransactionReportsADayChange(t *testing.T) {
+	h := newHandEditFixture(t)
+	a, b := h.create(t), h.create(t)
+	move := func(id, to string, above *string) {
+		t.Helper()
+		if _, err := h.svc.MoveTransaction(context.Background(), h.uid, model.MoveTransactionRequest{Id: id, AccountId: h.account, FromDate: "2024-04-01", Date: to, AboveId: above}); err != nil {
+			t.Fatalf("move: %v", err)
+		}
+	}
+	move(a.Id, "2024-04-01", &b.Id)
+	if len(h.rec.ids) != 0 {
+		t.Fatalf("same-day reorder reported %v, want none", h.rec.ids)
+	}
+	move(a.Id, "2024-04-03", nil)
+	if len(h.rec.ids) != 1 || h.rec.ids[0] != a.Id {
+		t.Fatalf("move to another day reported %v, want [%s]", h.rec.ids, a.Id)
+	}
+}
+
 // The report runs inside the edit's transaction: when it fails, the edit does
 // not land.
 func TestUpdateTransactionRollsBackWhenTheReportFails(t *testing.T) {
@@ -263,6 +284,10 @@ func TestHandEditsLockTheRowBeforeReadingIt(t *testing.T) {
 			_, err := svc.BulkUpdateTransactions(context.Background(), uid, model.BulkUpdateTransactionsRequest{Ids: []string{b, a}, ClearCategory: true})
 			return err
 		}, sortedLocksThenReads(a, b)},
+		{"move", func() error {
+			_, err := svc.MoveTransaction(context.Background(), uid, model.MoveTransactionRequest{Id: a, AccountId: account, FromDate: "2024-04-01", Date: "2024-04-01"})
+			return err
+		}, []string{"LockRow " + a, "GetByID " + a}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec.calls = nil

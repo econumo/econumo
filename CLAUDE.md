@@ -548,8 +548,8 @@ surface.
   then reads `assigned_by = 'ai'`, which keeps an agreeing rule suggestion listed). The link's
   `assigned_by` (`rule`/`ai`/NULL) is rewritten by every write of its applied snapshot; a path
   that leaves the transaction's classification alone keeps it; a hand edit that changes any
-  field the transaction carries (`update-transaction`, MCP update/bulk; a save with no change
-  does not count) clears it via the transaction feature's `HandEditListener` (the importer's
+  field the transaction carries (`update-transaction`, MCP update/bulk, a `move-transaction`
+  into another day; a save with no change or a same-day reorder does not count) clears it via the transaction feature's `HandEditListener` (the importer's
   own writes use `AutomatedUpdateTransaction*`). The AI's payee also clears an Apple Pay tap's
   description while it is still the merchant text. A missing payee is created only for a merchant the AI flags `wellKnown`
   whose name no payee carries (an archived one included), and, for a row with similar payees

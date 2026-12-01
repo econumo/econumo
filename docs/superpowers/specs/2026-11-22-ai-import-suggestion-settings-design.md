@@ -127,8 +127,10 @@ match text placeable, category of the right type), under the owner's job lock:
    type, or **has a category** (whatever its payee). A row whose transaction has a category is
    never assigned, so a rule-set category with an empty payee stays as the rule left it; such a
    row can still feed a rule suggestion as before. Once the run's rows are locked, the owner's
-   categories and payees are read again: a value archived while the job waited is not written,
-   and a new-payee name an archived payee now carries creates nothing.
+   categories and payees are read again for each row, under its lock and inside its savepoint:
+   a value archived while the job waited, or while it wrote the run's earlier rows, is not
+   written (reference validation alone accepts an archived owned one), and a new-payee name an
+   archived payee now carries creates nothing.
 2. Create the new payee if the row needs one (through a new imports port
    `PayeeCreator.CreatePayee(ctx, ownerID, name) (model.ImportNamed, error)`, wired in
    `internal/server` to the payee service like `TransactionImportPayees.CreatePayee`). One
@@ -197,7 +199,10 @@ branch ran it):
   amount, account and recipient account, category, payee, tag, labels, description, date).
   The stored row is compared before and after the write (amounts as decimals, labels as a
   set); a save that changes nothing leaves it. Hand edits are the user-facing writes:
-  `update-transaction` (incl. queued offline writes) and the MCP update/bulk-update tools.
+  `update-transaction` (incl. queued offline writes), the MCP update/bulk-update tools and a
+  `move-transaction` drag into another day (it changes the date; a reorder within the day
+  changes only the sort key, which is not compared). Like `update-transaction`, the move locks
+  the row before reading it.
   Writes made by the importer itself (rules, apply-rule, accept, AI) set it as listed above and
   never count as hand edits. The transaction feature signals the edit through a port wired in
   `internal/server` (features never import features), `HandEditListener.EditedByHand`.
