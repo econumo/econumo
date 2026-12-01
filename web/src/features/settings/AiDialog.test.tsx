@@ -6,7 +6,7 @@ import { AiDialog } from './AiDialog'
 // The props stay as they were before both clicks (the page has not rendered the first change
 // yet): each switch must report only its own change, never a stale copy of the others.
 it('each suggestion switch reports only its own change', async () => {
-  window.econumoConfig = { AI_ENABLED: true }
+  window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
   window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
   const onSuggestionsChange = vi.fn()
   const user = userEvent.setup()

@@ -3813,7 +3813,11 @@ User C sees none of it.
       While on, four more switches appear right below that card, with no group
       headings, all on by default, in this order: "Auto-categorize", "Suggest rules",
       "Suggest icons" and "Analyze import files" (German "Automatisch kategorisieren",
-      "Regeln vorschlagen", "Symbole vorschlagen", "Importdateien analysieren");
+      "Regeln vorschlagen", "Symbole vorschlagen", "Importdateien analysieren").
+      Each shows only when the server has the model its feature needs: with a
+      chat model only (`ECONUMO_AI_DSN` with `model=` and no `decision_model=`)
+      "Suggest icons" is missing; with a decision model only, "Suggest icons" is
+      the only one; with both, all four show;
       they are disabled offline and vanish when "Use AI
       features" is switched off. Turning one off persists across a reload and
       keeps the others as they were; turning two off in quick succession leaves

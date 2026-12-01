@@ -6,6 +6,7 @@ import { ResponsiveDialog } from '@/components/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { useOnline } from '@/hooks/useOnline'
+import { isAiDecisionsEnabled, isAiEnabled } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 
 export interface AiSuggestionSwitches {
@@ -130,6 +131,10 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
 }) {
   const { t } = useTranslation()
   const online = useOnline()
+  // a switch shows only when the server has the model its feature needs: the import jobs and
+  // the column guess ask the chat model, icons the decision model
+  const chat = isAiEnabled()
+  const decisions = isAiDecisionsEnabled()
   // the feature stays set after closing so the sheet keeps its text while it animates out
   const [infoOpen, setInfoOpen] = useState(false)
   const [shownInfo, setShownInfo] = useState<AiInfoFeature>('suggest_rules')
@@ -165,62 +170,70 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
         </SwitchRow>
         {enabled ? (
           <div className="flex flex-col gap-2">
-            <SwitchRow
-              id="profile-ai-suggest-fill"
-              feature="suggest_fill"
-              label={t('user.page.settings.profile.ai.suggest_fill_label')}
-              onOpenInfo={openInfo}
-              infoButtonRef={infoButtonRef('suggest_fill')}
-            >
-              <Switch
+            {chat ? (
+              <SwitchRow
                 id="profile-ai-suggest-fill"
-                disabled={!online}
-                checked={suggestFill}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestFill: checked })}
-              />
-            </SwitchRow>
-            <SwitchRow
-              id="profile-ai-suggest-rules"
-              feature="suggest_rules"
-              label={t('user.page.settings.profile.ai.suggest_rules_label')}
-              onOpenInfo={openInfo}
-              infoButtonRef={infoButtonRef('suggest_rules')}
-            >
-              <Switch
+                feature="suggest_fill"
+                label={t('user.page.settings.profile.ai.suggest_fill_label')}
+                onOpenInfo={openInfo}
+                infoButtonRef={infoButtonRef('suggest_fill')}
+              >
+                <Switch
+                  id="profile-ai-suggest-fill"
+                  disabled={!online}
+                  checked={suggestFill}
+                  onCheckedChange={(checked) => onSuggestionsChange({ suggestFill: checked })}
+                />
+              </SwitchRow>
+            ) : null}
+            {chat ? (
+              <SwitchRow
                 id="profile-ai-suggest-rules"
-                disabled={!online}
-                checked={suggestRules}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules: checked })}
-              />
-            </SwitchRow>
-            <SwitchRow
-              id="profile-ai-suggest-icons"
-              feature="suggest_icons"
-              label={t('user.page.settings.profile.ai.suggest_icons_label')}
-              onOpenInfo={openInfo}
-              infoButtonRef={infoButtonRef('suggest_icons')}
-            >
-              <Switch
+                feature="suggest_rules"
+                label={t('user.page.settings.profile.ai.suggest_rules_label')}
+                onOpenInfo={openInfo}
+                infoButtonRef={infoButtonRef('suggest_rules')}
+              >
+                <Switch
+                  id="profile-ai-suggest-rules"
+                  disabled={!online}
+                  checked={suggestRules}
+                  onCheckedChange={(checked) => onSuggestionsChange({ suggestRules: checked })}
+                />
+              </SwitchRow>
+            ) : null}
+            {decisions ? (
+              <SwitchRow
                 id="profile-ai-suggest-icons"
-                disabled={!online}
-                checked={suggestIcons}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestIcons: checked })}
-              />
-            </SwitchRow>
-            <SwitchRow
-              id="profile-ai-import-files"
-              feature="import_files"
-              label={t('user.page.settings.profile.ai.import_files_label')}
-              onOpenInfo={openInfo}
-              infoButtonRef={infoButtonRef('import_files')}
-            >
-              <Switch
+                feature="suggest_icons"
+                label={t('user.page.settings.profile.ai.suggest_icons_label')}
+                onOpenInfo={openInfo}
+                infoButtonRef={infoButtonRef('suggest_icons')}
+              >
+                <Switch
+                  id="profile-ai-suggest-icons"
+                  disabled={!online}
+                  checked={suggestIcons}
+                  onCheckedChange={(checked) => onSuggestionsChange({ suggestIcons: checked })}
+                />
+              </SwitchRow>
+            ) : null}
+            {chat ? (
+              <SwitchRow
                 id="profile-ai-import-files"
-                disabled={!online}
-                checked={importFiles}
-                onCheckedChange={(checked) => onSuggestionsChange({ importFiles: checked })}
-              />
-            </SwitchRow>
+                feature="import_files"
+                label={t('user.page.settings.profile.ai.import_files_label')}
+                onOpenInfo={openInfo}
+                infoButtonRef={infoButtonRef('import_files')}
+              >
+                <Switch
+                  id="profile-ai-import-files"
+                  disabled={!online}
+                  checked={importFiles}
+                  onCheckedChange={(checked) => onSuggestionsChange({ importFiles: checked })}
+                />
+              </SwitchRow>
+            ) : null}
           </div>
         ) : null}
       </div>

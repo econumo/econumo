@@ -472,7 +472,7 @@ describe('App lock row', () => {
 })
 
 it('shows the import suggestion switches only while AI is on and saves a change', async () => {
-  window.econumoConfig = { AI_ENABLED: true }
+  window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
   vi.mocked(trackEvent).mockClear()
   let body: unknown
   server.use(
@@ -499,6 +499,20 @@ it('shows the import suggestion switches only while AI is on and saves a change'
   await waitFor(() => expect(body).toEqual({ suggestRules: false, suggestFill: true, suggestIcons: true, importFiles: true }))
   await waitFor(() => expect(rules).not.toBeChecked())
   expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: false, fill: true, icons: true, importFiles: true })
+})
+
+it.each([
+  ['the chat model only', { AI_ENABLED: true }, ['profile-ai', 'profile-ai-suggest-fill', 'profile-ai-suggest-rules', 'profile-ai-import-files']],
+  ['the decision model only', { AI_DECISIONS_ENABLED: true }, ['profile-ai', 'profile-ai-suggest-icons']],
+  ['both models', { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }, ['profile-ai', 'profile-ai-suggest-fill', 'profile-ai-suggest-rules', 'profile-ai-suggest-icons', 'profile-ai-import-files']],
+])('with %s, the AI dialog shows only the switches the server can serve', async (_name, config, switches) => {
+  window.econumoConfig = config
+  const user = userEvent.setup()
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: 'AI features' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getAllByRole('switch').map((s) => s.id)).toEqual(switches)
+  expect(within(dialog).getAllByRole('button', { name: 'What data the AI uses' })).toHaveLength(switches.length - 1)
 })
 
 it('shows the Suggest icons switch only while AI is on, saves a change and disables it offline', async () => {
@@ -705,7 +719,7 @@ it('disables the import suggestion switches offline', async () => {
 })
 
 it('hides the import suggestion switches once AI is turned off', async () => {
-  window.econumoConfig = { AI_ENABLED: true }
+  window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
   server.use(
     http.post('*/api/v1/user/update-ai', () =>
       HttpResponse.json({
@@ -730,7 +744,7 @@ const infoCloseButton = (info: HTMLElement) =>
   within(info).getAllByRole('button', { name: 'Close' }).find((b) => b.dataset.slot !== 'dialog-close')!
 
 it('an info button by each AI switch opens a modal on what data the AI uses', async () => {
-  window.econumoConfig = { AI_ENABLED: true }
+  window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
   vi.mocked(trackEvent).mockClear()
   const user = userEvent.setup()
   renderPage()
