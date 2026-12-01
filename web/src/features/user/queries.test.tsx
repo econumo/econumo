@@ -44,8 +44,8 @@ describe('queued suggestion switch writes', () => {
     const { queryClient, wrapper } = makeWrapper()
     queryClient.setQueryData(queryKeys.user, withSwitches('1', '1'))
     const { result } = renderHook(() => [useUpdateAiSuggestions(), useUpdateAiSuggestions()] as const, { wrapper })
-    const first = result.current[0].mutateAsync({ suggestRules: false, suggestFill: true }).catch(() => undefined)
-    const second = result.current[1].mutateAsync({ suggestRules: false, suggestFill: false }).catch(() => undefined)
+    const first = result.current[0].mutateAsync({ suggestRules: false }).catch(() => undefined)
+    const second = result.current[1].mutateAsync({ suggestFill: false }).catch(() => undefined)
     await waitFor(() => expect(releases).toHaveLength(1))
     releases[0]()
     await waitFor(() => expect(releases).toHaveLength(2))
@@ -53,6 +53,24 @@ describe('queued suggestion switch writes', () => {
     await Promise.all([first, second])
     return queryClient
   }
+
+  it('each write sends its own change and the other switch as the writes before it left it', async () => {
+    const bodies: Switches[] = []
+    server.use(
+      http.post('*/api/v1/user/update-ai-suggestions', async ({ request }) => {
+        const body = (await request.json()) as Switches
+        bodies.push(body)
+        return HttpResponse.json({ success: true, message: '', data: { user: withSwitches(body.suggestRules ? '1' : '0', body.suggestFill ? '1' : '0') } })
+      }),
+    )
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(queryKeys.user, withSwitches('1', '1'))
+    const { result } = renderHook(() => [useUpdateAiSuggestions(), useUpdateAiSuggestions()] as const, { wrapper })
+    // both before a rerender: neither caller has seen the other's change
+    await Promise.all([result.current[0].mutateAsync({ suggestRules: false }), result.current[1].mutateAsync({ suggestFill: false })])
+    expect(bodies).toEqual([{ suggestRules: false, suggestFill: true }, { suggestRules: false, suggestFill: false }])
+    expect(switchesOf(queryClient)).toEqual([{ name: 'ai_suggest_rules', value: '0' }, { name: 'ai_suggest_fill', value: '0' }])
+  })
 
   it('both refused: the cache is back to what the server had before the first', async () => {
     const queryClient = await run([false, false])

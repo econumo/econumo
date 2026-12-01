@@ -273,10 +273,21 @@ const suggestionBatches = new WeakMap<QueryClient, { server: CurrentUserDto | un
 
 const updateAiSuggestionsKey = ['user', 'update-ai-suggestions'] as const
 
-// Each switch posts both values, taking the other from the cached user, so the cache changes at
-// once (onMutate runs at the click, even for a queued write): a second toggle before the first
-// answer must read the first one's value. The writes are queued in one scope so the server
-// commits them in click order and the latest toggle wins.
+type AiSuggestionSwitches = { suggestRules: boolean; suggestFill: boolean }
+
+// The full body of each queued write, by its variables: fixed in onMutate (at the click, even for
+// a queued write), so it never carries a later click's change, which a refused later write would
+// otherwise leave applied.
+const suggestionBodies = new WeakMap<Partial<AiSuggestionSwitches>, AiSuggestionSwitches>()
+
+// A switch names only its own change; the other value comes from the cached user at the click,
+// which already carries every earlier click's optimistic change, never from the caller's props,
+// which can lag a render behind. The writes are queued in one scope so the server commits them
+// in click order and the latest toggle wins.
+function suggestionBody(user: CurrentUserDto | undefined, change: Partial<AiSuggestionSwitches>): AiSuggestionSwitches {
+  return { suggestRules: change.suggestRules ?? userAiSuggestRules(user), suggestFill: change.suggestFill ?? userAiSuggestFill(user) }
+}
+
 export function useUpdateAiSuggestions() {
   const queryClient = useQueryClient()
   // the mutation calling this still counts itself; a queued one counts too
@@ -294,10 +305,13 @@ export function useUpdateAiSuggestions() {
   return useMutation({
     mutationKey: updateAiSuggestionsKey,
     scope: { id: 'user-update-ai-suggestions' },
-    mutationFn: (body: { suggestRules: boolean; suggestFill: boolean }) => userApi.updateAiSuggestions(body),
-    onMutate: async ({ suggestRules, suggestFill }) => {
+    mutationFn: (change: Partial<AiSuggestionSwitches>) =>
+      userApi.updateAiSuggestions(suggestionBodies.get(change) ?? suggestionBody(queryClient.getQueryData<CurrentUserDto>(queryKeys.user), change)),
+    onMutate: async (change) => {
       await queryClient.cancelQueries({ queryKey: queryKeys.user })
       const previous = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)
+      const { suggestRules, suggestFill } = suggestionBody(previous, change)
+      suggestionBodies.set(change, { suggestRules, suggestFill })
       if (!othersPending() || !suggestionBatches.has(queryClient)) {
         suggestionBatches.set(queryClient, { server: previous })
       }
@@ -316,7 +330,8 @@ export function useUpdateAiSuggestions() {
       else toastWriteError(err)
       if (!othersPending()) settleSuggestionBatch()
     },
-    onSuccess: (user, { suggestRules, suggestFill }) => {
+    onSuccess: (user, change) => {
+      const { suggestRules, suggestFill } = suggestionBodies.get(change) ?? suggestionBody(user, change)
       const batch = suggestionBatches.get(queryClient)
       if (batch) batch.server = withAiSuggestionOptions(batch.server, user)
       if (!othersPending()) settleSuggestionBatch()

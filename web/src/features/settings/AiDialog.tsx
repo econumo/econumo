@@ -81,7 +81,7 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
   onChange: (enabled: boolean) => void
   suggestRules: boolean
   suggestFill: boolean
-  onSuggestionsChange: (next: AiSuggestionSwitches) => void
+  onSuggestionsChange: (change: Partial<AiSuggestionSwitches>) => void
 }) {
   const { t } = useTranslation()
   const online = useOnline()
@@ -129,7 +129,7 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
                 id="profile-ai-suggest-fill"
                 disabled={!online}
                 checked={suggestFill}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules, suggestFill: checked })}
+                onCheckedChange={(checked) => onSuggestionsChange({ suggestFill: checked })}
               />
             </SwitchRow>
             <SwitchRow
@@ -143,7 +143,7 @@ export function AiDialog({ open, onClose, enabled, onChange, suggestRules, sugge
                 id="profile-ai-suggest-rules"
                 disabled={!online}
                 checked={suggestRules}
-                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules: checked, suggestFill })}
+                onCheckedChange={(checked) => onSuggestionsChange({ suggestRules: checked })}
               />
             </SwitchRow>
           </div>
