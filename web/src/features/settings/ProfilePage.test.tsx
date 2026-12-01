@@ -489,6 +489,7 @@ it('shows the import suggestion switches only while AI is on and saves a change'
   await user.click(await screen.findByRole('button', { name: 'AI features' }))
   const dialog = await screen.findByRole('dialog')
   expect(within(dialog).queryByText('Imports')).toBeNull()
+  expect(within(dialog).getAllByRole('switch').map((s) => s.id)).toEqual(['profile-ai', 'profile-ai-suggest-fill', 'profile-ai-suggest-rules'])
   const rules = within(dialog).getByRole('switch', { name: 'Suggest rules' })
   expect(rules).toBeChecked()
   expect(within(dialog).getByRole('switch', { name: 'Auto-categorize' })).toBeChecked()
@@ -665,7 +666,7 @@ it('an info button by each AI switch opens a modal on what data the AI uses', as
   const dialog = await screen.findByRole('dialog', { name: 'AI features' })
   const infos = within(dialog).getAllByRole('button', { name: 'What data the AI uses' })
   expect(infos).toHaveLength(2)
-  const [rules, fill] = infos
+  const [fill, rules] = infos
   expect(rules).toHaveAccessibleDescription('Suggest rules')
   expect(fill).toHaveAccessibleDescription('Auto-categorize')
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
@@ -722,7 +723,7 @@ it('the AI info buttons work offline and the switches still save', async () => {
   renderPage()
   await user.click(await screen.findByRole('button', { name: 'AI features' }))
   const dialog = await screen.findByRole('dialog')
-  const fillInfo = within(dialog).getAllByRole('button', { name: 'What data the AI uses' })[1]
+  const fillInfo = within(dialog).getAllByRole('button', { name: 'What data the AI uses' })[0]
   act(() => onlineManager.setOnline(false))
   try {
     expect(fillInfo).toBeEnabled()
