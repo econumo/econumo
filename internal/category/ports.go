@@ -9,6 +9,13 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
+// CreatedIcons hears of a category created on the placeholder icon. It is
+// called inside the create's transaction with the category's owner; the
+// implementation acts only once that transaction commits.
+type CreatedIcons interface {
+	CategoryCreated(ctx context.Context, ownerID, id vo.Id)
+}
+
 // AccountAccess resolves shared-account ownership/admin-grant for the
 // create-for-account path: which user owns an account, and whether a connected
 // user holds an admin grant on it. Backed by the connection module's
