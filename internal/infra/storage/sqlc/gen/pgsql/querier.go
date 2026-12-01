@@ -553,6 +553,9 @@ type Querier interface {
 	// A compare-and-set on the icon of a live account: one whose icon changed since
 	// it was read, or that was deleted, is left alone and nothing is written.
 	ReplaceAccountIcon(ctx context.Context, arg ReplaceAccountIconParams) (int64, error)
+	// A compare-and-set on the icon: an envelope whose icon changed since it was
+	// read is left alone, and nothing is written.
+	ReplaceBudgetEnvelopeIcon(ctx context.Context, arg ReplaceBudgetEnvelopeIconParams) (int64, error)
 	// A compare-and-set on the icon: a category whose icon changed since it was
 	// read is left alone, and nothing is written.
 	ReplaceCategoryIcon(ctx context.Context, arg ReplaceCategoryIconParams) (int64, error)
