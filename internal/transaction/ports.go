@@ -54,12 +54,14 @@ type ImportIconReviewer interface {
 	ReviewImportedIcons(ctx context.Context, userID vo.Id, categoryIDs, accountIDs []vo.Id)
 }
 
-// ReclassificationListener is told, inside the edit's DB transaction, about
-// every transaction whose category or payee the user changed by hand. An
-// error rolls the edit back. Writes made on the user's behalf by automation
-// (the importer's rules and AI) are never reported.
-type ReclassificationListener interface {
-	ReclassifiedByHand(ctx context.Context, transactionID vo.Id) error
+// HandEditListener is told, inside the edit's DB transaction, about every
+// transaction the user changed by hand: any field it carries (type, amounts,
+// accounts, category, payee, tag, labels, description, date). A save that
+// changes nothing is not reported. An error rolls the edit back. Writes made
+// on the user's behalf by automation (the importer's rules and AI) are never
+// reported.
+type HandEditListener interface {
+	EditedByHand(ctx context.Context, transactionID vo.Id) error
 }
 
 // UserLookup resolves the author (id, name, avatar).

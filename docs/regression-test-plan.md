@@ -1517,10 +1517,11 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
 - [ ] AI mark 📱: a tap the AI filled shows a small sparkle instead of the import arrow in the
       account's list (on desktop, hovering it shows "Set by AI"), and its preview shows the sparkle and
       "Set by AI" under the category. A transaction the AI did not fill, or one a rule filled,
-      shows no sparkle (an imported one shows the import arrow). Changing its category or payee by
-      hand (online, or offline while the change waits to be sent) swaps the sparkle back to the
-      import arrow at once and it stays that way after the sync; editing only
-      its description, amount, date or tag keeps it. A rule applied to it afterwards that fills its
+      shows no sparkle (an imported one shows the import arrow). Changing anything on it by hand
+      (category, payee, description, amount, date, tag, labels or account; online, or offline
+      while the change waits to be sent) swaps the sparkle back to the import arrow at once and it
+      stays that way after the sync; opening it and saving without a change keeps the sparkle. A
+      rule applied to it afterwards that fills its
       empty payee removes the sparkle on every device after the next sync. "Set by AI" reads in
       all 11 languages.
 - [ ] Automatic assignment never changes a value already set 📱: a payee a rule set is kept
@@ -1532,15 +1533,15 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       off nothing is assigned or suggested.
 - [ ] Rule suggestions for auto-filled taps 📱: with both switches on, taps at the same merchant
       are filled AND listed under Suggested rules ("<n> transactions"); saving the rule fills
-      nothing more on them and closes with no "Updated 0 transactions" toast. Changing one tap's
-      category by hand removes it from that suggestion.
+      nothing more on them and closes with no "Updated 0 transactions" toast. Changing anything on
+      one tap by hand (even only its description) removes it from that suggestion.
 - [ ] A hand edit after an AI fill 📱: change an auto-filled tap's category (or payee) by hand,
       then set it back to the value the AI chose: the tap is no longer listed under that Suggested
       rules row. Giving it another category and clearing its payee also removes it (it never
-      comes back under a suggestion it disagrees with). Editing only its description, amount,
-      date or tag keeps it listed. The same holds
-      for a category changed through the MCP `update_transaction` or `bulk_update_transactions`
-      tools.
+      comes back under a suggestion it disagrees with). Editing only its description or amount
+      removes it too; saving it without a change keeps it listed. The same holds
+      for a category or description changed through the MCP `update_transaction` tool, and a
+      category or tag changed through `bulk_update_transactions`.
 - [ ] With both switches on and a Suggested rules row that sets only a payee (no category) for a
       merchant, a new tap there still gets a category within about a minute and is listed under
       that row; with "Auto-categorize" off it is only listed, with no AI call. 📱

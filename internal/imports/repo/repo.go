@@ -375,7 +375,7 @@ func (r *Repo) GetLinkByExternalKey(ctx context.Context, sourceID vo.Id, externa
 }
 
 // ClearAssignedByTransaction forgets who classified every link of the
-// transaction: the user has just reclassified it by hand.
+// transaction: the user has just edited it by hand.
 func (r *Repo) ClearAssignedByTransaction(ctx context.Context, transactionID vo.Id) error {
 	id := transactionID.String()
 	if err := r.rev.BumpWhere(ctx, "id = ? AND EXISTS (SELECT 1 FROM import_transaction_links WHERE transaction_id = transactions.id AND assigned_by = 'ai')", id); err != nil {

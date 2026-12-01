@@ -74,7 +74,7 @@ func newWriteServiceWithRepo(t *testing.T, db *dbtest.DB, wrap func(apptransacti
 	return apptransaction.NewService(
 		repo, accSvc, accessResolver, accSvc,
 		server.NewUserOwnerLookup(userrepo.NewRepo(db.Engine, txm)),
-		txExport, txImport, nil, server.NewTransactionAccountZeroer(accSvc), txm, operationrepo.NewGuard(db.Engine, txm), clock.New(),
+		txExport, txImport, server.NewTransactionLabelOwnership(labelRepo), server.NewTransactionAccountZeroer(accSvc), txm, operationrepo.NewGuard(db.Engine, txm), clock.New(),
 	)
 }
 

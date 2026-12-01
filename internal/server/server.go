@@ -521,7 +521,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	transactionHandlers := handlertransaction.NewHandlers(transactionSvc)
 
 	importsRepo := importsrepo.NewRepo(cfg.DatabaseDriver, txm)
-	transactionSvc.SetReclassificationListener(NewTransactionReclassifiedImports(importsRepo))
+	transactionSvc.SetHandEditListener(NewTransactionHandEditedImports(importsRepo))
 	importsSvc := appimports.NewService(
 		importsRepo,
 		NewImportsAccountReader(accountSvc, accountAccessResolver, currencyLookup),
