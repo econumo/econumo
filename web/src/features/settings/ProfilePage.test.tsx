@@ -664,31 +664,11 @@ it('an info button by each AI switch opens a modal on what data the AI uses', as
   await user.click(await screen.findByRole('button', { name: 'AI features' }))
   const dialog = await screen.findByRole('dialog', { name: 'AI features' })
   const infos = within(dialog).getAllByRole('button', { name: 'What data the AI uses' })
-  expect(infos).toHaveLength(3)
-  const [main, rules, fill] = infos
-  expect(main).toHaveAccessibleDescription('Use AI features')
+  expect(infos).toHaveLength(2)
+  const [rules, fill] = infos
   expect(rules).toHaveAccessibleDescription('Suggest rules')
   expect(fill).toHaveAccessibleDescription('Auto-categorize')
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
-
-  await user.click(main)
-  const mainInfo = await screen.findByRole('dialog', { name: 'Use AI features' })
-  expect(within(mainInfo).getByText('This switch covers every AI feature:')).toBeInTheDocument()
-  expect(within(mainInfo).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-    "Suggest rules and Auto-categorize: a transaction's merchant text, whether it is income or an expense, its account's name and currency, your category names and payees that might match.",
-    "Pre-filling the text of a new import rule: the transaction's merchant text.",
-    "Icons for categories and accounts you add or import: their names, and a category's type or an account's currency.",
-    "Spotting savings accounts in Getting started: your accounts' names and currencies.",
-    'Recognizing the columns of a CSV file: its first row and what kind of values each column holds.',
-  ])
-  expect(within(mainInfo).getByText(/^Never sent: amounts, balances, budget plans, dates, notes or descriptions, your name or email\. The one exception/)).toBeInTheDocument()
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_INFO_OPEN, { feature: 'ai' })
-
-  // the close button shuts only the info modal and hands focus back to its button
-  await user.click(infoCloseButton(mainInfo))
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Use AI features' })).not.toBeInTheDocument())
-  expect(screen.getByRole('dialog', { name: 'AI features' })).toBeInTheDocument()
-  await waitFor(() => expect(main).toHaveFocus())
 
   await user.click(rules)
   const rulesInfo = await screen.findByRole('dialog', { name: 'Suggest rules' })
@@ -742,7 +722,7 @@ it('the AI info buttons work offline and the switches still save', async () => {
   renderPage()
   await user.click(await screen.findByRole('button', { name: 'AI features' }))
   const dialog = await screen.findByRole('dialog')
-  const fillInfo = within(dialog).getAllByRole('button', { name: 'What data the AI uses' })[2]
+  const fillInfo = within(dialog).getAllByRole('button', { name: 'What data the AI uses' })[1]
   act(() => onlineManager.setOnline(false))
   try {
     expect(fillInfo).toBeEnabled()
