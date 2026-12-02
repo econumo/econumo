@@ -108,12 +108,14 @@ export function CategoriesStep({ existing, initialRows, initialIcons, initialOrd
   // existing categories whose archived state differs from the server's
   const [flipped, setFlipped] = useState<ReadonlySet<Id>>(new Set())
   const isArchived = (c: ExistingCategory) => Boolean(c.archived) !== flipped.has(c.id)
-  const toggleArchived = (id: Id) =>
+  const toggleArchived = (id: Id) => {
     setFlipped((prev) => {
       const next = new Set(prev)
       if (!next.delete(id)) next.add(id)
       return next
     })
+    setIconEdits(({ [id]: _dropped, ...rest }) => rest)
+  }
   // a name still being typed is short on its way to valid, so its error waits for blur
   const [nameTouched, setNameTouched] = useState<ReadonlySet<string>>(new Set())
   const touch = (key: string) => setNameTouched((prev) => new Set(prev).add(key))

@@ -193,6 +193,7 @@ export function useDay0() {
           d.rows = rows
           d.extraCurrencyIds = extraCurrencyIds
           d.mainCurrencyId = mainCurrencyId
+          d.accountIcons = Object.fromEntries((review.icons ?? []).map((c) => [c.id, c.icon]))
         },
         (id) =>
           saveOnboardingAccounts({
@@ -208,6 +209,7 @@ export function useDay0() {
           }),
         (d, res) => {
           d.budgetId = res.budgetId || d.budgetId
+          delete d.accountIcons
         },
       )
       if (!result) {

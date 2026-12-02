@@ -206,6 +206,19 @@ it('an archived category shows no icon button and keeps its icon: a pick dropped
   expect(onContinue.mock.calls[0][3]).toEqual({ archive: ['cat-1'], restore: [], icons: [] })
 })
 
+it('archiving a category drops its icon pick for good: restored, it shows and sends the server icon', async () => {
+  const user = userEvent.setup()
+  const { onContinue } = renderStep({ existing: [food, pay] })
+  const row = () => screen.getByText('Groceries').closest('[data-testid="category-row"]') as HTMLElement
+  await user.click(within(row()).getByRole('button', { name: 'Change icon' }))
+  await user.click(within(await screen.findByRole('dialog')).getByRole('option', { name: 'account_balance_wallet' }))
+  await user.click(screen.getByRole('button', { name: 'Archive Groceries' }))
+  await user.click(screen.getByRole('button', { name: 'Restore Groceries' }))
+  expect(within(row()).getByText('cake')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+  expect(onContinue.mock.calls[0][3].icons).toEqual([])
+})
+
 it('reseeds icons picked for existing categories from the draft', async () => {
   const user = userEvent.setup()
   const { onContinue } = renderStep({ existing: [food], initialIcons: { 'cat-1': 'savings' } })

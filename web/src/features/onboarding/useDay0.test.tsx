@@ -274,7 +274,7 @@ describe('useDay0', () => {
     expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_ACCOUNTS_COMPLETE, expect.objectContaining({ hidden: 1, shown: 0 }))
   })
 
-  it('sends the icons picked for existing categories and accounts, keeps the category picks only until the save lands', async () => {
+  it('sends the icons picked for existing categories and accounts, keeps the picks only until the save lands', async () => {
     const { result } = await ready('import')
     srv.failNext.categories = 'lost'
     const review = { archive: [], restore: [], icons: [{ id: 'cat-1', icon: 'savings' }] }
@@ -282,8 +282,13 @@ describe('useDay0', () => {
     expect(loadDraft('u1')!.categoryIcons).toEqual({ 'cat-1': 'savings' })
     await act(() => result.current.saveCategories([], undefined, [], review))
     expect(loadDraft('u1')!.categoryIcons).toBeUndefined()
-    await act(() => result.current.saveAccounts([], [], 'cur-usd', { hide: [], unhide: [], icons: [{ id: 'a1', icon: 'payments' }] }))
-    expect(srv.calls.at(-2)!.body).toMatchObject({ icons: [{ id: 'cat-1', icon: 'savings' }] })
+    srv.failNext.accounts = 'lost'
+    const accountReview = { hide: [], unhide: [], icons: [{ id: 'a1', icon: 'payments' }] }
+    await act(() => expect(result.current.saveAccounts([], [], 'cur-usd', accountReview)).rejects.toBeDefined())
+    expect(loadDraft('u1')!.accountIcons).toEqual({ a1: 'payments' })
+    await act(() => result.current.saveAccounts([], [], 'cur-usd', accountReview))
+    expect(loadDraft('u1')!.accountIcons).toBeUndefined()
+    expect(srv.calls.find((c) => c.path === 'save-categories')!.body).toMatchObject({ icons: [{ id: 'cat-1', icon: 'savings' }] })
     expect(srv.calls.at(-1)!.body).toMatchObject({ icons: [{ id: 'a1', icon: 'payments' }] })
     expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_CATEGORIES_COMPLETE, expect.objectContaining({ iconChanged: 1 }))
     expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_ACCOUNTS_COMPLETE, expect.objectContaining({ iconChanged: 1 }))

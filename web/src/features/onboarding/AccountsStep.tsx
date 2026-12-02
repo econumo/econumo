@@ -45,6 +45,8 @@ interface AccountsStepProps {
   // Archive / Restore toggle
   existing: ExistingAccount[]
   initialRows?: AccountRow[]
+  // icons picked for existing accounts in the last submit
+  initialIcons?: Record<Id, string>
   initialExtraCurrencyIds?: Id[]
   onContinue: (rows: AccountRow[], extraCurrencyIds: Id[], mainCurrencyId: Id, review?: AccountReview) => void
   onSkip: () => void
@@ -62,7 +64,7 @@ function padFraction(value: string, digits: number): string {
 // currencyId '' = the row shows the default currency until the user picks one
 const emptyRow = (): AccountRow => ({ key: uuidv7(), name: '', balance: '', currencyId: '', icon: defaultAccountIcon })
 
-export function AccountsStep({ existing, initialRows, initialExtraCurrencyIds, onContinue, onSkip, pending, error }: AccountsStepProps) {
+export function AccountsStep({ existing, initialRows, initialIcons, initialExtraCurrencyIds, onContinue, onSkip, pending, error }: AccountsStepProps) {
   const { t, i18n } = useTranslation()
   const { data: currencies } = useCurrencies()
   const { data: user } = useUserData()
@@ -96,15 +98,8 @@ export function AccountsStep({ existing, initialRows, initialExtraCurrencyIds, o
     }
     return out
   })
-  // icons picked for existing accounts; a failed submit's draft stores each with the icon it was sent with
-  const [iconEdits, setIconEdits] = useState<Readonly<Record<Id, string>>>(() => {
-    const out: Record<Id, string> = {}
-    for (const a of existing) {
-      const icon = (initialRows ?? []).find((r) => r.accountId === a.id)?.icon
-      if (icon && icon !== a.icon) out[a.id] = icon
-    }
-    return out
-  })
+  // icons picked for existing accounts, kept apart so a refetch of the list never drops them
+  const [iconEdits, setIconEdits] = useState<Readonly<Record<Id, string>>>(() => initialIcons ?? {})
   const [iconAccount, setIconAccount] = useState<Id | null>(null)
   const [pickingRow, setPickingRow] = useState<string | null>(null)
   const [pickingAccount, setPickingAccount] = useState<Id | null>(null)
@@ -124,12 +119,14 @@ export function AccountsStep({ existing, initialRows, initialExtraCurrencyIds, o
   // existing accounts whose hidden state differs from the server's
   const [flipped, setFlipped] = useState<ReadonlySet<Id>>(new Set())
   const isArchived = (a: ExistingAccount) => Boolean(a.hidden) !== flipped.has(a.id)
-  const toggleArchived = (id: Id) =>
+  const toggleArchived = (id: Id) => {
     setFlipped((prev) => {
       const next = new Set(prev)
       if (!next.delete(id)) next.add(id)
       return next
     })
+    setIconEdits(({ [id]: _dropped, ...rest }) => rest)
+  }
 
   const defaultId = useMemo(() => {
     const list = currencies ?? []
@@ -478,6 +475,7 @@ export function AccountsStepBody({ onDone, onSkip }: StepBodyProps) {
     <AccountsStep
       existing={existing}
       initialRows={day0.draft?.rows}
+      initialIcons={day0.draft?.accountIcons}
       initialExtraCurrencyIds={day0.draft?.extraCurrencyIds}
       pending={day0.pending || skipping}
       error={

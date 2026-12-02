@@ -30,6 +30,8 @@ export type Day0Draft = {
   ops: Partial<Record<Day0Step, Id>>
   // the rows last submitted by saveAccounts; a reload seeds the form from them to keep their keys
   rows: AccountRow[]
+  // icons picked for existing accounts in the last submit, so a retry keeps them
+  accountIcons?: Record<Id, string>
   extraCurrencyIds: Id[]
   mainCurrencyId: Id | null
   // the categories last submitted by saveCategories, so a retry after a failure reseeds the form with the same keys
