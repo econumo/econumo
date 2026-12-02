@@ -50,6 +50,11 @@ static NSMenu *buildMainMenu(void) {
 	[edit addItem:menuItem(@"Select All", @selector(selectAll:), @"a", cmd)];
 	[bar addItem:submenu(edit)];
 
+	// The app delegate is the last responder, so Reload reaches -reloadPage: wherever focus is.
+	NSMenu *view = [[NSMenu alloc] initWithTitle:@"View"];
+	[view addItem:menuItem(@"Reload", @selector(reloadPage:), @"r", cmd)];
+	[bar addItem:submenu(view)];
+
 	NSMenu *window = [[NSMenu alloc] initWithTitle:@"Window"];
 	[window addItem:menuItem(@"Minimize", @selector(performMiniaturize:), @"m", cmd)];
 	[window addItem:menuItem(@"Zoom", @selector(performZoom:), @"", 0)];
@@ -88,10 +93,12 @@ static BOOL isWebURL(NSURL *url) {
 	self.webView = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 1280, 800) configuration:config];
 	self.webView.navigationDelegate = self;
 	self.webView.UIDelegate = self;
-	// Lets Safari's Web Inspector attach, the only way to debug the page on a user's Mac.
+#ifdef ECONUMO_DESKTOP_INSPECTABLE
+	// Only `make desktop-run` defines it: distributed builds must not let Web Inspector attach.
 	if (@available(macOS 13.3, *)) {
 		self.webView.inspectable = YES;
 	}
+#endif
 
 	NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
 		NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable;
@@ -224,18 +231,18 @@ static BOOL isWebURL(NSURL *url) {
 	}];
 }
 
-// target=_blank and window.open: an app page stays in this window, anything else goes to the browser.
+// target=_blank and window.open go to the browser, app pages included: loading them here
+// would replace the SPA in the only window with no way back.
 - (WKWebView *)webView:(WKWebView *)webView
 	createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
 	           forNavigationAction:(WKNavigationAction *)action
 	                windowFeatures:(WKWindowFeatures *)windowFeatures {
-	NSURL *url = action.request.URL;
-	if ([self isAppURL:url]) {
-		[webView loadRequest:action.request];
-	} else {
-		[self openExternally:url];
-	}
+	[self openExternally:action.request.URL];
 	return nil;
+}
+
+- (void)reloadPage:(id)sender {
+	[self.webView reload];
 }
 
 @end

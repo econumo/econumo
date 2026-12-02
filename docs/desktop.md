@@ -31,8 +31,18 @@ The icon is built during the build from `web/public/icons/android-chrome-512x512
 (`sips` writes the `.iconset`, `iconutil` turns it into `Econumo.icns`). No `.icns` is
 committed.
 
+The app needs macOS 13 Ventura or later (`LSMinimumSystemVersion` and
+`MACOSX_DEPLOYMENT_TARGET`). That is the floor of the Go toolchain itself
+(`src/cmd/link/internal/ld/macho.go`). The WebKit APIs the shell uses need only 11.3.
+
 `make desktop-run` uses the same data folder as the installed app. Quit the app first,
-because only one copy can run at a time.
+because only one copy can run at a time. It is also the only build that Safari's Web
+Inspector can attach to (Safari, Develop menu): `make desktop-mac` and `desktop-mac-dist`
+leave the web view non-inspectable.
+
+In the window, View → Reload (⌘R) reloads the page. Links that open a new tab
+(`target=_blank`, `window.open`) open in the default browser, even when they point at the app
+itself.
 
 ## Signing and notarization
 
@@ -132,13 +142,16 @@ downloads or file picking cannot work in the web view, stop and report it.
 
 Also check these. They could not be checked when the shell was written:
 
-- The CSV export creates a `blob:` URL and revokes it right after the click
-  (`web/src/lib/download.ts`). If WebKit fetches the blob too late, the download fails with
-  a WebKitBlobResource error. The fix would be to revoke the URL later, in `download.ts`.
+- The CSV export keeps its `blob:` URL alive for 60 s after the click
+  (`web/src/lib/download.ts`), because WebKit fetches it late. If the download still fails
+  with a WebKitBlobResource error, the cause is somewhere else.
+- The Settings footer's API docs link (`target=_blank`) opens
+  `http://127.0.0.1:<port>/api/doc` in the default browser, and the app window stays on the
+  SPA.
 - On the first download, macOS may ask for access to the Downloads folder.
 - Whether the page loads without the ATS key (see Info.plist).
 - Whether macOS shows a firewall prompt for the loopback listener. It should not.
-- That `make` 3.81 (the version macOS ships) evaluates the version stamp once.
+- That `make` 3.81 (the version macOS ships) asks gh for the version once.
 - That `sips` can resize the palette (8-bit colormap) PNG icon, and that `iconutil`
   accepts an iconset without the 1024 px image.
 - If the server stops unexpectedly, the app quits. The reason is in `logs/econumo.log`.

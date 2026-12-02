@@ -91,17 +91,20 @@ release-binaries: swagger
 # The desktop app (cmd/desktop, docs/desktop.md) needs cgo for its Cocoa/WebKit
 # shell, so it builds only on a Mac with the Xcode command line tools; nothing
 # here runs in CI or is published. Its version is stamped like an edge build:
-# the highest published release (needs gh), the commit as VERSION_REF. The
-# $(eval) makes that gh call once per make run, and only when a desktop target
-# reads the version.
-DESKTOP_VERSION ?= $(eval DESKTOP_VERSION := $(shell GITHUB_REPOSITORY=econumo/econumo sh .github/scripts/latest-release.sh 2>/dev/null || echo dev))$(DESKTOP_VERSION)
+# the highest published release (needs gh), the commit as VERSION_REF. gh is
+# asked once, and only when a desktop target is a goal (macOS ships make 3.81).
+ifneq ($(filter desktop-%,$(MAKECMDGOALS)),)
+DESKTOP_VERSION ?= $(shell GITHUB_REPOSITORY=econumo/econumo sh .github/scripts/latest-release.sh 2>/dev/null || echo dev)
+DESKTOP_VERSION := $(DESKTOP_VERSION)
+endif
 DESKTOP_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(DESKTOP_VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT)
 # CFBundleVersion must be numeric: vX.Y.Z loses its v, a dev build is 0.0.0.
 DESKTOP_BUNDLE_VERSION = $(if $(filter v%,$(DESKTOP_VERSION)),$(patsubst v%,%,$(DESKTOP_VERSION)),0.0.0)
 DESKTOP_APP     := dist/desktop/Econumo.app
 DESKTOP_ICONSET := dist/desktop/Econumo.iconset
 DESKTOP_ICON    := web/public/icons/android-chrome-512x512.png
-DESKTOP_CGO     := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=11.3
+# 13.0 is the Go toolchain's own macOS floor (cmd/link/internal/ld/macho.go).
+DESKTOP_CGO     := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0
 DESKTOP_DMG      = dist/desktop/Econumo-$(DESKTOP_VERSION).dmg
 DESKTOP_ON_MAC   = @test "$$(uname -s)" = Darwin || { echo "$@: macOS only (cgo with Cocoa/WebKit, lipo, codesign); see docs/desktop.md"; exit 1; }
 DESKTOP_WEB      = cd web && pnpm install --frozen-lockfile && ECONUMO_VERSION=$(DESKTOP_VERSION) ECONUMO_COMMIT=$(COMMIT) pnpm run build
@@ -109,7 +112,8 @@ DESKTOP_WEB      = cd web && pnpm install --frozen-lockfile && ECONUMO_VERSION=$
 desktop-run:
 	$(DESKTOP_ON_MAC)
 	$(DESKTOP_WEB)
-	CGO_ENABLED=1 go run -ldflags "$(DESKTOP_LDFLAGS)" ./cmd/desktop
+	@# Web Inspector may attach only to this dev run, never to a built app.
+	$(DESKTOP_CGO) CGO_CFLAGS="-O2 -g -DECONUMO_DESKTOP_INSPECTABLE" go run -ldflags "$(DESKTOP_LDFLAGS)" ./cmd/desktop
 
 desktop-mac:
 	$(DESKTOP_ON_MAC)
