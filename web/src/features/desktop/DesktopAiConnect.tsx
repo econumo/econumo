@@ -49,8 +49,9 @@ export function DesktopAiConnect({ compact = false }: { compact?: boolean }) {
     )
   }
 
+  const executable = desktopExecutable()
   const desktopConfig = token
-    ? `{\n  "mcpServers": {\n    "econumo": {\n      "command": ${JSON.stringify(desktopExecutable())},\n      "args": ["mcp"],\n      "env": { "ECONUMO_TOKEN": ${JSON.stringify(token)} }\n    }\n  }\n}`
+    ? `{\n  "mcpServers": {\n    "econumo": {\n      "command": ${JSON.stringify(executable)},\n      "args": ["mcp"],\n      "env": { "ECONUMO_TOKEN": ${JSON.stringify(token)} }\n    }\n  }\n}`
     : ''
   const codeCommand = token ? `claude mcp add --transport http econumo ${url} --header "Authorization: Bearer ${token}"` : ''
 
@@ -69,8 +70,13 @@ export function DesktopAiConnect({ compact = false }: { compact?: boolean }) {
         <>
           <p className="text-sm">{t('desktop.ai_connect.token_once')}</p>
           <CopyBlock label={t('desktop.ai_connect.token_label')} value={token} testId="desktop-ai-token" />
-          <CopyBlock label={t('desktop.ai_connect.claude_desktop')} value={desktopConfig} testId="desktop-ai-config" />
-          {compact ? null : <p className="text-xs text-muted-foreground">{t('desktop.ai_connect.claude_desktop_hint')}</p>}
+          {/* `econumo serve` in desktop mode has no app binary for Claude Desktop to start. */}
+          {executable ? (
+            <>
+              <CopyBlock label={t('desktop.ai_connect.claude_desktop')} value={desktopConfig} testId="desktop-ai-config" />
+              {compact ? null : <p className="text-xs text-muted-foreground">{t('desktop.ai_connect.claude_desktop_hint')}</p>}
+            </>
+          ) : null}
           <CopyBlock label={t('desktop.ai_connect.claude_code')} value={codeCommand} testId="desktop-ai-command" />
           <CopyBlock label={t('desktop.ai_connect.other_url')} value={url} testId="desktop-ai-url" />
           <CopyBlock label={t('desktop.ai_connect.other_header')} value={`Authorization: Bearer ${token}`} testId="desktop-ai-header" />

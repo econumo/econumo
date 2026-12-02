@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -68,7 +70,7 @@ func TestBackupDatabase_KeepsNewestSeven(t *testing.T) {
 
 	base := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	for i := 0; i < 9; i++ {
-		if err := backupDatabase(context.Background(), dbPath, dir, base.Add(time.Duration(i)*time.Hour), 7); err != nil {
+		if err := backupDatabase(context.Background(), dbPath, dir, base.Add(time.Duration(i)*time.Hour), 7, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -83,9 +85,45 @@ func TestBackupDatabase_KeepsNewestSeven(t *testing.T) {
 	}
 }
 
+func TestBackupDatabase_WaitsForAWriter(t *testing.T) {
+	be, _ := backend.Get("sqlite")
+	bt := be.(backend.BusyTimeoutConfigurer)
+	bt.SetBusyTimeout(0)
+	t.Cleanup(func() { bt.SetBusyTimeout(0) })
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "econumo.sqlite")
+	writer, err := be.Open(context.Background(), dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	if _, err := writer.Exec("CREATE TABLE t (x INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := writer.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	// EXCLUSIVE keeps readers out, as a CLI write does while it commits.
+	if _, err := conn.ExecContext(context.Background(), "BEGIN EXCLUSIVE"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(context.Background(), "INSERT INTO t VALUES (1)"); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		_, _ = conn.ExecContext(context.Background(), "COMMIT")
+	}()
+	if err := backupDatabase(context.Background(), dbPath, dir, time.Now(), 7, 5000); err != nil {
+		t.Fatalf("backup gave up on a writer: %v", err)
+	}
+}
+
 func TestBackupDatabase_FirstRunNoop(t *testing.T) {
 	dir := t.TempDir()
-	if err := backupDatabase(context.Background(), filepath.Join(dir, "econumo.sqlite"), dir, time.Now(), 7); err != nil {
+	if err := backupDatabase(context.Background(), filepath.Join(dir, "econumo.sqlite"), dir, time.Now(), 7, 0); err != nil {
 		t.Fatal(err)
 	}
 	entries, _ := os.ReadDir(dir)
@@ -123,7 +161,7 @@ func TestOpenLog_RotatesOver10MB(t *testing.T) {
 // package's other tests get their environment back.
 func restoreEnv(t *testing.T) {
 	t.Helper()
-	names := append([]string{}, hostedEnvVars...)
+	names := append([]string{"ECONUMO_MODE"}, hostedEnvVars...)
 	for _, kv := range os.Environ() {
 		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "ECONUMO_") {
 			names = append(names, name)
@@ -146,5 +184,39 @@ func TestDesktopConfig_SQLiteURLAndDesktopMode(t *testing.T) {
 	want := "sqlite://" + filepath.ToSlash(filepath.Join(dir, "econumo.sqlite"))
 	if cfg.DatabaseURL != want || !cfg.Desktop() || cfg.Port != "12345" || cfg.DatabaseDriver != "sqlite" || cfg.DesktopExecutable == "" {
 		t.Fatalf("unexpected config: %+v", cfg)
+	}
+}
+
+func TestPortTaken_OnlyForAnAddressInUseBind(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	_, bindErr := net.Listen("tcp", l.Addr().String())
+	if bindErr == nil {
+		t.Fatal("second bind succeeded")
+	}
+	if !portTaken(bindErr) || !portTaken(fmt.Errorf("serve: %w", bindErr)) {
+		t.Fatalf("bind error not recognised: %v", bindErr)
+	}
+	for _, err := range []error{nil, errors.New("address already in use"), os.ErrPermission} {
+		if portTaken(err) {
+			t.Fatalf("%v classified as a taken port", err)
+		}
+	}
+}
+
+func TestNewPort_ReplacesTheSavedPort(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "port"), []byte("1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := newPort(dir)
+	if err != nil || p == "1" {
+		t.Fatalf("got %q %v", p, err)
+	}
+	if got, _ := readPort(dir); got != p {
+		t.Fatalf("file holds %q, want %q", got, p)
 	}
 }

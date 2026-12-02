@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -45,13 +46,43 @@ func TestRelay_InitializeAndListTools(t *testing.T) {
 	if len(lines) != 2 {
 		t.Fatalf("want 2 lines, got %d: %v", len(lines), lines)
 	}
-	var second struct {
+	byID := map[string]string{}
+	for _, l := range lines {
+		var m struct {
+			ID json.RawMessage `json:"id"`
+		}
+		if err := json.Unmarshal([]byte(l), &m); err != nil {
+			t.Fatalf("reply %s: %v", l, err)
+		}
+		byID[string(m.ID)] = l
+	}
+	var list struct {
 		Result struct {
 			Tools []json.RawMessage `json:"tools"`
 		} `json:"result"`
 	}
-	if err := json.Unmarshal([]byte(lines[1]), &second); err != nil || len(second.Result.Tools) == 0 {
-		t.Fatalf("tools/list reply: %v %s", err, lines[1])
+	if err := json.Unmarshal([]byte(byID["2"]), &list); err != nil || len(list.Result.Tools) == 0 {
+		t.Fatalf("tools/list reply: %v %s", err, byID["2"])
+	}
+	if !strings.Contains(byID["1"], `"protocolVersion"`) {
+		t.Fatalf("initialize reply: %s", byID["1"])
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+func TestRelay_ReturnsAWriteErrorThatFollowsEOF(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(100 * time.Millisecond)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{}}`))
+	}))
+	t.Cleanup(srv.Close)
+	err := relay(context.Background(), strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`+"\n"), failingWriter{}, srv.URL, "tok", &http.Client{Timeout: 10 * time.Second})
+	if !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("got %v", err)
 	}
 }
 

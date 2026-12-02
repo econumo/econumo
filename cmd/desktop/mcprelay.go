@@ -53,6 +53,7 @@ func relayDynamic(ctx context.Context, in io.Reader, out io.Writer, endpoint fun
 		}
 		if readErr != nil {
 			if errors.Is(readErr, io.EOF) {
+				wg.Wait()
 				return st.firstErr()
 			}
 			return readErr
@@ -247,6 +248,25 @@ func sanitizeErr(err error) string {
 	return err.Error()
 }
 
+var errAppNotRunning = errors.New("econumo is not running")
+
+// appEndpoint checks the instance lock before reading the port: a saved port
+// outlives the app and may now belong to another local process.
+func appEndpoint(dir string) (string, error) {
+	running, err := appRunning(dir)
+	if err != nil {
+		return "", err
+	}
+	if !running {
+		return "", errAppNotRunning
+	}
+	port, err := readPort(dir)
+	if err != nil {
+		return "", err
+	}
+	return "http://127.0.0.1:" + port + "/mcp", nil
+}
+
 func runMCP() int {
 	token := os.Getenv("ECONUMO_TOKEN")
 	if token == "" {
@@ -258,11 +278,7 @@ func runMCP() int {
 		if err != nil {
 			return "", err
 		}
-		port, err := readPort(dir)
-		if err != nil {
-			return "", err
-		}
-		return "http://127.0.0.1:" + port + "/mcp", nil
+		return appEndpoint(dir)
 	}
 	client := &http.Client{Timeout: 60 * time.Second}
 	if err := relayDynamic(context.Background(), os.Stdin, os.Stdout, endpoint, token, client); err != nil {

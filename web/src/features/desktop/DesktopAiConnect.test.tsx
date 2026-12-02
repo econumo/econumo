@@ -75,3 +75,15 @@ it('hides token creation once a token is shown', async () => {
   expect(screen.queryByRole('button', { name: /create a token/i })).toBeNull()
   expect(createPersonalToken).toHaveBeenCalledTimes(1)
 })
+
+it('leaves out the Claude Desktop config when the executable is unknown', async () => {
+  window.econumoConfig = { APP_MODE: 'desktop', DESKTOP_MCP_URL: 'http://127.0.0.1:47000/mcp', DESKTOP_EXECUTABLE: '' }
+  renderIt()
+  await userEvent.click(screen.getByRole('button', { name: /create a token/i }))
+  await screen.findByTestId('desktop-ai-command')
+  expect(screen.queryByTestId('desktop-ai-config')).toBeNull()
+  expect(screen.queryByText(/Edit Config/)).toBeNull()
+  expect(screen.queryByText(/Claude Desktop: add this/)).toBeNull()
+  expect(screen.getByTestId('desktop-ai-url').textContent).toBe('http://127.0.0.1:47000/mcp')
+  expect(screen.getByTestId('desktop-ai-header').textContent).toBe('Authorization: Bearer eco_pat_x')
+})

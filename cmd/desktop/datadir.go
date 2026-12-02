@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/econumo/econumo/internal/config"
@@ -55,19 +56,33 @@ func choosePort(dir string) (string, bool, error) {
 			return port, false, nil
 		}
 	}
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	port, err := newPort(dir)
 	if err != nil {
 		return "", false, err
+	}
+	return port, true, nil
+}
+
+func newPort(dir string) (string, error) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", err
 	}
 	_, port, err := net.SplitHostPort(l.Addr().String())
 	_ = l.Close()
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	if err := writeFileAtomic(filepath.Join(dir, "port"), []byte(port+"\n")); err != nil {
-		return "", false, err
+		return "", err
 	}
-	return port, true, nil
+	return port, nil
+}
+
+// portTaken spots the bind failure of a port another process took between
+// choosePort and serve's bind (the backup and migrations run in between).
+func portTaken(err error) bool {
+	return errors.Is(err, syscall.EADDRINUSE)
 }
 
 // writeFileAtomic lets the relay read the port file while the app rewrites it
@@ -91,7 +106,7 @@ func writeFileAtomic(path string, data []byte) error {
 	return nil
 }
 
-func backupDatabase(ctx context.Context, dbPath, dir string, now time.Time, keep int) error {
+func backupDatabase(ctx context.Context, dbPath, dir string, now time.Time, keep, busyTimeoutMS int) error {
 	if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) {
 		return nil
 	} else if err != nil {
@@ -104,6 +119,11 @@ func backupDatabase(ctx context.Context, dbPath, dir string, now time.Time, keep
 	backups := filepath.Join(dir, "backups")
 	if err := os.MkdirAll(backups, 0o700); err != nil {
 		return err
+	}
+	// A management command writing at launch must not make VACUUM INTO fail;
+	// serve.Run sets the same value on this shared backend right after.
+	if c, ok := be.(backend.BusyTimeoutConfigurer); ok {
+		c.SetBusyTimeout(busyTimeoutMS)
 	}
 	db, err := be.Open(ctx, dbPath)
 	if err != nil {

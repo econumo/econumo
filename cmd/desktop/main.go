@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/cli"
+	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/logging"
 	"github.com/econumo/econumo/internal/serve"
 	"github.com/econumo/econumo/internal/version"
@@ -104,40 +105,68 @@ func runApp() int {
 		slog.Error("configuration failed", "err", err)
 		return 1
 	}
-	if err := backupDatabase(context.Background(), filepath.Join(dir, "econumo.sqlite"), dir, time.Now(), backupsKept); err != nil {
+	if err := backupDatabase(context.Background(), filepath.Join(dir, "econumo.sqlite"), dir, time.Now(), backupsKept, cfg.SQLiteBusyTimeout); err != nil {
 		slog.Warn("database backup failed", "err", err)
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	listening := make(chan struct{})
-	done := make(chan error, 1)
-	go func() {
-		done <- serve.Run(ctx, cfg, serve.Options{OnListening: func(string) { close(listening) }})
-	}()
-
-	select {
-	case <-listening:
-	case err := <-done:
+	srv, err := startServer(cfg)
+	if portTaken(err) {
+		if port, err = newPort(dir); err != nil {
+			slog.Error("port selection failed", "err", err)
+			return 1
+		}
+		slog.Info("saved port was taken at startup, chose a new port", "port", port)
+		if cfg, err = desktopConfig(dir, port); err != nil {
+			slog.Error("configuration failed", "err", err)
+			return 1
+		}
+		srv, err = startServer(cfg)
+	}
+	if err != nil {
 		slog.Error("server stopped before listening", "err", err)
 		return 1
 	}
+	defer srv.cancel()
 
 	stopped := make(chan struct{})
 	go func() {
-		if err := <-done; ctx.Err() == nil {
+		if err := <-srv.done; srv.ctx.Err() == nil {
 			slog.Error("server stopped unexpectedly", "err", err)
 			stopWindow()
 		}
 		close(stopped)
 	}()
-	quit := serverQuit(cancel, stopped, 10*time.Second)
+	quit := serverQuit(srv.cancel, stopped, 10*time.Second)
 	if err := runWindow("http://127.0.0.1:"+port+"/", quit); err != nil {
 		slog.Error("window failed", "err", err)
 		quit()
 		return 1
 	}
 	return 0
+}
+
+type runningServer struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	done   <-chan error
+}
+
+// startServer returns once the listener is bound, or with the error that
+// stopped serve before it was.
+func startServer(cfg config.Config) (runningServer, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	listening := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- serve.Run(ctx, cfg, serve.Options{OnListening: func(string) { close(listening) }})
+	}()
+	select {
+	case <-listening:
+		return runningServer{ctx: ctx, cancel: cancel, done: done}, nil
+	case err := <-done:
+		cancel()
+		return runningServer{}, err
+	}
 }
 
 // serverQuit is idempotent: the window may report termination after a quit
