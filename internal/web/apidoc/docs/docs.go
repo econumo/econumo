@@ -6445,6 +6445,347 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/desktop/create-profile": {
+            "post": {
+                "description": "Desktop mode only. Creates a user (passwordless when password is empty) with registration's validation rules and signs it in. Returns an opaque access token plus the current user.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Desktop"
+                ],
+                "summary": "Create a desktop profile",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Per-launch desktop key",
+                        "name": "X-Econumo-Desktop-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Create profile request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.CreateProfileRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Raw {token,user} body, NOT wrapped in the standard envelope (login's shape).",
+                        "schema": {
+                            "$ref": "#/definitions/model.LoginResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/desktop/get-profile-list": {
+            "get": {
+                "description": "Desktop mode only. Lists the active users for the profile screen: id, name, avatar and whether a password is set. Never carries an email.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Desktop"
+                ],
+                "summary": "List desktop profiles",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Per-launch desktop key",
+                        "name": "X-Econumo-Desktop-Key",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.GetProfileListResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/desktop/open-profile": {
+            "post": {
+                "description": "Desktop mode only. Signs in to a profile by id; a profile with a password requires it, checked like login. Returns an opaque access token plus the current user.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Desktop"
+                ],
+                "summary": "Open a desktop profile",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Per-launch desktop key",
+                        "name": "X-Econumo-Desktop-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Open profile request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.OpenProfileRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Raw {token,user} body, NOT wrapped in the standard envelope (login's shape).",
+                        "schema": {
+                            "$ref": "#/definitions/model.LoginResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/desktop/remove-password": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Desktop mode only. Makes the profile passwordless after verifying its current password; the user's other sessions are signed out. Returns an empty success envelope.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Desktop"
+                ],
+                "summary": "Remove a profile password",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Per-launch desktop key",
+                        "name": "X-Econumo-Desktop-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Remove password request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.RemovePasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.RemovePasswordResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/desktop/set-password": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Desktop mode only. Gives a passwordless profile its first password; the user's other sessions are signed out. Returns an empty success envelope.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Desktop"
+                ],
+                "summary": "Set a profile password",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Per-launch desktop key",
+                        "name": "X-Econumo-Desktop-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Set password request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.SetPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.SetPasswordResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/import/accept-suggestion": {
             "post": {
                 "security": [
@@ -16899,6 +17240,20 @@ const docTemplate = `{
                 }
             }
         },
+        "model.CreateProfileRequest": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "password": {
+                    "type": "string"
+                }
+            }
+        },
         "model.CreateRecurringTransactionRequest": {
             "type": "object",
             "properties": {
@@ -18111,6 +18466,17 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/model.PayeeResult"
+                    }
+                }
+            }
+        },
+        "model.GetProfileListResult": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ProfileResult"
                     }
                 }
             }
@@ -19451,6 +19817,17 @@ const docTemplate = `{
                 }
             }
         },
+        "model.OpenProfileRequest": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "password": {
+                    "type": "string"
+                }
+            }
+        },
         "model.OpeningBalanceResult": {
             "type": "object",
             "properties": {
@@ -19968,6 +20345,23 @@ const docTemplate = `{
                 }
             }
         },
+        "model.ProfileResult": {
+            "type": "object",
+            "properties": {
+                "avatar": {
+                    "type": "string"
+                },
+                "hasPassword": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
         "model.ProviderItem": {
             "type": "object",
             "properties": {
@@ -20098,6 +20492,17 @@ const docTemplate = `{
                     "$ref": "#/definitions/model.MetaResult"
                 }
             }
+        },
+        "model.RemovePasswordRequest": {
+            "type": "object",
+            "properties": {
+                "password": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.RemovePasswordResult": {
+            "type": "object"
         },
         "model.ReopenDebtRequest": {
             "type": "object",
@@ -20358,6 +20763,17 @@ const docTemplate = `{
             }
         },
         "model.SetLimitResult": {
+            "type": "object"
+        },
+        "model.SetPasswordRequest": {
+            "type": "object",
+            "properties": {
+                "password": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.SetPasswordResult": {
             "type": "object"
         },
         "model.SharedAccess": {

@@ -1065,6 +1065,15 @@ definitions:
       token:
         type: string
     type: object
+  model.CreateProfileRequest:
+    properties:
+      email:
+        type: string
+      name:
+        type: string
+      password:
+        type: string
+    type: object
   model.CreateRecurringTransactionRequest:
     properties:
       accountId:
@@ -1872,6 +1881,13 @@ definitions:
       items:
         items:
           $ref: '#/definitions/model.PayeeResult'
+        type: array
+    type: object
+  model.GetProfileListResult:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/model.ProfileResult'
         type: array
     type: object
   model.GetRecurringTransactionListResult:
@@ -2746,6 +2762,13 @@ definitions:
       icon:
         type: string
     type: object
+  model.OpenProfileRequest:
+    properties:
+      id:
+        type: string
+      password:
+        type: string
+    type: object
   model.OpeningBalanceResult:
     properties:
       amount:
@@ -3101,6 +3124,17 @@ definitions:
       matched:
         type: integer
     type: object
+  model.ProfileResult:
+    properties:
+      avatar:
+        type: string
+      hasPassword:
+        type: integer
+      id:
+        type: string
+      name:
+        type: string
+    type: object
   model.ProviderItem:
     properties:
       id:
@@ -3185,6 +3219,13 @@ definitions:
     properties:
       item:
         $ref: '#/definitions/model.MetaResult'
+    type: object
+  model.RemovePasswordRequest:
+    properties:
+      password:
+        type: string
+    type: object
+  model.RemovePasswordResult:
     type: object
   model.ReopenDebtRequest:
     properties:
@@ -3356,6 +3397,13 @@ definitions:
         type: string
     type: object
   model.SetLimitResult:
+    type: object
+  model.SetPasswordRequest:
+    properties:
+      password:
+        type: string
+    type: object
+  model.SetPasswordResult:
     type: object
   model.SharedAccess:
     properties:
@@ -8150,6 +8198,230 @@ paths:
       summary: Update a debt
       tags:
       - Debt
+  /api/v1/desktop/create-profile:
+    post:
+      consumes:
+      - application/json
+      description: Desktop mode only. Creates a user (passwordless when password is
+        empty) with registration's validation rules and signs it in. Returns an opaque
+        access token plus the current user.
+      parameters:
+      - description: Per-launch desktop key
+        in: header
+        name: X-Econumo-Desktop-Key
+        required: true
+        type: string
+      - description: Create profile request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Raw {token,user} body, NOT wrapped in the standard envelope
+            (login's shape).
+          schema:
+            $ref: '#/definitions/model.LoginResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      summary: Create a desktop profile
+      tags:
+      - Desktop
+  /api/v1/desktop/get-profile-list:
+    get:
+      description: 'Desktop mode only. Lists the active users for the profile screen:
+        id, name, avatar and whether a password is set. Never carries an email.'
+      parameters:
+      - description: Per-launch desktop key
+        in: header
+        name: X-Econumo-Desktop-Key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.GetProfileListResult'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      summary: List desktop profiles
+      tags:
+      - Desktop
+  /api/v1/desktop/open-profile:
+    post:
+      consumes:
+      - application/json
+      description: Desktop mode only. Signs in to a profile by id; a profile with
+        a password requires it, checked like login. Returns an opaque access token
+        plus the current user.
+      parameters:
+      - description: Per-launch desktop key
+        in: header
+        name: X-Econumo-Desktop-Key
+        required: true
+        type: string
+      - description: Open profile request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.OpenProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Raw {token,user} body, NOT wrapped in the standard envelope
+            (login's shape).
+          schema:
+            $ref: '#/definitions/model.LoginResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      summary: Open a desktop profile
+      tags:
+      - Desktop
+  /api/v1/desktop/remove-password:
+    post:
+      consumes:
+      - application/json
+      description: Desktop mode only. Makes the profile passwordless after verifying
+        its current password; the user's other sessions are signed out. Returns an
+        empty success envelope.
+      parameters:
+      - description: Per-launch desktop key
+        in: header
+        name: X-Econumo-Desktop-Key
+        required: true
+        type: string
+      - description: Remove password request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.RemovePasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.RemovePasswordResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Remove a profile password
+      tags:
+      - Desktop
+  /api/v1/desktop/set-password:
+    post:
+      consumes:
+      - application/json
+      description: Desktop mode only. Gives a passwordless profile its first password;
+        the user's other sessions are signed out. Returns an empty success envelope.
+      parameters:
+      - description: Per-launch desktop key
+        in: header
+        name: X-Econumo-Desktop-Key
+        required: true
+        type: string
+      - description: Set password request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.SetPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.SetPasswordResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Set a profile password
+      tags:
+      - Desktop
   /api/v1/import/accept-suggestion:
     post:
       consumes:
