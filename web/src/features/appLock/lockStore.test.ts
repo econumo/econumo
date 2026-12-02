@@ -374,6 +374,31 @@ describe('other tabs', () => {
     expect(reload).toHaveBeenCalledOnce()
   })
 
+  it('a tab showing a user without a lock reloads when a user with one signs in elsewhere', () => {
+    signIn('u1')
+    initAppLock()
+    unlock()
+    localStorage.removeItem('token')
+    localStorage.removeItem('sessionUserId')
+    writeConfig(testConfig({ userId: 'u2' }))
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+    try {
+      setToken('tok2', 'u2')
+      const keys = setItem.mock.calls.map(([key]) => key)
+      expect(keys.indexOf('sessionUserId')).toBeLessThan(keys.indexOf('token'))
+    } finally {
+      setItem.mockRestore()
+    }
+    resetAppLockForTests({ reload })
+    signIn(null)
+    localStorage.removeItem('token')
+    initAppLock()
+    localStorage.setItem('sessionUserId', 'u2')
+    localStorage.setItem('token', 'tok2')
+    storageEvent('token', null, 'tok2')
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
   it('recording the session user is not a change', () => {
     configure()
     initAppLock()

@@ -16,11 +16,13 @@ export function LogoutPage() {
   // A password reset revokes this session and the same user signs back in; a
   // different user's rows are deleted when the queue loads for them.
   const { state } = useLocation()
-  const signOutState = state as { keepPendingWrites?: boolean; resetAppLock?: boolean } | null
+  const signOutState = state as { keepPendingWrites?: boolean; resetAppLock?: boolean; lockUserId?: string | null } | null
   const keepQueue = signOutState?.keepPendingWrites === true
   // A sign-out keeps the user's app lock for their next sign-in; "Forgot PIN"
   // and too many wrong PINs keep the queue but reset the lock.
   const resetAppLock = signOutState?.resetAppLock === true
+  // The lock screen names its user: the session may be gone before this page mounts.
+  const lockedUserId = signOutState?.lockUserId ?? null
 
   useEffect(() => {
     if (started.current) {
@@ -29,7 +31,7 @@ export function LogoutPage() {
     started.current = true
     // Read before any request: a 401 elsewhere may remove the session meanwhile.
     // A session that never recorded its user was shown the device lock.
-    const lockUser = getSessionUserId()
+    const lockUser = getSessionUserId() ?? lockedUserId
     const deviceLock = lockUser === null && hasToken()
     const signOutLocally = () => {
       removeToken()
@@ -64,7 +66,7 @@ export function LogoutPage() {
       window.location.assign(RouterPage.LOGIN)
     }
     void run()
-  }, [keepQueue, resetAppLock])
+  }, [keepQueue, resetAppLock, lockedUserId])
 
   return null
 }

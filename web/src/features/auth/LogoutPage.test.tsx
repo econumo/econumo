@@ -251,6 +251,17 @@ describe('the app lock', () => {
     }
   })
 
+  it('forgot PIN removes the locked user\'s lock when the session is already gone', async () => {
+    configure()
+    localStorage.removeItem('token')
+    localStorage.removeItem('sessionUserId')
+    renderPage({ keepPendingWrites: true, resetAppLock: true, lockUserId: 'u1' })
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
+    expect(localStorage.getItem(lockOf('u1'))).toBeNull()
+    expect(localStorage.getItem(appLockAttemptsKey('u1'))).toBeNull()
+    expect(localStorage.getItem(lockOf('u2'))).toBe('{"v":1,"userId":"u2"}')
+  })
+
   it('forgot PIN on a session that never recorded its user removes the device lock it was shown', async () => {
     server.use(http.post('*/api/v1/user/logout-user', () => HttpResponse.json({ success: true, message: '', data: {} })))
     localStorage.setItem(lockOf('u2'), '{"v":1,"userId":"u2"}')

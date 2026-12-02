@@ -178,7 +178,7 @@ it('the tenth wrong PIN in settings signs out, keeping the offline queue', async
   expect(within(dialog).getByText('1 attempt left')).toBeInTheDocument()
   await typePin(user, dialog, '0000')
   const logout = await screen.findByTestId('logout')
-  expect(JSON.parse(logout.textContent!)).toEqual({ keepPendingWrites: true, resetAppLock: true })
+  expect(JSON.parse(logout.textContent!)).toEqual({ keepPendingWrites: true, resetAppLock: true, lockUserId: 'u1' })
   expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_LOCK_ATTEMPTS_EXCEEDED)
 })
 

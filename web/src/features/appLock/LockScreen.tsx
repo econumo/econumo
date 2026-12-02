@@ -12,7 +12,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { pluralPick } from '@/lib/plural'
 import logo from '@/assets/econumo.svg'
 import darkLogo from '@/assets/econumo-dark.svg'
-import { rememberSessionUser } from '@/lib/storage'
+import { getSessionUserId, rememberSessionUser } from '@/lib/storage'
 import { activeConfig, lockoutRemainingMs, MAX_FAILED_ATTEMPTS, readAttempts } from './config'
 import { unlock, useAppLock } from './lockStore'
 import { formatCountdown } from './format'
@@ -79,7 +79,7 @@ export function LockScreen() {
       return
     }
     leaving.current = true
-    navigate(RouterPage.LOGOUT, { state: { keepPendingWrites: true, resetAppLock: true } })
+    navigate(RouterPage.LOGOUT, { state: { keepPendingWrites: true, resetAppLock: true, lockUserId: getSessionUserId() } })
   }
 
   if (config === null) {

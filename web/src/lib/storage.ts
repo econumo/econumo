@@ -49,13 +49,15 @@ function startAppLockSession(userId: string | null, proven: boolean): void {
   signInListener?.(proven)
 }
 
+// The user goes in before the token: another tab reacts to the token event and
+// must find the new user's lock by then, not a session with no user.
 export function setToken(token: string, userId?: string, options: { proven?: boolean } = {}): void {
-  localStorage.setItem(TOKEN_KEY, token)
   if (userId) {
     localStorage.setItem(SESSION_USER_KEY, userId)
   } else {
     localStorage.removeItem(SESSION_USER_KEY)
   }
+  localStorage.setItem(TOKEN_KEY, token)
   startAppLockSession(userId || null, options.proven ?? true)
 }
 

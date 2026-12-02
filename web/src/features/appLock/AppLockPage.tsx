@@ -122,7 +122,7 @@ export function AppLockPage() {
     }
     closeFlow()
     trackEvent(METRICS.APP_LOCK_ATTEMPTS_EXCEEDED)
-    void navigate(RouterPage.LOGOUT, { state: { keepPendingWrites: true, resetAppLock: true } })
+    void navigate(RouterPage.LOGOUT, { state: { keepPendingWrites: true, resetAppLock: true, lockUserId: getSessionUserId() } })
   }
 
   const onLockAfterChange = (value: string) => {

@@ -157,7 +157,7 @@ it('the 10th failure signs out, keeping the queue and resetting the lock', async
   const router = renderLockScreen()
   await typePin(user, '9999')
   await waitFor(() => expect(router.state.location.pathname).toBe('/logout'))
-  expect(router.state.location.state).toEqual({ keepPendingWrites: true, resetAppLock: true })
+  expect(router.state.location.state).toEqual({ keepPendingWrites: true, resetAppLock: true, lockUserId: 'u1' })
   expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_LOCK_ATTEMPTS_EXCEEDED)
 })
 
@@ -171,7 +171,7 @@ it('Forgot PIN asks first, then signs out to reset the lock', async () => {
   expect(router.state.location.pathname).toBe('/')
   await user.click(within(dialog).getByRole('button', { name: 'Log out' }))
   await waitFor(() => expect(router.state.location.pathname).toBe('/logout'))
-  expect(router.state.location.state).toEqual({ keepPendingWrites: true, resetAppLock: true })
+  expect(router.state.location.state).toEqual({ keepPendingWrites: true, resetAppLock: true, lockUserId: 'u1' })
   expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_LOCK_FORGOT_SECRET, { kind: 'pin' })
 })
 
@@ -255,7 +255,7 @@ describe('with a pattern', () => {
     expect(within(dialog).getByText('Log out to reset the pattern?')).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Log out' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/logout'))
-    expect(router.state.location.state).toEqual({ keepPendingWrites: true, resetAppLock: true })
+    expect(router.state.location.state).toEqual({ keepPendingWrites: true, resetAppLock: true, lockUserId: 'u1' })
     expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_LOCK_FORGOT_SECRET, { kind: 'pattern' })
   })
 })
