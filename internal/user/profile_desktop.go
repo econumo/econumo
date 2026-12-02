@@ -9,7 +9,6 @@ import (
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
-	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -22,6 +21,10 @@ func (s *Service) ListProfiles(ctx context.Context) (*model.GetProfileListResult
 	for _, id := range ids {
 		u, err := s.repo.GetByID(ctx, id)
 		if err != nil {
+			// Deleted between the two reads: the list is simply one shorter.
+			if _, ok := errs.AsNotFound(err); ok {
+				continue
+			}
 			return nil, err
 		}
 		hasPassword := 0
@@ -66,7 +69,7 @@ func (s *Service) OpenProfile(ctx context.Context, req model.OpenProfileRequest,
 		}
 		s.rehashLegacyPassword(ctx, u, req.Password, now)
 	}
-	return s.startProfileSession(ctx, u, userAgent, now)
+	return s.startSession(ctx, u, userAgent, "", nil, now, u.CredentialsGeneration)
 }
 
 // CreateProfile creates an operator-trusted user (no trial, no email
@@ -86,26 +89,7 @@ func (s *Service) CreateProfile(ctx context.Context, req model.CreateProfileRequ
 	if err != nil {
 		return nil, err
 	}
-	return s.startProfileSession(ctx, u, userAgent, s.clock.Now())
-}
-
-// startProfileSession mints under the generation u was read at, so a credential
-// change committing after that read leaves no session behind.
-func (s *Service) startProfileSession(ctx context.Context, u *model.User, userAgent string, now time.Time) (*model.LoginResult, error) {
-	if err := s.purgeDeadTokens(ctx, u.ID, now); err != nil {
-		return nil, err
-	}
-	token, err := s.createSession(ctx, u.ID, userAgent, "", nil, now, u.CredentialsGeneration)
-	if err != nil {
-		return nil, err
-	}
-	cur, err := s.toCurrentUser(ctx, u)
-	if err != nil {
-		return nil, err
-	}
-	// Best-effort, exactly like Login.
-	_ = s.repo.UpdateLanguage(ctx, u.ID, reqctx.Language(ctx))
-	return &model.LoginResult{Token: token, User: cur}, nil
+	return s.startSession(ctx, u, userAgent, "", nil, s.clock.Now(), u.CredentialsGeneration)
 }
 
 // SetPassword gives a passwordless profile its first password. It is a
@@ -145,33 +129,4 @@ func (s *Service) RemovePassword(ctx context.Context, userID, currentTokenID vo.
 		return nil, err
 	}
 	return &model.RemovePasswordResult{}, nil
-}
-
-// replaceCredential is UpdatePassword's locked write: the hash is computed by
-// the caller before the lock, and the write is fenced on the generation u was
-// read under, so evidence a concurrent change made stale writes nothing.
-func (s *Service) replaceCredential(ctx context.Context, u *model.User, currentTokenID vo.Id, hash, algorithm string, stale error) error {
-	now := s.clock.Now()
-	return s.tx.WithTx(ctx, func(ctx context.Context) error {
-		if err := s.repo.LockRow(ctx, u.ID); err != nil {
-			return err
-		}
-		n, err := s.repo.UpdatePasswordIfGeneration(ctx, u.ID, hash, u.Salt, algorithm, now, u.CredentialsGeneration)
-		if err != nil {
-			return err
-		}
-		if n != 1 {
-			return stale
-		}
-		if err := s.repo.BumpCredentialsGeneration(ctx, u.ID); err != nil {
-			return err
-		}
-		if err := s.passwordRequests.DeleteByUser(ctx, u.ID); err != nil {
-			return err
-		}
-		if err := s.emailChangeRequests.DeleteByUser(ctx, u.ID); err != nil {
-			return err
-		}
-		return s.revokeTokens(ctx, u.ID, currentTokenID, now, model.TokenKindSession)
-	})
 }

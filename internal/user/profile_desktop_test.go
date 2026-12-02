@@ -28,9 +28,14 @@ type profileEnv struct {
 	changes *userrepo.EmailChangeRequestRepo
 }
 
-// newProfileEnv wires the service with a real limiter capping open_profile at
+// newProfileEnv wires the service with a real limiter capping open-profile at
 // limit failures per profile (0 disables it).
 func newProfileEnv(t *testing.T, limit int) *profileEnv {
+	t.Helper()
+	return newProfileEnvWith(t, limit, nil)
+}
+
+func newProfileEnvWith(t *testing.T, limit int, wrap func(appuser.Repository) appuser.Repository) *profileEnv {
 	t.Helper()
 	db := dbtest.New(t)
 	clk := &testClock{now: authT0}
@@ -45,7 +50,11 @@ func newProfileEnv(t *testing.T, limit int) *profileEnv {
 			Window: time.Hour,
 		}, clk)
 	}
-	svc := appuser.NewService(users, db.TX, auth.NewEncodeService(""), auth.NewPasswordHasher(), tokens,
+	var svcUsers appuser.Repository = users
+	if wrap != nil {
+		svcUsers = wrap(users)
+	}
+	svc := appuser.NewService(svcUsers, db.TX, auth.NewEncodeService(""), auth.NewPasswordHasher(), tokens,
 		server.NewUserCurrencyLookup(currencyrepo.New(db.Engine, db.TX)), server.NewUserBudgetAccess(db.Engine, db.TX),
 		pwreqs, nil,
 		userrepo.NewEmailVerificationRepo(db.Engine, db.TX), nil,
@@ -126,6 +135,27 @@ func TestListProfiles_ActiveOnlyNoEmail(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), `"hasPassword":1`) {
 		t.Errorf("hasPassword must be a 0/1 flag: %s", raw)
+	}
+}
+
+// vanishingRepo lists one id more than exists, as if a user were deleted
+// between the list read and the per-user read.
+type vanishingRepo struct{ appuser.Repository }
+
+func (r vanishingRepo) ListActiveUserIDs(ctx context.Context) ([]vo.Id, error) {
+	ids, err := r.Repository.ListActiveUserIDs(ctx)
+	return append(ids, vo.NewId()), err
+}
+
+func TestListProfiles_SkipsAUserDeletedMeanwhile(t *testing.T) {
+	e := newProfileEnvWith(t, 0, func(r appuser.Repository) appuser.Repository { return vanishingRepo{r} })
+	anna := e.create(t, "Anna", "anna@example.test", "")
+	res, err := e.svc.ListProfiles(context.Background())
+	if err != nil {
+		t.Fatalf("ListProfiles: %v", err)
+	}
+	if len(res.Items) != 1 || res.Items[0].ID != anna.User.Id {
+		t.Fatalf("items = %+v, want only Anna", res.Items)
 	}
 }
 

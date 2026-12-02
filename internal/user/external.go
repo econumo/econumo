@@ -9,7 +9,6 @@ import (
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
-	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -34,21 +33,7 @@ func (s *Service) CreateExternalSession(ctx context.Context, userID vo.Id, userA
 	if !u.IsActive {
 		return nil, &errs.UnauthorizedError{Msg: "Invalid credentials.", Code: errs.CodeInvalidCredentials}
 	}
-	now := s.clock.Now()
-	if err := s.purgeDeadTokens(ctx, u.ID, now); err != nil {
-		return nil, err
-	}
-	token, terr := s.createSession(ctx, u.ID, userAgent, provider, idToken, now, generation)
-	if terr != nil {
-		return nil, terr
-	}
-	cur, cerr := s.toCurrentUser(ctx, u)
-	if cerr != nil {
-		return nil, cerr
-	}
-	// Best-effort, exactly like Login.
-	_ = s.repo.UpdateLanguage(ctx, u.ID, reqctx.Language(ctx))
-	return &model.LoginResult{Token: token, User: cur}, nil
+	return s.startSession(ctx, u, userAgent, provider, idToken, s.clock.Now(), generation)
 }
 
 // ReplaceVerifiedEmail mirrors an IdP-side email change onto the primary email

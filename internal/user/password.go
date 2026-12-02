@@ -73,38 +73,45 @@ func (s *Service) UpdatePassword(ctx context.Context, userID vo.Id, currentToken
 	if herr != nil {
 		return nil, herr
 	}
+	if err := s.replaceCredential(ctx, u, currentTokenID, newHash, model.AlgorithmArgon2id, incorrect); err != nil {
+		return nil, err
+	}
+	return &model.UpdatePasswordResult{}, nil
+}
+
+// replaceCredential is the locked credential rotation shared by UpdatePassword,
+// SetPassword and RemovePassword. The caller verifies and hashes before it:
+// argon2 must never run under the row lock.
+func (s *Service) replaceCredential(ctx context.Context, u *model.User, currentTokenID vo.Id, hash, algorithm string, stale error) error {
 	now := s.clock.Now()
-	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		if err := s.repo.LockRow(ctx, userID); err != nil {
+	return s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.repo.LockRow(ctx, u.ID); err != nil {
 			return err
 		}
-		// The fence: the hash we verified belongs to the generation we read it
-		// under; if a reclaim or another rotation moved it, this rotation
-		// proved nothing and writes nothing.
-		n, err := s.repo.UpdatePasswordIfGeneration(ctx, userID, newHash, u.Salt, model.AlgorithmArgon2id, now, u.CredentialsGeneration)
+		// The fence: the evidence was read under u's generation; if a reclaim
+		// or another rotation moved it, this change proved nothing and writes
+		// nothing.
+		n, err := s.repo.UpdatePasswordIfGeneration(ctx, u.ID, hash, u.Salt, algorithm, now, u.CredentialsGeneration)
 		if err != nil {
 			return err
 		}
 		if n != 1 {
-			return incorrect
+			return stale
 		}
 		// A rotation invalidates every flow that read the old credential:
 		// in-flight logins (the bump), pending reset codes and email changes
 		// (grants issued under the old password), and the other sessions.
-		if err := s.repo.BumpCredentialsGeneration(ctx, userID); err != nil {
+		if err := s.repo.BumpCredentialsGeneration(ctx, u.ID); err != nil {
 			return err
 		}
-		if err := s.passwordRequests.DeleteByUser(ctx, userID); err != nil {
+		if err := s.passwordRequests.DeleteByUser(ctx, u.ID); err != nil {
 			return err
 		}
-		if err := s.emailChangeRequests.DeleteByUser(ctx, userID); err != nil {
+		if err := s.emailChangeRequests.DeleteByUser(ctx, u.ID); err != nil {
 			return err
 		}
-		return s.revokeTokens(ctx, userID, currentTokenID, now, model.TokenKindSession)
-	}); err != nil {
-		return nil, err
-	}
-	return &model.UpdatePasswordResult{}, nil
+		return s.revokeTokens(ctx, u.ID, currentTokenID, now, model.TokenKindSession)
+	})
 }
 
 // RemindPassword issues a password-reset code: it replaces the user's existing
