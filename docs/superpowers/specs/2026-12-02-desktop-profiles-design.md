@@ -32,7 +32,6 @@ Two pieces generalise and help servers too, so they are built for both:
 
 - Exchange rates (still postponed), auto-update, Windows.
 - Changing email on desktop (stays hidden; CLI `user:change-email`).
-- Removing a password once set (later; "Change password" works).
 - Deleting a profile from the profile screen (later; renaming is the existing name setting, and
   `user:deactivate` hides a profile). (My call.)
 - A sharing on/off flag (`ECONUMO_SHARING`): not needed once profiles auto-connect. Dropped.
@@ -121,6 +120,13 @@ conversation):
 - `POST /api/v1/user/set-password` `{password}` (authenticated, desktop mode only): a
   passwordless profile sets a password directly. On a server, passwordless users keep setting
   one through the emailed code, as today.
+- `POST /api/v1/user/remove-password` `{password}` (authenticated, desktop mode only): a profile
+  with a password removes it after confirming the current one (wrong password -> the same error
+  as `update-password`). The user becomes passwordless (`AlgorithmNone`, no hash). It is a
+  credential change like `update-password`: taken under the user row lock, it bumps
+  `credentials_generation` and revokes the user's other sessions, keeping the current one and
+  PATs. Not available on a server (a passwordless server account would have no way to sign in
+  without a provider).
 - Sessions minted here are ordinary `session` tokens (sliding 30 days).
 - These routes are not exposed through MCP and are listed in apiparity scenarios only if the
   harness can run desktop mode; otherwise a dedicated test in `internal/server` covers them and
@@ -151,11 +157,13 @@ conversation):
   and the IndexedDB transaction store, and bumps the epoch), except that it keeps every app lock
   and returns to the profile screen. Relaunching without switching reopens the last profile with
   its stored session, behind that profile's lock. (My call.) "Set a password" appears for passwordless profiles
-  (calls `set-password`); "Change password" for profiles with one.
+  (calls `set-password`); "Change password" and "Remove password" (asks for the current
+  password, calls `remove-password`) for profiles with one. After removing it, the profile's tile
+  loses its lock icon and opens with one click.
 - Connections page and invite codes hidden in desktop mode; share dialogs keep working off the
   connection list (every local profile is connected).
 - New user actions fire `METRICS` events (create profile, open profile, switch profile, set
-  password); strings in all 11 catalogues; the regression plan's desktop section is updated.
+  password, remove password); strings in all 11 catalogues; the regression plan's desktop section is updated.
 
 ### 4. Per-user app lock (both modes)
 
@@ -189,7 +197,9 @@ conversation):
   inactive users skipped, same transaction (a failed insert creates no connections), flag off =
   today; `connection:connect-all` idempotent; desktop routes refuse a missing/wrong key with the
   frozen 401, are not mounted in server mode, open-profile refuses a password profile,
-  create-profile with and without a password; set-password desktop-only.
+  create-profile with and without a password; set-password and remove-password desktop-only;
+  remove-password refuses a wrong current password, revokes other sessions, keeps the current
+  one, and the profile then opens without a password.
 - apiparity/mcpparity goldens unchanged.
 - Web: profile screen states (no profiles, tiles, password prompt), the key read from the
   fragment and stripped, Switch profile keeps locks, per-user lock keys and the migration,
