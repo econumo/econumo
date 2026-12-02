@@ -57,11 +57,13 @@ export function DesktopAiConnect({ compact = false }: { compact?: boolean }) {
   return (
     <div data-testid="desktop-ai-connect" className="flex flex-col gap-3">
       {compact ? null : <p className="text-sm text-muted-foreground">{t('desktop.ai_connect.text')}</p>}
-      <div>
-        <Button type="button" variant="secondary" disabled={!online || createToken.isPending} onClick={create}>
-          {t('desktop.ai_connect.create')}
-        </Button>
-      </div>
+      {token ? null : (
+        <div>
+          <Button type="button" variant="secondary" disabled={!online || createToken.isPending} onClick={create}>
+            {t('desktop.ai_connect.create')}
+          </Button>
+        </div>
+      )}
       {failed ? <p role="alert" className="text-sm text-destructive">{t('desktop.ai_connect.failed')}</p> : null}
       {token ? (
         <>

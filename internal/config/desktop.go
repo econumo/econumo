@@ -45,6 +45,14 @@ func ApplyDesktopMode(c *Config) error {
 	c.PasswordLoginDisabled = false
 	c.CheckUpdates = false
 	c.AppleWalletDisabled = true
+	// The CLI and the app share the database file; without a wait a write
+	// racing the other process fails at once as SQLITE_BUSY.
+	if c.SQLiteBusyTimeout == 0 {
+		c.SQLiteBusyTimeout = 5000
+	}
+	// The login page must not offer a server that could receive the credentials.
+	noCustomAPI := false
+	c.AllowCustomAPI = &noCustomAPI
 	return nil
 }
 

@@ -15,7 +15,10 @@ vi.mock('@/features/user/queries', async (importOriginal) => ({
   useUserData: () => ({ data: mocks.user }),
   useUpdateLastSeenVersion: () => ({ mutate: mocks.mutate }),
 }))
-vi.mock('@/lib/config', () => ({ getVersion: () => mocks.version }))
+vi.mock('@/lib/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/config')>()),
+  getVersion: () => mocks.version,
+}))
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
   trackEvent: mocks.trackEvent,

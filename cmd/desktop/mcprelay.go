@@ -26,6 +26,13 @@ const (
 // relay bridges newline-delimited JSON-RPC on stdio to the app's stateless
 // Streamable HTTP /mcp endpoint, one POST per message.
 func relay(ctx context.Context, in io.Reader, out io.Writer, endpoint, token string, client *http.Client) error {
+	return relayDynamic(ctx, in, out, func() (string, error) { return endpoint, nil }, token, client)
+}
+
+// relayDynamic resolves the endpoint per message: Claude Desktop keeps the
+// relay alive across app restarts, and the app may come back on another port,
+// so the bearer token must never be sent to wherever the old port led.
+func relayDynamic(ctx context.Context, in io.Reader, out io.Writer, endpoint func() (string, error), token string, client *http.Client) error {
 	r := bufio.NewReader(in)
 	st := &relayState{out: out}
 	var wg sync.WaitGroup
@@ -95,7 +102,7 @@ func (st *relayState) firstErr() error {
 	return st.err
 }
 
-func relayOne(ctx context.Context, msg []byte, st *relayState, endpoint, token string, client *http.Client) error {
+func relayOne(ctx context.Context, msg []byte, st *relayState, endpoint func() (string, error), token string, client *http.Client) error {
 	var head struct {
 		ID     json.RawMessage `json:"id"`
 		Method string          `json:"method"`
@@ -110,7 +117,11 @@ func relayOne(ctx context.Context, msg []byte, st *relayState, endpoint, token s
 		return st.write(rpcError(head.ID, message))
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(msg))
+	url, err := endpoint()
+	if err != nil {
+		return fail(relayNotRunning)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(msg))
 	if err != nil {
 		return fail(err.Error())
 	}
@@ -242,14 +253,19 @@ func runMCP() int {
 		fmt.Fprintln(os.Stderr, "ECONUMO_TOKEN is not set. Create a token in Econumo: Settings, Profile, Connect an AI app.")
 		return 2
 	}
-	endpoint := "http://127.0.0.1:0/mcp"
-	if dir, err := dataDir(); err == nil {
-		if port, err := readPort(dir); err == nil {
-			endpoint = "http://127.0.0.1:" + port + "/mcp"
+	endpoint := func() (string, error) {
+		dir, err := dataDir()
+		if err != nil {
+			return "", err
 		}
+		port, err := readPort(dir)
+		if err != nil {
+			return "", err
+		}
+		return "http://127.0.0.1:" + port + "/mcp", nil
 	}
 	client := &http.Client{Timeout: 60 * time.Second}
-	if err := relay(context.Background(), os.Stdin, os.Stdout, endpoint, token, client); err != nil {
+	if err := relayDynamic(context.Background(), os.Stdin, os.Stdout, endpoint, token, client); err != nil {
 		fmt.Fprintln(os.Stderr, "econumo mcp:", err)
 		return 1
 	}

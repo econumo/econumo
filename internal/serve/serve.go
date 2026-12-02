@@ -23,7 +23,6 @@ import (
 	"github.com/econumo/econumo/internal/web/middleware"
 )
 
-// Options carries the caller's hooks into Run.
 type Options struct {
 	// OnListening is called once the public listener is bound, from the
 	// goroutine that bound it, with the listen address.
@@ -74,7 +73,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		return errors.New("no database backend registered for engine " +
 			cfg.DatabaseDriver + " (from DATABASE_URL); registered backends: [" +
 			strings.Join(backend.Registered(), ", ") +
-			"] (is the backend package blank-imported in cmd/econumo?)")
+			"] (is the backend package blank-imported by the command?)")
 	}
 
 	// Apply the SQLite busy_timeout from config (no-op for engines without the

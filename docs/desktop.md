@@ -119,7 +119,8 @@ data folder:
 
 The desktop app sends no email, so "Forgot password" is not offered. If you forget your
 password, use `user:change-password`. If you need to change your email, use
-`user:change-email`. Quit the app before you run a command that writes.
+`user:change-email`. Commands are safe while the app runs: the database waits up to 5 s
+for the other process before a write fails.
 
 ## Mac check-list (the spike)
 
@@ -139,6 +140,15 @@ downloads or file picking cannot work in the web view, stop and report it.
 8. `make desktop-mac-dist DESKTOP_SIGN_IDENTITY="Developer ID Application: …" DESKTOP_NOTARY_PROFILE=econumo`
    produces a stapled dmg, and `spctl -a -vv dist/desktop/Econumo.app` says "Notarized
    Developer ID".
+9. Open the app straight from the dmg or Downloads, without moving it to /Applications.
+   App Translocation runs it from a random path that changes on every launch, so
+   `DESKTOP_EXECUTABLE` changes with it and the Claude Desktop snippet breaks. Install to
+   /Applications first.
+10. A startup failure does not show a window: the app just quits. The reason is only in
+    `logs/econumo.log` in the data folder.
+11. A second launch from Terminal prints "already running" and exits. Double-clicking the
+    app while it runs brings the running one forward (LaunchServices does that, not the
+    binary).
 
 Also check these. They could not be checked when the shell was written:
 

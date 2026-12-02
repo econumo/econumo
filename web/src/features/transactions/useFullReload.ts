@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { onlineManager, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { queryKeys } from '@/app/queryKeys'
@@ -63,7 +63,7 @@ export function useFullReload(): (source: FullReloadSource) => Promise<void> {
       return
     }
     // nothing could be downloaded; say so instead of a reload that only waits
-    if (navigator.onLine === false) {
+    if (!onlineManager.isOnline()) {
       toast(t('settings.sync.full_reload_offline'), { id: 'full-reload' })
       return
     }

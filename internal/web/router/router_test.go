@@ -543,7 +543,9 @@ func TestServedConfig_ServerModeDefaults(t *testing.T) {
 }
 
 func TestServedConfig_DesktopMode(t *testing.T) {
+	noCustomAPI := false
 	body := servedConfig(t, config.Config{
+		AllowCustomAPI:      &noCustomAPI,
 		Mode:                config.ModeDesktop,
 		Port:                "47000",
 		DesktopExecutable:   "/Applications/Econumo.app/Contents/MacOS/Econumo",
@@ -554,7 +556,7 @@ func TestServedConfig_DesktopMode(t *testing.T) {
 		`"APP_MODE":"desktop"`, `"IMPORT_APPLE_WALLET":false`,
 		`"DESKTOP_MCP_URL":"http://127.0.0.1:47000/mcp"`,
 		`"DESKTOP_EXECUTABLE":"/Applications/Econumo.app/Contents/MacOS/Econumo"`,
-		`"AI_ENABLED":false`, `"ALLOW_REGISTRATION":true`, `"MCP_URL":""`,
+		`"AI_ENABLED":false`, `"ALLOW_REGISTRATION":true`, `"MCP_URL":""`, `"ALLOW_CUSTOM_API":false`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %s:\n%s", want, body)

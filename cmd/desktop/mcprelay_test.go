@@ -201,3 +201,65 @@ func TestRelay_TimeoutMessage(t *testing.T) {
 		t.Fatalf("got %s", out.String())
 	}
 }
+
+func TestRelay_RereadsEndpointPerMessage(t *testing.T) {
+	var hitsA, hitsB int
+	a := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hitsA++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{}}`))
+	}))
+	t.Cleanup(a.Close)
+	b := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hitsB++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":2,"result":{}}`))
+	}))
+	t.Cleanup(b.Close)
+
+	var mu sync.Mutex
+	current := a.URL
+	endpoint := func() (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if current == "" {
+			return "", io.ErrUnexpectedEOF
+		}
+		return current, nil
+	}
+	pr, pw := io.Pipe()
+	outR, outW := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		done <- relayDynamic(context.Background(), pr, outW, endpoint, "tok", &http.Client{Timeout: 10 * time.Second})
+		outW.Close()
+	}()
+	sc := bufio.NewScanner(outR)
+	send := func(msg string) string {
+		if _, err := io.WriteString(pw, msg+"\n"); err != nil {
+			t.Fatal(err)
+		}
+		if !sc.Scan() {
+			t.Fatal("no reply")
+		}
+		return sc.Text()
+	}
+	send(`{"jsonrpc":"2.0","id":1,"method":"x"}`)
+	mu.Lock()
+	current = b.URL
+	mu.Unlock()
+	send(`{"jsonrpc":"2.0","id":2,"method":"x"}`)
+	mu.Lock()
+	current = ""
+	mu.Unlock()
+	if got := send(`{"jsonrpc":"2.0","id":3,"method":"x"}`); !strings.Contains(got, "Econumo is not running") {
+		t.Fatalf("got %s", got)
+	}
+	pw.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if hitsA != 1 || hitsB != 1 {
+		t.Fatalf("hits A=%d B=%d", hitsA, hitsB)
+	}
+}

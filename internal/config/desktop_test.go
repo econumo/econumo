@@ -94,6 +94,12 @@ func TestApplyDesktopMode_ForcesProfile(t *testing.T) {
 	if !c.AppleWalletDisabled {
 		t.Error("Apple Wallet must be disabled")
 	}
+	if c.SQLiteBusyTimeout != 5000 {
+		t.Errorf("SQLiteBusyTimeout = %d", c.SQLiteBusyTimeout)
+	}
+	if c.AllowCustomAPI == nil || *c.AllowCustomAPI {
+		t.Error("custom API must be off")
+	}
 
 	pg := Config{DatabaseDriver: "postgresql"}
 	if err := ApplyDesktopMode(&pg); err == nil {

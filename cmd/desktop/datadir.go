@@ -64,10 +64,31 @@ func choosePort(dir string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "port"), []byte(port+"\n"), 0o600); err != nil {
+	if err := writeFileAtomic(filepath.Join(dir, "port"), []byte(port+"\n")); err != nil {
 		return "", false, err
 	}
 	return port, true, nil
+}
+
+// writeFileAtomic lets the relay read the port file while the app rewrites it
+// without ever seeing a truncated one.
+func writeFileAtomic(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	_, werr := f.Write(data)
+	cerr := f.Close()
+	if err := errors.Join(werr, cerr, os.Chmod(tmp, 0o600)); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 func backupDatabase(ctx context.Context, dbPath, dir string, now time.Time, keep int) error {

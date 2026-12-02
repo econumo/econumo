@@ -69,3 +69,9 @@ it('disables token creation offline', () => {
   renderIt()
   expect(screen.getByRole('button', { name: /create a token/i })).toBeDisabled()
 })
+
+it('hides token creation once a token is shown', async () => {
+  await create()
+  expect(screen.queryByRole('button', { name: /create a token/i })).toBeNull()
+  expect(createPersonalToken).toHaveBeenCalledTimes(1)
+})

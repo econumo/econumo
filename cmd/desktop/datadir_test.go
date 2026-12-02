@@ -119,7 +119,23 @@ func TestOpenLog_RotatesOver10MB(t *testing.T) {
 	}
 }
 
+// restoreEnv makes t.Setenv remember every variable prepareEnv rewrites, so the
+// package's other tests get their environment back.
+func restoreEnv(t *testing.T) {
+	t.Helper()
+	names := append([]string{}, hostedEnvVars...)
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "ECONUMO_") {
+			names = append(names, name)
+		}
+	}
+	for _, name := range names {
+		t.Setenv(name, os.Getenv(name))
+	}
+}
+
 func TestDesktopConfig_SQLiteURLAndDesktopMode(t *testing.T) {
+	restoreEnv(t)
 	dir := t.TempDir()
 	t.Setenv("ECONUMO_AI_DSN", "bogus://")
 	t.Setenv("MAILER_DSN", "bogus://")
