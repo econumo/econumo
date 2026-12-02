@@ -144,11 +144,15 @@ func (s *Service) AdminDeactivate(ctx context.Context, email string) error {
 // the ECONUMO_EMAIL_VERIFICATION gate) and drops any pending code.
 func (s *Service) AdminVerifyEmail(ctx context.Context, email string) error {
 	_, err := s.mutateByEmail(ctx, email, func(ctx context.Context, u *model.User) error {
+		wasVerified := u.EmailVerified
 		u.MarkEmailVerified(s.clock.Now())
 		if err := s.repo.Save(ctx, u); err != nil {
 			return err
 		}
-		return s.emailVerifications.DeleteByUser(ctx, u.ID)
+		if err := s.emailVerifications.DeleteByUser(ctx, u.ID); err != nil {
+			return err
+		}
+		return s.connectNewlyVerified(ctx, wasVerified, u)
 	})
 	return err
 }

@@ -47,6 +47,10 @@ func (sqliteQuerier) ListActiveUserIDs(ctx context.Context, db backend.DBTX) ([]
 	return sqlitegen.New(db).ListActiveUserIDs(ctx)
 }
 
+func (sqliteQuerier) ListConnectableUserIDs(ctx context.Context, db backend.DBTX) ([]string, error) {
+	return sqlitegen.New(db).ListConnectableUserIDs(ctx)
+}
+
 func (sqliteQuerier) ListUserIDsMissingOption(ctx context.Context, db backend.DBTX, name string) ([]string, error) {
 	return sqlitegen.New(db).ListUserIDsMissingOption(ctx, name)
 }

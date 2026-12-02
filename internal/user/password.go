@@ -268,9 +268,13 @@ func (s *Service) ResetPassword(ctx context.Context, req model.ResetPasswordRequ
 		u.UpdatePassword(newHash, model.AlgorithmArgon2id, s.clock.Now())
 		// Completing a reset proves mailbox ownership, so it also satisfies the
 		// email-verification gate.
+		wasVerified := u.EmailVerified
 		u.MarkEmailVerified(s.clock.Now())
 		if serr := s.repo.Save(ctx, u); serr != nil {
 			return serr
+		}
+		if cerr := s.connectNewlyVerified(ctx, wasVerified, u); cerr != nil {
+			return cerr
 		}
 		return s.reclaimCredentials(ctx, u, emailKey)
 	}); err != nil {

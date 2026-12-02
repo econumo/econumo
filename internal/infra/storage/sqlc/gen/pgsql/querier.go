@@ -388,6 +388,9 @@ type Querier interface {
 	ListBudgetLimitsFrom(ctx context.Context, arg ListBudgetLimitsFromParams) ([]ListBudgetLimitsFromRow, error)
 	ListBudgetsForUser(ctx context.Context, arg ListBudgetsForUserParams) ([]Budget, error)
 	ListCategoriesByOwner(ctx context.Context, userID string) ([]Category, error)
+	// Auto-connect candidates: an unverified address is connected only once it
+	// is verified.
+	ListConnectableUserIDs(ctx context.Context) ([]string, error)
 	ListConnectedUserIDs(ctx context.Context, userID string) ([]string, error)
 	// Write-side queries for the currency module: the CLI admin commands
 	// (app:add-currency) and the rate loader

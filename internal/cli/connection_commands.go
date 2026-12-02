@@ -9,7 +9,7 @@ func connectionCommands() []command {
 	return []command{
 		{
 			name:    "connection:connect-all",
-			summary: "Connect every active user to every other active user (what ECONUMO_AUTO_CONNECT does for new users)",
+			summary: "Connect every active user with a verified email to every other one (what ECONUMO_AUTO_CONNECT does for new users)",
 			run: func(ctx context.Context, c *container, args []string) error {
 				n, err := connectAll(ctx, c)
 				if err != nil {
@@ -22,11 +22,12 @@ func connectionCommands() []command {
 	}
 }
 
-// connectAll links every pair of active users that is not linked in both
-// directions yet and returns how many pairs it completed. A pair with only one
-// direction (an interrupted ConnectUsers) is repaired, not skipped.
+// connectAll links every pair of auto-connect candidates (active, verified
+// email) that is not linked in both directions yet and returns how many pairs
+// it completed. A pair with only one direction (an interrupted ConnectUsers) is
+// repaired, not skipped.
 func connectAll(ctx context.Context, c *container) (int, error) {
-	ids, err := c.users.ListActiveUserIDs(ctx)
+	ids, err := c.users.ListConnectableUserIDs(ctx)
 	if err != nil {
 		return 0, err
 	}

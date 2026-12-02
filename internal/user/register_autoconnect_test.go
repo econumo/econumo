@@ -9,8 +9,11 @@ import (
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
+	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
+	"github.com/econumo/econumo/internal/test/dbtest"
 	appuser "github.com/econumo/econumo/internal/user"
+	userrepo "github.com/econumo/econumo/internal/user/repo"
 )
 
 func autoConnectHarness(t *testing.T, enable bool) (*appuser.Service, *registerHarness, *connectionrepo.Repo) {
@@ -131,5 +134,103 @@ func TestPersistNewUser_ConnectFailureRollsBackTheUser(t *testing.T) {
 		if exists {
 			t.Fatalf("%s was saved although connecting failed", email)
 		}
+	}
+}
+
+// verifiedAutoConnectHarness is the email-verification service (the gate on)
+// with auto-connect wired, plus the repos the assertions read.
+func verifiedAutoConnectHarness(t *testing.T, enable bool) (*appuser.Service, *captureMailer, *userrepo.Repo, *connectionrepo.Repo) {
+	t.Helper()
+	db := dbtest.New(t)
+	cap := &captureMailer{}
+	svc := newVerifySvc(t, db, cap)
+	if enable {
+		svc.EnableAutoConnect(server.NewUserAutoConnector(db.Engine, db.TX))
+	}
+	return svc, cap, userrepo.NewRepo(db.Engine, db.TX), connectionrepo.NewRepo(db.Engine, db.TX)
+}
+
+// signUpUnverified registers a self-service user behind the verification gate
+// and returns it with the code its first login attempt emailed.
+func signUpUnverified(t *testing.T, svc *appuser.Service, cap *captureMailer, repo *userrepo.Repo, email string) (*model.User, string) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := svc.Register(ctx, model.RegisterRequest{Name: "Pending", Email: email, Password: "secretpass1"}); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	sent := len(cap.msgs)
+	if _, err := svc.Login(ctx, model.LoginRequest{Username: email, Password: "secretpass1"}, "ua", time.Now()); !isVerificationDenied(err, errs.CodeUserEmailVerificationRequired) {
+		t.Fatalf("want email_verification_required, got %v", err)
+	}
+	if len(cap.msgs) != sent+1 {
+		t.Fatalf("want one verification email, got %d", len(cap.msgs)-sent)
+	}
+	u, err := repo.GetByEmail(ctx, email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u, codeFrom(t, cap.msgs[len(cap.msgs)-1].Text)
+}
+
+func TestAutoConnect_UnverifiedSignUpWaitsForVerification(t *testing.T) {
+	svc, cap, repo, links := verifiedAutoConnectHarness(t, true)
+	ctx := context.Background()
+	a, err := svc.AdminCreateUser(ctx, "A", "a@example.test", "secretpass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := svc.AdminCreateUser(ctx, "B", "b@example.test", "secretpass")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pending, code := signUpUnverified(t, svc, cap, repo, "pending@example.test")
+	if got := connectedTo(t, links, pending.ID); len(got) != 0 {
+		t.Fatalf("unverified sign-up connections = %v, want none", got)
+	}
+	if connectedTo(t, links, a)[pending.ID.String()] {
+		t.Fatal("an existing user must not see an unverified sign-up")
+	}
+
+	other, _ := signUpUnverified(t, svc, cap, repo, "other@example.test")
+	if got := connectedTo(t, links, other.ID); len(got) != 0 {
+		t.Fatalf("second unverified sign-up connections = %v, want none", got)
+	}
+
+	if _, err := svc.ConfirmEmail(ctx, model.ConfirmEmailRequest{Username: "pending@example.test", Code: code}); err != nil {
+		t.Fatalf("ConfirmEmail: %v", err)
+	}
+	got := connectedTo(t, links, pending.ID)
+	if len(got) != 2 || !got[a.String()] || !got[b.String()] {
+		t.Fatalf("connections after verification = %v, want exactly the verified users", got)
+	}
+	if !connectedTo(t, links, b)[pending.ID.String()] {
+		t.Fatal("link must be symmetric")
+	}
+	if len(connectedTo(t, links, other.ID)) != 0 {
+		t.Fatal("an unverified user must not be a candidate for someone else's verification")
+	}
+
+	if err := svc.AdminVerifyEmail(ctx, "other@example.test"); err != nil {
+		t.Fatalf("AdminVerifyEmail: %v", err)
+	}
+	got = connectedTo(t, links, other.ID)
+	if len(got) != 3 || !got[a.String()] || !got[b.String()] || !got[pending.ID.String()] {
+		t.Fatalf("connections after user:verify-email = %v", got)
+	}
+}
+
+func TestAutoConnect_OffVerificationConnectsNobody(t *testing.T) {
+	svc, cap, repo, links := verifiedAutoConnectHarness(t, false)
+	ctx := context.Background()
+	if _, err := svc.AdminCreateUser(ctx, "A", "a@example.test", "secretpass"); err != nil {
+		t.Fatal(err)
+	}
+	pending, code := signUpUnverified(t, svc, cap, repo, "pending@example.test")
+	if _, err := svc.ConfirmEmail(ctx, model.ConfirmEmailRequest{Username: "pending@example.test", Code: code}); err != nil {
+		t.Fatalf("ConfirmEmail: %v", err)
+	}
+	if got := connectedTo(t, links, pending.ID); len(got) != 0 {
+		t.Fatalf("connections = %v, want none with auto-connect off", got)
 	}
 }

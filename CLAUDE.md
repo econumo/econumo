@@ -286,8 +286,12 @@ the quick-start subset. Non-obvious points:
 - `ECONUMO_PASSWORD_LOGIN=false` refuses every password flow with
   `user.password_login_disabled` and requires at least one provider slot.
 - `ECONUMO_AUTO_CONNECT` (default off): every new user (sign-up, provider sign-in,
-  `user:create`) is connected to every active user in the same transaction;
-  `connection:connect-all` connects existing ones.
+  `user:create`) is connected, in its creating transaction, to every active user with a
+  verified email. A sign-up still behind `ECONUMO_EMAIL_VERIFICATION` is connected only
+  when its email is verified (confirm-email, reset-password, `user:verify-email`), in that
+  transaction. Each transaction sees only committed users, so on PostgreSQL two
+  overlapping sign-ups or verifications can miss each other; `connection:connect-all`
+  connects existing users and repairs such pairs.
 - `ECONUMO_TRIAL`: trial days for self-registered users (`0` = permanent full access); after
   it they are `readonly` (HTTP 402 on writes).
 - `ECONUMO_ADMIN_PORT` + `ECONUMO_ADMIN_TOKEN`: a second, private listener for the payment
@@ -371,7 +375,7 @@ DEBUG transport line. Enrich the operation line with `reqctx.AddLogAttr(ctx, key
 ```
 user:create|change-email|change-password|activate|deactivate|verify-email|set-access|show
 currency:update-rates|show-rate-gaps|backfill-rates|add
-connection:connect-all      # link every active user to every other (what ECONUMO_AUTO_CONNECT does for new users)
+connection:connect-all      # link every active verified user to every other (what ECONUMO_AUTO_CONNECT does for new users)
 token:purge [days]
 data:remove-salt            # decrypt legacy salted emails; run with the old salt still set
 data:import-sqlite [--force] <sqlite-path>   # copy a SQLite database into PostgreSQL

@@ -109,6 +109,10 @@ type Repository interface {
 	// Oldest first: the order of the desktop profile chooser.
 	ListActiveUserIDs(ctx context.Context) ([]vo.Id, error)
 
+	// Active users with a verified email, oldest first: the auto-connect
+	// candidates.
+	ListConnectableUserIDs(ctx context.Context) ([]vo.Id, error)
+
 	// ListUserIDsMissingOption returns every user id with no row for the given
 	// option name; it exists for the analytics-preference backfill.
 	ListUserIDsMissingOption(ctx context.Context, name string) ([]vo.Id, error)

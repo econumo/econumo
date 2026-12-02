@@ -3719,9 +3719,16 @@ User C sees none of it.
       list and in their account/budget share pickers, and see those users in
       theirs; a deactivated user is not connected. With it unset or `false`, a
       new user starts with no connections, as before.
+- [ ] With `ECONUMO_AUTO_CONNECT=true` and `ECONUMO_EMAIL_VERIFICATION=true`:
+      a new sign-up does not appear in any existing user's Shared access list
+      (nor they in its) until it enters the emailed code; right after
+      confirming, it is connected to every active verified user. A second
+      sign-up that has not confirmed yet is not connected to anyone, and
+      `connection:connect-all` leaves it out too.
 - [ ] `connection:connect-all` on a server with unconnected active users prints
       "Connected N new pair(s)" (N = the pairs that were missing) and every
-      active user then lists every other one; deactivated users are left out.
+      active user then lists every other one; deactivated users and users who
+      have not verified their email are left out.
       A second run prints "Connected 0 new pair(s)".
 
 **Account sharing**

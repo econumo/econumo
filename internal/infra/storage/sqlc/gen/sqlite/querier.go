@@ -532,6 +532,9 @@ type Querier interface {
 	// The owner's categories ordered by sort key; used by move-categorie (load,
 	// place the moved row, save it) and as the basis for the returned list.
 	ListCategoriesByOwner(ctx context.Context, userID string) ([]Category, error)
+	// Auto-connect candidates: an unverified address is connected only once it
+	// is verified.
+	ListConnectableUserIDs(ctx context.Context) ([]string, error)
 	ListConnectedUserIDs(ctx context.Context, userID string) ([]string, error)
 	// Write-side queries for the currency module: the CLI admin commands
 	// (app:add-currency) and the rate loader

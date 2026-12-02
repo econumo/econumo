@@ -67,6 +67,7 @@ type querier interface {
 	SetUserEmail(ctx context.Context, db backend.DBTX, p setEmailParams) error
 	ListUserIDs(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListActiveUserIDs(ctx context.Context, db backend.DBTX) ([]string, error)
+	ListConnectableUserIDs(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListUserIDsMissingOption(ctx context.Context, db backend.DBTX, name string) ([]string, error)
 	UpsertUser(ctx context.Context, db backend.DBTX, p userParams) error
 	LockUserRow(ctx context.Context, db backend.DBTX, id string) error
@@ -203,6 +204,10 @@ func (r *Repo) ListIDs(ctx context.Context) ([]vo.Id, error) {
 
 func (r *Repo) ListActiveUserIDs(ctx context.Context) ([]vo.Id, error) {
 	return parseIDs(r.q.ListActiveUserIDs(ctx, r.db(ctx)))
+}
+
+func (r *Repo) ListConnectableUserIDs(ctx context.Context) ([]vo.Id, error) {
+	return parseIDs(r.q.ListConnectableUserIDs(ctx, r.db(ctx)))
 }
 
 func parseIDs(raw []string, err error) ([]vo.Id, error) {

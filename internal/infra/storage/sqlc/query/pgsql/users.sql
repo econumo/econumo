@@ -9,6 +9,11 @@ SELECT id FROM users;
 -- name: ListActiveUserIDs :many
 SELECT id FROM users WHERE is_active = TRUE ORDER BY created_at, id;
 
+-- name: ListConnectableUserIDs :many
+-- Auto-connect candidates: an unverified address is connected only once it
+-- is verified.
+SELECT id FROM users WHERE is_active = TRUE AND email_verified = TRUE ORDER BY created_at, id;
+
 -- name: InsertUser :exec
 INSERT INTO users (id, identifier, email, name, avatar, password, salt, algorithm, created_at, updated_at, is_active)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
