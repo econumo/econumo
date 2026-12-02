@@ -1,0 +1,162 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/econumo/econumo/internal/config"
+	"github.com/econumo/econumo/internal/infra/storage/backend"
+)
+
+const (
+	logRotateBytes = 10 << 20
+	backupsKept    = 7
+)
+
+func dataDir() (string, error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(base, "Econumo")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+func readPort(dir string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "port"))
+	if err != nil {
+		return "", err
+	}
+	port := strings.TrimSpace(string(b))
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+		return "", fmt.Errorf("invalid port file content %q", port)
+	}
+	return port, nil
+}
+
+// choosePort keeps the port across launches so the browser origin (and with it
+// the SPA's IndexedDB and localStorage) stays the same.
+func choosePort(dir string) (string, bool, error) {
+	if port, err := readPort(dir); err == nil {
+		if l, err := net.Listen("tcp", "127.0.0.1:"+port); err == nil {
+			_ = l.Close()
+			return port, false, nil
+		}
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", false, err
+	}
+	_, port, err := net.SplitHostPort(l.Addr().String())
+	_ = l.Close()
+	if err != nil {
+		return "", false, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "port"), []byte(port+"\n"), 0o600); err != nil {
+		return "", false, err
+	}
+	return port, true, nil
+}
+
+func backupDatabase(ctx context.Context, dbPath, dir string, now time.Time, keep int) error {
+	if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	be, ok := backend.Get("sqlite")
+	if !ok {
+		return errors.New("sqlite backend is not registered")
+	}
+	backups := filepath.Join(dir, "backups")
+	if err := os.MkdirAll(backups, 0o700); err != nil {
+		return err
+	}
+	db, err := be.Open(ctx, dbPath)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	target := filepath.Join(backups, "econumo-"+now.Format("20060102-150405")+".sqlite")
+	if err := os.Remove(target); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if _, err := db.ExecContext(ctx, "VACUUM INTO '"+strings.ReplaceAll(target, "'", "''")+"'"); err != nil {
+		return err
+	}
+	names, err := filepath.Glob(filepath.Join(backups, "econumo-*.sqlite"))
+	if err != nil {
+		return err
+	}
+	sort.Strings(names)
+	for len(names) > keep {
+		if err := os.Remove(names[0]); err != nil {
+			return err
+		}
+		names = names[1:]
+	}
+	return nil
+}
+
+func openLog(dir string) (io.WriteCloser, error) {
+	logs := filepath.Join(dir, "logs")
+	if err := os.MkdirAll(logs, 0o700); err != nil {
+		return nil, err
+	}
+	path := filepath.Join(logs, "econumo.log")
+	if fi, err := os.Stat(path); err == nil && fi.Size() > logRotateBytes {
+		if err := os.Rename(path, path+".1"); err != nil {
+			return nil, err
+		}
+	}
+	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+}
+
+func sqliteURL(dir string) string {
+	return "sqlite://" + filepath.ToSlash(filepath.Join(dir, "econumo.sqlite"))
+}
+
+// hostedEnvVars are the bare names config.Load reads besides ECONUMO_*.
+var hostedEnvVars = []string{"DATABASE_URL", "PORT", "MAILER_DSN", "SQLITE_BUSY_TIMEOUT", "OPEN_EXCHANGE_RATES_TOKEN"}
+
+// prepareEnv clears every hosted-server variable: config.Load validates the raw
+// environment before desktop mode overrides it, so a stray one must not reach it.
+func prepareEnv(dir, port string) {
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "ECONUMO_") {
+			os.Unsetenv(name)
+		}
+	}
+	for _, name := range hostedEnvVars {
+		os.Unsetenv(name)
+	}
+	os.Setenv("DATABASE_URL", sqliteURL(dir))
+	os.Setenv("PORT", port)
+	os.Setenv("ECONUMO_MODE", config.ModeDesktop)
+}
+
+func desktopConfig(dir, port string) (config.Config, error) {
+	prepareEnv(dir, port)
+	cfg, err := config.Load()
+	if err != nil {
+		return config.Config{}, err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return config.Config{}, err
+	}
+	cfg.DesktopExecutable = exe
+	return cfg, nil
+}

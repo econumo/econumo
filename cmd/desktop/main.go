@@ -1,0 +1,140 @@
+// Command desktop is the Econumo desktop app: the server on a loopback port
+// shown in a native window, with its data in the user's config folder.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/econumo/econumo/internal/cli"
+	"github.com/econumo/econumo/internal/logging"
+	"github.com/econumo/econumo/internal/serve"
+	"github.com/econumo/econumo/internal/version"
+
+	_ "time/tzdata"
+
+	_ "github.com/econumo/econumo/internal/infra/storage/sqlite"
+)
+
+// Cocoa requires the window loop on the process's first thread.
+func init() { runtime.LockOSThread() }
+
+func main() {
+	args := os.Args[1:]
+	if len(args) == 0 || strings.HasPrefix(args[0], "-psn_") {
+		os.Exit(runApp())
+	}
+	switch args[0] {
+	case "mcp":
+		fmt.Fprintln(os.Stderr, "mcp: not implemented")
+		os.Exit(2)
+	case "version", "-version", "--version":
+		fmt.Println("econumo desktop " + version.Version)
+	case "help", "-h", "--help":
+		printUsage()
+	default:
+		os.Exit(runCommand(args))
+	}
+}
+
+func printUsage() {
+	fmt.Println("Usage: econumo [command] [args]")
+	fmt.Println()
+	fmt.Printf("  %-40s %s\n", "(no command)", "Start the Econumo desktop app")
+	fmt.Printf("  %-40s %s\n", "mcp", "Relay MCP over stdio to the running app")
+	fmt.Printf("  %-40s %s\n", "version", "Print the version")
+	fmt.Println()
+	fmt.Println("Management commands:")
+	cli.WriteCommandList(os.Stdout)
+}
+
+func runCommand(args []string) int {
+	dir, err := dataDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	cmdArgs := cli.ConfigureLogging(args)
+	prepareEnv(dir, "0")
+	return cli.Run(cmdArgs)
+}
+
+func runApp() int {
+	dir, err := dataDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	release, err := acquireLock(dir)
+	if err != nil {
+		if errors.Is(err, errAlreadyRunning) {
+			fmt.Fprintln(os.Stderr, "Econumo is already running")
+		} else {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		return 1
+	}
+	defer release()
+
+	logFile, err := openLog(dir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer logFile.Close()
+	logging.SetupTo(logFile, "info", nil)
+
+	port, changed, err := choosePort(dir)
+	if err != nil {
+		slog.Error("port selection failed", "err", err)
+		return 1
+	}
+	if changed {
+		slog.Info("chose a new port", "port", port)
+	}
+	cfg, err := desktopConfig(dir, port)
+	if err != nil {
+		slog.Error("configuration failed", "err", err)
+		return 1
+	}
+	if err := backupDatabase(context.Background(), filepath.Join(dir, "econumo.sqlite"), dir, time.Now(), backupsKept); err != nil {
+		slog.Warn("database backup failed", "err", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	listening := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- serve.Run(ctx, cfg, serve.Options{OnListening: func(string) { close(listening) }})
+	}()
+
+	select {
+	case <-listening:
+	case err := <-done:
+		slog.Error("server stopped before listening", "err", err)
+		return 1
+	}
+
+	quit := func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			slog.Warn("server did not stop in time")
+		}
+	}
+	if err := runWindow("http://127.0.0.1:"+port+"/", quit); err != nil {
+		slog.Error("window failed", "err", err)
+		quit()
+		return 1
+	}
+	return 0
+}

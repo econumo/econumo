@@ -1,0 +1,134 @@
+package main
+
+import (
+	"context"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/econumo/econumo/internal/infra/storage/backend"
+)
+
+func TestChoosePort_PersistsAndReuses(t *testing.T) {
+	dir := t.TempDir()
+	p1, changed, err := choosePort(dir)
+	if err != nil || !changed {
+		t.Fatalf("first: %v changed=%v", err, changed)
+	}
+	if got, err := readPort(dir); err != nil || got != p1 {
+		t.Fatalf("file: %q %v", got, err)
+	}
+	p2, changed, err := choosePort(dir)
+	if err != nil || changed || p2 != p1 {
+		t.Fatalf("second: %q changed=%v err=%v want %q", p2, changed, err, p1)
+	}
+}
+
+func TestChoosePort_ReplacesTakenPort(t *testing.T) {
+	dir := t.TempDir()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	_, taken, _ := net.SplitHostPort(l.Addr().String())
+	if err := os.WriteFile(filepath.Join(dir, "port"), []byte(taken), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, changed, err := choosePort(dir)
+	if err != nil || !changed || p == taken {
+		t.Fatalf("got %q changed=%v err=%v", p, changed, err)
+	}
+	if got, _ := readPort(dir); got != p {
+		t.Fatalf("file not updated: %q", got)
+	}
+}
+
+func TestReadPort_MissingIsError(t *testing.T) {
+	if _, err := readPort(t.TempDir()); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestBackupDatabase_KeepsNewestSeven(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "econumo.sqlite")
+	be, _ := backend.Get("sqlite")
+	db, err := be.Open(context.Background(), dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("CREATE TABLE t (x INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	base := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for i := 0; i < 9; i++ {
+		if err := backupDatabase(context.Background(), dbPath, dir, base.Add(time.Duration(i)*time.Hour), 7); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "backups", "econumo-*.sqlite"))
+	if len(files) != 7 {
+		t.Fatalf("got %d backups: %v", len(files), files)
+	}
+	for _, gone := range []string{"20261201-100000", "20261201-110000"} {
+		if _, err := os.Stat(filepath.Join(dir, "backups", "econumo-"+gone+".sqlite")); err == nil {
+			t.Errorf("%s should be deleted", gone)
+		}
+	}
+}
+
+func TestBackupDatabase_FirstRunNoop(t *testing.T) {
+	dir := t.TempDir()
+	if err := backupDatabase(context.Background(), filepath.Join(dir, "econumo.sqlite"), dir, time.Now(), 7); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 0 {
+		t.Fatalf("unexpected entries: %v", entries)
+	}
+}
+
+func TestOpenLog_RotatesOver10MB(t *testing.T) {
+	dir := t.TempDir()
+	logs := filepath.Join(dir, "logs")
+	if err := os.MkdirAll(logs, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(logs, "econumo.log"), []byte(strings.Repeat("x", 10<<20+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w, err := openLog(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Write([]byte("fresh\n"))
+	w.Close()
+	old, err := os.Stat(filepath.Join(logs, "econumo.log.1"))
+	if err != nil || old.Size() <= 10<<20 {
+		t.Fatalf("rotated file: %v %v", old, err)
+	}
+	cur, _ := os.ReadFile(filepath.Join(logs, "econumo.log"))
+	if string(cur) != "fresh\n" {
+		t.Fatalf("current log: %q", cur)
+	}
+}
+
+func TestDesktopConfig_SQLiteURLAndDesktopMode(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ECONUMO_AI_DSN", "bogus://")
+	t.Setenv("MAILER_DSN", "bogus://")
+	cfg, err := desktopConfig(dir, "12345")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "sqlite://" + filepath.ToSlash(filepath.Join(dir, "econumo.sqlite"))
+	if cfg.DatabaseURL != want || !cfg.Desktop() || cfg.Port != "12345" || cfg.DatabaseDriver != "sqlite" || cfg.DesktopExecutable == "" {
+		t.Fatalf("unexpected config: %+v", cfg)
+	}
+}
