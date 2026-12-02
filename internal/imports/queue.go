@@ -103,8 +103,11 @@ func (s *Service) queuedEntry(ctx context.Context, src *model.ImportSource, acco
 func (s *Service) ImportQueuedEvent(ctx context.Context, userID vo.Id, req model.ImportQueuedEventRequest) (*model.CreateTransactionResult, error) {
 	var out *model.CreateTransactionResult
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		link, _, err := s.ownedLink(ctx, userID, req.LinkId)
+		link, src, err := s.ownedLink(ctx, userID, req.LinkId)
 		if err != nil {
+			return err
+		}
+		if err := s.requireEnabled(src); err != nil {
 			return err
 		}
 		// A skipped row can be imported by hand too (the import history offers

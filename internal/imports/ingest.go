@@ -67,6 +67,9 @@ func (s *Service) RetryEvent(ctx context.Context, userID vo.Id, req model.RetryI
 		if err != nil {
 			return err
 		}
+		if err := s.requireEnabled(src); err != nil {
+			return err
+		}
 		if ev.Status != model.ImportEventStatusFailed {
 			return &errs.ValidationError{Msg: "This event did not fail", MsgCode: errs.CodeImportEventNotFailed}
 		}
@@ -94,6 +97,9 @@ func (s *Service) ReimportLink(ctx context.Context, userID vo.Id, req model.Impo
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		link, src, err := s.ownedLink(ctx, userID, req.LinkId)
 		if err != nil {
+			return err
+		}
+		if err := s.requireEnabled(src); err != nil {
 			return err
 		}
 		if !link.IsTombstone() {
@@ -185,6 +191,15 @@ func (s *Service) processEvent(ctx context.Context, src *model.ImportSource, ev 
 		return "", nil, err
 	}
 	return status, created, s.repo.UpdateEventStatus(ctx, ev.ID, model.ImportEventStatusProcessed, nil)
+}
+
+// requireEnabled refuses the shared operations on a source whose provider is
+// switched off (a database copied from a server that had it on).
+func (s *Service) requireEnabled(src *model.ImportSource) error {
+	if s.disabled[src.Provider] {
+		return &errs.ValidationError{Msg: "Provider is not supported", MsgCode: errs.CodeImportProviderUnsupported}
+	}
+	return nil
 }
 
 func (s *Service) parse(ctx context.Context, src *model.ImportSource, ev *model.ImportEvent) (model.IngestEvent, error) {

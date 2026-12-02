@@ -156,7 +156,7 @@ func backupDatabase(ctx context.Context, dbPath, dir string, now time.Time, keep
 		return err
 	}
 	defer db.Close()
-	target := filepath.Join(backups, "econumo-"+now.Format("20060102-150405")+".sqlite")
+	target := filepath.Join(backups, "econumo-"+now.UTC().Format("20060102-150405")+".sqlite")
 	if err := os.Remove(target); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}

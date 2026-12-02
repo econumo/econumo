@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/econumo/econumo/internal/cli"
@@ -133,8 +134,10 @@ func runApp() int {
 	defer srv.stop()
 
 	stopped := make(chan struct{})
+	var crashed atomic.Bool
 	go func() {
 		if err := <-srv.done; srv.ctx.Err() == nil {
+			crashed.Store(true)
 			slog.Error("server stopped unexpectedly", "err", err)
 			stopWindow()
 		}
@@ -144,6 +147,9 @@ func runApp() int {
 	if err := runWindow("http://127.0.0.1:"+port+"/", quit); err != nil {
 		slog.Error("window failed", "err", err)
 		quit()
+		return 1
+	}
+	if crashed.Load() {
 		return 1
 	}
 	return 0

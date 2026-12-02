@@ -288,3 +288,26 @@ func TestListening_PublishReadWithdraw(t *testing.T) {
 		t.Fatal("want error for a bad address")
 	}
 }
+
+func TestBackupDatabase_NameUsesUTC(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "econumo.sqlite")
+	be, _ := backend.Get("sqlite")
+	db, err := be.Open(context.Background(), dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("CREATE TABLE t (x INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	west := time.FixedZone("west", -8*3600)
+	now := time.Date(2026, 12, 1, 2, 0, 0, 0, west)
+	if err := backupDatabase(context.Background(), dbPath, dir, now, 7, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "backups", "econumo-20261201-100000.sqlite")); err != nil {
+		t.Fatalf("backup is not named by the UTC instant: %v", err)
+	}
+}

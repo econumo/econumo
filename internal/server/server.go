@@ -547,8 +547,9 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	}
 	if cfg.AppleWalletDisabled {
 		importsSvc.DisableProvider(model.ImportProviderAppleWallet)
+	} else {
+		importsSvc.RegisterParser(model.ImportProviderAppleWallet, applewallet.Parser{})
 	}
-	importsSvc.RegisterParser(model.ImportProviderAppleWallet, applewallet.Parser{})
 	importsSvc.RegisterParser(model.ImportProviderSimpleFIN, simplefin.Parser{})
 	if seams.ImportProviders == nil {
 		importsSvc.RegisterProvider(model.ImportProviderSimpleFIN, simplefin.New(simplefin.Options{AllowPrivateHosts: cfg.ImportAllowPrivateHosts}))
