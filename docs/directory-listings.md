@@ -17,7 +17,7 @@ checklist in `mcp-directory-submission.md`.
 | Smithery | None | Shut down Oct 2026; skip |
 | Claude connector directory | claude.ai/directory/manage | See `mcp-directory-submission.md` |
 | AlternativeTo | Web form, account needed | Needs a person |
-| SaaSHub | saashub.com/services/submit, account needed | Needs a person; asks that a human submits |
+| SaaSHub | saashub.com/services/submit, account needed | Submitted 2026-12-01: https://www.saashub.com/econumo |
 | OpenAlternative | openalternative.co/submit, sign-in needed | Needs a person |
 | selfh.st/apps | Form at selfh.st/submit | Needs a person |
 
