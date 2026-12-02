@@ -1,6 +1,6 @@
 # Econumo desktop app (macOS first)
 
-Status: draft, 2026-12-01.
+Status: approved, 2026-12-01.
 
 ## Intent
 
@@ -62,6 +62,21 @@ How the desktop binary shows the app:
 - **C. Tray icon plus the system browser.** Least code, but data lives in whichever browser
   is opened, clearing browser data wipes the session, and it does not feel like an app.
   Rejected.
+
+How the window is drawn (user picked the first, for the fewest dependencies in one Go binary):
+
+- **Own Objective-C shell via cgo. CHOSEN.** Zero third-party dependencies, full control over
+  the few native pieces needed (menu, downloads, links, file picker). Cost: Objective-C we
+  maintain ourselves, against slow-moving Apple APIs.
+- **`webview/webview_go`.** One small dependency, but no download or new-window handling and
+  no menu (so no Cmd+C/V); most of the native code would be written anyway. Needs a C++
+  compiler on Windows.
+- **Pure Go via `ebitengine/purego`.** No CGO, buildable from Linux, but delegates written
+  through it are fiddly and the least proven; signing still needs a Mac.
+- **Wails.** A whole framework (CLI build tool, conventions, injected runtime, many
+  dependencies) of which we would use a sliver; download handling unclear.
+- Rejected outright: Lorca (drives an installed Chrome, unmaintained), CEF-based shells
+  (~100 MB).
 
 ## Decisions
 
@@ -175,9 +190,18 @@ work.
 - **Backups:** on each start, before migrations, `VACUUM INTO` a dated copy in
   `backups/`, keeping the last 7.
 - **Logs:** to a file in the data folder (rotated), same slog setup and rules (no PII).
-- **Window:** Wails, used only to show the local URL (no Go<->JS bindings needed). Closing
-  the window keeps the app running in the Dock (normal Mac behaviour), so MCP keeps working;
-  Quit stops the server gracefully.
+- **Window: our own thin native shell, no third-party dependency.** One Objective-C file in
+  `cmd/desktop` (cgo, darwin only; on the order of 250 lines) using only Cocoa and WebKit:
+  `NSApplication` + `NSWindow` + `WKWebView` on the local URL with a persistent default
+  `WKWebsiteDataStore`; a standard app/Edit/Window menu (without it Cocoa does not deliver
+  Cmd+C/V/X/A/Z/Q to the page); `WKDownloadDelegate` for downloads; `WKUIDelegate` for file
+  inputs (`runOpenPanelWith`) and `target=_blank`/`window.open`; `WKNavigationDelegate`
+  sending any non-local URL to the system browser (`NSWorkspace`); reopening the window on a
+  Dock click. Go talks to it through a tiny platform interface (open a window on URL, bring
+  it forward, run the event loop on the main thread, quit), so Windows later adds its own
+  file behind the same interface (`go-webview2`, pure Go, or a thin WebView2 shell). No Go<->JS
+  bindings. Closing the window keeps the app running in the Dock (normal Mac behaviour), so
+  MCP keeps working; Quit stops the server gracefully.
 - **Subcommands:** the binary also dispatches `mcp` (the relay) and the existing
   `resource:action` CLI commands against the same data folder (for `user:change-password`).
   The CLI must refuse to run migrations-affecting work while the app holds the lock, or run
@@ -201,7 +225,7 @@ comes later. This is the first piece of work in the plan. Pattern borrowed from 
 moosebrowser repo's `make build-macos` (build the release `.app`, then
 `ditto -c -k --sequesterRsrc --keepParent` it into `dist/`).
 
-- Wails needs CGO on macOS, so `cmd/desktop` is built only on a Mac (Xcode command line
+- The native shell needs CGO on macOS, so `cmd/desktop` is built only on a Mac (Xcode command line
   tools). The server and every other target stay CGO-off and Linux-built. `cmd/desktop` must
   not leak CGO into `go build ./...` / `go vet ./...` on Linux CI (build tags or a separate
   module; builder's choice, `make go-test` must stay green on Linux).
@@ -242,7 +266,7 @@ moosebrowser repo's `make build-macos` (build the release `.app`, then
 
 ## Spike first (throwaway, before the plan's real work)
 
-1. Wails window showing `http://127.0.0.1:<port>` served by the real server on macOS; check
+1. The native shell's window showing `http://127.0.0.1:<port>` served by the real server on macOS; check
    that `localStorage`, IndexedDB, Web Locks and `crypto.subtle` work and persist across
    restarts, and that CSV export downloads, external links and CSV file pick work.
 2. The universal build, signing and notarization through the Makefile on the MacBook.
@@ -254,7 +278,8 @@ moosebrowser repo's `make build-macos` (build the release `.app`, then
 - Package name and API for the shared boot path.
 - How `cmd/desktop` is kept out of the Linux CGO-off build (tags vs nested module).
 - The exact status code for the Host check and the CLI-while-app-running rule.
-- Wails version (v2 vs v3), as long as it only shows a URL.
+- The `.app` bundle layout (Info.plist, icon, `LSMinimumSystemVersion`; `WKDownloadDelegate`
+  needs macOS 11.3+) and how the Makefile assembles it.
 - Icon/app bundle metadata, log rotation details.
 
 ## Later
