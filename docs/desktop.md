@@ -128,7 +128,7 @@ Everything lives in `~/Library/Application Support/Econumo`:
 | `port` | The loopback port chosen for the next launch, kept across launches so the web view keeps its origin (sign-in and cached data). If the port is taken, a new one is chosen and you sign in again. No data is lost. Only the app reads it. |
 | `listening` | The port the app's server is bound to. Written once the server listens, removed when the app quits. The MCP relay (`Econumo mcp`) connects only when this file exists and the app holds `econumo.lock`; it never uses `port`, which can name a port another program holds while the app is starting. |
 | `econumo.lock` | Held while the app runs. A second launch prints "Econumo is already running" and exits. |
-| `logs/econumo.log` | The server log. It is rotated to `econumo.log.1` above 10 MB. |
+| `logs/econumo.log` | Errors only. Start the binary from Terminal with `ECONUMO_LOG_LEVEL=info` (or `debug`) for more. Rotated to `econumo.log.1` above 10 MB at launch. |
 | `backups/econumo-<date>-<time>.sqlite` | A copy of the database made at each start, before migrations. The last 7 are kept. |
 
 To restore a backup, quit the app, then copy the backup over `econumo.sqlite`.

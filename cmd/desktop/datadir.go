@@ -191,6 +191,16 @@ func openLog(dir string) (io.WriteCloser, error) {
 	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 }
 
+// logLevel defaults to errors only: a desktop app that runs for weeks must not
+// grow a request log nobody reads. ECONUMO_LOG_LEVEL, when the binary is started
+// from a terminal, raises it for debugging; it is read before prepareEnv clears it.
+func logLevel() string {
+	if v := os.Getenv("ECONUMO_LOG_LEVEL"); v != "" {
+		return v
+	}
+	return "error"
+}
+
 func sqliteURL(dir string) string {
 	return "sqlite://" + filepath.ToSlash(filepath.Join(dir, "econumo.sqlite"))
 }

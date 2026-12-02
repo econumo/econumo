@@ -311,3 +311,14 @@ func TestBackupDatabase_NameUsesUTC(t *testing.T) {
 		t.Fatalf("backup is not named by the UTC instant: %v", err)
 	}
 }
+
+func TestLogLevel_DefaultsToErrorsOnly(t *testing.T) {
+	t.Setenv("ECONUMO_LOG_LEVEL", "")
+	if got := logLevel(); got != "error" {
+		t.Fatalf("logLevel() = %q, want %q", got, "error")
+	}
+	t.Setenv("ECONUMO_LOG_LEVEL", "debug")
+	if got := logLevel(); got != "debug" {
+		t.Fatalf("logLevel() = %q, want %q", got, "debug")
+	}
+}

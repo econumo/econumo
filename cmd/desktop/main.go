@@ -95,7 +95,7 @@ func runApp() int {
 		return 1
 	}
 	defer logFile.Close()
-	logging.SetupTo(logFile, "info", nil)
+	logging.SetupTo(logFile, logLevel(), nil)
 
 	port, changed, err := choosePort(dir)
 	if err != nil {
@@ -111,7 +111,7 @@ func runApp() int {
 		return 1
 	}
 	if err := backupDatabase(context.Background(), filepath.Join(dir, "econumo.sqlite"), dir, time.Now(), backupsKept, cfg.SQLiteBusyTimeout); err != nil {
-		slog.Warn("database backup failed", "err", err)
+		slog.Error("database backup failed", "err", err)
 	}
 
 	srv, err := startServer(cfg, dir)
