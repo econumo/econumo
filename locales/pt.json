@@ -2803,7 +2803,7 @@
     },
     "remove_password": {
       "title": "Remover a palavra-passe?",
-      "body": "Qualquer pessoa que use este computador poderá iniciar sessão como o utilizador com um clique.",
+      "body": "Qualquer pessoa que use este computador poderá entrar na sua conta com um clique.",
       "lock_warning": "Remover a palavra-passe também desativa o bloqueio da app para este utilizador.",
       "action": "Remover palavra-passe",
       "pending": "A remover a palavra-passe…",
