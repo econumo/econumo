@@ -81,6 +81,10 @@ const (
 	RateScopeRegister     = "register"
 	RateScopeVerifyEmail  = "verify-email"
 	RateScopeConfirmEmail = "confirm-email"
+	// RateScopeOpenProfile counts wrong passwords per desktop profile id. Every
+	// desktop caller is loopback, so neither the client IP nor an email ceiling
+	// would separate anyone.
+	RateScopeOpenProfile = "open_profile"
 	// RateScopeVerifySent is a timestamp channel, not a cap: it records when a
 	// verification code was last EMAILED for a username, so the resend cooldown
 	// can be reported identically for real and unknown usernames. It carries no
