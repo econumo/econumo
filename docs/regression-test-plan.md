@@ -4692,13 +4692,14 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       "Password (optional)" (helper: a forgotten password is reset only from
       Terminal), and no "Back to profiles". "Create profile" with the password
       left empty opens the app as the new profile at once; the next launch shows
-      its tile without a lock. With a password of fewer than 8 characters the
+      its row without a lock. With a password of fewer than 8 characters the
       form refuses it; a taken email shows the server's "User already exists".
-- [ ] With profiles: "Who is using Econumo?" shows a tile per active user
-      (avatar + name, a lock icon on a profile with a password) and "Add
-      profile", 3 per row on a wide window, 2 on a narrow one, 1 below 360 px.
-      Add profile opens the same form with "Back to profiles"; Escape also
-      goes back, with focus on the tile that was left.
+- [ ] With profiles: "Who is using Econumo?" lists the active users one under
+      another (a row each: avatar, name, a lock icon on a profile with a
+      password, a chevron), oldest first, with "Add profile" as the last row,
+      on wide and narrow windows alike. Add profile opens the same form with
+      "Back to profiles"; Escape also goes back, with focus on the row that
+      was left.
 - [ ] Clicking a profile without a password opens it with one click (it shows
       "Opening…"); if that profile has an app lock, its PIN/pattern is asked.
 - [ ] Clicking a locked profile asks "Open <name>'s profile" with a Password

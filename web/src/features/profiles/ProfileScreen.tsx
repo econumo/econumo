@@ -145,7 +145,7 @@ function ProfileScreenContent() {
             <AlertDescription>{openError}</AlertDescription>
           </Alert>
         ) : null}
-        <ul className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:grid-cols-3">
+        <ul className="flex flex-col gap-2">
           {profiles.map((profile) => (
             <li key={profile.id}>
               <ProfileTile
