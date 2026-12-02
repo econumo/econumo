@@ -43,7 +43,6 @@ func ApplyDesktopMode(c *Config) error {
 	c.EmailVerification = false
 	c.AllowRegistration = true
 	c.PasswordLoginDisabled = false
-	c.CheckUpdates = false
 	c.AppleWalletDisabled = true
 	// The CLI and the app share the database file; without a wait a write
 	// racing the other process fails at once as SQLITE_BUSY.

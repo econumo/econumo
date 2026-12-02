@@ -88,8 +88,11 @@ func TestApplyDesktopMode_ForcesProfile(t *testing.T) {
 	if c.AdminPort != "" || c.AdminToken != "" {
 		t.Error("admin listener must be cleared")
 	}
-	if c.TrialDays != 0 || c.EmailVerification || !c.AllowRegistration || c.PasswordLoginDisabled || c.CheckUpdates {
+	if c.TrialDays != 0 || c.EmailVerification || !c.AllowRegistration || c.PasswordLoginDisabled {
 		t.Error("account profile not forced")
+	}
+	if !c.CheckUpdates {
+		t.Error("update check must stay on: its notice links to the release notes with the download")
 	}
 	if !c.AppleWalletDisabled {
 		t.Error("Apple Wallet must be disabled")

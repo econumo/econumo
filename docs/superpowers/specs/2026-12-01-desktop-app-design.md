@@ -211,8 +211,9 @@ work.
 - **Version and updates:** desktop builds are stamped like edge builds: `VERSION` = the
   highest published release (`.github/scripts/latest-release.sh`), `VERSION_REF` = the
   commit, so What's new and new-account seeding behave as on that release. The update check
-  (`internal/system/updates.go`) is OFF in desktop mode (`CheckUpdates = false`) while there
-  is no desktop download to point at; it comes back with release assets. (My call.)
+  (`internal/system/updates.go`) stays ON in desktop mode: its notice links to the release
+  notes on econumo.com, which carry the dmg download link. Updating is by hand (download the
+  dmg, replace the app); auto-update (Sparkle) is later. (User decision, 2026-12-01.)
 - **Native webview glue:** allowed. `cmd/desktop` handles what WKWebView does not do by
   itself: file downloads (CSV export, `web/src/lib/download.ts`) saved through a native
   save panel or to Downloads, `target=_blank` / external links opened in the system browser,

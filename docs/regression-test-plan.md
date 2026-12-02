@@ -4679,6 +4679,10 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       window appears) a call answers the same "not running" message.
 - [ ] Analytics events carry `app_mode` `desktop` there and `server` on a
       server install.
+- [ ] When a newer release is published, the desktop app shows the same
+      "Econumo <version> is out" sidebar notice and Settings row as a server;
+      clicking it opens the release notes on econumo.com in the default
+      browser, not inside the app window.
 
 ---
 

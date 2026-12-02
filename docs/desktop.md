@@ -136,6 +136,15 @@ To restore a backup, quit the app, then copy the backup over `econumo.sqlite`.
 The window's web data (session token, cached transactions) is in WebKit's default data store
 for the app, not in this folder.
 
+## Updating
+
+There is no auto-update yet. When a newer release is published, the app shows the usual
+"Econumo <version> is out" notice (sidebar and Settings); it opens the release notes on
+econumo.com, which link the dmg. Download it, quit Econumo, and drag the new `Econumo.app`
+into `/Applications` over the old one. The data folder is untouched; the next launch takes a
+backup and runs the database migrations. There is no downgrade: an older build may refuse a
+database a newer one has migrated (restore a file from `backups/` for that).
+
 ## CLI and recovery
 
 The app's binary is also the CLI. It runs the usual management commands against the same
