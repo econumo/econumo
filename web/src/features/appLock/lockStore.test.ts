@@ -354,6 +354,26 @@ describe('other tabs', () => {
     expect(reload).not.toHaveBeenCalled()
   })
 
+  it('a locked tab ignores another user\'s lock changing', () => {
+    configure()
+    initAppLock()
+    storageEvent('econumo.appLock.u2', null, JSON.stringify(testConfig({ userId: 'u2' })))
+    storageEvent('econumo.appLock', JSON.stringify(testConfig()), null)
+    expect(reload).not.toHaveBeenCalled()
+    expect(locked()).toBe(true)
+  })
+
+  it('a locked tab that never recorded its user reloads when the device lock changes', () => {
+    signIn(null)
+    localStorage.setItem('econumo.appLock', JSON.stringify(testConfig()))
+    initAppLock()
+    expect(locked()).toBe(true)
+    const old = localStorage.getItem('econumo.appLock')
+    localStorage.removeItem('econumo.appLock')
+    storageEvent('econumo.appLock', old, null)
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
   it('recording the session user is not a change', () => {
     configure()
     initAppLock()
