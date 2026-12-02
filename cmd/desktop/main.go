@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/econumo/econumo/internal/cli"
@@ -123,18 +124,35 @@ func runApp() int {
 		return 1
 	}
 
-	quit := func() {
-		cancel()
-		select {
-		case <-done:
-		case <-time.After(10 * time.Second):
-			slog.Warn("server did not stop in time")
+	stopped := make(chan struct{})
+	go func() {
+		if err := <-done; ctx.Err() == nil {
+			slog.Error("server stopped unexpectedly", "err", err)
+			stopWindow()
 		}
-	}
+		close(stopped)
+	}()
+	quit := serverQuit(cancel, stopped, 10*time.Second)
 	if err := runWindow("http://127.0.0.1:"+port+"/", quit); err != nil {
 		slog.Error("window failed", "err", err)
 		quit()
 		return 1
 	}
 	return 0
+}
+
+// serverQuit is idempotent: the window may report termination after a quit
+// has already begun, and a second wait must not stall for the timeout.
+func serverQuit(cancel func(), stopped <-chan struct{}, timeout time.Duration) func() {
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			cancel()
+			select {
+			case <-stopped:
+			case <-time.After(timeout):
+				slog.Warn("server did not stop in time")
+			}
+		})
+	}
 }

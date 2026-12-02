@@ -1,0 +1,144 @@
+# Econumo desktop app (macOS)
+
+`Econumo.app` is the Econumo server running on a loopback port, shown in a native window.
+It is built from `cmd/desktop`; the design is
+`docs/superpowers/specs/2026-12-01-desktop-app-design.md`. Desktop builds are made by hand on
+a Mac. They are not attached to releases, not published to R2 and not built by any workflow.
+
+## Building
+
+You need a Mac with:
+
+- the Xcode command line tools (`xcode-select --install`), for cgo, `lipo`, `codesign`,
+  `sips`, `iconutil` and `hdiutil`;
+- Go (the toolchain `go.mod` asks for) and pnpm;
+- `gh`, signed in, for the version stamp. Without it the build is stamped `dev`.
+
+| Command | Result |
+| --- | --- |
+| `make desktop-run` | Builds the SPA, then runs `cmd/desktop` with `go run` (no bundle, no icon). |
+| `make desktop-mac` | `dist/desktop/Econumo.app`: universal (arm64 + x86_64), ad-hoc signed, runs on the Mac that built it. |
+| `make desktop-mac-dist` | Signs `Econumo.app` with your Developer ID, then builds `dist/desktop/Econumo-<version>.dmg`, notarizes it and staples it. |
+
+On another OS each target stops with a "macOS only" message.
+
+The version is stamped like an edge build: `VERSION` is the highest published GitHub
+release (`.github/scripts/latest-release.sh`) and `VERSION_REF` is the commit. Override
+it with `DESKTOP_VERSION=vX.Y.Z`. The bundle's `CFBundleShortVersionString` is that
+version without the `v`, or `0.0.0` for a `dev` build.
+
+The icon is built during the build from `web/public/icons/android-chrome-512x512.png`
+(`sips` writes the `.iconset`, `iconutil` turns it into `Econumo.icns`). No `.icns` is
+committed.
+
+`make desktop-run` uses the same data folder as the installed app. Quit the app first,
+because only one copy can run at a time.
+
+## Signing and notarization
+
+You only need this to give the app to other Macs. A locally built app runs without it.
+
+One-time setup:
+
+1. Install a "Developer ID Application" certificate in your login keychain (Xcode,
+   Settings, Accounts, Manage Certificates). `security find-identity -v -p codesigning` shows
+   its full name.
+2. Store notarization credentials under a profile name (an app-specific password from
+   appleid.apple.com):
+
+   ```bash
+   xcrun notarytool store-credentials econumo --apple-id <apple-id> --team-id <team-id>
+   ```
+
+Then run:
+
+```bash
+make desktop-mac-dist DESKTOP_SIGN_IDENTITY="Developer ID Application: <name> (<team-id>)" DESKTOP_NOTARY_PROFILE=econumo
+```
+
+The app is signed with the hardened runtime and `deploy/desktop/macos/Econumo.entitlements`.
+If notarization is refused, `xcrun notarytool log <submission-id> --keychain-profile econumo`
+shows why.
+
+### Entitlements
+
+The entitlements file is empty. The app is not sandboxed: the sandbox would move the data
+folder into `~/Library/Containers/…`, where the CLI and the MCP relay could not find it.
+WebKit's JIT runs in WebKit's own processes, and the Go runtime writes no executable
+memory, so the hardened runtime should need no exceptions. If notarization or launch fails
+without one, add only that entitlement and record it here with the reason.
+
+| Entitlement | Why |
+| --- | --- |
+| (none) | |
+
+### Info.plist
+
+`deploy/desktop/macos/Info.plist` is a template: the build replaces `__VERSION__`.
+`NSAppTransportSecurity` → `NSAllowsLocalNetworking` is a guard so the web view may load the
+plain-http `http://127.0.0.1:<port>` page. It is not yet known whether that page loads
+without it.
+
+## The data folder
+
+Everything lives in `~/Library/Application Support/Econumo`:
+
+| Path | What |
+| --- | --- |
+| `econumo.sqlite` | The database (SQLite). |
+| `port` | The loopback port, kept across launches so the web view keeps its origin (sign-in and cached data). If the port is taken, a new one is chosen and you sign in again. No data is lost. |
+| `econumo.lock` | Held while the app runs. A second launch prints "Econumo is already running" and exits. |
+| `logs/econumo.log` | The server log. It is rotated to `econumo.log.1` above 10 MB. |
+| `backups/econumo-<date>-<time>.sqlite` | A copy of the database made at each start, before migrations. The last 7 are kept. |
+
+To restore a backup, quit the app, then copy the backup over `econumo.sqlite`.
+
+The window's web data (session token, cached transactions) is in WebKit's default data store
+for the app, not in this folder.
+
+## CLI and recovery
+
+The app's binary is also the CLI. It runs the usual management commands against the same
+data folder:
+
+```bash
+/Applications/Econumo.app/Contents/MacOS/Econumo help
+/Applications/Econumo.app/Contents/MacOS/Econumo user:change-password <email> <new-password>
+/Applications/Econumo.app/Contents/MacOS/Econumo user:change-email <old-email> <new-email>
+```
+
+The desktop app sends no email, so "Forgot password" is not offered. If you forget your
+password, use `user:change-password`. If you need to change your email, use
+`user:change-email`. Quit the app before you run a command that writes.
+
+## Mac check-list (the spike)
+
+Run these on the MacBook after `make desktop-mac && open dist/desktop/Econumo.app`. If
+downloads or file picking cannot work in the web view, stop and report it.
+
+1. Create an account, add a transaction, quit with ⌘Q, then reopen. You are still signed in
+   and the data is there.
+2. ⌘C and ⌘V work in a text field. ⌘W closes the window, and a click on the Dock icon
+   brings it back.
+3. A CSV export lands in `~/Downloads` and is revealed in Finder.
+4. The file picker of the CSV import opens and the import works.
+5. The What's new and SimpleFIN bridge links open in the default browser.
+6. `lsof -iTCP -sTCP:LISTEN | grep Econumo` shows `127.0.0.1` only.
+7. Running `dist/desktop/Econumo.app/Contents/MacOS/Econumo` from Terminal while the app
+   runs prints "already running".
+8. `make desktop-mac-dist DESKTOP_SIGN_IDENTITY="Developer ID Application: …" DESKTOP_NOTARY_PROFILE=econumo`
+   produces a stapled dmg, and `spctl -a -vv dist/desktop/Econumo.app` says "Notarized
+   Developer ID".
+
+Also check these. They could not be checked when the shell was written:
+
+- The CSV export creates a `blob:` URL and revokes it right after the click
+  (`web/src/lib/download.ts`). If WebKit fetches the blob too late, the download fails with
+  a WebKitBlobResource error. The fix would be to revoke the URL later, in `download.ts`.
+- On the first download, macOS may ask for access to the Downloads folder.
+- Whether the page loads without the ATS key (see Info.plist).
+- Whether macOS shows a firewall prompt for the loopback listener. It should not.
+- That `make` 3.81 (the version macOS ships) evaluates the version stamp once.
+- That `sips` can resize the palette (8-bit colormap) PNG icon, and that `iconutil`
+  accepts an iconset without the 1024 px image.
+- If the server stops unexpectedly, the app quits. The reason is in `logs/econumo.log`.

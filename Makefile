@@ -1,4 +1,4 @@
-.PHONY: help web-install web-run web-test web-bundle web-lint go-build go-run go-test test-cover go-lint test test-engines test-repo-pgsql test-upgrade pg-ensure docker-up docker-down publish-dev swagger swagger-check ai-eval release-binaries ship-dist ship-publish
+.PHONY: help web-install web-run web-test web-bundle web-lint go-build go-run go-test test-cover go-lint test test-engines test-repo-pgsql test-upgrade pg-ensure docker-up docker-down publish-dev swagger swagger-check ai-eval release-binaries ship-dist ship-publish desktop-run desktop-mac desktop-mac-dist
 
 # Default target
 .DEFAULT_GOAL := help
@@ -23,6 +23,11 @@ help:
 	@echo "  make release-binaries - Cross-compile the downloadable release binaries (SPA embedded)"
 	@echo "  make ship-dist        - Build the binaries and stage dist/ship/ (binaries + unit template + env example)"
 	@echo "  make ship-publish VERSION=vX.Y.Z CHANNELS=latest - Publish dist/ship/ to R2 with ship (CHANNELS=dev alone for a dev publish)"
+	@echo ""
+	@echo "Desktop (macOS):"
+	@echo "  make desktop-run      - Build the SPA and run the desktop app unbundled (cgo, Mac only)"
+	@echo "  make desktop-mac      - Build the universal, ad-hoc signed dist/desktop/Econumo.app"
+	@echo "  make desktop-mac-dist DESKTOP_SIGN_IDENTITY=\"Developer ID Application: ...\" DESKTOP_NOTARY_PROFILE=econumo - Sign, notarize, staple dist/desktop/Econumo-<version>.dmg"
 	@echo ""
 	@echo "Suite & stack:"
 	@echo "  make test         - ALL tests: Go smoke + sqlite-vs-pgsql regression + release upgrades + frontend"
@@ -82,6 +87,68 @@ release-binaries: swagger
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$(RELEASE_LDFLAGS)" -o release-out/econumo-linux-amd64 ./cmd/econumo
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$(RELEASE_LDFLAGS)" -o release-out/econumo-linux-arm64 ./cmd/econumo
 	cd release-out && sha256sum econumo-linux-amd64 econumo-linux-arm64 > SHA256SUMS
+
+# The desktop app (cmd/desktop, docs/desktop.md) needs cgo for its Cocoa/WebKit
+# shell, so it builds only on a Mac with the Xcode command line tools; nothing
+# here runs in CI or is published. Its version is stamped like an edge build:
+# the highest published release (needs gh), the commit as VERSION_REF. The
+# $(eval) makes that gh call once per make run, and only when a desktop target
+# reads the version.
+DESKTOP_VERSION ?= $(eval DESKTOP_VERSION := $(shell GITHUB_REPOSITORY=econumo/econumo sh .github/scripts/latest-release.sh 2>/dev/null || echo dev))$(DESKTOP_VERSION)
+DESKTOP_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(DESKTOP_VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT)
+# CFBundleVersion must be numeric: vX.Y.Z loses its v, a dev build is 0.0.0.
+DESKTOP_BUNDLE_VERSION = $(if $(filter v%,$(DESKTOP_VERSION)),$(patsubst v%,%,$(DESKTOP_VERSION)),0.0.0)
+DESKTOP_APP     := dist/desktop/Econumo.app
+DESKTOP_ICONSET := dist/desktop/Econumo.iconset
+DESKTOP_ICON    := web/public/icons/android-chrome-512x512.png
+DESKTOP_CGO     := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=11.3
+DESKTOP_DMG      = dist/desktop/Econumo-$(DESKTOP_VERSION).dmg
+DESKTOP_ON_MAC   = @test "$$(uname -s)" = Darwin || { echo "$@: macOS only (cgo with Cocoa/WebKit, lipo, codesign); see docs/desktop.md"; exit 1; }
+DESKTOP_WEB      = cd web && pnpm install --frozen-lockfile && ECONUMO_VERSION=$(DESKTOP_VERSION) ECONUMO_COMMIT=$(COMMIT) pnpm run build
+
+desktop-run:
+	$(DESKTOP_ON_MAC)
+	$(DESKTOP_WEB)
+	CGO_ENABLED=1 go run -ldflags "$(DESKTOP_LDFLAGS)" ./cmd/desktop
+
+desktop-mac:
+	$(DESKTOP_ON_MAC)
+	$(DESKTOP_WEB)
+	rm -rf dist/desktop
+	mkdir -p "$(DESKTOP_APP)/Contents/MacOS" "$(DESKTOP_APP)/Contents/Resources" "$(DESKTOP_ICONSET)"
+	$(DESKTOP_CGO) GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$(DESKTOP_LDFLAGS)" -o dist/desktop/econumo-darwin-arm64 ./cmd/desktop
+	$(DESKTOP_CGO) GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "$(DESKTOP_LDFLAGS)" -o dist/desktop/econumo-darwin-amd64 ./cmd/desktop
+	lipo -create -output "$(DESKTOP_APP)/Contents/MacOS/Econumo" dist/desktop/econumo-darwin-arm64 dist/desktop/econumo-darwin-amd64
+	rm -f dist/desktop/econumo-darwin-arm64 dist/desktop/econumo-darwin-amd64
+	sed 's/__VERSION__/$(DESKTOP_BUNDLE_VERSION)/g' deploy/desktop/macos/Info.plist > "$(DESKTOP_APP)/Contents/Info.plist"
+	@# The source icon is 512 px, so the iconset stops at 512 rather than upscaling to 1024.
+	@for s in 16 32 128 256 512; do \
+		sips -s format png -z $$s $$s "$(DESKTOP_ICON)" --out "$(DESKTOP_ICONSET)/icon_$${s}x$${s}.png" >/dev/null || exit 1; \
+		if [ $$((s * 2)) -le 512 ]; then \
+			sips -s format png -z $$((s * 2)) $$((s * 2)) "$(DESKTOP_ICON)" --out "$(DESKTOP_ICONSET)/icon_$${s}x$${s}@2x.png" >/dev/null || exit 1; \
+		fi; \
+	done
+	iconutil -c icns -o "$(DESKTOP_APP)/Contents/Resources/Econumo.icns" "$(DESKTOP_ICONSET)"
+	rm -r dist/desktop/Econumo.iconset
+	codesign --force --sign - "$(DESKTOP_APP)"
+	@echo "Built $(DESKTOP_APP) ($(DESKTOP_VERSION), ad-hoc signed)"
+
+desktop-mac-dist:
+	$(DESKTOP_ON_MAC)
+	@test -n "$(DESKTOP_SIGN_IDENTITY)" || { echo "$@: set DESKTOP_SIGN_IDENTITY=\"Developer ID Application: <name> (<team>)\""; exit 1; }
+	@test -n "$(DESKTOP_NOTARY_PROFILE)" || { echo "$@: set DESKTOP_NOTARY_PROFILE (created once with xcrun notarytool store-credentials)"; exit 1; }
+	$(MAKE) desktop-mac DESKTOP_VERSION=$(DESKTOP_VERSION)
+	codesign --force --options runtime --timestamp --entitlements deploy/desktop/macos/Econumo.entitlements --sign "$(DESKTOP_SIGN_IDENTITY)" "$(DESKTOP_APP)"
+	mkdir -p dist/desktop/dmg
+	ditto "$(DESKTOP_APP)" dist/desktop/dmg/Econumo.app
+	ln -s /Applications dist/desktop/dmg/Applications
+	hdiutil create -volname Econumo -srcfolder dist/desktop/dmg -format UDZO -ov "$(DESKTOP_DMG)"
+	rm -r dist/desktop/dmg
+	codesign --force --timestamp --sign "$(DESKTOP_SIGN_IDENTITY)" "$(DESKTOP_DMG)"
+	xcrun notarytool submit "$(DESKTOP_DMG)" --keychain-profile "$(DESKTOP_NOTARY_PROFILE)" --wait
+	xcrun stapler staple "$(DESKTOP_DMG)"
+	xcrun stapler staple "$(DESKTOP_APP)"
+	@echo "Built $(DESKTOP_DMG) (signed, notarized, stapled)"
 
 # Run the server locally without Docker. All configuration (PORT, DATABASE_URL, …)
 # comes from ./.env, which the binary auto-loads — copy .env.example to .env first.
