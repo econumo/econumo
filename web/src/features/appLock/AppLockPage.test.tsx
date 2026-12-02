@@ -426,7 +426,7 @@ describe('patterns', () => {
 it('a config from before patterns (no kind) still works for the change flow', async () => {
   const { secret, ...rest } = testConfig({ secret: await hashSecret('1234', 1000) })
   const { kind: _kind, ...pin } = secret
-  localStorage.setItem('econumo.appLock', JSON.stringify({ ...rest, pin }))
+  localStorage.setItem('econumo.appLock.u1', JSON.stringify({ ...rest, pin }))
   const user = userEvent.setup()
   renderPage()
   await user.click(screen.getByRole('button', { name: /Change PIN or pattern\s*PIN/ }))
@@ -453,7 +453,7 @@ describe('attempts left in the current-secret prompt', () => {
 
   it('stays visible after a wrong pattern', async () => {
     writeConfig(testConfig({ secret: await hashSecret('p:0-1-2-5-8', 1000) }))
-    localStorage.setItem('econumo.appLock.attempts', JSON.stringify({ failedAttempts: 6, lockedUntil: null }))
+    localStorage.setItem('econumo.appLock.attempts.u1', JSON.stringify({ failedAttempts: 6, lockedUntil: null }))
     const user = userEvent.setup()
     renderPage()
     await user.click(screen.getByRole('button', { name: /Change PIN or pattern\s*Pattern/ }))

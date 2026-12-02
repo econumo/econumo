@@ -15,13 +15,13 @@ import {
   activeConfig,
   clearConfig,
   DEFAULT_LOCK_AFTER_MS,
+  isCurrentConfigKey,
   LOCK_AFTER_OPTIONS,
   readConfig,
   resetAttempts,
   writeConfig,
   type AppLockConfig,
 } from './config'
-import { APP_LOCK_CONFIG_KEY } from './keys'
 import { clearFreshMarker, unlock } from './lockStore'
 import { hashSecret } from './secret'
 import { SecretDialog, type SecretFlow } from './SecretDialog'
@@ -46,7 +46,7 @@ export function AppLockPage() {
   // Another tab may change the lock; this page shows what is stored.
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === APP_LOCK_CONFIG_KEY) {
+      if (event.key === null || isCurrentConfigKey(event.key)) {
         setConfig(activeConfig())
       }
     }

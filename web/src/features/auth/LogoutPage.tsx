@@ -5,8 +5,8 @@ import { clearPendingWrites } from '@/features/pendingWrites/store'
 import { resetAnalyticsIdentity } from '@/lib/analytics'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { clearPersistedQueryCache } from '@/lib/queryPersist'
-import { hasToken, removeToken } from '@/lib/storage'
-import { clearConfig } from '@/features/appLock/config'
+import { getSessionUserId, hasToken, removeToken } from '@/lib/storage'
+import { clearUserConfig } from '@/features/appLock/config'
 import { RouterPage } from '@/app/router-pages'
 
 export function LogoutPage() {
@@ -18,19 +18,23 @@ export function LogoutPage() {
   const { state } = useLocation()
   const signOutState = state as { keepPendingWrites?: boolean; resetAppLock?: boolean } | null
   const keepQueue = signOutState?.keepPendingWrites === true
-  // The same user signing back in after "Set a password" keeps the app lock;
-  // "Forgot PIN" and too many wrong PINs keep the queue but reset the lock.
-  const keepAppLock = keepQueue && signOutState?.resetAppLock !== true
+  // A sign-out keeps the user's app lock for their next sign-in; "Forgot PIN"
+  // and too many wrong PINs keep the queue but reset the lock.
+  const resetAppLock = signOutState?.resetAppLock === true
 
   useEffect(() => {
     if (started.current) {
       return
     }
     started.current = true
+    // Read before any request: a 401 elsewhere may remove the session meanwhile.
+    // A session that never recorded its user was shown the device lock.
+    const lockUser = getSessionUserId()
+    const deviceLock = lockUser === null && hasToken()
     const signOutLocally = () => {
       removeToken()
-      if (!keepAppLock) {
-        clearConfig()
+      if (resetAppLock && (lockUser !== null || deviceLock)) {
+        clearUserConfig(lockUser)
       }
     }
     const clearLocalData = () => Promise.all([clearPersistedQueryCache(), keepQueue ? undefined : clearPendingWrites()])
@@ -60,7 +64,7 @@ export function LogoutPage() {
       window.location.assign(RouterPage.LOGIN)
     }
     void run()
-  }, [keepQueue, keepAppLock])
+  }, [keepQueue, resetAppLock])
 
   return null
 }

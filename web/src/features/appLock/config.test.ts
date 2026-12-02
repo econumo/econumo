@@ -15,6 +15,7 @@ import { signIn, testConfig } from './testUtils'
 
 beforeEach(() => {
   localStorage.clear()
+  signIn('u1')
 })
 
 describe('config storage', () => {
@@ -36,7 +37,7 @@ describe('config storage', () => {
       JSON.stringify({ ...testConfig(), secret: { ...testConfig().secret, kind: 'face' } }),
       JSON.stringify({ ...testConfig(), secret: { ...testConfig().secret, kind: 'pattern', length: 10 } }),
     ]) {
-      localStorage.setItem('econumo.appLock', raw)
+      localStorage.setItem('econumo.appLock.u1', raw)
       expect(readConfig()).toBeNull()
     }
   })
@@ -44,7 +45,7 @@ describe('config storage', () => {
   // Builds that offered biometrics stored a `biometric` field; it is ignored.
   it('reads a config that still holds a biometric field, dropping it', () => {
     for (const biometric of [null, { credentialId: 'abc' }, { credentialId: 5 }]) {
-      localStorage.setItem('econumo.appLock', JSON.stringify({ ...testConfig(), biometric }))
+      localStorage.setItem('econumo.appLock.u1', JSON.stringify({ ...testConfig(), biometric }))
       expect(readConfig()).toEqual(testConfig())
     }
   })
@@ -53,26 +54,37 @@ describe('config storage', () => {
     writeConfig(testConfig())
     recordFailedAttempt()
     clearConfig()
-    expect(localStorage.getItem('econumo.appLock')).toBeNull()
-    expect(localStorage.getItem('econumo.appLock.attempts')).toBeNull()
+    expect(localStorage.getItem('econumo.appLock.u1')).toBeNull()
+    expect(localStorage.getItem('econumo.appLock.attempts.u1')).toBeNull()
   })
 })
 
 describe('activeConfig', () => {
   it('applies to the signed-in owner only', () => {
     writeConfig(testConfig())
+    localStorage.removeItem('token')
     expect(activeConfig()).toBeNull()
     signIn('u1')
     expect(activeConfig()?.userId).toBe('u1')
     signIn('u2')
     expect(activeConfig()).toBeNull()
-    expect(readConfig()).not.toBeNull()
+    expect(localStorage.getItem('econumo.appLock.u1')).not.toBeNull()
   })
 
-  it('fails closed while the session has not recorded its user', () => {
-    writeConfig(testConfig())
-    signIn(null)
+  it('fails closed against the device lock while the session has not recorded its user', () => {
+    localStorage.setItem('econumo.appLock', JSON.stringify(testConfig()))
+    localStorage.removeItem('sessionUserId')
     expect(activeConfig()?.userId).toBe('u1')
+    clearConfig()
+    expect(localStorage.getItem('econumo.appLock')).toBeNull()
+  })
+
+  it('reads and counts nothing without a session', () => {
+    writeConfig(testConfig())
+    localStorage.removeItem('token')
+    expect(readConfig()).toBeNull()
+    recordFailedAttempt()
+    expect(localStorage.getItem('econumo.appLock.attempts.u1')).toBeNull()
   })
 
 })
@@ -95,7 +107,7 @@ describe('attempts', () => {
   })
 
   it('clamps a lockout set by a clock far ahead', () => {
-    localStorage.setItem('econumo.appLock.attempts', JSON.stringify({ failedAttempts: 6, lockedUntil: 10 ** 13 }))
+    localStorage.setItem('econumo.appLock.attempts.u1', JSON.stringify({ failedAttempts: 6, lockedUntil: 10 ** 13 }))
     expect(readAttempts(1000).lockedUntil).toBe(1000 + 900_000)
     expect(readAttempts(61_000).lockedUntil).toBe(1000 + 900_000)
     expect(lockoutRemainingMs(61_000)).toBe(840_000)
@@ -192,7 +204,7 @@ describe('configs from before patterns', () => {
     signIn('u1')
     const { kind: _kind, ...pin } = await hashSecret('2468', 1000)
     const { secret: _secret, ...rest } = testConfig()
-    localStorage.setItem('econumo.appLock', JSON.stringify({ ...rest, pin }))
+    localStorage.setItem('econumo.appLock.u1', JSON.stringify({ ...rest, pin }))
     expect(readConfig()?.secret).toEqual({ kind: 'pin', ...pin })
     await expect(checkSecret('2468', 0)).resolves.toEqual({ status: 'ok' })
   })
@@ -200,9 +212,9 @@ describe('configs from before patterns', () => {
   it('rewrites the config in the new shape on the next save', () => {
     const { secret, ...rest } = testConfig()
     const { kind: _kind, ...pin } = secret
-    localStorage.setItem('econumo.appLock', JSON.stringify({ ...rest, pin }))
+    localStorage.setItem('econumo.appLock.u1', JSON.stringify({ ...rest, pin }))
     writeConfig({ ...readConfig()!, lockAfterMs: 0 })
-    const raw = JSON.parse(localStorage.getItem('econumo.appLock')!)
+    const raw = JSON.parse(localStorage.getItem('econumo.appLock.u1')!)
     expect(raw.pin).toBeUndefined()
     expect(raw.secret).toEqual(secret)
   })

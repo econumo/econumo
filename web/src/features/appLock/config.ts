@@ -1,5 +1,5 @@
 import { getSessionUserId, getToken } from '@/lib/storage'
-import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY } from './keys'
+import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY, appLockAttemptsKey, appLockConfigKey } from './keys'
 
 export type SecretKind = 'pin' | 'pattern'
 
@@ -40,7 +40,32 @@ function nonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value !== ''
 }
 
-function parse(key: string): unknown {
+interface LockKeys {
+  config: string
+  attempts: string
+}
+
+// null: a session from before the user id was kept. It reads the device lock,
+// so it fails closed until its user is known and the lock moves to them.
+function keysOf(userId: string | null): LockKeys {
+  return userId === null
+    ? { config: APP_LOCK_CONFIG_KEY, attempts: APP_LOCK_ATTEMPTS_KEY }
+    : { config: appLockConfigKey(userId), attempts: appLockAttemptsKey(userId) }
+}
+
+function currentKeys(): LockKeys | null {
+  return getToken() === null ? null : keysOf(getSessionUserId())
+}
+
+// The key whose changes in another tab change this tab's lock.
+export function isCurrentConfigKey(key: string | null): boolean {
+  return key !== null && key === currentKeys()?.config
+}
+
+function parse(key: string | undefined): unknown {
+  if (key === undefined) {
+    return null
+  }
   const raw = localStorage.getItem(key)
   if (raw === null) {
     return null
@@ -80,7 +105,7 @@ function configSecret(value: Record<string, unknown>): SecretHash | null {
 }
 
 export function readConfig(): AppLockConfig | null {
-  const value = parse(APP_LOCK_CONFIG_KEY)
+  const value = parse(currentKeys()?.config)
   if (!isRecord(value) || value.v !== 1 || !nonEmptyString(value.userId)) {
     return null
   }
@@ -109,29 +134,30 @@ function drop(key: string): void {
 }
 
 export function writeConfig(config: AppLockConfig): void {
-  store(APP_LOCK_CONFIG_KEY, config)
+  store(appLockConfigKey(config.userId), config)
 }
 
 export function clearConfig(): void {
-  drop(APP_LOCK_CONFIG_KEY)
-  drop(APP_LOCK_ATTEMPTS_KEY)
+  const keys = currentKeys()
+  if (keys !== null) {
+    clearConfigOf(keys)
+  }
 }
 
-// Fails closed: a session that has not recorded its user yet still locks. Only
-// setToken, which knows both ids, ever deletes another user's config.
+// By user rather than the session: a sign-out removes the session first.
+export function clearUserConfig(userId: string | null): void {
+  clearConfigOf(keysOf(userId))
+}
+
+function clearConfigOf(keys: LockKeys): void {
+  drop(keys.config)
+  drop(keys.attempts)
+}
+
+// The signed-in user's lock; every other user's stays stored and applies
+// only once that user is signed in again.
 export function activeConfig(): AppLockConfig | null {
-  if (getToken() === null) {
-    return null
-  }
-  const config = readConfig()
-  if (config === null) {
-    return null
-  }
-  const sessionUserId = getSessionUserId()
-  if (sessionUserId !== null && sessionUserId !== config.userId) {
-    return null
-  }
-  return config
+  return readConfig()
 }
 
 // The delay before the next try once `failures` attempts have failed.
@@ -143,7 +169,8 @@ export function lockoutMs(failures: number): number {
 }
 
 export function readAttempts(now: number = Date.now()): AppLockAttempts {
-  const value = parse(APP_LOCK_ATTEMPTS_KEY)
+  const key = currentKeys()?.attempts
+  const value = parse(key)
   if (!isRecord(value)) {
     return { ...NO_ATTEMPTS }
   }
@@ -151,9 +178,9 @@ export function readAttempts(now: number = Date.now()): AppLockAttempts {
   let lockedUntil = typeof value.lockedUntil === 'number' && Number.isFinite(value.lockedUntil) ? value.lockedUntil : null
   // A clock set back must not stretch a lockout beyond the longest one.
   // Stored back, so later reads count down from the cap instead of re-capping.
-  if (lockedUntil !== null && lockedUntil > now + MAX_LOCKOUT_MS) {
+  if (key !== undefined && lockedUntil !== null && lockedUntil > now + MAX_LOCKOUT_MS) {
     lockedUntil = now + MAX_LOCKOUT_MS
-    store(APP_LOCK_ATTEMPTS_KEY, { failedAttempts: failed, lockedUntil })
+    store(key, { failedAttempts: failed, lockedUntil })
   }
   return { failedAttempts: failed, lockedUntil }
 }
@@ -173,12 +200,16 @@ export function recordFailedAttempt(now: number = Date.now()): AppLockAttempts {
   const failedAttempts = readAttempts(now).failedAttempts + 1
   const delay = lockoutMs(failedAttempts)
   const next: AppLockAttempts = { failedAttempts, lockedUntil: delay > 0 ? now + delay : null }
-  store(APP_LOCK_ATTEMPTS_KEY, next)
+  const key = currentKeys()?.attempts
+  if (key !== undefined) {
+    store(key, next)
+  }
   return next
 }
 
 export function resetAttempts(): void {
-  if (localStorage.getItem(APP_LOCK_ATTEMPTS_KEY) !== null) {
-    drop(APP_LOCK_ATTEMPTS_KEY)
+  const key = currentKeys()?.attempts
+  if (key !== undefined && localStorage.getItem(key) !== null) {
+    drop(key)
   }
 }

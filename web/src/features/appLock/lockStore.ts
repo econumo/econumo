@@ -1,7 +1,8 @@
 import { create } from 'zustand'
-import { setSignInListener } from '@/lib/storage'
-import { activeConfig, readConfig, resetAttempts, type AppLockConfig } from './config'
-import { APP_LOCK_CONFIG_KEY, APP_LOCK_FRESH_KEY, APP_LOCK_SEEN_KEY } from './keys'
+import { getSessionUserId, hasToken, setSignInListener } from '@/lib/storage'
+import { activeConfig, isCurrentConfigKey, readConfig, resetAttempts, type AppLockConfig } from './config'
+import { APP_LOCK_FRESH_KEY, APP_LOCK_SEEN_KEY } from './keys'
+import { migrateLegacyLock } from './legacy'
 
 interface AppLockState {
   locked: boolean
@@ -26,6 +27,31 @@ let cover: HTMLDivElement | null = null
 let reloadPage: () => void = () => window.location.reload()
 const removers: Array<() => void> = []
 
+function sessionUser(): string | null {
+  return hasToken() ? getSessionUserId() : null
+}
+
+// Both markers name the user they were set for, so a switch to another user in
+// this tab never skips that user's lock. A bare time from an older build counts
+// as no marker.
+function writeMarker(key: string, at: number): void {
+  sessionStorage.setItem(key, JSON.stringify({ userId: sessionUser(), at }))
+}
+
+function markerTime(key: string): number | null {
+  let value: unknown = null
+  try {
+    value = JSON.parse(sessionStorage.getItem(key) ?? 'null')
+  } catch {
+    return null
+  }
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+  const { userId, at } = value as { userId?: unknown; at?: unknown }
+  return userId === sessionUser() && typeof at === 'number' && Number.isFinite(at) ? at : null
+}
+
 export function clearFreshMarker(): void {
   try {
     sessionStorage.removeItem(APP_LOCK_FRESH_KEY)
@@ -38,20 +64,14 @@ export function clearFreshMarker(): void {
 // right after it was set; a lock (but the one taken as the page hides) and
 // turning the lock on spend it.
 function consumeFreshMarker(now: number): boolean {
-  let value: string | null = null
-  try {
-    value = sessionStorage.getItem(APP_LOCK_FRESH_KEY)
-  } catch {
-    return false
-  }
+  const at = markerTime(APP_LOCK_FRESH_KEY)
   clearFreshMarker()
-  const at = Number(value)
-  return value !== null && Number.isFinite(at) && now - at >= 0 && now - at < FRESH_SIGN_IN_MS
+  return at !== null && now - at >= 0 && now - at < FRESH_SIGN_IN_MS
 }
 
 function rememberSeen(at: number): void {
   try {
-    sessionStorage.setItem(APP_LOCK_SEEN_KEY, String(at))
+    writeMarker(APP_LOCK_SEEN_KEY, at)
   } catch {
     // no sessionStorage: a reload simply locks
   }
@@ -68,15 +88,9 @@ function forgetSeen(): void {
 // A reload is no new launch: within "Lock after" of the moment this tab was
 // last unlocked and on screen, it comes back unlocked.
 function seenRecently(now: number, config: AppLockConfig): boolean {
-  let value: string | null = null
-  try {
-    value = sessionStorage.getItem(APP_LOCK_SEEN_KEY)
-  } catch {
-    return false
-  }
+  const at = markerTime(APP_LOCK_SEEN_KEY)
   forgetSeen()
-  const at = Number(value)
-  return value !== null && Number.isFinite(at) && now - at >= 0 && now - at < config.lockAfterMs
+  return at !== null && now - at >= 0 && now - at < config.lockAfterMs
 }
 
 function setLocked(): void {
@@ -97,6 +111,18 @@ export function unlock(): void {
   lastTick = Date.now()
   rememberSeen(lastTick)
   useLockStore.setState({ locked: false })
+}
+
+// A sign-in that proved nothing (a desktop profile without a password) shows the
+// new user's lock, if they have one, whatever this tab showed before.
+function onSignIn(proven: boolean): void {
+  if (proven) {
+    unlock()
+    return
+  }
+  forgetSeen()
+  lastTick = Date.now()
+  useLockStore.setState({ locked: activeConfig() !== null })
 }
 
 function setCover(visible: boolean): void {
@@ -241,7 +267,7 @@ function onStorage(event: StorageEvent): void {
     }
     return
   }
-  if (event.key === APP_LOCK_CONFIG_KEY) {
+  if (isCurrentConfigKey(event.key)) {
     const before = ownerOf(event.oldValue)
     const after = ownerOf(event.newValue)
     if (before !== null || after !== null) {
@@ -273,6 +299,10 @@ export function initAppLock(): void {
     return
   }
   initialized = true
+  const userId = sessionUser()
+  if (userId !== null) {
+    migrateLegacyLock(userId)
+  }
   const now = Date.now()
   const fresh = consumeFreshMarker(now)
   if (fresh) {
@@ -291,7 +321,7 @@ export function initAppLock(): void {
     }
   })
   listen(window, 'storage', (event) => onStorage(event as StorageEvent))
-  setSignInListener(unlock)
+  setSignInListener(onSignIn)
   lastTick = now
   heartbeat = setInterval(tick, HEARTBEAT_MS)
 }

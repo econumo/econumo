@@ -12,7 +12,8 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { pluralPick } from '@/lib/plural'
 import logo from '@/assets/econumo.svg'
 import darkLogo from '@/assets/econumo-dark.svg'
-import { lockoutRemainingMs, MAX_FAILED_ATTEMPTS, readAttempts } from './config'
+import { rememberSessionUser } from '@/lib/storage'
+import { activeConfig, lockoutRemainingMs, MAX_FAILED_ATTEMPTS, readAttempts } from './config'
 import { unlock, useAppLock } from './lockStore'
 import { formatCountdown } from './format'
 import { checkSecret } from './secret'
@@ -44,6 +45,20 @@ export function LockScreen() {
       window.location.reload()
     }
   }, [config])
+
+  // A session from before the user id was kept is locked against the device
+  // lock until it knows its user; the cached user says who it is, and the lock
+  // moves to them if it is theirs.
+  const cachedUserId = user?.id
+  useEffect(() => {
+    if (cachedUserId === undefined) {
+      return
+    }
+    rememberSessionUser(cachedUserId)
+    if (activeConfig() === null) {
+      window.location.reload()
+    }
+  }, [cachedUserId])
 
   const lockedOut = lockout > 0
   useEffect(() => {

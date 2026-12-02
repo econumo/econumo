@@ -3970,7 +3970,8 @@ User C sees none of it.
       belongs to another user leaves the stored email unchanged.
 
 - [ ] **App lock** 📱 (Settings → Profile → App lock, the row after Sessions,
-      reading On/Off): the page explains the lock covers this device only,
+      reading On/Off): the page explains the lock covers this device only (it is
+      the signed-in user's: each user on the device has their own),
       a forgotten PIN or pattern means logging in again and data on the device
       is not encrypted. Turning the switch on asks for a PIN (4–8 digits, Continue
       enabled from 4) and then for it again; typing a different PIN the second
@@ -4007,10 +4008,22 @@ User C sees none of it.
       PIN before that resets the count.
 - [ ] App lock "Forgot PIN?": confirming logs out; logging back in opens
       without a PIN and the Profile row reads Off; the offline queue survives
-      as above.
+      as above. Another user's lock on the same browser is still on.
+- [ ] App lock sign-out keeps the lock: with the lock on, log out and log back
+      in as the same user: that tab opens without a PIN (fresh login) and the
+      Profile row reads On; a new tab or a reload after the timeout asks for
+      the same PIN or pattern.
 - [ ] App lock with two users on one browser: user A turns the lock on and logs
       out; user B logs in and is never asked for a PIN, and B's Profile row
-      reads Off.
+      reads Off. B turns on a different PIN and logs out; A logs back in, A's
+      Profile row reads On, and a new tab asks for A's PIN (B's is refused); B
+      logging back in later is asked for B's own PIN in a new tab.
+- [ ] App lock survives the update to per-user locks: with a build from before
+      per-user locks, turn the lock on (and make 2 wrong tries); update and
+      reload: the same PIN or pattern is asked for, with the wrong tries still
+      counted, and the Profile row reads On. With another user signed in at
+      the update instead, that user is never asked, and once the lock's owner
+      logs back in, a new tab asks them for their PIN.
 - [ ] App lock fresh login: logging in with a password (or a provider) right
       after a sign-out or a "Set a password" never asks for the PIN in that tab,
       also with "Immediately". Turning the lock on right after a login and then

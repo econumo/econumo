@@ -10,7 +10,7 @@ import { resetDbForTests } from '@/lib/db'
 import { resetTransactionStoreForTests } from '@/lib/transactionStore'
 import { addChange } from '@/features/pendingWrites/queue'
 import { loadPendingWrites, mutate, resetPendingWritesForTests } from '@/features/pendingWrites/store'
-import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY } from '@/features/appLock/keys'
+import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY, appLockAttemptsKey, appLockConfigKey } from '@/features/appLock/keys'
 import { LogoutPage } from './LogoutPage'
 
 // Tracks real call order (not just "was called") so a refactor that moves
@@ -207,34 +207,23 @@ it('a language change does not re-run the effect', async () => {
 })
 
 describe('the app lock', () => {
+  const lockOf = (userId: string) => appLockConfigKey(userId)
   const configure = () => {
     server.use(http.post('*/api/v1/user/logout-user', () => HttpResponse.json({ success: true, message: '', data: {} })))
+    localStorage.setItem(lockOf('u2'), '{"v":1,"userId":"u2"}')
+    localStorage.setItem(appLockAttemptsKey('u2'), '{"failedAttempts":1,"lockedUntil":null}')
     setToken('tok', 'u1')
-    localStorage.setItem(APP_LOCK_CONFIG_KEY, '{"v":1}')
-    localStorage.setItem(APP_LOCK_ATTEMPTS_KEY, '{"failedAttempts":3,"lockedUntil":null}')
+    localStorage.setItem(lockOf('u1'), '{"v":1,"userId":"u1"}')
+    localStorage.setItem(appLockAttemptsKey('u1'), '{"failedAttempts":3,"lockedUntil":null}')
   }
 
-  it('is removed by a sign-out, after the token', async () => {
+  it('sign-out keeps the lock', async () => {
     configure()
-    const removeItem = vi.spyOn(Storage.prototype, 'removeItem')
-    try {
-      renderPage()
-      await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
-      expect(localStorage.getItem(APP_LOCK_CONFIG_KEY)).toBeNull()
-      expect(localStorage.getItem(APP_LOCK_ATTEMPTS_KEY)).toBeNull()
-      const keys = removeItem.mock.calls.map(([key]) => key)
-      expect(keys.indexOf('token')).toBeLessThan(keys.indexOf(APP_LOCK_CONFIG_KEY))
-    } finally {
-      removeItem.mockRestore()
-    }
-  })
-
-  it('is removed when the session is already gone', async () => {
-    configure()
-    localStorage.removeItem('token')
     renderPage()
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
-    expect(localStorage.getItem(APP_LOCK_CONFIG_KEY)).toBeNull()
+    expect(localStorage.getItem('token')).toBeNull()
+    expect(localStorage.getItem(lockOf('u1'))).toBe('{"v":1,"userId":"u1"}')
+    expect(localStorage.getItem(lockOf('u2'))).toBe('{"v":1,"userId":"u2"}')
   })
 
   it('stays when the same user signs back in after setting a password', async () => {
@@ -242,14 +231,36 @@ describe('the app lock', () => {
     renderPage({ keepPendingWrites: true })
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
     expect(localStorage.getItem('token')).toBeNull()
-    expect(localStorage.getItem(APP_LOCK_CONFIG_KEY)).toBe('{"v":1}')
+    expect(localStorage.getItem(lockOf('u1'))).toBe('{"v":1,"userId":"u1"}')
   })
 
-  it('is removed by Forgot PIN and the attempts limit, which keep the queue', async () => {
+  it('forgot PIN removes only that user\'s lock, after the token, and keeps the queue', async () => {
     configure()
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem')
+    try {
+      renderPage({ keepPendingWrites: true, resetAppLock: true })
+      await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
+      expect(localStorage.getItem(lockOf('u1'))).toBeNull()
+      expect(localStorage.getItem(appLockAttemptsKey('u1'))).toBeNull()
+      expect(localStorage.getItem(lockOf('u2'))).toBe('{"v":1,"userId":"u2"}')
+      expect(localStorage.getItem(appLockAttemptsKey('u2'))).not.toBeNull()
+      const keys = removeItem.mock.calls.map(([key]) => key)
+      expect(keys.indexOf('token')).toBeLessThan(keys.indexOf(lockOf('u1')))
+    } finally {
+      removeItem.mockRestore()
+    }
+  })
+
+  it('forgot PIN on a session that never recorded its user removes the device lock it was shown', async () => {
+    server.use(http.post('*/api/v1/user/logout-user', () => HttpResponse.json({ success: true, message: '', data: {} })))
+    localStorage.setItem(lockOf('u2'), '{"v":1,"userId":"u2"}')
+    localStorage.setItem('token', 'tok')
+    localStorage.setItem(APP_LOCK_CONFIG_KEY, '{"v":1,"userId":"u1"}')
+    localStorage.setItem(APP_LOCK_ATTEMPTS_KEY, '{"failedAttempts":3,"lockedUntil":null}')
     renderPage({ keepPendingWrites: true, resetAppLock: true })
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
     expect(localStorage.getItem(APP_LOCK_CONFIG_KEY)).toBeNull()
     expect(localStorage.getItem(APP_LOCK_ATTEMPTS_KEY)).toBeNull()
+    expect(localStorage.getItem(lockOf('u2'))).toBe('{"v":1,"userId":"u2"}')
   })
 })

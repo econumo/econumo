@@ -20,6 +20,10 @@ function cover(): HTMLElement {
   return document.getElementById(PRIVACY_COVER_ID)!
 }
 
+function marker(at: number): string {
+  return JSON.stringify({ userId: 'u1', at })
+}
+
 function storageEvent(key: string | null, oldValue: string | null, newValue: string | null): void {
   window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue, storageArea: localStorage }))
 }
@@ -78,7 +82,7 @@ describe('cold start', () => {
 
   it('ignores a stale sign-in marker', () => {
     configure()
-    sessionStorage.setItem('econumo.appLock.fresh', String(Date.now() - 31_000))
+    sessionStorage.setItem('econumo.appLock.fresh', marker(Date.now() - 31_000))
     initAppLock()
     expect(locked()).toBe(true)
   })
@@ -137,7 +141,7 @@ describe('cold start', () => {
 
   it('a new tab or launch (no session record) locks, and a clock set back locks', () => {
     configure(60_000)
-    sessionStorage.setItem('econumo.appLock.seen', String(Date.now() + 5_000))
+    sessionStorage.setItem('econumo.appLock.seen', marker(Date.now() + 5_000))
     initAppLock()
     expect(locked()).toBe(true)
   })
@@ -278,7 +282,7 @@ describe('lock and unlock', () => {
   it('lock() spends a sign-in marker', () => {
     configure()
     initAppLock()
-    sessionStorage.setItem('econumo.appLock.fresh', String(Date.now()))
+    sessionStorage.setItem('econumo.appLock.fresh', marker(Date.now()))
     lock()
     expect(sessionStorage.getItem('econumo.appLock.fresh')).toBeNull()
   })
@@ -305,9 +309,9 @@ describe('other tabs', () => {
   it('a locked tab reloads when the lock is removed elsewhere, never unlocks', () => {
     configure()
     initAppLock()
-    const old = localStorage.getItem('econumo.appLock')
-    localStorage.removeItem('econumo.appLock')
-    storageEvent('econumo.appLock', old, null)
+    const old = localStorage.getItem('econumo.appLock.u1')
+    localStorage.removeItem('econumo.appLock.u1')
+    storageEvent('econumo.appLock.u1', old, null)
     expect(reload).toHaveBeenCalledOnce()
     expect(locked()).toBe(true)
   })
@@ -316,20 +320,20 @@ describe('other tabs', () => {
     configure()
     initAppLock()
     unlock()
-    const old = localStorage.getItem('econumo.appLock')
+    const old = localStorage.getItem('econumo.appLock.u1')
     writeConfig(testConfig({ lockAfterMs: 0 }))
-    storageEvent('econumo.appLock', old, localStorage.getItem('econumo.appLock'))
-    localStorage.removeItem('econumo.appLock')
-    storageEvent('econumo.appLock', old, null)
+    storageEvent('econumo.appLock.u1', old, localStorage.getItem('econumo.appLock.u1'))
+    localStorage.removeItem('econumo.appLock.u1')
+    storageEvent('econumo.appLock.u1', old, null)
     expect(reload).not.toHaveBeenCalled()
   })
 
   it('a locked tab reloads when another tab changes the lock in any way', () => {
     configure()
     initAppLock()
-    const old = localStorage.getItem('econumo.appLock')
+    const old = localStorage.getItem('econumo.appLock.u1')
     writeConfig(testConfig({ secret: { kind: 'pin', salt: 'c2FsdA==', hash: 'bmV3', iterations: 1000, length: 6 } }))
-    storageEvent('econumo.appLock', old, localStorage.getItem('econumo.appLock'))
+    storageEvent('econumo.appLock.u1', old, localStorage.getItem('econumo.appLock.u1'))
     expect(reload).toHaveBeenCalledOnce()
     expect(locked()).toBe(true)
   })
