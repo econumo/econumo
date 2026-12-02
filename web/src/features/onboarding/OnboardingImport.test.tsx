@@ -145,7 +145,7 @@ it('a partial import as the last open step keeps its result on screen before onb
   const router = createMemoryRouter(
     [
       { path: '/onboarding', element: <OnboardingPage /> },
-      { path: '/budget', element: <p>budget page</p> },
+      { path: '/plan', element: <p>plan page</p> },
     ],
     { initialEntries: ['/onboarding'] },
   )
@@ -166,8 +166,8 @@ it('a partial import as the last open step keeps its result on screen before onb
   await waitFor(() => expect(option.startsWith('import,')).toBe(true))
   await new Promise((resolve) => setTimeout(resolve, 200))
   expect(screen.getByText('Import completed with errors')).toBeInTheDocument()
-  expect(screen.queryByText('budget page')).not.toBeInTheDocument()
+  expect(screen.queryByText('plan page')).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'OK' }))
-  expect(await screen.findByText('budget page', {}, { timeout: 5000 })).toBeInTheDocument()
+  expect(await screen.findByText('plan page', {}, { timeout: 5000 })).toBeInTheDocument()
   expect(completed).toBe(true)
 })

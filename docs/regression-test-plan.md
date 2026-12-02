@@ -264,13 +264,13 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 A screen reader announces the page heading "Getting started" and each
       step with its state ("Import, done", "Categories, skipped"); each phone
       bar segment is a comfortable (24px tall) tap target.
-- [ ] Answering the last open step completes onboarding and lands on
-      `/budget`; the sidebar onboarding link disappears; `/` now renders the
-      budget (and on a phone the nav list again).
+- [ ] Answering the last open step completes onboarding and lands on the
+      Plan (`/plan`); the sidebar onboarding link disappears; `/` now renders
+      the budget (and on a phone the nav list again).
 - [ ] "Complete setup" (top right) skips every open step, completes
-      onboarding and lands on `/budget`.
+      onboarding and lands on the Plan (`/plan`).
 - [ ] A user whose every visible step is already done or skipped (answered
-      on another device) is completed on arrival and lands on `/budget`; if
+      on another device) is completed on arrival and lands on `/plan`; if
       that request fails, the error shows with a Finish button that retries.
 - [ ] 📱 On a phone, the menu button at the top left of Getting started opens
       the navigation list (Settings, accounts, logout reachable) without
@@ -582,10 +582,10 @@ navigation (single-pane vs sidebar).
       https://bridge.simplefin.org/ in a new tab); AI assistants with the MCP address and a Copy button
       (no link). The page's top-right "Complete setup" is hidden on this step; the step's own
       "Complete setup" marks Connect done, skips every other open step, completes onboarding and
-      opens the budget. Having any import source ticks Connect. A user who answered the former
+      opens the Plan. Having any import source ticks Connect. A user who answered the former
       Apple Wallet step sees Connect with that answer. When Categories and Accounts are both done,
       a "Set up …" link first skips every other open step and completes onboarding, then opens
-      that settings page (not `/budget`); otherwise it only opens the page. If completing fails,
+      that settings page (not `/plan`); otherwise it only opens the page. If completing fails,
       the error shows, nothing navigates, and Finish then
       opens that settings page. Install instructions render as a grouped rounded card
       with dividers and icon tiles.

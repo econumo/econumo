@@ -48,7 +48,7 @@ export function ConnectStep({ onDone, coreStepsDone, onCompleteSetup }: StepBody
     void copyText(address).then(setCopied)
   }
 
-  const finish = () => run(() => (onCompleteSetup ? onCompleteSetup(RouterPage.BUDGET, 'connect') : onDone()))
+  const finish = () => run(() => (onCompleteSetup ? onCompleteSetup(RouterPage.PLAN, 'connect') : onDone()))
 
   return (
     <section className="flex flex-col gap-2">

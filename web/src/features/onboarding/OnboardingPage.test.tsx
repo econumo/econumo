@@ -26,7 +26,7 @@ function renderPage() {
   const router = createMemoryRouter(
     [
       { path: '/onboarding', element: <OnboardingPage /> },
-      { path: '/budget', element: <div>BUDGET ROUTE</div> },
+      { path: '/plan', element: <div>PLAN ROUTE</div> },
       { path: '/settings/categories', element: <div>CATEGORIES SETTINGS</div> },
       { path: '/settings/apple-wallet', element: <div>WALLET SETTINGS</div> },
       { path: '/settings/simplefin', element: <div>SIMPLEFIN SETTINGS</div> },
@@ -214,7 +214,7 @@ it('resolving the last open step completes onboarding and lands on the budget', 
   // the heading shows while the budget loads; Save waits for its rows
   await screen.findByRole('textbox', { name: 'Food' }, { timeout: 5000 })
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
-  expect(await screen.findByText('BUDGET ROUTE')).toBeInTheDocument()
+  expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
   // the server marks the plan step itself: the client writes no option for it
   expect(posts).toEqual([
     { path: 'save-plan', body: { id: expect.any(String), budgetId: 'b1', amounts: [] } },
@@ -228,7 +228,7 @@ it('Complete setup skips every open step, then completes onboarding', async () =
   renderPage()
   await heading('What do you spend on?')
   await user.click(screen.getByRole('button', { name: 'Complete setup' }))
-  expect(await screen.findByText('BUDGET ROUTE')).toBeInTheDocument()
+  expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
   expect(posts.at(-1)).toEqual({ path: 'complete-onboarding' })
   await waitFor(() => expect(state.stored.split(',').sort()).toEqual(['!accounts', '!categories', '!plan', 'import']))
 })
@@ -253,7 +253,7 @@ describe('Connect your accounts', () => {
     await connectHeading()
     await user.click(screen.getByRole('button', { name: 'Set up Apple Wallet' }))
     expect(await screen.findByText('WALLET SETTINGS')).toBeInTheDocument()
-    expect(screen.queryByText('BUDGET ROUTE')).not.toBeInTheDocument()
+    expect(screen.queryByText('PLAN ROUTE')).not.toBeInTheDocument()
     expect(posts.at(-1)).toEqual({ path: 'complete-onboarding' })
     expect(state.stored.split(',').sort()).toEqual(['!plan', 'accounts', 'categories', 'connect', 'import'])
   })
@@ -268,7 +268,7 @@ describe('Connect your accounts', () => {
     expect(posts).toEqual([])
   })
 
-  it('shows SimpleFIN on a secure page and the MCP address, and Complete setup finishes on the budget', async () => {
+  it('shows SimpleFIN on a secure page and the MCP address, and Complete setup finishes on the plan', async () => {
     window.econumoConfig = { IMPORT_SIMPLEFIN: true, MCP_URL: `/mcp` }
     Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
     const state = serve('import,categories,accounts,plan')
@@ -281,7 +281,7 @@ describe('Connect your accounts', () => {
     // the page's own Complete setup gives way to the step's
     expect(screen.getAllByRole('button', { name: 'Complete setup' })).toHaveLength(1)
     await user.click(screen.getByRole('button', { name: 'Complete setup' }))
-    expect(await screen.findByText('BUDGET ROUTE')).toBeInTheDocument()
+    expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
     expect(state.stored.split(',').sort()).toEqual(['accounts', 'categories', 'connect', 'import', 'plan'])
     Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
   })
@@ -294,7 +294,7 @@ describe('Connect your accounts', () => {
     await user.click(screen.getByRole('button', { name: /Connect/ }))
     await connectHeading()
     await user.click(screen.getByRole('button', { name: 'Complete setup' }))
-    expect(await screen.findByText('BUDGET ROUTE')).toBeInTheDocument()
+    expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
     expect(state.stored.split(',').sort()).toEqual(['!apple_wallet', '!plan', 'accounts', 'categories', 'connect', 'import'])
   })
 
@@ -444,7 +444,7 @@ it('/ renders the getting started page for a not-yet-onboarded user', { timeout:
 it('completes at once when every step was already answered', async () => {
   serve('import,!categories,accounts,!plan')
   renderPage()
-  expect(await screen.findByText('BUDGET ROUTE')).toBeInTheDocument()
+  expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
   expect(posts).toEqual([{ path: 'complete-onboarding' }])
 })
 
@@ -456,7 +456,7 @@ it('a failed completion shows the error and a Finish button that retries', async
   expect(await screen.findByRole('alert')).toHaveTextContent('Try again')
   expect(posts).toEqual([])
   await user.click(screen.getByRole('button', { name: 'Finish' }))
-  expect(await screen.findByText('BUDGET ROUTE')).toBeInTheDocument()
+  expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
   expect(posts).toEqual([{ path: 'complete-onboarding' }])
 })
 
@@ -598,7 +598,7 @@ it('a registered user without the option walks every step and the answers and co
   await user.type(screen.getByRole('textbox', { name: 'Groceries' }), '400')
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
 
-  expect(await screen.findByText('BUDGET ROUTE', {}, { timeout: 5000 })).toBeInTheDocument()
+  expect(await screen.findByText('PLAN ROUTE', {}, { timeout: 5000 })).toBeInTheDocument()
   const salaryId = state.categories.find((c) => c.name === 'Salary')?.id
   const groceriesId = state.categories.find((c) => c.name === 'Groceries')?.id
   // Skip still writes the option; each done step is marked by its own route, never written again by the client
