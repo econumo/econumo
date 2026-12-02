@@ -4651,6 +4651,26 @@ A dedicated pass on Mobile (375×812) and Tablet (768×1024):
 
 ---
 
+## 14a. Desktop app (macOS shell)
+
+Run in the desktop app (`APP_MODE` is `desktop`); a server install must be unchanged.
+
+- [ ] No service worker is registered in the desktop app; a server install
+      still registers it in production builds.
+- [ ] The app never shows the offline notice or the no-connection icon, and
+      writes stay enabled when the machine has no network.
+- [ ] The install banner and the Settings "Install the app" prompts do not
+      appear.
+- [ ] The sign-in page has no "Forgot password?" button.
+- [ ] Settings -> Personal settings has no "Change email" row and no "Set a
+      password" row.
+- [ ] Settings -> Data has no Apple Wallet row and the Getting started Connect
+      step does not offer Apple Wallet, even on a Mac.
+- [ ] Analytics events carry `app_mode` `desktop` there and `server` on a
+      server install.
+
+---
+
 ## Maintaining this plan
 
 - This document lives at `docs/regression-test-plan.md` and is part of the

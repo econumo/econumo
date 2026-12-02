@@ -80,3 +80,14 @@ it('hides the offer once the app is installed', () => {
   window.dispatchEvent(new Event('appinstalled'))
   expect(installMode()).toBeNull()
 })
+
+it('offers nothing in the desktop app, even when its web view reads as macOS Safari', () => {
+  ua.mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15')
+  expect(installMode()).toBe('macos_safari')
+  window.econumoConfig = { APP_MODE: 'desktop' }
+  try {
+    expect(installMode()).toBeNull()
+  } finally {
+    window.econumoConfig = {}
+  }
+})

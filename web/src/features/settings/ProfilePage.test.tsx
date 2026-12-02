@@ -859,3 +859,12 @@ it('the AI info buttons work offline and the switches still save', async () => {
   await waitFor(() => expect(body).toEqual({ suggestRules: true, suggestFill: false, suggestIcons: true, importFiles: true }))
   await waitFor(() => expect(fill).not.toBeChecked())
 })
+
+it('hides Change email and the recovery entry in desktop mode', async () => {
+  window.econumoConfig = { APP_MODE: 'desktop' }
+  server.use(...coreHandlers({ user: { ...fixtureUser, hasPassword: false } }))
+  renderPage()
+  expect(await screen.findByText('Sign-in methods')).toBeInTheDocument()
+  expect(screen.queryByText('Change email')).not.toBeInTheDocument()
+  expect(screen.queryByText('Set a password')).not.toBeInTheDocument()
+})

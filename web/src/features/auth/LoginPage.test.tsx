@@ -296,3 +296,10 @@ it('an already signed-in visitor is sent to the remembered consent page exactly 
   await vi.waitFor(() => expect(assign).toHaveBeenCalled())
   expect(assign.mock.calls).toEqual([['/oauth/authorize?client_id=a&state=b']])
 })
+
+it('hides password recovery in desktop mode', async () => {
+  window.econumoConfig = { APP_MODE: 'desktop' }
+  renderLogin()
+  expect(await screen.findByLabelText('Email')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /forgot/i })).not.toBeInTheDocument()
+})

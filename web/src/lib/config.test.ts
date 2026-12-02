@@ -1,4 +1,4 @@
-import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, mcpUrl, isAiDecisionsEnabled } from './config'
+import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable } from './config'
 
 beforeEach(() => {
   localStorage.clear()
@@ -132,5 +132,32 @@ describe('isAiDecisionsEnabled', () => {
     expect(isAiDecisionsEnabled()).toBe(false)
     window.econumoConfig = { AI_DECISIONS_ENABLED: true }
     expect(isAiDecisionsEnabled()).toBe(true)
+  })
+})
+
+describe('desktop keys', () => {
+  it('isDesktop reads APP_MODE', () => {
+    window.econumoConfig = {}
+    expect(isDesktop()).toBe(false)
+    window.econumoConfig = { APP_MODE: 'server' }
+    expect(isDesktop()).toBe(false)
+    window.econumoConfig = { APP_MODE: 'desktop' }
+    expect(isDesktop()).toBe(true)
+  })
+
+  it('isAppleWalletImportEnabled defaults on', () => {
+    window.econumoConfig = {}
+    expect(isAppleWalletImportEnabled()).toBe(true)
+    window.econumoConfig = { IMPORT_APPLE_WALLET: false }
+    expect(isAppleWalletImportEnabled()).toBe(false)
+  })
+
+  it('reads the desktop addresses, empty when absent', () => {
+    window.econumoConfig = {}
+    expect(desktopMcpUrl()).toBe('')
+    expect(desktopExecutable()).toBe('')
+    window.econumoConfig = { DESKTOP_MCP_URL: 'http://127.0.0.1:8181/mcp', DESKTOP_EXECUTABLE: '/Applications/Econumo.app/x' }
+    expect(desktopMcpUrl()).toBe('http://127.0.0.1:8181/mcp')
+    expect(desktopExecutable()).toBe('/Applications/Econumo.app/x')
   })
 })

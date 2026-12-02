@@ -4,7 +4,7 @@ import { useImportSources } from '@/features/imports/queries'
 import { isStandalone, useInstallMode } from '@/features/install/installPrompt'
 import { useUserData } from '@/features/user/queries'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { isSimpleFINImportEnabled, mcpUrl } from '@/lib/config'
+import { isAppleWalletImportEnabled, isSimpleFINImportEnabled, mcpUrl } from '@/lib/config'
 import { isIPhone, isMac } from '@/lib/platform'
 import { onboardingProgress, storedStepState, writeStepState, type OnboardingStepKey, type OnboardingStepState } from './onboardingProgress'
 import { setHomeScreenState, useHomeScreenState } from './homeScreen'
@@ -30,7 +30,7 @@ export type ConnectOption = 'apple_wallet' | 'simplefin' | 'mcp'
 // What the Connect step offers on this device and server; with none it is left out.
 export function connectOptions(): ConnectOption[] {
   return [
-    ...(isIPhone() || isMac() ? ['apple_wallet' as const] : []),
+    ...(isAppleWalletImportEnabled() && (isIPhone() || isMac()) ? ['apple_wallet' as const] : []),
     // the browser encrypts the SimpleFIN access URL, which needs a secure page
     ...(isSimpleFINImportEnabled() && window.isSecureContext ? ['simplefin' as const] : []),
     ...(mcpUrl() !== '' ? ['mcp' as const] : []),

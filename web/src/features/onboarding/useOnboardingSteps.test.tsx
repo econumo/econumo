@@ -312,3 +312,11 @@ it('is ready as soon as the import source list fails, without waiting for retrie
   await waitFor(() => expect(result.current.ready).toBe(true), { timeout: 800 })
   expect(result.current.current).toBe('import')
 })
+
+it('leaves apple_wallet out of connectOptions when Wallet is off', () => {
+  setDevice(MAC_SAFARI)
+  window.econumoConfig = {}
+  expect(connectOptions()).toEqual(['apple_wallet'])
+  window.econumoConfig = { IMPORT_APPLE_WALLET: false }
+  expect(connectOptions()).toEqual([])
+})

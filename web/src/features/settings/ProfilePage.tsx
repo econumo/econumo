@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router'
 import { Input } from '@/components/ui/input'
 import { CardField, cardFieldControlClass } from '@/components/CardField'
 import { LanguageDialog } from '@/components/LanguageDialog'
-import { getLocaleOptions, isAiDecisionsEnabled, isAiEnabled, mcpUrl } from '@/lib/config'
+import { getLocaleOptions, isAiDecisionsEnabled, isAiEnabled, isDesktop, mcpUrl } from '@/lib/config'
 import i18n from '@/app/i18n'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { CurrencyField } from '@/features/currencies/CurrencyField'
@@ -56,6 +56,7 @@ export function ProfilePage() {
   const [avatarOpen, setAvatarOpen] = useState(false)
   const [savedVisible, setSavedVisible] = useState(false)
   const [recoveryOpen, setRecoveryOpen] = useState(false)
+  const desktop = isDesktop()
   const savedTimer = useRef<number | null>(null)
   const hasPassword = user?.hasPassword !== false
   const passwordLogin = usePasswordLoginAvailable()
@@ -227,13 +228,15 @@ export function ProfilePage() {
         {t('user.page.settings.profile.groups.security')}
       </p>
       <div className="flex max-w-md flex-col gap-2">
-        <Link
-          to={RouterPage.SETTINGS_CHANGE_EMAIL}
-          className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
-        >
-          {t('user.page.settings.profile.change_email.menu_item')}
-          <ChevronRight className="size-4 text-muted-foreground" />
-        </Link>
+        {desktop ? null : (
+          <Link
+            to={RouterPage.SETTINGS_CHANGE_EMAIL}
+            className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
+          >
+            {t('user.page.settings.profile.change_email.menu_item')}
+            <ChevronRight className="size-4 text-muted-foreground" />
+          </Link>
+        )}
         {!passwordLogin ? null : hasPassword ? (
           <Link
             to={RouterPage.SETTINGS_CHANGE_PASSWORD}
@@ -242,7 +245,7 @@ export function ProfilePage() {
             {t('user.page.settings.profile.change_password.menu_item')}
             <ChevronRight className="size-4 text-muted-foreground" />
           </Link>
-        ) : (
+        ) : desktop ? null : (
           <button
             type="button"
             className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-left text-sm hover:bg-econumo-hover disabled:opacity-50"

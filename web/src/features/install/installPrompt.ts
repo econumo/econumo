@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { isDesktop } from '@/lib/config'
 import { isIOS } from '@/lib/platform'
 
 // Chromium's install prompt; not in the DOM typings.
@@ -58,7 +59,8 @@ export function isStandalone(): boolean {
 }
 
 export function installMode(): InstallMode | null {
-  if (installed || isStandalone()) {
+  // the desktop app is already an app; its web view can pass for macOS Safari
+  if (installed || isStandalone() || isDesktop()) {
     return null
   }
   if (deferredPrompt) {

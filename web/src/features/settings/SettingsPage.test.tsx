@@ -516,3 +516,10 @@ it('has no Debts entry: debts are reached from their budget row', async () => {
   expect(await screen.findByRole('link', { name: /^Budgets/ })).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: /Debts/ })).toBeNull()
 })
+
+it('hides Apple Wallet when the server turns it off', async () => {
+  window.econumoConfig = { IMPORT_APPLE_WALLET: false }
+  renderPage()
+  expect(await screen.findByText('Import rules')).toBeInTheDocument()
+  expect(screen.queryByText('Apple Wallet')).not.toBeInTheDocument()
+})

@@ -105,3 +105,24 @@ describe('started with no connection', () => {
     expect(mutation.state.isPaused).toBe(false)
   })
 })
+
+it('stays online in desktop mode when the browser goes offline', () => {
+  window.econumoConfig = { APP_MODE: 'desktop' }
+  try {
+    createAppQueryClient()
+    window.dispatchEvent(new Event('offline'))
+    expect(onlineManager.isOnline()).toBe(true)
+  } finally {
+    window.econumoConfig = {}
+    onlineManager.setEventListener((setOnline) => {
+      const on = () => setOnline(true)
+      const off = () => setOnline(false)
+      window.addEventListener('online', on)
+      window.addEventListener('offline', off)
+      return () => {
+        window.removeEventListener('online', on)
+        window.removeEventListener('offline', off)
+      }
+    })
+  }
+})
