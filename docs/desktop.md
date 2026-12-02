@@ -236,3 +236,6 @@ Also check these. They could not be checked when the shell was written:
 - That `sips` can resize the palette (8-bit colormap) PNG icon, and that `iconutil`
   accepts an iconset without the 1024 px image.
 - If the server stops unexpectedly, the app quits. The reason is in `logs/econumo.log`.
+- After the page's web process crashes, or after a forced reload, the window still shows the
+  profiles (the desktop key in sessionStorage survives). If it falls back to the email
+  sign-in instead, note it.

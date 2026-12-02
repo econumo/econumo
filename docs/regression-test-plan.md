@@ -3713,6 +3713,16 @@ User C sees none of it.
       after repeated bad codes (429 toast).
 - [ ] Delete the connection (confirm) → shared grants are revoked on both
       sides.
+- [ ] With `ECONUMO_AUTO_CONNECT=true` (separate boot): a new sign-up, a user
+      created by a first provider sign-in and one made with `user:create` each
+      appear at once in every existing active user's Settings → Shared access
+      list and in their account/budget share pickers, and see those users in
+      theirs; a deactivated user is not connected. With it unset or `false`, a
+      new user starts with no connections, as before.
+- [ ] `connection:connect-all` on a server with unconnected active users prints
+      "Connected N new pair(s)" (N = the pairs that were missing) and every
+      active user then lists every other one; deactivated users are left out.
+      A second run prints "Connected 0 new pair(s)".
 
 **Account sharing**
 - [ ] A shares an account with B (`guest`, then upgrade to `user`, `admin`):
