@@ -1,4 +1,4 @@
-.PHONY: help web-install web-run web-test web-bundle web-lint go-build go-run go-test test-cover go-lint test test-engines test-repo-pgsql test-upgrade pg-ensure docker-up docker-down publish-dev swagger swagger-check ai-eval release-binaries ship-dist ship-publish desktop-run desktop-mac desktop-mac-dmg desktop-mac-zip desktop-mac-dist
+.PHONY: help web-install web-run web-test web-bundle web-lint go-build go-run go-test test-cover go-lint test test-engines test-repo-pgsql test-upgrade pg-ensure docker-up docker-down publish-dev swagger swagger-check ai-eval release-binaries ship-dist ship-publish desktop-run desktop-mac desktop-mac-dmg desktop-mac-dist
 
 # Default target
 .DEFAULT_GOAL := help
@@ -28,7 +28,6 @@ help:
 	@echo "  make desktop-run      - Build the SPA and run the desktop app unbundled (cgo, Mac only)"
 	@echo "  make desktop-mac      - Build the universal, ad-hoc signed dist/desktop/Econumo.app"
 	@echo "  make desktop-mac-dmg  - Sign (Developer ID), notarize, staple dist/desktop/Econumo-<version>.dmg (desktop-mac-dist is an alias)"
-	@echo "  make desktop-mac-zip  - Sign (Developer ID), notarize dist/desktop/Econumo-<version>-macos.zip, staple the app inside"
 	@echo "                         Both need DESKTOP_NOTARY_PROFILE, or DESKTOP_APPLE_ID + DESKTOP_APP_PASSWORD exported (docs/desktop.md)"
 	@echo ""
 	@echo "Suite & stack:"
@@ -108,7 +107,6 @@ DESKTOP_ICON    := web/public/icons/android-chrome-512x512.png
 # 13.0 is the Go toolchain's own macOS floor (cmd/link/internal/ld/macho.go).
 DESKTOP_CGO     := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0
 DESKTOP_DMG      = dist/desktop/Econumo-$(DESKTOP_VERSION).dmg
-DESKTOP_ZIP      = dist/desktop/Econumo-$(DESKTOP_VERSION)-macos.zip
 # The maintainer's public Developer ID; override both for another one.
 DESKTOP_SIGN_IDENTITY ?= Developer ID Application: Dmitry Kuznetsov (P9839674AJ)
 DESKTOP_TEAM_ID       ?= P9839674AJ
@@ -130,7 +128,7 @@ desktop-run:
 desktop-mac:
 	$(DESKTOP_ON_MAC)
 	$(DESKTOP_WEB)
-	@# Only the bundle: a dmg or zip built earlier stays next to it.
+	@# Only the bundle: a dmg built earlier stays next to it.
 	rm -rf "$(DESKTOP_APP)" "$(DESKTOP_ICONSET)"
 	mkdir -p "$(DESKTOP_APP)/Contents/MacOS" "$(DESKTOP_APP)/Contents/Resources" "$(DESKTOP_ICONSET)"
 	$(DESKTOP_CGO) GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$(DESKTOP_LDFLAGS)" -o dist/desktop/econumo-darwin-arm64 ./cmd/desktop
@@ -180,23 +178,6 @@ desktop-mac-dmg:
 	@echo "Built $(DESKTOP_DMG) (signed, notarized, stapled)"
 
 desktop-mac-dist: desktop-mac-dmg
-
-desktop-mac-zip:
-	$(DESKTOP_ON_MAC)
-	$(DESKTOP_NOTARY_READY)
-	$(MAKE) desktop-mac DESKTOP_VERSION=$(DESKTOP_VERSION)
-	$(DESKTOP_SIGN_APP)
-	rm -f "$(DESKTOP_ZIP)"
-	ditto -c -k --sequesterRsrc --keepParent "$(DESKTOP_APP)" "$(DESKTOP_ZIP)"
-	$(call DESKTOP_NOTARIZE,$(DESKTOP_ZIP))
-	@# A zip cannot be stapled: staple the app, then zip it again so the
-	@# download carries the ticket and opens offline.
-	xcrun stapler staple "$(DESKTOP_APP)"
-	rm "$(DESKTOP_ZIP)"
-	ditto -c -k --sequesterRsrc --keepParent "$(DESKTOP_APP)" "$(DESKTOP_ZIP)"
-	spctl --assess --type execute --verbose "$(DESKTOP_APP)"
-	codesign --verify --deep --strict --verbose=2 "$(DESKTOP_APP)"
-	@echo "Built $(DESKTOP_ZIP) (signed, notarized, app stapled)"
 
 # Run the server locally without Docker. All configuration (PORT, DATABASE_URL, …)
 # comes from ./.env, which the binary auto-loads — copy .env.example to .env first.

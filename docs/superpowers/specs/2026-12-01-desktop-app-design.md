@@ -236,11 +236,10 @@ moosebrowser repo's `make build-macos` (build the release `.app`, then
   - `desktop-mac`: build `web/dist`, then a universal (arm64 + x86_64) `Econumo.app` into
     `dist/desktop/`, stamped with `VERSION` / `VERSION_REF` like edge (see Version above),
     ad-hoc signed so it runs on the build machine.
-  - `desktop-mac-dmg` / `desktop-mac-zip`: sign with the Developer ID Application certificate
+  - `desktop-mac-dmg`: sign with the Developer ID Application certificate
     (`DESKTOP_SIGN_IDENTITY`), hardened runtime, notarize with `xcrun notarytool` using a
     keychain profile (`DESKTOP_NOTARY_PROFILE`) or `DESKTOP_APPLE_ID` +
-    `DESKTOP_APP_PASSWORD` from the environment, staple, and package (a `.dmg`, or a `ditto`
-    zip re-made after stapling the app, as in moose). Needed only to hand the app to other
+    `DESKTOP_APP_PASSWORD` from the environment, staple, and package as a `.dmg`. Needed only to hand the app to other
     Macs; a locally built app runs without it.
   - Each target fails early with a clear message when not on macOS or when a required
     variable is missing. Documented in `docs/` (a short desktop build page) and `make help`.

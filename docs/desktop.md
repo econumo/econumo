@@ -19,7 +19,6 @@ You need a Mac with:
 | `make desktop-run` | Builds the SPA, then runs `cmd/desktop` with `go run` (no bundle, no icon). |
 | `make desktop-mac` | `dist/desktop/Econumo.app`: universal (arm64 + x86_64), ad-hoc signed, runs on the Mac that built it. |
 | `make desktop-mac-dmg` | Signs `Econumo.app` with the Developer ID, builds `dist/desktop/Econumo-<version>.dmg`, signs, notarizes and staples it, then checks it with `spctl`. `make desktop-mac-dist` is an alias. |
-| `make desktop-mac-zip` | Signs `Econumo.app` with the Developer ID, notarizes it as a zip, staples the app and zips it again as `dist/desktop/Econumo-<version>-macos.zip`, then checks the app with `spctl` and `codesign --verify`. |
 
 On another OS each target stops with a "macOS only" message.
 
@@ -38,8 +37,7 @@ The app needs macOS 13 Ventura or later (`LSMinimumSystemVersion` and
 
 `make desktop-run` uses the same data folder as the installed app. Quit the app first,
 because only one copy can run at a time. It is also the only build that Safari's Web
-Inspector can attach to (Safari, Develop menu): `make desktop-mac`, `desktop-mac-dmg` and
-`desktop-mac-zip` leave the web view non-inspectable.
+Inspector can attach to (Safari, Develop menu): `make desktop-mac`, `desktop-mac-dmg` leave the web view non-inspectable.
 
 In the window, View → Reload (⌘R) reloads the page. Links that open a new tab
 (`target=_blank`, `window.open`) open in the default browser, even when they point at the app
@@ -48,20 +46,17 @@ itself.
 ## Signing and notarization
 
 You only need this to give the app to other Macs. A locally built app runs without it.
-`desktop-mac-dmg` and `desktop-mac-zip` both rebuild `Econumo.app` first, then:
+`desktop-mac-dmg` rebuilds `Econumo.app` first, then:
 
 1. sign it with `codesign --force --options runtime --timestamp` and the entitlements file;
-2. dmg: build the dmg with `create-dmg` when the npm tool is installed
+2. build the dmg with `create-dmg` when the npm tool is installed
    (`npm install -g create-dmg`; Homebrew's `create-dmg` is a different tool and is not
-   used), otherwise with `hdiutil` (the app plus an `/Applications` link), then sign the dmg.
-   zip: zip the app with `ditto -c -k --sequesterRsrc --keepParent`;
-3. notarize the dmg or the zip with `xcrun notarytool submit --wait`;
-4. staple: the dmg (and the app), or for the zip the app, which is then zipped again: a zip
-   cannot be stapled, and the second zip carries the stapled ticket;
-5. verify: `spctl --assess --type open --context context:primary-signature` for the dmg;
-   `spctl --assess --type execute` and `codesign --verify --deep --strict` for the app.
+   used), otherwise with `hdiutil` (the app plus an `/Applications` link), then sign the dmg;
+3. notarize the dmg with `xcrun notarytool submit --wait`;
+4. staple the dmg and the app;
+5. verify the dmg with `spctl --assess --type open --context context:primary-signature`.
 
-A dmg and a zip can sit side by side in `dist/desktop/`: rebuilding the app removes only
+A dmg built earlier stays in `dist/desktop/` when the app is rebuilt: rebuilding removes only
 `Econumo.app`.
 
 | Variable | Default | Use |
@@ -95,11 +90,9 @@ Then run one of:
 
 ```bash
 make desktop-mac-dmg DESKTOP_NOTARY_PROFILE=econumo
-make desktop-mac-zip DESKTOP_NOTARY_PROFILE=econumo
 
 export DESKTOP_APPLE_ID=<apple-id> DESKTOP_APP_PASSWORD=<app-specific-password>
 make desktop-mac-dmg
-make desktop-mac-zip
 ```
 
 The app is signed with the hardened runtime and `deploy/desktop/macos/Econumo.entitlements`.
@@ -174,10 +167,10 @@ downloads or file picking cannot work in the web view, stop and report it.
 6. `lsof -iTCP -sTCP:LISTEN | grep Econumo` shows `127.0.0.1` only.
 7. Running `dist/desktop/Econumo.app/Contents/MacOS/Econumo` from Terminal while the app
    runs prints "already running".
-8. `make desktop-mac-dmg` and `make desktop-mac-zip` (with `DESKTOP_NOTARY_PROFILE`, or
-   `DESKTOP_APPLE_ID` and `DESKTOP_APP_PASSWORD` exported) each end with their `spctl` check
-   passing; `spctl -a -vv dist/desktop/Econumo.app` says "Notarized Developer ID"; the app
-   unzipped from the zip on another Mac (or offline) opens without a Gatekeeper prompt
+8. `make desktop-mac-dmg` (with `DESKTOP_NOTARY_PROFILE`, or `DESKTOP_APPLE_ID` and
+   `DESKTOP_APP_PASSWORD` exported) ends with its `spctl` check passing;
+   `spctl -a -vv dist/desktop/Econumo.app` says "Notarized Developer ID"; the app dragged
+   out of the dmg on another Mac (or offline) opens without a Gatekeeper prompt
    beyond the first-open one. With the npm `create-dmg` installed, the make output shows
    it built the dmg (not the `hdiutil` fallback).
 9. Open the app straight from the dmg or Downloads, without moving it to /Applications.
