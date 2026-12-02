@@ -34,8 +34,7 @@ func main() {
 	}
 	switch args[0] {
 	case "mcp":
-		fmt.Fprintln(os.Stderr, "mcp: not implemented")
-		os.Exit(2)
+		os.Exit(runMCP())
 	case "version", "-version", "--version":
 		fmt.Println("econumo desktop " + version.Version)
 	case "help", "-h", "--help":
