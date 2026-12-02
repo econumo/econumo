@@ -2,13 +2,8 @@ import { api, apiUrl } from './client'
 import { backendHost } from '@/lib/config'
 import type { UserLoginItemDto } from './dto/user'
 import type { IdentityDto, OAuthProviderId, ProviderDto } from './dto/oauth'
-import { UserOptions } from './dto/user'
-import { deriveAccessState } from '@/lib/access'
-import { analyticsUserId } from '@/lib/analyticsId'
-import { rememberAnalyticsPreference } from '@/lib/analyticsPreference'
-import { setAnalyticsUser } from '@/lib/analytics'
-import { setAnalyticsAccessState } from '@/lib/metrics'
-import { rememberHasPassword, rememberLinkedProviders } from '@/lib/analyticsAuthMethods'
+import { primeSessionAnalytics } from '@/lib/sessionAnalytics'
+import { rememberLinkedProviders } from '@/lib/analyticsAuthMethods'
 
 interface Envelope<T> {
   data: T
@@ -40,11 +35,7 @@ export async function startLink(provider: OAuthProviderId): Promise<StartOAuthRe
 // and primes the same analytics identity.
 export async function exchangeHandoff(code: string, flow: string): Promise<UserLoginItemDto> {
   const response = await api.post<UserLoginItemDto>(apiUrl('/api/v1/oauth/exchange-handoff'), { code, flow })
-  const { user } = response.data
-  setAnalyticsAccessState(deriveAccessState(user.accessLevel, user.accessUntil))
-  setAnalyticsUser(analyticsUserId(user.id))
-  rememberHasPassword(user.hasPassword !== false)
-  rememberAnalyticsPreference(user.options.find((o) => o.name === UserOptions.ANALYTICS)?.value !== '0')
+  primeSessionAnalytics(response.data.user)
   return response.data
 }
 

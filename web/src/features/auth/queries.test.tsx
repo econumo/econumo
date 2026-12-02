@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
 import { server } from '@/test/msw'
 import { getSessionUserId, getToken } from '@/lib/storage'
+import { analyticsAllowed, rememberAnalyticsPreference } from '@/lib/analyticsPreference'
 import { useConfirmEmail, useLogin, useResendVerification } from './queries'
 
 const wrapper = ({ children }: { children: ReactNode }) => (
@@ -60,6 +61,26 @@ it('a login drops the previous user\'s cached data before storing the token', as
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
   expect(qc.getQueryData(['accounts'])).toBeUndefined()
   expect(getToken()).toBe('fresh-jwt')
+})
+
+it.each([
+  ["analytics: '0'", [{ name: 'analytics', value: '0' }], false],
+  ["analytics: '1'", [{ name: 'analytics', value: '1' }], true],
+  ['no analytics entry', [], true],
+] as const)('a login with %s takes analyticsAllowed() from the user, whatever the device held before', async (_label, options, expected) => {
+  rememberAnalyticsPreference(!expected)
+  server.use(
+    http.post('*/api/v1/user/login-user', () =>
+      HttpResponse.json({
+        user: { id: 'u1', name: 'Ada', email: 'a@b', avatar: '', options, currency: 'USD', reportPeriod: 'month' },
+        token: 'fresh-jwt',
+      }),
+    ),
+  )
+  const { result } = renderHook(() => useLogin(), { wrapper })
+  result.current.mutate({ username: 'a@b', password: 'pw' })
+  await waitFor(() => expect(result.current.isSuccess).toBe(true))
+  expect(analyticsAllowed()).toBe(expected)
 })
 
 it('does not store a token on failed login', async () => {
