@@ -12,7 +12,7 @@ const DesktopKeyHeader = "X-Econumo-Desktop-Key"
 
 // requireDesktopKey admits only the window cmd/desktop opened with this
 // launch's key. Any other local program reaching the loopback port gets the
-// same 401 as a bad bearer, so the routes do not reveal that they exist.
+// same 401 as a bad bearer before its body is decoded or its bearer checked.
 func requireDesktopKey(key string) func(http.Handler) http.Handler {
 	want := []byte(key)
 	return func(next http.Handler) http.Handler {

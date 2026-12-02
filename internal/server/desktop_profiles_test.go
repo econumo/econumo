@@ -206,3 +206,60 @@ func TestDesktopRoutes_RefuseWithoutKey(t *testing.T) {
 		t.Fatalf("set-password with the key but no bearer = %d %s, want 401", status, body)
 	}
 }
+
+func TestDesktopRoutes_NewProfileConnectsToExistingOnes(t *testing.T) {
+	ts := desktopServer(t, true)
+
+	create := func(name, email string) (id, token string) {
+		t.Helper()
+		status, body := desktopCall(t, ts, http.MethodPost, "/api/v1/desktop/create-profile", testDesktopKey, "",
+			`{"name":"`+name+`","email":"`+email+`"}`)
+		if status != http.StatusOK {
+			t.Fatalf("create-profile %s = %d %s", name, status, body)
+		}
+		var created struct {
+			Token string `json:"token"`
+			User  struct {
+				ID string `json:"id"`
+			} `json:"user"`
+		}
+		if err := json.Unmarshal(body, &created); err != nil {
+			t.Fatal(err)
+		}
+		return created.User.ID, created.Token
+	}
+	connected := func(token string) []string {
+		t.Helper()
+		status, body := desktopCall(t, ts, http.MethodGet, "/api/v1/connection/get-connection-list", "", token, "")
+		if status != http.StatusOK {
+			t.Fatalf("get-connection-list = %d %s", status, body)
+		}
+		var list struct {
+			Data struct {
+				Items []struct {
+					User struct {
+						ID string `json:"id"`
+					} `json:"user"`
+				} `json:"items"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(body, &list); err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, it := range list.Data.Items {
+			ids = append(ids, it.User.ID)
+		}
+		return ids
+	}
+
+	alice, aliceToken := create("Alice", "alice@example.test")
+	bob, bobToken := create("Bob", "bob@example.test")
+
+	if got := connected(bobToken); len(got) != 1 || got[0] != alice {
+		t.Fatalf("Bob's connections = %v, want [%s]", got, alice)
+	}
+	if got := connected(aliceToken); len(got) != 1 || got[0] != bob {
+		t.Fatalf("Alice's connections = %v, want [%s]", got, bob)
+	}
+}

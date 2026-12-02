@@ -2,6 +2,7 @@ package user_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -96,5 +97,39 @@ func TestPersistNewUser_DuplicateEmailConnectsNobody(t *testing.T) {
 	}
 	if after := connectedTo(t, links, a.ID); len(after) != len(before) {
 		t.Fatalf("connections changed: %v -> %v", before, after)
+	}
+}
+
+type failingConnector struct{ calls int }
+
+func (f *failingConnector) ConnectUsers(context.Context, vo.Id, vo.Id) error {
+	f.calls++
+	return errors.New("connect failed")
+}
+
+func TestPersistNewUser_ConnectFailureRollsBackTheUser(t *testing.T) {
+	svc, h, _ := autoConnectHarness(t, false)
+	ctx := context.Background()
+	h.registerUser(t, "first@example.test")
+	stub := &failingConnector{}
+	svc.EnableAutoConnect(stub)
+
+	if _, err := svc.Register(ctx, model.RegisterRequest{Name: "Reg", Email: "reg@example.test", Password: "secretpass"}); err == nil {
+		t.Fatal("Register must fail when connecting fails")
+	}
+	if _, err := svc.AdminCreateUser(ctx, "Admin Made", "admin@example.test", "secretpass"); err == nil {
+		t.Fatal("AdminCreateUser must fail when connecting fails")
+	}
+	if stub.calls < 2 {
+		t.Fatalf("connector calls = %d, want one per creation", stub.calls)
+	}
+	for _, email := range []string{"reg@example.test", "admin@example.test"} {
+		exists, err := h.repo.ExistsByEmail(ctx, email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if exists {
+			t.Fatalf("%s was saved although connecting failed", email)
+		}
 	}
 }

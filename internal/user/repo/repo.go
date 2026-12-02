@@ -201,7 +201,6 @@ func (r *Repo) ListIDs(ctx context.Context) ([]vo.Id, error) {
 	return parseIDs(r.q.ListUserIDs(ctx, r.db(ctx)))
 }
 
-// ListActiveUserIDs returns the ids of every active account, oldest first.
 func (r *Repo) ListActiveUserIDs(ctx context.Context) ([]vo.Id, error) {
 	return parseIDs(r.q.ListActiveUserIDs(ctx, r.db(ctx)))
 }
