@@ -31,6 +31,8 @@ type Config struct {
 	AppleWalletDisabled bool
 	// DesktopExecutable is set by cmd/desktop, never from the environment.
 	DesktopExecutable string
+	// DesktopKey is set by cmd/desktop per launch, never from the environment.
+	DesktopKey string
 
 	// Database
 	DatabaseURL    string // DSN passed to the selected Backend; its scheme picks the engine
