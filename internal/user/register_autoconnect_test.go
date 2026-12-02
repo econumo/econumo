@@ -234,3 +234,29 @@ func TestAutoConnect_OffVerificationConnectsNobody(t *testing.T) {
 		t.Fatalf("connections = %v, want none with auto-connect off", got)
 	}
 }
+
+func TestAutoConnect_ResetPasswordVerifiesAndConnects(t *testing.T) {
+	svc, cap, repo, links := verifiedAutoConnectHarness(t, true)
+	ctx := context.Background()
+	a, err := svc.AdminCreateUser(ctx, "A", "a@example.test", "secretpass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Register(ctx, model.RegisterRequest{Name: "Pending", Email: "pending@example.test", Password: "secretpass1"}); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := repo.GetByEmail(ctx, "pending@example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RemindPassword(ctx, model.RemindPasswordRequest{Username: "pending@example.test"}); err != nil {
+		t.Fatal(err)
+	}
+	code := codeFrom(t, cap.msgs[len(cap.msgs)-1].Text)
+	if _, err := svc.ResetPassword(ctx, model.ResetPasswordRequest{Username: "pending@example.test", Code: code, Password: "newsecret1"}); err != nil {
+		t.Fatalf("ResetPassword: %v", err)
+	}
+	if got := connectedTo(t, links, pending.ID); len(got) != 1 || !got[a.String()] {
+		t.Fatalf("connections after a verifying reset = %v", got)
+	}
+}

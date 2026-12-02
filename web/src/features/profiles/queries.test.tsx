@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { server } from '@/test/msw'
 import { resetAnalyticsIdentity } from '@/lib/analytics'
 import { analyticsUserId } from '@/lib/analyticsId'
-import { rememberAnalyticsPreference } from '@/lib/analyticsPreference'
+import { analyticsAllowed, rememberAnalyticsPreference } from '@/lib/analyticsPreference'
 import { analyticsEventName, METRICS } from '@/lib/metrics'
 import { useCreateProfile, useOpenProfile } from './queries'
 
@@ -102,4 +102,5 @@ it('a profile that opted out sends nothing, whatever the previous user chose', a
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
   loadSdkOnce()
   expect(log.some(([call]) => call === 'track')).toBe(false)
+  expect(analyticsAllowed()).toBe(false)
 })
