@@ -540,13 +540,13 @@ describe('desktop mode', () => {
     sessionStorage.clear()
   })
 
-  it('reads "Switch profile" and confirming signs out to switch', async () => {
+  it('reads "Switch user" and confirming signs out to switch', async () => {
     const user = userEvent.setup()
     renderPage()
-    await user.click(await screen.findByRole('button', { name: 'Switch profile' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Switch profile?' })
-    expect(within(dialog).getByText('Return to the profile chooser on this computer?')).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'Switch profile' }))
+    await user.click(await screen.findByRole('button', { name: 'Switch user' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Switch user?' })
+    expect(within(dialog).getByText('Return to the user list on this computer?')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Switch user' }))
     expect(await screen.findByText('LOGOUT ROUTE')).toBeInTheDocument()
     expect(screen.getByTestId('logout-state')).toHaveTextContent('{"switchProfile":true}')
   })

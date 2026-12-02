@@ -2758,41 +2758,41 @@
   },
   "profiles": {
     "choose_title": "Who is using Econumo?",
-    "add": "Add profile",
-    "back": "Back to profiles",
-    "loading": "Loading profiles…",
-    "load_failed": "Couldn't load profiles.",
+    "add": "Add user",
+    "back": "Back to users",
+    "loading": "Loading users…",
+    "load_failed": "Couldn't load users.",
     "retry": "Try again",
     "too_many": "Too many attempts. Try again later.",
     "too_many_in": "Too many attempts. Try again in {minutes} min.",
-    "open_failed": "Couldn't open {name}'s profile. Try again.",
+    "open_failed": "Couldn't sign in as {name}. Try again.",
     "tile": {
-      "open": "Open {name}'s profile",
-      "open_locked": "Open {name}'s profile, password required",
-      "opening": "Opening…"
+      "open": "Sign in as {name}",
+      "open_locked": "Sign in as {name}, password required",
+      "opening": "Signing in…"
     },
     "create": {
-      "first_title": "Create your profile",
-      "add_title": "Add profile",
+      "first_title": "Create a user",
+      "add_title": "Add user",
       "email_help": "This address only identifies you if you later move to a server. Econumo never sends email to it.",
       "password_label": "Password (optional)",
       "password_help": "If you forget your password, you can only reset it from Terminal.",
-      "action": "Create profile",
-      "pending": "Creating profile…",
-      "failed": "Couldn't create your profile. Try again."
+      "action": "Create user",
+      "pending": "Creating user…",
+      "failed": "Couldn't create the user. Try again."
     },
     "password": {
-      "title": "Open {name}'s profile",
-      "action": "Open profile",
-      "pending": "Opening profile…",
+      "title": "Sign in as {name}",
+      "action": "Sign in",
+      "pending": "Signing in…",
       "required": "Enter your password.",
       "wrong": "Incorrect password. Try again."
     },
     "switch": {
-      "action": "Switch profile",
-      "title": "Switch profile?",
-      "question": "Return to the profile chooser on this computer?",
-      "pending": "Switching profile…"
+      "action": "Switch user",
+      "title": "Switch user?",
+      "question": "Return to the user list on this computer?",
+      "pending": "Switching user…"
     },
     "set_password": {
       "title": "Set a password",
@@ -2803,8 +2803,8 @@
     },
     "remove_password": {
       "title": "Remove password?",
-      "body": "Anyone using this computer will be able to open your profile with one click.",
-      "lock_warning": "Removing your password also turns off app lock for this profile.",
+      "body": "Anyone using this computer will be able to sign in as you with one click.",
+      "lock_warning": "Removing your password also turns off app lock for this user.",
       "action": "Remove password",
       "pending": "Removing password…",
       "done": "Password removed.",

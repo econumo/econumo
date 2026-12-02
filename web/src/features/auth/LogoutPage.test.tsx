@@ -293,7 +293,7 @@ describe('switching profile in the desktop app', () => {
 
   it('signs out, keeps the app lock, counts a switch and lands on the profile chooser', async () => {
     renderPage({ switchProfile: true })
-    expect(screen.getByRole('status')).toHaveTextContent('Switching profile…')
+    expect(screen.getByRole('status')).toHaveTextContent('Switching user…')
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/profiles'))
     expect(localStorage.getItem('token')).toBeNull()
     expect(localStorage.getItem(appLockConfigKey('u1'))).toBe('{"v":1,"userId":"u1"}')

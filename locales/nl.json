@@ -2758,41 +2758,41 @@
   },
   "profiles": {
     "choose_title": "Wie gebruikt Econumo?",
-    "add": "Profiel toevoegen",
-    "back": "Terug naar profielen",
-    "loading": "Profielen laden…",
-    "load_failed": "De profielen konden niet worden geladen.",
+    "add": "Gebruiker toevoegen",
+    "back": "Terug naar gebruikers",
+    "loading": "Gebruikers laden…",
+    "load_failed": "Kan de gebruikers niet laden.",
     "retry": "Opnieuw proberen",
     "too_many": "Te veel pogingen. Probeer het later opnieuw.",
     "too_many_in": "Te veel pogingen. Probeer het over {minutes} min. opnieuw.",
-    "open_failed": "Het profiel van {name} kon niet worden geopend. Probeer het opnieuw.",
+    "open_failed": "Kan niet inloggen als {name}. Probeer het opnieuw.",
     "tile": {
-      "open": "Profiel van {name} openen",
-      "open_locked": "Profiel van {name} openen, wachtwoord vereist",
-      "opening": "Openen…"
+      "open": "Inloggen als {name}",
+      "open_locked": "Inloggen als {name}, wachtwoord vereist",
+      "opening": "Inloggen…"
     },
     "create": {
-      "first_title": "Maak uw profiel aan",
-      "add_title": "Profiel toevoegen",
+      "first_title": "Maak een gebruiker aan",
+      "add_title": "Gebruiker toevoegen",
       "email_help": "Dit adres identificeert u alleen als u later naar een server overstapt. Econumo stuurt er nooit e-mail naartoe.",
       "password_label": "Wachtwoord (optioneel)",
       "password_help": "Als u uw wachtwoord vergeet, kunt u het alleen via Terminal opnieuw instellen.",
-      "action": "Profiel aanmaken",
-      "pending": "Profiel aanmaken…",
-      "failed": "Uw profiel kon niet worden aangemaakt. Probeer het opnieuw."
+      "action": "Gebruiker aanmaken",
+      "pending": "Gebruiker aanmaken…",
+      "failed": "Kan de gebruiker niet aanmaken. Probeer het opnieuw."
     },
     "password": {
-      "title": "Profiel van {name} openen",
-      "action": "Profiel openen",
-      "pending": "Profiel openen…",
+      "title": "Inloggen als {name}",
+      "action": "Inloggen",
+      "pending": "Inloggen…",
       "required": "Voer uw wachtwoord in.",
       "wrong": "Onjuist wachtwoord. Probeer het opnieuw."
     },
     "switch": {
-      "action": "Profiel wisselen",
-      "title": "Profiel wisselen?",
-      "question": "Terug naar de profielkeuze op deze computer?",
-      "pending": "Profiel wisselen…"
+      "action": "Van gebruiker wisselen",
+      "title": "Van gebruiker wisselen?",
+      "question": "Terug naar de gebruikerslijst op deze computer?",
+      "pending": "Van gebruiker wisselen…"
     },
     "set_password": {
       "title": "Wachtwoord instellen",
@@ -2803,8 +2803,8 @@
     },
     "remove_password": {
       "title": "Wachtwoord verwijderen?",
-      "body": "Iedereen die deze computer gebruikt, kan uw profiel dan met één klik openen.",
-      "lock_warning": "Als u uw wachtwoord verwijdert, wordt ook de app-vergrendeling voor dit profiel uitgeschakeld.",
+      "body": "Iedereen die deze computer gebruikt, kan dan met één klik als u inloggen.",
+      "lock_warning": "Als u uw wachtwoord verwijdert, wordt ook de app-vergrendeling voor deze gebruiker uitgeschakeld.",
       "action": "Wachtwoord verwijderen",
       "pending": "Wachtwoord verwijderen…",
       "done": "Wachtwoord verwijderd.",

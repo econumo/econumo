@@ -2758,41 +2758,41 @@
   },
   "profiles": {
     "choose_title": "Qui utilise Econumo ?",
-    "add": "Ajouter un profil",
-    "back": "Retour aux profils",
-    "loading": "Chargement des profils…",
-    "load_failed": "Impossible de charger les profils.",
+    "add": "Ajouter un utilisateur",
+    "back": "Retour aux utilisateurs",
+    "loading": "Chargement des utilisateurs…",
+    "load_failed": "Impossible de charger les utilisateurs.",
     "retry": "Réessayer",
     "too_many": "Trop de tentatives. Réessayez plus tard.",
     "too_many_in": "Trop de tentatives. Réessayez dans {minutes} min.",
-    "open_failed": "Impossible d’ouvrir le profil de {name}. Réessayez.",
+    "open_failed": "Impossible de se connecter en tant que {name}. Réessayez.",
     "tile": {
-      "open": "Ouvrir le profil de {name}",
-      "open_locked": "Ouvrir le profil de {name}, mot de passe requis",
-      "opening": "Ouverture…"
+      "open": "Se connecter en tant que {name}",
+      "open_locked": "Se connecter en tant que {name}, mot de passe requis",
+      "opening": "Connexion…"
     },
     "create": {
-      "first_title": "Créez votre profil",
-      "add_title": "Ajouter un profil",
+      "first_title": "Créer un utilisateur",
+      "add_title": "Ajouter un utilisateur",
       "email_help": "Cette adresse sert uniquement à vous identifier si vous passez plus tard à un serveur. Econumo ne lui envoie jamais d’e-mail.",
       "password_label": "Mot de passe (facultatif)",
       "password_help": "Si vous oubliez votre mot de passe, vous ne pourrez le réinitialiser que depuis le Terminal.",
-      "action": "Créer le profil",
-      "pending": "Création du profil…",
-      "failed": "Impossible de créer votre profil. Réessayez."
+      "action": "Créer l’utilisateur",
+      "pending": "Création de l’utilisateur…",
+      "failed": "Impossible de créer l’utilisateur. Réessayez."
     },
     "password": {
-      "title": "Ouvrir le profil de {name}",
-      "action": "Ouvrir le profil",
-      "pending": "Ouverture du profil…",
+      "title": "Se connecter en tant que {name}",
+      "action": "Se connecter",
+      "pending": "Connexion…",
       "required": "Saisissez votre mot de passe.",
       "wrong": "Mot de passe incorrect. Réessayez."
     },
     "switch": {
-      "action": "Changer de profil",
-      "title": "Changer de profil ?",
-      "question": "Revenir au choix du profil sur cet ordinateur ?",
-      "pending": "Changement de profil…"
+      "action": "Changer d’utilisateur",
+      "title": "Changer d’utilisateur ?",
+      "question": "Revenir à la liste des utilisateurs de cet ordinateur ?",
+      "pending": "Changement d’utilisateur…"
     },
     "set_password": {
       "title": "Définir un mot de passe",
@@ -2803,8 +2803,8 @@
     },
     "remove_password": {
       "title": "Supprimer le mot de passe ?",
-      "body": "Toute personne utilisant cet ordinateur pourra ouvrir votre profil en un clic.",
-      "lock_warning": "Supprimer votre mot de passe désactive aussi le verrouillage de l’app pour ce profil.",
+      "body": "Toute personne utilisant cet ordinateur pourra se connecter en tant que vous en un clic.",
+      "lock_warning": "Supprimer votre mot de passe désactive aussi le verrouillage de l’app pour cet utilisateur.",
       "action": "Supprimer le mot de passe",
       "pending": "Suppression du mot de passe…",
       "done": "Mot de passe supprimé.",

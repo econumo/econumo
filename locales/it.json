@@ -2758,41 +2758,41 @@
   },
   "profiles": {
     "choose_title": "Chi sta usando Econumo?",
-    "add": "Aggiungi profilo",
-    "back": "Torna ai profili",
-    "loading": "Caricamento dei profili…",
-    "load_failed": "Impossibile caricare i profili.",
+    "add": "Aggiungi utente",
+    "back": "Torna agli utenti",
+    "loading": "Caricamento degli utenti…",
+    "load_failed": "Impossibile caricare gli utenti.",
     "retry": "Riprova",
     "too_many": "Troppi tentativi. Riprova più tardi.",
     "too_many_in": "Troppi tentativi. Riprova tra {minutes} min.",
-    "open_failed": "Impossibile aprire il profilo di {name}. Riprova.",
+    "open_failed": "Impossibile accedere come {name}. Riprova.",
     "tile": {
-      "open": "Apri il profilo di {name}",
-      "open_locked": "Apri il profilo di {name}, password richiesta",
-      "opening": "Apertura…"
+      "open": "Accedi come {name}",
+      "open_locked": "Accedi come {name}, password richiesta",
+      "opening": "Accesso in corso…"
     },
     "create": {
-      "first_title": "Crea il tuo profilo",
-      "add_title": "Aggiungi profilo",
+      "first_title": "Crea un utente",
+      "add_title": "Aggiungi utente",
       "email_help": "Questo indirizzo ti identifica solo se in futuro passi a un server. Econumo non invia mai email a questo indirizzo.",
       "password_label": "Password (facoltativa)",
       "password_help": "Se dimentichi la password, potrai reimpostarla solo dal Terminale.",
-      "action": "Crea profilo",
-      "pending": "Creazione del profilo…",
-      "failed": "Impossibile creare il profilo. Riprova."
+      "action": "Crea utente",
+      "pending": "Creazione dell’utente…",
+      "failed": "Impossibile creare l’utente. Riprova."
     },
     "password": {
-      "title": "Apri il profilo di {name}",
-      "action": "Apri profilo",
-      "pending": "Apertura del profilo…",
+      "title": "Accedi come {name}",
+      "action": "Accedi",
+      "pending": "Accesso in corso…",
       "required": "Inserisci la password.",
       "wrong": "Password errata. Riprova."
     },
     "switch": {
-      "action": "Cambia profilo",
-      "title": "Cambiare profilo?",
-      "question": "Tornare alla scelta del profilo su questo computer?",
-      "pending": "Cambio profilo…"
+      "action": "Cambia utente",
+      "title": "Cambiare utente?",
+      "question": "Tornare all’elenco degli utenti su questo computer?",
+      "pending": "Cambio di utente…"
     },
     "set_password": {
       "title": "Imposta una password",
@@ -2803,8 +2803,8 @@
     },
     "remove_password": {
       "title": "Rimuovere la password?",
-      "body": "Chiunque usi questo computer potrà aprire il tuo profilo con un clic.",
-      "lock_warning": "Rimuovendo la password si disattiva anche il blocco app per questo profilo.",
+      "body": "Chiunque usi questo computer potrà accedere come te con un clic.",
+      "lock_warning": "Rimuovendo la password si disattiva anche il blocco app per questo utente.",
       "action": "Rimuovi password",
       "pending": "Rimozione della password…",
       "done": "Password rimossa.",

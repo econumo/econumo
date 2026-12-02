@@ -2758,41 +2758,41 @@
   },
   "profiles": {
     "choose_title": "Kto korzysta z Econumo?",
-    "add": "Dodaj profil",
-    "back": "Wróć do profili",
-    "loading": "Wczytywanie profili…",
-    "load_failed": "Nie udało się wczytać profili.",
+    "add": "Dodaj użytkownika",
+    "back": "Wróć do użytkowników",
+    "loading": "Wczytywanie użytkowników…",
+    "load_failed": "Nie udało się wczytać użytkowników.",
     "retry": "Spróbuj ponownie",
     "too_many": "Zbyt wiele prób. Spróbuj ponownie później.",
     "too_many_in": "Zbyt wiele prób. Spróbuj ponownie za {minutes} min.",
-    "open_failed": "Nie udało się otworzyć profilu {name}. Spróbuj ponownie.",
+    "open_failed": "Nie udało się zalogować jako {name}. Spróbuj ponownie.",
     "tile": {
-      "open": "Otwórz profil {name}",
-      "open_locked": "Otwórz profil {name}, wymagane hasło",
-      "opening": "Otwieranie…"
+      "open": "Zaloguj się jako {name}",
+      "open_locked": "Zaloguj się jako {name}, wymagane hasło",
+      "opening": "Logowanie…"
     },
     "create": {
-      "first_title": "Utwórz swój profil",
-      "add_title": "Dodaj profil",
+      "first_title": "Utwórz użytkownika",
+      "add_title": "Dodaj użytkownika",
       "email_help": "Ten adres identyfikuje Cię tylko wtedy, gdy później przeniesiesz się na serwer. Econumo nigdy nie wysyła na niego wiadomości.",
       "password_label": "Hasło (opcjonalne)",
       "password_help": "Jeśli zapomnisz hasła, zresetujesz je tylko w Terminalu.",
-      "action": "Utwórz profil",
-      "pending": "Tworzenie profilu…",
-      "failed": "Nie udało się utworzyć profilu. Spróbuj ponownie."
+      "action": "Utwórz użytkownika",
+      "pending": "Tworzenie użytkownika…",
+      "failed": "Nie udało się utworzyć użytkownika. Spróbuj ponownie."
     },
     "password": {
-      "title": "Otwórz profil {name}",
-      "action": "Otwórz profil",
-      "pending": "Otwieranie profilu…",
+      "title": "Zaloguj się jako {name}",
+      "action": "Zaloguj się",
+      "pending": "Logowanie…",
       "required": "Wpisz hasło.",
       "wrong": "Nieprawidłowe hasło. Spróbuj ponownie."
     },
     "switch": {
-      "action": "Zmień profil",
-      "title": "Zmienić profil?",
-      "question": "Wrócić do wyboru profilu na tym komputerze?",
-      "pending": "Zmiana profilu…"
+      "action": "Zmień użytkownika",
+      "title": "Zmienić użytkownika?",
+      "question": "Wrócić do listy użytkowników na tym komputerze?",
+      "pending": "Zmiana użytkownika…"
     },
     "set_password": {
       "title": "Ustaw hasło",
@@ -2803,8 +2803,8 @@
     },
     "remove_password": {
       "title": "Usunąć hasło?",
-      "body": "Każdy, kto korzysta z tego komputera, otworzy Twój profil jednym kliknięciem.",
-      "lock_warning": "Usunięcie hasła wyłącza też blokadę aplikacji dla tego profilu.",
+      "body": "Każdy, kto korzysta z tego komputera, zaloguje się jako Ty jednym kliknięciem.",
+      "lock_warning": "Usunięcie hasła wyłącza też blokadę aplikacji dla tego użytkownika.",
       "action": "Usuń hasło",
       "pending": "Usuwanie hasła…",
       "done": "Hasło usunięte.",

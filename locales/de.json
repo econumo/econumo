@@ -2758,41 +2758,41 @@
   },
   "profiles": {
     "choose_title": "Wer nutzt Econumo?",
-    "add": "Profil hinzufügen",
-    "back": "Zurück zu den Profilen",
-    "loading": "Profile werden geladen…",
-    "load_failed": "Die Profile konnten nicht geladen werden.",
+    "add": "Benutzer hinzufügen",
+    "back": "Zurück zu den Benutzern",
+    "loading": "Benutzer werden geladen…",
+    "load_failed": "Die Benutzer konnten nicht geladen werden.",
     "retry": "Erneut versuchen",
     "too_many": "Zu viele Versuche. Versuchen Sie es später erneut.",
     "too_many_in": "Zu viele Versuche. Versuchen Sie es in {minutes} Min. erneut.",
-    "open_failed": "Das Profil von {name} konnte nicht geöffnet werden. Versuchen Sie es erneut.",
+    "open_failed": "Die Anmeldung als {name} ist fehlgeschlagen. Versuchen Sie es erneut.",
     "tile": {
-      "open": "Profil von {name} öffnen",
-      "open_locked": "Profil von {name} öffnen, Passwort erforderlich",
-      "opening": "Wird geöffnet…"
+      "open": "Als {name} anmelden",
+      "open_locked": "Als {name} anmelden, Passwort erforderlich",
+      "opening": "Anmeldung läuft…"
     },
     "create": {
-      "first_title": "Erstellen Sie Ihr Profil",
-      "add_title": "Profil hinzufügen",
+      "first_title": "Benutzer erstellen",
+      "add_title": "Benutzer hinzufügen",
       "email_help": "Diese Adresse dient nur als Ihre Kennung, falls Sie später auf einen Server umziehen. Econumo sendet nie E-Mails an sie.",
       "password_label": "Passwort (optional)",
       "password_help": "Wenn Sie Ihr Passwort vergessen, können Sie es nur im Terminal zurücksetzen.",
-      "action": "Profil erstellen",
-      "pending": "Profil wird erstellt…",
-      "failed": "Ihr Profil konnte nicht erstellt werden. Versuchen Sie es erneut."
+      "action": "Benutzer erstellen",
+      "pending": "Benutzer wird erstellt…",
+      "failed": "Der Benutzer konnte nicht erstellt werden. Versuchen Sie es erneut."
     },
     "password": {
-      "title": "Profil von {name} öffnen",
-      "action": "Profil öffnen",
-      "pending": "Profil wird geöffnet…",
+      "title": "Als {name} anmelden",
+      "action": "Anmelden",
+      "pending": "Anmeldung läuft…",
       "required": "Geben Sie Ihr Passwort ein.",
       "wrong": "Falsches Passwort. Versuchen Sie es erneut."
     },
     "switch": {
-      "action": "Profil wechseln",
-      "title": "Profil wechseln?",
-      "question": "Zur Profilauswahl auf diesem Computer zurückkehren?",
-      "pending": "Profil wird gewechselt…"
+      "action": "Benutzer wechseln",
+      "title": "Benutzer wechseln?",
+      "question": "Zur Benutzerliste auf diesem Computer zurückkehren?",
+      "pending": "Benutzer wird gewechselt…"
     },
     "set_password": {
       "title": "Passwort festlegen",
@@ -2803,8 +2803,8 @@
     },
     "remove_password": {
       "title": "Passwort entfernen?",
-      "body": "Jeder, der diesen Computer nutzt, kann Ihr Profil mit einem Klick öffnen.",
-      "lock_warning": "Wenn Sie Ihr Passwort entfernen, wird auch die App-Sperre für dieses Profil ausgeschaltet.",
+      "body": "Jeder, der diesen Computer nutzt, kann sich mit einem Klick als Sie anmelden.",
+      "lock_warning": "Wenn Sie Ihr Passwort entfernen, wird auch die App-Sperre für diesen Benutzer ausgeschaltet.",
       "action": "Passwort entfernen",
       "pending": "Passwort wird entfernt…",
       "done": "Passwort entfernt.",

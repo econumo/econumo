@@ -4684,66 +4684,66 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       writes stay enabled when the machine has no network.
 - [ ] The install banner and the Settings "Install the app" prompts do not
       appear.
-- [ ] The app window opens on the profile screen, never on Sign in / Sign up:
+- [ ] The app window opens on the user list, never on Sign in / Sign up:
       visiting `/login` or `/register` there lands on it, and so does a
       signed-out visit to any app page.
-- [ ] First run (no users): "Create your profile" with Name, Email (helper:
+- [ ] First run (no users): "Create a user" with Name, Email (helper:
       only an identity for a later move to a server, no email is sent) and
       "Password (optional)" (helper: a forgotten password is reset only from
-      Terminal), and no "Back to profiles". "Create profile" with the password
-      left empty opens the app as the new profile at once; the next launch shows
+      Terminal), and no "Back to users". "Create user" with the password
+      left empty opens the app as the new user at once; the next launch shows
       its row without a lock. With a password of fewer than 8 characters the
       form refuses it; a taken email shows the server's "User already exists".
-- [ ] With profiles: "Who is using Econumo?" lists the active users one under
-      another (a row each: avatar, name, a lock icon on a profile with a
-      password, a chevron), oldest first, with "Add profile" as the last row,
-      on wide and narrow windows alike. Add profile opens the same form with
-      "Back to profiles"; Escape also goes back, with focus on the row that
+- [ ] With users: "Who is using Econumo?" lists the active users one under
+      another (a row each: avatar, name, a lock icon on a user with a
+      password, a chevron), oldest first, with "Add user" as the last row,
+      on wide and narrow windows alike. Add user opens the same form with
+      "Back to users"; Escape also goes back, with focus on the row that
       was left.
-- [ ] Clicking a profile without a password opens it with one click (it shows
-      "Opening…"); if that profile has an app lock, its PIN/pattern is asked.
-- [ ] Clicking a locked profile asks "Open <name>'s profile" with a Password
-      field; "Open profile" with the field empty (button or Enter) shows
+- [ ] Clicking a user without a password signs in with one click (it shows
+      "Signing in…"); if that user has an app lock, its PIN/pattern is asked.
+- [ ] Clicking a locked user asks "Sign in as <name>" with a Password
+      field; "Sign in" with the field empty (button or Enter) shows
       "Enter your password." and sends nothing. A wrong password shows
       "Incorrect password. Try again." and clears the field; the right one
-      opens the app without asking that profile's PIN right away. After too
+      opens the app without asking that user's PIN right away. After too
       many wrong passwords: "Too many attempts. Try again in N min.", and the
-      prompt refuses to send until then; other profiles still open.
+      prompt refuses to send until then; other users still open.
 - [ ] `http://127.0.0.1:<port>` opened in an ordinary browser tab (no desktop
-      key) shows the email + password sign-in instead of the profile screen,
+      key) shows the email + password sign-in instead of the user list,
       and `/profiles` there goes to it.
 - [ ] That sign-in page has no "Forgot password?" button.
 - [ ] Settings -> Personal settings has no "Change email" row.
-- [ ] Settings and Settings -> Personal settings read "Switch profile" where a
-      server reads "Log out". It asks "Switch profile?" ("Return to the profile
-      chooser on this computer?", Cancel / Switch profile); confirming lands on
-      "Who is using Econumo?". The profile's app lock was kept: opening it again
+- [ ] Settings and Settings -> Personal settings read "Switch user" where a
+      server reads "Log out". It asks "Switch user?" ("Return to the user
+      list on this computer?", Cancel / Switch user); confirming lands on
+      "Who is using Econumo?". The user's app lock was kept: opening it again
       asks its PIN or pattern (unless its password was just typed), and no data
-      of the profile that was left shows on the way.
-- [ ] A profile without a password shows a "Set a password" row (and no Change
+      of the user that was left shows on the way.
+- [ ] A user without a password shows a "Set a password" row (and no Change
       or Remove password). It opens a dialog with New password, Confirm new
       password and the Terminal helper; empty fields say "Enter a new password."
       / "Confirm your new password.", a short one says the password needs at
       least 8 characters, different ones say "The passwords don't match.".
       "Set password" saves, says "Password set.", the rows become "Change
-      password" and "Remove password", and the profile's tile on the chooser
+      password" and "Remove password", and the user's tile on the chooser
       gets a lock icon and asks for the password.
-- [ ] A profile with a password shows "Change password" and "Remove password".
+- [ ] A user with a password shows "Change password" and "Remove password".
       Remove password asks for the current password ("Enter your current
       password." when empty; a wrong one says "Incorrect current password. Try
       again." and clears the field) and warns that anyone on this computer can
-      then open the profile with one click; with an app lock it also warns the
+      then sign in as the user with one click; with an app lock it also warns the
       lock goes too. Removing says "Password removed." (or "Password removed.
       App lock is off."), focus lands on the new "Set a password" row, the App
-      lock row reads Off, and the chooser tile opens with one click.
-- [ ] App lock needs a password on the desktop: a profile without one shows
+      lock row reads Off, and the chooser tile signs in with one click.
+- [ ] App lock needs a password on the desktop: a user without one shows
       "Set a password to enable app lock." under the App lock row, and the App
       lock page explains why and offers "Set a password" instead of the switch;
-      once it is set, the switch is back. A passwordless profile that already
+      once it is set, the switch is back. A passwordless user that already
       had a lock (set by an older build) keeps it and can turn it off.
 - [ ] Settings has no "Shared access" row, and visiting
       `/settings/connections` lands on the home page. Sharing an account or a
-      budget still offers every other profile.
+      budget still offers every other user.
 - [ ] In an ordinary browser tab on the app's address (no desktop key),
       Settings keeps "Log out" (it lands on the email sign-in) and shows no Set
       a password or Remove password row.

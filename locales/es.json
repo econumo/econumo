@@ -2758,41 +2758,41 @@
   },
   "profiles": {
     "choose_title": "¿Quién usa Econumo?",
-    "add": "Añadir perfil",
-    "back": "Volver a los perfiles",
-    "loading": "Cargando perfiles…",
-    "load_failed": "No se pudieron cargar los perfiles.",
+    "add": "Añadir usuario",
+    "back": "Volver a los usuarios",
+    "loading": "Cargando usuarios…",
+    "load_failed": "No se pudieron cargar los usuarios.",
     "retry": "Reintentar",
     "too_many": "Demasiados intentos. Inténtalo más tarde.",
     "too_many_in": "Demasiados intentos. Inténtalo de nuevo en {minutes} min.",
-    "open_failed": "No se pudo abrir el perfil de {name}. Inténtalo de nuevo.",
+    "open_failed": "No se pudo iniciar sesión como {name}. Inténtalo de nuevo.",
     "tile": {
-      "open": "Abrir el perfil de {name}",
-      "open_locked": "Abrir el perfil de {name}, requiere contraseña",
-      "opening": "Abriendo…"
+      "open": "Iniciar sesión como {name}",
+      "open_locked": "Iniciar sesión como {name}, contraseña obligatoria",
+      "opening": "Iniciando sesión…"
     },
     "create": {
-      "first_title": "Crea tu perfil",
-      "add_title": "Añadir perfil",
+      "first_title": "Crea un usuario",
+      "add_title": "Añadir usuario",
       "email_help": "Esta dirección solo te identifica si más adelante te pasas a un servidor. Econumo nunca le envía correos.",
       "password_label": "Contraseña (opcional)",
       "password_help": "Si olvidas la contraseña, solo podrás restablecerla desde Terminal.",
-      "action": "Crear perfil",
-      "pending": "Creando perfil…",
-      "failed": "No se pudo crear tu perfil. Inténtalo de nuevo."
+      "action": "Crear usuario",
+      "pending": "Creando usuario…",
+      "failed": "No se pudo crear el usuario. Inténtalo de nuevo."
     },
     "password": {
-      "title": "Abrir el perfil de {name}",
-      "action": "Abrir perfil",
-      "pending": "Abriendo perfil…",
+      "title": "Iniciar sesión como {name}",
+      "action": "Iniciar sesión",
+      "pending": "Iniciando sesión…",
       "required": "Introduce tu contraseña.",
       "wrong": "Contraseña incorrecta. Inténtalo de nuevo."
     },
     "switch": {
-      "action": "Cambiar de perfil",
-      "title": "¿Cambiar de perfil?",
-      "question": "¿Volver a la selección de perfiles de este ordenador?",
-      "pending": "Cambiando de perfil…"
+      "action": "Cambiar de usuario",
+      "title": "¿Cambiar de usuario?",
+      "question": "¿Volver a la lista de usuarios de este ordenador?",
+      "pending": "Cambiando de usuario…"
     },
     "set_password": {
       "title": "Establecer una contraseña",
@@ -2803,8 +2803,8 @@
     },
     "remove_password": {
       "title": "¿Quitar la contraseña?",
-      "body": "Cualquiera que use este ordenador podrá abrir tu perfil con un clic.",
-      "lock_warning": "Al quitar la contraseña también se desactiva el bloqueo de la app para este perfil.",
+      "body": "Cualquiera que use este ordenador podrá iniciar sesión como tú con un clic.",
+      "lock_warning": "Al quitar la contraseña también se desactiva el bloqueo de la app para este usuario.",
       "action": "Quitar contraseña",
       "pending": "Quitando la contraseña…",
       "done": "Contraseña quitada.",

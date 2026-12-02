@@ -2758,41 +2758,41 @@
   },
   "profiles": {
     "choose_title": "Quem está a usar o Econumo?",
-    "add": "Adicionar perfil",
-    "back": "Voltar aos perfis",
-    "loading": "A carregar perfis…",
-    "load_failed": "Não foi possível carregar os perfis.",
+    "add": "Adicionar utilizador",
+    "back": "Voltar aos utilizadores",
+    "loading": "A carregar os utilizadores…",
+    "load_failed": "Não foi possível carregar os utilizadores.",
     "retry": "Tentar novamente",
     "too_many": "Demasiadas tentativas. Tente novamente mais tarde.",
     "too_many_in": "Demasiadas tentativas. Tente novamente dentro de {minutes} min.",
-    "open_failed": "Não foi possível abrir o perfil de {name}. Tente novamente.",
+    "open_failed": "Não foi possível iniciar sessão como {name}. Tente novamente.",
     "tile": {
-      "open": "Abrir o perfil de {name}",
-      "open_locked": "Abrir o perfil de {name}, palavra-passe obrigatória",
-      "opening": "A abrir…"
+      "open": "Iniciar sessão como {name}",
+      "open_locked": "Iniciar sessão como {name}, palavra-passe necessária",
+      "opening": "A iniciar sessão…"
     },
     "create": {
-      "first_title": "Crie o seu perfil",
-      "add_title": "Adicionar perfil",
+      "first_title": "Criar um utilizador",
+      "add_title": "Adicionar utilizador",
       "email_help": "Este endereço só o identifica se mais tarde mudar para um servidor. O Econumo nunca lhe envia emails.",
       "password_label": "Palavra-passe (opcional)",
       "password_help": "Se se esquecer da palavra-passe, só a poderá repor a partir do Terminal.",
-      "action": "Criar perfil",
-      "pending": "A criar perfil…",
-      "failed": "Não foi possível criar o seu perfil. Tente novamente."
+      "action": "Criar utilizador",
+      "pending": "A criar o utilizador…",
+      "failed": "Não foi possível criar o utilizador. Tente novamente."
     },
     "password": {
-      "title": "Abrir o perfil de {name}",
-      "action": "Abrir perfil",
-      "pending": "A abrir perfil…",
+      "title": "Iniciar sessão como {name}",
+      "action": "Iniciar sessão",
+      "pending": "A iniciar sessão…",
       "required": "Introduza a sua palavra-passe.",
       "wrong": "Palavra-passe incorreta. Tente novamente."
     },
     "switch": {
-      "action": "Mudar de perfil",
-      "title": "Mudar de perfil?",
-      "question": "Voltar à escolha de perfil neste computador?",
-      "pending": "A mudar de perfil…"
+      "action": "Mudar de utilizador",
+      "title": "Mudar de utilizador?",
+      "question": "Voltar à lista de utilizadores neste computador?",
+      "pending": "A mudar de utilizador…"
     },
     "set_password": {
       "title": "Definir uma palavra-passe",
@@ -2803,8 +2803,8 @@
     },
     "remove_password": {
       "title": "Remover a palavra-passe?",
-      "body": "Qualquer pessoa que use este computador poderá abrir o seu perfil com um clique.",
-      "lock_warning": "Remover a palavra-passe também desativa o bloqueio da app para este perfil.",
+      "body": "Qualquer pessoa que use este computador poderá iniciar sessão como o utilizador com um clique.",
+      "lock_warning": "Remover a palavra-passe também desativa o bloqueio da app para este utilizador.",
       "action": "Remover palavra-passe",
       "pending": "A remover a palavra-passe…",
       "done": "Palavra-passe removida.",

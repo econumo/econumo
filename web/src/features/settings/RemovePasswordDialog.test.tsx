@@ -66,14 +66,14 @@ afterEach(() => {
 it('warns that one click will open the profile, and about the app lock only when one is set', async () => {
   renderDialog()
   expect(await screen.findByRole('dialog', { name: 'Remove password?' })).toBeInTheDocument()
-  expect(screen.getByText('Anyone using this computer will be able to open your profile with one click.')).toBeInTheDocument()
-  expect(screen.queryByText('Removing your password also turns off app lock for this profile.')).not.toBeInTheDocument()
+  expect(screen.getByText('Anyone using this computer will be able to sign in as you with one click.')).toBeInTheDocument()
+  expect(screen.queryByText('Removing your password also turns off app lock for this user.')).not.toBeInTheDocument()
 })
 
 it('warns that the app lock goes too', async () => {
   writeConfig(testConfig())
   renderDialog()
-  expect(await screen.findByText('Removing your password also turns off app lock for this profile.')).toBeInTheDocument()
+  expect(await screen.findByText('Removing your password also turns off app lock for this user.')).toBeInTheDocument()
 })
 
 it('asks for the current password before sending anything', async () => {

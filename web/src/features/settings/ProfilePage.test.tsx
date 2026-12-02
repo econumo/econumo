@@ -880,14 +880,14 @@ describe('desktop profile controls', () => {
     sessionStorage.clear()
   })
 
-  it('reads "Switch profile" and asks before returning to the chooser', async () => {
+  it('reads "Switch user" and asks before returning to the chooser', async () => {
     const user = userEvent.setup()
     renderPage()
-    await user.click(await screen.findByRole('button', { name: 'Switch profile' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Switch profile?' })
-    expect(within(dialog).getByText('Return to the profile chooser on this computer?')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Switch user' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Switch user?' })
+    expect(within(dialog).getByText('Return to the user list on this computer?')).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'Switch profile' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Switch user' }))
     expect(await screen.findByText('LOGOUT ROUTE')).toBeInTheDocument()
     expect(screen.getByTestId('logout-state')).toHaveTextContent('{"switchProfile":true}')
   })
@@ -950,7 +950,7 @@ describe('desktop profile controls', () => {
     server.use(...coreHandlers({ user: { ...fixtureUser, hasPassword: true } }))
     renderPage()
     expect(await screen.findByText('Log out')).toBeInTheDocument()
-    expect(screen.queryByText('Switch profile')).not.toBeInTheDocument()
+    expect(screen.queryByText('Switch user')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Remove password' })).not.toBeInTheDocument()
     expect(screen.getByText('Change password')).toBeInTheDocument()
   })
