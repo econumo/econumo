@@ -545,6 +545,9 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if cfg.SimpleFINDisabled {
 		importsSvc.DisableProvider(model.ImportProviderSimpleFIN)
 	}
+	if cfg.AppleWalletDisabled {
+		importsSvc.DisableProvider(model.ImportProviderAppleWallet)
+	}
 	importsSvc.RegisterParser(model.ImportProviderAppleWallet, applewallet.Parser{})
 	importsSvc.RegisterParser(model.ImportProviderSimpleFIN, simplefin.Parser{})
 	if seams.ImportProviders == nil {
@@ -597,7 +600,8 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	// Disabled means unrouted: with SimpleFIN off its credential and sync
 	// routes 404.
 	importsAPI := handlerimports.RegisterAPI(importsHandlers, authn, handlerimports.Providers{
-		SimpleFIN: !cfg.SimpleFINDisabled,
+		SimpleFIN:   !cfg.SimpleFINDisabled,
+		AppleWallet: !cfg.AppleWalletDisabled,
 	})
 
 	registerAPI := router.Compose(

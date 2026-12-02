@@ -223,7 +223,7 @@ func TestRuntimeConfigOverrides(t *testing.T) {
 	// the dist file), so every key is present: the ones explicitly set above,
 	// plus every other key at its default (LILTAG_CONFIG_URL, LILTAG_CACHE_TTL,
 	// INSTANCE_ID, VERSION, VERSION_LABEL, VERSION_REF, IMPORT_MATCHER).
-	want := `window.econumoConfig = {"AI_DECISIONS_ENABLED":false,"AI_ENABLED":false,"ALLOW_CUSTOM_API":false,"ALLOW_REGISTRATION":false,"BILLING_URL":"https://pay.example.test/cloud/","FEEDBACK":true,"IMPORT_MATCHER":{"matchDays":0,"tipDays":0,"tipTolerancePct":0,"tokenMinLength":0},"IMPORT_SIMPLEFIN":true,"INSTANCE_ID":"","LILTAG_CACHE_TTL":0,"LILTAG_CONFIG_URL":"/liltag-config.json","MCP_URL":"https://econumo.example.test/mcp","PASSWORD_LOGIN":true,"VERSION":null,"VERSION_LABEL":null,"VERSION_REF":""};`
+	want := `window.econumoConfig = {"AI_DECISIONS_ENABLED":false,"AI_ENABLED":false,"ALLOW_CUSTOM_API":false,"ALLOW_REGISTRATION":false,"APP_MODE":"server","BILLING_URL":"https://pay.example.test/cloud/","DESKTOP_EXECUTABLE":"","DESKTOP_MCP_URL":"","FEEDBACK":true,"IMPORT_APPLE_WALLET":true,"IMPORT_MATCHER":{"matchDays":0,"tipDays":0,"tipTolerancePct":0,"tokenMinLength":0},"IMPORT_SIMPLEFIN":true,"INSTANCE_ID":"","LILTAG_CACHE_TTL":0,"LILTAG_CONFIG_URL":"/liltag-config.json","MCP_URL":"https://econumo.example.test/mcp","PASSWORD_LOGIN":true,"VERSION":null,"VERSION_LABEL":null,"VERSION_REF":""};`
 	if !strings.Contains(body, want) {
 		t.Fatalf("config body missing %q:\n%s", want, body)
 	}
@@ -517,5 +517,47 @@ func TestResponsesAreGzipped(t *testing.T) {
 	got, _ := io.ReadAll(zr)
 	if string(got) != body {
 		t.Fatalf("round trip mismatch")
+	}
+}
+
+func servedConfig(t *testing.T, cfg config.Config) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "econumo-config.js"), []byte("window.econumoConfig={};"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(router.New(router.Deps{SPA: os.DirFS(dir), Cfg: cfg}))
+	t.Cleanup(srv.Close)
+	resp := get(t, srv, http.MethodGet, "/econumo-config.js")
+	defer resp.Body.Close()
+	return readBody(t, resp)
+}
+
+func TestServedConfig_ServerModeDefaults(t *testing.T) {
+	body := servedConfig(t, config.Config{})
+	for _, want := range []string{`"APP_MODE":"server"`, `"IMPORT_APPLE_WALLET":true`, `"DESKTOP_MCP_URL":""`, `"DESKTOP_EXECUTABLE":""`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %s:\n%s", want, body)
+		}
+	}
+}
+
+func TestServedConfig_DesktopMode(t *testing.T) {
+	body := servedConfig(t, config.Config{
+		Mode:                config.ModeDesktop,
+		Port:                "47000",
+		DesktopExecutable:   "/Applications/Econumo.app/Contents/MacOS/Econumo",
+		AppleWalletDisabled: true,
+		AllowRegistration:   true,
+	})
+	for _, want := range []string{
+		`"APP_MODE":"desktop"`, `"IMPORT_APPLE_WALLET":false`,
+		`"DESKTOP_MCP_URL":"http://127.0.0.1:47000/mcp"`,
+		`"DESKTOP_EXECUTABLE":"/Applications/Econumo.app/Contents/MacOS/Econumo"`,
+		`"AI_ENABLED":false`, `"ALLOW_REGISTRATION":true`, `"MCP_URL":""`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %s:\n%s", want, body)
+		}
 	}
 }
