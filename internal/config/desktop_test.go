@@ -1,0 +1,102 @@
+package config
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/econumo/econumo/internal/model"
+)
+
+func TestLoad_ModeDefaultsToServer(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Mode != ModeServer || c.Desktop() {
+		t.Fatalf("Mode = %q, Desktop() = %v", c.Mode, c.Desktop())
+	}
+}
+
+func TestLoad_ModeRejectsUnknownValue(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	t.Setenv("ECONUMO_MODE", "desk")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "ECONUMO_MODE") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLoad_DesktopRefusesPostgres(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://u:p@h/db")
+	t.Setenv("ECONUMO_MODE", "desktop")
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "desktop") || !strings.Contains(err.Error(), "sqlite") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLoad_DesktopAppliesProfile(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	t.Setenv("ECONUMO_MODE", "desktop")
+	t.Setenv("ECONUMO_AI_DSN", "openrouter://k@openrouter.ai?model=m")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Desktop() || c.AIEnabled || !c.AppleWalletDisabled {
+		t.Fatalf("Desktop=%v AIEnabled=%v AppleWalletDisabled=%v", c.Desktop(), c.AIEnabled, c.AppleWalletDisabled)
+	}
+}
+
+func TestApplyDesktopMode_ForcesProfile(t *testing.T) {
+	c := Config{
+		DatabaseDriver:        "sqlite",
+		AIDSN:                 "openrouter://k@openrouter.ai?model=m",
+		AIEnabled:             true,
+		AIDecisionsEnabled:    true,
+		AIModel:               "m",
+		AIDecisionModel:       "d",
+		MailProvider:          "resend",
+		AppURL:                "https://x.test",
+		OAuthGoogleClientID:   "g",
+		OIDCIssuerURL:         "https://i.test",
+		BillingURL:            "https://b.test",
+		Affiliates:            []model.AffiliateCookie{{Program: "p", Cookie: "c"}},
+		AdminPort:             "9090",
+		AdminToken:            strings.Repeat("a", 32),
+		TrialDays:             14,
+		EmailVerification:     true,
+		AllowRegistration:     false,
+		PasswordLoginDisabled: true,
+		CheckUpdates:          true,
+	}
+	if err := ApplyDesktopMode(&c); err != nil {
+		t.Fatal(err)
+	}
+	if c.Mode != ModeDesktop || !c.Desktop() {
+		t.Errorf("Mode = %q", c.Mode)
+	}
+	if c.AIEnabled || c.AIDecisionsEnabled || c.AIModel != "" || c.AIDecisionModel != "" {
+		t.Error("AI must be off")
+	}
+	if c.MailProvider != "console" {
+		t.Errorf("MailProvider = %q", c.MailProvider)
+	}
+	if c.AppURL != "" || c.OAuthEnabled() || c.BillingURL != "" || len(c.Affiliates) != 0 {
+		t.Error("hosted surfaces must be cleared")
+	}
+	if c.AdminPort != "" || c.AdminToken != "" {
+		t.Error("admin listener must be cleared")
+	}
+	if c.TrialDays != 0 || c.EmailVerification || !c.AllowRegistration || c.PasswordLoginDisabled || c.CheckUpdates {
+		t.Error("account profile not forced")
+	}
+	if !c.AppleWalletDisabled {
+		t.Error("Apple Wallet must be disabled")
+	}
+
+	pg := Config{DatabaseDriver: "postgresql"}
+	if err := ApplyDesktopMode(&pg); err == nil {
+		t.Error("postgresql must be refused")
+	}
+}
