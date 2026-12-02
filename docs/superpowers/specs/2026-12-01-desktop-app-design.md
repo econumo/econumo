@@ -104,14 +104,10 @@ How the desktop binary shows the app:
 
 ### 1b. Currencies on a new desktop database
 
-Migrations seed only USD, the onboarding currency picker lists only stored currencies, and
-desktop has no rates source (rate changes are postponed). So in desktop mode, on boot, every
-ISO 4217 currency missing from the database is added WITHOUT rates, through the same path as
-`currency:add` (names and symbols from the ICU tables in `internal/currency/names.go`);
-idempotent, never touches existing rows. Single-currency users pick theirs and need no rates;
-cross-currency conversion waits for the postponed rates work (custom currencies with a typed
-rate still work as today). `CurrencyBase` stays `USD`. (My call, the user has not confirmed
-it yet; alternatives were asking for one currency at first run, or leaving USD only.)
+Left as is (user decision). Migrations seed only USD and desktop adds no currencies; a user
+who budgets in another currency creates it under Settings -> Currencies (custom currency,
+typed rate), as on a server. `CurrencyBase` stays `USD`. Revisit with the postponed rates
+work.
 
 ### 2. Offline mode off in desktop
 
