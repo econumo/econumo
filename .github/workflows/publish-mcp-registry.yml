@@ -43,7 +43,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version="$(.github/scripts/latest-release.sh)"
+          version="$(sh .github/scripts/latest-release.sh)"
           version="${version#v}"
           jq --arg v "$version" '.version = $v' deploy/mcp/server.json > "$RUNNER_TEMP/server.json"
           mv "$RUNNER_TEMP/server.json" deploy/mcp/server.json
