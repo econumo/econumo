@@ -483,8 +483,8 @@ describe('Clear cache and reload', () => {
     }
     server.events.on('request:start', record)
     onTestFinished(() => server.events.removeListener('request:start', record))
-    const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
-    onTestFinished(() => offline.mockRestore())
+    onlineManager.setOnline(false)
+    onTestFinished(() => onlineManager.setOnline(true))
 
     await user.click(screen.getByRole('button', { name: 'Clear cache and reload' }))
     expect(await screen.findByText("You're offline. Clear the cache and reload when you're back online.")).toBeInTheDocument()
@@ -500,8 +500,9 @@ describe('Clear cache and reload', () => {
     const queryClient = renderPage()
     await waitFor(() => expect(queryClient.getQueryState(queryKeys.transactions)?.status).toBe('success'))
     await waitFor(() => expect(queryClient.isFetching()).toBe(0))
-    onlineManager.setOnline(false)
     onTestFinished(() => onlineManager.setOnline(true))
+    // the connection drops right after the reload's online check
+    vi.mocked(trackEvent).mockImplementationOnce(() => onlineManager.setOnline(false))
     const row = screen.getByRole('button', { name: 'Clear cache and reload' })
     await user.click(row)
     await waitFor(() => expect(queryClient.getQueryState(queryKeys.transactions)?.fetchStatus).toBe('paused'))
