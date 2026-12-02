@@ -220,3 +220,38 @@ func TestNewPort_ReplacesTheSavedPort(t *testing.T) {
 		t.Fatalf("file holds %q, want %q", got, p)
 	}
 }
+
+func TestStartServer_RetriesOnANewPortAfterATakenOne(t *testing.T) {
+	restoreEnv(t)
+	dir := t.TempDir()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	_, taken, _ := net.SplitHostPort(l.Addr().String())
+	cfg, err := desktopConfig(dir, taken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startServer(cfg); !portTaken(err) {
+		t.Fatalf("first start: %v", err)
+	}
+	port, err := newPort(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err = desktopConfig(dir, port); err != nil {
+		t.Fatal(err)
+	}
+	srv, err := startServer(cfg)
+	if err != nil {
+		t.Fatalf("second start: %v", err)
+	}
+	srv.cancel()
+	select {
+	case <-srv.done:
+	case <-time.After(15 * time.Second):
+		t.Fatal("server did not stop")
+	}
+}

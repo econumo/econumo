@@ -4670,7 +4670,12 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       Connect step offer "Create a token": it shows the token once, the Claude
       Desktop config, the Claude Code command and the URL + header, each with a
       Copy button; the new token is listed in Settings -> Personal tokens, where
-      it can be revoked.
+      it can be revoked. Under `econumo serve` with `ECONUMO_MODE=desktop` (no
+      app executable) the Claude Desktop config is left out; the rest stays.
+- [ ] With the app quit, Claude Desktop's next Econumo tool call answers
+      "Econumo is not running. Open the Econumo app and try again."; after the
+      app is reopened (even on a new port) the next call works without
+      restarting Claude Desktop.
 - [ ] Analytics events carry `app_mode` `desktop` there and `server` on a
       server install.
 
