@@ -234,8 +234,11 @@ func TestStartServer_RetriesOnANewPortAfterATakenOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := startServer(cfg); !portTaken(err) {
+	if _, err := startServer(cfg, dir); !portTaken(err) {
 		t.Fatalf("first start: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "listening")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a failed start published a port: %v", err)
 	}
 	port, err := newPort(dir)
 	if err != nil {
@@ -244,14 +247,44 @@ func TestStartServer_RetriesOnANewPortAfterATakenOne(t *testing.T) {
 	if cfg, err = desktopConfig(dir, port); err != nil {
 		t.Fatal(err)
 	}
-	srv, err := startServer(cfg)
+	srv, err := startServer(cfg, dir)
 	if err != nil {
 		t.Fatalf("second start: %v", err)
 	}
-	srv.cancel()
+	if got, err := readListening(dir); err != nil || got != port {
+		t.Fatalf("listening holds %q (%v), want %q", got, err, port)
+	}
+	if fi, err := os.Stat(filepath.Join(dir, "listening")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("listening mode: %v %v", fi, err)
+	}
+	srv.stop()
+	if _, err := os.Stat(filepath.Join(dir, "listening")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("listening outlived the quit: %v", err)
+	}
 	select {
 	case <-srv.done:
 	case <-time.After(15 * time.Second):
 		t.Fatal("server did not stop")
+	}
+}
+
+func TestListening_PublishReadWithdraw(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := readListening(dir); err == nil {
+		t.Fatal("want error before publishing")
+	}
+	if err := publishListening(dir, "127.0.0.1:43123"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readListening(dir); err != nil || got != "43123" {
+		t.Fatalf("got %q %v", got, err)
+	}
+	withdrawListening(dir)
+	withdrawListening(dir)
+	if _, err := readListening(dir); err == nil {
+		t.Fatal("want error after withdrawing")
+	}
+	if err := publishListening(dir, "not-an-address"); err == nil {
+		t.Fatal("want error for a bad address")
 	}
 }

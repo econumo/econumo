@@ -4675,7 +4675,8 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
 - [ ] With the app quit, Claude Desktop's next Econumo tool call answers
       "Econumo is not running. Open the Econumo app and try again."; after the
       app is reopened (even on a new port) the next call works without
-      restarting Claude Desktop.
+      restarting Claude Desktop. While the app is still starting (before its
+      window appears) a call answers the same "not running" message.
 - [ ] Analytics events carry `app_mode` `desktop` there and `server` on a
       server install.
 

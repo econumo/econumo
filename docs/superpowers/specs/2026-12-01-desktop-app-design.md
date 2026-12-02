@@ -146,7 +146,9 @@ work.
   a stateless relay that reads newline-delimited JSON-RPC from stdin, POSTs each message to
   the running app's `/mcp` with `ECONUMO_TOKEN` as the bearer, and writes the response to
   stdout. The server runs the SDK in stateless JSON-response mode, so one request = one
-  response; notifications get no output. The port is read from the data folder.
+  response; notifications get no output. The port is read from the data folder's
+  `listening` file, written only once the app's listener is bound and removed on quit; the
+  relay uses it only while the app holds its instance lock, never the saved `port` file.
 - If the app is not running, the relay answers every request with a JSON-RPC error whose
   message tells the user to open Econumo. It never opens the database itself (one process
   owns the SQLite file).

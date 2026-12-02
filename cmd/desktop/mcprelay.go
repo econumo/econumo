@@ -250,8 +250,11 @@ func sanitizeErr(err error) string {
 
 var errAppNotRunning = errors.New("econumo is not running")
 
-// appEndpoint checks the instance lock before reading the port: a saved port
-// outlives the app and may now belong to another local process.
+// appEndpoint requires the instance lock and then the listening file, in that
+// order: the lock alone is held through startup (backup, migrations, bind),
+// when the saved port may still belong to another local process, and a
+// listening file left by a crash is stale unless a running app holds the lock.
+// The saved port file is never used.
 func appEndpoint(dir string) (string, error) {
 	running, err := appRunning(dir)
 	if err != nil {
@@ -260,7 +263,7 @@ func appEndpoint(dir string) (string, error) {
 	if !running {
 		return "", errAppNotRunning
 	}
-	port, err := readPort(dir)
+	port, err := readListening(dir)
 	if err != nil {
 		return "", err
 	}

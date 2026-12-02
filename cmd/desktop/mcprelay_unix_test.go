@@ -17,7 +17,9 @@ import (
 	"time"
 )
 
-func relayToSavedPort(t *testing.T, dir string, hits *atomic.Int32) string {
+const notRunningReply = `{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"Econumo is not running. Open the Econumo app and try again."}}`
+
+func countingMCPServer(t *testing.T, hits *atomic.Int32) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -33,9 +35,18 @@ func relayToSavedPort(t *testing.T, dir string, hits *atomic.Int32) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "port"), []byte(port+"\n"), 0o600); err != nil {
+	return port
+}
+
+func writeDataFile(t *testing.T, dir, name, port string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(port+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func relayThroughAppEndpoint(t *testing.T, dir string) string {
+	t.Helper()
 	var out bytes.Buffer
 	endpoint := func() (string, error) { return appEndpoint(dir) }
 	in := `{"jsonrpc":"2.0","id":1,"method":"ping"}` + "\n" + `{"jsonrpc":"2.0","method":"notifications/initialized"}` + "\n"
@@ -45,31 +56,55 @@ func relayToSavedPort(t *testing.T, dir string, hits *atomic.Int32) string {
 	return strings.TrimSpace(out.String())
 }
 
-func TestAppEndpoint_SendsNothingWhenTheAppIsNotRunning(t *testing.T) {
-	dir := t.TempDir()
-	var hits atomic.Int32
-	got := relayToSavedPort(t, dir, &hits)
-	want := `{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"Econumo is not running. Open the Econumo app and try again."}}`
-	if got != want {
-		t.Fatalf("got %s", got)
-	}
-	if n := hits.Load(); n != 0 {
-		t.Fatalf("the process on the saved port got %d requests", n)
-	}
-}
-
-func TestAppEndpoint_RelaysWhileTheAppHoldsItsLock(t *testing.T) {
-	dir := t.TempDir()
+func holdLock(t *testing.T, dir string) {
+	t.Helper()
 	release, err := acquireLock(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer release()
+	t.Cleanup(release)
+}
+
+func TestAppEndpoint_SendsNothingWhenTheAppIsNotRunning(t *testing.T) {
+	dir := t.TempDir()
 	var hits atomic.Int32
-	if got := relayToSavedPort(t, dir, &hits); got != `{"jsonrpc":"2.0","id":1,"result":{}}` {
+	port := countingMCPServer(t, &hits)
+	writeDataFile(t, dir, "port", port)
+	writeDataFile(t, dir, "listening", port)
+	if got := relayThroughAppEndpoint(t, dir); got != notRunningReply {
 		t.Fatalf("got %s", got)
 	}
-	if n := hits.Load(); n != 2 {
-		t.Fatalf("hits %d", n)
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("the process on the stale port got %d requests", n)
+	}
+}
+
+func TestAppEndpoint_SendsNothingWhileTheAppIsStarting(t *testing.T) {
+	dir := t.TempDir()
+	holdLock(t, dir)
+	var squatter atomic.Int32
+	writeDataFile(t, dir, "port", countingMCPServer(t, &squatter))
+	if got := relayThroughAppEndpoint(t, dir); got != notRunningReply {
+		t.Fatalf("got %s", got)
+	}
+	if n := squatter.Load(); n != 0 {
+		t.Fatalf("the process on the saved port got %d requests", n)
+	}
+}
+
+func TestAppEndpoint_RelaysToTheListeningPortNotTheSavedOne(t *testing.T) {
+	dir := t.TempDir()
+	holdLock(t, dir)
+	var squatter, app atomic.Int32
+	writeDataFile(t, dir, "port", countingMCPServer(t, &squatter))
+	writeDataFile(t, dir, "listening", countingMCPServer(t, &app))
+	if got := relayThroughAppEndpoint(t, dir); got != `{"jsonrpc":"2.0","id":1,"result":{}}` {
+		t.Fatalf("got %s", got)
+	}
+	if n := app.Load(); n != 2 {
+		t.Fatalf("app hits %d", n)
+	}
+	if n := squatter.Load(); n != 0 {
+		t.Fatalf("the process on the saved port got %d requests", n)
 	}
 }

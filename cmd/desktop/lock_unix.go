@@ -46,8 +46,8 @@ func acquireLock(dir string) (func(), error) {
 	}, nil
 }
 
-// appRunning reports whether the app holds its instance lock, so the relay
-// never sends the token to whatever process has taken a stale saved port.
+// appRunning reports whether the app holds its instance lock. It is not proof
+// that the app is serving yet: see appEndpoint.
 func appRunning(dir string) (bool, error) {
 	f, err := os.Open(filepath.Join(dir, "econumo.lock"))
 	if errors.Is(err, os.ErrNotExist) {

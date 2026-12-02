@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -36,13 +37,38 @@ func dataDir() (string, error) {
 }
 
 func readPort(dir string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(dir, "port"))
+	return readPortFile(filepath.Join(dir, "port"))
+}
+
+// readListening reads the port the running app's listener is bound to. Unlike
+// port (the choice for the next launch, written before the bind), it exists
+// only while the app serves on that port, so it is all the relay may trust.
+func readListening(dir string) (string, error) {
+	return readPortFile(filepath.Join(dir, "listening"))
+}
+
+func publishListening(dir, addr string) error {
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(filepath.Join(dir, "listening"), []byte(port+"\n"))
+}
+
+func withdrawListening(dir string) {
+	if err := os.Remove(filepath.Join(dir, "listening")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("could not remove the listening file", "err", err)
+	}
+}
+
+func readPortFile(path string) (string, error) {
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
 	port := strings.TrimSpace(string(b))
 	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
-		return "", fmt.Errorf("invalid port file content %q", port)
+		return "", fmt.Errorf("invalid content %q in %s", port, filepath.Base(path))
 	}
 	return port, nil
 }
@@ -85,8 +111,8 @@ func portTaken(err error) bool {
 	return errors.Is(err, syscall.EADDRINUSE)
 }
 
-// writeFileAtomic lets the relay read the port file while the app rewrites it
-// without ever seeing a truncated one.
+// writeFileAtomic lets the relay read the listening file while the app writes
+// it without ever seeing a truncated one.
 func writeFileAtomic(path string, data []byte) error {
 	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp*")
 	if err != nil {

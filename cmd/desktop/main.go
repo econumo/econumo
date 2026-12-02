@@ -83,6 +83,10 @@ func runApp() int {
 		return 1
 	}
 	defer release()
+	// A crash or a kill leaves the file behind; holding the lock proves no
+	// other copy is serving on that port.
+	withdrawListening(dir)
+	defer withdrawListening(dir)
 
 	logFile, err := openLog(dir)
 	if err != nil {
@@ -109,7 +113,7 @@ func runApp() int {
 		slog.Warn("database backup failed", "err", err)
 	}
 
-	srv, err := startServer(cfg)
+	srv, err := startServer(cfg, dir)
 	if portTaken(err) {
 		if port, err = newPort(dir); err != nil {
 			slog.Error("port selection failed", "err", err)
@@ -120,13 +124,13 @@ func runApp() int {
 			slog.Error("configuration failed", "err", err)
 			return 1
 		}
-		srv, err = startServer(cfg)
+		srv, err = startServer(cfg, dir)
 	}
 	if err != nil {
 		slog.Error("server stopped before listening", "err", err)
 		return 1
 	}
-	defer srv.cancel()
+	defer srv.stop()
 
 	stopped := make(chan struct{})
 	go func() {
@@ -136,7 +140,7 @@ func runApp() int {
 		}
 		close(stopped)
 	}()
-	quit := serverQuit(srv.cancel, stopped, 10*time.Second)
+	quit := serverQuit(srv.stop, stopped, 10*time.Second)
 	if err := runWindow("http://127.0.0.1:"+port+"/", quit); err != nil {
 		slog.Error("window failed", "err", err)
 		quit()
@@ -149,20 +153,36 @@ type runningServer struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	done   <-chan error
+	dir    string
+}
+
+// stop withdraws the published port before the listener closes, so the relay
+// never sends the token to a port the app is giving up.
+func (s runningServer) stop() {
+	withdrawListening(s.dir)
+	s.cancel()
 }
 
 // startServer returns once the listener is bound, or with the error that
-// stopped serve before it was.
-func startServer(cfg config.Config) (runningServer, error) {
+// stopped serve before it was. It publishes the bound port to the relay
+// (the listening file) only from serve's bind callback.
+func startServer(cfg config.Config, dir string) (runningServer, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	listening := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		done <- serve.Run(ctx, cfg, serve.Options{OnListening: func(string) { close(listening) }})
+		err := serve.Run(ctx, cfg, serve.Options{OnListening: func(addr string) {
+			if err := publishListening(dir, addr); err != nil {
+				slog.Error("could not publish the listening port; AI apps cannot connect", "err", err)
+			}
+			close(listening)
+		}})
+		withdrawListening(dir)
+		done <- err
 	}()
 	select {
 	case <-listening:
-		return runningServer{ctx: ctx, cancel: cancel, done: done}, nil
+		return runningServer{ctx: ctx, cancel: cancel, done: done, dir: dir}, nil
 	case err := <-done:
 		cancel()
 		return runningServer{}, err
