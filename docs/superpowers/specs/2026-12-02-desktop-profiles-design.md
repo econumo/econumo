@@ -33,6 +33,8 @@ Two pieces generalise and help servers too, so they are built for both:
 - Exchange rates (still postponed), auto-update, Windows.
 - Changing email on desktop (stays hidden; CLI `user:change-email`).
 - Removing a password once set (later; "Change password" works).
+- Deleting a profile from the profile screen (later; renaming is the existing name setting, and
+  `user:deactivate` hides a profile). (My call.)
 - A sharing on/off flag (`ECONUMO_SHARING`): not needed once profiles auto-connect. Dropped.
 - Any change to how a server signs people in.
 
@@ -77,7 +79,9 @@ conversation):
   accordingly.
 - Users that existed before the flag was switched on are not touched. A new CLI command
   `connection:connect-all` connects every pair of active users that is not yet connected
-  (idempotent, prints how many connections it created).
+  (idempotent, prints how many connections it created). Both connect by looping the existing
+  `ConnectUsers`; one insert per existing active user is fine at the instance sizes that would
+  turn this on. (My call.)
 - A connection exposes only what a normal connection does (name, avatar, appearing in share
   pickers); accounts and budgets still need an explicit share.
 - On servers the Connections page and invite codes stay as they are even with the flag on
@@ -87,8 +91,14 @@ conversation):
 
 - `cmd/desktop` generates 32 random bytes per launch (base64url), sets `Config.DesktopKey`
   (no env var, never logged) and loads the window at `http://127.0.0.1:<port>/#desktop-key=<key>`.
-- The SPA reads the fragment at boot, keeps the key in `sessionStorage` (survives ⌘R, gone with
-  the window), and removes the fragment from the URL with `history.replaceState`.
+- The SPA reads the fragment at boot, keeps the key in `sessionStorage`, and removes the
+  fragment from the URL with `history.replaceState`. The macOS shell keeps one WKWebView for the
+  app's life (closing the window hides it; a Dock click shows the same view), so the key survives
+  ⌘R and window close. Any shell path that creates a new web view must load
+  `/#desktop-key=<key>` again from the key Go holds.
+- Without a key (for example `http://127.0.0.1:<port>` opened in an ordinary browser tab) the
+  profile screen is not shown; the SPA shows the email + password sign-in, which still works for
+  profiles that have a password. (My call.)
 - New routes, mounted only in desktop mode (server mode: not mounted, so the route set and
   goldens are unchanged). Each requires header `X-Econumo-Desktop-Key` equal to `DesktopKey`
   (constant-time compare); missing or wrong -> the frozen 401 "Invalid access token".
@@ -96,12 +106,16 @@ conversation):
     `hasPassword`. No emails.
   - `POST /api/v1/user/open-profile` `{id, password?}` -> `{token, user}` (the login shape). A
     profile without a password opens as is; a profile with one requires the correct password,
-    checked like `login` (same hash verification, same rate limit scope and same wrong-password
-    error). This keeps emails out of the window entirely.
+    checked like `login` (same hash verification and same wrong-password error). Rate limiting
+    counts wrong passwords per profile id (every caller is loopback, so IP adds nothing);
+    passwordless opens are not counted. (My call.) This keeps emails out of the window entirely.
   - `POST /api/v1/user/create-profile` `{name, email, password?}` -> `{token, user}`. Creates
     the user through the same path as registration (`persistNewUser`): password given -> argon2id
     user, absent/empty -> passwordless (`AlgorithmNone`); no trial, no verification, auto-connect
     applies. Same name/email/password validation rules and messages as registration.
+- Desktop mode now forces `AllowRegistration = false` (it forced `true` before this change):
+  `create-profile` replaces self-registration, so no program without the key can create a user
+  that auto-connect would join to every profile. (My call.)
 - The existing `login` route keeps working in desktop mode (CLI-made or copied users can still
   sign in by email), but the profile screen does not use it.
 - `POST /api/v1/user/set-password` `{password}` (authenticated, desktop mode only): a
@@ -132,8 +146,11 @@ conversation):
    [ (A) Anna ]  [ (D) Dmitry 🔒 ]  [ + Add profile ]
 ```
 
-- Settings: "Sign out" becomes "Switch profile" in desktop mode (ends the session, returns to
-  the profile screen, keeps every app lock). "Set a password" appears for passwordless profiles
+- Settings: "Sign out" becomes "Switch profile" in desktop mode. It is today's sign-out path
+  (`logout-user` revokes the session server-side; the client clears the token, the query cache
+  and the IndexedDB transaction store, and bumps the epoch), except that it keeps every app lock
+  and returns to the profile screen. Relaunching without switching reopens the last profile with
+  its stored session, behind that profile's lock. (My call.) "Set a password" appears for passwordless profiles
   (calls `set-password`); "Change password" for profiles with one.
 - Connections page and invite codes hidden in desktop mode; share dialogs keep working off the
   connection list (every local profile is connected).
@@ -149,11 +166,16 @@ conversation):
   user's lock.
 - The gate (`RequireAuth`) needs the signed-in user's id before rendering anything: it is stored
   alongside the token at every sign-in/open-profile, so the lock applies before data is shown.
+- Sessions from before the update have a token but no stored id. The gate takes the id from the
+  persisted current-user query cache; if that is unavailable (cache cleared, offline first start)
+  and a legacy device lock exists, it shows the lock screen against the legacy lock, fails
+  closed, and finishes the migration once the id is known. (My call.)
 - Signing out (server) and switching profile (desktop) keep the user's lock. "Forgot PIN" still
   signs out and removes that user's lock, as today.
 - Migration: on the first load after the update, a legacy device lock is moved to the signed-in
-  user's key; with nobody signed in, it moves to the next user who signs in on that device. No
-  lock is dropped.
+  user's key; with nobody signed in, it moves to the next user who signs in on that device (on
+  desktop, whoever opens a profile first; acceptable because desktop builds have only existed
+  for testing). No lock is dropped. (My call.)
 
 ### 5. Existing databases
 
