@@ -2756,6 +2756,39 @@
       "copied": "已复制"
     }
   },
+  "profiles": {
+    "choose_title": "谁在使用 Econumo？",
+    "add": "添加个人资料",
+    "back": "返回个人资料列表",
+    "loading": "正在加载个人资料…",
+    "load_failed": "无法加载个人资料。",
+    "retry": "重试",
+    "too_many": "尝试次数过多，请稍后再试。",
+    "too_many_in": "尝试次数过多，请在 {minutes} 分钟后重试。",
+    "open_failed": "无法打开 {name} 的个人资料，请重试。",
+    "tile": {
+      "open": "打开 {name} 的个人资料",
+      "open_locked": "打开 {name} 的个人资料，需要密码",
+      "opening": "正在打开…"
+    },
+    "create": {
+      "first_title": "创建您的个人资料",
+      "add_title": "添加个人资料",
+      "email_help": "此地址仅在您以后迁移到服务器时用作身份标识。Econumo 从不向其发送邮件。",
+      "password_label": "密码（可选）",
+      "password_help": "如果忘记密码，只能通过“终端”重置。",
+      "action": "创建个人资料",
+      "pending": "正在创建个人资料…",
+      "failed": "无法创建您的个人资料，请重试。"
+    },
+    "password": {
+      "title": "打开 {name} 的个人资料",
+      "action": "打开个人资料",
+      "pending": "正在打开个人资料…",
+      "required": "请输入密码。",
+      "wrong": "密码错误，请重试。"
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "此值不能为空。",

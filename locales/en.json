@@ -2756,6 +2756,39 @@
       "copied": "Copied"
     }
   },
+  "profiles": {
+    "choose_title": "Who is using Econumo?",
+    "add": "Add profile",
+    "back": "Back to profiles",
+    "loading": "Loading profiles…",
+    "load_failed": "Couldn't load profiles.",
+    "retry": "Try again",
+    "too_many": "Too many attempts. Try again later.",
+    "too_many_in": "Too many attempts. Try again in {minutes} min.",
+    "open_failed": "Couldn't open {name}'s profile. Try again.",
+    "tile": {
+      "open": "Open {name}'s profile",
+      "open_locked": "Open {name}'s profile, password required",
+      "opening": "Opening…"
+    },
+    "create": {
+      "first_title": "Create your profile",
+      "add_title": "Add profile",
+      "email_help": "This address only identifies you if you later move to a server. Econumo never sends email to it.",
+      "password_label": "Password (optional)",
+      "password_help": "If you forget your password, you can only reset it from Terminal.",
+      "action": "Create profile",
+      "pending": "Creating profile…",
+      "failed": "Couldn't create your profile. Try again."
+    },
+    "password": {
+      "title": "Open {name}'s profile",
+      "action": "Open profile",
+      "pending": "Opening profile…",
+      "required": "Enter your password.",
+      "wrong": "Incorrect password. Try again."
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "This value should not be blank.",

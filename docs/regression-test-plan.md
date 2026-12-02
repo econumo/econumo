@@ -4674,7 +4674,34 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       writes stay enabled when the machine has no network.
 - [ ] The install banner and the Settings "Install the app" prompts do not
       appear.
-- [ ] The sign-in page has no "Forgot password?" button.
+- [ ] The app window opens on the profile screen, never on Sign in / Sign up:
+      visiting `/login` or `/register` there lands on it, and so does a
+      signed-out visit to any app page.
+- [ ] First run (no users): "Create your profile" with Name, Email (helper:
+      only an identity for a later move to a server, no email is sent) and
+      "Password (optional)" (helper: a forgotten password is reset only from
+      Terminal), and no "Back to profiles". "Create profile" with the password
+      left empty opens the app as the new profile at once; the next launch shows
+      its tile without a lock. With a password of fewer than 8 characters the
+      form refuses it; a taken email shows the server's "User already exists".
+- [ ] With profiles: "Who is using Econumo?" shows a tile per active user
+      (avatar + name, a lock icon on a profile with a password) and "Add
+      profile", 3 per row on a wide window, 2 on a narrow one, 1 below 360 px.
+      Add profile opens the same form with "Back to profiles"; Escape also
+      goes back, with focus on the tile that was left.
+- [ ] Clicking a profile without a password opens it with one click (it shows
+      "Opening…"); if that profile has an app lock, its PIN/pattern is asked.
+- [ ] Clicking a locked profile asks "Open <name>'s profile" with a Password
+      field; "Open profile" with the field empty (button or Enter) shows
+      "Enter your password." and sends nothing. A wrong password shows
+      "Incorrect password. Try again." and clears the field; the right one
+      opens the app without asking that profile's PIN right away. After too
+      many wrong passwords: "Too many attempts. Try again in N min.", and the
+      prompt refuses to send until then; other profiles still open.
+- [ ] `http://127.0.0.1:<port>` opened in an ordinary browser tab (no desktop
+      key) shows the email + password sign-in instead of the profile screen,
+      and `/profiles` there goes to it.
+- [ ] That sign-in page has no "Forgot password?" button.
 - [ ] Settings -> Personal settings has no "Change email" row and no "Set a
       password" row.
 - [ ] Settings -> Data has no Apple Wallet row and the Getting started Connect

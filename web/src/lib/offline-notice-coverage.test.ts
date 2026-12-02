@@ -13,6 +13,7 @@ const NO_NOTICE: Record<string, string> = {
   AppLockPage: 'local device setting, works offline',
   LoginPage: 'signed out',
   RegistrationPage: 'signed out',
+  ProfileScreen: 'signed out (desktop profile picker)',
   LogoutPage: 'signed out',
   OAuthCallbackPage: 'signed out, a provider redirect',
   NotFoundPage: 'no content',

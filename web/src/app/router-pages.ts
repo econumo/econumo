@@ -1,6 +1,7 @@
 export const RouterPage = {
   LOGIN: '/login',
   REGISTER: '/register',
+  PROFILES: '/profiles',
   LOGOUT: '/logout',
   OAUTH_CALLBACK: '/oauth/callback',
   HOME: '/',

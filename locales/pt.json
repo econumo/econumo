@@ -2756,6 +2756,39 @@
       "copied": "Copiado"
     }
   },
+  "profiles": {
+    "choose_title": "Quem está a usar o Econumo?",
+    "add": "Adicionar perfil",
+    "back": "Voltar aos perfis",
+    "loading": "A carregar perfis…",
+    "load_failed": "Não foi possível carregar os perfis.",
+    "retry": "Tentar novamente",
+    "too_many": "Demasiadas tentativas. Tente novamente mais tarde.",
+    "too_many_in": "Demasiadas tentativas. Tente novamente dentro de {minutes} min.",
+    "open_failed": "Não foi possível abrir o perfil de {name}. Tente novamente.",
+    "tile": {
+      "open": "Abrir o perfil de {name}",
+      "open_locked": "Abrir o perfil de {name}, palavra-passe obrigatória",
+      "opening": "A abrir…"
+    },
+    "create": {
+      "first_title": "Crie o seu perfil",
+      "add_title": "Adicionar perfil",
+      "email_help": "Este endereço só o identifica se mais tarde mudar para um servidor. O Econumo nunca lhe envia emails.",
+      "password_label": "Palavra-passe (opcional)",
+      "password_help": "Se se esquecer da palavra-passe, só a poderá repor a partir do Terminal.",
+      "action": "Criar perfil",
+      "pending": "A criar perfil…",
+      "failed": "Não foi possível criar o seu perfil. Tente novamente."
+    },
+    "password": {
+      "title": "Abrir o perfil de {name}",
+      "action": "Abrir perfil",
+      "pending": "A abrir perfil…",
+      "required": "Introduza a sua palavra-passe.",
+      "wrong": "Palavra-passe incorreta. Tente novamente."
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "Este valor não deve estar vazio.",

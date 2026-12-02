@@ -2756,6 +2756,39 @@
       "copied": "Copié"
     }
   },
+  "profiles": {
+    "choose_title": "Qui utilise Econumo ?",
+    "add": "Ajouter un profil",
+    "back": "Retour aux profils",
+    "loading": "Chargement des profils…",
+    "load_failed": "Impossible de charger les profils.",
+    "retry": "Réessayer",
+    "too_many": "Trop de tentatives. Réessayez plus tard.",
+    "too_many_in": "Trop de tentatives. Réessayez dans {minutes} min.",
+    "open_failed": "Impossible d’ouvrir le profil de {name}. Réessayez.",
+    "tile": {
+      "open": "Ouvrir le profil de {name}",
+      "open_locked": "Ouvrir le profil de {name}, mot de passe requis",
+      "opening": "Ouverture…"
+    },
+    "create": {
+      "first_title": "Créez votre profil",
+      "add_title": "Ajouter un profil",
+      "email_help": "Cette adresse sert uniquement à vous identifier si vous passez plus tard à un serveur. Econumo ne lui envoie jamais d’e-mail.",
+      "password_label": "Mot de passe (facultatif)",
+      "password_help": "Si vous oubliez votre mot de passe, vous ne pourrez le réinitialiser que depuis le Terminal.",
+      "action": "Créer le profil",
+      "pending": "Création du profil…",
+      "failed": "Impossible de créer votre profil. Réessayez."
+    },
+    "password": {
+      "title": "Ouvrir le profil de {name}",
+      "action": "Ouvrir le profil",
+      "pending": "Ouverture du profil…",
+      "required": "Saisissez votre mot de passe.",
+      "wrong": "Mot de passe incorrect. Réessayez."
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "Cette valeur ne doit pas être vide.",

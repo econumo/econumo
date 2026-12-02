@@ -2756,6 +2756,39 @@
       "copied": "Skopiowano"
     }
   },
+  "profiles": {
+    "choose_title": "Kto korzysta z Econumo?",
+    "add": "Dodaj profil",
+    "back": "Wróć do profili",
+    "loading": "Wczytywanie profili…",
+    "load_failed": "Nie udało się wczytać profili.",
+    "retry": "Spróbuj ponownie",
+    "too_many": "Zbyt wiele prób. Spróbuj ponownie później.",
+    "too_many_in": "Zbyt wiele prób. Spróbuj ponownie za {minutes} min.",
+    "open_failed": "Nie udało się otworzyć profilu {name}. Spróbuj ponownie.",
+    "tile": {
+      "open": "Otwórz profil {name}",
+      "open_locked": "Otwórz profil {name}, wymagane hasło",
+      "opening": "Otwieranie…"
+    },
+    "create": {
+      "first_title": "Utwórz swój profil",
+      "add_title": "Dodaj profil",
+      "email_help": "Ten adres identyfikuje Cię tylko wtedy, gdy później przeniesiesz się na serwer. Econumo nigdy nie wysyła na niego wiadomości.",
+      "password_label": "Hasło (opcjonalne)",
+      "password_help": "Jeśli zapomnisz hasła, zresetujesz je tylko w Terminalu.",
+      "action": "Utwórz profil",
+      "pending": "Tworzenie profilu…",
+      "failed": "Nie udało się utworzyć profilu. Spróbuj ponownie."
+    },
+    "password": {
+      "title": "Otwórz profil {name}",
+      "action": "Otwórz profil",
+      "pending": "Otwieranie profilu…",
+      "required": "Wpisz hasło.",
+      "wrong": "Nieprawidłowe hasło. Spróbuj ponownie."
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "Ta wartość nie powinna być pusta.",

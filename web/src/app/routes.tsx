@@ -8,6 +8,7 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { RegistrationPage } from '@/features/auth/RegistrationPage'
 import { LogoutPage } from '@/features/auth/LogoutPage'
 import { OAuthCallbackPage } from '@/features/auth/OAuthCallbackPage'
+import { ProfileScreen } from '@/features/profiles/ProfileScreen'
 import { HomePage } from '@/features/home/HomePage'
 import { AccountPage } from '@/features/accounts/AccountPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
@@ -53,6 +54,7 @@ export function createRouter() {
             { path: '/register', element: <RegistrationPage /> },
           ],
         },
+        { path: '/profiles', element: <ProfileScreen /> },
         { path: '/logout', element: <LogoutPage /> },
         { path: '/oauth/callback', element: <OAuthCallbackPage /> },
         {

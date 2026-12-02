@@ -2756,6 +2756,39 @@
       "copied": "Copiato"
     }
   },
+  "profiles": {
+    "choose_title": "Chi sta usando Econumo?",
+    "add": "Aggiungi profilo",
+    "back": "Torna ai profili",
+    "loading": "Caricamento dei profili…",
+    "load_failed": "Impossibile caricare i profili.",
+    "retry": "Riprova",
+    "too_many": "Troppi tentativi. Riprova più tardi.",
+    "too_many_in": "Troppi tentativi. Riprova tra {minutes} min.",
+    "open_failed": "Impossibile aprire il profilo di {name}. Riprova.",
+    "tile": {
+      "open": "Apri il profilo di {name}",
+      "open_locked": "Apri il profilo di {name}, password richiesta",
+      "opening": "Apertura…"
+    },
+    "create": {
+      "first_title": "Crea il tuo profilo",
+      "add_title": "Aggiungi profilo",
+      "email_help": "Questo indirizzo ti identifica solo se in futuro passi a un server. Econumo non invia mai email a questo indirizzo.",
+      "password_label": "Password (facoltativa)",
+      "password_help": "Se dimentichi la password, potrai reimpostarla solo dal Terminale.",
+      "action": "Crea profilo",
+      "pending": "Creazione del profilo…",
+      "failed": "Impossibile creare il profilo. Riprova."
+    },
+    "password": {
+      "title": "Apri il profilo di {name}",
+      "action": "Apri profilo",
+      "pending": "Apertura del profilo…",
+      "required": "Inserisci la password.",
+      "wrong": "Password errata. Riprova."
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "Questo valore non deve essere vuoto.",
