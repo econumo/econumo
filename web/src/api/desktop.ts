@@ -7,7 +7,11 @@ interface Envelope<T> {
 }
 
 function keyed() {
-  return { headers: { 'X-Econumo-Desktop-Key': desktopKey() ?? '' } }
+  const key = desktopKey()
+  if (key === null) {
+    throw new Error('desktop key missing')
+  }
+  return { headers: { 'X-Econumo-Desktop-Key': key } }
 }
 
 export async function getProfileList(): Promise<DesktopProfileDto[]> {

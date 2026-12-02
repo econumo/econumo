@@ -36,3 +36,18 @@ it('hasDesktopProfiles needs desktop mode and a key', () => {
   window.econumoConfig = {}
   expect(hasDesktopProfiles()).toBe(false)
 })
+
+it('strips an empty key and keeps the stored one', () => {
+  sessionStorage.setItem('econumo.desktopKey', 'kept')
+  history.replaceState(null, '', '/#desktop-key=')
+  captureDesktopKey()
+  expect(desktopKey()).toBe('kept')
+  expect(location.hash).toBe('')
+})
+
+it('keeps other hash params when stripping the key', () => {
+  history.replaceState(null, '', '/#a=1&desktop-key=k2&b=2')
+  captureDesktopKey()
+  expect(desktopKey()).toBe('k2')
+  expect(location.hash).toBe('#a=1&b=2')
+})

@@ -52,3 +52,9 @@ it.each([
   await call()
   expect(key).toBe('key-1')
 })
+
+it('rejects at once without a desktop key', async () => {
+  sessionStorage.clear()
+  await expect(desktopApi.getProfileList()).rejects.toThrow('desktop key missing')
+  await expect(desktopApi.openProfile({ id: 'u1' })).rejects.toThrow('desktop key missing')
+})

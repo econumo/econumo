@@ -46,10 +46,14 @@ api.interceptors.response.use(
     // login-user/exchange-handoff report a 401 as "wrong credentials", not "session expired";
     // logout-user's 401 means the session was already gone before the request — LogoutPage
     // owns the cleanup (removeToken/clearPersistedQueryCache) and the exit itself either way.
+    // The desktop profile calls run before any session: their 401 is a wrong password or
+    // a bad desktop key, which the profile screen reports itself.
     // get-identity-list is a best-effort analytics probe fired without awaiting: it must
     // never be the request that logs someone out, whatever races it.
     const ownsIts401 = url.includes('/api/v1/user/login-user') || url.includes('/api/v1/oauth/exchange-handoff')
       || url.includes('/api/v1/user/logout-user') || url.includes('/api/v1/oauth/get-identity-list')
+      || url.includes('/api/v1/desktop/get-profile-list') || url.includes('/api/v1/desktop/open-profile')
+      || url.includes('/api/v1/desktop/create-profile')
     if (status === 401 && !ownsIts401) {
       removeToken()
       // No page reload happens here (client-side navigation only), so the
