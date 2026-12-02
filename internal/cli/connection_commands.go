@@ -22,25 +22,30 @@ func connectionCommands() []command {
 	}
 }
 
-// connectAll links every pair of active users that is not linked yet and
-// returns how many pairs it created.
+// connectAll links every pair of active users that is not linked in both
+// directions yet and returns how many pairs it completed. A pair with only one
+// direction (an interrupted ConnectUsers) is repaired, not skipped.
 func connectAll(ctx context.Context, c *container) (int, error) {
 	ids, err := c.users.ListActiveUserIDs(ctx)
 	if err != nil {
 		return 0, err
 	}
-	created := 0
-	for i, a := range ids {
-		linked, err := c.links.ConnectedUserIDs(ctx, a)
+	links := make(map[string]map[string]bool, len(ids))
+	for _, id := range ids {
+		linked, err := c.links.ConnectedUserIDs(ctx, id)
 		if err != nil {
-			return created, err
+			return 0, err
 		}
 		have := make(map[string]bool, len(linked))
 		for _, l := range linked {
 			have[l.String()] = true
 		}
+		links[id.String()] = have
+	}
+	created := 0
+	for i, a := range ids {
 		for _, b := range ids[i+1:] {
-			if have[b.String()] {
+			if links[a.String()][b.String()] && links[b.String()][a.String()] {
 				continue
 			}
 			if err := c.links.ConnectUsers(ctx, a, b); err != nil {

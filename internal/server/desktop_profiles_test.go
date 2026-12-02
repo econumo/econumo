@@ -18,6 +18,12 @@ const testDesktopKey = "desktop-profiles-test-key-0000000000000000"
 
 func desktopServer(t *testing.T, desktop bool) *httptest.Server {
 	t.Helper()
+	ts, _ := desktopServerDB(t, desktop)
+	return ts
+}
+
+func desktopServerDB(t *testing.T, desktop bool) (*httptest.Server, *dbtest.DB) {
+	t.Helper()
 	db := dbtest.NewSQLite(t)
 	cfg := baseTestConfig(db.Engine)
 	if desktop {
@@ -28,7 +34,7 @@ func desktopServer(t *testing.T, desktop bool) *httptest.Server {
 	cfg.DesktopKey = testDesktopKey
 	ts := httptest.NewServer(server.BuildAPI(cfg, db.Raw, server.Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar)}))
 	t.Cleanup(ts.Close)
-	return ts
+	return ts, db
 }
 
 func desktopCall(t *testing.T, ts *httptest.Server, method, path, key, bearer, body string) (int, []byte) {
@@ -261,5 +267,28 @@ func TestDesktopRoutes_NewProfileConnectsToExistingOnes(t *testing.T) {
 	}
 	if got := connected(aliceToken); len(got) != 1 || got[0] != bob {
 		t.Fatalf("Alice's connections = %v, want [%s]", got, bob)
+	}
+}
+
+func TestDesktopPassword_ReadonlyProfileCanManageItsPassword(t *testing.T) {
+	ts, db := desktopServerDB(t, true)
+	status, body := desktopCall(t, ts, http.MethodPost, "/api/v1/desktop/create-profile", testDesktopKey, "",
+		`{"name":"Alice","email":"alice@example.test"}`)
+	if status != http.StatusOK {
+		t.Fatalf("create-profile = %d %s", status, body)
+	}
+	var created struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(body, &created); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Raw.Exec(`UPDATE users SET access_level = 'readonly'`); err != nil {
+		t.Fatal(err)
+	}
+	status, body = desktopCall(t, ts, http.MethodPost, "/api/v1/desktop/set-password", testDesktopKey, created.Token,
+		`{"password":"secret-pass"}`)
+	if status != http.StatusOK {
+		t.Fatalf("set-password for a readonly profile = %d %s, want 200", status, body)
 	}
 }

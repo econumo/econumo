@@ -230,11 +230,19 @@ func TestOpenProfile_RateLimitedPerProfile(t *testing.T) {
 	if _, err := e.svc.OpenProfile(ctx, model.OpenProfileRequest{ID: a.User.Id, Password: "secretpass"}, "desktop-test"); err != nil {
 		t.Fatalf("open A: %v", err)
 	}
-	for i := 0; i < 2; i++ {
+	wrongA := func(label string) {
+		t.Helper()
 		if _, err := e.svc.OpenProfile(ctx, model.OpenProfileRequest{ID: a.User.Id, Password: "wrong-pass"}, "desktop-test"); !isInvalidCredentials(err) {
-			t.Fatalf("wrong %d: err = %v", i, err)
+			t.Fatalf("%s: err = %v", label, err)
 		}
 	}
+	// A correct password clears the failures counted before it.
+	wrongA("wrong 1")
+	if _, err := e.svc.OpenProfile(ctx, model.OpenProfileRequest{ID: a.User.Id, Password: "secretpass"}, "desktop-test"); err != nil {
+		t.Fatalf("right after one wrong: %v", err)
+	}
+	wrongA("wrong after the reset")
+	wrongA("second wrong after the reset")
 	var tooMany *errs.TooManyRequestsError
 	if _, err := e.svc.OpenProfile(ctx, model.OpenProfileRequest{ID: a.User.Id, Password: "secretpass"}, "desktop-test"); !errors.As(err, &tooMany) {
 		t.Fatalf("A over the limit: err = %v, want 429", err)

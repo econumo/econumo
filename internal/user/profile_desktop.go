@@ -67,6 +67,7 @@ func (s *Service) OpenProfile(ctx context.Context, req model.OpenProfileRequest,
 			attempt.keep()
 			return nil, invalid
 		}
+		s.clearAttempt(RateScopeOpenProfile, u.ID.String())
 		s.rehashLegacyPassword(ctx, u, req.Password, now)
 	}
 	return s.startSession(ctx, u, userAgent, "", nil, now, u.CredentialsGeneration)
