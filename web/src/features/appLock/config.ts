@@ -105,7 +105,17 @@ function configSecret(value: Record<string, unknown>): SecretHash | null {
 }
 
 export function readConfig(): AppLockConfig | null {
-  const value = parse(currentKeys()?.config)
+  return readConfigAt(currentKeys()?.config)
+}
+
+// By user rather than the session, for a write whose session may have changed
+// while it was in flight.
+export function readUserConfig(userId: string | null): AppLockConfig | null {
+  return readConfigAt(keysOf(userId).config)
+}
+
+function readConfigAt(key: string | undefined): AppLockConfig | null {
+  const value = parse(key)
   if (!isRecord(value) || value.v !== 1 || !nonEmptyString(value.userId)) {
     return null
   }

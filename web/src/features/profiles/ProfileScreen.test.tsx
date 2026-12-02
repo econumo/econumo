@@ -18,8 +18,8 @@ vi.mock('@/lib/metrics', async (importOriginal) => ({
 const ANNA: DesktopProfileDto = { id: 'u-anna', name: 'Anna', avatar: 'face:green', hasPassword: 0 }
 const DMITRY: DesktopProfileDto = { id: 'u-dmitry', name: 'Dmitry', avatar: 'pets:blue', hasPassword: 1 }
 
-function session(id: string) {
-  return { token: `tok-${id}`, user: { id, name: 'N', email: 'e@x.test', avatar: '', options: [], currency: 'USD', reportPeriod: 'month' } }
+function session(id: string, hasPassword = false) {
+  return { token: `tok-${id}`, user: { id, name: 'N', email: 'e@x.test', avatar: '', options: [], currency: 'USD', reportPeriod: 'month', hasPassword } }
 }
 
 function listProfiles(items: DesktopProfileDto[]) {
@@ -168,7 +168,7 @@ it('asks for the password of a password profile and opens it with the password',
   server.use(
     http.post('*/api/v1/desktop/open-profile', async ({ request }) => {
       body = await request.json()
-      return HttpResponse.json(session('u-dmitry'))
+      return HttpResponse.json(session('u-dmitry', true))
     }),
   )
   const user = userEvent.setup()
@@ -182,6 +182,21 @@ it('asks for the password of a password profile and opens it with the password',
   expect(body).toEqual({ id: 'u-dmitry', password: 'secret123' })
   expect(sessionStorage.getItem(APP_LOCK_FRESH_KEY)).not.toBeNull()
   expect(trackEvent).toHaveBeenCalledWith(METRICS.PROFILE_OPEN)
+})
+
+// The tile was listed with a password that is gone by the time it is opened:
+// the server ignores the typed one, so it proves nothing to the app lock.
+it('a profile the server opens without a password is not proven, whatever was typed', async () => {
+  listProfiles([{ ...ANNA, hasPassword: 1 }])
+  server.use(http.post('*/api/v1/desktop/open-profile', () => HttpResponse.json(session('u-anna', false))))
+  const user = userEvent.setup()
+  renderAt()
+  await user.click(await screen.findByRole('button', { name: "Open Anna's profile, password required" }))
+  await user.type(screen.getByLabelText('Password'), 'secret123')
+  await user.click(screen.getByRole('button', { name: 'Open profile' }))
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
+  expect(localStorage.getItem('sessionUserId')).toBe('u-anna')
+  expect(sessionStorage.getItem(APP_LOCK_FRESH_KEY)).toBeNull()
 })
 
 it('never sends an empty password, by Enter or by the button', async () => {
