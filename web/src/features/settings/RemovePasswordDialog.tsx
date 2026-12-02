@@ -9,7 +9,6 @@ import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/PasswordInput'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { useOnline } from '@/hooks/useOnline'
-import { activeConfig } from '@/features/appLock/config'
 import { useRemovePassword } from '@/features/profiles/queries'
 
 interface RemovePasswordDialogProps {
@@ -37,7 +36,6 @@ function RemovePasswordForm({ onClose, onRemoved }: Pick<RemovePasswordDialogPro
   const { t } = useTranslation()
   const online = useOnline()
   const removePassword = useRemovePassword()
-  const [lockSet] = useState(() => activeConfig() !== null)
   const [formError, setFormError] = useState<string | null>(null)
   const { register, handleSubmit, setError, resetField, formState: { errors } } = useForm<{ password: string }>({
     defaultValues: { password: '' },
@@ -45,9 +43,8 @@ function RemovePasswordForm({ onClose, onRemoved }: Pick<RemovePasswordDialogPro
 
   const onSubmit = handleSubmit(async ({ password }) => {
     setFormError(null)
-    let result: { lockCleared: boolean }
     try {
-      result = await removePassword.mutateAsync(password)
+      await removePassword.mutateAsync(password)
     } catch (err) {
       // A 401 is a lost session and is handled globally; a refused password is a 400.
       if (isAxiosError(err) && err.response?.status === 400) {
@@ -58,14 +55,13 @@ function RemovePasswordForm({ onClose, onRemoved }: Pick<RemovePasswordDialogPro
       setFormError(t('profiles.remove_password.failed'))
       return
     }
-    toast.success(result.lockCleared ? t('profiles.remove_password.done_lock_off') : t('profiles.remove_password.done'))
+    toast.success(t('profiles.remove_password.done'))
     onRemoved()
   })
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
       <p className="text-sm text-muted-foreground">{t('profiles.remove_password.body')}</p>
-      {lockSet ? <p className="text-sm text-muted-foreground">{t('profiles.remove_password.lock_warning')}</p> : null}
       {formError ? (
         <Alert variant="destructive">
           <AlertDescription>{formError}</AlertDescription>

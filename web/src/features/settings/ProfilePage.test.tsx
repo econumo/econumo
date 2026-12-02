@@ -469,6 +469,16 @@ describe('App lock row', () => {
     expect(await screen.findByRole('link', { name: /App lock/ })).toHaveTextContent('On')
   })
 
+  it('is not offered in desktop mode, even with a lock stored by an earlier build', async () => {
+    window.econumoConfig = { APP_MODE: 'desktop' }
+    signIn('u1')
+    writeConfig(testConfig())
+    renderPage()
+    expect(await screen.findByRole('link', { name: 'API tokens' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /App lock/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('App lock')).not.toBeInTheDocument()
+  })
+
 })
 
 it('shows the import suggestion switches only while AI is on and saves a change', async () => {
@@ -902,14 +912,6 @@ describe('desktop profile controls', () => {
     expect(screen.queryByRole('button', { name: 'Remove password' })).not.toBeInTheDocument()
   })
 
-  it('a passwordless profile reads its app lock as Off, needing a password', async () => {
-    server.use(...coreHandlers({ user: { ...fixtureUser, hasPassword: false } }))
-    renderPage()
-    const row = await screen.findByRole('link', { name: /App lock/ })
-    await waitFor(() => expect(row).toHaveTextContent('Set a password to enable app lock.'))
-    expect(row).toHaveTextContent('Off')
-  })
-
   it('a profile with a password can change or remove it', async () => {
     server.use(...coreHandlers({ user: { ...fixtureUser, hasPassword: true } }))
     renderPage()
@@ -918,7 +920,7 @@ describe('desktop profile controls', () => {
     expect(screen.queryByText('Set a password')).not.toBeInTheDocument()
   })
 
-  it('removing the password turns the profile passwordless and drops its lock', async () => {
+  it('removing the password turns the profile passwordless', async () => {
     let hasPassword = true
     server.use(...coreHandlers({ user: { ...fixtureUser, hasPassword: true } }))
     server.use(
@@ -929,10 +931,8 @@ describe('desktop profile controls', () => {
         return HttpResponse.json({ success: true, message: '', data: {} })
       }),
     )
-    writeConfig(testConfig())
     const user = userEvent.setup()
     renderPage()
-    expect(await screen.findByRole('link', { name: /App lock/ })).toHaveTextContent('On')
     await user.click(await screen.findByRole('button', { name: 'Remove password' }))
     const dialog = await screen.findByRole('dialog', { name: 'Remove password?' })
     await user.type(within(dialog).getByLabelText('Current password'), 'secret-123')
@@ -941,7 +941,6 @@ describe('desktop profile controls', () => {
     const setRow = await screen.findByRole('button', { name: 'Set a password' })
     await waitFor(() => expect(setRow).toHaveFocus())
     expect(screen.queryByText('Change password')).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /App lock/ })).toHaveTextContent('Off')
     expect(trackEvent).toHaveBeenCalledWith(METRICS.PASSWORD_REMOVE)
   })
 

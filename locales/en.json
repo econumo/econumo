@@ -2804,11 +2804,9 @@
     "remove_password": {
       "title": "Remove password?",
       "body": "Anyone using this computer will be able to sign in as you with one click.",
-      "lock_warning": "Removing your password also turns off app lock for this user.",
       "action": "Remove password",
       "pending": "Removing password…",
       "done": "Password removed.",
-      "done_lock_off": "Password removed. App lock is off.",
       "wrong": "Incorrect current password. Try again.",
       "failed": "Couldn't remove your password. Try again."
     },
@@ -2817,10 +2815,6 @@
       "new_required": "Enter a new password.",
       "confirm_required": "Confirm your new password.",
       "mismatch": "The passwords don't match."
-    },
-    "app_lock": {
-      "needs_password": "Set a password to enable app lock.",
-      "needs_password_about": "On this computer, app lock needs a password: it is how you get back in if you forget your PIN or pattern."
     }
   },
   "errors": {

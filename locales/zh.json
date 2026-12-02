@@ -2804,11 +2804,9 @@
     "remove_password": {
       "title": "移除密码？",
       "body": "使用这台电脑的任何人都可以一键以您的身份登录。",
-      "lock_warning": "移除密码也会关闭此用户的应用锁。",
       "action": "移除密码",
       "pending": "正在移除密码…",
       "done": "密码已移除。",
-      "done_lock_off": "密码已移除，应用锁已关闭。",
       "wrong": "当前密码错误，请重试。",
       "failed": "无法移除您的密码，请重试。"
     },
@@ -2817,10 +2815,6 @@
       "new_required": "请输入新密码。",
       "confirm_required": "请确认新密码。",
       "mismatch": "两次输入的密码不一致。"
-    },
-    "app_lock": {
-      "needs_password": "设置密码后即可开启应用锁。",
-      "needs_password_about": "在这台电脑上，应用锁需要密码：忘记 PIN 码或图案时，需要用密码重新进入。"
     }
   },
   "errors": {

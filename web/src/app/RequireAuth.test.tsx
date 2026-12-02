@@ -103,6 +103,7 @@ describe('the app lock', () => {
 
   afterEach(() => {
     resetAppLockForTests()
+    window.econumoConfig = {}
   })
 
   function renderLocked() {
@@ -132,6 +133,25 @@ describe('the app lock', () => {
     initAppLock()
     renderLocked()
     expect(screen.getByText('SECRET')).toBeInTheDocument()
+  })
+
+  it('never locks the desktop app, even with a lock stored by an earlier build', () => {
+    window.econumoConfig = { APP_MODE: 'desktop' }
+    signIn('u1')
+    writeConfig(testConfig({ userId: 'u1', lockAfterMs: 0 }))
+    initAppLock()
+    renderLocked()
+    expect(screen.getByText('SECRET')).toBeInTheDocument()
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(screen.getByText('SECRET')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Enter PIN' })).not.toBeInTheDocument()
   })
 
   it('shows the page again once unlocked', () => {

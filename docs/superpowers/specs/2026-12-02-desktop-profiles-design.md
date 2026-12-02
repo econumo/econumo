@@ -1,4 +1,4 @@
-# Desktop profiles, auto-connect and a per-user app lock
+# Desktop profiles and auto-connect
 
 Status: approved, 2026-12-02. Follow-up to the desktop app (PR #536,
 `2026-12-01-desktop-app-design.md`); built on a branch stacked on it.
@@ -11,12 +11,10 @@ account, uses it. A login screen with an email and a mandatory password, no way 
 like a server product. The desktop app should open like a desktop app: pick your profile, or
 create one, and go.
 
-Two pieces generalise and help servers too, so they are built for both:
+One piece generalises and helps servers too, so it is built for both:
 
 - **Auto-connect** (`ECONUMO_AUTO_CONNECT`): new users are connected to every existing user.
   Useful for a family self-hosted instance; the desktop app turns it on.
-- **Per-user app lock**: the device lock (PIN or pattern) belongs to a user on that device,
-  not to the device, everywhere.
 
 ## Goals
 
@@ -26,7 +24,6 @@ Two pieces generalise and help servers too, so they are built for both:
 - Profiles are ordinary users; every Econumo feature works per profile as today.
 - New profiles are connected to all existing profiles automatically, so sharing an account or
   budget between household members needs no invite code.
-- Each profile has its own app lock; switching profiles keeps every lock.
 
 ## Non-goals
 
@@ -45,7 +42,6 @@ Two pieces generalise and help servers too, so they are built for both:
 - Auto-connect silently connecting users that already exist when the flag is switched on.
 - Server-mode wire changes: apiparity/mcpparity goldens unchanged with the defaults
   (`ECONUMO_AUTO_CONNECT` off, server mode).
-- Anyone losing an existing app lock in the migration to per-user locks.
 
 ## Approaches
 
@@ -158,9 +154,9 @@ conversation):
 
 - Settings: "Sign out" becomes "Switch profile" in desktop mode. It is today's sign-out path
   (`logout-user` revokes the session server-side; the client clears the token, the query cache
-  and the IndexedDB transaction store, and bumps the epoch), except that it keeps every app lock
-  and returns to the profile screen. Relaunching without switching reopens the last profile with
-  its stored session, behind that profile's lock. (My call.) "Set a password" appears for passwordless profiles
+  and the IndexedDB transaction store, and bumps the epoch), except that it returns to the
+  profile screen. Relaunching without switching reopens the last profile with its stored
+  session. (My call.) "Set a password" appears for passwordless profiles
   (calls `set-password`); "Change password" and "Remove password" (asks for the current
   password, calls `remove-password`) for profiles with one. After removing it, the profile's tile
   loses its lock icon and opens with one click.
@@ -169,25 +165,10 @@ conversation):
 - New user actions fire `METRICS` events (create profile, open profile, switch profile, set
   password, remove password); strings in all 11 catalogues; the regression plan's desktop section is updated.
 
-### 4. Per-user app lock (both modes)
+### 4. App lock
 
-- Lock config and attempt counter move from the device keys (`econumo.appLock`,
-  `econumo.appLock.attempts`) to per-user keys (`econumo.appLock.<userId>`,
-  `econumo.appLock.attempts.<userId>`). The per-tab `fresh`/`seen` sessionStorage markers stay
-  per tab but record the user id they were set for, so a switch to another user never skips that
-  user's lock.
-- The gate (`RequireAuth`) needs the signed-in user's id before rendering anything: it is stored
-  alongside the token at every sign-in/open-profile, so the lock applies before data is shown.
-- Sessions from before the update have a token but no stored id. The gate takes the id from the
-  persisted current-user query cache; if that is unavailable (cache cleared, offline first start)
-  and a legacy device lock exists, it shows the lock screen against the legacy lock, fails
-  closed, and finishes the migration once the id is known. (My call.)
-- Signing out (server) and switching profile (desktop) keep the user's lock. "Forgot PIN" still
-  signs out and removes that user's lock, as today.
-- Migration: on the first load after the update, a legacy device lock is moved to the signed-in
-  user's key; with nobody signed in, it moves to the next user who signs in on that device (on
-  desktop, whoever opens a profile first; acceptable because desktop builds have only existed
-  for testing). No lock is dropped. (My call.)
+Superseded (maintainer, 2026-12-02): the app lock stays per device as before and is hidden in
+desktop mode.
 
 ### 5. Existing databases
 
@@ -206,10 +187,9 @@ conversation):
   one, and the profile then opens without a password.
 - apiparity/mcpparity goldens unchanged.
 - Web: profile screen states (no profiles, tiles, password prompt), the key read from the
-  fragment and stripped, Switch profile keeps locks, per-user lock keys and the migration,
-  lock applies per user after a switch.
-- Mac: two profiles, one with a password and a PIN, the other without; switch both ways; share a
-  budget between them without an invite code; relaunch opens the last profile behind its lock.
+  fragment and stripped.
+- Mac: two profiles, one with a password, the other without; switch both ways; share a budget
+  between them without an invite code; relaunch opens the last profile.
 
 ## Left to the builder
 

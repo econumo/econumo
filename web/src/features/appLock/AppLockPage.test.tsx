@@ -5,7 +5,6 @@ import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureUser } from '@/test/fixtures'
 import { readAttempts, readConfig, recordFailedAttempt, writeConfig } from './config'
@@ -31,11 +30,12 @@ function LogoutProbe() {
   return <div data-testid="logout">{JSON.stringify(state)}</div>
 }
 
-function renderPage(userData: typeof fixtureUser & { hasPassword?: boolean } = fixtureUser) {
+function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  queryClient.setQueryData(queryKeys.user, userData)
+  queryClient.setQueryData(queryKeys.user, fixtureUser)
   const router = createMemoryRouter(
     [
+      { path: '/', element: <div>HOME</div> },
       { path: '/settings/profile/app-lock', element: <AppLockPage /> },
       { path: '/logout', element: <LogoutProbe /> },
     ],
@@ -46,6 +46,7 @@ function renderPage(userData: typeof fixtureUser & { hasPassword?: boolean } = f
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
+  return router
 }
 
 async function configure(overrides: Parameters<typeof testConfig>[0] = {}) {
@@ -73,6 +74,18 @@ beforeEach(() => {
   vi.mocked(toast.error).mockClear()
   vi.mocked(hashSecret).mockClear()
   vi.mocked(checkSecret).mockClear()
+})
+
+afterEach(() => {
+  window.econumoConfig = {}
+})
+
+it('sends the desktop app home: it has no app lock', async () => {
+  window.econumoConfig = { APP_MODE: 'desktop' }
+  const router = renderPage()
+  expect(await screen.findByText('HOME')).toBeInTheDocument()
+  expect(screen.queryByRole('switch', { name: 'App lock' })).not.toBeInTheDocument()
+  expect(router.state.location.pathname).toBe('/')
 })
 
 it('turns the lock on after the PIN is typed twice, starting over on a mismatch', async () => {
@@ -179,7 +192,7 @@ it('the tenth wrong PIN in settings signs out, keeping the offline queue', async
   expect(within(dialog).getByText('1 attempt left')).toBeInTheDocument()
   await typePin(user, dialog, '0000')
   const logout = await screen.findByTestId('logout')
-  expect(JSON.parse(logout.textContent!)).toEqual({ keepPendingWrites: true, resetAppLock: true, lockUserId: 'u1' })
+  expect(JSON.parse(logout.textContent!)).toEqual({ keepPendingWrites: true, resetAppLock: true })
   expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_LOCK_ATTEMPTS_EXCEEDED)
 })
 
@@ -427,7 +440,7 @@ describe('patterns', () => {
 it('a config from before patterns (no kind) still works for the change flow', async () => {
   const { secret, ...rest } = testConfig({ secret: await hashSecret('1234', 1000) })
   const { kind: _kind, ...pin } = secret
-  localStorage.setItem('econumo.appLock.u1', JSON.stringify({ ...rest, pin }))
+  localStorage.setItem('econumo.appLock', JSON.stringify({ ...rest, pin }))
   const user = userEvent.setup()
   renderPage()
   await user.click(screen.getByRole('button', { name: /Change PIN or pattern\s*PIN/ }))
@@ -454,86 +467,12 @@ describe('attempts left in the current-secret prompt', () => {
 
   it('stays visible after a wrong pattern', async () => {
     writeConfig(testConfig({ secret: await hashSecret('p:0-1-2-5-8', 1000) }))
-    localStorage.setItem('econumo.appLock.attempts.u1', JSON.stringify({ failedAttempts: 6, lockedUntil: null }))
+    localStorage.setItem('econumo.appLock.attempts', JSON.stringify({ failedAttempts: 6, lockedUntil: null }))
     const user = userEvent.setup()
     renderPage()
     await user.click(screen.getByRole('button', { name: /Change PIN or pattern\s*Pattern/ }))
     const dialog = await screen.findByRole('dialog', { name: 'Draw your current pattern' })
     drawPattern(fireEvent, within(dialog).getByTestId('pattern-grid'), [6, 7, 8, 5])
     expect(await within(dialog).findByText('3 attempts left')).toBeInTheDocument()
-  })
-})
-
-describe('in the desktop app', () => {
-  const passwordless = { ...fixtureUser, hasPassword: false }
-  const withPassword = { ...fixtureUser, hasPassword: true }
-  const needsPassword = 'On this computer, app lock needs a password: it is how you get back in if you forget your PIN or pattern.'
-
-  beforeEach(() => {
-    window.econumoConfig = { APP_MODE: 'desktop' }
-    sessionStorage.setItem('econumo.desktopKey', 'key-1')
-  })
-
-  afterEach(() => {
-    window.econumoConfig = {}
-    sessionStorage.clear()
-  })
-
-  it('a profile without a password is offered a password instead of the switch', async () => {
-    const user = userEvent.setup()
-    renderPage(passwordless)
-    expect(await screen.findByText(needsPassword)).toBeInTheDocument()
-    expect(screen.queryByRole('switch', { name: 'App lock' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Set a password' }))
-    expect(await screen.findByRole('dialog', { name: 'Set a password' })).toBeInTheDocument()
-  })
-
-  it('setting a password there closes the dialog and brings the switch back', async () => {
-    let hasPassword = false
-    server.use(
-      http.get('*/api/v1/user/get-user-data', () =>
-        HttpResponse.json({ success: true, message: '', data: { user: { ...fixtureUser, hasPassword } } })),
-      http.post('*/api/v1/desktop/set-password', () => {
-        hasPassword = true
-        return HttpResponse.json({ success: true, message: '', data: {} })
-      }),
-    )
-    const user = userEvent.setup()
-    renderPage(passwordless)
-    await user.click(await screen.findByRole('button', { name: 'Set a password' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Set a password' })
-    await user.type(within(dialog).getByLabelText('New password'), 'longenough1')
-    await user.type(within(dialog).getByLabelText('Confirm new password'), 'longenough1')
-    await user.click(within(dialog).getByRole('button', { name: 'Set password' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(await screen.findByRole('switch', { name: 'App lock' })).toBeEnabled()
-    expect(screen.queryByText(needsPassword)).not.toBeInTheDocument()
-  })
-
-  it('a profile with a password turns the lock on as on a server', async () => {
-    renderPage(withPassword)
-    expect(lockSwitch()).toBeEnabled()
-    expect(screen.queryByText(needsPassword)).not.toBeInTheDocument()
-  })
-
-  it('a passwordless profile that already has a lock can still turn it off', async () => {
-    await configure()
-    renderPage(passwordless)
-    expect(lockSwitch()).toBeChecked()
-    expect(lockSwitch()).toBeEnabled()
-  })
-
-  it('a window without the desktop key explains but offers no password', async () => {
-    sessionStorage.clear()
-    renderPage(passwordless)
-    expect(await screen.findByText(needsPassword)).toBeInTheDocument()
-    expect(screen.queryByRole('switch', { name: 'App lock' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Set a password' })).not.toBeInTheDocument()
-  })
-
-  it('on a server a passwordless account still turns the lock on', async () => {
-    window.econumoConfig = {}
-    renderPage(passwordless)
-    expect(lockSwitch()).toBeEnabled()
   })
 })

@@ -158,10 +158,8 @@ Each person using the computer is a user of the app's own database. The window o
 - **Switch user.** Settings reads "Switch user" where a server reads "Log out". It ends
   the session and returns to the user list. Quitting without switching reopens the same
   user at the next launch.
-- **App lock is per user.** Each user keeps their own PIN or pattern on this computer,
-  kept when you switch. On the desktop the lock can be turned on only for a user with a
-  password: "Forgot PIN" signs out, and the password is what lets you back in. Removing the
-  password turns that user's lock off.
+- **No app lock.** The desktop app has no PIN or pattern lock: Settings does not offer
+  it, and a lock turned on by an earlier build is ignored.
 - **Every user is connected to every other** (`ECONUMO_AUTO_CONNECT`, always on here), so
   sharing an account or a budget offers the other users directly. There is no Shared access
   page and no invite code. Users that existed before (a database copied from a server) are

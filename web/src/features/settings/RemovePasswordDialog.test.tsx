@@ -8,8 +8,7 @@ import { server } from '@/test/msw'
 import { coreHandlers, fixtureUser } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { readConfig, writeConfig } from '@/features/appLock/config'
-import { signIn, testConfig } from '@/features/appLock/testUtils'
+import { signIn } from '@/features/appLock/testUtils'
 import { RemovePasswordDialog } from './RemovePasswordDialog'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
@@ -63,17 +62,10 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
-it('warns that one click will open the profile, and about the app lock only when one is set', async () => {
+it('warns that one click will open the profile', async () => {
   renderDialog()
   expect(await screen.findByRole('dialog', { name: 'Remove password?' })).toBeInTheDocument()
   expect(screen.getByText('Anyone using this computer will be able to sign in as you with one click.')).toBeInTheDocument()
-  expect(screen.queryByText('Removing your password also turns off app lock for this user.')).not.toBeInTheDocument()
-})
-
-it('warns that the app lock goes too', async () => {
-  writeConfig(testConfig())
-  renderDialog()
-  expect(await screen.findByText('Removing your password also turns off app lock for this user.')).toBeInTheDocument()
 })
 
 it('asks for the current password before sending anything', async () => {
@@ -89,8 +81,7 @@ it('asks for the current password before sending anything', async () => {
   expect(sent).toBe(false)
 })
 
-it('a wrong current password keeps the password and the app lock', async () => {
-  writeConfig(testConfig())
+it('a wrong current password keeps the password', async () => {
   answerRemove(400)
   const user = userEvent.setup()
   renderDialog()
@@ -99,13 +90,11 @@ it('a wrong current password keeps the password and the app lock', async () => {
   expect(await screen.findByText('Incorrect current password. Try again.')).toBeInTheDocument()
   expect(screen.getByLabelText('Current password')).toHaveValue('')
   expect(screen.getByLabelText('Current password')).toHaveFocus()
-  expect(readConfig()).not.toBeNull()
   expect(onRemoved).not.toHaveBeenCalled()
   expect(trackEvent).not.toHaveBeenCalledWith(METRICS.PASSWORD_REMOVE)
 })
 
-it('removes the password and the app lock, then marks the user stale', async () => {
-  writeConfig(testConfig())
+it('removes the password, then marks the user stale', async () => {
   let body: unknown = null
   answerRemove(200, (b) => {
     body = b
@@ -117,20 +106,9 @@ it('removes the password and the app lock, then marks the user stale', async () 
 
   await waitFor(() => expect(onRemoved).toHaveBeenCalled())
   expect(body).toEqual({ password: 'secret-123' })
-  expect(readConfig()).toBeNull()
   expect(trackEvent).toHaveBeenCalledWith(METRICS.PASSWORD_REMOVE)
-  expect(toast.success).toHaveBeenCalledWith('Password removed. App lock is off.')
-  expect(queryClient.getQueryState(queryKeys.user)?.isInvalidated).toBe(true)
-})
-
-it('says only that the password is gone when there was no lock', async () => {
-  answerRemove(200)
-  const user = userEvent.setup()
-  renderDialog()
-  await user.type(await screen.findByLabelText('Current password'), 'secret-123')
-  await user.click(screen.getByRole('button', { name: 'Remove password' }))
-  await waitFor(() => expect(onRemoved).toHaveBeenCalled())
   expect(toast.success).toHaveBeenCalledWith('Password removed.')
+  expect(queryClient.getQueryState(queryKeys.user)?.isInvalidated).toBe(true)
 })
 
 it('keeps the dialog open on another failure', async () => {

@@ -6,8 +6,8 @@ import { clearPendingWrites } from '@/features/pendingWrites/store'
 import { resetAnalyticsIdentity } from '@/lib/analytics'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { clearPersistedQueryCache } from '@/lib/queryPersist'
-import { getSessionUserId, hasToken, removeToken } from '@/lib/storage'
-import { clearUserConfig } from '@/features/appLock/config'
+import { hasToken, removeToken } from '@/lib/storage'
+import { clearConfig } from '@/features/appLock/config'
 import { hasDesktopProfiles } from '@/lib/desktopKey'
 import { RouterPage } from '@/app/router-pages'
 
@@ -19,13 +19,11 @@ export function LogoutPage() {
   // A password reset revokes this session and the same user signs back in; a
   // different user's rows are deleted when the queue loads for them.
   const { state } = useLocation()
-  const signOutState = state as { keepPendingWrites?: boolean; resetAppLock?: boolean; lockUserId?: string | null; switchProfile?: boolean } | null
+  const signOutState = state as { keepPendingWrites?: boolean; resetAppLock?: boolean; switchProfile?: boolean } | null
   const keepQueue = signOutState?.keepPendingWrites === true
-  // A sign-out keeps the user's app lock for their next sign-in; "Forgot PIN"
-  // and too many wrong PINs keep the queue but reset the lock.
-  const resetAppLock = signOutState?.resetAppLock === true
-  // The lock screen names its user: the session may be gone before this page mounts.
-  const lockedUserId = signOutState?.lockUserId ?? null
+  // The same user signing back in after "Set a password" keeps the app lock;
+  // "Forgot PIN" and too many wrong PINs keep the queue but reset the lock.
+  const keepAppLock = keepQueue && signOutState?.resetAppLock !== true
   // The desktop app's "Switch profile" is this sign-out, ending on the profile chooser.
   const profiles = hasDesktopProfiles()
   const switching = profiles && signOutState?.switchProfile === true
@@ -35,14 +33,10 @@ export function LogoutPage() {
       return
     }
     started.current = true
-    // Read before any request: a 401 elsewhere may remove the session meanwhile.
-    // A session that never recorded its user was shown the device lock.
-    const lockUser = getSessionUserId() ?? lockedUserId
-    const deviceLock = lockUser === null && hasToken()
     const signOutLocally = () => {
       removeToken()
-      if (resetAppLock && (lockUser !== null || deviceLock)) {
-        clearUserConfig(lockUser)
+      if (!keepAppLock) {
+        clearConfig()
       }
     }
     const clearLocalData = () => Promise.all([clearPersistedQueryCache(), keepQueue ? undefined : clearPendingWrites()])
@@ -72,7 +66,7 @@ export function LogoutPage() {
       window.location.assign(profiles ? RouterPage.PROFILES : RouterPage.LOGIN)
     }
     void run()
-  }, [keepQueue, resetAppLock, lockedUserId, profiles, switching])
+  }, [keepQueue, keepAppLock, profiles, switching])
 
   return switching ? (
     <p role="status" className="sr-only">

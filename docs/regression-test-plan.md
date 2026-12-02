@@ -3980,8 +3980,7 @@ User C sees none of it.
       belongs to another user leaves the stored email unchanged.
 
 - [ ] **App lock** 📱 (Settings → Profile → App lock, the row after Sessions,
-      reading On/Off): the page explains the lock covers this device only (it is
-      the signed-in user's: each user on the device has their own),
+      reading On/Off): the page explains the lock covers this device only,
       a forgotten PIN or pattern means logging in again and data on the device
       is not encrypted. Turning the switch on asks for a PIN (4–8 digits, Continue
       enabled from 4) and then for it again; typing a different PIN the second
@@ -4018,22 +4017,10 @@ User C sees none of it.
       PIN before that resets the count.
 - [ ] App lock "Forgot PIN?": confirming logs out; logging back in opens
       without a PIN and the Profile row reads Off; the offline queue survives
-      as above. Another user's lock on the same browser is still on.
-- [ ] App lock sign-out keeps the lock: with the lock on, log out and log back
-      in as the same user: that tab opens without a PIN (fresh login) and the
-      Profile row reads On; a new tab or a reload after the timeout asks for
-      the same PIN or pattern.
+      as above.
 - [ ] App lock with two users on one browser: user A turns the lock on and logs
       out; user B logs in and is never asked for a PIN, and B's Profile row
-      reads Off. B turns on a different PIN and logs out; A logs back in, A's
-      Profile row reads On, and a new tab asks for A's PIN (B's is refused); B
-      logging back in later is asked for B's own PIN in a new tab.
-- [ ] App lock survives the update to per-user locks: with a build from before
-      per-user locks, turn the lock on (and make 2 wrong tries); update and
-      reload: the same PIN or pattern is asked for, with the wrong tries still
-      counted, and the Profile row reads On. With another user signed in at
-      the update instead, that user is never asked, and once the lock's owner
-      logs back in, a new tab asks them for their PIN.
+      reads Off.
 - [ ] App lock fresh login: logging in with a password (or a provider) right
       after a sign-out or a "Set a password" never asks for the PIN in that tab,
       also with "Immediately". Turning the lock on right after a login and then
@@ -4701,14 +4688,14 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       "Back to users"; Escape also goes back, with focus on the row that
       was left.
 - [ ] Clicking a user without a password signs in with one click (it shows
-      "Signing in…"); if that user has an app lock, its PIN/pattern is asked.
+      "Signing in…").
 - [ ] Clicking a locked user asks "Sign in as <name>" with a Password
       field; "Sign in" with the field empty (button or Enter) shows
       "Enter your password." and sends nothing. A wrong password shows
       "Incorrect password. Try again." and clears the field; the right one
-      opens the app without asking that user's PIN right away. After too
-      many wrong passwords: "Too many attempts. Try again in N min.", and the
-      prompt refuses to send until then; other users still open.
+      opens the app. After too many wrong passwords: "Too many attempts. Try
+      again in N min.", and the prompt refuses to send until then; other users
+      still open.
 - [ ] `http://127.0.0.1:<port>` opened in an ordinary browser tab (no desktop
       key) shows the email + password sign-in instead of the user list,
       and `/profiles` there goes to it.
@@ -4717,9 +4704,8 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
 - [ ] Settings and Settings -> Personal settings read "Switch user" where a
       server reads "Log out". It asks "Switch user?" ("Return to the user
       list on this computer?", Cancel / Switch user); confirming lands on
-      "Who is using Econumo?". The user's app lock was kept: opening it again
-      asks its PIN or pattern (unless its password was just typed), and no data
-      of the user that was left shows on the way.
+      "Who is using Econumo?", and no data of the user that was left shows on
+      the way.
 - [ ] A user without a password shows a "Set a password" row (and no Change
       or Remove password). It opens a dialog with New password, Confirm new
       password and the Terminal helper; empty fields say "Enter a new password."
@@ -4732,15 +4718,13 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       Remove password asks for the current password ("Enter your current
       password." when empty; a wrong one says "Incorrect current password. Try
       again." and clears the field) and warns that anyone on this computer can
-      then sign in as the user with one click; with an app lock it also warns the
-      lock goes too. Removing says "Password removed." (or "Password removed.
-      App lock is off."), focus lands on the new "Set a password" row, the App
-      lock row reads Off, and the chooser tile signs in with one click.
-- [ ] App lock needs a password on the desktop: a user without one shows
-      "Set a password to enable app lock." under the App lock row, and the App
-      lock page explains why and offers "Set a password" instead of the switch;
-      once it is set, the switch is back. A passwordless user that already
-      had a lock (set by an older build) keeps it and can turn it off.
+      then sign in as the user with one click. Removing says "Password
+      removed.", focus lands on the new "Set a password" row, and the chooser
+      tile signs in with one click.
+- [ ] Settings has no App lock row, visiting `/settings/profile/app-lock` lands
+      on the home page, and the app never shows the lock screen, even after
+      leaving the window or restarting, and even with a lock turned on by an
+      earlier build.
 - [ ] Settings has no "Shared access" row, and visiting
       `/settings/connections` lands on the home page. Sharing an account or a
       budget still offers every other user.

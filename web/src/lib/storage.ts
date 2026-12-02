@@ -1,5 +1,4 @@
-import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_FRESH_KEY, appLockAttemptsKey } from '@/features/appLock/keys'
-import { migrateLegacyLock } from '@/features/appLock/legacy'
+import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY, APP_LOCK_FRESH_KEY } from '@/features/appLock/keys'
 
 const TOKEN_KEY = 'token'
 // The user the stored token was issued to. The transaction store's owner is
@@ -15,50 +14,47 @@ export function hasToken(): boolean {
   return getToken() !== null
 }
 
-// proven: the sign-in checked a password or a provider; opening a desktop
-// profile without a password proves nothing.
-type SignInListener = (proven: boolean) => void
-
-let signInListener: SignInListener | null = null
+let signInListener: (() => void) | null = null
 
 // The app lock registers here rather than being imported: it reads this module.
-export function setSignInListener(listener: SignInListener | null): void {
+export function setSignInListener(listener: (() => void) | null): void {
   signInListener = listener
 }
 
-// Every sign-in passes here, after the session is stored, so the lock reads the
-// new user's keys. A proven sign-in proves more than the PIN does: that user's
-// attempt counter starts over and the tab is not locked. Every other user's
-// lock is kept.
-function startAppLockSession(userId: string | null, proven: boolean): void {
-  if (userId !== null) {
-    migrateLegacyLock(userId)
-  }
+function lockOwner(): string | null {
   try {
-    if (proven) {
-      sessionStorage.setItem(APP_LOCK_FRESH_KEY, JSON.stringify({ userId, at: Date.now() }))
-    } else {
-      sessionStorage.removeItem(APP_LOCK_FRESH_KEY)
-    }
+    const owner: unknown = JSON.parse(localStorage.getItem(APP_LOCK_CONFIG_KEY) ?? 'null')?.userId
+    return typeof owner === 'string' ? owner : null
+  } catch {
+    return null
+  }
+}
+
+// Every sign-in passes here, so this is the one place that knows both who the
+// lock belongs to and who just signed in. Signing in proves more than the PIN
+// does: the attempt counter starts over and the tab is not locked.
+function startAppLockSession(userId: string | undefined): void {
+  const owner = lockOwner()
+  if (userId && owner !== null && owner !== userId) {
+    localStorage.removeItem(APP_LOCK_CONFIG_KEY)
+  }
+  localStorage.removeItem(APP_LOCK_ATTEMPTS_KEY)
+  try {
+    sessionStorage.setItem(APP_LOCK_FRESH_KEY, String(Date.now()))
   } catch {
     // Without the marker the reload after a password login asks for the PIN once.
   }
-  if (proven) {
-    localStorage.removeItem(userId === null ? APP_LOCK_ATTEMPTS_KEY : appLockAttemptsKey(userId))
-  }
-  signInListener?.(proven)
+  signInListener?.()
 }
 
-// The user goes in before the token: another tab reacts to the token event and
-// must find the new user's lock by then, not a session with no user.
-export function setToken(token: string, userId?: string, options: { proven?: boolean } = {}): void {
+export function setToken(token: string, userId?: string): void {
+  startAppLockSession(userId)
+  localStorage.setItem(TOKEN_KEY, token)
   if (userId) {
     localStorage.setItem(SESSION_USER_KEY, userId)
   } else {
     localStorage.removeItem(SESSION_USER_KEY)
   }
-  localStorage.setItem(TOKEN_KEY, token)
-  startAppLockSession(userId || null, options.proven ?? true)
 }
 
 export function removeToken(): void {
@@ -77,7 +73,6 @@ export function rememberSessionUser(userId: string): void {
     return
   }
   localStorage.setItem(SESSION_USER_KEY, userId)
-  migrateLegacyLock(userId)
 }
 
 export function getItem(key: string): unknown {

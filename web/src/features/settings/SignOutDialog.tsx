@@ -6,7 +6,7 @@ import { RouterPage } from '@/app/router-pages'
 interface SignOutDialogProps {
   open: boolean
   onClose: () => void
-  // The desktop app's sign-out: it keeps the app lock and returns to the profile chooser.
+  // The desktop app's sign-out: it returns to the profile chooser.
   switchProfile: boolean
 }
 

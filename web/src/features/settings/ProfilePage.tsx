@@ -69,10 +69,6 @@ export function ProfilePage() {
   const [removePasswordOpen, setRemovePasswordOpen] = useState(false)
   const setPasswordRow = useRef<HTMLButtonElement>(null)
   const passwordRemoved = useRef(false)
-  const appLockOn = activeConfig() !== null
-  // On the desktop the password is how a forgotten PIN is reset, so a profile
-  // without one cannot turn the lock on.
-  const appLockNeedsPassword = desktop && user?.hasPassword === false && !appLockOn
 
   useEffect(() => {
     if (user) {
@@ -316,19 +312,18 @@ export function ProfilePage() {
           {t('user.page.settings.profile.sessions.menu_item')}
           <ChevronRight className="size-4 text-muted-foreground" />
         </Link>
-        <Link
-          to={RouterPage.SETTINGS_APP_LOCK}
-          className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
-        >
-          <span className="flex min-w-0 flex-col gap-0.5">
+        {desktop ? null : (
+          <Link
+            to={RouterPage.SETTINGS_APP_LOCK}
+            className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
+          >
             {t('appLock.settings.menu_item')}
-            {appLockNeedsPassword ? <span className="text-xs text-muted-foreground">{t('profiles.app_lock.needs_password')}</span> : null}
-          </span>
-          <span className="flex items-center gap-2 text-xs text-muted-foreground">
-            {appLockOn ? t('appLock.settings.on') : t('appLock.settings.off')}
-            <ChevronRight className="size-4" />
-          </span>
-        </Link>
+            <span className="flex items-center gap-2 text-xs text-muted-foreground">
+              {activeConfig() ? t('appLock.settings.on') : t('appLock.settings.off')}
+              <ChevronRight className="size-4" />
+            </span>
+          </Link>
+        )}
         <Link
           to={RouterPage.SETTINGS_TOKENS}
           className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"

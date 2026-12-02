@@ -2804,11 +2804,9 @@
     "remove_password": {
       "title": "¿Quitar la contraseña?",
       "body": "Cualquiera que use este ordenador podrá iniciar sesión como tú con un clic.",
-      "lock_warning": "Al quitar la contraseña también se desactiva el bloqueo de la app para este usuario.",
       "action": "Quitar contraseña",
       "pending": "Quitando la contraseña…",
       "done": "Contraseña quitada.",
-      "done_lock_off": "Contraseña quitada. El bloqueo de la app está desactivado.",
       "wrong": "La contraseña actual es incorrecta. Inténtalo de nuevo.",
       "failed": "No se pudo quitar tu contraseña. Inténtalo de nuevo."
     },
@@ -2817,10 +2815,6 @@
       "new_required": "Introduce una contraseña nueva.",
       "confirm_required": "Confirma tu contraseña nueva.",
       "mismatch": "Las contraseñas no coinciden."
-    },
-    "app_lock": {
-      "needs_password": "Establece una contraseña para activar el bloqueo de la app.",
-      "needs_password_about": "En este ordenador, el bloqueo de la app necesita una contraseña: es la forma de volver a entrar si olvidas el PIN o el patrón."
     }
   },
   "errors": {

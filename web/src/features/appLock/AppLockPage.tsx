@@ -1,31 +1,28 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { Navigate, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { RouterPage } from '@/app/router-pages'
 import { InfoBox } from '@/components/InfoBox'
 import { OptionSelect } from '@/components/OptionSelect'
 import { Switch } from '@/components/ui/switch'
 import { SettingsShell } from '@/features/settings/SettingsShell'
-import { SetPasswordDialog } from '@/features/settings/SetPasswordDialog'
-import { Button } from '@/components/ui/button'
-import { isDesktop } from '@/lib/config'
-import { hasDesktopProfiles } from '@/lib/desktopKey'
 import { useUserData } from '@/features/user/queries'
+import { isDesktop } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getSessionUserId } from '@/lib/storage'
 import {
   activeConfig,
   clearConfig,
   DEFAULT_LOCK_AFTER_MS,
-  isCurrentConfigKey,
   LOCK_AFTER_OPTIONS,
   readConfig,
   resetAttempts,
   writeConfig,
   type AppLockConfig,
 } from './config'
+import { APP_LOCK_CONFIG_KEY } from './keys'
 import { clearFreshMarker, unlock } from './lockStore'
 import { hashSecret } from './secret'
 import { SecretDialog, type SecretFlow } from './SecretDialog'
@@ -33,6 +30,10 @@ import { SecretDialog, type SecretFlow } from './SecretDialog'
 const rowClass = 'flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5'
 
 export function AppLockPage() {
+  return isDesktop() ? <Navigate to={RouterPage.HOME} replace /> : <AppLockSettings />
+}
+
+function AppLockSettings() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { data: user } = useUserData()
@@ -44,19 +45,13 @@ export function AppLockPage() {
   const openSeq = useRef<number | null>(null)
   const enabled = config !== null
   const userId = getSessionUserId() ?? user?.id ?? null
-  // On the desktop the profile's password is how a forgotten PIN is reset, so
-  // only a profile with one may turn the lock on; a lock already set stays
-  // until it is turned off.
-  const desktop = isDesktop()
-  const needsPassword = desktop && !enabled && user?.hasPassword === false
-  const [setPasswordOpen, setSetPasswordOpen] = useState(false)
 
   const refresh = () => setConfig(activeConfig())
 
   // Another tab may change the lock; this page shows what is stored.
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key === null || isCurrentConfigKey(event.key)) {
+      if (event.key === null || event.key === APP_LOCK_CONFIG_KEY) {
         setConfig(activeConfig())
       }
     }
@@ -132,7 +127,7 @@ export function AppLockPage() {
     }
     closeFlow()
     trackEvent(METRICS.APP_LOCK_ATTEMPTS_EXCEEDED)
-    void navigate(RouterPage.LOGOUT, { state: { keepPendingWrites: true, resetAppLock: true, lockUserId: getSessionUserId() } })
+    void navigate(RouterPage.LOGOUT, { state: { keepPendingWrites: true, resetAppLock: true } })
   }
 
   const onLockAfterChange = (value: string) => {
@@ -165,31 +160,20 @@ export function AppLockPage() {
       <InfoBox>{t('appLock.settings.about')}</InfoBox>
 
       <div className="flex max-w-md flex-col gap-2 py-2">
-        {needsPassword ? (
-          <div className="flex flex-col items-start gap-3 rounded-lg bg-econumo-card px-4 py-3.5">
-            <span className="text-sm">{t('profiles.app_lock.needs_password_about')}</span>
-            {hasDesktopProfiles() ? (
-              <Button type="button" variant="secondary" onClick={() => setSetPasswordOpen(true)}>
-                {t('profiles.set_password.title')}
-              </Button>
-            ) : null}
+        <div className={rowClass}>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <label htmlFor="app-lock-enabled" className="text-sm">
+              {t('appLock.settings.enabled_label')}
+            </label>
+            <span className="text-xs text-muted-foreground">{t('appLock.settings.enabled_hint')}</span>
           </div>
-        ) : (
-          <div className={rowClass}>
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <label htmlFor="app-lock-enabled" className="text-sm">
-                {t('appLock.settings.enabled_label')}
-              </label>
-              <span className="text-xs text-muted-foreground">{t('appLock.settings.enabled_hint')}</span>
-            </div>
-            <Switch
-              id="app-lock-enabled"
-              checked={enabled}
-              disabled={!enabled && (userId === null || (desktop && user?.hasPassword !== true))}
-              onCheckedChange={(checked) => openFlow(checked ? 'enable' : 'disable')}
-            />
-          </div>
-        )}
+          <Switch
+            id="app-lock-enabled"
+            checked={enabled}
+            disabled={!enabled && userId === null}
+            onCheckedChange={(checked) => openFlow(checked ? 'enable' : 'disable')}
+          />
+        </div>
 
         {enabled ? (
           <>
@@ -222,8 +206,6 @@ export function AppLockPage() {
           </>
         ) : null}
       </div>
-
-      {desktop && hasDesktopProfiles() ? <SetPasswordDialog open={setPasswordOpen} onClose={() => setSetPasswordOpen(false)} /> : null}
 
       {flow ? (
         <SecretDialog

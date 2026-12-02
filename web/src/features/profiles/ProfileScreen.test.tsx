@@ -6,7 +6,6 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { APP_LOCK_FRESH_KEY } from '@/features/appLock/keys'
 import type { DesktopProfileDto } from '@/api/dto/desktop'
 import { ProfileScreen } from './ProfileScreen'
 
@@ -90,7 +89,6 @@ it('first run shows the create form, and creating a passwordless profile signs i
   expect(body).toEqual({ name: 'Anna', email: 'anna@example.test' })
   expect(localStorage.getItem('token')).toBe('tok-u-new')
   expect(localStorage.getItem('sessionUserId')).toBe('u-new')
-  expect(sessionStorage.getItem(APP_LOCK_FRESH_KEY)).not.toBeNull()
   expect(trackEvent).toHaveBeenCalledWith(METRICS.PROFILE_CREATE)
 })
 
@@ -142,7 +140,7 @@ it('renders a tile per profile, a lock marker on a password profile, and Add use
   expect(screen.getByRole('button', { name: 'Add user' })).toBeInTheDocument()
 })
 
-it('opens a passwordless profile with one click, without proving anything to its app lock', async () => {
+it('opens a passwordless profile with one click', async () => {
   listProfiles([ANNA, DMITRY])
   let body: unknown
   server.use(
@@ -158,7 +156,6 @@ it('opens a passwordless profile with one click, without proving anything to its
   expect(body).toEqual({ id: 'u-anna' })
   expect(localStorage.getItem('token')).toBe('tok-u-anna')
   expect(localStorage.getItem('sessionUserId')).toBe('u-anna')
-  expect(sessionStorage.getItem(APP_LOCK_FRESH_KEY)).toBeNull()
   expect(trackEvent).toHaveBeenCalledWith(METRICS.PROFILE_OPEN)
 })
 
@@ -180,23 +177,7 @@ it('asks for the password of a password profile and opens it with the password',
   await user.click(screen.getByRole('button', { name: 'Sign in' }))
   await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
   expect(body).toEqual({ id: 'u-dmitry', password: 'secret123' })
-  expect(sessionStorage.getItem(APP_LOCK_FRESH_KEY)).not.toBeNull()
   expect(trackEvent).toHaveBeenCalledWith(METRICS.PROFILE_OPEN)
-})
-
-// The tile was listed with a password that is gone by the time it is opened:
-// the server ignores the typed one, so it proves nothing to the app lock.
-it('a profile the server opens without a password is not proven, whatever was typed', async () => {
-  listProfiles([{ ...ANNA, hasPassword: 1 }])
-  server.use(http.post('*/api/v1/desktop/open-profile', () => HttpResponse.json(session('u-anna', false))))
-  const user = userEvent.setup()
-  renderAt()
-  await user.click(await screen.findByRole('button', { name: "Sign in as Anna, password required" }))
-  await user.type(screen.getByLabelText('Password'), 'secret123')
-  await user.click(screen.getByRole('button', { name: 'Sign in' }))
-  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
-  expect(localStorage.getItem('sessionUserId')).toBe('u-anna')
-  expect(sessionStorage.getItem(APP_LOCK_FRESH_KEY)).toBeNull()
 })
 
 it('never sends an empty password, by Enter or by the button', async () => {

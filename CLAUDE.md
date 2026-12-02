@@ -213,11 +213,10 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
 - **Service worker** (`web/sw/sw.js`, production only): precaches the shell so the PWA starts
   offline; never intercepts `/api`, `/mcp`, OAuth routes, `/.well-known`, `/health`; caches
   nothing user-specific.
-- **App lock** (`web/src/features/appLock`, spec `2026-11-11-app-lock-design.md`): a PIN or
-  pattern per user on a device, kept across sign-out and profile switch; frontend only, never
-  sent to the server, no biometrics. On desktop a lock needs the profile to have a password
-  (spec `2026-12-02-desktop-profiles-design.md`). The gate is in `RequireAuth`, which renders
-  `LockScreen` instead of its outlet.
+- **App lock** (`web/src/features/appLock`, spec `2026-11-11-app-lock-design.md`): a per-device
+  PIN or pattern, frontend only, never sent to the server, no biometrics. The gate is in
+  `RequireAuth`, which renders `LockScreen` instead of its outlet. Hidden in desktop mode:
+  no Settings row, its route goes home, and a stored lock is ignored.
 - **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, spec
   `2026-11-01-onboarding-day-0-design.md`): steps `import`, `categories`, `accounts`, `plan`,
   then client-side `home_screen` and `connect`. The client is thin: each of

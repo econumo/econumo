@@ -59,41 +59,27 @@ describe('app lock at sign-in', () => {
     setSignInListener(null)
   })
 
-  it('keeps every user\'s lock and resets only the signed-in user\'s attempts', () => {
-    localStorage.setItem('econumo.appLock.u1', lockConfig('u1'))
-    localStorage.setItem('econumo.appLock.attempts.u1', '{"failedAttempts":3,"lockedUntil":null}')
-    localStorage.setItem('econumo.appLock.attempts.u2', '{"failedAttempts":2,"lockedUntil":null}')
+  it('deletes another user\'s lock and keeps the signed-in user\'s', () => {
+    localStorage.setItem('econumo.appLock', lockConfig('u1'))
+    localStorage.setItem('econumo.appLock.attempts', '{"failedAttempts":3,"lockedUntil":null}')
     setToken('abc', 'u1')
-    expect(localStorage.getItem('econumo.appLock.u1')).toBe(lockConfig('u1'))
-    expect(localStorage.getItem('econumo.appLock.attempts.u1')).toBeNull()
-    localStorage.setItem('econumo.appLock.attempts.u1', '{"failedAttempts":3,"lockedUntil":null}')
+    expect(localStorage.getItem('econumo.appLock')).toBe(lockConfig('u1'))
+    expect(localStorage.getItem('econumo.appLock.attempts')).toBeNull()
     setToken('def', 'u2')
-    expect(localStorage.getItem('econumo.appLock.u1')).toBe(lockConfig('u1'))
-    expect(localStorage.getItem('econumo.appLock.attempts.u1')).not.toBeNull()
-    expect(localStorage.getItem('econumo.appLock.attempts.u2')).toBeNull()
-  })
-
-  it('keeps the device lock when the new session\'s user is unknown', () => {
-    localStorage.setItem('econumo.appLock', lockConfig('u1'))
-    setToken('abc')
-    expect(localStorage.getItem('econumo.appLock')).toBe(lockConfig('u1'))
-  })
-
-  it('moves the device lock to its owner when the owner signs in or is recognised', () => {
-    localStorage.setItem('econumo.appLock', lockConfig('u1'))
-    setToken('abc', 'u2')
-    expect(localStorage.getItem('econumo.appLock')).toBe(lockConfig('u1'))
-    setToken('abc')
-    rememberSessionUser('u1')
     expect(localStorage.getItem('econumo.appLock')).toBeNull()
-    expect(localStorage.getItem('econumo.appLock.u1')).toBe(lockConfig('u1'))
+  })
+
+  it('keeps the lock when the new session\'s user is unknown', () => {
+    localStorage.setItem('econumo.appLock', lockConfig('u1'))
+    setToken('abc')
+    expect(localStorage.getItem('econumo.appLock')).toBe(lockConfig('u1'))
   })
 
   it('marks the tab as freshly signed in and tells the lock', () => {
     const listener = vi.fn()
     setSignInListener(listener)
     setToken('abc', 'u1')
-    expect(JSON.parse(sessionStorage.getItem('econumo.appLock.fresh')!)).toEqual({ userId: 'u1', at: expect.any(Number) })
-    expect(listener).toHaveBeenCalledExactlyOnceWith(true)
+    expect(sessionStorage.getItem('econumo.appLock.fresh')).not.toBeNull()
+    expect(listener).toHaveBeenCalledOnce()
   })
 })

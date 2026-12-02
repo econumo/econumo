@@ -2804,11 +2804,9 @@
     "remove_password": {
       "title": "Remover a palavra-passe?",
       "body": "Qualquer pessoa que use este computador poderá entrar na sua conta com um clique.",
-      "lock_warning": "Remover a palavra-passe também desativa o bloqueio da app para este utilizador.",
       "action": "Remover palavra-passe",
       "pending": "A remover a palavra-passe…",
       "done": "Palavra-passe removida.",
-      "done_lock_off": "Palavra-passe removida. O bloqueio da app está desativado.",
       "wrong": "Palavra-passe atual incorreta. Tente novamente.",
       "failed": "Não foi possível remover a sua palavra-passe. Tente novamente."
     },
@@ -2817,10 +2815,6 @@
       "new_required": "Introduza uma nova palavra-passe.",
       "confirm_required": "Confirme a nova palavra-passe.",
       "mismatch": "As palavras-passe não coincidem."
-    },
-    "app_lock": {
-      "needs_password": "Defina uma palavra-passe para ativar o bloqueio da app.",
-      "needs_password_about": "Neste computador, o bloqueio da app precisa de uma palavra-passe: é com ela que volta a entrar se se esquecer do PIN ou do padrão."
     }
   },
   "errors": {

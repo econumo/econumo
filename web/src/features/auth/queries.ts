@@ -14,7 +14,6 @@ export const authNetworkMode = 'always'
 export async function startSession(
   queryClient: QueryClient,
   session: { token: string; user: { id: string } },
-  options: { proven?: boolean } = {},
 ): Promise<void> {
   // The new session may belong to a different user: neither the persisted
   // finances nor the ones still in memory (no reload since a 401 sent the
@@ -22,7 +21,7 @@ export async function startSession(
   await queryClient.cancelQueries()
   await clearPersistedQueryCache()
   queryClient.clear()
-  setToken(session.token, session.user.id, options)
+  setToken(session.token, session.user.id)
   // After the token is stored, never before: the probe is fired without
   // awaiting, so an unauthenticated 401 would reach the response
   // interceptor and be read as an expired session.

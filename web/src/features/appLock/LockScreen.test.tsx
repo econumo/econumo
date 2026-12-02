@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { queryKeys } from '@/app/queryKeys'
-import { APP_LOCK_CONFIG_KEY, appLockConfigKey } from './keys'
+import { APP_LOCK_CONFIG_KEY } from './keys'
 import { readAttempts, recordFailedAttempt, writeConfig } from './config'
 import { resetAppLockForTests, useLockStore } from './lockStore'
 import { hashSecret } from './secret'
@@ -157,7 +157,7 @@ it('the 10th failure signs out, keeping the queue and resetting the lock', async
   const router = renderLockScreen()
   await typePin(user, '9999')
   await waitFor(() => expect(router.state.location.pathname).toBe('/logout'))
-  expect(router.state.location.state).toEqual({ keepPendingWrites: true, resetAppLock: true, lockUserId: 'u1' })
+  expect(router.state.location.state).toEqual({ keepPendingWrites: true, resetAppLock: true })
   expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_LOCK_ATTEMPTS_EXCEEDED)
 })
 
@@ -171,14 +171,14 @@ it('Forgot PIN asks first, then signs out to reset the lock', async () => {
   expect(router.state.location.pathname).toBe('/')
   await user.click(within(dialog).getByRole('button', { name: 'Log out' }))
   await waitFor(() => expect(router.state.location.pathname).toBe('/logout'))
-  expect(router.state.location.state).toEqual({ keepPendingWrites: true, resetAppLock: true, lockUserId: 'u1' })
+  expect(router.state.location.state).toEqual({ keepPendingWrites: true, resetAppLock: true })
   expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_LOCK_FORGOT_SECRET, { kind: 'pin' })
 })
 
 it('offers no biometric unlock, even for a config stored with one', async () => {
   signIn('u1')
   localStorage.setItem(
-    appLockConfigKey('u1'),
+    APP_LOCK_CONFIG_KEY,
     JSON.stringify({ ...testConfig({ secret: await hashSecret('1234', 1000) }), biometric: { credentialId: 'AAAA' } }),
   )
   useLockStore.setState({ locked: true })
@@ -189,7 +189,7 @@ it('offers no biometric unlock, even for a config stored with one', async () => 
 
 it('reloads when the lock configuration is gone', async () => {
   await configure()
-  localStorage.removeItem(appLockConfigKey('u1'))
+  localStorage.removeItem(APP_LOCK_CONFIG_KEY)
   renderLockScreen()
   await waitFor(() => expect(reload).toHaveBeenCalled())
 })
@@ -199,7 +199,7 @@ it('reloads when the configuration vanishes before the PIN is checked', async ()
   await configure()
   renderLockScreen()
   await typePin(user, '12')
-  localStorage.removeItem(appLockConfigKey('u1'))
+  localStorage.removeItem(APP_LOCK_CONFIG_KEY)
   await typePin(user, '34')
   await waitFor(() => expect(reload).toHaveBeenCalled())
 })
@@ -255,45 +255,7 @@ describe('with a pattern', () => {
     expect(within(dialog).getByText('Log out to reset the pattern?')).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Log out' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/logout'))
-    expect(router.state.location.state).toEqual({ keepPendingWrites: true, resetAppLock: true, lockUserId: 'u1' })
+    expect(router.state.location.state).toEqual({ keepPendingWrites: true, resetAppLock: true })
     expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_LOCK_FORGOT_SECRET, { kind: 'pattern' })
-  })
-})
-
-describe('a session that never recorded its user', () => {
-  async function legacyLock(owner: string) {
-    signIn(null)
-    localStorage.setItem(APP_LOCK_CONFIG_KEY, JSON.stringify(testConfig({ userId: owner, secret: await hashSecret('1234', 1000) })))
-    useLockStore.setState({ locked: true })
-  }
-
-  function cachedUser(id: string): QueryClient {
-    const queryClient = new QueryClient()
-    queryClient.setQueryData(queryKeys.user, { id, name: 'Ann', avatar: '' })
-    return queryClient
-  }
-
-  it('takes the id from the cached user and moves the device lock to it', async () => {
-    await legacyLock('u1')
-    renderLockScreen(cachedUser('u1'))
-    await waitFor(() => expect(localStorage.getItem('sessionUserId')).toBe('u1'))
-    expect(localStorage.getItem(APP_LOCK_CONFIG_KEY)).toBeNull()
-    expect(localStorage.getItem(appLockConfigKey('u1'))).not.toBeNull()
-    expect(screen.getByRole('button', { name: '1' })).toBeInTheDocument()
-    expect(reload).not.toHaveBeenCalled()
-  })
-
-  it('reloads when the device lock turns out to be another user\'s, which keeps it', async () => {
-    await legacyLock('u2')
-    renderLockScreen(cachedUser('u1'))
-    await waitFor(() => expect(reload).toHaveBeenCalled())
-    expect(localStorage.getItem(APP_LOCK_CONFIG_KEY)).not.toBeNull()
-  })
-
-  it('stays locked against the device lock without a cached user', async () => {
-    await legacyLock('u2')
-    renderLockScreen()
-    expect(screen.getByRole('button', { name: '1' })).toBeInTheDocument()
-    expect(reload).not.toHaveBeenCalled()
   })
 })

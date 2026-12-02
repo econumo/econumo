@@ -2804,11 +2804,9 @@
     "remove_password": {
       "title": "Passwort entfernen?",
       "body": "Jeder, der diesen Computer nutzt, kann sich mit einem Klick als Sie anmelden.",
-      "lock_warning": "Wenn Sie Ihr Passwort entfernen, wird auch die App-Sperre für diesen Benutzer ausgeschaltet.",
       "action": "Passwort entfernen",
       "pending": "Passwort wird entfernt…",
       "done": "Passwort entfernt.",
-      "done_lock_off": "Passwort entfernt. Die App-Sperre ist aus.",
       "wrong": "Falsches aktuelles Passwort. Versuchen Sie es erneut.",
       "failed": "Ihr Passwort konnte nicht entfernt werden. Versuchen Sie es erneut."
     },
@@ -2817,10 +2815,6 @@
       "new_required": "Geben Sie ein neues Passwort ein.",
       "confirm_required": "Bestätigen Sie Ihr neues Passwort.",
       "mismatch": "Die Passwörter stimmen nicht überein."
-    },
-    "app_lock": {
-      "needs_password": "Legen Sie ein Passwort fest, um die App-Sperre einzuschalten.",
-      "needs_password_about": "Auf diesem Computer braucht die App-Sperre ein Passwort: Damit kommen Sie wieder hinein, wenn Sie Ihre PIN oder Ihr Muster vergessen."
     }
   },
   "errors": {
