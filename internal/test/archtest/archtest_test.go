@@ -20,7 +20,7 @@ const module = "github.com/econumo/econumo"
 // infrastructure lists the internal/<top> dirs that are NOT feature packages.
 var infrastructure = map[string]bool{
 	"shared": true, "web": true, "infra": true,
-	"server": true, "cli": true, "config": true, "logging": true,
+	"server": true, "serve": true, "cli": true, "config": true, "logging": true,
 	"test": true, "model": true,
 }
 
