@@ -1,6 +1,6 @@
 # Desktop profiles, auto-connect and a per-user app lock
 
-Status: draft, 2026-12-02. Follow-up to the desktop app (PR #536,
+Status: approved, 2026-12-02. Follow-up to the desktop app (PR #536,
 `2026-12-01-desktop-app-design.md`); built on a branch stacked on it.
 
 ## Intent
@@ -98,17 +98,21 @@ conversation):
 - Without a key (for example `http://127.0.0.1:<port>` opened in an ordinary browser tab) the
   profile screen is not shown; the SPA shows the email + password sign-in, which still works for
   profiles that have a password. (My call.)
-- New routes, mounted only in desktop mode (server mode: not mounted, so the route set and
-  goldens are unchanged). Each requires header `X-Econumo-Desktop-Key` equal to `DesktopKey`
+- New routes live on their own path, `/api/v1/desktop/…` (a dedicated `desktop` module, not
+  added to `user`), and are mounted only in desktop mode: on a server the whole `/api/v1/desktop/`
+  prefix does not exist, so the server route set and goldens are unchanged. (User decision.)
+  The use cases that touch credentials stay in the `user` feature (it owns authentication); the
+  `desktop` package holds the routes, the key check and thin handlers, reaching `user` through
+  a port wired in `internal/server`, per the dependency rule. Each requires header `X-Econumo-Desktop-Key` equal to `DesktopKey`
   (constant-time compare); missing or wrong -> the frozen 401 "Invalid access token".
-  - `GET /api/v1/user/get-profile-list` -> active users: `id`, `name`, `avatar`,
+  - `GET /api/v1/desktop/get-profile-list` -> active users: `id`, `name`, `avatar`,
     `hasPassword`. No emails.
-  - `POST /api/v1/user/open-profile` `{id, password?}` -> `{token, user}` (the login shape). A
+  - `POST /api/v1/desktop/open-profile` `{id, password?}` -> `{token, user}` (the login shape). A
     profile without a password opens as is; a profile with one requires the correct password,
     checked like `login` (same hash verification and same wrong-password error). Rate limiting
     counts wrong passwords per profile id (every caller is loopback, so IP adds nothing);
     passwordless opens are not counted. (My call.) This keeps emails out of the window entirely.
-  - `POST /api/v1/user/create-profile` `{name, email, password?}` -> `{token, user}`. Creates
+  - `POST /api/v1/desktop/create-profile` `{name, email, password?}` -> `{token, user}`. Creates
     the user through the same path as registration (`persistNewUser`): password given -> argon2id
     user, absent/empty -> passwordless (`AlgorithmNone`); no trial, no verification, auto-connect
     applies. Same name/email/password validation rules and messages as registration.
@@ -117,10 +121,10 @@ conversation):
   that auto-connect would join to every profile. (My call.)
 - The existing `login` route keeps working in desktop mode (CLI-made or copied users can still
   sign in by email), but the profile screen does not use it.
-- `POST /api/v1/user/set-password` `{password}` (authenticated, desktop mode only): a
+- `POST /api/v1/desktop/set-password` `{password}` (authenticated, desktop mode only): a
   passwordless profile sets a password directly. On a server, passwordless users keep setting
   one through the emailed code, as today.
-- `POST /api/v1/user/remove-password` `{password}` (authenticated, desktop mode only): a profile
+- `POST /api/v1/desktop/remove-password` `{password}` (authenticated, desktop mode only): a profile
   with a password removes it after confirming the current one (wrong password -> the same error
   as `update-password`). The user becomes passwordless (`AlgorithmNone`, no hash). It is a
   credential change like `update-password`: taken under the user row lock, it bumps
@@ -209,6 +213,5 @@ conversation):
 
 ## Left to the builder
 
-- Package placement of the desktop routes (likely `internal/user/api`), the port name for
-  auto-connect, and how `RequireAuth` reads the stored user id.
+- The `desktop` package layout and its port names, the port name for auto-connect, and how `RequireAuth` reads the stored user id.
 - Profile screen styling within the app's existing design language.
