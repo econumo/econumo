@@ -1,13 +1,17 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -83,10 +87,33 @@ func TestRelay_RejectedToken(t *testing.T) {
 }
 
 func TestRelay_ProtocolVersionHeader(t *testing.T) {
+	var mu sync.Mutex
 	var got []string
-	srv := newEcho(t, func(r *http.Request) { got = append(got, r.Header.Get("MCP-Protocol-Version")) })
-	in := `{"jsonrpc":"2.0","id":1,"method":"initialize"}` + "\n" + `{"jsonrpc":"2.0","id":2,"method":"ping"}` + "\n"
-	runRelay(t, srv, "tok", in)
+	srv := newEcho(t, func(r *http.Request) {
+		mu.Lock()
+		got = append(got, r.Header.Get("MCP-Protocol-Version"))
+		mu.Unlock()
+	})
+	pr, pw := io.Pipe()
+	outR, outW := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		done <- relay(context.Background(), pr, outW, srv, "tok", &http.Client{Timeout: 10 * time.Second})
+		outW.Close()
+	}()
+	sc := bufio.NewScanner(outR)
+	io.WriteString(pw, `{"jsonrpc":"2.0","id":1,"method":"initialize"}`+"\n")
+	if !sc.Scan() {
+		t.Fatal("no initialize reply")
+	}
+	io.WriteString(pw, `{"jsonrpc":"2.0","id":1,"method":"ping"}`+"\n")
+	if !sc.Scan() {
+		t.Fatal("no ping reply")
+	}
+	pw.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
 	if len(got) != 2 || got[0] != "" || got[1] != "2025-06-18" {
 		t.Fatalf("headers %q", got)
 	}
@@ -101,4 +128,76 @@ func newEcho(t *testing.T, seen func(*http.Request)) string {
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL
+}
+
+func TestRelay_EmptyReplyAnswersWithError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	t.Cleanup(srv.Close)
+	lines := runRelay(t, srv.URL, "tok", `{"jsonrpc":"2.0","id":7,"method":"tools/list"}`+"\n"+`{"jsonrpc":"2.0","method":"ping"}`+"\n")
+	want := `{"jsonrpc":"2.0","id":7,"error":{"code":-32000,"message":"Econumo answered HTTP 200 with no reply."}}`
+	if len(lines) != 1 || lines[0] != want {
+		t.Fatalf("got %v", lines)
+	}
+}
+
+func TestRelay_SlowRequestDoesNotBlockOthers(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var m struct {
+			ID     int    `json:"id"`
+			Method string `json:"method"`
+		}
+		json.NewDecoder(r.Body).Decode(&m)
+		if m.Method == "slow" {
+			<-release
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{}}`, m.ID)
+	}))
+	t.Cleanup(srv.Close)
+
+	pr, pw := io.Pipe()
+	outR, outW := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		done <- relay(context.Background(), pr, outW, srv.URL, "tok", &http.Client{Timeout: 10 * time.Second})
+		outW.Close()
+	}()
+	io.WriteString(pw, `{"jsonrpc":"2.0","id":1,"method":"slow"}`+"\n"+`{"jsonrpc":"2.0","id":2,"method":"ping"}`+"\n")
+	sc := bufio.NewScanner(outR)
+	first := make(chan string, 1)
+	go func() {
+		if sc.Scan() {
+			first <- sc.Text()
+		}
+	}()
+	select {
+	case l := <-first:
+		if !strings.Contains(l, `"id":2`) {
+			t.Fatalf("first reply %s", l)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("ping blocked behind the slow request")
+	}
+	close(release)
+	if !sc.Scan() || !strings.Contains(sc.Text(), `"id":1`) {
+		t.Fatalf("missing slow reply: %v", sc.Err())
+	}
+	pw.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRelay_TimeoutMessage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { time.Sleep(500 * time.Millisecond) }))
+	t.Cleanup(srv.Close)
+	var out bytes.Buffer
+	c := &http.Client{Timeout: 50 * time.Millisecond}
+	if err := relay(context.Background(), strings.NewReader(`{"jsonrpc":"2.0","id":3,"method":"x"}`+"\n"), &out, srv.URL, "t", c); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Econumo did not answer in time.") {
+		t.Fatalf("got %s", out.String())
+	}
 }

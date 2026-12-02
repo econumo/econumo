@@ -8,14 +8,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
 const (
 	relayNotRunning    = "Econumo is not running. Open the Econumo app and try again."
+	relayTimeout       = "Econumo did not answer in time."
+	relayNoReply       = "Econumo answered HTTP 200 with no reply."
 	relayTokenRejected = "Econumo rejected the token. Create a new one in Econumo: Settings, Profile, Connect an AI app."
 )
 
@@ -23,18 +27,26 @@ const (
 // Streamable HTTP /mcp endpoint, one POST per message.
 func relay(ctx context.Context, in io.Reader, out io.Writer, endpoint, token string, client *http.Client) error {
 	r := bufio.NewReader(in)
-	var protocol string
+	st := &relayState{out: out}
+	var wg sync.WaitGroup
+	defer wg.Wait()
 	for {
 		line, readErr := r.ReadBytes('\n')
 		line = bytes.TrimSpace(line)
 		if len(line) > 0 {
-			if err := relayOne(ctx, line, out, endpoint, token, client, &protocol); err != nil {
-				return err
-			}
+			wg.Add(1)
+			// Clients pipeline requests: a slow tool call must not hold back
+			// a ping or notifications/cancelled behind it.
+			go func() {
+				defer wg.Done()
+				if err := relayOne(ctx, line, st, endpoint, token, client); err != nil {
+					st.fail(err)
+				}
+			}()
 		}
 		if readErr != nil {
 			if errors.Is(readErr, io.EOF) {
-				return nil
+				return st.firstErr()
 			}
 			return readErr
 		}
@@ -44,7 +56,46 @@ func relay(ctx context.Context, in io.Reader, out io.Writer, endpoint, token str
 	}
 }
 
-func relayOne(ctx context.Context, msg []byte, out io.Writer, endpoint, token string, client *http.Client, protocol *string) error {
+type relayState struct {
+	mu       sync.Mutex
+	out      io.Writer
+	protocol string
+	err      error
+}
+
+func (st *relayState) write(b []byte) error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return writeLine(st.out, b)
+}
+
+func (st *relayState) version() string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.protocol
+}
+
+func (st *relayState) setVersion(v string) {
+	st.mu.Lock()
+	st.protocol = v
+	st.mu.Unlock()
+}
+
+func (st *relayState) fail(err error) {
+	st.mu.Lock()
+	if st.err == nil {
+		st.err = err
+	}
+	st.mu.Unlock()
+}
+
+func (st *relayState) firstErr() error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.err
+}
+
+func relayOne(ctx context.Context, msg []byte, st *relayState, endpoint, token string, client *http.Client) error {
 	var head struct {
 		ID     json.RawMessage `json:"id"`
 		Method string          `json:"method"`
@@ -56,7 +107,7 @@ func relayOne(ctx context.Context, msg []byte, out io.Writer, endpoint, token st
 		if !hasID {
 			return nil
 		}
-		return writeLine(out, rpcError(head.ID, message))
+		return st.write(rpcError(head.ID, message))
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(msg))
@@ -66,8 +117,8 @@ func relayOne(ctx context.Context, msg []byte, out io.Writer, endpoint, token st
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Authorization", "Bearer "+token)
-	if *protocol != "" {
-		req.Header.Set("MCP-Protocol-Version", *protocol)
+	if v := st.version(); v != "" {
+		req.Header.Set("MCP-Protocol-Version", v)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -75,6 +126,10 @@ func relayOne(ctx context.Context, msg []byte, out io.Writer, endpoint, token st
 			return ctx.Err()
 		}
 		fmt.Fprintln(os.Stderr, "econumo mcp:", sanitizeErr(err))
+		var ne net.Error
+		if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
+			return fail(relayTimeout)
+		}
 		return fail(relayNotRunning)
 	}
 	defer resp.Body.Close()
@@ -91,6 +146,7 @@ func relayOne(ctx context.Context, msg []byte, out io.Writer, endpoint, token st
 		return fail(fmt.Sprintf("Econumo answered HTTP %d.", resp.StatusCode))
 	}
 
+	answered := false
 	for _, reply := range replyLines(resp.Header.Get("Content-Type"), body) {
 		if head.Method == "initialize" {
 			var res struct {
@@ -99,12 +155,23 @@ func relayOne(ctx context.Context, msg []byte, out io.Writer, endpoint, token st
 				} `json:"result"`
 			}
 			if json.Unmarshal(reply, &res) == nil && res.Result.ProtocolVersion != "" {
-				*protocol = res.Result.ProtocolVersion
+				st.setVersion(res.Result.ProtocolVersion)
 			}
 		}
-		if err := writeLine(out, reply); err != nil {
+		if hasID {
+			var rid struct {
+				ID json.RawMessage `json:"id"`
+			}
+			if json.Unmarshal(reply, &rid) == nil && bytes.Equal(compactJSON(rid.ID), compactJSON(head.ID)) {
+				answered = true
+			}
+		}
+		if err := st.write(reply); err != nil {
 			return err
 		}
+	}
+	if !answered {
+		return fail(relayNoReply)
 	}
 	return nil
 }
