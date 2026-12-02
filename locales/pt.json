@@ -2787,6 +2787,40 @@
       "pending": "A abrir perfil…",
       "required": "Introduza a sua palavra-passe.",
       "wrong": "Palavra-passe incorreta. Tente novamente."
+    },
+    "switch": {
+      "action": "Mudar de perfil",
+      "title": "Mudar de perfil?",
+      "question": "Voltar à escolha de perfil neste computador?",
+      "pending": "A mudar de perfil…"
+    },
+    "set_password": {
+      "title": "Definir uma palavra-passe",
+      "action": "Definir palavra-passe",
+      "pending": "A definir a palavra-passe…",
+      "done": "Palavra-passe definida.",
+      "failed": "Não foi possível definir a sua palavra-passe. Tente novamente."
+    },
+    "remove_password": {
+      "title": "Remover a palavra-passe?",
+      "body": "Qualquer pessoa que use este computador poderá abrir o seu perfil com um clique.",
+      "lock_warning": "Remover a palavra-passe também desativa o bloqueio da app para este perfil.",
+      "action": "Remover palavra-passe",
+      "pending": "A remover a palavra-passe…",
+      "done": "Palavra-passe removida.",
+      "done_lock_off": "Palavra-passe removida. O bloqueio da app está desativado.",
+      "wrong": "Palavra-passe atual incorreta. Tente novamente.",
+      "failed": "Não foi possível remover a sua palavra-passe. Tente novamente."
+    },
+    "password_form": {
+      "current_required": "Introduza a sua palavra-passe atual.",
+      "new_required": "Introduza uma nova palavra-passe.",
+      "confirm_required": "Confirme a nova palavra-passe.",
+      "mismatch": "As palavras-passe não coincidem."
+    },
+    "app_lock": {
+      "needs_password": "Defina uma palavra-passe para ativar o bloqueio da app.",
+      "needs_password_about": "Neste computador, o bloqueio da app precisa de uma palavra-passe: é com ela que volta a entrar se se esquecer do PIN ou do padrão."
     }
   },
   "errors": {

@@ -2787,6 +2787,40 @@
       "pending": "正在打开个人资料…",
       "required": "请输入密码。",
       "wrong": "密码错误，请重试。"
+    },
+    "switch": {
+      "action": "切换个人资料",
+      "title": "切换个人资料？",
+      "question": "返回此电脑上的个人资料选择页面？",
+      "pending": "正在切换个人资料…"
+    },
+    "set_password": {
+      "title": "设置密码",
+      "action": "设置密码",
+      "pending": "正在设置密码…",
+      "done": "密码已设置。",
+      "failed": "无法设置您的密码，请重试。"
+    },
+    "remove_password": {
+      "title": "移除密码？",
+      "body": "使用这台电脑的任何人都可以一键打开您的个人资料。",
+      "lock_warning": "移除密码也会关闭此个人资料的应用锁。",
+      "action": "移除密码",
+      "pending": "正在移除密码…",
+      "done": "密码已移除。",
+      "done_lock_off": "密码已移除，应用锁已关闭。",
+      "wrong": "当前密码错误，请重试。",
+      "failed": "无法移除您的密码，请重试。"
+    },
+    "password_form": {
+      "current_required": "请输入当前密码。",
+      "new_required": "请输入新密码。",
+      "confirm_required": "请确认新密码。",
+      "mismatch": "两次输入的密码不一致。"
+    },
+    "app_lock": {
+      "needs_password": "设置密码后即可开启应用锁。",
+      "needs_password_about": "在这台电脑上，应用锁需要密码：忘记 PIN 码或图案时，需要用密码重新进入。"
     }
   },
   "errors": {

@@ -2787,6 +2787,40 @@
       "pending": "Otwieranie profilu…",
       "required": "Wpisz hasło.",
       "wrong": "Nieprawidłowe hasło. Spróbuj ponownie."
+    },
+    "switch": {
+      "action": "Zmień profil",
+      "title": "Zmienić profil?",
+      "question": "Wrócić do wyboru profilu na tym komputerze?",
+      "pending": "Zmiana profilu…"
+    },
+    "set_password": {
+      "title": "Ustaw hasło",
+      "action": "Ustaw hasło",
+      "pending": "Ustawianie hasła…",
+      "done": "Hasło ustawione.",
+      "failed": "Nie udało się ustawić hasła. Spróbuj ponownie."
+    },
+    "remove_password": {
+      "title": "Usunąć hasło?",
+      "body": "Każdy, kto korzysta z tego komputera, otworzy Twój profil jednym kliknięciem.",
+      "lock_warning": "Usunięcie hasła wyłącza też blokadę aplikacji dla tego profilu.",
+      "action": "Usuń hasło",
+      "pending": "Usuwanie hasła…",
+      "done": "Hasło usunięte.",
+      "done_lock_off": "Hasło usunięte. Blokada aplikacji jest wyłączona.",
+      "wrong": "Nieprawidłowe obecne hasło. Spróbuj ponownie.",
+      "failed": "Nie udało się usunąć hasła. Spróbuj ponownie."
+    },
+    "password_form": {
+      "current_required": "Wpisz obecne hasło.",
+      "new_required": "Wpisz nowe hasło.",
+      "confirm_required": "Potwierdź nowe hasło.",
+      "mismatch": "Hasła nie są takie same."
+    },
+    "app_lock": {
+      "needs_password": "Ustaw hasło, aby włączyć blokadę aplikacji.",
+      "needs_password_about": "Na tym komputerze blokada aplikacji wymaga hasła: dzięki niemu wrócisz do profilu, jeśli zapomnisz PIN-u lub wzoru."
     }
   },
   "errors": {

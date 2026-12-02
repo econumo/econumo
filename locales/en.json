@@ -2787,6 +2787,40 @@
       "pending": "Opening profile…",
       "required": "Enter your password.",
       "wrong": "Incorrect password. Try again."
+    },
+    "switch": {
+      "action": "Switch profile",
+      "title": "Switch profile?",
+      "question": "Return to the profile chooser on this computer?",
+      "pending": "Switching profile…"
+    },
+    "set_password": {
+      "title": "Set a password",
+      "action": "Set password",
+      "pending": "Setting password…",
+      "done": "Password set.",
+      "failed": "Couldn't set your password. Try again."
+    },
+    "remove_password": {
+      "title": "Remove password?",
+      "body": "Anyone using this computer will be able to open your profile with one click.",
+      "lock_warning": "Removing your password also turns off app lock for this profile.",
+      "action": "Remove password",
+      "pending": "Removing password…",
+      "done": "Password removed.",
+      "done_lock_off": "Password removed. App lock is off.",
+      "wrong": "Incorrect current password. Try again.",
+      "failed": "Couldn't remove your password. Try again."
+    },
+    "password_form": {
+      "current_required": "Enter your current password.",
+      "new_required": "Enter a new password.",
+      "confirm_required": "Confirm your new password.",
+      "mismatch": "The passwords don't match."
+    },
+    "app_lock": {
+      "needs_password": "Set a password to enable app lock.",
+      "needs_password_about": "On this computer, app lock needs a password: it is how you get back in if you forget your PIN or pattern."
     }
   },
   "errors": {

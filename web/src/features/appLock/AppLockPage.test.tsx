@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureUser } from '@/test/fixtures'
 import { readAttempts, readConfig, recordFailedAttempt, writeConfig } from './config'
@@ -30,9 +31,9 @@ function LogoutProbe() {
   return <div data-testid="logout">{JSON.stringify(state)}</div>
 }
 
-function renderPage() {
+function renderPage(userData: typeof fixtureUser & { hasPassword?: boolean } = fixtureUser) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  queryClient.setQueryData(queryKeys.user, fixtureUser)
+  queryClient.setQueryData(queryKeys.user, userData)
   const router = createMemoryRouter(
     [
       { path: '/settings/profile/app-lock', element: <AppLockPage /> },
@@ -460,5 +461,79 @@ describe('attempts left in the current-secret prompt', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Draw your current pattern' })
     drawPattern(fireEvent, within(dialog).getByTestId('pattern-grid'), [6, 7, 8, 5])
     expect(await within(dialog).findByText('3 attempts left')).toBeInTheDocument()
+  })
+})
+
+describe('in the desktop app', () => {
+  const passwordless = { ...fixtureUser, hasPassword: false }
+  const withPassword = { ...fixtureUser, hasPassword: true }
+  const needsPassword = 'On this computer, app lock needs a password: it is how you get back in if you forget your PIN or pattern.'
+
+  beforeEach(() => {
+    window.econumoConfig = { APP_MODE: 'desktop' }
+    sessionStorage.setItem('econumo.desktopKey', 'key-1')
+  })
+
+  afterEach(() => {
+    window.econumoConfig = {}
+    sessionStorage.clear()
+  })
+
+  it('a profile without a password is offered a password instead of the switch', async () => {
+    const user = userEvent.setup()
+    renderPage(passwordless)
+    expect(await screen.findByText(needsPassword)).toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'App lock' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Set a password' }))
+    expect(await screen.findByRole('dialog', { name: 'Set a password' })).toBeInTheDocument()
+  })
+
+  it('setting a password there closes the dialog and brings the switch back', async () => {
+    let hasPassword = false
+    server.use(
+      http.get('*/api/v1/user/get-user-data', () =>
+        HttpResponse.json({ success: true, message: '', data: { user: { ...fixtureUser, hasPassword } } })),
+      http.post('*/api/v1/desktop/set-password', () => {
+        hasPassword = true
+        return HttpResponse.json({ success: true, message: '', data: {} })
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage(passwordless)
+    await user.click(await screen.findByRole('button', { name: 'Set a password' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Set a password' })
+    await user.type(within(dialog).getByLabelText('New password'), 'longenough1')
+    await user.type(within(dialog).getByLabelText('Confirm new password'), 'longenough1')
+    await user.click(within(dialog).getByRole('button', { name: 'Set password' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(await screen.findByRole('switch', { name: 'App lock' })).toBeEnabled()
+    expect(screen.queryByText(needsPassword)).not.toBeInTheDocument()
+  })
+
+  it('a profile with a password turns the lock on as on a server', async () => {
+    renderPage(withPassword)
+    expect(lockSwitch()).toBeEnabled()
+    expect(screen.queryByText(needsPassword)).not.toBeInTheDocument()
+  })
+
+  it('a passwordless profile that already has a lock can still turn it off', async () => {
+    await configure()
+    renderPage(passwordless)
+    expect(lockSwitch()).toBeChecked()
+    expect(lockSwitch()).toBeEnabled()
+  })
+
+  it('a window without the desktop key explains but offers no password', async () => {
+    sessionStorage.clear()
+    renderPage(passwordless)
+    expect(await screen.findByText(needsPassword)).toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'App lock' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Set a password' })).not.toBeInTheDocument()
+  })
+
+  it('on a server a passwordless account still turns the lock on', async () => {
+    window.econumoConfig = {}
+    renderPage(passwordless)
+    expect(lockSwitch()).toBeEnabled()
   })
 })

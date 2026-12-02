@@ -145,6 +145,35 @@ into `/Applications` over the old one. The data folder is untouched; the next la
 backup and runs the database migrations. There is no downgrade: an older build may refuse a
 database a newer one has migrated (restore a file from `backups/` for that).
 
+## Profiles
+
+Each person using the computer has a profile: a user of the app's own database. The window
+opens on "Who is using Econumo?" (the first launch asks to create a profile instead). The
+design is `docs/superpowers/specs/2026-12-02-desktop-profiles-design.md`.
+
+- **Passwords are optional.** A profile without one opens with a click. Settings ->
+  Personal settings offers "Set a password" for it, and "Change password" and "Remove
+  password" (which asks for the current one) for a profile that has one. A profile with a
+  password asks for it on the profile screen.
+- **Switch profile.** Settings reads "Switch profile" where a server reads "Log out". It ends
+  the session and returns to the profile screen. Quitting without switching reopens the same
+  profile at the next launch.
+- **App lock is per profile.** Each profile keeps its own PIN or pattern on this computer,
+  kept when you switch. On the desktop the lock can be turned on only for a profile with a
+  password: "Forgot PIN" signs out, and the password is what lets you back in. Removing the
+  password turns that profile's lock off.
+- **Every profile is connected to every other** (`ECONUMO_AUTO_CONNECT`, always on here), so
+  sharing an account or a budget offers the other profiles directly. There is no Shared access
+  page and no invite code. Users that existed before (a database copied from a server) are
+  connected with `connection:connect-all`.
+- The profile screen needs the window's per-launch key. The same address opened in an ordinary
+  browser shows the email + password sign-in instead, which works only for profiles with a
+  password.
+
+A forgotten profile password is reset from Terminal (below) with
+`user:change-password <email> <new-password>`, using the email given when the profile was
+created. It signs that profile out everywhere.
+
 ## CLI and recovery
 
 The app's binary is also the CLI. It runs the usual management commands against the same

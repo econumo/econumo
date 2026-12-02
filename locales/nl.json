@@ -2787,6 +2787,40 @@
       "pending": "Profiel openen…",
       "required": "Voer uw wachtwoord in.",
       "wrong": "Onjuist wachtwoord. Probeer het opnieuw."
+    },
+    "switch": {
+      "action": "Profiel wisselen",
+      "title": "Profiel wisselen?",
+      "question": "Terug naar de profielkeuze op deze computer?",
+      "pending": "Profiel wisselen…"
+    },
+    "set_password": {
+      "title": "Wachtwoord instellen",
+      "action": "Wachtwoord instellen",
+      "pending": "Wachtwoord instellen…",
+      "done": "Wachtwoord ingesteld.",
+      "failed": "Uw wachtwoord kon niet worden ingesteld. Probeer het opnieuw."
+    },
+    "remove_password": {
+      "title": "Wachtwoord verwijderen?",
+      "body": "Iedereen die deze computer gebruikt, kan uw profiel dan met één klik openen.",
+      "lock_warning": "Als u uw wachtwoord verwijdert, wordt ook de app-vergrendeling voor dit profiel uitgeschakeld.",
+      "action": "Wachtwoord verwijderen",
+      "pending": "Wachtwoord verwijderen…",
+      "done": "Wachtwoord verwijderd.",
+      "done_lock_off": "Wachtwoord verwijderd. De app-vergrendeling staat uit.",
+      "wrong": "Onjuist huidig wachtwoord. Probeer het opnieuw.",
+      "failed": "Uw wachtwoord kon niet worden verwijderd. Probeer het opnieuw."
+    },
+    "password_form": {
+      "current_required": "Voer uw huidige wachtwoord in.",
+      "new_required": "Voer een nieuw wachtwoord in.",
+      "confirm_required": "Bevestig uw nieuwe wachtwoord.",
+      "mismatch": "De wachtwoorden komen niet overeen."
+    },
+    "app_lock": {
+      "needs_password": "Stel een wachtwoord in om de app-vergrendeling aan te zetten.",
+      "needs_password_about": "Op deze computer heeft de app-vergrendeling een wachtwoord nodig: daarmee komt u weer binnen als u uw pincode of patroon vergeet."
     }
   },
   "errors": {

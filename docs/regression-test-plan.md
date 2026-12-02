@@ -4702,8 +4702,40 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       key) shows the email + password sign-in instead of the profile screen,
       and `/profiles` there goes to it.
 - [ ] That sign-in page has no "Forgot password?" button.
-- [ ] Settings -> Personal settings has no "Change email" row and no "Set a
-      password" row.
+- [ ] Settings -> Personal settings has no "Change email" row.
+- [ ] Settings and Settings -> Personal settings read "Switch profile" where a
+      server reads "Log out". It asks "Switch profile?" ("Return to the profile
+      chooser on this computer?", Cancel / Switch profile); confirming lands on
+      "Who is using Econumo?". The profile's app lock was kept: opening it again
+      asks its PIN or pattern (unless its password was just typed), and no data
+      of the profile that was left shows on the way.
+- [ ] A profile without a password shows a "Set a password" row (and no Change
+      or Remove password). It opens a dialog with New password, Confirm new
+      password and the Terminal helper; empty fields say "Enter a new password."
+      / "Confirm your new password.", a short one says the password needs at
+      least 8 characters, different ones say "The passwords don't match.".
+      "Set password" saves, says "Password set.", the rows become "Change
+      password" and "Remove password", and the profile's tile on the chooser
+      gets a lock icon and asks for the password.
+- [ ] A profile with a password shows "Change password" and "Remove password".
+      Remove password asks for the current password ("Enter your current
+      password." when empty; a wrong one says "Incorrect current password. Try
+      again." and clears the field) and warns that anyone on this computer can
+      then open the profile with one click; with an app lock it also warns the
+      lock goes too. Removing says "Password removed." (or "Password removed.
+      App lock is off."), focus lands on the new "Set a password" row, the App
+      lock row reads Off, and the chooser tile opens with one click.
+- [ ] App lock needs a password on the desktop: a profile without one shows
+      "Set a password to enable app lock." under the App lock row, and the App
+      lock page explains why and offers "Set a password" instead of the switch;
+      once it is set, the switch is back. A passwordless profile that already
+      had a lock (set by an older build) keeps it and can turn it off.
+- [ ] Settings has no "Shared access" row, and visiting
+      `/settings/connections` lands on the home page. Sharing an account or a
+      budget still offers every other profile.
+- [ ] In an ordinary browser tab on the app's address (no desktop key),
+      Settings keeps "Log out" (it lands on the email sign-in) and shows no Set
+      a password or Remove password row.
 - [ ] Settings -> Data has no Apple Wallet row and the Getting started Connect
       step does not offer Apple Wallet, even on a Mac.
 - [ ] Settings -> Personal settings -> Connected apps and the Getting started

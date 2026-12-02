@@ -4,9 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { ChevronLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { SignOutDialog } from './SignOutDialog'
 import { UserAvatar } from '@/components/UserAvatar'
-import { getVersionLabel, backendHost, isAppleWalletImportEnabled, isFeedbackEnabled, isSimpleFINImportEnabled } from '@/lib/config'
+import { getVersionLabel, backendHost, isAppleWalletImportEnabled, isDesktop, isFeedbackEnabled, isSimpleFINImportEnabled } from '@/lib/config'
+import { hasDesktopProfiles } from '@/lib/desktopKey'
 import { useAvailableUpdate } from '@/hooks/useAvailableUpdate'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { useNavigate } from 'react-router'
@@ -85,6 +86,7 @@ export function SettingsPage() {
   const reloading = useFullReloadPending()
   const install = useInstallApp()
   const openFeedback = useUiStore((s) => s.openFeedback)
+  const switchProfile = hasDesktopProfiles()
 
   return (
     <div className="flex h-full flex-col gap-3 p-4">
@@ -117,7 +119,7 @@ export function SettingsPage() {
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
               </Link>
               <Button type="button" variant="ghost" size="sm" className="self-end" onClick={() => setLogoutOpen(true)}>
-                {t('settings.page.logout')}
+                {switchProfile ? t('profiles.switch.action') : t('settings.page.logout')}
               </Button>
             </div>
           ) : null}
@@ -179,7 +181,7 @@ export function SettingsPage() {
 
           <MenuGroup label={t('settings.page.groups.service')}>
             <MenuRow label={t('settings.accounts.menu_item')} to={RouterPage.SETTINGS_ACCOUNTS} />
-            <MenuRow label={t('connections.pages.settings.menu_item')} to={RouterPage.SETTINGS_CONNECTIONS} />
+            {isDesktop() ? null : <MenuRow label={t('connections.pages.settings.menu_item')} to={RouterPage.SETTINGS_CONNECTIONS} />}
             <MenuRow label={t('budgets.page.settings.menu_item')} to={RouterPage.SETTINGS_BUDGETS} />
             <MenuRow label={t('settings.recurring.menu_item')} to={RouterPage.SETTINGS_RECURRING} />
           </MenuGroup>
@@ -238,16 +240,7 @@ export function SettingsPage() {
 
       {install.instructions ? <InstallInstructionsDialog mode={install.instructions} open onClose={install.closeInstructions} /> : null}
 
-      <ConfirmDialog
-        open={logoutOpen}
-        onClose={() => setLogoutOpen(false)}
-        onConfirm={() => navigate(RouterPage.LOGOUT)}
-        title={t('auth.sign_out.title')}
-        question={t('auth.sign_out.question')}
-        confirmLabel={t('auth.sign_out.action.logout')}
-        cancelLabel={t('auth.sign_out.action.cancel')}
-        offlineOk
-      />
+      <SignOutDialog open={logoutOpen} onClose={() => setLogoutOpen(false)} switchProfile={switchProfile} />
     </div>
   )
 }

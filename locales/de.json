@@ -2787,6 +2787,40 @@
       "pending": "Profil wird geöffnet…",
       "required": "Geben Sie Ihr Passwort ein.",
       "wrong": "Falsches Passwort. Versuchen Sie es erneut."
+    },
+    "switch": {
+      "action": "Profil wechseln",
+      "title": "Profil wechseln?",
+      "question": "Zur Profilauswahl auf diesem Computer zurückkehren?",
+      "pending": "Profil wird gewechselt…"
+    },
+    "set_password": {
+      "title": "Passwort festlegen",
+      "action": "Passwort festlegen",
+      "pending": "Passwort wird festgelegt…",
+      "done": "Passwort festgelegt.",
+      "failed": "Ihr Passwort konnte nicht festgelegt werden. Versuchen Sie es erneut."
+    },
+    "remove_password": {
+      "title": "Passwort entfernen?",
+      "body": "Jeder, der diesen Computer nutzt, kann Ihr Profil mit einem Klick öffnen.",
+      "lock_warning": "Wenn Sie Ihr Passwort entfernen, wird auch die App-Sperre für dieses Profil ausgeschaltet.",
+      "action": "Passwort entfernen",
+      "pending": "Passwort wird entfernt…",
+      "done": "Passwort entfernt.",
+      "done_lock_off": "Passwort entfernt. Die App-Sperre ist aus.",
+      "wrong": "Falsches aktuelles Passwort. Versuchen Sie es erneut.",
+      "failed": "Ihr Passwort konnte nicht entfernt werden. Versuchen Sie es erneut."
+    },
+    "password_form": {
+      "current_required": "Geben Sie Ihr aktuelles Passwort ein.",
+      "new_required": "Geben Sie ein neues Passwort ein.",
+      "confirm_required": "Bestätigen Sie Ihr neues Passwort.",
+      "mismatch": "Die Passwörter stimmen nicht überein."
+    },
+    "app_lock": {
+      "needs_password": "Legen Sie ein Passwort fest, um die App-Sperre einzuschalten.",
+      "needs_password_about": "Auf diesem Computer braucht die App-Sperre ein Passwort: Damit kommen Sie wieder hinein, wenn Sie Ihre PIN oder Ihr Muster vergessen."
     }
   },
   "errors": {

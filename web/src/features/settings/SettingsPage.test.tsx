@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureAccounts, fixtureUser } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
@@ -32,6 +32,11 @@ function TransactionsMounted() {
   return null
 }
 
+function LogoutRoute() {
+  const { state } = useLocation()
+  return <div>LOGOUT ROUTE<span data-testid="logout-state">{state ? JSON.stringify(state) : ''}</span></div>
+}
+
 function mockViewport(compact: boolean) {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches: query.includes('1023') ? compact : false,
@@ -50,7 +55,7 @@ function renderPage(retry: boolean | number = false) {
       { path: '/settings/budgets', element: <div>BUDGETS PAGE</div> },
       { path: '/settings/data', element: <div>DATA PAGE</div> },
       { path: '/settings/apple-wallet', element: <div>WALLET PAGE</div> },
-      { path: '/logout', element: <div>LOGOUT ROUTE</div> },
+      { path: '/logout', element: <LogoutRoute /> },
     ],
     { initialEntries: ['/settings'] },
   )
@@ -523,4 +528,44 @@ it('hides Apple Wallet when the server turns it off', async () => {
   renderPage()
   expect(await screen.findByText('Import rules')).toBeInTheDocument()
   expect(screen.queryByText('Apple Wallet')).not.toBeInTheDocument()
+})
+
+describe('desktop mode', () => {
+  beforeEach(() => {
+    window.econumoConfig = { APP_MODE: 'desktop' }
+    sessionStorage.setItem('econumo.desktopKey', 'key-1')
+  })
+
+  afterEach(() => {
+    sessionStorage.clear()
+  })
+
+  it('reads "Switch profile" and confirming signs out to switch', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Switch profile' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Switch profile?' })
+    expect(within(dialog).getByText('Return to the profile chooser on this computer?')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Switch profile' }))
+    expect(await screen.findByText('LOGOUT ROUTE')).toBeInTheDocument()
+    expect(screen.getByTestId('logout-state')).toHaveTextContent('{"switchProfile":true}')
+  })
+
+  it('has no Shared access row: every profile is already connected', async () => {
+    renderPage()
+    expect(await screen.findByText('Accounts')).toBeInTheDocument()
+    expect(screen.queryByText('Shared access')).not.toBeInTheDocument()
+  })
+
+  it('without the desktop key it still reads "Log out", and still hides Shared access', async () => {
+    sessionStorage.clear()
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByText('Accounts')).toBeInTheDocument()
+    expect(screen.queryByText('Shared access')).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Log out' }))
+    await user.click(await screen.findByRole('button', { name: 'Log out' }))
+    expect(await screen.findByText('LOGOUT ROUTE')).toBeInTheDocument()
+    expect(screen.getByTestId('logout-state')).toBeEmptyDOMElement()
+  })
 })

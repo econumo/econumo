@@ -2787,6 +2787,40 @@
       "pending": "Ouverture du profil…",
       "required": "Saisissez votre mot de passe.",
       "wrong": "Mot de passe incorrect. Réessayez."
+    },
+    "switch": {
+      "action": "Changer de profil",
+      "title": "Changer de profil ?",
+      "question": "Revenir au choix du profil sur cet ordinateur ?",
+      "pending": "Changement de profil…"
+    },
+    "set_password": {
+      "title": "Définir un mot de passe",
+      "action": "Définir le mot de passe",
+      "pending": "Définition du mot de passe…",
+      "done": "Mot de passe défini.",
+      "failed": "Impossible de définir votre mot de passe. Réessayez."
+    },
+    "remove_password": {
+      "title": "Supprimer le mot de passe ?",
+      "body": "Toute personne utilisant cet ordinateur pourra ouvrir votre profil en un clic.",
+      "lock_warning": "Supprimer votre mot de passe désactive aussi le verrouillage de l’app pour ce profil.",
+      "action": "Supprimer le mot de passe",
+      "pending": "Suppression du mot de passe…",
+      "done": "Mot de passe supprimé.",
+      "done_lock_off": "Mot de passe supprimé. Le verrouillage de l’app est désactivé.",
+      "wrong": "Mot de passe actuel incorrect. Réessayez.",
+      "failed": "Impossible de supprimer votre mot de passe. Réessayez."
+    },
+    "password_form": {
+      "current_required": "Saisissez votre mot de passe actuel.",
+      "new_required": "Saisissez un nouveau mot de passe.",
+      "confirm_required": "Confirmez votre nouveau mot de passe.",
+      "mismatch": "Les mots de passe ne correspondent pas."
+    },
+    "app_lock": {
+      "needs_password": "Définissez un mot de passe pour activer le verrouillage de l’app.",
+      "needs_password_about": "Sur cet ordinateur, le verrouillage de l’app nécessite un mot de passe : c’est lui qui vous permet de revenir si vous oubliez votre code PIN ou votre schéma."
     }
   },
   "errors": {

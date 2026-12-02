@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
@@ -11,6 +11,7 @@ import { resetTransactionStoreForTests } from '@/lib/transactionStore'
 import { addChange } from '@/features/pendingWrites/queue'
 import { loadPendingWrites, mutate, resetPendingWritesForTests } from '@/features/pendingWrites/store'
 import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY, appLockAttemptsKey, appLockConfigKey } from '@/features/appLock/keys'
+import { METRICS, trackEvent } from '@/lib/metrics'
 import { LogoutPage } from './LogoutPage'
 
 // Tracks real call order (not just "was called") so a refactor that moves
@@ -273,5 +274,45 @@ describe('the app lock', () => {
     expect(localStorage.getItem(APP_LOCK_CONFIG_KEY)).toBeNull()
     expect(localStorage.getItem(APP_LOCK_ATTEMPTS_KEY)).toBeNull()
     expect(localStorage.getItem(lockOf('u2'))).toBe('{"v":1,"userId":"u2"}')
+  })
+})
+
+describe('switching profile in the desktop app', () => {
+  beforeEach(() => {
+    window.econumoConfig = { APP_MODE: 'desktop' }
+    sessionStorage.setItem('econumo.desktopKey', 'key-1')
+    vi.mocked(trackEvent).mockClear()
+    server.use(http.post('*/api/v1/user/logout-user', () => HttpResponse.json({ success: true, message: '', data: {} })))
+    setToken('tok', 'u1')
+    localStorage.setItem(appLockConfigKey('u1'), '{"v":1,"userId":"u1"}')
+  })
+
+  afterEach(() => {
+    sessionStorage.clear()
+  })
+
+  it('signs out, keeps the app lock, counts a switch and lands on the profile chooser', async () => {
+    renderPage({ switchProfile: true })
+    expect(screen.getByRole('status')).toHaveTextContent('Switching profile…')
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/profiles'))
+    expect(localStorage.getItem('token')).toBeNull()
+    expect(localStorage.getItem(appLockConfigKey('u1'))).toBe('{"v":1,"userId":"u1"}')
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.PROFILE_SWITCH)
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.USER_LOGOUT)
+    expect(order).toEqual(['trackEvent', 'resetAnalyticsIdentity', 'removeToken'])
+  })
+
+  it('any other sign-out there also lands on the chooser, counted as a sign-out', async () => {
+    renderPage({ keepPendingWrites: true, resetAppLock: true })
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/profiles'))
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_LOGOUT)
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.PROFILE_SWITCH)
+    expect(localStorage.getItem(appLockConfigKey('u1'))).toBeNull()
+  })
+
+  it('a window without the desktop key goes to the sign-in page', async () => {
+    sessionStorage.clear()
+    renderPage({ switchProfile: true })
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
   })
 })

@@ -2787,6 +2787,40 @@
       "pending": "Apertura del profilo…",
       "required": "Inserisci la password.",
       "wrong": "Password errata. Riprova."
+    },
+    "switch": {
+      "action": "Cambia profilo",
+      "title": "Cambiare profilo?",
+      "question": "Tornare alla scelta del profilo su questo computer?",
+      "pending": "Cambio profilo…"
+    },
+    "set_password": {
+      "title": "Imposta una password",
+      "action": "Imposta password",
+      "pending": "Impostazione della password…",
+      "done": "Password impostata.",
+      "failed": "Impossibile impostare la password. Riprova."
+    },
+    "remove_password": {
+      "title": "Rimuovere la password?",
+      "body": "Chiunque usi questo computer potrà aprire il tuo profilo con un clic.",
+      "lock_warning": "Rimuovendo la password si disattiva anche il blocco app per questo profilo.",
+      "action": "Rimuovi password",
+      "pending": "Rimozione della password…",
+      "done": "Password rimossa.",
+      "done_lock_off": "Password rimossa. Il blocco app è disattivato.",
+      "wrong": "Password attuale errata. Riprova.",
+      "failed": "Impossibile rimuovere la password. Riprova."
+    },
+    "password_form": {
+      "current_required": "Inserisci la password attuale.",
+      "new_required": "Inserisci una nuova password.",
+      "confirm_required": "Conferma la nuova password.",
+      "mismatch": "Le password non corrispondono."
+    },
+    "app_lock": {
+      "needs_password": "Imposta una password per attivare il blocco app.",
+      "needs_password_about": "Su questo computer il blocco app richiede una password: è il modo per rientrare se dimentichi il PIN o la sequenza."
     }
   },
   "errors": {
