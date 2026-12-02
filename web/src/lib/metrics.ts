@@ -43,6 +43,7 @@ export const METRICS = {
   ONBOARDING_STEP_SKIP: 'appOnboardingStepSkip',
   ICON_SUGGESTION_APPLIED: 'appIconSuggestionApplied',
   ONBOARDING_CONNECT_OPEN: 'appOnboardingConnectOpen',
+  DESKTOP_AI_TOKEN_CREATE: 'appDesktopAiTokenCreate',
   USER_UPDATE_DEFAULT_BUDGET: 'appUserUpdateDefaultBudget',
   USER_UPDATE_LANGUAGE: 'appUserUpdateLanguage',
   USER_REMIND_PASSWORD: 'appUserRemindPassword',

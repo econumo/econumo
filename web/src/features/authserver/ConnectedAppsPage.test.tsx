@@ -130,3 +130,10 @@ it('offline with nothing loaded on this device, the connected apps list says so 
   renderPage()
   expect(await screen.findByTestId('offline-unavailable')).toHaveTextContent('Not available offline')
 })
+
+test('ConnectedAppsPage renders DesktopAiConnect in desktop mode', async () => {
+  window.econumoConfig = { APP_MODE: 'desktop', DESKTOP_MCP_URL: 'http://127.0.0.1:47000/mcp' }
+  renderPage()
+  expect(await screen.findByTestId('desktop-ai-connect')).toBeInTheDocument()
+  expect(getConnectedApps).not.toHaveBeenCalled()
+})

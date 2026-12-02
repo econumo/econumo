@@ -7,7 +7,8 @@ import { SIMPLEFIN_BRIDGE_URL } from '@/features/imports/simplefinBridge'
 import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
 import { copyText } from '@/lib/clipboard'
-import { mcpUrl } from '@/lib/config'
+import { DesktopAiConnect } from '@/features/desktop/DesktopAiConnect'
+import { isDesktop, mcpUrl } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import type { StepBodyProps } from './OnboardingPage'
 import { StepFooter } from './StepFooter'
@@ -59,7 +60,9 @@ export function ConnectStep({ onDone, coreStepsDone, onCompleteSetup }: StepBody
           <div key={option} data-testid={`connect-${option}`} className="flex flex-col gap-1 rounded-xl border bg-card p-4">
             <h3 className="text-base font-normal">{t(`onboarding.connect_step.${option}.title`)}</h3>
             <p className="text-sm text-muted-foreground">{t(`onboarding.connect_step.${option}.text`)}</p>
-            {option === 'mcp' ? (
+            {option === 'mcp' && isDesktop() ? (
+              <DesktopAiConnect compact />
+            ) : option === 'mcp' ? (
               <div className="mt-2 flex items-center gap-2 rounded-lg bg-econumo-card px-3 py-2">
                 <code className="min-w-0 flex-1 break-all text-xs">{address}</code>
                 <Button type="button" size="sm" variant="secondary" onClick={copy}>

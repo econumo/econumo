@@ -2739,6 +2739,23 @@
       "done": "Klaar"
     }
   },
+  "desktop": {
+    "ai_connect": {
+      "text": "Verbind Claude Desktop, Claude Code of een andere AI-app met Econumo op deze computer. Maak een token aan en plak de kant-en-klare instellingen in de app.",
+      "create": "Token aanmaken",
+      "failed": "Het token kon niet worden aangemaakt. Probeer het opnieuw.",
+      "token_once": "Kopieer het token nu: het wordt maar één keer getoond.",
+      "token_label": "Token",
+      "claude_desktop": "Claude Desktop: voeg dit toe aan het configuratiebestand",
+      "claude_desktop_hint": "Open in Claude Desktop Instellingen, Ontwikkelaar, Configuratie bewerken, voeg dit blok toe en start de app opnieuw op.",
+      "claude_code": "Claude Code: voer dit commando uit",
+      "other_url": "Andere apps: adres",
+      "other_header": "Andere apps: header",
+      "revoke_link": "Tokens intrekken bij Persoonlijke tokens",
+      "copy": "Kopiëren",
+      "copied": "Gekopieerd"
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "Deze waarde mag niet leeg zijn.",

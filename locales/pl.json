@@ -2739,6 +2739,23 @@
       "done": "Gotowe"
     }
   },
+  "desktop": {
+    "ai_connect": {
+      "text": "Połącz Claude Desktop, Claude Code lub inną aplikację AI z Econumo na tym komputerze. Utwórz token i wklej gotowe ustawienia do aplikacji.",
+      "create": "Utwórz token",
+      "failed": "Nie udało się utworzyć tokenu. Spróbuj ponownie.",
+      "token_once": "Skopiuj token teraz: jest widoczny tylko raz.",
+      "token_label": "Token",
+      "claude_desktop": "Claude Desktop: dodaj to do pliku konfiguracji",
+      "claude_desktop_hint": "W Claude Desktop otwórz Ustawienia, Programista, Edytuj konfigurację, dodaj ten blok i uruchom aplikację ponownie.",
+      "claude_code": "Claude Code: uruchom to polecenie",
+      "other_url": "Inne aplikacje: adres",
+      "other_header": "Inne aplikacje: nagłówek",
+      "revoke_link": "Unieważnij tokeny w Tokenach osobistych",
+      "copy": "Kopiuj",
+      "copied": "Skopiowano"
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "Ta wartość nie powinna być pusta.",

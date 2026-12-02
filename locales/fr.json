@@ -2739,6 +2739,23 @@
       "done": "Terminé"
     }
   },
+  "desktop": {
+    "ai_connect": {
+      "text": "Connectez Claude Desktop, Claude Code ou une autre application d'IA à Econumo sur cet ordinateur. Créez un jeton et collez les réglages prêts à l'emploi dans l'application.",
+      "create": "Créer un jeton",
+      "failed": "Le jeton n'a pas pu être créé. Réessayez.",
+      "token_once": "Copiez le jeton maintenant : il n'est affiché qu'une seule fois.",
+      "token_label": "Jeton",
+      "claude_desktop": "Claude Desktop : ajoutez ceci à son fichier de configuration",
+      "claude_desktop_hint": "Dans Claude Desktop, ouvrez Réglages, Développeur, Modifier la configuration, ajoutez ce bloc et redémarrez l'application.",
+      "claude_code": "Claude Code : exécutez cette commande",
+      "other_url": "Autres applications : adresse",
+      "other_header": "Autres applications : en-tête",
+      "revoke_link": "Révoquer les jetons dans Jetons personnels",
+      "copy": "Copier",
+      "copied": "Copié"
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "Cette valeur ne doit pas être vide.",

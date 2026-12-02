@@ -4666,6 +4666,11 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       password" row.
 - [ ] Settings -> Data has no Apple Wallet row and the Getting started Connect
       step does not offer Apple Wallet, even on a Mac.
+- [ ] Settings -> Personal settings -> Connected apps and the Getting started
+      Connect step offer "Create a token": it shows the token once, the Claude
+      Desktop config, the Claude Code command and the URL + header, each with a
+      Copy button; the new token is listed in Settings -> Personal tokens, where
+      it can be revoked.
 - [ ] Analytics events carry `app_mode` `desktop` there and `server` on a
       server install.
 

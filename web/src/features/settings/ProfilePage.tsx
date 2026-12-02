@@ -60,7 +60,7 @@ export function ProfilePage() {
   const savedTimer = useRef<number | null>(null)
   const hasPassword = user?.hasPassword !== false
   const passwordLogin = usePasswordLoginAvailable()
-  const connectedAppsAvailable = mcpUrl() !== ''
+  const connectedAppsAvailable = mcpUrl() !== '' || desktop
 
   useEffect(() => {
     if (user) {

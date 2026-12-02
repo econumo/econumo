@@ -2739,6 +2739,23 @@
       "done": "完成"
     }
   },
+  "desktop": {
+    "ai_connect": {
+      "text": "在这台电脑上将 Claude Desktop、Claude Code 或其他 AI 应用连接到 Econumo。创建令牌，并将现成的设置粘贴到应用中。",
+      "create": "创建令牌",
+      "failed": "无法创建令牌。请重试。",
+      "token_once": "请立即复制令牌:它只显示一次。",
+      "token_label": "令牌",
+      "claude_desktop": "Claude Desktop:将以下内容添加到其配置文件",
+      "claude_desktop_hint": "在 Claude Desktop 中打开“设置”、“开发者”、“编辑配置”,添加此代码块并重启应用。",
+      "claude_code": "Claude Code:运行此命令",
+      "other_url": "其他应用:地址",
+      "other_header": "其他应用:请求头",
+      "revoke_link": "在“个人令牌”中撤销令牌",
+      "copy": "复制",
+      "copied": "已复制"
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "此值不能为空。",

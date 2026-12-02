@@ -320,3 +320,8 @@ it('leaves apple_wallet out of connectOptions when Wallet is off', () => {
   window.econumoConfig = { IMPORT_APPLE_WALLET: false }
   expect(connectOptions()).toEqual([])
 })
+
+it('connectOptions includes mcp in desktop mode with no MCP_URL', () => {
+  window.econumoConfig = { APP_MODE: 'desktop', IMPORT_APPLE_WALLET: false }
+  expect(connectOptions()).toEqual(['mcp'])
+})
