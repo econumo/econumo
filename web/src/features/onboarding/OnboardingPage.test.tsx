@@ -190,7 +190,7 @@ it('a link from Budget & plan to a done Categories step opens the categories set
   expect(await screen.findByText('CATEGORIES SETTINGS')).toBeInTheDocument()
 })
 
-it('resolving the last open step completes onboarding and lands on the budget', async () => {
+it('resolving the last open step completes onboarding and lands on the plan', async () => {
   serve('import,!categories,accounts')
   // the user's categories and the plan as the server sends them
   server.use(
