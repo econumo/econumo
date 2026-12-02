@@ -161,6 +161,8 @@ func backupDatabase(ctx context.Context, dbPath, dir string, now time.Time, keep
 		return err
 	}
 	if _, err := db.ExecContext(ctx, "VACUUM INTO '"+strings.ReplaceAll(target, "'", "''")+"'"); err != nil {
+		// A partial file would count as the newest backup and push a good one out.
+		_ = os.Remove(target)
 		return err
 	}
 	names, err := filepath.Glob(filepath.Join(backups, "econumo-*.sqlite"))

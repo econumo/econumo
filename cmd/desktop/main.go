@@ -64,7 +64,13 @@ func runCommand(args []string) int {
 		return 1
 	}
 	cmdArgs := cli.ConfigureLogging(args)
+	// The rate commands (currency:update-rates, currency:backfill-rates) need
+	// the token from the terminal; the app itself never reads it.
+	ratesToken, hasRatesToken := os.LookupEnv("OPEN_EXCHANGE_RATES_TOKEN")
 	prepareEnv(dir, "0")
+	if hasRatesToken {
+		os.Setenv("OPEN_EXCHANGE_RATES_TOKEN", ratesToken)
+	}
 	return cli.Run(cmdArgs)
 }
 
@@ -143,7 +149,15 @@ func runApp() int {
 		}
 		close(stopped)
 	}()
-	quit := serverQuit(srv.stop, stopped, 10*time.Second)
+	stopServer := serverQuit(srv.stop, stopped, 10*time.Second)
+	// On macOS Cocoa ends the process from applicationWillTerminate, so runWindow
+	// never returns and a crash must set the exit status here.
+	quit := func() {
+		stopServer()
+		if crashed.Load() {
+			os.Exit(1)
+		}
+	}
 	if err := runWindow("http://127.0.0.1:"+port+"/", quit); err != nil {
 		slog.Error("window failed", "err", err)
 		quit()
