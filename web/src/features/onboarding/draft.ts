@@ -34,6 +34,8 @@ export type Day0Draft = {
   mainCurrencyId: Id | null
   // the categories last submitted by saveCategories, so a retry after a failure reseeds the form with the same keys
   categoryRows: CategoryRow[]
+  // icons picked for existing categories in the last submit, so a retry keeps them
+  categoryIcons?: Record<Id, string>
   // set once the user reorders categories: existing category ids and row keys, both groups in display order
   categoryOrder: string[]
   // catalogue keys of the defaults the first submit offered, kept across retries for the analytics event

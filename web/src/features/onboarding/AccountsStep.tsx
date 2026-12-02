@@ -40,8 +40,9 @@ export interface ExistingAccount {
 }
 
 interface AccountsStepProps {
-  // the user's own accounts: listed first with their name locked, an editable balance, a currency
-  // chip (a CSV import creates them in the instance base currency) and an Archive / Restore toggle
+  // the user's own accounts: listed first with their name locked, an icon to change, an editable
+  // balance, a currency chip (a CSV import creates them in the instance base currency) and an
+  // Archive / Restore toggle
   existing: ExistingAccount[]
   initialRows?: AccountRow[]
   initialExtraCurrencyIds?: Id[]
@@ -95,6 +96,16 @@ export function AccountsStep({ existing, initialRows, initialExtraCurrencyIds, o
     }
     return out
   })
+  // icons picked for existing accounts; a failed submit's draft stores each with the icon it was sent with
+  const [iconEdits, setIconEdits] = useState<Readonly<Record<Id, string>>>(() => {
+    const out: Record<Id, string> = {}
+    for (const a of existing) {
+      const icon = (initialRows ?? []).find((r) => r.accountId === a.id)?.icon
+      if (icon && icon !== a.icon) out[a.id] = icon
+    }
+    return out
+  })
+  const [iconAccount, setIconAccount] = useState<Id | null>(null)
   const [pickingRow, setPickingRow] = useState<string | null>(null)
   const [pickingAccount, setPickingAccount] = useState<Id | null>(null)
   // balances typed into existing accounts; a failed submit's edits come back
@@ -131,6 +142,8 @@ export function AccountsStep({ existing, initialRows, initialExtraCurrencyIds, o
   const currencyOf = (row: AccountRow) => row.currencyId || defaultId
   // a hidden account keeps its currency
   const currencyOfExisting = (a: ExistingAccount) => (isArchived(a) ? a.currencyId : picked[a.id] || a.currencyId)
+  // and its icon
+  const iconOfExisting = (a: ExistingAccount) => (isArchived(a) ? a.icon : iconEdits[a.id] || a.icon)
   // Main changes only through the Currencies chips; until then it is the user's first account's
   // currency as it stands on the server, else the first draft row's, else the default
   const initialMain = existing.find((a) => !a.hidden)?.currencyId || existing[0]?.currencyId || leftover[0]?.currencyId || defaultId
@@ -188,7 +201,7 @@ export function AccountsStep({ existing, initialRows, initialExtraCurrencyIds, o
           name: a.name,
           balance: balanceOf(a) || '',
           currencyId: currencyOfExisting(a),
-          icon: a.icon,
+          icon: iconOfExisting(a),
           accountId: a.id,
         })),
         ...active.map((r) => ({ ...r, name: r.name.trim(), balance: parse(r.balance) ?? '0', currencyId: currencyOf(r) })),
@@ -205,6 +218,7 @@ export function AccountsStep({ existing, initialRows, initialExtraCurrencyIds, o
           const balance = balanceOf(a)
           return balance ? [{ accountId: a.id, balance }] : []
         }),
+        icons: existing.filter((a) => iconOfExisting(a) !== a.icon).map((a) => ({ id: a.id, icon: iconOfExisting(a) })),
       },
     )
   }
@@ -213,6 +227,7 @@ export function AccountsStep({ existing, initialRows, initialExtraCurrencyIds, o
   const editingAccount = existing.find((a) => a.id === pickingAccount)
   const editingCurrency = editingAccount ? currencyOfExisting(editingAccount) : editing ? currencyOf(editing) : undefined
   const editingIcon = rows.find((r) => r.key === iconRowKey)
+  const editingAccountIcon = existing.find((a) => a.id === iconAccount && !isArchived(a))
   const codeOf = (id: Id) => currencies?.find((c) => c.id === id)?.code ?? ''
   const chip = 'w-14 shrink-0 rounded-md border px-1.5 py-0.5 text-center text-xs text-muted-foreground'
   // balance, currency and action cells keep one width on every row, so the columns line up
@@ -233,9 +248,20 @@ export function AccountsStep({ existing, initialRows, initialExtraCurrencyIds, o
           return (
             <li key={a.id} className="px-3 py-2" data-testid="account-row" data-hidden={off || undefined}>
               <div className="flex items-center gap-2 sm:gap-3">
-                <span className={cn(rowTile, off && 'bg-muted text-muted-foreground')}>
-                  <EntityIcon name={a.icon} className="text-lg" />
-                </span>
+                {off ? (
+                  <span className={cn(rowTile, 'bg-muted text-muted-foreground')}>
+                    <EntityIcon name={a.icon} className="text-lg" />
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className={cn(rowTile, 'hover:bg-primary/15')}
+                    aria-label={t('onboarding.categories_step.icon_label')}
+                    onClick={() => setIconAccount(a.id)}
+                  >
+                    <EntityIcon name={iconOfExisting(a)} className="text-lg" />
+                  </button>
+                )}
                 <div className={cn('min-w-0 flex-1 truncate px-1', off && 'text-muted-foreground')}>{a.name}</div>
                 {off ? (
                   <span className="w-40 shrink-0 text-right text-xs text-muted-foreground sm:w-[10.25rem]">
@@ -377,8 +403,13 @@ export function AccountsStep({ existing, initialRows, initialExtraCurrencyIds, o
       </StepFooter>
 
       <ResponsiveDialog
-        open={editingIcon !== undefined}
-        onOpenChange={(o) => !o && setIconRowKey(null)}
+        open={editingIcon !== undefined || editingAccountIcon !== undefined}
+        onOpenChange={(o) => {
+          if (!o) {
+            setIconRowKey(null)
+            setIconAccount(null)
+          }
+        }}
         title={t('onboarding.categories_step.icon_label')}
       >
         {editingIcon && (
@@ -387,6 +418,16 @@ export function AccountsStep({ existing, initialRows, initialExtraCurrencyIds, o
             onChange={(icon) => {
               update(editingIcon.key, { icon, iconPicked: true })
               setIconRowKey(null)
+            }}
+            aria-label={t('onboarding.categories_step.icon_label')}
+          />
+        )}
+        {editingAccountIcon && (
+          <IconPicker
+            value={iconOfExisting(editingAccountIcon)}
+            onChange={(icon) => {
+              setIconEdits((prev) => ({ ...prev, [editingAccountIcon.id]: icon }))
+              setIconAccount(null)
             }}
             aria-label={t('onboarding.categories_step.icon_label')}
           />

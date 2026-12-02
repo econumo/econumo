@@ -306,7 +306,8 @@ navigation (single-pane vs sidebar).
       comes back as a normal row. Save and continue is disabled only when no category
       would be left at all (every row archived or removed and nothing new).
       Categories the user already has (after an import) are listed with their
-      name read-only (no trash button, no checkbox) and an Archive button
+      name read-only (no trash button, no checkbox), a tappable icon ("Change
+      icon") that opens the icon picker, and an Archive button
       ("Archive {name}"; icon only on a phone, "Archive" next to it from a
       tablet width up); archived ones (also the user's earlier archived
       categories) read muted, "Archived" next to the name from a tablet width,
@@ -317,7 +318,11 @@ navigation (single-pane vs sidebar).
       a duplicate. Save and continue sends `archive`/`restore` in `save-categories` only for
       the rows flipped against the server (flipping a row twice sends
       nothing); after it the archived ones are gone from the category pickers
-      and restored ones are back. The defaults are, for
+      and restored ones are back. An icon picked for an existing category goes
+      out as `icons` (only when it differs from the server's) and shows on the
+      Categories settings page after Save and continue and a reload; an
+      archived row's icon is not tappable, and archiving a row drops its pick.
+      The defaults are, for
       expenses, Groceries, Housing, Utilities, Transport, Eating out, Health,
       Shopping, Entertainment, Kids, Pets, Subscriptions and, for income,
       Salary, Bonus, Other income (translated in every UI language).
@@ -335,10 +340,13 @@ navigation (single-pane vs sidebar).
       no savings switch or details expander (a cash-like name picks the cash
       icon; a savings-like name picks nothing special, and no icon makes the
       account a savings account); tapping a new row's icon opens the icon picker, the chosen icon is kept when the name changes and is
-      used for the created account, and an existing account's icon is not
-      tappable; "Add account" adds a row. Accounts the user already has are
-      listed first with their name locked and their balance and currency
-      editable, each with an Archive button (an archive box; "Archive" next to
+      used for the created account; "Add account" adds a row. Accounts the user
+      already has are listed first with their name locked and their icon,
+      balance and currency editable (tapping the icon opens the icon picker;
+      the pick goes out as `icons` in `save-accounts` and shows on Accounts
+      after Save and continue, also when the same account's currency or
+      balance changed; an archived account's icon is not tappable), each with
+      an Archive button (an archive box; "Archive" next to
       it from a tablet width up); an archived one (also an account already in
       a hidden folder) reads muted with "Archived" instead of its balance and
       a Restore button. Save and continue sends `hide`/`unhide` in `save-accounts`

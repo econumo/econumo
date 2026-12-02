@@ -19280,6 +19280,17 @@ const docTemplate = `{
                 }
             }
         },
+        "model.OnboardingIconChange": {
+            "type": "object",
+            "properties": {
+                "icon": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
         "model.OnboardingPlanAmount": {
             "type": "object",
             "properties": {
@@ -19335,6 +19346,12 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "icons": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.OnboardingIconChange"
+                    }
+                },
                 "id": {
                     "type": "string"
                 },
@@ -19379,6 +19396,12 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/model.OnboardingCategoryRow"
+                    }
+                },
+                "icons": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.OnboardingIconChange"
                     }
                 },
                 "id": {

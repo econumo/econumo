@@ -19273,6 +19273,17 @@
                 }
             }
         },
+        "model.OnboardingIconChange": {
+            "type": "object",
+            "properties": {
+                "icon": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
         "model.OnboardingPlanAmount": {
             "type": "object",
             "properties": {
@@ -19328,6 +19339,12 @@
                         "type": "string"
                     }
                 },
+                "icons": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.OnboardingIconChange"
+                    }
+                },
                 "id": {
                     "type": "string"
                 },
@@ -19372,6 +19389,12 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/model.OnboardingCategoryRow"
+                    }
+                },
+                "icons": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.OnboardingIconChange"
                     }
                 },
                 "id": {

@@ -194,6 +194,18 @@ func (s *Service) SaveCategories(ctx context.Context, userID vo.Id, req model.On
 		if aerr := s.archiveCategories(ctx, userID, own, req.Archive, req.Restore); aerr != nil {
 			return aerr
 		}
+		if ierr := repaint(req.Icons, func() (map[string]string, error) {
+			list, lerr := s.steps.Categories.OwnCategories(ctx, userID)
+			icons := make(map[string]string, len(list))
+			for _, c := range list {
+				icons[strings.ToLower(c.Id)] = c.Icon
+			}
+			return icons, lerr
+		}, func(id vo.Id, from, to string) (bool, error) {
+			return s.steps.Categories.ReplaceIcon(ctx, userID, id, from, to)
+		}); ierr != nil {
+			return ierr
+		}
 		out.BudgetId, err = s.defaultBudgetID(ctx, userID, user)
 		if err != nil {
 			return err
@@ -254,6 +266,46 @@ func (s *Service) archiveCategories(ctx context.Context, userID vo.Id, own []mod
 				return err
 			}
 			archived[id] = list.want
+		}
+	}
+	return nil
+}
+
+// repaint gives each named category or account the icon the user picked, over
+// whatever it shows now: a background AI icon that lands between the read and
+// the conditional write is read again once, so the user's pick wins. An id that
+// is not the user's own is a 400 on "icons".
+func repaint(changes []model.OnboardingIconChange, current func() (map[string]string, error), replace func(id vo.Id, from, to string) (bool, error)) error {
+	if len(changes) == 0 {
+		return nil
+	}
+	icons, err := current()
+	if err != nil {
+		return err
+	}
+	for _, c := range changes {
+		key := strings.ToLower(strings.TrimSpace(c.Id))
+		from, mine := icons[key]
+		if !mine {
+			return invalidChoice("icons")
+		}
+		to := strings.TrimSpace(c.Icon)
+		id := vo.MustParseId(key)
+		changed, rerr := replace(id, from, to)
+		if rerr != nil {
+			return rerr
+		}
+		if changed || from == to {
+			continue
+		}
+		fresh, ferr := current()
+		if ferr != nil {
+			return ferr
+		}
+		if now, ok := fresh[key]; ok && now != to {
+			if _, rerr := replace(id, now, to); rerr != nil {
+				return rerr
+			}
 		}
 	}
 	return nil
@@ -399,6 +451,18 @@ func (s *Service) SaveAccounts(ctx context.Context, userID vo.Id, req model.Onbo
 		}
 		hidden, unhidden, err := s.moveAccounts(ctx, userID, own, req.Hide, req.Unhide)
 		if err != nil {
+			return err
+		}
+		if err := repaint(req.Icons, func() (map[string]string, error) {
+			list, lerr := s.steps.Accounts.OwnLiveAccounts(ctx, userID)
+			icons := make(map[string]string, len(list))
+			for _, a := range list {
+				icons[strings.ToLower(a.ID)] = a.Icon
+			}
+			return icons, lerr
+		}, func(id vo.Id, from, to string) (bool, error) {
+			return s.steps.Accounts.ReplaceIcon(ctx, userID, id, from, to)
+		}); err != nil {
 			return err
 		}
 
