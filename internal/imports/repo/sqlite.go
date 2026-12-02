@@ -51,6 +51,14 @@ func (sqliteQuerier) GetImportTransactionLinkByExternalKey(ctx context.Context, 
 	return sqlitegen.New(db).GetImportTransactionLinkByExternalKey(ctx, p)
 }
 
+func (sqliteQuerier) ClearImportTransactionLinksAssignedBy(ctx context.Context, db backend.DBTX, transactionID *string) error {
+	return sqlitegen.New(db).ClearImportTransactionLinksAssignedBy(ctx, transactionID)
+}
+
+func (sqliteQuerier) ClearImportTransactionSiblingLinksAI(ctx context.Context, db backend.DBTX, p siblingLinksAIPs) error {
+	return sqlitegen.New(db).ClearImportTransactionSiblingLinksAI(ctx, p)
+}
+
 func (sqliteQuerier) ListImportTransactionLinksByTransaction(ctx context.Context, db backend.DBTX, transactionID *string) ([]linkRow, error) {
 	return sqlitegen.New(db).ListImportTransactionLinksByTransaction(ctx, transactionID)
 }
@@ -273,4 +281,10 @@ func (sqliteQuerier) ClearImportLinkAppliedTagOfUser(ctx context.Context, db bac
 
 func (sqliteQuerier) ClearImportLinkAppliedRuleOfUser(ctx context.Context, db backend.DBTX, userID string) error {
 	return sqlitegen.New(db).ClearImportLinkAppliedRuleOfUser(ctx, userID)
+}
+
+// SQLite has no row locks: the pool's one connection already serializes
+// every transaction.
+func (sqliteQuerier) LockImportTransactionRow(context.Context, backend.DBTX, string) error {
+	return nil
 }

@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router'
 import { Input } from '@/components/ui/input'
 import { CardField, cardFieldControlClass } from '@/components/CardField'
 import { LanguageDialog } from '@/components/LanguageDialog'
-import { getLocaleOptions, isAiEnabled, mcpUrl } from '@/lib/config'
+import { getLocaleOptions, isAiDecisionsEnabled, isAiEnabled, mcpUrl } from '@/lib/config'
 import i18n from '@/app/i18n'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { CurrencyField } from '@/features/currencies/CurrencyField'
@@ -19,7 +19,7 @@ import { isNotEmpty, isValidName } from '@/lib/validation'
 import { RouterPage } from '@/app/router-pages'
 import { useCurrencies } from '@/features/currencies/queries'
 import { UserOptions } from '@/api/dto/user'
-import { useUserData, useUpdateName, useUpdateCurrency, useUpdateAnalytics, useUpdateAi, userAiOn, userCurrencyId, userOption } from '@/features/user/queries'
+import { useUserData, useUpdateName, useUpdateCurrency, useUpdateAnalytics, useUpdateAi, useUpdateAiSuggestions, userAiOn, userAiSuggestRules, userAiSuggestFill, userAiSuggestIcons, userAiImportFiles, userCurrencyId, userOption } from '@/features/user/queries'
 import { RecoveryDialog } from '@/features/auth/RecoveryDialog'
 import { usePasswordLoginAvailable } from '@/features/auth/oauthQueries'
 import { SettingsShell } from './SettingsShell'
@@ -46,6 +46,7 @@ export function ProfilePage() {
   const updateAnalytics = useUpdateAnalytics()
   const analyticsOn = userOption(user, UserOptions.ANALYTICS) !== '0'
   const updateAi = useUpdateAi()
+  const updateAiSuggestions = useUpdateAiSuggestions()
 
   const [name, setName] = useState('')
   const [nameError, setNameError] = useState<string | null>(null)
@@ -211,7 +212,7 @@ export function ProfilePage() {
         {t('user.page.settings.profile.analytics.menu_item')}
         <ChevronRight className="size-4 text-muted-foreground" />
       </button>
-      {isAiEnabled() ? (
+      {isAiEnabled() || isAiDecisionsEnabled() ? (
         <button
           type="button"
           className="mt-2 flex w-full max-w-md items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
@@ -333,6 +334,11 @@ export function ProfilePage() {
         onClose={() => setAiOpen(false)}
         enabled={userAiOn(user)}
         onChange={(checked) => updateAi.mutate(checked)}
+        suggestRules={userAiSuggestRules(user)}
+        suggestFill={userAiSuggestFill(user)}
+        suggestIcons={userAiSuggestIcons(user)}
+        importFiles={userAiImportFiles(user)}
+        onSuggestionsChange={(next) => updateAiSuggestions.mutate(next)}
       />
 
       {user && user.inactivityMonths > 0 ? (

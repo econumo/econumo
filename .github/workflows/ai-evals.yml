@@ -8,13 +8,15 @@ name: AI evals
 #
 # The provider comes from the repository secret ECONUMO_AI_EVAL_DSN, in the
 # ECONUMO_AI_DSN format, e.g.
-#   anthropic://<api-key>@api.anthropic.com
-# (provider, key and host only: the suite adds the measured model and json=1,
+#   openrouter://<api-key>@openrouter.ai
+# (provider, key and host only: the suite adds the measured models,
 # aieval.EvalQuery).
 # Without the secret (forks, or before it is added) the job skips with a notice.
 
 on:
     workflow_dispatch:
+    schedule:
+        - cron: "17 6 * * 1"
     pull_request:
         paths:
             - "internal/imports/prompts.go"

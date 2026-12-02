@@ -24,9 +24,10 @@ func parseSpentAt(v string) (time.Time, error) {
 // UpdateTransaction applies a full update to the transaction (access required on
 // the target account) and returns it plus the refreshed account list. This is
 // the REST contract: req.LabelIds fully replaces the label set, same as
-// categoryId/payeeId/tagId (omitting it clears).
+// categoryId/payeeId/tagId (omitting it clears). It is a hand edit: any change
+// is reported to the HandEditListener.
 func (s *Service) UpdateTransaction(ctx context.Context, userID vo.Id, req model.UpdateTransactionRequest) (*model.UpdateTransactionResult, error) {
-	return s.updateTransaction(ctx, userID, req, false)
+	return s.updateTransaction(ctx, userID, req, updateMode{handEdit: true})
 }
 
 // UpdateTransactionPreservingLabels is UpdateTransaction except the
@@ -38,10 +39,27 @@ func (s *Service) UpdateTransaction(ctx context.Context, userID vo.Id, req model
 // label_ids (including an explicit empty list), MCP calls plain
 // UpdateTransaction instead.
 func (s *Service) UpdateTransactionPreservingLabels(ctx context.Context, userID vo.Id, req model.UpdateTransactionRequest) (*model.UpdateTransactionResult, error) {
-	return s.updateTransaction(ctx, userID, req, true)
+	return s.updateTransaction(ctx, userID, req, updateMode{preserveLabels: true, handEdit: true})
 }
 
-func (s *Service) updateTransaction(ctx context.Context, userID vo.Id, req model.UpdateTransactionRequest, preserveLabels bool) (*model.UpdateTransactionResult, error) {
+// AutomatedUpdateTransaction and AutomatedUpdateTransactionPreservingLabels
+// are the same writes made by automation on the user's behalf (the importer's
+// rules, accepted suggestions and AI): they are not hand edits, so nothing is
+// reported to the HandEditListener.
+func (s *Service) AutomatedUpdateTransaction(ctx context.Context, userID vo.Id, req model.UpdateTransactionRequest) (*model.UpdateTransactionResult, error) {
+	return s.updateTransaction(ctx, userID, req, updateMode{})
+}
+
+func (s *Service) AutomatedUpdateTransactionPreservingLabels(ctx context.Context, userID vo.Id, req model.UpdateTransactionRequest) (*model.UpdateTransactionResult, error) {
+	return s.updateTransaction(ctx, userID, req, updateMode{preserveLabels: true})
+}
+
+type updateMode struct {
+	preserveLabels bool
+	handEdit       bool
+}
+
+func (s *Service) updateTransaction(ctx context.Context, userID vo.Id, req model.UpdateTransactionRequest, mode updateMode) (*model.UpdateTransactionResult, error) {
 	id, err := vo.ParseId(req.Id)
 	if err != nil {
 		return nil, err
@@ -78,20 +96,31 @@ func (s *Service) updateTransaction(ctx context.Context, userID vo.Id, req model
 		if aerr := s.checkWriteAccess(ctx, userID, t.AccountID, "transaction.transaction.not_available"); aerr != nil {
 			return aerr
 		}
+		// A hand edit compares the stored row with what it writes: the row lock
+		// makes it read what a concurrent writer (the import AI job, which
+		// holds the same lock) committed instead of a stale row. Taken only
+		// once the plain read above has shown the row is the caller's to edit.
+		if mode.handEdit {
+			if t, gerr = s.lockAndReread(ctx, userID, id); gerr != nil {
+				return gerr
+			}
+		}
 		labelIDs := req.LabelIds
-		if preserveLabels {
-			// Seed with what's ACTUALLY persisted (not req.LabelIds, which the
-			// preserving caller never populates), so checkReferences's full
-			// replace below ends up replacing the label set with itself — a
-			// true no-op — rather than clearing it. One lookup, scoped to this
-			// transaction; unlike the (reverted) bulk-update attempt at this
-			// same pattern, the result is genuinely used by the Save+
-			// ReplaceLabels calls that follow.
+		var stored []string
+		if mode.preserveLabels || mode.handEdit {
+			// The persisted labels: a hand edit compares them with what it
+			// writes, and the preserving path seeds with them (not
+			// req.LabelIds, which its caller never populates), so
+			// checkReferences's full replace below ends up replacing the label
+			// set with itself — a true no-op — rather than clearing it.
 			existing, lerr := s.repo.LabelsByTransactionIDs(ctx, []vo.Id{id})
 			if lerr != nil {
 				return lerr
 			}
-			labelIDs = existing[id.String()]
+			stored = existing[id.String()]
+			if mode.preserveLabels {
+				labelIDs = stored
+			}
 		}
 		now := s.clock.Now()
 		st, berr := buildState(id, userID, typ, accountID, req.Amount.String(),
@@ -111,6 +140,7 @@ func (s *Service) updateTransaction(ctx context.Context, userID vo.Id, req model
 		// As in create, this runs after every write-access check.
 		oldParties := partySet(t)
 		oldSpentAt := t.SpentAt
+		before := carriedOf(t, stored)
 		for _, p := range stateParties(&st) {
 			if containsID(oldParties, p.id) {
 				continue
@@ -125,6 +155,11 @@ func (s *Service) updateTransaction(ctx context.Context, userID vo.Id, req model
 		}
 		if lerr := s.repo.ReplaceLabels(ctx, t.ID, t.LabelIDs); lerr != nil {
 			return lerr
+		}
+		if mode.handEdit {
+			if herr := s.reportHandEdit(ctx, t, before, labelIDStrings(t.LabelIDs)); herr != nil {
+				return herr
+			}
 		}
 		// Re-zero every deleted account the edit could have moved. An account
 		// that is still a party takes the NEW spent_at; one the edit swapped out

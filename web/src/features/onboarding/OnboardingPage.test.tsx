@@ -373,7 +373,7 @@ it('a failed finish-import stays on the import step with a retry that replays th
 })
 
 async function importAndCountRefetches(ai: boolean) {
-  window.econumoConfig = { AI_ENABLED: ai }
+  window.econumoConfig = { AI_DECISIONS_ENABLED: ai }
   const state = serve('')
   importedRows = 3
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })

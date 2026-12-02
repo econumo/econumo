@@ -343,6 +343,7 @@
       "empty": "Noch keine wiederkehrenden Transaktionen",
       "create": "Transaktion hinzufügen",
       "delete_question": "Diese wiederkehrende Transaktion löschen?",
+      "completed_block": "Abgeschlossen ({count}) | Abgeschlossen ({count})",
       "info": "Hier finden Sie Zahlungen, die sich nach einem Zeitplan wiederholen. Die nächste Zahlung wird auf der Kontoseite als nicht gebucht angezeigt — es wird nichts automatisch hinzugefügt: Buchen oder überspringen Sie sie selbst, und das Datum rückt auf die nächste Zahlung vor."
     },
     "update": {
@@ -427,6 +428,7 @@
         "choose_another": "Andere Datei auswählen",
         "drop_here": "oder hier ablegen",
         "hint": "Eine Tabellendatei (CSV), bis zu 10 MB",
+        "ai_notice": "Damit Econumo die Spalten erkennt, wird die erste Zeile der Datei an die KI gesendet.",
         "error": {
           "too_big": "Diese Datei ist größer als 10 MB",
           "empty": "Diese Datei ist leer",
@@ -652,7 +654,8 @@
         "select_all": "Alle auswählen",
         "deselect_all": "Alle abwählen"
       }
-    }
+    },
+    "ai_assigned": "Von KI festgelegt"
   },
   "debts": {
     "list": {
@@ -839,6 +842,11 @@
       "form": {
         "schedule": {
           "label": "Wiederholung"
+        },
+        "ends_on": {
+          "label": "Endet am",
+          "placeholder": "Nie",
+          "clear": "Enddatum entfernen"
         }
       }
     },
@@ -855,7 +863,17 @@
       "skip": "Überspringen"
     },
     "make_recurring": "Als wiederkehrend festlegen",
-    "not_posted": "Nicht gebucht"
+    "not_posted": "Nicht gebucht",
+    "complete": "Abschließen",
+    "complete_now": "Jetzt abschließen",
+    "uncomplete": "Wieder aufnehmen",
+    "complete_confirm": {
+      "title": "Diese wiederkehrende Transaktion abschließen?",
+      "body": "Es werden keine weiteren Zahlungen erwartet. Bereits gebuchte Transaktionen bleiben erhalten.",
+      "confirm": "Abschließen"
+    },
+    "until": "Bis {date}",
+    "ended": "Beendet am {date}"
   },
   "inbox": {
     "title": "Posteingang",
@@ -1230,6 +1248,9 @@
     "suggestions": {
       "dismiss": "Verwerfen",
       "hint": "KI-vorgeschlagene Regeln für automatisch importierte Transaktionen. Tippen Sie auf eine, um sie zu prüfen und zu speichern.",
+      "new_payee": "{name} (neu)",
+      "payee_archived": "Der vorgeschlagene Zahlungsempfänger ist archiviert. Wählen Sie einen Zahlungsempfänger aus oder schließen Sie das Fenster.",
+      "payee_gone": "Der gewählte Zahlungsempfänger existiert nicht mehr. Wählen Sie einen Zahlungsempfänger aus oder schließen Sie das Fenster.",
       "prompt_summary": "Vorgeschlagen für {count} Transaktion | Vorgeschlagen für {count} Transaktionen",
       "transactions": "{count} Transaktion | {count} Transaktionen"
     }
@@ -1510,7 +1531,34 @@
             "menu_item": "KI-Funktionen",
             "label": "KI-Funktionen verwenden",
             "description": "KI hilft Ihnen, Ordnung in Ihren Finanzen zu halten, und macht Econumo einfacher zu bedienen.",
-            "promise": "Ihre finanziellen und persönlichen Daten bleiben privat und werden nicht an die KI übermittelt."
+            "promise": "Econumo sendet der KI nur, was eine Funktion braucht, und fragt Sie oder weist Sie darauf hin, bevor Finanzdaten gesendet werden.",
+            "suggest_rules_label": "Regeln vorschlagen",
+            "suggest_fill_label": "Automatisch kategorisieren",
+            "info_button": "Welche Daten die KI verwendet",
+            "info_sees": "Die KI sieht:",
+            "info_payee": "den Händlertext, den Ihre Bank der Buchung gibt",
+            "info_type": "ob es eine Einnahme oder eine Ausgabe ist",
+            "info_account": "Name und Währung des Kontos",
+            "info_categories": "Ihre Kategorienamen",
+            "info_payees": "die Namen Ihrer Zahlungsempfänger, die passen könnten",
+            "info_locale": "Ihre Sprache und Zeitzone",
+            "info_never": "Nie gesendet: Beträge, Salden, Budgetpläne, Datumsangaben, Notizen oder Beschreibungen, Ihr Name oder Ihre E-Mail-Adresse.",
+            "info_imports_shared": "„Regeln vorschlagen“ und „Automatisch kategorisieren“ nutzen dieselben KI-Anfragen; sind beide aus, werden diese nicht gestellt.",
+            "suggest_rules_info": "Schlägt eine Importregel für einen Händler vor, dessen importierte Buchungen keine Kategorie haben. Nichts ändert sich, bevor Sie sie speichern.",
+            "suggest_fill_info": "Füllt Kategorie und Zahlungsempfänger neuer importierter Buchungen aus, die keine Regel kategorisiert hat.",
+            "suggest_icons_label": "Symbole vorschlagen",
+            "suggest_icons_info": "Wählt ein Symbol für eine Kategorie, ein Konto oder einen Umschlag, die Sie ohne Symbol anlegen oder importieren, und schlägt eines vor, während Sie den Namen eingeben. Ein Symbol, das Sie gewählt haben, wird nie geändert.",
+            "info_icon_name": "der Name der Kategorie, des Kontos oder des Umschlags",
+            "info_icon_type": "der Typ einer Kategorie: Einnahme oder Ausgabe",
+            "info_icon_currency": "die Währung eines Kontos",
+            "import_files_label": "Importdateien analysieren",
+            "import_files_info": "Erkennt die Spalten einer Datei, die Sie importieren (Datum, Betrag, Zahlungsempfänger usw.), damit Sie sie nicht von Hand zuordnen müssen. Auch das Lesen von PDF-Kontoauszügen wird diesen Schalter verwenden.",
+            "info_import_files_row": "die erste Zeile der Datei: ihre Spaltennamen oder, wenn sie keine hat, die Textzellen der ersten Buchung",
+            "info_import_files_types": "welche Art von Werten jede Spalte enthält (Datumsangaben, Zahlen, Text oder nichts) und ob ihre Zahlen negative enthalten",
+            "info_language": "Ihre Sprache",
+            "info_import_files_never": "Nie gesendet: die übrigen Zeilen der Datei, Beträge, Salden, Ihr Name oder Ihre E-Mail-Adresse.",
+            "suggest_fill_info_new_payee": "Ist der Händler eine bekannte Marke, für die Sie noch keinen Zahlungsempfänger haben, wird ein neuer Zahlungsempfänger angelegt.",
+            "suggest_rules_info_new_payee": "Eine vorgeschlagene Regel kann für eine bekannte Marke einen neuen Zahlungsempfänger vorschlagen; er wird erst angelegt, wenn Sie die Regel speichern."
           }
         }
       }
@@ -2885,6 +2933,10 @@
       "category_type_mismatch": "Der Kategorietyp muss zum Transaktionstyp passen.",
       "day_changed": "Dieser Tag wurde inzwischen geändert. Aktualisieren Sie und versuchen Sie es erneut.",
       "cannot_move": "Diese Transaktion kann nicht auf einen anderen Tag verschoben werden."
+    },
+    "recurring": {
+      "completed": "Diese wiederkehrende Transaktion ist beendet.",
+      "ends_before_next_payment": "Das Enddatum muss am Tag der nächsten Zahlung oder danach liegen."
     },
     "user": {
       "report_period_invalid": "ReportPeriod ist ungültig",

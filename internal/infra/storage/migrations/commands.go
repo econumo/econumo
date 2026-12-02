@@ -54,5 +54,5 @@ func init() {
 	RegisterCommand("20261103000001", "migration:normalize-emails")
 	// Lifetime accounts that exist when per-user inactivity periods arrive get
 	// 36 months, once. A command because each option row needs a UUIDv7 id.
-	RegisterCommand("20261127000001", "migration:seed-lifetime-inactivity")
+	RegisterCommand("20261201000001", "migration:seed-lifetime-inactivity")
 }

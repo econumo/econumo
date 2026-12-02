@@ -10,7 +10,7 @@ import { queryKeys } from '@/app/queryKeys'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
 import { useCurrencies } from '@/features/currencies/queries'
 import { finishImportStep, scheduleAiRefresh } from '@/features/onboarding/finishImport'
-import { useUserData, userAiActive, userCurrencyId } from '@/features/user/queries'
+import { useUserData, userAiImportFilesActive, userCurrencyId } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { useIsPhone } from '@/hooks/useIsPhone'
 import { apiErrorMessage } from '@/lib/apiError'
@@ -22,6 +22,7 @@ import { withAccountCurrencies } from './fileCurrency'
 import { applyAiGuess, initialAnswers, isEconumoExport, redetectFormats } from './guess'
 import { readCsvFile, type ParsedFile } from './parse'
 import { buildUpload, prepareRows, pruneFixes, type RowFix, type StepId, type WizardAnswers } from './prepare'
+import { newAccountIconSuggester } from '@/features/iconSuggestion/newAccount'
 import { ensureAccounts, mergeRetry, runChunks, type ImportResult } from './upload'
 import { stepSummary } from './stepSummary'
 import { useColumnGuess } from './useColumnGuess'
@@ -176,7 +177,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   const accountsFailed = accountsQuery.data === undefined && accountsQuery.isError
   const isExport = loaded !== null && isEconumoExport(loaded.file)
   // once per file: a reconnect after the steps opened asks nothing again
-  const asksAi = open && loaded !== null && answers === null && !isExport && ready && online && isAiEnabled() && userAiActive(user)
+  const asksAi = open && loaded !== null && answers === null && !isExport && ready && online && isAiEnabled() && userAiImportFilesActive(user)
   const aiRoles = useColumnGuess(asksAi ? loaded.profiles : null)
   // The AI's roles are the only assignment a bank statement gets, so the File step waits for them
   // (capped) and every step opens with its final answers: none flips under the user.
@@ -337,7 +338,8 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
         madeFolder.current ??= newAccountFolderId(await getFolderList()) ?? (await createFolder(t('accounts.folders.default_folder'))).id
         folderId = madeFolder.current
       }
-      accountId = (await ensureAccounts(current, created.current, existing, names, folderId)).accountId
+      const iconFor = newAccountIconSuggester(queryClient, (id) => currencyList.find((c) => c.id === id)?.code ?? null)
+      accountId = (await ensureAccounts(current, created.current, existing, names, folderId, iconFor)).accountId
     } catch (error) {
       trackEvent(METRICS.TRANSACTION_IMPORT_FAIL, { failed: importCount })
       setImportError(apiErrorMessage(error))
@@ -495,7 +497,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
           />
         </fieldset>
       ) : (
-        <FileStep fileName={loaded?.fileName ?? null} reading={loaded !== null && answers === null && !accountsFailed} error={fileError} onFile={(f) => void handleFile(f)} />
+        <FileStep fileName={loaded?.fileName ?? null} reading={loaded !== null && answers === null && !accountsFailed} error={fileError} aiNotice={online && !isExport && isAiEnabled() && userAiImportFilesActive(user)} onFile={(f) => void handleFile(f)} />
       )}
     </WizardShell>
   )

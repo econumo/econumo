@@ -402,7 +402,7 @@ navigation (single-pane vs sidebar).
       their stored names.
 - [ ] Accounts skipped, then opened again after Budget & plan: a new account
       joins the budget at once: without AI as an everyday account, whatever
-      its name or icon; with AI (`ECONUMO_AI_DSN` set) it turns into a savings
+      its name or icon; with AI (`ECONUMO_AI_DSN` set with a `decision_model`) it turns into a savings
       account a few seconds later when the AI judges it one (e.g. "Emergency
       fund"; reload the budget to see it); the user's other accounts keep
       their budget membership and savings flags.
@@ -455,45 +455,114 @@ navigation (single-pane vs sidebar).
 - [ ] While onboarding is in progress, a CSV import from Settings → Data also
       settles the Import step through `finish-import` (the budget appears and,
       with AI, icons arrive).
-- [ ] With AI (`ECONUMO_AI_DSN` set), after an import the imported categories
+- [ ] With AI (`ECONUMO_AI_DSN` set with a `decision_model`), after an import the imported categories
       and accounts get matching icons later without a reload (the review
       screens refetch about 10 s, 30 s and 90 s after the import, also when
       onboarding was completed meanwhile; without AI there are no such
       refetches), the
       budget the import created flags the accounts the AI judges savings, and
       an icon the user changed meanwhile is kept. Without AI the icons stay
-      as imported.
-- [ ] With AI, typing a category name on the Categories step (a new row, or
+      as imported. The accounts the CSV wizard makes itself (A new account,
+      or one per name in an account column) are created with the icon the AI
+      suggests for their name and currency, already on the first refetch;
+      without AI, offline, or with the AI option off they are created on the
+      empty ring, and a failing or slow suggestion still creates the account
+      (on the ring) and the import goes ahead.
+- [ ] With AI (needs `decision_model`), importing categories that would fit
+      the same icon (e.g. Groceries and Supermarket, Cafe and Coffee) gives
+      each a different icon, and none takes an icon another category of the
+      user already shows; one with no other fitting icon keeps the empty ring.
+      Accounts may share an icon (Visa, Mastercard and Amex can all show the
+      credit card).
+- [ ] With AI, on the Categories step with several typed rows, each name is
+      asked about once: picking or applying an icon on one row does not make
+      the other rows ask again (server log: one `suggest-icon` with outcome
+      `suggested`/`none` per name, later ones `cached` or none at all), and a
+      row with no suggestion keeps the empty ring.
+- [ ] With AI (needs `decision_model`; a chat-only DSN gives no icons), typing a category name on the Categories step (a new row, or
       a renamed default) changes the row's icon to a matching one about a
       second after typing pauses; the same for a new or renamed account row on
       Accounts. An untouched default category (Groceries, ...) and the
       untouched Cash row keep theirs; once the user picks an icon, typing
       never changes it again. After Save and continue no icon of these rows
       changes any more. Without AI, or with the Profile's "Use AI features"
-      switch off, no icon changes while typing (and no inline-created
+      or "Suggest icons" switch off, no icon changes while typing (and no inline-created
       category gets one).
-- [ ] With AI, the New category and New account dialogs pick a matching icon
+- [ ] With AI (needs `decision_model`), the New category and New account dialogs pick a matching icon
       as the name is typed, until the user picks one; editing an existing
       category or account never changes its icon. Typing fast or a slow
       provider shows no error.
+- [ ] With AI (needs `decision_model`), typing a category name (New category
+      dialog, onboarding's Categories step) never suggests an icon another
+      non-archived category of the user already shows (e.g. with Groceries on
+      the shopping cart, typing "Supermarket" gets a different icon or keeps
+      the empty ring); the icon of an already archived category, or that of a category of
+      another owner seen through a shared account, may be suggested. On the
+      Categories step a category restored there counts as live (its icon is
+      not suggested); one archived on that step still counts until the step is
+      saved. Two rows
+      typed on the Categories step (e.g. "Mortgage" and "Rent") end on
+      different icons and then stop changing; a row renamed away from its
+      suggestion whose old icon another row shows by now gets the empty ring.
+      The New envelope dialog suggests
+      an icon as the name is typed (once the budget's plan has loaded) and avoids the icons of the budget's other
+      envelopes, income envelopes included, though it may take one a category
+      uses; typing an account name may suggest an icon another account already
+      shows.
 - [ ] With AI, a category created inline from the transaction dialog's
-      category picker ("Create Mortgage") saves at once with the default icon
-      and, a few seconds later, shows a matching icon in the picker and the
-      category list without a reload; if its icon was changed in the
+      category picker ("Create Mortgage") saves at once with the empty-ring placeholder
+      and, within about 15 s, shows a matching icon in the picker and the
+      category list without a reload (the server picks it; the app makes no
+      `suggest-icon` or `apply-suggested-icon` request for it); if its icon was changed in the
       meantime (here or on another device), that icon stays, and a rename
-      made meanwhile is kept. Without AI it keeps the default icon.
+      made meanwhile is kept. Without AI, or with "Suggest icons" off, it keeps the placeholder.
+- [ ] With AI (needs `decision_model`) and "Suggest icons" on, the server
+      gives a category, account or envelope created on the empty ring an icon
+      a few seconds after the create, whichever client made it: the New
+      category / New account / New envelope dialog saved before its preview
+      arrived (the list shows the icon about 15 s later without a reload), an
+      MCP `create_category` without an icon, `create_account` without an
+      icon, `create_envelope` with `radio_button_unchecked`, and rows left on
+      the ring on onboarding's Categories and Accounts steps (one AI request
+      per step), and a category a CSV import creates for a partner whose
+      shared account it imports into (asked under the partner's settings). A category never gets an icon another live category of its
+      owner shows, an envelope none another live envelope of the same budget
+      shows (another budget's may), an account may share one. An icon picked
+      before the answer arrives (here or on another device) stays, and an
+      item created with a chosen icon is never asked about. With "Suggest
+      icons" or "Use AI features" off, read-only access, or no decision model,
+      new items keep the ring and no AI request is made (server log:
+      `new item icons` lines only on failure, with ids and `err_type`).
 - [ ] With AI, a name that got a suggested icon and is then renamed to
       something with no match (e.g. "Rent" -> "Xyz") goes back to the
-      default icon instead of keeping the old suggestion.
+      empty-ring placeholder instead of keeping the old suggestion.
 - [ ] 📱 A readonly (lapsed trial) user gets no AI on a server with AI: the New category and
-      New account dialogs keep the default icon while a name is typed, and Settings > Profile
+      New account dialogs keep the empty-ring placeholder while a name is typed, and Settings > Profile
       still shows their AI switch as they left it. After access is restored (`user:set-access`),
       icons are suggested again and any Suggested rules they had come back in the Inbox.
-- [ ] 📱 A new category or envelope starts with a star icon and a new
-      account with a credit card, never a house: the New category, New
+- [ ] 📱 A new category, envelope or account starts with the empty-ring
+      placeholder icon, never a house, star or card: the New category, New
       envelope and New account dialogs, a new row on onboarding's Categories
-      and Accounts steps, and a category created inline from a picker. With
-      AI the star or card then changes to a suggested icon.
+      and Accounts steps, a category created inline from a picker, a category
+      created through the API or MCP without an icon, an account created
+      through MCP without an icon, and the categories and
+      accounts a CSV import creates. With AI the ring then changes to a
+      suggested icon (the CSV wizard's own new accounts are created with it
+      straight away); items still on an old default (star, local_offer,
+      category, wallet) keep it and are not repainted.
+- [ ] 📱 The icon picker (New category, New envelope, New account, edit
+      dialogs) offers 256 icons, the empty ring last. It lists the new money
+      and everyday icons (e.g. atm, contactless, request_quote, show_chart,
+      send_money, storefront, medication, dentistry, liquor, work,
+      car_crash, plumbing, cleaning_services, content_cut, stroller, gavel,
+      card_giftcard, camping) and no longer lists change_history,
+      fingerprint, assistant_navigation, functions, not_listed_location,
+      my_location, near_me, navigation, time_to_leave, mode_edit,
+      sports_kabaddi, nor the 37 removed in the rebalance (e.g.
+      sports_volleyball, kayaking, surfing, snowmobile, mood, android, mouse,
+      print, layers, tag, alarm, castle, factory, mic, soup_kitchen); an
+      account or category that already uses one of them still shows it, and
+      tags keep their tag icon.
 - [ ] Onboarding never creates debts, with or without AI: after an import or
       after planning a loan category (e.g. "Mortgage") on Budget & plan, the
       budget shows no debt line and the Debts list stays empty.
@@ -505,7 +574,8 @@ navigation (single-pane vs sidebar).
       that existed before the import keep their icons, and so does an icon the
       user changed meanwhile. An import that creates nothing new sends no AI
       request. With the Profile's "Use AI features" switch off (or without AI on
-      the server) the icons stay as imported and no refetches run.
+      the server) the icons stay as imported and no refetches run; with only
+      "Suggest icons" off the icons stay as imported too.
 - [ ] Steps per device: Install app appears only where the browser can
       install or show home-screen instructions (a standalone PWA shows
       none); the Install button or "Done" marks it done and Skip skips it. On
@@ -1105,7 +1175,7 @@ navigation (single-pane vs sidebar).
       names, a type per column (`date`/`number`/`text`/`empty`), whether a
       number column has negatives and the language, never a cell value, and
       the server log shows `outcome=suggested`. Without AI (`outcome=no_ai`)
-      or with the switch off (`outcome=opted_out`), and when the AI fails or
+      or with the "Use AI features" or "Analyze import files" switch off (`outcome=opted_out`), and when the AI fails or
       times out, no request is waited for (or the wait ends) and every step
       starts unanswered, with no message. An Econumo export sends no such
       request, and neither does a file whose first row is a transaction (no
@@ -1333,7 +1403,9 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       (toast with the outcome), Discard removes it.
 - [ ] Map card → account (the picker lists my accounts plus accounts shared
       with me as admin or user; guest-only shares are absent): the queue replays — toast "N imported, N matched, N skipped";
-      imported transactions appear on the account with the glyph; a same-amount
+      imported transactions appear on the account with the glyph; a tap a rule gave a payee
+      has no description (the payee names the merchant, the import details keep the bank's
+      text), an unclassified tap keeps the merchant text as its description; a same-amount
       hand-entered transaction within ±3 days is adopted (no duplicate) and shows
       the provenance card.
 - [ ] A card mapped to an account shared with me (two users, A shares "Joint"
@@ -1369,9 +1441,9 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       Budget.
 - [ ] Inbox count 📱: the badge equals due recurring templates + pending invites +
       sources whose last sync failed/partially failed + failed imports + queued
-      imports + suggested rules; skipped rows are not counted.
-- [ ] Inbox page 📱: sections appear in order Due, To review, Suggested rules, Sync problems,
-      Failed imports, Skipped (collapsed), Sharing; empty sections are hidden; with
+      imports + suggested rules; skipped rows are not
+      counted.
+- [ ] Inbox page 📱: sections appear in order Due, To review, Suggested rules, Sync problems, Failed imports, Skipped (collapsed), Sharing; empty sections are hidden; with
       nothing pending it reads "All caught up". On desktop the heading has no
       breadcrumb above it (the Inbox is not part of Settings).
 - [ ] Inbox clears itself 📱: accepting/declining an invite, importing/skipping
@@ -1422,6 +1494,26 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       to all your imports?". Save is disabled offline and when neither a category nor a
       payee is set. The category picker lists only categories of the suggestion's kind
       (expense or income).
+- [ ] Suggested rule with a new payee 📱 (server with AI, an Apple Pay tap at a well-known chain
+      such as Starbucks that has no payee of that name yet, with "Auto-categorize" off so the
+      tap stays unfilled): the Suggested rules row reads
+      "→ <category> · Starbucks (new)" and the editor's payee field shows "Starbucks (new)". Dismiss
+      creates no payee (Settings → Payees unchanged). On another such suggestion, Save creates the
+      payee "Starbucks" (listed in Settings → Payees and in the transaction payee picker without a
+      reload), the rule naming it, and fills the transactions. If a payee of that name already
+      exists in another case or with punctuation (e.g. "starbucks."), the row and the editor show
+      that payee without "(new)" and Save creates none; when such a payee was created on another
+      device after the Inbox loaded, Save still creates none and the rule names that payee. If the only payee of that name is archived, the
+      row and the editor show no payee (no "(new)"), and Save creates none and saves the rule
+      without a payee. On a payee-only suggestion (no category) whose payee is archived, the
+      editor says "The suggested payee is archived. Choose a payee, or close." and Save stays off
+      until a payee or category is picked; when the payee is archived after the editor opened,
+      Save posts no rule (no error toast) and shows the same message. On a suggestion naming an
+      existing payee that is archived (in Settings → Payees) while the editor is open, Save posts
+      no rule, the payee field empties and the same message shows until a payee is picked or the
+      field is cleared. Picking another payee in the editor saves the rule with that payee and
+      creates none. With the network dropped right after tapping Save and Save tapped again,
+      Settings → Payees shows ONE "Starbucks".
 - [ ] Suggested rule retry 📱: when Save created the rule but the accept failed (an error
       toast), Cancel, reopen the row and Save again: Import rules shows ONE rule for it, and an
       edited match on the retry is saved into that same rule.
@@ -1434,8 +1526,56 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       no matching rule, whose category or payee stays empty, adds a Suggested rules row to the
       Inbox within about a minute, without a reload once the app is refocused (or within 60 s
       of a SimpleFIN sync on the page that ran it); with no AI configured, none appears. 📱
+- [ ] Automatic assignment 📱 (server with `ECONUMO_AI_DSN`, "Auto-categorize" on): an Apple
+      Pay tap at a well-known merchant (e.g. Starbucks), no rule matching it, gets a category
+      and a payee within about a minute (the payee is created when the owner has none of that
+      name); a tap at an unknown local shop gets a category and no
+      payee. No Inbox item appears for the assignment itself. Without a reload (refocus the app
+      after an Apple Pay tap; within 60 s of a SimpleFIN sync on the page that ran it), the
+      transaction and the budget show the category and the new payee by name, and the payee is
+      in Settings → Payees and the transaction payee picker. A tap that gets a payee this way
+      loses its description (the merchant text, now the payee's job); one that gets only a
+      category keeps it, and so does a tap whose description was edited before the AI answered.
+      A SimpleFIN row given a payee keeps the bank's text as its description.
+- [ ] AI mark 📱: a tap the AI filled shows a small sparkle instead of the import arrow in the
+      account's list (on desktop, hovering it shows "Set by AI"), and its preview shows the same small
+      sparkle in front of the category name and in front of the payee name (the payee only when it has
+      one; no separate "Set by AI" line; hovering a sparkle shows "Set by AI"). A transaction the AI did not fill, or one a rule filled,
+      shows no sparkle (an imported one shows the import arrow). Changing anything on it by hand
+      (category, payee, description, amount, date, tag, labels or account; online, or offline
+      while the change waits to be sent) swaps the list's sparkle back to the import arrow and
+      drops both sparkles from the preview at once, and it stays that way after the sync; so does
+      dragging it into another day. Opening it and saving without a change, or dragging it to
+      another place within its day, keeps the sparkle. A
+      rule applied to it afterwards that fills its
+      empty payee removes the sparkle on every device after the next sync. "Set by AI" reads in
+      all 11 languages.
+- [ ] Automatic assignment never changes a value already set 📱: a payee a rule set is kept
+      while the AI fills the empty category. A tap whose category a rule set (payee left empty),
+      or one given a category by hand within the minute before the AI answers, gets nothing
+      assigned: its payee stays empty, though a Suggested rules row may still appear for it.
+- [ ] With "Auto-categorize" off 📱, new taps stay without a category
+      and payee (rule suggestions still appear while "Suggest rules" is on); with both switches
+      off nothing is assigned or suggested.
+- [ ] Rule suggestions for auto-filled taps 📱: with both switches on, taps at the same merchant
+      are filled AND listed under Suggested rules ("<n> transactions"); saving the rule fills
+      nothing more on them and closes with no "Updated 0 transactions" toast. Changing anything on
+      one tap by hand (even only its description) removes it from that suggestion.
+- [ ] A hand edit after an AI fill 📱: change an auto-filled tap's category (or payee) by hand,
+      then set it back to the value the AI chose: the tap is no longer listed under that Suggested
+      rules row. Giving it another category and clearing its payee also removes it (it never
+      comes back under a suggestion it disagrees with). Editing only its description or amount
+      removes it too; saving it without a change keeps it listed. The same holds
+      for a category or description changed through the MCP `update_transaction` tool, and a
+      category or tag changed through `bulk_update_transactions`.
+- [ ] With both switches on and a Suggested rules row that sets only a payee (no category) for a
+      merchant, a new tap there still gets a category within about a minute and is listed under
+      that row; with "Auto-categorize" off it is only listed, with no AI call. 📱
 - [ ] Two taps at the same new merchant a second apart give ONE Suggested rules row with
       "2 transactions". 📱
+- [ ] On a server with only `model`, a Suggested rules row keeps the chat model's category and gets a
+      payee only when the merchant matches an existing payee name exactly; with both `model` and
+      `decision_model` an existing payee with a similar name is picked by the decision. 📱
 - [ ] A payee-only expense suggestion never takes an income row from the same merchant (a refund
       gets its own row, read as income). 📱
 - [ ] Accepting a suggestion whose transaction already had a payee set by hand fills only the
@@ -1463,6 +1603,10 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       merchant gets its own row. 📱
 - [ ] Dismiss, then the next tap at that merchant suggests again (dismissal is not
       remembered). 📱
+- [ ] The "Suggest rules" AI switch 📱: with it off there is no Suggested rules section and its
+      rows leave the badge; switching it back on shows its open rows again.
+- [ ] Switching "Use AI features" off clears Suggested rules from the Inbox and the badge at
+      once; they do not come back after switching it on again. 📱
 - [ ] The AI match text in "Create an import rule" (server with AI): opening the editor from an
       imported transaction fills the match with a short merchant text found in the payee,
       at least 3 characters (a row with no payee text keeps the default and sends no AI request), still editable; with no
@@ -1774,6 +1918,43 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       on a phone) as the transaction dialog.
 - [ ] Recurring settings page groups rules by account; actions are gated by
       write permission on shared accounts.
+- [ ] 📱 "Ends on" in the create/edit form is a small line inside the Repeats
+      card, optional, with a clear button; empty reads "Never" and means the
+      rule repeats forever. An active rule with an end date reads
+      "Monthly · Until {date}" in the recurring list. Create with an end date earlier than the
+      first payment is refused with an error on that field. Editing a rule to an
+      end date earlier than its next payment completes it on save (it moves to
+      the "Completed" block).
+- [ ] The end date is inclusive: a rule ending on the 15th still has its
+      payment due on the 15th. Post (or Skip) the last payment on or before the
+      end date: the rule completes automatically and leaves the active list; a
+      payment after the end date is never offered.
+- [ ] 📱 Settings → Recurring shows a collapsed "Completed (N)" block below the
+      active rules: closed by default, hidden when N is 0, newest completion
+      first, each row reading "Ended {date}". Tapping a row opens the same
+      preview/edit flow as an active rule; Edit and Save keep it completed.
+- [ ] 📱 Row menu of an active rule: Post, Edit, Complete, Delete. Complete asks
+      for confirmation ("No more payments will be expected. Transactions already
+      posted stay."); confirming moves the rule to "Completed (N)", cancelling
+      changes nothing. Transactions already posted stay.
+- [ ] 📱 Row menu of a completed rule: Edit, Uncomplete, Delete (no Post, no Skip,
+      no confirmation on Uncomplete). Uncomplete returns the rule to the active
+      list; when its end date had already passed it also clears the end date, so
+      the rule repeats again from its next payment (set a new end in Edit).
+      A completed rule's preview shows "Ended {date}" and no Post/Skip.
+- [ ] 📱 The edit dialog's "Ends on" line ends with "Complete now" (same
+      confirmation as the row menu) for an active rule and "Uncomplete" for a
+      completed one; the dialog closes after either. A new rule's dialog shows
+      neither, and the recurring preview has no such button.
+- [ ] Complete and Uncomplete are disabled offline (the other write controls'
+      offline rule applies); they work again once back online.
+- [ ] A completed rule is gone from the Inbox Due section and the Inbox badge,
+      from the account page's not-posted rows, from global search's "Recurring"
+      group, and from the Budget/Plan upcoming hints and still-due lists; its
+      posted transactions keep the repeat badge.
+- [ ] A transaction posted by a completed rule: its "Recurring · Monthly · Ended
+      {date}" row still opens the rule (edit form). For an active rule the row
+      reads "Recurring · Monthly" as before.
 
 ## 7. Classifications (categories, tags, labels, payees)
 
@@ -3627,8 +3808,9 @@ User C sees none of it.
 - [ ] AI features 📱 (Settings → Profile → Preferences, after Usage
       statistics): the row shows only when the server has an AI provider
       (`ECONUMO_AI_DSN`); without one it is absent. Tapping it opens a dialog
-      (bottom sheet on a phone) laid out like Usage statistics: first "Your
-      financial and personal data stays private and is never sent to AI.", then,
+      (bottom sheet on a phone) laid out like Usage statistics: first "Econumo
+      sends AI only what a feature needs, and asks or tells you before any of your financial
+      data is sent.", then,
       muted, "AI helps you keep your finances organized and makes Econumo easier
       to use.", then a card with a "Use AI features" switch (no other text), on
       for a user who never touched it. Check the same order and register in
@@ -3643,6 +3825,59 @@ User C sees none of it.
       default, no savings flagged); the import wizard's column guess reaches no
       AI (`suggest-import-columns` logs `outcome=opted_out`).
       Switching it back on brings suggestions for new imports only.
+      While on, four more switches appear right below that card, with no group
+      headings, all on by default, in this order: "Auto-categorize", "Suggest rules",
+      "Suggest icons" and "Analyze import files" (German "Automatisch kategorisieren",
+      "Regeln vorschlagen", "Symbole vorschlagen", "Importdateien analysieren").
+      Each shows only when the server has the model its feature needs: with a
+      chat model only (`ECONUMO_AI_DSN` with `model=` and no `decision_model=`)
+      "Suggest icons" is missing; with a decision model only, "Suggest icons" is
+      the only one; with both, all four show;
+      they are disabled offline and vanish when "Use AI
+      features" is switched off. Turning one off persists across a reload and
+      keeps the others as they were; turning two off in quick succession leaves
+      both off. A refused switch write shows one error toast, even when a
+      quick second toggle after it went through.
+- [ ] "Suggest icons" off 📱 (AI on): the New category, New account and New
+      envelope dialogs and onboarding's Categories and Accounts steps show no
+      icon preview while a name is typed (no `suggest-icon` request), the CSV
+      wizard creates its new accounts on the empty ring, a CSV import's icon
+      review sends no request (imported items keep the ring), and items
+      created anywhere keep the ring. Rule suggestions, Auto-categorize and
+      the savings flags in Getting started still work. Switching it back on
+      brings icons for items created afterwards only.
+- [ ] "Analyze import files" off 📱 (AI on): the CSV import wizard's Your
+      file step shows no "sends the file's first row to AI" notice and does not
+      wait on "Reading your file…"; no `suggest-import-columns` request is made
+      (a hand-made request answers empty roles, server log `outcome=opted_out`)
+      and every step starts unanswered, as with AI off. Icons, rule suggestions
+      and Auto-categorize still work. Switching it back on brings the column
+      guess for the next file.
+- [ ] AI data info 📱 (the AI features dialog): "Suggest rules",
+      "Auto-categorize", "Suggest icons" and "Analyze import files" each have an (i) button after their label ("Use AI features" has none)
+      (screen reader: "What data the AI uses"). Tapping it opens a modal (a
+      bottom sheet on phones) over the AI dialog, titled with that switch's
+      name, with a Close button; the switch does not flip. Close, Escape or
+      tapping outside it closes only the modal: the AI dialog stays open and
+      keyboard focus is back on the (i) button.
+      "Suggest rules" and "Auto-categorize" each give one line on what the
+      switch does, one on the AI possibly creating a payee for a well-known
+      brand (for a rule, only when you save it), "The AI sees:" with six items (merchant text, income or
+      expense, account name and currency, category names, payees that might
+      match, language and time zone), the same "Never sent" line and a note
+      that both use the same requests. "Suggest icons" says it picks icons for
+      categories, accounts and envelopes added or imported without one and
+      suggests one while a name is typed, never changing a picked icon, then
+      "The AI sees:" with four items (the item's name, a category's type, an
+      account's currency, language and time zone) and the same "Never sent"
+      line. "Analyze import files" says it recognizes the columns of an
+      imported file and that reading PDF statements will use it too, then
+      "The AI sees:" with three items (the file's first row, or the first
+      transaction's text cells when there are no column names; each column's
+      kind of values and whether its numbers include negatives; the language)
+      and "Never sent: the other rows of the file, amounts, balances, your name
+      or email." The buttons also work offline; the same
+      in German ("Welche Daten die KI verwendet").
 - [ ] Create a personal token with scope "full" — it works everywhere; an
       "ingest" token (created via "Configure on this iPhone" or the API) is
       rejected with 401 on every non-import route and accepted on

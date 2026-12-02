@@ -302,8 +302,9 @@ the quick-start subset. Non-obvious points:
   `docs/oidc-setup.md`.
 - `MAILER_DSN`: empty = console transport (stdout); `resend://<key>`, `smtp://` (STARTTLS
   required), `smtps://`. Parse errors never echo the DSN.
-- `ECONUMO_AI_DSN`: `openai://`, `anthropic://` or `econumo://` (gateway, signed with the
-  admin token) `…?model=<model>[&json=1]`. Unset = AI off.
+- `ECONUMO_AI_DSN`: `openrouter://<key>@host` or `econumo://`
+  `…?model=<chat>&decision_model=<decisions>`, each optional, at least one; `json` defaults on. `openai://` and `anthropic://` are deprecated (chat only,
+  one boot WARN, `decision_model` refused). Unset = AI off.
 - `ECONUMO_IMPORT_SIMPLEFIN` (default on) switches the SimpleFIN provider; Apple Wallet import
   is always on. `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS` lifts the SimpleFIN SSRF guard.
 - Rate limits (`ECONUMO_RATE_LIMIT_*`) are in-memory. **No limit may be shared by unrelated
@@ -388,7 +389,7 @@ global app and prints its secret once. CLI-created users never get a trial.
   the six public `oauth` routes.
 - **Read-only access**: a `readonly` caller gets HTTP 402 on any `POST` outside the
   middleware's allowlist (account security actions, `update-analytics`, `update-ai`,
-  `update-last-seen-version`, `update-inactivity-period`,
+  `update-ai-suggestions`, `update-last-seen-version`, `update-inactivity-period`,
   `request-user-deletion`/`confirm-user-deletion`, declining or approving a `read`
   authorization). `GET` is never restricted.
 - **`Idempotency-Key`** (`internal/web/middleware/idempotency.go`): the SPA sends a UUIDv7 on
@@ -564,26 +565,75 @@ surface.
 - **AI rule suggestions** (spec `2026-11-11-ai-import-rule-suggestions-design.md`): after a
   live import leaves rows unclassified, a background job proposes a rule, landing in the
   owner's Inbox. One open suggestion per (owner, merchant, type); one owner's jobs run one at
-  a time.
+  a time. The same AI pass also ASSIGNS the category and payee to those transactions that
+  still have NO category (a rule- or hand-set category means nothing is assigned, even an
+  empty payee; empty fields only, under a transaction row lock, like a rule's write; the link
+  then reads `assigned_by = 'ai'`, which keeps an agreeing rule suggestion listed). The link's
+  `assigned_by` (`rule`/`ai`/NULL) is rewritten by every write of its applied snapshot; a path
+  that leaves the transaction's classification alone keeps it; a hand edit that changes any
+  field the transaction carries (`update-transaction`, MCP update/bulk, a `move-transaction`
+  into another day; a save with no change or a same-day reorder does not count) clears it via the transaction feature's `HandEditListener` (the importer's
+  own writes use `AutomatedUpdateTransaction*`). The AI's payee also clears an Apple Pay tap's
+  description while it is still the merchant text. A missing payee is created only for a merchant the AI flags `wellKnown`
+  whose name no payee carries (an archived one included), and, for a row with similar payees
+  (step 2's candidates), only when the payee decision answered "none" at or above its
+  threshold; no decision model or no such answer = no new payee for that row. A rule
+  suggestion may carry such a name (`payee_name`), created when the user saves the rule. Spec
+  `2026-11-22-ai-import-suggestion-settings-design.md`. User options `ai_suggest_rules` and
+  `ai_suggest_fill` (assign; `update-ai-suggestions`, absent = on); both off = no AI call.
 - **CSV import** (`transaction/import-transaction-list`) into another user's shared account:
   only the owner or an admin of it may add categories, payees, tags or labels to the owner's
   lists; a user-role member's rows use the owner's existing names and leave a new one empty.
 
 ### AI integration (`internal/infra/ai`)
 
-Consumers: onboarding (savings detection, icons for imported or newly named categories and
-accounts), imports (rule suggestions, `suggest-match-text`) and transaction (the CSV import
-wizard's `suggest-import-columns`). System prompts are Markdown files in the top-level
-`prompts/`; reply schemas live in `internal/{imports,onboarding}/prompts.go` and
-`internal/transaction/suggest_columns.go`.
+Two kinds of call, each with its own model (`model=` chat, `decision_model=` decisions, via
+OpenRouter). **Chat** (completions): step 1 of the import job (rule suggestions and automatic
+category/payee assignment), `suggest-match-text`, the CSV import wizard's
+`suggest-import-columns`. **Decisions** (`/api/alpha/decisions`, one yes/no or pick-one answer
+per question with a confidence): onboarding savings detection (one 0-1 yes/no probability per
+account, threshold 0.5), icon suggestions while typing plus the onboarding/import icon review
+(one choice per item over the 255-icon catalogue, described in `icons/descriptions.json`,
+threshold 0.1) and the import payee pick (step 2 of the import job, one choice per row over
+candidates + none, threshold 0.5; runs only with both models). System prompts are Markdown
+files in the top-level `prompts/`; reply schemas live in `internal/{imports,onboarding}/prompts.go`
+and `internal/transaction/suggest_columns.go`.
 
-- **Data allowlist, every prompt**: category names and types; payee, tag, label and account
-  names; currency codes; language; timezone; a transaction's type and the bank's payee text;
+- **Data allowlist, every prompt**: category names and types; payee, tag, label, envelope and
+  account names; currency codes; language; timezone; a transaction's type and the bank's payee text;
   opaque per-request keys (`a1`, `c1`, `p1`); CSV column header names and browser-computed
   column types (accepted exception, decided 2026-11-27: with no header row, first-row cells may
   reach the AI when they read as neither dates nor numbers; the content check in
   `web/src/features/csvImport` catches the rest). NEVER amounts, balances, plans, dates, descriptions/memos, entity ids, user
   names or emails.
+- **Icons**: every new category, envelope and account starts on the placeholder
+  `radio_button_unchecked` (catalogue entry 256, never an AI choice) in the API, MCP, CSV import
+  and SPA. A category never gets an AI icon another non-archived category of the user shows
+  (the import review assigns across items from the decision probabilities; typing suggestions
+  drop taken icons via the client `exclude` plus saved categories). Envelopes (typing kind
+  `envelope`) avoid only the same budget's other envelopes (client `exclude`) and may share with
+  categories; accounts may share icons (top pick). Spec `2026-11-29-distinct-ai-icons-design.md`.
+- **Import files switch**: the AI reading of imported files (the CSV wizard's
+  `suggest-import-columns` today, PDF statements later) runs only while
+  `AIFactsInfo.ImportFilesAIInactive()` is false: AI active and user option `ai_import_files`
+  (`update-ai-suggestions`, absent = on); off answers empty roles (`outcome=opted_out`).
+- **Icon switch and on-create icons** (spec `2026-11-30-ai-suggest-icons-design.md`): every
+  icon request (typing suggestion, import review, new items) passes ONE gate,
+  `onboarding.mayAskIcons`: decision model, AI active, user option `ai_suggest_icons`
+  (`update-ai-suggestions`, absent = on). A category, account or envelope created on the
+  placeholder from any client calls its feature's `CreatedIcons` port inside the create's
+  transaction; `server.CreatedIcons` defers through `TxManager.AfterCommit` to
+  `AssignCreatedIcons` (one background request per transaction, owner and kind; the category
+  or account owner, the budget owner for envelopes), which writes only over the placeholder.
+  What a CSV import creates for the importer is skipped there (`transaction.ImportingUser`): the
+  import's own review covers it.
+- **No fallback between kinds**: a decision call needs `decision_model`; without it savings,
+  icon suggestions and the import payee pick among candidates are off (a chat-only DSN, or a
+  deprecated scheme, loses them, while exact payee matches and new payees for rows with no
+  candidates still work; a decisions-only DSN keeps them and loses the chat features). OpenRouter limits 200 questions
+  and 255 options per request, so an icon request carries at most 25 questions, a review at
+  most 100 items, each request only its own items. The SPA flag `AI_DECISIONS_ENABLED`
+  gates icon suggestion and the review refresh.
 - A user with the `ai` option off sends nothing; the option is re-read right before each
   provider call.
 - AI never fails a request: a failure, timeout or unusable reply changes nothing and logs a

@@ -1141,6 +1141,35 @@ func (q *Queries) RemoveEnvelopeCategory(ctx context.Context, arg RemoveEnvelope
 	return err
 }
 
+const replaceBudgetEnvelopeIcon = `-- name: ReplaceBudgetEnvelopeIcon :execrows
+UPDATE budgets_envelopes SET icon = $1, updated_at = $2
+WHERE id = $3 AND budget_id = $4 AND icon = $5
+`
+
+type ReplaceBudgetEnvelopeIconParams struct {
+	Icon      *string
+	UpdatedAt time.Time
+	ID        string
+	BudgetID  string
+	Icon_2    *string
+}
+
+// A compare-and-set on the icon: an envelope whose icon changed since it was
+// read is left alone, and nothing is written.
+func (q *Queries) ReplaceBudgetEnvelopeIcon(ctx context.Context, arg ReplaceBudgetEnvelopeIconParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, replaceBudgetEnvelopeIcon,
+		arg.Icon,
+		arg.UpdatedAt,
+		arg.ID,
+		arg.BudgetID,
+		arg.Icon_2,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const repointBudgetComments = `-- name: RepointBudgetComments :exec
 UPDATE budgets_elements_comments SET element_id = $1 WHERE element_id = $2
 `

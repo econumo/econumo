@@ -1,11 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClientProvider, QueryClient } from '@tanstack/react-query'
+import { QueryClientProvider, QueryClient, onlineManager } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
-import { formatDateTime } from '@/lib/datetime'
+import { formatDateTime, formatShortInstantDay } from '@/lib/datetime'
 import { useUiStore } from '@/app/uiStore'
 import { RecurringSettingsPage } from './RecurringSettingsPage'
 
@@ -94,7 +94,7 @@ it('shows the empty state when there are no templates', async () => {
   expect(screen.getByText(/nothing is added automatically/)).toBeInTheDocument()
 })
 
-it('clicking a row opens the action menu with post/edit/delete', async () => {
+it('clicking a row opens the action menu with post/edit/complete/delete', async () => {
   server.use(...coreHandlers({ recurring: [wireRecurring] }))
   const user = userEvent.setup()
   renderPage()
@@ -103,7 +103,7 @@ it('clicking a row opens the action menu with post/edit/delete', async () => {
   const menu = await screen.findByRole('menu')
   const items = Array.from(menu.querySelectorAll('[role="menuitem"]')).map((el) => el.textContent)
   // skip belongs to the account list, where a due template is actionable in place
-  expect(items).toEqual(['Post', 'Edit', 'Delete'])
+  expect(items).toEqual(['Post', 'Edit', 'Complete', 'Delete'])
 })
 
 it('the kebab opens the same menu without the row handler reopening it', async () => {
@@ -171,7 +171,7 @@ it('compact: tapping a row opens the action sheet, not a kebab menu', async () =
   renderPage()
 
   await user.click(await screen.findByTestId('recurring-r1'))
-  for (const label of ['Post', 'Edit', 'Delete']) {
+  for (const label of ['Post', 'Edit', 'Complete', 'Delete']) {
     expect(await screen.findByRole('button', { name: label })).toBeInTheDocument()
   }
   expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull()
@@ -217,4 +217,129 @@ it('labels the create action "Add transaction"', async () => {
   server.use(...coreHandlers({ recurring: [] }))
   renderPage()
   expect(await screen.findByTestId('recurring-create')).toHaveTextContent('Add transaction')
+})
+
+describe('completed templates', () => {
+  const completedOld = { ...wireRecurring, id: 'r-old', description: 'gym', endsAt: null, completedAt: '2026-03-10 09:00:00' }
+  const completedNew = { ...wireRecurring, id: 'r-new', description: 'phone', endsAt: '2026-05-01 00:00:00', completedAt: '2026-06-02 09:00:00' }
+
+  it('hides the Completed block when nothing is completed', async () => {
+    server.use(...coreHandlers({ recurring: [{ ...wireRecurring, endsAt: null, completedAt: null }] }))
+    renderPage()
+    await screen.findByText('rent')
+    expect(screen.queryByRole('button', { name: /^Completed/ })).toBeNull()
+  })
+
+  it('keeps completed templates out of the active list, in a collapsed block that opens newest first', async () => {
+    server.use(...coreHandlers({ recurring: [wireRecurring, completedOld, completedNew] }))
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('rent')
+    const toggle = screen.getByRole('button', { name: 'Completed (2)' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTestId('recurring-r-old')).toBeNull()
+    expect(screen.queryByText('gym')).toBeNull()
+
+    await user.click(toggle)
+    const ids = Array.from(document.querySelectorAll('[data-testid^="recurring-r-"]')).map((el) => el.getAttribute('data-testid'))
+    expect(ids).toEqual(['recurring-r-new', 'recurring-r-old'])
+    expect(screen.getByTestId('recurring-r-new')).toHaveTextContent(`Ended ${formatShortInstantDay('2026-06-02 09:00:00', 'en')}`)
+    expect(screen.getByTestId('recurring-r-old')).toHaveTextContent(`Ended ${formatShortInstantDay('2026-03-10 09:00:00', 'en')}`)
+  })
+
+  it('an active template with an end date shows it after the schedule; a completed one shows only Ended', async () => {
+    server.use(...coreHandlers({ recurring: [{ ...wireRecurring, endsAt: '2027-02-12 00:00:00', completedAt: null }, completedNew] }))
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('rent')
+    expect(screen.getByTestId('recurring-r1')).toHaveTextContent('Monthly · Until Feb 12, 2027')
+    await user.click(screen.getByRole('button', { name: 'Completed (1)' }))
+    expect(screen.getByTestId('recurring-r-new')).not.toHaveTextContent('Until')
+  })
+
+  it('an all-completed list shows the block, not the empty state', async () => {
+    server.use(...coreHandlers({ recurring: [completedOld] }))
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Completed (1)' })).toBeInTheDocument()
+    expect(screen.queryByText('No recurring transactions yet')).toBeNull()
+  })
+
+  it('an active template offers Complete, which asks first and then completes it', async () => {
+    const completed: string[] = []
+    server.use(
+      ...coreHandlers({ recurring: [wireRecurring] }),
+      http.post('*/api/v1/recurring/complete-recurring-transaction', async ({ request }) => {
+        const { id } = (await request.json()) as { id: string }
+        completed.push(id)
+        return HttpResponse.json({ success: true, message: '', data: { item: { ...wireRecurring, completedAt: '2026-06-02 09:00:00' } } })
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByTestId('recurring-r1'))
+    await user.click(await screen.findByRole('menuitem', { name: 'Complete' }))
+    expect(await screen.findByText('Complete this recurring transaction?')).toBeInTheDocument()
+    expect(screen.getByText('No more payments will be expected. Transactions already posted stay.')).toBeInTheDocument()
+    expect(completed).toEqual([])
+
+    await user.click(screen.getByRole('button', { name: 'Complete' }))
+    await waitFor(() => expect(completed).toEqual(['r1']))
+    expect(await screen.findByRole('button', { name: 'Completed (1)' })).toBeInTheDocument()
+  })
+
+  it('a completed template offers Edit, Uncomplete and Delete, and uncompletes without asking', async () => {
+    const uncompleted: string[] = []
+    server.use(
+      ...coreHandlers({ recurring: [completedOld] }),
+      http.post('*/api/v1/recurring/uncomplete-recurring-transaction', async ({ request }) => {
+        const { id } = (await request.json()) as { id: string }
+        uncompleted.push(id)
+        return HttpResponse.json({ success: true, message: '', data: { item: { ...completedOld, completedAt: null } } })
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Completed (1)' }))
+    await user.click(screen.getByTestId('recurring-r-old'))
+    const menu = await screen.findByRole('menu')
+    const items = Array.from(menu.querySelectorAll('[role="menuitem"]')).map((el) => el.textContent)
+    expect(items).toEqual(['Edit', 'Uncomplete', 'Delete'])
+
+    await user.click(screen.getByRole('menuitem', { name: 'Uncomplete' }))
+    await waitFor(() => expect(uncompleted).toEqual(['r-old']))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Completed/ })).toBeNull())
+  })
+
+  it('compact: the sheet branches the same way', async () => {
+    mockMatchMedia(true)
+    server.use(...coreHandlers({ recurring: [completedOld] }))
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Completed (1)' }))
+    await user.click(screen.getByTestId('recurring-r-old'))
+    for (const label of ['Edit', 'Uncomplete', 'Delete']) {
+      expect(await screen.findByRole('button', { name: label })).toBeInTheDocument()
+    }
+    expect(screen.queryByRole('button', { name: 'Post' })).toBeNull()
+  })
+
+  it('offline: Complete and Uncomplete are disabled', async () => {
+    server.use(...coreHandlers({ recurring: [wireRecurring, completedOld] }))
+    const user = userEvent.setup()
+    renderPage()
+    const row = await screen.findByTestId('recurring-r1')
+    // offline only once loaded: a paused query would never fetch the list
+    act(() => onlineManager.setOnline(false))
+    onTestFinished(() => act(() => onlineManager.setOnline(true)))
+
+    await user.click(row)
+    expect(await screen.findByRole('menuitem', { name: 'Complete' })).toHaveAttribute('data-disabled')
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Completed (1)' }))
+    await user.click(screen.getByTestId('recurring-r-old'))
+    expect(await screen.findByRole('menuitem', { name: 'Uncomplete' })).toHaveAttribute('data-disabled')
+  })
 })

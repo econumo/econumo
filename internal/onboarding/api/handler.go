@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/econumo/econumo/internal/model"
 	apponboarding "github.com/econumo/econumo/internal/onboarding"
@@ -135,13 +136,14 @@ func (h *Handlers) GetPlanSuggestions(w http.ResponseWriter, r *http.Request) {
 // SuggestIcon handles GET /api/v1/onboarding/suggest-icon (auth).
 //
 // @Summary     Suggest an icon for a name
-// @Description Asks the server's AI provider for the icon from the app's icon catalogue that fits a category or account name the user is typing (with the category's type or the account's currency code when given, and the caller's language and timezone). Answers icon "" when there is no suggestion: no AI provider configured, the caller over their per-user limit, a failed, late (8 s) or unusable reply, or no icon that fits. Answers are cached per user and name. Read-only; the name is never logged.
+// @Description Asks the server's AI provider for the icon from the app's icon catalogue that fits a category, account or envelope name the user is typing (with the category's type or the account's currency code when given, and the caller's language and timezone). A category or envelope suggestion never offers a taken icon: for a category the icons in exclude plus the icons of the caller's own categories, for an envelope the icons in exclude only. Accounts may share icons, so exclude has no effect on them. Answers icon "" when there is no suggestion: no AI provider configured, the caller over their per-user limit, a failed, late (8 s) or unusable reply, or no free icon that fits. The model's raw answer is cached per user and name; taken icons are applied afresh on every read. Read-only; the name is never logged.
 // @Tags        Onboarding
 // @Produce     json
-// @Param       kind     query    string true  "category or account"
+// @Param       kind     query    string true  "category, account or envelope"
 // @Param       name     query    string true  "The name typed (1-64 characters after trimming)"
 // @Param       type     query    string false "expense or income (categories)"
 // @Param       currency query    string false "Currency code (accounts)"
+// @Param       exclude  query    string false "Comma-separated icon names the client already shows for that kind (at most 256; names outside the catalogue are ignored)"
 // @Success     200      {object} apidoc.JsonResponseOk{data=model.OnboardingSuggestIconResult}
 // @Failure     400      {object} apidoc.JsonResponseError
 // @Failure     401      {object} apidoc.JsonResponseUnauthorized
@@ -154,7 +156,7 @@ func (h *Handlers) SuggestIcon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	req := model.OnboardingSuggestIconRequest{Kind: q.Get("kind"), Name: q.Get("name"), Type: q.Get("type"), Currency: q.Get("currency")}
+	req := model.OnboardingSuggestIconRequest{Kind: q.Get("kind"), Name: q.Get("name"), Type: q.Get("type"), Currency: q.Get("currency"), Exclude: splitIconList(q.Get("exclude"))}
 	if err := req.Validate(); err != nil {
 		httpx.WriteError(r.Context(), w, err)
 		return
@@ -184,4 +186,16 @@ func (h *Handlers) SuggestIcon(w http.ResponseWriter, r *http.Request) {
 // @Router      /api/v1/onboarding/apply-suggested-icon [post]
 func (h *Handlers) ApplySuggestedIcon(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, h.svc.ApplySuggestedIcon)
+}
+
+// splitIconList reads the comma-separated exclude parameter, skipping empty
+// entries.
+func splitIconList(raw string) []string {
+	var out []string
+	for part := range strings.SplitSeq(raw, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
 }

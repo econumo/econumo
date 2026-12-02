@@ -27,11 +27,18 @@ type AIFacts interface {
 }
 
 // AIFactsInfo: the stored language ("" when unknown); Readonly when the
-// effective access level is readonly and AIOff when the user opted out of AI.
-// Either one means no AI call.
+// effective access level is readonly, AIOff when the user opted out of AI and
+// ImportFilesOff when their "Analyze import files" switch is off.
 type AIFactsInfo struct {
-	Language        string
-	Readonly, AIOff bool
+	Language                        string
+	Readonly, AIOff, ImportFilesOff bool
+}
+
+// ImportFilesAIInactive is the gate of every AI reading of an imported file
+// (a CSV's first row today, PDF statements later): any of the three means no
+// AI call.
+func (f AIFactsInfo) ImportFilesAIInactive() bool {
+	return f.AIOff || f.Readonly || f.ImportFilesOff
 }
 
 // AttemptLimiter caps the AI calls per user. A nil limiter disables
@@ -52,6 +59,16 @@ type ImportIconReviewer interface {
 	// release runs when the request ends, however it ends.
 	ImportStarted(userID vo.Id) (release func())
 	ReviewImportedIcons(ctx context.Context, userID vo.Id, categoryIDs, accountIDs []vo.Id)
+}
+
+// HandEditListener is told, inside the edit's DB transaction, about every
+// transaction the user changed by hand: any field it carries (type, amounts,
+// accounts, category, payee, tag, labels, description, date). A save that
+// changes nothing is not reported. An error rolls the edit back. Writes made
+// on the user's behalf by automation (the importer's rules and AI) are never
+// reported.
+type HandEditListener interface {
+	EditedByHand(ctx context.Context, transactionID vo.Id) error
 }
 
 // UserLookup resolves the author (id, name, avatar).
@@ -154,8 +171,8 @@ type Importer interface {
 	// payees, tags and labels to the account owner's lists: they own the
 	// account or hold an accepted admin grant on it, as the category API asks.
 	CanCreateForAccountOwner(ctx context.Context, userID vo.Id, accountID vo.Id) (bool, error)
-	// CreateAccount creates a new account (base currency, first/new folder, icon
-	// 'wallet', balance 0) and returns its view.
+	// CreateAccount creates a new account (base currency, first/new folder, the
+	// placeholder icon, balance 0) and returns its view.
 	CreateAccount(ctx context.Context, userID vo.Id, name string) (model.ImportAccount, error)
 
 	// CategoriesByOwner / PayeesByOwner / TagsByOwner / LabelsByOwner return the
@@ -165,7 +182,7 @@ type Importer interface {
 	TagsByOwner(ctx context.Context, ownerID vo.Id) ([]model.ImportNamed, error)
 	LabelsByOwner(ctx context.Context, ownerID vo.Id) ([]model.ImportNamed, error)
 	// CreateCategory creates a category (income type when income==true, else
-	// expense; icon 'category'). CreatePayee/CreateTag create by name.
+	// expense; the placeholder icon). CreatePayee/CreateTag create by name.
 	CreateCategory(ctx context.Context, ownerID vo.Id, name string, income bool) (model.ImportNamed, error)
 	CreatePayee(ctx context.Context, ownerID vo.Id, name string) (model.ImportNamed, error)
 	CreateTag(ctx context.Context, ownerID vo.Id, name string) (model.ImportNamed, error)

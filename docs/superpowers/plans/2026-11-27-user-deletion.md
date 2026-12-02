@@ -17,7 +17,7 @@
 - **PostgreSQL tests** (tag `enginecompare`): start a throwaway server once, `docker run -d --rm --name econumo-wipe-pg -e POSTGRES_USER=econumo -e POSTGRES_PASSWORD=econumo -e POSTGRES_DB=econumo_test -p 127.0.0.1:55532:5432 postgres:17-alpine`, then run with `DBTEST_ENGINE=pgsql DATABASE_TEST_PGSQL_URL='postgres://econumo:econumo@127.0.0.1:55532/econumo_test?sslmode=disable' go test -tags enginecompare -count=1 ./internal/<pkg>/ -run <Name>`. Stop it with `docker rm -f econumo-wipe-pg` when the task is done.
 - **sqlc:** edit BOTH `internal/infra/storage/sqlc/query/sqlite/<file>.sql` and `.../pgsql/<file>.sql`, then `(cd internal/infra/storage/sqlc && sqlc generate)`. Query files are ASCII only, comments included. Never put `;` on a line of its own. Commit the regenerated `gen/` files.
 - **Engine-adapter pattern:** a repo method is written once against a `querier` interface in the sqlite types; `sqlite.go` passes through, `pgsql.go` converts. Reference: `internal/tag/repo`. `internal/user/repo` uses a hand-written `userRow` converted positionally: do NOT add columns to `GetUserByID`/`userRow`/`UpsertUser`.
-- **Migrations:** the one new version is `20261127000000`, present in both `sqlite/` and `pgsql/` (the newest existing one is `20261116000000`).
+- **Migrations:** the one new version is `20261201000000`, present in both `sqlite/` and `pgsql/` (above main's `20261128000000` and `20261129000000`, already applied in production).
 - **The three new `users` columns** (`deletion_marked_at`, `deletion_reason`, `last_active_at`) are read and written only by the dedicated statements of Task 4. They never join `UpsertUser`, `model.User` or `userRow`.
 - **Goldens:** regenerate with `UPDATE_GOLDEN=1 go test ./internal/test/apiparity/` (or `mcpparity`), then read the diff. Never hand-edit a golden.
 - **Comments:** only the non-obvious why. No comments restating a name, no section dividers. Keep swag `// @...` blocks on API handlers and run `make swagger` when a handler or a DTO changes.
@@ -42,7 +42,7 @@ Inputs the spec implies but no step exercises by default; each has its test in t
 
 | Path | Responsibility |
 |---|---|
-| `internal/infra/storage/migrations/{sqlite,pgsql}/20261127000000.sql` | columns, `users_audit`, `users_deletion_requests`, backfill |
+| `internal/infra/storage/migrations/{sqlite,pgsql}/20261201000000.sql` | columns, `users_audit`, `users_deletion_requests`, backfill |
 | `internal/model/user_deletion.go`, `user_deletion_dto.go` | reasons, audit events, state, DTOs |
 | `internal/user/repo/deletion*.go`, `audit*.go`, `deletionrequest*.go` | the three stores, engine adapters |
 | `internal/user/deletion_mark.go` | mark, cancel-on-session, activity stamp |
@@ -151,8 +151,8 @@ A bug in the released CLI, found while reviewing this plan: `internal/cli/contai
 ### Task 3: migration, model, configuration
 
 **Files:**
-- Create: `internal/infra/storage/migrations/sqlite/20261127000000.sql`, `.../pgsql/20261127000000.sql`
-- Create: `internal/infra/storage/migrations/migration_20261127_test.go`
+- Create: `internal/infra/storage/migrations/sqlite/20261201000000.sql`, `.../pgsql/20261201000000.sql`
+- Create: `internal/infra/storage/migrations/migration_20261201_test.go`
 - Create: `internal/model/user_deletion.go`
 - Modify: `internal/infra/storage/sqliteimport/sqliteimport.go`, `import_test.go`
 - Modify: `internal/config/config.go`, `internal/config/config_test.go`, `docs/full.env.example`

@@ -1,4 +1,4 @@
-import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl } from './config'
+import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled } from './config'
 
 beforeEach(() => {
   localStorage.clear()
@@ -143,5 +143,15 @@ describe('getInstanceId', () => {
   it('returns the configured instance id', () => {
     window.econumoConfig = { INSTANCE_ID: 'a3f19c02b7d4' }
     expect(getInstanceId()).toBe('a3f19c02b7d4')
+  })
+})
+
+describe('isAiDecisionsEnabled', () => {
+  it('is on only when the server says so, whatever the chat flag is', () => {
+    expect(isAiDecisionsEnabled()).toBe(false)
+    window.econumoConfig = { AI_ENABLED: true }
+    expect(isAiDecisionsEnabled()).toBe(false)
+    window.econumoConfig = { AI_DECISIONS_ENABLED: true }
+    expect(isAiDecisionsEnabled()).toBe(true)
   })
 })

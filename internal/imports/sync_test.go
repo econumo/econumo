@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -317,5 +318,48 @@ func TestSync_LoadRulesFailureLeavesNoRunningRun(t *testing.T) {
 		if r.Status == model.ImportRunStatusRunning {
 			t.Fatalf("a loadRules failure must never leave a run at running: %+v", r)
 		}
+	}
+}
+
+type lockRecorder struct {
+	imports.Repository
+	locked []vo.Id
+}
+
+func (r *lockRecorder) LockTransactionRow(ctx context.Context, id vo.Id) error {
+	r.locked = append(r.locked, id)
+	return r.Repository.LockTransactionRow(ctx, id)
+}
+
+// The tip-adopt corrections of one account's rows lock their transactions
+// in id order, as the AI job, accept-suggestion and bulk edits do, whatever
+// order the bank lists the rows in: on PostgreSQL the other order could
+// deadlock with them.
+func TestSync_TipAdoptLocksInIDOrder(t *testing.T) {
+	h, p := bankHarness(t)
+	rec := &lockRecorder{Repository: h.repo}
+	h.withRepo(rec)
+	h.svc.RegisterProvider(model.ImportProviderSimpleFIN, p)
+	h.f.ImportAccountLink(fixture.ImportAccountLink{SourceID: bankSource, ExternalAccountID: "ACT-1", AccountID: acct1})
+	at := time.Date(2025, 8, 22, 12, 0, 0, 0, time.UTC)
+	first := h.txns.seed(t, acct1, "expense", "10", at, "Coffee")
+	second := h.txns.seed(t, acct1, "expense", "20", at, "Bakery")
+	if first.String() > second.String() {
+		first, second = second, first
+	}
+	posted := at.AddDate(0, 0, 2).Unix()
+	p.txs = []model.ExternalTransaction{extTx("ACT-1", "T1", "-23.00", posted, "Bakery"), extTx("ACT-1", "T2", "-11.50", posted, "Coffee")}
+	res, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq(func(r *model.SyncImportSourceRequest) { r.StartDate, r.EndDate = "2025-08-01", "2025-08-31" }))
+	if err != nil || res.Run.AmountsUpdatedCount != 2 {
+		t.Fatalf("res = %+v err %v", res.Run, err)
+	}
+	var order []vo.Id
+	for _, id := range rec.locked {
+		if !slices.Contains(order, id) {
+			order = append(order, id)
+		}
+	}
+	if len(order) != 2 || order[0] != first || order[1] != second {
+		t.Fatalf("lock order = %v, want %v then %v", order, first, second)
 	}
 }

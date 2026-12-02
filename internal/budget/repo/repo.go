@@ -20,19 +20,20 @@ import (
 )
 
 type (
-	budgetRow   = sqlitegen.Budget
-	accessRow   = sqlitegen.BudgetsAccess
-	folderRow   = sqlitegen.BudgetsFolder
-	envelopeRow = sqlitegen.BudgetsEnvelope
-	elementRow  = sqlitegen.BudgetsElement
-	limitRow    = sqlitegen.BudgetsElementsLimit
-	upBudgetP   = sqlitegen.UpsertBudgetParams
-	insBudgetP  = sqlitegen.InsertBudgetIfAbsentParams
-	upAccessP   = sqlitegen.UpsertBudgetAccessParams
-	upFolderP   = sqlitegen.UpsertBudgetFolderParams
-	upEnvelopeP = sqlitegen.UpsertBudgetEnvelopeParams
-	upElementP  = sqlitegen.UpsertBudgetElementParams
-	upLimitP    = sqlitegen.UpsertBudgetLimitParams
+	budgetRow            = sqlitegen.Budget
+	accessRow            = sqlitegen.BudgetsAccess
+	folderRow            = sqlitegen.BudgetsFolder
+	envelopeRow          = sqlitegen.BudgetsEnvelope
+	elementRow           = sqlitegen.BudgetsElement
+	limitRow             = sqlitegen.BudgetsElementsLimit
+	upBudgetP            = sqlitegen.UpsertBudgetParams
+	insBudgetP           = sqlitegen.InsertBudgetIfAbsentParams
+	upAccessP            = sqlitegen.UpsertBudgetAccessParams
+	upFolderP            = sqlitegen.UpsertBudgetFolderParams
+	upEnvelopeP          = sqlitegen.UpsertBudgetEnvelopeParams
+	replaceEnvelopeIconP = sqlitegen.ReplaceBudgetEnvelopeIconParams
+	upElementP           = sqlitegen.UpsertBudgetElementParams
+	upLimitP             = sqlitegen.UpsertBudgetLimitParams
 
 	commentRow    = sqlitegen.BudgetsElementsComment
 	commentJoined = sqlitegen.ListBudgetCommentsForWindowRow
@@ -266,6 +267,13 @@ func (r *Repo) SaveEnvelope(ctx context.Context, e *model.BudgetEnvelope) error 
 		ID: e.ID.String(), BudgetID: e.BudgetID.String(), Name: strPtr(e.Name),
 		Icon: strPtr(e.Icon), IsArchived: e.IsArchived, CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt,
 	})
+}
+
+func (r *Repo) ReplaceEnvelopeIcon(ctx context.Context, budgetID, id vo.Id, from, to string, now time.Time) (bool, error) {
+	n, err := r.q.ReplaceBudgetEnvelopeIcon(ctx, r.db(ctx), replaceEnvelopeIconP{
+		Icon: &to, UpdatedAt: now, ID: id.String(), BudgetID: budgetID.String(), Icon_2: &from,
+	})
+	return n > 0, err
 }
 
 func (r *Repo) DeleteEnvelope(ctx context.Context, id vo.Id) error {

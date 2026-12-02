@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.econumo/econumo",
+  "title": "Econumo",
+  "description": "Personal finance and budgeting: log spending, check where a month stands, plan the next.",
+  "websiteUrl": "https://econumo.com/docs/user-guide/ai-assistants/",
+  "repository": {
+    "url": "https://github.com/econumo/econumo",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://econumo.com/econumo-logo.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
+  "version": "0.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://app.econumo.com/mcp"
+    }
+  ]
+}

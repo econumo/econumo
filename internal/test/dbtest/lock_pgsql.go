@@ -21,6 +21,26 @@ import (
 // SQLite, which has no row-level locks.
 func AssertLockWaitsForKeyShare(t testing.TB, db *DB, table, id string, lock func(ctx context.Context, tx *backend.TxManager) error) {
 	t.Helper()
+	assertLockAgainst(t, db, table, id, "FOR KEY SHARE", lock, true)
+}
+
+// AssertLockPassesKeyShare is the opposite: with FOR KEY SHARE held (the
+// lock a foreign key check takes, e.g. inserting a row that references this
+// one), lock returns at once.
+func AssertLockPassesKeyShare(t testing.TB, db *DB, table, id string, lock func(ctx context.Context, tx *backend.TxManager) error) {
+	t.Helper()
+	assertLockAgainst(t, db, table, id, "FOR KEY SHARE", lock, false)
+}
+
+// AssertLockWaitsForWriter holds FOR NO KEY UPDATE on the row (another
+// writer's lock) and asserts lock waits for its commit.
+func AssertLockWaitsForWriter(t testing.TB, db *DB, table, id string, lock func(ctx context.Context, tx *backend.TxManager) error) {
+	t.Helper()
+	assertLockAgainst(t, db, table, id, "FOR NO KEY UPDATE", lock, true)
+}
+
+func assertLockAgainst(t testing.TB, db *DB, table, id, held string, lock func(ctx context.Context, tx *backend.TxManager) error, wait bool) {
+	t.Helper()
 	if db.Engine != "postgresql" {
 		t.Skipf("the row lock is only observable on a real pool; engine is %q (run with DBTEST_ENGINE=pgsql)", db.Engine)
 	}
@@ -46,7 +66,7 @@ func AssertLockWaitsForKeyShare(t testing.TB, db *DB, table, id string, lock fun
 	committed := make(chan error, 1)
 	go func() {
 		committed <- db.TX.WithTx(ctx, func(ctx context.Context) error {
-			if _, err := db.TX.Querier(ctx).ExecContext(ctx, "SELECT id FROM "+table+" WHERE id = $1 FOR KEY SHARE", id); err != nil {
+			if _, err := db.TX.Querier(ctx).ExecContext(ctx, "SELECT id FROM "+table+" WHERE id = $1 "+held, id); err != nil {
 				return err
 			}
 			close(locked)
@@ -81,8 +101,17 @@ func AssertLockWaitsForKeyShare(t testing.TB, db *DB, table, id string, lock fun
 	if err := <-committed; err != nil {
 		t.Fatalf("first transaction: %v", err)
 	}
+	if !wait {
+		if !returnedEarly {
+			t.Fatalf("the lock waited for a holder of %s", held)
+		}
+		if tooEarly != nil {
+			t.Fatalf("the lock: %v", tooEarly)
+		}
+		return
+	}
 	if returnedEarly {
-		t.Fatalf("the lock returned (err=%v) while a key-share holder was still open", tooEarly)
+		t.Fatalf("the lock returned (err=%v) while a holder of %s was still open", tooEarly, held)
 	}
 	select {
 	case err := <-second:

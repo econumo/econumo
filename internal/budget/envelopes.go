@@ -83,6 +83,9 @@ func (s *Service) CreateEnvelope(ctx context.Context, userID vo.Id, req model.Cr
 		if serr := s.envelopes.SaveEnvelope(txCtx, env); serr != nil {
 			return serr
 		}
+		if s.newIcons != nil && env.Icon == model.PlaceholderIcon {
+			s.newIcons.EnvelopeCreated(txCtx, b.budget.UserID, budgetID, envelopeID)
+		}
 		el := model.NewBudgetElement(s.elements.NextIdentity(), budgetID, envelopeID, envType, &curID, folderID, now)
 		el.SetSortKey(newKey)
 		if serr := s.elements.SaveElement(txCtx, el); serr != nil {
@@ -118,6 +121,46 @@ func (s *Service) ensureEnvelopeCurrency(ctx context.Context, b *budgetAggregate
 		return nil
 	}
 	return s.currency.EnsureUsable(ctx, userID.String(), curID.String())
+}
+
+// EnvelopeIcons lists the budget's envelopes (archived ones included) for a
+// caller who may update it; the AI icon assignment reads names and icons here.
+func (s *Service) EnvelopeIcons(ctx context.Context, userID, budgetID vo.Id) ([]model.BudgetEnvelope, error) {
+	b, err := s.loadAggregate(ctx, budgetID)
+	if err != nil {
+		return nil, err
+	}
+	if !s.canUpdate(b, userID) {
+		return nil, accessDenied()
+	}
+	out := make([]model.BudgetEnvelope, 0, len(b.envelopes))
+	for _, e := range b.envelopes {
+		out = append(out, *e)
+	}
+	return out, nil
+}
+
+// ReplaceEnvelopeIcon sets the icon of an envelope of a budget the caller may
+// update, but only while it still shows from: one conditional write, so a
+// change made in the meantime wins. An archived budget is refused.
+func (s *Service) ReplaceEnvelopeIcon(ctx context.Context, userID, budgetID, envelopeID vo.Id, from, to string) (bool, error) {
+	if to == "" || to == from {
+		return false, nil
+	}
+	b, err := s.loadAggregate(ctx, budgetID)
+	if err != nil {
+		return false, err
+	}
+	if !s.canUpdate(b, userID) {
+		return false, accessDenied()
+	}
+	if aerr := s.requireNotArchived(b); aerr != nil {
+		return false, aerr
+	}
+	if !b.hasEnvelope(envelopeID) {
+		return false, nil
+	}
+	return s.envelopes.ReplaceEnvelopeIcon(ctx, budgetID, envelopeID, from, to, s.clock.Now())
 }
 
 // UpdateEnvelope updates an envelope's name/icon/archived + categories (canUpdate).

@@ -192,8 +192,11 @@ func Seed(t testing.TB, db *dbtest.DB) {
 	f.Transaction(fixture.Transaction{ID: Txn1, UserID: OwnerID, AccountID: OwnerAccount, CategoryID: CatFood, PayeeID: PayeeShop, Type: 0, Amount: "12.50000000", Description: "lunch"})
 	f.Transaction(fixture.Transaction{ID: Txn2, UserID: OwnerID, AccountID: OwnerAccount, CategoryID: CatSalary, Type: 1, Amount: "1000.00000000", Description: "pay"})
 
-	// A budget owned by the owner.
-	f.Budget(fixture.Budget{ID: Budget, UserID: OwnerID, CurrencyID: USD, Name: "Budget"})
+	// A budget owned by the owner. Every production writer starts a budget at
+	// midnight UTC on the 1st; the builder's noon clock made the last full
+	// month overlap the current one, so on the 1st before noon a payment dated
+	// that morning counted twice.
+	f.Budget(fixture.Budget{ID: Budget, UserID: OwnerID, CurrencyID: USD, Name: "Budget", StartedAt: time.Date(2024, 4, 1, 0, 0, 0, 0, time.UTC)})
 
 	// Second account folder (replace-folder / order-folder-list targets).
 	f.Folder(fixture.Folder{ID: OwnerFolder2, UserID: OwnerID, Name: "Spare"})

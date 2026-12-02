@@ -35,9 +35,10 @@ func (f *TransactionAIFacts) AIFacts(ctx context.Context, userID vo.Id) (transac
 		return transaction.AIFactsInfo{}, err
 	}
 	return transaction.AIFactsInfo{
-		Language: language,
-		Readonly: u.EffectiveAccessLevel(f.clk.Now()) == model.AccessLevelReadonly,
-		AIOff:    !u.AIEnabled(),
+		Language:       language,
+		Readonly:       u.EffectiveAccessLevel(f.clk.Now()) == model.AccessLevelReadonly,
+		AIOff:          !u.AIEnabled(),
+		ImportFilesOff: !u.AIImportFiles(),
 	}, nil
 }
 

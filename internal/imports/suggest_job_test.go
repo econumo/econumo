@@ -20,6 +20,7 @@ import (
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/fixture"
+	"github.com/econumo/econumo/prompts"
 )
 
 type completerCall struct {
@@ -55,6 +56,76 @@ func (c *fakeCompleter) Complete(ctx context.Context, userID, system, user strin
 		return keyedReply(c.replies[n], user), c.err
 	}
 	return keyedReply(c.reply, user), c.err
+}
+
+// Decide answers step 2 from the same scripted replies: each row's "payeeId"
+// becomes a choice of the option the request gave that payee's name (an id it
+// did not offer is passed on as the choice, which the server ignores), and a
+// row's "choice" is passed on as it is ("none"), at the row's "confidence",
+// 0.9 when absent. The call is recorded with the request as its user text and
+// a question's instructions as its system text.
+func (c *fakeCompleter) Decide(ctx context.Context, userID string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
+	raw, _ := json.Marshal(struct {
+		State     any                    `json:"state"`
+		Questions map[string]ai.Question `json:"questions"`
+	}{req.State, req.Questions})
+	deadline, _ := ctx.Deadline()
+	call := completerCall{userID: userID, user: string(raw), schema: "decision", deadline: deadline}
+	for _, q := range req.Questions {
+		call.system = q.Instructions
+	}
+	c.calls = append(c.calls, call)
+	if c.onCall != nil {
+		c.onCall()
+	}
+	if c.panic {
+		panic("boom")
+	}
+	reply := c.reply
+	if n := len(c.calls) - 1; n < len(c.replies) {
+		reply = c.replies[n]
+	}
+	if c.err != nil {
+		return nil, c.err
+	}
+	return decideByReply(reply, req)
+}
+
+func decideByReply(reply string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
+	var parsed struct {
+		Rows []struct {
+			Key, PayeeID, Choice string
+			Confidence           *float64
+		}
+	}
+	if err := json.Unmarshal([]byte(reply), &parsed); err != nil {
+		return nil, errors.New("unusable decision reply")
+	}
+	out := map[string]ai.Answer{}
+	for _, r := range parsed.Rows {
+		q, asked := req.Questions[r.Key]
+		if (r.PayeeID == "" && r.Choice == "") || !asked {
+			continue
+		}
+		confidence := 0.9
+		if r.Confidence != nil {
+			confidence = *r.Confidence
+		}
+		if r.Choice != "" {
+			out[r.Key] = ai.Answer{Type: ai.QuestionChoice, Choice: r.Choice, Confidence: confidence}
+			continue
+		}
+		choice := r.PayeeID
+		if name, ok := entityNames.Load(r.PayeeID); ok {
+			for k, desc := range q.Criteria {
+				if desc == name.(string) {
+					choice = k
+				}
+			}
+		}
+		out[r.Key] = ai.Answer{Type: ai.QuestionChoice, Choice: choice, Confidence: confidence}
+	}
+	return out, nil
 }
 
 // entityNames maps the ids of the entities the fakes handed the service to
@@ -105,16 +176,21 @@ func keyedReply(reply, prompt string) string {
 	})
 }
 
+// rulesOff and fillOff are negated so a zero ownerFact keeps both switches on.
 type ownerFact struct {
 	language, timezone string
 	readonly, aiOff    bool
+	rulesOff, fillOff  bool
 }
 
 type fakeFacts map[string]ownerFact
 
 func (f fakeFacts) OwnerFacts(_ context.Context, userID vo.Id) (imports.OwnerInfo, error) {
 	o := f[userID.String()]
-	return imports.OwnerInfo{Language: o.language, Timezone: o.timezone, Readonly: o.readonly, AIOff: o.aiOff}, nil
+	return imports.OwnerInfo{
+		Language: o.language, Timezone: o.timezone, Readonly: o.readonly, AIOff: o.aiOff,
+		SuggestRules: !o.rulesOff, SuggestFill: !o.fillOff,
+	}, nil
 }
 
 // denyScope refuses one rate-limit scope and lets every other through.
@@ -128,9 +204,18 @@ func (d denyScope) Allow(_ context.Context, scope, _ string) error {
 }
 func (d denyScope) Reserve(string, string) error { return nil }
 
+// wireSuggest also makes c the decider when it is one.
 func (h *harness) wireSuggest(c imports.Completer, facts imports.OwnerFacts) {
+	h.facts = facts
 	h.svc.SetSuggester(c, facts)
+	if d, ok := c.(imports.Decider); ok {
+		h.svc.SetDecider(d)
+	}
 	h.svc.SetJobRunner(func(run func()) { run() })
+	if h.payees == nil {
+		h.payees = &fakePayees{h: h}
+	}
+	h.svc.SetPayeeCreator(h.payees)
 }
 
 func suggestSetup(t *testing.T) (*harness, *fakeCompleter, fakeFacts) {
@@ -316,10 +401,11 @@ func TestSuggestReusesOpenSuggestionWithoutAI(t *testing.T) {
 	h, c, _ := suggestSetup(t)
 	h.mapCard(t, "Apple Card")
 	cat := h.category(t, userA, "Coffee")
-	catID := vo.MustParseId(cat)
+	catID, pyID := vo.MustParseId(cat), vo.MustParseId(h.payee(t, userA, "Blue Bottle Coffee"))
+	// it fills both fields the row lacks, as assignment (on) needs
 	open := &model.ImportSuggestion{
 		ID: vo.NewId(), UserID: vo.MustParseId(userA), MatchField: model.ImportRuleMatchFieldExternalPayee, MatchText: "BLUE BOTTLE",
-		CategoryID: &catID, Status: model.ImportSuggestionStatusOpen, CreatedAt: now, UpdatedAt: now,
+		CategoryID: &catID, PayeeID: &pyID, Status: model.ImportSuggestionStatusOpen, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := h.repo.InsertSuggestion(context.Background(), open); err != nil {
 		t.Fatal(err)
@@ -386,7 +472,7 @@ type optOutAfter struct {
 
 func (f *optOutAfter) OwnerFacts(context.Context, vo.Id) (imports.OwnerInfo, error) {
 	f.reads++
-	return imports.OwnerInfo{Language: "en", AIOff: f.reads > f.n}, nil
+	return imports.OwnerInfo{Language: "en", AIOff: f.reads > f.n, SuggestRules: true, SuggestFill: true}, nil
 }
 
 // The job's first look found AI on; the user opted out before the call.
@@ -636,6 +722,8 @@ func seedPayeeSuggestion(t *testing.T, h *harness, py string) vo.Id {
 
 func TestSuggestCoveringSuggestionDeletedSendsRowsToAI(t *testing.T) {
 	h, c, facts := suggestSetup(t)
+	// assignment off: the payee-only suggestion covers the row it partly fills
+	facts[userA] = ownerFact{language: "en", fillOff: true}
 	h.withRepo(&vanishingRepo{Repository: h.repo, deleteOn: 1})
 	h.wireSuggest(c, facts)
 	h.mapCard(t, "Apple Card")
@@ -701,12 +789,22 @@ func (c *gatedCompleter) Complete(_ context.Context, _, _, user string, _ *ai.Sc
 	return keyedReply(c.reply, user), nil
 }
 
+func (c *gatedCompleter) Decide(_ context.Context, _ string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
+	c.mu.Lock()
+	c.calls++
+	c.mu.Unlock()
+	return decideByReply(c.reply, req)
+}
+
 func TestSuggestJobsForOneOwnerRunOneAtATime(t *testing.T) {
 	h, _, facts := suggestSetup(t)
 	h.mapCard(t, "Apple Card")
 	py := h.payee(t, userA, "Blue Bottle Coffee")
-	c := &gatedCompleter{reply: `{"rows":[{"key":"0","matchText":"Blue Bottle","merchants":["Blue Bottle"],"payeeId":"` + py + `"}]}`, started: make(chan struct{}, 2)}
+	cat := h.category(t, userA, "Coffee")
+	// category and payee: the suggestion fills all the second row lacks
+	c := &gatedCompleter{reply: `{"rows":[{"key":"0","matchText":"Blue Bottle","merchants":["Blue Bottle"],"categoryId":"` + cat + `","payeeId":"` + py + `"}]}`, started: make(chan struct{}, 2)}
 	h.svc.SetSuggester(c, facts)
+	h.svc.SetDecider(c)
 	var queued []func()
 	h.svc.SetJobRunner(func(run func()) { queued = append(queued, run) })
 	ingest(t, h, tap)
@@ -740,6 +838,8 @@ func TestSuggestIgnoresOpenSuggestionWithArchivedCategory(t *testing.T) {
 	}{{"before the AI call", false}, {"after the AI call", true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			h, c, facts := suggestSetup(t)
+			// assignment off: the category-only suggestion would cover the row
+			facts[userA] = ownerFact{language: "en", fillOff: true}
 			if tc.hideFirst {
 				h.withRepo(&vanishingRepo{Repository: h.repo, hideFirst: true})
 				h.wireSuggest(c, facts)
@@ -926,13 +1026,13 @@ func TestSuggestTwoStepPayee(t *testing.T) {
 	if strings.Contains(first.user, "Blue Bottle Coffee") || strings.Contains(first.user, "Starbucks") || strings.Contains(first.user, `"payees"`) || !strings.Contains(first.user, "Cafes") {
 		t.Fatalf("step 1 prompt = %s", first.user)
 	}
-	if strings.Contains(second.user, bb) || !strings.Contains(second.user, `{"key":"p1","name":"Blue Bottle Coffee"}`) || strings.Contains(second.user, "Starbucks") || strings.Contains(second.user, "Cafes") {
-		t.Fatalf("step 2 prompt = %s", second.user)
+	if strings.Contains(second.user, bb) || !strings.Contains(second.user, `"p1":"Blue Bottle Coffee"`) || strings.Contains(second.user, "Starbucks") || strings.Contains(second.user, "Cafes") {
+		t.Fatalf("step 2 request = %s", second.user)
 	}
-	if first.system == second.system {
-		t.Fatal("the two steps share a system prompt")
+	if lead, _, _ := strings.Cut(prompts.Payee, "{{"); lead == "" || !strings.HasPrefix(second.system, lead) {
+		t.Fatalf("step 2 instructions = %q, want prompts.Payee", second.system)
 	}
-	if first.schema != "import_suggestions" || second.schema != "import_payees" {
+	if first.schema != "import_suggestions" || second.schema != "decision" {
 		t.Fatalf("schemas = %q, %q", first.schema, second.schema)
 	}
 	got := openSuggestions(t, h, userA)
@@ -1030,7 +1130,7 @@ func TestSuggestFindsPayeeBeyondFiveHundred(t *testing.T) {
 		`{"rows":[{"key":"0","payeeId":"` + zoo + `"}]}`,
 	}
 	ingest(t, h, pushWithPayee("ZOO MARKET 12", "evt-zoo"))
-	if len(c.calls) != 2 || !strings.Contains(c.calls[1].user, `{"key":"p1","name":"Zoo Market"}`) || strings.Contains(c.calls[1].user, zoo) {
+	if len(c.calls) != 2 || !strings.Contains(c.calls[1].user, `"p1":"Zoo Market"`) || strings.Contains(c.calls[1].user, zoo) {
 		t.Fatalf("calls = %+v", c.calls)
 	}
 	if got := openSuggestions(t, h, userA); len(got) != 1 || got[0].PayeeID == nil || got[0].PayeeID.String() != zoo {
@@ -1155,7 +1255,7 @@ func TestSuggestPreAIJoinRespectsOptOut(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h, c, _ := suggestSetup(t)
 			cat := h.category(t, userA, "Coffee")
-			s, _ := seedSuggestion(t, h, c, cat, "")
+			s, _ := seedSuggestion(t, h, c, cat, h.payee(t, userA, "Blue Bottle Coffee"))
 			h.wireSuggest(c, &optOutAfter{n: n})
 			calls := len(c.calls)
 			if res := ingest(t, h, pushWithPayee("Blue Bottle", "evt-join")); res.Status != model.ImportIngestStatusCreated {
@@ -1222,26 +1322,28 @@ func TestSuggestSkipsASimpleFINRowWhosePayeeIsTheMemo(t *testing.T) {
 	}
 }
 
-// A row nothing could be suggested for (no payees to pick from, no category
-// of its type) costs no AI call and no cap slot.
+// A row nothing could be suggested for (its payee set, no category of its
+// type) costs no AI call and no cap slot. A missing payee always qualifies: a
+// well-known merchant may get a new one.
 func TestSuggestSkipsRowsNothingCanFill(t *testing.T) {
 	h, _, _ := suggestSetup(t)
 	c := &fakeCompleter{reply: `{"rows":[]}`}
 	l := withCountingLimiter(t, h, c, fakeFacts{userA: {language: "en"}})
 	h.mapCard(t, "Apple Card")
 	h.incomeCategory(t, userA, "Salary")
+	py := h.payee(t, userA, "Blue Bottle Coffee")
+	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchValue: "blue bottle", PayeeID: py})
 	if res := ingest(t, h, tap); res.Status != model.ImportIngestStatusCreated {
 		t.Fatalf("status = %s", res.Status)
 	}
 	if len(c.calls) != 0 || l.reserve[imports.RateScopeSuggest] != 0 {
-		t.Fatalf("an expense with no expense category and no payees: calls = %d, reservations = %v", len(c.calls), l.reserve)
+		t.Fatalf("an expense with its payee and no expense category: calls = %d, reservations = %v", len(c.calls), l.reserve)
 	}
-	h.payee(t, userA, "Blue Bottle")
 	if res := ingest(t, h, pushWithPayee("Philz", "evt-2")); res.Status != model.ImportIngestStatusCreated {
 		t.Fatalf("status = %s", res.Status)
 	}
 	if len(c.calls) != 1 || l.reserve[imports.RateScopeSuggest] != 1 {
-		t.Fatalf("with a payee to pick: calls = %d, reservations = %v", len(c.calls), l.reserve)
+		t.Fatalf("with the payee missing: calls = %d, reservations = %v", len(c.calls), l.reserve)
 	}
 }
 
@@ -1255,7 +1357,7 @@ func (f *optOutAfterDeadlines) OwnerFacts(ctx context.Context, _ vo.Id) (imports
 	f.reads++
 	d, _ := ctx.Deadline()
 	f.deadlines = append(f.deadlines, d)
-	return imports.OwnerInfo{Language: "en", AIOff: f.reads > f.n}, nil
+	return imports.OwnerInfo{Language: "en", AIOff: f.reads > f.n, SuggestRules: true, SuggestFill: true}, nil
 }
 
 // The undo after the write runs under a short context of its own, not the
@@ -1338,7 +1440,7 @@ func TestSuggestPayeeEqualToLaterAliasGoesToStepTwo(t *testing.T) {
 	if len(c.calls) != 2 {
 		t.Fatalf("calls = %d, want step 2", len(c.calls))
 	}
-	if !strings.Contains(c.calls[1].user, `"name":"Blue"`) {
+	if !strings.Contains(c.calls[1].user, `"p1":"Blue"`) {
 		t.Fatalf("step 2 prompt lacks the alias payee: %s", c.calls[1].user)
 	}
 	got := openSuggestions(t, h, userA)
@@ -1394,7 +1496,7 @@ func TestSuggestBatchStepTwoCarriesOnlyTheLooseRows(t *testing.T) {
 	if len(c.calls) != 2 {
 		t.Fatalf("calls = %d, want one step 1 and one step 2", len(c.calls))
 	}
-	if second := c.calls[1].user; !strings.Contains(second, `"name":"Bakery Joy Cafe"`) || strings.Contains(second, loose) || strings.Contains(second, `"key":"0"`) {
+	if second := c.calls[1].user; !strings.Contains(second, `"p1":"Bakery Joy Cafe"`) || strings.Contains(second, loose) || strings.Contains(second, `"0":{`) || strings.Contains(second, "Corner Shop") {
 		t.Fatalf("step 2 prompt = %s", second)
 	}
 	var payees []string
@@ -1458,5 +1560,761 @@ func TestSuggestVanishedLinkKeepsTheOtherSuggestions(t *testing.T) {
 	got := openSuggestions(t, h, userA)
 	if len(got) != 1 || got[0].MatchText != "Corner Shop" || len(got[0].LinkIDs) != 1 {
 		t.Fatalf("suggestions = %+v, want only Corner Shop", got)
+	}
+}
+
+// assignRecords lists the links into the owner's accounts that the job
+// assigned (assigned_by 'ai'), in link id order.
+func assignRecords(t *testing.T, h *harness, owner string) []vo.Id {
+	t.Helper()
+	rows, err := h.db.Raw.QueryContext(context.Background(), h.db.Rebind(
+		`SELECT l.id FROM import_transaction_links l JOIN transactions t ON t.id = l.transaction_id JOIN accounts a ON a.id = t.account_id
+		WHERE a.user_id = ? AND l.assigned_by = 'ai' ORDER BY l.id`), owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []vo.Id
+	for rows.Next() {
+		var link string
+		if err := rows.Scan(&link); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, vo.MustParseId(link))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func assignedBy(t *testing.T, h *harness, linkID vo.Id) model.ImportAssignedBy {
+	t.Helper()
+	l, err := h.repo.GetLink(context.Background(), linkID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l.AssignedBy
+}
+
+// markAssigned stands in for an earlier job's write.
+func markAssigned(t *testing.T, h *harness, linkID vo.Id) {
+	t.Helper()
+	if _, err := h.db.Raw.ExecContext(context.Background(), h.db.Rebind(`UPDATE import_transaction_links SET assigned_by = 'ai' WHERE id = ?`), linkID.String()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// fakePayees creates payees as the payee feature would: a real row
+// (transactions.payee_id is a foreign key) written through the job's own
+// transaction (the fixture builder's connection would deadlock on the pool of
+// one), also added to the owner's vocabulary.
+type fakePayees struct {
+	h       *harness
+	created []string
+	fail    error
+	// raced, when set, makes the create lose a race: another writer has just
+	// stored a payee of that exact name (archived when raced is "archived")
+	// and the payee feature refuses the name.
+	raced   string
+	racedID string
+}
+
+func (f *fakePayees) CreatePayee(ctx context.Context, owner vo.Id, name string) (model.ImportNamed, error) {
+	id := vo.NewId().String()
+	if f.raced != "" {
+		archived := f.raced == "archived"
+		flag := "FALSE"
+		if archived {
+			flag = "TRUE"
+		}
+		if _, err := f.h.db.TX.Querier(ctx).ExecContext(ctx, f.h.db.Rebind(
+			`INSERT INTO payees (id, user_id, name, sort_key, is_archived, created_at, updated_at) VALUES (?, ?, ?, ?, `+flag+`, ?, ?)`),
+			id, owner.String(), name, "a0", now, now); err != nil {
+			return model.ImportNamed{}, err
+		}
+		f.h.entities.payees[owner] = append(f.h.entities.payees[owner], model.ImportNamed{ID: id, Name: name, OwnerID: owner.String(), Archived: archived})
+		f.racedID = id
+		return model.ImportNamed{}, &errs.ValidationError{Msg: "Payee already exists.", MsgCode: errs.CodePayeeAlreadyExists}
+	}
+	if f.fail != nil {
+		// a real failing statement, so PostgreSQL shows whether the failed row
+		// leaves the job's transaction usable
+		if _, err := f.h.db.TX.Querier(ctx).ExecContext(ctx, f.h.db.Rebind(
+			`INSERT INTO payees (id, user_id, name, sort_key, is_archived, created_at, updated_at) VALUES (?, ?, ?, ?, FALSE, ?, ?)`),
+			id, vo.NewId().String(), name, "a0", now, now); err != nil {
+			return model.ImportNamed{}, err
+		}
+		return model.ImportNamed{}, f.fail
+	}
+	if _, err := f.h.db.TX.Querier(ctx).ExecContext(ctx, f.h.db.Rebind(
+		`INSERT INTO payees (id, user_id, name, sort_key, is_archived, created_at, updated_at) VALUES (?, ?, ?, ?, FALSE, ?, ?)`),
+		id, owner.String(), name, "a0", now, now); err != nil {
+		return model.ImportNamed{}, err
+	}
+	f.h.entities.add(f.h.entities.payees, owner, id, name)
+	f.h.entities.trackCreated(id, f.h.db)
+	f.created = append(f.created, name)
+	return model.ImportNamed{ID: id, Name: name, OwnerID: owner.String()}, nil
+}
+
+// txOf reads the live transaction behind a ledger link.
+func txOf(t *testing.T, h *harness, linkID vo.Id) *model.Transaction {
+	t.Helper()
+	l, err := h.repo.GetLink(context.Background(), linkID)
+	if err != nil || l.TransactionID == nil {
+		t.Fatalf("link %s: %+v, %v", linkID, l, err)
+	}
+	tx, err := h.txns.GetByID(context.Background(), *l.TransactionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tx
+}
+
+func bankLinkID(t *testing.T, h *harness, externalID string) vo.Id {
+	t.Helper()
+	links, err := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(bankSource))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range links {
+		if l.ExternalTransactionID == externalID {
+			return l.ID
+		}
+	}
+	t.Fatalf("no link for %s", externalID)
+	return vo.Id{}
+}
+
+func idIs(id *vo.Id, want string) bool {
+	if want == "" {
+		return id == nil
+	}
+	return id != nil && id.String() == want
+}
+
+func TestSuggestAssignsEachRowItsOwnValues(t *testing.T) {
+	h, p := bankHarness(t)
+	c := &fakeCompleter{}
+	h.wireSuggest(c, fakeFacts{userA: {language: "en"}})
+	h.svc.RegisterProvider(model.ImportProviderSimpleFIN, p)
+	coffee := h.category(t, userA, "Coffee")
+	restaurants := h.category(t, userA, "Restaurants")
+	h.f.ImportAccountLink(fixture.ImportAccountLink{SourceID: bankSource, ExternalAccountID: "ACT-1", AccountID: acct1})
+	p.txs = []model.ExternalTransaction{
+		extTx("ACT-1", "a", "-5.00", now.AddDate(0, 0, -1).Unix(), "Corner Shop"),
+		extTx("ACT-1", "b", "-6.00", now.AddDate(0, 0, -2).Unix(), "Corner Shop"),
+		extTx("ACT-1", "c", "-7.00", now.AddDate(0, 0, -3).Unix(), "Corner Shop"),
+	}
+	c.reply = `{"rows":[{"key":"0","matchText":"Corner Shop","categoryId":"` + coffee + `"},{"key":"1","matchText":"Corner Shop","categoryId":"` + coffee + `"},{"key":"2","matchText":"Corner Shop","categoryId":"` + restaurants + `"}]}`
+	if _, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq()); err != nil {
+		t.Fatal(err)
+	}
+	// each row's rule suggestion agrees with what the row now carries, so the
+	// list shows every row: the Restaurants one is not put under Coffee
+	rules := openSuggestions(t, h, userA)
+	byCategory := map[string][]vo.Id{}
+	for _, r := range rules {
+		if r.CategoryID != nil {
+			byCategory[r.CategoryID.String()] = r.LinkIDs
+		}
+	}
+	if len(rules) != 2 || len(byCategory[coffee]) != 2 || len(byCategory[restaurants]) != 1 || byCategory[restaurants][0] != bankLinkID(t, h, "c") {
+		t.Fatalf("rule suggestions = %+v", rules)
+	}
+	if items := suggestionList(t, h, userA); len(items) != 2 {
+		t.Fatalf("list = %+v, want both suggestions", items)
+	}
+	want := map[vo.Id]string{
+		bankLinkID(t, h, "a"): coffee,
+		bankLinkID(t, h, "b"): coffee,
+		bankLinkID(t, h, "c"): restaurants,
+	}
+	got := assignRecords(t, h, userA)
+	if len(got) != 3 {
+		t.Fatalf("records = %+v", got)
+	}
+	for _, link := range got {
+		cat, ok := want[link]
+		if !ok {
+			t.Fatalf("record = %s, want one of %v", link, want)
+		}
+		if tx := txOf(t, h, link); !idIs(tx.CategoryID, cat) || tx.PayeeID != nil {
+			t.Fatalf("transaction = %+v, want category %s", tx, cat)
+		}
+	}
+}
+
+func TestSuggestRulesOffWritesNoRuleSuggestion(t *testing.T) {
+	h, c, facts := suggestSetup(t)
+	facts[userA] = ownerFact{language: "en", rulesOff: true}
+	h.mapCard(t, "Apple Card")
+	cat := h.category(t, userA, "Coffee")
+	catID := vo.MustParseId(cat)
+	open := &model.ImportSuggestion{
+		ID: vo.NewId(), UserID: vo.MustParseId(userA), MatchField: model.ImportRuleMatchFieldExternalPayee, MatchText: "BLUE BOTTLE",
+		CategoryID: &catID, Status: model.ImportSuggestionStatusOpen, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := h.repo.InsertSuggestion(context.Background(), open); err != nil {
+		t.Fatal(err)
+	}
+	c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","categoryId":"` + cat + `"}]}`
+	ingest(t, h, tap)
+	if len(c.calls) != 1 {
+		t.Fatalf("with rules off the open suggestion is not reused: calls = %d", len(c.calls))
+	}
+	rules := openSuggestions(t, h, userA)
+	if len(rules) != 1 || rules[0].ID != open.ID || len(rules[0].LinkIDs) != 0 {
+		t.Fatalf("rule suggestions = %+v, want only the untouched seeded one", rules)
+	}
+	links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+	if got := assignRecords(t, h, userA); len(got) != 1 || got[0] != links[0].ID || !idIs(txOf(t, h, got[0]).CategoryID, cat) {
+		t.Fatalf("assigned = %+v", got)
+	}
+}
+
+func TestSuggestRulesOffWritesNoRuleSuggestionFromScratch(t *testing.T) {
+	h, c, facts := suggestSetup(t)
+	facts[userA] = ownerFact{language: "en", rulesOff: true}
+	h.mapCard(t, "Apple Card")
+	cat := h.category(t, userA, "Coffee")
+	c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","categoryId":"` + cat + `"}]}`
+	ingest(t, h, tap)
+	if n := len(openSuggestions(t, h, userA)); n != 0 {
+		t.Fatalf("rule suggestions = %d, want none", n)
+	}
+	if got := assignRecords(t, h, userA); len(got) != 1 {
+		t.Fatalf("transaction suggestions = %+v", got)
+	}
+}
+
+func TestSuggestBothOffMakesNoCall(t *testing.T) {
+	h, c, _ := suggestSetup(t)
+	l := withCountingLimiter(t, h, c, fakeFacts{userA: {language: "en", rulesOff: true, fillOff: true}})
+	h.mapCard(t, "Apple Card")
+	cat := h.category(t, userA, "Coffee")
+	c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","categoryId":"` + cat + `"}]}`
+	if res := ingest(t, h, tap); res.Status != model.ImportIngestStatusCreated {
+		t.Fatalf("status = %s", res.Status)
+	}
+	if len(c.calls) != 0 || l.allow[imports.RateScopeSuggest] != 0 || l.reserve[imports.RateScopeSuggest] != 0 {
+		t.Fatalf("calls = %d, limiter allow = %d, reserve = %d", len(c.calls), l.allow[imports.RateScopeSuggest], l.reserve[imports.RateScopeSuggest])
+	}
+	if len(openSuggestions(t, h, userA)) != 0 || len(assignRecords(t, h, userA)) != 0 {
+		t.Fatal("nothing may be stored with both switches off")
+	}
+}
+
+// An opt-out found after the write committed removes the run's rule
+// suggestion; what was assigned stays, as ordinary data.
+func TestSuggestOptOutUndoKeepsAssignments(t *testing.T) {
+	h, c, _ := suggestSetup(t)
+	h.wireSuggest(c, &optOutAfter{n: 3})
+	h.mapCard(t, "Apple Card")
+	cat := h.category(t, userA, "Coffee")
+	c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","categoryId":"` + cat + `"}]}`
+	if res := ingest(t, h, tap); res.Status != model.ImportIngestStatusCreated {
+		t.Fatalf("status = %s", res.Status)
+	}
+	if len(c.calls) != 1 || len(openSuggestions(t, h, userA)) != 0 {
+		t.Fatalf("calls = %d, rules = %+v", len(c.calls), openSuggestions(t, h, userA))
+	}
+	links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+	if got := assignRecords(t, h, userA); len(got) != 1 || !idIs(txOf(t, h, links[0].ID).CategoryID, cat) {
+		t.Fatalf("records = %+v, want the assignment kept", got)
+	}
+}
+
+func TestSuggestOptOutUndoKeepsReusedAssignments(t *testing.T) {
+	h, c, _ := suggestSetup(t)
+	h.mapCard(t, "Apple Card")
+	cat := h.category(t, userA, "Coffee")
+	catID, pyID := vo.MustParseId(cat), vo.MustParseId(h.payee(t, userA, "Blue Bottle Coffee"))
+	open := &model.ImportSuggestion{
+		ID: vo.NewId(), UserID: vo.MustParseId(userA), MatchField: model.ImportRuleMatchFieldExternalPayee, MatchText: "BLUE BOTTLE",
+		CategoryID: &catID, PayeeID: &pyID, Status: model.ImportSuggestionStatusOpen, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := h.repo.InsertSuggestion(context.Background(), open); err != nil {
+		t.Fatal(err)
+	}
+	// reads: the first look, the pre-join write, then the undo's check
+	h.wireSuggest(c, &optOutAfter{n: 2})
+	ingest(t, h, tap)
+	if len(c.calls) != 0 || len(assignRecords(t, h, userA)) != 1 {
+		t.Fatalf("calls = %d, records = %+v, want the assignment kept", len(c.calls), assignRecords(t, h, userA))
+	}
+	for _, s := range openSuggestions(t, h, userA) {
+		if len(s.LinkIDs) != 0 {
+			t.Fatalf("links = %v, want the join undone", s.LinkIDs)
+		}
+	}
+}
+
+// factsSeq answers the n-th read with seq[n] (the last one past its end).
+type factsSeq struct {
+	seq   []imports.OwnerInfo
+	reads int
+}
+
+func (f *factsSeq) OwnerFacts(context.Context, vo.Id) (imports.OwnerInfo, error) {
+	i := min(f.reads, len(f.seq)-1)
+	f.reads++
+	return f.seq[i], nil
+}
+
+func TestSuggestFillTurnedOffDuringTheCallStoresOnlyRules(t *testing.T) {
+	h, c, facts := suggestSetup(t)
+	h.mapCard(t, "Apple Card")
+	cat := h.category(t, userA, "Coffee")
+	c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","categoryId":"` + cat + `"}]}`
+	c.onCall = func() { facts[userA] = ownerFact{language: "en", fillOff: true} }
+	ingest(t, h, tap)
+	if len(c.calls) != 1 || len(openSuggestions(t, h, userA)) != 1 || len(assignRecords(t, h, userA)) != 0 {
+		t.Fatalf("calls = %d, rules = %+v, transactions = %+v", len(c.calls), openSuggestions(t, h, userA), assignRecords(t, h, userA))
+	}
+}
+
+// Rules turned off between the first look and the pre-AI join: the open
+// suggestion is not reused, the row goes to the AI for its own suggestion.
+func TestSuggestRulesTurnedOffBeforeTheJoinSendsRowsToAI(t *testing.T) {
+	h, c, _ := suggestSetup(t)
+	h.mapCard(t, "Apple Card")
+	cat := h.category(t, userA, "Coffee")
+	catID, pyID := vo.MustParseId(cat), vo.MustParseId(h.payee(t, userA, "Some Cafe"))
+	// it fills all the row lacks, so the first pass covers the row
+	open := &model.ImportSuggestion{
+		ID: vo.NewId(), UserID: vo.MustParseId(userA), MatchField: model.ImportRuleMatchFieldExternalPayee, MatchText: "BLUE BOTTLE",
+		CategoryID: &catID, PayeeID: &pyID, Status: model.ImportSuggestionStatusOpen, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := h.repo.InsertSuggestion(context.Background(), open); err != nil {
+		t.Fatal(err)
+	}
+	h.wireSuggest(c, &factsSeq{seq: []imports.OwnerInfo{
+		{Language: "en", SuggestRules: true, SuggestFill: true},
+		{Language: "en", SuggestFill: true},
+	}})
+	c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","categoryId":"` + cat + `"}]}`
+	ingest(t, h, tap)
+	if len(c.calls) != 1 {
+		t.Fatalf("calls = %d, want the row sent to the AI", len(c.calls))
+	}
+	rules := openSuggestions(t, h, userA)
+	if len(rules) != 1 || rules[0].ID != open.ID || len(rules[0].LinkIDs) != 0 {
+		t.Fatalf("rule suggestions = %+v, want only the untouched seeded one", rules)
+	}
+	if got := assignRecords(t, h, userA); len(got) != 1 || !idIs(txOf(t, h, got[0]).CategoryID, cat) {
+		t.Fatalf("assigned = %+v", got)
+	}
+}
+
+// Readonly reached while the job runs: neither write it would make (the
+// pre-AI reuse nor the post-AI one) happens.
+func TestSuggestReadonlyMeanwhileWritesNothing(t *testing.T) {
+	t.Run("before the reuse", func(t *testing.T) {
+		h, c, _ := suggestSetup(t)
+		h.mapCard(t, "Apple Card")
+		cat := h.category(t, userA, "Coffee")
+		catID := vo.MustParseId(cat)
+		open := &model.ImportSuggestion{
+			ID: vo.NewId(), UserID: vo.MustParseId(userA), MatchField: model.ImportRuleMatchFieldExternalPayee, MatchText: "BLUE BOTTLE",
+			CategoryID: &catID, Status: model.ImportSuggestionStatusOpen, CreatedAt: now, UpdatedAt: now,
+		}
+		if err := h.repo.InsertSuggestion(context.Background(), open); err != nil {
+			t.Fatal(err)
+		}
+		h.wireSuggest(c, &factsSeq{seq: []imports.OwnerInfo{
+			{Language: "en", SuggestRules: true, SuggestFill: true},
+			{Language: "en", Readonly: true, SuggestRules: true, SuggestFill: true},
+		}})
+		ingest(t, h, tap)
+		if len(c.calls) != 0 || len(assignRecords(t, h, userA)) != 0 {
+			t.Fatalf("calls = %d, records = %+v", len(c.calls), assignRecords(t, h, userA))
+		}
+		if got := openSuggestions(t, h, userA); len(got) != 1 || len(got[0].LinkIDs) != 0 {
+			t.Fatalf("rule suggestions = %+v, want no join", got)
+		}
+	})
+	t.Run("during the call", func(t *testing.T) {
+		h, c, facts := suggestSetup(t)
+		h.mapCard(t, "Apple Card")
+		cat := h.category(t, userA, "Coffee")
+		c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","merchants":["Blue Bottle"],"wellKnown":true,"categoryId":"` + cat + `"}]}`
+		c.onCall = func() { facts[userA] = ownerFact{language: "en", readonly: true} }
+		ingest(t, h, tap)
+		if len(c.calls) != 1 || len(assignRecords(t, h, userA)) != 0 || len(openSuggestions(t, h, userA)) != 0 || len(h.payees.created) != 0 {
+			t.Fatalf("calls = %d, records = %+v, rules = %+v, payees = %v", len(c.calls), assignRecords(t, h, userA), openSuggestions(t, h, userA), h.payees.created)
+		}
+	})
+}
+
+// hookFacts runs onRead before answering the n-th read (1-based).
+type hookFacts struct {
+	inner  imports.OwnerFacts
+	reads  int
+	onRead func(n int)
+}
+
+func (f *hookFacts) OwnerFacts(ctx context.Context, owner vo.Id) (imports.OwnerInfo, error) {
+	f.reads++
+	f.onRead(f.reads)
+	return f.inner.OwnerFacts(ctx, owner)
+}
+
+// A category or payee archived after the job's first look is not written by
+// the reuse step, and a new-payee name an archived payee now carries creates
+// nothing.
+func TestSuggestReuseRereadsTheVocabulary(t *testing.T) {
+	t.Run("category archived", func(t *testing.T) {
+		h, c, facts := suggestSetup(t)
+		h.mapCard(t, "Apple Card")
+		cat := h.category(t, userA, "Coffee")
+		catID := vo.MustParseId(cat)
+		open := &model.ImportSuggestion{
+			ID: vo.NewId(), UserID: vo.MustParseId(userA), MatchField: model.ImportRuleMatchFieldExternalPayee, MatchText: "BLUE BOTTLE",
+			CategoryID: &catID, Status: model.ImportSuggestionStatusOpen, CreatedAt: now, UpdatedAt: now,
+		}
+		if err := h.repo.InsertSuggestion(context.Background(), open); err != nil {
+			t.Fatal(err)
+		}
+		uA := vo.MustParseId(userA)
+		h.wireSuggest(c, &hookFacts{inner: facts, onRead: func(n int) {
+			if n == 2 {
+				for i := range h.entities.categories[uA] {
+					if h.entities.categories[uA][i].ID == cat {
+						h.entities.categories[uA][i].Archived = true
+					}
+				}
+			}
+		}})
+		ingest(t, h, tap)
+		links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+		if tx := txOf(t, h, links[0].ID); tx.CategoryID != nil || len(assignRecords(t, h, userA)) != 0 {
+			t.Fatalf("transaction = %+v, records = %+v, want the archived category not written", tx, assignRecords(t, h, userA))
+		}
+		// the suggestion covers nothing now: the row goes to the AI, not into it
+		if len(c.calls) != 1 {
+			t.Fatalf("calls = %d, want the row sent to the AI", len(c.calls))
+		}
+		if got := openSuggestions(t, h, userA); len(got) != 1 || len(got[0].LinkIDs) != 0 {
+			t.Fatalf("rule suggestions = %+v, want the row not joined", got)
+		}
+	})
+	t.Run("payee name archived", func(t *testing.T) {
+		h, c, facts := suggestSetup(t)
+		h.mapCard(t, "Apple Card")
+		name := "Blue Bottle"
+		open := &model.ImportSuggestion{
+			ID: vo.NewId(), UserID: vo.MustParseId(userA), MatchField: model.ImportRuleMatchFieldExternalPayee, MatchText: "BLUE BOTTLE",
+			PayeeName: &name, Status: model.ImportSuggestionStatusOpen, CreatedAt: now, UpdatedAt: now,
+		}
+		if err := h.repo.InsertSuggestion(context.Background(), open); err != nil {
+			t.Fatal(err)
+		}
+		h.wireSuggest(c, &hookFacts{inner: facts, onRead: func(n int) {
+			// only the vocabulary: the fixture's connection would wait on the
+			// job's transaction
+			if n == 2 {
+				uA := vo.MustParseId(userA)
+				h.entities.payees[uA] = append(h.entities.payees[uA], model.ImportNamed{ID: vo.NewId().String(), Name: "BLUE BOTTLE", OwnerID: userA, Archived: true})
+			}
+		}})
+		ingest(t, h, tap)
+		links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+		if tx := txOf(t, h, links[0].ID); tx.PayeeID != nil || len(h.payees.created) != 0 {
+			t.Fatalf("transaction = %+v, payees created = %v, want no payee", tx, h.payees.created)
+		}
+		if len(c.calls) != 1 {
+			t.Fatalf("calls = %d, want the row sent to the AI", len(c.calls))
+		}
+	})
+	t.Run("assignment failed", func(t *testing.T) {
+		h, c, _ := suggestSetup(t)
+		h.mapCard(t, "Apple Card")
+		name := "Blue Bottle"
+		open := &model.ImportSuggestion{
+			ID: vo.NewId(), UserID: vo.MustParseId(userA), MatchField: model.ImportRuleMatchFieldExternalPayee, MatchText: "BLUE BOTTLE",
+			PayeeName: &name, Status: model.ImportSuggestionStatusOpen, CreatedAt: now, UpdatedAt: now,
+		}
+		if err := h.repo.InsertSuggestion(context.Background(), open); err != nil {
+			t.Fatal(err)
+		}
+		h.payees.fail = errors.New("refused")
+		ingest(t, h, tap)
+		if len(c.calls) != 1 {
+			t.Fatalf("calls = %d, want the row the reuse could not fill sent to the AI", len(c.calls))
+		}
+		if got := openSuggestions(t, h, userA); len(got) != 1 || len(got[0].LinkIDs) != 0 {
+			t.Fatalf("rule suggestions = %+v, want the row not joined", got)
+		}
+	})
+}
+
+// Assignment turned on between the first look and the join: the join reads
+// the switch again, so a payee-only suggestion no longer takes the
+// uncategorised row, which goes to the AI for its category.
+func TestSuggestFillTurnedOnBeforeTheJoinSendsPartlyCoveredRowToAI(t *testing.T) {
+	h, c, _ := suggestSetup(t)
+	h.mapCard(t, "Apple Card")
+	cat := h.category(t, userA, "Coffee")
+	open := seedOpenSuggestion(t, h, "", h.payee(t, userA, "Some Cafe"))
+	h.wireSuggest(c, &factsSeq{seq: []imports.OwnerInfo{
+		{Language: "en", SuggestRules: true},
+		{Language: "en", SuggestRules: true, SuggestFill: true},
+	}})
+	c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","categoryId":"` + cat + `"}]}`
+	ingest(t, h, tap)
+	if len(c.calls) != 1 {
+		t.Fatalf("calls = %d, want the row sent to the AI", len(c.calls))
+	}
+	links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+	if tx := txOf(t, h, links[0].ID); !idIs(tx.CategoryID, cat) {
+		t.Fatalf("transaction = %+v, want the AI's category", tx)
+	}
+	if got := openSuggestions(t, h, userA); len(got) != 1 || got[0].ID != open.ID || len(got[0].LinkIDs) != 1 {
+		t.Fatalf("rule suggestions = %+v", got)
+	}
+}
+
+// Step 2 needs a decision model: without one it is not attempted, step 1's
+// answers still apply and no payee is picked.
+func TestPayeeStep_NeedsBothPorts(t *testing.T) {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(old)
+	h, c, _ := suggestSetup(t)
+	h.svc.SetDecider(nil)
+	h.mapCard(t, "Apple Card")
+	cat := h.category(t, userA, "Cafes")
+	h.payee(t, userA, "Blue Bottle Coffee")
+	c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","merchants":["Blue Bottle"],"categoryId":"` + cat + `"}]}`
+	ingest(t, h, tap)
+	if len(c.calls) != 1 {
+		t.Fatalf("calls = %d, want step 1 only", len(c.calls))
+	}
+	if got := openSuggestions(t, h, userA); len(got) != 1 || got[0].PayeeID != nil || got[0].CategoryID == nil || got[0].CategoryID.String() != cat {
+		t.Fatalf("suggestions = %+v", got)
+	}
+	if strings.Contains(buf.String(), "WARN") {
+		t.Fatalf("step 2 was attempted: %s", buf.String())
+	}
+}
+
+// ctxHookFacts runs onRead with the job's context, so a write made there
+// lands inside the job's own DB transaction when it has one open.
+type ctxHookFacts struct {
+	inner  imports.OwnerFacts
+	reads  int
+	onRead func(ctx context.Context, n int)
+}
+
+func (f *ctxHookFacts) OwnerFacts(ctx context.Context, owner vo.Id) (imports.OwnerInfo, error) {
+	f.reads++
+	f.onRead(ctx, f.reads)
+	return f.inner.OwnerFacts(ctx, owner)
+}
+
+func (h *harness) setOnlyTx(t *testing.T, ctx context.Context, column, value string) {
+	t.Helper()
+	q := h.db.TX.Querier(ctx)
+	if _, err := q.ExecContext(ctx, h.db.Rebind(`UPDATE transactions SET `+column+` = ? WHERE id IN (SELECT transaction_id FROM import_transaction_links)`), value); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A row an open suggestion covered when the job looked, given another payee
+// by hand while the job waited for the join, carries a value that disagrees
+// with the suggestion: it goes to the AI instead of joining (the list would
+// hide it and accepting would release it).
+func TestSuggestPreAIJoinSkipsARowEditedToDisagree(t *testing.T) {
+	t.Run("assignment on, nothing classified", func(t *testing.T) {
+		h, c, facts := suggestSetup(t)
+		h.mapCard(t, "Apple Card")
+		coffee := h.category(t, userA, "Coffee")
+		cafes := h.category(t, userA, "Cafes")
+		mine := h.payee(t, userA, "Corner Shop")
+		open := seedOpenSuggestion(t, h, coffee, h.payee(t, userA, "Blue Bottle Coffee"))
+		h.wireSuggest(c, &ctxHookFacts{inner: facts, onRead: func(ctx context.Context, n int) {
+			if n == 2 {
+				h.setOnlyTx(t, ctx, "payee_id", mine)
+			}
+		}})
+		c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","categoryId":"` + cafes + `"}]}`
+		ingest(t, h, tap)
+		links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+		// the reuse wrote nothing: the category is the AI's
+		if tx := txOf(t, h, links[0].ID); !idIs(tx.CategoryID, cafes) || !idIs(tx.PayeeID, mine) {
+			t.Fatalf("transaction = %+v, want the AI's category and the hand-set payee", tx)
+		}
+		for _, g := range openSuggestions(t, h, userA) {
+			if g.ID == open.ID && slices.Contains(g.LinkIDs, links[0].ID) {
+				t.Fatalf("the disagreeing row joined the open suggestion: %+v", g)
+			}
+		}
+	})
+	for _, tc := range []struct {
+		name    string
+		fillOff bool
+	}{{"assignment off", true}, {"assignment on", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, c, facts := suggestSetup(t)
+			facts[userA] = ownerFact{language: "en", fillOff: tc.fillOff}
+			h.mapCard(t, "Apple Card")
+			coffee := h.category(t, userA, "Coffee")
+			suggested := h.payee(t, userA, "Blue Bottle Coffee")
+			mine := h.payee(t, userA, "Corner Shop")
+			open := seedOpenSuggestion(t, h, coffee, suggested)
+			// categorised at import: only the payee is missing when the job looks
+			h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchValue: "blue bottle", CategoryID: coffee})
+			h.wireSuggest(c, &ctxHookFacts{inner: facts, onRead: func(ctx context.Context, n int) {
+				if n == 2 {
+					h.setOnlyTx(t, ctx, "payee_id", mine)
+				}
+			}})
+			c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","categoryId":"` + coffee + `"}]}`
+			ingest(t, h, tap)
+			links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
+			if tx := txOf(t, h, links[0].ID); !idIs(tx.PayeeID, mine) {
+				t.Fatalf("transaction = %+v, want the hand-set payee kept", tx)
+			}
+			for _, g := range openSuggestions(t, h, userA) {
+				if g.ID == open.ID && slices.Contains(g.LinkIDs, links[0].ID) {
+					t.Fatalf("the disagreeing row joined the open suggestion: %+v", g)
+				}
+			}
+			if len(c.calls) != 1 {
+				t.Fatalf("calls = %d, want the row sent to the AI", len(c.calls))
+			}
+		})
+	}
+}
+
+// A row a rule categorised (Tea) that lacks only its payee is not put under
+// the majority's Coffee+payee suggestion, which disagrees with its category
+// (the list would hide it): it gets a payee-only suggestion of its own.
+func TestSuggestCategorisedRowDoesNotJoinADisagreeingGroup(t *testing.T) {
+	h, p := bankHarness(t)
+	c := &fakeCompleter{}
+	h.wireSuggest(c, fakeFacts{userA: {language: "en"}})
+	h.svc.RegisterProvider(model.ImportProviderSimpleFIN, p)
+	coffee := h.category(t, userA, "Coffee")
+	tea := h.category(t, userA, "Tea")
+	shop := h.payee(t, userA, "Corner Shop")
+	h.f.ImportAccountLink(fixture.ImportAccountLink{SourceID: bankSource, ExternalAccountID: "ACT-1", AccountID: acct1})
+	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchValue: "corner shop tea", CategoryID: tea})
+	p.txs = []model.ExternalTransaction{
+		extTx("ACT-1", "a", "-5.00", now.AddDate(0, 0, -1).Unix(), "Corner Shop"),
+		extTx("ACT-1", "b", "-6.00", now.AddDate(0, 0, -2).Unix(), "Corner Shop"),
+		extTx("ACT-1", "c", "-7.00", now.AddDate(0, 0, -3).Unix(), "Corner Shop Tea"),
+	}
+	row := func(key string) string {
+		return `{"key":"` + key + `","matchText":"Corner Shop","merchants":["Corner Shop"],"categoryId":"` + coffee + `","payeeId":"` + shop + `"}`
+	}
+	c.reply = `{"rows":[` + row("0") + `,` + row("1") + `,` + row("2") + `]}`
+	if _, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq()); err != nil {
+		t.Fatal(err)
+	}
+	if tx := txOf(t, h, bankLinkID(t, h, "c")); !idIs(tx.CategoryID, tea) {
+		t.Fatalf("tea row = %+v, want the rule's category kept", tx)
+	}
+	var withTea *model.ImportSuggestion
+	rules := openSuggestions(t, h, userA)
+	for i := range rules {
+		if slices.Contains(rules[i].LinkIDs, bankLinkID(t, h, "c")) {
+			withTea = &rules[i]
+		}
+	}
+	if withTea == nil || (withTea.CategoryID != nil && !idIs(withTea.CategoryID, tea)) || !idIs(withTea.PayeeID, shop) || len(withTea.LinkIDs) != 1 {
+		t.Fatalf("rule suggestions = %+v, want the tea row in a suggestion of its own", rules)
+	}
+	if items := suggestionList(t, h, userA); len(items) != 2 {
+		t.Fatalf("list = %+v, want both suggestions", items)
+	}
+}
+
+// Two rows the user categorised Tea while the AI call ran (the AI said
+// Coffee), and one the AI gave Restaurants: no row is dropped for disagreeing
+// with the majority's answer. The Restaurants row gets its suggestion; the
+// Tea rows carry everything the AI had for them, so none lists them.
+func TestSuggestGroupsByWhatRowsCarry(t *testing.T) {
+	h, p := bankHarness(t)
+	c := &fakeCompleter{}
+	h.wireSuggest(c, fakeFacts{userA: {language: "en"}})
+	h.svc.RegisterProvider(model.ImportProviderSimpleFIN, p)
+	coffee := h.category(t, userA, "Coffee")
+	restaurants := h.category(t, userA, "Restaurants")
+	tea := h.category(t, userA, "Tea")
+	h.f.ImportAccountLink(fixture.ImportAccountLink{SourceID: bankSource, ExternalAccountID: "ACT-1", AccountID: acct1})
+	p.txs = []model.ExternalTransaction{
+		extTx("ACT-1", "a", "-5.00", now.AddDate(0, 0, -1).Unix(), "Corner Shop"),
+		extTx("ACT-1", "b", "-6.00", now.AddDate(0, 0, -2).Unix(), "Corner Shop"),
+		extTx("ACT-1", "c", "-7.00", now.AddDate(0, 0, -3).Unix(), "Corner Shop"),
+	}
+	c.reply = `{"rows":[{"key":"0","matchText":"Corner Shop","categoryId":"` + coffee + `"},{"key":"1","matchText":"Corner Shop","categoryId":"` + coffee + `"},{"key":"2","matchText":"Corner Shop","categoryId":"` + restaurants + `"}]}`
+	c.onCall = func() {
+		for _, ext := range []string{"a", "b"} {
+			id := txOf(t, h, bankLinkID(t, h, ext)).ID
+			h.setTx(t, &id, "category_id", tea)
+		}
+	}
+	if _, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq()); err != nil {
+		t.Fatal(err)
+	}
+	rules := openSuggestions(t, h, userA)
+	if len(rules) != 1 || !idIs(rules[0].CategoryID, restaurants) || len(rules[0].LinkIDs) != 1 || rules[0].LinkIDs[0] != bankLinkID(t, h, "c") {
+		t.Fatalf("rule suggestions = %+v, want one Restaurants suggestion for the third row", rules)
+	}
+	for _, ext := range []string{"a", "b"} {
+		if tx := txOf(t, h, bankLinkID(t, h, ext)); !idIs(tx.CategoryID, tea) {
+			t.Fatalf("row %s = %+v, want the hand-set Tea kept", ext, tx)
+		}
+	}
+}
+
+type suggestionWriteRecorder struct {
+	imports.Repository
+	touched []vo.Id
+}
+
+func (r *suggestionWriteRecorder) DeleteSuggestion(ctx context.Context, id vo.Id) error {
+	r.touched = append(r.touched, id)
+	return r.Repository.DeleteSuggestion(ctx, id)
+}
+
+func (r *suggestionWriteRecorder) ReleaseSuggestionLinks(ctx context.Context, id vo.Id, links []vo.Id) (bool, error) {
+	r.touched = append(r.touched, id)
+	return r.Repository.ReleaseSuggestionLinks(ctx, id, links)
+}
+
+// The undo after an opt-out deletes the suggestions it stored and releases
+// the ones it joined in one pass in id order, as the AI-off cleanup deletes
+// them, so the two cannot deadlock.
+func TestSuggestOptOutUndoTouchesSuggestionsInIDOrder(t *testing.T) {
+	h, p := bankHarness(t)
+	rec := &suggestionWriteRecorder{Repository: h.repo}
+	h.withRepo(rec)
+	h.svc.RegisterProvider(model.ImportProviderSimpleFIN, p)
+	c := &fakeCompleter{}
+	// reads: the first look, the check before the call, the write, then the
+	// undo's check
+	h.wireSuggest(c, &optOutAfter{n: 3})
+	coffee := h.category(t, userA, "Coffee")
+	open := seedOpenSuggestion(t, h, coffee, "")
+	h.f.ImportAccountLink(fixture.ImportAccountLink{SourceID: bankSource, ExternalAccountID: "ACT-1", AccountID: acct1})
+	p.txs = []model.ExternalTransaction{
+		extTx("ACT-1", "a", "-5.00", now.AddDate(0, 0, -1).Unix(), "Blue Bottle"),
+		extTx("ACT-1", "b", "-6.00", now.AddDate(0, 0, -2).Unix(), "Corner Shop"),
+	}
+	c.reply = `{"rows":[{"key":"0","matchText":"Blue Bottle","categoryId":"` + coffee + `"},{"key":"1","matchText":"Corner Shop","categoryId":"` + coffee + `"}]}`
+	if _, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq()); err != nil {
+		t.Fatal(err)
+	}
+	// the released suggestion is left with no rows, so it goes too
+	if got := openSuggestions(t, h, userA); len(got) != 0 {
+		t.Fatalf("rule suggestions = %+v, want the join and the new one undone", got)
+	}
+	if len(rec.touched) != 2 || !slices.Contains(rec.touched, open.ID) || !slices.IsSortedFunc(rec.touched, func(a, b vo.Id) int { return strings.Compare(a.String(), b.String()) }) {
+		t.Fatalf("undo touched %v, want both in id order", rec.touched)
 	}
 }

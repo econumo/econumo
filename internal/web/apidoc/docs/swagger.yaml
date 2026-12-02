@@ -189,6 +189,8 @@ definitions:
         type: string
       id:
         type: string
+      isAiAssigned:
+        type: integer
       isImported:
         type: integer
       labelIds:
@@ -680,6 +682,16 @@ definitions:
       user:
         $ref: '#/definitions/model.CurrentUserResult'
     type: object
+  model.CompleteRecurringTransactionRequest:
+    properties:
+      id:
+        type: string
+    type: object
+  model.CompleteRecurringTransactionResult:
+    properties:
+      item:
+        $ref: '#/definitions/model.RecurringTransactionResult'
+    type: object
   model.ConfirmEmailChangeRequest:
     properties:
       code:
@@ -1076,6 +1088,9 @@ definitions:
       categoryId:
         type: string
       description:
+        type: string
+      endsAt:
+        description: EndsAt absent, null or "" means the series has no end.
         type: string
       id:
         type: string
@@ -2197,6 +2212,10 @@ definitions:
         type: string
       payeeId:
         type: string
+      payeeName:
+        description: a payee to create on save, for a well-known merchant; "" when
+          none
+        type: string
       transactions:
         description: newest first
         items:
@@ -3130,9 +3149,13 @@ definitions:
         type: string
       categoryId:
         type: string
+      completedAt:
+        type: string
       createdAt:
         type: string
       description:
+        type: string
+      endsAt:
         type: string
       id:
         type: string
@@ -3612,6 +3635,11 @@ definitions:
         type: string
       id:
         type: string
+      isAiAssigned:
+        description: |-
+          IsAiAssigned is 1 while any of those links says the AI set the
+          category and payee (assigned_by 'ai'); int 0/1 like isImported.
+        type: integer
       isImported:
         description: |-
           IsImported is 1 when at least one import link (any provider) points at
@@ -3706,6 +3734,16 @@ definitions:
     type: object
   model.UnarchiveTagResult:
     type: object
+  model.UncompleteRecurringTransactionRequest:
+    properties:
+      id:
+        type: string
+    type: object
+  model.UncompleteRecurringTransactionResult:
+    properties:
+      item:
+        $ref: '#/definitions/model.RecurringTransactionResult'
+    type: object
   model.UnlinkIdentityRequest:
     properties:
       provider:
@@ -3719,6 +3757,22 @@ definitions:
         type: boolean
     type: object
   model.UpdateAIResult:
+    properties:
+      user:
+        $ref: '#/definitions/model.CurrentUserResult'
+    type: object
+  model.UpdateAISuggestionsRequest:
+    properties:
+      importFiles:
+        type: boolean
+      suggestFill:
+        type: boolean
+      suggestIcons:
+        type: boolean
+      suggestRules:
+        type: boolean
+    type: object
+  model.UpdateAISuggestionsResult:
     properties:
       user:
         $ref: '#/definitions/model.CurrentUserResult'
@@ -4067,6 +4121,12 @@ definitions:
       categoryId:
         type: string
       description:
+        type: string
+      endsAt:
+        description: |-
+          EndsAt is raw so absent can be told from null: absent keeps the stored
+          end date (an older SPA bundle that does not know the field must not wipe
+          one set elsewhere), null or "" clears it. Read it through EndsAtChange.
         type: string
       id:
         type: string
@@ -10642,14 +10702,18 @@ paths:
   /api/v1/onboarding/suggest-icon:
     get:
       description: 'Asks the server''s AI provider for the icon from the app''s icon
-        catalogue that fits a category or account name the user is typing (with the
-        category''s type or the account''s currency code when given, and the caller''s
-        language and timezone). Answers icon "" when there is no suggestion: no AI
-        provider configured, the caller over their per-user limit, a failed, late
-        (8 s) or unusable reply, or no icon that fits. Answers are cached per user
-        and name. Read-only; the name is never logged.'
+        catalogue that fits a category, account or envelope name the user is typing
+        (with the category''s type or the account''s currency code when given, and
+        the caller''s language and timezone). A category or envelope suggestion never
+        offers a taken icon: for a category the icons in exclude plus the icons of
+        the caller''s own categories, for an envelope the icons in exclude only. Accounts
+        may share icons, so exclude has no effect on them. Answers icon "" when there
+        is no suggestion: no AI provider configured, the caller over their per-user
+        limit, a failed, late (8 s) or unusable reply, or no free icon that fits.
+        The model''s raw answer is cached per user and name; taken icons are applied
+        afresh on every read. Read-only; the name is never logged.'
       parameters:
-      - description: category or account
+      - description: category, account or envelope
         in: query
         name: kind
         required: true
@@ -10666,6 +10730,11 @@ paths:
       - description: Currency code (accounts)
         in: query
         name: currency
+        type: string
+      - description: Comma-separated icon names the client already shows for that
+          kind (at most 256; names outside the catalogue are ignored)
+        in: query
+        name: exclude
         type: string
       produces:
       - application/json
@@ -11092,6 +11161,52 @@ paths:
       summary: Update a payee
       tags:
       - Payee
+  /api/v1/recurring/complete-recurring-transaction:
+    post:
+      consumes:
+      - application/json
+      description: 'Ends a recurring transaction template now: no more payments are
+        expected. Completing an already completed template changes nothing.'
+      parameters:
+      - description: Complete recurring transaction request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CompleteRecurringTransactionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.CompleteRecurringTransactionResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Complete a recurring transaction
+      tags:
+      - Recurring
   /api/v1/recurring/create-recurring-transaction:
     post:
       consumes:
@@ -11302,6 +11417,53 @@ paths:
       security:
       - Bearer: []
       summary: Skip a recurring transaction
+      tags:
+      - Recurring
+  /api/v1/recurring/uncomplete-recurring-transaction:
+    post:
+      consumes:
+      - application/json
+      description: Resumes a completed recurring transaction template. An end date
+        before the next payment is cleared. Uncompleting an active template changes
+        nothing.
+      parameters:
+      - description: Uncomplete recurring transaction request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UncompleteRecurringTransactionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.UncompleteRecurringTransactionResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Uncomplete a recurring transaction
       tags:
       - Recurring
   /api/v1/recurring/update-recurring-transaction:
@@ -13176,6 +13338,50 @@ paths:
       security:
       - Bearer: []
       summary: Update AI preference
+      tags:
+      - User
+  /api/v1/user/update-ai-suggestions:
+    post:
+      consumes:
+      - application/json
+      description: Turns AI rule suggestions, AI suggestions for blank fields of imported
+        transactions, AI icons for new categories, accounts and envelopes and the
+        AI reading of imported files on or off for the authenticated user (nothing
+        is deleted when one is turned off) and returns the refreshed user.
+      parameters:
+      - description: Update AI suggestions request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateAISuggestionsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.UpdateAISuggestionsResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Update AI suggestion switches
       tags:
       - User
   /api/v1/user/update-analytics:

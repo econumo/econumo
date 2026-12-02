@@ -126,23 +126,21 @@ export async function getOnboardingPlanSuggestions(budgetId: Id): Promise<PlanSu
 }
 
 export interface SuggestIconParams {
-  kind: 'category' | 'account'
+  kind: 'category' | 'account' | 'envelope'
   name: string
   type?: 'expense' | 'income'
   // the account's currency code
   currency?: string
+  // icons the user already shows that the suggestion should not repeat (the server ignores it for accounts)
+  exclude?: string[]
 }
 
 // The icon the server's AI provider picks for a name being typed; '' when there is none (no
 // provider, over the per-user limit, a failed or late answer). Never an error for those.
 export async function suggestIcon(params: SuggestIconParams, signal?: AbortSignal): Promise<string> {
-  const response = await api.get<Envelope<{ icon: string }>>(apiUrl('/api/v1/onboarding/suggest-icon'), { params, signal })
+  const { exclude, ...rest } = params
+  const query = exclude && exclude.length > 0 ? { ...rest, exclude: exclude.join(',') } : rest
+  const response = await api.get<Envelope<{ icon: string }>>(apiUrl('/api/v1/onboarding/suggest-icon'), { params: query, signal })
   return response.data.data.icon
 }
 
-// Sets a suggested icon on the caller's category only while it still shows expectedIcon (the
-// server compares and writes in one step); the name is never sent.
-export async function applySuggestedIcon(form: { categoryId: Id; icon: string; expectedIcon: string }): Promise<boolean> {
-  const response = await api.post<Envelope<{ applied: boolean }>>(apiUrl('/api/v1/onboarding/apply-suggested-icon'), form)
-  return response.data.data.applied
-}

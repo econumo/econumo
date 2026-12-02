@@ -375,31 +375,38 @@ type OnboardingGetPlanSuggestionsResult struct {
 	Items    []OnboardingPlanSuggestion `json:"items"`
 }
 
-// Icon suggestions: the kinds of item, and the longest name asked about (a
-// category's and an account's name limit).
+// Icon suggestions: the kinds of item, the longest name asked about (a
+// category's and an account's name limit) and the most icons a client may
+// list as taken (more than the catalogue holds).
 const (
 	SuggestIconCategory      = "category"
 	SuggestIconAccount       = "account"
+	SuggestIconEnvelope      = "envelope"
 	maxSuggestIconNameLength = 64
+	maxSuggestIconExcluded   = 256
 )
 
 var suggestIconCurrencyRe = regexp.MustCompile(`^[A-Za-z]{3,4}$`)
 
-// OnboardingSuggestIconRequest is the name being typed in a new category or
-// account form. Type (expense or income) only describes a category, Currency
-// (a currency code) an account; both are optional.
+// OnboardingSuggestIconRequest is the name being typed in a new category,
+// account or envelope form. Type (expense or income) only describes a
+// category, Currency (a currency code) an account; both are optional. Exclude
+// lists the icons the client already shows for that kind, which a category or
+// envelope suggestion avoids (accounts may share icons); names outside the
+// catalogue are ignored.
 type OnboardingSuggestIconRequest struct {
-	Kind     string `json:"kind"`
-	Name     string `json:"name"`
-	Type     string `json:"type"`
-	Currency string `json:"currency"`
+	Kind     string   `json:"kind"`
+	Name     string   `json:"name"`
+	Type     string   `json:"type"`
+	Currency string   `json:"currency"`
+	Exclude  []string `json:"exclude"`
 }
 
 func (r OnboardingSuggestIconRequest) Validate() error {
 	switch r.Kind {
 	case "":
 		return blankError("kind")
-	case SuggestIconCategory, SuggestIconAccount:
+	case SuggestIconCategory, SuggestIconAccount, SuggestIconEnvelope:
 	default:
 		return onboardingFieldError("kind", "The value you selected is not a valid choice.", errs.CodeInvalidChoice)
 	}
@@ -415,6 +422,9 @@ func (r OnboardingSuggestIconRequest) Validate() error {
 	}
 	if r.Currency != "" && !suggestIconCurrencyRe.MatchString(r.Currency) {
 		return invalidFormatError("currency")
+	}
+	if len(r.Exclude) > maxSuggestIconExcluded {
+		return tooLongError("exclude")
 	}
 	return nil
 }

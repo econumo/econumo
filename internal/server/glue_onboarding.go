@@ -69,6 +69,7 @@ func (r *OnboardingAccountReader) AccountsByIDs(ctx context.Context, ids []vo.Id
 
 type onboardingUserFactsRepo interface {
 	GetTimezone(ctx context.Context, id vo.Id) (string, error)
+	GetLanguage(ctx context.Context, id vo.Id) (string, error)
 	GetByID(ctx context.Context, id vo.Id) (*model.User, error)
 }
 
@@ -86,12 +87,24 @@ func (t *OnboardingUserFacts) StoredTimezone(ctx context.Context, userID vo.Id) 
 	return t.users.GetTimezone(ctx, userID)
 }
 
+func (t *OnboardingUserFacts) StoredLanguage(ctx context.Context, userID vo.Id) (string, error) {
+	return t.users.GetLanguage(ctx, userID)
+}
+
 func (t *OnboardingUserFacts) AIInactive(ctx context.Context, userID vo.Id) (bool, error) {
 	u, err := t.users.GetByID(ctx, userID)
 	if err != nil {
 		return false, err
 	}
 	return !u.AIActive(t.clk.Now()), nil
+}
+
+func (t *OnboardingUserFacts) IconAIInactive(ctx context.Context, userID vo.Id) (bool, error) {
+	u, err := t.users.GetByID(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	return !u.AIActive(t.clk.Now()) || !u.AISuggestIcons(), nil
 }
 
 var (

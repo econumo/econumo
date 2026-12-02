@@ -198,6 +198,18 @@ it('counts due recurring templates, oldest first, and leaves future ones out', a
   expect(result.current.count).toBe(2)
 })
 
+it('leaves an overdue completed template out of the Due section and the count', async () => {
+  server.use(...coreHandlers({
+    recurring: [
+      template({ id: 'r-active', nextPaymentAt: daysFromNow(-2), completedAt: null }),
+      template({ id: 'r-done', nextPaymentAt: daysFromNow(-5), completedAt: daysFromNow(-1) }),
+    ],
+  }))
+  const { result } = renderHook(() => useInbox(), { wrapper: makeWrapper() })
+  await waitFor(() => expect(result.current.dueRecurring.map((r) => r.id)).toEqual(['r-active']))
+  expect(result.current.count).toBe(1)
+})
+
 it('is not loaded until the recurring list resolves', async () => {
   const wrapper = makeWrapper()
   server.use(...coreHandlers())
@@ -379,5 +391,32 @@ it('lists connections marked for deletion without counting them', async () => {
   const { result } = renderHook(() => useInbox(), { wrapper })
   await waitFor(() => expect(result.current.isLoaded).toBe(true))
   await waitFor(() => expect(result.current.markedConnections.map((c) => c.user.id)).toEqual(['u2']))
+  expect(result.current.count).toBe(0)
+})
+
+const ruleSg = { id: 'sg1', matchField: 'external_payee', matchText: 'X', type: 'expense', categoryId: 'cat-food', payeeId: '', transactions: [] }
+const withOption = (name: string, value: string) => ({ ...fixtureUser, options: [...fixtureUser.options, { name, value }] })
+
+it('useInbox counts rule suggestions and hides them when ai_suggest_rules is 0', async () => {
+  window.econumoConfig = { IMPORT_SIMPLEFIN: true, AI_ENABLED: true }
+  server.use(...coreHandlers({ importSuggestions: [ruleSg] }))
+  const shown = renderHook(() => useInbox(), { wrapper: makeWrapper() })
+  await waitFor(() => expect(shown.result.current.suggestions.map((s) => s.id)).toEqual(['sg1']))
+  expect(shown.result.current.count).toBe(1)
+  shown.unmount()
+
+  server.use(...coreHandlers({ user: withOption('ai_suggest_rules', '0'), importSuggestions: [ruleSg] }))
+  const { result } = renderHook(() => useInbox(), { wrapper: makeWrapper() })
+  await waitFor(() => expect(result.current.isLoaded).toBe(true))
+  expect(result.current.suggestions).toEqual([])
+  expect(result.current.count).toBe(0)
+})
+
+it('hides rule suggestions from a user who opted out of AI', async () => {
+  window.econumoConfig = { IMPORT_SIMPLEFIN: true, AI_ENABLED: true }
+  server.use(...coreHandlers({ user: withOption('ai', '0'), importSuggestions: [ruleSg] }))
+  const { result } = renderHook(() => useInbox(), { wrapper: makeWrapper() })
+  await waitFor(() => expect(result.current.isLoaded).toBe(true))
+  expect(result.current.suggestions).toEqual([])
   expect(result.current.count).toBe(0)
 })

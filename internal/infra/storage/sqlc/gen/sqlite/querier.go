@@ -23,6 +23,12 @@ type Querier interface {
 	ClearImportLinkAppliedPayeeOfUser(ctx context.Context, userID string) error
 	ClearImportLinkAppliedRuleOfUser(ctx context.Context, userID string) error
 	ClearImportLinkAppliedTagOfUser(ctx context.Context, userID string) error
+	// A hand edit that changed the transaction: nobody but the user
+	// classified it any more.
+	ClearImportTransactionLinksAssignedBy(ctx context.Context, transactionID *string) error
+	// A rule has just written the transaction's classification through another
+	// of its rows, so the AI's no longer stands.
+	ClearImportTransactionSiblingLinksAI(ctx context.Context, arg ClearImportTransactionSiblingLinksAIParams) error
 	ClearUserOptionIfValue(ctx context.Context, arg ClearUserOptionIfValueParams) (int64, error)
 	// Single use: the DELETE is the read, so two concurrent exchanges of one code
 	// cannot both get a row.
@@ -738,6 +744,9 @@ type Querier interface {
 	// A compare-and-set on the icon of a live account: one whose icon changed since
 	// it was read, or that was deleted, is left alone and nothing is written.
 	ReplaceAccountIcon(ctx context.Context, arg ReplaceAccountIconParams) (int64, error)
+	// A compare-and-set on the icon: an envelope whose icon changed since it was
+	// read is left alone, and nothing is written.
+	ReplaceBudgetEnvelopeIcon(ctx context.Context, arg ReplaceBudgetEnvelopeIconParams) (int64, error)
 	// A compare-and-set on the icon: a category whose icon changed since it was
 	// read is left alone, and nothing is written.
 	ReplaceCategoryIcon(ctx context.Context, arg ReplaceCategoryIconParams) (int64, error)

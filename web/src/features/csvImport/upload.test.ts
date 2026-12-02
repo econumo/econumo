@@ -4,6 +4,12 @@ import { createAccount, getFolderList } from '@/api/account'
 import { ensureAccounts, mergeRetry, runChunks, type ImportPoster } from './upload'
 import type { ImportResultDto } from '@/api/transaction'
 import type { PreparedRow, WizardAnswers } from './prepare'
+import { placeholderIcon } from '@/lib/icons'
+import { METRICS, trackEvent } from '@/lib/metrics'
+
+vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
+
+const applied = () => vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.ICON_SUGGESTION_APPLIED)
 
 vi.mock('@/api/account', () => ({
   createAccount: vi.fn(async () => ({ item: { id: 'server-id', folderId: 'general' }, transaction: null })),
@@ -160,6 +166,7 @@ describe('ensureAccounts', () => {
   beforeEach(() => {
     vi.mocked(createAccount).mockClear()
     vi.mocked(getFolderList).mockClear()
+    vi.mocked(trackEvent).mockClear()
   })
 
   const answers = (account: WizardAnswers['account']) => ({ account }) as WizardAnswers
@@ -280,6 +287,46 @@ describe('ensureAccounts', () => {
     const a = answers({ kind: 'column', column: 0, currencyColumn: null, currencyId: 'cad', overrides: { b: 'usd' }, currencies: { b: 'usd' } })
     await ensureAccounts(a, new Map(), new Set(), new Map([['a', 'A'], ['b', 'B']]))
     expect(vi.mocked(createAccount).mock.calls.map((call) => [call[0].name, call[0].currencyId])).toEqual([['A', 'cad'], ['B', 'usd']])
+  })
+
+  it('creates a new account with the icon suggested for it, else the placeholder', async () => {
+    const iconFor = vi.fn(async (name: string) => (name === 'Visa' ? 'credit_card' : ''))
+    const a = answers({ kind: 'column', column: 0, currencyColumn: null, currencyId: 'c1', overrides: {}, currencies: {} })
+    await ensureAccounts(a, new Map(), new Set(), new Map([['visa', 'Visa'], ['box', 'Box']]), null, iconFor)
+    expect(iconFor.mock.calls).toEqual([['Visa', 'c1'], ['Box', 'c1']])
+    expect(vi.mocked(createAccount).mock.calls.map((call) => [call[0].name, call[0].icon])).toEqual([['Visa', 'credit_card'], ['Box', placeholderIcon]])
+    expect(applied()).toEqual([[METRICS.ICON_SUGGESTION_APPLIED, { kind: 'account', source: 'import' }]])
+  })
+
+  it('asks for every new account at once, before the first is created', async () => {
+    const pending: ((icon: string) => void)[] = []
+    const iconFor = vi.fn(() => new Promise<string>((resolve) => pending.push(resolve)))
+    const a = answers({ kind: 'column', column: 0, currencyColumn: null, currencyId: 'c1', overrides: {}, currencies: {} })
+    const done = ensureAccounts(a, new Map(), new Set(), new Map([['a', 'A'], ['b', 'B']]), null, iconFor)
+    await vi.waitFor(() => expect(iconFor).toHaveBeenCalledTimes(2))
+    expect(createAccount).not.toHaveBeenCalled()
+    pending.forEach((resolve) => resolve('wallet'))
+    await done
+    expect(vi.mocked(createAccount).mock.calls.map((call) => call[0].icon)).toEqual(['wallet', 'wallet'])
+  })
+
+  it('a failed suggestion still creates the account, on the placeholder', async () => {
+    const iconFor = vi.fn(async () => {
+      throw new Error('down')
+    })
+    const result = await ensureAccounts(answers({ kind: 'new', name: 'Cash', currencyId: 'c1' }), new Map(), new Set(), undefined, null, iconFor)
+    expect(result.accountId).toBe('server-id')
+    expect(vi.mocked(createAccount).mock.calls[0][0]).toMatchObject({ name: 'Cash', icon: placeholderIcon })
+    expect(applied()).toEqual([])
+  })
+
+  it('asks nothing for an account already made', async () => {
+    const created = new Map<string, string>()
+    const a = answers({ kind: 'new', name: 'Cash', currencyId: 'c1' })
+    await ensureAccounts(a, created, new Set())
+    const iconFor = vi.fn(async () => 'wallet')
+    await ensureAccounts(a, created, new Set(), undefined, null, iconFor)
+    expect(iconFor).not.toHaveBeenCalled()
   })
 })
 

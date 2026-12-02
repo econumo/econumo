@@ -343,6 +343,7 @@
       "empty": "No recurring transactions yet",
       "create": "Add transaction",
       "delete_question": "Delete this recurring transaction?",
+      "completed_block": "Completed ({count}) | Completed ({count})",
       "info": "Payments that repeat on a schedule live here. The next payment shows on the account page as not posted — nothing is added automatically: post or skip it yourself, and the date moves to the following one."
     },
     "update": {
@@ -427,6 +428,7 @@
         "choose_another": "Choose another file",
         "drop_here": "or drop it here",
         "hint": "A spreadsheet file (CSV), up to 10 MB",
+        "ai_notice": "To recognize the columns, Econumo sends the file's first row to AI.",
         "error": {
           "too_big": "This file is larger than 10 MB",
           "empty": "This file is empty",
@@ -652,7 +654,8 @@
         "select_all": "Select all",
         "deselect_all": "Deselect all"
       }
-    }
+    },
+    "ai_assigned": "Set by AI"
   },
   "debts": {
     "list": {
@@ -839,6 +842,11 @@
       "form": {
         "schedule": {
           "label": "Repeats"
+        },
+        "ends_on": {
+          "label": "Ends on",
+          "placeholder": "Never",
+          "clear": "Clear end date"
         }
       }
     },
@@ -855,7 +863,17 @@
       "skip": "Skip"
     },
     "make_recurring": "Make recurring",
-    "not_posted": "Not posted"
+    "not_posted": "Not posted",
+    "complete": "Complete",
+    "complete_now": "Complete now",
+    "uncomplete": "Uncomplete",
+    "complete_confirm": {
+      "title": "Complete this recurring transaction?",
+      "body": "No more payments will be expected. Transactions already posted stay.",
+      "confirm": "Complete"
+    },
+    "until": "Until {date}",
+    "ended": "Ended {date}"
   },
   "inbox": {
     "title": "Inbox",
@@ -1230,6 +1248,9 @@
     "suggestions": {
       "dismiss": "Dismiss",
       "hint": "AI-suggested rules for automatically imported transactions. Tap one to review and save it.",
+      "new_payee": "{name} (new)",
+      "payee_archived": "The suggested payee is archived. Choose a payee, or close.",
+      "payee_gone": "The chosen payee no longer exists. Choose a payee, or close.",
       "prompt_summary": "Suggested for {count} transaction | Suggested for {count} transactions",
       "transactions": "{count} transaction | {count} transactions"
     }
@@ -1510,7 +1531,34 @@
             "menu_item": "AI features",
             "label": "Use AI features",
             "description": "AI helps you keep your finances organized and makes Econumo easier to use.",
-            "promise": "Your financial and personal data stays private and is never sent to AI."
+            "promise": "Econumo sends AI only what a feature needs, and asks or tells you before any of your financial data is sent.",
+            "suggest_rules_label": "Suggest rules",
+            "suggest_fill_label": "Auto-categorize",
+            "info_button": "What data the AI uses",
+            "info_sees": "The AI sees:",
+            "info_payee": "the merchant text your bank gives the transaction",
+            "info_type": "whether it is income or an expense",
+            "info_account": "the account's name and currency",
+            "info_categories": "your category names",
+            "info_payees": "the names of your payees that might match",
+            "info_locale": "your language and time zone",
+            "info_never": "Never sent: amounts, balances, budget plans, dates, notes or descriptions, your name or email.",
+            "info_imports_shared": "Suggest rules and Auto-categorize use the same AI requests; with both off, these are not made.",
+            "suggest_rules_info": "Proposes an import rule for a merchant whose imported transactions have no category. Nothing changes until you save it.",
+            "suggest_fill_info": "Fills in the category and payee of new imported transactions that no rule categorized.",
+            "suggest_icons_label": "Suggest icons",
+            "suggest_icons_info": "Picks an icon for a category, account or envelope you add or import without choosing one, and suggests one while you type its name. An icon you picked is never changed.",
+            "info_icon_name": "the name of the category, account or envelope",
+            "info_icon_type": "a category's type: income or expense",
+            "info_icon_currency": "an account's currency",
+            "import_files_label": "Analyze import files",
+            "import_files_info": "Recognizes the columns of a file you import (date, amount, payee and so on), so you don't have to match them by hand. Reading PDF statements will use this switch too.",
+            "info_import_files_row": "the file's first row: its column names, or the text cells of the first transaction when the file has none",
+            "info_import_files_types": "what kind of values each column holds (dates, numbers, text or nothing) and whether its numbers include negative ones",
+            "info_language": "your language",
+            "info_import_files_never": "Never sent: the other rows of the file, amounts, balances, your name or email.",
+            "suggest_fill_info_new_payee": "If the merchant is a well-known brand you don't have a payee for yet, a new payee is created.",
+            "suggest_rules_info_new_payee": "A suggested rule can propose a new payee for a well-known brand; it's created only when you save the rule."
           }
         }
       }
@@ -2885,6 +2933,10 @@
       "category_type_mismatch": "The category type must match the transaction type.",
       "day_changed": "This day changed meanwhile. Refresh and try again.",
       "cannot_move": "This transaction can't be moved to another day."
+    },
+    "recurring": {
+      "completed": "This recurring transaction has ended.",
+      "ends_before_next_payment": "The end date must be on or after the next payment."
     },
     "user": {
       "report_period_invalid": "ReportPeriod is incorrect",

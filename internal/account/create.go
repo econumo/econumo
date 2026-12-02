@@ -77,6 +77,9 @@ func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.Cre
 		if serr := s.positions.SaveSortKey(ctx, id, userID, key, now); serr != nil {
 			return serr
 		}
+		if s.icons != nil && icon == model.PlaceholderIcon {
+			s.icons.AccountCreated(ctx, userID, id)
+		}
 
 		// place in a folder (auto-creating the user's first one when needed).
 		folderID, ferr := s.resolveAccountFolder(ctx, userID, req.FolderId)

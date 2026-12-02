@@ -343,6 +343,7 @@
       "empty": "Nog geen terugkerende transacties",
       "create": "Transactie toevoegen",
       "delete_question": "Deze terugkerende transactie verwijderen?",
+      "completed_block": "Afgerond ({count}) | Afgerond ({count})",
       "info": "Hier staan betalingen die volgens een schema worden herhaald. De volgende betaling verschijnt op de rekeningpagina als niet geboekt — er wordt niets automatisch toegevoegd: boek of sla de betaling zelf over, waarna de datum naar de volgende opschuift."
     },
     "update": {
@@ -427,6 +428,7 @@
         "choose_another": "Kies een ander bestand",
         "drop_here": "of sleep het hierheen",
         "hint": "Een spreadsheetbestand (CSV), tot 10 MB",
+        "ai_notice": "Om de kolommen te herkennen, stuurt Econumo de eerste regel van het bestand naar de AI.",
         "error": {
           "too_big": "Dit bestand is groter dan 10 MB",
           "empty": "Dit bestand is leeg",
@@ -652,7 +654,8 @@
         "select_all": "Alles selecteren",
         "deselect_all": "Selectie opheffen"
       }
-    }
+    },
+    "ai_assigned": "Ingesteld door AI"
   },
   "debts": {
     "list": {
@@ -839,6 +842,11 @@
       "form": {
         "schedule": {
           "label": "Herhaling"
+        },
+        "ends_on": {
+          "label": "Eindigt op",
+          "placeholder": "Nooit",
+          "clear": "Einddatum wissen"
         }
       }
     },
@@ -855,7 +863,17 @@
       "skip": "Overslaan"
     },
     "make_recurring": "Terugkerend maken",
-    "not_posted": "Niet geboekt"
+    "not_posted": "Niet geboekt",
+    "complete": "Afronden",
+    "complete_now": "Nu afronden",
+    "uncomplete": "Hervatten",
+    "complete_confirm": {
+      "title": "Deze terugkerende transactie afronden?",
+      "body": "Er worden geen betalingen meer verwacht. Al geboekte transacties blijven staan.",
+      "confirm": "Afronden"
+    },
+    "until": "Tot {date}",
+    "ended": "Beëindigd op {date}"
   },
   "inbox": {
     "title": "Postvak IN",
@@ -1230,6 +1248,9 @@
     "suggestions": {
       "dismiss": "Negeren",
       "hint": "Door AI voorgestelde regels voor automatisch geïmporteerde transacties. Tik op een regel om die te bekijken en op te slaan.",
+      "new_payee": "{name} (nieuw)",
+      "payee_archived": "De voorgestelde begunstigde is gearchiveerd. Kies een begunstigde of sluit dit venster.",
+      "payee_gone": "De gekozen begunstigde bestaat niet meer. Kies een begunstigde of sluit dit venster.",
       "prompt_summary": "Voorgesteld voor {count} transactie | Voorgesteld voor {count} transacties",
       "transactions": "{count} transactie | {count} transacties"
     }
@@ -1510,7 +1531,34 @@
             "menu_item": "AI-functies",
             "label": "AI-functies gebruiken",
             "description": "AI helpt u uw financiën op orde te houden en maakt Econumo makkelijker te gebruiken.",
-            "promise": "Uw financiële en persoonlijke gegevens blijven privé en worden niet naar AI verstuurd."
+            "promise": "Econumo stuurt de AI alleen wat een functie nodig heeft, en vraagt het je of laat het je weten voordat er financiële gegevens worden verstuurd.",
+            "suggest_rules_label": "Regels voorstellen",
+            "suggest_fill_label": "Automatisch categoriseren",
+            "info_button": "Welke gegevens de AI gebruikt",
+            "info_sees": "De AI ziet:",
+            "info_payee": "de handelaarstekst die uw bank aan de transactie geeft",
+            "info_type": "of het inkomsten of een uitgave is",
+            "info_account": "de naam en valuta van de rekening",
+            "info_categories": "uw categorienamen",
+            "info_payees": "de namen van uw begunstigden die zouden kunnen passen",
+            "info_locale": "uw taal en tijdzone",
+            "info_never": "Nooit verstuurd: bedragen, saldi, budgetplannen, datums, notities of omschrijvingen, uw naam of e-mailadres.",
+            "info_imports_shared": "Regels voorstellen en Automatisch categoriseren gebruiken dezelfde AI-verzoeken; staan beide uit, dan worden die niet gedaan.",
+            "suggest_rules_info": "Stelt een importregel voor voor een handelaar van wie de geïmporteerde transacties geen categorie hebben. Er verandert niets tot u de regel opslaat.",
+            "suggest_fill_info": "Vult de categorie en begunstigde in van nieuwe geïmporteerde transacties die geen regel heeft gecategoriseerd.",
+            "suggest_icons_label": "Pictogrammen voorstellen",
+            "suggest_icons_info": "Kiest een pictogram voor een categorie, rekening of envelop die u zonder pictogram toevoegt of importeert, en stelt er een voor terwijl u de naam typt. Een pictogram dat u hebt gekozen, wordt nooit gewijzigd.",
+            "info_icon_name": "de naam van de categorie, rekening of envelop",
+            "info_icon_type": "het type van een categorie: inkomsten of uitgave",
+            "info_icon_currency": "de valuta van een rekening",
+            "import_files_label": "Importbestanden analyseren",
+            "import_files_info": "Herkent de kolommen van een bestand dat u importeert (datum, bedrag, begunstigde enzovoort), zodat u ze niet met de hand hoeft te koppelen. Ook het lezen van pdf-afschriften zal deze schakelaar gebruiken.",
+            "info_import_files_row": "de eerste regel van het bestand: de kolomnamen of, als het die niet heeft, de tekstcellen van de eerste transactie",
+            "info_import_files_types": "wat voor waarden elke kolom bevat (datums, getallen, tekst of niets) en of de getallen negatieve bevatten",
+            "info_language": "uw taal",
+            "info_import_files_never": "Nooit verstuurd: de andere regels van het bestand, bedragen, saldi, uw naam of e-mailadres.",
+            "suggest_fill_info_new_payee": "Als de handelaar een bekend merk is waarvoor u nog geen begunstigde hebt, wordt er een nieuwe begunstigde aangemaakt.",
+            "suggest_rules_info_new_payee": "Een voorgestelde regel kan een nieuwe begunstigde voorstellen voor een bekend merk; die wordt pas aangemaakt wanneer u de regel opslaat."
           }
         }
       }
@@ -2885,6 +2933,10 @@
       "category_type_mismatch": "Het categorietype moet overeenkomen met het transactietype.",
       "day_changed": "Deze dag is intussen gewijzigd. Vernieuw en probeer het opnieuw.",
       "cannot_move": "Deze transactie kan niet naar een andere dag worden verplaatst."
+    },
+    "recurring": {
+      "completed": "Deze terugkerende transactie is beëindigd.",
+      "ends_before_next_payment": "De einddatum moet op of na de volgende betaling liggen."
     },
     "user": {
       "report_period_invalid": "De rapportageperiode is onjuist.",

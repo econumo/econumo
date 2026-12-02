@@ -38,6 +38,9 @@ type TransactionResult struct {
 	// this transaction — int 0/1 like isArchived. Full provenance is a
 	// separate per-transaction read (stage 2), so the list carries only the flag.
 	IsImported int `json:"isImported"`
+	// IsAiAssigned is 1 while any of those links says the AI set the
+	// category and payee (assigned_by 'ai'); int 0/1 like isImported.
+	IsAiAssigned int `json:"isAiAssigned"`
 	// SortKey orders the row within its day on accountId, RecipientSortKey on
 	// accountRecipientId (null unless a transfer): fractional keys compared
 	// byte-wise, the higher listed first.
@@ -327,6 +330,7 @@ type AccountTransactionItem struct {
 	RecurringId        *string  `json:"recurringId"`
 	LabelIds           []string `json:"labelIds"`
 	IsImported         int      `json:"isImported"`
+	IsAiAssigned       int      `json:"isAiAssigned"`
 	SortKey            string   `json:"sortKey"`
 	RecipientSortKey   *string  `json:"recipientSortKey"`
 }

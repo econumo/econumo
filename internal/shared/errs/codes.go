@@ -108,6 +108,9 @@ const (
 	CodeTransactionDayChanged           = "transaction.day_changed"
 	CodeTransactionCannotMove           = "transaction.cannot_move"
 
+	CodeRecurringCompleted             = "recurring.completed"
+	CodeRecurringEndsBeforeNextPayment = "recurring.ends_before_next_payment"
+
 	CodeUserReportPeriodInvalid       = "user.report_period_invalid"
 	CodeUserLanguageInvalid           = "user.language_invalid"
 	CodeUserAlreadyExists             = "user.already_exists"
@@ -265,6 +268,9 @@ var AllCodes = []string{
 	CodeTransactionCategoryTypeMismatch,
 	CodeTransactionDayChanged,
 	CodeTransactionCannotMove,
+
+	CodeRecurringCompleted,
+	CodeRecurringEndsBeforeNextPayment,
 
 	CodeUserReportPeriodInvalid,
 	CodeUserLanguageInvalid,

@@ -21,7 +21,9 @@ type Service struct {
 	entities  ClassificationLister
 	limiter   AttemptLimiter
 	completer Completer
+	decider   Decider
 	facts     OwnerFacts
+	payees    PayeeCreator
 	run       func(func())
 	tx        port.TxRunner
 	clk       port.Clock
@@ -65,6 +67,14 @@ func (s *Service) enabledSources(ctx context.Context, userID vo.Id) ([]model.Imp
 
 // SetSuggester turns on AI rule suggestions for newly imported transactions.
 func (s *Service) SetSuggester(c Completer, facts OwnerFacts) { s.completer, s.facts = c, facts }
+
+// SetPayeeCreator lets the AI job create a payee for a well-known merchant;
+// without one it assigns existing payees only.
+func (s *Service) SetPayeeCreator(p PayeeCreator) { s.payees = p }
+
+// SetDecider lets the suggestions pick an existing payee for a row (step 2),
+// which also needs the suggester's chat model; nil turns step 2 off.
+func (s *Service) SetDecider(d Decider) { s.decider = d }
 
 // SetJobRunner replaces how background jobs start (tests run them inline).
 func (s *Service) SetJobRunner(run func(func())) { s.run = run }
@@ -188,12 +198,16 @@ func (s *Service) snapshotOf(ctx context.Context, txID vo.Id) (model.ImportClass
 	return model.ImportClassification{CategoryID: t.CategoryID, PayeeID: t.PayeeID, TagID: t.TagID, LabelIDs: t.LabelIDs}, nil
 }
 
-// setApplied overwrites the row's applied snapshot wholesale, rule id
-// included: a nil RuleID means "no rule classified this row", and anything
-// already on the column (e.g. the skip rule of a row the user later unskipped)
-// must not survive as a false attribution.
+// setApplied overwrites the row's applied snapshot wholesale, rule id and
+// assigned_by included: a nil RuleID means "no rule classified this row", and
+// anything already on the columns (e.g. the skip rule of a row the user later
+// unskipped, an earlier job's 'ai') must not survive as a false attribution.
 func setApplied(link *model.ImportTransactionLink, c model.ImportClassification) {
 	link.AppliedCategoryID, link.AppliedPayeeID, link.AppliedTagID, link.AppliedRuleID = c.CategoryID, c.PayeeID, c.TagID, c.RuleID
+	link.AssignedBy = model.ImportAssignedByNone
+	if c.RuleID != nil {
+		link.AssignedBy = model.ImportAssignedByRule
+	}
 }
 
 // writeApplied stores the classification the row's transaction carries as

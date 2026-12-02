@@ -111,7 +111,8 @@ type stubImportRepo struct {
 	replaceLabelsCalls []vo.Id
 }
 
-func (r *stubImportRepo) NextIdentity() vo.Id { return vo.NewId() }
+func (r *stubImportRepo) NextIdentity() vo.Id                  { return vo.NewId() }
+func (r *stubImportRepo) LockRow(context.Context, vo.Id) error { return nil }
 func (r *stubImportRepo) GetByID(ctx context.Context, id vo.Id) (*model.Transaction, error) {
 	return nil, nil
 }
@@ -133,7 +134,7 @@ func (r *stubImportRepo) ReplaceLabels(ctx context.Context, transactionID vo.Id,
 func (r *stubImportRepo) LabelsByTransactionIDs(ctx context.Context, ids []vo.Id) (map[string][]string, error) {
 	return nil, nil
 }
-func (r *stubImportRepo) ImportedTransactionIDs(ctx context.Context, ids []vo.Id) (map[string]bool, error) {
+func (r *stubImportRepo) ImportMarks(ctx context.Context, ids []vo.Id) (map[string]model.TransactionImportMark, error) {
 	return nil, nil
 }
 func (r *stubImportRepo) TransactionsRevisions(ctx context.Context, ids []vo.Id) (map[string]int64, error) {

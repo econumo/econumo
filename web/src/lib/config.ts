@@ -15,6 +15,7 @@ export interface EconumoConfig {
   VERSION_REF?: string
   INSTANCE_ID?: string
   AI_ENABLED?: boolean
+  AI_DECISIONS_ENABLED?: boolean
   IMPORT_SIMPLEFIN?: boolean
   FEEDBACK?: boolean
   BILLING_URL?: string
@@ -190,6 +191,10 @@ export function mcpUrl(): string {
 
 export function isAiEnabled(): boolean {
   return window.econumoConfig?.AI_ENABLED === true
+}
+
+export function isAiDecisionsEnabled(): boolean {
+  return window.econumoConfig?.AI_DECISIONS_ENABLED === true
 }
 
 // ECONUMO_IMPORT_SIMPLEFIN: off unless the server says otherwise, and the

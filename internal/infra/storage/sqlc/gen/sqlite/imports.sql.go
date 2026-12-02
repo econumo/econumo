@@ -58,6 +58,35 @@ func (q *Queries) ClearImportLinkAppliedTagOfUser(ctx context.Context, userID st
 	return err
 }
 
+const clearImportTransactionLinksAssignedBy = `-- name: ClearImportTransactionLinksAssignedBy :exec
+UPDATE import_transaction_links SET assigned_by = NULL
+WHERE transaction_id = ? AND assigned_by IS NOT NULL
+`
+
+// A hand edit that changed the transaction: nobody but the user
+// classified it any more.
+func (q *Queries) ClearImportTransactionLinksAssignedBy(ctx context.Context, transactionID *string) error {
+	_, err := q.db.ExecContext(ctx, clearImportTransactionLinksAssignedBy, transactionID)
+	return err
+}
+
+const clearImportTransactionSiblingLinksAI = `-- name: ClearImportTransactionSiblingLinksAI :exec
+UPDATE import_transaction_links SET assigned_by = NULL
+WHERE transaction_id = ? AND id <> ? AND assigned_by = 'ai'
+`
+
+type ClearImportTransactionSiblingLinksAIParams struct {
+	TransactionID *string
+	ID            string
+}
+
+// A rule has just written the transaction's classification through another
+// of its rows, so the AI's no longer stands.
+func (q *Queries) ClearImportTransactionSiblingLinksAI(ctx context.Context, arg ClearImportTransactionSiblingLinksAIParams) error {
+	_, err := q.db.ExecContext(ctx, clearImportTransactionSiblingLinksAI, arg.TransactionID, arg.ID)
+	return err
+}
+
 const deleteImportAccountLink = `-- name: DeleteImportAccountLink :exec
 DELETE FROM import_account_links WHERE id = ?
 `
@@ -362,7 +391,7 @@ func (q *Queries) GetImportSourceByUserProvider(ctx context.Context, arg GetImpo
 }
 
 const getImportSuggestionByID = `-- name: GetImportSuggestionByID :one
-SELECT id, user_id, match_field, match_text, category_id, payee_id, transaction_type, status, created_at, updated_at
+SELECT id, user_id, match_field, match_text, category_id, payee_id, transaction_type, status, created_at, updated_at, payee_name
 FROM import_suggestions
 WHERE id = ?
 `
@@ -381,12 +410,13 @@ func (q *Queries) GetImportSuggestionByID(ctx context.Context, id string) (Impor
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PayeeName,
 	)
 	return i, err
 }
 
 const getImportTransactionLinkByExternalKey = `-- name: GetImportTransactionLinkByExternalKey :one
-SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at
+SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by
 FROM import_transaction_links
 WHERE source_id = ?1 AND lower(external_account_id) = lower(?2) AND external_transaction_id = ?3
 `
@@ -422,12 +452,13 @@ func (q *Queries) GetImportTransactionLinkByExternalKey(ctx context.Context, arg
 		&i.AppliedTagID,
 		&i.AppliedRuleID,
 		&i.ImportedAt,
+		&i.AssignedBy,
 	)
 	return i, err
 }
 
 const getImportTransactionLinkByID = `-- name: GetImportTransactionLinkByID :one
-SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at
+SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by
 FROM import_transaction_links
 WHERE id = ?
 `
@@ -454,6 +485,7 @@ func (q *Queries) GetImportTransactionLinkByID(ctx context.Context, id string) (
 		&i.AppliedTagID,
 		&i.AppliedRuleID,
 		&i.ImportedAt,
+		&i.AssignedBy,
 	)
 	return i, err
 }
@@ -678,8 +710,8 @@ func (q *Queries) InsertImportSource(ctx context.Context, arg InsertImportSource
 }
 
 const insertImportSuggestion = `-- name: InsertImportSuggestion :exec
-INSERT INTO import_suggestions (id, user_id, match_field, match_text, category_id, payee_id, transaction_type, status, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO import_suggestions (id, user_id, match_field, match_text, category_id, payee_id, transaction_type, status, created_at, updated_at, payee_name)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertImportSuggestionParams struct {
@@ -693,6 +725,7 @@ type InsertImportSuggestionParams struct {
 	Status          string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	PayeeName       *string
 }
 
 func (q *Queries) InsertImportSuggestion(ctx context.Context, arg InsertImportSuggestionParams) error {
@@ -707,6 +740,7 @@ func (q *Queries) InsertImportSuggestion(ctx context.Context, arg InsertImportSu
 		arg.Status,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.PayeeName,
 	)
 	return err
 }
@@ -726,8 +760,8 @@ func (q *Queries) InsertImportSuggestionLink(ctx context.Context, arg InsertImpo
 }
 
 const insertImportTransactionLink = `-- name: InsertImportTransactionLink :exec
-INSERT INTO import_transaction_links (id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO import_transaction_links (id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertImportTransactionLinkParams struct {
@@ -749,6 +783,7 @@ type InsertImportTransactionLinkParams struct {
 	AppliedTagID          *string
 	AppliedRuleID         *string
 	ImportedAt            time.Time
+	AssignedBy            *string
 }
 
 func (q *Queries) InsertImportTransactionLink(ctx context.Context, arg InsertImportTransactionLinkParams) error {
@@ -771,6 +806,7 @@ func (q *Queries) InsertImportTransactionLink(ctx context.Context, arg InsertImp
 		arg.AppliedTagID,
 		arg.AppliedRuleID,
 		arg.ImportedAt,
+		arg.AssignedBy,
 	)
 	return err
 }
@@ -1202,7 +1238,7 @@ func (q *Queries) ListImportSuggestionLinks(ctx context.Context, suggestionID st
 }
 
 const listImportTransactionLinksByRun = `-- name: ListImportTransactionLinksByRun :many
-SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at
+SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by
 FROM import_transaction_links
 WHERE run_id = ?
 ORDER BY imported_at, id
@@ -1236,6 +1272,7 @@ func (q *Queries) ListImportTransactionLinksByRun(ctx context.Context, runID *st
 			&i.AppliedTagID,
 			&i.AppliedRuleID,
 			&i.ImportedAt,
+			&i.AssignedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -1251,7 +1288,7 @@ func (q *Queries) ListImportTransactionLinksByRun(ctx context.Context, runID *st
 }
 
 const listImportTransactionLinksBySource = `-- name: ListImportTransactionLinksBySource :many
-SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at
+SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by
 FROM import_transaction_links
 WHERE source_id = ?
 ORDER BY external_posted_at DESC, id
@@ -1285,6 +1322,7 @@ func (q *Queries) ListImportTransactionLinksBySource(ctx context.Context, source
 			&i.AppliedTagID,
 			&i.AppliedRuleID,
 			&i.ImportedAt,
+			&i.AssignedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -1300,7 +1338,7 @@ func (q *Queries) ListImportTransactionLinksBySource(ctx context.Context, source
 }
 
 const listImportTransactionLinksBySourcePage = `-- name: ListImportTransactionLinksBySourcePage :many
-SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at
+SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by
 FROM import_transaction_links
 WHERE source_id = ?
 ORDER BY external_posted_at DESC, id DESC
@@ -1341,6 +1379,7 @@ func (q *Queries) ListImportTransactionLinksBySourcePage(ctx context.Context, ar
 			&i.AppliedTagID,
 			&i.AppliedRuleID,
 			&i.ImportedAt,
+			&i.AssignedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -1356,7 +1395,7 @@ func (q *Queries) ListImportTransactionLinksBySourcePage(ctx context.Context, ar
 }
 
 const listImportTransactionLinksByTransaction = `-- name: ListImportTransactionLinksByTransaction :many
-SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at
+SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by
 FROM import_transaction_links
 WHERE transaction_id = ?
 ORDER BY imported_at, id
@@ -1390,6 +1429,7 @@ func (q *Queries) ListImportTransactionLinksByTransaction(ctx context.Context, t
 			&i.AppliedTagID,
 			&i.AppliedRuleID,
 			&i.ImportedAt,
+			&i.AssignedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -1405,7 +1445,7 @@ func (q *Queries) ListImportTransactionLinksByTransaction(ctx context.Context, t
 }
 
 const listImportTransactionLinksByUser = `-- name: ListImportTransactionLinksByUser :many
-SELECT l.id, l.source_id, l.run_id, l.event_id, l.external_account_id, l.external_transaction_id, l.transaction_id, l.status, l.external_payee, l.external_description, l.external_amount, l.external_currency, l.external_posted_at, l.applied_category_id, l.applied_payee_id, l.applied_tag_id, l.applied_rule_id, l.imported_at
+SELECT l.id, l.source_id, l.run_id, l.event_id, l.external_account_id, l.external_transaction_id, l.transaction_id, l.status, l.external_payee, l.external_description, l.external_amount, l.external_currency, l.external_posted_at, l.applied_category_id, l.applied_payee_id, l.applied_tag_id, l.applied_rule_id, l.imported_at, l.assigned_by
 FROM import_transaction_links l
 JOIN import_sources s ON s.id = l.source_id
 WHERE s.user_id = ?
@@ -1440,6 +1480,7 @@ func (q *Queries) ListImportTransactionLinksByUser(ctx context.Context, userID s
 			&i.AppliedTagID,
 			&i.AppliedRuleID,
 			&i.ImportedAt,
+			&i.AssignedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -1455,7 +1496,7 @@ func (q *Queries) ListImportTransactionLinksByUser(ctx context.Context, userID s
 }
 
 const listImportTransactionLinksIntoUserAccounts = `-- name: ListImportTransactionLinksIntoUserAccounts :many
-SELECT l.id, l.source_id, l.run_id, l.event_id, l.external_account_id, l.external_transaction_id, l.transaction_id, l.status, l.external_payee, l.external_description, l.external_amount, l.external_currency, l.external_posted_at, l.applied_category_id, l.applied_payee_id, l.applied_tag_id, l.applied_rule_id, l.imported_at
+SELECT l.id, l.source_id, l.run_id, l.event_id, l.external_account_id, l.external_transaction_id, l.transaction_id, l.status, l.external_payee, l.external_description, l.external_amount, l.external_currency, l.external_posted_at, l.applied_category_id, l.applied_payee_id, l.applied_tag_id, l.applied_rule_id, l.imported_at, l.assigned_by
 FROM import_transaction_links l
 JOIN import_sources s ON s.id = l.source_id
 JOIN transactions t ON t.id = l.transaction_id
@@ -1495,6 +1536,7 @@ func (q *Queries) ListImportTransactionLinksIntoUserAccounts(ctx context.Context
 			&i.AppliedTagID,
 			&i.AppliedRuleID,
 			&i.ImportedAt,
+			&i.AssignedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -1541,7 +1583,7 @@ func (q *Queries) ListOpenImportSuggestionLinksByUser(ctx context.Context, userI
 }
 
 const listOpenImportSuggestionsByUser = `-- name: ListOpenImportSuggestionsByUser :many
-SELECT id, user_id, match_field, match_text, category_id, payee_id, transaction_type, status, created_at, updated_at
+SELECT id, user_id, match_field, match_text, category_id, payee_id, transaction_type, status, created_at, updated_at, payee_name
 FROM import_suggestions
 WHERE user_id = ? AND status = 'open'
 ORDER BY created_at, id
@@ -1567,6 +1609,7 @@ func (q *Queries) ListOpenImportSuggestionsByUser(ctx context.Context, userID st
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PayeeName,
 		); err != nil {
 			return nil, err
 		}
@@ -1756,7 +1799,7 @@ func (q *Queries) UpdateImportSource(ctx context.Context, arg UpdateImportSource
 
 const updateImportTransactionLink = `-- name: UpdateImportTransactionLink :exec
 UPDATE import_transaction_links
-SET run_id = ?, transaction_id = ?, status = ?, external_amount = ?, external_currency = ?, applied_category_id = ?, applied_payee_id = ?, applied_tag_id = ?, applied_rule_id = ?
+SET run_id = ?, transaction_id = ?, status = ?, external_amount = ?, external_currency = ?, applied_category_id = ?, applied_payee_id = ?, applied_tag_id = ?, applied_rule_id = ?, assigned_by = ?
 WHERE id = ?
 `
 
@@ -1770,6 +1813,7 @@ type UpdateImportTransactionLinkParams struct {
 	AppliedPayeeID    *string
 	AppliedTagID      *string
 	AppliedRuleID     *string
+	AssignedBy        *string
 	ID                string
 }
 
@@ -1784,6 +1828,7 @@ func (q *Queries) UpdateImportTransactionLink(ctx context.Context, arg UpdateImp
 		arg.AppliedPayeeID,
 		arg.AppliedTagID,
 		arg.AppliedRuleID,
+		arg.AssignedBy,
 		arg.ID,
 	)
 	return err

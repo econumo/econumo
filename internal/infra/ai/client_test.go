@@ -25,7 +25,7 @@ func TestComplete_PostsChatCompletionAndReturnsContent(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := New(Config{Endpoint: srv.URL + "/v1", APIKey: "sk-test", Model: "gpt-5-mini"})
+	c := New(Config{ChatURL: chatURL("", srv.URL+"/v1"), APIKey: "sk-test", Model: "gpt-5-mini"})
 	out, err := c.Complete(context.Background(), "user-1", "SYS", "USER", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestComplete_KeylessSendsNoAuthorization(t *testing.T) {
 		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}]}`)
 	}))
 	defer srv.Close()
-	if _, err := New(Config{Endpoint: srv.URL, Model: "llama3"}).Complete(context.Background(), "user-1", "s", "u", nil); err != nil {
+	if _, err := New(Config{ChatURL: chatURL("", srv.URL), Model: "llama3"}).Complete(context.Background(), "user-1", "s", "u", nil); err != nil {
 		t.Fatal(err)
 	}
 	if hasAuth || gotAuth != "" {
@@ -117,7 +117,7 @@ func TestComplete_AnthropicPostsMessagesAndReturnsTextBlocks(t *testing.T) {
 				_, _ = io.WriteString(w, `{"content":[{"type":"thinking","thinking":"private","text":"ignore"},{"type":"text","text":"{\"rules\":"},{"type":"text","text":"[]}"}],"stop_reason":"end_turn"}`)
 			}))
 			defer srv.Close()
-			c := New(Config{Dialect: "anthropic", Endpoint: srv.URL + tc.prefix, APIKey: tc.key, Model: "claude-sonnet-4-6"})
+			c := New(Config{Dialect: "anthropic", ChatURL: chatURL("anthropic", srv.URL+tc.prefix), APIKey: tc.key, Model: "claude-sonnet-4-6"})
 			out, err := c.Complete(context.Background(), "user-1", tc.system, "USER", nil)
 			if err != nil || out != `{"rules":[]}` {
 				t.Fatalf("content = %q, err = %v", out, err)
@@ -143,7 +143,7 @@ func TestComplete_AnthropicRejectsInvalidOrIncompleteReplies(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = io.WriteString(w, body)
 		}))
-		out, err := New(Config{Dialect: "anthropic", Endpoint: srv.URL, APIKey: "sk-SECRET", Model: "m"}).Complete(context.Background(), "u", "s", "u", nil)
+		out, err := New(Config{Dialect: "anthropic", ChatURL: chatURL("anthropic", srv.URL), APIKey: "sk-SECRET", Model: "m"}).Complete(context.Background(), "u", "s", "u", nil)
 		srv.Close()
 		if err == nil || out != "" {
 			t.Fatalf("body %q: content=%q err=%v", body, out, err)
@@ -164,7 +164,7 @@ func TestComplete_AnthropicDoesNotForwardKeyOnRedirect(t *testing.T) {
 		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
 	}))
 	defer srv.Close()
-	_, err := New(Config{Dialect: "anthropic", Endpoint: srv.URL, APIKey: "sk-test", Model: "m"}).Complete(context.Background(), "u", "s", "u", nil)
+	_, err := New(Config{Dialect: "anthropic", ChatURL: chatURL("anthropic", srv.URL), APIKey: "sk-test", Model: "m"}).Complete(context.Background(), "u", "s", "u", nil)
 	if forwarded || err == nil || !strings.Contains(err.Error(), "307") {
 		t.Fatalf("forwarded=%v err=%v", forwarded, err)
 	}
@@ -177,7 +177,7 @@ func TestComplete_ErrorsNeverCarryTheBodyOrKey(t *testing.T) {
 	}))
 	defer srv.Close()
 	for _, dialect := range []string{"", "anthropic"} {
-		_, err := New(Config{Dialect: dialect, Endpoint: srv.URL, APIKey: "sk-test", Model: "m"}).Complete(context.Background(), "user-1", "s", "u", nil)
+		_, err := New(Config{Dialect: dialect, ChatURL: chatURL(dialect, srv.URL), APIKey: "sk-test", Model: "m"}).Complete(context.Background(), "user-1", "s", "u", nil)
 		if err == nil {
 			t.Fatal("expected an error on 401")
 		}
@@ -195,7 +195,7 @@ func TestComplete_MalformedAndEmptyReplies(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = io.WriteString(w, body)
 		}))
-		_, err := New(Config{Endpoint: srv.URL, Model: "m"}).Complete(context.Background(), "user-1", "s", "u", nil)
+		_, err := New(Config{ChatURL: chatURL("", srv.URL), Model: "m"}).Complete(context.Background(), "user-1", "s", "u", nil)
 		srv.Close()
 		if err == nil {
 			t.Fatalf("body %q: expected an error", body)
@@ -210,7 +210,7 @@ func TestComplete_SignSuppliesThePerUserBearer(t *testing.T) {
 		_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"ok"}}]}`)
 	}))
 	defer srv.Close()
-	c := New(Config{Endpoint: srv.URL, APIKey: "ignored", Model: "m", Sign: func(uid string) (string, error) { return "tok-for-" + uid, nil }})
+	c := New(Config{ChatURL: chatURL("", srv.URL), APIKey: "ignored", Model: "m", Sign: func(uid string) (string, error) { return "tok-for-" + uid, nil }})
 	if _, err := c.Complete(context.Background(), "user-7", "s", "u", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestComplete_SignFailureSendsNothing(t *testing.T) {
 	called := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true }))
 	defer srv.Close()
-	c := New(Config{Endpoint: srv.URL, Model: "m", Sign: func(string) (string, error) { return "", errors.New("boom") }})
+	c := New(Config{ChatURL: chatURL("", srv.URL), Model: "m", Sign: func(string) (string, error) { return "", errors.New("boom") }})
 	if _, err := c.Complete(context.Background(), "u", "s", "u", nil); err == nil || called {
 		t.Fatalf("err=%v called=%v", err, called)
 	}
@@ -244,7 +244,7 @@ func TestComplete_SendsTheSchemaInEachDialect(t *testing.T) {
 				}
 			}))
 			defer srv.Close()
-			if _, err := New(Config{Dialect: dialect, Endpoint: srv.URL, Model: "m", JSONSchema: true}).Complete(context.Background(), "u", "s", "u", testSchema); err != nil {
+			if _, err := New(Config{Dialect: dialect, ChatURL: chatURL(dialect, srv.URL), Model: "m", JSONSchema: true}).Complete(context.Background(), "u", "s", "u", testSchema); err != nil {
 				t.Fatal(err)
 			}
 			var want, got any
@@ -300,7 +300,7 @@ func TestComplete_A400ToASchemaRetriesWithoutAndRemembers(t *testing.T) {
 				}
 			}))
 			defer srv.Close()
-			c := New(Config{Dialect: dialect, Endpoint: srv.URL, Model: "m", JSONSchema: true})
+			c := New(Config{Dialect: dialect, ChatURL: chatURL(dialect, srv.URL), Model: "m", JSONSchema: true})
 			for i := 0; i < 2; i++ {
 				out, err := c.Complete(context.Background(), "u", "s", "u", testSchema)
 				if err != nil || out != "ok" {
@@ -321,7 +321,7 @@ func TestComplete_A400WithoutASchemaIsNotRetried(t *testing.T) {
 		w.WriteHeader(http.StatusBadRequest)
 	}))
 	defer srv.Close()
-	c := New(Config{Endpoint: srv.URL, Model: "m"})
+	c := New(Config{ChatURL: chatURL("", srv.URL), Model: "m"})
 	if _, err := c.Complete(context.Background(), "u", "s", "u", nil); err == nil || calls != 1 {
 		t.Fatalf("err=%v calls=%d", err, calls)
 	}
@@ -338,7 +338,7 @@ func TestComplete_OtherErrorsToASchemaKeepSchemas(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer srv.Close()
-	c := New(Config{Endpoint: srv.URL, Model: "m", JSONSchema: true})
+	c := New(Config{ChatURL: chatURL("", srv.URL), Model: "m", JSONSchema: true})
 	if _, err := c.Complete(context.Background(), "u", "s", "u", testSchema); err == nil || calls != 1 || c.noSchema.Load() {
 		t.Fatalf("err=%v calls=%d noSchema=%v", err, calls, c.noSchema.Load())
 	}
@@ -372,7 +372,7 @@ func TestComplete_WithoutTheJSONFlagNoSchemaIsSent(t *testing.T) {
 				_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"{}"}}]}`)
 			}
 		}))
-		_, err := New(Config{Dialect: dialect, Endpoint: srv.URL, Model: "m"}).Complete(context.Background(), "u", "s", "u", testSchema)
+		_, err := New(Config{Dialect: dialect, ChatURL: chatURL(dialect, srv.URL), Model: "m"}).Complete(context.Background(), "u", "s", "u", testSchema)
 		srv.Close()
 		if err != nil {
 			t.Fatal(err)
@@ -392,7 +392,7 @@ func TestComplete_NonSuccessIsAnHTTPErrorWithoutBody(t *testing.T) {
 			_, _ = io.WriteString(w, `secret-body sk-test`)
 		}))
 		for _, dialect := range []string{"", "anthropic"} {
-			_, err := New(Config{Dialect: dialect, Endpoint: srv.URL, APIKey: "sk-test", Model: "m"}).Complete(context.Background(), "u", "s", "u", nil)
+			_, err := New(Config{Dialect: dialect, ChatURL: chatURL(dialect, srv.URL), APIKey: "sk-test", Model: "m"}).Complete(context.Background(), "u", "s", "u", nil)
 			var he *HTTPError
 			if !errors.As(err, &he) || he.StatusCode != code {
 				t.Fatalf("code %d dialect %q: err = %v", code, dialect, err)
@@ -410,7 +410,7 @@ func TestComplete_UnusableRepliesAreResponseErrors(t *testing.T) {
 		_, _ = io.WriteString(w, `not json`)
 	}))
 	defer srv.Close()
-	_, err := New(Config{Endpoint: srv.URL, Model: "m"}).Complete(context.Background(), "u", "s", "u", nil)
+	_, err := New(Config{ChatURL: chatURL("", srv.URL), Model: "m"}).Complete(context.Background(), "u", "s", "u", nil)
 	if !errors.Is(err, ErrMalformedResponse) {
 		t.Fatalf("err = %v", err)
 	}
@@ -431,7 +431,7 @@ func TestLogAttrs(t *testing.T) {
 // the way, and returns the error and its log attributes.
 func transportFailure(t *testing.T, ctx context.Context, endpoint string) (error, []any) {
 	t.Helper()
-	c := New(Config{Endpoint: endpoint, APIKey: "sk-SECRET", Model: "m"})
+	c := New(Config{ChatURL: chatURL("", endpoint), APIKey: "sk-SECRET", Model: "m"})
 	c.http.Transport = &http.Transport{}
 	_, err := c.Complete(ctx, "u", "s", "u", nil)
 	var te *TransportError
@@ -468,4 +468,11 @@ func TestLogAttrs_TransportFailureCause(t *testing.T) {
 	if _, got := transportFailure(t, ctx, srv.URL); got[3] != "timeout" || got[1] == "*ai.TransportError" {
 		t.Fatalf("timeout: attrs = %v", got)
 	}
+}
+
+func chatURL(dialect, base string) string {
+	if dialect == "anthropic" {
+		return strings.TrimRight(base, "/") + "/messages"
+	}
+	return strings.TrimRight(base, "/") + "/chat/completions"
 }

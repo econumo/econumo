@@ -343,6 +343,7 @@
       "empty": "Aucune transaction récurrente pour l’instant",
       "create": "Ajouter une transaction",
       "delete_question": "Supprimer cette transaction récurrente ?",
+      "completed_block": "Terminée ({count}) | Terminées ({count})",
       "info": "Les paiements qui se répètent selon un calendrier se trouvent ici. Le prochain paiement apparaît sur la page du compte comme non validé — rien n’est ajouté automatiquement : validez-le ou ignorez-le vous-même, et la date passe à la suivante."
     },
     "update": {
@@ -427,6 +428,7 @@
         "choose_another": "Choisir un autre fichier",
         "drop_here": "ou déposez-le ici",
         "hint": "Un fichier tableur (CSV), jusqu’à 10 Mo",
+        "ai_notice": "Pour reconnaître les colonnes, Econumo envoie la première ligne du fichier à l’IA.",
         "error": {
           "too_big": "Ce fichier dépasse 10 Mo",
           "empty": "Ce fichier est vide",
@@ -652,7 +654,8 @@
         "select_all": "Tout sélectionner",
         "deselect_all": "Tout désélectionner"
       }
-    }
+    },
+    "ai_assigned": "Défini par l'IA"
   },
   "debts": {
     "list": {
@@ -839,6 +842,11 @@
       "form": {
         "schedule": {
           "label": "Répétition"
+        },
+        "ends_on": {
+          "label": "Se termine le",
+          "placeholder": "Jamais",
+          "clear": "Effacer la date de fin"
         }
       }
     },
@@ -855,7 +863,17 @@
       "skip": "Ignorer"
     },
     "make_recurring": "Rendre récurrente",
-    "not_posted": "Non validée"
+    "not_posted": "Non validée",
+    "complete": "Terminer",
+    "complete_now": "Terminer maintenant",
+    "uncomplete": "Reprendre",
+    "complete_confirm": {
+      "title": "Terminer cette transaction récurrente ?",
+      "body": "Aucun autre paiement ne sera attendu. Les transactions déjà validées sont conservées.",
+      "confirm": "Terminer"
+    },
+    "until": "Jusqu’au {date}",
+    "ended": "Terminée le {date}"
   },
   "inbox": {
     "title": "Boîte de réception",
@@ -1230,6 +1248,9 @@
     "suggestions": {
       "dismiss": "Ignorer",
       "hint": "Règles suggérées par l'IA pour les transactions importées automatiquement. Touchez-en une pour la vérifier et l'enregistrer.",
+      "new_payee": "{name} (nouveau)",
+      "payee_archived": "Le bénéficiaire suggéré est archivé. Choisissez un bénéficiaire ou fermez.",
+      "payee_gone": "Le bénéficiaire choisi n'existe plus. Choisissez un bénéficiaire ou fermez.",
       "prompt_summary": "Suggérée pour {count} transaction | Suggérée pour {count} transactions",
       "transactions": "{count} transaction | {count} transactions"
     }
@@ -1510,7 +1531,34 @@
             "menu_item": "Fonctionnalités d'IA",
             "label": "Utiliser les fonctionnalités d'IA",
             "description": "L'IA vous aide à garder vos finances en ordre et rend Econumo plus simple à utiliser.",
-            "promise": "Vos données financières et personnelles restent privées et ne sont pas transmises à l'IA."
+            "promise": "Econumo n’envoie à l’IA que ce dont une fonctionnalité a besoin, et vous demande votre accord ou vous prévient avant d’envoyer vos données financières.",
+            "suggest_rules_label": "Suggérer des règles",
+            "suggest_fill_label": "Catégoriser automatiquement",
+            "info_button": "Quelles données l’IA utilise",
+            "info_sees": "L’IA voit :",
+            "info_payee": "le texte du commerçant que votre banque donne à la transaction",
+            "info_type": "s’il s’agit d’un revenu ou d’une dépense",
+            "info_account": "le nom et la devise du compte",
+            "info_categories": "les noms de vos catégories",
+            "info_payees": "les noms de vos bénéficiaires qui pourraient correspondre",
+            "info_locale": "votre langue et votre fuseau horaire",
+            "info_never": "Jamais envoyés : montants, soldes, plans de budget, dates, notes ou descriptions, votre nom ou votre e-mail.",
+            "info_imports_shared": "Suggérer des règles et Catégoriser automatiquement utilisent les mêmes requêtes à l’IA ; si les deux sont désactivés, elles ne sont pas faites.",
+            "suggest_rules_info": "Propose une règle d’import pour un commerçant dont les transactions importées n’ont pas de catégorie. Rien ne change tant que vous ne l’enregistrez pas.",
+            "suggest_fill_info": "Remplit la catégorie et le bénéficiaire des nouvelles transactions importées qu’aucune règle n’a catégorisées.",
+            "suggest_icons_label": "Suggérer des icônes",
+            "suggest_icons_info": "Choisit une icône pour une catégorie, un compte ou une enveloppe que vous ajoutez ou importez sans en choisir une, et en suggère une pendant que vous saisissez son nom. Une icône que vous avez choisie n’est jamais modifiée.",
+            "info_icon_name": "le nom de la catégorie, du compte ou de l’enveloppe",
+            "info_icon_type": "le type d’une catégorie : revenu ou dépense",
+            "info_icon_currency": "la devise d’un compte",
+            "import_files_label": "Analyser les fichiers importés",
+            "import_files_info": "Reconnaît les colonnes d’un fichier que vous importez (date, montant, bénéficiaire, etc.), pour que vous n’ayez pas à les associer à la main. La lecture des relevés PDF utilisera aussi ce bouton.",
+            "info_import_files_row": "la première ligne du fichier : ses noms de colonnes ou, s’il n’en a pas, les cellules de texte de la première transaction",
+            "info_import_files_types": "le type de valeurs de chaque colonne (dates, nombres, texte ou rien) et si ses nombres comportent des valeurs négatives",
+            "info_language": "votre langue",
+            "info_import_files_never": "Jamais envoyés : les autres lignes du fichier, montants, soldes, votre nom ou votre e-mail.",
+            "suggest_fill_info_new_payee": "Si le commerçant est une marque connue pour laquelle vous n’avez pas encore de bénéficiaire, un nouveau bénéficiaire est créé.",
+            "suggest_rules_info_new_payee": "Une règle suggérée peut proposer un nouveau bénéficiaire pour une marque connue ; il n’est créé que lorsque vous enregistrez la règle."
           }
         }
       }
@@ -2885,6 +2933,10 @@
       "category_type_mismatch": "Le type de catégorie doit correspondre au type de transaction.",
       "day_changed": "Cette journée a été modifiée entre-temps. Actualisez et réessayez.",
       "cannot_move": "Cette transaction ne peut pas être déplacée vers un autre jour."
+    },
+    "recurring": {
+      "completed": "Cette transaction récurrente est terminée.",
+      "ends_before_next_payment": "La date de fin doit être le jour du prochain paiement ou après."
     },
     "user": {
       "report_period_invalid": "La période du rapport est incorrecte.",

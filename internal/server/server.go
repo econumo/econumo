@@ -54,18 +54,20 @@ type Seams struct {
 	// ECONUMO_BILLING_URL is set (nil = a client with billing.Timeout); tests
 	// answer through a stub transport.
 	BillingHTTPClient *http.Client
-	// OnboardingCompleter, when non-nil, is the AI provider the onboarding
-	// savings classification asks instead of the configured one, and
-	// OnboardingRunner replaces how its background job starts; tests use them
-	// to observe the job inline without a network.
-	OnboardingCompleter apponboarding.Completer
-	OnboardingRunner    apponboarding.Runner
+	// OnboardingDecider, when non-nil, is the AI decision provider onboarding
+	// asks (savings, icon suggestions and the import's icon review) instead of
+	// the configured one, and OnboardingRunner replaces how its background
+	// jobs start; tests use them to observe the jobs inline without a network.
+	OnboardingDecider apponboarding.Decider
+	OnboardingRunner  apponboarding.Runner
 	// OnboardingScheduler replaces the timer that waits for a CSV import's
 	// last chunk before its icon review; tests fire it themselves.
 	OnboardingScheduler apponboarding.Scheduler
-	// ImportsCompleter and ImportsJobRunner do the same for the import rule
-	// suggestion job.
+	// ImportsCompleter, ImportsDecider and ImportsJobRunner do the same for the
+	// import rule suggestion job (step 1 asks the completer, step 2's payee
+	// pick the decider).
 	ImportsCompleter appimports.Completer
+	ImportsDecider   appimports.Decider
 	ImportsJobRunner func(func())
 	// TransactionCompleter replaces the AI provider the CSV column guesser asks.
 	TransactionCompleter apptransaction.Completer

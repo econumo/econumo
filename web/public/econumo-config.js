@@ -16,6 +16,7 @@ window.econumoConfig = {
   USER_DELETION_DAYS: 0,
   MCP_URL: '',
   AI_ENABLED: false,
+  AI_DECISIONS_ENABLED: false,
   IMPORT_SIMPLEFIN: false,
   FEEDBACK: true,
   ALLOW_CUSTOM_API: true,

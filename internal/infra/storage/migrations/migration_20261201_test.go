@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-func TestMigration20261127AddsUserDeletionSchema(t *testing.T) {
-	db := runUpTo(t, "user_deletion", "20261127000000")
+func TestMigration20261201AddsUserDeletionSchema(t *testing.T) {
+	db := runUpTo(t, "user_deletion", "20261201000000")
 	if _, err := db.Exec(`PRAGMA foreign_keys = ON`); err != nil {
 		t.Fatal(err)
 	}

@@ -141,7 +141,7 @@ func TestImportRuleSuggestionsRemovedWithAIConfigured(t *testing.T) {
 	cfg := baseTestConfig(db.Engine)
 	cfg.AIEnabled = true
 	cfg.AIDialect = config.AIDialectAnthropic
-	cfg.AIEndpoint = endpoint.URL + "/anthropic/v1"
+	cfg.AIChatURL = endpoint.URL + "/anthropic/v1/messages"
 	cfg.AIAPIKey = "test-key"
 	cfg.AIModel = "claude-sonnet-4-6"
 	ts := httptest.NewServer(server.BuildAPI(cfg, db.Raw, server.Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar)}))

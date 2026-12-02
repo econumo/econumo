@@ -11,8 +11,8 @@ func TestPromptFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 9 {
-		t.Fatalf("want 9 prompt files, got %d", len(entries))
+	if len(entries) != 8 {
+		t.Fatalf("want 8 prompt files, got %d", len(entries))
 	}
 	for _, e := range entries {
 		if strings.TrimSpace(load(e.Name())) == "" {
@@ -23,8 +23,7 @@ func TestPromptFiles(t *testing.T) {
 
 func TestPlaceholdersSubstituted(t *testing.T) {
 	for name, text := range map[string]string{
-		"Suggest": Suggest, "Payee": Payee, "MatchText": MatchText, "Savings": Savings, "ImportColumns": ImportColumns,
-		"CategoryIcons": CategoryIcons, "AccountIcons": AccountIcons, "SuggestIcon": SuggestIcon,
+		"Suggest": Suggest, "MatchText": MatchText, "ImportColumns": ImportColumns,
 	} {
 		if strings.TrimSpace(text) == "" {
 			t.Errorf("%s is empty", name)
@@ -33,7 +32,26 @@ func TestPlaceholdersSubstituted(t *testing.T) {
 			t.Errorf("%s keeps a placeholder", name)
 		}
 	}
-	if !strings.Contains(CategoryIcons, "Use only icons from this list: ") {
-		t.Error("icon rules missing from CategoryIcons")
+	// The decision instructions are filled for each item they ask about.
+	for name, tc := range map[string]struct {
+		text         string
+		placeholders []string
+	}{
+		"Savings":       {Savings, []string{"{{key}}", "{{name}}", "{{currency}}"}},
+		"Payee":         {Payee, []string{"{{payee}}", "{{merchants}}"}},
+		"CategoryIcons": {CategoryIcons, []string{"{{key}}", "{{name}}"}},
+		"AccountIcons":  {AccountIcons, []string{"{{key}}", "{{name}}"}},
+		"EnvelopeIcons": {EnvelopeIcons, []string{"{{key}}", "{{name}}"}},
+	} {
+		rest := tc.text
+		for _, p := range tc.placeholders {
+			if strings.Count(tc.text, p) != 1 {
+				t.Errorf("%s must carry %s once", name, p)
+			}
+			rest = strings.ReplaceAll(rest, p, "")
+		}
+		if strings.Contains(rest, "{{") || strings.Contains(rest, "}}") {
+			t.Errorf("%s keeps an unknown placeholder", name)
+		}
 	}
 }

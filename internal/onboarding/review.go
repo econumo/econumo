@@ -2,16 +2,15 @@ package onboarding
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
-	"github.com/econumo/econumo/prompts"
 )
 
 // StepImport is the import step's name in the onboarding option.
@@ -21,9 +20,9 @@ const StepImport = "import"
 // transaction it creates the budget when the user has none (over every live own
 // account outside a hidden folder, when there is one) and marks the import step
 // done. The categories and accounts steps stay open: they become reviews of
-// what the import created. After the commit, when an AI provider is configured,
-// a background request flags the savings accounts in the budget this call
-// created. The icons of
+// what the import created. After the commit, when an AI decision model is
+// configured, a background request flags the savings accounts in the budget
+// this call created. The icons of
 // what the import created were already asked for by the import itself
 // (ReviewImportedIcons), so this call asks for none.
 func (s *Service) FinishImport(ctx context.Context, userID vo.Id, req model.OnboardingFinishImportRequest) (*model.OnboardingFinishImportResult, error) {
@@ -77,8 +76,8 @@ func (s *Service) FinishImport(ctx context.Context, userID vo.Id, req model.Onbo
 	return out, nil
 }
 
-// The import review is independent requests, so a slow or failing one (the
-// icon replies take real providers 20-60 s) never holds back the others.
+// The import review is independent requests, so a slow or failing one never
+// holds back the others.
 var (
 	reviewCategories = withPart(jobIcons, "categories")
 	reviewAccounts   = withPart(jobIcons, "accounts")
@@ -127,7 +126,7 @@ type pendingIcons struct {
 // items still on a default icon are asked about. The state is in memory: a
 // restart in the quiet period drops that review.
 func (s *Service) ReviewImportedIcons(ctx context.Context, userID vo.Id, categoryIDs, accountIDs []vo.Id) {
-	if s.completer == nil {
+	if s.decider == nil {
 		return
 	}
 	created := len(categoryIDs) > 0 || len(accountIDs) > 0
@@ -190,7 +189,7 @@ func (s *Service) rearmIconReview(userID vo.Id, p *pendingIcons) {
 // out mid-import). The returned release must be called when the request ends,
 // success or failure; it restarts the quiet period when ids are pending.
 func (s *Service) ImportStarted(userID vo.Id) (release func()) {
-	if s.completer == nil {
+	if s.decider == nil {
 		return func() {}
 	}
 	key := userID.String()
@@ -239,6 +238,7 @@ func (s *Service) startIconReview(userID vo.Id, gen int) {
 	if !ok {
 		return
 	}
+	capIconReview(p)
 	if len(p.categories) > 0 {
 		only := idSet(p.categories)
 		s.runJob(userID, reviewCategories, p.facts, func(jobCtx context.Context, facts promptFacts) error {
@@ -288,6 +288,18 @@ func (s *Service) retryIconReview(userID vo.Id, p *pendingIcons, err error) {
 	p.stop = s.schedule(iconReviewQuiet, func() { s.startIconReview(userID, gen) })
 }
 
+// maxIconReviewItems caps what one review asks about: the whole review counts
+// once against RateScopeIcons, and every item is a question over the whole
+// catalogue.
+const maxIconReviewItems = 100
+
+// capIconReview keeps the first maxIconReviewItems of a review's ids,
+// categories first; the rest keep their icon.
+func capIconReview(p *pendingIcons) {
+	p.categories = p.categories[:min(len(p.categories), maxIconReviewItems)]
+	p.accounts = p.accounts[:min(len(p.accounts), maxIconReviewItems-len(p.categories))]
+}
+
 func idSet(ids []vo.Id) map[string]bool {
 	out := make(map[string]bool, len(ids))
 	for _, id := range ids {
@@ -296,52 +308,36 @@ func idSet(ids []vo.Id) map[string]bool {
 	return out
 }
 
-type reviewCategory struct {
-	Key  string `json:"key"`
-	Name string `json:"name"`
-	Type string `json:"type"`
-}
-
-type categoryIconFacts struct {
-	Timezone   string           `json:"timezone"`
-	Language   string           `json:"language"`
-	Categories []reviewCategory `json:"categories"`
-}
-
-// repaintable are the icons an item still has when nobody chose one: the
-// create-time default and the icons the CSV import gives what it creates. Only
-// such items get an AI icon; an icon the user picked is never replaced.
+// repaintable is the icon an item has when nobody chose one: the placeholder,
+// which new and imported items start on. Only such items get an AI icon; any
+// other icon, an old default such as star or wallet included, stays.
 var (
-	repaintableCategory = map[string]bool{model.DefaultIcon: true, model.LegacyDefaultIcon: true, model.ImportCategoryIcon: true}
-	repaintableAccount  = map[string]bool{model.ImportAccountIcon: true}
+	repaintableCategory = map[string]bool{model.PlaceholderIcon: true}
+	repaintableAccount  = map[string]bool{model.PlaceholderIcon: true}
 )
 
 // reviewCategoryIcons asks for an icon per active own category in only still
-// on a default icon and applies each one in the catalogue, only while the category
-// still has the icon it had when the job read it (a change the user made since
-// wins). An unusable reply changes nothing.
+// on a default icon and applies each one picked, only while the category still
+// has the icon it had when the job read it (a change the user made since
+// wins). The answers that arrived apply even when part of the request failed.
 func (s *Service) reviewCategoryIcons(ctx context.Context, userID vo.Id, facts promptFacts, only map[string]bool) error {
 	categories, err := s.steps.Categories.OwnCategories(ctx, userID)
 	if err != nil {
 		return err
 	}
-	prompt := categoryIconFacts{Timezone: facts.Timezone, Language: facts.Language, Categories: []reviewCategory{}}
-	from := map[string]string{}
-	keys := ai.NewKeys("c")
+	var items []iconItem
+	var asked, from []string
 	for _, c := range categories {
 		if only[strings.ToLower(c.Id)] && c.IsArchived == 0 && repaintableCategory[c.Icon] {
-			prompt.Categories = append(prompt.Categories, reviewCategory{Key: keys.Key(strings.ToLower(c.Id)), Name: c.Name, Type: c.Type})
-			from[strings.ToLower(c.Id)] = c.Icon
+			items = append(items, iconItem{Key: "c" + strconv.Itoa(len(items)+1), Name: c.Name, Type: c.Type})
+			asked, from = append(asked, c.Id), append(from, c.Icon)
 		}
 	}
-	if len(prompt.Categories) == 0 {
-		return nil
+	pool := &iconPool{
+		lock:  func() func() { return s.lockCategoryIcons(userID) },
+		taken: func(ctx context.Context) (map[string]bool, error) { return s.takenCategoryIcons(ctx, userID) },
 	}
-	icons, err := s.askIcons(ctx, userID, prompts.CategoryIcons, categoryIconsSchema, prompt, keys, reviewCategories.part)
-	if err != nil {
-		return err
-	}
-	return s.applyIcons(icons, from, func(id vo.Id, from, to string) error {
+	return s.reviewIcons(ctx, userID, facts, items, model.SuggestIconCategory, pool, asked, from, func(id vo.Id, from, to string) error {
 		_, err := s.steps.Categories.ReplaceIcon(ctx, userID, id, from, to)
 		return err
 	})
@@ -354,26 +350,120 @@ func (s *Service) reviewAccountIcons(ctx context.Context, userID vo.Id, facts pr
 	if err != nil {
 		return err
 	}
-	prompt := promptFacts{Timezone: facts.Timezone, Language: facts.Language, Accounts: []promptAccount{}}
-	from := map[string]string{}
-	keys := ai.NewKeys("a")
+	var items []iconItem
+	var asked, from []string
 	for _, a := range accounts {
 		if only[strings.ToLower(a.ID)] && repaintableAccount[a.Icon] {
-			prompt.Accounts = append(prompt.Accounts, promptAccount{Key: keys.Key(strings.ToLower(a.ID)), Name: a.Name, Currency: a.CurrencyCode})
-			from[strings.ToLower(a.ID)] = a.Icon
+			items = append(items, iconItem{Key: "a" + strconv.Itoa(len(items)+1), Name: a.Name, Currency: a.CurrencyCode})
+			asked, from = append(asked, a.ID), append(from, a.Icon)
 		}
 	}
-	if len(prompt.Accounts) == 0 {
-		return nil
-	}
-	icons, err := s.askIcons(ctx, userID, prompts.AccountIcons, accountIconsSchema, prompt, keys, reviewAccounts.part)
-	if err != nil {
-		return err
-	}
-	return s.applyIcons(icons, from, func(id vo.Id, from, to string) error {
+	return s.reviewIcons(ctx, userID, facts, items, model.SuggestIconAccount, nil, asked, from, func(id vo.Id, from, to string) error {
 		_, err := s.steps.Accounts.ReplaceIcon(ctx, userID, id, from, to)
 		return err
 	})
+}
+
+// iconPool is a kind whose items get distinct icons (a user's categories, a
+// budget's envelopes): lock holds its assignment from reading the icons in
+// use to the last write, taken reads them.
+type iconPool struct {
+	lock  func() func()
+	taken func(ctx context.Context) (map[string]bool, error)
+}
+
+// reviewIcons asks about items (asked and from hold each item's id and icon,
+// by index) and replaces each icon picked; the first write error, else the
+// request's error, is returned after trying them all. Items of a pool get
+// distinct icons nothing else in it shows; without one (accounts) each item
+// gets its own top pick, so two accounts may share one (the model rates every
+// card credit_card and nothing else, so a distinct rule left cards blank).
+// Each part of the request carries only its own items, and the icon gate is
+// re-read before each part: an opt-out mid-review sends no further part.
+func (s *Service) reviewIcons(ctx context.Context, userID vo.Id, facts promptFacts, items []iconItem, kind string, pool *iconPool, asked, from []string, replace func(id vo.Id, from, to string) error) error {
+	if len(items) == 0 {
+		return nil
+	}
+	answers, askErr := s.askIcons(ctx, userID, facts, items, kind)
+	picked := make(map[string]string, len(items))
+	if pool != nil {
+		// The AI call stays outside the lock: a review waiting on another's
+		// answers would spend its own timeout.
+		defer pool.lock()()
+		// Read after the answers, so an icon the user picked meanwhile counts.
+		// Without the taken icons the review would hand out the duplicates it
+		// exists to avoid, so it writes nothing.
+		taken, err := pool.taken(ctx)
+		if err != nil {
+			return err
+		}
+		order := make([]string, len(items))
+		for i, it := range items {
+			order[i] = it.Key
+		}
+		picked = assignIcons(order, answers, taken, iconThreshold)
+	} else {
+		for _, it := range items {
+			if icon := pickedIcon(answers[it.Key]); icon != "" {
+				picked[it.Key] = icon
+			}
+		}
+	}
+	var firstErr error
+	for i, it := range items {
+		icon, ok := picked[it.Key]
+		if !ok || icon == from[i] {
+			continue
+		}
+		id, err := vo.ParseId(asked[i])
+		if err == nil {
+			err = replace(id, from[i], icon)
+		}
+		if err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	if firstErr != nil {
+		return firstErr
+	}
+	return askErr
+}
+
+// takenCategoryIcons are the icons the user's categories show. The reviewed
+// ones show the placeholder, which is never an AI choice.
+func (s *Service) takenCategoryIcons(ctx context.Context, userID vo.Id) (map[string]bool, error) {
+	if s.iconUsage == nil {
+		return nil, nil
+	}
+	used, err := s.iconUsage.UsedIcons(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	taken := make(map[string]bool, len(used))
+	for _, icon := range used {
+		taken[icon] = true
+	}
+	return taken, nil
+}
+
+// askIcons sends one icon question per item, in parts of
+// iconQuestionsPerRequest, and returns the answers keyed by item key.
+func (s *Service) askIcons(ctx context.Context, userID vo.Id, facts promptFacts, items []iconItem, kind string) (map[string]ai.Answer, error) {
+	byKey := make(map[string]iconItem, len(items))
+	for _, it := range items {
+		byKey[it.Key] = it
+	}
+	stateFor := func(ctx context.Context, keys []string) (any, bool) {
+		if !s.mayAskIcons(ctx, userID) {
+			return nil, false
+		}
+		part := make([]iconItem, 0, len(keys))
+		for _, k := range keys {
+			part = append(part, byKey[k])
+		}
+		return iconState{Timezone: facts.Timezone, Language: facts.Language, Items: part}, true
+	}
+	return ai.DecideAllParts(ctx, s.decider, userID.String(), buildIconDecision(facts, items, kind), iconQuestionsPerRequest, stateFor)
 }
 
 // reviewSavings asks which live own accounts are savings, with the
@@ -388,79 +478,4 @@ func (s *Service) reviewSavings(ctx context.Context, userID, budgetID vo.Id, fac
 		ids = append(ids, vo.MustParseId(a.ID))
 	}
 	return s.classify(ctx, userID, budgetID, ids, facts)
-}
-
-// askIcons sends one icon request and reads the {part:[{key, icon}]} list out
-// of the reply (tolerating a code fence or prose around it) into a map from
-// the lower-cased ids the keys stand for; a repeated key keeps its first icon,
-// and keys the request never issued are dropped and counted in a WARN.
-func (s *Service) askIcons(ctx context.Context, userID vo.Id, system string, schema *ai.Schema, prompt any, keys *ai.Keys, part string) (map[string]string, error) {
-	body, err := json.Marshal(prompt)
-	if err != nil {
-		return nil, err
-	}
-	if !s.mayAsk(ctx, userID) {
-		return nil, nil
-	}
-	raw, err := s.completer.Complete(ctx, userID.String(), system, string(body), schema)
-	if err != nil {
-		return nil, err
-	}
-	byKey, err := parseIcons(raw, part)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]string, len(byKey))
-	unknown := 0
-	for key, icon := range byKey {
-		if id, ok := keys.ID(key); ok {
-			out[id] = icon
-		} else {
-			unknown++
-		}
-	}
-	ai.LogUnknownKeys(userID.String(), part, unknown)
-	return out, nil
-}
-
-func parseIcons(raw, key string) (map[string]string, error) {
-	start, end := strings.Index(raw, "{"), strings.LastIndex(raw, "}")
-	if start < 0 || end <= start {
-		return nil, MalformedReplyError{}
-	}
-	var parsed map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(raw[start:end+1]), &parsed); err != nil {
-		return nil, MalformedReplyError{}
-	}
-	var icons []struct {
-		Key  string `json:"key"`
-		Icon string `json:"icon"`
-	}
-	if err := json.Unmarshal(parsed[key], &icons); err != nil && parsed[key] != nil {
-		return nil, MalformedReplyError{}
-	}
-	out := make(map[string]string, len(icons))
-	for _, it := range icons {
-		k := strings.ToLower(strings.TrimSpace(it.Key))
-		if _, seen := out[k]; !seen && k != "" {
-			out[k] = strings.TrimSpace(it.Icon)
-		}
-	}
-	return out, nil
-}
-
-// applyIcons replaces each asked-about item's icon with a catalogue icon from
-// the reply; the first error is returned after trying them all.
-func (s *Service) applyIcons(icons, from map[string]string, replace func(id vo.Id, from, to string) error) error {
-	var firstErr error
-	for id, icon := range icons {
-		old, asked := from[id]
-		if !asked || !iconSet[icon] || icon == old {
-			continue
-		}
-		if err := replace(vo.MustParseId(id), old, icon); err != nil && firstErr == nil {
-			firstErr = err
-		}
-	}
-	return firstErr
 }

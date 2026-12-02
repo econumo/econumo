@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { act } from 'react'
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { http, HttpResponse } from 'msw'
+import { toast } from 'sonner'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureUser } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
@@ -287,8 +288,14 @@ it('toggles the analytics preference', async () => {
   await waitFor(() => expect(toggle).not.toBeChecked())
 })
 
+it('shows the AI features row with only the decision model configured', async () => {
+  window.econumoConfig = { AI_DECISIONS_ENABLED: true }
+  renderPage()
+  expect(await screen.findByRole('button', { name: 'AI features' })).toBeInTheDocument()
+})
+
 it('hides the AI features row when the server has no AI', async () => {
-  window.econumoConfig = { AI_ENABLED: false }
+  window.econumoConfig = { AI_ENABLED: false, AI_DECISIONS_ENABLED: false }
   renderPage()
   expect(await screen.findByText('Sign-in methods')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'AI features' })).not.toBeInTheDocument()
@@ -317,7 +324,7 @@ it('turns AI features off, tracks it and refreshes the suggestions', async () =>
   const dialog = await screen.findByRole('dialog')
   const texts = Array.from(dialog.querySelectorAll('p'), (p) => p.textContent)
   expect(texts).toEqual([
-    'Your financial and personal data stays private and is never sent to AI.',
+    'Econumo sends AI only what a feature needs, and asks or tells you before any of your financial data is sent.',
     'AI helps you keep your finances organized and makes Econumo easier to use.',
   ])
   const toggle = within(dialog).getByRole('switch', { name: /use ai features/i })
@@ -609,4 +616,393 @@ describe('Delete my account when inactive', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: rowName, hidden: true })).toHaveTextContent('12 months')
   })
+})
+
+it('shows the import suggestion switches only while AI is on and saves a change', async () => {
+  window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
+  vi.mocked(trackEvent).mockClear()
+  let body: unknown
+  server.use(
+    http.post('*/api/v1/user/update-ai-suggestions', async ({ request }) => {
+      body = await request.json()
+      return HttpResponse.json({
+        success: true, message: '',
+        data: { user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai_suggest_rules', value: '0' }] } },
+      })
+    }),
+  )
+  const user = userEvent.setup()
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: 'AI features' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).queryByText('Imports')).toBeNull()
+  expect(within(dialog).getAllByRole('switch').map((s) => s.id)).toEqual(['profile-ai', 'profile-ai-suggest-fill', 'profile-ai-suggest-rules', 'profile-ai-suggest-icons', 'profile-ai-import-files'])
+  const rules = within(dialog).getByRole('switch', { name: 'Suggest rules' })
+  expect(rules).toBeChecked()
+  expect(within(dialog).getByRole('switch', { name: 'Auto-categorize' })).toBeChecked()
+
+  await user.click(rules)
+
+  await waitFor(() => expect(body).toEqual({ suggestRules: false, suggestFill: true, suggestIcons: true, importFiles: true }))
+  await waitFor(() => expect(rules).not.toBeChecked())
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: false, fill: true, icons: true, importFiles: true })
+})
+
+it.each([
+  ['the chat model only', { AI_ENABLED: true }, ['profile-ai', 'profile-ai-suggest-fill', 'profile-ai-suggest-rules', 'profile-ai-import-files']],
+  ['the decision model only', { AI_DECISIONS_ENABLED: true }, ['profile-ai', 'profile-ai-suggest-icons']],
+  ['both models', { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }, ['profile-ai', 'profile-ai-suggest-fill', 'profile-ai-suggest-rules', 'profile-ai-suggest-icons', 'profile-ai-import-files']],
+])('with %s, the AI dialog shows only the switches the server can serve', async (_name, config, switches) => {
+  window.econumoConfig = config
+  const user = userEvent.setup()
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: 'AI features' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getAllByRole('switch').map((s) => s.id)).toEqual(switches)
+  expect(within(dialog).getAllByRole('button', { name: 'What data the AI uses' })).toHaveLength(switches.length - 1)
+})
+
+it('shows the Suggest icons switch only while AI is on, saves a change and disables it offline', async () => {
+  window.econumoConfig = { AI_DECISIONS_ENABLED: true }
+  vi.mocked(trackEvent).mockClear()
+  let body: unknown
+  server.use(
+    http.post('*/api/v1/user/update-ai-suggestions', async ({ request }) => {
+      body = await request.json()
+      return HttpResponse.json({
+        success: true, message: '',
+        data: { user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai_suggest_icons', value: '0' }] } },
+      })
+    }),
+  )
+  const user = userEvent.setup()
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: 'AI features' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).queryByText('Icons')).toBeNull()
+  const icons = within(dialog).getByRole('switch', { name: 'Suggest icons' })
+  expect(icons).toBeChecked()
+  act(() => onlineManager.setOnline(false))
+  try {
+    expect(icons).toBeDisabled()
+  } finally {
+    act(() => onlineManager.setOnline(true))
+  }
+
+  await user.click(icons)
+
+  await waitFor(() => expect(body).toEqual({ suggestRules: true, suggestFill: true, suggestIcons: false, importFiles: true }))
+  await waitFor(() => expect(icons).not.toBeChecked())
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: true, fill: true, icons: false, importFiles: true })
+})
+
+it('the Analyze import files switch comes last, on by default, disabled offline, and saves with the others', async () => {
+  window.econumoConfig = { AI_ENABLED: true }
+  vi.mocked(trackEvent).mockClear()
+  let body: unknown
+  server.use(
+    http.post('*/api/v1/user/update-ai-suggestions', async ({ request }) => {
+      body = await request.json()
+      return HttpResponse.json({
+        success: true, message: '',
+        data: { user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai_import_files', value: '0' }] } },
+      })
+    }),
+  )
+  const user = userEvent.setup()
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: 'AI features' }))
+  const dialog = await screen.findByRole('dialog')
+  const files = within(dialog).getByRole('switch', { name: 'Analyze import files' })
+  expect(within(dialog).getAllByRole('switch').at(-1)).toBe(files)
+  expect(files).toBeChecked()
+  act(() => onlineManager.setOnline(false))
+  try {
+    expect(files).toBeDisabled()
+  } finally {
+    act(() => onlineManager.setOnline(true))
+  }
+
+  await user.click(files)
+
+  await waitFor(() => expect(body).toEqual({ suggestRules: true, suggestFill: true, suggestIcons: true, importFiles: false }))
+  await waitFor(() => expect(files).not.toBeChecked())
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: true, fill: true, icons: true, importFiles: false })
+})
+
+it('suggestion toggles are sent one at a time, so the latest toggle wins on the server and in the cache', async () => {
+  window.econumoConfig = { AI_ENABLED: true }
+  const bodies: { suggestRules: boolean; suggestFill: boolean; suggestIcons: boolean; importFiles: boolean }[] = []
+  const releases: (() => void)[] = []
+  let inFlight = 0
+  let maxInFlight = 0
+  server.use(
+    http.post('*/api/v1/user/update-ai-suggestions', async ({ request }) => {
+      const body = (await request.json()) as { suggestRules: boolean; suggestFill: boolean; suggestIcons: boolean; importFiles: boolean }
+      bodies.push(body)
+      inFlight++
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      await new Promise<void>((resolve) => releases.push(resolve))
+      inFlight--
+      const options = [
+        ...fixtureUser.options,
+        { name: 'ai_suggest_rules', value: body.suggestRules ? '1' : '0' },
+        { name: 'ai_suggest_fill', value: body.suggestFill ? '1' : '0' },
+        { name: 'ai_suggest_icons', value: body.suggestIcons ? '1' : '0' },
+        { name: 'ai_import_files', value: body.importFiles ? '1' : '0' },
+      ]
+      return HttpResponse.json({ success: true, message: '', data: { user: { ...fixtureUser, options } } })
+    }),
+  )
+  const user = userEvent.setup()
+  const queryClient = renderPage()
+  await user.click(await screen.findByRole('button', { name: 'AI features' }))
+  const dialog = await screen.findByRole('dialog')
+  const rules = within(dialog).getByRole('switch', { name: 'Suggest rules' })
+  const fill = within(dialog).getByRole('switch', { name: 'Auto-categorize' })
+
+  await user.click(rules)
+  await waitFor(() => expect(bodies).toHaveLength(1))
+  expect(rules).not.toBeChecked()
+  await user.click(fill)
+  expect(fill).not.toBeChecked()
+  // the second write waits for the first answer: concurrent, it could commit first and lose
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(bodies).toHaveLength(1)
+
+  // the first answer (fill still on) must not flip fill back while the second is queued
+  releases[0]()
+  await waitFor(() => expect(bodies).toHaveLength(2))
+  expect(fill).not.toBeChecked()
+  expect(bodies).toEqual([{ suggestRules: false, suggestFill: true, suggestIcons: true, importFiles: true }, { suggestRules: false, suggestFill: false, suggestIcons: true, importFiles: true }])
+  releases[1]()
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: false, fill: false, icons: true, importFiles: true }))
+  expect(maxInFlight).toBe(1)
+  const cached = queryClient.getQueryData<typeof fixtureUser>(queryKeys.user)
+  expect(cached?.options.filter((o) => o.name.startsWith('ai_suggest_'))).toEqual([
+    { name: 'ai_suggest_rules', value: '0' },
+    { name: 'ai_suggest_fill', value: '0' },
+    { name: 'ai_suggest_icons', value: '1' },
+  ])
+  expect(rules).not.toBeChecked()
+  expect(fill).not.toBeChecked()
+})
+
+it.each([
+  ['a refusal', () => HttpResponse.json({ success: false, message: 'Not allowed', code: 0, errors: {} }, { status: 400 }), ['Not allowed']],
+  ['no response', () => HttpResponse.error(), [expect.any(String), { id: 'no-response' }]],
+  // the API client's own readonly toast, not a second one
+  ['402 readonly', () => HttpResponse.json({ success: false, message: 'Read-only access', code: 0, errors: {} }, { status: 402 }), [expect.any(String), { id: 'subscription-readonly' }]],
+])('a failed suggestion switch change (%s) flips back with one error toast', async (_name, respond, args) => {
+  window.econumoConfig = { AI_ENABLED: true }
+  const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
+  onTestFinished(() => toastError.mockRestore())
+  server.use(http.post('*/api/v1/user/update-ai-suggestions', respond))
+  const user = userEvent.setup()
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: 'AI features' }))
+  const dialog = await screen.findByRole('dialog')
+  const rules = within(dialog).getByRole('switch', { name: 'Suggest rules' })
+
+  await user.click(rules)
+
+  await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1))
+  expect(toastError).toHaveBeenCalledWith(...args)
+  await waitFor(() => expect(rules).toBeChecked())
+})
+
+it('a late suggestion switch answer does not revert the main AI switch changed meanwhile', async () => {
+  window.econumoConfig = { AI_ENABLED: true }
+  vi.mocked(trackEvent).mockClear()
+  let release: () => void = () => {}
+  let answered = false
+  server.use(
+    http.post('*/api/v1/user/update-ai-suggestions', async () => {
+      await new Promise<void>((resolve) => { release = resolve })
+      answered = true
+      // the user as this write saw it: main switch still on
+      return HttpResponse.json({
+        success: true, message: '',
+        data: { user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai_suggest_rules', value: '0' }, { name: 'ai_suggest_fill', value: '1' }] } },
+      })
+    }),
+    http.post('*/api/v1/user/update-ai', () =>
+      HttpResponse.json({
+        success: true, message: '',
+        data: { user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai', value: '0' }] } },
+      })),
+  )
+  const user = userEvent.setup()
+  const queryClient = renderPage()
+  await user.click(await screen.findByRole('button', { name: 'AI features' }))
+  const dialog = await screen.findByRole('dialog')
+  await user.click(within(dialog).getByRole('switch', { name: 'Suggest rules' }))
+  const main = within(dialog).getByRole('switch', { name: /use ai features/i })
+  await user.click(main)
+  await waitFor(() => expect(main).not.toBeChecked())
+
+  release()
+  await waitFor(() => expect(answered).toBe(true))
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_SUGGESTIONS_UPDATE, { rules: false, fill: true, icons: true, importFiles: true }))
+  expect(main).not.toBeChecked()
+  const options = queryClient.getQueryData<typeof fixtureUser>(queryKeys.user)?.options ?? []
+  expect(options).toContainEqual({ name: 'ai', value: '0' })
+  expect(options).toContainEqual({ name: 'ai_suggest_rules', value: '0' })
+})
+
+it('disables the import suggestion switches offline', async () => {
+  window.econumoConfig = { AI_ENABLED: true }
+  const user = userEvent.setup()
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: 'AI features' }))
+  const dialog = await screen.findByRole('dialog')
+  act(() => onlineManager.setOnline(false))
+  try {
+    expect(within(dialog).getByRole('switch', { name: 'Suggest rules' })).toBeDisabled()
+    expect(within(dialog).getByRole('switch', { name: 'Auto-categorize' })).toBeDisabled()
+  } finally {
+    act(() => onlineManager.setOnline(true))
+  }
+})
+
+it('hides the import suggestion switches once AI is turned off', async () => {
+  window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
+  server.use(
+    http.post('*/api/v1/user/update-ai', () =>
+      HttpResponse.json({
+        success: true, message: '',
+        data: { user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai', value: '0' }] } },
+      })),
+  )
+  const user = userEvent.setup()
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: 'AI features' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getByRole('switch', { name: 'Suggest rules' })).toBeInTheDocument()
+
+  await user.click(within(dialog).getByRole('switch', { name: /use ai features/i }))
+
+  await waitFor(() => expect(within(dialog).queryByRole('switch', { name: 'Suggest rules' })).not.toBeInTheDocument())
+  expect(within(dialog).queryByRole('switch', { name: 'Suggest icons' })).not.toBeInTheDocument()
+})
+
+// the info modal's own Close button, not the desktop dialog's corner X
+const infoCloseButton = (info: HTMLElement) =>
+  within(info).getAllByRole('button', { name: 'Close' }).find((b) => b.dataset.slot !== 'dialog-close')!
+
+it('an info button by each AI switch opens a modal on what data the AI uses', async () => {
+  window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
+  vi.mocked(trackEvent).mockClear()
+  const user = userEvent.setup()
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: 'AI features' }))
+  const dialog = await screen.findByRole('dialog', { name: 'AI features' })
+  const infos = within(dialog).getAllByRole('button', { name: 'What data the AI uses' })
+  expect(infos).toHaveLength(4)
+  const [fill, rules, icons, files] = infos
+  expect(files).toHaveAccessibleDescription('Analyze import files')
+  expect(rules).toHaveAccessibleDescription('Suggest rules')
+  expect(fill).toHaveAccessibleDescription('Auto-categorize')
+  expect(icons).toHaveAccessibleDescription('Suggest icons')
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+
+  await user.click(rules)
+  const rulesInfo = await screen.findByRole('dialog', { name: 'Suggest rules' })
+  expect(within(rulesInfo).getByText(/^Proposes an import rule for a merchant/)).toBeInTheDocument()
+  expect(within(rulesInfo).getByText("A suggested rule can propose a new payee for a well-known brand; it's created only when you save the rule.")).toBeInTheDocument()
+  expect(within(rulesInfo).getByText('The AI sees:')).toBeInTheDocument()
+  expect(within(rulesInfo).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    'the merchant text your bank gives the transaction',
+    'whether it is income or an expense',
+    "the account's name and currency",
+    'your category names',
+    'the names of your payees that might match',
+    'your language and time zone',
+  ])
+  expect(within(rulesInfo).getByText('Never sent: amounts, balances, budget plans, dates, notes or descriptions, your name or email.')).toBeInTheDocument()
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_INFO_OPEN, { feature: 'suggest_rules' })
+
+  // Escape closes the info modal and leaves the AI dialog open
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Suggest rules' })).not.toBeInTheDocument())
+  expect(screen.getByRole('dialog', { name: 'AI features' })).toBeInTheDocument()
+  await waitFor(() => expect(rules).toHaveFocus())
+
+  await user.click(fill)
+  const fillInfo = await screen.findByRole('dialog', { name: 'Auto-categorize' })
+  expect(within(fillInfo).getByText('Fills in the category and payee of new imported transactions that no rule categorized.')).toBeInTheDocument()
+  expect(within(fillInfo).getByText("If the merchant is a well-known brand you don't have a payee for yet, a new payee is created.")).toBeInTheDocument()
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_INFO_OPEN, { feature: 'suggest_fill' })
+
+  vi.mocked(trackEvent).mockClear()
+  await user.click(infoCloseButton(fillInfo))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Auto-categorize' })).not.toBeInTheDocument())
+  expect(trackEvent).not.toHaveBeenCalled()
+
+  await user.click(icons)
+  const iconsInfo = await screen.findByRole('dialog', { name: 'Suggest icons' })
+  expect(within(iconsInfo).getByText(/^Picks an icon for a category, account or envelope/)).toBeInTheDocument()
+  expect(within(iconsInfo).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    'the name of the category, account or envelope',
+    "a category's type: income or expense",
+    "an account's currency",
+    'your language and time zone',
+  ])
+  expect(within(iconsInfo).getByText('Never sent: amounts, balances, budget plans, dates, notes or descriptions, your name or email.')).toBeInTheDocument()
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_INFO_OPEN, { feature: 'suggest_icons' })
+  await user.click(infoCloseButton(iconsInfo))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Suggest icons' })).not.toBeInTheDocument())
+  await waitFor(() => expect(icons).toHaveFocus())
+
+  await user.click(files)
+  const filesInfo = await screen.findByRole('dialog', { name: 'Analyze import files' })
+  expect(within(filesInfo).getByText(/^Recognizes the columns of a file you import/)).toBeInTheDocument()
+  expect(within(filesInfo).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    "the file's first row: its column names, or the text cells of the first transaction when the file has none",
+    'what kind of values each column holds (dates, numbers, text or nothing) and whether its numbers include negative ones',
+    'your language',
+  ])
+  expect(within(filesInfo).getByText('Never sent: the other rows of the file, amounts, balances, your name or email.')).toBeInTheDocument()
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_INFO_OPEN, { feature: 'import_files' })
+  await user.click(infoCloseButton(filesInfo))
+  await waitFor(() => expect(files).toHaveFocus())
+
+  expect(within(dialog).getByRole('switch', { name: /use ai features/i })).toBeChecked()
+  expect(within(dialog).getByRole('switch', { name: 'Suggest rules' })).toBeChecked()
+  expect(within(dialog).getByRole('switch', { name: 'Suggest icons' })).toBeChecked()
+})
+
+it('the AI info buttons work offline and the switches still save', async () => {
+  window.econumoConfig = { AI_ENABLED: true }
+  let body: unknown
+  server.use(
+    http.post('*/api/v1/user/update-ai-suggestions', async ({ request }) => {
+      body = await request.json()
+      return HttpResponse.json({
+        success: true, message: '',
+        data: { user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai_suggest_fill', value: '0' }] } },
+      })
+    }),
+  )
+  const user = userEvent.setup()
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: 'AI features' }))
+  const dialog = await screen.findByRole('dialog')
+  const fillInfo = within(dialog).getAllByRole('button', { name: 'What data the AI uses' })[0]
+  act(() => onlineManager.setOnline(false))
+  try {
+    expect(fillInfo).toBeEnabled()
+    await user.click(fillInfo)
+    const info = await screen.findByRole('dialog', { name: 'Auto-categorize' })
+    await user.click(infoCloseButton(info))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Auto-categorize' })).not.toBeInTheDocument())
+  } finally {
+    act(() => onlineManager.setOnline(true))
+  }
+
+  const fill = within(dialog).getByRole('switch', { name: 'Auto-categorize' })
+  await user.click(fill)
+
+  await waitFor(() => expect(body).toEqual({ suggestRules: true, suggestFill: false, suggestIcons: true, importFiles: true }))
+  await waitFor(() => expect(fill).not.toBeChecked())
 })

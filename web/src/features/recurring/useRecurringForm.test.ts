@@ -134,3 +134,31 @@ describe('useRecurringForm', () => {
     expect(payload.accountRecipientId).toBe('a2')
   })
 })
+
+describe('endsAt', () => {
+  const rt = {
+    id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '50',
+    categoryId: 'c1', payeeId: null, tagId: null, labelIds: [], description: 'rent',
+    schedule: 'monthly', nextPaymentAt: '2026-09-01 00:00:00', endsAt: '2027-03-15 00:00:00', completedAt: null,
+  } as unknown as RecurringDto
+
+  it('an edit starts from the stored end date and sends it back', () => {
+    const s = initialRecurringFormState({ recurring: rt }, accounts)
+    expect(s.endsAt).toBe('2027-03-15 00:00:00')
+    expect(buildRecurringPayload(s).endsAt).toBe('2027-03-15 00:00:00')
+  })
+
+  it('an edit always carries endsAt, null once cleared or never set', () => {
+    const s = initialRecurringFormState({ recurring: rt }, accounts)
+    expect(buildRecurringPayload({ ...s, endsAt: null })).toHaveProperty('endsAt', null)
+    const legacy = initialRecurringFormState({ recurring: { ...rt, endsAt: undefined } as unknown as RecurringDto }, accounts)
+    expect(legacy.endsAt).toBeNull()
+  })
+
+  it('a new template has no end date until one is chosen', () => {
+    const s = initialRecurringFormState({}, accounts)
+    expect(s.endsAt).toBeNull()
+    expect(buildRecurringPayload(s)).toHaveProperty('endsAt', null)
+    expect(buildRecurringPayload({ ...s, endsAt: '2027-01-31 00:00:00' }).endsAt).toBe('2027-01-31 00:00:00')
+  })
+})

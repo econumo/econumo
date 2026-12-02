@@ -340,6 +340,7 @@ type ImportSuggestion struct {
 	Status          string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	PayeeName       *string
 }
 
 type ImportSuggestionLink struct {
@@ -366,6 +367,7 @@ type ImportTransactionLink struct {
 	AppliedTagID          *string
 	AppliedRuleID         *string
 	ImportedAt            time.Time
+	AssignedBy            *string
 }
 
 type Label struct {
@@ -494,6 +496,8 @@ type RecurringTransaction struct {
 	ScheduledDay       int16
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	EndsAt             *time.Time
+	CompletedAt        *time.Time
 }
 
 type RecurringTransactionsLabel struct {
