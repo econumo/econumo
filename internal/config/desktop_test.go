@@ -88,7 +88,7 @@ func TestApplyDesktopMode_ForcesProfile(t *testing.T) {
 	if c.AdminPort != "" || c.AdminToken != "" {
 		t.Error("admin listener must be cleared")
 	}
-	if c.TrialDays != 0 || c.EmailVerification || !c.AllowRegistration || c.PasswordLoginDisabled {
+	if c.TrialDays != 0 || c.EmailVerification || c.AllowRegistration || c.PasswordLoginDisabled {
 		t.Error("account profile not forced")
 	}
 	if !c.CheckUpdates {
@@ -107,5 +107,32 @@ func TestApplyDesktopMode_ForcesProfile(t *testing.T) {
 	pg := Config{DatabaseDriver: "postgresql"}
 	if err := ApplyDesktopMode(&pg); err == nil {
 		t.Error("postgresql must be refused")
+	}
+}
+
+func TestApplyDesktopMode_ForcesAutoConnectAndNoRegistration(t *testing.T) {
+	c := Config{DatabaseDriver: "sqlite", AllowRegistration: true}
+	if err := ApplyDesktopMode(&c); err != nil {
+		t.Fatal(err)
+	}
+	if !c.AutoConnect || c.AllowRegistration {
+		t.Fatalf("AutoConnect=%v AllowRegistration=%v", c.AutoConnect, c.AllowRegistration)
+	}
+}
+
+func TestLoad_AutoConnectDefaultsOffAndParsesStrictly(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	t.Setenv("PORT", "8181")
+	c, err := Load()
+	if err != nil || c.AutoConnect {
+		t.Fatalf("unset: AutoConnect=%v err=%v", c.AutoConnect, err)
+	}
+	t.Setenv("ECONUMO_AUTO_CONNECT", "true")
+	if c, err = Load(); err != nil || !c.AutoConnect {
+		t.Fatalf("true: AutoConnect=%v err=%v", c.AutoConnect, err)
+	}
+	t.Setenv("ECONUMO_AUTO_CONNECT", "maybe")
+	if _, err = Load(); err == nil || !strings.Contains(err.Error(), "ECONUMO_AUTO_CONNECT") {
+		t.Fatalf("maybe: err=%v", err)
 	}
 }

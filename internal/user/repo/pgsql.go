@@ -52,6 +52,10 @@ func (pgsqlQuerier) ListUserIDs(ctx context.Context, db backend.DBTX) ([]string,
 	return pgsqlgen.New(db).ListUserIDs(ctx)
 }
 
+func (pgsqlQuerier) ListActiveUserIDs(ctx context.Context, db backend.DBTX) ([]string, error) {
+	return pgsqlgen.New(db).ListActiveUserIDs(ctx)
+}
+
 func (pgsqlQuerier) ListUserIDsMissingOption(ctx context.Context, db backend.DBTX, name string) ([]string, error) {
 	return pgsqlgen.New(db).ListUserIDsMissingOption(ctx, name)
 }

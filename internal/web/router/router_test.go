@@ -550,13 +550,12 @@ func TestServedConfig_DesktopMode(t *testing.T) {
 		Port:                "47000",
 		DesktopExecutable:   "/Applications/Econumo.app/Contents/MacOS/Econumo",
 		AppleWalletDisabled: true,
-		AllowRegistration:   true,
 	})
 	for _, want := range []string{
 		`"APP_MODE":"desktop"`, `"IMPORT_APPLE_WALLET":false`,
 		`"DESKTOP_MCP_URL":"http://127.0.0.1:47000/mcp"`,
 		`"DESKTOP_EXECUTABLE":"/Applications/Econumo.app/Contents/MacOS/Econumo"`,
-		`"AI_ENABLED":false`, `"ALLOW_REGISTRATION":true`, `"MCP_URL":""`, `"ALLOW_CUSTOM_API":false`,
+		`"AI_ENABLED":false`, `"ALLOW_REGISTRATION":false`, `"MCP_URL":""`, `"ALLOW_CUSTOM_API":false`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %s:\n%s", want, body)

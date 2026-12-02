@@ -107,6 +107,9 @@ type Repository interface {
 	// registration).
 	ListIDs(ctx context.Context) ([]vo.Id, error)
 
+	// ListActiveUserIDs returns the ids of every active account, oldest first.
+	ListActiveUserIDs(ctx context.Context) ([]vo.Id, error)
+
 	// ListUserIDsMissingOption returns every user id with no row for the given
 	// option name; it exists for the analytics-preference backfill.
 	ListUserIDsMissingOption(ctx context.Context, name string) ([]vo.Id, error)

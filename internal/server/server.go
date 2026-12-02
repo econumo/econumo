@@ -297,6 +297,9 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if cfg.PasswordLoginDisabled {
 		userSvc.DisablePasswordLogin()
 	}
+	if cfg.AutoConnect {
+		userSvc.EnableAutoConnect(NewUserAutoConnector(cfg.DatabaseDriver, txm))
+	}
 	userReadSvc := appuser.NewReadService(userReadRepo, encodeSvc, clk)
 	billingSvc := appuser.NewBillingService(cfg.BillingURL, handoff.NewSigner(cfg.AdminToken), clk)
 	billingAccessSvc, err := newBillingAccessService(cfg, userRepo, connectionrepo.NewRepo(cfg.DatabaseDriver, txm), clk, seams.BillingHTTPClient)

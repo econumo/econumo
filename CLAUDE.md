@@ -365,6 +365,7 @@ DEBUG transport line. Enrich the operation line with `reqctx.AddLogAttr(ctx, key
 ```
 user:create|change-email|change-password|activate|deactivate|verify-email|set-access|show
 currency:update-rates|show-rate-gaps|backfill-rates|add
+connection:connect-all      # link every active user to every other (what ECONUMO_AUTO_CONNECT does for new users)
 token:purge [days]
 data:remove-salt            # decrypt legacy salted emails; run with the old salt still set
 data:import-sqlite [--force] <sqlite-path>   # copy a SQLite database into PostgreSQL

@@ -66,6 +66,7 @@ type querier interface {
 	GetUserIDByExactEmail(ctx context.Context, db backend.DBTX, email string) (string, error)
 	SetUserEmail(ctx context.Context, db backend.DBTX, p setEmailParams) error
 	ListUserIDs(ctx context.Context, db backend.DBTX) ([]string, error)
+	ListActiveUserIDs(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListUserIDsMissingOption(ctx context.Context, db backend.DBTX, name string) ([]string, error)
 	UpsertUser(ctx context.Context, db backend.DBTX, p userParams) error
 	LockUserRow(ctx context.Context, db backend.DBTX, id string) error
@@ -197,7 +198,15 @@ func (r *Repo) SetEmail(ctx context.Context, userID vo.Id, email string) error {
 }
 
 func (r *Repo) ListIDs(ctx context.Context) ([]vo.Id, error) {
-	raw, err := r.q.ListUserIDs(ctx, r.db(ctx))
+	return parseIDs(r.q.ListUserIDs(ctx, r.db(ctx)))
+}
+
+// ListActiveUserIDs returns the ids of every active account, oldest first.
+func (r *Repo) ListActiveUserIDs(ctx context.Context) ([]vo.Id, error) {
+	return parseIDs(r.q.ListActiveUserIDs(ctx, r.db(ctx)))
+}
+
+func parseIDs(raw []string, err error) ([]vo.Id, error) {
 	if err != nil {
 		return nil, err
 	}

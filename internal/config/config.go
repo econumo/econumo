@@ -38,6 +38,7 @@ type Config struct {
 
 	// Econumo behavior
 	CurrencyBase      string // default "USD"
+	AutoConnect       bool   // ECONUMO_AUTO_CONNECT: every new user is connected to every active user
 	AllowRegistration bool   // ECONUMO_ALLOW_REGISTRATION: self-service sign-up (password and provider); with password login disabled it governs provider sign-up only
 	// PasswordLoginDisabled is ECONUMO_PASSWORD_LOGIN=false: no email+password
 	// sign-in, registration or recovery. Inverted so a zero Config keeps passwords on.
@@ -322,6 +323,11 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	c.FeedbackDisabled = !feedback
+	autoConnect, err := getBoolStrict("ECONUMO_AUTO_CONNECT", false)
+	if err != nil {
+		return Config{}, err
+	}
+	c.AutoConnect = autoConnect
 
 	// Strict parse: a typo must fail at boot rather than silently opening the
 	// server's private network to a user-supplied bridge URL.

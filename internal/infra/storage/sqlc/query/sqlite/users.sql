@@ -6,6 +6,9 @@ WHERE id = ?;
 -- name: ListUserIDs :many
 SELECT id FROM users;
 
+-- name: ListActiveUserIDs :many
+SELECT id FROM users WHERE is_active = TRUE ORDER BY created_at, id;
+
 -- name: InsertUser :exec
 INSERT INTO users (id, identifier, email, name, avatar, password, salt, algorithm, created_at, updated_at, is_active)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);

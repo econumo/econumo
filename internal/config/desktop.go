@@ -41,7 +41,8 @@ func ApplyDesktopMode(c *Config) error {
 	c.AdminPort, c.AdminToken = "", ""
 	c.TrialDays = 0
 	c.EmailVerification = false
-	c.AllowRegistration = true
+	c.AllowRegistration = false
+	c.AutoConnect = true
 	c.PasswordLoginDisabled = false
 	c.AppleWalletDisabled = true
 	// The CLI and the app share the database file; without a wait a write
