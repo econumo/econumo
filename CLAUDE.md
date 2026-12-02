@@ -628,4 +628,5 @@ and `internal/transaction/suggest_columns.go`.
 - **Desktop app** (spec `2026-12-01-desktop-app-design.md`, guide `docs/desktop.md`):
   `cmd/desktop` runs the server on `127.0.0.1` in desktop mode inside a Cocoa/WebKit shell
   (`shell_darwin.{go,m}`, the only cgo in the repo; other platforms build a stub). Built by
-  hand on a Mac with `make desktop-mac` / `desktop-mac-dist`; never in CI, releases or R2.
+  hand on a Mac with `make desktop-mac` / `desktop-mac-dmg` / `desktop-mac-zip`; never in CI,
+  releases or R2.

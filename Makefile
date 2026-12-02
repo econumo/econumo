@@ -1,4 +1,4 @@
-.PHONY: help web-install web-run web-test web-bundle web-lint go-build go-run go-test test-cover go-lint test test-engines test-repo-pgsql test-upgrade pg-ensure docker-up docker-down publish-dev swagger swagger-check ai-eval release-binaries ship-dist ship-publish desktop-run desktop-mac desktop-mac-dist
+.PHONY: help web-install web-run web-test web-bundle web-lint go-build go-run go-test test-cover go-lint test test-engines test-repo-pgsql test-upgrade pg-ensure docker-up docker-down publish-dev swagger swagger-check ai-eval release-binaries ship-dist ship-publish desktop-run desktop-mac desktop-mac-dmg desktop-mac-zip desktop-mac-dist
 
 # Default target
 .DEFAULT_GOAL := help
@@ -27,7 +27,9 @@ help:
 	@echo "Desktop (macOS):"
 	@echo "  make desktop-run      - Build the SPA and run the desktop app unbundled (cgo, Mac only)"
 	@echo "  make desktop-mac      - Build the universal, ad-hoc signed dist/desktop/Econumo.app"
-	@echo "  make desktop-mac-dist DESKTOP_SIGN_IDENTITY=\"Developer ID Application: ...\" DESKTOP_NOTARY_PROFILE=econumo - Sign, notarize, staple dist/desktop/Econumo-<version>.dmg"
+	@echo "  make desktop-mac-dmg  - Sign (Developer ID), notarize, staple dist/desktop/Econumo-<version>.dmg (desktop-mac-dist is an alias)"
+	@echo "  make desktop-mac-zip  - Sign (Developer ID), notarize dist/desktop/Econumo-<version>-macos.zip, staple the app inside"
+	@echo "                         Both need DESKTOP_NOTARY_PROFILE, or DESKTOP_APPLE_ID + DESKTOP_APP_PASSWORD exported (docs/desktop.md)"
 	@echo ""
 	@echo "Suite & stack:"
 	@echo "  make test         - ALL tests: Go smoke + sqlite-vs-pgsql regression + release upgrades + frontend"
@@ -106,6 +108,16 @@ DESKTOP_ICON    := web/public/icons/android-chrome-512x512.png
 # 13.0 is the Go toolchain's own macOS floor (cmd/link/internal/ld/macho.go).
 DESKTOP_CGO     := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0
 DESKTOP_DMG      = dist/desktop/Econumo-$(DESKTOP_VERSION).dmg
+DESKTOP_ZIP      = dist/desktop/Econumo-$(DESKTOP_VERSION)-macos.zip
+# The maintainer's public Developer ID; override both for another one.
+DESKTOP_SIGN_IDENTITY ?= Developer ID Application: Dmitry Kuznetsov (P9839674AJ)
+DESKTOP_TEAM_ID       ?= P9839674AJ
+DESKTOP_SIGN_APP = codesign --force --options runtime --timestamp --entitlements deploy/desktop/macos/Econumo.entitlements --sign "$(DESKTOP_SIGN_IDENTITY)" "$(DESKTOP_APP)"
+# Notarization credentials never live in the repo: a keychain profile, or the
+# Apple ID and an app-specific password exported in the environment. Both stay
+# shell variables ($$), so neither make's echo nor make -n prints their values.
+DESKTOP_NOTARY_READY = @if [ -z "$(DESKTOP_NOTARY_PROFILE)" ] && { [ -z "$$DESKTOP_APPLE_ID" ] || [ -z "$$DESKTOP_APP_PASSWORD" ]; }; then echo "$@: set DESKTOP_NOTARY_PROFILE (made once with xcrun notarytool store-credentials), or export DESKTOP_APPLE_ID and DESKTOP_APP_PASSWORD (an app-specific password from appleid.apple.com); see docs/desktop.md"; exit 1; fi
+DESKTOP_NOTARIZE = xcrun notarytool submit "$(1)" --wait $(if $(DESKTOP_NOTARY_PROFILE),--keychain-profile "$(DESKTOP_NOTARY_PROFILE)",--apple-id "$$DESKTOP_APPLE_ID" --password "$$DESKTOP_APP_PASSWORD" --team-id "$(DESKTOP_TEAM_ID)")
 DESKTOP_ON_MAC   = @test "$$(uname -s)" = Darwin || { echo "$@: macOS only (cgo with Cocoa/WebKit, lipo, codesign); see docs/desktop.md"; exit 1; }
 DESKTOP_WEB      = cd web && pnpm install --frozen-lockfile && ECONUMO_VERSION=$(DESKTOP_VERSION) ECONUMO_COMMIT=$(COMMIT) pnpm run build
 
@@ -118,7 +130,8 @@ desktop-run:
 desktop-mac:
 	$(DESKTOP_ON_MAC)
 	$(DESKTOP_WEB)
-	rm -rf dist/desktop
+	@# Only the bundle: a dmg or zip built earlier stays next to it.
+	rm -rf "$(DESKTOP_APP)" "$(DESKTOP_ICONSET)"
 	mkdir -p "$(DESKTOP_APP)/Contents/MacOS" "$(DESKTOP_APP)/Contents/Resources" "$(DESKTOP_ICONSET)"
 	$(DESKTOP_CGO) GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$(DESKTOP_LDFLAGS)" -o dist/desktop/econumo-darwin-arm64 ./cmd/desktop
 	$(DESKTOP_CGO) GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "$(DESKTOP_LDFLAGS)" -o dist/desktop/econumo-darwin-amd64 ./cmd/desktop
@@ -137,22 +150,53 @@ desktop-mac:
 	codesign --force --sign - "$(DESKTOP_APP)"
 	@echo "Built $(DESKTOP_APP) ($(DESKTOP_VERSION), ad-hoc signed)"
 
-desktop-mac-dist:
+desktop-mac-dmg:
 	$(DESKTOP_ON_MAC)
-	@test -n "$(DESKTOP_SIGN_IDENTITY)" || { echo "$@: set DESKTOP_SIGN_IDENTITY=\"Developer ID Application: <name> (<team>)\""; exit 1; }
-	@test -n "$(DESKTOP_NOTARY_PROFILE)" || { echo "$@: set DESKTOP_NOTARY_PROFILE (created once with xcrun notarytool store-credentials)"; exit 1; }
+	$(DESKTOP_NOTARY_READY)
 	$(MAKE) desktop-mac DESKTOP_VERSION=$(DESKTOP_VERSION)
-	codesign --force --options runtime --timestamp --entitlements deploy/desktop/macos/Econumo.entitlements --sign "$(DESKTOP_SIGN_IDENTITY)" "$(DESKTOP_APP)"
-	mkdir -p dist/desktop/dmg
-	ditto "$(DESKTOP_APP)" dist/desktop/dmg/Econumo.app
-	ln -s /Applications dist/desktop/dmg/Applications
-	hdiutil create -volname Econumo -srcfolder dist/desktop/dmg -format UDZO -ov "$(DESKTOP_DMG)"
-	rm -r dist/desktop/dmg
+	$(DESKTOP_SIGN_APP)
+	rm -f "$(DESKTOP_DMG)" dist/desktop/Econumo.dmg
+	@# create-dmg is the npm one (npm install -g create-dmg); Homebrew's tool of
+	@# the same name takes other arguments, so its help text picks it, and the
+	@# file it should have written (not its exit status, non-zero also when only
+	@# its own signing failed) decides whether hdiutil builds the dmg instead.
+	if command -v create-dmg >/dev/null 2>&1 && create-dmg --help 2>&1 | grep -q -- --no-version-in-filename; then \
+		create-dmg "$(DESKTOP_APP)" dist/desktop --overwrite --no-version-in-filename --identity="$(DESKTOP_SIGN_IDENTITY)" || true; \
+	fi; \
+	if [ -f dist/desktop/Econumo.dmg ]; then \
+		mv dist/desktop/Econumo.dmg "$(DESKTOP_DMG)"; \
+	else \
+		rm -rf dist/desktop/dmg && mkdir -p dist/desktop/dmg && \
+		ditto "$(DESKTOP_APP)" dist/desktop/dmg/Econumo.app && \
+		ln -s /Applications dist/desktop/dmg/Applications && \
+		hdiutil create -volname Econumo -srcfolder dist/desktop/dmg -format UDZO -ov "$(DESKTOP_DMG)" && \
+		rm -r dist/desktop/dmg; \
+	fi
 	codesign --force --timestamp --sign "$(DESKTOP_SIGN_IDENTITY)" "$(DESKTOP_DMG)"
-	xcrun notarytool submit "$(DESKTOP_DMG)" --keychain-profile "$(DESKTOP_NOTARY_PROFILE)" --wait
+	$(call DESKTOP_NOTARIZE,$(DESKTOP_DMG))
 	xcrun stapler staple "$(DESKTOP_DMG)"
 	xcrun stapler staple "$(DESKTOP_APP)"
+	spctl --assess --type open --context context:primary-signature --verbose "$(DESKTOP_DMG)"
 	@echo "Built $(DESKTOP_DMG) (signed, notarized, stapled)"
+
+desktop-mac-dist: desktop-mac-dmg
+
+desktop-mac-zip:
+	$(DESKTOP_ON_MAC)
+	$(DESKTOP_NOTARY_READY)
+	$(MAKE) desktop-mac DESKTOP_VERSION=$(DESKTOP_VERSION)
+	$(DESKTOP_SIGN_APP)
+	rm -f "$(DESKTOP_ZIP)"
+	ditto -c -k --sequesterRsrc --keepParent "$(DESKTOP_APP)" "$(DESKTOP_ZIP)"
+	$(call DESKTOP_NOTARIZE,$(DESKTOP_ZIP))
+	@# A zip cannot be stapled: staple the app, then zip it again so the
+	@# download carries the ticket and opens offline.
+	xcrun stapler staple "$(DESKTOP_APP)"
+	rm "$(DESKTOP_ZIP)"
+	ditto -c -k --sequesterRsrc --keepParent "$(DESKTOP_APP)" "$(DESKTOP_ZIP)"
+	spctl --assess --type execute --verbose "$(DESKTOP_APP)"
+	codesign --verify --deep --strict --verbose=2 "$(DESKTOP_APP)"
+	@echo "Built $(DESKTOP_ZIP) (signed, notarized, app stapled)"
 
 # Run the server locally without Docker. All configuration (PORT, DATABASE_URL, …)
 # comes from ./.env, which the binary auto-loads — copy .env.example to .env first.
