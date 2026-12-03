@@ -46,15 +46,17 @@ them. Categories first; accounts and envelopes come later through the same comma
   commands: `icons:reassign --categories (<email> | --all) [--dry-run]`.
   - `<email>` resolves through the normalized email, like `user:show`.
   - `--all`: every active user, one at a time; one line per user,
-    `<user id>: N changed, M kept` / `skipped (AI off)` / `failed (<err_type>)`. No emails or
+    `<user id>: N changed, M kept` / `skipped (AI off)` / `failed (<err_type>[, status <http status>])`. No emails or
     names in the output for `--all` (ids only); a single-user run may echo the email the
     operator typed.
-  - `--dry-run`: asks the AI and prints `old -> new` per category, writes nothing.
+  - `--dry-run`: asks the AI and prints `old -> new` per category, writes nothing; the
+    per-user and final lines say `would change` instead of `changed`.
   - Exit code non-zero when any user failed; skipped users are not a failure.
 - **Service method** on `internal/onboarding.Service`, e.g.
   `ReassignCategoryIcons(ctx, userID, dryRun) (ReassignResult, error)`:
   - Gate: `mayAskIcons` (decision model configured, AI active, "Suggest icons" on, not
-    readonly). Off = skipped, no AI call.
+    readonly). Off = skipped, no AI call; an error reading the gate is returned (the CLI counts the user
+    failed), never reported as skipped.
   - Items: all `OwnCategories` (archived included), name + type, keys `c1..cN`.
   - Ask with `askIcons` outside the lock; then take the category icon lock and re-read the
     categories.
@@ -63,6 +65,11 @@ them. Categories first; accounts and envelopes come later through the same comma
     category was just assigned that icon (and no other unassigned category already kept it);
     otherwise it gets `model.PlaceholderIcon`. A run never leaves duplicates among what it
     touched.
+  - **Post-write sweep** (not in dry run): the icon lock is per process, so `serve` can assign
+    concurrently and a failed write can leave a twin. After the writes the categories are
+    re-read once; an icon (other than the placeholder) shown by several categories stays on the
+    first in display order and the rest go to the placeholder (conditional write). `Changes`
+    ends with one entry per category, from the original icon to the final one.
   - Writes: the existing conditional `Categories.ReplaceIcon(from = icon read at the start,
     to)`; a category whose icon changed since is left alone and counted as kept.
   - A failed AI request: nothing is written for that user (unlike the review, partial answers

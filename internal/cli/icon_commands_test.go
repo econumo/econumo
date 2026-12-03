@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"errors"
+	"github.com/econumo/econumo/internal/infra/ai"
+	"github.com/econumo/econumo/internal/model"
 	"reflect"
 	"strings"
 	"testing"
@@ -14,6 +17,7 @@ func TestParseReassignArgs(t *testing.T) {
 		{[]string{"--categories", "a@b.c"}, reassignArgs{categories: true, email: "a@b.c"}},
 		{[]string{"--categories", "--all", "--dry-run"}, reassignArgs{categories: true, all: true, dryRun: true}},
 		{[]string{"--dry-run", "a@b.c", "--categories"}, reassignArgs{categories: true, dryRun: true, email: "a@b.c"}},
+		{[]string{"-vv", "--categories", "-q", "a@b.c", "-v", "-vvv"}, reassignArgs{categories: true, email: "a@b.c"}},
 	}
 	for _, c := range valid {
 		got, err := parseReassignArgs(c.args)
@@ -61,5 +65,38 @@ func TestIconsReassignUsageError(t *testing.T) {
 	cliEnvDB(t)
 	if code, _, _ := runApp(t, "icons:reassign", "--all"); code != 1 {
 		t.Fatalf("exit = %d, want 1", code)
+	}
+}
+
+func TestIconsReassignUnknownEmailWithoutDecisionModel(t *testing.T) {
+	cliEnvDB(t)
+	code, _, _ := runApp(t, "icons:reassign", "--categories", "nobody@example.test")
+	if code != 1 {
+		t.Fatalf("exit = %d, want 1", code)
+	}
+}
+
+func TestErrDetail(t *testing.T) {
+	if got := errDetail(&ai.HTTPError{StatusCode: 402}); got != "*ai.HTTPError, status 402" {
+		t.Errorf("http error: %q", got)
+	}
+	if got := errDetail(errors.New("secret text")); got != "*errors.errorString" {
+		t.Errorf("plain error: %q", got)
+	}
+}
+
+func TestDryRunWording(t *testing.T) {
+	res := &model.IconReassignResult{Changes: []model.IconReassignChange{{ID: "x"}}, Kept: 2}
+	if got := userLine("u1", res, false); got != "u1: 1 changed, 2 kept" {
+		t.Errorf("%q", got)
+	}
+	if got := userLine("u1", res, true); got != "u1: 1 would change, 2 kept" {
+		t.Errorf("%q", got)
+	}
+	if got := doneLine(3, 1, 0, false); got != "Done: 3 users changed, 1 skipped, 0 failed" {
+		t.Errorf("%q", got)
+	}
+	if got := doneLine(3, 1, 0, true); got != "Done: 3 users would change, 1 skipped, 0 failed" {
+		t.Errorf("%q", got)
 	}
 }

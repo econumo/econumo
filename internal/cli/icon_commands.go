@@ -36,6 +36,7 @@ func parseReassignArgs(args []string) (reassignArgs, error) {
 			a.all = true
 		case arg == "--dry-run":
 			a.dryRun = true
+		case arg == "-v" || arg == "-vv" || arg == "-vvv" || arg == "-q":
 		case strings.HasPrefix(arg, "-"):
 			return a, usageErr(reassignUsage)
 		case a.email != "":
@@ -55,16 +56,22 @@ func runIconsReassign(ctx context.Context, c *container, args []string) error {
 	if err != nil {
 		return err
 	}
-	if !c.cfg.AIDecisionsEnabled {
-		fmt.Println("AI decisions are not configured (ECONUMO_AI_DSN decision_model); nothing to do")
-		return nil
-	}
-
 	type target struct {
 		id    vo.Id
 		label string
 	}
 	var targets []target
+	if !a.all {
+		u, _, err := c.user.AdminShowUser(ctx, a.email)
+		if err != nil {
+			return err
+		}
+		targets = append(targets, target{u.ID, a.email})
+	}
+	if !c.cfg.AIDecisionsEnabled {
+		fmt.Println("AI decisions are not configured (ECONUMO_AI_DSN decision_model); nothing to do")
+		return nil
+	}
 	if a.all {
 		ids, err := c.user.AdminActiveUserIDs(ctx)
 		if err != nil {
@@ -73,12 +80,6 @@ func runIconsReassign(ctx context.Context, c *container, args []string) error {
 		for _, id := range ids {
 			targets = append(targets, target{id, id.String()})
 		}
-	} else {
-		u, _, err := c.user.AdminShowUser(ctx, a.email)
-		if err != nil {
-			return err
-		}
-		targets = append(targets, target{u.ID, a.email})
 	}
 
 	svc, err := server.OnboardingService(c.cfg, c.db)
@@ -91,7 +92,7 @@ func runIconsReassign(ctx context.Context, c *container, args []string) error {
 		res, err := svc.ReassignCategoryIcons(ctx, t.id, a.dryRun)
 		if err != nil {
 			failed++
-			fmt.Printf("%s: failed (%s)\n", t.label, errType(err))
+			fmt.Printf("%s: failed (%s)\n", t.label, errDetail(err))
 			continue
 		}
 		if res.Skipped {
@@ -107,7 +108,7 @@ func runIconsReassign(ctx context.Context, c *container, args []string) error {
 			printIconChanges(res)
 		}
 	}
-	fmt.Printf("Done: %d users changed, %d skipped, %d failed\n", changed, skipped, failed)
+	fmt.Println(doneLine(changed, skipped, failed, a.dryRun))
 	if failed > 0 {
 		return fmt.Errorf("%d users failed", failed)
 	}
@@ -120,16 +121,41 @@ func printIconChanges(res *model.IconReassignResult) {
 	}
 }
 
-// errType names an error's type without its text, which for an AI provider
-// failure may echo the request.
-func errType(err error) string {
+func userLine(label string, res *model.IconReassignResult, dryRun bool) string {
+	verb := "changed"
+	if dryRun {
+		verb = "would change"
+	}
+	return fmt.Sprintf("%s: %d %s, %d kept", label, len(res.Changes), verb, res.Kept)
+}
+
+func doneLine(changed, skipped, failed int, dryRun bool) string {
+	verb := "changed"
+	if dryRun {
+		verb = "would change"
+	}
+	return fmt.Sprintf("Done: %d users %s, %d skipped, %d failed", changed, verb, skipped, failed)
+}
+
+// errDetail names an error's type and, for an AI provider's HTTP failure, its
+// numeric status, never the error text, which may echo the request.
+func errDetail(err error) string {
 	attrs := ai.LogAttrs(err)
+	name, status := fmt.Sprintf("%T", err), 0
 	for i := 0; i+1 < len(attrs); i += 2 {
-		if k, _ := attrs[i].(string); k == "err_type" {
+		switch k, _ := attrs[i].(string); k {
+		case "err_type":
 			if v, ok := attrs[i+1].(string); ok {
-				return v
+				name = v
+			}
+		case "status":
+			if v, ok := attrs[i+1].(int); ok {
+				status = v
 			}
 		}
 	}
-	return fmt.Sprintf("%T", err)
+	if status != 0 {
+		return fmt.Sprintf("%s, status %d", name, status)
+	}
+	return name
 }

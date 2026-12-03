@@ -23,6 +23,10 @@ type writableCategories struct {
 	mu     sync.Mutex
 	rows   []model.CategoryResult
 	writes []replacement
+	// failOnce makes the first write for an id fail; beforeWrite runs under
+	// no lock before every write.
+	failOnce    map[string]bool
+	beforeWrite func(n int)
 }
 
 func (f *writableCategories) OwnCategories(context.Context, vo.Id) ([]model.CategoryResult, error) {
@@ -33,7 +37,20 @@ func (f *writableCategories) OwnCategories(context.Context, vo.Id) ([]model.Cate
 
 func (f *writableCategories) ReplaceIcon(_ context.Context, _, id vo.Id, from, to string) (bool, error) {
 	f.mu.Lock()
+	n := len(f.writes)
+	hook := f.beforeWrite
+	f.mu.Unlock()
+	if hook != nil {
+		hook(n)
+	}
+	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.writes = append(f.writes, replacement{id.String(), from, to})
+	if f.failOnce[id.String()] {
+		delete(f.failOnce, id.String())
+		return false, errors.New("write failed")
+	}
+	f.writes = f.writes[:len(f.writes)-1]
 	f.writes = append(f.writes, replacement{id.String(), from, to})
 	for i := range f.rows {
 		if f.rows[i].Id == id.String() && f.rows[i].Icon == from {
@@ -208,5 +225,122 @@ func TestReassignCategoryIcons_NoCategories(t *testing.T) {
 	}
 	if res.Skipped || len(res.Changes) != 0 || res.Kept != 0 || len(dec.requests()) != 0 {
 		t.Fatalf("result = %+v", res)
+	}
+}
+
+type erroringUsers struct{ fakeTimezones }
+
+func (erroringUsers) IconAIInactive(context.Context, vo.Id) (bool, error) {
+	return false, errors.New("read failed")
+}
+
+func TestReassignCategoryIcons_GateReadErrorIsAnError(t *testing.T) {
+	svc, dec, cats := newReassignSvc(erroringUsers{}, []model.CategoryResult{cr(cat1, "Food", "restaurant", 0)},
+		func(string) ai.Answer { return choice("pets", 0.9) })
+	res, err := svc.ReassignCategoryIcons(context.Background(), vo.MustParseId(me), false)
+	if err == nil || res != nil || len(dec.requests()) != 0 || len(cats.writes) != 0 {
+		t.Fatalf("res = %+v err = %v", res, err)
+	}
+}
+
+func TestReassignCategoryIcons_CategoryCreatedMidRunKeepsItsIcon(t *testing.T) {
+	svc, dec, cats := newReassignSvc(fakeTimezones{}, []model.CategoryResult{cr(cat1, "Food", "restaurant", 0)},
+		func(string) ai.Answer { return choice("shopping_cart", 0.9) })
+	dec.afterDecide = func() {
+		cats.mu.Lock()
+		cats.rows = append(cats.rows, cr(cat2, "New", "shopping_cart", 0))
+		cats.mu.Unlock()
+	}
+	res, err := svc.ReassignCategoryIcons(context.Background(), vo.MustParseId(me), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cats.icon(cat1) != "restaurant" || cats.icon(cat2) != "shopping_cart" || len(res.Changes) != 0 || res.Kept != 1 {
+		t.Fatalf("result = %+v rows = %+v", res, cats.rows)
+	}
+}
+
+func TestReassignCategoryIcons_ConditionalMissCountsKept(t *testing.T) {
+	svc, _, cats := newReassignSvc(fakeTimezones{}, []model.CategoryResult{
+		cr(cat1, "Food", "restaurant", 0), cr(cat2, "Rent", "home", 0),
+	}, func(name string) ai.Answer {
+		return map[string]ai.Answer{"Food": choice("shopping_cart", 0.9), "Rent": choice("house", 0.8)}[name]
+	})
+	cats.beforeWrite = func(n int) {
+		if n == 0 {
+			cats.mu.Lock()
+			cats.rows[1].Icon = "cake"
+			cats.mu.Unlock()
+		}
+	}
+	res, err := svc.ReassignCategoryIcons(context.Background(), vo.MustParseId(me), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Changes) != 1 || res.Kept != 1 || cats.icon(cat2) != "cake" {
+		t.Fatalf("result = %+v rows = %+v", res, cats.rows)
+	}
+}
+
+func TestReassignCategoryIcons_WriteErrorTriesTheRest(t *testing.T) {
+	svc, _, cats := newReassignSvc(fakeTimezones{}, []model.CategoryResult{
+		cr(cat1, "Food", "restaurant", 0), cr(cat2, "Rent", "home", 0),
+	}, func(name string) ai.Answer {
+		return map[string]ai.Answer{"Food": choice("shopping_cart", 0.9), "Rent": choice("house", 0.8)}[name]
+	})
+	cats.failOnce = map[string]bool{cat1: true}
+	res, err := svc.ReassignCategoryIcons(context.Background(), vo.MustParseId(me), false)
+	if err == nil || res == nil {
+		t.Fatalf("res = %+v err = %v", res, err)
+	}
+	if cats.icon(cat1) != "restaurant" || cats.icon(cat2) != "house" || len(res.Changes) != 1 || res.Changes[0].ID != cat2 {
+		t.Fatalf("result = %+v rows = %+v", res, cats.rows)
+	}
+}
+
+func TestReassignCategoryIcons_FailedWriteLeavesNoDuplicate(t *testing.T) {
+	svc, _, cats := newReassignSvc(fakeTimezones{}, []model.CategoryResult{
+		cr(cat1, "Food", "restaurant", 0), cr(cat2, "Rent", "home", 0),
+	}, func(name string) ai.Answer {
+		return map[string]ai.Answer{"Food": choice("home", 0.9), "Rent": choice("house", 0.8)}[name]
+	})
+	cats.failOnce = map[string]bool{cat2: true}
+	res, err := svc.ReassignCategoryIcons(context.Background(), vo.MustParseId(me), false)
+	if err == nil {
+		t.Fatal("want the write error")
+	}
+	want := []model.IconReassignChange{
+		{ID: cat1, From: "restaurant", To: "home"},
+		{ID: cat2, From: "home", To: model.PlaceholderIcon},
+	}
+	if cats.icon(cat1) != "home" || cats.icon(cat2) != model.PlaceholderIcon || !slices.Equal(res.Changes, want) || res.Kept != 0 {
+		t.Fatalf("result = %+v rows = %+v", res, cats.rows)
+	}
+}
+
+func TestReassignCategoryIcons_SweepsCategoryAddedAfterWrites(t *testing.T) {
+	svc, _, cats := newReassignSvc(fakeTimezones{}, []model.CategoryResult{
+		cr(cat1, "Food", "restaurant", 0), cr(cat2, "Rent", "home", 0),
+	}, func(name string) ai.Answer {
+		return map[string]ai.Answer{"Food": choice("shopping_cart", 0.9), "Rent": choice("house", 0.8)}[name]
+	})
+	cats.beforeWrite = func(n int) {
+		if n == 1 {
+			cats.mu.Lock()
+			cats.rows = append(cats.rows, cr(cat3, "New", "house", 0))
+			cats.mu.Unlock()
+		}
+	}
+	res, err := svc.ReassignCategoryIcons(context.Background(), vo.MustParseId(me), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []model.IconReassignChange{
+		{ID: cat1, From: "restaurant", To: "shopping_cart"},
+		{ID: cat2, From: "home", To: "house"},
+		{ID: cat3, From: "house", To: model.PlaceholderIcon},
+	}
+	if cats.icon(cat2) != "house" || cats.icon(cat3) != model.PlaceholderIcon || !slices.Equal(res.Changes, want) {
+		t.Fatalf("result = %+v rows = %+v", res, cats.rows)
 	}
 }

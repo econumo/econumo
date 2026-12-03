@@ -2,6 +2,7 @@ package onboarding
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -16,10 +17,11 @@ import (
 // then it falls back to the placeholder. Each write is conditional on the icon
 // read before the AI call, so a change the user made meanwhile wins. Nothing
 // is written when the AI call fails; the first write error is returned after
-// trying the rest.
+// trying the rest. A final re-read sends any icon still shown twice (a
+// concurrent writer, a failed write) to the placeholder on all but the first.
 func (s *Service) ReassignCategoryIcons(ctx context.Context, userID vo.Id, dryRun bool) (*model.IconReassignResult, error) {
-	if !s.mayAskIcons(ctx, userID) {
-		return &model.IconReassignResult{Skipped: true}, nil
+	if skipped, err := s.iconGateOff(ctx, userID); err != nil || skipped {
+		return skippedIconResult(skipped), err
 	}
 	cats, err := s.steps.Categories.OwnCategories(ctx, userID)
 	if err != nil {
@@ -40,8 +42,8 @@ func (s *Service) ReassignCategoryIcons(ctx context.Context, userID vo.Id, dryRu
 	if err != nil {
 		return nil, err
 	}
-	if !s.mayAskIcons(ctx, userID) {
-		return &model.IconReassignResult{Skipped: true}, nil
+	if skipped, err := s.iconGateOff(ctx, userID); err != nil || skipped {
+		return skippedIconResult(skipped), err
 	}
 
 	defer s.lockCategoryIcons(userID)()
@@ -81,6 +83,7 @@ func (s *Service) ReassignCategoryIcons(ctx context.Context, userID vo.Id, dryRu
 		used[icon] = true
 	}
 
+	keptIDs := map[string]bool{}
 	var firstErr error
 	for i, c := range cats {
 		if !live[i] {
@@ -97,6 +100,7 @@ func (s *Service) ReassignCategoryIcons(ctx context.Context, userID vo.Id, dryRu
 		}
 		if target == c.Icon {
 			res.Kept++
+			keptIDs[strings.ToLower(c.Id)] = true
 			continue
 		}
 		change := model.IconReassignChange{ID: c.Id, From: c.Icon, To: target}
@@ -119,7 +123,80 @@ func (s *Service) ReassignCategoryIcons(ctx context.Context, userID vo.Id, dryRu
 			res.Changes = append(res.Changes, change)
 		} else {
 			res.Kept++
+			keptIDs[strings.ToLower(c.Id)] = true
+		}
+	}
+	if !dryRun {
+		if err := s.sweepIconDuplicates(ctx, userID, res, keptIDs); err != nil && firstErr == nil {
+			firstErr = err
 		}
 	}
 	return res, firstErr
+}
+
+// iconGateOff reports whether the icon gate refuses the run. An unreadable
+// gate is an error, not a skip, so the operator sees the user as failed.
+func (s *Service) iconGateOff(ctx context.Context, userID vo.Id) (bool, error) {
+	if s.decider == nil {
+		return true, nil
+	}
+	return s.inactive(ctx, userID, true)
+}
+
+func skippedIconResult(skipped bool) *model.IconReassignResult {
+	if !skipped {
+		return nil
+	}
+	return &model.IconReassignResult{Skipped: true}
+}
+
+// sweepIconDuplicates re-reads the categories after the writes: the icon lock
+// is per process, so a concurrent `serve` (or a write that failed here) can
+// leave two categories on one icon. The first in display order keeps it and
+// the rest go to the placeholder; res.Changes is corrected to one entry per
+// category, from the icon the run started with to the final one.
+func (s *Service) sweepIconDuplicates(ctx context.Context, userID vo.Id, res *model.IconReassignResult, keptIDs map[string]bool) error {
+	rows, err := s.steps.Categories.OwnCategories(ctx, userID)
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	var firstErr error
+	for _, c := range rows {
+		if c.Icon == model.PlaceholderIcon || !seen[c.Icon] {
+			seen[c.Icon] = true
+			continue
+		}
+		id, err := vo.ParseId(c.Id)
+		applied := false
+		if err == nil {
+			applied, err = s.steps.Categories.ReplaceIcon(ctx, userID, id, c.Icon, model.PlaceholderIcon)
+		}
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if !applied {
+			continue
+		}
+		key := strings.ToLower(c.Id)
+		idx := slices.IndexFunc(res.Changes, func(ch model.IconReassignChange) bool { return strings.ToLower(ch.ID) == key })
+		switch {
+		case idx < 0:
+			if keptIDs[key] {
+				res.Kept--
+				delete(keptIDs, key)
+			}
+			res.Changes = append(res.Changes, model.IconReassignChange{ID: c.Id, From: c.Icon, To: model.PlaceholderIcon})
+		case res.Changes[idx].From == model.PlaceholderIcon:
+			res.Changes = slices.Delete(res.Changes, idx, idx+1)
+			res.Kept++
+			keptIDs[key] = true
+		default:
+			res.Changes[idx].To = model.PlaceholderIcon
+		}
+	}
+	return firstErr
 }
