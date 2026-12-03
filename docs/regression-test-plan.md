@@ -829,13 +829,13 @@ navigation (single-pane vs sidebar).
       (source · card · merchant amount currency · posted time).
 - [ ] **CSV import wizard** 📱 (Settings → Data → Import & export → Import
       CSV, or Getting started's Import step): titled "Import transactions".
-      On a desktop it is one wide dialog in two panes: on the left the title
-      with ✕, the file (name and "N rows"; before a file "No file yet"), the
+      On a desktop it is one wide dialog in two panes: on the left the title,
+      the file (name and "N rows"; before a file "No file yet"), the
       steps Account, Date, Amount, Category, Description, Payee, Extra
       details, Check and import as a vertical list, and at the bottom "N
       transactions ready · M left out"; on the right "Step 2 of 8 · Date" ("of
       7" when Tags & labels is skipped), the step's question as a
-      heading, its answers, and Back / Continue (Import on the last step;
+      heading with ✕ at the dialog's top-right corner, its answers, and Back / Continue (Import on the last step;
       no Back on Account). Your file accepts a .csv picked or dropped; a file
       over 10 MB says "This file is larger than 10 MB", an empty one "This file
       is empty", a non-CSV one "This file couldn't be read as a spreadsheet
