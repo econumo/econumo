@@ -3845,7 +3845,9 @@ User C sees none of it.
   - [ ] Text PDF: choosing it first shows "Read this statement with AI?"
         (the AI sees the whole file; Econumo saves nothing until Import) with
         Cancel and "Read with AI" and sends nothing yet (Network: no
-        `transaction/read-statement` request). "Read with AI" shows "Reading
+        `transaction/read-statement` request); the "sends the file's first
+        row to AI" notice is not shown behind it. "Read with AI", even
+        tapped twice quickly, sends one request and shows "Reading
         your file…" with a Cancel, then opens the wizard on the Account step
         with Date, Amount and Description answered; Check and import lists
         one row per transaction (no balances, totals or repeated headers),
@@ -3860,9 +3862,11 @@ User C sees none of it.
         browser before sending (orientation kept, large side at most 2400 px).
         A HEIC photo on a browser that cannot decode it says the file type is
         not supported and sends nothing.
-  - [ ] Text file (.txt): a text export that is a table of more than one
-        column goes the CSV way with no dialog; plain text lines show the
-        consent dialog and are read by AI.
+  - [ ] Text file (.txt): a text export that is a table (two rows or more,
+        nearly every row as wide as the header) goes the CSV way with no
+        dialog; plain text lines show the consent dialog and are read by AI,
+        also when the first line happens to hold a comma ("ACME Bank, N.A.")
+        and when the file is in a legacy encoding (Windows-1251).
   - [ ] 📱 Consent Cancel: Cancel returns to Your file with no file loaded
         and no request sent (an `appTransactionImportStatementDeclined` event);
         picking the same file again asks again (nothing is remembered).
@@ -3870,16 +3874,18 @@ User C sees none of it.
         is ignored.
   - [ ] AI off on the server, "Use AI features" off, or "Analyze import
         files" off: the picker accepts only .csv, the hint says "CSV" only and
-        dropping a PDF shows the existing "couldn't be read" error; a
+        dropping a PDF shows the existing "couldn't be read" error, while a
+        dropped .txt that is a table loads as a CSV as before; a
         hand-made `read-statement` request answers
         `transaction.statement_unavailable`. Offline: only CSV is accepted.
   - [ ] Incomplete statement: a very long statement shows "This statement
         was too long to read in full. Only the first N transactions were
-        read; import the rest from a shorter file." on Your file and on Check
-        and import; the rows that were read import normally.
+        read; import the rest from a shorter file." ("Only the first
+        transaction was read" for one row) on Your file and on Check and
+        import; the rows that were read import normally.
   - [ ] Unreadable and unsupported files: a PDF with no transactions, a
-        damaged file or a provider failure shows "The statement could not be
-        read…" and stays on Your file; a file that is not a PDF, image or
+        damaged file, a provider failure or an upload that breaks off shows
+        "The statement could not be read…" and stays on Your file; a file that is not a PDF, image or
         text (a ZIP renamed .pdf) shows "This file type is not supported…";
         a file over 10 MB says it is larger than 10 MB.
   - [ ] Currency: the statement's currency preselects a NEW account's
