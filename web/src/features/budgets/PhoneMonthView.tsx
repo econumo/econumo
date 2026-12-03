@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { PendingLimitMark } from '@/features/pendingWrites/NotSavedIcon'
 import { useTranslation } from 'react-i18next'
 import { EntityIcon } from '@/components/EntityIcon'
-import { useCellMoney } from './cellMoney'
+import { cellMoney, useCellMoney } from './cellMoney'
 import { MonthFit } from './MonthFit'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { cmp, isZero } from '@/lib/decimal'
@@ -32,11 +32,12 @@ const EMPTY = '—'
 // Budget column grows to the left for a carry-over lead-in while its right edge stays put
 // the last column is as wide as the widest second figure in the month (--phone-col-2,
 // measured by the page) so every row's columns end on one edge; the name keeps --name-floor
-const GRID = 'grid grid-cols-[minmax(var(--name-floor,0px),1fr)_minmax(5.5rem,auto)_max(5.5rem,var(--phone-col-2,0px))] items-center gap-x-2'
+const GRID = 'grid grid-cols-[minmax(var(--name-floor,0px),1fr)_minmax(min-content,auto)_max(5.5rem,var(--phone-col-2,0px))] items-center gap-x-2'
 // Every line pads just its last cell, so the other tracks stay flush right — a container
 // padding would pull the Budget column left of the rows' figures. phone-col-2 marks the
-// cell for the page to measure, inset included.
-const LAST_CELL = 'phone-col-2 pr-2'
+// cell for the page to measure, inset included; a flex end so a figure too long for it
+// spills left, as the measuring expects.
+const LAST_CELL = 'phone-col-2 flex justify-end pr-2'
 
 
 export interface PhoneMonthViewProps {
@@ -161,7 +162,7 @@ function PhoneRow({
         onClick={onOpen}
         className={`col-span-2 grid grid-cols-subgrid items-center rounded-md active:bg-accent/50 ${pad}`}
       >
-        <span className={`flex items-baseline justify-end gap-1 text-right tabular-nums ${size}`}>
+        <span className={`flex items-baseline justify-end gap-1 text-right whitespace-nowrap tabular-nums ${size}`}>
           {carry ? (
             <span data-testid="phone-carry" className={`shrink-0 text-[13px] ${carry.negative ? 'text-expense' : 'text-muted-foreground'}`}>
               {carry.text}
@@ -378,7 +379,7 @@ export function PhoneMonthView({
   onShowTransactions,
   canPlanDebts = false,
 }: PhoneMonthViewProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const unfolded = useBudgetPeriodStore((s) => s.unfoldedElements)
   const accessById = new Map(budget.meta.access.map((a) => [a.user.id, a.user]))
   const toggleElement = useBudgetPeriodStore((s) => s.toggleElement)
@@ -389,6 +390,8 @@ export function PhoneMonthView({
   const currencyOf = (id: Id | null) => currencies.find((c) => c.id === (id ?? base))
   const cell = useCellMoney()
   const fmt = (amount: string, currencyId: Id | null = base) => cell(amount, currencyOf(currencyId))
+  // a row's spoken name has no width to fit: always the exact amount, whatever the table shows
+  const exact = (amount: string, currencyId: Id | null = base) => cellMoney(amount, currencyOf(currencyId), 0, i18n.language)
   const tagOf = (currencyId: Id | null) => (currencyId && currencyId !== base ? currencyOf(currencyId)?.code : undefined)
   const planFigure = (target: SheetTarget, planned: string, currencyId: Id | null) => {
     const hint = sheetPlanHint(target, { month: selectedDate, startDay: periodStartDayOf(budget.meta) })
@@ -420,7 +423,7 @@ export function PhoneMonthView({
         </span>
         <button
           type="button"
-          aria-label={t('budgets.page.phone.child_aria', { name: childName, spent: childAmount })}
+          aria-label={t('budgets.page.phone.child_aria', { name: childName, spent: future ? EMPTY : exact(amount, parent.currencyId) })}
           className="col-span-2 grid min-h-10 grid-cols-subgrid items-center rounded-md py-1.5 active:bg-accent/50"
           onClick={() =>
             onShowTransactions({
@@ -469,7 +472,11 @@ export function PhoneMonthView({
           progress={isUncategorized ? null : future ? 0 : overspent ? 1 : (rowProgress(figures) ?? 0)}
           barClass={overspent ? 'bg-expense' : 'bg-muted-foreground/40'}
           commented={commented(element.id)}
-          ariaLabel={t('budgets.page.phone.row_aria', { name, budget: carryText ? `${carryText} ${budgetText}` : budgetText, spent: spentText })}
+          ariaLabel={t('budgets.page.phone.row_aria', {
+            name,
+            budget: `${carryText ? `${exact(carry, element.currencyId)}${element.budgeted === '' ? '' : ' +'} ` : ''}${isUncategorized || element.budgeted === '' ? EMPTY : exact(element.budgeted, element.currencyId)}`,
+            spent: future ? EMPTY : exact(element.spent, element.currencyId),
+          })}
           onOpen={() => onOpenSheet({ kind: 'expense', element })}
           toggle={expandable ? { open, onToggle: () => toggleElement(element.id) } : undefined}
           folderLike={isUncategorized}
@@ -507,7 +514,7 @@ export function PhoneMonthView({
           secondClass={overspent ? 'text-expense' : ''}
           progress={future ? 0 : overspent ? 1 : (rowProgress(stats) ?? 0)}
           barClass={overspent ? 'bg-expense' : 'bg-muted-foreground/40'}
-          ariaLabel={t('budgets.page.phone.row_aria', { name, budget: budgetText, spent: spentText })}
+          ariaLabel={t('budgets.page.phone.row_aria', { name, budget: exact(stats.budgeted, currencyId), spent: future ? EMPTY : exact(stats.spent, currencyId) })}
           onOpen={toggle}
           toggle={{ open, onToggle: toggle }}
           muted
@@ -574,7 +581,11 @@ export function PhoneMonthView({
           second={received}
           {...(isUncategorized ? {} : planBar(row.planned, row.actual))}
           commented={commented(el.id)}
-          ariaLabel={t('budgets.page.phone.income_row_aria', { name, planned, received })}
+          ariaLabel={t('budgets.page.phone.income_row_aria', {
+            name,
+            planned: isUncategorized || row.planned === '' ? EMPTY : exact(row.planned, el.currencyId),
+            received: future ? EMPTY : exact(row.actual, el.currencyId),
+          })}
           onOpen={() => onOpenSheet({ kind: 'plan', cell: row })}
           toggle={expandable ? { open, onToggle: () => toggleElement(el.id) } : undefined}
           folderLike={isUncategorized}
@@ -620,7 +631,6 @@ export function PhoneMonthView({
   }
 
   const savingsRow = (row: BudgetSavingsElementDto) => {
-    const planned = row.budgeted === '' ? EMPTY : fmt(row.budgeted, row.currencyId)
     const saved = future ? EMPTY : fmt(row.spent, row.currencyId)
     return (
       <PhoneRow
@@ -633,7 +643,11 @@ export function PhoneMonthView({
         second={saved}
         {...planBar(row.budgeted, row.spent)}
         commented={commented(row.id)}
-        ariaLabel={t('budgets.page.phone.savings_row_aria', { name: row.name, planned, saved })}
+        ariaLabel={t('budgets.page.phone.savings_row_aria', {
+          name: row.name,
+          planned: row.budgeted === '' ? EMPTY : exact(row.budgeted, row.currencyId),
+          saved: future ? EMPTY : exact(row.spent, row.currencyId),
+        })}
         onOpen={() => onOpenSheet({ kind: 'savings', row })}
       />
     )
@@ -649,7 +663,7 @@ export function PhoneMonthView({
         name={label.name}
         first={EMPTY}
         second={spent}
-        ariaLabel={t('budgets.page.phone.child_aria', { name: label.name, spent })}
+        ariaLabel={t('budgets.page.phone.child_aria', { name: label.name, spent: future ? EMPTY : exact(label.spent) })}
         onOpen={() => onOpenSheet({ kind: 'label', label })}
       />
     )
@@ -660,7 +674,7 @@ export function PhoneMonthView({
   const savingsRows = [...(budget.structure.savings ?? [])].sort((a, b) => a.isArchived - b.isArchived || a.position - b.position)
   const savingsSum = savingsRows.length > 0 ? totalsWithSavings({ budgeted: '0', spent: '0', available: '0', carry: '0' }, budget, exchangeFn) : null
   // the card's own figures: they alone decide its fit
-  const totalsFitKey = JSON.stringify([expenseTotals, savingsSum?.spent, planMonth?.income.received, planMonth?.transfersNet, planMonth?.savingsBalance, planMonth?.balance, future, currencyOf(null)?.fractionDigits])
+  const totalsFitKey = JSON.stringify([i18n.language, expenseTotals, savingsSum?.spent, planMonth?.income.received, planMonth?.transfersNet, planMonth?.savingsBalance, planMonth?.balance, future, currencyOf(null)?.fractionDigits])
   const labels = budget.structure.labels ?? []
   const labelsOpen = !!unfolded[REPORTING_TAGS_FOLD_ID]
   const incomeOpen = !!unfolded[INCOME_FOLD_ID]

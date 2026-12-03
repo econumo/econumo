@@ -96,6 +96,18 @@ const BUDGET_MODE_ROUTE: Record<BudgetMode, string> = {
 }
 
 const DESKTOP_COLUMNS = ['budget-col-2', 'budget-col-3'] as const
+// a number per object, for keys that must change when an object is replaced
+const versions = new WeakMap<object, number>()
+let lastVersion = 0
+function versionOf(o: object | null | undefined): number {
+  if (!o) return 0
+  let v = versions.get(o)
+  if (v === undefined) {
+    v = ++lastVersion
+    versions.set(o, v)
+  }
+  return v
+}
 const PHONE_COLUMNS = ['phone-col-2'] as const
 
 export function BudgetPage({ mode }: { mode: BudgetMode }) {
@@ -270,9 +282,10 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   // the Total row sums the expenses only, as on the phone: income and savings have
   // their own sections and totals lines
   const totals = useMemo(() => (buckets ? budgetTotals(buckets) : null), [buckets])
-  // the figures themselves: edits waiting to be sent (overlaid on the budget) and the Plan
-  // query's month change them without a new budget fetch. Serialized only when one changes.
-  const figuresKey = useMemo(() => JSON.stringify([budget?.structure, planMonth]), [budget, planMonth])
+  // the figures themselves: edits waiting to be sent (overlaid on the budget), the Plan
+  // query's month and the rates change them without a new budget fetch; each is a new
+  // object when it changes (the queries share unchanged data)
+  const figuresKey = `${versionOf(budget)}.${versionOf(planMonth)}.${versionOf(currencies)}`
   // what changes the month's figures at an unchanged width: MonthFit refits on it
   const monthFitKey = [
     i18n.language,
@@ -792,7 +805,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
             <>
               <div ref={tableScrollRef} className="min-h-0 flex-1 overflow-y-auto">
                 <LineControlsContext.Provider value={lineControls ?? 'hover'}>
-                <MonthFit contentKey={monthFitKey} columns={DESKTOP_COLUMNS} nameFloor="10rem" compactNameFloor="6rem">
+                <MonthFit contentKey={monthFitKey} columns={DESKTOP_COLUMNS} nameFloor={isPhone ? '5rem' : '10rem'} compactNameFloor={isPhone ? '3.5rem' : '6rem'}>
                 <div className="flex flex-col">
                   <MonthFlows
                     budget={budget}

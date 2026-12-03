@@ -14,10 +14,15 @@ export function cellMoney(amount: string, currency: CurrencyDto | undefined, fit
   // every level starts from the amount as the exact one shows it, so two figures that read
   // the same there (999.49999999 and 999.50) stay the same when shortened
   const v = round(amount, digits)
-  // below a thousand the short form is the whole one: keep the familiar digits
-  if (fit >= 2 && cmp(abs(v), '1000') >= 0) return compactAmount(v, lang)
   const shape = fit >= 1 && currency ? { ...currency, fractionDigits: 0 } : currency
-  return moneyFormat(v, shape, { showCurrency: false, useNativePrecision: false, maxPrecision: fit >= 1 ? 0 : digits })
+  const text = moneyFormat(v, shape, { showCurrency: false, useNativePrecision: false, maxPrecision: fit >= 1 ? 0 : digits })
+  // below a thousand the short form is the whole one; in some languages a short form is
+  // longer than the whole amount ("1,2 тыс." for 1,234): it is used only where it is shorter
+  if (fit >= 2 && cmp(abs(v), '1000') >= 0) {
+    const short = compactAmount(v, lang)
+    if (short.length < text.length) return short
+  }
+  return text
 }
 
 /** a figure's forms for CutAmount: `fmt`'s, then from a thousand up the short ones ("20.9B", "21B") */
@@ -26,7 +31,12 @@ export function cutForms(amount: string, lang: string, fmt: (v: string) => strin
   // the short forms start from the figure as shown (rounded to the currency), so the two agree
   const shown = full.replace(/,/g, '')
   if (!Number.isFinite(Number(shown)) || cmp(abs(shown), '1000') < 0) return [full]
-  return [full, compactAmount(shown, lang), compactAmount(shown, lang, 0)]
+  // each form strictly shorter than the one before it, or it is no step down
+  const forms = [full]
+  for (const form of [compactAmount(shown, lang), compactAmount(shown, lang, 0)]) {
+    if (form.length < forms[forms.length - 1].length) forms.push(form)
+  }
+  return forms
 }
 
 /** the month's figure formatter, at the table's fit level */

@@ -10,6 +10,10 @@ import { useLayoutEffect, useRef, useState } from 'react'
  * from the full figure.
  */
 export function CutAmount({ forms }: { forms: string[] }) {
+  return forms.length > 1 ? <FittedForms forms={forms} /> : <>{forms[0]}</>
+}
+
+function FittedForms({ forms }: { forms: string[] }) {
   const ref = useRef<HTMLSpanElement>(null)
   const key = forms.join('|')
   // the forms this step was chosen for: new forms start again from the full one
