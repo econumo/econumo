@@ -299,7 +299,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
         ) : null}
       </div>
       <p className="text-xs text-muted-foreground">
-        {running ? `${t('reports.cashflow.running_note', { period: labels.bucket(running.bucket.start, p.step) })} ` : null}
+        {running ? `${t('reports.cashflow.running_note', { period: bucketLabel(running.bucket) })} ` : null}
         {flowView ? t('reports.cashflow.flow_note') : null}
       </p>
     </div>

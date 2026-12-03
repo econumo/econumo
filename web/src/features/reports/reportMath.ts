@@ -278,10 +278,13 @@ export const FLOW_TO_SAVINGS = '__toSavings'
 export const FLOW_STAYED = '__stayed'
 export const FLOW_OTHER_INCOME = '__otherIncome'
 export const FLOW_OTHER_EXPENSE = '__otherExpense'
+export const FLOW_OTHER_REFUNDS = '__otherRefunds'
+export const FLOW_OTHER_INCOME_OUT = '__otherIncomeOut'
 export const FLOW_TRANSFER_IN = '__transferIn'
 export const FLOW_TRANSFER_OUT = '__transferOut'
 const FLOW_TOP_INCOME = 5
 const FLOW_TOP_EXPENSE = 6
+const FLOW_TOP_REVERSED = 3
 
 export interface FlowNode {
   id: string
@@ -323,11 +326,15 @@ function flowSide(rows: RowTotal[], n: number, kind: FlowNode['kind'], otherId: 
 // A Sankey has no negative flows: a row netting below zero (refunds over
 // spending, a debt's opening balance as negative income) crosses to the other
 // side, so both sides still add up to the headline's income minus spending.
-const reversedRows = (rows: RowTotal[], kind: FlowNode['kind']): FlowNode[] =>
-  rows
-    .filter((x) => cmp(x.total, 0) < 0)
-    .sort((a, b) => cmp(a.total, b.total) || a.i - b.i)
+function reversedRows(rows: RowTotal[], kind: FlowNode['kind'], otherId: string): FlowNode[] {
+  const ranked = rows.filter((x) => cmp(x.total, 0) < 0).sort((a, b) => cmp(a.total, b.total) || a.i - b.i)
+  const nodes: FlowNode[] = ranked
+    .slice(0, FLOW_TOP_REVERSED)
     .map((x) => ({ id: x.r.id, kind, name: x.r.name, rowKind: x.r.kind, value: abs(x.total), reversed: true }))
+  const rest = abs(sum(ranked.slice(FLOW_TOP_REVERSED).map((x) => x.total)))
+  if (cmp(rest, 0) > 0) nodes.push({ id: otherId, kind, name: '', rowKind: '', value: rest, reversed: true })
+  return nodes
+}
 
 /**
  * The Flow view: income rows and transfers in -> the hub -> expense rows,
@@ -343,8 +350,8 @@ export function flowGraph(report: FlowReportDto, budget: boolean): FlowGraph {
   const expenseRows = totals(report.expense)
   const income = flowSide(incomeRows, FLOW_TOP_INCOME, 'income', FLOW_OTHER_INCOME)
   const expense = flowSide(expenseRows, FLOW_TOP_EXPENSE, 'expense', FLOW_OTHER_EXPENSE)
-  const refunds = reversedRows(expenseRows, 'expense')
-  const incomeOut = reversedRows(incomeRows, 'income')
+  const refunds = reversedRows(expenseRows, 'expense', FLOW_OTHER_REFUNDS)
+  const incomeOut = reversedRows(incomeRows, 'income', FLOW_OTHER_INCOME_OUT)
   const special = (id: string, value: string): FlowNode[] => (cmp(value, 0) > 0 ? [{ id, kind: 'special', name: '', rowKind: '', value }] : [])
   const transferIn = special(FLOW_TRANSFER_IN, positive(sum(report.transfersIn)))
   const transferOut = special(FLOW_TRANSFER_OUT, positive(sum(report.transfersOut)))

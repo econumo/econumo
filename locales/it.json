@@ -2311,7 +2311,8 @@
       "only_transfers": "Solo trasferimenti in questo periodo",
       "so_far": "{period}, finora",
       "remaining": "Resta dopo i trasferimenti",
-      "refunds": "Rimborsi: {name}"
+      "refunds": "Rimborsi: {name}",
+      "other_refunds": "Altri rimborsi"
     },
     "drill": {
       "unsupported": "Queste transazioni non possono essere elencate qui. Apri la pagina Budget per vederle.",

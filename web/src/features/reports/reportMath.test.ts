@@ -14,7 +14,7 @@ import {
 } from './reportMath'
 import {
   FLOW_BALANCE, FLOW_HUB, FLOW_OTHER_EXPENSE, FLOW_OTHER_INCOME,
-  FLOW_REMAINING, FLOW_SAVED, FLOW_STAYED, FLOW_TO_SAVINGS, FLOW_TRANSFER_IN, FLOW_TRANSFER_OUT,
+  FLOW_OTHER_REFUNDS, FLOW_REMAINING, FLOW_SAVED, FLOW_STAYED, FLOW_TO_SAVINGS, FLOW_TRANSFER_IN, FLOW_TRANSFER_OUT,
 } from './reportMath'
 
 const row = (id: string, amounts: string[], over: Partial<ReportRowDto> = {}): ReportRowDto => ({
@@ -328,6 +328,15 @@ describe('flowGraph', () => {
     expect(value(g, FLOW_OTHER_EXPENSE)).toBe('30')
     expect(g.nodes.find((n) => n.id === 'neg')).toMatchObject({ value: '30', reversed: true })
     expect(value(g, FLOW_SAVED)).toBe(String(1000 - 90 + 30))
+  })
+
+  it('beyond three refund-only rows, the rest fold into Other refunds', () => {
+    const expense = [row('rent', ['500']), ...Array.from({ length: 5 }, (_, i) => row(`r${i}`, [String(-10 - i)]))]
+    const g = flowGraph(flow({ income: [row('salary', ['1000'], { kind: 'income_category' })], expense }), false)
+    expect(g.nodes.filter((n) => n.reversed).map((n) => n.id)).toEqual(['r4', 'r3', 'r2', FLOW_OTHER_REFUNDS])
+    expect(value(g, FLOW_OTHER_REFUNDS)).toBe('21')
+    const [into, out] = balanced(g)
+    expect(into).toBe(out)
   })
 
   it('an income row netting below zero leaves the hub', () => {

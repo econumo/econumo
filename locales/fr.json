@@ -2311,7 +2311,8 @@
       "only_transfers": "Uniquement des virements sur cette période",
       "so_far": "{period}, à ce jour",
       "remaining": "Reste après les virements",
-      "refunds": "Remboursements : {name}"
+      "refunds": "Remboursements : {name}",
+      "other_refunds": "Autres remboursements"
     },
     "drill": {
       "unsupported": "Ces transactions ne peuvent pas être listées ici. Ouvrez la page Budget pour les voir.",

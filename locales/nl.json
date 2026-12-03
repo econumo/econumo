@@ -2311,7 +2311,8 @@
       "only_transfers": "Alleen overboekingen in deze periode",
       "so_far": "{period}, tot nu toe",
       "remaining": "Over na overboekingen",
-      "refunds": "Terugbetalingen: {name}"
+      "refunds": "Terugbetalingen: {name}",
+      "other_refunds": "Overige terugbetalingen"
     },
     "drill": {
       "unsupported": "Deze transacties kunnen hier niet worden getoond. Open de Budget-pagina om ze te zien.",

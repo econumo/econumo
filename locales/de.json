@@ -2311,7 +2311,8 @@
       "only_transfers": "In diesem Zeitraum nur Überweisungen",
       "so_far": "{period}, bisheriger Stand",
       "remaining": "Übrig nach Überweisungen",
-      "refunds": "Erstattungen: {name}"
+      "refunds": "Erstattungen: {name}",
+      "other_refunds": "Weitere Erstattungen"
     },
     "drill": {
       "unsupported": "Diese Transaktionen können hier nicht aufgelistet werden. Öffne die Budget-Seite, um sie zu sehen.",

@@ -5,7 +5,7 @@ import type { FlowReportDto } from '@/api/dto/report'
 import { ChartContainer } from '@/components/ui/chart'
 import { CHART_OTHER } from '@/components/ui/chartPalette'
 import {
-  FLOW_BALANCE, FLOW_HUB, FLOW_TRANSFER_IN, FLOW_TRANSFER_OUT, FLOW_OTHER_EXPENSE, FLOW_OTHER_INCOME, FLOW_REMAINING, FLOW_SAVED, FLOW_STAYED, FLOW_TO_SAVINGS, flowGraph,
+  FLOW_BALANCE, FLOW_HUB, FLOW_TRANSFER_IN, FLOW_TRANSFER_OUT, FLOW_OTHER_EXPENSE, FLOW_OTHER_INCOME, FLOW_OTHER_INCOME_OUT, FLOW_OTHER_REFUNDS, FLOW_REMAINING, FLOW_SAVED, FLOW_STAYED, FLOW_TO_SAVINGS, flowGraph,
 } from './reportMath'
 import type { FlowNode } from './reportMath'
 import { seriesColors } from './reportColors'
@@ -40,6 +40,8 @@ export function SankeyFlow({ report, budget, money }: {
     [FLOW_STAYED]: { name: t('reports.cashflow.stayed'), color: INCOME },
     [FLOW_OTHER_INCOME]: { name: t('reports.cashflow.other_income'), color: CHART_OTHER },
     [FLOW_OTHER_EXPENSE]: { name: t('reports.spending.other'), color: CHART_OTHER },
+    [FLOW_OTHER_REFUNDS]: { name: t('reports.cashflow.other_refunds'), color: CHART_OTHER },
+    [FLOW_OTHER_INCOME_OUT]: { name: t('reports.cashflow.other_income'), color: CHART_OTHER },
   }
   const draw = (n: FlowNode): DrawnNode => {
     const s = special[n.id]

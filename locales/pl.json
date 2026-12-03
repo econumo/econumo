@@ -2311,7 +2311,8 @@
       "only_transfers": "W tym okresie tylko przelewy",
       "so_far": "{period}, dotychczas",
       "remaining": "Zostało po przelewach",
-      "refunds": "Zwroty: {name}"
+      "refunds": "Zwroty: {name}",
+      "other_refunds": "Inne zwroty"
     },
     "drill": {
       "unsupported": "Tych transakcji nie można tu wyświetlić. Otwórz stronę Budżetu, aby je zobaczyć.",

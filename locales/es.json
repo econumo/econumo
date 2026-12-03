@@ -2311,7 +2311,8 @@
       "only_transfers": "Solo transferencias en este periodo",
       "so_far": "{period}, hasta ahora",
       "remaining": "Queda tras las transferencias",
-      "refunds": "Reembolsos: {name}"
+      "refunds": "Reembolsos: {name}",
+      "other_refunds": "Otros reembolsos"
     },
     "drill": {
       "unsupported": "Estas transacciones no se pueden listar aquí. Abre la página de Presupuesto para verlas.",

@@ -2311,7 +2311,8 @@
       "only_transfers": "Only transfers in this period",
       "so_far": "{period} so far",
       "remaining": "Remaining after transfers",
-      "refunds": "{name} refunds"
+      "refunds": "{name} refunds",
+      "other_refunds": "Other refunds"
     },
     "drill": {
       "unsupported": "These transactions can't be listed here. Open the Budget page to see them.",

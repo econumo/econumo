@@ -2311,7 +2311,8 @@
       "only_transfers": "此期间只有转账",
       "so_far": "{period}（截至目前）",
       "remaining": "转账后剩余",
-      "refunds": "{name} 退款"
+      "refunds": "{name} 退款",
+      "other_refunds": "其他退款"
     },
     "drill": {
       "unsupported": "这些交易无法在此列出。请打开预算页面查看。",
