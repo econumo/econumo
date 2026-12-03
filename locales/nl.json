@@ -1337,7 +1337,7 @@
     "inactivity": {
       "header": "Automatisch verwijderen na inactiviteit",
       "information": "We sturen u een e-mail voordat we uw inactieve account verwijderen. Als u vóór de verwijdering inlogt, blijven uw gegevens bewaard.",
-      "household": "Uw account blijft ook behouden zolang iemand met wie u deelt Econumo blijft gebruiken.",
+      "household": "Uw account wordt ook bewaard zolang iemand met wie u deelt, Econumo blijft gebruiken.",
       "months": "{count} maand | {count} maanden"
     },
     "delete_data": {
@@ -1347,7 +1347,7 @@
         "title": "Wat er wordt verwijderd",
         "what": "Hiermee worden uw rekeningen met hun transacties, uw budgetten, categorieën, begunstigden, tags en instellingen verwijderd.",
         "shared_access": "Mensen met wie u deelt, verliezen de toegang tot de rekeningen en budgetten die u met hen hebt gedeeld.",
-        "shared_kept": "Hun eigen gegevens houden ze. Transacties die u in hun rekeningen hebt ingevoerd, blijven staan, en overboekingen met uw rekeningen worden correcties die de omschrijving behouden.",
+        "shared_kept": "Zij behouden hun eigen gegevens. Transacties die u op hun rekeningen hebt ingevoerd, blijven staan, en overboekingen met uw rekeningen worden correcties die de omschrijving behouden.",
         "cancel": "Als u opnieuw inlogt voordat uw gegevens zijn verwijderd, wordt de verwijdering geannuleerd."
       },
       "form": {
@@ -1357,7 +1357,7 @@
       "confirm": {
         "header": "Verwijdering bevestigen",
         "information": "We hebben een bevestigingscode naar uw e-mailadres gestuurd.",
-        "pending_writes": "Sommige van uw wijzigingen wachten nog om verzonden te worden. Wacht tot ze verzonden zijn voordat u uw gegevens verwijdert.",
+        "pending_writes": "Sommige van uw wijzigingen zijn nog niet verzonden. Wacht tot ze verzonden zijn voordat u uw gegevens verwijdert.",
         "action": "Verwijdering inplannen",
         "export": {
           "title": "Download eerst uw gegevens",
@@ -1572,8 +1572,8 @@
   },
   "auth": {
     "login": {
-      "deletion_scheduled": "Uw gegevens worden over {count} dag verwijderd. Log daarvoor in om ze te behouden. | Uw gegevens worden over {count} dagen verwijderd. Log daarvoor in om ze te behouden.",
-      "deletion_scheduled_manual": "Uw gegevens worden verwijderd na een handmatige beoordeling van uw verzoek. Log daarvoor in om ze te behouden.",
+      "deletion_scheduled": "Uw gegevens worden over {count} dag verwijderd. Log vóór die tijd in om ze te behouden. | Uw gegevens worden over {count} dagen verwijderd. Log vóór die tijd in om ze te behouden.",
+      "deletion_scheduled_manual": "Uw gegevens worden verwijderd na een handmatige beoordeling van uw verzoek. Log vóór die tijd in om ze te behouden.",
       "deletion_scheduled_unknown": "Uw gegevens staan gepland voor verwijdering. Log in om ze te behouden."
     },
     "sign_in_failed": {

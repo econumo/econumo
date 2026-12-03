@@ -1357,7 +1357,7 @@
       "confirm": {
         "header": "Confirmar la eliminación",
         "information": "Hemos enviado un código de confirmación a tu correo electrónico.",
-        "pending_writes": "Algunos de tus cambios aún esperan para enviarse. Espera a que se envíen antes de eliminar tus datos.",
+        "pending_writes": "Algunos de tus cambios aún están pendientes de envío. Espera a que se envíen antes de eliminar tus datos.",
         "action": "Programar la eliminación",
         "export": {
           "title": "Primero descarga tus datos",
@@ -1574,7 +1574,7 @@
     "login": {
       "deletion_scheduled": "Tus datos se eliminarán en {count} día. Inicia sesión antes para conservarlos. | Tus datos se eliminarán en {count} días. Inicia sesión antes para conservarlos.",
       "deletion_scheduled_manual": "Tus datos se eliminarán tras una revisión manual de tu solicitud. Inicia sesión antes para conservarlos.",
-      "deletion_scheduled_unknown": "Tus datos están programados para eliminarse. Inicia sesión para conservarlos."
+      "deletion_scheduled_unknown": "La eliminación de tus datos está programada. Inicia sesión para conservarlos."
     },
     "sign_in_failed": {
       "header": "No se pudo iniciar sesión",
@@ -2957,8 +2957,8 @@
       "verification_code_expired": "El código ha expirado.",
       "email_unchanged": "El nuevo correo electrónico es el mismo que el actual.",
       "password_login_disabled": "El inicio de sesión con contraseña está desactivado",
-      "deletion_already_marked": "Este usuario ya está marcado para eliminación.",
-      "deletion_not_marked": "Este usuario no está marcado para eliminación."
+      "deletion_already_marked": "Este usuario ya está marcado para su eliminación.",
+      "deletion_not_marked": "Este usuario no está marcado para su eliminación."
     }
   },
   "emails": {
@@ -3007,8 +3007,8 @@
       "note": "Si no fuiste tú, cambia tu contraseña y revisa las cuentas vinculadas en Configuración."
     },
     "inactivity_notice": {
-      "subject": "Tus datos de Econumo están programados para eliminarse",
-      "heading": "Tus datos están programados para eliminarse",
+      "subject": "La eliminación de tus datos de Econumo está programada",
+      "heading": "La eliminación de tus datos está programada",
       "body": "Según nuestra política, eliminamos los datos de los usuarios inactivos durante {days} días.",
       "note": "Si quieres conservar tus datos, inicia sesión."
     },

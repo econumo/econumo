@@ -1336,7 +1336,7 @@
     },
     "inactivity": {
       "header": "Suppression automatique après inactivité",
-      "information": "Nous vous enverrons un e-mail avant de supprimer votre compte inactif. Si vous vous connectez avant la suppression, vos données sont conservées.",
+      "information": "Nous vous enverrons un e-mail avant de supprimer votre compte Econumo inactif. Si vous vous connectez avant la suppression, vos données seront conservées.",
       "household": "Votre compte est également conservé tant qu’une personne avec qui vous partagez continue d’utiliser Econumo.",
       "months": "{count} mois | {count} mois"
     },
@@ -1348,7 +1348,7 @@
         "what": "Cela supprime vos comptes avec leurs transactions, vos budgets, catégories, bénéficiaires, tags et paramètres.",
         "shared_access": "Les personnes avec qui vous partagez perdent l’accès aux comptes et budgets que vous avez partagés avec elles.",
         "shared_kept": "Elles conservent leurs propres données. Les transactions que vous avez saisies dans leurs comptes restent, et les virements avec vos comptes deviennent des corrections qui gardent la description.",
-        "cancel": "Vous reconnecter avant la suppression de vos données annule la suppression."
+        "cancel": "Si vous vous reconnectez avant la suppression de vos données, celle-ci est annulée."
       },
       "form": {
         "password": { "label": "Mot de passe" },
@@ -1365,7 +1365,7 @@
           "action": "Télécharger mes transactions",
           "done": "Vos transactions ont été téléchargées.",
           "failed": "Le téléchargement de vos transactions a échoué.",
-          "none": "Vous n’avez aucun compte à vous à exporter."
+          "none": "Vous ne possédez aucun compte à exporter."
         }
       }
     },
@@ -1572,8 +1572,8 @@
   },
   "auth": {
     "login": {
-      "deletion_scheduled": "Vos données seront supprimées dans {count} jour. Connectez-vous avant pour les conserver. | Vos données seront supprimées dans {count} jours. Connectez-vous avant pour les conserver.",
-      "deletion_scheduled_manual": "Vos données seront supprimées après un examen manuel de votre demande. Connectez-vous avant pour les conserver.",
+      "deletion_scheduled": "Vos données seront supprimées dans {count} jour. Connectez-vous d’ici là pour les conserver. | Vos données seront supprimées dans {count} jours. Connectez-vous d’ici là pour les conserver.",
+      "deletion_scheduled_manual": "Vos données seront supprimées après un examen manuel de votre demande. Connectez-vous d’ici là pour les conserver.",
       "deletion_scheduled_unknown": "La suppression de vos données est programmée. Connectez-vous pour les conserver."
     },
     "sign_in_failed": {
@@ -2958,7 +2958,7 @@
       "email_unchanged": "Le nouvel e-mail est identique à votre e-mail actuel.",
       "password_login_disabled": "La connexion par mot de passe est désactivée",
       "deletion_already_marked": "Cet utilisateur est déjà marqué pour suppression.",
-      "deletion_not_marked": "Cet utilisateur n'est pas marqué pour suppression."
+      "deletion_not_marked": "Cet utilisateur n’est pas marqué pour suppression."
     }
   },
   "emails": {

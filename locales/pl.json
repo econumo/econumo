@@ -1336,8 +1336,8 @@
     },
     "inactivity": {
       "header": "Automatyczne usuwanie po okresie bezczynności",
-      "information": "Wyślemy Ci e-mail, zanim usuniemy Twoje nieaktywne konto. Jeśli zalogujesz się przed usunięciem, Twoje dane zostaną zachowane.",
-      "household": "Twoje konto pozostaje też zachowane, dopóki ktoś, komu udostępniasz dane, nadal korzysta z Econumo.",
+      "information": "Wyślemy Ci e-mail, zanim usuniemy Twoje nieaktywne konto Econumo. Jeśli zalogujesz się przed usunięciem, Twoje dane zostaną zachowane.",
+      "household": "Twoje konto Econumo pozostanie też zachowane, dopóki ktoś, komu udostępniasz dane, nadal korzysta z aplikacji.",
       "months": "{count} miesiąc | {count} miesiące | {count} miesięcy"
     },
     "delete_data": {
@@ -1347,7 +1347,7 @@
         "title": "Co zostanie usunięte",
         "what": "Spowoduje to usunięcie Twoich kont wraz z transakcjami, budżetów, kategorii, odbiorców, tagów i ustawień.",
         "shared_access": "Osoby, którym udostępniasz dane, tracą dostęp do kont i budżetów, które im udostępniasz.",
-        "shared_kept": "Zachowują własne dane. Transakcje wprowadzone przez Ciebie w ich kontach pozostają, a przelewy z Twoimi kontami stają się korektami z zachowanym opisem.",
+        "shared_kept": "Zachowują własne dane. Transakcje wprowadzone przez Ciebie na ich kontach pozostają, a przelewy z Twoimi kontami stają się korektami z zachowanym opisem.",
         "cancel": "Ponowne zalogowanie się przed usunięciem danych anuluje usunięcie."
       },
       "form": {
@@ -1436,7 +1436,7 @@
             "personal_details": "Dane osobowe",
             "preferences": "Preferencje",
             "security": "Bezpieczeństwo",
-            "danger": "Strefa zagrożenia"
+            "danger": "Strefa niebezpieczna"
           },
           "currency": {
             "label": "Waluta"
@@ -1574,7 +1574,7 @@
     "login": {
       "deletion_scheduled": "Twoje dane zostaną usunięte za {count} dzień. Zaloguj się wcześniej, aby je zachować. | Twoje dane zostaną usunięte za {count} dni. Zaloguj się wcześniej, aby je zachować. | Twoje dane zostaną usunięte za {count} dni. Zaloguj się wcześniej, aby je zachować.",
       "deletion_scheduled_manual": "Twoje dane zostaną usunięte po ręcznym sprawdzeniu zgłoszenia. Zaloguj się wcześniej, aby je zachować.",
-      "deletion_scheduled_unknown": "Twoje dane są zaplanowane do usunięcia. Zaloguj się, aby je zachować."
+      "deletion_scheduled_unknown": "Usunięcie Twoich danych zostało zaplanowane. Zaloguj się, aby je zachować."
     },
     "sign_in_failed": {
       "header": "Nie udało się zalogować",

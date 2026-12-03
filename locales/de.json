@@ -1336,8 +1336,8 @@
     },
     "inactivity": {
       "header": "Automatische Löschung bei Inaktivität",
-      "information": "Wir senden Ihnen eine E-Mail, bevor wir Ihr inaktives Konto löschen. Wenn Sie sich vor der Löschung anmelden, bleiben Ihre Daten erhalten.",
-      "household": "Ihr Konto bleibt auch erhalten, solange eine Person, mit der Sie teilen, Econumo weiter nutzt.",
+      "information": "Wir senden Ihnen eine E-Mail, bevor wir Ihr inaktives Benutzerkonto löschen. Wenn Sie sich vor der Löschung anmelden, bleiben Ihre Daten erhalten.",
+      "household": "Ihr Benutzerkonto bleibt auch erhalten, solange eine Person, mit der Sie teilen, Econumo weiter nutzt.",
       "months": "{count} Monat | {count} Monate"
     },
     "delete_data": {
@@ -1347,7 +1347,7 @@
         "title": "Was gelöscht wird",
         "what": "Dadurch werden Ihre Konten mit ihren Transaktionen, Ihre Budgets, Kategorien, Zahlungsempfänger, Tags und Einstellungen gelöscht.",
         "shared_access": "Personen, mit denen Sie teilen, verlieren den Zugriff auf die Konten und Budgets, die Sie mit ihnen geteilt haben.",
-        "shared_kept": "Diese Personen behalten ihre eigenen Daten. Transaktionen, die Sie in ihren Konten erfasst haben, bleiben erhalten, und Überweisungen mit Ihren Konten werden zu Korrekturen, die die Beschreibung behalten.",
+        "shared_kept": "Diese Personen behalten ihre eigenen Daten. Transaktionen, die Sie in ihren Konten erfasst haben, bleiben erhalten, und Überweisungen mit Ihren Konten werden zu Korrekturen mit unveränderter Beschreibung.",
         "cancel": "Wenn Sie sich vor dem Löschen Ihrer Daten erneut anmelden, wird die Löschung abgebrochen."
       },
       "form": {
@@ -1358,7 +1358,7 @@
         "header": "Löschung bestätigen",
         "information": "Wir haben einen Bestätigungscode an Ihre E-Mail-Adresse gesendet.",
         "pending_writes": "Einige Ihrer Änderungen warten noch darauf, gesendet zu werden. Warten Sie, bis sie gesendet sind, bevor Sie Ihre Daten löschen.",
-        "action": "Löschung planen",
+        "action": "Löschung vormerken",
         "export": {
           "title": "Laden Sie zuerst Ihre Daten herunter",
           "information": "Bevor Sie den Code eingeben, können Sie eine Datei mit den Transaktionen Ihrer aktuellen Konten herunterladen. Früher gelöschte Konten sind nicht enthalten.",

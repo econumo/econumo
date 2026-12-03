@@ -1362,9 +1362,9 @@
         "export": {
           "title": "Transfira primeiro os seus dados",
           "information": "Antes de introduzir o código, pode transferir um ficheiro com as transações das suas contas atuais. As contas que eliminou anteriormente não estão incluídas.",
-          "action": "Transferir as minhas transações",
-          "done": "As suas transações foram transferidas.",
-          "failed": "Não foi possível transferir as suas transações.",
+          "action": "Transferir o ficheiro das minhas transações",
+          "done": "O ficheiro com as suas transações foi transferido.",
+          "failed": "Não foi possível transferir o ficheiro com as suas transações.",
           "none": "Não tem contas suas para exportar."
         }
       }

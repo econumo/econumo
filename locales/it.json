@@ -1335,9 +1335,9 @@
       }
     },
     "inactivity": {
-      "header": "Eliminazione automatica dopo inattività",
+      "header": "Eliminazione automatica per inattività",
       "information": "Ti invieremo un'email prima di eliminare il tuo account inattivo. Se accedi prima dell'eliminazione, i tuoi dati vengono mantenuti.",
-      "household": "Il tuo account viene mantenuto anche finché una persona con cui condividi continua a usare Econumo.",
+      "household": "Il tuo account viene inoltre mantenuto finché una persona con cui condividi continua a usare Econumo.",
       "months": "{count} mese | {count} mesi"
     },
     "delete_data": {
@@ -1348,7 +1348,7 @@
         "what": "Vengono eliminati i tuoi conti con le relative transazioni, i tuoi budget, le categorie, i beneficiari, i tag e le impostazioni.",
         "shared_access": "Le persone con cui condividi perdono l'accesso ai conti e ai budget che hai condiviso con loro.",
         "shared_kept": "Mantengono i propri dati. Le transazioni che hai inserito nei loro conti restano e i trasferimenti con i tuoi conti diventano correzioni che mantengono la descrizione.",
-        "cancel": "Accedere di nuovo prima che i tuoi dati vengano eliminati annulla l'eliminazione."
+        "cancel": "Se accedi di nuovo prima che i tuoi dati vengano eliminati, l'eliminazione viene annullata."
       },
       "form": {
         "password": { "label": "Password" },
