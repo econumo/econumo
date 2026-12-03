@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
 import { ImportStep } from './ImportStep'
@@ -68,4 +69,43 @@ it('the footer has Skip on the left and "I don\'t have one" on the right, both s
   await user.click(skipButton)
   await user.click(none)
   expect(onSkip).toHaveBeenCalledTimes(2)
+})
+
+it('a dropped PDF opens the import dialog when statements are offered', async () => {
+  window.econumoConfig = { AI_ENABLED: true, AI_STATEMENTS_ENABLED: true }
+  const zone = renderStep()
+  expect(await screen.findByText('A PDF, a photo of a statement or a text file works too: AI reads it once you agree.')).toBeInTheDocument()
+  fireEvent.drop(zone, files(new File(['%PDF-1.4'], 'march.pdf', { type: 'application/pdf' })))
+  expect(await screen.findByRole('dialog', { name: 'Read this statement with AI?' })).toBeInTheDocument()
+  expect(screen.queryByText('Only CSV files can be imported here.')).not.toBeInTheDocument()
+})
+
+it('without statements a dropped PDF gets the not-CSV hint', () => {
+  window.econumoConfig = { AI_ENABLED: true }
+  const zone = renderStep()
+  expect(screen.queryByText(/works too/)).not.toBeInTheDocument()
+  fireEvent.drop(zone, files(new File(['%PDF-1.4'], 'march.pdf', { type: 'application/pdf' })))
+  expect(screen.getByRole('alert')).toHaveTextContent('Only CSV files can be imported here.')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+it('with AI on but statements off, a dropped text file is refused and nothing is asked', async () => {
+  window.econumoConfig = { AI_ENABLED: true, AI_STATEMENTS_ENABLED: false }
+  let asked = 0
+  const zone = renderStep()
+  server.use(
+    http.get('*/api/v1/transaction/suggest-import-columns', () => {
+      asked++
+      return HttpResponse.json({ success: true, message: '', data: { roles: {} } })
+    }),
+    http.post('*/api/v1/transaction/read-statement', () => {
+      asked++
+      return HttpResponse.json({ success: true, message: '', data: { rows: [], currency: null, complete: 1 } })
+    }),
+  )
+  fireEvent.drop(zone, files(new File(['Date,Amount,Details\n2026-01-02,-5.50,Coffee\n'], 'bank.txt', { type: 'text/plain' })))
+  expect(screen.getByRole('alert')).toHaveTextContent('Only CSV files can be imported here.')
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(asked).toBe(0)
 })

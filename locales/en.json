@@ -333,6 +333,9 @@
     "import_csv": {
       "menu_item": "Import CSV"
     },
+    "import_file": {
+      "menu_item": "Import file"
+    },
     "export_csv": {
       "menu_item": "Export CSV",
       "error": "Failed to export transactions"
@@ -640,7 +643,10 @@
         "confirm": "Read with AI",
         "cancel": "Cancel",
         "incomplete": "This statement was too long to read in full. Only the first {count} transactions were read; import the rest from a shorter file.",
-        "currency_mismatch": "This statement is in {statement}; the account is in {account}. Amounts are imported as they are."
+        "currency_mismatch": "This statement is in {statement}; the account is in {account}. Amounts are imported as they are.",
+        "column_date": "Date",
+        "column_description": "Description",
+        "column_amount": "Amount"
       }
     },
     "import_result": {
@@ -1718,7 +1724,8 @@
       "choose": "Choose a CSV file",
       "no_file": "I don't have one",
       "drop_here": "or drop it here",
-      "not_csv": "Only CSV files can be imported here."
+      "not_csv": "Only CSV files can be imported here.",
+      "hint_statement": "A PDF, a photo of a statement or a text file works too: AI reads it once you agree."
     },
     "install_step": {
       "heading": "Keep Econumo one tap away",

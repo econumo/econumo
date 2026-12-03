@@ -333,6 +333,9 @@
     "import_csv": {
       "menu_item": "Importer un CSV"
     },
+    "import_file": {
+      "menu_item": "Importer un fichier"
+    },
     "export_csv": {
       "menu_item": "Exporter en CSV",
       "error": "Échec de l’export des transactions"
@@ -640,7 +643,10 @@
         "confirm": "Lire avec l’IA",
         "cancel": "Annuler",
         "incomplete": "Ce relevé était trop long pour être lu en entier. Seules les {count} premières transactions ont été lues ; importez le reste à partir d’un fichier plus court.",
-        "currency_mismatch": "Ce relevé est en {statement} ; le compte est en {account}. Les montants sont importés tels quels."
+        "currency_mismatch": "Ce relevé est en {statement} ; le compte est en {account}. Les montants sont importés tels quels.",
+        "column_date": "Date",
+        "column_description": "Description",
+        "column_amount": "Montant"
       }
     },
     "import_result": {
@@ -1718,7 +1724,8 @@
       "choose": "Choisir un fichier CSV",
       "no_file": "Je n'en ai pas",
       "drop_here": "ou déposez-le ici",
-      "not_csv": "Seuls les fichiers CSV peuvent être importés ici."
+      "not_csv": "Seuls les fichiers CSV peuvent être importés ici.",
+      "hint_statement": "Un PDF, une photo de relevé ou un fichier texte conviennent aussi : l’IA le lit une fois que vous avez donné votre accord."
     },
     "install_step": {
       "heading": "Econumo à portée de main",

@@ -333,6 +333,9 @@
     "import_csv": {
       "menu_item": "CSV importieren"
     },
+    "import_file": {
+      "menu_item": "Datei importieren"
+    },
     "export_csv": {
       "menu_item": "CSV exportieren",
       "error": "Transaktionen konnten nicht exportiert werden"
@@ -640,7 +643,10 @@
         "confirm": "Mit KI lesen",
         "cancel": "Abbrechen",
         "incomplete": "Dieser Kontoauszug war zu lang, um ihn vollständig zu lesen. Nur die ersten {count} Transaktionen wurden gelesen; importieren Sie den Rest aus einer kürzeren Datei.",
-        "currency_mismatch": "Dieser Kontoauszug lautet auf {statement}, das Konto auf {account}. Die Beträge werden unverändert importiert."
+        "currency_mismatch": "Dieser Kontoauszug lautet auf {statement}, das Konto auf {account}. Die Beträge werden unverändert importiert.",
+        "column_date": "Datum",
+        "column_description": "Beschreibung",
+        "column_amount": "Betrag"
       }
     },
     "import_result": {
@@ -1718,7 +1724,8 @@
       "choose": "CSV-Datei auswählen",
       "no_file": "Ich habe keine",
       "drop_here": "oder hier ablegen",
-      "not_csv": "Hier können nur CSV-Dateien importiert werden."
+      "not_csv": "Hier können nur CSV-Dateien importiert werden.",
+      "hint_statement": "Ein PDF, ein Foto eines Kontoauszugs oder eine Textdatei geht auch: Die KI liest die Datei, sobald Sie zustimmen."
     },
     "install_step": {
       "heading": "Econumo immer griffbereit",

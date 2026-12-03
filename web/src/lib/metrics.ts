@@ -170,6 +170,8 @@ export const METRICS = {
   TRANSACTION_IMPORT_AI_GUESS: 'appTransactionImportAiGuess',
   TRANSACTION_IMPORT_LOOKS_WRONG: 'appTransactionImportLooksWrong',
   TRANSACTION_IMPORT_CHANGE_ANSWER: 'appTransactionImportChangeAnswer',
+  TRANSACTION_IMPORT_STATEMENT_READ: 'appTransactionImportStatementRead',
+  TRANSACTION_IMPORT_STATEMENT_DECLINED: 'appTransactionImportStatementDeclined',
   TRANSACTION_EXPORT: 'appTransactionExport',
   WRITE_QUEUED: 'appWriteQueued',
   WRITE_RETRIED: 'appWriteRetried',

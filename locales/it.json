@@ -333,6 +333,9 @@
     "import_csv": {
       "menu_item": "Importa CSV"
     },
+    "import_file": {
+      "menu_item": "Importa file"
+    },
     "export_csv": {
       "menu_item": "Esporta CSV",
       "error": "Impossibile esportare le transazioni"
@@ -640,7 +643,10 @@
         "confirm": "Leggi con l’IA",
         "cancel": "Annulla",
         "incomplete": "Questo estratto conto era troppo lungo per essere letto per intero. Sono state lette solo le prime {count} transazioni; importa il resto da un file più breve.",
-        "currency_mismatch": "Questo estratto conto è in {statement}; il conto è in {account}. Gli importi vengono importati così come sono."
+        "currency_mismatch": "Questo estratto conto è in {statement}; il conto è in {account}. Gli importi vengono importati così come sono.",
+        "column_date": "Data",
+        "column_description": "Descrizione",
+        "column_amount": "Importo"
       }
     },
     "import_result": {
@@ -1718,7 +1724,8 @@
       "choose": "Scegli un file CSV",
       "no_file": "Non ne ho uno",
       "drop_here": "oppure trascinalo qui",
-      "not_csv": "Qui si possono importare solo file CSV."
+      "not_csv": "Qui si possono importare solo file CSV.",
+      "hint_statement": "Va bene anche un PDF, una foto di un estratto conto o un file di testo: l’IA lo legge dopo il tuo consenso."
     },
     "install_step": {
       "heading": "Econumo a portata di tap",

@@ -333,6 +333,9 @@
     "import_csv": {
       "menu_item": "CSV importeren"
     },
+    "import_file": {
+      "menu_item": "Bestand importeren"
+    },
     "export_csv": {
       "menu_item": "CSV exporteren",
       "error": "Exporteren van transacties is mislukt"
@@ -640,7 +643,10 @@
         "confirm": "Met AI lezen",
         "cancel": "Annuleren",
         "incomplete": "Dit afschrift was te lang om volledig te lezen. Alleen de eerste {count} transacties zijn gelezen; importeer de rest vanuit een korter bestand.",
-        "currency_mismatch": "Dit afschrift is in {statement}; de rekening is in {account}. Bedragen worden ongewijzigd geïmporteerd."
+        "currency_mismatch": "Dit afschrift is in {statement}; de rekening is in {account}. Bedragen worden ongewijzigd geïmporteerd.",
+        "column_date": "Datum",
+        "column_description": "Omschrijving",
+        "column_amount": "Bedrag"
       }
     },
     "import_result": {
@@ -1718,7 +1724,8 @@
       "choose": "Kies een CSV-bestand",
       "no_file": "Ik heb er geen",
       "drop_here": "of sleep het hierheen",
-      "not_csv": "Hier kunnen alleen CSV-bestanden worden geïmporteerd."
+      "not_csv": "Hier kunnen alleen CSV-bestanden worden geïmporteerd.",
+      "hint_statement": "Een PDF, een foto van een afschrift of een tekstbestand kan ook: de AI leest het zodra u akkoord gaat."
     },
     "install_step": {
       "heading": "Econumo altijd binnen handbereik",

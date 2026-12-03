@@ -4,6 +4,7 @@ import { candidates } from './candidates'
 import { columnRoles } from './columnLabels'
 import type { ColumnProfile } from './columns'
 import type { ParsedFile } from './parse'
+import type { StatementInfo } from './statement'
 import type { PreparedRow, Role, RowFix, StepId, WizardAnswers } from './prepare'
 
 export const STEP_ORDER: StepId[] = ['file', 'account', 'date', 'amount', 'category', 'description', 'payee', 'extras', 'preview']
@@ -17,6 +18,8 @@ export interface LoadedWizardState {
   fixes: ReadonlyMap<number, RowFix>
   rows: PreparedRow[]
   isExport: boolean
+  /** read from a statement file through AI, not from a CSV */
+  statement?: StatementInfo
 }
 
 export interface StepBodyProps {

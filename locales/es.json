@@ -333,6 +333,9 @@
     "import_csv": {
       "menu_item": "Importar CSV"
     },
+    "import_file": {
+      "menu_item": "Importar archivo"
+    },
     "export_csv": {
       "menu_item": "Exportar CSV",
       "error": "No se pudieron exportar las transacciones"
@@ -640,7 +643,10 @@
         "confirm": "Leer con IA",
         "cancel": "Cancelar",
         "incomplete": "Este extracto era demasiado largo para leerlo entero. Solo se leyeron las primeras {count} transacciones; importa el resto desde un archivo más corto.",
-        "currency_mismatch": "Este extracto está en {statement}; la cuenta está en {account}. Los importes se importan tal cual."
+        "currency_mismatch": "Este extracto está en {statement}; la cuenta está en {account}. Los importes se importan tal cual.",
+        "column_date": "Fecha",
+        "column_description": "Descripción",
+        "column_amount": "Importe"
       }
     },
     "import_result": {
@@ -1718,7 +1724,8 @@
       "choose": "Elegir un archivo CSV",
       "no_file": "No tengo ninguno",
       "drop_here": "o suéltalo aquí",
-      "not_csv": "Aquí solo se pueden importar archivos CSV."
+      "not_csv": "Aquí solo se pueden importar archivos CSV.",
+      "hint_statement": "También sirve un PDF, una foto de un extracto o un archivo de texto: la IA lo lee cuando des tu permiso."
     },
     "install_step": {
       "heading": "Econumo a un toque",

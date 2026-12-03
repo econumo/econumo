@@ -333,6 +333,9 @@
     "import_csv": {
       "menu_item": "Import CSV"
     },
+    "import_file": {
+      "menu_item": "Import pliku"
+    },
     "export_csv": {
       "menu_item": "Eksport CSV",
       "error": "Nie udało się wyeksportować transakcji"
@@ -640,7 +643,10 @@
         "confirm": "Odczytaj za pomocą AI",
         "cancel": "Anuluj",
         "incomplete": "Ten wyciąg był zbyt długi, by odczytać go w całości. Odczytano tylko pierwsze {count} transakcji; zaimportuj resztę z krótszego pliku.",
-        "currency_mismatch": "Ten wyciąg jest w walucie {statement}, a konto w {account}. Kwoty są importowane bez zmian."
+        "currency_mismatch": "Ten wyciąg jest w walucie {statement}, a konto w {account}. Kwoty są importowane bez zmian.",
+        "column_date": "Data",
+        "column_description": "Opis",
+        "column_amount": "Kwota"
       }
     },
     "import_result": {
@@ -1718,7 +1724,8 @@
       "choose": "Wybierz plik CSV",
       "no_file": "Nie mam",
       "drop_here": "lub upuść go tutaj",
-      "not_csv": "Tutaj można importować tylko pliki CSV."
+      "not_csv": "Tutaj można importować tylko pliki CSV.",
+      "hint_statement": "Może to być też PDF, zdjęcie wyciągu lub plik tekstowy: AI odczyta go po wyrażeniu zgody."
     },
     "install_step": {
       "heading": "Econumo zawsze pod ręką",

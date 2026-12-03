@@ -333,6 +333,9 @@
     "import_csv": {
       "menu_item": "导入 CSV"
     },
+    "import_file": {
+      "menu_item": "导入文件"
+    },
     "export_csv": {
       "menu_item": "导出 CSV",
       "error": "导出交易失败"
@@ -640,7 +643,10 @@
         "confirm": "用 AI 读取",
         "cancel": "取消",
         "incomplete": "这份对账单太长，无法完整读取。只读取了前 {count} 笔交易；请用较短的文件导入其余部分。",
-        "currency_mismatch": "这份对账单的币种是 {statement}，账户的币种是 {account}。金额将按原样导入。"
+        "currency_mismatch": "这份对账单的币种是 {statement}，账户的币种是 {account}。金额将按原样导入。",
+        "column_date": "日期",
+        "column_description": "说明",
+        "column_amount": "金额"
       }
     },
     "import_result": {
@@ -1718,7 +1724,8 @@
       "choose": "选择 CSV 文件",
       "no_file": "我没有",
       "drop_here": "或拖放到这里",
-      "not_csv": "这里只能导入 CSV 文件。"
+      "not_csv": "这里只能导入 CSV 文件。",
+      "hint_statement": "也可以用 PDF、对账单照片或文本文件：经您同意后由 AI 读取。"
     },
     "install_step": {
       "heading": "让 Econumo 触手可及",

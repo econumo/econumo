@@ -21,6 +21,10 @@ import { profileColumns, type ColumnProfile } from './columns'
 import { withAccountCurrencies } from './fileCurrency'
 import { applyAiGuess, initialAnswers, isEconumoExport, redetectFormats } from './guess'
 import { readCsvFile, type ParsedFile } from './parse'
+import { prepareStatementUpload, routeFile, STATEMENT_ACCEPT, statementAnswers, statementKind, statementToParsed, type StatementInfo } from './statement'
+import { StatementConsent } from './StatementConsent'
+import { useStatementRead } from './useStatementRead'
+import { useStatementsOffered } from './useStatementsOffered'
 import { buildUpload, prepareRows, pruneFixes, type RowFix, type StepId, type WizardAnswers } from './prepare'
 import { newAccountIconSuggester } from '@/features/iconSuggestion/newAccount'
 import { ensureAccounts, mergeRetry, runChunks, type ImportResult } from './upload'
@@ -66,6 +70,7 @@ interface LoadedFile {
   file: ParsedFile
   fileName: string
   profiles: ColumnProfile[]
+  statement?: StatementInfo
 }
 
 const STEP_BODIES: Record<Exclude<StepId, 'file'>, ComponentType<StepBodyProps>> = {
@@ -126,9 +131,21 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   const madeFolder = useRef<string | null>(null)
   // what the last import sent and got back: "Try the rest again" re-sends its failed chunks
   const lastRun = useRef<{ upload: Upload; result: ImportResult } | null>(null)
+  const statementsOffered = useStatementsOffered()
+  const statement = useStatementRead(statementsOffered, (dto, picked) => {
+    const info: StatementInfo = { kind: picked.kind, currency: dto.currency, complete: dto.complete === 1, rows: dto.rows.length }
+    const parsed = statementToParsed(dto, {
+      date: t('transactions.import_wizard.statement.column_date'),
+      description: t('transactions.import_wizard.statement.column_description'),
+      amount: t('transactions.import_wizard.statement.column_amount'),
+    })
+    setLoaded({ file: parsed, fileName: picked.name, profiles: profileColumns(parsed), statement: info })
+    trackEvent(METRICS.TRANSACTION_IMPORT_STATEMENT_READ, { kind: info.kind, complete: info.complete })
+  })
 
   const reset = () => {
     readToken.current++
+    statement.clear()
     setLoaded(null)
     setFileError(null)
     setAnswersState(null)
@@ -149,6 +166,30 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     // picking the file again is how the user tries again after the accounts failed to load
     if (accountsQuery.isError) void accountsQuery.refetch()
     const token = readToken.current
+    if (routeFile(picked) === 'statement') {
+      // never through the CSV reader: nothing of a statement may reach the column guess
+      if (!statementsOffered) {
+        setFileError('unreadable')
+        return
+      }
+      const kind = statementKind(picked)
+      if (kind === 'text') {
+        const parsed = await readCsvFile(picked)
+        if (token !== readToken.current) return
+        if (!('error' in parsed) && parsed.header.length >= 2) {
+          setLoaded({ file: parsed, fileName: picked.name, profiles: profileColumns(parsed) })
+          return
+        }
+      }
+      const prepared = await prepareStatementUpload(picked)
+      if (token !== readToken.current) return
+      if ('error' in prepared) {
+        setFileError(prepared.error)
+        return
+      }
+      statement.offer({ file: prepared, name: picked.name, kind })
+      return
+    }
     const parsed = await readCsvFile(picked)
     if (token !== readToken.current) return
     if ('error' in parsed) {
@@ -177,7 +218,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   const accountsFailed = accountsQuery.data === undefined && accountsQuery.isError
   const isExport = loaded !== null && isEconumoExport(loaded.file)
   // once per file: a reconnect after the steps opened asks nothing again
-  const asksAi = open && loaded !== null && answers === null && !isExport && ready && online && isAiEnabled() && userAiImportFilesActive(user)
+  const asksAi = open && loaded !== null && !loaded.statement && answers === null && !isExport && ready && online && isAiEnabled() && userAiImportFilesActive(user)
   const aiRoles = useColumnGuess(asksAi ? loaded.profiles : null)
   // The AI's roles are the only assignment a bank statement gets, so the File step waits for them
   // (capped) and every step opens with its final answers: none flips under the user.
@@ -191,8 +232,9 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
       locale: navigator.language,
       currencies: currenciesQuery.data ?? [],
     })
-    const guessed = aiRoles ? applyAiGuess(start, aiRoles, loaded.file, navigator.language, new Set()) : start
-    if (JSON.stringify(guessed) !== JSON.stringify(start)) trackEvent(METRICS.TRANSACTION_IMPORT_AI_GUESS)
+    const base = loaded.statement ? statementAnswers(start, loaded.statement, currenciesQuery.data ?? []) : start
+    const guessed = aiRoles ? applyAiGuess(base, aiRoles, loaded.file, navigator.language, new Set()) : base
+    if (JSON.stringify(guessed) !== JSON.stringify(base)) trackEvent(METRICS.TRANSACTION_IMPORT_AI_GUESS)
     setAnswersState(releaseTakenExtras(guessed))
     const exported = isEconumoExport(loaded.file)
     setStep(exported ? 'preview' : 'account')
@@ -262,6 +304,8 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
 
   const dismiss = () => {
     if (importing) return
+    readToken.current++
+    statement.clear()
     trackEvent(METRICS.TRANSACTION_IMPORT_CLOSE, { step })
     onClose()
   }
@@ -497,7 +541,30 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
           />
         </fieldset>
       ) : (
-        <FileStep fileName={loaded?.fileName ?? null} reading={loaded !== null && answers === null && !accountsFailed} error={fileError} aiNotice={online && !isExport && isAiEnabled() && userAiImportFilesActive(user)} onFile={(f) => void handleFile(f)} />
+        <>
+          <FileStep
+            fileName={loaded?.fileName ?? (statement.reading ? statement.pending?.name : null) ?? null}
+            reading={statement.reading || (loaded !== null && answers === null && !accountsFailed)}
+            error={fileError}
+            serverError={statement.error}
+            aiNotice={online && !isExport && isAiEnabled() && userAiImportFilesActive(user)}
+            accept={statementsOffered ? STATEMENT_ACCEPT : undefined}
+            statements={statementsOffered}
+            incomplete={loaded?.statement && !loaded.statement.complete ? loaded.statement.rows : null}
+            onCancelReading={statement.reading ? reset : undefined}
+            onFile={(f) => void handleFile(f)}
+          />
+          <StatementConsent
+            open={open && statement.pending !== null && !statement.reading}
+            fileName={statement.pending?.name ?? ''}
+            eligible={statementsOffered}
+            onCancel={() => {
+              trackEvent(METRICS.TRANSACTION_IMPORT_STATEMENT_DECLINED)
+              reset()
+            }}
+            onConfirm={() => void statement.confirm()}
+          />
+        </>
       )}
     </WizardShell>
   )
