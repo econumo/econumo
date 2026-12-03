@@ -248,7 +248,7 @@ export function userAiImportFiles(user: CurrentUserDto | undefined): boolean {
   return userOption(user, UserOptions.AI_IMPORT_FILES) !== '0'
 }
 
-// Whether AI may read an imported file now (a CSV's first row; PDF statements later): AI active
+// Whether AI may read an imported file now (a CSV's first row, or a whole statement after consent): AI active
 // for the user and "Analyze import files" on. The server applies the same gate.
 export function userAiImportFilesActive(user: CurrentUserDto | undefined): boolean {
   return userAiActive(user) && userAiImportFiles(user)

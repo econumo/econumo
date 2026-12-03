@@ -22,8 +22,8 @@ import (
 // The AI eval suite of statement reading: synthetic statements
 // (testdata/statements, rendered by generate.mjs) go to the provider in
 // ECONUMO_AI_DSN through the production use case. Each fixture is an area; its
-// checks are the row count, every expected row (date and amount), the currency
-// and, for the card, the foreign purchase's original amount in its description.
+// checks are every expected row (date and amount), the currency and, for the
+// card, the foreign purchase's original amount in its description.
 // A row the statement does not carry (a balance line read as a transaction, a
 // duplicate) fails one check each; a missing row is already its own check.
 

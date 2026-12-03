@@ -568,7 +568,7 @@ surface.
 Two kinds of call, each with its own model (`model=` chat, `decision_model=` decisions, via
 OpenRouter). **Chat** (completions): step 1 of the import job (rule suggestions and automatic
 category/payee assignment), `suggest-match-text`, the CSV import wizard's
-`suggest-import-columns`. **Decisions** (`/api/alpha/decisions`, one yes/no or pick-one answer
+`suggest-import-columns` and `read-statement`. **Decisions** (`/api/alpha/decisions`, one yes/no or pick-one answer
 per question with a confidence): onboarding savings detection (one 0-1 yes/no probability per
 account, threshold 0.5), icon suggestions while typing plus the onboarding/import icon review
 (one choice per item over the 255-icon catalogue, described in `icons/descriptions.json`,

@@ -3864,7 +3864,7 @@ User C sees none of it.
         column goes the CSV way with no dialog; plain text lines show the
         consent dialog and are read by AI.
   - [ ] 📱 Consent Cancel: Cancel returns to Your file with no file loaded
-        and no request sent (a `appTransactionImportStatementDeclined` event);
+        and no request sent (an `appTransactionImportStatementDeclined` event);
         picking the same file again asks again (nothing is remembered).
         Cancel during "Reading your file…" aborts the wait and a late answer
         is ignored.
