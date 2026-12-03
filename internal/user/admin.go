@@ -6,6 +6,7 @@ package user
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 	"time"
@@ -175,7 +176,8 @@ func (s *Service) AdminShowUser(ctx context.Context, email string) (*model.User,
 	return u, u.EffectiveAccessLevel(s.clock.Now()), nil
 }
 
-// AdminActiveUserIDs returns the id of every active user, sorted by id.
+// AdminActiveUserIDs returns the id of every active user, sorted by id. A user
+// deleted since the id list was read is skipped.
 func (s *Service) AdminActiveUserIDs(ctx context.Context) ([]vo.Id, error) {
 	ids, err := s.repo.ListIDs(ctx)
 	if err != nil {
@@ -184,6 +186,10 @@ func (s *Service) AdminActiveUserIDs(ctx context.Context) ([]vo.Id, error) {
 	active := make([]vo.Id, 0, len(ids))
 	for _, id := range ids {
 		u, err := s.repo.GetByID(ctx, id)
+		var notFound *errs.NotFoundError
+		if errors.As(err, &notFound) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

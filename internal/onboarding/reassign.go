@@ -45,13 +45,13 @@ func (s *Service) ReassignCategoryIcons(ctx context.Context, userID vo.Id, dryRu
 	if err != nil {
 		return nil, err
 	}
+	if skipped, err := s.iconGateOff(ctx, userID); err != nil || skipped {
+		return skippedIconResult(skipped), err
+	}
 	for _, key := range order {
 		if _, ok := answers[key]; !ok {
 			return nil, errIconsUnanswered
 		}
-	}
-	if skipped, err := s.iconGateOff(ctx, userID); err != nil || skipped {
-		return skippedIconResult(skipped), err
 	}
 
 	defer s.lockCategoryIcons(userID)()
@@ -188,6 +188,17 @@ func (s *Service) sweepIconDuplicates(ctx context.Context, userID vo.Id, res *mo
 		key := strings.ToLower(c.Id)
 		_, known := asked[key]
 		return !known || protected[key] || final[key] != c.Icon
+	}
+	// An icon the run wrote that the user has since changed is no longer the
+	// run's change.
+	for _, c := range rows {
+		key := strings.ToLower(c.Id)
+		idx := slices.IndexFunc(res.Changes, func(ch model.IconReassignChange) bool { return strings.ToLower(ch.ID) == key })
+		if idx >= 0 && final[key] != c.Icon {
+			res.Changes = slices.Delete(res.Changes, idx, idx+1)
+			res.Kept++
+			keptIDs[key] = true
+		}
 	}
 	groups := map[string][]model.CategoryResult{}
 	for _, c := range rows {

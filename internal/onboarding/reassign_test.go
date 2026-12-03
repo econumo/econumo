@@ -3,6 +3,7 @@ package onboarding_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -394,6 +395,41 @@ func TestReassignCategoryIcons_UnansweredCategoryWritesNothing(t *testing.T) {
 	svc.SetDecider(omittingDecider{dec, "Rent"}, &countingLimiter{})
 	res, err := svc.ReassignCategoryIcons(context.Background(), vo.MustParseId(me), false)
 	if err == nil || res != nil || len(cats.writes) != 0 {
+		t.Fatalf("res = %+v err = %v writes = %d", res, err, len(cats.writes))
+	}
+}
+
+func TestReassignCategoryIcons_SweepDropsChangeTheUserOverwrote(t *testing.T) {
+	svc, _, cats := newReassignSvc(fakeTimezones{}, []model.CategoryResult{
+		cr(cat1, "Food", "restaurant", 0), cr(cat2, "Rent", "home", 0),
+	}, func(name string) ai.Answer {
+		return map[string]ai.Answer{"Food": choice("shopping_cart", 0.9), "Rent": choice("house", 0.8)}[name]
+	})
+	cats.beforeWrite = func(n int) {
+		if n == 1 {
+			cats.mu.Lock()
+			cats.rows[0].Icon = "cake"
+			cats.mu.Unlock()
+		}
+	}
+	res, err := svc.ReassignCategoryIcons(context.Background(), vo.MustParseId(me), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []model.IconReassignChange{{ID: cat2, From: "home", To: "house"}}
+	if cats.icon(cat1) != "cake" || !slices.Equal(res.Changes, want) || res.Kept+len(res.Changes) != 2 {
+		t.Fatalf("result = %+v rows = %+v", res, cats.rows)
+	}
+}
+
+func TestReassignCategoryIcons_OptOutBetweenPartsSkips(t *testing.T) {
+	var rows []model.CategoryResult
+	for i := range 26 {
+		rows = append(rows, cr(fmt.Sprintf("019a0000-0000-7000-8000-%012x", i+1), fmt.Sprintf("C%d", i), "restaurant", 0))
+	}
+	svc, _, cats := newReassignSvc(&optOutAfter{n: 2}, rows, func(string) ai.Answer { return choice("pets", 0.9) })
+	res, err := svc.ReassignCategoryIcons(context.Background(), vo.MustParseId(me), false)
+	if err != nil || res == nil || !res.Skipped || len(cats.writes) != 0 {
 		t.Fatalf("res = %+v err = %v writes = %d", res, err, len(cats.writes))
 	}
 }
