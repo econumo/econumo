@@ -298,6 +298,55 @@ it('Escape collapses the expanded row and returns focus to it; clicking the row 
   expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
 })
 
+it('marks the expanded row as selected and fades the other rows until it collapses', async () => {
+  listProfiles([ANNA, DMITRY])
+  const user = userEvent.setup()
+  renderAt()
+  const tile = await screen.findByRole('button', { name: DMITRY_TILE })
+  const anna = screen.getByRole('button', { name: 'Sign in as Anna' })
+  const add = screen.getByRole('button', { name: 'Add user' })
+  const card = tile.parentElement!
+  expect(card).not.toHaveAttribute('data-selected')
+  expect(anna.parentElement).not.toHaveAttribute('data-faded')
+  await user.click(tile)
+  expect(tile).toHaveAttribute('aria-expanded', 'true')
+  expect(card).toHaveAttribute('data-selected', 'true')
+  expect(card).not.toHaveAttribute('data-faded')
+  expect(anna.parentElement).toHaveAttribute('data-faded', 'true')
+  expect(add.parentElement).toHaveAttribute('data-faded', 'true')
+  expect(anna).toBeEnabled()
+  expect(add).toBeEnabled()
+  await user.keyboard('{Escape}')
+  expect(card).not.toHaveAttribute('data-selected')
+  expect(anna.parentElement).not.toHaveAttribute('data-faded')
+  expect(add.parentElement).not.toHaveAttribute('data-faded')
+})
+
+it('submits from an arrow inside the field, which spins and is disabled while signing in', async () => {
+  listProfiles([DMITRY])
+  let release: () => void = () => {}
+  server.use(
+    http.post('*/api/v1/desktop/open-profile', async () => {
+      await new Promise<void>((resolve) => { release = resolve })
+      return HttpResponse.json(session('u-dmitry', true))
+    }),
+  )
+  const user = userEvent.setup()
+  renderAt()
+  await user.click(await screen.findByRole('button', { name: DMITRY_TILE }))
+  const field = screen.getByLabelText('Password')
+  expect(field).toHaveAttribute('placeholder', 'Password')
+  const submit = screen.getByRole('button', { name: 'Sign in' })
+  expect(field.closest('[data-slot="input-group"]')).toContainElement(submit)
+  await user.type(field, 'secret123')
+  await user.click(submit)
+  await vi.waitFor(() => expect(submit).toBeDisabled())
+  expect(submit).toHaveAccessibleName('Sign in')
+  expect(submit.querySelector('.animate-spin')).not.toBeNull()
+  release()
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
+})
+
 it('opening another password profile collapses the first', async () => {
   const OLGA: DesktopProfileDto = { id: 'u-olga', name: 'Olga', avatar: 'face:red', hasPassword: 1 }
   listProfiles([DMITRY, OLGA])

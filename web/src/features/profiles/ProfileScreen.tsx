@@ -138,6 +138,7 @@ function ProfileScreenContent() {
                 opening={openingId === profile.id}
                 disabled={openingId !== null}
                 expanded={expanded?.id === profile.id}
+                faded={expanded !== undefined && expanded.id !== profile.id}
                 onOpen={() => void open(profile)}
                 onCollapse={() => collapse(profile.id)}
                 buttonRef={tileRef(profile.id)}
@@ -153,7 +154,7 @@ function ProfileScreenContent() {
             </li>
           ))}
           <li>
-            <AddProfileTile disabled={openingId !== null} onAdd={() => { setExpandedId(null); setAdding(true) }} buttonRef={tileRef(ADD_TILE)} />
+            <AddProfileTile disabled={openingId !== null} faded={expanded !== undefined} onAdd={() => { setExpandedId(null); setAdding(true) }} buttonRef={tileRef(ADD_TILE)} />
           </li>
         </ul>
         {openingId !== null ? (

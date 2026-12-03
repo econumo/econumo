@@ -4705,12 +4705,18 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
 - [ ] Clicking a user without a password signs in with one click (it shows
       "Signing in…").
 - [ ] Clicking a locked user expands its row in place (the list does not
-      move away): under the name a Password field, already focused, and
-      "Sign in". Enter signs in like the button. "Sign in" with the field
-      empty (button or Enter) shows "Enter your password." and sends
-      nothing. A wrong password shows "Incorrect password. Try again." under
-      the field and clears it; the right one opens the app. Escape, or
-      clicking the row again, collapses it with focus on the row; clicking
+      move away): the row gets a purple border and a light purple tint, and
+      the other user rows and Add user fade (still clickable, back to full
+      strength under the pointer or keyboard focus). Under the name a
+      full-width field reading "Password", already focused, with a show/hide
+      eye and a purple arrow square at its right end (named "Sign in" for a
+      screen reader) inside the row, also in a 390px-wide window. Enter
+      signs in like the arrow; while signing in the arrow spins and cannot
+      be pressed again. The arrow or Enter with the field empty shows
+      "Enter your password." and sends nothing. A wrong password shows
+      "Incorrect password. Try again." under the field and clears it; the
+      right one opens the app. Escape, or clicking the row again, collapses
+      it with focus on the row, and the other rows stop fading; clicking
       another locked user collapses the first and expands that one. After
       too many wrong passwords: "Too many attempts. Try again in N min."
       under the field, and the row refuses to send until then, also after
