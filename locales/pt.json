@@ -1346,7 +1346,7 @@
         "title": "O que será eliminado",
         "what": "Isto elimina as suas contas com as respetivas transações, os seus orçamentos, categorias, beneficiários, etiquetas e definições.",
         "shared_access": "As pessoas com quem partilha perdem o acesso às contas e aos orçamentos que partilhou com elas.",
-        "shared_kept": "Mantêm os seus próprios dados. As transações que introduziu nas contas delas ficam, e as transferências com as suas contas passam a correções que mantêm a descrição.",
+        "shared_kept": "Mantêm os seus próprios dados. As transações que introduziu nas contas delas ficam, e as transferências com as suas contas passam a ser correções que mantêm a descrição.",
         "cancel": "Iniciar sessão novamente antes de os seus dados serem eliminados cancela a eliminação."
       },
       "form": {

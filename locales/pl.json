@@ -1346,7 +1346,7 @@
         "title": "Co zostanie usunięte",
         "what": "Spowoduje to usunięcie Twoich kont wraz z transakcjami, budżetów, kategorii, odbiorców, tagów i ustawień.",
         "shared_access": "Osoby, którym udostępniasz dane, tracą dostęp do kont i budżetów, które im udostępniasz.",
-        "shared_kept": "Zachowują własne dane. Transakcje wprowadzone w ich kontach pozostają, a przelewy z Twoimi kontami stają się korektami z zachowanym opisem.",
+        "shared_kept": "Zachowują własne dane. Transakcje wprowadzone przez Ciebie w ich kontach pozostają, a przelewy z Twoimi kontami stają się korektami z zachowanym opisem.",
         "cancel": "Ponowne zalogowanie się przed usunięciem danych anuluje usunięcie."
       },
       "form": {

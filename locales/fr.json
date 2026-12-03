@@ -1336,7 +1336,7 @@
     },
     "inactivity": {
       "header": "Suppression automatique après inactivité",
-      "information": "Nous vous enverrons un e-mail avant de supprimer votre compte inactif. Vous connecter avant la suppression conserve vos données.",
+      "information": "Nous vous enverrons un e-mail avant de supprimer votre compte inactif. Si vous vous connectez avant la suppression, vos données sont conservées.",
       "months": "{count} mois | {count} mois"
     },
     "delete_data": {

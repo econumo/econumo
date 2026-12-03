@@ -1346,7 +1346,7 @@
         "title": "Was gelöscht wird",
         "what": "Dadurch werden Ihre Konten mit ihren Transaktionen, Ihre Budgets, Kategorien, Zahlungsempfänger, Tags und Einstellungen gelöscht.",
         "shared_access": "Personen, mit denen Sie teilen, verlieren den Zugriff auf die Konten und Budgets, die Sie mit ihnen geteilt haben.",
-        "shared_kept": "Ihre eigenen Daten behalten sie. Transaktionen, die Sie in ihren Konten erfasst haben, bleiben erhalten, und Überweisungen mit Ihren Konten werden zu Korrekturen, die die Beschreibung behalten.",
+        "shared_kept": "Diese Personen behalten ihre eigenen Daten. Transaktionen, die Sie in ihren Konten erfasst haben, bleiben erhalten, und Überweisungen mit Ihren Konten werden zu Korrekturen, die die Beschreibung behalten.",
         "cancel": "Wenn Sie sich vor dem Löschen Ihrer Daten erneut anmelden, wird die Löschung abgebrochen."
       },
       "form": {

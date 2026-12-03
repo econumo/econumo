@@ -4103,10 +4103,11 @@ User C sees none of it.
       lose access, that they keep their own data; nothing about signing in) and the password.
       The row's dialog is titled "Automatic deletion after inactivity", says "We'll email you
       before deleting your inactive account. Signing in before deletion keeps your data." and
-      lists "6 months", "12 months" and "24 months" in sentence case, 12 checked; tapping 6 saves it, closes the
-      dialog, the row reads "6 months" at once and still does after a reload, and the page
-      stays on its first step; tapping the checked entry closes without a request; offline
-      every entry is greyed out and nothing is saved. The row is gone on the code step.
+      lists "6 months", "12 months" and "24 months" in sentence case, 12 checked; tapping 6
+      saves it, closes the dialog, the row reads "6 months" at once and still does after a
+      reload, and the page stays on its first step; tapping the checked entry closes without
+      a request; offline every entry is greyed out and nothing is saved. The row is gone on
+      the code step.
 - [ ] 📱 With ECONUMO_INACTIVE_USER_MONTHS=0 the row is absent: Delete my data starts with
       the box "What will be deleted".
 - [ ] An account that had lifetime access at the upgrade shows 36 months on the row; its
@@ -4127,9 +4128,9 @@ User C sees none of it.
 - [ ] Delete my data on a page pointed at another server ("Use a custom server" on sign-in):
       the sign-in page says the data is scheduled for deletion, with no timing at all.
 - [ ] Delete my data, passwordless account (provider sign-in only): no password is asked.
-- [ ] Delete my data: a wrong code is refused; the page stays on the code step. A screen reader
-      announces the error, and the code field reads as invalid with the error as its
-      description (the same for an empty password on the first step).
+- [ ] Delete my data: a wrong code is refused; the page stays on the code step and a screen
+      reader announces the error. An empty or malformed code, and an empty password on the
+      first step, also mark the field as invalid with the error as its description.
 - [ ] Delete my data, session revoked meanwhile: reach the code step, revoke this session
       from the Sessions list on another device, then enter the code
       and press Schedule deletion: the sign-in page says the session expired (not that the data
