@@ -186,7 +186,11 @@ func (s *Service) ReadStatement(ctx context.Context, userID vo.Id, req model.Rea
 		truncated = true
 	default:
 		reqctx.AddLogAttr(ctx, "outcome", "failed")
-		slog.WarnContext(ctx, "statement reading failed", "user_id", userID.String(), "err_type", "unexpected_finish_reason", "finish_reason", reply.FinishReason)
+		reason := "other"
+		if reply.FinishReason == "" {
+			reason = "missing"
+		}
+		slog.WarnContext(ctx, "statement reading failed", "user_id", userID.String(), "err_type", "unexpected_finish_reason", "finish_reason", reason)
 		return nil, errStatementUnreadable
 	}
 	rows, err := recoverRows(reply.Content, truncated)
@@ -292,7 +296,10 @@ func recoverRows(content string, truncated bool) ([]statementRow, error) {
 	if err := json.Unmarshal([]byte(body), &parsed); err == nil {
 		raws = parsed.Rows
 	} else if truncated {
-		raws = walkRows(content[start:])
+		var walkErr error
+		if raws, walkErr = walkRows(content[start:]); walkErr != nil {
+			return nil, walkErr
+		}
 	} else {
 		return nil, errStatementUnreadable
 	}
@@ -311,42 +318,48 @@ func recoverRows(content string, truncated bool) ([]statementRow, error) {
 }
 
 // walkRows collects the complete elements of the "rows" array of a document
-// cut off somewhere inside it.
-func walkRows(doc string) []json.RawMessage {
+// cut off somewhere inside it. A cut (end of input) keeps the closed rows;
+// a syntax error is not a cut and fails the read.
+func walkRows(doc string) ([]json.RawMessage, error) {
+	isCut := func(err error) bool {
+		var syn *json.SyntaxError
+		return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+			(errors.As(err, &syn) && syn.Offset >= int64(len(doc)))
+	}
 	dec := json.NewDecoder(strings.NewReader(doc))
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
-		return nil
+		return nil, errStatementUnreadable
 	}
 	for dec.More() {
 		tok, err := dec.Token()
 		key, isKey := tok.(string)
 		if err != nil || !isKey {
-			return nil
+			return nil, errStatementUnreadable
 		}
 		if key != "rows" {
 			var skip json.RawMessage
 			if dec.Decode(&skip) != nil {
-				return nil
+				return nil, errStatementUnreadable
 			}
 			continue
 		}
 		if tok, err := dec.Token(); err != nil || tok != json.Delim('[') {
-			return nil
+			return nil, errStatementUnreadable
 		}
 		var raws []json.RawMessage
 		for dec.More() {
 			var raw json.RawMessage
 			if err := dec.Decode(&raw); err != nil {
-				if !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
-					return raws
+				if !isCut(err) {
+					return nil, errStatementUnreadable
 				}
 				break
 			}
 			raws = append(raws, raw)
 		}
-		return raws
+		return raws, nil
 	}
-	return nil
+	return nil, errStatementUnreadable
 }
 
 func parseStatementRow(raw json.RawMessage) (statementRow, error) {

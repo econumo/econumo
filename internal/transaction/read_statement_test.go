@@ -12,6 +12,7 @@ import (
 	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/vo"
 	apptransaction "github.com/econumo/econumo/internal/transaction"
 	"github.com/econumo/econumo/prompts"
 )
@@ -257,6 +258,32 @@ func TestRecoverRows_Truncated(t *testing.T) {
 	c.reply = ai.Reply{Content: `{"rows":[{"date":"x","descr`, FinishReason: "length"}
 	_, err = readStatement(statementService(c, apptransaction.AIFactsInfo{}, nil), []byte("text"))
 	requireCode(t, err, errs.CodeTransactionStatementUnreadable)
+}
+
+func TestRecoverRows_SyntaxErrorMidArray(t *testing.T) {
+	c := &statementCompleter{reply: ai.Reply{Content: `{"rows":[` + oneRow + `,{"date":"x" "amount":"1"},` + oneRow, FinishReason: "length"}}
+	_, err := readStatement(statementService(c, apptransaction.AIFactsInfo{}, nil), []byte("text"))
+	requireCode(t, err, errs.CodeTransactionStatementUnreadable)
+}
+
+type failingFacts struct{}
+
+func (failingFacts) AIFacts(context.Context, vo.Id) (apptransaction.AIFactsInfo, error) {
+	return apptransaction.AIFactsInfo{}, errors.New("FACTSMARKER")
+}
+
+func TestStatement_FactsError(t *testing.T) {
+	c := &statementCompleter{reply: stopReply(`{"rows":[` + oneRow + `]}`)}
+	limiter := &countingLimiter{}
+	svc := apptransaction.NewService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	svc.SetStatementReader(c, failingFacts{}, limiter)
+	_, err := readStatement(svc, []byte("text"))
+	requireCode(t, err, errs.CodeTransactionStatementUnreadable)
+	err = svc.CheckStatementAccess(context.Background(), columnsUser)
+	requireCode(t, err, errs.CodeTransactionStatementUnreadable)
+	if c.calls != 0 || limiter.reserved != 0 || limiter.allowedOK != 0 {
+		t.Fatalf("calls=%d limiter=%+v", c.calls, limiter)
+	}
 }
 
 func TestReadStatement_BadFinishReason(t *testing.T) {
