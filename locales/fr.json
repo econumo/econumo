@@ -1335,7 +1335,6 @@
       }
     },
     "inactivity": {
-      "menu_item": "Supprimer mon compte en cas d’inactivité",
       "header": "Supprimer mon compte en cas d’inactivité",
       "information": "Si vous n’utilisez pas Econumo pendant cette durée, nous vous envoyons un e-mail, puis nous supprimons vos données. Il suffit de vous connecter pour les conserver.",
       "months": "{count} mois | {count} mois"
@@ -1343,6 +1342,9 @@
     "delete_data": {
       "menu_item": "Supprimer mes données",
       "header": "Supprimer mes données",
+      "now": {
+        "header": "Supprimer mes données maintenant"
+      },
       "explain": {
         "what": "Cela supprime vos comptes avec leurs transactions, vos budgets, catégories, bénéficiaires, tags et paramètres.",
         "shared": "Les personnes avec qui vous partagez perdent les comptes et budgets que vous partagez avec elles. Elles conservent leurs propres données : les transactions que vous avez saisies dans leurs comptes restent, avec leurs descriptions, et les virements entre vos comptes et les leurs restent sous forme de corrections qui gardent la description.",
@@ -1430,7 +1432,8 @@
           "groups": {
             "personal_details": "Informations personnelles",
             "preferences": "Préférences",
-            "security": "Sécurité"
+            "security": "Sécurité",
+            "danger": "Zone de danger"
           },
           "currency": {
             "label": "Devise"

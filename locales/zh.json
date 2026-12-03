@@ -1335,7 +1335,6 @@
       }
     },
     "inactivity": {
-      "menu_item": "不活跃时删除我的账户",
       "header": "不活跃时删除我的账户",
       "information": "如果您在这段时间内未使用 Econumo，我们会先发送邮件给您，然后删除您的数据。登录即可保留数据。",
       "months": "{count} 个月"
@@ -1343,6 +1342,9 @@
     "delete_data": {
       "menu_item": "删除我的数据",
       "header": "删除我的数据",
+      "now": {
+        "header": "立即删除我的数据"
+      },
       "explain": {
         "what": "这将删除您的账户及其交易、预算、分类、收款人、标签和设置。",
         "shared": "与您共享的人将失去您与其共享的账户和预算。他们会保留自己的数据：您在他们账户中录入的交易及其描述会保留，您与他们账户之间的转账会作为保留描述的调整记录保留。",
@@ -1430,7 +1432,8 @@
           "groups": {
             "personal_details": "个人信息",
             "preferences": "偏好设置",
-            "security": "安全"
+            "security": "安全",
+            "danger": "危险区域"
           },
           "currency": {
             "label": "货币"

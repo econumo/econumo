@@ -18,6 +18,7 @@ import { signOutLocally } from '@/features/auth/localSignOut'
 import { usePasswordLoginAvailable } from '@/features/auth/oauthQueries'
 import { useStoredQueueSettled, useWaitingCount } from '@/features/pendingWrites/hooks'
 import { useConfirmUserDeletion, useRequestUserDeletion, useUserData } from '@/features/user/queries'
+import { InactivityPeriod } from './InactivityPeriod'
 import { SettingsShell } from './SettingsShell'
 
 type ExportState = 'idle' | 'running' | 'done' | 'failed' | 'none'
@@ -220,6 +221,10 @@ export function DeleteDataPage() {
             submitRequest()
           }}
         >
+          {user && user.inactivityMonths > 0 ? (
+            <InactivityPeriod months={user.inactivityMonths} choices={user.inactivityChoices ?? []} />
+          ) : null}
+          <h2 className="px-1 text-xs font-medium uppercase text-muted-foreground">{t('user.delete_data.now.header')}</h2>
           <div className="flex flex-col gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
             <p>{t('user.delete_data.explain.what')}</p>
             <p>{t('user.delete_data.explain.shared')}</p>

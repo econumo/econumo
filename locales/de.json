@@ -1335,7 +1335,6 @@
       }
     },
     "inactivity": {
-      "menu_item": "Konto bei Inaktivität löschen",
       "header": "Konto bei Inaktivität löschen",
       "information": "Wenn Sie Econumo so lange nicht nutzen, senden wir Ihnen eine E-Mail und löschen dann Ihre Daten. Wenn Sie sich anmelden, bleiben sie erhalten.",
       "months": "{count} Monat | {count} Monate"
@@ -1343,6 +1342,9 @@
     "delete_data": {
       "menu_item": "Meine Daten löschen",
       "header": "Meine Daten löschen",
+      "now": {
+        "header": "Meine Daten jetzt löschen"
+      },
       "explain": {
         "what": "Dadurch werden Ihre Konten mit ihren Transaktionen, Ihre Budgets, Kategorien, Zahlungsempfänger, Tags und Einstellungen gelöscht.",
         "shared": "Personen, mit denen Sie teilen, verlieren die Konten und Budgets, die Sie mit ihnen teilen. Ihre eigenen Daten behalten sie: Transaktionen, die Sie in ihren Konten erfasst haben, bleiben mit ihren Beschreibungen erhalten, und Überweisungen zwischen Ihren und ihren Konten bleiben als Korrekturen mit der Beschreibung erhalten.",
@@ -1430,7 +1432,8 @@
           "groups": {
             "personal_details": "Persönliche Angaben",
             "preferences": "Voreinstellungen",
-            "security": "Sicherheit"
+            "security": "Sicherheit",
+            "danger": "Gefahrenbereich"
           },
           "currency": {
             "label": "Währung"

@@ -1335,7 +1335,6 @@
       }
     },
     "inactivity": {
-      "menu_item": "Delete my account when inactive",
       "header": "Delete my account when inactive",
       "information": "If you do not use Econumo for this long, we email you and then delete your data. Signing in keeps it.",
       "months": "{count} month | {count} months"
@@ -1343,6 +1342,9 @@
     "delete_data": {
       "menu_item": "Delete my data",
       "header": "Delete my data",
+      "now": {
+        "header": "Delete my data now"
+      },
       "explain": {
         "what": "This deletes your accounts with their transactions, your budgets, categories, payees, tags and settings.",
         "shared": "People you share with lose the accounts and budgets you share with them. They keep their own data: transactions you entered in their accounts stay, with their descriptions, and transfers between your accounts and theirs stay as corrections that keep the description.",
@@ -1430,7 +1432,8 @@
           "groups": {
             "personal_details": "Personal details",
             "preferences": "Preferences",
-            "security": "Security"
+            "security": "Security",
+            "danger": "Danger zone"
           },
           "currency": {
             "label": "Currency"

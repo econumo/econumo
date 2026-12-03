@@ -1335,7 +1335,6 @@
       }
     },
     "inactivity": {
-      "menu_item": "Usuń moje konto po okresie bezczynności",
       "header": "Usuń moje konto po okresie bezczynności",
       "information": "Jeśli nie korzystasz z Econumo przez ten czas, wyślemy Ci e-mail, a potem usuniemy Twoje dane. Jeśli się zalogujesz, zostaną zachowane.",
       "months": "{count} miesiąc | {count} miesiące | {count} miesięcy"
@@ -1343,6 +1342,9 @@
     "delete_data": {
       "menu_item": "Usuń moje dane",
       "header": "Usuń moje dane",
+      "now": {
+        "header": "Usuń moje dane teraz"
+      },
       "explain": {
         "what": "Spowoduje to usunięcie Twoich kont wraz z transakcjami, budżetów, kategorii, odbiorców, tagów i ustawień.",
         "shared": "Osoby, którym udostępniasz dane, tracą konta i budżety, które im udostępniasz. Zachowują własne dane: transakcje, które wprowadzono w ich kontach, pozostają wraz z opisami, a przelewy między Twoimi kontami a ich kontami pozostają jako korekty z zachowanym opisem.",
@@ -1430,7 +1432,8 @@
           "groups": {
             "personal_details": "Dane osobowe",
             "preferences": "Preferencje",
-            "security": "Bezpieczeństwo"
+            "security": "Bezpieczeństwo",
+            "danger": "Strefa zagrożenia"
           },
           "currency": {
             "label": "Waluta"

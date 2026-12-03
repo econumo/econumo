@@ -1335,7 +1335,6 @@
       }
     },
     "inactivity": {
-      "menu_item": "Elimina il mio account se inattivo",
       "header": "Elimina il mio account se inattivo",
       "information": "Se non usi Econumo per questo periodo, ti inviamo un'email e poi eliminiamo i tuoi dati. Se accedi, vengono mantenuti.",
       "months": "{count} mese | {count} mesi"
@@ -1343,6 +1342,9 @@
     "delete_data": {
       "menu_item": "Elimina i miei dati",
       "header": "Elimina i miei dati",
+      "now": {
+        "header": "Elimina i miei dati ora"
+      },
       "explain": {
         "what": "Vengono eliminati i tuoi conti con le relative transazioni, i tuoi budget, le categorie, i beneficiari, i tag e le impostazioni.",
         "shared": "Le persone con cui condividi perdono i conti e i budget che condividi con loro. Mantengono i propri dati: le transazioni che hai inserito nei loro conti restano, con le loro descrizioni, e i trasferimenti tra i tuoi conti e i loro restano come correzioni che mantengono la descrizione.",
@@ -1430,7 +1432,8 @@
           "groups": {
             "personal_details": "Dati personali",
             "preferences": "Preferenze",
-            "security": "Sicurezza"
+            "security": "Sicurezza",
+            "danger": "Zona pericolosa"
           },
           "currency": {
             "label": "Valuta"

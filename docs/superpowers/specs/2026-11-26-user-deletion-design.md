@@ -249,6 +249,9 @@ an error for the CLI and impossible from the API (no session survives the mark).
 8. `migration:seed-lifetime-inactivity` (command step 20261201000001, also runnable by hand)
    gives every user with `access_level = 'full'` and no `access_until` and no option the value
    36, once; accounts that become lifetime later start at the default.
+9. SPA: the choice is a list at the top of Settings → Profile → Delete my data, above the
+   password, shown only when `inactivityMonths` > 0; a tap saves at once. The Profile page
+   lists "Delete my data" alone under "Danger zone".
 
 ### 3. CLI
 
