@@ -1,7 +1,6 @@
-import { useCallback, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { useFitLevel } from '@/hooks/useFitLevel'
-import { CELL_FIT_LEVELS, CellFitContext, useColumnWidths } from './cellMoney'
+import { CELL_FIT_LEVELS, CellFitContext, measureColumns } from './cellMoney'
 
 /**
  * The month's table, fitted to its width: each figure column as wide as its widest
@@ -22,17 +21,9 @@ export function MonthFit({
   compactNameFloor: string
   children: ReactNode
 }) {
-  const [el, setEl] = useState<HTMLDivElement | null>(null)
-  // the columns take their width before the fit pass reads the table's
-  useColumnWidths(el, columns)
-  const [fit, fitRef] = useFitLevel(CELL_FIT_LEVELS, 0, contentKey)
-  const ref = useCallback(
-    (node: HTMLDivElement | null) => {
-      setEl(node)
-      fitRef(node)
-    },
-    [fitRef],
-  )
+  // the columns take their widths right before each fit check reads the table: on new
+  // content, a new width and every step of the pass (each step changes the figures)
+  const [fit, ref] = useFitLevel(CELL_FIT_LEVELS, 0, contentKey, (el) => measureColumns(el, columns))
   const style = { '--name-floor': fit < CELL_FIT_LEVELS - 1 ? nameFloor : compactNameFloor } as CSSProperties
   return (
     <div ref={ref} style={style} className="flex flex-col" data-fit={fit}>

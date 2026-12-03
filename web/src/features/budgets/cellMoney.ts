@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect } from 'react'
+import { createContext, useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CurrencyDto } from '@/api/dto/currency'
 import { abs, cmp, round } from '@/lib/decimal'
@@ -23,7 +23,10 @@ export function cellMoney(amount: string, currency: CurrencyDto | undefined, fit
 /** a figure's forms for CutAmount: `fmt`'s, then from a thousand up the short ones ("20.9B", "21B") */
 export function cutForms(amount: string, lang: string, fmt: (v: string) => string): string[] {
   const full = fmt(amount)
-  return cmp(abs(amount), '1000') >= 0 ? [full, compactAmount(amount, lang), compactAmount(amount, lang, 0)] : [full]
+  // the short forms start from the figure as shown (rounded to the currency), so the two agree
+  const shown = full.replace(/,/g, '')
+  if (!Number.isFinite(Number(shown)) || cmp(abs(shown), '1000') < 0) return [full]
+  return [full, compactAmount(shown, lang), compactAmount(shown, lang, 0)]
 }
 
 /** the month's figure formatter, at the table's fit level */
@@ -38,26 +41,23 @@ export function useCellMoney() {
  * across the whole table, as a `--<class>` px variable on the table: every line
  * keeps its own flex row, yet their columns still line up. A cell's content sits
  * at its right edge, so the room it needs is from the content's left to the
- * cell's right, whatever width the cell has now.
+ * cell's right, whatever width the cell has now. Every column is read before any
+ * is written: one layout for the whole pass.
  */
-export function useColumnWidths(el: HTMLElement | null, columns: readonly string[]) {
-  useLayoutEffect(() => {
-    if (!el) return
-    // every column is read before any is written: one layout for the whole pass
-    const range = document.createRange()
-    const values = columns.map((col) => {
-      let need = 0
-      for (const cell of el.querySelectorAll<HTMLElement>(`.${col}`)) {
-        if (!cell.firstChild || cell.getClientRects().length === 0) continue
-        range.selectNodeContents(cell)
-        const content = range.getBoundingClientRect()
-        if (content.width === 0) continue
-        need = Math.max(need, cell.getBoundingClientRect().right - content.left)
-      }
-      return need > 0 ? `${Math.ceil(need)}px` : ''
-    })
-    columns.forEach((col, i) => {
-      if (el.style.getPropertyValue(`--${col}`) !== values[i]) el.style.setProperty(`--${col}`, values[i])
-    })
+export function measureColumns(el: HTMLElement, columns: readonly string[]) {
+  const range = document.createRange()
+  const values = columns.map((col) => {
+    let need = 0
+    for (const cell of el.querySelectorAll<HTMLElement>(`.${col}`)) {
+      if (!cell.firstChild || cell.getClientRects().length === 0) continue
+      range.selectNodeContents(cell)
+      const content = range.getBoundingClientRect()
+      if (content.width === 0) continue
+      need = Math.max(need, cell.getBoundingClientRect().right - content.left)
+    }
+    return need > 0 ? `${Math.ceil(need)}px` : ''
+  })
+  columns.forEach((col, i) => {
+    if (el.style.getPropertyValue(`--${col}`) !== values[i]) el.style.setProperty(`--${col}`, values[i])
   })
 }

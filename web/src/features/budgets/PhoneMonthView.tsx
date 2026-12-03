@@ -4,6 +4,7 @@ import { PendingLimitMark } from '@/features/pendingWrites/NotSavedIcon'
 import { useTranslation } from 'react-i18next'
 import { EntityIcon } from '@/components/EntityIcon'
 import { useCellMoney } from './cellMoney'
+import { MonthFit } from './MonthFit'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { cmp, isZero } from '@/lib/decimal'
 import type { BudgetCommentDto, BudgetDto, BudgetElementDto, BudgetSavingsElementDto, LabelSpendDto } from '@/api/dto/budget'
@@ -293,6 +294,75 @@ function TotalLine({ testId, label, value, negative = false }: { testId: string;
       <span className="text-[13px] text-muted-foreground">{label}</span>
       <span className={`text-[15px] tabular-nums ${negative ? 'text-expense' : ''}`}>{value}</span>
     </div>
+  )
+}
+
+const NO_COLUMNS: readonly string[] = []
+
+/** the Total card: its own fit (MonthFit around it), so it keeps every digit while
+ *  its lines have room, whatever the rows above had to do */
+function PhoneTotals({
+  base,
+  expenseTotals,
+  planMonth,
+  savingsSum,
+  future,
+}: {
+  base: CurrencyDto | undefined
+  expenseTotals: { budgeted: string; spent: string; available: string; carry: string }
+  planMonth: PlanMonthFigures | null
+  savingsSum: { spent: string } | null
+  future: boolean
+}) {
+  const { t } = useTranslation()
+  const cell = useCellMoney()
+  const fmt = (amount: string) => cell(amount, base)
+  return (
+    <section
+    className="mb-[max(env(safe-area-inset-bottom),0.75rem)] flex flex-col gap-2 rounded-md border px-3 py-2.5"
+    data-testid="phone-totals"
+  >
+    <span className="text-[15px] font-medium">{t('budgets.page.budget.structure.total.name')}</span>
+    <div className="flex items-baseline justify-between gap-3" data-testid="phone-total-budget">
+      <span className="text-[13px] text-muted-foreground">{t('budgets.page.budget.structure.tab.budgeted')}</span>
+      <span className="flex flex-col items-end">
+        <span className="text-[15px] tabular-nums">
+          {isZero(expenseTotals.carry) ? (
+            fmt(expenseTotals.budgeted)
+          ) : (
+            <>
+              <span className={`text-[13px] ${cmp(expenseTotals.carry, '0') < 0 ? 'text-expense' : 'text-muted-foreground'}`}>
+                {fmt(expenseTotals.carry)} +
+              </span>{' '}
+              {fmt(expenseTotals.budgeted)}
+            </>
+          )}
+        </span>
+        <span
+          data-testid="phone-budget-available"
+          className={`text-[13px] tabular-nums ${cmp(expenseTotals.available, '0') < 0 ? 'text-expense' : 'text-muted-foreground'}`}
+        >
+          {t('budgets.page.phone.available', { amount: fmt(expenseTotals.available) })}
+        </span>
+      </span>
+    </div>
+    {planMonth ? (
+      <TotalLine
+        testId="phone-total-income"
+        label={t('budgets.page.plan.totals.income')}
+        value={future ? EMPTY : fmt(planMonth.income.received)}
+      />
+    ) : null}
+    <TotalLine testId="phone-total-expenses" label={t('budgets.page.plan.totals.expenses')} value={future ? EMPTY : fmt(expenseTotals.spent)} />
+    {planMonth && !isZero(planMonth.transfersNet) ? (
+      <TotalLine testId="phone-total-transfers" label={t('budgets.page.plan.totals.transfers')} value={fmt(planMonth.transfersNet)} />
+    ) : null}
+    {savingsSum ? <TotalLine testId="phone-total-savings" label={t('budgets.page.plan.totals.savings')} value={future ? EMPTY : fmt(savingsSum.spent)} /> : null}
+    {planMonth?.savingsBalance != null ? (
+      <TotalLine testId="phone-total-savings-balance" label={t('budgets.page.plan.totals.savings_balance')} value={fmt(planMonth.savingsBalance)} />
+    ) : null}
+    {planMonth ? <TotalLine testId="phone-total-balance" label={t('budgets.page.phone.balance')} value={fmt(planMonth.balance)} /> : null}
+  </section>
   )
 }
 
@@ -589,6 +659,8 @@ export function PhoneMonthView({
   const expenseTotals = budgetTotals(buckets)
   const savingsRows = [...(budget.structure.savings ?? [])].sort((a, b) => a.isArchived - b.isArchived || a.position - b.position)
   const savingsSum = savingsRows.length > 0 ? totalsWithSavings({ budgeted: '0', spent: '0', available: '0', carry: '0' }, budget, exchangeFn) : null
+  // the card's own figures: they alone decide its fit
+  const totalsFitKey = JSON.stringify([expenseTotals, savingsSum?.spent, planMonth?.income.received, planMonth?.transfersNet, planMonth?.savingsBalance, planMonth?.balance, future, currencyOf(null)?.fractionDigits])
   const labels = budget.structure.labels ?? []
   const labelsOpen = !!unfolded[REPORTING_TAGS_FOLD_ID]
   const incomeOpen = !!unfolded[INCOME_FOLD_ID]
@@ -670,51 +742,9 @@ export function PhoneMonthView({
         </Card>
 
 
-      <section
-        className="mb-[max(env(safe-area-inset-bottom),0.75rem)] flex flex-col gap-2 rounded-md border px-3 py-2.5"
-        data-testid="phone-totals"
-      >
-        <span className="text-[15px] font-medium">{t('budgets.page.budget.structure.total.name')}</span>
-        <div className="flex items-baseline justify-between gap-3" data-testid="phone-total-budget">
-          <span className="text-[13px] text-muted-foreground">{t('budgets.page.budget.structure.tab.budgeted')}</span>
-          <span className="flex flex-col items-end">
-            <span className="text-[15px] tabular-nums">
-              {isZero(expenseTotals.carry) ? (
-                fmt(expenseTotals.budgeted)
-              ) : (
-                <>
-                  <span className={`text-[13px] ${cmp(expenseTotals.carry, '0') < 0 ? 'text-expense' : 'text-muted-foreground'}`}>
-                    {fmt(expenseTotals.carry)} +
-                  </span>{' '}
-                  {fmt(expenseTotals.budgeted)}
-                </>
-              )}
-            </span>
-            <span
-              data-testid="phone-budget-available"
-              className={`text-[13px] tabular-nums ${cmp(expenseTotals.available, '0') < 0 ? 'text-expense' : 'text-muted-foreground'}`}
-            >
-              {t('budgets.page.phone.available', { amount: fmt(expenseTotals.available) })}
-            </span>
-          </span>
-        </div>
-        {planMonth ? (
-          <TotalLine
-            testId="phone-total-income"
-            label={t('budgets.page.plan.totals.income')}
-            value={future ? EMPTY : fmt(planMonth.income.received)}
-          />
-        ) : null}
-        <TotalLine testId="phone-total-expenses" label={t('budgets.page.plan.totals.expenses')} value={future ? EMPTY : fmt(expenseTotals.spent)} />
-        {planMonth && !isZero(planMonth.transfersNet) ? (
-          <TotalLine testId="phone-total-transfers" label={t('budgets.page.plan.totals.transfers')} value={fmt(planMonth.transfersNet)} />
-        ) : null}
-        {savingsSum ? <TotalLine testId="phone-total-savings" label={t('budgets.page.plan.totals.savings')} value={future ? EMPTY : fmt(savingsSum.spent)} /> : null}
-        {planMonth?.savingsBalance != null ? (
-          <TotalLine testId="phone-total-savings-balance" label={t('budgets.page.plan.totals.savings_balance')} value={fmt(planMonth.savingsBalance)} />
-        ) : null}
-        {planMonth ? <TotalLine testId="phone-total-balance" label={t('budgets.page.phone.balance')} value={fmt(planMonth.balance)} /> : null}
-      </section>
+      <MonthFit contentKey={totalsFitKey} columns={NO_COLUMNS} nameFloor="0px" compactNameFloor="0px">
+        <PhoneTotals base={currencyOf(null)} expenseTotals={expenseTotals} planMonth={planMonth} savingsSum={savingsSum} future={future} />
+      </MonthFit>
     </div>
   )
 }

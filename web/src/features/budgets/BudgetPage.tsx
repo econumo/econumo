@@ -270,9 +270,10 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   // the Total row sums the expenses only, as on the phone: income and savings have
   // their own sections and totals lines
   const totals = useMemo(() => (buckets ? budgetTotals(buckets) : null), [buckets])
-  // what changes the month's figures at an unchanged width: MonthFit refits on it. The
-  // totals and the plan month stand for the figures themselves (edits waiting to be sent
-  // and the Plan query's income change them without a new budget fetch)
+  // the figures themselves: edits waiting to be sent (overlaid on the budget) and the Plan
+  // query's month change them without a new budget fetch. Serialized only when one changes.
+  const figuresKey = useMemo(() => JSON.stringify([budget?.structure, planMonth]), [budget, planMonth])
+  // what changes the month's figures at an unchanged width: MonthFit refits on it
   const monthFitKey = [
     i18n.language,
     budget?.meta.id,
@@ -282,8 +283,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
     editMode,
     Object.keys(unfoldedElements).filter((id) => unfoldedElements[id]).join(),
     Object.keys(budgetFolds).filter((id) => budgetFolds[id]).join(),
-    JSON.stringify(totals),
-    JSON.stringify(planMonth),
+    figuresKey,
   ].join('|')
 
   // An archived budget is read-only regardless of role: archived wins over

@@ -20,5 +20,7 @@ it('keeps the familiar digits below a thousand even when short', () => {
   expect(cellMoney('950.4', usd, 2, 'en')).toBe('950')
   expect(cutForms('950.4', 'en', (v) => `${v}!`)).toEqual(['950.4!'])
   expect(cutForms('54455094.34', 'en', (v) => v)).toEqual(['54455094.34', '54.5M', '54M'])
+  // the short forms come from the figure as shown, so they agree with it
+  expect(cutForms('1049.99999999', 'en', () => '1,050')).toEqual(['1,050', '1.1K', '1K'])
   expect(cutForms('20890658014', 'ru', (v) => v)).toEqual(['20890658014', '20,9\u00a0млрд', '21\u00a0млрд'])
 })
