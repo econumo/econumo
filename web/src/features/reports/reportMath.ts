@@ -295,7 +295,7 @@ export interface FlowNode {
 }
 
 export interface FlowGraph {
-  /** false when anything but income feeds the hub (transfers in, refunds, a balance draw) */
+  /** false when anything but income feeds the hub (transfers in, refunds, a balance draw) or an income row leaves it */
   hubIncomeOnly: boolean
   nodes: FlowNode[]
   links: { source: number; target: number; value: string }[]
@@ -370,7 +370,8 @@ export function flowGraph(report: FlowReportDto, budget: boolean): FlowGraph {
   const nodes = [...sources, { id: FLOW_HUB, kind: 'special' as const, name: '', rowKind: '', value: hubValue }, ...outputs]
   const hub = sources.length
   return {
-    hubIncomeOnly: sources.every((x) => x.kind === 'income'),
+    // the hub equals the headline's Income only while no income row leaves it either
+    hubIncomeOnly: incomeOut.length === 0 && sources.every((x) => x.kind === 'income'),
     nodes,
     links: [
       ...sources.map((x, i) => ({ source: i, target: hub, value: x.value })),

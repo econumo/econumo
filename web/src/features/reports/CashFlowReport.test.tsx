@@ -272,3 +272,13 @@ it('Flow: the step sits above the table it sets, not with the diagram controls',
   expect(steps).toHaveLength(1)
   expect(steps[0].compareDocumentPosition(flowChart()) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
 })
+
+it('no share of income is quoted when income nets below zero', async () => {
+  openCashFlow({}, report({
+    income: [row('cat-salary', 'Salary', months.map((m) => (m === '2026-05-01' ? '-100' : '0')), { kind: 'income_category' })],
+    expense: [row('cat-shop', 'Shopping', months.map((m) => (m === '2026-05-01' ? '-300' : '0')))],
+  }))
+  await screen.findByRole('table')
+  expect(within(headline()).getByText('200.00 $')).toBeInTheDocument()
+  expect(within(headline()).queryByText(/of income/)).toBeNull()
+})

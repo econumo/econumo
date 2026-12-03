@@ -339,6 +339,7 @@ describe('flowGraph', () => {
     expect(g.nodes.indexOf(out)).toBeGreaterThan(g.nodes.findIndex((n) => n.id === FLOW_HUB))
     expect(out).toMatchObject({ value: '200', reversed: true })
     expect(value(g, FLOW_SAVED)).toBe('300')
+    expect(g.hubIncomeOnly).toBe(false)
     expect(balanced(g)).toEqual([1000, 1000])
   })
 })

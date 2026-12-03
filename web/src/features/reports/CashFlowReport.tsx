@@ -7,7 +7,7 @@ import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import type { ChartConfig } from '@/components/ui/chart'
 import { calendarMonth } from './reportPeriod'
 import { useIsMobile } from '@/hooks/useIsMobile'
-import { abs, add, div, isNegative, isZero, mul, sub } from '@/lib/decimal'
+import { abs, add, cmp, div, isNegative, isZero, mul, sub } from '@/lib/decimal'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { cashFlow, rollUp } from './reportMath'
 import type { Bucket } from './reportMath'
@@ -140,8 +140,8 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
 
   const windowRange: MonthRange = [months[0], months[months.length - 1]]
   const overspent = isNegative(saved)
-  // no income, no share of it to quote
-  const rate = overspent || isZero(income) ? null : Math.round(Number(div(mul(saved, 100), income)))
+  // no income (or refunds outweighing it), no share of it to quote
+  const rate = overspent || cmp(income, 0) <= 0 ? null : Math.round(Number(div(mul(saved, 100), income)))
   const transfersOnly = isZero(income) && isZero(spent)
 
   const chartData = buckets.map((b) => {
