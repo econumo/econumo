@@ -122,7 +122,7 @@ Repo `/home/dmitry/dev/econumo/billing`, branch `feature/statement-file-limits`,
   }
   ```
 - `ReadStatement` order (the handler already ran `CheckStatementAccess`): reader nil → `statement_unavailable`; facts re-read now (error → `statement_unreadable`, WARN; `ImportFilesAIInactive()` → `statement_unavailable`), no second rate reservation; sniff (empty or `!ok`) → `statement_unsupported` (validation, field `file`); provider call under `context.WithTimeout(ctx, 90*time.Second)`. All errors returned are fixed-text coded errors, never wrapping a provider or decode error.
-- Parts: leading text part `{"language":"<lang|en>"}`; pdf → `Part{FileName:"statement.pdf", FileData:"data:application/pdf;base64,…"}` + `PDFEngine:"mistral-ocr"`; image → `Part{ImageURL:"data:<mime>;base64,…"}`; text → `Part{Text: string(data)}`. `MaxTokens: 32000`.
+- Parts: leading text part `{"language":"<lang|en>"}`; pdf → `Part{FileName:"statement.pdf", FileData:"data:application/pdf;base64,…"}` + `PDFEngine:"mistral-ocr"`; image → `Part{ImageURL:"data:<mime>;base64,…"}`; text → `Part{Text: string(data)}`. `MaxTokens: 8000`.
 - Schema `statement_rows`: `{"rows":[{"date":string,"description":string,"amount":string,"currency":string|null}]}`, all required, no additional properties. The prompt states this literal shape too (schema may be off).
 - `recoverRows(content string, truncated bool) ([]statementRow, error)`: strip to outermost `{…}`; decode `rows` as `[]json.RawMessage`; when that fails and `truncated`, walk with `json.Decoder` to `rows`, consume `[`, decode elements until the first error. Each element is validated by key and JSON type (`date`/`description`/`amount` strings present, `currency` string or null); ANY invalid complete element → `statement_unreadable` (a transaction must never vanish silently); with `length`, only the unfinished last element is discarded. A row with all three strings blank after trim is dropped. Zero rows → `statement_unreadable`.
 - Finish reason: `stop` → complete 1; `length` → recover, complete 0; other or `""` → `statement_unreadable`.
@@ -266,7 +266,7 @@ Repo `/home/dmitry/dev/econumo/billing`, branch `feature/statement-file-limits`,
 - [ ] **Step 3: Run** `make ai-eval` if `ECONUMO_AI_DSN` is set; otherwise `go vet -tags aieval ./internal/transaction/ ./internal/test/aieval/` and report the eval as not run.
 - [ ] **Step 4: Commit** `test(transaction): Statement reading AI eval`.
 
-Real-provider check (needs a DSN from the product owner; blocks marking the PR ready, not building): run the fixtures plus one 4-5 page statement through `openrouter://` and confirm the image part, the `mistral-ocr` plugin, `transforms: []` and `max_tokens: 32000` are accepted and a long statement finishes inside 90 s; if the timeout fires before `length`, lower `MaxTokens` from measured throughput.
+Real-provider check (needs a DSN from the product owner; blocks marking the PR ready, not building): run the fixtures plus one 4-5 page statement through `openrouter://` and confirm the image part, the `mistral-ocr` plugin, `transforms: []` and `max_tokens: 8000` are accepted and a long statement finishes inside 90 s; if the timeout fires before `length`, lower `MaxTokens` from measured throughput.
 
 ### Task 9: docs and rules
 

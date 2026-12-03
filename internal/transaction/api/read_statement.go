@@ -50,6 +50,7 @@ func (h *Handlers) ReadStatement(w http.ResponseWriter, r *http.Request) {
 
 	rc := http.NewResponseController(w)
 	_ = rc.SetReadDeadline(time.Now().Add(readStatementUploadWindow))
+	_ = rc.SetWriteDeadline(time.Now().Add(readStatementUploadWindow + 5*time.Second))
 	r.Body = http.MaxBytesReader(w, r.Body, maxImportRequest)
 	data, err := readStatementFile(r)
 	if err != nil {

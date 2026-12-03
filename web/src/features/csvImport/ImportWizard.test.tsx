@@ -942,6 +942,21 @@ describe('statement files', () => {
     expect(calls.read).toBe(0)
   })
 
+  it('a one-record text file goes to the consent, not the empty error', async () => {
+    withStatements()
+    renderWizard({ client: known(), initialFile: txt('Date;Amount;Details\n') })
+    await consent()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('a .csv reported as text/plain is read locally with no consent', async () => {
+    const calls = withStatements()
+    renderWizard({ client: known(), initialFile: new File(['Date,Amount,Details\n2026-01-02,-5.50,Coffee\n'], 'bank.csv', { type: 'text/plain' }) })
+    await waitFor(() => expect(currentStep()).toHaveAccessibleName(/^Account/))
+    expect(screen.queryByRole('dialog', { name: 'Read this statement with AI?' })).not.toBeInTheDocument()
+    expect(calls.read).toBe(0)
+  })
+
   it('Cancel in the consent sends nothing and leaves an empty File step', async () => {
     const calls = withStatements()
     renderWizard({ client: known(), initialFile: pdf() })

@@ -26,7 +26,7 @@ const RateScopeImportStatement = "import-statement"
 
 const (
 	readStatementTimeout   = 90 * time.Second
-	readStatementMaxTokens = 32000
+	readStatementMaxTokens = 8000
 )
 
 var (
@@ -105,8 +105,8 @@ func DetectStatementKind(data []byte) (kind, mime string, ok bool) {
 }
 
 // CheckStatementAccess is the gate the handler runs before it reads the
-// upload, so a refused caller never costs a transfer. It reserves the
-// rate-limit slot, which ReadStatement does not take again.
+// upload, so a refused caller never costs a transfer. It only asks the rate
+// limit; ReadStatement takes the slot once the upload proved readable.
 func (s *Service) CheckStatementAccess(ctx context.Context, userID vo.Id) error {
 	if s.statementAI == nil || s.statementFacts == nil {
 		reqctx.AddLogAttr(ctx, "outcome", "no_ai")
@@ -122,11 +122,7 @@ func (s *Service) CheckStatementAccess(ctx context.Context, userID vo.Id) error 
 		return errStatementUnavailable
 	}
 	if s.statementLimiter != nil {
-		err := s.statementLimiter.Allow(ctx, RateScopeImportStatement, userID.String())
-		if err == nil {
-			err = s.statementLimiter.Reserve(RateScopeImportStatement, userID.String())
-		}
-		if err != nil {
+		if err := s.statementLimiter.Allow(ctx, RateScopeImportStatement, userID.String()); err != nil {
 			reqctx.AddLogAttr(ctx, "outcome", "rate_limited")
 			return err
 		}
@@ -180,6 +176,13 @@ func (s *Service) ReadStatement(ctx context.Context, userID vo.Id, req model.Rea
 		parts = append(parts, ai.Part{ImageURL: "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(req.Data)})
 	default:
 		parts = append(parts, ai.Part{Text: string(req.Data)})
+	}
+
+	if s.statementLimiter != nil {
+		if err := s.statementLimiter.Reserve(RateScopeImportStatement, userID.String()); err != nil {
+			reqctx.AddLogAttr(ctx, "outcome", "rate_limited")
+			return nil, err
+		}
 	}
 
 	callCtx, cancel := context.WithTimeout(ctx, readStatementTimeout)

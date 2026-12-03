@@ -20,11 +20,6 @@ describe('FileStep', () => {
     expect(screen.getByText('CSV, PDF, a photo of a statement or a text file')).toBeInTheDocument()
   })
 
-  it('shows the incomplete notice with the count', () => {
-    render(<FileStep {...base} incomplete={40} />)
-    expect(screen.getByText(/Only the first 40 transactions were read/)).toBeInTheDocument()
-  })
-
   it('renders the server error and the unsupported error in the alert', () => {
     const { rerender } = render(<FileStep {...base} serverError="The AI is busy" />)
     expect(screen.getByRole('alert')).toHaveTextContent('The AI is busy')

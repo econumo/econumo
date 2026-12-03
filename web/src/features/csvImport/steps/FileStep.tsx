@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import type { DragEvent } from 'react'
 import { FileUp, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { pluralPick } from '@/lib/plural'
 import { cn } from '@/lib/utils'
 import { InfoBox } from '@/components/InfoBox'
 import { Button } from '@/components/ui/button'
@@ -21,8 +20,6 @@ interface FileStepProps {
   accept?: string
   /** statements may be read through AI, so the hint names every kind of file */
   statements?: boolean
-  /** rows read from a statement that was cut short */
-  incomplete?: number | null
   /** an already translated server message, shown like `error` */
   serverError?: string | null
   onCancelReading?: () => void
@@ -36,11 +33,10 @@ export function FileStep({
   onFile,
   accept = '.csv,text/csv',
   statements = false,
-  incomplete = null,
   serverError = null,
   onCancelReading,
 }: FileStepProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
 
@@ -107,9 +103,6 @@ export function FileStep({
       ) : null}
       <p className="text-xs text-muted-foreground">{t(statements ? 'transactions.import_wizard.file.hint_statement' : 'transactions.import_wizard.file.hint')}</p>
       {aiNotice ? <InfoBox>{t('transactions.import_wizard.file.ai_notice')}</InfoBox> : null}
-      {incomplete != null ? (
-        <InfoBox>{pluralPick(t('transactions.import_wizard.statement.incomplete'), incomplete, i18n.language)}</InfoBox>
-      ) : null}
       {error || serverError ? (
         <p role="alert" className="text-sm text-destructive">
           {error ? t(`transactions.import_wizard.file.error.${error}`) : serverError}

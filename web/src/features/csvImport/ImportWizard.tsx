@@ -185,7 +185,10 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     const parsed = await readCsvFile(picked)
     if (token !== readToken.current) return
     // a text file that is not a real table is a statement for the AI, and must not reach the column guess
-    if (kind === 'text' && statementsOffered && (('error' in parsed && parsed.error !== 'empty') || (!('error' in parsed) && !readsAsTable(parsed)))) {
+    // a blank file is empty; a one-record file is not a table either and goes to the AI
+    const blank = 'error' in parsed && parsed.error === 'empty' && (await picked.text()).trim() === ''
+    if (token !== readToken.current) return
+    if (kind === 'text' && statementsOffered && ('error' in parsed ? !blank : !readsAsTable(parsed))) {
       await offerStatement(kind)
       return
     }
@@ -547,7 +550,6 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
             aiNotice={online && !isExport && statement.pending === null && !loaded?.statement && isAiEnabled() && userAiImportFilesActive(user)}
             accept={statementsOffered ? STATEMENT_ACCEPT : undefined}
             statements={statementsOffered}
-            incomplete={loaded?.statement && !loaded.statement.complete ? loaded.statement.rows : null}
             onCancelReading={statement.reading ? reset : undefined}
             onFile={(f) => void handleFile(f)}
           />

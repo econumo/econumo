@@ -3884,8 +3884,7 @@ User C sees none of it.
   - [ ] Incomplete statement: a very long statement shows "This statement
         was too long to read in full. Only the first N transactions were
         read; import the rest from a shorter file." ("Only the first
-        transaction was read" for one row) on Your file and on Check and
-        import; the rows that were read import normally.
+        transaction was read" for one row) on Check and import; the rows that were read import normally.
   - [ ] Unreadable and unsupported files: a PDF with no transactions, a
         damaged file, a provider failure or an upload that breaks off shows
         "The statement could not be read…" and stays on Your file; a file that is not a PDF, image or

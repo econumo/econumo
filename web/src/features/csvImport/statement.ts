@@ -11,6 +11,7 @@ export type FileRoute = 'csv' | 'statement' | 'other'
 
 const IMAGE_EXT = /\.(heic|heif|jpe?g|png|webp)$/i
 const MAX_LONG_SIDE = 2400
+const MAX_IMAGE_SIZE = 4 * MAX_FILE_SIZE
 
 // A browser's own MIME type beats the file name: an image named .txt is an image. The name
 // decides only when the type is empty or generic.
@@ -19,14 +20,13 @@ const GENERIC_TYPES = new Set(['', 'application/octet-stream'])
 export function routeFile(file: File): FileRoute {
   const name = file.name.toLowerCase()
   const type = file.type.toLowerCase()
-  if (type === 'text/csv') return 'csv'
+  // some systems report a CSV as text/plain: its name wins
+  if (name.endsWith('.csv') || type === 'text/csv') return 'csv'
   if (type === 'application/pdf' || type === 'text/plain' || type.startsWith('image/')) return 'statement'
   if (GENERIC_TYPES.has(type)) {
-    if (name.endsWith('.csv')) return 'csv'
     if (name.endsWith('.pdf') || name.endsWith('.txt') || IMAGE_EXT.test(name)) return 'statement'
     return 'other'
   }
-  if (name.endsWith('.csv')) return 'csv'
   return 'other'
 }
 
@@ -88,6 +88,8 @@ export async function prepareStatementUpload(file: File): Promise<File | { error
   let result = file
   const kind = statementKind(file)
   if (kind === 'image') {
+    // decoding a huge photo can hang the tab
+    if (file.size > MAX_IMAGE_SIZE) return { error: 'too_big' }
     const jpeg = await toJpeg(file)
     if (!jpeg) return { error: 'unsupported' }
     result = jpeg

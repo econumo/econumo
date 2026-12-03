@@ -43,6 +43,12 @@ it('a dropped CSV opens the import dialog with the file already parsed', async (
   expect(await screen.findByRole('heading', { name: 'Which account are these transactions from?' })).toBeInTheDocument()
 })
 
+it('a dropped CSV reported as text/plain is accepted with statements off', async () => {
+  const zone = renderStep()
+  fireEvent.drop(zone, files(new File([CSV], 'bank.csv', { type: 'text/plain' })))
+  expect(await screen.findByRole('heading', { name: 'Which account are these transactions from?' })).toBeInTheDocument()
+})
+
 it('ignores a dropped file that is not a CSV, with a hint', () => {
   const zone = renderStep()
   fireEvent.drop(zone, files(new File(['x'], 'photo.png', { type: 'image/png' })))

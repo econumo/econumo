@@ -34,6 +34,7 @@ describe('routeFile', () => {
     [file('IMG.HEIC'), 'statement'],
     [file('p', 'image/png'), 'statement'],
     [file('a.zip'), 'other'],
+    [file('bank.csv', 'text/plain'), 'csv'],
     [file('photo.txt', 'image/png'), 'statement'],
     [file('a.pdf', 'application/octet-stream'), 'statement'],
   ])('%#', (f, route) => {
@@ -123,6 +124,14 @@ describe('prepareStatementUpload', () => {
   it('refuses a file over the size limit', async () => {
     const big = new File([new Uint8Array(MAX_FILE_SIZE + 1)], 'a.pdf', { type: 'application/pdf' })
     expect(await prepareStatementUpload(big)).toEqual({ error: 'too_big' })
+  })
+
+  it('refuses an image over four times the limit before decoding it', async () => {
+    const decode = vi.fn()
+    vi.stubGlobal('createImageBitmap', decode)
+    const big = new File([new Uint8Array(4 * MAX_FILE_SIZE + 1)], 'a.png', { type: 'image/png' })
+    expect(await prepareStatementUpload(big)).toEqual({ error: 'too_big' })
+    expect(decode).not.toHaveBeenCalled()
   })
 
   it('sends a legacy-encoded text file as the UTF-8 text it shows', async () => {

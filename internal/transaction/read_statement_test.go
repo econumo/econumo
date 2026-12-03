@@ -164,7 +164,7 @@ func TestReadStatement_PDFParts(t *testing.T) {
 	if c.parts[1] != want {
 		t.Fatalf("file part = %+v", c.parts[1])
 	}
-	if c.opts.PDFEngine != "mistral-ocr" || c.opts.MaxTokens != 32000 {
+	if c.opts.PDFEngine != "mistral-ocr" || c.opts.MaxTokens != 8000 {
 		t.Fatalf("opts = %+v", c.opts)
 	}
 	if c.schema == nil || c.schema.Name != "statement_rows" {
@@ -188,7 +188,7 @@ func TestReadStatement_ImageAndText(t *testing.T) {
 	if want := (ai.Part{ImageURL: "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)}); c.parts[1] != want {
 		t.Fatalf("image part = %+v", c.parts[1])
 	}
-	if c.opts.PDFEngine != "" || c.opts.MaxTokens != 32000 || c.system != prompts.ReadStatement {
+	if c.opts.PDFEngine != "" || c.opts.MaxTokens != 8000 || c.system != prompts.ReadStatement {
 		t.Fatalf("opts = %+v", c.opts)
 	}
 	if _, err := readStatement(svc, []byte("Date;Amount\n1;2\n")); err != nil {
@@ -350,19 +350,25 @@ func TestCheckStatementAccess(t *testing.T) {
 	if err := statementService(&statementCompleter{}, apptransaction.AIFactsInfo{}, limiter).CheckStatementAccess(ctx, columnsUser); err != nil {
 		t.Fatal(err)
 	}
-	if limiter.reserved != 1 {
-		t.Fatalf("reserved = %d, want 1", limiter.reserved)
+	if limiter.reserved != 0 {
+		t.Fatalf("reserved = %d, want 0: the gate only asks", limiter.reserved)
 	}
 }
 
-func TestReadStatement_DoesNotReserve(t *testing.T) {
+func TestReadStatement_ReservesOncePerProviderCall(t *testing.T) {
 	limiter := &countingLimiter{}
 	c := &statementCompleter{reply: stopReply(`{"rows":[` + oneRow + `]}`)}
 	if _, err := readStatement(statementService(c, apptransaction.AIFactsInfo{}, limiter), []byte("text")); err != nil {
 		t.Fatal(err)
 	}
-	if limiter.reserved != 0 || limiter.allowedOK != 0 {
-		t.Fatalf("limiter touched: %+v", limiter)
+	if limiter.reserved != 1 {
+		t.Fatalf("reserved = %d, want 1", limiter.reserved)
+	}
+	limiter = &countingLimiter{}
+	_, err := readStatement(statementService(c, apptransaction.AIFactsInfo{}, limiter), []byte("PK\x03\x04zip"))
+	requireCode(t, err, errs.CodeTransactionStatementUnsupported)
+	if limiter.reserved != 0 {
+		t.Fatalf("unsupported bytes reserved %d", limiter.reserved)
 	}
 }
 
