@@ -3,6 +3,7 @@ package budget_test
 import (
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/test/fixture"
@@ -20,7 +21,7 @@ func TestSpendingComparisonHistoryAndYear(t *testing.T) {
 		t.Fatalf("dates %+v", r)
 	}
 	s := r.Expense.Summary
-	if s.Previous != "25" || s.Total != "75" || s.Change != "50" || s.Pct == nil || *s.Pct != 200 || s.MonthlyAvg != "25" || s.Share != 100 || s.Buckets[1].Previous != "0" || s.Buckets[2].Previous != "10" || s.Buckets[2].Projected == nil || *s.Buckets[2].Projected != "136.76470588" || s.Buckets[1].Projected != nil {
+	if s.Previous != "25" || s.Total != "75" || s.Change != "50" || s.Pct == nil || *s.Pct != 200 || s.MonthlyAvg != "25" || s.Share != 100 || s.Buckets[1].Previous != "0" || s.Buckets[2].Previous != "10" || s.Buckets[2].Projected != nil || s.Buckets[1].Projected != nil {
 		t.Fatalf("summary %+v", s)
 	}
 	dropped := r.Expense.Rows[1]
@@ -47,11 +48,20 @@ func TestSpendingBucketsAndEverythingElse(t *testing.T) {
 		cat := h.f.Category(fixture.Category{UserID: h.user, Name: name})
 		h.tx(0, h.acct, cat, "", "", name, "2026-05-02 10:00:00")
 	}
+	h.tx(0, h.acct, "", "", "", "7", "2026-04-01 10:00:00")
 	req := model.GetFlowReportRequest{From: "2026-04-01", Step: "quarter"}
 	r := h.report(t, req).Spending
 	b := r.Expense.Summary.Buckets[0]
-	if b.Total != "28" || b.Projected == nil || *b.Projected != "54.25" || b.Planned != nil || r.Expense.Other.Total != "3" || r.Expense.Rows[0].Total != "7" {
+	if b.Total != "35" || b.Projected == nil || *b.Projected != "42" || b.Planned != nil || r.Expense.Other.Total != "6" || r.Expense.Rows[0].Total != "7" {
 		t.Fatalf("bucket %+v, other %+v", b, r.Expense.Other)
+	}
+	// This row spent seven in April and nothing yet in May.
+	for _, row := range r.Expense.Rows {
+		if row.Id == model.UncategorizedID {
+			if got := row.Buckets[0].Projected; got == nil || *got != "21" {
+				t.Fatalf("open month below its completed-month average: %+v", row.Buckets[0])
+			}
+		}
 	}
 	req.From = "2026-05-01"
 	if got := h.report(t, req).Spending.Expense.Summary.Buckets[0].Projected; got != nil {
@@ -60,7 +70,7 @@ func TestSpendingBucketsAndEverythingElse(t *testing.T) {
 	req.From = "2026-01-01"
 	req.Step = "year"
 	b = h.report(t, req).Spending.Expense.Summary.Buckets[0]
-	if b.Projected == nil || *b.Projected != "73.87234042" {
+	if b.Projected == nil || *b.Projected != "47.25" {
 		t.Fatalf("year %+v", b)
 	}
 }
@@ -83,13 +93,14 @@ func TestSpendingShiftedBudgetHistoryPlanAndProjection(t *testing.T) {
 	}
 	row := r.Expense.Rows[0]
 	bucket := row.Buckets[0]
-	if row.FolderName != "Daily" || row.FolderId != folder || bucket.Previous != "9" || bucket.Total != "56" || bucket.Projected == nil || *bucket.Projected != "180" || bucket.Planned == nil || *bucket.Planned != "100" {
+	if row.FolderName != "Daily" || row.FolderId != folder || bucket.Previous != "9" || bucket.Total != "56" || bucket.Projected != nil || bucket.Planned == nil || *bucket.Planned != "100" {
 		t.Fatalf("shifted row %+v", row)
 	}
 	req.From = ""
 	if r = h.report(t, req).Spending; r.From != "2026-03-01" || r.Comparable {
 		t.Fatalf("shifted all time %+v", r)
 	}
+	h.exec(t, "UPDATE budgets SET period_start_day = ? WHERE id = ?", 5, b)
 	for _, end := range []string{"2026-04-01 00:00:00", "2026-05-01 00:00:00", "2026-06-01 00:00:00"} {
 		h.exec(t, "UPDATE budgets SET ended_at = ? WHERE id = ?", end, b)
 		req.From = "2026-04-01"
@@ -105,7 +116,7 @@ func TestSpendingShiftedBudgetHistoryPlanAndProjection(t *testing.T) {
 		}
 		req.From = "2026-04-01"
 		req.Step = "month"
-		if p := h.report(t, req).Spending.Expense.Summary.Buckets[0].Projected; p == nil || *p != "60" {
+		if p := h.report(t, req).Spending.Expense.Summary.Buckets[0].Projected; p != nil {
 			t.Fatalf("shifted monthly projection for end %s = %v", end, p)
 		}
 	}
@@ -145,6 +156,41 @@ func TestSpendingSameDayAndAnnualBuckets(t *testing.T) {
 		report = h.report(t, req).Spending
 		if report.Step != "quarter" || report.Comparable || report.Expense.Rows[0].Buckets[0].YearChange != nil {
 			t.Fatalf("long range %+v", report)
+		}
+	}
+}
+
+func TestSpendingEstimatesWithRentPaidOnTheFirst(t *testing.T) {
+	h := newReportHarnessAt(t, time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC))
+	budget := h.budget(t, "2026-01-01 00:00:00", h.acct)
+	cat := h.f.Category(fixture.Category{UserID: h.user, Name: "Rent"})
+	h.f.BudgetElement(fixture.BudgetElement{BudgetID: budget, ExternalID: cat, Type: 1})
+	h.tx(0, h.acct, cat, "", "", "0.01", "2025-01-01 12:00:00")
+	for month := time.January; month <= time.December; month++ {
+		at := time.Date(2026, month, 1, 12, 0, 0, 0, time.UTC)
+		h.tx(0, h.acct, cat, "", "", "2600", at.Format(time.DateTime))
+	}
+	for _, scope := range []string{"", budget} {
+		for _, tc := range []struct {
+			step, want string
+			completed  int
+		}{{"month", "", 0}, {"quarter", "7800", 2}, {"year", "31200", 11}} {
+			req := model.GetFlowReportRequest{BudgetId: scope, From: "2026-01-01", CompareYear: "2025", Step: tc.step}
+			r := h.report(t, req).Spending
+			if r.EstimateMonths != tc.completed || r.Through != "2026-12-03" || !r.Comparable || r.Expense.Summary.Pct != nil || r.Expense.Rows[0].Pct != nil {
+				t.Fatalf("cutoff %s, comparison against a cent: %+v", r.Through, r.Expense.Summary)
+			}
+			for _, row := range []model.SpendingReportRow{r.Expense.Summary, r.Expense.Rows[0]} {
+				for i, b := range row.Buckets {
+					if i != len(row.Buckets)-1 || tc.want == "" {
+						if b.Projected != nil {
+							t.Fatalf("%s/%s unexpected estimate %s", tc.step, b.First, *b.Projected)
+						}
+					} else if b.Projected == nil || *b.Projected != tc.want {
+						t.Fatalf("%s/%s estimate %+v, want %s", tc.step, b.First, b, tc.want)
+					}
+				}
+			}
 		}
 	}
 }

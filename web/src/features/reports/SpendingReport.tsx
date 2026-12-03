@@ -4,6 +4,7 @@ import { ChartBar, ChartColumn, ChevronDown, Columns3, List, X } from 'lucide-re
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
+import { localDate, periodWindow } from '@/features/budgets/period'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { useFlowReport, useReportBudgets } from './queries'
@@ -104,7 +105,10 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
     <SelectTrigger className={PILL} aria-label={t(isEarlier ? 'reports.spending.earlier_year' : 'reports.spending.later_year')}><SelectValue /></SelectTrigger>
     <SelectContent>{years.filter((y) => isEarlier ? y < later : y > earlier).map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}</SelectContent>
   </Select>
-  const shortDate = (date: string) => new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(date))
+  const comparisonPeriod = data?.comparable && (data.previousThrough
+    ? new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short', year: 'numeric' }).formatRange(
+      localDate(periodWindow(data.previousFrom, budget?.periodStartDay ?? 1).start), localDate(data.previousThrough))
+    : labels.range([data.previousFrom, data.previousTo]))
   const top = side?.rows[0]
   return <div className="flex min-w-0 flex-col gap-4">
     <ReportFilters tab={tab} showSide showGroupBy showStep={false} showPeriod={view !== 'compare'} />
@@ -145,10 +149,7 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
           <span className="text-xs text-muted-foreground sm:text-sm">{t('reports.spending.col_avg')} <span className="tabular-nums text-foreground" title={money(summary.monthlyAvg)}>{whole(summary.monthlyAvg)}</span></span>
         </div>
         <p className="mt-2 text-xs text-muted-foreground sm:text-sm">
-          {data.comparable ? <><Change row={summary} side={p.side} money={money} /> {t('reports.spending.vs', { period: labels.range([data.previousFrom, data.previousTo]) })}
-            {data.previousThrough && data.through && <> · {t('reports.spending.cutoffs', {
-              later: shortDate(data.through), earlier: shortDate(data.previousThrough),
-            })}</>}</>
+          {comparisonPeriod ? <><Change row={summary} side={p.side} money={whole} headline /> {t('reports.spending.vs', { period: comparisonPeriod })}</>
             : p.period !== 'all' || p.mode === 'compare' ? t('reports.spending.incomplete_history')
             : top && !found ? t('reports.insight.spending_top', { name: nameOf(top), amount: whole(top.total), share: Math.round(top.share) }) : null}
         </p>
@@ -174,7 +175,7 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
           : !data || !side ? <p className="py-6 text-sm text-muted-foreground">{t('common.app.error')}</p>
           : !side.rows.length ? <p className="py-6 text-sm text-muted-foreground">{t('reports.insight.empty')}</p>
           : <div className="py-3">
-            {view === 'breakdown' ? <Breakdown key={`${p.budgetId}|${p.groupBy}|${p.side}`} side={side} colors={colors} money={money} amount={whole} nameOf={nameOf} direction={p.side} comparable={data.comparable} onSelect={select} />
+            {view === 'breakdown' ? <Breakdown key={`${p.budgetId}|${p.groupBy}|${p.side}`} side={side} colors={colors} amount={whole} nameOf={nameOf} direction={p.side} comparable={data.comparable} onSelect={select} />
               : <>
                 {view === 'trend' && <div role="radiogroup" aria-label={t('reports.filters.step')} className="mb-1 flex justify-end gap-1">
                   {(['month', 'quarter', 'year'] as const).map((step) => <button type="button" key={step} role="radio" aria-checked={p.step === step} className={`rounded-md px-2 py-1 text-xs ${p.step === step ? 'bg-primary/10 text-foreground' : 'text-muted-foreground hover:bg-accent'}`} onClick={() => {

@@ -15,7 +15,6 @@ export interface Bucket {
   months: number
   total: string
   partial: boolean
-  projected: string
 }
 
 export interface Insight {
@@ -33,11 +32,6 @@ function bucketStart(month: string, step: Step): string {
   if (step === 'year') return `${y}-01-01`
   const q = Math.floor((Number(m) - 1) / 3) * 3 + 1
   return `${y}-${String(q).padStart(2, '0')}-01`
-}
-
-function daysInMonth(month: string): number {
-  const [y, m] = month.split('-').map(Number)
-  return new Date(y, m, 0).getDate()
 }
 
 export function rollUp(months: string[], amounts: string[], step: Step, today: Date = new Date()): Bucket[] {
@@ -58,16 +52,7 @@ export function rollUp(months: string[], amounts: string[], step: Step, today: D
       const sinceStart = monthDiff(start, cur)
       const containsCurrent = sinceStart >= 0 && sinceStart < len
       const partial = containsCurrent || g.months.length < len
-      // Only the bucket holding the current month is projected, and only when the
-      // window covers it from its first month: scaling a window-cut slice to the
-      // full step would invent spending outside the chosen period.
-      const whole = g.months.filter((m) => m < cur).length
-      const projectable = containsCurrent && g.months.includes(cur) && whole === sinceStart
-      // elapsed months = whole + day/dim, kept as the exact fraction (whole*dim + day)/dim
-      const dim = daysInMonth(cur)
-      const elapsedDays = whole * dim + today.getDate()
-      const projected = projectable ? div(mul(total, len * dim), elapsedDays) : total
-      return { key: start, start, first: g.months[0], last: g.months[g.months.length - 1], months: g.months.length, total, partial, projected }
+      return { key: start, start, first: g.months[0], last: g.months[g.months.length - 1], months: g.months.length, total, partial }
     })
 }
 
@@ -138,48 +123,6 @@ export function changeRows(
       return { id: r.id, name: r.name, kind: r.kind, a: av, b: bv, diff, pct, monthlyAvg: div(bv, bMonths) }
     })
     .sort((x, y) => cmp(abs(y.diff), abs(x.diff)))
-}
-
-export interface BucketChange {
-  earlier: Bucket | null
-  later: Bucket
-  rows: ChangeRow[]
-}
-
-/**
- * The Over time table: the last bucket against the one before it. A later
- * quarter or year still in progress is compared through its projection (its own value
- * stays actual-to-date), so an unfinished year does not read as a drop. An
- * earlier bucket cut by the window start has nothing like-for-like to offer,
- * so it is left out and only the later bucket is shown.
- */
-export function bucketChanges(rows: ReportRowDto[], allMonths: string[], step: Step, today: Date = new Date()): BucketChange | null {
-  // in Month step the running month is too short to compare, even projected
-  // (a bill paid on the 2nd would read as a jump), so the table takes the
-  // last two complete months; the chart still shows the running one
-  const cut = step === 'month' && allMonths[allMonths.length - 1] === calendarMonth(today) ? 1 : 0
-  const months = cut ? allMonths.slice(0, -1) : allMonths
-  if (cut) rows = rows.map((r) => ({ ...r, amounts: r.amounts.slice(0, months.length) }))
-  const totals = rollUp(months, months.map((_, i) => sum(rows.map((r) => r.amounts[i] ?? '0'))), step, today)
-  if (totals.length === 0) return null
-  const later = totals[totals.length - 1]
-  const prev = totals.length > 1 ? totals[totals.length - 2] : null
-  const earlier = prev && prev.months === STEP_LENGTH[step] ? prev : null
-  const list = rows
-    .map((r) => {
-      const b = rollUp(months, r.amounts, step, today)
-      const lb = b[b.length - 1]
-      const eb = earlier ? b[b.length - 2] : undefined
-      const av = eb?.total ?? '0'
-      const diff = sub(lb.projected, av)
-      const pct = earlier === null || isZero(av) ? null : Number(div(mul(diff, 100), abs(av)))
-      return {
-        id: r.id, name: r.name, kind: r.kind, a: av, b: lb.total, diff, pct,
-        monthlyAvg: div(lb.total, Math.max(1, lb.months)),
-      }
-    })
-    .sort((x, y) => (earlier ? cmp(abs(y.diff), abs(x.diff)) : cmp(y.b, x.b)))
-  return { earlier, later, rows: list }
 }
 
 export function netWorthSeries(

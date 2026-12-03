@@ -7,7 +7,6 @@ import {
   netWorthSeries,
   rollUp,
   spendingInsight,
-  bucketChanges,
   topGroups,
 } from './reportMath'
 
@@ -31,13 +30,11 @@ const months = (from: string, n: number) =>
   })
 
 describe('rollUp', () => {
-  it('month step is the identity, projecting only the current month', () => {
+  it('month step returns actuals and flags the current month', () => {
     const b = rollUp(['2026-09-01', '2026-10-01'], ['10', '20'], 'month', new Date(2026, 9, 16))
     expect(b.map((x) => x.total)).toEqual(['10', '20'])
     expect(b[0].partial).toBe(false)
-    expect(b[0].projected).toBe('10')
     expect(b[1].partial).toBe(true)
-    expect(b[1].projected).toBe('38.75')
   })
 
   it('groups quarters and flags a window-cut quarter', () => {
@@ -47,34 +44,12 @@ describe('rollUp', () => {
       ['2026-01-01', 2, '3', true],
       ['2026-04-01', 3, '12', false],
     ])
-    expect(b[0].projected).toBe('3')
-  })
-
-  it('a current bucket cut by the window start is not projected', () => {
-    const b = rollUp(['2026-09-01'], ['30'], 'quarter', new Date(2026, 8, 10))
-    expect(b[0]).toMatchObject({ partial: true, total: '30', projected: '30' })
-  })
-
-  it('a current quarter with its first month in the window is projected', () => {
-    const b = rollUp(['2026-07-01', '2026-08-01', '2026-09-01'], ['10', '10', '5'], 'quarter', new Date(2026, 8, 15))
-    expect(b[0].partial).toBe(true)
-    expect(Number(b[0].projected)).toBeCloseTo((25 * 3 * 30) / (2 * 30 + 15), 6)
-  })
-
-  it('projects a partial current year: Jan-Oct 15 scales by 12 / 9.48...', () => {
-    const ms = months('2026-01-01', 10)
-    const b = rollUp(ms, ms.map(() => '100'), 'year', new Date(2026, 9, 15))
-    expect(b).toHaveLength(1)
-    expect(b[0].total).toBe('1000')
-    expect(b[0].partial).toBe(true)
-    const elapsed = 9 + 15 / 31
-    expect(Number(b[0].projected)).toBeCloseTo((1000 * 12) / elapsed, 4)
   })
 
   it('a full past year is not partial', () => {
     const ms = months('2025-01-01', 12)
     const b = rollUp(ms, ms.map(() => '1'), 'year', new Date(2026, 9, 15))
-    expect(b[0]).toMatchObject({ months: 12, total: '12', partial: false, projected: '12' })
+    expect(b[0]).toMatchObject({ months: 12, total: '12', partial: false })
   })
 
   it('empty input gives no buckets', () => {
@@ -186,39 +161,6 @@ describe('insights', () => {
   })
 })
 
-describe('bucketChanges', () => {
-  it('compares the last year with the one before, a running year through its projection', () => {
-    const ms = months('2025-01-01', 22)
-    const rows = [row('a', ms.map((m) => (m < '2026' ? '10' : '12'))), row('b', ms.map(() => '1'))]
-    const c = bucketChanges(rows, ms, 'year', new Date(2026, 9, 31))!
-    expect(c.earlier?.start).toBe('2025-01-01')
-    expect(c.later.start).toBe('2026-01-01')
-    const a = c.rows.find((r) => r.id === 'a')!
-    expect(a).toMatchObject({ a: '120', b: '120', monthlyAvg: '12' })
-    // Jan-Oct 31 is the full ten months: 120 projects to 144
-    expect(Number(a.diff)).toBeCloseTo(24, 6)
-    expect(a.pct).toBeCloseTo(20, 6)
-    expect(c.rows[0].id).toBe('a')
-  })
-
-  it('a window-cut earlier bucket is not compared', () => {
-    const ms = months('2025-11-01', 12)
-    const c = bucketChanges([row('a', ms.map(() => '1'))], ms, 'year', new Date(2026, 9, 15))!
-    expect(c.earlier).toBeNull()
-    expect(c.rows[0]).toMatchObject({ b: '10', pct: null })
-  })
-})
-
 it('spendingInsight names the top row by id', () => {
   expect(spendingInsight([row('a', ['30']), row('b', ['70'])]).params.id).toBe('b')
-})
-
-it('bucketChanges in Month step compares the last two complete months', () => {
-  const ms = months('2026-01-01', 10)
-  // rent is paid early each month: on Oct 23 the running month already holds it
-  const rows = [row('rent', ms.map(() => '1000'))]
-  const c = bucketChanges(rows, ms, 'month', new Date(2026, 9, 23))!
-  expect(c.later.start).toBe('2026-09-01')
-  expect(c.earlier?.start).toBe('2026-08-01')
-  expect(c.rows[0]).toMatchObject({ a: '1000', b: '1000', diff: '0', pct: 0 })
 })

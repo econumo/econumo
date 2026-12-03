@@ -33,10 +33,9 @@ export function SpendingLabel({ row, name }: { row: SpendingRowDto; name: string
   </span>
 }
 
-export function Breakdown({ side, colors, money, amount, nameOf, comparable, direction, onSelect }: {
+export function Breakdown({ side, colors, amount, nameOf, comparable, direction, onSelect }: {
   side: SpendingSideDto
   colors: Record<string, string>
-  money: (value: string) => string
   nameOf: (row: SpendingRowDto) => string
   comparable: boolean
   amount: (value: string) => string
@@ -60,21 +59,22 @@ export function Breakdown({ side, colors, money, amount, nameOf, comparable, dir
         className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-accent/60">
         {other ? <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted"><ChevronDown className={`size-4 ${expanded ? 'rotate-180' : ''}`} /></span>
           : <SpendingIcon row={row} color={color} />}
-        <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_6.75rem] items-baseline sm:grid-cols-[minmax(0,1fr)_9rem] gap-x-3 gap-y-1">
+        <span className="grid min-w-0 flex-1 gap-2">
           <span className="truncate text-sm">{other ? name : <SpendingLabel row={row} name={name} />}</span>
-          <span className="text-right text-sm tabular-nums">{amount(row.total)}</span>
-          <span className="flex items-center gap-2 sm:pr-2">
-            <span className="h-1.5 min-w-6 flex-1 overflow-hidden rounded-full bg-foreground/10 dark:bg-foreground/20">
-              <span className="block h-full rounded-full" style={{ width: `${Math.min(100, Math.abs(row.share))}%`, backgroundColor: color }} />
-            </span>
-            <span className="w-8 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{percent(row.share, i18n.language)}</span>
+          <span className="h-1.5 overflow-hidden rounded-full bg-foreground/10 dark:bg-foreground/20">
+            <span className="block h-full rounded-full" style={{ width: `${Math.min(100, Math.abs(row.share))}%`, backgroundColor: color }} />
           </span>
-          {comparable && <span className="text-right text-xs"><Change row={row} side={direction} money={money} /></span>}
+        </span>
+        <span className="grid w-32 shrink-0 justify-items-end gap-1 text-right tabular-nums sm:w-36">
+          <span className="flex items-baseline gap-2 text-sm">{amount(row.total)}
+            <span className="text-xs text-muted-foreground">{percent(row.share, i18n.language)}</span>
+          </span>
+          {comparable && <span className="text-xs"><Change row={row} side={direction} money={amount} /></span>}
         </span>
       </button>
     </li>
   }
-  return <ol aria-label={t('reports.spending.breakdown')} className="space-y-0.5">
+  return <ol aria-label={t('reports.spending.breakdown')} className="max-w-3xl space-y-0.5">
     {side.rows.slice(0, 5).map((row) => line(row))}
     {tail.length > 0 && line(side.other, true)}
     {expanded && tail.length > 0 && <li><ol className="ml-5 border-l pl-2">{tail.map((row) => line(row))}</ol></li>}
@@ -121,16 +121,16 @@ export function SpendingTrend({ data, side, found, colors, params, money, nameOf
     if (side.rows.length > 5) series.push({ id: OTHER_ID, name: t('reports.spending.other'), color: CHART_OTHER, row: side.other })
   }
   const planned = !compare && params.budgetId && found && !found.parent && params.step === 'month' && current.buckets.some((b) => b.planned !== null)
-  const projected = !compare && current.buckets.find((b) => b.projected !== null)
-  // An early rent payment can make a monthly pace estimate dwarf every actual and plan.
-  const outline = projected && params.step !== 'month'
-  const currentIncomplete = !!data.through || current.buckets.some((b) => b.projected != null)
-  const partial = (last: string) => currentIncomplete && last === data.to
+  // Older servers and caches have day-scaled estimates without a completed-month count.
+  const projected = !compare && params.step !== 'month' && (data.estimateMonths ?? 0) > 0 && current.buckets.find((b) => b.projected != null)
+  const unfinished = !!data.through || current.buckets.at(-1)?.projected != null
+  const partial = (last: string) => unfinished && last === data.to
   const points = current.buckets.map((b, i) => ({
-    label: compare ? labels.monthShort(Number(b.first.slice(5, 7))) + (partial(b.last) ? '*' : '') : labels.bucket(b.first, params.step) + (b.projected !== null ? '*' : ''),
+    label: (compare ? labels.monthShort(Number(b.first.slice(5, 7))) : labels.bucket(b.first, params.step))
+      + (partial(b.last) ? '*' : ''),
     title: [compare && found && nameOf(found.row), labels.range([b.first, b.last]), partial(b.last) && t('reports.spending.to_date')].filter(Boolean).join(' · '),
     partial: partial(b.last),
-    projected: b.projected === null ? null : Number(b.projected),
+    projected: projected === b ? Number(b.projected) : null,
     planned: b.planned === null ? null : Number(b.planned),
     actual: b.total,
     ...Object.fromEntries(series.map((s, j) => [`v${j}`, Number(s.id === 'earlier' ? b.previous : s.row.buckets[i].total)])),
@@ -156,11 +156,11 @@ export function SpendingTrend({ data, side, found, colors, params, money, nameOf
             ...(planned && d.planned != null ? [{ label: t('reports.spending.planned'), value: money(String(d.planned)) }] : []),
           ]} />
         )} />
-        {outline && <XAxis xAxisId="outline" dataKey="label" hide />}
-        {outline && <Bar xAxisId="outline" dataKey="projected" fill="transparent" stroke="var(--muted-foreground)" strokeDasharray="4 3" maxBarSize={32} isAnimationActive={false} />}
+        {projected && <XAxis xAxisId="outline" dataKey="label" hide />}
+        {projected && <Bar xAxisId="outline" dataKey="projected" fill="transparent" stroke="var(--muted-foreground)" strokeDasharray="4 3" maxBarSize={32} isAnimationActive={false} />}
         {series.map((s, j) => <Bar key={s.id} dataKey={`v${j}`} stackId={compare ? undefined : 'flow'} fill={s.color}
           maxBarSize={32} shape={(props) => {
-            const mark = compare && props.payload.partial && (s.id === 'later' || !!data.previousThrough)
+            const mark = props.payload.partial && !projected && (s.id !== 'earlier' || !!data.previousThrough)
             return <Rectangle {...props} radius={compare || j === series.length - 1 ? [3, 3, 0, 0] : 0}
               fillOpacity={mark ? 0.4 : 1} stroke={mark ? s.color : 'none'} strokeDasharray={mark ? '3 2' : undefined} />
           }} className={found || !compare && s.id !== OTHER_ID ? 'cursor-pointer' : ''}
@@ -177,9 +177,7 @@ export function SpendingTrend({ data, side, found, colors, params, money, nameOf
       })}
       {planned && <li className="flex items-center gap-1"><span className="w-4 border-t-2 border-dashed" />{t('reports.spending.planned')}</li>}
     </ul>
-    {compare && currentIncomplete && <figcaption className="text-xs text-muted-foreground">* {t('reports.spending.to_date')}</figcaption>}
-    {projected && <figcaption className="text-xs text-muted-foreground">{params.step === 'month'
-      ? `* ${t('reports.spending.on_pace', { amount: money(projected.projected!), period: labels.bucket(projected.first, params.step) })}`
-      : t('reports.spending.projected_note', { period: labels.bucket(projected.first, params.step) })}</figcaption>}
+    {projected ? <figcaption className="text-xs text-muted-foreground">{t('reports.spending.projected_note', { period: labels.bucket(projected.first, params.step) })}</figcaption>
+      : unfinished && <figcaption className="text-xs text-muted-foreground">* {t('reports.spending.to_date')}</figcaption>}
   </figure>
 }

@@ -92,6 +92,7 @@ export interface SpendingSideDto {
 }
 
 export interface SpendingDto {
+  estimateMonths?: number
   step?: 'month' | 'quarter' | 'year'
   through?: string
   previousThrough?: string

@@ -20824,6 +20824,10 @@
                 "comparable": {
                     "type": "boolean"
                 },
+                "estimateMonths": {
+                    "description": "Completed reporting months used for the final bucket's estimate. Zero when only actuals are available.",
+                    "type": "integer"
+                },
                 "expense": {
                     "$ref": "#/definitions/model.SpendingSide"
                 },

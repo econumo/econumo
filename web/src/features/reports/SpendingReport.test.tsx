@@ -26,7 +26,7 @@ const tag = spendingRow('t1', 'Vacation', '220', {
   kind: 'tag', children: [spendingRow('cat-food', 'Groceries', '22.15')],
 })
 const sample = (over: Partial<SpendingDto> = {}): SpendingDto => ({
-  from, to, previousFrom: '2025-01-01', previousTo: '2025-10-01', comparable: true,
+  from, to, estimateMonths: 9, previousFrom: '2025-01-01', previousTo: '2025-10-01', comparable: true,
   expense: { ...spendingSide('2000', [groceries, tag, ...['Rent', 'Transport', 'Gifts', 'Pets'].map((name) => spendingRow(name, name, '70'))]),
     summary: { ...groceries, total: '2000', monthlyAvg: '200', pct: -0.052, change: '-1.04' } },
   income: spendingSide('0', []), ...over,
@@ -61,11 +61,14 @@ it('opens on ranked groups with shares and the same periods in the headline and 
   expect(within(breakdown).queryByRole('button', { name: /Pets/ })).toBeNull()
   fireEvent.click(within(breakdown).getByRole('button', { name: /Everything else/ }))
   expect(within(breakdown).getByRole('button', { name: /Pets/ })).toBeInTheDocument()
-  expect(within(breakdown).getByText('75%')).toBeInTheDocument()
+  const rankedRow = within(breakdown).getByRole('button', { name: /Groceries/ })
+  expect(rankedRow).toHaveTextContent('75%')
+  expect(rankedRow).toHaveTextContent('+500 $')
+  expect(rankedRow).not.toHaveTextContent('.00')
   const summary = await headline()
   expect(within(summary).getByText('2,000 $')).toHaveAttribute('title', '2,000.00 $')
-  expect(within(summary).getByText('−1.04 $')).toBeInTheDocument()
-  expect(within(summary).getByText('-0.05%')).toBeInTheDocument()
+  expect(within(summary).getByText('−1 $')).toBeInTheDocument()
+  expect(within(summary).getByText('(-0.05%)')).toBeInTheDocument()
   const table = screen.getByRole('table')
   expect(within(table).getByRole('columnheader', { name: /Jan.*Oct 2026/ })).toBeInTheDocument()
   expect(within(table).getByRole('columnheader', { name: /Jan.*Oct 2025/ })).toBeInTheDocument()
@@ -207,7 +210,11 @@ it('sorts detail rows and replaces them with the selected periods and their annu
   openSpending({ budgetId: 'b1', step: 'month' }, sample({ expense: spendingSide('310', [row, tag]) }))
   const user = userEvent.setup()
   const table = await screen.findByRole('table')
-  await user.click(within(table).getByRole('button', { name: 'Name' }))
+  const nameSort = within(table).getByRole('button', { name: 'Name' })
+  expect(within(table).getByRole('columnheader', { name: 'Change' })).toHaveAttribute('aria-sort', 'descending')
+  nameSort.focus()
+  await user.keyboard('{Enter}')
+  expect(table.querySelectorAll('[aria-sort]')).toHaveLength(1)
   expect(within(table).getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'ascending')
   await user.click(within(table).getByRole('button', { name: 'Name' }))
   expect(within(table).getAllByRole('row')[1]).toHaveTextContent(tag.name)
@@ -221,17 +228,24 @@ it('sorts detail rows and replaces them with the selected periods and their annu
   expect(await screen.findByRole('dialog', { name: /Groceries.*Jan 2026/ })).toBeInTheDocument()
 })
 
-it('labels both cutoffs and outlines only the incomplete month of a year comparison', async () => {
+it.each(['compare', 'overTime'] as const)('shows only actuals for the open month, including cached projections (%s)', async (mode) => {
   const complete = { first: '2026-09-01', last: '2026-09-01', total: '80', previous: '70', planned: null, projected: null }
   const partial = { ...complete, first: to, last: to, total: '50', previous: '40', projected: '100' }
   const side = spendingSide('130', [{ ...groceries, buckets: [complete, partial] }])
   side.summary.buckets = [complete, partial]
-  openSpending({ mode: 'compare' }, sample({ through: '2026-10-15', previousThrough: '2025-10-15', expense: side }))
+  openSpending({ mode, step: 'month', spendingView: 'trend' }, sample({ through: '2026-10-15', previousThrough: '2025-10-15', expense: side }))
   const summary = await headline()
-  expect(summary).toHaveTextContent('Oct 15, 2026')
-  expect(summary).toHaveTextContent('Oct 15, 2025')
+  expect(summary).toHaveTextContent(/vs Jan 1.*Oct 15, 2025/)
+  expect(summary).not.toHaveTextContent('Oct 15, 2026')
+  expect(document.querySelector('.recharts-bar [name="projected"]')).toBeNull()
   expect(screen.getByText('* To date')).toBeInTheDocument()
-  await waitFor(() => expect(document.querySelectorAll('.recharts-bar path[stroke-dasharray="3 2"]')).toHaveLength(2))
+  await waitFor(() => expect(document.querySelectorAll('.recharts-bar path[stroke-dasharray="3 2"]')).toHaveLength(mode === 'compare' ? 2 : 1))
+})
+
+it('uses actuals for cached quarterly data without a completed-month estimate', async () => {
+  openSpending({ step: 'quarter', spendingView: 'trend' }, sample({ through: '2026-10-15', estimateMonths: undefined }))
+  expect(await screen.findByText('* To date')).toBeInTheDocument()
+  expect(screen.queryByText(/dashed outline/)).toBeNull()
 })
 
 it('names a shared category in the breakdown, legend, tab and details', async () => {
@@ -250,4 +264,15 @@ it('names a shared category in the breakdown, legend, tab and details', async ()
   await user.click(within(screen.getByRole('list', { name: 'Legend' })).getByRole('button', { name }))
   expect(await screen.findByRole('tab', { name })).toBeInTheDocument()
   expect(screen.getByRole('table', { name })).toBeInTheDocument()
+})
+
+it('distinguishes unchanged, new and sub-unit baselines in the ranked list', async () => {
+  const flat = spendingRow('flat', 'Fixed cost', '20', { previous: '20', change: '0', pct: 0 })
+  const fresh = spendingRow('fresh', 'First purchase', '2400', { previous: '0', change: '2400', pct: null })
+  const small = spendingRow('small', 'Small baseline', '20', { previous: '0.01', change: '19.99', pct: 199900 })
+  openSpending({}, sample({ expense: spendingSide('2440', [flat, fresh, small]) }))
+  const list = within(await screen.findByRole('list', { name: 'Breakdown' }))
+  expect(within(list.getByRole('button', { name: /Fixed cost/ })).getByText('—')).toHaveClass('text-muted-foreground')
+  expect(list.getByRole('button', { name: /First purchase/ })).toHaveTextContent('+2,400 $New')
+  expect(list.getByRole('button', { name: /Small baseline/ })).toHaveTextContent(/\+20 \$$/)
 })

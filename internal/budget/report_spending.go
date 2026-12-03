@@ -113,6 +113,7 @@ func (s *Service) flowWindows(ctx context.Context, req model.GetFlowReportReques
 		}
 	}
 	buckets := spendingBuckets(window, report.Step, today, day, endCap)
+	report.EstimateMonths = buckets[len(buckets)-1].completed
 	annual := reportWindow{from: window.from.AddDate(-1, 0, 0), months: window.months}
 	if first != nil && annual.end().After(*first) {
 		if report.Comparable && annual.from.Equal(previous.from) {
@@ -134,10 +135,10 @@ func (s *Service) flowWindows(ctx context.Context, req model.GetFlowReportReques
 }
 
 type spendingSpan struct {
-	yearComparable         bool
-	first, last            string
-	start, end             int
-	numerator, denominator int
+	yearComparable       bool
+	first, last          string
+	start, end           int
+	completed, remaining int
 }
 
 func spendingBuckets(window reportWindow, step string, today time.Time, day int, endCap *time.Time) []spendingSpan {
@@ -160,13 +161,15 @@ func spendingBuckets(window reportWindow, step string, today time.Time, day int,
 		b.last = key
 		b.end = i + 1
 		fullLast := m.AddDate(0, width-1-offset, 0)
-		if m.Equal(active) && i == window.months-1 && b.end-b.start == offset+1 && (endCap == nil || !fullLast.After(*endCap)) {
-			start, end := model.PeriodWindow(m, day)
-			days := int(end.Sub(start) / (24 * time.Hour))
-			elapsed := int(today.Sub(start)/(24*time.Hour)) + 1
-			if offset < width-1 || elapsed < days {
-				b.numerator = width * days
-				b.denominator = offset*days + elapsed
+		if width > 1 && m.Equal(active) && b.end-b.start == offset+1 && (endCap == nil || !fullLast.After(*endCap)) {
+			_, end := model.PeriodWindow(m, day)
+			completed := offset
+			if !today.AddDate(0, 0, 1).Before(end) {
+				completed++
+			}
+			if completed > 0 && completed < width {
+				b.completed = completed
+				b.remaining = width - completed
 			}
 		}
 	}
@@ -249,6 +252,14 @@ func percent(value, base vo.DecimalNumber) float64 {
 	return n
 }
 
+// A baseline below one display unit makes percentage changes misleading.
+func spendingChangePercent(change, base vo.DecimalNumber) *float64 {
+	if base.Abs().IsLessThan(vo.NewDecimal("1")) {
+		return nil
+	}
+	return new(percent(change, base))
+}
+
 func spendingRow(meta model.ReportRow, pairs []spendingPair, spans []spendingSpan, months int, comparable bool, sideTotal vo.DecimalNumber) model.SpendingReportRow {
 	r := model.SpendingReportRow{Id: meta.Id, Kind: meta.Kind, Name: meta.Name, Icon: meta.Icon, OwnerUserId: meta.OwnerUserId, FolderId: meta.FolderId, FolderName: meta.FolderName, Children: []model.SpendingReportRow{}, Buckets: make([]model.SpendingBucket, len(spans))}
 	var total, previous vo.DecimalNumber
@@ -256,10 +267,13 @@ func spendingRow(meta model.ReportRow, pairs []spendingPair, spans []spendingSpa
 	// membership is ranked in the displayed range and can differ a year earlier.
 	selectedPeriod := meta.Kind != "summary" && meta.Kind != "other"
 	for i, span := range spans {
-		var actual, prior, annual, plan vo.DecimalNumber
+		var actual, prior, annual, plan, completedTotal vo.DecimalNumber
 		hasPlan := false
 		for _, pair := range pairs {
 			actual = actual.Add(sumSpending(pair.current.Amounts, span.start, span.end))
+			if span.completed > 0 {
+				completedTotal = completedTotal.Add(sumSpending(pair.current.Amounts, span.start, span.start+span.completed))
+			}
 			if selectedPeriod && span.yearComparable {
 				annual = annual.Add(sumSpending(pair.yearAgo.Amounts, span.start, span.end))
 			}
@@ -275,17 +289,20 @@ func spendingRow(meta model.ReportRow, pairs []spendingPair, spans []spendingSpa
 		if selectedPeriod && span.yearComparable {
 			change := actual.Sub(annual)
 			b.YearChange = new(change.String())
-			if !annual.IsZero() {
-				b.YearPct = new(percent(change, annual))
-			}
+			b.YearPct = spendingChangePercent(change, annual)
 		}
 		if hasPlan {
 			v := plan.String()
 			b.Planned = &v
 		}
-		if span.denominator > 0 {
-			v := actual.Mul(vo.NewDecimal(strconv.Itoa(span.numerator))).Div(vo.NewDecimal(strconv.Itoa(span.denominator))).String()
-			b.Projected = &v
+		if span.completed > 0 {
+			avg := completedTotal.Div(vo.NewDecimal(strconv.Itoa(span.completed)))
+			estimate := completedTotal.Add(avg.Mul(vo.NewDecimal(strconv.Itoa(span.remaining))))
+			// The open month contributes at least its actual, even if a large bill has already cleared.
+			if open := actual.Sub(completedTotal); span.end-span.start > span.completed && open.IsGreaterThan(avg) {
+				estimate = estimate.Add(open.Sub(avg))
+			}
+			b.Projected = new(estimate.String())
 		}
 		r.Buckets[i] = b
 		total = total.Add(actual)
@@ -297,10 +314,7 @@ func spendingRow(meta model.ReportRow, pairs []spendingPair, spans []spendingSpa
 	if comparable {
 		change := total.Sub(previous)
 		r.Change = change.String()
-		if !previous.IsZero() {
-			p := percent(change, previous)
-			r.Pct = &p
-		}
+		r.Pct = spendingChangePercent(change, previous)
 	}
 	if !sideTotal.IsZero() {
 		r.Share = percent(total, sideTotal)

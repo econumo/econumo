@@ -3629,12 +3629,16 @@ tag, and a budget with a planned limit on one category.
       budget. Choose Family or My accounts on the list and open Spending. The
       filter, groups and figures use that scope. An ended budget's Spending
       card shows spending in its last reporting year and labels that year.
+- [ ] A new user with no transactions sees “No transactions yet” on both
+      report cards and inside Spending. The console stays clear on login and
+      opening Reports in light and dark mode. 📱
 - [ ] Spending counts transactions through today. A future-dated expense is
       absent from both the actual and the My accounts drill until its day.
 - [ ] A new Spending tab opens on This year and Breakdown. The top five
-      groups and Everything else show amount, share and change in money and
-      percent. Expanding Everything else lists the remaining groups. Income
-      increases are green and expense increases are red. 📱
+      groups and Everything else show a capped bar alongside a compact amount,
+      share and change cluster. Breakdown amounts and changes use whole units.
+      Expanding Everything else lists the remaining groups. Income increases
+      are green and expense increases are red. 📱
 - [ ] Select a partner’s Groceries in a shared budget. Its owner name appears
       beside the category in Breakdown, Details, the selected chip, legend,
       chart tooltip and generated tab title. The two totals match their own
@@ -3646,22 +3650,31 @@ tag, and a budget with a planned limit on one category.
 - [ ] The headline and Details use the same comparison. This year uses the
       same months last year. Other fixed ranges use the preceding equal-length
       period. When the last month is open, both stop after the same number
-      of days in that budget month. Check the two cutoff dates and exclude
-      later transactions from either period's drill. An incomplete baseline
-      shows a history note and dashes. An observed zero has no percentage.
-      The headline total and monthly average use whole currency units. 📱
-- [ ] A quarter or year projection is a dashed outline around its actual bar. Its
-      footnote and tooltip identify the estimate. The headline and details
-      keep actuals. A clipped first bucket and a projection beyond the end
-      of a budget have no outline. At month step, the running month has an
-      asterisk and its pace estimate appears in the caption and tooltip, so
-      an early rent payment does not flatten the chart of actuals.
+      of days in that budget month. The headline gives the signed whole-unit
+      change, percent in parentheses and one localized comparison range ending
+      at the earlier cutoff. A shifted budget uses its actual start day.
+      Later transactions are excluded from each drill. An incomplete baseline
+      shows a history note and dashes. An unchanged amount has a neutral dash,
+      activity from zero is marked New, and bases under one currency unit have
+      no percentage. Details retains currency precision. 📱
+- [ ] In Trend, a running month shows its actual with a dashed outline,
+      an asterisk and “To date” in the caption and tooltip. Paying rent on
+      the first never produces a monthly estimate, including offline. 📱
+- [ ] A running quarter or year can show a dashed estimate only after a full
+      reporting month ends. Future months use the average of the completed
+      months. An open month already above that average keeps its actual.
+      Check the estimate caption and tooltip, the first month of a quarter,
+      a clipped start and a budget ending before the bucket ends. The
+      headline and Details always show actuals. Previously cached day-scaled
+      estimates fall back to actuals. 📱
 - [ ] The period presets include This year, Last 12 months, Last 3 years,
       All time and Custom. Range labels and chart ticks follow the UI
       language. From cannot follow To and To cannot be in the future.
 - [ ] **Details** lists all groups and defaults to the largest absolute change
       when a comparison exists. Sort either way by name, earlier or later
-      amount, change or monthly average. Folder membership and expanded
+      amount, change or monthly average. Only the active header shows its arrow
+      at rest and announces its direction. Hover and keyboard focus reveal an
+      inactive header’s arrow and Enter sorts it. Folder membership and expanded
       children are preserved. At 390 px, amounts and changes remain visible. 📱
 - [ ] Select a row. Details switches to its chronological chart periods with
       actual amount, change from the same months one year earlier, and a plan
@@ -3775,7 +3788,9 @@ tag, and a budget with a planned limit on one category.
       carries a muted "Updated {date and time}" line under its filters; it
       goes away after the next successful load. Reports longer than 36
       months (e.g. All time over several years) are not kept for an offline
-      start, shorter ones are.
+      start, shorter ones are. Switching offline to an uncached Spending
+      period shows OfflineUnavailable. Returning to the cached period
+      restores its figures. 📱
 - [ ] All time over more than 20 years of history shows the last 240
       months instead of an error; a Custom range longer than 240 months is
       refused.

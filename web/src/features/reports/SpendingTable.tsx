@@ -32,11 +32,11 @@ export function SpendingTable({ data, params, colors, nameOf, money, onSelect }:
     const active = key === sortKey
     const Icon = active ? asc ? ArrowUp : ArrowDown : ArrowDownUp
     return <th className={style} aria-sort={active ? asc ? 'ascending' : 'descending' : undefined}>
-      <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => {
+      <button type="button" className="group inline-flex items-center gap-1 hover:text-foreground" onClick={() => {
         const nextAsc = active ? !asc : key === 'name'
         setSort({ key, asc: nextAsc })
         trackEvent(METRICS.REPORTS_SPENDING_SORT, { column: key, ascending: nextAsc })
-      }}>{label}<Icon aria-hidden className={`size-3 shrink-0 ${active ? '' : 'opacity-60'}`} /></button>
+      }}>{label}<Icon aria-hidden className={`size-3 shrink-0 ${active ? '' : 'opacity-0 group-hover:opacity-60 group-focus-visible:opacity-100'}`} /></button>
     </th>
   }
   const toggle = (key: string, kind: string) => {
@@ -140,7 +140,7 @@ export function SpendingPeriods({ row, params, money, name, onOpen }: {
         {plan && <td className="px-1 text-muted-foreground sm:px-2">{bucket.planned == null ? '—' : money(bucket.planned)}</td>}
         <td className="px-1 sm:px-2">{money(bucket.total)}</td>
         <td className="max-w-28 px-1 text-xs sm:max-w-none sm:px-2 sm:text-sm">{bucket.yearChange == null ? '—'
-          : <Change row={{ change: bucket.yearChange, pct: bucket.yearPct }} side={params.side} money={money} />}</td>
+          : <Change row={{ change: bucket.yearChange, pct: bucket.yearPct, total: bucket.total }} side={params.side} money={money} />}</td>
       </tr>)}</tbody>
     </table>
   </section>

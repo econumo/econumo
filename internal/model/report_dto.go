@@ -80,6 +80,8 @@ type GetNetWorthReportResult struct {
 }
 
 type SpendingResult struct {
+	// Completed reporting months used for the final bucket's estimate. Zero when only actuals are available.
+	EstimateMonths  int          `json:"estimateMonths"`
 	Step            string       `json:"step"`
 	Through         string       `json:"through,omitempty"`
 	PreviousThrough string       `json:"previousThrough,omitempty"`
