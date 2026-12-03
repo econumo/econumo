@@ -75,5 +75,6 @@ export function compactAmount(amount: number | string, lang: string, digits = 1)
     format = new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: digits })
     compactFormats.set(key, format)
   }
-  return format.format(Number(amount))
+  // a decimal string is formatted as it is: a float could round it across a boundary
+  return format.format(typeof amount === 'string' ? (amount as `${number}`) : amount)
 }

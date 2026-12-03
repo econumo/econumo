@@ -23,6 +23,7 @@ import { useScrollMemory } from '@/hooks/useScrollMemory'
 import type { BudgetElementDto, ElementDebtDto } from '@/api/dto/budget'
 import { BudgetElementType, UNCATEGORIZED_ID } from '@/api/dto/budget'
 import type { Id } from '@/api/types'
+import type { CurrencyDto } from '@/api/dto/currency'
 import { RouterPage } from '@/app/router-pages'
 import { useUiStore } from '@/app/uiStore'
 import { useCurrencies } from '@/features/currencies/queries'
@@ -95,6 +96,9 @@ const BUDGET_MODE_ROUTE: Record<BudgetMode, string> = {
   plan: RouterPage.PLAN,
 }
 
+// one empty list while the currencies load: a new [] each render would be a new figures key
+// (and a new plan month) each render, and the table would refit forever
+const NO_CURRENCIES: CurrencyDto[] = []
 const DESKTOP_COLUMNS = ['budget-col-2', 'budget-col-3'] as const
 // a number per object, for keys that must change when an object is replaced
 const versions = new WeakMap<object, number>()
@@ -127,7 +131,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   const monthOffline = useUnavailableOffline(budgetQuery)
   const { data: budgetList } = useBudgets()
   const showLogoutEscape = useLogoutEscape(isPending)
-  const { data: currencies = [] } = useCurrencies()
+  const { data: currencies = NO_CURRENCIES } = useCurrencies()
   const { data: accounts = [] } = useAccounts()
   const selectedDate = useBudgetPeriodStore((s) => s.selectedDate)
   const openAccountModal = useUiStore((s) => s.openAccountModal)

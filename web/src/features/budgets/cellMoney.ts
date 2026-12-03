@@ -39,6 +39,13 @@ export function cutForms(amount: string, lang: string, fmt: (v: string) => strin
   return forms
 }
 
+/** the exact amount, for a title, when the table's fit level shows it shorter */
+export function useExactTitle() {
+  const fit = useContext(CellFitContext)
+  const { i18n } = useTranslation()
+  return (amount: string, currency: CurrencyDto | undefined) => (fit === 0 ? undefined : cellMoney(amount, currency, 0, i18n.language))
+}
+
 /** the month's figure formatter, at the table's fit level */
 export function useCellMoney() {
   const fit = useContext(CellFitContext)

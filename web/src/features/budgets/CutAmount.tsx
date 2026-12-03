@@ -25,7 +25,7 @@ function FittedForms({ forms }: { forms: string[] }) {
     const parent = ref.current?.parentElement
     if (!parent) return
     if (state.key !== key) setState({ key, step: 0 })
-    else if (step < forms.length - 1 && parent.scrollWidth > parent.clientWidth + 1) setState({ key, step: step + 1 })
+    else if (step < forms.length - 1 && parent.scrollWidth > parent.clientWidth) setState({ key, step: step + 1 })
   }, [state, key, step, forms.length])
 
   // the figures beside it, after every render of the row: a plan edited or its editor opened

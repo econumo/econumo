@@ -10,7 +10,7 @@ import { PendingLimitMark } from '@/features/pendingWrites/NotSavedIcon'
 import { useTranslation } from 'react-i18next'
 import { EntityIcon } from '@/components/EntityIcon'
 import { cmp, isZero } from '@/lib/decimal'
-import { useCellMoney } from './cellMoney'
+import { useCellMoney, useExactTitle } from './cellMoney'
 import type { BudgetDto, BudgetSavingsElementDto, PlanChildDto } from '@/api/dto/budget'
 import { BudgetElementType, UNCATEGORIZED_ID } from '@/api/dto/budget'
 import type { CurrencyDto } from '@/api/dto/currency'
@@ -666,7 +666,13 @@ export function MonthTotalsLines({
   const { t } = useTranslation()
   const base = currencies.find((c) => c.id === budget.meta.currencyId)
   const cell = useCellMoney()
-  const fmt = (amount: string) => cell(amount, base)
+  const exactTitle = useExactTitle()
+  // a shortened total keeps its exact amount on hover: these lines have no sheet or list behind them
+  const fmt = (amount: string) => (
+    <span key="v" title={exactTitle(amount, base)}>
+      {cell(amount, base)}
+    </span>
+  )
   const hasSavings = (budget.structure.savings ?? []).length > 0
   const savingsSpent = hasSavings ? totalsWithSavings({ budgeted: '0', spent: '0', available: '0', carry: '0' }, budget, makeBudgetExchange(budget, currencies)).spent : null
   const shared = { actionsColumn }

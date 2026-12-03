@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { EntityIcon } from '@/components/EntityIcon'
 import { cmp, isZero } from '@/lib/decimal'
-import { useCellMoney } from './cellMoney'
+import { useCellMoney, useExactTitle } from './cellMoney'
 import { pluralPick } from '@/lib/plural'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import type { BudgetChildElementDto, BudgetDto, BudgetElementDto, LabelSpendDto } from '@/api/dto/budget'
@@ -841,6 +841,8 @@ export function BudgetTotals({
   const { data: currencies = [] } = useCurrencies()
   const budgetCurrency = currencies.find((c) => c.id === budget.meta.currencyId)
   const fmt = useCellMoney()
+  // the Total line has no sheet or list behind it: a shortened total keeps its exact amount on hover
+  const exactTitle = useExactTitle()
   const danger = overBudget(totals, future)
   return (
     <>
@@ -853,13 +855,15 @@ export function BudgetTotals({
           </span>
           <span className={FIRST_COL}>
             {!isZero(totals.carry) ? <CarryLeadIn carry={totals.carry} text={`${fmt(totals.carry, budgetCurrency)} +`} testId="totals-carry" /> : null}
-            <span className="shrink-0">{fmt(totals.budgeted, budgetCurrency)}</span>
+            <span className="shrink-0" title={exactTitle(totals.budgeted, budgetCurrency)}>
+              {fmt(totals.budgeted, budgetCurrency)}
+            </span>
           </span>
           <span className={`${SECOND_COL} ${danger ? 'text-expense' : 'text-muted-foreground'}`}>
-            {future ? <Dash /> : fmt(totals.spent, budgetCurrency)}
+            {future ? <Dash /> : <span title={exactTitle(totals.spent, budgetCurrency)}>{fmt(totals.spent, budgetCurrency)}</span>}
           </span>
           <span className={`${THIRD_COL} ${danger ? 'text-expense' : ''}`} data-testid="totals-available">
-            {nothingToShow(totals) ? <Dash /> : fmt(totals.available, budgetCurrency)}
+            {nothingToShow(totals) ? <Dash /> : <span title={exactTitle(totals.available, budgetCurrency)}>{fmt(totals.available, budgetCurrency)}</span>}
           </span>
           {actionsColumn ? <ActionsSpacer /> : null}
         </div>
