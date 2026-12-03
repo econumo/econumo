@@ -3,6 +3,7 @@ package user_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/econumo/econumo/internal/infra/mailer"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
+	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
 	appuser "github.com/econumo/econumo/internal/user"
@@ -30,12 +32,17 @@ type regrantEnv struct {
 
 func newRegrantEnv(t *testing.T, emailVerification bool) *regrantEnv {
 	t.Helper()
+	return newRegrantEnvWrapped(t, emailVerification, func(r *userrepo.Repo) appuser.Repository { return r })
+}
+
+func newRegrantEnvWrapped(t *testing.T, emailVerification bool, wrap func(*userrepo.Repo) appuser.Repository) *regrantEnv {
+	t.Helper()
 	db := dbtest.New(t)
 	clk := &testClock{now: authT0}
 	cap := &captureMailer{}
 	users := userrepo.NewRepo(db.Engine, db.TX)
 	pwreqs := userrepo.NewPasswordRequestRepo(db.Engine, db.TX)
-	svc := appuser.NewService(users, db.TX, auth.NewEncodeService(""), auth.NewPasswordHasher(),
+	svc := appuser.NewService(wrap(users), db.TX, auth.NewEncodeService(""), auth.NewPasswordHasher(),
 		userrepo.NewAccessTokenRepo(db.Engine, db.TX),
 		server.NewUserCurrencyLookup(currencyrepo.New(db.Engine, db.TX)),
 		server.NewUserBudgetAccess(db.Engine, db.TX),
@@ -433,4 +440,45 @@ func TestRegrant_NotWithACodeSentBeforeAnOperatorEmailChange(t *testing.T) {
 		t.Fatalf("regrant rows = %d, want none", len(rows))
 	}
 	e.assertTrial(t, e.user(t, u.ID))
+}
+
+// emailMovingRepo moves the account to another address between the by-email
+// lookup and the row lock, as a concurrent email change committing in that gap would.
+type emailMovingRepo struct {
+	*userrepo.Repo
+	moveTo string
+	moved  bool
+}
+
+func (r *emailMovingRepo) LockRow(ctx context.Context, userID vo.Id) error {
+	if !r.moved {
+		r.moved = true
+		if err := r.Repo.SetEmail(ctx, userID, r.moveTo); err != nil {
+			return err
+		}
+	}
+	return r.Repo.LockRow(ctx, userID)
+}
+
+func TestRegrant_AdminVerifyEmailRefusesAMovedAddress(t *testing.T) {
+	const movedTo = "anna.moved@example.test"
+	e := newRegrantEnvWrapped(t, true, func(r *userrepo.Repo) appuser.Repository {
+		return &emailMovingRepo{Repo: r, moveTo: movedTo}
+	})
+	e.seedDeleted(t, movedTo, true)
+	u := e.register(t, regrantEmail)
+
+	err := e.svc.AdminVerifyEmail(context.Background(), regrantEmail)
+	var nf *errs.NotFoundError
+	if !errors.As(err, &nf) {
+		t.Fatalf("AdminVerifyEmail err = %v, want not found", err)
+	}
+	got := e.user(t, u.ID)
+	if got.EmailVerified {
+		t.Fatal("the moved address must not be verified")
+	}
+	e.assertTrial(t, got)
+	if n := len(e.regrants(t)); n != 0 {
+		t.Fatalf("regrant rows = %d, want 0", n)
+	}
 }

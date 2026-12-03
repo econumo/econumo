@@ -47,6 +47,11 @@ func (s *Service) mutateByEmail(ctx context.Context, email string, fn func(ctx c
 		if gerr != nil {
 			return gerr
 		}
+		// An email change committed between the lookup and the lock: the row no
+		// longer carries the address the operator named, so fn must not act on it.
+		if u.Email != found.Email {
+			return errs.NewNotFound("User not found")
+		}
 		if ferr := fn(ctx, u); ferr != nil {
 			return ferr
 		}
