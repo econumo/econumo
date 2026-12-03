@@ -16,7 +16,6 @@ export const METRICS = {
   USER_REGISTRATION: 'appUserRegistration',
   PROFILE_CREATE: 'appProfileCreate',
   PROFILE_OPEN: 'appProfileOpen',
-  PROFILE_SWITCH: 'appProfileSwitch',
   PASSWORD_SET: 'appPasswordSet',
   PASSWORD_REMOVE: 'appPasswordRemove',
   USER_UPDATE_NAME: 'appUserUpdateName',

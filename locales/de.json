@@ -2787,12 +2787,6 @@
       "required": "Geben Sie Ihr Passwort ein.",
       "wrong": "Falsches Passwort. Versuchen Sie es erneut."
     },
-    "switch": {
-      "action": "Benutzer wechseln",
-      "title": "Benutzer wechseln?",
-      "question": "Zur Benutzerliste auf diesem Computer zurückkehren?",
-      "pending": "Benutzer wird gewechselt…"
-    },
     "set_password": {
       "title": "Passwort festlegen",
       "action": "Passwort festlegen",

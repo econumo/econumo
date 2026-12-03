@@ -123,7 +123,7 @@ export function ProfilePage() {
         <div className="px-1 py-3">
           <UserCard user={user} size="lg" onAvatarClick={() => setAvatarOpen(true)} avatarLabel={t('user.avatar_picker.change')}>
             <button type="button" className="self-start text-sm text-econumo-link underline hover:text-econumo-link" onClick={() => setLogoutOpen(true)}>
-              {profiles ? t('profiles.switch.action') : t('settings.page.logout')}
+              {t('settings.page.logout')}
             </button>
           </UserCard>
         </div>
@@ -371,7 +371,7 @@ export function ProfilePage() {
         <RecoveryDialog open onClose={() => setRecoveryOpen(false)} onSuccess={() => navigate(RouterPage.LOGOUT, { state: { keepPendingWrites: true } })} email={user?.email} />
       ) : null}
 
-      <SignOutDialog open={logoutOpen} onClose={() => setLogoutOpen(false)} switchProfile={profiles} />
+      <SignOutDialog open={logoutOpen} onClose={() => setLogoutOpen(false)} />
 
       {profiles ? (
         <>

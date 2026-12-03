@@ -4726,11 +4726,10 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       and `/profiles` there goes to it.
 - [ ] That sign-in page has no "Forgot password?" button.
 - [ ] Settings -> Personal settings has no "Change email" row.
-- [ ] Settings and Settings -> Personal settings read "Switch user" where a
-      server reads "Log out". It asks "Switch user?" ("Return to the user
-      list on this computer?", Cancel / Switch user); confirming lands on
-      "Who is using Econumo?", and no data of the user that was left shows on
-      the way.
+- [ ] Settings and Settings -> Personal settings read "Log out", with the
+      same "Log out" confirm dialog as a server; confirming lands on "Who is
+      using Econumo?" (not Sign in), and no data of the user that was left
+      shows on the way.
 - [ ] A user without a password shows a "Set a password" row (and no Change
       or Remove password). It opens a dialog with New password, Confirm new
       password and the Terminal helper; empty fields say "Enter a new password."

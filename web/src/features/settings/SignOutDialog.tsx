@@ -6,25 +6,12 @@ import { RouterPage } from '@/app/router-pages'
 interface SignOutDialogProps {
   open: boolean
   onClose: () => void
-  // The desktop app's sign-out: it returns to the profile chooser.
-  switchProfile: boolean
 }
 
-export function SignOutDialog({ open, onClose, switchProfile }: SignOutDialogProps) {
+export function SignOutDialog({ open, onClose }: SignOutDialogProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  return switchProfile ? (
-    <ConfirmDialog
-      open={open}
-      onClose={onClose}
-      onConfirm={() => navigate(RouterPage.LOGOUT, { state: { switchProfile: true } })}
-      title={t('profiles.switch.title')}
-      question={t('profiles.switch.question')}
-      confirmLabel={t('profiles.switch.action')}
-      cancelLabel={t('common.button.cancel.label')}
-      offlineOk
-    />
-  ) : (
+  return (
     <ConfirmDialog
       open={open}
       onClose={onClose}

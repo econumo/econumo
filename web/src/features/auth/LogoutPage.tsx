@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react'
-import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 import { logout } from '@/api/user'
 import { clearPendingWrites } from '@/features/pendingWrites/store'
@@ -12,21 +11,19 @@ import { hasDesktopProfiles } from '@/lib/desktopKey'
 import { RouterPage } from '@/app/router-pages'
 
 export function LogoutPage() {
-  const { t } = useTranslation()
   // Latches the effect body to a single run so a re-render cannot slip in a
   // second logout call or an extra redirect.
   const started = useRef(false)
   // A password reset revokes this session and the same user signs back in; a
   // different user's rows are deleted when the queue loads for them.
   const { state } = useLocation()
-  const signOutState = state as { keepPendingWrites?: boolean; resetAppLock?: boolean; switchProfile?: boolean } | null
+  const signOutState = state as { keepPendingWrites?: boolean; resetAppLock?: boolean } | null
   const keepQueue = signOutState?.keepPendingWrites === true
   // The same user signing back in after "Set a password" keeps the app lock;
   // "Forgot PIN" and too many wrong PINs keep the queue but reset the lock.
   const keepAppLock = keepQueue && signOutState?.resetAppLock !== true
-  // The desktop app's "Switch profile" is this sign-out, ending on the profile chooser.
+  // The desktop app ends every sign-out on the profile chooser.
   const profiles = hasDesktopProfiles()
-  const switching = profiles && signOutState?.switchProfile === true
 
   useEffect(() => {
     if (started.current) {
@@ -48,7 +45,7 @@ export function LogoutPage() {
           logoutUrl = res.logoutUrl
         }
         // the tail flush rides the visibilitychange beacon across the redirect
-        trackEvent(switching ? METRICS.PROFILE_SWITCH : METRICS.USER_LOGOUT)
+        trackEvent(METRICS.USER_LOGOUT)
         // must run after the logout event above, so it still carries the outgoing identity
         resetAnalyticsIdentity()
         signOutLocally()
@@ -66,11 +63,7 @@ export function LogoutPage() {
       window.location.assign(profiles ? RouterPage.PROFILES : RouterPage.LOGIN)
     }
     void run()
-  }, [keepQueue, keepAppLock, profiles, switching])
+  }, [keepQueue, keepAppLock, profiles])
 
-  return switching ? (
-    <p role="status" className="sr-only">
-      {t('profiles.switch.pending')}
-    </p>
-  ) : null
+  return null
 }

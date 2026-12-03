@@ -540,15 +540,15 @@ describe('desktop mode', () => {
     sessionStorage.clear()
   })
 
-  it('reads "Switch user" and confirming signs out to switch', async () => {
+  it('keeps the normal "Log out" control and dialog', async () => {
     const user = userEvent.setup()
     renderPage()
-    await user.click(await screen.findByRole('button', { name: 'Switch user' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Switch user?' })
-    expect(within(dialog).getByText('Return to the user list on this computer?')).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'Switch user' }))
+    expect(screen.queryByRole('button', { name: 'Switch user' })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Log out' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Log out' })
+    expect(within(dialog).getByText('Are you sure you want to log out?')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Log out' }))
     expect(await screen.findByText('LOGOUT ROUTE')).toBeInTheDocument()
-    expect(screen.getByTestId('logout-state')).toHaveTextContent('{"switchProfile":true}')
   })
 
   it('has no Shared access row: every profile is already connected', async () => {

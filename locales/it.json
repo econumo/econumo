@@ -2787,12 +2787,6 @@
       "required": "Inserisci la password.",
       "wrong": "Password errata. Riprova."
     },
-    "switch": {
-      "action": "Cambia utente",
-      "title": "Cambiare utente?",
-      "question": "Tornare all’elenco degli utenti su questo computer?",
-      "pending": "Cambio di utente…"
-    },
     "set_password": {
       "title": "Imposta una password",
       "action": "Imposta password",

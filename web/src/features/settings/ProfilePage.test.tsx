@@ -890,16 +890,16 @@ describe('desktop profile controls', () => {
     sessionStorage.clear()
   })
 
-  it('reads "Switch user" and asks before returning to the chooser', async () => {
+  it('keeps the normal "Log out" control and dialog', async () => {
     const user = userEvent.setup()
     renderPage()
-    await user.click(await screen.findByRole('button', { name: 'Switch user' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Switch user?' })
-    expect(within(dialog).getByText('Return to the user list on this computer?')).toBeInTheDocument()
-    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'Switch user' }))
+    expect(screen.queryByRole('button', { name: 'Switch user' })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Log out' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Log out' })
+    expect(within(dialog).getByText('Are you sure you want to log out?')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Stay' })).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Log out' }))
     expect(await screen.findByText('LOGOUT ROUTE')).toBeInTheDocument()
-    expect(screen.getByTestId('logout-state')).toHaveTextContent('{"switchProfile":true}')
   })
 
   it('a passwordless profile can set a password and has no other password row', async () => {

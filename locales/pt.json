@@ -2787,12 +2787,6 @@
       "required": "Introduza a sua palavra-passe.",
       "wrong": "Palavra-passe incorreta. Tente novamente."
     },
-    "switch": {
-      "action": "Mudar de utilizador",
-      "title": "Mudar de utilizador?",
-      "question": "Voltar à lista de utilizadores neste computador?",
-      "pending": "A mudar de utilizador…"
-    },
     "set_password": {
       "title": "Definir uma palavra-passe",
       "action": "Definir palavra-passe",

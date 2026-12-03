@@ -2787,12 +2787,6 @@
       "required": "Saisissez votre mot de passe.",
       "wrong": "Mot de passe incorrect. Réessayez."
     },
-    "switch": {
-      "action": "Changer d’utilisateur",
-      "title": "Changer d’utilisateur ?",
-      "question": "Revenir à la liste des utilisateurs de cet ordinateur ?",
-      "pending": "Changement d’utilisateur…"
-    },
     "set_password": {
       "title": "Définir un mot de passe",
       "action": "Définir le mot de passe",

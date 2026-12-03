@@ -2787,12 +2787,6 @@
       "required": "请输入密码。",
       "wrong": "密码错误，请重试。"
     },
-    "switch": {
-      "action": "切换用户",
-      "title": "切换用户？",
-      "question": "返回这台电脑上的用户列表？",
-      "pending": "正在切换用户…"
-    },
     "set_password": {
       "title": "设置密码",
       "action": "设置密码",

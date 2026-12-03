@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, waitFor } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
@@ -268,26 +268,17 @@ describe('switching profile in the desktop app', () => {
     sessionStorage.clear()
   })
 
-  it('signs out, counts a switch and lands on the profile chooser', async () => {
-    renderPage({ switchProfile: true })
-    expect(screen.getByRole('status')).toHaveTextContent('Switching user…')
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/profiles'))
-    expect(localStorage.getItem('token')).toBeNull()
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.PROFILE_SWITCH)
-    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.USER_LOGOUT)
-    expect(order).toEqual(['trackEvent', 'resetAnalyticsIdentity', 'removeToken'])
-  })
-
-  it('any other sign-out there also lands on the chooser, counted as a sign-out', async () => {
+  it('signs out, counts a log out and lands on the profile chooser', async () => {
     renderPage()
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/profiles'))
+    expect(localStorage.getItem('token')).toBeNull()
     expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_LOGOUT)
-    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.PROFILE_SWITCH)
+    expect(order).toEqual(['trackEvent', 'resetAnalyticsIdentity', 'removeToken'])
   })
 
   it('a window without the desktop key goes to the sign-in page', async () => {
     sessionStorage.clear()
-    renderPage({ switchProfile: true })
+    renderPage()
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
   })
 })

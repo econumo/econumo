@@ -156,8 +156,8 @@ Each person using the computer is a user of the app's own database. The window o
   password" (which asks for the current one) for a user that has one. Clicking a user with a
   password opens a password field in its row of the list; "Add user" opens the create form
   in a dialog over the list.
-- **Switch user.** Settings reads "Switch user" where a server reads "Log out". It ends
-  the session and returns to the user list. Quitting without switching reopens the same
+- **Log out.** Settings reads "Log out", as on a server. It ends the session and returns
+  to the user list. Quitting without logging out reopens the same
   user at the next launch.
 - **No app lock.** The desktop app has no PIN or pattern lock: Settings does not offer
   it, and a lock turned on by an earlier build is ignored.

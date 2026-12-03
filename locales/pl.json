@@ -2787,12 +2787,6 @@
       "required": "Wpisz hasło.",
       "wrong": "Nieprawidłowe hasło. Spróbuj ponownie."
     },
-    "switch": {
-      "action": "Zmień użytkownika",
-      "title": "Zmienić użytkownika?",
-      "question": "Wrócić do listy użytkowników na tym komputerze?",
-      "pending": "Zmiana użytkownika…"
-    },
     "set_password": {
       "title": "Ustaw hasło",
       "action": "Ustaw hasło",

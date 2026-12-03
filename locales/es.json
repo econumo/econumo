@@ -2787,12 +2787,6 @@
       "required": "Introduce tu contraseña.",
       "wrong": "Contraseña incorrecta. Inténtalo de nuevo."
     },
-    "switch": {
-      "action": "Cambiar de usuario",
-      "title": "¿Cambiar de usuario?",
-      "question": "¿Volver a la lista de usuarios de este ordenador?",
-      "pending": "Cambiando de usuario…"
-    },
     "set_password": {
       "title": "Establecer una contraseña",
       "action": "Establecer contraseña",

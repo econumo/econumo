@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { SignOutDialog } from './SignOutDialog'
 import { UserAvatar } from '@/components/UserAvatar'
 import { getVersionLabel, backendHost, isAppleWalletImportEnabled, isDesktop, isFeedbackEnabled, isSimpleFINImportEnabled } from '@/lib/config'
-import { hasDesktopProfiles } from '@/lib/desktopKey'
 import { useAvailableUpdate } from '@/hooks/useAvailableUpdate'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { useNavigate } from 'react-router'
@@ -86,7 +85,6 @@ export function SettingsPage() {
   const reloading = useFullReloadPending()
   const install = useInstallApp()
   const openFeedback = useUiStore((s) => s.openFeedback)
-  const switchProfile = hasDesktopProfiles()
 
   return (
     <div className="flex h-full flex-col gap-3 p-4">
@@ -119,7 +117,7 @@ export function SettingsPage() {
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
               </Link>
               <Button type="button" variant="ghost" size="sm" className="self-end" onClick={() => setLogoutOpen(true)}>
-                {switchProfile ? t('profiles.switch.action') : t('settings.page.logout')}
+                {t('settings.page.logout')}
               </Button>
             </div>
           ) : null}
@@ -240,7 +238,7 @@ export function SettingsPage() {
 
       {install.instructions ? <InstallInstructionsDialog mode={install.instructions} open onClose={install.closeInstructions} /> : null}
 
-      <SignOutDialog open={logoutOpen} onClose={() => setLogoutOpen(false)} switchProfile={switchProfile} />
+      <SignOutDialog open={logoutOpen} onClose={() => setLogoutOpen(false)} />
     </div>
   )
 }

@@ -2787,12 +2787,6 @@
       "required": "Enter your password.",
       "wrong": "Incorrect password. Try again."
     },
-    "switch": {
-      "action": "Switch user",
-      "title": "Switch user?",
-      "question": "Return to the user list on this computer?",
-      "pending": "Switching user…"
-    },
     "set_password": {
       "title": "Set a password",
       "action": "Set password",

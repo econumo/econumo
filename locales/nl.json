@@ -2787,12 +2787,6 @@
       "required": "Voer uw wachtwoord in.",
       "wrong": "Onjuist wachtwoord. Probeer het opnieuw."
     },
-    "switch": {
-      "action": "Van gebruiker wisselen",
-      "title": "Van gebruiker wisselen?",
-      "question": "Terug naar de gebruikerslijst op deze computer?",
-      "pending": "Van gebruiker wisselen…"
-    },
     "set_password": {
       "title": "Wachtwoord instellen",
       "action": "Wachtwoord instellen",
