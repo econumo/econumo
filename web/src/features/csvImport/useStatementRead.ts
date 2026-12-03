@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isAxiosError } from 'axios'
 import { useTranslation } from 'react-i18next'
 import { readStatement, type ReadStatementDto } from '@/api/transaction'
@@ -49,9 +49,14 @@ export function useStatementRead(eligible: boolean, onRead: (dto: ReadStatementD
     setPending(next)
   }
 
+  // an unmounted wizard takes no answer, and the request it no longer shows stops
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => clear(), [])
+
   const confirm = async () => {
-    // eligibility may have gone while the dialog was open: the file stays in the browser
-    if (!pending || reading || !eligible) return
+    // eligibility may have gone while the dialog was open: the file stays in the browser;
+    // `request` is set before the first await, so a second tap in the same moment sends nothing
+    if (!pending || request.current !== null || !eligible) return
     const picked = pending
     const mine = ++token.current
     const controller = new AbortController()
