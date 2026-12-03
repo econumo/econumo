@@ -2896,7 +2896,10 @@
       "account_deleted": "该账户已删除。",
       "category_type_mismatch": "类别类型必须与交易类型一致。",
       "day_changed": "这一天的记录已被更改。请刷新后重试。",
-      "cannot_move": "此交易无法移到其他日期。"
+      "cannot_move": "此交易无法移到其他日期。",
+      "statement_unavailable": "无法使用 AI 读取对账单。",
+      "statement_unreadable": "无法读取该对账单。请尝试其他文件，或用其他方式录入交易。",
+      "statement_unsupported": "不支持此文件类型。请使用 PDF、图片（JPEG、PNG、WebP）或文本文件。"
     },
     "recurring": {
       "completed": "这笔定期交易已结束。",

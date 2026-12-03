@@ -2896,7 +2896,10 @@
       "account_deleted": "Deze rekening is verwijderd.",
       "category_type_mismatch": "Het categorietype moet overeenkomen met het transactietype.",
       "day_changed": "Deze dag is intussen gewijzigd. Vernieuw en probeer het opnieuw.",
-      "cannot_move": "Deze transactie kan niet naar een andere dag worden verplaatst."
+      "cannot_move": "Deze transactie kan niet naar een andere dag worden verplaatst.",
+      "statement_unavailable": "Afschriften lezen met AI is niet beschikbaar.",
+      "statement_unreadable": "Het afschrift kon niet worden gelezen. Probeer een ander bestand of voer de transacties op een andere manier in.",
+      "statement_unsupported": "Dit bestandstype wordt niet ondersteund. Gebruik een pdf, een afbeelding (JPEG, PNG, WebP) of een tekstbestand."
     },
     "recurring": {
       "completed": "Deze terugkerende transactie is beëindigd.",

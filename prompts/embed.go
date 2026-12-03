@@ -31,4 +31,5 @@ var (
 	CategoryIcons = load("category_icons.md")
 	AccountIcons  = load("account_icons.md")
 	EnvelopeIcons = load("envelope_icons.md")
+	ReadStatement = load("read_statement.md")
 )

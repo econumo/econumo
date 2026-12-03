@@ -2896,7 +2896,10 @@
       "account_deleted": "Dieses Konto wurde gelöscht.",
       "category_type_mismatch": "Der Kategorietyp muss zum Transaktionstyp passen.",
       "day_changed": "Dieser Tag wurde inzwischen geändert. Aktualisieren Sie und versuchen Sie es erneut.",
-      "cannot_move": "Diese Transaktion kann nicht auf einen anderen Tag verschoben werden."
+      "cannot_move": "Diese Transaktion kann nicht auf einen anderen Tag verschoben werden.",
+      "statement_unavailable": "Das Lesen von Kontoauszügen mit KI ist nicht verfügbar.",
+      "statement_unreadable": "Der Kontoauszug konnte nicht gelesen werden. Versuchen Sie eine andere Datei oder erfassen Sie die Transaktionen auf anderem Weg.",
+      "statement_unsupported": "Dieser Dateityp wird nicht unterstützt. Verwenden Sie eine PDF-Datei, ein Bild (JPEG, PNG, WebP) oder eine Textdatei."
     },
     "recurring": {
       "completed": "Diese wiederkehrende Transaktion ist beendet.",

@@ -2896,7 +2896,10 @@
       "account_deleted": "To konto zostało usunięte.",
       "category_type_mismatch": "Typ kategorii musi odpowiadać typowi transakcji.",
       "day_changed": "Ten dzień został w międzyczasie zmieniony. Odśwież i spróbuj ponownie.",
-      "cannot_move": "Tej transakcji nie można przenieść na inny dzień."
+      "cannot_move": "Tej transakcji nie można przenieść na inny dzień.",
+      "statement_unavailable": "Odczyt wyciągów za pomocą AI jest niedostępny.",
+      "statement_unreadable": "Nie udało się odczytać wyciągu. Spróbuj użyć innego pliku lub wprowadź transakcje w inny sposób.",
+      "statement_unsupported": "Ten typ pliku nie jest obsługiwany. Użyj pliku PDF, obrazu (JPEG, PNG, WebP) lub pliku tekstowego."
     },
     "recurring": {
       "completed": "Ta transakcja cykliczna została zakończona.",

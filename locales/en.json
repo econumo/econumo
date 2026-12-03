@@ -2896,7 +2896,10 @@
       "account_deleted": "This account has been deleted",
       "category_type_mismatch": "The category type must match the transaction type.",
       "day_changed": "This day changed meanwhile. Refresh and try again.",
-      "cannot_move": "This transaction can't be moved to another day."
+      "cannot_move": "This transaction can't be moved to another day.",
+      "statement_unavailable": "Reading statements with AI is not available.",
+      "statement_unreadable": "The statement could not be read. Try another file or enter the transactions another way.",
+      "statement_unsupported": "This file type is not supported. Use a PDF, an image (JPEG, PNG, WebP) or a text file."
     },
     "recurring": {
       "completed": "This recurring transaction has ended.",

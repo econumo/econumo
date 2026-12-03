@@ -141,3 +141,15 @@ func (r SuggestImportColumnsRequest) Validate() error {
 type SuggestImportColumnsResult struct {
 	Roles map[string]string `json:"roles"`
 }
+
+// ReadStatementRequest is the uploaded statement file's bytes.
+type ReadStatementRequest struct{ Data []byte }
+
+// ReadStatementResult is what the AI read from a statement: rows are
+// date, description, amount exactly as read; Complete is 0 when the reply was
+// cut short and later rows are missing.
+type ReadStatementResult struct {
+	Rows     [][3]string `json:"rows"`
+	Currency *string     `json:"currency"`
+	Complete int         `json:"complete"`
+}

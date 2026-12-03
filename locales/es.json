@@ -2896,7 +2896,10 @@
       "account_deleted": "Esta cuenta ha sido eliminada.",
       "category_type_mismatch": "El tipo de categoría debe coincidir con el tipo de transacción.",
       "day_changed": "Este día cambió mientras tanto. Actualiza e inténtalo de nuevo.",
-      "cannot_move": "Esta transacción no se puede mover a otro día."
+      "cannot_move": "Esta transacción no se puede mover a otro día.",
+      "statement_unavailable": "La lectura de extractos con IA no está disponible.",
+      "statement_unreadable": "No se pudo leer el extracto. Prueba con otro archivo o introduce las transacciones de otra forma.",
+      "statement_unsupported": "Este tipo de archivo no es compatible. Usa un PDF, una imagen (JPEG, PNG, WebP) o un archivo de texto."
     },
     "recurring": {
       "completed": "Esta transacción recurrente ha finalizado.",
