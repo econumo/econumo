@@ -2759,7 +2759,6 @@
   "profiles": {
     "choose_title": "谁在使用 Econumo？",
     "add": "添加用户",
-    "back": "返回用户列表",
     "loading": "正在加载用户…",
     "load_failed": "无法加载用户。",
     "retry": "重试",

@@ -153,8 +153,9 @@ Each person using the computer is a user of the app's own database. The window o
 
 - **Passwords are optional.** A user without one signs in with a click. Settings ->
   Personal settings offers "Set a password" for it, and "Change password" and "Remove
-  password" (which asks for the current one) for a user that has one. A user with a
-  password asks for it on the sign-in screen.
+  password" (which asks for the current one) for a user that has one. Clicking a user with a
+  password opens a password field in its row of the list; "Add user" opens the create form
+  in a dialog over the list.
 - **Switch user.** Settings reads "Switch user" where a server reads "Log out". It ends
   the session and returns to the user list. Quitting without switching reopens the same
   user at the next launch.

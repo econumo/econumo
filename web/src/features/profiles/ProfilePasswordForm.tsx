@@ -2,11 +2,9 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { isAxiosError } from 'axios'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/PasswordInput'
-import { UserAvatar } from '@/components/UserAvatar'
 import { retryAfterSeconds } from '@/lib/apiError'
 import { takePostLoginRedirect } from '@/features/authserver/postLoginRedirect'
 import type { DesktopProfileDto } from '@/api/dto/desktop'
@@ -16,10 +14,10 @@ interface ProfilePasswordFormProps {
   profile: DesktopProfileDto
   blockedUntil: number | null
   onBlocked: (until: number) => void
-  onBack: () => void
+  onOpening: (opening: boolean) => void
 }
 
-export function ProfilePasswordForm({ profile, blockedUntil, onBlocked, onBack }: ProfilePasswordFormProps) {
+export function ProfilePasswordForm({ profile, blockedUntil, onBlocked, onOpening }: ProfilePasswordFormProps) {
   const { t } = useTranslation()
   const openProfile = useOpenProfile()
   const [formError, setFormError] = useState<string | null>(null)
@@ -39,10 +37,12 @@ export function ProfilePasswordForm({ profile, blockedUntil, onBlocked, onBack }
       setFormError(tooMany(Math.ceil((blockedUntil - now) / 1000)))
       return
     }
+    onOpening(true)
     try {
       await openProfile.mutateAsync({ id: profile.id, password })
       window.location.assign(takePostLoginRedirect())
     } catch (err) {
+      onOpening(false)
       const status = isAxiosError(err) ? err.response?.status : undefined
       if (status === 401) {
         resetField('password')
@@ -62,59 +62,44 @@ export function ProfilePasswordForm({ profile, blockedUntil, onBlocked, onBack }
     }
   })
 
-  const headingId = `profile-password-title-${profile.id}`
+  const fieldId = `profile-password-${profile.id}`
+  const errorId = `${fieldId}-error`
+  const formErrorId = `${fieldId}-form-error`
+  const describedBy = [errors.password ? errorId : undefined, formError ? formErrorId : undefined].filter(Boolean).join(' ')
   return (
-    <form
-      onSubmit={onSubmit}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault()
-          onBack()
-        }
-      }}
-      aria-labelledby={headingId}
-      className="flex flex-col gap-4"
-      noValidate
-    >
-      <div className="flex flex-col items-center gap-3">
-        <UserAvatar avatar={profile.avatar} size="card" />
-        <h1 id={headingId} className="text-center text-xl font-normal">
-          {t('profiles.password.title', { name: profile.name })}
-        </h1>
+    <form onSubmit={onSubmit} aria-label={t('profiles.password.title', { name: profile.name })} className="flex flex-col gap-2" noValidate>
+      <Label htmlFor={fieldId}>{t('user.form.password.label')}</Label>
+      <div className="flex gap-2">
+        <div className="min-w-0 flex-1">
+          <PasswordInput
+            className="h-11"
+            id={fieldId}
+            autoFocus
+            autoComplete="current-password"
+            aria-required="true"
+            aria-invalid={errors.password ? true : undefined}
+            aria-describedby={describedBy || undefined}
+            {...register('password', { validate: (v) => v.length > 0 || t('profiles.password.required') })}
+          />
+        </div>
+        <Button
+          type="submit"
+          className="h-11 shrink-0 bg-econumo-yellow text-econumo-yellow-text hover:bg-econumo-yellow/85"
+          disabled={openProfile.isPending}
+        >
+          {openProfile.isPending ? t('profiles.password.pending') : t('profiles.password.action')}
+        </Button>
       </div>
-      {formError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{formError}</AlertDescription>
-        </Alert>
+      {errors.password ? (
+        <p id={errorId} role="alert" className="text-sm text-destructive">
+          {errors.password.message}
+        </p>
       ) : null}
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="profile-password">{t('user.form.password.label')}</Label>
-        <PasswordInput
-          className="h-11"
-          id="profile-password"
-          autoFocus
-          autoComplete="current-password"
-          aria-required="true"
-          aria-invalid={errors.password ? true : undefined}
-          aria-describedby={errors.password ? 'profile-password-error' : undefined}
-          {...register('password', { validate: (v) => v.length > 0 || t('profiles.password.required') })}
-        />
-        {errors.password ? (
-          <p id="profile-password-error" role="alert" className="text-sm text-destructive">
-            {errors.password.message}
-          </p>
-        ) : null}
-      </div>
-      <Button
-        type="submit"
-        className="h-11 w-full bg-econumo-yellow text-econumo-yellow-text hover:bg-econumo-yellow/85"
-        disabled={openProfile.isPending}
-      >
-        {openProfile.isPending ? t('profiles.password.pending') : t('profiles.password.action')}
-      </Button>
-      <Button type="button" variant="secondary" className="h-11 w-full" onClick={onBack}>
-        {t('profiles.back')}
-      </Button>
+      {formError ? (
+        <p id={formErrorId} role="alert" className="text-sm text-destructive">
+          {formError}
+        </p>
+      ) : null}
     </form>
   )
 }

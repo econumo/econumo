@@ -81,7 +81,9 @@ it('first run shows the create form, and creating a passwordless profile signs i
   const user = userEvent.setup()
   renderAt()
   expect(await screen.findByRole('heading', { name: 'Create a user' })).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Back to users' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Add user' })).not.toBeInTheDocument()
   await user.type(screen.getByLabelText('Name'), 'Anna')
   await user.type(screen.getByLabelText('Email'), 'anna@example.test')
   await user.click(screen.getByRole('button', { name: 'Create user' }))
@@ -159,7 +161,9 @@ it('opens a passwordless profile with one click', async () => {
   expect(trackEvent).toHaveBeenCalledWith(METRICS.PROFILE_OPEN)
 })
 
-it('asks for the password of a password profile and opens it with the password', async () => {
+const DMITRY_TILE = 'Sign in as Dmitry, password required'
+
+it('expands a password profile in place, focuses its field and opens it with the password', async () => {
   listProfiles([ANNA, DMITRY])
   let body: unknown
   server.use(
@@ -170,14 +174,40 @@ it('asks for the password of a password profile and opens it with the password',
   )
   const user = userEvent.setup()
   renderAt()
-  await user.click(await screen.findByRole('button', { name: "Sign in as Dmitry, password required" }))
-  expect(screen.getByRole('heading', { name: "Sign in as Dmitry" })).toBeInTheDocument()
+  const tile = await screen.findByRole('button', { name: DMITRY_TILE })
+  expect(tile).toHaveAttribute('aria-expanded', 'false')
+  await user.click(tile)
+  expect(tile).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByRole('heading', { name: 'Who is using Econumo?' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Sign in as Anna' })).toBeInTheDocument()
+  const form = screen.getByRole('form', { name: 'Sign in as Dmitry' })
+  expect(tile.parentElement).toContainElement(form)
+  expect(screen.getByLabelText('Password')).toHaveFocus()
   expect(body).toBeUndefined()
   await user.type(screen.getByLabelText('Password'), 'secret123')
   await user.click(screen.getByRole('button', { name: 'Sign in' }))
   await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
   expect(body).toEqual({ id: 'u-dmitry', password: 'secret123' })
+  expect(localStorage.getItem('token')).toBe('tok-u-dmitry')
+  expect(localStorage.getItem('sessionUserId')).toBe('u-dmitry')
   expect(trackEvent).toHaveBeenCalledWith(METRICS.PROFILE_OPEN)
+})
+
+it('signs in with Enter in the password field', async () => {
+  listProfiles([DMITRY])
+  let body: unknown
+  server.use(
+    http.post('*/api/v1/desktop/open-profile', async ({ request }) => {
+      body = await request.json()
+      return HttpResponse.json(session('u-dmitry', true))
+    }),
+  )
+  const user = userEvent.setup()
+  renderAt()
+  await user.click(await screen.findByRole('button', { name: DMITRY_TILE }))
+  await user.type(screen.getByLabelText('Password'), 'secret123{Enter}')
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
+  expect(body).toEqual({ id: 'u-dmitry', password: 'secret123' })
 })
 
 it('never sends an empty password, by Enter or by the button', async () => {
@@ -191,14 +221,14 @@ it('never sends an empty password, by Enter or by the button', async () => {
   )
   const user = userEvent.setup()
   renderAt()
-  await user.click(await screen.findByRole('button', { name: "Sign in as Dmitry, password required" }))
+  await user.click(await screen.findByRole('button', { name: DMITRY_TILE }))
   await user.click(screen.getByRole('button', { name: 'Sign in' }))
   await user.type(screen.getByLabelText('Password'), '{Enter}')
   expect(await screen.findByText('Enter your password.')).toBeInTheDocument()
   expect(calls).toBe(0)
 })
 
-it('shows the wrong-password error and stays on the prompt', async () => {
+it('shows the wrong-password error inline, clears the field and stays expanded', async () => {
   listProfiles([DMITRY])
   server.use(
     http.post('*/api/v1/desktop/open-profile', () =>
@@ -207,12 +237,18 @@ it('shows the wrong-password error and stays on the prompt', async () => {
   )
   const user = userEvent.setup()
   renderAt()
-  await user.click(await screen.findByRole('button', { name: "Sign in as Dmitry, password required" }))
+  const tile = await screen.findByRole('button', { name: DMITRY_TILE })
+  await user.click(tile)
   await user.type(screen.getByLabelText('Password'), 'wrong-one')
   await user.click(screen.getByRole('button', { name: 'Sign in' }))
-  expect(await screen.findByText('Incorrect password. Try again.')).toBeInTheDocument()
-  expect(screen.getByLabelText('Password')).toHaveValue('')
-  expect(screen.getByRole('heading', { name: "Sign in as Dmitry" })).toBeInTheDocument()
+  const error = await screen.findByText('Incorrect password. Try again.')
+  const field = screen.getByLabelText('Password')
+  expect(field).toHaveValue('')
+  expect(field).toHaveFocus()
+  expect(field).toHaveAttribute('aria-invalid', 'true')
+  expect(field.getAttribute('aria-describedby')).toContain(error.id)
+  expect(screen.getByRole('form', { name: 'Sign in as Dmitry' })).toContainElement(error)
+  expect(tile).toHaveAttribute('aria-expanded', 'true')
   expect(localStorage.getItem('token')).toBeNull()
   expect(assign).not.toHaveBeenCalled()
 })
@@ -231,35 +267,135 @@ it('shows the rate limit and stops sending for that profile', async () => {
   )
   const user = userEvent.setup()
   renderAt()
-  await user.click(await screen.findByRole('button', { name: "Sign in as Dmitry, password required" }))
+  await user.click(await screen.findByRole('button', { name: DMITRY_TILE }))
   await user.type(screen.getByLabelText('Password'), 'guess-one')
   await user.click(screen.getByRole('button', { name: 'Sign in' }))
   expect(await screen.findByText('Too many attempts. Try again in 5 min.')).toBeInTheDocument()
   await user.type(screen.getByLabelText('Password'), 'guess-two')
   await user.click(screen.getByRole('button', { name: 'Sign in' }))
   expect(calls).toBe(1)
+  await user.keyboard('{Escape}')
+  await user.click(screen.getByRole('button', { name: DMITRY_TILE }))
+  await user.type(screen.getByLabelText('Password'), 'guess-three{Enter}')
+  expect(await screen.findByText(/Too many attempts\. Try again in \d+ min\./)).toBeInTheDocument()
+  expect(calls).toBe(1)
 })
 
-it('goes back from the password prompt to the tiles', async () => {
+it('Escape collapses the expanded row and returns focus to it; clicking the row again collapses it too', async () => {
   listProfiles([ANNA, DMITRY])
   const user = userEvent.setup()
   renderAt()
-  const tile = await screen.findByRole('button', { name: "Sign in as Dmitry, password required" })
+  const tile = await screen.findByRole('button', { name: DMITRY_TILE })
   await user.click(tile)
-  await user.click(screen.getByRole('button', { name: 'Back to users' }))
-  expect(screen.getByRole('heading', { name: 'Who is using Econumo?' })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: "Sign in as Dmitry, password required" })).toHaveFocus()
+  expect(screen.getByLabelText('Password')).toHaveFocus()
+  await user.keyboard('{Escape}')
+  expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
+  expect(tile).toHaveAttribute('aria-expanded', 'false')
+  expect(tile).toHaveFocus()
+  await user.click(tile)
+  expect(screen.getByLabelText('Password')).toBeInTheDocument()
+  await user.click(tile)
+  expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
 })
 
-it('Escape leaves the add-profile form', async () => {
+it('opening another password profile collapses the first', async () => {
+  const OLGA: DesktopProfileDto = { id: 'u-olga', name: 'Olga', avatar: 'face:red', hasPassword: 1 }
+  listProfiles([DMITRY, OLGA])
+  const user = userEvent.setup()
+  renderAt()
+  const dmitry = await screen.findByRole('button', { name: DMITRY_TILE })
+  const olga = screen.getByRole('button', { name: 'Sign in as Olga, password required' })
+  await user.click(dmitry)
+  await user.type(screen.getByLabelText('Password'), 'half-typed')
+  await user.click(olga)
+  expect(dmitry).toHaveAttribute('aria-expanded', 'false')
+  expect(olga).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.queryByRole('form', { name: 'Sign in as Dmitry' })).not.toBeInTheDocument()
+  expect(screen.getAllByLabelText('Password')).toHaveLength(1)
+  expect(screen.getByRole('form', { name: 'Sign in as Olga' })).toBeInTheDocument()
+  expect(screen.getByLabelText('Password')).toHaveFocus()
+  expect(screen.getByLabelText('Password')).toHaveValue('')
+})
+
+it('Add user opens a dialog over the list; Cancel closes it and focus returns to Add user', async () => {
   listProfiles([ANNA])
   const user = userEvent.setup()
   renderAt()
-  await user.click(await screen.findByRole('button', { name: 'Add user' }))
-  expect(screen.getByRole('heading', { name: 'Add user' })).toBeInTheDocument()
-  expect(screen.getByLabelText('Name')).toHaveFocus()
-  await user.keyboard('{Escape}')
+  const add = await screen.findByRole('button', { name: 'Add user' })
+  const anna = screen.getByRole('button', { name: 'Sign in as Anna' })
+  await user.click(add)
+  const dialog = screen.getByRole('dialog', { name: 'Add user' })
+  expect(anna).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Who is using Econumo?', hidden: true })).toBeInTheDocument()
+  expect(within(dialog).getByLabelText('Name')).toHaveFocus()
+  expect(within(dialog).getByLabelText('Email')).toBeInTheDocument()
+  expect(within(dialog).getByLabelText('Password (optional)')).toBeInTheDocument()
+  expect(within(dialog).getByText('If you forget your password, you can only reset it from Terminal.')).toBeInTheDocument()
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await vi.waitFor(() => expect(add).toHaveFocus())
   expect(screen.getByRole('heading', { name: 'Who is using Econumo?' })).toBeInTheDocument()
+})
+
+it('Escape closes the Add user dialog and focus returns to Add user', async () => {
+  listProfiles([ANNA])
+  const user = userEvent.setup()
+  renderAt()
+  const add = await screen.findByRole('button', { name: 'Add user' })
+  await user.click(add)
+  expect(screen.getByRole('dialog', { name: 'Add user' })).toBeInTheDocument()
+  await user.type(screen.getByLabelText('Name'), 'Half')
+  await user.keyboard('{Escape}')
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await vi.waitFor(() => expect(add).toHaveFocus())
+  await user.click(add)
+  expect(screen.getByLabelText('Name')).toHaveValue('')
+})
+
+it('creating a user from the Add user dialog signs it in', async () => {
+  listProfiles([ANNA])
+  let body: unknown
+  server.use(
+    http.post('*/api/v1/desktop/create-profile', async ({ request }) => {
+      body = await request.json()
+      return HttpResponse.json(session('u-new'))
+    }),
+  )
+  const user = userEvent.setup()
+  renderAt()
+  await user.click(await screen.findByRole('button', { name: 'Add user' }))
+  const dialog = screen.getByRole('dialog', { name: 'Add user' })
+  await user.type(within(dialog).getByLabelText('Name'), 'Boris')
+  await user.type(within(dialog).getByLabelText('Email'), 'boris@example.test')
+  await user.click(within(dialog).getByRole('button', { name: 'Create user' }))
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
+  expect(body).toEqual({ name: 'Boris', email: 'boris@example.test' })
+  expect(localStorage.getItem('token')).toBe('tok-u-new')
+  expect(localStorage.getItem('sessionUserId')).toBe('u-new')
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.PROFILE_CREATE)
+})
+
+it('the Add user dialog keeps the validation and the server refusal', async () => {
+  listProfiles([ANNA])
+  server.use(
+    http.post('*/api/v1/desktop/create-profile', () =>
+      HttpResponse.json({ success: false, message: 'User already exists', code: 400, errors: {} }, { status: 400 }),
+    ),
+  )
+  const user = userEvent.setup()
+  renderAt()
+  await user.click(await screen.findByRole('button', { name: 'Add user' }))
+  const dialog = screen.getByRole('dialog', { name: 'Add user' })
+  await user.type(within(dialog).getByLabelText('Name'), 'Boris')
+  await user.type(within(dialog).getByLabelText('Email'), 'boris@example.test')
+  await user.type(within(dialog).getByLabelText('Password (optional)'), 'short')
+  await user.click(within(dialog).getByRole('button', { name: 'Create user' }))
+  expect(within(dialog).getByLabelText('Password (optional)')).toHaveAttribute('aria-invalid', 'true')
+  await user.clear(within(dialog).getByLabelText('Password (optional)'))
+  await user.click(within(dialog).getByRole('button', { name: 'Create user' }))
+  expect(await within(dialog).findByText('User already exists')).toBeInTheDocument()
+  expect(screen.getByRole('dialog', { name: 'Add user' })).toBeInTheDocument()
+  expect(assign).not.toHaveBeenCalled()
 })
 
 it('shows a list failure with Try again', async () => {

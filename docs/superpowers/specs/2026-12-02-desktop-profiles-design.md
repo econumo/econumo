@@ -140,9 +140,9 @@ conversation):
   you later move to a server; nothing is sent to it), Password (optional, with a line saying a
   forgotten password can only be reset from Terminal). Submits `create-profile`.
 - Profiles exist: tiles (avatar + name, a lock icon when the profile has a password), "Add
-  profile" (the same form). Picking a passwordless profile calls `open-profile` with its id; one
-  with a password shows a password field for that profile and calls `open-profile` with the id
-  and the password.
+  profile" (the same form, in a dialog over the list). Picking a passwordless profile calls
+  `open-profile` with its id; one with a password expands its tile in place with a password
+  field and calls `open-profile` with the id and the password.
 - Sketch:
 
 ```

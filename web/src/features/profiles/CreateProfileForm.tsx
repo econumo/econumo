@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/PasswordInput'
+import { dialogActionsClass } from '@/components/ResponsiveDialog'
 import { apiErrorMessage, apiFieldErrors } from '@/lib/apiError'
 import { isNotEmpty, isValidEmail, isValidName, isValidPassword } from '@/lib/validation'
 import { takePostLoginRedirect } from '@/features/authserver/postLoginRedirect'
@@ -20,8 +21,9 @@ interface CreateProfileFields {
 
 const FIELDS = ['name', 'email', 'password'] as const
 
-// onBack is absent on first run: there are no profiles to go back to.
-export function CreateProfileForm({ onBack }: { onBack?: () => void }) {
+// onCancel is given when the form sits in the Add user dialog, which carries
+// the title; on first run the form stands alone in the card.
+export function CreateProfileForm({ onCancel }: { onCancel?: () => void }) {
   const { t } = useTranslation()
   const createProfile = useCreateProfile()
   const [formError, setFormError] = useState<string | null>(null)
@@ -67,22 +69,23 @@ export function CreateProfileForm({ onBack }: { onBack?: () => void }) {
       </p>
     ) : null
 
-  return (
-    <form
-      onSubmit={onSubmit}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && onBack) {
-          e.preventDefault()
-          onBack()
-        }
-      }}
-      aria-labelledby={titleId}
-      className="flex flex-col gap-4"
-      noValidate
+  const submit = (
+    <Button
+      type="submit"
+      className={`h-11 bg-econumo-yellow text-econumo-yellow-text hover:bg-econumo-yellow/85 ${onCancel ? '' : 'w-full'}`}
+      disabled={createProfile.isPending}
     >
-      <h1 id={titleId} className="text-center text-xl font-normal">
-        {onBack ? t('profiles.create.add_title') : t('profiles.create.first_title')}
-      </h1>
+      {createProfile.isPending ? t('profiles.create.pending') : t('profiles.create.action')}
+    </Button>
+  )
+
+  return (
+    <form onSubmit={onSubmit} aria-labelledby={onCancel ? undefined : titleId} className="flex flex-col gap-4" noValidate>
+      {onCancel ? null : (
+        <h1 id={titleId} className="text-center text-xl font-normal">
+          {t('profiles.create.first_title')}
+        </h1>
+      )}
       {formError ? (
         <Alert variant="destructive">
           <AlertDescription>{formError}</AlertDescription>
@@ -142,18 +145,16 @@ export function CreateProfileForm({ onBack }: { onBack?: () => void }) {
         </p>
         {fieldError('password')}
       </div>
-      <Button
-        type="submit"
-        className="h-11 w-full bg-econumo-yellow text-econumo-yellow-text hover:bg-econumo-yellow/85"
-        disabled={createProfile.isPending}
-      >
-        {createProfile.isPending ? t('profiles.create.pending') : t('profiles.create.action')}
-      </Button>
-      {onBack ? (
-        <Button type="button" variant="secondary" className="h-11 w-full" onClick={onBack}>
-          {t('profiles.back')}
-        </Button>
-      ) : null}
+      {onCancel ? (
+        <div className={dialogActionsClass}>
+          <Button type="button" variant="secondary" onClick={onCancel}>
+            {t('common.button.cancel.label')}
+          </Button>
+          {submit}
+        </div>
+      ) : (
+        submit
+      )}
     </form>
   )
 }

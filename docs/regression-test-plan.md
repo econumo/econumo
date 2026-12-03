@@ -4684,25 +4684,36 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
 - [ ] First run (no users): "Create a user" with Name, Email (helper:
       only an identity for a later move to a server, no email is sent) and
       "Password (optional)" (helper: a forgotten password is reset only from
-      Terminal), and no "Back to users". "Create user" with the password
+      Terminal), shown in the card itself with no dialog, no Cancel and no
+      user list. "Create user" with the password
       left empty opens the app as the new user at once; the next launch shows
       its row without a lock. With a password of fewer than 8 characters the
       form refuses it; a taken email shows the server's "User already exists".
 - [ ] With users: "Who is using Econumo?" lists the active users one under
       another (a row each: avatar, name, a lock icon on a user with a
       password, a chevron), oldest first, with "Add user" as the last row,
-      on wide and narrow windows alike. Add user opens the same form with
-      "Back to users"; Escape also goes back, with focus on the row that
-      was left.
+      on wide and narrow windows alike.
+- [ ] Add user opens an "Add user" dialog over the list (the list stays
+      visible behind it) with the same Name, Email, Password (optional)
+      fields and helpers, "Create user" and "Cancel", the cursor in Name.
+      Tab stays inside the dialog. Cancel, Escape, the close button and a
+      click outside each close it without creating anything, with focus back
+      on the Add user row; reopening it shows empty fields. Creating a user
+      there opens the app as the new user at once; a taken email shows
+      "User already exists" inside the dialog.
 - [ ] Clicking a user without a password signs in with one click (it shows
       "Signing in…").
-- [ ] Clicking a locked user asks "Sign in as <name>" with a Password
-      field; "Sign in" with the field empty (button or Enter) shows
-      "Enter your password." and sends nothing. A wrong password shows
-      "Incorrect password. Try again." and clears the field; the right one
-      opens the app. After too many wrong passwords: "Too many attempts. Try
-      again in N min.", and the prompt refuses to send until then; other users
-      still open.
+- [ ] Clicking a locked user expands its row in place (the list does not
+      move away): under the name a Password field, already focused, and
+      "Sign in". Enter signs in like the button. "Sign in" with the field
+      empty (button or Enter) shows "Enter your password." and sends
+      nothing. A wrong password shows "Incorrect password. Try again." under
+      the field and clears it; the right one opens the app. Escape, or
+      clicking the row again, collapses it with focus on the row; clicking
+      another locked user collapses the first and expands that one. After
+      too many wrong passwords: "Too many attempts. Try again in N min."
+      under the field, and the row refuses to send until then, also after
+      collapsing and reopening it; other users still open.
 - [ ] `http://127.0.0.1:<port>` opened in an ordinary browser tab (no desktop
       key) shows the email + password sign-in instead of the user list,
       and `/profiles` there goes to it.

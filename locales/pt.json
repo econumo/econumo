@@ -2759,7 +2759,6 @@
   "profiles": {
     "choose_title": "Quem está a usar o Econumo?",
     "add": "Adicionar utilizador",
-    "back": "Voltar aos utilizadores",
     "loading": "A carregar os utilizadores…",
     "load_failed": "Não foi possível carregar os utilizadores.",
     "retry": "Tentar novamente",

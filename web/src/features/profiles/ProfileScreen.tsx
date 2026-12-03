@@ -4,6 +4,7 @@ import { Navigate, useSearchParams } from 'react-router'
 import { isAxiosError } from 'axios'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { ResponsiveDialog } from '@/components/ResponsiveDialog'
 import { AuthFrame } from '@/app/layouts/AuthFrame'
 import { RouterPage } from '@/app/router-pages'
 import { takePostLoginRedirect } from '@/features/authserver/postLoginRedirect'
@@ -16,8 +17,6 @@ import { AddProfileTile, ProfileTile } from './ProfileTile'
 import { useOpenProfile, useProfileList } from './queries'
 
 const ADD_TILE = 'add'
-
-type View = { kind: 'choose' } | { kind: 'create' } | { kind: 'password'; profile: DesktopProfileDto }
 
 export function ProfileScreen() {
   if (!hasDesktopProfiles()) {
@@ -32,12 +31,12 @@ function ProfileScreenContent() {
   const sessionExpired = searchParams.get('reason') === 'expired'
   const list = useProfileList()
   const openProfile = useOpenProfile()
-  const [view, setView] = useState<View>({ kind: 'choose' })
+  const [adding, setAdding] = useState(false)
+  const [expandedId, setExpandedId] = useState<string | null>(null)
   const [openingId, setOpeningId] = useState<string | null>(null)
   const [openError, setOpenError] = useState<string | null>(null)
   const [blockedUntil, setBlockedUntil] = useState<Record<string, number>>({})
   const tileRefs = useRef(new Map<string, HTMLButtonElement>())
-  const returnFocusTo = useRef<string | null>(null)
   const chooseHeading = useRef<HTMLHeadingElement>(null)
 
   // StrictMode runs the effect twice, and the second take would find the entry consumed.
@@ -50,33 +49,28 @@ function ProfileScreenContent() {
   }, [])
 
   const profiles = list.data ?? []
-  const choosing = list.isSuccess && profiles.length > 0 && view.kind === 'choose'
+  const choosing = list.isSuccess && profiles.length > 0
+  // A reread list may have dropped the user or its password.
+  const expanded = profiles.find((profile) => profile.id === expandedId && profile.hasPassword === 1)
 
   useEffect(() => {
-    if (!choosing) {
-      return
-    }
-    const target = returnFocusTo.current
-    returnFocusTo.current = null
-    const tile = target === null ? undefined : tileRefs.current.get(target)
-    if (tile) {
-      tile.focus()
-    } else {
+    if (choosing) {
       chooseHeading.current?.focus()
     }
   }, [choosing])
 
-  const backToTiles = (from: string) => {
-    returnFocusTo.current = from
-    setView({ kind: 'choose' })
+  const collapse = (id: string) => {
+    setExpandedId(null)
+    tileRefs.current.get(id)?.focus()
   }
 
   const open = async (profile: DesktopProfileDto) => {
     setOpenError(null)
     if (profile.hasPassword === 1) {
-      setView({ kind: 'password', profile })
+      setExpandedId(expanded?.id === profile.id ? null : profile.id)
       return
     }
+    setExpandedId(null)
     setOpeningId(profile.id)
     try {
       await openProfile.mutateAsync({ id: profile.id })
@@ -121,19 +115,6 @@ function ProfileScreenContent() {
     )
   } else if (profiles.length === 0) {
     content = <CreateProfileForm />
-  } else if (view.kind === 'create') {
-    content = <CreateProfileForm onBack={() => backToTiles(ADD_TILE)} />
-  } else if (view.kind === 'password') {
-    const { profile } = view
-    content = (
-      <ProfilePasswordForm
-        key={profile.id}
-        profile={profile}
-        blockedUntil={blockedUntil[profile.id] ?? null}
-        onBlocked={(until) => setBlockedUntil((current) => ({ ...current, [profile.id]: until }))}
-        onBack={() => backToTiles(profile.id)}
-      />
-    )
   } else {
     content = (
       <div className="flex flex-col gap-4">
@@ -152,13 +133,23 @@ function ProfileScreenContent() {
                 profile={profile}
                 opening={openingId === profile.id}
                 disabled={openingId !== null}
+                expanded={expanded?.id === profile.id}
                 onOpen={() => void open(profile)}
+                onCollapse={() => collapse(profile.id)}
                 buttonRef={tileRef(profile.id)}
-              />
+              >
+                <ProfilePasswordForm
+                  key={profile.id}
+                  profile={profile}
+                  blockedUntil={blockedUntil[profile.id] ?? null}
+                  onBlocked={(until) => setBlockedUntil((current) => ({ ...current, [profile.id]: until }))}
+                  onOpening={(opening) => setOpeningId(opening ? profile.id : null)}
+                />
+              </ProfileTile>
             </li>
           ))}
           <li>
-            <AddProfileTile disabled={openingId !== null} onAdd={() => setView({ kind: 'create' })} buttonRef={tileRef(ADD_TILE)} />
+            <AddProfileTile disabled={openingId !== null} onAdd={() => { setExpandedId(null); setAdding(true) }} buttonRef={tileRef(ADD_TILE)} />
           </li>
         </ul>
         {openingId !== null ? (
@@ -166,6 +157,17 @@ function ProfileScreenContent() {
             {t('profiles.password.pending')}
           </p>
         ) : null}
+        <ResponsiveDialog
+          open={adding}
+          onOpenChange={(o) => !o && setAdding(false)}
+          title={t('profiles.create.add_title')}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            tileRefs.current.get(ADD_TILE)?.focus()
+          }}
+        >
+          {adding ? <CreateProfileForm onCancel={() => setAdding(false)} /> : null}
+        </ResponsiveDialog>
       </div>
     )
   }

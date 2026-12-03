@@ -2759,7 +2759,6 @@
   "profiles": {
     "choose_title": "Qui utilise Econumo ?",
     "add": "Ajouter un utilisateur",
-    "back": "Retour aux utilisateurs",
     "loading": "Chargement des utilisateurs…",
     "load_failed": "Impossible de charger les utilisateurs.",
     "retry": "Réessayer",
