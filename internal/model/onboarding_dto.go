@@ -506,3 +506,19 @@ func (r OnboardingApplySuggestedIconRequest) Validate() error {
 type OnboardingApplySuggestedIconResult struct {
 	Applied bool `json:"applied"`
 }
+
+// IconReassignChange is one category icon replaced (or, in a dry run, to be
+// replaced) by the operator's icon reassignment.
+type IconReassignChange struct {
+	ID   string `json:"id"`
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// IconReassignResult is the outcome of reassigning a user's category icons.
+// Skipped means the icon gate was off and nothing was asked or written.
+type IconReassignResult struct {
+	Skipped bool
+	Changes []IconReassignChange
+	Kept    int
+}

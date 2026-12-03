@@ -1,0 +1,125 @@
+package onboarding
+
+import (
+	"context"
+	"strconv"
+	"strings"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+// ReassignCategoryIcons asks for a fresh distinct icon for every own category
+// (archived included), whatever icon it has now, and replaces each icon the
+// model picked; dryRun lists the changes without writing. A category the
+// model did not pick keeps its old icon unless another category now shows it,
+// then it falls back to the placeholder. Each write is conditional on the icon
+// read before the AI call, so a change the user made meanwhile wins. Nothing
+// is written when the AI call fails; the first write error is returned after
+// trying the rest.
+func (s *Service) ReassignCategoryIcons(ctx context.Context, userID vo.Id, dryRun bool) (*model.IconReassignResult, error) {
+	if !s.mayAskIcons(ctx, userID) {
+		return &model.IconReassignResult{Skipped: true}, nil
+	}
+	cats, err := s.steps.Categories.OwnCategories(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if len(cats) == 0 {
+		return &model.IconReassignResult{}, nil
+	}
+	items := make([]iconItem, len(cats))
+	order := make([]string, len(cats))
+	asked := make(map[string]model.CategoryResult, len(cats))
+	for i, c := range cats {
+		order[i] = "c" + strconv.Itoa(i+1)
+		items[i] = iconItem{Key: order[i], Name: c.Name, Type: c.Type}
+		asked[strings.ToLower(c.Id)] = c
+	}
+	answers, err := s.askIcons(ctx, userID, s.ownerPromptContext(ctx, userID), items, model.SuggestIconCategory)
+	if err != nil {
+		return nil, err
+	}
+	if !s.mayAskIcons(ctx, userID) {
+		return &model.IconReassignResult{Skipped: true}, nil
+	}
+
+	defer s.lockCategoryIcons(userID)()
+	now, err := s.steps.Categories.OwnCategories(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	current := make(map[string]string, len(now))
+	taken := map[string]bool{}
+	for _, c := range now {
+		id := strings.ToLower(c.Id)
+		current[id] = c.Icon
+		// A category made or edited since the read keeps its icon, and the
+		// others must not repeat it.
+		if was, ok := asked[id]; !ok || was.Icon != c.Icon {
+			taken[c.Icon] = true
+		}
+	}
+
+	res := &model.IconReassignResult{}
+	live := make([]bool, len(cats))
+	var liveOrder []string
+	for i, c := range cats {
+		if icon, ok := current[strings.ToLower(c.Id)]; ok && icon == c.Icon {
+			live[i] = true
+			liveOrder = append(liveOrder, order[i])
+		} else {
+			res.Kept++
+		}
+	}
+	picked := assignIcons(liveOrder, answers, taken, iconThreshold)
+	used := make(map[string]bool, len(picked)+len(taken))
+	for _, icon := range picked {
+		used[icon] = true
+	}
+	for icon := range taken {
+		used[icon] = true
+	}
+
+	var firstErr error
+	for i, c := range cats {
+		if !live[i] {
+			continue
+		}
+		target, ok := picked[order[i]]
+		if !ok {
+			if c.Icon == model.PlaceholderIcon || !used[c.Icon] {
+				target = c.Icon
+				used[c.Icon] = true
+			} else {
+				target = model.PlaceholderIcon
+			}
+		}
+		if target == c.Icon {
+			res.Kept++
+			continue
+		}
+		change := model.IconReassignChange{ID: c.Id, From: c.Icon, To: target}
+		if dryRun {
+			res.Changes = append(res.Changes, change)
+			continue
+		}
+		id, err := vo.ParseId(c.Id)
+		applied := false
+		if err == nil {
+			applied, err = s.steps.Categories.ReplaceIcon(ctx, userID, id, c.Icon, target)
+		}
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if applied {
+			res.Changes = append(res.Changes, change)
+		} else {
+			res.Kept++
+		}
+	}
+	return res, firstErr
+}
