@@ -35,6 +35,7 @@ Revised after a Codex (gpt-6.2-astra, xhigh) review of the first draft: redirect
 - A reply cut off for length: closed rows kept, `complete: 0`. → Task 3 `TestRecoverRows_Truncated`.
 - Valid-looking rows with `finish_reason` `content_filter`/`error`/missing: `statement_unreadable`. → Task 3 `TestReadStatement_BadFinishReason`.
 - The user opts out of "Import files" after consent: no provider call. → Task 3 `TestReadStatement_OptedOutAfterConsent`.
+- A reply that silently loses a row (one malformed element among valid ones): `statement_unreadable`. → Task 3 `TestReadStatement_SchemaOffShapes`.
 - A lying extension (`.pdf` that is a ZIP) or a genuine HEIC: unsupported, provider untouched. → Task 3 `TestReadStatement_SniffsNotTrusts`, Task 5 `refuses an image the browser cannot decode`.
 - A late answer after cancel, close or a new pick: ignored. → Task 7 `ignores a statement answer after cancel` and `after close and reopen`.
 
@@ -108,6 +109,10 @@ Repo `/home/dmitry/dev/econumo/billing`, branch `feature/statement-file-limits`,
   func (s *Service) SetStatementReader(c StatementCompleter, facts AIFacts, limiter AttemptLimiter)
   const RateScopeImportStatement = "import-statement"
   func DetectStatementKind(data []byte) (kind, mime string, ok bool) // "pdf"|"image"|"text"; images: image/jpeg|image/png|image/webp
+  // CheckStatementAccess is the gate the handler runs BEFORE reading the upload: reader nil or
+  // facts inactive -> statement_unavailable; facts error -> statement_unreadable; limiter -> 429.
+  // It reserves the rate-limit slot.
+  func (s *Service) CheckStatementAccess(ctx context.Context, userID vo.Id) error
   func (s *Service) ReadStatement(ctx context.Context, userID vo.Id, req model.ReadStatementRequest) (*model.ReadStatementResult, error)
   type ReadStatementRequest struct{ Data []byte }
   type ReadStatementResult struct {
@@ -116,10 +121,10 @@ Repo `/home/dmitry/dev/econumo/billing`, branch `feature/statement-file-limits`,
       Complete int         `json:"complete"` // 0|1
   }
   ```
-- Check order: reader nil → `statement_unavailable`; facts (read now) error → `statement_unreadable` (WARN); `ImportFilesAIInactive()` → `statement_unavailable`; limiter Allow/Reserve → `*errs.TooManyRequestsError`; sniff (empty or `!ok`) → `statement_unsupported` (validation, field `file`); provider call under `context.WithTimeout(ctx, 90*time.Second)`. All errors returned are fixed-text coded errors, never wrapping a provider or decode error.
+- `ReadStatement` order (the handler already ran `CheckStatementAccess`): reader nil → `statement_unavailable`; facts re-read now (error → `statement_unreadable`, WARN; `ImportFilesAIInactive()` → `statement_unavailable`), no second rate reservation; sniff (empty or `!ok`) → `statement_unsupported` (validation, field `file`); provider call under `context.WithTimeout(ctx, 90*time.Second)`. All errors returned are fixed-text coded errors, never wrapping a provider or decode error.
 - Parts: leading text part `{"language":"<lang|en>"}`; pdf → `Part{FileName:"statement.pdf", FileData:"data:application/pdf;base64,…"}` + `PDFEngine:"mistral-ocr"`; image → `Part{ImageURL:"data:<mime>;base64,…"}`; text → `Part{Text: string(data)}`. `MaxTokens: 32000`.
 - Schema `statement_rows`: `{"rows":[{"date":string,"description":string,"amount":string,"currency":string|null}]}`, all required, no additional properties. The prompt states this literal shape too (schema may be off).
-- `recoverRows(content string, truncated bool) ([]statementRow, error)`: strip to outermost `{…}`; decode `rows` as `[]json.RawMessage`; when that fails and `truncated`, walk with `json.Decoder` to `rows`, consume `[`, decode elements until the first error. Each element is validated by key and JSON type (`date`/`description`/`amount` strings present, `currency` string or null); an invalid element is dropped; a row with all three strings blank after trim is dropped. Zero rows → `statement_unreadable`.
+- `recoverRows(content string, truncated bool) ([]statementRow, error)`: strip to outermost `{…}`; decode `rows` as `[]json.RawMessage`; when that fails and `truncated`, walk with `json.Decoder` to `rows`, consume `[`, decode elements until the first error. Each element is validated by key and JSON type (`date`/`description`/`amount` strings present, `currency` string or null); ANY invalid complete element → `statement_unreadable` (a transaction must never vanish silently); with `length`, only the unfinished last element is discarded. A row with all three strings blank after trim is dropped. Zero rows → `statement_unreadable`.
 - Finish reason: `stop` → complete 1; `length` → recover, complete 0; other or `""` → `statement_unreadable`.
 - Logging: `reqctx.AddLogAttr` `outcome` (`read|opted_out|no_ai|rate_limited|unsupported|failed|empty`), `kind`, `bytes`, `rows`, `complete`; failure WARN with `user_id` + `ai.LogAttrs(err)` (type/status/cause only, never text), none on `context.Canceled`.
 - Prompt `prompts/read_statement.md`, ASCII only: one row per transaction, never balances/totals/opening/closing/repeated headers; posting date when two; sign from the holder's side (card charges negative, payments to the card positive); account-currency amount, foreign original appended to the description; `currency` the account's ISO code or null; description as printed; reply only the JSON shape.
@@ -128,12 +133,12 @@ Repo `/home/dmitry/dev/econumo/billing`, branch `feature/statement-file-limits`,
   - `TestDetectStatementKind`: `%PDF-1.7` → pdf; `FF D8 FF E0` → image/jpeg; PNG signature → image/png; `RIFF\x24\x00\x00\x00WEBPVP8 ` → image/webp; `\x00\x00\x00\x18ftypheic` → !ok; UTF-8 text → text; `PK\x03\x04` → !ok; text with NUL → !ok; empty → !ok.
   - `TestReadStatement_SniffsNotTrusts`: enabled reader, ZIP bytes → `statement_unsupported`, completer not called.
   - `TestReadStatement_OptedOutAfterConsent`: `ImportFilesOff`/`AIOff`/`Readonly` → `statement_unavailable`, not called, even for unsupported bytes; nil reader → `statement_unavailable`.
-  - `TestReadStatement_RateLimited` → `*errs.TooManyRequestsError`, not called.
   - `TestReadStatement_PDFParts`, `TestReadStatement_ImageAndText`: part shapes, opts, `system == prompts.ReadStatement`.
   - `TestReadStatement_Rows`: 3 rows (one blank) + `stop` → 2 rows, complete 1, currency `EUR` from `eur`,`EUR`,`USD`.
   - `TestRecoverRows_Truncated`: one closed row then a cut → 1 row, complete 0.
   - `TestReadStatement_BadFinishReason`: valid rows with `content_filter`, `error`, `""` → `statement_unreadable`.
-  - `TestReadStatement_SchemaOffShapes`: element missing `amount` dropped; `amount: 12` (number) dropped; `currency: null` kept; `date: "31.02.2026"` kept verbatim (the wizard fixes it); all elements invalid → `statement_unreadable`.
+  - `TestReadStatement_SchemaOffShapes`: one valid row plus one missing `amount` → `statement_unreadable`; one valid row plus `amount: 12` (number) → `statement_unreadable`; `currency: null` kept; `date: "31.02.2026"` kept verbatim (the wizard fixes it).
+  - `TestCheckStatementAccess`: nil reader / opted out → `statement_unavailable`; limiter refusing → `*errs.TooManyRequestsError`; allowed → nil and one reservation.
   - `TestReadStatement_NoRows`: `{"rows":[]}`, provider error, malformed untruncated → `statement_unreadable`.
   - `TestReadStatement_NoContentInErrorsOrLogs`: file text `FILEMARKER`, reply cell `CELLMARKER`, provider error message `ERRMARKER`: captured slog output and every returned error's `Error()` lack all three.
 - [ ] **Step 2: Run** `go test ./internal/transaction/ -run 'Statement|RecoverRows'` → FAIL.
@@ -151,9 +156,9 @@ Repo `/home/dmitry/dev/econumo/billing`, branch `feature/statement-file-limits`,
 **Interfaces:**
 - Consumes: Task 3.
 - Produces: `POST /api/v1/transaction/read-statement` (auth, multipart field `file`), 200 envelope via `httpx.OK(w, result)`; runtime config `AI_STATEMENTS_ENABLED`.
-- Handler: `RequireUser`; `rc := http.NewResponseController(w)`; `rc.SetReadDeadline(now+60s)`; `r.Body = http.MaxBytesReader(w, r.Body, maxImportRequest)`; `r.MultipartReader()`; take the first part named `file` and `io.ReadAll(io.LimitReader(part, maxImportUpload+1))`; more than `maxImportUpload` bytes, no `file` part, or any multipart error → `statement_unsupported` on field `file` (fixed text); then `rc.SetWriteDeadline(now+100s)`; call the service; errors via `httpx.WriteError` (all fixed-text). No `PinIdempotency`. Swagger block like `ImportTransactionList`, saying the whole file goes to the server's AI provider, only at the caller's explicit request, and nothing of it is stored.
+- Handler: `RequireUser`; `CheckStatementAccess` (error → written, body never read); `rc := http.NewResponseController(w)`; `rc.SetReadDeadline(now+60s)`; `r.Body = http.MaxBytesReader(w, r.Body, maxImportRequest)`; `r.MultipartReader()`; take the first part named `file` and `io.ReadAll(io.LimitReader(part, maxImportUpload+1))`; more than `maxImportUpload` bytes, no `file` part, or any multipart error → `statement_unsupported` on field `file` (fixed text); then `rc.SetWriteDeadline(now+100s)`; call the service; errors via `httpx.WriteError` (all fixed-text). No `PinIdempotency`. Swagger block like `ImportTransactionList`, saying the whole file goes to the server's AI provider, only at the caller's explicit request, and nothing of it is stored.
 
-- [ ] **Step 1: Failing tests:** `TestConfig_AIStatementsEnabled` (openrouter+model, econumo+model → true; openai, anthropic, no model → false); `TestDeadlinesThroughMiddleware` (a handler behind the real API middleware chain calls `SetReadDeadline`/`SetWriteDeadline`: no `ErrNotSupported`); `internal/server/statement_ai_test.go` with the seam's fake completer: PDF upload → rows; exactly 10 MiB accepted; 10 MiB + 1 → `statement_unsupported` and fake not called; `ai_import_files` off → `statement_unavailable`, not called; readonly user → 402; log capture during a success and a failure lacks the filename marker and file-text marker; router test expects `"AI_STATEMENTS_ENABLED":false`.
+- [ ] **Step 1: Failing tests:** rate-limited or opted-out caller → error written and the multipart body is never read (a body reader that fails the test when read); `TestConfig_AIStatementsEnabled` (openrouter+model, econumo+model → true; openai, anthropic, no model → false); `TestDeadlinesThroughMiddleware` (a handler behind the real API middleware chain calls `SetReadDeadline`/`SetWriteDeadline`: no `ErrNotSupported`); `internal/server/statement_ai_test.go` with the seam's fake completer: PDF upload → rows; exactly 10 MiB accepted; 10 MiB + 1 → `statement_unsupported` and fake not called; `ai_import_files` off → `statement_unavailable`, not called; readonly user → 402; log capture during a success and a failure lacks the filename marker and file-text marker; router test expects `"AI_STATEMENTS_ENABLED":false`.
 - [ ] **Step 2: Run** → FAIL.
 - [ ] **Step 3: Implement.** apiparity scenarios (harness has no AI): `err:read-statement-unavailable` (tiny PDF, owner, 400), `err:read-statement-readonly` (402), `err:read-statement-missing-file` (400). No unsupported-bytes scenario: without AI it answers `unavailable`, which `err:read-statement-unavailable` already covers; unsupported bytes are tested in Task 3 with an enabled fake. Then `make swagger`, `UPDATE_GOLDEN=1 go test ./internal/test/apiparity/`, inspect the diff.
 - [ ] **Step 4: Run** `go test ./internal/transaction/... ./internal/config/ ./internal/web/... ./internal/server/ -run 'Statement|AIStatements|Deadline|Router'` and `go test ./internal/test/apiparity/` → PASS; `go vet` + gofmt on touched packages.
@@ -185,7 +190,7 @@ Repo `/home/dmitry/dev/econumo/billing`, branch `feature/statement-file-limits`,
   export function statementAnswers(start: WizardAnswers, info: StatementInfo, currencies: ReadonlyArray<{ id: string; code: string }>): WizardAnswers
   export function statementCurrencyId(info: StatementInfo | undefined, currencies: ReadonlyArray<{ id: string; code: string }>): string | null
   ```
-- `prepareStatementUpload`: images → `createImageBitmap(file, { imageOrientation: 'from-image' })` (failure → `unsupported`), draw scaled so the long side ≤ 2400 px, `canvas.toBlob('image/jpeg', 0.85)`, new `File` named `<base>.jpg`; pdf/text unchanged; result > `MAX_FILE_SIZE` → `too_big`.
+- `prepareStatementUpload`: images → `createImageBitmap(file, { imageOrientation: 'from-image' })` (failure → `unsupported`), draw scaled so the long side ≤ 2400 px, `canvas.toBlob(cb, 'image/jpeg', 0.85)`, new `File` named `<base>.jpg`; pdf/text unchanged; result > `MAX_FILE_SIZE` → `too_big`.
 - `statementToParsed`: `header` = the three names; `rows` as given; `delimiter: ','`; `rawLines[i]` = row i as one quoted CSV record (via `@/lib/csv` quoting, embedded newlines kept); `rowLines[i] = i + 2`.
 - `statementAnswers`: date `{column:0, order:'ymd'}`, description `1`, amount `{mode:'single', column:2, inColumn:null, outColumn:null, flip:false, sep:'.'}`, extras untouched; when `start.account?.kind === 'new'`, its `currencyId` = `statementCurrencyId(...) ?? start.account.currencyId`.
 
@@ -232,7 +237,7 @@ Repo `/home/dmitry/dev/econumo/billing`, branch `feature/statement-file-limits`,
 - Consumes: Tasks 5 and 6.
 - Add `export function useStatementsOffered(): boolean` (in `statement.ts` or a hook file next to it): `online && isAiEnabled() && isAiStatementsEnabled() && user !== undefined && userAiImportFilesActive(user)` — a pending or failed user query is not eligible.
 - Flow in `handleFile(picked)`:
-  - `routeFile` = `csv`, or `other`, or `statement` while not offered → existing CSV path, unchanged (a `.txt` parsed as CSV keeps today's first-row notice behaviour).
+  - `routeFile` = `csv` or `other` → existing CSV path, unchanged. `statement` while not offered → FileStep `unreadable` without parsing (spec: a non-CSV statement never goes through the CSV reader, so nothing of it can reach `suggest-import-columns`).
   - A `.txt`/`text/plain` while offered: `readCsvFile` first; a result with a header of 2+ columns takes the CSV path, anything else goes to consent.
   - `statement` while offered → `prepareStatementUpload` (error → FileStep `too_big`/`unsupported`), then hold `pendingStatement` and open `StatementConsent` with `eligible={useStatementsOffered()}`. Cancel → declined metric, empty File step. Confirm → reading state, `readStatement(prepared, {signal})` under `readToken`; Cancel while reading aborts and resets.
   - `reset()` and the dialog's `dismiss()` both bump `readToken`, abort the request and clear `pendingStatement`; losing eligibility while consent is open clears it too.
@@ -241,7 +246,7 @@ Repo `/home/dmitry/dev/econumo/billing`, branch `feature/statement-file-limits`,
 - AccountStep for a statement: no "from a column" option; "New account" fallback currency = `statementCurrencyId(...)` unless the user already picked one; existing account with another currency code → `currency_mismatch` note.
 - PreviewStep and FileStep: `incomplete` notice with `info.rows` when `!info.complete`.
 
-- [ ] **Step 1: Failing tests** (msw): PDF with AI on → consent; Cancel → no request, declined metric; confirm → Check shows rows with roles assigned, no `suggest-import-columns` request; `complete:0` → notice; `shows unreadable and stays on file` (400 `statement_unreadable` envelope); 409 replay → unreadable text, not "Operation is locked"; 429 → rate message; `ignores a statement answer after cancel`; `after close and reopen` (late answer lands nowhere); user query pending → PDF goes the CSV path (consent not offered); option switched off while consent open → confirm disabled; `AI_STATEMENTS_ENABLED` false → input accepts CSV only; user with an existing EUR account picks New account for a USD statement → USD preselected; picks the EUR account → mismatch note; no column option for statements. ImportStep: a dropped PDF with statements offered opens the wizard; without → today's not-CSV message.
+- [ ] **Step 1: Failing tests** (msw): PDF with AI on → consent; Cancel → no request, declined metric; confirm → Check shows rows with roles assigned, no `suggest-import-columns` request; `complete:0` → notice; `shows unreadable and stays on file` (400 `statement_unreadable` envelope); 409 replay → unreadable text, not "Operation is locked"; 429 → rate message; `ignores a statement answer after cancel`; `after close and reopen` (late answer lands nowhere); user query pending → PDF goes the CSV path (consent not offered); option switched off while consent open → confirm disabled; `AI_STATEMENTS_ENABLED` false → input accepts CSV only; user with an existing EUR account picks New account for a USD statement → USD preselected; picks the EUR account → mismatch note; no column option for statements. ImportStep: a dropped PDF with statements offered opens the wizard; without → today's not-CSV message. With `AI_ENABLED` true and `AI_STATEMENTS_ENABLED` false, a dropped multi-line `.txt` shows `unreadable` and makes zero requests to `suggest-import-columns` and `read-statement`.
 - [ ] **Step 2: Run** `pnpm -C web vitest run src/features/csvImport/ImportWizard.test.tsx src/features/onboarding` → FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `pnpm -C web vitest run src/features src/lib`, `pnpm -C web build`, `make web-lint` → PASS (`metrics-coverage` sees both keys).
@@ -250,7 +255,7 @@ Repo `/home/dmitry/dev/econumo/billing`, branch `feature/statement-file-limits`,
 ### Task 8: AI eval
 
 **Files:**
-- Modify: `internal/test/aieval/aieval.go` (`func (c *Completer) CompleteParts(ctx, userID, system string, parts []ai.Part, schema *ai.Schema, opts ai.CallOptions) (ai.Reply, error)` with the same one-retry and counters)
+- Modify: `internal/test/aieval/aieval.go` (`func (c *Completer) CompleteParts(ctx context.Context, userID, system string, parts []ai.Part, schema *ai.Schema, opts ai.CallOptions) (ai.Reply, error)` with the same one-retry and counters)
 - Create: `internal/transaction/statement_aieval_test.go` (tag `aieval`, test `TestAIEvalReadStatement`), `internal/transaction/testdata/statements/` (fixtures + `expected.json`), `internal/transaction/testdata/statements/generate.mjs`
 
 - Fixtures, synthetic only, rendered by `generate.mjs` with the pre-installed Playwright Chromium from inline HTML (run with node from the repo root, not from inside testdata): `text_en.pdf`, `text_ru.pdf`, `scan_en.pdf` (screenshot embedded as the only content of a PDF page), `photo_en.jpg` (screenshot with a slight CSS rotation), `credit_card_en.pdf` (charges positive on paper, one purchase in USD), `plain_en.txt`; 8-15 rows each. `expected.json`: per fixture rows `[date, amount]`, `currency`, and for the card the foreign row's original `"USD 12.50"`.

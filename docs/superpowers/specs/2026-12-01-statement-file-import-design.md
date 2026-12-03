@@ -43,7 +43,8 @@ continues through the same steps as for a CSV, ending with the same preview. Use
 
 ## Anti-goals
 
-- Anything written to the database before the user presses Import in the wizard.
+- Anything written to the database before the user presses Import in the wizard (except the
+  idempotency middleware's key row, which holds no file content).
 - A silent send: the file never leaves the browser without the consent dialog's "Read with
   AI" in this wizard session for this file.
 - The file's bytes, the AI's reply or any cell value in logs, errors or analytics.
@@ -120,7 +121,7 @@ shows the existing "reading" state on the File step, with a Cancel that aborts t
 like the multipart CSV import (the documented exception to `endpoint.Handle`), Swagger block
 included, in the `transaction` feature next to `suggest_columns.go`.
 
-- Gate, in order: user exists and is not readonly (a POST, so readonly already gets 402 from
+- Gate, in order, BEFORE the upload is read: user exists and is not readonly (a POST, so readonly already gets 402 from
   the middleware; it is not added to the readonly allowlist); statement reading available
   (step 1, server side, re-reading the user's options right before the provider call);
   per-user rate limit (new scope `import-statement`, following `RateScopeImportColumns`).
@@ -169,7 +170,8 @@ included, in the `transaction` feature next to `suggest_columns.go`.
   so failure is shown rather than swallowed; "AI never fails a request" keeps meaning that
   no other request depends on AI.
 - Logging: the operation line gets `outcome`, `kind` (pdf/image/text), `bytes`, `rows`,
-  `complete`; a failure logs a WARN with ids and `err_type` only. Never the file, the reply,
+  `complete`; a failure logs a WARN with ids and `ai.LogAttrs` (error type, HTTP status or
+  transport cause; never error text). Never the file, the reply,
   the filename or a cell.
 - No statement content is persisted. No `Idempotency-Key` pin (a replay of a read changes nothing; the
   SPA's key on every POST still applies: a replay answers 409 and the wizard shows the
@@ -188,7 +190,8 @@ Its limits do not fit a statement:
 - `upstreamTimeout` (55 s) and the server's `WriteTimeout` (60 s) → room for the ~90 s
   read, the same way as in Econumo: either globally or for the proxy route only (builder's
   call; a per-route deadline is preferred so other billing routes keep their limits).
-- `maxResponseBytes` (4 MiB) is ample.
+- `maxResponseBytes` (4 MiB) → 16 MiB for chat: OCR annotations can make the reply large.
+- The upstream client never follows redirects.
 
 The billing PR ships (deployed) before the Econumo PR is released; until then hosted
 statement reads fail as `statement_unreadable`, which is acceptable on edge but not in a
