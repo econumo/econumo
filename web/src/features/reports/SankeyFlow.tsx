@@ -5,7 +5,7 @@ import type { FlowReportDto } from '@/api/dto/report'
 import { ChartContainer } from '@/components/ui/chart'
 import { CHART_OTHER } from '@/components/ui/chartPalette'
 import {
-  FLOW_BALANCE, FLOW_HUB, FLOW_TRANSFER_IN, FLOW_TRANSFER_OUT, FLOW_OTHER_EXPENSE, FLOW_OTHER_INCOME, FLOW_SAVED, FLOW_STAYED, FLOW_TO_SAVINGS, flowGraph,
+  FLOW_BALANCE, FLOW_HUB, FLOW_TRANSFER_IN, FLOW_TRANSFER_OUT, FLOW_OTHER_EXPENSE, FLOW_OTHER_INCOME, FLOW_REMAINING, FLOW_SAVED, FLOW_STAYED, FLOW_TO_SAVINGS, flowGraph,
 } from './reportMath'
 import type { FlowNode } from './reportMath'
 import { seriesColors } from './reportColors'
@@ -35,6 +35,7 @@ export function SankeyFlow({ report, budget, money }: {
     [FLOW_TRANSFER_OUT]: { name: t('reports.cashflow.transfers_out'), color: CHART_OTHER },
     [FLOW_BALANCE]: { name: t('reports.cashflow.from_balance'), color: CHART_OTHER },
     [FLOW_SAVED]: { name: t('reports.cashflow.saved'), color: SAVED },
+    [FLOW_REMAINING]: { name: t('reports.cashflow.remaining'), color: SAVED },
     [FLOW_TO_SAVINGS]: { name: t('reports.cashflow.to_savings'), color: SAVED },
     [FLOW_STAYED]: { name: t('reports.cashflow.stayed'), color: INCOME },
     [FLOW_OTHER_INCOME]: { name: t('reports.cashflow.other_income'), color: CHART_OTHER },
@@ -43,8 +44,9 @@ export function SankeyFlow({ report, budget, money }: {
   const draw = (n: FlowNode): DrawnNode => {
     const s = special[n.id]
     if (s) return { name: s.name, amount: money(n.value), color: s.color }
+    const name = rowDisplayName({ id: n.id, name: n.name, kind: n.rowKind }, t)
     return {
-      name: rowDisplayName({ id: n.id, name: n.name, kind: n.rowKind }, t),
+      name: n.reversed && n.kind === 'expense' ? t('reports.cashflow.refunds', { name }) : name,
       amount: money(n.value),
       color: n.kind === 'income' ? INCOME : expenseColors[n.id],
     }
@@ -54,7 +56,10 @@ export function SankeyFlow({ report, budget, money }: {
     nodes: drawn.map((d) => ({ name: d.name })),
     links: graph.links.map((l) => ({ source: l.source, target: l.target, value: Number(l.value) })),
   }
-  const height = Math.max(320, Math.max(graph.nodes.filter((n) => n.kind !== 'income').length, 4) * 58)
+  const hubIndex = graph.nodes.findIndex((n) => n.id === FLOW_HUB)
+  // tall enough for the longer column's two-line labels, and no taller
+  const rows = Math.max(hubIndex, graph.nodes.length - hubIndex - 1, 4)
+  const height = Math.max(280, rows * 50)
 
   const renderNode = ({ x, y, width, height: h, index, payload }: NodeProps) => {
     const d = drawn[index]
@@ -102,8 +107,8 @@ export function SankeyFlow({ report, budget, money }: {
           node={renderNode}
           link={renderLink}
           nodeWidth={10}
-          nodePadding={36}
-          margin={{ top: 40, right: 190, bottom: 8, left: 150 }}
+          nodePadding={22}
+          margin={{ top: 40, right: 180, bottom: 8, left: 140 }}
           sort={false}
           iterations={0}
         />

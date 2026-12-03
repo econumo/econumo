@@ -2225,8 +2225,6 @@
     "insight": {
       "empty": "Brak transakcji",
       "spending_top": "Najwięcej: {name}, {amount}, {share}% całości",
-      "cashflow_saved": "Zaoszczędzono {amount}, {rate}% dochodu",
-      "cashflow_overspent": "Wydano o {amount} więcej, niż zarobiono",
       "networth_up": "Wzrost o {amount} w okresie",
       "networth_down": "Spadek o {amount} w okresie",
       "networth_flat": "Bez zmian w okresie"
@@ -2307,7 +2305,13 @@
       "stayed": "Zostało na kontach codziennych",
       "other_income": "Inne przychody",
       "running_note": "* {period} jeszcze trwa: kwoty są dotychczasowe.",
-      "flow_note": "Przepływ obejmuje cały okres: skąd pochodziły przychody i dokąd trafiły."
+      "flow_note": "Przepływ obejmuje cały okres: skąd pochodziły przychody i dokąd trafiły.",
+      "caption_saved": "zaoszczędzono",
+      "caption_overspent": "wydano za dużo",
+      "only_transfers": "W tym okresie tylko przelewy",
+      "so_far": "{period}, dotychczas",
+      "remaining": "Zostało po przelewach",
+      "refunds": "Zwroty: {name}"
     },
     "drill": {
       "unsupported": "Tych transakcji nie można tu wyświetlić. Otwórz stronę Budżetu, aby je zobaczyć.",

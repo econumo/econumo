@@ -1,7 +1,6 @@
 import type { FlowReportDto, NetWorthReportDto, ReportRowDto } from '@/api/dto/report'
 import {
   cashFlow,
-  cashFlowInsight,
   flowGraph,
   changeRows,
   compareYears,
@@ -14,7 +13,8 @@ import {
   topGroups,
 } from './reportMath'
 import {
-  FLOW_BALANCE, FLOW_HUB, FLOW_OTHER_EXPENSE, FLOW_OTHER_INCOME, FLOW_SAVED, FLOW_STAYED, FLOW_TO_SAVINGS, FLOW_TRANSFER_IN, FLOW_TRANSFER_OUT,
+  FLOW_BALANCE, FLOW_HUB, FLOW_OTHER_EXPENSE, FLOW_OTHER_INCOME,
+  FLOW_REMAINING, FLOW_SAVED, FLOW_STAYED, FLOW_TO_SAVINGS, FLOW_TRANSFER_IN, FLOW_TRANSFER_OUT,
 } from './reportMath'
 
 const row = (id: string, amounts: string[], over: Partial<ReportRowDto> = {}): ReportRowDto => ({
@@ -177,14 +177,14 @@ describe('flowGraph', () => {
     expect(balanced(g)).toEqual([1000, 1000])
   })
 
-  it('top 5 income and top 7 expense rows, the rest folded into Other', () => {
+  it('top 5 income and top 6 expense rows, the rest folded into Other', () => {
     const income = Array.from({ length: 7 }, (_, i) => row(`i${i}`, [String(100 - i)], { kind: 'income_category' }))
     const expense = Array.from({ length: 9 }, (_, i) => row(`e${i}`, [String(50 - i)]))
     const g = flowGraph(flow({ income, expense }), false)
     expect(g.nodes.filter((n) => n.kind === 'income').map((n) => n.id)).toEqual(['i0', 'i1', 'i2', 'i3', 'i4', FLOW_OTHER_INCOME])
     expect(value(g, FLOW_OTHER_INCOME)).toBe(String(95 + 94))
-    expect(g.nodes.filter((n) => n.kind === 'expense').map((n) => n.id)).toHaveLength(8)
-    expect(value(g, FLOW_OTHER_EXPENSE)).toBe(String(43 + 42))
+    expect(g.nodes.filter((n) => n.kind === 'expense').map((n) => n.id)).toHaveLength(7)
+    expect(value(g, FLOW_OTHER_EXPENSE)).toBe(String(44 + 43 + 42))
     const [into, out] = balanced(g)
     expect(into).toBe(out)
   })
@@ -261,9 +261,11 @@ describe('flowGraph', () => {
       transfersIn: ['200'],
       transfersOut: ['100'],
     }), false)
-    expect(g.nodes.map((n) => n.id)).toEqual(['salary', FLOW_TRANSFER_IN, FLOW_HUB, 'rent', FLOW_TRANSFER_OUT, FLOW_SAVED])
+    // what is left is not income minus spending (400) once transfers cross: never called Saved
+    expect(g.nodes.map((n) => n.id)).toEqual(['salary', FLOW_TRANSFER_IN, FLOW_HUB, 'rent', FLOW_TRANSFER_OUT, FLOW_REMAINING])
     expect(value(g, FLOW_HUB)).toBe('1200')
-    expect(value(g, FLOW_SAVED)).toBe('500')
+    expect(value(g, FLOW_REMAINING)).toBe('500')
+    expect(value(g, FLOW_SAVED)).toBeUndefined()
     expect(g.hubIncomeOnly).toBe(false)
     expect(balanced(g)).toEqual([1200, 1200])
   })
@@ -304,6 +306,40 @@ describe('flowGraph', () => {
     expect(value(g, FLOW_SAVED)).toBe('400')
     expect(value(g, FLOW_STAYED)).toBeUndefined()
     expect(value(g, FLOW_TO_SAVINGS)).toBeUndefined()
+  })
+
+  it('an expense row netting below zero (refunds) feeds the hub, so Saved equals income minus spending', () => {
+    const g = flowGraph(flow({
+      income: [row('salary', ['1000'], { kind: 'income_category' })],
+      expense: [row('rent', ['600']), row('shop', ['100', '-120'])],
+    }), false)
+    const refund = g.nodes.find((n) => n.id === 'shop')!
+    expect(refund).toMatchObject({ kind: 'expense', value: '20', reversed: true })
+    expect(g.nodes.indexOf(refund)).toBeLessThan(g.nodes.findIndex((n) => n.id === FLOW_HUB))
+    // 1000 - (600 - 20)
+    expect(value(g, FLOW_SAVED)).toBe('420')
+    expect(g.hubIncomeOnly).toBe(false)
+    expect(balanced(g)).toEqual([1020, 1020])
+  })
+
+  it('a negative row survives among many rows instead of lowering Other', () => {
+    const expense = [...Array.from({ length: 9 }, (_, i) => row(`e${i}`, ['10'])), row('neg', ['-30'])]
+    const g = flowGraph(flow({ income: [row('salary', ['1000'], { kind: 'income_category' })], expense }), false)
+    expect(value(g, FLOW_OTHER_EXPENSE)).toBe('30')
+    expect(g.nodes.find((n) => n.id === 'neg')).toMatchObject({ value: '30', reversed: true })
+    expect(value(g, FLOW_SAVED)).toBe(String(1000 - 90 + 30))
+  })
+
+  it('an income row netting below zero leaves the hub', () => {
+    const g = flowGraph(flow({
+      income: [row('salary', ['1000'], { kind: 'income_category' }), row('uncategorized', ['-200'], { kind: 'income_category' })],
+      expense: [row('rent', ['500'])],
+    }), false)
+    const out = g.nodes.find((n) => n.id === 'uncategorized')!
+    expect(g.nodes.indexOf(out)).toBeGreaterThan(g.nodes.findIndex((n) => n.id === FLOW_HUB))
+    expect(out).toMatchObject({ value: '200', reversed: true })
+    expect(value(g, FLOW_SAVED)).toBe('300')
+    expect(balanced(g)).toEqual([1000, 1000])
   })
 })
 
@@ -356,14 +392,6 @@ describe('insights', () => {
   })
   it('spending with nothing spent is the empty insight', () => {
     expect(spendingInsight([]).key).toBe('reports.insight.empty')
-  })
-  it('cash flow reports saved or overspent', () => {
-    const base = { transfersIn: '0', transfersOut: '0' }
-    const up = cashFlowInsight([{ month: 'm', income: '100', spent: '60', saved: '40', ...base }])
-    expect(up).toEqual({ key: 'reports.insight.cashflow_saved', params: { amount: '40', rate: '40' } })
-    const down = cashFlowInsight([{ month: 'm', income: '10', spent: '60', saved: '-50', ...base }])
-    expect(down).toEqual({ key: 'reports.insight.cashflow_overspent', params: { amount: '50' } })
-    expect(cashFlowInsight([]).key).toBe('reports.insight.empty')
   })
   it('net worth reports the change over the window', () => {
     expect(netWorthInsight(['100', '150'])).toEqual({ key: 'reports.insight.networth_up', params: { amount: '50' } })

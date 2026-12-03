@@ -2225,8 +2225,6 @@
     "insight": {
       "empty": "还没有交易",
       "spending_top": "{name} 最多：{amount}，占总额的 {share}%",
-      "cashflow_saved": "结余 {amount}，占收入的 {rate}%",
-      "cashflow_overspent": "支出比收入多 {amount}",
       "networth_up": "期间增加 {amount}",
       "networth_down": "期间减少 {amount}",
       "networth_flat": "期间没有变化"
@@ -2307,7 +2305,13 @@
       "stayed": "留在日常账户",
       "other_income": "其他收入",
       "running_note": "* {period} 尚未结束：数字为截至目前。",
-      "flow_note": "流向图涵盖整个期间：收入从何而来、去向何处。"
+      "flow_note": "流向图涵盖整个期间：收入从何而来、去向何处。",
+      "caption_saved": "结余",
+      "caption_overspent": "超支",
+      "only_transfers": "此期间只有转账",
+      "so_far": "{period}（截至目前）",
+      "remaining": "转账后剩余",
+      "refunds": "{name} 退款"
     },
     "drill": {
       "unsupported": "这些交易无法在此列出。请打开预算页面查看。",

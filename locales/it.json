@@ -2225,8 +2225,6 @@
     "insight": {
       "empty": "Ancora nessuna transazione",
       "spending_top": "{name} è la voce maggiore: {amount}, il {share}% del totale",
-      "cashflow_saved": "Risparmiati {amount}, il {rate}% delle entrate",
-      "cashflow_overspent": "Spesi {amount} più di quanto guadagnato",
       "networth_up": "+{amount} nel periodo",
       "networth_down": "−{amount} nel periodo",
       "networth_flat": "Nessuna variazione nel periodo"
@@ -2307,7 +2305,13 @@
       "stayed": "Rimasto sui conti di tutti i giorni",
       "other_income": "Altre entrate",
       "running_note": "* {period} non è ancora finito: le cifre sono quelle finora.",
-      "flow_note": "Il flusso copre l’intero periodo: da dove sono arrivate le entrate e dove sono andate."
+      "flow_note": "Il flusso copre l’intero periodo: da dove sono arrivate le entrate e dove sono andate.",
+      "caption_saved": "risparmiati",
+      "caption_overspent": "spesi in eccesso",
+      "only_transfers": "Solo trasferimenti in questo periodo",
+      "so_far": "{period}, finora",
+      "remaining": "Resta dopo i trasferimenti",
+      "refunds": "Rimborsi: {name}"
     },
     "drill": {
       "unsupported": "Queste transazioni non possono essere elencate qui. Apri la pagina Budget per vederle.",

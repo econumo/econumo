@@ -2225,8 +2225,6 @@
     "insight": {
       "empty": "Noch keine Buchungen",
       "spending_top": "{name} ist der größte Posten: {amount}, {share} % der Summe",
-      "cashflow_saved": "{amount} gespart, {rate} % des Einkommens",
-      "cashflow_overspent": "{amount} mehr ausgegeben als eingenommen",
       "networth_up": "Plus {amount} im Zeitraum",
       "networth_down": "Minus {amount} im Zeitraum",
       "networth_flat": "Keine Veränderung im Zeitraum"
@@ -2307,7 +2305,13 @@
       "stayed": "Auf Alltagskonten geblieben",
       "other_income": "Sonstige Einnahmen",
       "running_note": "* {period} ist noch nicht vorbei: Die Zahlen sind der bisherige Stand.",
-      "flow_note": "Der Fluss umfasst den ganzen Zeitraum: woher die Einnahmen kamen und wohin sie gingen."
+      "flow_note": "Der Fluss umfasst den ganzen Zeitraum: woher die Einnahmen kamen und wohin sie gingen.",
+      "caption_saved": "gespart",
+      "caption_overspent": "zu viel ausgegeben",
+      "only_transfers": "In diesem Zeitraum nur Überweisungen",
+      "so_far": "{period}, bisheriger Stand",
+      "remaining": "Übrig nach Überweisungen",
+      "refunds": "Erstattungen: {name}"
     },
     "drill": {
       "unsupported": "Diese Transaktionen können hier nicht aufgelistet werden. Öffne die Budget-Seite, um sie zu sehen.",

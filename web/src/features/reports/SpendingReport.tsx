@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { OfflineUnavailable } from '@/components/OfflineUnavailable'
+import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from 'recharts'
 import { ChevronRight, List, X } from 'lucide-react'
 import type { ReportRowDto } from '@/api/dto/report'
@@ -220,6 +222,8 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
   const today = new Date()
   const args = flowQueryArgs(p, today)
   const report = useFlowReport(args)
+  // offline, a period or scope with nothing cached: never the previous report's figures
+  const unavailable = useUnavailableOffline(report)
   const responseMonths = report.data?.months
   const months = useMemo(() => responseMonths ?? [], [responseMonths])
   // the headline's "vs" figure: the equal-length period before the window the
@@ -334,11 +338,13 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
     </div>
   )
 
-  if (report.isPending || (report.isError && !report.data)) {
+  if (unavailable || report.isPending || (report.isError && !report.data)) {
     return (
       <div className="flex flex-col gap-4">
         {header}
-        {report.isPending ? (
+        {unavailable ? (
+          <OfflineUnavailable />
+        ) : report.isPending ? (
           <div className="h-72 animate-pulse rounded-xl bg-econumo-hover" />
         ) : (
           <p className="text-sm text-muted-foreground">{t('common.app.error')}</p>

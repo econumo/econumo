@@ -2225,8 +2225,6 @@
     "insight": {
       "empty": "No transactions yet",
       "spending_top": "{name} is the largest: {amount}, {share}% of the total",
-      "cashflow_saved": "Saved {amount}, {rate}% of income",
-      "cashflow_overspent": "Spent {amount} more than earned",
       "networth_up": "Up {amount} over the period",
       "networth_down": "Down {amount} over the period",
       "networth_flat": "No change over the period"
@@ -2307,7 +2305,13 @@
       "stayed": "Stayed in everyday accounts",
       "other_income": "Other income",
       "running_note": "* {period} is not over yet: its figures are so far.",
-      "flow_note": "Flow covers the whole period: where the income came from and where it went."
+      "flow_note": "Flow covers the whole period: where the income came from and where it went.",
+      "caption_saved": "saved",
+      "caption_overspent": "overspent",
+      "only_transfers": "Only transfers in this period",
+      "so_far": "{period} so far",
+      "remaining": "Remaining after transfers",
+      "refunds": "{name} refunds"
     },
     "drill": {
       "unsupported": "These transactions can't be listed here. Open the Budget page to see them.",

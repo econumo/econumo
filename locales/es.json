@@ -2225,8 +2225,6 @@
     "insight": {
       "empty": "Aún no hay transacciones",
       "spending_top": "{name} es lo mayor: {amount}, el {share} % del total",
-      "cashflow_saved": "Ahorrado {amount}, el {rate} % de los ingresos",
-      "cashflow_overspent": "Gastaste {amount} más de lo que ganaste",
       "networth_up": "Sube {amount} en el periodo",
       "networth_down": "Baja {amount} en el periodo",
       "networth_flat": "Sin cambios en el periodo"
@@ -2307,7 +2305,13 @@
       "stayed": "Quedó en cuentas diarias",
       "other_income": "Otros ingresos",
       "running_note": "* {period} aún no ha terminado: las cifras son hasta ahora.",
-      "flow_note": "El flujo abarca todo el periodo: de dónde vinieron los ingresos y a dónde fueron."
+      "flow_note": "El flujo abarca todo el periodo: de dónde vinieron los ingresos y a dónde fueron.",
+      "caption_saved": "ahorrado",
+      "caption_overspent": "gastado de más",
+      "only_transfers": "Solo transferencias en este periodo",
+      "so_far": "{period}, hasta ahora",
+      "remaining": "Queda tras las transferencias",
+      "refunds": "Reembolsos: {name}"
     },
     "drill": {
       "unsupported": "Estas transacciones no se pueden listar aquí. Abre la página de Presupuesto para verlas.",

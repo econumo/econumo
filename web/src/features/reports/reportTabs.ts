@@ -155,7 +155,8 @@ export const useReportTabs = create<ReportTabsState>()(
           set({ tabs: [...s.tabs, tab], activeId: tab.id })
           return tab.id
         },
-        choose: (id, kind) => patchTab(id, (t) => ({ ...t, kind })),
+        // Cash flow opens on the months its card quotes: this year, month by month
+        choose: (id, kind) => patchTab(id, (t) => ({ ...t, kind, params: kind === 'cashflow' ? { ...t.params, period: 'thisYear', step: 'month' } : t.params })),
         rename: (id, title) => patchTab(id, (t) => ({ ...t, title: title.trim() || null })),
         close: (id) => {
           const s = get()

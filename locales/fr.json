@@ -2225,8 +2225,6 @@
     "insight": {
       "empty": "Aucune transaction pour l’instant",
       "spending_top": "{name} est le plus important : {amount}, {share} % du total",
-      "cashflow_saved": "{amount} épargnés, {rate} % des revenus",
-      "cashflow_overspent": "{amount} dépensés de plus que gagnés",
       "networth_up": "+{amount} sur la période",
       "networth_down": "−{amount} sur la période",
       "networth_flat": "Aucun changement sur la période"
@@ -2307,7 +2305,13 @@
       "stayed": "Resté sur les comptes courants",
       "other_income": "Autres revenus",
       "running_note": "* {period} n’est pas encore terminé : les chiffres sont ceux à ce jour.",
-      "flow_note": "Le flux couvre toute la période : d’où venaient les revenus et où ils sont allés."
+      "flow_note": "Le flux couvre toute la période : d’où venaient les revenus et où ils sont allés.",
+      "caption_saved": "épargné",
+      "caption_overspent": "dépassement",
+      "only_transfers": "Uniquement des virements sur cette période",
+      "so_far": "{period}, à ce jour",
+      "remaining": "Reste après les virements",
+      "refunds": "Remboursements : {name}"
     },
     "drill": {
       "unsupported": "Ces transactions ne peuvent pas être listées ici. Ouvrez la page Budget pour les voir.",
