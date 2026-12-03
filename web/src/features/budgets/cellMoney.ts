@@ -14,13 +14,16 @@ export function cellMoney(amount: string, currency: CurrencyDto | undefined, fit
   // every level starts from the amount as the exact one shows it, so two figures that read
   // the same there (999.49999999 and 999.50) stay the same when shortened
   const v = round(amount, digits)
-  const shape = fit >= 1 && currency ? { ...currency, fractionDigits: 0 } : currency
-  const text = moneyFormat(v, shape, { showCurrency: false, useNativePrecision: false, maxPrecision: fit >= 1 ? 0 : digits })
-  // below a thousand the short form is the whole one; in some languages a short form is
-  // longer than the whole amount ("1,2 тыс." for 1,234): it is used only where it is shorter
-  const whole = round(v, 0)
-  if (fit >= 2 && cmp(abs(whole), '1000') >= 0) {
-    const short = compactAmount(whole, lang)
+  // only an amount of a thousand or more loses its decimals: below that (a 0.05 BTC row in a
+  // budget of billions) whole units would change what the figure says, not just shorten it
+  const big = cmp(abs(round(v, 0)), '1000') >= 0
+  const shorten = fit >= 1 && big
+  const shape = shorten && currency ? { ...currency, fractionDigits: 0 } : currency
+  const text = moneyFormat(v, shape, { showCurrency: false, useNativePrecision: false, maxPrecision: shorten ? 0 : digits })
+  // in some languages a short form is longer than the whole amount ("1,2 тыс." for 1,234):
+  // it is used only where it is shorter
+  if (fit >= 2 && big) {
+    const short = compactAmount(v, lang)
     if (short.length < text.length) return short
   }
   return text
@@ -31,7 +34,7 @@ export function cutForms(amount: string, lang: string, fmt: (v: string) => strin
   const full = fmt(amount)
   // the short forms start from the figure as shown (rounded to the currency), so the two agree
   const shown = full.replace(/,/g, '')
-  if (!Number.isFinite(Number(shown)) || cmp(abs(shown), '1000') < 0) return [full]
+  if (!Number.isFinite(Number(shown)) || cmp(abs(round(shown, 0)), '1000') < 0) return [full]
   // each form strictly shorter than the one before it, or it is no step down
   const forms = [full]
   for (const form of [compactAmount(shown, lang), compactAmount(shown, lang, 0)]) {

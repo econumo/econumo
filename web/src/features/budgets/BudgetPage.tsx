@@ -301,6 +301,8 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
     Object.keys(unfoldedElements).filter((id) => unfoldedElements[id]).join(),
     Object.keys(budgetFolds).filter((id) => budgetFolds[id]).join(),
     figuresKey,
+    // a month turning current shows its spent figures where dashes stood
+    selectedDate > curPeriod,
   ].join('|')
 
   // An archived budget is read-only regardless of role: archived wins over
