@@ -34,8 +34,14 @@ var losingReferenceConds = []struct {
 }
 
 // BumpAccountsLosingReferences queues the accounts whose rows the user's
-// deletion cascade will change.
+// deletion cascade will change. The templates are locked first: an instance
+// posted after the scan would otherwise lose its recurring_id to the cascade
+// with no bump. The lock comes after the wipe's budget, user and account
+// locks; a post takes none of those before its insert waits here.
 func (r *Repo) BumpAccountsLosingReferences(ctx context.Context, userID vo.Id) error {
+	if err := r.q.LockRecurringTemplatesForWipe(ctx, r.db(ctx), userID.String()); err != nil {
+		return err
+	}
 	for _, c := range losingReferenceConds {
 		args := make([]any, c.nargs)
 		for i := range args {
@@ -132,6 +138,10 @@ func (r *Repo) ReplaceTransferWithCorrection(ctx context.Context, t domtransacti
 	return r.q.DeleteTransaction(ctx, db, t.ID.String())
 }
 
+// SQLite's single connection already keeps a post out of the open wipe.
+func (sqliteQuerier) LockRecurringTemplatesForWipe(context.Context, backend.DBTX, string) error {
+	return nil
+}
 func (sqliteQuerier) ReassignAuthorInForeignAccounts(ctx context.Context, db backend.DBTX, userID string) error {
 	return sqlitegen.New(db).ReassignAuthorInForeignAccounts(ctx, sqlitegen.ReassignAuthorInForeignAccountsParams{UserID: userID, UserID_2: userID})
 }
@@ -142,6 +152,9 @@ func (sqliteQuerier) InsertWipeCorrection(ctx context.Context, db backend.DBTX, 
 	return sqlitegen.New(db).InsertWipeCorrection(ctx, p)
 }
 
+func (pgsqlQuerier) LockRecurringTemplatesForWipe(ctx context.Context, db backend.DBTX, userID string) error {
+	return pgsqlgen.New(db).LockRecurringTemplatesForWipe(ctx, userID)
+}
 func (pgsqlQuerier) ReassignAuthorInForeignAccounts(ctx context.Context, db backend.DBTX, userID string) error {
 	return pgsqlgen.New(db).ReassignAuthorInForeignAccounts(ctx, userID)
 }

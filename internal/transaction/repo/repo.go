@@ -45,6 +45,7 @@ type querier interface {
 	ReassignAuthorInForeignAccounts(ctx context.Context, db backend.DBTX, userID string) error
 	ListCrossOwnerTransfers(ctx context.Context, db backend.DBTX, userID string) ([]crossOwnerRow, error)
 	InsertWipeCorrection(ctx context.Context, db backend.DBTX, p wipeCorrectionRow) error
+	LockRecurringTemplatesForWipe(ctx context.Context, db backend.DBTX, userID string) error
 }
 
 // ExportAccountRow is one accessible account (own + shared) with its currency

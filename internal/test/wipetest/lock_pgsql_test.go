@@ -521,3 +521,107 @@ func TestWipe_PartnerDisconnectDoesNotDeadlock(t *testing.T) {
 		t.Fatal("P's budget is gone")
 	}
 }
+
+// A partner posting the first instance of U's template on their own account
+// while the wipe is open: the template's row is locked before the wipe lists
+// the accounts its cascade changes, so the post's foreign-key check waits and
+// then fails on the deleted template. Without the lock the post commits after
+// the listing, and the cascade clears its recurring_id without a bump.
+func TestWipe_PartnerPostOfWipedTemplate(t *testing.T) {
+	r := newLockRig(t)
+	s := seedPair(t, r.db)
+	ctx := context.Background()
+	f := fixture.New(t, r.db)
+	// An account the wipe has no other reason to bump: P's shared one would be
+	// bumped anyway by the correction of U's transfer into it.
+	pSave := f.Account(fixture.Account{UserID: s.p, Name: "P savings"})
+	templateID := vo.NewId().String()
+	r.db.Exec(t, r.db.Rebind(`INSERT INTO recurring_transactions (id, user_id, account_id, account_recipient_id, type, amount, description,
+		schedule, next_payment_at, scheduled_day, created_at, updated_at) VALUES (?, ?, ?, NULL, 0, '30', '', 'monthly', ?, 10, ?, ?)`),
+		templateID, s.u, s.uCash, day(8, 10), day(8, 1), day(8, 1))
+	const raw = "eco_ses_partner_post"
+	exp := Today.Add(24 * time.Hour)
+	f.AccessToken(fixture.AccessToken{UserID: s.p, Kind: model.TokenKindSession, TokenHash: appuser.HashAccessToken(raw), ExpiresAt: &exp})
+	if err := r.one.Users.AdminMarkDeleted(ctx, s.uEmail); err != nil {
+		t.Fatalf("AdminMarkDeleted: %v", err)
+	}
+	// The monitor connection: the first one is the wipe's until it commits.
+	revision := func() int {
+		var n int
+		if err := r.monitor.QueryRow(`SELECT transactions_revision FROM accounts WHERE id = $1`, pSave).Scan(&n); err != nil {
+			t.Fatalf("read revision: %v", err)
+		}
+		return n
+	}
+
+	wipe, release := r.startWipe(t, s.u, func(w *hookedWiper, hook func()) { w.afterErase = hook })
+	other := second(func(ctx context.Context) error {
+		body := `{"recurringId":"` + templateID + `","id":"` + vo.NewId().String() + `","type":"expense","amount":"30","accountId":"` + pSave + `","date":"2026-08-10 10:00:00"}`
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/recurring/post-recurring-transaction", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+raw)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		r.two.API.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			return fmt.Errorf("post-recurring-transaction = %d: %s", rec.Code, rec.Body.String())
+		}
+		return nil
+	})
+
+	// Before the fix the post commits while the wipe is paused; with it the
+	// post waits on the wipe. Either way the invariant is checked below.
+	var postErr error
+	posted := false
+	deadline := time.Now().Add(5 * time.Second)
+	for !posted {
+		select {
+		case postErr = <-other:
+			posted = true
+		default:
+		}
+		if posted {
+			break
+		}
+		var wait sql.NullString
+		if err := r.monitor.QueryRow(`SELECT wait_event_type FROM pg_stat_activity WHERE pid = $1`, r.pid2).Scan(&wait); err != nil {
+			t.Fatalf("pg_stat_activity: %v", err)
+		}
+		if wait.String == "Lock" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the post neither finished nor waited on a lock within 5s")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	if posted {
+		if postErr != nil {
+			t.Fatalf("the post failed while the wipe was paused: %v", postErr)
+		}
+		before := revision()
+		release()
+		select {
+		case res := <-wipe:
+			if res.err != nil || res.outcome != appuser.WipeDone {
+				t.Fatalf("wipe = %q, %v", res.outcome, res.err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("the wipe hung after its release")
+		}
+		if count(t, r.db, `SELECT COUNT(*) FROM transactions WHERE account_id = ? AND amount = ? AND recurring_id IS NULL`, pSave, "30") == 1 &&
+			revision() == before {
+			t.Fatal("the cascade cleared the posted row's recurring_id without moving the account's revision")
+		}
+		return
+	}
+	t.Logf("the partner's post waits on: %s", r.describeWait(t))
+	err := r.finish(t, release, wipe, other, "the partner's post")
+	if err == nil {
+		t.Fatal("the post of a template the wipe deleted committed")
+	}
+	t.Logf("the partner's post ended with: %v", err)
+	if count(t, r.db, `SELECT COUNT(*) FROM transactions WHERE account_id = ? AND amount = ?`, pSave, "30") != 0 {
+		t.Fatal("the post survived")
+	}
+}

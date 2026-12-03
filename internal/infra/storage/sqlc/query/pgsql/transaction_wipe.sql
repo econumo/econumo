@@ -27,3 +27,15 @@ INSERT INTO transactions (
     $1, $2, $3, NULL, NULL, NULL, NULL,
     $4, $5, $6, $7, $8, $9, NULL, $10
 );
+
+-- name: LockRecurringTemplatesForWipe :exec
+-- The templates the user's cascade removes, under the condition the revision
+-- scan uses. FOR UPDATE conflicts with the FOR KEY SHARE a transaction
+-- insert's foreign-key check takes on its template, so no instance can be
+-- posted between the scan and the cascade. SQLite needs no counterpart: its
+-- single connection already serializes the wipe.
+SELECT rt.id FROM recurring_transactions rt
+WHERE rt.user_id = $1
+   OR rt.account_id IN (SELECT a.id FROM accounts a WHERE a.user_id = $1)
+   OR rt.account_recipient_id IN (SELECT a.id FROM accounts a WHERE a.user_id = $1)
+FOR UPDATE OF rt;

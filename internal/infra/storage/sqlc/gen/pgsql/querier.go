@@ -535,6 +535,12 @@ type Querier interface {
 	// interleave with another create for the same owner. An advisory lock, not the
 	// users row, because creates run inside long import transactions.
 	LockPayeeOwner(ctx context.Context, userID string) error
+	// The templates the user's cascade removes, under the condition the revision
+	// scan uses. FOR UPDATE conflicts with the FOR KEY SHARE a transaction
+	// insert's foreign-key check takes on its template, so no instance can be
+	// posted between the scan and the cascade. SQLite needs no counterpart: its
+	// single connection already serializes the wipe.
+	LockRecurringTemplatesForWipe(ctx context.Context, userID string) error
 	// Taken by every template write before it reads the row: Save upserts every
 	// column, so without it a concurrent post, skip or update would write back
 	// the status or schedule it read before another write committed. FOR NO KEY
