@@ -41,7 +41,7 @@ type countingLimiter struct {
 
 func (l *countingLimiter) Allow(context.Context, string, string) error {
 	if l.deny {
-		return errs.NewTooManyRequests("x")
+		return errs.NewTooManyRequestsRetryAfter("x", 7)
 	}
 	l.allowedOK++
 	return nil
@@ -264,6 +264,10 @@ func TestRecoverRows_SyntaxErrorMidArray(t *testing.T) {
 	c := &statementCompleter{reply: ai.Reply{Content: `{"rows":[` + oneRow + `,{"date":"x" "amount":"1"},` + oneRow, FinishReason: "length"}}
 	_, err := readStatement(statementService(c, apptransaction.AIFactsInfo{}, nil), []byte("text"))
 	requireCode(t, err, errs.CodeTransactionStatementUnreadable)
+	// the array closed by a '}' loses every row after it: not a cut
+	c.reply = ai.Reply{Content: `{"rows":[` + oneRow + `}, ` + oneRow + `]}`, FinishReason: "length"}
+	_, err = readStatement(statementService(c, apptransaction.AIFactsInfo{}, nil), []byte("text"))
+	requireCode(t, err, errs.CodeTransactionStatementUnreadable)
 }
 
 type failingFacts struct{}
@@ -333,8 +337,8 @@ func TestCheckStatementAccess(t *testing.T) {
 	}
 	err := statementService(&statementCompleter{}, apptransaction.AIFactsInfo{}, &countingLimiter{deny: true}).CheckStatementAccess(ctx, columnsUser)
 	var tooMany *errs.TooManyRequestsError
-	if !errors.As(err, &tooMany) {
-		t.Fatalf("err = %v, want too many requests", err)
+	if !errors.As(err, &tooMany) || tooMany.RetryAfter != 7 {
+		t.Fatalf("err = %#v, want the limiter's own too many requests", err)
 	}
 	limiter := &countingLimiter{}
 	if err := statementService(&statementCompleter{}, apptransaction.AIFactsInfo{}, limiter).CheckStatementAccess(ctx, columnsUser); err != nil {

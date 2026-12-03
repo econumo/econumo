@@ -53,7 +53,12 @@ func (h *Handlers) ReadStatement(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxImportRequest)
 	data, err := readStatementFile(r)
 	if err != nil {
-		httpx.WriteError(r.Context(), w, apptransaction.StatementUnsupportedError())
+		if errors.Is(err, errStatementNotAFile) {
+			err = apptransaction.StatementUnsupportedError()
+		} else {
+			err = apptransaction.StatementUnreadableError()
+		}
+		httpx.WriteError(r.Context(), w, err)
 		return
 	}
 	_ = rc.SetWriteDeadline(time.Now().Add(readStatementReplyWindow))
@@ -66,17 +71,23 @@ func (h *Handlers) ReadStatement(w http.ResponseWriter, r *http.Request) {
 	httpx.OK(w, res)
 }
 
-var errStatementFile = errors.New("statement file")
+// errStatementNotAFile is what the caller sent: no file part, not multipart,
+// or a file over the cap. Any other failure is the transfer's own (a broken
+// connection, the upload deadline, a body over the request cap).
+var errStatementNotAFile = errors.New("statement file")
 
 func readStatementFile(r *http.Request) ([]byte, error) {
 	mr, err := r.MultipartReader()
 	if err != nil {
-		return nil, errStatementFile
+		return nil, errStatementNotAFile
 	}
 	for {
 		part, err := mr.NextPart()
+		if errors.Is(err, io.EOF) {
+			return nil, errStatementNotAFile
+		}
 		if err != nil {
-			return nil, errStatementFile
+			return nil, err
 		}
 		if part.FormName() != "file" {
 			continue
@@ -87,8 +98,11 @@ func readStatementFile(r *http.Request) ([]byte, error) {
 
 func readStatementPart(part *multipart.Part) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(part, maxImportUpload+1))
-	if err != nil || len(data) > maxImportUpload {
-		return nil, errStatementFile
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxImportUpload {
+		return nil, errStatementNotAFile
 	}
 	return data, nil
 }

@@ -6,9 +6,9 @@ import (
 )
 
 func init() {
-	// The harness has no AI provider, so a well-formed upload answers
-	// "unavailable" without its body being read; a readonly caller is stopped
-	// by the write gate before the handler.
+	// The harness has no AI provider, so an upload answers "unavailable"
+	// without its body being read, even one with no file part; a readonly
+	// caller is stopped by the write gate before the handler.
 	register(Scenario{Name: "transaction_read_statement", Calls: func() []Call {
 		const path = "/api/v1/transaction/read-statement"
 		pdf, pdfType := statementBody("file", "statement.pdf", []byte("%PDF-1.4\n%%EOF\n"))
@@ -16,7 +16,7 @@ func init() {
 		return []Call{
 			{Label: "err:read-statement-unavailable", Method: "POST", Path: path, Auth: "owner", RawBody: pdf, ContentType: pdfType},
 			{Label: "err:read-statement-readonly", Method: "POST", Path: path, Auth: "readonly", RawBody: pdf, ContentType: pdfType},
-			{Label: "err:read-statement-missing-file", Method: "POST", Path: path, Auth: "owner", RawBody: other, ContentType: otherType},
+			{Label: "err:read-statement-missing-file-unavailable", Method: "POST", Path: path, Auth: "owner", RawBody: other, ContentType: otherType},
 		}
 	}})
 }

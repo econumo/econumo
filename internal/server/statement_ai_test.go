@@ -50,13 +50,20 @@ func (b *lockedBuffer) String() string {
 
 func postStatement(t *testing.T, e *onbEnv, filename string, data []byte) (int, map[string]any) {
 	t.Helper()
+	return postStatementForm(t, e, func(w *multipart.Writer) {
+		fw, err := w.CreateFormFile("file", filename)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fw.Write(data)
+	})
+}
+
+func postStatementForm(t *testing.T, e *onbEnv, fill func(*multipart.Writer)) (int, map[string]any) {
+	t.Helper()
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
-	fw, err := w.CreateFormFile("file", filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fw.Write(data)
+	fill(w)
 	w.Close()
 	req, err := http.NewRequest(http.MethodPost, e.url+"/api/v1/transaction/read-statement", &body)
 	if err != nil {
@@ -125,6 +132,26 @@ func TestReadStatement_SizeLimit(t *testing.T) {
 	}
 	if fake.calls != 1 {
 		t.Fatalf("oversized file reached the AI: calls = %d", fake.calls)
+	}
+}
+
+func TestReadStatement_FormProblems(t *testing.T) {
+	e, fake := statementEnv(t)
+	status, data := postStatementForm(t, e, func(w *multipart.Writer) { w.WriteField("other", "x") })
+	if status != 400 || fieldMessage(data) != unsupportedText {
+		t.Fatalf("no file part: status %d: %v", status, data)
+	}
+	// a body over the request cap fails in transfer, whatever the file part holds
+	status, data = postStatementForm(t, e, func(w *multipart.Writer) {
+		w.WriteField("pad", strings.Repeat("a", 12<<20))
+		fw, _ := w.CreateFormFile("file", "march.pdf")
+		fw.Write([]byte("%PDF-1.4 fake"))
+	})
+	if msg, _ := data["message"].(string); status != 400 || msg != "The statement could not be read. Try another file or enter the transactions another way." {
+		t.Fatalf("body over the cap: status %d: %v", status, data)
+	}
+	if fake.calls != 0 {
+		t.Fatalf("calls = %d, want 0", fake.calls)
 	}
 }
 

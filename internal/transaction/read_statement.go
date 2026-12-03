@@ -44,6 +44,10 @@ func StatementUnsupportedError() error {
 	})
 }
 
+// StatementUnreadableError is the fixed refusal for an upload that failed in
+// transfer, shared with the upload handler.
+func StatementUnreadableError() error { return errStatementUnreadable }
+
 var statementSchema = func() *ai.Schema {
 	body, err := json.Marshal(map[string]any{
 		"type": "object",
@@ -118,9 +122,13 @@ func (s *Service) CheckStatementAccess(ctx context.Context, userID vo.Id) error 
 		return errStatementUnavailable
 	}
 	if s.statementLimiter != nil {
-		if s.statementLimiter.Allow(ctx, RateScopeImportStatement, userID.String()) != nil || s.statementLimiter.Reserve(RateScopeImportStatement, userID.String()) != nil {
+		err := s.statementLimiter.Allow(ctx, RateScopeImportStatement, userID.String())
+		if err == nil {
+			err = s.statementLimiter.Reserve(RateScopeImportStatement, userID.String())
+		}
+		if err != nil {
 			reqctx.AddLogAttr(ctx, "outcome", "rate_limited")
-			return errs.NewTooManyRequests("Too many attempts. Try again later.")
+			return err
 		}
 	}
 	return nil
@@ -355,9 +363,18 @@ func walkRows(doc string) ([]json.RawMessage, error) {
 				if !isCut(err) {
 					return nil, errStatementUnreadable
 				}
-				break
+				return raws, nil
 			}
 			raws = append(raws, raw)
+		}
+		// More stops at a '}' as well as at ']': only the array's own end or
+		// the cut may follow the last row.
+		if tok, err := dec.Token(); err != nil {
+			if !isCut(err) {
+				return nil, errStatementUnreadable
+			}
+		} else if tok != json.Delim(']') {
+			return nil, errStatementUnreadable
 		}
 		return raws, nil
 	}

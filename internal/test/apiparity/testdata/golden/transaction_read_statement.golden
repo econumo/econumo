@@ -4,6 +4,6 @@
 == err:read-statement-readonly POST /api/v1/transaction/read-statement [readonly] -> 402
 {"success":false,"message":"Read-only access. Write operations are disabled.","code":402,"errors":{}}
 
-== err:read-statement-missing-file POST /api/v1/transaction/read-statement [owner] -> 400
+== err:read-statement-missing-file-unavailable POST /api/v1/transaction/read-statement [owner] -> 400
 {"success":false,"message":"Reading statements with AI is not available.","code":400,"errors":{}}
 
