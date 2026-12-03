@@ -268,13 +268,13 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 A screen reader announces the page heading "Getting started" and each
       step with its state ("Import, done", "Categories, skipped"); each phone
       bar segment is a comfortable (24px tall) tap target.
-- [ ] Answering the last open step completes onboarding and lands on
-      `/budget`; the sidebar onboarding link disappears; `/` now renders the
-      budget (and on a phone the nav list again).
+- [ ] Answering the last open step completes onboarding and lands on the
+      Plan (`/plan`); the sidebar onboarding link disappears; `/` now renders
+      the budget (and on a phone the nav list again).
 - [ ] "Complete setup" (top right) skips every open step, completes
-      onboarding and lands on `/budget`.
+      onboarding and lands on the Plan (`/plan`).
 - [ ] A user whose every visible step is already done or skipped (answered
-      on another device) is completed on arrival and lands on `/budget`; if
+      on another device) is completed on arrival and lands on `/plan`; if
       that request fails, the error shows with a Finish button that retries.
 - [ ] 📱 On a phone, the menu button at the top left of Getting started opens
       the navigation list (Settings, accounts, logout reachable) without
@@ -310,7 +310,8 @@ navigation (single-pane vs sidebar).
       comes back as a normal row. Save and continue is disabled only when no category
       would be left at all (every row archived or removed and nothing new).
       Categories the user already has (after an import) are listed with their
-      name read-only (no trash button, no checkbox) and an Archive button
+      name read-only (no trash button, no checkbox), a tappable icon ("Change
+      icon") that opens the icon picker, and an Archive button
       ("Archive {name}"; icon only on a phone, "Archive" next to it from a
       tablet width up); archived ones (also the user's earlier archived
       categories) read muted, "Archived" next to the name from a tablet width,
@@ -321,7 +322,11 @@ navigation (single-pane vs sidebar).
       a duplicate. Save and continue sends `archive`/`restore` in `save-categories` only for
       the rows flipped against the server (flipping a row twice sends
       nothing); after it the archived ones are gone from the category pickers
-      and restored ones are back. The defaults are, for
+      and restored ones are back. An icon picked for an existing category goes
+      out as `icons` (only when it differs from the server's) and shows on the
+      Categories settings page after Save and continue and a reload; an
+      archived row's icon is not tappable, and archiving a row drops its pick.
+      The defaults are, for
       expenses, Groceries, Housing, Utilities, Transport, Eating out, Health,
       Shopping, Entertainment, Kids, Pets, Subscriptions and, for income,
       Salary, Bonus, Other income (translated in every UI language).
@@ -339,10 +344,13 @@ navigation (single-pane vs sidebar).
       no savings switch or details expander (a cash-like name picks the cash
       icon; a savings-like name picks nothing special, and no icon makes the
       account a savings account); tapping a new row's icon opens the icon picker, the chosen icon is kept when the name changes and is
-      used for the created account, and an existing account's icon is not
-      tappable; "Add account" adds a row. Accounts the user already has are
-      listed first with their name locked and their balance and currency
-      editable, each with an Archive button (an archive box; "Archive" next to
+      used for the created account; "Add account" adds a row. Accounts the user
+      already has are listed first with their name locked and their icon,
+      balance and currency editable (tapping the icon opens the icon picker;
+      the pick goes out as `icons` in `save-accounts` and shows on Accounts
+      after Save and continue, also when the same account's currency or
+      balance changed; an archived account's icon is not tappable), each with
+      an Archive button (an archive box; "Archive" next to
       it from a tablet width up); an archived one (also an account already in
       a hidden folder) reads muted with "Archived" instead of its balance and
       a Restore button. Save and continue sends `hide`/`unhide` in `save-accounts`
@@ -586,10 +594,10 @@ navigation (single-pane vs sidebar).
       https://bridge.simplefin.org/ in a new tab); AI assistants with the MCP address and a Copy button
       (no link). The page's top-right "Complete setup" is hidden on this step; the step's own
       "Complete setup" marks Connect done, skips every other open step, completes onboarding and
-      opens the budget. Having any import source ticks Connect. A user who answered the former
+      opens the Plan. Having any import source ticks Connect. A user who answered the former
       Apple Wallet step sees Connect with that answer. When Categories and Accounts are both done,
       a "Set up …" link first skips every other open step and completes onboarding, then opens
-      that settings page (not `/budget`); otherwise it only opens the page. If completing fails,
+      that settings page (not `/plan`); otherwise it only opens the page. If completing fails,
       the error shows, nothing navigates, and Finish then
       opens that settings page. Install instructions render as a grouped rounded card
       with dividers and icon tiles.
@@ -833,13 +841,13 @@ navigation (single-pane vs sidebar).
       (source · card · merchant amount currency · posted time).
 - [ ] **CSV import wizard** 📱 (Settings → Data → Import & export → Import
       CSV, or Getting started's Import step): titled "Import transactions".
-      On a desktop it is one wide dialog in two panes: on the left the title
-      with ✕, the file (name and "N rows"; before a file "No file yet"), the
+      On a desktop it is one wide dialog in two panes: on the left the title,
+      the file (name and "N rows"; before a file "No file yet"), the
       steps Account, Date, Amount, Category, Description, Payee, Extra
       details, Check and import as a vertical list, and at the bottom "N
       transactions ready · M left out"; on the right "Step 2 of 8 · Date" ("of
       7" when Tags & labels is skipped), the step's question as a
-      heading, its answers, and Back / Continue (Import on the last step;
+      heading with ✕ at the dialog's top-right corner, its answers, and Back / Continue (Import on the last step;
       no Back on Account). Your file accepts a .csv picked or dropped; a file
       over 10 MB says "This file is larger than 10 MB", an empty one "This file
       is empty", a non-CSV one "This file couldn't be read as a spreadsheet

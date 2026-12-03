@@ -417,10 +417,53 @@ describe('icon suggestions', () => {
   })
 })
 
-it('keeps the icon of an existing account read-only', async () => {
-  renderStep({ existing: [imported] })
+it('an existing account takes an icon from its tile; Continue sends it in icons and on its row', async () => {
+  const user = userEvent.setup()
+  const { onContinue } = renderStep({ existing: [imported, rainy] })
   await ready()
-  expect(within(rowsEls()[0]).queryByRole('button', { name: 'Change icon' })).not.toBeInTheDocument()
+  await user.click(within(rowsEls()[0]).getByRole('button', { name: 'Change icon' }))
+  await user.click(within(await screen.findByRole('dialog')).getByRole('option', { name: 'account_balance_wallet' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(within(rowsEls()[0]).getByText('account_balance_wallet')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+  const [rows, , , review] = onContinue.mock.calls[0]
+  expect(review.icons).toEqual([{ id: 'acc-imp', icon: 'account_balance_wallet' }])
+  expect(rows[0]).toMatchObject({ accountId: 'acc-imp', icon: 'account_balance_wallet' })
+  expect(rows[1]).toMatchObject({ accountId: 'acc-sav', icon: 'savings' })
+})
+
+it('an archived account shows no icon button, and a resumed draft brings back a picked icon', async () => {
+  const user = userEvent.setup()
+  const archived: ExistingAccount = { id: 'acc-old', name: 'Old card', icon: 'credit_card', balance: '0', currencyId: 'cur-usd', hidden: true }
+  const { onContinue } = renderStep({ existing: [imported, archived], initialIcons: { 'acc-imp': 'payments' } })
+  await ready()
+  expect(within(rowsEls()[1]).queryByRole('button', { name: 'Change icon' })).not.toBeInTheDocument()
+  expect(within(rowsEls()[0]).getByText('payments')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+  expect(onContinue.mock.calls[0][3].icons).toEqual([{ id: 'acc-imp', icon: 'payments' }])
+})
+
+it('an icon an old draft row shows is not a pick: an icon the server set since is kept', async () => {
+  const user = userEvent.setup()
+  const draftRow: AccountRow = { key: 'account:acc-imp', name: 'Imported card', balance: '', currencyId: 'cur-eur', icon: 'radio_button_unchecked', accountId: 'acc-imp' }
+  const { onContinue } = renderStep({ existing: [imported], initialRows: [draftRow] })
+  await ready()
+  expect(within(rowsEls()[0]).getByText('credit_card')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+  expect(onContinue.mock.calls[0][3].icons).toEqual([])
+})
+
+it('archiving an account drops its icon pick for good: restored, it shows and sends the server icon', async () => {
+  const user = userEvent.setup()
+  const { onContinue } = renderStep({ existing: [imported, rainy] })
+  await ready()
+  await user.click(within(rowsEls()[0]).getByRole('button', { name: 'Change icon' }))
+  await user.click(within(await screen.findByRole('dialog')).getByRole('option', { name: 'account_balance_wallet' }))
+  await user.click(screen.getByRole('button', { name: 'Archive Imported card' }))
+  await user.click(screen.getByRole('button', { name: 'Restore Imported card' }))
+  expect(within(rowsEls()[0]).getByText('credit_card')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+  expect(onContinue.mock.calls[0][3].icons).toEqual([])
 })
 
 it('calls onSkip', async () => {
@@ -472,7 +515,7 @@ it('reviews existing accounts: Archive and Restore flip rows, hidden ones read m
   await user.click(screen.getByRole('button', { name: 'Archive Rainy day savings' }))
   await user.click(screen.getByRole('button', { name: 'Restore Rainy day savings' }))
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
-  expect(onContinue.mock.calls[0][3]).toEqual({ hide: ['acc-imp'], unhide: ['acc-old'], currencies: [], balances: [] })
+  expect(onContinue.mock.calls[0][3]).toEqual({ hide: ['acc-imp'], unhide: ['acc-old'], currencies: [], balances: [], icons: [] })
 })
 
 it('an existing account takes a currency from its chip; Continue sends it as a currencies diff and the name stays locked', async () => {

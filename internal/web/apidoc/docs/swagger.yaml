@@ -2657,6 +2657,13 @@ definitions:
           $ref: '#/definitions/model.OnboardingPlanSuggestion'
         type: array
     type: object
+  model.OnboardingIconChange:
+    properties:
+      icon:
+        type: string
+      id:
+        type: string
+    type: object
   model.OnboardingPlanAmount:
     properties:
       amount:
@@ -2693,6 +2700,10 @@ definitions:
         items:
           type: string
         type: array
+      icons:
+        items:
+          $ref: '#/definitions/model.OnboardingIconChange'
+        type: array
       id:
         type: string
       mainCurrencyId:
@@ -2722,6 +2733,10 @@ definitions:
       categories:
         items:
           $ref: '#/definitions/model.OnboardingCategoryRow'
+        type: array
+      icons:
+        items:
+          $ref: '#/definitions/model.OnboardingIconChange'
         type: array
       id:
         type: string

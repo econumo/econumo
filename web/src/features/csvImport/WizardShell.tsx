@@ -222,15 +222,17 @@ export function WizardShell(props: WizardShellProps) {
   return (
     <ResponsiveDialog open={open} onOpenChange={(o) => !o && onClose()} dismissible={closable} title={title} hideHeader size="split">
       <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-econumo-card/70 md:w-80">
-        <div className="flex items-center gap-2 px-5 pt-5">
-          <span className="text-lg">{title}</span>
-          {closable ? <CloseButton onClose={onClose} /> : null}
+        <div className="px-5 pt-5">
+          <span className="flex h-8 items-center text-lg">{title}</span>
         </div>
         {nav(false)}
         {ready ? <div className="border-t border-border px-5 py-4 text-xs text-muted-foreground">{ready}</div> : null}
       </aside>
       <section className="flex min-w-0 flex-1 flex-col">
-        <header className="border-b border-border px-8 py-6">{heading}</header>
+        <header className="flex items-start gap-2 border-b border-border py-6 pr-5 pl-8">
+          {heading}
+          {closable ? <CloseButton onClose={onClose} /> : null}
+        </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-8 py-5">{children}</div>
         <footer className="flex flex-col gap-2 border-t border-border px-8 py-3">
           {status}

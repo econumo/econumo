@@ -26,6 +26,13 @@ export interface SaveCategoriesForm {
   // own category ids to archive / bring back; absent leaves them alone
   archive?: Id[]
   restore?: Id[]
+  // own existing categories repainted; absent leaves every icon alone
+  icons?: IconChange[]
+}
+
+export interface IconChange {
+  id: Id
+  icon: string
 }
 
 export interface SaveCategoriesResult {
@@ -59,6 +66,8 @@ export interface SaveAccountsForm {
   currencies?: AccountCurrencyChange[]
   // own existing accounts' new balances: the server books the difference as a Balance adjustment
   balances?: AccountBalanceChange[]
+  // own existing accounts repainted
+  icons?: IconChange[]
 }
 
 export interface AccountBalanceChange {
