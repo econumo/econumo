@@ -151,7 +151,8 @@ export function ReportList({ budgetId, onScope, onChoose }: {
 }) {
   const { t } = useTranslation()
   const openFeedback = useUiStore((s) => s.openFeedback)
-  const { data: budgets } = useReportBudgets()
+  const budgetsQuery = useReportBudgets()
+  const budgets = budgetsQuery.data
   const year = new Date().getFullYear()
   // until the list lands a stored budget is trusted; the page repairs one that is gone
   const known = budgetId === null || !budgets || budgets.some((b) => b.id === budgetId)
@@ -174,7 +175,7 @@ export function ReportList({ budgetId, onScope, onChoose }: {
         ) : null}
       </div>
       <div className="grid gap-3 md:grid-cols-2">
-        <SpendingCard budgetId={known ? budgetId : null} ready={!budgetId || !!budgets} year={Number(lastReportingMonth(new Date(), budgets?.find((b) => b.id === budgetId)).slice(0, 4))} onChoose={() => onChoose('spending')} />
+        <SpendingCard budgetId={known ? budgetId : null} ready={!budgetId || !!budgets || budgetsQuery.isError} year={Number(lastReportingMonth(new Date(), budgets?.find((b) => b.id === budgetId)).slice(0, 4))} onChoose={() => onChoose('spending')} />
         <NetWorthCard budgetId={known ? budgetId : null} year={year} onChoose={() => onChoose('networth')} />
         {isFeedbackEnabled() ? (
           <Card
