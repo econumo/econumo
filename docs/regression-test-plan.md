@@ -3716,7 +3716,8 @@ shared with a partner.
       lines up across rows. When the exact amounts do not fit, the table
       shows whole amounts, then short ones ("371.4B IRR"); hovering a
       shortened amount shows the exact one. Widening the window brings the
-      exact amounts back.
+      exact amounts back. In Russian the chart's value axis shows whole
+      labels ("450 млрд"), not a clipped "млрд".
 - [ ] 📱 At 390px the Net worth header fits, the chart fits the width and
       the list shows the name, Now and Change; light and dark theme keep the
       line, the fill and the change colours readable.

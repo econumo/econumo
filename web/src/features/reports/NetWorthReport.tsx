@@ -84,9 +84,11 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
   const compactMoney = useCompactMoney(report.data?.currencyId, i18n.language)
   const compact = useMemo(() => compactNumber(i18n.language), [i18n.language])
   const { data: user } = useUserData()
-  const { data: accounts } = useAccounts()
+  const accountsQuery = useAccounts()
+  const accounts = accountsQuery.data
   const { data: budgets } = useReportBudgets()
-  const { data: folders } = useFolders()
+  const foldersQuery = useFolders()
+  const folders = foldersQuery.data
   const [open, setOpen] = useState<Set<string>>(new Set())
   // a dragged range of months (a refetch can move their indices); `key` ignores it
   // on a tab whose scope or period just changed from elsewhere
@@ -222,8 +224,11 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
   // a phone starts at whole amounts; a window too narrow for the amounts (big numbers in
   // a currency like IRR) steps down until the table fits its width, and scrolls past the last
   // step. money('1') stands for the currency's symbol and decimals, which may load later
-  const [fit, fitRef] = useFitLevel(FIT, isPhone ? 1 : 0, `${i18n.language}|${money('1')}|${report.dataUpdatedAt}|${lo}-${hi}|${[...open].join()}`)
+  const [fit, fitRef] = useFitLevel(FIT, isPhone ? 1 : 0, `${i18n.language}|${money('1')}|${report.dataUpdatedAt}|${accountsQuery.dataUpdatedAt}|${foldersQuery.dataUpdatedAt}|${me}|${lo}-${hi}|${[...open].join()}`,
+  )
   const cellMoney = fit === 2 ? compactMoney : fit === 1 ? wholeMoney : money
+  // with compact amounts the names have the least room: a phone's account rows give up most of their indent
+  const childIndent = fit === 2 ? 'pl-5 sm:pl-12' : 'pl-9 sm:pl-12'
   // Lines styled like the Budget/Plan rows: rounded hover, no rules between rows.
   const figures = (l: Line, muted = false) => {
     // whole amounts: the change is taken from the rounded figures, so the row adds up
@@ -290,7 +295,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
                 key={`${g.line.id}-${acc.id}`}
                 role="row"
                 onClick={show}
-                className={`${ROW} min-h-8 rounded-md py-1 pl-9 text-sm sm:pl-12 text-muted-foreground hover:bg-accent/50 ${show ? 'cursor-pointer' : ''}`}
+                className={`${ROW} min-h-8 rounded-md py-1 ${childIndent} text-sm text-muted-foreground hover:bg-accent/50 ${show ? 'cursor-pointer' : ''}`}
               >
                 <span role="cell" className={NAME_COL}>
                   {acc.icon}
