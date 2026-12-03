@@ -7,8 +7,12 @@ const TOKEN_KEY = 'token'
 const SESSION_USER_KEY = 'sessionUserId'
 // Set by a deletion confirm before it is sent (see api/client).
 export const DELETION_CLEANUP_KEY = 'econumo.deletionCleanup'
-// The send time of a deletion confirm still awaiting its response, in any tab.
+// A heartbeat of a deletion confirm still awaiting its response, in any tab:
+// the page refreshes it every 2 s, so a stamp older than the live window was
+// left by a tab that died. Background tabs throttle timers to about once a
+// second, well inside the window.
 export const DELETION_CONFIRM_IN_FLIGHT_KEY = 'econumo.deletionConfirmInFlight'
+export const DELETION_CONFIRM_IN_FLIGHT_LIVE_MS = 10_000
 // Set once a deletion is believed committed and kept until the local sign-out
 // finished. The next start finishes it, before anyone can sign in; a sign-in
 // drops it, because from then on the stores hold a live session's data.

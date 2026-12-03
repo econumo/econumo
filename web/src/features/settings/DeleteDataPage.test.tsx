@@ -73,12 +73,12 @@ function renderPage(
     ],
     { initialEntries: ['/settings/profile/delete-data'] },
   )
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
-  return { queryClient }
+  return { queryClient, unmount }
 }
 
 function okEnvelope() {
@@ -1026,6 +1026,107 @@ describe('the confirm', () => {
     expect(localStorage.getItem('token')).toBeNull()
     expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
     await waitFor(() => expect(getOps()).toHaveLength(0))
+  })
+})
+
+describe('the in-flight heartbeat', () => {
+  // only the intervals are fake: the requests and the user events run on real time; the
+  // waits are vi.waitFor, which polls on the real timers (testing-library's polls on setInterval)
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const handlers = () => [...coreHandlers(), exportHandler({ calls: [] }), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope())]
+
+  async function startConfirm(response: () => Response | Promise<Response>) {
+    server.use(...handlers(), http.post('*/api/v1/user/confirm-user-deletion', response))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    const page = renderPage()
+    await goToCode(user)
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
+    await user.type(screen.getByLabelText('Confirmation code'), '482913')
+    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+    return page
+  }
+
+  function held() {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    return { gate, release }
+  }
+
+  it('refreshes the stamp every 2 seconds while the confirm is held, then stops on success', async () => {
+    const { gate, release } = held()
+    let arrived = false
+    await startConfirm(async () => {
+      arrived = true
+      await gate
+      return okEnvelope()
+    })
+    await vi.waitFor(() => expect(arrived).toBe(true))
+    localStorage.setItem(IN_FLIGHT_KEY, '1')
+    act(() => {
+      vi.advanceTimersByTime(2_000)
+    })
+    expect(Number(localStorage.getItem(IN_FLIGHT_KEY))).toBeGreaterThan(1)
+    release()
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('stops after a refused code', async () => {
+    await startConfirm(() =>
+      HttpResponse.json({ success: false, message: 'The confirmation code is not valid.', code: 400, errors: {} }, { status: 400 }))
+    expect(await screen.findByText('The confirmation code is not valid.')).toBeInTheDocument()
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('stops after a network error', async () => {
+    await startConfirm(() => HttpResponse.error())
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('stops after a timed-out confirm', async () => {
+    const post = api.post.bind(api)
+    vi.spyOn(api, 'post').mockImplementation((url, data, config) => {
+      if (String(url).includes('confirm-user-deletion')) {
+        return Promise.reject(new AxiosError('timeout of 60000ms exceeded', AxiosError.ECONNABORTED))
+      }
+      return post(url, data, config)
+    })
+    await startConfirm(() => okEnvelope())
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('stops when the page unmounts mid-confirm', async () => {
+    const { gate, release } = held()
+    let arrived = false
+    const page = await startConfirm(async () => {
+      arrived = true
+      await gate
+      return HttpResponse.json({ success: false, message: 'The confirmation code is not valid.', code: 400, errors: {} }, { status: 400 })
+    })
+    await vi.waitFor(() => expect(arrived).toBe(true))
+    expect(vi.getTimerCount()).toBe(1)
+    page.unmount()
+    expect(vi.getTimerCount()).toBe(0)
+    localStorage.setItem(IN_FLIGHT_KEY, '1')
+    vi.advanceTimersByTime(4_000)
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBe('1')
+    release()
+    await vi.waitFor(() => expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull())
   })
 })
 

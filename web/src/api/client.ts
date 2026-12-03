@@ -1,7 +1,9 @@
 import axios, { type AxiosRequestConfig } from 'axios'
 import { v7 as uuidv7 } from 'uuid'
 import { toast } from 'sonner'
-import { DELETION_CLEANUP_KEY, DELETION_CLEANUP_OWED_KEY, DELETION_CONFIRM_IN_FLIGHT_KEY, getToken, removeToken } from '@/lib/storage'
+import {
+  DELETION_CLEANUP_KEY, DELETION_CLEANUP_OWED_KEY, DELETION_CONFIRM_IN_FLIGHT_KEY, DELETION_CONFIRM_IN_FLIGHT_LIVE_MS, getToken, removeToken,
+} from '@/lib/storage'
 import { backendHost, locale } from '@/lib/config'
 import i18n from '@/app/i18n'
 import { queryClient } from '@/app/queryClient'
@@ -16,16 +18,13 @@ export { DELETION_CLEANUP_KEY }
 // after its confirm was sent.
 const DELETION_CLEANUP_WINDOW_MS = 10 * 60_000
 
-// The confirm's own 60 s timeout plus a margin: a stamp older than this was
-// left by a tab that died, and must not mute 401s for good.
-const DELETION_CONFIRM_IN_FLIGHT_MS = 70_000
-
 let deletionCleanup: Promise<void> | null = null
 
 // While a confirm is in flight its own outcome decides what a revoked session
 // means, so a 401 on another request, in this tab or another, must not
-// pre-empt it. Stored so every tab sees it; after a reload the clean-up flag
-// alone drives the recovery once the stamp is stale.
+// pre-empt it. Stored so every tab sees it; a tab closed mid-confirm stops
+// refreshing it, so a reopened app finishes the clean-up on its first 401
+// within seconds.
 export function setDeletionConfirmInFlight(inFlight: boolean): void {
   try {
     if (inFlight) {
@@ -44,8 +43,10 @@ function deletionConfirmInFlight(): boolean {
     if (raw === null) {
       return false
     }
-    const sentAt = Number(raw)
-    if (Number.isFinite(sentAt) && sentAt > 0 && Date.now() - sentAt < DELETION_CONFIRM_IN_FLIGHT_MS) {
+    const beatAt = Number(raw)
+    const age = Date.now() - beatAt
+    // a stamp in the future (a clock set back) would otherwise mute 401s until the clock caught up
+    if (Number.isFinite(beatAt) && beatAt > 0 && age >= 0 && age < DELETION_CONFIRM_IN_FLIGHT_LIVE_MS) {
       return true
     }
     localStorage.removeItem(DELETION_CONFIRM_IN_FLIGHT_KEY)

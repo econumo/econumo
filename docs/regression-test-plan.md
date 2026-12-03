@@ -4163,7 +4163,10 @@ User C sees none of it.
       the card says the download failed, the button and "Schedule deletion" are enabled;
       unblocking and pressing "Download my transactions" again saves the CSV.
 - [ ] Delete my data, tab closed at once: press Schedule deletion and close the tab right away,
-      before the sign-in page appears; open the app again: it starts on sign-in, and this
+      before the sign-in page appears; open the app again: it starts on sign-in, or, if the tab
+      closed before the confirm's response arrived, its first refused request once the closed
+      tab's in-flight stamp has expired (at most 10 seconds; reload if nothing happens) lands on
+      the sign-in page saying the data is scheduled for deletion; either way this
       browser holds none of the account's data (dev tools: no `econumo.query-cache` in Local
       Storage, the `econumo` IndexedDB stores `accountTransactions` and `pendingWrites` are
       empty, no `econumo.deletionCleanupOwed` key).

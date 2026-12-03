@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Loader2 } from 'lucide-react'
 import { isAxiosError } from 'axios'
@@ -39,6 +39,8 @@ const EXPORT_TIMEOUT_MS = 5 * 60_000
 const ACCOUNT_LIST_TIMEOUT_MS = 30_000
 // A hung confirm would keep the in-flight marker set, muting every other 401.
 const CONFIRM_TIMEOUT_MS = 60_000
+// The in-flight stamp is a heartbeat: it stays live only while refreshed.
+const IN_FLIGHT_HEARTBEAT_MS = 2_000
 
 function setCleanupFlag(): void {
   try {
@@ -84,6 +86,28 @@ export function DeleteDataPage() {
   const [confirming, setConfirming] = useState(false)
   const [exportState, setExportState] = useState<ExportState>('idle')
   const [inactivityOpen, setInactivityOpen] = useState(false)
+  const heartbeat = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  const stopHeartbeat = useCallback(() => {
+    if (heartbeat.current !== null) {
+      clearInterval(heartbeat.current)
+      heartbeat.current = null
+    }
+  }, [])
+
+  const markInFlight = () => {
+    stopHeartbeat()
+    setDeletionConfirmInFlight(true)
+    heartbeat.current = setInterval(() => setDeletionConfirmInFlight(true), IN_FLIGHT_HEARTBEAT_MS)
+  }
+
+  const clearInFlight = () => {
+    stopHeartbeat()
+    setDeletionConfirmInFlight(false)
+  }
+
+  // An unmounted page stops beating; the confirm still settles and removes the stamp.
+  useEffect(() => stopHeartbeat, [stopHeartbeat])
 
   const userId = user?.id
   // the CSV must hold every change, so it waits for the queue to be known and empty;
@@ -162,7 +186,7 @@ export function DeleteDataPage() {
     // Set before sending: if this tab dies between the server's commit and the
     // response, the next 401 still clears what this browser holds.
     setCleanupFlag()
-    setDeletionConfirmInFlight(true)
+    markInFlight()
     let confirmed = false
     try {
       await confirmDeletion.mutateAsync({ code: trimmed, timeout: CONFIRM_TIMEOUT_MS })
@@ -191,7 +215,7 @@ export function DeleteDataPage() {
       // on success the marker stays until this page's own clean-up is done,
       // so a sibling 401 cannot start a second one meanwhile
       if (!confirmed) {
-        setDeletionConfirmInFlight(false)
+        clearInFlight()
       }
     }
     // the server has revoked every session: a closed tab must not leave the data
@@ -203,7 +227,7 @@ export function DeleteDataPage() {
       // the owed clean-up and the flag stay; the page stays as it is
       return
     } finally {
-      setDeletionConfirmInFlight(false)
+      clearInFlight()
     }
     clearDeletionCleanupOwed()
     clearCleanupFlag()

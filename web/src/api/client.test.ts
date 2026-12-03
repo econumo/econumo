@@ -265,7 +265,7 @@ describe('an interrupted deletion confirm', () => {
       localStorage.setItem('econumo.query-cache', '{"stale":"finances"}')
       localStorage.setItem(CLEANUP_KEY, String(Date.now()))
       // written as the other tab's page would, not through this module
-      localStorage.setItem(IN_FLIGHT_KEY, String(Date.now() - 30_000))
+      localStorage.setItem(IN_FLIGHT_KEY, String(Date.now() - 3_000))
       await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
       await new Promise((resolve) => setTimeout(resolve, 20))
       expect(assign).not.toHaveBeenCalled()
@@ -279,17 +279,29 @@ describe('an interrupted deletion confirm', () => {
     }
   })
 
-  it('a marker older than 70 seconds is a dead tab\'s: it is dropped and the clean-up runs', async () => {
+  it('a marker older than 10 seconds is a dead tab\'s: it is dropped and the clean-up runs', async () => {
     unauthorized()
     setToken('tok', 'u1')
     localStorage.setItem('econumo.query-cache', '{"stale":"finances"}')
     localStorage.setItem(CLEANUP_KEY, String(Date.now() - 90_000))
-    localStorage.setItem(IN_FLIGHT_KEY, String(Date.now() - 71_000))
+    localStorage.setItem(IN_FLIGHT_KEY, String(Date.now() - 11_000))
     await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
     expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
     expect(getToken()).toBeNull()
     expect(localStorage.getItem('econumo.query-cache')).toBeNull()
+  })
+
+  it('a marker dated in the future (a clock set back) is dropped and ignored', async () => {
+    unauthorized()
+    setToken('tok', 'u1')
+    localStorage.setItem('econumo.query-cache', '{"stale":"finances"}')
+    localStorage.setItem(CLEANUP_KEY, String(Date.now() - 60_000))
+    localStorage.setItem(IN_FLIGHT_KEY, String(Date.now() + 60_000))
+    await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+    expect(getToken()).toBeNull()
   })
 
   it('the clean-up owes itself to the next start until the local sign-out resolved', async () => {

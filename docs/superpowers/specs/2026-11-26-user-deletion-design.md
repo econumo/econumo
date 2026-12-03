@@ -160,8 +160,9 @@ an error for the CLI and impossible from the API (no session survives the mark).
   local clean-up. The flag is a timestamp and counts for ten minutes, so an ordinary expired
   session later on is never mistaken for a deletion; a sign-in removes it. While the confirm is
   in flight, a 401 on any other request, in any tab, does nothing (the confirm's outcome
-  decides): the marker is a send time in local storage that counts for 70 seconds (the
-  confirm's 60-second timeout plus a margin), so a tab that died cannot mute 401s for good.
+  decides): the marker is a heartbeat in local storage, refreshed every 2 seconds while the
+  confirm is in flight (and, on success, until the page's own clean-up finished) and live for
+  10 seconds, so a tab that died mid-confirm stops muting 401s within seconds.
   Once the deletion is believed committed, a second key records the local clean-up as owed
   until the sign-out finished; the next start of the app finishes the clean-up before
   rendering, so a tab closed midway leaves nothing behind. A sign-in drops the key: from then
