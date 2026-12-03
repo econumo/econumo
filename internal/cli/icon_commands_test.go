@@ -100,3 +100,27 @@ func TestDryRunWording(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestPrintReassign(t *testing.T) {
+	res := &model.IconReassignResult{Changes: []model.IconReassignChange{{ID: "x", From: "a", To: "b"}}, Kept: 1}
+	cases := []struct {
+		name   string
+		res    *model.IconReassignResult
+		err    error
+		dryRun bool
+		want   string
+		out    reassignOutcome
+	}{
+		{"applied", res, nil, false, "u: 1 changed, 1 kept\n", outcomeChanged},
+		{"dry run", res, nil, true, "u: 1 would change, 1 kept\n  x: a -> b\n", outcomeChanged},
+		{"skipped", &model.IconReassignResult{Skipped: true}, nil, false, "u: skipped (AI off)\n", outcomeSkipped},
+		{"failed", nil, &ai.HTTPError{StatusCode: 402}, false, "u: failed (*ai.HTTPError, status 402)\n", outcomeFailed},
+		{"failed after writes", res, errors.New("boom"), false, "u: failed (*errors.errorString) after 1 changed, 1 kept\n", outcomeFailed},
+	}
+	for _, c := range cases {
+		var b strings.Builder
+		if got := printReassign(&b, "u", c.res, c.err, c.dryRun); got != c.out || b.String() != c.want {
+			t.Errorf("%s: outcome %v, output %q; want %v, %q", c.name, got, b.String(), c.out, c.want)
+		}
+	}
+}

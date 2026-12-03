@@ -2,6 +2,7 @@ package onboarding
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,6 +10,8 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
+
+var errIconsUnanswered = errors.New("onboarding: icon request left categories unanswered")
 
 // ReassignCategoryIcons asks for a fresh distinct icon for every own category
 // (archived included), whatever icon it has now, and replaces each icon the
@@ -42,6 +45,11 @@ func (s *Service) ReassignCategoryIcons(ctx context.Context, userID vo.Id, dryRu
 	if err != nil {
 		return nil, err
 	}
+	for _, key := range order {
+		if _, ok := answers[key]; !ok {
+			return nil, errIconsUnanswered
+		}
+	}
 	if skipped, err := s.iconGateOff(ctx, userID); err != nil || skipped {
 		return skippedIconResult(skipped), err
 	}
@@ -64,6 +72,11 @@ func (s *Service) ReassignCategoryIcons(ctx context.Context, userID vo.Id, dryRu
 	}
 
 	res := &model.IconReassignResult{}
+	keptIDs := map[string]bool{}
+	// protected: categories the run must not repaint afterwards because it did
+	// not decide their final icon; final: the icon the run left on the others.
+	protected := map[string]bool{}
+	final := map[string]string{}
 	live := make([]bool, len(cats))
 	var liveOrder []string
 	for i, c := range cats {
@@ -72,6 +85,8 @@ func (s *Service) ReassignCategoryIcons(ctx context.Context, userID vo.Id, dryRu
 			liveOrder = append(liveOrder, order[i])
 		} else {
 			res.Kept++
+			keptIDs[strings.ToLower(c.Id)] = true
+			protected[strings.ToLower(c.Id)] = true
 		}
 	}
 	picked := assignIcons(liveOrder, answers, taken, iconThreshold)
@@ -83,7 +98,6 @@ func (s *Service) ReassignCategoryIcons(ctx context.Context, userID vo.Id, dryRu
 		used[icon] = true
 	}
 
-	keptIDs := map[string]bool{}
 	var firstErr error
 	for i, c := range cats {
 		if !live[i] {
@@ -98,9 +112,11 @@ func (s *Service) ReassignCategoryIcons(ctx context.Context, userID vo.Id, dryRu
 				target = model.PlaceholderIcon
 			}
 		}
+		key := strings.ToLower(c.Id)
 		if target == c.Icon {
 			res.Kept++
-			keptIDs[strings.ToLower(c.Id)] = true
+			keptIDs[key] = true
+			final[key] = c.Icon
 			continue
 		}
 		change := model.IconReassignChange{ID: c.Id, From: c.Icon, To: target}
@@ -117,17 +133,22 @@ func (s *Service) ReassignCategoryIcons(ctx context.Context, userID vo.Id, dryRu
 			if firstErr == nil {
 				firstErr = err
 			}
+			res.Kept++
+			keptIDs[key] = true
+			final[key] = c.Icon
 			continue
 		}
 		if applied {
 			res.Changes = append(res.Changes, change)
+			final[key] = target
 		} else {
 			res.Kept++
-			keptIDs[strings.ToLower(c.Id)] = true
+			keptIDs[key] = true
+			protected[key] = true
 		}
 	}
 	if !dryRun {
-		if err := s.sweepIconDuplicates(ctx, userID, res, keptIDs); err != nil && firstErr == nil {
+		if err := s.sweepIconDuplicates(ctx, userID, res, keptIDs, protected, final, asked); err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
@@ -152,19 +173,35 @@ func skippedIconResult(skipped bool) *model.IconReassignResult {
 
 // sweepIconDuplicates re-reads the categories after the writes: the icon lock
 // is per process, so a concurrent `serve` (or a write that failed here) can
-// leave two categories on one icon. The first in display order keeps it and
-// the rest go to the placeholder; res.Changes is corrected to one entry per
-// category, from the icon the run started with to the final one.
-func (s *Service) sweepIconDuplicates(ctx context.Context, userID vo.Id, res *model.IconReassignResult, keptIDs map[string]bool) error {
+// leave two categories on one icon. It only repaints categories the run
+// decided: one that appeared or was edited since (or whose write missed) is
+// the user's and keeps its icon. In a group with a protected member every
+// other member goes to the placeholder, otherwise the first in display order
+// stays. res.Changes ends with one entry per category, from the icon the run
+// started with to the final one, and Kept counts each category at most once.
+func (s *Service) sweepIconDuplicates(ctx context.Context, userID vo.Id, res *model.IconReassignResult, keptIDs, protected map[string]bool, final map[string]string, asked map[string]model.CategoryResult) error {
 	rows, err := s.steps.Categories.OwnCategories(ctx, userID)
 	if err != nil {
 		return err
 	}
-	seen := map[string]bool{}
+	isProtected := func(c model.CategoryResult) bool {
+		key := strings.ToLower(c.Id)
+		_, known := asked[key]
+		return !known || protected[key] || final[key] != c.Icon
+	}
+	groups := map[string][]model.CategoryResult{}
+	for _, c := range rows {
+		if c.Icon != model.PlaceholderIcon {
+			groups[c.Icon] = append(groups[c.Icon], c)
+		}
+	}
 	var firstErr error
 	for _, c := range rows {
-		if c.Icon == model.PlaceholderIcon || !seen[c.Icon] {
-			seen[c.Icon] = true
+		group := groups[c.Icon]
+		if c.Icon == model.PlaceholderIcon || len(group) < 2 || isProtected(c) {
+			continue
+		}
+		if !slices.ContainsFunc(group, isProtected) && group[0].Id == c.Id {
 			continue
 		}
 		id, err := vo.ParseId(c.Id)

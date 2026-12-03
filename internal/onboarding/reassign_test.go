@@ -318,7 +318,7 @@ func TestReassignCategoryIcons_FailedWriteLeavesNoDuplicate(t *testing.T) {
 	}
 }
 
-func TestReassignCategoryIcons_SweepsCategoryAddedAfterWrites(t *testing.T) {
+func TestReassignCategoryIcons_SweepKeepsCategoryAddedAfterWrites(t *testing.T) {
 	svc, _, cats := newReassignSvc(fakeTimezones{}, []model.CategoryResult{
 		cr(cat1, "Food", "restaurant", 0), cr(cat2, "Rent", "home", 0),
 	}, func(name string) ai.Answer {
@@ -337,10 +337,63 @@ func TestReassignCategoryIcons_SweepsCategoryAddedAfterWrites(t *testing.T) {
 	}
 	want := []model.IconReassignChange{
 		{ID: cat1, From: "restaurant", To: "shopping_cart"},
-		{ID: cat2, From: "home", To: "house"},
-		{ID: cat3, From: "house", To: model.PlaceholderIcon},
+		{ID: cat2, From: "home", To: model.PlaceholderIcon},
 	}
-	if cats.icon(cat2) != "house" || cats.icon(cat3) != model.PlaceholderIcon || !slices.Equal(res.Changes, want) {
+	if cats.icon(cat2) != model.PlaceholderIcon || cats.icon(cat3) != "house" || !slices.Equal(res.Changes, want) || res.Kept+len(res.Changes) != 2 {
 		t.Fatalf("result = %+v rows = %+v", res, cats.rows)
+	}
+}
+
+func TestReassignCategoryIcons_SweepKeepsCategoryEditedAfterReRead(t *testing.T) {
+	svc, _, cats := newReassignSvc(fakeTimezones{}, []model.CategoryResult{
+		cr(cat1, "Food", "restaurant", 0), cr(cat2, "Rent", "home", 0),
+	}, func(name string) ai.Answer {
+		return map[string]ai.Answer{"Food": choice("shopping_cart", 0.9), "Rent": choice("house", 0.8)}[name]
+	})
+	cats.beforeWrite = func(n int) {
+		if n == 0 {
+			cats.mu.Lock()
+			cats.rows[1].Icon = "shopping_cart"
+			cats.mu.Unlock()
+		}
+	}
+	res, err := svc.ReassignCategoryIcons(context.Background(), vo.MustParseId(me), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []model.IconReassignChange{{ID: cat1, From: "restaurant", To: model.PlaceholderIcon}}
+	if cats.icon(cat2) != "shopping_cart" || cats.icon(cat1) != model.PlaceholderIcon || !slices.Equal(res.Changes, want) || res.Kept != 1 {
+		t.Fatalf("result = %+v rows = %+v", res, cats.rows)
+	}
+}
+
+type omittingDecider struct {
+	inner *iconDecider
+	name  string
+}
+
+func (d omittingDecider) Decide(ctx context.Context, u string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
+	out, err := d.inner.Decide(ctx, u, req)
+	for k, q := range req.Questions {
+		_ = q
+		for _, it := range d.inner.requests() {
+			for _, i := range it.state.Items {
+				if i.Key == k && i.Name == d.name {
+					delete(out, k)
+				}
+			}
+		}
+	}
+	return out, err
+}
+
+func TestReassignCategoryIcons_UnansweredCategoryWritesNothing(t *testing.T) {
+	svc, dec, cats := newReassignSvc(fakeTimezones{}, []model.CategoryResult{
+		cr(cat1, "Food", "restaurant", 0), cr(cat2, "Rent", "home", 0),
+	}, func(string) ai.Answer { return choice("pets", 0.9) })
+	svc.SetDecider(omittingDecider{dec, "Rent"}, &countingLimiter{})
+	res, err := svc.ReassignCategoryIcons(context.Background(), vo.MustParseId(me), false)
+	if err == nil || res != nil || len(cats.writes) != 0 {
+		t.Fatalf("res = %+v err = %v writes = %d", res, err, len(cats.writes))
 	}
 }

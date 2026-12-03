@@ -46,7 +46,7 @@ them. Categories first; accounts and envelopes come later through the same comma
   commands: `icons:reassign --categories (<email> | --all) [--dry-run]`.
   - `<email>` resolves through the normalized email, like `user:show`.
   - `--all`: every active user, one at a time; one line per user,
-    `<user id>: N changed, M kept` / `skipped (AI off)` / `failed (<err_type>[, status <http status>])`. No emails or
+    `<user id>: N changed, M kept` / `skipped (AI off)` / `failed (<err_type>[, status <http status>])`, with ` after N changed, M kept` when some writes applied before the error. No emails or
     names in the output for `--all` (ids only); a single-user run may echo the email the
     operator typed.
   - `--dry-run`: asks the AI and prints `old -> new` per category, writes nothing; the
@@ -67,12 +67,15 @@ them. Categories first; accounts and envelopes come later through the same comma
     touched.
   - **Post-write sweep** (not in dry run): the icon lock is per process, so `serve` can assign
     concurrently and a failed write can leave a twin. After the writes the categories are
-    re-read once; an icon (other than the placeholder) shown by several categories stays on the
-    first in display order and the rest go to the placeholder (conditional write). `Changes`
+    re-read once; an icon (other than the placeholder) shown by several categories: the sweep
+    repaints only categories the run decided. One that appeared or was edited since the first
+    read, or whose write missed, is the user's and keeps its icon; every other member of its
+    group goes to the placeholder. With no such member the first in display order stays. `Changes`
     ends with one entry per category, from the original icon to the final one.
   - Writes: the existing conditional `Categories.ReplaceIcon(from = icon read at the start,
     to)`; a category whose icon changed since is left alone and counted as kept.
-  - A failed AI request: nothing is written for that user (unlike the review, partial answers
+  - A failed AI request, or a category left without an answer (gate read error or an unparseable
+    reply inside the request): nothing is written for that user (unlike the review, partial answers
     are not applied: a partial set cannot be made distinct against the unanswered rest).
 - **Data allowlist**: the same prompt as the import review (category names and types,
   language, timezone). Guard tests stay unchanged.

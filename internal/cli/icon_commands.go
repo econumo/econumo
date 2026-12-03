@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 
 	"github.com/econumo/econumo/internal/infra/ai"
@@ -90,22 +92,13 @@ func runIconsReassign(ctx context.Context, c *container, args []string) error {
 	var changed, skipped, failed int
 	for _, t := range targets {
 		res, err := svc.ReassignCategoryIcons(ctx, t.id, a.dryRun)
-		if err != nil {
+		switch printReassign(os.Stdout, t.label, res, err, a.dryRun) {
+		case outcomeFailed:
 			failed++
-			fmt.Printf("%s: failed (%s)\n", t.label, errDetail(err))
-			continue
-		}
-		if res.Skipped {
+		case outcomeSkipped:
 			skipped++
-			fmt.Printf("%s: skipped (AI off)\n", t.label)
-			continue
-		}
-		if len(res.Changes) > 0 {
+		case outcomeChanged:
 			changed++
-		}
-		fmt.Printf("%s: %d changed, %d kept\n", t.label, len(res.Changes), res.Kept)
-		if a.dryRun {
-			printIconChanges(res)
 		}
 	}
 	fmt.Println(doneLine(changed, skipped, failed, a.dryRun))
@@ -115,18 +108,58 @@ func runIconsReassign(ctx context.Context, c *container, args []string) error {
 	return nil
 }
 
-func printIconChanges(res *model.IconReassignResult) {
+type reassignOutcome int
+
+const (
+	outcomeUnchanged reassignOutcome = iota
+	outcomeChanged
+	outcomeSkipped
+	outcomeFailed
+)
+
+// printReassign writes one user's result. A failed run can still carry the
+// writes that applied, so its counts are printed with the failure.
+func printReassign(w io.Writer, label string, res *model.IconReassignResult, err error, dryRun bool) reassignOutcome {
+	switch {
+	case err != nil:
+		if res == nil {
+			fmt.Fprintf(w, "%s: failed (%s)\n", label, errDetail(err))
+		} else {
+			fmt.Fprintf(w, "%s: failed (%s) after %s\n", label, errDetail(err), counts(res, dryRun))
+			printIconChanges(w, res, dryRun)
+		}
+		return outcomeFailed
+	case res.Skipped:
+		fmt.Fprintf(w, "%s: skipped (AI off)\n", label)
+		return outcomeSkipped
+	}
+	fmt.Fprintln(w, userLine(label, res, dryRun))
+	printIconChanges(w, res, dryRun)
+	if len(res.Changes) > 0 {
+		return outcomeChanged
+	}
+	return outcomeUnchanged
+}
+
+func printIconChanges(w io.Writer, res *model.IconReassignResult, dryRun bool) {
+	if !dryRun {
+		return
+	}
 	for _, ch := range res.Changes {
-		fmt.Printf("  %s: %s -> %s\n", ch.ID, ch.From, ch.To)
+		fmt.Fprintf(w, "  %s: %s -> %s\n", ch.ID, ch.From, ch.To)
 	}
 }
 
-func userLine(label string, res *model.IconReassignResult, dryRun bool) string {
+func counts(res *model.IconReassignResult, dryRun bool) string {
 	verb := "changed"
 	if dryRun {
 		verb = "would change"
 	}
-	return fmt.Sprintf("%s: %d %s, %d kept", label, len(res.Changes), verb, res.Kept)
+	return fmt.Sprintf("%d %s, %d kept", len(res.Changes), verb, res.Kept)
+}
+
+func userLine(label string, res *model.IconReassignResult, dryRun bool) string {
+	return label + ": " + counts(res, dryRun)
 }
 
 func doneLine(changed, skipped, failed int, dryRun bool) string {
