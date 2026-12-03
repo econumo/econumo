@@ -40,7 +40,10 @@ const PRESETS = [
 const MINE = 'mine'
 // figure columns as wide as their longest amount, aligned across rows (each row a subgrid);
 // the name takes the rest down to a floor (it holds the account rows' indent), below which the amounts get shorter (FIT)
-const TABLE = 'grid grid-cols-[minmax(8.5rem,1fr)_repeat(2,max-content)] gap-x-3 sm:grid-cols-[minmax(8rem,1fr)_repeat(3,max-content)] sm:gap-x-6'
+const TABLE = 'grid gap-x-3 sm:gap-x-6'
+const COLS = 'grid-cols-[minmax(8.5rem,1fr)_repeat(2,max-content)] sm:grid-cols-[minmax(8rem,1fr)_repeat(3,max-content)]'
+// compact is the last step: the name gives up its floor before the table scrolls
+const COLS_COMPACT = 'grid-cols-[minmax(5.5rem,1fr)_repeat(2,max-content)] sm:grid-cols-[minmax(6rem,1fr)_repeat(3,max-content)]'
 const ROW = 'group/line col-span-full grid grid-cols-subgrid items-center pr-2.5 pl-2'
 const COL = 'flex justify-end text-right tabular-nums whitespace-nowrap sm:min-w-20'
 // the amounts as they are, in whole units, then compact ("371.4B")
@@ -217,8 +220,9 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
       return next
     })
   // a phone starts at whole amounts; a window too narrow for the amounts (big numbers in
-  // a currency like IRR) steps down until the table fits its width
-  const [fit, fitRef] = useFitLevel(FIT, isPhone ? 1 : 0, `${i18n.language}|${data?.currencyId}|${report.dataUpdatedAt}|${lo}-${hi}|${[...open].join()}`)
+  // a currency like IRR) steps down until the table fits its width, and scrolls past the last
+  // step. money('1') stands for the currency's symbol and decimals, which may load later
+  const [fit, fitRef] = useFitLevel(FIT, isPhone ? 1 : 0, `${i18n.language}|${money('1')}|${report.dataUpdatedAt}|${lo}-${hi}|${[...open].join()}`)
   const cellMoney = fit === 2 ? compactMoney : fit === 1 ? wholeMoney : money
   // Lines styled like the Budget/Plan rows: rounded hover, no rules between rows.
   const figures = (l: Line, muted = false) => {
@@ -482,7 +486,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
               >
                 <CartesianGrid vertical={false} strokeOpacity={0.5} />
                 <XAxis dataKey="label" tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={40} />
-                <YAxis width={40} tickLine={false} axisLine={false} tickFormatter={compact} />
+                <YAxis width="auto" tickLine={false} axisLine={false} tickFormatter={compact} />
                 {selected ? (
                   <ReferenceArea x1={chartData[Math.max(lo - chartFrom, 0)].label} x2={chartData[hi - chartFrom].label} fill={STROKE} fillOpacity={0.08} stroke={STROKE} strokeOpacity={0.3} />
                 ) : null}
@@ -527,7 +531,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
             )}
           </figure>
 
-          <div ref={fitRef} role="table" aria-label={t('reports.list.networth_q')} className={`-mx-2 ${TABLE} ${dim}`}>
+          <div ref={fitRef} role="table" aria-label={t('reports.list.networth_q')} className={`-mx-2 overflow-x-auto ${TABLE} ${fit === 2 ? COLS_COMPACT : COLS} ${dim}`}>
             <div role="row" className={`${ROW} pb-1 text-xs text-muted-foreground`}>
               <span role="columnheader" className={NAME_COL} />
               <span role="columnheader" className={`hidden ${COL} sm:flex`}>{t('reports.networth.col_start')}</span>

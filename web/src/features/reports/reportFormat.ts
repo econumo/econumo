@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { Id } from '@/api/types'
 import { useCurrencies } from '@/features/currencies/queries'
-import { abs, isNegative, isZero, round } from '@/lib/decimal'
+import { abs, cmp, isNegative, isZero, round } from '@/lib/decimal'
 import { moneyFormat } from '@/lib/money'
 
 // the minus sign signedMoney uses, so a balance and its change read alike
@@ -20,7 +20,9 @@ export function useCompactMoney(currencyId: Id | undefined, lang: string) {
   const { data: currencies } = useCurrencies()
   const symbol = currencies?.find((c) => c.id === currencyId)?.symbol
   const short = useMemo(() => compactNumber(lang), [lang])
-  return (amount: string) => minus(amount, (a) => (symbol ? `${short(Number(a))} ${symbol}` : short(Number(a))))
+  const exact = useMoney(currencyId)
+  // below one unit "0" would hide a nonzero amount (and its sign)
+  return (amount: string) => (cmp(abs(amount), '1') < 0 ? exact(amount) : minus(amount, (a) => (symbol ? `${short(Number(a))} ${symbol}` : short(Number(a)))))
 }
 
 export function compactNumber(lang: string) {
