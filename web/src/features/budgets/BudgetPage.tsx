@@ -242,17 +242,6 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null)
   const budgetFolds = useBudgetPeriodStore((s) => s.budgetFolds)
   const unfoldedElements = useBudgetPeriodStore((s) => s.unfoldedElements)
-  // what changes the month's figures at an unchanged width: MonthFit refits on it
-  const monthFitKey = [
-    i18n.language,
-    budget?.meta.id,
-    dataPeriod,
-    budgetQuery.dataUpdatedAt,
-    currencies.length,
-    editMode,
-    Object.keys(unfoldedElements).filter((id) => unfoldedElements[id]).join(),
-    Object.keys(budgetFolds).filter((id) => budgetFolds[id]).join(),
-  ].join('|')
   // a FOLDER is being dragged: every section renders header-only
   const [draggingFolderId, setDraggingFolderId] = useState<Id | null>(null)
   useEffect(() => {
@@ -281,6 +270,21 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   // the Total row sums the expenses only, as on the phone: income and savings have
   // their own sections and totals lines
   const totals = useMemo(() => (buckets ? budgetTotals(buckets) : null), [buckets])
+  // what changes the month's figures at an unchanged width: MonthFit refits on it. The
+  // totals and the plan month stand for the figures themselves (edits waiting to be sent
+  // and the Plan query's income change them without a new budget fetch)
+  const monthFitKey = [
+    i18n.language,
+    budget?.meta.id,
+    dataPeriod,
+    budgetQuery.dataUpdatedAt,
+    currencies.map((c) => `${c.id}:${c.fractionDigits}`).join(),
+    editMode,
+    Object.keys(unfoldedElements).filter((id) => unfoldedElements[id]).join(),
+    Object.keys(budgetFolds).filter((id) => budgetFolds[id]).join(),
+    JSON.stringify(totals),
+    JSON.stringify(planMonth),
+  ].join('|')
 
   // An archived budget is read-only regardless of role: archived wins over
   // whatever the caller's grant would otherwise allow (the server enforces the

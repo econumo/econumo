@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { EntityIcon } from '@/components/EntityIcon'
 import { isZero } from '@/lib/decimal'
 import { moneyFormat } from '@/lib/money'
-import { CELL_FIT_LEVELS, cellMoney, shortAmount } from './cellMoney'
+import { cutForms } from './cellMoney'
 import { CutAmount } from './CutAmount'
 import { pluralPick } from '@/lib/plural'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -195,7 +195,6 @@ export function SumCell({
   emptyDash?: boolean
 }) {
   const { i18n } = useTranslation()
-  const short = (v: string) => shortAmount(v, i18n.language, fmt)
   const plan = sum && !isZero(sum.planned) ? sum.planned : null
   const { actual, dash } = balance
     ? { actual: sum ? sum.actual : null, dash: false }
@@ -204,7 +203,7 @@ export function SumCell({
     <span data-testid={`plan-sum-${index}`} className="flex min-w-0 flex-1 items-baseline justify-between gap-1 text-muted-foreground tabular-nums">
       {actual !== null ? (
         <span className="min-w-0 truncate text-xs" title={fmt(actual)}>
-          <CutAmount full={fmt(actual)} short={short(actual)} />
+          <CutAmount forms={cutForms(actual, i18n.language, fmt)} />
         </span>
       ) : dash || (emptyDash && plan === null) ? (
         <span className="text-xs">
@@ -241,7 +240,6 @@ export const ChildRow = memo(function ChildRow({
   const crosshairKey = `child:${parentKey}:${rk}`
   // a sum: rounded to the currency like the Budget view's (a float SUM can carry noise past it)
   const fmtSum = (v: string) => moneyFormat(v, parentCurrency, { showCurrency: false, useNativePrecision: false, maxPrecision: parentCurrency?.fractionDigits ?? 2 })
-  const short = (v: string) => cellMoney(v, parentCurrency, CELL_FIT_LEVELS - 1, i18n.language)
   return (
     <div
       role="row"
@@ -273,7 +271,7 @@ export const ChildRow = memo(function ChildRow({
             <span className="flex min-w-0 flex-1">
               {actual !== null ? (
                 <span data-testid="cell-actual" className="min-w-0 truncate text-xs tabular-nums" title={fmtSum(actual)}>
-                  <CutAmount full={fmtSum(actual)} short={short(actual)} />
+                  <CutAmount forms={cutForms(actual, i18n.language, fmtSum)} />
                 </span>
               ) : null}
             </span>
@@ -299,7 +297,8 @@ export function PlanTagGroup({ groupKey, name, rows, ctx, children }: { groupKey
     ctx.baseCurrencyId,
   )
   const currency = ctx.currencies.find((c) => c.id === currencyId)
-  const fmt = (v: string) => moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false })
+  // the group's sums: rounded to the currency (a float SUM can carry noise past it)
+  const fmt = (v: string) => moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false, maxPrecision: currency?.fractionDigits ?? 2 })
   const Chevron = open ? ChevronDown : ChevronRight
   return (
     <div data-testid={`plan-tag-group-${groupKey}`}>
@@ -368,7 +367,6 @@ export const ElementRow = memo(function ElementRow({ row, ctx, grouped = false }
   const fmt = (v: string) => moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false })
   // a sum: rounded to the currency like the Budget view's (a float SUM can carry noise past it)
   const fmtSum = (v: string) => moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false, maxPrecision: currency?.fractionDigits ?? 2 })
-  const short = (v: string) => cellMoney(v, currency, CELL_FIT_LEVELS - 1, i18n.language)
   const childList = open ? (
     <div>
       {el.children.length === 0 ? (
@@ -493,7 +491,7 @@ export const ElementRow = memo(function ElementRow({ row, ctx, grouped = false }
                     ctx.openTransactions(el, m)
                   }}
                 >
-                  <CutAmount full={fmtSum(actual)} short={short(actual)} />
+                  <CutAmount forms={cutForms(actual, i18n.language, fmtSum)} />
                 </button>
               ) : (
                 <span
@@ -502,7 +500,7 @@ export const ElementRow = memo(function ElementRow({ row, ctx, grouped = false }
                   className={`min-w-0 truncate text-xs tabular-nums ${actualColor}`}
                   title={view.balance ? `${fmtSum(actual)}. ${balanceHint}` : fmtSum(actual)}
                 >
-                  <CutAmount full={fmtSum(actual)} short={short(actual)} />
+                  <CutAmount forms={cutForms(actual, i18n.language, fmtSum)} />
                 </span>
               )}
               {editing ? (

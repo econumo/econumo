@@ -32,10 +32,10 @@ const EMPTY = '—'
 // the last column is as wide as the widest second figure in the month (--phone-col-2,
 // measured by the page) so every row's columns end on one edge; the name keeps --name-floor
 const GRID = 'grid grid-cols-[minmax(var(--name-floor,0px),1fr)_minmax(5.5rem,auto)_max(5.5rem,var(--phone-col-2,0px))] items-center gap-x-2'
-// A row's figures sit in a subgrid whose right padding only insets the LAST track, so
-// every other line keeps its tracks flush right too and pads just its last cell — a
-// container padding would pull the Budget column left of the rows' figures
-const LAST_CELL = 'pr-2'
+// Every line pads just its last cell, so the other tracks stay flush right — a container
+// padding would pull the Budget column left of the rows' figures. phone-col-2 marks the
+// cell for the page to measure, inset included.
+const LAST_CELL = 'phone-col-2 pr-2'
 
 
 export interface PhoneMonthViewProps {
@@ -158,7 +158,7 @@ function PhoneRow({
         type="button"
         aria-label={ariaLabel}
         onClick={onOpen}
-        className={`col-span-2 grid grid-cols-subgrid items-center rounded-md pr-2 active:bg-accent/50 ${pad}`}
+        className={`col-span-2 grid grid-cols-subgrid items-center rounded-md active:bg-accent/50 ${pad}`}
       >
         <span className={`flex items-baseline justify-end gap-1 text-right tabular-nums ${size}`}>
           {carry ? (
@@ -170,13 +170,13 @@ function PhoneRow({
           <span className={`shrink-0 ${firstClass}`}>{first}</span>
         </span>
         {/* a colour of its own (overspent) replaces the muted grey rather than racing it */}
-        <span className={`phone-col-2 relative text-right tabular-nums ${secondClass ? size.replace(' text-muted-foreground', '') : size} ${secondClass}`}>
+        <span className={`${LAST_CELL} relative text-right tabular-nums ${secondClass ? size.replace(' text-muted-foreground', '') : size} ${secondClass}`}>
           {second}
           {commented ? (
             <span
               aria-hidden="true"
               data-testid="phone-comment-indicator"
-              className="absolute -top-1.5 -right-2 h-0 w-0 border-t-[7px] border-l-[7px] border-t-primary border-l-transparent"
+              className="absolute -top-1.5 right-0 h-0 w-0 border-t-[7px] border-l-[7px] border-t-primary border-l-transparent"
             />
           ) : null}
         </span>
@@ -351,7 +351,7 @@ export function PhoneMonthView({
         <button
           type="button"
           aria-label={t('budgets.page.phone.child_aria', { name: childName, spent: childAmount })}
-          className="col-span-2 grid min-h-10 grid-cols-subgrid items-center rounded-md py-1.5 pr-2 active:bg-accent/50"
+          className="col-span-2 grid min-h-10 grid-cols-subgrid items-center rounded-md py-1.5 active:bg-accent/50"
           onClick={() =>
             onShowTransactions({
               id: child.id,
@@ -364,7 +364,7 @@ export function PhoneMonthView({
           }
         >
           <span />
-          <span className="text-right tabular-nums">{childAmount}</span>
+          <span className={`text-right tabular-nums ${LAST_CELL}`}>{childAmount}</span>
         </button>
       </div>
     )

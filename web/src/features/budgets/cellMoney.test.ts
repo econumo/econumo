@@ -1,4 +1,4 @@
-import { cellMoney, shortAmount } from './cellMoney'
+import { cellMoney, cutForms } from './cellMoney'
 
 const usd = { id: 'usd', code: 'USD', symbol: '$', name: 'Dollar', fractionDigits: 2 } as never
 const irr = { id: 'irr', code: 'IRR', symbol: 'IRR', name: 'Rial', fractionDigits: 0 } as never
@@ -18,6 +18,7 @@ it('in whole units, then short, at the narrower levels', () => {
 
 it('keeps the familiar digits below a thousand even when short', () => {
   expect(cellMoney('950.4', usd, 2, 'en')).toBe('950')
-  expect(shortAmount('950.4', 'en', (v) => `${v}!`)).toBe('950.4!')
-  expect(shortAmount('54455094.34', 'en', (v) => v)).toBe('54.5M')
+  expect(cutForms('950.4', 'en', (v) => `${v}!`)).toEqual(['950.4!'])
+  expect(cutForms('54455094.34', 'en', (v) => v)).toEqual(['54455094.34', '54.5M', '54M'])
+  expect(cutForms('20890658014', 'ru', (v) => v)).toEqual(['20890658014', '20,9\u00a0млрд', '21\u00a0млрд'])
 })

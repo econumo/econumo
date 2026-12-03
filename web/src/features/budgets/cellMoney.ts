@@ -20,9 +20,10 @@ export function cellMoney(amount: string, currency: CurrencyDto | undefined, fit
   return moneyFormat(amount, shape, { showCurrency: false, useNativePrecision: false, maxPrecision: fit >= 1 ? 0 : digits })
 }
 
-/** `fmt`'s amount, or its short form ("20.9B") from a thousand up */
-export function shortAmount(amount: string, lang: string, fmt: (v: string) => string): string {
-  return cmp(abs(amount), '1000') >= 0 ? compactAmount(amount, lang) : fmt(amount)
+/** a figure's forms for CutAmount: `fmt`'s, then from a thousand up the short ones ("20.9B", "21B") */
+export function cutForms(amount: string, lang: string, fmt: (v: string) => string): string[] {
+  const full = fmt(amount)
+  return cmp(abs(amount), '1000') >= 0 ? [full, compactAmount(amount, lang), compactAmount(amount, lang, 0)] : [full]
 }
 
 /** the month's figure formatter, at the table's fit level */
@@ -42,18 +43,21 @@ export function useCellMoney() {
 export function useColumnWidths(el: HTMLElement | null, columns: readonly string[]) {
   useLayoutEffect(() => {
     if (!el) return
-    for (const col of columns) {
+    // every column is read before any is written: one layout for the whole pass
+    const range = document.createRange()
+    const values = columns.map((col) => {
       let need = 0
       for (const cell of el.querySelectorAll<HTMLElement>(`.${col}`)) {
         if (!cell.firstChild || cell.getClientRects().length === 0) continue
-        const range = document.createRange()
         range.selectNodeContents(cell)
         const content = range.getBoundingClientRect()
         if (content.width === 0) continue
         need = Math.max(need, cell.getBoundingClientRect().right - content.left)
       }
-      const value = need > 0 ? `${Math.ceil(need)}px` : ''
-      if (el.style.getPropertyValue(`--${col}`) !== value) el.style.setProperty(`--${col}`, value)
-    }
+      return need > 0 ? `${Math.ceil(need)}px` : ''
+    })
+    columns.forEach((col, i) => {
+      if (el.style.getPropertyValue(`--${col}`) !== values[i]) el.style.setProperty(`--${col}`, values[i])
+    })
   })
 }

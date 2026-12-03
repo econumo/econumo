@@ -66,12 +66,14 @@ export function moneyFormat(
 
 const compactFormats = new Map<string, Intl.NumberFormat>()
 
-/** "371.4B": an amount shortened for a column too narrow for it, in the reader's language */
-export function compactAmount(amount: number | string, lang: string): string {
-  let format = compactFormats.get(lang)
+/** "371.4B": an amount shortened for a column too narrow for it, in the reader's language;
+ *  `digits` 0 for the shortest form ("371B") */
+export function compactAmount(amount: number | string, lang: string, digits = 1): string {
+  const key = `${lang}|${digits}`
+  let format = compactFormats.get(key)
   if (!format) {
-    format = new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 1 })
-    compactFormats.set(lang, format)
+    format = new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: digits })
+    compactFormats.set(key, format)
   }
   return format.format(Number(amount))
 }

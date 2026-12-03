@@ -3575,12 +3575,14 @@ a second budget member account in USD, before running these.
       too little room for the names, the whole table shows whole amounts, then short ones
       ("20.9B"); widening the window brings the exact amounts back.
 - [ ] 📱 The same budget on a phone (390px): no figure is cut at the card's edge; the
-      rows show whole amounts (or short ones) and the names keep a few letters. A row's
-      sheet shows Budget, Spent and Available side by side without touching, shortened
-      together when they do not fit.
+      rows show whole amounts (or short ones) and the names keep a few letters; a folded
+      Savings or Income total larger than every row still lines up and never touches.
+      A row's sheet shows Budget, Spent and Available side by side, or one per line with
+      every digit when they do not fit side by side.
 - [ ] Plan grid with large numbers: a cell's small spent figure turns short ("20.9B",
-      "54.5M") before it is cut, its exact amount in the tooltip; the plan figure never
-      shrinks. Spent figures and the totals rows show the currency's decimals only
+      then "21B") before it is cut, its exact amount in the tooltip; the plan figure never
+      shrinks; widening the window or dragging the name column narrower brings the exact
+      figure back. Spent figures and the totals rows show the currency's decimals only
       (no "…54000001" float noise).
 
 ## 10. Budget lifecycle & list
