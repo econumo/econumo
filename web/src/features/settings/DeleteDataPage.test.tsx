@@ -35,15 +35,19 @@ vi.mock('@/features/pendingWrites/hooks', async (importOriginal) => {
 })
 
 // counts sign-outs and can hold one, for the page's own clean-up and the interceptor's alike
-const signOutGate = vi.hoisted(() => ({ hold: null as Promise<void> | null, calls: 0 }))
+const signOutGate = vi.hoisted(() => ({ hold: null as Promise<void> | null, calls: 0, fail: false, owedAtStart: [] as (string | null)[] }))
 vi.mock('@/features/auth/localSignOut', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/features/auth/localSignOut')>()
   return {
     ...real,
     signOutLocally: async (...args: Parameters<typeof real.signOutLocally>) => {
       signOutGate.calls++
+      signOutGate.owedAtStart.push(localStorage.getItem('econumo.deletionCleanupOwed'))
       if (signOutGate.hold) {
         await signOutGate.hold
+      }
+      if (signOutGate.fail) {
+        throw new Error('storage gone')
       }
       return real.signOutLocally(...args)
     },
@@ -51,6 +55,8 @@ vi.mock('@/features/auth/localSignOut', async (importOriginal) => {
 })
 
 const CLEANUP_KEY = 'econumo.deletionCleanup'
+const IN_FLIGHT_KEY = 'econumo.deletionConfirmInFlight'
+const OWED_KEY = 'econumo.deletionCleanupOwed'
 const partner = { id: 'u2', avatar: 'pets:sky', name: 'Partner' }
 const assign = vi.fn()
 const downloads: string[] = []
@@ -118,6 +124,8 @@ beforeEach(() => {
   queueOverride.settled = undefined
   signOutGate.hold = null
   signOutGate.calls = 0
+  signOutGate.fail = false
+  signOutGate.owedAtStart = []
   Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true })
 })
 
@@ -710,11 +718,13 @@ describe('the confirm', () => {
   it('POSTs the code, clears the local data and goes to the sign-in page', async () => {
     let body: unknown
     let flagWhenSent: string | null = null
+    let markerWhenSent: string | null = null
     server.use(
       ...codePhaseHandlers(),
       http.post('*/api/v1/user/confirm-user-deletion', async ({ request }) => {
         body = await request.json()
         flagWhenSent = localStorage.getItem(CLEANUP_KEY)
+        markerWhenSent = localStorage.getItem(IN_FLIGHT_KEY)
         return okEnvelope()
       }),
     )
@@ -730,9 +740,31 @@ describe('the confirm', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
     expect(body).toEqual({ code: '482913' })
     expect(Number(flagWhenSent)).toBeGreaterThan(0)
+    expect(Number(markerWhenSent)).toBeGreaterThan(0)
+    expect(signOutGate.owedAtStart).toHaveLength(1)
+    expect(Number(signOutGate.owedAtStart[0])).toBeGreaterThan(0)
     expect(localStorage.getItem('token')).toBeNull()
     expect(localStorage.getItem('econumo.query-cache')).toBeNull()
     expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+    expect(localStorage.getItem(OWED_KEY)).toBeNull()
+  })
+
+  it('a failed local sign-out after the confirm leaves the clean-up owed to the next start', async () => {
+    signOutGate.fail = true
+    server.use(...codePhaseHandlers(), http.post('*/api/v1/user/confirm-user-deletion', () => okEnvelope()))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await goToCode(user)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
+    await user.type(screen.getByLabelText('Confirmation code'), '482913')
+    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+    await waitFor(() => expect(signOutGate.calls).toBe(1))
+    await waitFor(() => expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull())
+    expect(Number(localStorage.getItem(OWED_KEY))).toBeGreaterThan(0)
+    expect(Number(localStorage.getItem(CLEANUP_KEY))).toBeGreaterThan(0)
+    expect(assign).not.toHaveBeenCalled()
   })
 
   it('a refused code shows the server message, stays on the code phase and drops the flag', async () => {
@@ -892,6 +924,8 @@ describe('the confirm', () => {
         HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 })))
       await confirmWith(() => okEnvelope())
       await waitFor(() => expect(signOutGate.calls).toBe(1))
+      expect(localStorage.getItem(IN_FLIGHT_KEY)).not.toBeNull()
+      expect(localStorage.getItem(OWED_KEY)).not.toBeNull()
       // a sibling 401 while the page signs out must not start a second clean-up
       await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
       await new Promise((resolve) => setTimeout(resolve, 20))
@@ -901,6 +935,8 @@ describe('the confirm', () => {
       releaseSignOut()
       await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
       expect(signOutGate.calls).toBe(1)
+      expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+      expect(localStorage.getItem(OWED_KEY)).toBeNull()
       setToken('tok', 'u1')
       await siblingUnauthorizedRunsCleanup()
     })
@@ -918,6 +954,7 @@ describe('the confirm', () => {
       await confirmWith(() => okEnvelope())
       expect(await screen.findByText(/timeout|Something went wrong|try again/i)).toBeInTheDocument()
       expect(confirmConfig).toMatchObject({ timeout: 60_000 })
+      expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
       expect(Number(localStorage.getItem(CLEANUP_KEY))).toBeGreaterThan(0)
       expect(assign).not.toHaveBeenCalled()
       await siblingUnauthorizedRunsCleanup()
@@ -927,12 +964,14 @@ describe('the confirm', () => {
       await confirmWith(() =>
         HttpResponse.json({ success: false, message: 'The confirmation code is not valid.', code: 400, errors: {} }, { status: 400 }))
       expect(await screen.findByText('The confirmation code is not valid.')).toBeInTheDocument()
+      expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
       await siblingUnauthorizedRunsCleanup()
     })
 
     it('after a network error', async () => {
       await confirmWith(() => HttpResponse.error())
       await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
+      expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
       await siblingUnauthorizedRunsCleanup()
     })
   })

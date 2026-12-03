@@ -7,6 +7,11 @@ const TOKEN_KEY = 'token'
 const SESSION_USER_KEY = 'sessionUserId'
 // Set by a deletion confirm before it is sent (see api/client).
 export const DELETION_CLEANUP_KEY = 'econumo.deletionCleanup'
+// The send time of a deletion confirm still awaiting its response, in any tab.
+export const DELETION_CONFIRM_IN_FLIGHT_KEY = 'econumo.deletionConfirmInFlight'
+// Set once a deletion is believed committed and kept until the local sign-out
+// finished; a sign-in never clears it, the next start does.
+export const DELETION_CLEANUP_OWED_KEY = 'econumo.deletionCleanupOwed'
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)

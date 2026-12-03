@@ -12,7 +12,10 @@ import { downloadBlob, localDateStamp } from '@/lib/download'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { pluralPick } from '@/lib/plural'
 import { isNotEmpty, isValidRecoveryCode } from '@/lib/validation'
-import { DELETION_CLEANUP_KEY, deletionConfirmPending, expireSession, finishDeletionCleanup, setDeletionConfirmInFlight } from '@/api/client'
+import {
+  DELETION_CLEANUP_KEY, clearDeletionCleanupOwed, deletionConfirmPending, expireSession, finishDeletionCleanup,
+  markDeletionCleanupOwed, setDeletionConfirmInFlight,
+} from '@/api/client'
 import { getAccountListWithin } from '@/api/account'
 import { exportTransactionList } from '@/api/transaction'
 import type { Id } from '@/api/types'
@@ -191,12 +194,18 @@ export function DeleteDataPage() {
         setDeletionConfirmInFlight(false)
       }
     }
-    // the server has revoked every session: a closed tab must not leave the data behind
+    // the server has revoked every session: a closed tab must not leave the data
+    // behind, so the next start finishes a sign-out cut short here
+    markDeletionCleanupOwed()
     try {
       await signOutLocally()
+    } catch {
+      // the owed clean-up and the flag stay; the page stays as it is
+      return
     } finally {
       setDeletionConfirmInFlight(false)
     }
+    clearDeletionCleanupOwed()
     clearCleanupFlag()
     window.location.assign('/login?reason=deletion-scheduled')
   }

@@ -12,28 +12,34 @@ import { setRouter } from '@/app/routerRef'
 import { registerServiceWorker } from '@/lib/serviceWorker'
 import { listenForInstallPrompt } from '@/features/install/installPrompt'
 import { initAppLock } from '@/features/appLock/lockStore'
+import { resumeDeletionCleanup } from '@/api/client'
 
 registerServiceWorker()
 listenForInstallPrompt()
 
-initAppLock()
-const router = createRouter()
-setRouter(router)
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <PersistQueryClientProvider
-      client={queryClient}
-      persistOptions={createPersistOptions()}
-      onSuccess={async () => {
-        startPendingWrites(queryClient)
-        const resolved = attemptedWritesResolved()
-        // the provider keeps the observers from mounting until this settles
-        await holdRestoredReads(queryClient)
-        void resolved.then(() => refreshRestoredQueries(queryClient))
-      }}
-      onError={() => { startPendingWrites(queryClient) }}
-    >
-      <RouterProvider router={router} />
-    </PersistQueryClientProvider>
-  </StrictMode>,
-)
+// A deletion's local clean-up cut short on an earlier visit is finished first:
+// the persisted cache restored below, the offline sender and a new sign-in
+// must not see the deleted account's data. It never rejects.
+void resumeDeletionCleanup().then(() => {
+  initAppLock()
+  const router = createRouter()
+  setRouter(router)
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <PersistQueryClientProvider
+        client={queryClient}
+        persistOptions={createPersistOptions()}
+        onSuccess={async () => {
+          startPendingWrites(queryClient)
+          const resolved = attemptedWritesResolved()
+          // the provider keeps the observers from mounting until this settles
+          await holdRestoredReads(queryClient)
+          void resolved.then(() => refreshRestoredQueries(queryClient))
+        }}
+        onError={() => { startPendingWrites(queryClient) }}
+      >
+        <RouterProvider router={router} />
+      </PersistQueryClientProvider>
+    </StrictMode>,
+  )
+})

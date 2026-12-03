@@ -1,7 +1,7 @@
 import axios, { type AxiosRequestConfig } from 'axios'
 import { v7 as uuidv7 } from 'uuid'
 import { toast } from 'sonner'
-import { DELETION_CLEANUP_KEY, getToken, removeToken } from '@/lib/storage'
+import { DELETION_CLEANUP_KEY, DELETION_CLEANUP_OWED_KEY, DELETION_CONFIRM_IN_FLIGHT_KEY, getToken, removeToken } from '@/lib/storage'
 import { backendHost, locale } from '@/lib/config'
 import i18n from '@/app/i18n'
 import { queryClient } from '@/app/queryClient'
@@ -16,14 +16,76 @@ export { DELETION_CLEANUP_KEY }
 // after its confirm was sent.
 const DELETION_CLEANUP_WINDOW_MS = 10 * 60_000
 
-let deletionCleanup: Promise<void> | null = null
-let deletionConfirmInFlight = false
+// The confirm's own 60 s timeout plus a margin: a stamp older than this was
+// left by a tab that died, and must not mute 401s for good.
+const DELETION_CONFIRM_IN_FLIGHT_MS = 70_000
 
-// While this tab's confirm is in flight its own outcome decides what a revoked
-// session means, so a 401 on another request must not pre-empt it. Memory only:
-// after a reload the stored flag alone drives the recovery.
+let deletionCleanup: Promise<void> | null = null
+
+// While a confirm is in flight its own outcome decides what a revoked session
+// means, so a 401 on another request, in this tab or another, must not
+// pre-empt it. Stored so every tab sees it; after a reload the clean-up flag
+// alone drives the recovery once the stamp is stale.
 export function setDeletionConfirmInFlight(inFlight: boolean): void {
-  deletionConfirmInFlight = inFlight
+  try {
+    if (inFlight) {
+      localStorage.setItem(DELETION_CONFIRM_IN_FLIGHT_KEY, String(Date.now()))
+    } else {
+      localStorage.removeItem(DELETION_CONFIRM_IN_FLIGHT_KEY)
+    }
+  } catch {
+    // without storage no tab can be told to wait; the 401 is handled as usual
+  }
+}
+
+function deletionConfirmInFlight(): boolean {
+  try {
+    const raw = localStorage.getItem(DELETION_CONFIRM_IN_FLIGHT_KEY)
+    if (raw === null) {
+      return false
+    }
+    const sentAt = Number(raw)
+    if (Number.isFinite(sentAt) && sentAt > 0 && Date.now() - sentAt < DELETION_CONFIRM_IN_FLIGHT_MS) {
+      return true
+    }
+    localStorage.removeItem(DELETION_CONFIRM_IN_FLIGHT_KEY)
+  } catch {
+    // storage unavailable: no marker can have been written either
+  }
+  return false
+}
+
+export function markDeletionCleanupOwed(): void {
+  try {
+    localStorage.setItem(DELETION_CLEANUP_OWED_KEY, String(Date.now()))
+  } catch {
+    // without storage nothing can be resumed at the next start
+  }
+}
+
+export function clearDeletionCleanupOwed(): void {
+  try {
+    localStorage.removeItem(DELETION_CLEANUP_OWED_KEY)
+  } catch {
+    // nothing stored
+  }
+}
+
+// Runs before the app renders: a deletion whose local sign-out was cut short
+// (the tab closed between removing the token and clearing the caches) leaves
+// no session behind, so no 401 would ever finish it. Never throws: the app
+// must start either way, and the key stays for the next start.
+export async function resumeDeletionCleanup(): Promise<void> {
+  try {
+    if (localStorage.getItem(DELETION_CLEANUP_OWED_KEY) === null) {
+      return
+    }
+    const { signOutLocally } = await import('@/features/auth/localSignOut')
+    await signOutLocally()
+    localStorage.removeItem(DELETION_CLEANUP_OWED_KEY)
+  } catch {
+    // tried again at the next start
+  }
 }
 
 // True when a deletion confirm was sent recently enough that this 401 can be
@@ -48,10 +110,12 @@ export function deletionConfirmPending(): boolean {
 
 export function finishDeletionCleanup(): void {
   deletionCleanup ??= (async () => {
+    markDeletionCleanupOwed()
     try {
       // loaded on demand: the sign-out reaches modules that import this client
       const { signOutLocally } = await import('@/features/auth/localSignOut')
       await signOutLocally()
+      localStorage.removeItem(DELETION_CLEANUP_OWED_KEY)
       localStorage.removeItem(DELETION_CLEANUP_KEY)
     } catch {
       // the flag stays for a later 401 to try again
@@ -115,7 +179,7 @@ api.interceptors.response.use(
     const ownsIts401 = url.includes('/api/v1/user/login-user') || url.includes('/api/v1/oauth/exchange-handoff')
       || url.includes('/api/v1/user/logout-user') || url.includes('/api/v1/oauth/get-identity-list')
       || url.includes('/api/v1/user/confirm-user-deletion')
-    if (status === 401 && !ownsIts401 && deletionConfirmInFlight) {
+    if (status === 401 && !ownsIts401 && deletionConfirmInFlight()) {
       // left to DeleteDataPage, which settles it when its confirm returns
     } else if (status === 401 && !ownsIts401 && deletionConfirmPending()) {
       finishDeletionCleanup()
