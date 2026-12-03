@@ -210,6 +210,7 @@ type Client struct {
 	cfg       Config
 	http      *http.Client
 	decisions *http.Client
+	parts     *http.Client
 	// noSchema is set once the endpoint answered 400 to a request carrying a
 	// schema (local servers, older models): later calls send none.
 	noSchema atomic.Bool
@@ -222,7 +223,11 @@ func New(cfg Config) *Client {
 		// does Authorization. Keep this credential at the configured endpoint.
 		hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
-	return &Client{cfg: cfg, http: hc, decisions: &http.Client{Timeout: 30 * time.Second}}
+	parts := &http.Client{
+		Timeout:       100 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	return &Client{cfg: cfg, http: hc, parts: parts, decisions: &http.Client{Timeout: 30 * time.Second}}
 }
 
 type message struct {
