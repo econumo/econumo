@@ -966,6 +966,35 @@ describe('statement files', () => {
     expect(screen.queryByText(/too long to read in full/)).not.toBeInTheDocument()
   })
 
+  it('on a phone, Read with AI reads the statement and opens the step list', async () => {
+    window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+      matches: q === '(max-width: 639px)', media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    const calls = withStatements()
+    renderWizard({ client: known(), initialFile: pdf() })
+    const user = userEvent.setup()
+    await user.click(within(await consent()).getByRole('button', { name: 'Read with AI' }))
+    expect(await screen.findByText('Tap a step to answer it or change its answer.')).toBeInTheDocument()
+    expect(calls.read).toBe(1)
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_STATEMENT_DECLINED)
+  })
+
+  it('while a statement is read, the first-row notice is not shown', async () => {
+    const { gate, release } = deferred()
+    withStatements(async () => {
+      await gate
+      return HttpResponse.json({ success: true, message: '', data: STATEMENT })
+    })
+    renderWizard({ client: known(), initialFile: pdf() })
+    const user = userEvent.setup()
+    expect(await screen.findByText("To recognize the columns, Econumo sends the file's first row to AI.")).toBeInTheDocument()
+    await user.click(within(await consent()).getByRole('button', { name: 'Read with AI' }))
+    await screen.findByRole('status')
+    expect(screen.queryByText("To recognize the columns, Econumo sends the file's first row to AI.")).not.toBeInTheDocument()
+    release()
+    await screen.findByRole('heading', { name: 'Which account are these transactions from?' })
+  })
+
   it('a statement read only in part says so on Check', async () => {
     withStatements(() => HttpResponse.json({ success: true, message: '', data: { ...STATEMENT, complete: 0 } }))
     renderWizard({ client: known(), initialFile: pdf() })

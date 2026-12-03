@@ -547,7 +547,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
             reading={statement.reading || (loaded !== null && answers === null && !accountsFailed)}
             error={fileError}
             serverError={statement.error}
-            aiNotice={online && !isExport && isAiEnabled() && userAiImportFilesActive(user)}
+            aiNotice={online && !isExport && !statement.reading && !loaded?.statement && isAiEnabled() && userAiImportFilesActive(user)}
             accept={statementsOffered ? STATEMENT_ACCEPT : undefined}
             statements={statementsOffered}
             incomplete={loaded?.statement && !loaded.statement.complete ? loaded.statement.rows : null}
