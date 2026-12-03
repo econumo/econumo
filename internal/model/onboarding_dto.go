@@ -81,16 +81,25 @@ type OnboardingCategoryRow struct {
 	Icon string `json:"icon"`
 }
 
+// OnboardingIconChange sets the icon of one of the user's existing categories
+// or accounts in a step's review.
+type OnboardingIconChange struct {
+	Id   string `json:"id"`
+	Icon string `json:"icon"`
+}
+
 // OnboardingSaveCategoriesRequest is the save-categories body. Categories are
 // in display order; Order, when present, is the user's full wanted order of
 // existing category ids and row keys (each type ordered on its own). Archive
-// and Restore name existing own categories to archive or bring back.
+// and Restore name existing own categories to archive or bring back; Icons
+// repaints existing own categories.
 type OnboardingSaveCategoriesRequest struct {
 	Id         string                  `json:"id"`
 	Categories []OnboardingCategoryRow `json:"categories"`
 	Order      []string                `json:"order"`
 	Archive    []string                `json:"archive"`
 	Restore    []string                `json:"restore"`
+	Icons      []OnboardingIconChange  `json:"icons"`
 }
 
 // Validate checks the shape; names, types and icons are checked by the
@@ -113,7 +122,33 @@ func (r OnboardingSaveCategoriesRequest) Validate() error {
 	if len(r.Order) > MaxOnboardingCategories*4 {
 		return tooLongError("order")
 	}
+	if err := validateIconChanges(r.Icons); err != nil {
+		return err
+	}
 	return validateReviewIDs("archive", r.Archive, "restore", r.Restore)
+}
+
+// validateIconChanges checks the review's icon list: UUIDs, a non-blank icon,
+// at most MaxOnboardingReviewIDs and each id once.
+func validateIconChanges(changes []OnboardingIconChange) error {
+	if len(changes) > MaxOnboardingReviewIDs {
+		return tooLongError("icons")
+	}
+	seen := map[string]bool{}
+	for _, c := range changes {
+		id, err := vo.ParseId(strings.TrimSpace(c.Id))
+		if err != nil {
+			return invalidUUIDError("icons")
+		}
+		if strings.TrimSpace(c.Icon) == "" {
+			return blankError("icons")
+		}
+		if seen[id.String()] {
+			return onboardingFieldError("icons", "The value you selected is not a valid choice.", errs.CodeInvalidChoice)
+		}
+		seen[id.String()] = true
+	}
+	return nil
 }
 
 // validateReviewIDs checks two id lists that toggle one state: UUIDs, at most
@@ -188,8 +223,8 @@ type OnboardingAccountRevision struct {
 // currencies the user keeps visible (with the main one and every account's
 // own); MainCurrencyId becomes the profile currency. Hide and Unhide name
 // existing own accounts to move into the hidden archive folder (and out of the
-// budget) or back; Currencies and Balances change existing own accounts'
-// currency and balance.
+// budget) or back; Currencies, Balances and Icons change existing own
+// accounts' currency, balance and icon.
 type OnboardingSaveAccountsRequest struct {
 	Id             string                      `json:"id"`
 	Accounts       []OnboardingAccountRow      `json:"accounts"`
@@ -199,6 +234,7 @@ type OnboardingSaveAccountsRequest struct {
 	Unhide         []string                    `json:"unhide"`
 	Currencies     []OnboardingAccountCurrency `json:"currencies"`
 	Balances       []OnboardingAccountBalance  `json:"balances"`
+	Icons          []OnboardingIconChange      `json:"icons"`
 }
 
 // Validate checks the shape and the balances; names, icons and currencies are
@@ -271,6 +307,9 @@ func (r OnboardingSaveAccountsRequest) Validate() error {
 			return onboardingFieldError("balances", "The value you selected is not a valid choice.", errs.CodeInvalidChoice)
 		}
 		seenBalance[id.String()] = true
+	}
+	if err := validateIconChanges(r.Icons); err != nil {
+		return err
 	}
 	return validateReviewIDs("hide", r.Hide, "unhide", r.Unhide)
 }
