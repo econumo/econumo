@@ -518,6 +518,22 @@ it('rendering /plan fires BUDGET_PLAN_OPEN once; /budget does not', async () => 
   expect(vi.mocked(trackEvent).mock.calls.filter(([k]) => k === METRICS.BUDGET_PLAN_OPEN)).toHaveLength(1)
 })
 
+it('on a phone /plan is the month view and fires no BUDGET_PLAN_OPEN', async () => {
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: q.includes('639'), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }))
+  server.use(
+    ...coreHandlers({ user: userWithBudget }),
+    http.get('*/api/v1/budget/get-budget', () => HttpResponse.json({ success: true, message: '', data: { item: fixtureWireBudget } })),
+    planHandler(),
+  )
+  renderPage('/plan')
+  await screen.findByRole('tablist', { name: 'period' })
+  expect(screen.queryByTestId('plan-sheet')).toBeNull()
+  expect(useBudgetPeriodStore.getState().lastMode).toBe('plan')
+  expect(trackEvent).not.toHaveBeenCalledWith(METRICS.BUDGET_PLAN_OPEN)
+})
+
 it('offers change currency on every element, and move to folder', async () => {
   server.use(
     ...coreHandlers({ user: userWithBudget }),
