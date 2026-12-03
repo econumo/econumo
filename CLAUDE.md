@@ -369,6 +369,7 @@ token:purge [days]
 data:remove-salt            # decrypt legacy salted emails; run with the old salt still set
 data:import-sqlite [--force] <sqlite-path>   # copy a SQLite database into PostgreSQL
 app:register|list|show|update|make-global|rotate-secret|disconnect|delete   # MCP OAuth clients
+icons:reassign --categories (<email>|--all) [--dry-run]   # AI re-picks category icons
 migration:*                 # idempotent boot steps, also runnable by hand
 ```
 

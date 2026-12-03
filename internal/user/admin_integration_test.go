@@ -3,6 +3,8 @@ package user_test
 import (
 	"context"
 	"errors"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -440,5 +442,31 @@ func TestAdminChangeEmail_MovesACollidingAccountOffTheAddress(t *testing.T) {
 	// A case-only change of one's own address is not a collision.
 	if err := svc.AdminChangeEmail(ctx, "moved@example.test", "MOVED@example.test"); err != nil {
 		t.Fatalf("case-only change: %v", err)
+	}
+}
+
+func TestAdminActiveUserIDs(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.New(t)
+	svc, _, _ := newUserSvc(t, db)
+	f := fixture.New(t, db).WithCrypto("")
+	a := f.User(fixture.User{Email: "a@econumo.test"})
+	b := f.User(fixture.User{Email: "b@econumo.test"})
+	f.User(fixture.User{Email: "gone@econumo.test"})
+	if err := svc.AdminDeactivate(ctx, "gone@econumo.test"); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := svc.AdminActiveUserIDs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{a, b}
+	sort.Strings(want)
+	var got []string
+	for _, id := range ids {
+		got = append(got, id.String())
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }

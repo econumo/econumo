@@ -6,6 +6,7 @@ package user
 
 import (
 	"context"
+	"sort"
 	"strings"
 	"time"
 
@@ -172,6 +173,26 @@ func (s *Service) AdminShowUser(ctx context.Context, email string) (*model.User,
 		return nil, "", err
 	}
 	return u, u.EffectiveAccessLevel(s.clock.Now()), nil
+}
+
+// AdminActiveUserIDs returns the id of every active user, sorted by id.
+func (s *Service) AdminActiveUserIDs(ctx context.Context) ([]vo.Id, error) {
+	ids, err := s.repo.ListIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	active := make([]vo.Id, 0, len(ids))
+	for _, id := range ids {
+		u, err := s.repo.GetByID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if u.IsActive {
+			active = append(active, id)
+		}
+	}
+	sort.Slice(active, func(i, j int) bool { return active[i].String() < active[j].String() })
+	return active, nil
 }
 
 // userByEmail resolves a user from a plaintext email (case-insensitive). A
