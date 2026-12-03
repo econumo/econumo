@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
@@ -68,8 +69,9 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 	for _, t := range fetched.Transactions {
 		byAccount[t.ExternalAccountID] = append(byAccount[t.ExternalAccountID], t)
 	}
+	var created []model.ImportTransactionLink
 	for _, a := range fetched.Accounts {
-		if err := s.syncAccount(fin, src, run, a, byAccount[a.ID], rules); err != nil {
+		if err := s.syncAccount(fin, src, run, a, byAccount[a.ID], rules, &created); err != nil {
 			run.Errors = append(run.Errors, model.ImportRunError{ExternalAccountId: a.ID, Message: accountFailedMessage})
 			reqctx.AddLogAttr(ctx, "account_error", a.ID)
 			// Type only, never the error text: it may originate from the
@@ -90,6 +92,7 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 	if err := s.finishRun(fin, run); err != nil {
 		return nil, err
 	}
+	s.startSuggestJob(created)
 	if run.Status != model.ImportRunStatusFailed {
 		// Re-read the source: the fetch may have run for seconds, and writing
 		// back the row loaded before it would revert a concurrent reconnect
@@ -115,10 +118,16 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 
 // syncAccount stores and applies one account's rows in a single transaction.
 // A duplicate payload (same event already stored) is skipped silently, so a
-// re-run of an overlapping range is a no-op for rows already seen.
-func (s *Service) syncAccount(ctx context.Context, src *model.ImportSource, run *model.ImportRun, account model.ExternalAccount, rows []model.ExternalTransaction, rules *ruleBook) error {
+// re-run of an overlapping range is a no-op for rows already seen. The
+// ledger rows of created transactions are appended to created once the
+// account's transaction commits.
+func (s *Service) syncAccount(ctx context.Context, src *model.ImportSource, run *model.ImportRun, account model.ExternalAccount, rows []model.ExternalTransaction, rules *ruleBook, created *[]model.ImportTransactionLink) error {
 	snapshot := *run
+	var placed []model.ImportTransactionLink
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.lockTipTargets(ctx, src, account.ID, rows); err != nil {
+			return err
+		}
 		for _, row := range rows {
 			payload := EncodePullEvent(row)
 			ev := &model.ImportEvent{
@@ -144,9 +153,12 @@ func (s *Service) syncAccount(ctx context.Context, src *model.ImportSource, run 
 			if parsed.Currency == "" {
 				parsed.Currency = account.Currency
 			}
-			status, amountUpdated, err := s.applyEvent(ctx, src, ev.ID, parsed, &run.ID, true, rules)
+			status, amountUpdated, link, err := s.applyEvent(ctx, src, ev.ID, parsed, &run.ID, true, rules, nil)
 			if err != nil {
 				return err
+			}
+			if link != nil {
+				placed = append(placed, *link)
 			}
 			switch status {
 			case model.ImportIngestStatusCreated:
@@ -166,8 +178,83 @@ func (s *Service) syncAccount(ctx context.Context, src *model.ImportSource, run 
 	})
 	if err != nil {
 		*run = snapshot // the transaction rolled back; so do its counters
+		return err
 	}
-	return err
+	*created = append(*created, placed...)
+	return nil
+}
+
+// lockTipTargets takes, in id order, the row lock of every transaction a
+// tip-adopt of these rows could correct: on the mapped account, within the
+// matcher's window of a row, not a transfer, and still carrying the amount of
+// one of its push links. The account's rows stay one transaction (all or
+// nothing, counters included), so each correction holds its lock to commit;
+// taken in bank-row order they could deadlock on PostgreSQL with the AI job,
+// accept-suggestion and bulk edits, which lock in id order. Rows this sync
+// creates have no push link, so nothing outside this set is ever corrected.
+func (s *Service) lockTipTargets(ctx context.Context, src *model.ImportSource, externalAccountID string, rows []model.ExternalTransaction) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	links, err := s.repo.ListAccountLinksBySource(ctx, src.ID)
+	if err != nil {
+		return err
+	}
+	al := findAccountLink(links, externalAccountID)
+	if al == nil || al.Mode == model.ImportAccountLinkModeIgnore || al.AccountID == nil {
+		return nil
+	}
+	first, last := time.Unix(rows[0].Posted, 0).UTC(), time.Unix(rows[0].Posted, 0).UTC()
+	for _, r := range rows[1:] {
+		at := time.Unix(r.Posted, 0).UTC()
+		if at.Before(first) {
+			first = at
+		}
+		if at.After(last) {
+			last = at
+		}
+	}
+	// a day either side more than place reads: a row's wall clock is in its
+	// own zone
+	window := max(s.cfg.MatchDays, s.cfg.TipDays) + 1
+	txs, err := s.lister.ListByAccount(ctx, *al.AccountID, first.AddDate(0, 0, -window), last.AddDate(0, 0, window+1))
+	if err != nil {
+		return err
+	}
+	providers := map[vo.Id]string{}
+	var ids []vo.Id
+	for _, t := range txs {
+		c := candidateLeg(t, *al.AccountID)
+		if c.Transfer {
+			continue
+		}
+		tl, err := s.repo.ListLinksByTransaction(ctx, t.ID)
+		if err != nil {
+			return err
+		}
+		for _, l := range tl {
+			provider, seen := providers[l.SourceID]
+			if !seen {
+				ls, err := s.repo.GetSource(ctx, l.SourceID)
+				if err != nil {
+					return err
+				}
+				provider = ls.Provider
+				providers[l.SourceID] = provider
+			}
+			if model.ImportProviderIsPush(provider) && vo.NewDecimal(c.Amount).Equals(vo.NewDecimal(l.ExternalAmount)) {
+				ids = append(ids, t.ID)
+				break
+			}
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i].String() < ids[j].String() })
+	for _, id := range ids {
+		if err := s.repo.LockTransactionRow(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) finishRun(ctx context.Context, run *model.ImportRun) error {

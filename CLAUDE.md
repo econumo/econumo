@@ -1,1799 +1,627 @@
 # Repository Guidelines
 
-This file provides guidance to AI agents when working with code in this repository.
+Guidance for AI agents working in this repository. Keep this file compact: rules, invariants
+and pointers. Feature-level detail lives in the code and in `docs/superpowers/specs/`.
 
 ## Project Overview
 
-Econumo is a self-hosted personal finance and budgeting application. It consists of:
-- **Backend**: Go (HTTP API + static SPA server) with hexagonal architecture (the Go module is the repo root).
-- **Frontend**: React 19 + Vite SPA with TypeScript (Tailwind 4 / shadcn, TanStack Query, Zustand), in `web/`.
-- **Database**: SQLite (default) or PostgreSQL — selected at runtime by `DATABASE_URL`.
+Econumo is a self-hosted personal finance and budgeting application.
 
-> History: the backend was originally a Symfony 5.4 (PHP) app. It has been fully
-> replaced by the Go backend and the PHP code has been removed. A single "cloud"
-> edition is shipped (there is no separate "ce" edition).
+- **Backend**: Go (JSON API + embedded SPA server), vertical feature packages; the Go module is
+  the repo root.
+- **Frontend**: React 19 + Vite + TypeScript SPA (Tailwind 4 / shadcn, TanStack Query, Zustand)
+  in `web/`.
+- **Database**: SQLite (default) or PostgreSQL, selected at runtime by `DATABASE_URL`.
 
-The production artifact is a single self-contained Go binary in a distroless image
-(`ghcr.io/econumo/econumo`) that serves both the JSON API and the built SPA (embedded
-via `go:embed` — `web/embed.go`) and runs database migrations on boot. Releases
-additionally attach standalone `econumo-linux-{amd64,arm64}` binaries + `SHA256SUMS`
-for Docker-free hosting.
+The production artifact is one self-contained Go binary in a distroless image
+(`ghcr.io/econumo/econumo`) that serves the API and the SPA (`go:embed`, `web/embed.go`) and
+runs migrations on boot. Releases also attach `econumo-linux-{amd64,arm64}` + `SHA256SUMS`.
+There is a single edition.
 
 ## Development Commands
 
-### Go backend
-
-The Go module is the repo root. Tests run with the standard toolchain — no Docker
-required for the smoke tier.
-
 ```bash
-make go-test         # SMOKE: build + vet + gofmt + OpenAPI-docs-fresh + sqlite unit/integration + coverage gate
-make test            # FULL: go-test + the sqlite-vs-PostgreSQL engine-comparison suite + the release
-                     #       upgrade suite + the frontend suite
+make go-test         # SMOKE: build + vet + gofmt + OpenAPI-docs-fresh + sqlite tests + coverage gate (GO_COVER_MIN, 80)
+make test            # FULL: go-test + sqlite-vs-PostgreSQL suites + release upgrade suite + frontend suite
+make test-repo-pgsql # repo/unit suite against PostgreSQL
 make test-upgrade    # upgrade databases written by published release binaries to this checkout
-make go-build        # Compile the binary to ./econumo (regenerates OpenAPI docs first)
-make go-run          # Run the server locally (reads .env; regenerates OpenAPI docs first)
+make ai-eval         # AI prompts against a real model (needs ECONUMO_AI_DSN; never part of go-test)
+make go-build        # compile ./econumo (regenerates OpenAPI docs first)
+make go-run          # run the server locally (reads .env)
 make go-lint         # build + vet + gofmt + OpenAPI-docs-fresh check
-make swagger         # Regenerate the committed OpenAPI docs (swag, pinned to go.mod)
+make swagger         # regenerate the committed OpenAPI docs
 
-# Or directly with the go toolchain (run from the repo root):
-go test ./...                        # all tests
-go build ./...                        # build everything
-go run ./cmd/econumo serve            # run the server (reads .env)
+go test ./...
+go run ./cmd/econumo serve
 go run ./cmd/econumo user:create "Name" user@example.test secret
+
+make web-install | web-run | web-test | web-lint | web-bundle   # pnpm install | dev (:9000, proxies /api to :8181) | vitest | oxlint | build
 ```
 
-The full suite needs a PostgreSQL; `make test` auto-provisions one via the
-compose stack, or set `DATABASE_TEST_PGSQL_URL` to an existing database.
-
-### Frontend (React/Vite) — in `web/`
-
-```bash
-make web-install   # cd web && pnpm install
-make web-run       # cd web && pnpm dev       (dev server, port 9000, proxies /api to :8181)
-make web-test      # cd web && pnpm test      (vitest)
-make web-lint      # cd web && pnpm lint      (oxlint)
-make web-bundle    # cd web && pnpm build     (production SPA build -> web/dist)
-```
-
-### Mobile app (Capacitor) — in `mobile/`
-
-The iOS/Android apps are a Capacitor shell around the `web/` SPA — `web/` stays
-the single frontend. App-specific behavior branches on `isNativeApp()`
-(`web/src/lib/platform.ts`, probes the injected `window.Capacitor` global — no
-Capacitor npm dependency in `web/`) and is dead code on the web. In app mode
-the SPA fetches `econumo-config.js` from the selected backend and merges ONLY
-`ALLOW_REGISTRATION`, `PASSWORD_LOGIN`, `INSTANCE_ID`, `MCP_URL` and `FEEDBACK` into `window.econumoConfig` (a fixed
-allowlist; the server's `VERSION` and `MIN_APP_VERSION` go to a separate
-store) — an app pointed at a self-hosted backend must report that backend's
-instance in product analytics, not none. The merge is per server: typing a
-server address on the auth screens fetches that server's config
-(`useServerConfigFor`, debounced), the previous server's keys fall back to the
-bundled defaults the moment a different server is requested, and a response for
-a server no longer selected is dropped. Screens that read merged keys subscribe
-to `useServerConfig`'s `revision` so a config arriving after first paint
-re-renders them. The oauth provider list is cached per server the same way
-(`providersQueryKey(configHost)`), so a switch never shows another server's
-providers. App and server version-check each
-other in BOTH directions, one hard floor per side; both floors live in the
-single shared `compat/versions.json`
-(Go embeds it, the SPA imports it — same pattern as `locales/`):
-`minServerVersion` is the oldest server the app accepts, `minAppVersion`
-(served as `MIN_APP_VERSION`) the oldest app the server accepts — crossing
-either hard-blocks the app (`AppUpdateBlock`); compatible-but-outdated pairs
-get soft nudges (the existing release `UpdateNotice` covers an outdated app,
-`ServerVersionNotice` an outdated server). Full rules in `mobile/README.md`.
-
-```bash
-make mobile-install   # cd mobile && pnpm install
-make mobile-sync      # build web/ + cap sync into ios/ and android/
-make mobile-ios       # sync + open in Xcode
-make mobile-android   # sync + open in Android Studio
-```
+`make test` auto-provisions PostgreSQL through the compose stack, or set
+`DATABASE_TEST_PGSQL_URL`.
 
 ### Publishing
 
-```bash
-make publish-dev   # build + push the multi-arch `dev` image to ghcr.io/econumo/econumo:dev
-                   # AND publish the `dev` channel to the private R2 bucket with ship
-```
-
-Releases (`latest` + `vX.Y.Z`) are cut by the GitHub release workflow
-(`.github/workflows/publish-release.yml`), not locally; its "Publish Dev"
-checkbox can also move the `dev` tag. The workflow's `branch` input selects
-the source branch (default `main`; a `release/*` branch for hotfixes of older
-versions). A release from `main` auto-creates `release/vX.Y.Z` at the released
-commit as the base for future hotfixes; a hotfix dispatches from a new
-`release/*` branch copied by hand from the fixed version's branch, and the
-workflow then creates no branch. `latest` only moves for the highest version
-released so far. See `.claude/skills/publish-release` for the full process.
-Everything publishes to `ghcr.io/econumo/econumo` only.
-
-**R2 release (ship).** Both `make publish-dev` and the release workflow also
-publish the cross-compiled linux binaries (`econumo-linux-{amd64,arm64}`), the
-systemd unit template `deploy/ship/econumo.service` and
-`deploy/ship/econumo.env.example` to the **private** Cloudflare R2 bucket `ship`
-with [ship](https://github.com/dmtrkzntsv/ship). Two Makefile targets, the same
-names in every ship project: `make ship-dist` builds (`release-binaries`) and
-stages the flat folder `dist/ship/` (ship rejects any other file;
-`SHIP_SKIP_BUILD=1` takes already-built binaries from `release-out/`), and
-`make ship-publish VERSION=… CHANNELS=…` runs `ship publish econumo --path
-dist/ship [--version $(VERSION)] [--channels $(CHANNELS)]` without building.
-ship writes its own `SHA256SUMS` and moves the channels. A release publishes the
-immutable version `vX.Y.Z` plus `latest`/`dev` only when their checkbox is set
-(exactly like the image tags); `VERSION=dev` (`make publish-dev`, the Publish
-Dev workflow) publishes only the moving `dev` channel. Hosts run `ship
-install|update econumo`. The unit is a TEMPLATE:
-only ship's placeholders (`{{SERVICE}} {{USER}} {{BIN}} {{BIN_DIR}}
-{{ENV_FILE}} {{DATA_DIR}} {{RUN_DIR}} {{UNIT}}`) are allowed, and it must not
-use `DynamicUser=`/`StateDirectory=`/`RuntimeDirectory=` (ship creates the user
-and directories). Credentials come from ship's config or `SHIP_R2_ENDPOINT`,
-`SHIP_R2_ACCESS_KEY_ID`, `SHIP_R2_SECRET_ACCESS_KEY` (Read & Write token; the
-bucket defaults to `ship`); in CI the GitHub secrets `R2_ENDPOINT`,
-`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` are mapped to them and
-`dmtrkzntsv/ship@v0` puts `ship` on the PATH. The workflows run both targets
-and the unit template from the workflow's own commit (`make -f
-.ship-tools/Makefile ship-dist SHIP_SKIP_BUILD=1
-SHIP_TEMPLATES=.ship-tools/deploy/ship`, then `ship-publish`), so hotfixes from
-release branches cut before ship still publish. Local use needs `ship` installed
-(`brew install dmtrkzntsv/tap/ship`).
+- `make publish-dev`: the `dev` channel on the private R2 bucket. `dev` and `edge` are R2
+  channels only; neither has a docker image.
+- **Edge**: every push to `main` that changes the binary runs
+  `.github/workflows/publish-edge.yml` (pushes touching only `docs/`, `.claude/` or Markdown
+  outside the embedded `prompts/` publish nothing) and moves the `edge` R2 channel;
+  production follows `edge`. No tag, no GitHub release. An edge build reports the
+  highest published GitHub release as its `VERSION` (`.github/scripts/latest-release.sh`), so
+  What's new, the update notice and new-account seeding behave as on that release; only
+  `VERSION_REF` (the commit) tells edge builds apart. A release of the newest version
+  re-dispatches Publish Edge, so `edge` is always main's head.
+- **Releases** (`latest` + `vX.Y.Z`) are cut only by `.github/workflows/publish-release.yml`;
+  see the `publish-release` skill. A release from `main` auto-creates `release/vX.Y.Z`;
+  hotfixes dispatch from a `release/*` branch copied by hand. `latest` moves only for the
+  highest version.
+- **R2 (ship)**: the same workflows publish the linux binaries, `deploy/ship/econumo.service`
+  and `deploy/ship/econumo.env.example` with [ship](https://github.com/dmtrkzntsv/ship):
+  `make ship-dist` stages `dist/ship/` (`SHIP_SKIP_BUILD=1` reuses `release-out/`),
+  `make ship-publish VERSION=… CHANNELS=…` publishes. The unit is a TEMPLATE: only ship's
+  placeholders (`{{SERVICE}} {{USER}} {{BIN}} {{BIN_DIR}} {{ENV_FILE}} {{DATA_DIR}} {{RUN_DIR}}
+  {{UNIT}}`), and no `DynamicUser=`/`StateDirectory=`/`RuntimeDirectory=`. Credentials:
+  `SHIP_R2_ENDPOINT`, `SHIP_R2_ACCESS_KEY_ID`, `SHIP_R2_SECRET_ACCESS_KEY`.
 
 ### Branch naming
 
-- `feature/<slug>` — feature work, and the default for EVERY change that is
-  not a bug fix (chores, docs, refactors, CI, dependency bumps).
-- `bug/<slug>` — bug fixes.
-- `release/vX.Y.Z` — reserved for releases (auto-created when releasing from
-  `main`; copied by hand from the previous release branch of the line for
-  hotfixes); never used for development work.
+- `feature/<slug>`: the default for every change that is not a bug fix (chores, docs,
+  refactors, CI included).
+- `bug/<slug>`: bug fixes.
+- `release/vX.Y.Z`: reserved for releases, never for development.
+
+## Rules for every change
+
+- **Regression plan**: any change to user-observable behavior updates the affected items of
+  `docs/regression-test-plan.md` in the same PR (verifiable outcomes, accurate 📱 markers).
+- **Analytics**: every new user-facing feature/action fires an event: add a key to `METRICS`
+  (`web/src/lib/metrics.ts`, `app`-prefixed camelCase) and call `trackEvent` at the success
+  point, preferably in the shared hook. `metrics-coverage.test.ts` fails on a key never fired.
+- **Offline**: a new write control reads `useOnline` (or is listed with a reason in
+  `OFFLINE_EXEMPT` / `OFFLINE_VIA_SHARED`, `web/src/lib/offline-coverage.test.ts`); a routed
+  page shows `OfflineNotice` or is listed in `offline-notice-coverage.test.ts`.
+- **Attention items** go to the Inbox (`web/src/features/inbox`, `useInbox()`), never a new
+  top banner (reserved for subscription, server-version and install notices).
+- **i18n**: every catalogue in `locales/` carries every key (`en` is the reference). Plurals
+  are one pipe-joined value read by `pluralPick`, not i18next suffixes.
+- **Env vars**: a new variable is documented in `docs/full.env.example` (and `.env.example`
+  only if most setups need it). App-owned config is prefixed `ECONUMO_`.
+- **Goldens**: regenerate with `UPDATE_GOLDEN=1 go test ./internal/test/{apiparity,mcpparity}/`,
+  then inspect the diff. Never hand-edit a golden.
+- **Transaction writes** bump the account revision and assign sort keys (see Database);
+  `revisionguard` fails otherwise.
+- **AI prompts** obey the data allowlist (see AI integration); each prompt builder has a guard
+  test on its exact key set.
+- **Comments**: only exceptional scenarios and non-obvious business or frozen-contract
+  rationale (the why). No comments restating a name or signature, no section dividers. Leave
+  Swagger `// @…` blocks and `// Code generated … DO NOT EDIT.` markers intact.
 
 ## Architecture
 
-### Feature packages (vertical slices)
-
-The backend is organized as vertical feature packages rather than horizontal
-layers. Each of the sixteen features (`account`, `admin`, `authserver`, `budget`, `category`, `connection`,
-`currency`, `imports`, `label`, `oauth`, `payee`, `recurring`, `system`, `tag`, `transaction`, `user`) is a single `internal/<feature>`
-tree (`internal/version` is a build-info leaf that archtest also auto-detects, not a slice) holding its own use cases, persistence, and HTTP edge; the entities and
-DTOs those use cases operate on live in the shared `internal/model` package
-(below), so a feature package is behavior-only:
+### Backend layout
 
 ```
-. (repo root = the Go module; web/ and deployment/ live alongside)
-├── cmd/econumo/main.go ............ binary entrypoint; dispatches serve / healthcheck / resource:action commands
-├── internal/
-│   ├── shared/ .................... dependency-free kernel: vo (value objects), errs (domain error taxonomy),
-│   │                                datetime (frozen wire/persistence layouts),
-│   │                                port (Clock/TxRunner/OperationGuard seams), reqctx (request-scoped
-│   │                                context values, e.g. caller timezone + log attrs)
-│   ├── model/ ...................... the shared type universe: every feature's entities (with their
-│   │                                invariant-preserving mutators), value objects, and request/result DTOs,
-│   │                                one file per feature (account.go, account_dto.go, ...); imports only
-│   │                                the shared kernel; part of the archtest kernel alongside `shared`
-│   ├── <feature>/ ................. one package per feature (account, budget, category, connection,
-│   │   │                            currency, imports, payee, system, tag, transaction, user); root package holds only
-│   │   │                            behavior — the entities/DTOs it operates on live in `internal/model`:
-│   │   │   <verb>.go .............   one file per use case or a closely related group (create.go,
-│   │   │                             update.go, delete.go, read.go, ...), naming a package-level `Service`
-│   │   │                             (or `ReadService`/`WriteService`) method per use case
-│   │   │   repository.go .........   the repository INTERFACE(s), in `model` types; account and budget
-│   │   │                             split theirs into role interfaces + a composite for wiring
-│   │   │   ports.go ..............   consumer-side interfaces for capabilities OTHER features provide
-│   │   ├── repo/ ..................  repository implementation (engine-adapter pattern, see below)
-│   │   ├── api/ ...................  HTTP edge: handlers + route registration (see API handler pattern below)
-│   │   └── mcp/ ...................  MCP edge (ten features have one): tool registration, mirroring
-│   │                                 api/ (see MCP endpoint below; prompts live in internal/web/mcp)
-│   ├── infra/ .................... engine-agnostic infrastructure shared by every feature:
-│   │   ├── storage/sqlc/ ......... sqlc config + per-engine queries (query/{sqlite,pgsql}) and generated code (gen/{sqlite,pgsql})
-│   │   ├── storage/migrations/ ... SQL migrations per engine ({sqlite,pgsql}); run on boot
-│   │   ├── operation/ ............ shared row-based idempotency guard (operation_requests_ids) for
-│   │   │                          client-supplied operation ids on create endpoints
-│   │   ├── auth/ ................ password hashing + AES email encryption
-│   │   ├── clock/ ................ time source abstraction
-│   │   ├── ai/ .................. OpenAI-compatible / Anthropic Messages client (AI integration); imports nothing internal
-│   │   └── mailer/ .............. transactional email; transport from MAILER_DSN (console stdout | Resend API | SMTP)
-│   ├── web/ ..................... HTTP-edge infrastructure shared by every feature (the Go server edge —
-│   │                              distinct from the repo-root web/, the React SPA): middleware, router,
-│   │                              response envelope (httpx), SPA server, apidoc — no feature logic
-│   ├── server/ .................. composition root: server.BuildAPI wires every feature (used by the
-│   │                              binary AND tests); glue_*.go files hold the cross-feature adapters
-│   │                              (see below)
-│   ├── cli/ ..................... the resource:action management commands (stdlib dispatch; no cobra)
-│   ├── config/ .................. environment configuration loading
-│   └── test/ .................... shared test support: dbtest, fixture, testkeys, enginecompare, archtest
+cmd/econumo/main.go      entrypoint: serve / healthcheck / resource:action commands
+internal/
+  shared/                dependency-free kernel: vo, errs, datetime, port, reqctx, sortkey
+  model/                 every feature's entities, value objects and request/result DTOs
+                         (<feature>.go, <feature>_dto.go); imports only shared
+  <feature>/             behavior only: <verb>.go use cases on a Service, repository.go
+                         (interfaces), ports.go (capabilities other features provide)
+    repo/                repository implementation (engine-adapter pattern)
+    api/                 HTTP handlers + routes.go (RegisterAPI)
+    mcp/                 MCP tools (ten features)
+  infra/                 storage (sqlc, migrations), operation, idempotency, auth, clock, ai,
+                         mailer, i18n, ratelimit, oidc, instance, txrevision, txorder, handoff
+  web/                   HTTP edge infra: middleware, router, httpx (envelope), endpoint, spa,
+                         apidoc, mcp
+  server/                composition root: server.BuildAPI wires every feature (binary AND
+                         tests); glue_*.go hold the cross-feature adapters
+  cli/ config/ logging/ version/ test/
 ```
 
-Not every feature has a `repository.go`/`ports.go` — e.g. `currency` has no
-per-user persistence shape (it's rates + conversion + admin lookups), so it
-keeps `read.go`/`admin.go`/`convertor.go` but no `repository.go`; `system` is
-similar — it's in-memory poller state only (no persistence at all), so it has
-no `repository.go` either. `imports` (the bank/phone transaction-import
-subsystem, spec in `docs/superpowers/specs/2026-08-15-transaction-import-design.md`)
-ships in stages: stage 1 (persistence + matcher core), stage 2 (the Apple
-Wallet push provider), stage 3 (the SimpleFIN pull provider), and stage 4
-(rule-based classification) are in. The
-root package holds no provider-specific code: each provider is a subpackage —
-`internal/imports/applewallet` (the push-event parser), `internal/imports/simplefin`
-(the bridge client + stored-row parser) — that plugs into the service's
-`EventParser` and `Provider` registries in `internal/server/server.go` (a new
-provider = one subpackage + one registration line). Rules (stage 4) live in
-the root package (`rules.go` matcher, `rule_*.go` use cases). The optional
-`Completer` (`internal/infra/ai`, an OpenAI-compatible / Anthropic Messages client)
-and its injection in `internal/server` are retained for future AI features;
-bulk rule suggestions have been removed. It has `repository.go`, `ports.go` (account /
-currency / transaction-creation ports, wired in `internal/server/glue_imports.go`),
-`repo/`, and `api/` with 28 routes under `/api/v1/import/` (`create-source`,
-`get-source-list`, `delete-source`, `link-account`, `ignore-account`,
-`unlink-account`, `ingest-apple-wallet-event`, `get-queued-event-list`,
-`import-queued-event`, `skip-queued-event`, `unskip-queued-event`, `retry-event`,
-`discard-event`, `get-transaction-import-list`, `claim-setup-token`,
-`get-credential-key`, `set-credential-key`, `list-external-accounts`,
-`sync-source`, `get-run-list`, `get-run`, `get-source-history`, `get-rule-list`, `create-rule`,
-`update-rule`, `delete-rule`, `preview-rule`, `apply-rule`).
-The package name is `imports`
-(not `import`, a Go keyword). No MCP surface yet.
+Features (18): `account`, `admin`, `authserver`, `budget`, `category`, `connection`,
+`currency`, `debt`, `imports`, `label`, `oauth`, `onboarding`, `payee`, `recurring`, `system`,
+`tag`, `transaction`, `user`. `authserver` is Econumo as an OAuth SERVER for MCP clients;
+`oauth` is Econumo as a CLIENT of Google/Apple/OIDC. `imports` (not `import`, a keyword) keeps
+each provider in a subpackage (`applewallet`, `simplefin`) registered in
+`internal/server/server.go`. Reports are hosted by `budget` (`report_*.go`).
 
-### Dependency rule
+**Dependency rule**: features never import features. The consuming feature declares a small
+interface in its own package (typed in `model`) and `internal/server` wires an adapter
+(`glue_<feature>_<purpose>.go`). Shared leaves never import a feature; `model` depends only on
+`shared`. Enforced by `internal/test/archtest`, which auto-detects feature packages.
 
-Features never import features. When one feature needs another's data (e.g.
-account needs a currency lookup, or budget needs to resolve a user), the
-*consuming* feature declares a small interface in its own package (typed in
-`model`), and `internal/server` wires a concrete adapter — usually a thin one
-implemented in a `glue_<feature>_<purpose>.go` file (e.g.
-`glue_account_currencylookup.go`, `glue_budget_userlookup.go`) — over the
-*providing* feature's public API at composition time. This keeps every
-feature package independently buildable and testable without pulling in its
-siblings.
+**Engine-adapter (sqlc) pattern**: sqlc generates one package per engine (`gen/sqlite`,
+`gen/pgsql`). A repo declares a `querier` interface in the canonical (sqlite) types, has two
+thin adapters (`sqlite.go` passthrough, `pgsql.go` conversion shim) chosen once in the
+constructor, and writes each method once with no per-driver branching. Reference repos:
+`internal/{tag,user,currency}/repo`. Exception: `internal/budget/repo/read.go` is hand-built
+dynamic SQL and branches by design.
 
-Shared leaves (`shared`, `model`, `web`, `infra`) never import a feature; the
-kernel (`internal/shared` + `internal/model`) imports nothing internal outside
-itself — `model` may only depend on `shared`. This is enforced by
-`internal/test/archtest`, which auto-detects feature packages (any
-`internal/<top>` not in its infrastructure set) so newly moved features come
-under enforcement without edits to the test.
+**API handlers** are thin named methods (the name carries the swag block) calling
+`internal/web/endpoint`: `Handle` (auth + JSON body), `HandleNoBody`, `HandlePublic`, which do
+require-user/decode/`Validate()`/call/envelope in a frozen order. Hand-written exceptions: CSV
+export, multipart import, query-param reads, login's raw `{token,user}`.
 
-### The engine-adapter (sqlc) pattern
+**Design decisions**: one binary with both engines linked in; SQLite is the reference engine
+and PostgreSQL must match byte-for-byte; stdlib-first (`net/http.ServeMux`, plain middleware,
+hand-written `Validate()`, stdlib CLI); no assembler layer (services return result DTOs).
 
-sqlc generates a SEPARATE package per engine (`gen/sqlite`, `gen/pgsql`) with
-distinct Go types, and the two dialects differ (`?` vs `$N` placeholders, float vs
-NUMERIC aggregates, date formats). A repo therefore:
+### MCP endpoint and OAuth server
 
-- declares a small `querier` interface in the **canonical (sqlite-generated) types**,
-- has two thin adapters — `sqlite.go` (native passthrough) and `pgsql.go` (whole-struct
-  conversion shim) — selected ONCE in the constructor by `cfg.DatabaseDriver`,
-- writes every method ONCE against the interface, so method bodies carry no
-  per-driver branching.
+`/mcp` is a second HTTP edge on the root mux, outside `/api`: the official Go SDK's Streamable
+HTTP handler in stateless JSON-response mode, same bearer auth as REST. Shared infra in
+`internal/web/mcp/`; features register tools from `internal/<feature>/mcp/`. Its golden suite
+is `internal/test/mcpparity/`.
 
-Reference repos: `internal/{tag,user,currency}/repo` (the `user` repo also
-covers password-reset requests, in `passwordrequest*.go` alongside the user
-queries). The one exception is `internal/budget/repo/read.go`, which is
-hand-built dynamic SQL (variadic `IN` lists, real per-engine value/date
-handling) and branches explicitly by design.
+`internal/authserver` is a hand-written OAuth 2.1 server so MCP clients connect by URL (guide
+`docs/mcp-setup.md`, spec `2026-10-03-mcp-oauth-design.md`):
 
-### API handler pattern
+- Enabled only when `ECONUMO_URL` is an `https://` origin with no path (plain http only on
+  loopback). Otherwise the five public routes answer a JSON 404 and already-issued OAuth
+  tokens stop being admitted.
+- Dynamic client registration (`POST /oauth/register`), PKCE S256 only, consent at the SPA
+  route `/oauth/authorize` (the SPA calls `get-authorization-request` then
+  `approve-authorization`/`decline-authorization`). Token errors are RFC 6749 JSON, not the
+  envelope.
+- Scopes: requested scopes containing `read` and not `mcp` grant `read`; anything else grants
+  `mcp`. `mcp` tokens are admitted only on `/mcp`; `read` tokens only on `GET` of the nine
+  paths in `middleware.ReadScopePaths`. Everything else gets the frozen 401.
+- Access tokens are `eco_oat_` rows, fixed 1 h; refresh tokens rotate, a replay of an old one
+  revokes the grant (the most recent one within 60 s is only refused). A new code exchange
+  replaces the user's other grants for that client, except for a global app, whose grants
+  for one user coexist (two Claude accounts on one Econumo account) up to
+  `MaxGlobalGrantsPerUser`, beyond which the least recently used one is revoked.
+- A self-registered app belongs to its first approver (`authserver.app_not_yours` for anyone
+  else, checked before the redirect URI); global apps come from the CLI's `app:register`.
+- The reclaim (`reset-password`, `user:change-password`) and `user:deactivate` revoke every
+  grant; `update-password` keeps them, like PATs.
 
-HTTP handlers are thin named methods under `internal/<feature>/api/` (the
-name carries the swag `@` annotation block); the body is one call into the
-generic combinators in `internal/web/endpoint`: `endpoint.Handle` (auth + JSON
-body), `endpoint.HandleNoBody` (auth, no body), `endpoint.HandlePublic`
-(no auth) — each doing require-user/decode/`Validate()`/call/envelope in the
-frozen order. Per-endpoint extras (e.g. `reqctx.AddLogAttr`) live in a small
-closure. A handful of endpoints stay hand-written because their shape is
-special: CSV export, multipart import, query-param reads, and login's raw
-`{token,user}` response. Routes are registered in
-`internal/<feature>/api/routes.go` (`RegisterAPI`). Request/result DTOs live
-in `internal/model/<feature>_dto.go`.
+### Frontend
 
-### MCP endpoint
+`web/src/`: `pages/` (routes), `features/`, `components/` (shadcn-style), `api/`, `hooks/`,
+`app/` (providers, router, i18n), `lib/`, `test/`. The shadcn CLI is not a dependency: add
+components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
 
-`/mcp` is a second, independent HTTP edge — mounted on the root mux next to
-`/health`, outside `/api`, so the REST `apiparity` scanner never sees it (its
-own golden suite, `internal/test/mcpparity/`, owns coverage instead). It's the
-official Go SDK's Streamable HTTP handler in **stateless, JSON-response**
-mode (no SSE, no server-held sessions — every tool call is a sub-second DB
-round trip). Auth is the same bearer-token middleware as REST (PATs are the
-intended credential for MCP clients). Shared edge infra lives in
-`internal/web/mcp/`; each feature that exposes MCP surface registers its own
-tools/prompts from an `internal/<feature>/mcp/` package, composed at
-`server.BuildAPI` exactly like `RegisterAPI`.
+- **Runtime config** (`window.econumoConfig`, `/econumo-config.js`): the Go server generates
+  the whole document (`internal/web/router`, written by `internal/web/spa`);
+  `web/public/econumo-config.js` is only the fallback for `pnpm dev` without a backend.
+  `VERSION` is the real running version and has no env override; `VERSION_LABEL`
+  (`ECONUMO_VERSION`) is display text only; `VERSION_REF` is the source revision. Persisted
+  caches are keyed by `getCacheBuster()` = `VERSION+VERSION_REF`. A change to the stored shape
+  that could be read by a build sharing that key bumps `FORMAT_VERSION` in
+  `transactionStore.ts`.
+- **Transactions live in IndexedDB**, not the localStorage query cache: database `econumo`
+  (`web/src/lib/db.ts`) with stores `pendingWrites`, `importKeys`, `accountTransactions`,
+  `meta`. `transactionStore.ts` is the only reader/writer; errors never surface, and an epoch
+  bumped on login/logout fences in-flight syncs. The `['transactions']` query is the
+  revision-driven sync (`web/src/features/transactions/{sync.ts,revisionTracking.ts}`): it
+  compares stored bucket revisions with `transactionsRevision` from `get-account-list` and
+  downloads only stale accounts through `get-account-transaction-list`. Spec
+  `2026-10-11-transactions-indexeddb-sync-design.md`.
+- **Offline writes** (`web/src/features/pendingWrites`, spec
+  `2026-11-08-offline-writes-design.md`): add/edit/delete a transaction and set a budget limit
+  work offline. Operations queue in IndexedDB with one `Idempotency-Key` each, one sender
+  (`sender.ts`, under a Web Lock), entry point `submit.ts`. Caches keep server rows only;
+  waiting changes are overlaid at read time (`overlay.ts`). Refused changes show in the
+  Inbox's "Not saved" section. Every other write is disabled offline through `useOnline`.
+- **Service worker** (`web/sw/sw.js`, production only): precaches the shell so the PWA starts
+  offline; never intercepts `/api`, `/mcp`, OAuth routes, `/.well-known`, `/health`; caches
+  nothing user-specific.
+- **App lock** (`web/src/features/appLock`, spec `2026-11-11-app-lock-design.md`): a per-device
+  PIN or pattern, frontend only, never sent to the server, no biometrics. The gate is in
+  `RequireAuth`, which renders `LockScreen` instead of its outlet.
+- **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, spec
+  `2026-11-01-onboarding-day-0-design.md`): steps `import`, `categories`, `accounts`, `plan`,
+  then client-side `home_screen` and `connect`. The client is thin: each of
+  `save-categories`, `save-accounts`, `save-plan`, `finish-import` is ONE server write in one
+  transaction (user row lock, then the operation-id claim), idempotent on its `id`. Progress
+  is the `onboarding` user option; `completed` is terminal and written only by
+  `complete-onboarding`. Onboarding never creates debts.
+- **CSV import** (`web/src/features/csvImport`, spec `2026-11-16-csv-import-wizard-design.md`):
+  the step wizard behind Getting started's Import step and Settings → Data; `prepareRows` builds
+  both the preview and the upload.
+- **Analytics** (`web/src/lib/analytics.ts`, the only file naming the vendor): identified
+  only (nothing is sent without a session), hashed user id, synthetic `$host` so a
+  self-hosted hostname never appears in a payload. Gated by the per-user `analytics` option
+  (`update-analytics`). The per-user `ai` option (`update-ai`) is the AI opt-out.
+- **Other surfaces**: Reports (`/reports`: net worth and spending; `get-flow-report`'s budget scope reuses `BuildBudgetPlan`, so it equals the Plan), the sidebar "What's new" card
+  (`features/whatsNew`, driven by `last_seen_version`), the feedback form
+  (`features/feedback`, posted from the browser).
 
-**MCP OAuth** (`internal/authserver`, not to be confused with `internal/oauth`,
-which is Econumo as a *client* of Google/Apple/OIDC): a hand-written OAuth 2.1
-authorization server so MCP clients (Claude, Codex) connect by URL alone and
-sign in through the browser instead of pasting a PAT. Setup guide:
-`docs/mcp-setup.md`; design: `docs/superpowers/specs/2026-10-03-mcp-oauth-design.md`.
-It is enabled only when `ECONUMO_URL` is an `https://` origin with no path (plain `http://`
-only on a loopback host: `localhost`, `127.0.0.1`, `[::1]`; issuer = `scheme://host`,
-resource = `<issuer>/mcp`). A path other than `/` is refused because discovery, `/mcp` and
-every OAuth route are root-mounted, so a path-based issuer could not publish its RFC 8414 /
-RFC 9728 metadata. Any other value, a path included, leaves it disabled and `serve` logs one
-WARN, because refresh tokens, client secrets and bearer tokens must not cross a network in
-the clear. The handler is always mounted on the root mux, but while disabled all five public
-routes answer a JSON 404 and `/mcp` sends no `WWW-Authenticate`.
-- Discovery: `/.well-known/oauth-protected-resource[/mcp]` and
-  `/.well-known/oauth-authorization-server`; an unauthenticated `/mcp` 401 adds
-  `WWW-Authenticate: Bearer resource_metadata=…, scope="mcp"` (body unchanged, REST 401s untouched).
-- `POST /oauth/register`: open dynamic client registration (public clients, or
-  `client_secret_post`/`client_secret_basic`). Redirect URIs must be https (ASCII host
-  only) or http on a loopback host (`127.0.0.1`, `[::1]`, `localhost`; the port is
-  ignored when matching), at most 2048 bytes; clients never approved are purged
-  on the next registration once 30 days old, and at most 1000 are kept, oldest out first, so
-  anonymous registration cannot grow the database without bound. Registration is behind the per-IP per-endpoint rate cap; the token
-  endpoint has no limiter of its own.
-- Consent lives at the SPA route `/oauth/authorize`. The session is a localStorage
-  bearer token, so the browser cannot carry it to a Go-rendered page: the SPA calls
-  `get-authorization-request` and then `POST /api/v1/authserver/approve-authorization`
-  (or `decline-authorization`) and navigates to the returned `redirectUrl`. An unknown
-  client or unmatched redirect URI is an error page that never redirects; any other
-  request fault yields an error `redirectUrl`, but the page shows a "Return to {host}"
-  button instead of navigating on its own. `code_challenge` must be a 43-char base64url
-  S256 challenge, `state` at most 1024 bytes. Any requested `scope` is accepted (on
-  authorize and refresh) and `mcp` is always granted. Approve takes the user row lock and
-  re-checks that the presenting session is unrevoked before storing the code with the
-  generation read under that lock, so a reclaim racing the approval leaves no code behind.
-  The Allow button stays disabled until a real pointer/key event or ~500 ms of the page
-  being visible and focused (double-clickjacking guard).
-- `POST /oauth/token`: PKCE S256 only; `resource`, when sent, must be
-  `<ECONUMO_URL>/mcp` (trailing slash tolerated), else `invalid_target`. Errors are RFC 6749
-  JSON, not the envelope, with `Cache-Control: no-store`.
-- Access tokens are `access_tokens` rows of kind `oauth` / scope `mcp` (`eco_oat_…`, fixed
-  1 h, linked to their grant by `grant_id`), admitted only on `/mcp` — anywhere else they
-  get the frozen 401. Turning OAuth off also stops admitting already-issued OAuth access
-  tokens on `/mcp` (the chain passes `AllowMCPScope: authSrv.Enabled()`). Refresh tokens
-  rotate on every use; a grant idles out 90 days after its last refresh. Every rotated-away
-  hash is kept in `oauth_refresh_tokens_spent` for as long as the grant row lives. Replaying
-  the token rotated away most recently, within 60 s, is refused with `invalid_grant` and
-  leaves the grant alone (two processes sharing credentials); a replay of any older spent
-  token at any age, or of the latest one after 60 s, is treated as theft and revokes the
-  grant and its tokens. A successful code exchange revokes the user's other grants for the
-  same client (re-authorizing replaces the connection). After successful code exchanges and
-  refreshes, at most once every 10 minutes per process, it purges, best-effort and outside
-  the transaction, expired codes and grants and `oauth` access tokens revoked/expired more
-  than 30 days ago.
-- Revocation: `revoke-connected-app` takes the user row lock first. The reclaim
-  (`reset-password`, CLI `user:change-password`) and `user:deactivate` revoke every grant and
-  every `oauth` token in their own transaction (through the user feature's
-  `MCPGrantRevoker` port); `update-password` keeps them, like PATs. A code approved
-  before a reclaim fails at exchange via the credentials-generation fence.
+### i18n
 
-### Frontend architecture (React 19 + Vite)
-
-Directory structure in `web/src/`: `pages/` (routes), `features/`, `components/`
-(shadcn-style UI), `api/` (typed API clients), `hooks/`, `app/` (providers,
-router, i18n setup), `lib/`, `locales/`, `test/`. The shadcn CLI is not a dependency (its tree
-brought unpatchable advisories into the lockfile): add components with `pnpm dlx shadcn add`;
-its Tailwind helpers are a copy in `src/shadcn-tailwind.css`. Anything that waits on the
-user (share invites, imported transactions to review, failed imports, failing
-syncs) surfaces in the Inbox (`web/src/features/inbox`, `/inbox`), fed by one
-`useInbox()` hook that also drives the sidebar badge; new attention items go
-there, never into a new top banner (that slot is reserved for the subscription
-and server-version notices, and the install-the-app banner,
-`web/src/features/install/InstallBanner.tsx`, which also tops the signed-out
-`AuthFrame` pages); `TopBanner` in `web/src/app/layouts` shows only one of them
-at a time, in that order). Runtime config
-(`window.econumoConfig`) is served at `/econumo-config.js`: for a running
-instance the Go server generates the whole document (see the "Web UI config"
-bullet below); `public/econumo-config.js` is only the static fallback used
-when there is no Go server in front of the SPA (the mobile app's bundled
-WebView, `pnpm dev` without a backend). Versions are two separate keys:
-`VERSION` is the real running version (`getVersion()` — every comparison:
-analytics `$app_version`, the update check, the mobile
-compatibility floors), `VERSION_REF` the source revision of the build
-(`getVersionRef()`, `""` when unknown; `internal/version.Ref()`: the
-ldflags-stamped `version.Commit`, else the toolchain's `vcs.revision`), which only
-keys the persisted caches — the query-cache and IndexedDB busters are
-`getCacheBuster()`, `VERSION+VERSION_REF`, so a published dev deploy (every dev
-build reports `VERSION` `dev`) restores nothing an older build cached. A build with no
-ref (a bare `docker compose up --build`, which has no `.git` in its context) or one
-from a dirty tree shares its key with the previous build; bump `FORMAT_VERSION` in
-`transactionStore.ts` when such a build changes the stored shape — `VERSION_LABEL` is the text the UI DISPLAYS
-(`getVersionLabel()` — the sidebar footer and the settings row, nothing else),
-set by the runtime `ECONUMO_VERSION` and falling back to `VERSION`. Vite also
-inlines a build-time `ECONUMO_VERSION` as the bundle's own version (the Docker
-build arg of the same name sets it per image build, default `dev`) — that one
-IS a real version, used by the mobile app where no server config is present;
-`ECONUMO_COMMIT` (the build arg and env var of the same name, set by both publish
-workflows and the Makefile from the checked-out sha) is inlined the same way as the
-bundle's own `VERSION_REF`.
-The sidebar's "What's new in vX.Y.Z" card (`web/src/features/whatsNew`) shows when the
-running `VERSION` is a release newer than the user's `last_seen_version` option (absent =
-an existing user who upgraded; new accounts are seeded with the running release, a `dev`
-build seeds and shows nothing; the option only moves forward; web only, never in the native
-app); opening `https://econumo.com/releases/<version>` or
-dismissing it writes the running version through `update-last-seen-version`. An upgrade
-into a new minor line links that line's `.0` notes (v1.6.x -> v1.7.2 shows v1.7.0), a patch
-upgrade within the line the running patch. Hidden until onboarding is completed.
-Lint is oxlint, tests are vitest (`pnpm test`).
-
-**Reports page** (`/reports`, `web/src/features/reports`; an icon before the sync button in the
-sidebar footer, not a menu entry): Net worth and Spending, plus a "Suggest a report" card that
-opens the feedback form on its feature-request type. All read the report routes above. The tab list is stored per user on
-the device only (localStorage `econumo.reportTabs`) and Reports always opens on the FIRST tab.
-Every report query key is invalidated after any successful mutation
-(`web/src/lib/appQueryClient.ts`), so a report never shows stale figures.
-
-**Service worker** (`web/sw/sw.js`, registered by `web/src/lib/serviceWorker.ts`, production
-web builds only, never in the native app): it makes the installed PWA start offline. A Vite
-plugin in `web/vite.config.ts` writes `dist/sw.js` after the build, prepending the precache
-list (the bundle, the manifest and the icons it and `index.html` name)
-and a build hash, a digest of the worker and those files rather than the release version (every
-dev deploy reports `dev`), so a deploy that changes any of them installs a new worker
-(`skipWaiting` + `clients.claim`, every other shell and the runtime cache dropped on activate).
-Navigations are network-first with the shell cached under `/` (Go's file server redirects
-`/index.html`); `/assets/*` is cache-first; other shell files network-first. Network-first falls
-back to the cache after 4 s, body included, so a dead connection opens the app in about 4 s, and
-on a 5xx or 404 when a copy exists (the server has these files and answers client routes with the
-shell, so those are from a proxy whose upstream is down). `/api`,
-`/mcp`, the OAuth server routes, `/.well-known`, `/health`, `/_` and liltag are never intercepted,
-and nothing user-specific is cached (the data lives in IndexedDB, below). Two rules keep an
-offline launch consistent: the offline `/` is only ever the precached one (a newer build's page
-would name a bundle that is not cached), and `econumo-config.js` lives in the `econumo-config`
-cache, which outlives every worker. Only the page that booted with a config stores it
-(`rememberRunningConfig`), the worker just reads it, and a page opened from the cached shell gets
-the cached config even if the server answers that request. Its
-`VERSION_REF` keys the stored data (`getCacheBuster`), so a worker that updates while the page
-stays open must not make the next offline launch discard the transactions; the price is that
-such a launch runs the new bundle over data the previous build stored, until it is next online,
-so a change that breaks reading stored data must bump `FORMAT_VERSION`, which both the store and
-the query cache key on. "Clear cache and reload" also asks
-the worker to download its shell files again. Install and refresh share one
-check: nothing changes until every file has arrived and belongs to this build, so an unreachable
-server, a redirect, an HTML page under an asset's name, a shell page naming no asset (a proxy's)
-or a server already on another build leave the offline copy in place. The hook's lock
-then lasts until that answer too (at most 60 s).
-
-**Transactions are not in the localStorage query cache; they live in IndexedDB.** One
-database, `econumo` (`web/src/lib/db.ts`), holds three stores: `importKeys` (the SimpleFIN
-data key, migrated once from the old `econumo-import` database), `accountTransactions`
-(one row per account: its `transactionsRevision` and transactions) and `meta` (`buster`,
-`userId`, `savedAt`, plus a copy of the query-cache snapshot). `web/src/lib/transactionStore.ts` is the only reader/writer: loads
-are readonly (a readwrite transaction only to wipe another user's or build's data), waits that hold boot
-or auth time out after 1.5 s (a slow database is no failure and stays on), background writes
-are never awaited, and errors never surface (a broken IndexedDB turns the store off for the
-session; the sync keeps working in memory). `clearTransactions` (called by
-`clearPersistedQueryCache` on every login and logout) bumps an epoch
-that fences any in-flight sync so it cannot write the previous user's data back. A full reload
-never clears: `markForReload` sets every stored bucket's revision to `RELOAD_REVISION` (-1)
-and keeps its rows, behind the same epoch fence, so a reload whose downloads fail (a server
-unreachable while the browser reports online) still leaves the history readable offline. A stored
-`buster`/`userId` that no longer matches wipes the store on load without an epoch bump. The
-query-cache restore seeds `['transactions']` from IndexedDB inside `restoreClient` whenever
-a session token exists, independent of the localStorage snapshot: `meta.userId` must be the
-session's user (`sessionUserId`, stored by `setToken` at login/oauth exchange next to the token,
-filled in once from `get-user-data` for older sessions; a snapshot `user` must match it too;
-the login clear can time out, so the store alone does not prove its owner), `meta.buster`
-must be this build's, and without the
-snapshot's accounts every stored bucket is shown until the refresh sync corrects the set. A
-snapshot of this release past its 24 h `maxAge` is kept (re-stamped) when the store seeds, so
-an offline start after a day away shows data instead of the boot loader. The persister also
-copies each snapshot into the store (`putSnapshot`, throttled like the localStorage write,
-fenced by the epoch, dropped with the buckets when another user writes); the restore uses
-that copy when localStorage holds no snapshot of this release, so a device that lost its
-localStorage but kept IndexedDB still starts offline. That
-key's `queryFn` is the revision-driven sync
-(`web/src/features/transactions/{sync.ts,revisionTracking.ts}`): it compares the bucket
-revisions with the `transactionsRevision` of `get-account-list` and calls
-`get-account-transaction-list` with `accountIds` naming only the stale accounts (no request
-when none are stale) for accounts whose stored revision changed (over 200 of them go one by
-one). An account with no stored bucket (first load, resumed load, new account), a bucket marked
-for reload and every account on a full reload go in requests packed by size (`packDownloads`:
-by the account's `transactionsCount`, largest first, small accounts sharing a request of up to
-2,000 rows, an account that big or bigger alone; one request per account against a server
-without counts), at most two in flight, each request's buckets written to the store in the
-background as they arrive, so an interrupted first load resumes with only the missing
-accounts; the list lands once every account is in.
-A full reload drops the in-memory state, so a retry after it fails resumes from the store,
-downloading only the buckets still marked. It reads
-IndexedDB only while the page holds no synced or restored list (first boot, after a
-login/logout); otherwise the buckets come from memory: the cached list regrouped
-by account under the revisions it was synced at. A write whose response carries no
-transactions (a classification merged or deleted, a recurring template linked or deleted)
-patches the list through `patchTransactions`, which cancels a sync in flight (it read the
-rows before the write and would put them back) and runs it again on the patched list.
-Hidden-folder accounts are included and pending share invites skipped; against a server
-whose accounts carry no revisions it falls back to `get-transaction-list` (hidden-folder
-account pages then show no transactions). The user's own edits are recorded locally without
-a download when the response revision is exactly +1 of the stored one. The sync button
-(`ApplicationLayout`, via `useLongPress`): a tap is an incremental refresh; holding it
->= 600 ms or Shift+click is a full reload (every account re-downloaded, toast,
-`METRICS.DATA_FULL_RELOAD` with `source: 'sync_button'`). The same full reload
-(`useFullReload`, `web/src/features/transactions/useFullReload.ts`) is the last row of
-the Settings page's Data group (not inside Import & export), "Clear cache and reload" (`source: 'settings'`; no confirmation).
-The hook ignores a second trigger while its reload runs (until the download lands or fails
-once, or pauses offline), and the row is disabled for that time. Offline it clears nothing,
-only toasting `settings.sync.full_reload_offline`.
-
-**Product analytics rule:** every new user-facing feature/action MUST fire an
-analytics event — add a key to `METRICS` (`web/src/lib/metrics.ts`, frozen
-`app`-prefixed camelCase names; the collector's snake_case name derives
-automatically) and call `trackEvent` at the action's success point (mutation
-`onSuccess`; or inside `mutationFn` after the API call for hooks with a dedupe
-short-circuit, e.g. the classification creates). Prefer the shared hook/store
-choke point over per-page call sites so every surface (pages, dialogs, inline
-creates) is covered once. `web/src/lib/metrics-coverage.test.ts` fails the
-suite if a `METRICS` key is never fired; a catalogue key may only be excused
-via its documented `NOT_WIRED` list. Analytics are identified, never anonymous:
-the collector receives authenticated sessions only. Delivery is the
-Twillingate JS SDK (`web/src/lib/analytics.ts`, the only file naming the
-vendor), injected from `https://t.econumo.com/js/twillingate.js` on the first
-capture — it cannot be bundled, the served file carries the collector's
-origin — as the named instance `econumo` (the cloud's liltag snippet owns the
-default one), `identity: "identified"`, no consent (so it keeps nothing on the
-device, sends `$consent: 0` and no `$install_id`, and detects `$os`/`$browser`/
-`$device` itself) and no automatic tracking. Twillingate is the only sink —
-there is no `window.dataLayer`. `trackEvent` sends nothing without a session
-token (login/register page views and the pre-login auth events go nowhere);
-`PAGE_VIEW` goes out as a real `$page_view` (no `$referrer`) and every other
-metric as a product event carrying its `eventData`. Both kinds carry the
-system keys `$host` (synthetic, below), `$path` (the route with every UUID
-templated to `:id`) and `$app_locale` (the UI language); `$device` is left to
-the SDK's detection. The wrapper holds calls until the SDK
-has loaded AND the user id is set (the boot page view fires before
-`get-user-data` resolves), discarding anything still unattributed on
-logout/401, and flushes the SDK before every identity change, because the SDK
-reads identity at flush time — so every batch carries a hashed user id (`$user_id`, a truncated
-SHA-256 over the user's id, computed client-side in
-`web/src/lib/analyticsId.ts`) and a
-per-instance group (`$group_id`, the bare per-deployment digest from
-`internal/infra/instance`; `$group_name`, the same `$host` value every event
-carries — `econumo.com`/`*.econumo.com` verbatim, every other hostname as
-`selfhosted_<instance-digest>` (`isCloudHost`/`analyticsHost` in
-`web/src/lib/metrics.ts`), so a self-hosted deployment's real hostname never
-appears in an event payload (the browser's request still discloses it via the
-mandatory `Origin` header, which the collector does not record)),
-plus session-wide account-profile facts (`web/src/lib/analyticsProfile.ts`:
-total counts of connections, budgets, accounts, categories, payees, tags and
-labels — active, hidden and archived alike, unaccepted invites excluded — plus
-`signup_year`, `months_since_signup` and `import_apple_wallet` (`on` when the cached
-source list contains an Apple Wallet integration, `off` otherwise; omitted
-until the source list loads)) and the chosen `theme` (`system`/`light`/`dark`, the
-local preference, not the resolved appearance), stamped onto
-each event at capture time (the SDK has no custom batch attributes). A per-user
-`analytics` option (`users_options`, on by default) gates capture, is
-mirrored to `localStorage` for a synchronous boot-time check (`get-user-data`
-resolves after the first pageview), and is toggled via
-`POST /api/v1/user/update-analytics`.
-
-### i18n (`locales/`, `internal/infra/i18n`, `web/src/app/i18n`)
-
-Translations live in per-language catalogues `locales/<lang>.json` — currently
-11: `de`, `en`, `es`, `fr`, `it`, `nl`, `pl`, `pt`, `ru`, `uk`, `zh` — shared by
-both stacks, no per-stack duplication. Every catalogue must carry every key
-(`en` is the reference; enforced by `internal/test/i18ntest`). The Go side embeds them (`package locales`,
-`go:embed *.json` in `locales/embed.go`, read via `locales.FS`); the SPA
-imports the same files through Vite JSON imports for `react-i18next`. Keys are
-namespaced to mirror `web/src/features/<name>` plus three cross-cutting
-namespaces: `common`, `errors` (error-code catalogue, see the envelope section
-above), and `emails` (backend-rendered mail). `{var}` placeholders use the same
-`{name}` syntax in both stacks. Adding a language means a new
-`locales/<lang>.json` plus entries in `i18n.Supported`
-(`internal/infra/i18n/i18n.go`), registering the catalogue in `resources`
-(`web/src/app/i18n.ts`) and `getLocaleOptions()` (`web/src/lib/config.ts`);
-the `internal/test/i18ntest` guards derive their language list from
-`i18n.Supported`, so they cover the new catalogue automatically.
-- **Backend runtime**: `internal/infra/i18n` (`i18n.T(lang, key, params)`) translates
-  server-rendered text — the password-reset email, and the error `message`/`errors`
-  strings on both edges (REST envelope and MCP tool errors) for errors that carry a
-  catalogue code. The `Language` middleware resolves `Accept-Language` to a supported
-  two-letter tag and stashes it in `reqctx`; the middleware chain is
-  `requestid -> accesslog -> recover -> cors -> timezone -> language -> [auth]`
-  (`internal/web/middleware/middleware.go`).
-- **Frontend runtime**: `web/src/app/i18n` wires `react-i18next`; UI language
-  choice persists in `localStorage` (`locale()` in `web/src/lib/config.ts`) and
-  is applied via `LanguageSelector` (`web/src/components/LanguageSelector.tsx`,
-  surfaced on auth pages and in Settings). `apiErrorMessage`
-  (`web/src/lib/apiError.ts`) renders a failed response from the envelope's
-  server-translated strings: the first field error when present (the top-level
-  message is then the generic form label), else `message`; `apiFieldErrors`
-  serves inline per-field form errors.
-  `pluralPick` (`web/src/lib/plural.ts`) reads pipe-delimited catalogue values
-  (`"one | many"`, Russian `"one | few | many"`) and picks the variant via
-  `Intl.PluralRules` — i18next's own plural suffixes are not used, so all
-  plural strings are authored as a single pipe-joined value. The selected
-  language is also persisted server-side (`users.language`, default `en` —
-  written by `update-language` and on login from `Accept-Language`; read back
-  as the stored-language fallback for header-less authenticated requests on
-  both edges, and reserved for future background email rendering).
-- **Guards** (`internal/test/i18ntest`, run inside `make go-test`): catalogue
-  key parity of every language against `en`, `{var}` placeholder-set parity per key,
-  frontend-source `t()`-call key coverage against the catalogue, two-way
-  coverage between `errs.AllCodes` and the `errors.*` catalogue keys (every
-  registered code has a translation and vice versa), and that every mailer
-  email key has an `emails.*` entry in every language.
+Catalogues `locales/<lang>.json` (11: `de en es fr it nl pl pt ru uk zh`) are shared by both
+stacks: Go embeds them (`locales/embed.go`), the SPA imports them. Keys are namespaced like
+`web/src/features/<name>` plus `common`, `errors` (the error-code catalogue) and `emails`.
+`{var}` placeholders in both stacks. The backend (`internal/infra/i18n`) renders emails and
+coded error messages; language = `Accept-Language` → stored `users.language` → `en`. To add a
+language use the `add-language` skill. Guards in `internal/test/i18ntest`: key and placeholder
+parity, frontend `t()` coverage, two-way coverage with `errs.AllCodes`, mail keys.
 
 ## Testing
 
-Tests live alongside the Go code:
-- `*_test.go` unit/integration tests per package (sqlite via `internal/test/dbtest`;
-  `dbtest.NewSQLite` opens through the production opener `sqlite.Backend.Open`,
-  so tests get the same connection settings as `serve`: the frozen datetime
-  layout DSN parameters, `foreign_keys = ON`, one connection). Feature API
-  harnesses and the CLI test env go through the same opener — never open a
-  test SQLite with a raw `sql.Open`, or rows land in the driver's default
-  `time.Time.String()` form that production no longer writes.
-- `internal/test/apiparity/` — the shared API scenario catalogue: every registered
-  route is replayed against the REAL production handler (`server.BuildAPI`).
-  Two consumers: the untagged **smoke suite** (every `make go-test`) diffs each
-  scenario's responses against committed golden files in `testdata/golden/`
-  (normalized: generated UUIDs, datetimes, bearer tokens redacted), and the build-tagged
-  parity suite below. Guard tests enforce that every route has a scenario, the
-  scenario count and scanned-route count never shrink, and no golden is orphaned.
-  Regenerate goldens with `UPDATE_GOLDEN=1 go test ./internal/test/apiparity/`,
-  then INSPECT the diff — a golden change means observable behavior changed;
-  never hand-edit a golden. If route-registration files move, update
-  `handlerGlobs` in `guard_test.go`. For a 3xx response (the oauth callback error
-  redirects) the harness records the response as `Location: <value>` instead of a
-  body, so the golden captures the redirect target rather than an empty page.
-- `dbtest.New(t)` selects the engine by `DBTEST_ENGINE` (default sqlite; `pgsql`
-  under `-tags enginecompare` → Postgres, each test in its own schema). `make
-  test-repo-pgsql` reruns the whole repo/unit suite against PostgreSQL so the
-  pgsql adapters + generated queries are exercised, not just the parity
-  catalogue; it is part of `make test` and the CI regression job. Raw SQL
-  in a test must use `db.Rebind(query)` for `?`→`$N`, and decimal assertions
-  compare normalized `vo.Decimal` values (sqlite text vs pgsql NUMERIC differ).
-- `internal/test/enginecompare/` — the strongest contract: replays the same
-  catalogue on BOTH SQLite and PostgreSQL and asserts byte-identical
-  responses (build tag `enginecompare`).
-- `internal/test/upgradetest/` — the release upgrade suite (build tag `upgrade`, `make
-  test-upgrade`, its own CI job; linux only). Every other suite starts from an empty database, so
-  none can see a migration that misbehaves only on a database an older release left behind (#413).
-  For the newest patch of every minor line from v1.2.0 on (read from the git tags;
-  `ECONUMO_UPGRADE_FROM` overrides) and for SQLite and PostgreSQL, it downloads the release's
-  `econumo-linux-<arch>` from GitHub Releases (checked against `SHA256SUMS`, cached in
-  `ECONUMO_UPGRADE_CACHE`), boots it on an empty database, seeds a household through its HTTP API
-  (version-tolerant: fields an old release lacks are ignored, routes it lacks are skipped), records
-  its reads, then boots this checkout's binary on the same database (twice) and requires: a schema
-  equal to a fresh install's (columns by name, indexes, foreign keys), the same migration set, no
-  newly applied migration numbered below the release's newest one (the hazard behind #413; past
-  cases are allowlisted in `releasedOutOfOrder`), the release's sessions and PATs still valid and
-  login working, every value the release returned still returned (extra fields and rows allowed;
-  changes a release made on purpose are listed in `intended`, scoped to older sources), exact
-  balances and budget figures, working writes, and no ERROR log line. A new migration therefore
-  needs a version above every RELEASED one, a hotfix release included.
-- `internal/test/fixture` — shared fixture builder (users, accounts, access tokens, ...);
-  `internal/test/authstub` — a stub `middleware.TokenAuthenticator` for feature api tests
-  (the bearer token IS the user id string).
-- `internal/test/mcpparity/` — the MCP counterpart to `apiparity`: a golden-file JSON-RPC
-  scenario catalogue (`initialize`, `tools/list`, `prompts/list`, each tool/prompt)
-  replayed against the real `server.BuildAPI` handler over `/mcp`,
-  normalized the same way as the REST goldens. Runs in the smoke tier and, under
-  `-tags enginecompare`, against both engines. Regenerate goldens with
-  `UPDATE_GOLDEN=1 go test ./internal/test/mcpparity/`, then INSPECT the diff — same rule
-  as `apiparity`.
-- `internal/test/revisionguard/` — guards the per-account `transactions_revision` counter
-  (see "Transaction revisions" below): replays the `apiparity` and `mcpparity` catalogues plus
-  guard-only scenarios against the real `server.BuildAPI` handler and fails when any account's
-  transaction fingerprint (rows, labels, author/recurring links, the display names and avatars
-  of the authors) changes without its revision moving. Smoke on sqlite; under
-  `-tags enginecompare` also on PostgreSQL. A new write path that touches an account's
-  transactions fails here until it bumps, and one that stores a row without its sort keys
-  (see "Transaction order") fails here too.
-- `internal/infra/oidc/oidctest` — an in-process fake OpenID provider (discovery, authorize,
-  token, JWKS, userinfo, end-session) used to drive the real `internal/oauth` callback through
-  `httptest`, so provider-flow tests exercise actual protocol code rather than stubbing it out.
-
-### Manual regression test plan
-
-`docs/regression-test-plan.md` is the canonical manual regression checklist
-(all modules, mobile/tablet/desktop viewports, multi-user sharing scenarios).
-**Any change to user-observable behavior MUST update the affected checklist
-items in the same PR** — add cases for new features, edit changed flows,
-delete removed ones, and add an item for any regression that escaped to
-production. Keep items phrased as verifiable outcomes and keep the 📱
-(mobile/tablet) markers accurate.
-
-Coverage gate: `make go-test` enforces a cross-package minimum (`GO_COVER_MIN`,
-default 80). CI surfaces the coverage % in the Actions job summary plus an HTML
-artifact (`.github/workflows/go-tests.yml`).
+- `*_test.go` per package on sqlite through `internal/test/dbtest`. Always open test SQLite
+  through `dbtest` (the production opener), never a raw `sql.Open`. `dbtest.New(t)` picks the
+  engine by `DBTEST_ENGINE`; raw SQL in tests uses `db.Rebind`, and decimals compare as
+  normalized `vo.Decimal`.
+- `internal/test/apiparity/`: every registered route replayed against the real
+  `server.BuildAPI` handler and diffed against goldens in `testdata/golden/`. Guards: every
+  route has a scenario, counts never shrink, no orphan golden. If route files move, update
+  `handlerGlobs` in `guard_test.go`.
+- `internal/test/mcpparity/`: the same for `/mcp`.
+- `internal/test/enginecompare/` (tag `enginecompare`): the catalogues on SQLite and
+  PostgreSQL must answer byte-identically.
+- `internal/test/revisionguard/`: fails when an account's transaction fingerprint changes
+  without its revision moving, or a row is stored without sort keys.
+- `internal/test/upgradetest/` (tag `upgrade`, linux): boots each minor line's released
+  binary, seeds it, then upgrades to this checkout and requires a schema equal to a fresh
+  install's and the same reads. Intended behavior changes are listed in `intended`.
+- AI evals (tag `aieval`): `internal/{imports,onboarding}/aieval_test.go` drive the production
+  prompt builders against a real model, in English and Russian; an area fails under
+  `aieval.PassThreshold` (0.90). Fix the prompt or the case, never lower the threshold.
+- Helpers: `internal/test/fixture`, `authstub` (the bearer token IS the user id),
+  `internal/infra/oidc/oidctest` (in-process fake OpenID provider).
 
 ## Configuration
 
-The Go server reads its environment from `.env` (see `.env.example`). Key vars:
+The server reads `.env`. `docs/full.env.example` documents every setting; `.env.example` is
+the quick-start subset. Non-obvious points:
 
-- `DATABASE_URL` — `sqlite:///abs/path/db.sqlite` or `postgres://…`. Selects the engine.
-  Required, and sourced from `.env` only — it is NOT baked into the image.
-- `PORT` — HTTP listen port (required by the server), from `.env`. The image keeps a
-  fallback `PORT=80` (compose maps `8181:80`); for a host `go run`, set a non-privileged
-  port (e.g. `8181`) in `.env`.
-- Auth tokens are stored in the database (`access_tokens`) — there are no signing keys and
-  no token-related configuration. Persist the `/app/var` volume (the db) to keep data and
-  logins valid. Leftover `ECONUMO_JWT_*` variables from older builds are ignored.
-- `ECONUMO_DATA_SALT` — **Deprecated and IGNORED by the API/repositories**, which always run
-  salt-free (plaintext normalized emails, `email` as the lookup key). It is consumed by exactly one
-  code path, the `data:remove-salt` migration (below), which reads it to decrypt existing data.
-  Set it to your old salt, run that command, then unset it. Until you migrate, a still-salted
-  database has unreadable emails, so those users cannot log in (the intended push to migrate);
-  `serve` logs a WARN at boot while it is set.
-- `ECONUMO_ALLOW_REGISTRATION` — enable/disable self-service sign-up: the register endpoint
-  and first-sign-in provisioning through a provider.
-- `ECONUMO_PASSWORD_LOGIN` — email + password sign-in (default `true`; strict boolean). `false`
-  refuses, with the coded 400 `user.password_login_disabled`, every password flow:
-  `login-user`, `register-user`, `remind-password`, `reset-password` (so also the passwordless
-  "Set a password"), `update-password`, and the login-time `confirm-email` /
-  `resend-verification-code`. The check runs before rate-limit accounting and any lookup.
-  Sessions, PATs, provider sign-in and the CLI are unaffected. It requires at least one
-  provider slot (boot fails otherwise), and `ECONUMO_ALLOW_REGISTRATION` then governs provider
-  sign-up only — together they give provider-only sign-up. The `account_exists_password`
-  refusal is unchanged, so accounts with a password must link a provider BEFORE the switch
-  (`docs/oidc-setup.md`). While it is off, a stored password no longer counts as a sign-in
-  method: `unlink-identity` refuses the last identity with `oauth.last_sign_in_method`. The
-  config field is inverted (`PasswordLoginDisabled`) so a zero `config.Config` in tests keeps
-  passwords on, and the served config carries it as `PASSWORD_LOGIN`. The SPA hides the
-  password forms and Settings' password entries through `passwordLoginAvailable()`
-  (`web/src/features/auth/oauthQueries.ts`), which keeps the form whenever the page's backend
-  is a custom one on another origin, since `PASSWORD_LOGIN` describes the serving instance.
-- `ECONUMO_TRIAL` — trial length in DAYS for a newly self-registered user. `0`
-  (default; also `none`/empty) grants no trial, so the user keeps permanent full
-  access — the self-hosted default. A positive integer `N` grants full access
-  until `N` days after registration, after which they lapse to `readonly`.
-  Negative, non-numeric, or the old `end-of-next-month` literal fail at boot.
-  CLI-created users never get a trial. See `user:set-access` / `user:show`
-  below and the 402 rule in API conventions for how access is enforced afterward.
-- `ECONUMO_EMAIL_VERIFICATION` — require newly registered users to confirm an emailed
-  code at login before their first session (default `false`; strict boolean, malformed
-  fails at boot). The code email is sent at the first blocked login attempt, not at
-  registration; `serve` WARNs at boot when enabled with the console mail transport.
-  Existing rows and CLI/admin-created users are always verified.
-- `ECONUMO_ADMIN_PORT` / `ECONUMO_ADMIN_TOKEN` — the private admin listener the payment
-  portal talks to (`POST /admin/set-access`, `GET /admin/user-context`). A **second**
-  `http.Server`, started by `serve` only when BOTH are set, so a self-hosted instance
-  never serves those routes and they sit on no public mux at all (enforced by
-  `TestAdminRoutesAreNotOnThePublicMux`). Auth is `Authorization: Bearer <ECONUMO_ADMIN_TOKEN>`
-  compared in constant time; the same token is the HMAC key for billing-handoff tokens
-  (minimum 32 characters, and it must be RANDOM — authenticated users see HMAC samples in
-  their billing links, so a guessable passphrase is offline-attackable; generate with
-  `openssl rand -hex 32`). A half-configured pair fails at boot. Every admin action is
-  audit-logged on its operation line: `set-access` carries `user_id`, the written
-  `access_level`/`access_until` AND the `old_*` pair (logged even when the write fails, so
-  attempts are recorded); `user-context` carries `user_id` + `connections`; CLI
-  `user:set-access` emits the same `set-access` line. Ids and levels only — never emails. The port accepts a
-  host-qualified value (`127.0.0.1:9090`) to pin the listener to loopback/an internal
-  interface on bare-host deployments; a bare port binds all interfaces (the container
-  default, where compose controls exposure). Unlike the public API,
-  this surface returns a real 404 for an unknown user: its consumer is a machine.
-- `ECONUMO_BILLING_URL` — payment portal URL (**https required** except loopback hosts —
-  billing links carry signed identity tokens in the query string). Empty (default) means
-  `POST /api/v1/user/create-billing-link` returns 400 and the SPA shows no billing UI.
-  Merged into the served `econumo-config.js` as `BILLING_URL`, so one variable drives
-  both halves. Requires `ECONUMO_ADMIN_TOKEN` (the signing key).
-- `ECONUMO_URL` — this instance's public URL. When set, `mailer.WithAppLink` wraps the
-  mail transport once at composition time (`server.BuildAPI` and the CLI container) so
-  every transactional email ends with the bare URL on its own line; unset (default) leaves
-  bodies byte-for-byte unchanged (the wrapper is not installed). Must be an absolute
-  http(s) URL — plain http is allowed (unlike `ECONUMO_BILLING_URL`, an app link carries no
-  signed token). Not a translatable string, so it touches no `emails.*` catalogue key.
-  It is also the issuer of the MCP OAuth server (`internal/authserver`): an `https://` origin
-  with no path (plain `http://` only on a loopback host) enables that server; unset or anything else leaves it off.
-- `ECONUMO_OAUTH_GOOGLE_*` / `ECONUMO_OAUTH_APPLE_*` / `ECONUMO_OIDC_*` — three independent
-  "Sign in with…" provider slots (`internal/oauth`), each **all-or-nothing**: any one variable
-  of a slot set without the rest fails at boot naming the missing variable. Google needs
-  `ECONUMO_OAUTH_GOOGLE_CLIENT_ID` + `_CLIENT_SECRET`; Apple needs `ECONUMO_OAUTH_APPLE_CLIENT_ID`
-  (the Services ID) + `_TEAM_ID` + `_KEY_ID` + `_PRIVATE_KEY_FILE` (a path to the `.p8` file,
-  read verbatim at boot; a missing or empty file fails at boot). The key is a file rather than
-  an env value because systemd's `EnvironmentFile=` eats the backslash of an unquoted `\n`,
-  which silently corrupted the one-line form the removed `_PRIVATE_KEY` variable took; that
-  variable is now rejected at boot with a message naming its replacement. The custom OIDC slot needs
-  `ECONUMO_OIDC_ISSUER_URL` (absolute `https://`, plain `http` only for loopback hosts) +
-  `_CLIENT_ID` + `_CLIENT_SECRET`, plus optional `_NAME` (button label, default `SSO`) and
-  `_SCOPES` (comma-separated, default `openid,profile,email`; must contain `openid` or boot
-  fails). Any enabled slot requires `ECONUMO_URL` — every callback URI derives from it as
-  `<ECONUMO_URL>/api/v1/oauth/callback-<google|apple|oidc>`, the one URL to register with the
-  provider; there is no separate redirect-URI variable. Discovery documents are fetched lazily
-  and cached for the process lifetime; the JWKS is cached and re-fetched when a token names an
-  unknown key id (at most once a minute per issuer), so a signing-key rotation needs no restart.
-  Discovered endpoints must be absolute https URLs (plain http only for loopback issuers); a
-  document that violates that is rejected.
-  `serve` builds the provider clients once,
-  probes each configured issuer's discovery document in the background right after the listener
-  is up (one 5-second timeout per provider) and logs a WARN (never fails boot) when one is
-  unreachable, so sign-in through it fails until the issuer answers.
-  `ECONUMO_OIDC_TRUST_EMAIL` (strict bool, default `false`) treats the custom issuer's email
-  claim as verified; `false` rejects any token without `email_verified=true` with
-  `email_unverified`, for every intent (login, auto-link,
-  and linking from Settings) — an issuer that never sends that claim needs the flag set or no
-  sign-in through it will ever succeed. Google and Apple are fixed issuers/scopes; Apple is
-  always treated as trusted (every Apple ID address is verified) but Google's `email_verified`
-  claim is honoured, not trusted blindly — Google always sends it and documents `false` for
-  unverified addresses. See `docs/oidc-setup.md`.
-- `ECONUMO_APP_LINKS_IOS` / `ECONUMO_APP_LINKS_ANDROID` — the mobile apps allowed to claim
-  `<ECONUMO_URL>/oauth/app-return` as a verified Universal Link / App Link, which is how the
-  OAuth app flow returns without the globally claimable private scheme. iOS: comma-separated
-  `<Team ID>.<bundle id>` (`^[A-Z0-9]{10}\.[A-Za-z0-9.-]+$`). Android: comma-separated
-  `<package>=<SHA-256 signing fingerprint>` (32 colon-separated hex bytes, upper-cased on load;
-  repeating a package adds a second certificate, as Play App Signing requires). Either one set
-  enables app links and makes the server publish `/.well-known/apple-app-site-association` and
-  `/.well-known/assetlinks.json` (`internal/web/applinks`, mounted on the root mux next to
-  `/health`; the platform with no entries 404s). A malformed entry fails boot, as does an
-  `ECONUMO_URL` that is not `https://` — neither OS verifies a plain-http link. They only make
-  sense on the domain the store app is actually associated with (`app.econumo.com`): a
-  self-hosted backend used from the store app must leave them unset and keeps the private
-  `com.econumo.app://oauth` scheme, whose residual risk is that any app on the device may
-  register it.
-- `ECONUMO_CORS_ALLOW_ORIGIN` — comma-separated cross-origin allowlist. Empty (default) = same-domain
-  only (no `Access-Control-Allow-Origin` emitted; the bundled SPA and API share an origin so it
-  just works). A configured origin is reflected back with `Vary: Origin`; `*` allows any origin.
-- `ECONUMO_CURRENCY_BASE` — base currency (default `USD`).
-- `ECONUMO_CHECK_UPDATES` — daily check for new releases against `econumo.com/releases/latest.json` (single server-side request; result served to the SPA via `get-update-info`). `false` disables it.
-- `ECONUMO_ANALYTICS` — **Deprecated and IGNORED outside the one-time migration**, genuinely parallel
-  to `ECONUMO_DATA_SALT` now: read by exactly one migration, safe to delete once that
-  migration has run. Product analytics is now a per-user `users_options` preference
-  (default on for every new user, toggled in Settings via `update-analytics`), not an
-  instance-wide switch, so this variable no longer reaches the SPA or the served
-  config at all — it is dropped from the `econumo-config.js` merge entirely (see
-  `INSTANCE_ID` below) and no longer influences registration either way. Its one
-  consumer: the CLI reads `c.cfg.Analytics` and passes it into
-  `migration:seed-analytics-option` (above), the one-time backfill that seeds the
-  `analytics` option for users predating it (`false` seeds opted out; anything else,
-  including unset, seeds opted in). Once that migration has run on an instance, the
-  variable does nothing — the runner records the version and never reruns it — so it
-  can be removed from the environment. `ANALYTICS` itself carries no served
-  config key at all (see the "Web UI config" bullet below for how the rest of
-  `econumo-config.js` — `ALLOW_CUSTOM_API`, `INSTANCE_ID`, etc. — is generated).
-- `MAILER_DSN` — mail transport for password-reset email; the scheme selects the provider, exactly
-  as `DATABASE_URL`'s scheme selects the DB engine. Empty (default) = the **console** transport (renders
-  each email to stdout — a dev aid that never silently drops mail); `resend://<api_key>` sends via Resend;
-  `smtp://[user:pass@]host[:port]` (default 587, STARTTLS REQUIRED — a relay that does not offer it
-  is refused rather than sent a reset code in the clear) and `smtps://…` (implicit TLS, default 465)
-  send through any SMTP server (`internal/infra/mailer/smtp.go`, stdlib `net/smtp`, AUTH PLAIN or
-  LOGIN, quoted-printable UTF-8 text). SMTP requires `?from=` (the envelope sender). A loopback host
-  may skip TLS and is not certificate-checked; `?insecure=true` extends that to any host (a relay on
-  a trusted Docker network). Parse errors never echo the DSN, which carries the password.
-  From / Reply-To fold in as query params: `resend://<key>?from=…&reply_to=…` (also accepted by
-  `console://`/`log://`). Parsed once in `config.Load` (a bad scheme fails at boot). Replaces the former
-  `RESEND_API_KEY` / `ECONUMO_MAIL_FROM` / `ECONUMO_MAIL_REPLY_TO`.
-- `OPEN_EXCHANGE_RATES_TOKEN` — currency-rate updates.
-- `ECONUMO_CURRENCY_UPDATE_INTERVAL` — refresh exchange rates in-process every N
-  DAYS. `0` (default/unset) = off (drive `currency:update-rates` from an external
-  cron as before). A positive `N` starts a background poller in `serve` **only
-  when `OPEN_EXCHANGE_RATES_TOKEN` is also set** (interval-without-token logs a
-  WARN at boot and stays off). Valid range is `1`-`31`; negative/malformed/over-31
-  fails at boot. The poller
-  refreshes on boot then every N days and is DB-aware: it skips the fetch while
-  the newest stored rate is within N days, so a restart loop never burns API
-  quota. Idempotent per `(date, currency, base)`, so it is safe alongside an
-  existing external cron.
-- `ECONUMO_IMPORT_SIMPLEFIN` — the SimpleFIN pull provider (strict boolean, default `false`;
-  malformed fails at boot). Apple Wallet import has no switch and is always on (the former
-  `ECONUMO_IMPORT_APPLE_WALLET` is ignored), so `internal/imports/api` is always mounted with
-  import rules, the queue and run history. While SimpleFIN is off it loses its own routes
-  (`claim-setup-token`, `get-credential-key`, `set-credential-key`, `list-external-accounts`,
-  `sync-source`), `create-source` refuses it with `import.provider_unsupported`, and its existing
-  sources and their queued/failed rows drop out of `get-source-list` and `get-queued-event-list`
-  (`imports.Service.DisableProvider`; stored data is untouched). The SPA reads the served
-  `IMPORT_SIMPLEFIN` key for SimpleFIN's settings pages and routes; Apple Wallet, Import rules,
-  import history and the Inbox's import sections are always shown (there is no
-  `IMPORT_APPLE_WALLET` key any more). CSV import/export is not part of it and is always on.
-  The apiparity harness turns SimpleFIN on so the catalogue keeps
-  covering its routes.
-- `ECONUMO_FEEDBACK` — the in-app "Send feedback" form (strict boolean, default `true`, malformed
-  fails at boot; the config field is inverted, `FeedbackDisabled`, so a zero `config.Config` keeps
-  it on). Served as `FEEDBACK`; `false` hides its entry points (the Settings row and Reports'
-  "Suggest a report" card). The form (`web/src/features/feedback`, opened through
-  `useUiStore.openFeedback(type, topic)`) posts `type`, a hidden `topic` (where it was opened:
-  `general` from Settings, `reports` from Reports), `message`, an optional `email` (empty by
-  default, the user's own offered as a one-tap chip), `app_version` and `hosting` (`cloud`/`self-hosted`) from the
-  BROWSER straight to the Twillingate form `feedback` of the product-analytics project
-  (`submitForm` in `web/src/lib/analytics.ts`, the SDK's wire shape without the SDK), so it
-  works with analytics off and carries no `$user_id` — only the synthetic `$host`.
-- `ECONUMO_IMPORT_MATCH_DAYS` / `ECONUMO_IMPORT_TIP_DAYS` / `ECONUMO_IMPORT_TIP_TOLERANCE` /
-  `ECONUMO_IMPORT_TOKEN_MIN_LENGTH` — transaction-import matcher thresholds (defaults 3 / 5 / 20 / 3;
-  ranges 0–31 days, 0–31 days, 0–100 percent, 1–16 chars). Strict parse: malformed or out-of-range
-  fails at boot. Read into `imports.MatcherConfig`; the matcher itself is a pure function of
-  `(event, candidates, config)`.
-- `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS` — lift the SimpleFIN client's SSRF guard (strict
-  boolean, default `false`, malformed fails at boot). With the guard on, the client resolves
-  every bridge host and refuses any address that is not global unicast (loopback, RFC1918,
-  link-local, unique-local, multicast, unspecified) — the setup token and the access URL are
-  user-supplied, so without it the server fetches whatever its own network can reach. A
-  self-hosted bridge on a LAN needs it on. The check runs on the address the client dials,
-  so behind an `HTTPS_PROXY` it inspects the proxy, not the bridge: a private proxy needs
-  the guard lifted, and a public proxy resolves the bridge host itself, outside the guard.
-- `ECONUMO_AI_DSN` — `openai://<api-key>@<host>[:port][/prefix]?model=<model>` configures the
-  AI client integration retained for future features. Bulk import-rule suggestions are removed.
-  The key is optional for local servers (`openai://localhost:11434?model=llama3.1`).
-  Unset (default) leaves the provider disabled. A bad scheme/missing host/missing `model`
-  fails at boot.
-  `anthropic://<api-key>@<host>[:port][/prefix]?model=<model>` uses Anthropic's native
-  Messages API instead (e.g. `anthropic://<api-key>@api.anthropic.com?model=claude-sonnet-4-6`).
-  It posts to `/messages` under the base prefix (default `/v1`), sends `x-api-key` and
-  `anthropic-version: 2023-06-01`, and uses an 8192-token output budget. Custom prefixes,
-  keyless local gateways, loopback HTTP, and `?insecure=true` work the same way as for OpenAI.
-  Text blocks are combined; incomplete or refused replies return an error.
-  `econumo://<gateway-host>[:port][/prefix]?model=<model>` routes through an econumo AI gateway
-  instead. It carries no key: each call's bearer is a 5-minute `econumo-ai:v1` token for the
-  requesting user, signed with `ECONUMO_ADMIN_TOKEN` (required with this scheme; boot fails
-  without it, and a key in the DSN fails boot too). The token only exists as half of the admin
-  pair, so this scheme also opens the admin listener, exactly like `ECONUMO_BILLING_URL`; when
-  only signing is wanted, pin it to loopback (`ECONUMO_ADMIN_PORT=127.0.0.1:9090`) so nothing
-  else can reach it. `?insecure=true` works for `econumo://` too
-  and sends the signed token over plain http; use it only on a trusted internal network, for
-  example when econumo reaches the gateway over a private Docker network.
-- `SQLITE_BUSY_TIMEOUT` — SQLite `busy_timeout` PRAGMA in ms (default `0`); bare name mirrors the engine pragma.
-- `ECONUMO_RATE_LIMIT_LOGIN` / `ECONUMO_RATE_LIMIT_RESET` / `ECONUMO_RATE_LIMIT_REMIND` /
-  `ECONUMO_RATE_LIMIT_REGISTER` — brute-force protection for the public auth endpoints:
-  max attempts per username/email per window (defaults 5/5/3/5; login and reset count
-  only FAILED attempts and clear on success, remind and register count every request). A successful
-  login clears only the caller's own per-address-and-IP counter, never the per-address ceiling: two
-  SQLite accounts can differ only by the case of a non-ASCII letter and share that key.
-  `ECONUMO_RATE_LIMIT_ACCEPT_INVITE` — cap on `connection/accept-invite` attempts per
-  authenticated user per window (default `10`; every attempt counts), guarding the short
-  invite code against online brute force.
-  `ECONUMO_RATE_LIMIT_VERIFY_EMAIL` — verification-code emails per username per window (default `3`; every send counts).
-  `ECONUMO_RATE_LIMIT_CONFIRM_EMAIL` — failed confirm-email attempts per username per window (default `5`; cleared on success).
-  `ECONUMO_RATE_LIMIT_REQUEST_EMAIL_CHANGE` — change-email code sends per user per window (default `3`; every send counts).
-  `ECONUMO_RATE_LIMIT_CONFIRM_EMAIL_CHANGE` — failed confirm-email-change attempts per user per window (default `5`; cleared on success).
-  `ECONUMO_RATE_LIMIT_INGEST` — `import/ingest-apple-wallet-event` pushes per user per window (default `60`; every request counts).
-  `ECONUMO_RATE_LIMIT_CLAIM_SETUP_TOKEN` — `import/claim-setup-token` calls per user per window (default `5`; every request counts).
-  `ECONUMO_RATE_LIMIT_SYNC` — `import/sync-source` calls per user per window (default `10`; every request counts — a sync is a real bridge round trip).
-  `ECONUMO_RATE_LIMIT_PREVIEW_RULE` — `import/preview-rule` calls per user per window (default `120`; every request counts — the rule editors fire it from a 300 ms typing debounce, and each call walks every matching link).
-  `ECONUMO_RATE_LIMIT_WINDOW` — sliding window (Go duration, default `15m`).
-  `ECONUMO_RATE_LIMIT_IP` — per-endpoint cap per minute per client IP (default `60`), replacing the
-  former cap shared by all callers (`ECONUMO_RATE_LIMIT_GLOBAL`, now ignored with a boot WARN), which
-  any one caller could fill to lock everyone out. **No limit may be shared by unrelated callers.**
-  `ingest` and `preview-rule` are exempt (`IPExempt` in `internal/server/server.go`): one user's own
-  limit could fill the cap for a household behind one IP, and their effects stay inside that account.
-  The limits keyed by an email address (`login`, `reset`, `remind`, `register`, `verify-email`,
-  `confirm-email`) count per address AND client IP (`allowEmailAttempt`), so a stranger locks out
-  only their own IP, under a per-address ceiling across all IPs: 10x the limit, but 2x for `reset`
-  and `confirm-email`, because a 6-digit code must not get many more guesses. Enough IPs can still
-  reach a ceiling and lock that one address. The `login`, `reset` and `confirm-email` ceilings of real
-  accounts and the per-user `accept-invite` and `confirm-email-change` counters are `Pinned` (never
-  evicted before they expire), so a spray of invented addresses from many IPs cannot wipe them from
-  the 10,000-entry counter map. Addresses with no account count in a separate evictable ceiling
-  that answers 429 at the same point, so the limit does not reveal which accounts exist, unless a
-  spray happens to evict it first. Accepted residual: many accounts on many IPs have no
-  overall ceiling on `accept-invite`, `request-email-change`, `claim-setup-token` and `sync-source`.
-  `ECONUMO_CLIENT_IP_HEADER` — the header your reverse proxy puts the client IP in (e.g.
-  `CF-Connecting-IP`); a request without a valid value counts as its connecting address. Alone, it
-  is believed from anyone, which is safe only when a firewall lets nothing but the proxy reach the
-  server: a direct caller could otherwise forge it, dodging the limits or spending another IP's.
-  `ECONUMO_CLIENT_IP_TRUSTED_PROXIES` — optional comma-separated IPs/CIDRs of those proxies (for
-  Cloudflare, https://www.cloudflare.com/ips/ plus the `cloudflared` address when using a tunnel).
-  With it the header counts only on a request from a listed address (default header
-  `X-Forwarded-For`), so direct and proxied traffic can share one instance, and a list is walked
-  from the nearest entry to the first address outside the proxies. Neither set: the client IP is the
-  connecting address, so behind a proxy all its users count as one IP (logged once as a WARN when
-  a forwarding header arrives). Resolved in
-  `middleware.ClientIP`; IPv6 is grouped by /64; the IP stays in memory and is never logged.
-  `0` on a count disables that check (the window must be positive). Over-limit requests get HTTP 429 with the standard error envelope
-  (message `"Too many attempts. Try again later."`, frozen). State is in-memory (resets on
-  restart); a malformed value fails at boot.
-- **Web UI config** — the SPA is ALWAYS embedded in the binary (`web/embed.go`,
-  `//go:embed all:dist`); there is no disk-serving mode. For a server-served
-  instance, `internal/web/router` builds the COMPLETE `window.econumoConfig`
-  document in Go — every key, with its default filled in when the environment
-  does not override it — and `internal/web/spa` writes that document verbatim
-  as the served `econumo-config.js`; the embedded dist file
-  (`web/public/econumo-config.js`) is never read in this path. One rule: the
-  backend value overwrites the default when present. Most keys map to
-  `ECONUMO_<KEY>`: `ECONUMO_ALLOW_CUSTOM_API` (default `true`),
-  `ECONUMO_LILTAG_CONFIG_URL` (default `/liltag-config.json`; load liltag
-  config from a URL instead of the bundled `liltag-config.json`),
-  `ECONUMO_LILTAG_CACHE_TTL` (default the JS number `0`), and `ECONUMO_VERSION`
-  (`VERSION_LABEL`, the version text the UI DISPLAYS — set it to relabel a
-  demo/staging box; unset falls back to `VERSION`). `VERSION_REF` (always present, `""` when the build carries no
-  revision) has no env override either. `VERSION` itself has NO env
-  override: it always carries the binary's `internal/version.Version`, because
-  the SPA compares it as a real version (analytics `$app_version`, the update
-  check, the mobile app's compatibility floors), and a display label must never
-  reach those. `ANALYTICS` no longer exists as a config key — analytics is a
-  per-user preference now, not instance-wide (see `ECONUMO_ANALYTICS` above).
-  `INSTANCE_ID` is the one key with no matching env var: it carries the
-  per-deployment digest (`internal/infra/instance`, resolved against the
-  migrated database), defaulting to `""` when unresolved; `migrate.Run` always
-  runs before `server.Build` (`cmd/econumo/main.go`), so `schema_migrations` is
-  already populated and a real id is present from the very first boot.
-  `ALLOW_REGISTRATION`, `PASSWORD_LOGIN`, `BILLING_URL`, `MCP_URL`,
-  `IMPORT_SIMPLEFIN` and `FEEDBACK` are always present (server truth). `MCP_URL` is the MCP OAuth resource
-  URL (`<ECONUMO_URL>/mcp`), `""` while that server is disabled; the SPA shows Connected
-  apps (Profile row, copyable address) only when it is non-empty. On the web it describes the
-  instance serving the page, so `mcpUrl()` returns `""` when the SPA is pointed at a custom
-  backend on another origin; the app uses the merged per-server value as is.
-  `IMPORT_MATCHER` (`{matchDays, tipDays, tipTolerancePct, tokenMinLength}`, the
-  effective `ECONUMO_IMPORT_*` values) is always present (typed on
-  `EconumoConfig`, not consumed by any surface yet). `AI_ENABLED` (bool,
-  always present, `true` iff `ECONUMO_AI_DSN` is set) advertises the retained
-  AI provider configuration; bulk rule suggestions are removed.
-  `MIN_APP_VERSION` is the one key that stays conditional — omitted entirely
-  when empty, since the app's version-check treats a present-but-empty value
-  differently from an absent one. The composition root resolves the FS
-  (`web.DistFS`), both versions, and instance id once in `server.BuildAPI`.
-  `web/public/econumo-config.js` itself is a fallback baseline, not a source
-  of defaults for a served instance — it only matters for the mobile app's
-  bundled WebView and `pnpm dev` without a backend running (see that file's
-  header comment); mounting a replacement file over it in a container has no
-  effect (there is no disk-serving mode to read it from — use the `ECONUMO_*`
-  variables above instead).
-- `ECONUMO_LOG_LEVEL` — base slog level `debug|info|warn|error` (default `info`). Every command
-  (`serve` and all resource:action commands) also accepts `-v`/`-vv`/`-vvv` (force DEBUG; `-vvv` adds source)
-  and `-q` (quiet); flags override `ECONUMO_LOG_LEVEL`. Resolution lives in `internal/logging`.
-
-  > **Env naming convention:** app-owned config is prefixed `ECONUMO_`; bare names are reserved for
-  > ecosystem standards (`PORT`, `DATABASE_URL`, `MAILER_DSN`) and names the engine/vendor owns
-  > (`SQLITE_BUSY_TIMEOUT`, `OPEN_EXCHANGE_RATES_TOKEN`).
-- `X-Timezone` request header — the caller's IANA timezone, used for day-boundary math
-  (e.g. an account's "balance as of end of today"); the tz database is embedded in the binary.
-  A `users.timezone` column opportunistically persists it: a decorator around
-  `middleware.TokenAuthenticator` (wired once in `server.BuildAPI`) writes the header's
-  value on every authenticated request where it differs from the last value seen for that
-  user (throttled by an in-memory per-user cache, same pattern as the token
-  `last_used_at` throttle). MCP clients send no header, so `/mcp` (only) falls back to the
-  stored value when none is present; the header always wins when it is present, on both
-  edges — REST behavior is unchanged.
-- Error `message`/`errors` text is rendered in the caller's language on BOTH edges:
-  `httpx.WriteError` (REST) and `internal/web/mcp/helpers.go` (`MapErr`) resolve
-  `reqctx.Language(ctx)` and render any coded message/field message via
-  `i18n.T(lang, "errors."+code, params)`; code-less errors keep their literal English.
-  The language follows the same fallback pattern as the timezone above, but on both
-  edges: explicit `Accept-Language` header → stored `users.language` → `en`. The stored
-  fallback runs inside the auth middleware via the optional
-  `middleware.StoredLanguageResolver` capability, implemented by the server's
-  authenticator decorator (`StoredLanguage`, `internal/server/glue_language.go`;
-  `reqctx.IsLanguageExplicit` mirrors `IsLocationExplicit`).
+- `DATABASE_URL` (`sqlite:///abs/path` or `postgres://…`) and `PORT` are required and come
+  from `.env`. Bare names are reserved for ecosystem standards (`PORT`, `DATABASE_URL`,
+  `MAILER_DSN`, `SQLITE_BUSY_TIMEOUT`, `OPEN_EXCHANGE_RATES_TOKEN`).
+- Config parsing is strict: a malformed value fails at boot. Boolean fields whose default is
+  on are stored inverted (`PasswordLoginDisabled`, `SimpleFINDisabled`, `FeedbackDisabled`)
+  so a zero `config.Config` in tests keeps them on.
+- `ECONUMO_URL`: the public URL. Shown as the emails' Open Econumo button and last
+  plain-text line, required by every sign-in provider slot (callbacks derive from it), and
+  the issuer of the MCP OAuth server.
+- `ECONUMO_PASSWORD_LOGIN=false` refuses every password flow with
+  `user.password_login_disabled` and requires at least one provider slot.
+- `ECONUMO_TRIAL`: trial days for self-registered users (`0` = permanent full access); after
+  it they are `readonly` (HTTP 402 on writes).
+- `ECONUMO_ADMIN_PORT` + `ECONUMO_ADMIN_TOKEN`: a second, private listener for the payment
+  portal (`/admin/set-access`, `/admin/user-context`, `/admin/affiliate-users`), never on the public mux. The token
+  (random, at least 32 chars) is also the HMAC key for billing links (`ECONUMO_BILLING_URL`),
+  `econumo://` AI gateway tokens and the `econumo-access:v1` bearer of the server's
+  `get-access` call to billing (`GET /api/v1/user/get-billing-access`, cached per user).
+- `ECONUMO_AFFILIATES`: comma-separated `program:cookie` pairs; on new accounts the first
+  program whose cookie holds a valid code is copied into the write-once, server-only user
+  options `affiliate` (program) and `affiliate_code`, only when `ECONUMO_BILLING_URL` is also
+  set; billing reads them on the admin listener (`/admin/affiliate-users?since=…`, optional `program=…`).
+- Provider slots `ECONUMO_OAUTH_GOOGLE_*`, `ECONUMO_OAUTH_APPLE_*`, `ECONUMO_OIDC_*` are each
+  all-or-nothing. Apple's key is a file path (`_PRIVATE_KEY_FILE`).
+  `ECONUMO_OIDC_TRUST_EMAIL` treats the custom issuer's email as verified. See
+  `docs/oidc-setup.md`.
+- `MAILER_DSN`: empty = console transport (stdout); `resend://<key>`, `smtp://` (STARTTLS
+  required), `smtps://`. Parse errors never echo the DSN.
+- `ECONUMO_AI_DSN`: `openrouter://<key>@host` or `econumo://`
+  `…?model=<chat>&decision_model=<decisions>`, each optional, at least one; `json` defaults on. `openai://` and `anthropic://` are deprecated (chat only,
+  one boot WARN, `decision_model` refused). Unset = AI off.
+- `ECONUMO_IMPORT_SIMPLEFIN` (default on) switches the SimpleFIN provider; Apple Wallet import
+  is always on. `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS` lifts the SimpleFIN SSRF guard.
+- Rate limits (`ECONUMO_RATE_LIMIT_*`) are in-memory. **No limit may be shared by unrelated
+  callers**: email-keyed limits count per address AND client IP under a per-address ceiling;
+  `ECONUMO_RATE_LIMIT_IP` is per endpoint per client IP. The client IP comes from
+  `ECONUMO_CLIENT_IP_HEADER` / `ECONUMO_CLIENT_IP_TRUSTED_PROXIES` (`middleware.ClientIP`) and
+  is never logged. Over-limit is the frozen 429 envelope.
+- `ECONUMO_DATA_SALT` and `ECONUMO_ANALYTICS` are deprecated: each is read only by its
+  one-time migration (`data:remove-salt`, `migration:seed-analytics-option`).
+- `X-Timezone` header: the caller's IANA timezone for day-boundary math; persisted to
+  `users.timezone`, which `/mcp` (only) falls back to.
 
 ### Logging
 
-Two tiers of structured `log/slog` output, both with **static messages** and details as
-fields (custom dimensions) — UUIDs only, never PII (no emails, bodies, or query strings):
-
-- **Operation result** — one line per request, message = the static operation name (e.g.
-  `create-category`), at INFO (2xx) / WARN (4xx) / ERROR (5xx & recovered panics). Always
-  carries `request_id`, `status`, `route`, the user dimensions `user_id` + `timezone`, and
-  `err`/`err_type` on failure.
-- **Edge/transport** — a DEBUG `"http request"` line with `method`, `route`, `status`,
-  `duration_ms`.
-
-`request_id` is a UUIDv7 minted in the `RequestID` middleware and echoed on `X-Request-Id`.
-The `AccessLog` middleware (`internal/web/middleware/accesslog.go`) installs a request-scoped
-accumulator (`reqctx.WithLogAttrs`) and emits both lines; any layer enriches the operation
-line with operation-specific params via `reqctx.AddLogAttr(ctx, key, value)` (e.g.
-`category_id`). `/health` logs the transport line only; `OPTIONS` preflight is skipped.
+Structured `log/slog`, static messages, details as fields; UUIDs only, never PII (no emails,
+bodies, query strings, client IPs). One operation line per request (message = operation name,
+INFO/WARN/ERROR by status, with `request_id`, `status`, `route`, `user_id`, `timezone`) plus a
+DEBUG transport line. Enrich the operation line with `reqctx.AddLogAttr(ctx, key, value)`.
+`ECONUMO_LOG_LEVEL`, or `-v`/`-vv`/`-vvv`/`-q` on any command.
 
 ## Database
 
-- **SQLite** (default): pure-Go `modernc.org/sqlite` driver (CGO off).
-- **PostgreSQL**: `jackc/pgx/v5` (stdlib), simple protocol (PgBouncer-safe).
-- Migrations live in `internal/infra/storage/migrations/{sqlite,pgsql}` and run on boot.
-- **SQLite datetime storage contract.** DATETIME/TIMESTAMP columns hold bare
-  `Y-m-d H:i:s` UTC TEXT (19 characters; PostgreSQL's `TIMESTAMP(0)` is the
-  same wall clock). Every SQLite connection is opened with
-  `_time_format=datetime&_timezone=UTC` (`sqlite.WithFrozenTimeFormat`, applied
-  by `Backend.Open` and therefore by `dbtest`), so a bound `time.Time` is
-  converted to UTC and stored in that layout, and stored text parses back as
-  UTC. Rows written before this setting held `time.Time.String()` text; the
-  command migration `migration:normalize-sqlite-datetimes` (boot step
-  `20260915000001`) rewrites them. `currencies_rates.published_at` is the one
-  DATE column and is `Y-m-d`: its write query binds that text explicitly
-  because the driver would store a time part and split one day into two keys
-  of the textual unique index. The hand-built budget/account SQL still binds
-  its range bounds as `datetime.Layout` strings (`sqliteDatetime`,
-  `limitPeriodArg`) even though a bound `time.Time` now yields the same bytes:
-  that is deliberate belt-and-braces so those comparisons never depend on a
-  DSN parameter, not a sign that the driver still needs it.
-- **Transaction revisions.** `accounts.transactions_revision` is a per-account counter the
-  SPA's transaction sync compares to know which accounts to re-download. It moves by exactly
-  +1 per committed DB transaction that changes anything the account's downloaded transaction
-  list carries (rows, label links, recurring links, the classification ids on rows, an
-  author's name or avatar), however many rows or writes that took. The bump lives INSIDE the repository method that
-  does the write, through `internal/infra/txrevision` (`Bumper.Bump(ctx, accountIDs...)`;
-  `BumpWhere(ctx, cond, args...)` selects the affected accounts from `transactions`, so it
-  runs BEFORE the matching rows change or are deleted). Bumps are collected per DB
-  transaction (`backend.TxManager.BeforeCommit` / `TxValue`) and flushed once just before
-  COMMIT as one UPDATE per account in sorted id order (a stable lock order, so concurrent
-  writers cannot deadlock on it); outside a transaction they apply immediately. Sites:
-  the transaction repo (`Save`, `ReplaceLabels`, `LinkRecurring`, `Delete`, `SetSideKey`), account
-  `SaveCorrection`, category/payee/tag merge and delete, label merge and delete, recurring
-  delete, imports `InsertLink` / `UpdateLink` (only when its `transaction_id` changes) /
-  `DeleteSource`, and the user `Save` when the name or avatar changes. The account DTO
-  carries it as `transactionsRevision` (additive), next to `transactionsCount`, how many rows
-  `get-account-transaction-list` returns for the account (a size hint for packing downloads,
-  read from the transactions indexes alone, a transfer counted on both sides). `internal/test/revisionguard` enforces
-  the rule (see Testing).
-- **Transaction order.** Within a day, transactions are ordered by fractional keys
-  (`internal/shared/sortkey`, the scheme categories, tags, payees, accounts and budget
-  elements use), never by the time of day: `transactions.sort_key` places the row on its
-  source account, `recipient_sort_key` (transfers only, else NULL) on its recipient account,
-  so reordering one account never moves a transfer on the other. A higher key is listed
-  higher. Order everywhere is day DESC, the side key of the listed account DESC (`sort_key`
-  for a list spanning several accounts), then `id`, applied by the database: the
-  transaction repo's queries (`ListTransactionsByAccount`, `ListByAccountIDs`), `dayKeyOrder`
-  in the budget drill-down SQL; in the SPA `compareTransactions`
-  (`web/src/features/transactions/order.ts`) in the SPA. Keys are assigned in the storage
-  layer only: the transaction repo's `write` gives a row with no key on a side the top of its
-  day there (`internal/infra/txorder`, `Placer.Top`: just above the highest key either column
-  holds for that account and day), the account repo does the same for corrections, and
-  `model.Transaction.Update` drops a side's key when the day or that side's account changes.
-  New rows therefore land on top of their day; the CSV importer inserts bottom-up so a day's
-  rows keep file order. `POST /api/v1/transaction/move-transaction` (the account page's drag
-  and drop) takes `aboveId`, the row now directly above the moved one on that account (null =
-  top of the day), and writes ONE key, between that row and the one below it; nothing else
-  is renumbered, except rows whose keys tie (two inserts that raced), which are split first.
-  An `aboveId` no longer on that day is refused with `transaction.day_changed`; a different
-  `date` also moves the row to that day (time kept), which needs write access to every
-  account it touches (`transaction.cannot_move`). `revisionguard` also fails any write that
-  leaves a row without its keys.
-- After changing a query: edit `query/{sqlite,pgsql}/*.sql` and regenerate with
-  `sqlc generate` (config at `internal/infra/storage/sqlc/sqlc.yaml`).
-- Keep `.sql` query files ASCII-only, including comments — a multibyte character (an em dash,
-  a curly quote) in a comment silently truncates the generated SQL constant, and the failure
-  surfaces at runtime as `SQL logic error: incomplete input`, not at `sqlc generate`.
-- Migrations may also be **command steps** (`migrations.RegisterCommand(version, "migration:<slug>")`):
-  the boot runner invokes the named CLI command in version order between SQL files, records the
-  version only on success, and gives it no surrounding transaction — every `migration:*` command
-  must be idempotent. `serve` and `data:import-sqlite` pass `cli.MigrationCommandRunner`; test
-  databases pass `migrate.NoCommands`. A command step runs TODAY's feature code against the schema
-  as it stands at its version, so on a database from an older release it must not write through a
-  path that needs a column a later migration adds: number it above every migration its code
-  depends on, and when a later migration changes what it writes, move the step to a new version and
-  leave a `SELECT 1;` no-op at the old one (as `20260817000001` -> `20261101000000`).
+- SQLite via pure-Go `modernc.org/sqlite` (CGO off); PostgreSQL via `pgx/v5` stdlib, simple
+  protocol.
+- **Queries**: edit `internal/infra/storage/sqlc/query/{sqlite,pgsql}/*.sql`, then
+  `sqlc generate` (config `internal/infra/storage/sqlc/sqlc.yaml`). Keep `.sql` files
+  ASCII-only, comments included: a multibyte character silently truncates the generated SQL
+  and fails at runtime as `incomplete input`.
+- **Migrations** live in `internal/infra/storage/migrations/{sqlite,pgsql}` and run on boot;
+  both engines keep the same version set. A new migration needs a version above every
+  RELEASED one; on a `release/*` hotfix branch, above every migration on `main` (production
+  runs `main`). A dropped SQLite column is repaired with a table rebuild.
+- **Command steps** (`migrations.RegisterCommand(version, "migration:<slug>")`) run a CLI
+  command between SQL files with no surrounding transaction, so they must be idempotent. They
+  run TODAY's code against the schema at their version: number a step above every migration
+  its code depends on, and when a later migration changes what it writes, move the step to a
+  new version and leave a `SELECT 1;` no-op at the old one.
+- **SQLite datetimes** are bare `Y-m-d H:i:s` UTC text; every connection is opened with
+  `_time_format=datetime&_timezone=UTC` (`sqlite.WithFrozenTimeFormat`).
+  `currencies_rates.published_at` is the one DATE column (`Y-m-d`, bound as text).
+- **Transaction revisions**: `accounts.transactions_revision` moves by exactly +1 per
+  committed DB transaction that changes anything the account's downloaded transaction list
+  carries. The bump lives inside the repository method doing the write, through
+  `internal/infra/txrevision` (`Bump`, or `BumpWhere` BEFORE rows change or go), flushed once
+  before COMMIT in sorted id order.
+- **Transaction order**: within a day, rows are ordered by fractional keys
+  (`internal/shared/sortkey`), never time of day: `transactions.sort_key` on the source
+  account, `recipient_sort_key` on a transfer's recipient. Order is day DESC, the listed
+  account's key DESC, then `id`. Keys are assigned in the storage layer only
+  (`internal/infra/txorder`); `move-transaction` writes one key and renumbers nothing else.
+- **`idempotency_keys`**: one row per `(user_id, idempotency_key)`, owned by
+  `internal/infra/idempotency`, purged after 90 days.
+- **Currency deletion is always soft** (`currencies.is_deleted`): accounts and transactions
+  cascade from the row.
 
 ## CLI / management commands
 
-The binary is subcommand-driven (`cmd/econumo/main.go`): `serve` runs the server,
-`healthcheck` probes a running one, and everything else routes to `internal/cli`:
+`cmd/econumo/main.go` dispatches `serve`, `healthcheck`, and `resource:action` commands in
+`internal/cli` (in the image: `docker exec <container> /app/econumo user:create …`):
 
 ```
-user:create <name> <email> <password>
-user:change-email <old> <new>
-user:change-password <email> <password>
-user:activate <email>
-user:deactivate <email>
-user:verify-email <email>
-user:set-access <email> <full|readonly> [YYYY-MM-DD]
-user:show <email>
-currency:update-rates [date]
-currency:show-rate-gaps [start] [end] [--daily]
-currency:backfill-rates <start> [end] [--daily]
-currency:add <code> [name] [fraction-digits]
+user:create|change-email|change-password|activate|deactivate|verify-email|set-access|show
+currency:update-rates|show-rate-gaps|backfill-rates|add
 token:purge [days]
-data:remove-salt
-data:import-sqlite [--force] <sqlite-path>
-migration:zero-deleted-accounts
-migration:seed-analytics-option
-migration:normalize-sqlite-datetimes
-migration:seed-transaction-sort-keys
-migration:copy-access-tokens
-migration:normalize-emails
+data:remove-salt            # decrypt legacy salted emails; run with the old salt still set
+data:import-sqlite [--force] <sqlite-path>   # copy a SQLite database into PostgreSQL
+app:register|list|show|update|make-global|rotate-secret|disconnect|delete   # MCP OAuth clients
+migration:*                 # idempotent boot steps, also runnable by hand
 ```
 
-`data:remove-salt` is a one-off migration that decrypts every user's email
-back to plaintext, so `ECONUMO_DATA_SALT` can be removed. `email` is the
-unique lookup key (unique index `users_email_uniq`), so a
-still-salted instance MUST run this command after upgrading, before that index
-is relied on — otherwise emails stay encrypted and those users can't log in
-(they are already login-broken pre-migration, so this is not a regression).
-Run it **while the old salt is still set** (it needs it to decrypt), then
-unset `ECONUMO_DATA_SALT` and restart. It refuses to run with an empty salt,
-and is idempotent (already-plaintext rows are skipped).
-Back up the DB first — the decryption is one-way in practice.
-
-`currency:add` takes a 3- or 4-letter code: global codes may be 4 letters because
-Open Exchange Rates publishes some digital currencies that way (DASH, DOGE), and
-the rate loader always sends `show_alternative=1` so those (ETH, LTC, XMR, ...)
-get rates like any ISO currency. Users' own custom currencies stay at 3 letters.
-
-`currency:show-rate-gaps` lists the months (per day with `--daily`) in which a
-global currency in use (on an account, deleted ones included, a budget, a budget
-element or a user's display currency; never the base or a custom currency) has
-no rate against `ECONUMO_CURRENCY_BASE`. Conversions average each month's rates
-and a month without any borrows the latest earlier month, so one rate a month is
-enough for them. Dates are `YYYY-MM-DD` or `YYYY-MM`; the start defaults to the
-oldest transaction (today when it is future-dated) and the end to today (UTC, a
-later end is clamped).
-`currency:backfill-rates` loads exactly those gaps from Open Exchange Rates, one
-request per gap, dated the gap's first day (the 1st of the month, or the day),
-requesting every global currency like `currency:update-rates` (the in-process
-updater skips while the newest stored date is recent, so a backfilled date must
-be complete). Its start is required because every gap
-costs API quota; it stops at the first failed request, and a rerun resumes.
-
-`data:import-sqlite` copies every table from an existing SQLite database into
-the configured PostgreSQL (`DATABASE_URL` must be a `postgres://` URL). It runs
-the PostgreSQL migrations on the target first (so a bare `createdb` works in one
-step), then copies all app data in one transaction — `access_tokens` and
-`currencies` included, the dead `messenger_messages` and the migration
-bookkeeping tables excluded. It aborts if the target already holds data unless
-`--force` is given, which truncates and replaces. The source SQLite must
-already be on the current schema — boot the current econumo binary against it
-once before importing — and the command refuses with a clear error on a
-schema-version mismatch between source and target.
-
-`migration:zero-deleted-accounts` writes a "Balance adjustment (account
-deleted)" correction so every deleted account's balance is zero; idempotent;
-also invoked automatically at boot as migration step `20261101000000` (it ran at
-`20260817000001` until that broke upgrades from v1.3.x, see command steps above).
-
-`migration:seed-analytics-option` backfills the per-user `analytics`
-`users_options` row for every user that has none, seeded from the deprecated
-`ECONUMO_ANALYTICS` value (above); idempotent, and invoked automatically at
-boot as migration step `20260903000000`.
-
-`migration:normalize-sqlite-datetimes` rewrites SQLite DATETIME/TIMESTAMP
-values stored in Go's `time.Time.String()` form (what the driver wrote before
-every connection was opened with `_time_format=datetime`, see
-`sqlite.WithFrozenTimeFormat`) to `Y-m-d H:i:s` UTC. It discovers columns from
-the live schema, skips `schema_migrations` (the instance id's anchor), parses
-each value with the exact driver layout and leaves anything unparseable as
-stored; idempotent, a no-op on PostgreSQL, and invoked automatically at boot as
-migration step `20260915000001`.
-
-`migration:seed-transaction-sort-keys` gives every transaction without one a sort key on
-each account side (see "Transaction order"), numbering each account's days in the order the
-lists used before keys existed (spent_at DESC, id), the rows it is the source of and the
-transfers it receives together. One account per DB transaction, with that account's revision
-bumped; idempotent (only rows with no key are touched), and invoked automatically at boot as
-migration step `20261024000001`, right after the SQL file that adds the columns.
-
-`migration:normalize-emails` rewrites stored addresses to `model.NormalizeEmail` (boot step
-`20261103000001`, right after the SQL file that swaps the `lower(email)` index for a unique one on
-`email`). This changes the spelling users see, and the original case is not kept. Addresses that
-normalize alike could already exist, since SQLite's `lower()` folds ASCII only: an address already
-normalized keeps its place, then the oldest account takes the normalized form, and the others keep
-their spelling, each logged once at WARN by user id, because their data cannot be merged and failing
-the boot would take the instance down. Such an account signs in by its exact spelling (lookups try it
-before the normalized form), a save leaves its spelling alone, and it still shares rate-limit counters
-with the other account until the operator moves it with `user:change-email`. Idempotent, and rerunning
-it by hand normalizes such an account once the other has moved away. Rows with the shape of ciphertext
-(`auth.LooksEncrypted`) are skipped, because lowercasing ciphertext would destroy it; `data:remove-salt` stores
-what it decrypts normalized by the same rule, and refuses, naming both user ids, when two accounts
-decrypt to byte-identical addresses.
-
-`migration:copy-access-tokens` is step 2 of the three-step `access_tokens` repair
-(`20261031000010` creates `access_tokens_new` in the final shape, `20261031000011` runs
-this command, `20261031000012` drops the old table and renames the new one; sqlite only,
-the pgsql files are no-ops that keep the version sets equal; `20261031000000`-`02` stay
-unused because unreleased builds of this fix recorded them for different steps).
-`provider`/`id_token` go missing on one upgrade path: `20260907000000` (v1.5.0) adds them,
-while the lower-numbered `20260901000000` (v1.6.0) was released later and rebuilds the
-table to add a NOT NULL `scope` without carrying them over, so a v1.5.x instance applies
-that still-pending rebuild afterwards and loses them, and login then fails with `no such
-column: provider` because minting a session writes both. The copy is a command because SQL
-cannot name a column that may be missing: it copies `provider`/`id_token` where the old
-table still has them (fresh installs, anything upgraded from v1.6.x) and writes NULL where
-they were dropped (those values are unrecoverable, so such a session skips the
-RP-initiated logout redirect); every other column, `scope` included, is copied verbatim.
-Idempotent: it replaces the copy in one transaction, and is a no-op once the swap has
-removed `access_tokens_new`. Step 1 drops a stale `access_tokens_new` before creating it.
-Step 3 only drops the old table, renames the new one and recreates the indexes (their
-names are taken until the old table is gone), so a write to `access_tokens` between steps
-2 and 3 would be lost; in a boot the two run back to back. The runner also logs a WARN
-when it applies any migration numbered below the highest already applied (the ordering
-that caused this), excluding anything at or below the newest legacy drop-in version.
-
-In the distroless image these run via the binary directly, e.g.
-`docker exec <container> /app/econumo user:create …`.
+`user:change-password` is the account reclaim (see Authentication). `app:register` creates a
+global app and prints its secret once. CLI-created users never get a trial.
 
 ## API conventions
 
-- **Methods — only two.** `GET` for reads; `POST` for every write — create, update,
-  AND delete. There is no `PUT`/`PATCH`/`DELETE`; deletes are POSTs. One exception:
-  `/api/v1/import/list-external-accounts` is a POST *read*, because the bridge access URL
-  travels in the body — it must never reach a query string (logs, history, referrers).
-- **Compression:** every response (API, MCP, OAuth and the SPA files) is gzipped when the
-  client sends `Accept-Encoding: gzip` (`middleware.Compress`, wrapping the whole tree in
-  `internal/web/router`), except bodies under 1 KB, already-compressed types, `HEAD` and
-  `Range` requests. The JSON bytes are unchanged; a transaction list shrinks about 10x.
-- **Transaction sync read:** `GET /api/v1/transaction/get-account-transaction-list?accountIds=a,b`
-  serves the SPA's per-account transaction store: `{revisions, items, authors}` where `revisions`
-  maps each requested account id to its `transactionsRevision`, `items` are the transactions
-  of the accounts being downloaded (each with `authorId`) and `authors` the users they
-  reference. Absent `accountIds` = every accessible account, hidden folders included; at most
-  200 comma-separated ids; ids the caller cannot access are omitted from `revisions` (never an
-  error). `/api/v1/transaction/get-transaction-list` (the legacy full list, still used by MCP,
-  older clients and the SPA's fallback against a server without revisions) is unchanged.
-- **Reports:** `GET /api/v1/report/get-net-worth-report` and `get-flow-report`, hosted by the budget
-  feature (`internal/budget/report_*.go`, `internal/budget/api/report.go`; no `report` package).
-  The flow report's budget scope reuses `BuildBudgetPlan`, so its figures equal `get-budget-plan`'s
-  for the same rows and months (a parity test enforces it), showing months before the budget start
-  but none past an ended budget's end month; its my-accounts scope reads `FlowByMonth`. Net
-  worth's scope is a budget (every member account; another member's are named only when they are savings members
-  or shared with the caller, the rest come as one nameless sum per owner, and the page lists
-  only savings members by name) or the caller's own accounts. It is the
-  opening balance plus `AccountsNetByMonth`, converted at each month's average rate, over live
-  accounts only (deleted ones are left out entirely, history included); the current month stops
-  at the end of the caller's today (as the account balance does), an all-time window opens one
-  month before the first transaction (a zero balance), and a budget that ended stops at its end
-  month. A window is at most 240
-  months: an explicit longer one is a 400 on `to` (`common.invalid_choice`), a defaulted
-  (all-time) one is clamped to the last 240. The SPA persists a report response only up to 37
-  months (`web/src/lib/queryPersist.ts`).
-- **Path shape:** `/api/v1/{module}/{action}-{subject}`, all kebab-case, the action
-  verb leading. List endpoints end in `-list`. Examples from the source:
-  - Reads (`GET`): `/api/v1/account/get-account-list`, `/api/v1/budget/get-budget`,
-    `/api/v1/category/get-category-list`, `/api/v1/user/get-user-data`,
-    `/api/v1/import/get-source-list`.
-  - Writes (`POST`): `/api/v1/category/create-category`, `/api/v1/account/update-account`,
-    `/api/v1/category/delete-category`, `/api/v1/connection/generate-invite`,
-    `/api/v1/budget/set-limit`, `/api/v1/payee/archive-payee`,
-    `/api/v1/import/ingest-apple-wallet-event`.
-- **Authentication is header-based:** send `Authorization: Bearer <token>` (an opaque
-  access token, `eco_ses_*`/`eco_pat_*`; the scheme is case-insensitive). The auth
-  middleware resolves the token's sha256 against the `access_tokens` table, rejects
-  unknown/expired/revoked tokens with the 401 envelope, and puts the user id AND the
-  token row id into the request context (the latter is the "current session" for
-  logout/revoke/isCurrent). Public routes (login, register, remind-password,
-  reset-password, confirm-email, resend-verification-code, `/api/doc`,
-  `/api/doc.json`, and the six public `oauth` routes — `get-provider-list`,
-  `start-login`, `callback-google`, `callback-oidc`, `callback-apple`,
-  `exchange-handoff`) need no header; everything else does.
-- **Read-only access is enforced at the edge:** a caller whose access level is
-  `readonly` (trial ended, no access granted) gets HTTP 402 on any `POST` route not
-  in the middleware's small allowlist (account security actions — logout, session/PAT
-  revocation, password update, email change, `oauth/start-link`,
-  `oauth/complete-link`, `oauth/unlink-identity`, `authserver/revoke-connected-app`
-  and `authserver/decline-authorization` (declining writes nothing) —
-  plus `update-analytics`: withdrawing from product analytics is a privacy right, not a
-  paid feature, so it must work regardless of access level, and `update-last-seen-version`,
-  so the "what's new" card stays dismissable); `GET` reads are never restricted.
+- **Two methods**: `GET` for reads, `POST` for every write, deletes included. One POST read:
+  `import/list-external-accounts` (the bridge access URL must never reach a query string).
+- **Paths**: `/api/v1/{module}/{action}-{subject}`, kebab-case, verb first, lists end in
+  `-list` (`get-account-list`, `create-category`, `set-limit`).
+- **Auth**: `Authorization: Bearer <token>`. Public routes: login, register, remind-password,
+  reset-password, confirm-email, resend-verification-code, `/api/doc`, `/api/doc.json`, and
+  the six public `oauth` routes.
+- **Read-only access**: a `readonly` caller gets HTTP 402 on any `POST` outside the
+  middleware's allowlist (account security actions, `update-analytics`, `update-ai`,
+  `update-ai-suggestions`, `update-last-seen-version`, declining or approving a `read` authorization). `GET` is never
+  restricted.
+- **`Idempotency-Key`** (`internal/web/middleware/idempotency.go`): the SPA sends a UUIDv7 on
+  every `POST`. The server checks the table BEFORE the handler and records the key inside the
+  request's own DB transaction. A replay answers HTTP 409 with `common.operation_locked` and
+  an additive `resourceId`. A non-2xx releases the key unless the handler pinned it
+  (`reqctx.PinIdempotency`: create/update/delete-transaction, `set-limit`, accept-suggestion,
+  `create-account`).
+  Absent key = no guard (MCP, other clients).
+- **Errors** are rendered in the caller's language when they carry a catalogue code
+  (`internal/shared/errs/codes.go`); code-less errors keep literal English.
+- Responses are gzipped (`middleware.Compress`) except small or already-compressed bodies.
+- The private admin surface returns a real 404 for an unknown user; the public API does not.
 
 ## Authentication
 
-- **Method**: opaque bearer tokens stored (sha256-hashed) in the `access_tokens` table.
-  Three kinds: `session` (minted at login; sliding 30-day TTL — expiry renews on use, with
-  last-used persistence throttled to once per 5 minutes), `personal` (user-created
-  PATs with an optional fixed expiry, shown exactly once at creation) and `oauth`
-  (minted by the MCP OAuth server, see "MCP endpoint"; 1 h fixed expiry, scope `mcp`).
-  Every token carries a scope: `full` (sessions, ordinary PATs) or `ingest` (a PAT
-  that may ONLY call `/api/v1/import/ingest-*`; anywhere else it gets the frozen 401
-  `"Invalid access token"`) or `mcp` (`oauth` tokens only; admitted solely on `/mcp`, the
-  frozen 401 elsewhere). `create-personal-token` requires `scope` and cannot mint `mcp`.
-- The `user` feature owns everything: `Authenticate` (the per-request hot path),
-  session/PAT use cases, and the revocation cascades. The middleware seam is
-  `middleware.TokenAuthenticator`, wired to the user service in `server.BuildAPI`.
-- Revocation cascades: `update-password` (the user changing their own password) rotates
-  the credential in one locked transaction: bumps the generation (an in-flight login with
-  the old password mints nothing), sweeps pending reset codes and email-change requests,
-  and revokes the OTHER sessions; it keeps the presenting session, PATs and linked
-  identities — integrations must outlive a password change. `user:deactivate` revokes
-  sessions AND PATs and bumps the credentials generation, all in the deactivating transaction
-  (which is why per-request auth needs no `is_active` join, and why a login racing the
-  deactivation cannot mint a session that outlives it). **`reset-password` and
-  CLI `user:change-password` are the account RECLAIM** (one primitive,
-  `user.reclaimCredentials`): a completed reset is the account's proof of mailbox
-  ownership and an operator setting a password is evicting whoever holds the account, so
-  both revoke every session AND every PAT, drop every pending grant (outstanding reset
-  codes, a pending email change, and on the oauth side every unredeemed handoff — a
-  60-second sign-in code is a session in waiting — plus in-flight link states naming
-  the account), and unlink every external identity whose provider vouches for a
-  DIFFERENT address (`user.OAuthReclaimer` → `oauth.ReclaimAccount`, wired in
-  `internal/server` for the API and by the CLI container over the same
-  `server.NewOAuthReclaimer`; the proven address is the presented one on the reset path
-  and the account's own on the CLI path, where the operator is authoritative). What the
-  reclaim deliberately does NOT touch is data sharing: connections and budget grants
-  survive, because a routine reset must not dissolve a family's shared budget.
-  Registration does not always verify email, so a squatter could have linked their own
-  provider account to an address they never owned; revoking passwords and tokens alone would leave that link
-  as a way back in. An identity claiming the proven address survives — obtaining one
-  needs that mailbox — which is also why the passwordless "Set a password" flow (the
-  same reset endpoint) keeps its provider. All of it shares the password write's
-  transaction. `unlink-identity` carries a small cascade of its own: it drops that
-  provider's pending sign-in handoffs along with the identity row, and a redemption
-  re-checks its identity under the same user row lock, so a code the unlinked provider
-  authorized can no longer be claimed.
-- **The credentials fence** (`users.credentials_generation`): sweeping what exists is
-  not enough on its own, because a request that read its evidence BEFORE the reclaim
-  can still write after it — redeeming a handoff it consumed a moment earlier, landing
-  an identity from a callback already in flight, or minting a PAT under a session the
-  reclaim just revoked. Every such flow captures the user's generation when it reads
-  its evidence (the verified password hash, the resolved oauth user — carried on the
-  handoff row as `oauth_handoffs.credentials_generation`) and presents it again at
-  write time. Session inserts (`InsertAccessTokenIfGeneration`) and identity writes
-  (`InsertIdentityIfGeneration` / `UpdateIdentityIfGeneration`) are conditional on it
-  inside the SQL, so the DATABASE
-  decides the race: the reclaim bumps the generation, and anything in flight writes
-  zero rows and fails closed. Checking in Go would be the race it is meant to close.
-  The fence only sees COMMITTED rows, so it is paired with a lock: every write to an
-  existing user's row and every credential mint — session and PAT inserts, and the
-  identity INSERTs of complete-link, auto-link and provisioning — runs under the user
-  row lock (`Repository.LockRow`), taken before the row is read and held in the same
-  transaction as the write, and the reclaim takes it first
-  too (it bumps `users` before it sweeps) — so on PostgreSQL a write racing the
-  reclaim's still-open transaction blocks instead of slipping past, and a
-  whole-aggregate `Save` can never put back a row read before the reclaim landed.
-  The narrow fenced `users` UPDATEs (`rehashLegacyPassword`, `mirrorEmailDrift`) are
-  the one exception, and need no lock: PostgreSQL serializes concurrent UPDATEs on the
-  row itself and re-evaluates their WHERE against the committed version, so the fence
-  is decided after the reclaim rather than before it. The reset re-reads the locked
-  row's address too: a confirmed email change landing in the window makes it a
-  different account, and the reset is refused rather than written to it. Its code is
-  fenced the same way: the reset re-reads the presented code under that lock and
-  consumes it row-counted, and `remind-password` replaces a user's codes under the
-  same lock, so one code is one reset — a code a fresh remind replaced, or one a
-  concurrent reset already took, resets nothing. Verification codes, like reset
-  and email-change codes, are issued and consumed under the user row lock, so a
-  confirmation can only ever take the row it checked and never sweeps a code a
-  concurrent resend has just emailed.
-- Dead rows (expired/revoked > 30 days ago) are purged opportunistically at login;
-  `token:purge [days]` does the same globally in one indexed DELETE (the
-  revoked_at/expires_at indexes exist for it). The login purge covers sessions and
-  PATs only: `oauth` tokens (1 h lifetime, so far more of them) are purged by the MCP
-  OAuth server's housekeeping after successful code exchanges and refreshes, at most once
-  every 10 minutes, in one set-based DELETE.
-- Sessions/PAT management endpoints: `get-session-list`, `revoke-session`,
-  `revoke-other-sessions`, `get-personal-token-list`, `create-personal-token`,
-  `revoke-personal-token` (all under `/api/v1/user/`).
-- Login lives under `internal/user/api` (`/api/v1/user/login-user`).
-- Token refresh is not implemented (sessions slide instead; clients re-authenticate
-  after 30 days of inactivity).
-- **Provider sign-in** (`internal/oauth`): a state-carrying redirect to the provider, a
-  callback that verifies the ID token and resolves to an existing
-  `(provider, issuer, subject)` identity, an auto-link by verified email, or (when
-  `ECONUMO_ALLOW_REGISTRATION` is on) a
-  new passwordless account (`users.algorithm = 'none'`), then a one-time, 60-second
-  handoff code the client exchanges for a normal session — never a token in a redirect URL
-  or server log. The `start-*` call also returns a **flow secret** (stored in `sessionStorage`
-  on the web, `localStorage` in the app) that the client must present alongside the handoff:
-  the flow is bound to the client that began it, so a forged callback cannot log a victim
-  into an attacker's account. **Auto-link happens only into a PASSWORDLESS account**
-  (one a provider created, whose owner therefore already proved the address); a verified
-  email matching an account that has a password is refused with `account_exists_password`,
-  because whoever set that password never had to prove they own the address. No eviction
-  is thorough enough there — a squatter's other linked identities, shares and invites
-  would be inherited by whoever the provider vouched for — so the owner signs in with
-  their password (or resets it through the mailbox the provider just proved they hold)
-  and links the provider from Settings instead. That reset is itself the reclaim: see
-  the revocation cascade above for what it takes away, and the credentials fence below
-  for what stops an in-flight sign-in from outrunning it. **A link started from Settings writes nothing on
-  the callback**: the provider redirects whichever browser followed the authorization URL,
-  so the callback parks the resolved identity in a one-shot *link* handoff and the
-  authenticated `POST /api/v1/oauth/complete-link` performs the write once the initiating
-  client presents both its flow secret and a session for the account the link started
-  from — without that, an attacker's own start-link URL opened by a victim would bind the
-  victim's identity to the attacker's account. Identities live in `users_identities`,
-  keyed by `(provider, issuer, subject)`; the issuer is in the key because the custom
-  slot's provider id is always `oidc`, so repointing `ECONUMO_OIDC_ISSUER_URL` must not
-  let a subject collision at the new issuer resolve to the old issuer's user (a returning
-  user matched by verified email has their one row per slot repointed instead).
-  Every oauth-originated session stamps `provider` on the row (Google, Apple, and the custom
-  OIDC slot alike); only the custom OIDC slot also stores `id_token`, since Google and Apple
-  publish no end-session endpoint. `logout-user` returns a non-empty `logoutUrl` only for a
-  session that carries an `id_token` — i.e. an OIDC session — built from that stored value.
+- Opaque bearer tokens, stored as `hex(sha256(token))` in `access_tokens`. Kinds: `session`
+  (sliding 30 days, touched at most every 5 minutes), `personal` (PAT, fixed optional expiry,
+  shown once), `oauth` (MCP OAuth server). Scopes: `full`, `ingest` (PAT that may only call
+  `/api/v1/import/ingest-*`), `mcp`, `read`. There is no token refresh for sessions.
+- The `user` feature owns authentication; the middleware seam is
+  `middleware.TokenAuthenticator`.
+- **Revocation**: `update-password` rotates the credential and revokes the OTHER sessions,
+  keeping PATs and linked identities. `user:deactivate` revokes sessions and PATs.
+  `reset-password` and CLI `user:change-password` are the account RECLAIM
+  (`user.reclaimCredentials`): they revoke every session and PAT, drop pending grants, and
+  unlink every external identity whose provider vouches for a different address. Data sharing
+  (connections, budget grants) is never touched.
+- **Credentials fence** (`users.credentials_generation`): any flow that reads evidence and
+  writes later captures the generation and presents it at write time; session and identity
+  inserts are conditional on it INSIDE the SQL (`…IfGeneration`). Checking in Go would be the
+  race. It is paired with the user row lock (`Repository.LockRow`): every write to an existing
+  user row and every credential mint takes it before reading. Reset, verification and
+  email-change codes are issued and consumed under the same lock.
+- **Provider sign-in** (`internal/oauth`): state-carrying redirect, verified ID token, then a
+  one-time 60-second handoff code exchanged for a session, bound to a flow secret held by the
+  client that started it. Auto-link by verified email happens only into a PASSWORDLESS
+  account; a match on an account with a password is refused (`account_exists_password`). An
+  unverified email is refused for every intent. A link started from Settings writes nothing
+  on the callback: the authenticated `complete-link` does. Identities are keyed by
+  `(provider, issuer, subject)`.
+- Every change to the set of sign-in methods emails the owner a notice, CC'd to the addresses
+  the linked providers reported. Code emails are never CC'd.
 
 ## Wire & data contract (frozen)
 
-These behaviours are **frozen**: the web SPA and other clients parse exact JSON,
-and the production database holds data written in these formats. Don't "clean
-them up" — changing one breaks live clients, locks users out, or makes stored
-data unreadable. Most are also asserted by the test suite.
+Clients parse exact JSON and the production database holds data in these formats. Do not
+clean them up.
 
-### Response envelope (`internal/web/httpx/envelope.go`)
-- Success (200): `{"success": true, "message": "", "data": <payload>}`
-- Error (handled, default 400): `{"success": false, "message": <string>, "code": <int>, "errors": <object>}` — `errors` maps field → `[messages]`, always present (`{}` when none).
-- Exception (500): `{"success": false, "message": <string>, "code": 0, "exceptionType": <string>}` — no `errors` key; error detail (message, stack trace) goes to the server logs only, never the response body.
-- Not implemented (501): `{"success": false, "message": <string>, "code": 0, "errors": []}` — here `errors` is an array `[]` (the lone exception to the object rule).
-- Rate-limited (429): `{"success": false, "message": "Too many attempts. Try again later.", "code": 429, "errors": {}}` — same shape as the handled-error envelope.
-- JSON is encoded with HTML escaping disabled (`/`, `<`, `>` appear literally).
-- **Server-rendered error language** (handled-error envelope only): `message` and the per-field
-  `errors` strings are rendered server-side in the caller's language when the underlying error
-  carries a catalogue code (`errors.*` keys in every `locales/<lang>.json`; registry:
-  `internal/shared/errs/codes.go`, `AllCodes`); errors without a code keep their literal English
-  text. The language is `reqctx.Language`: `Accept-Language` (the SPA sends its selected locale
-  on every request) → the authenticated user's stored `users.language` (resolved in the auth
-  middleware via `middleware.StoredLanguageResolver`) → `en`. The `en` catalogue text matches the
-  historical strings, so English callers see the same wire bytes as before; the envelope carries
-  no separate code/translation fields.
+- **Envelope** (`internal/web/httpx/envelope.go`):
+  - 200: `{"success": true, "message": "", "data": <payload>}`
+  - handled error (default 400): `{"success": false, "message", "code": <int>, "errors": {field: [messages]}}`,
+    `errors` always present.
+  - 500: `{"success": false, "message", "code": 0, "exceptionType"}`, no `errors`; detail goes
+    to logs only.
+  - 501: `errors` is the array `[]`. 429: message `"Too many attempts. Try again later."`.
+  - JSON is encoded with HTML escaping disabled.
+- **401 messages** are exact: `"Access token not found"` (missing/malformed header) and
+  `"Invalid access token"` (anything else).
+- **Tokens**: `eco_ses_` / `eco_pat_` / `eco_oat_` + `base64.RawURLEncoding` of 32 random bytes.
+- **Passwords** are versioned by `users.algorithm`: `sha512` (legacy: 500 iterations, base64,
+  salt merged as `password{salt}`), `argon2id` (every new hash, PHC string), `none`
+  (passwordless). Unknown values fail closed.
+- **Emails**: `users.email` holds `model.NormalizeEmail(email)`, computed in Go, unique. The
+  legacy `identifier` column holds the row's own id. Emails are stored as plaintext.
+- **Encodings**: datetimes `"2006-01-02 15:04:05"` (no zone); `isArchived` and similar flags
+  are int `0`/`1`; category `type` is `"expense"`/`"income"`; ids are TEXT, new ones UUIDv7,
+  existing ones never rewritten; `avatar` is `"<icon>:<color>"`.
+- Route paths and methods are contract. Login takes `username` + `password` and returns
+  `{"token","user"}`; register returns the user without a token.
+- Validation strings are exact and asserted in `en`.
 
-### Auth crypto (`internal/infra/auth/`)
-- **Password hash**: versioned by `users.algorithm`. `sha512` (legacy, all pre-existing rows): sha512, 500 iterations, base64 (88 chars), salt merged as `password{salt}`; `digest = sha512(salted)` then 499 rounds of `sha512(digest || salted)`; verify rejects len≠88 or a `$`, constant-time. `argon2id` (every new hash: registration and all password changes): PHC string `$argon2id$v=19$m=19456,t=2,p=1$…$…` (OWASP params), salt embedded in the hash — the `salt` column persists for sha512 rows. Verification dispatches on the column; unknown values fail closed.
-- **User lookup key**: `users.email` holds `model.NormalizeEmail(email)`, computed in Go (the one form every write, lookup, comparison and rate-limit key goes through) because the engines' `lower()` disagree; enforced unique by `users_email_uniq`. The case an address was typed in is not kept. Trim plus Unicode lowercase, except that a non-ASCII letter whose lowercase is ASCII (`İ`, the Kelvin sign) keeps its form, since it spells a different mailbox. Callers hand `GetByEmail`/`ExistsByEmail` the address as typed; the repo tries that exact spelling, then the normalized form. The services normalize on every email write, and `Save` stores the aggregate's spelling verbatim. The legacy `identifier` column is retained (dropping a NOT NULL UNIQUE column would force a SQLite table rebuild) but retired: it now holds the row's own `id` as a unique non-null placeholder, no longer derived from email. `EncodeService.Hash` (the md5 identifier derivation) was removed — nothing computes it anymore.
-- **Email encryption**: emails are stored as plaintext. `EncodeService` still implements AES-128-CBC (key = raw salt, 16 bytes; layout `base64(iv[16] || hmac_sha256[32] || ciphertext)`, PKCS#7, random IV, HMAC verified constant-time before decrypt), but the API constructs it with an empty salt, so Encode/Decode are passthrough. The salted path runs only inside `data:remove-salt`.
-- **Salt-free everywhere**: the API and all CLI user commands construct `EncodeService` with `""` and ignore `ECONUMO_DATA_SALT` entirely (`server.BuildAPI`, `cli` container). The salt reaches code through one path only: `data:remove-salt` passes it into `MigrateRemoveDataSalt(ctx, salt)`, which builds a temporary salted encoder to decrypt legacy email data to plaintext (the repo writes the row `id` into `identifier` automatically, so no re-derivation is needed).
+## Domain behaviours
 
-### Access tokens (`internal/user/token.go`)
-- Format: `eco_ses_` (session) / `eco_pat_` (personal) / `eco_oat_` (oauth) + `base64.RawURLEncoding` of 32
-  random bytes (43 chars, alphabet `[A-Za-z0-9_-]`). Only `hex(sha256(token))` is stored.
-- 401 messages are exact: `"Access token not found"` (missing/malformed header) and
-  `"Invalid access token"` (unknown/expired/revoked token, and any internal
-  authenticator error — no internals leak).
-- Sessions: sliding `expires_at = last_used_at + 30d`, touched at most every 5 minutes.
-  PAT `expires_at` never moves (NULL = never expires).
-- `scope`: `"full"` | `"ingest"` on `create-personal-token` (required; blank → `common.is_blank`,
-  unknown → `common.invalid_choice`) and echoed on `get-personal-token-list`.
+### Budgets
 
-### Encodings, messages, routes
-- Datetimes: `"2006-01-02 15:04:05"` — space separator, no zone, no fractional seconds.
-- `isArchived` → int `0`/`1` (not bool); category `type` → alias string `"expense"`/`"income"`; empty string for NULL where the schema does.
-- Validation strings are exact per language and asserted by tests in `en` (the default with no `Accept-Language` and no stored preference), e.g. `"Category name must be 3-64 characters"` (field `name`), `"Invalid credentials."` (401), `"This value should not be blank."` (code `common.is_blank`); coded errors render from the `errors.*` catalogue in the caller's language (see the envelope section).
-- Exact route paths/methods are contract, e.g. `POST /api/v1/user/login-user`, `POST /api/v1/user/register-user`. Login takes `username` (email) + `password` and returns `{"token", "user"}`; register returns the created user **without** a token. Public routes: login, register, remind-password, reset-password, confirm-email, resend-verification-code, `/api/doc`, `/api/doc.json`, and the six public `oauth` routes (`get-provider-list`, `start-login`, `callback-google`, `callback-oidc`, `callback-apple`, `exchange-handoff`); everything else needs a valid access token.
-- Data: ids are stored as `TEXT`. New ids are UUIDv7; existing ids are never rewritten (they're FK targets and held by clients).
-- `avatar` (user embeds) → `"<icon>:<color>"`, e.g. `"face:fuchsia"` — a Material
-  icon ligature name plus a color slug from the 7-slug allowlist in
-  `internal/user/avatar.go` (mirrored by `web/src/lib/avatars.ts`). Set via
-  `POST /api/v1/user/update-avatar`; new users get a random default; Gravatar
-  is gone.
+- **Membership** is explicit (`budgets_accounts`); soft-deleted members keep counting. An
+  account leaves only while it has no transactions between the budget start and the caller's
+  current month (`budget.account_not_removable`). Deleting an account writes a correction so
+  its balance is zero, and that invariant self-heals on later edits.
+- **Lifecycle**: optional end month (`ended_at`) and an archived flag; archived = hidden and
+  read-only (403 `budget.archived`). `clone-budget` is an owner-or-admin deep copy.
+- **Period start day** (1-28): a period keeps its key `YYYY-MM-01`; only the date window
+  shifts. One helper per stack: `model.PeriodWindow`/`model.PeriodOf`,
+  `web/src/features/budgets/period.ts`. Day-1 budgets stay byte-identical.
+- **Savings** is a per-budget membership flag (`budgets_accounts.is_savings`), not an account
+  type; only the account's owner sets it. Savings rows are `structure.savings`, never in
+  `structure.elements`. "Saved" is the net of everyday↔savings transfers only.
+- **Plans**: a plan of 0 is stored and is a plan; `set-limit` with `amount: null` removes it.
+  `get-budget` distinguishes them with `isBudgeted`.
+- **Visibility**: an element shows when it has spending or a limit.
+- **Upcoming money** (projected recurring templates and real rows dated after the caller's
+  today) is a HINT on the plan number (`upcoming` fields), never part of spent, Available or
+  any total. Figures are money dated up to today (`internal/budget/dated_read.go`).
+- **Account balance** "as of end of today" uses the caller's timezone.
+- **Rates**: conversions use each month's average rate; a month without one borrows the
+  latest earlier rate, never face value. The import converter alone reads unfilled rates.
+- **Category type matches transaction type** (`transaction.category_type_mismatch`), except
+  on an update keeping the stored category and type.
+- **Recurring** templates advance with month-end clamping from a persisted scheduled day;
+  posting is manual and idempotent on the client transaction id.
 
-## Key design decisions
+### Debts (`internal/debt`, `web/src/features/debts`)
 
-- **One binary, two engines, runtime-selected** — both DB backends are linked in and chosen by `DATABASE_URL`; no Go plugins.
-- **sqlc for compile-checked SQL** — a wrong column/arg fails `go build`; per-engine query variants only where the dialects diverge (see the engine-adapter pattern).
-- **stdlib-first** — `net/http.ServeMux` routing, `func(http.Handler) http.Handler` middleware, hand-written `Validate()` (no tag DSL), stdlib CLI. Third-party deps only where stdlib can't deliver (decimal, DB drivers, uuid, sqlc, Resend).
-- **No assembler layer** — app services build and return the result DTOs directly.
-- **SQLite is the reference engine** — it's the default; PostgreSQL must match it byte-for-byte (enforced by the `enginecompare` suite).
+Specs: `2026-11-13-debts-on-elements-design.md` (the current model),
+`2026-11-13-debt-rate-changes-design.md`, `2026-11-14-debts-without-fixed-payments-design.md`.
 
-### Notable behaviours
-- **Category type matches transaction type**: an income category classifies only income and
-  an expense category only expenses. `checkReferences` (create, update, bulk, recurring post,
-  MCP, imports) refuses a mismatch with the field error `categoryId` /
-  `transaction.category_type_mismatch`, except on an update that keeps the stored category
-  and type (rows written before the check stay editable); recurring templates are checked
-  the same way on save. CSV import resolves a category name within the row's sign (creating
-  one of that type when missing) and leaves a constant `categoryId` off rows of the other type.
-  Rows written before the check are cleaned by the SQL migration `20261017000000`: the
-  category is cleared and an English note appended to the description (the old text is
-  shortened, never the note, to fit the 255-character column), and the affected accounts'
-  `transactions_revision` moves so synced clients refetch.
-- **Budget element visibility**: a tag/envelope/category appears in `get-budget` when it has spending **or** a limit (current or carried-over) — so a tag with a limit but no transactions stays visible.
-- **Empty plan vs a plan of 0**: a plan of 0 is stored (a limit row with amount 0) and counts as a
-  plan everywhere (an active row stays visible with it, the red short-plan hint), except that an
-  archived row with nothing but a plan of 0 stays hidden; `set-limit` with `amount: null` removes the
-  row. `get-budget` sends `budgeted: "0"` for both and tells them apart with the additive
-  `isBudgeted` (0/1) on elements and savings rows; `get-budget-plan` cells already send `planned: ""`
-  for no row. The SPA maps `isBudgeted: 0` to `budgeted: ''` (`getBudget`), shows an empty plan as
-  a dash (Budget view) or a blank cell (Plan grid) and a plan of 0 as `0`; typing 0 saves 0, an
-  empty input clears, and copying or filling from an empty Plan cell clears the targets.
-- **Account balance day boundary**: "balance as of end of today" uses the **caller's** timezone (`X-Timezone` header), not the server's UTC day.
-- **Recurring transaction scheduling**: templates advance from the scheduled date with
-  month-end clamping via a persisted scheduled day (31st → Feb 28 → Mar 31); posting is
-  manual (the user acts on a due template) and idempotent on the client-supplied
-  transaction id.
-- **Upcoming recurring in Budget/Plan**: the server projects active recurring templates
-  (source OR recipient on a budget member account, partners' included; deleted-account
-  templates skipped) into occurrences
-  (`internal/model/recurring_projection.go`, `internal/budget/{projected_read,upcoming_merge,txlist}.go`,
-  glue `internal/server/glue_budget_recurring.go`). An overdue next payment counts once in the
-  caller's current month, afterwards only occurrences after today. A real transaction dated
-  from the caller's tomorrow on (`X-Timezone`) has not happened yet: every `get-budget` /
-  `get-budget-plan` figure reads the stored transactions through `windowRead` capped at that
-  instant (`internal/budget/dated_read.go`, `asOfTomorrow`; computed in Go, bound as a
-  parameter), and the upcoming pass reads those later rows (`upcomingRead`: the projection
-  plus the stored rows from tomorrow to the window's end, summed per key), so they are
-  upcoming money exactly like a due template. Upcoming money is a HINT
-  on the plan number, never part of the figures: spent/actual, Available, every total and
-  projection (Balance, Total savings, savings `closingBalance`, opening balances, flows,
-  carry-over) are money dated up to today only. `get-transaction-list` keeps listing every
-  real row of the period, future-dated ones included; its `upcoming[]` stays recurring-only. The budget transaction list leads with a "Coming up" group laid out like the
-  plan editor's list (the cell's future-dated rows and its recurring payments still due,
-  soonest first, display only), then a "Posted" heading over the past rows in their day
-  groups; both headings show only when something is still to come. Additive wire fields: `upcoming`/`budgetUpcoming` on
-  `get-budget` elements and children (savings rows and labels carry only `upcoming`), `upcoming` on `get-budget-plan` cells,
-  an `upcoming` array on `get-transaction-list` (read by the plan editor's list and the transaction list's "Coming up").
-  The SPA (`features/budgets/planHint.ts`), from the current month on, on rows
-  that hold a plan: an empty plan stays empty, no suggestion is shown (a plan of 0 is a plan); an
-  expense row (category/tag/envelope) whose plan is below spent + still due shows the plan
-  in red; income and savings are never red; folder, tag-group, total, label and child rows
-  get no hint, and Uncategorized (no plan to hint) is listed only for real money. While a
-  plan is being edited (desktop `LimitEditor`, phone `SetLimitDialog`, Plan grid in-cell
-  input), a cell in the current month or later with spent or upcoming money gets a quiet
-  list (`UpcomingPaymentsPanel`): the still-due recurring payments (repeat icon, overdue
-  marker) merged by date with the cell's own transactions dated after today, each in its own
-  currency with its symbol, in one right-aligned amount column, savings signed; then an
-  "Already spent" / "Already received" / "Already saved" line (by row kind; the cell's spent,
-  which holds none of the rows listed above, hidden at 0) and a "Total" line (spent + still due, cell
-  currency with its symbol), so the column adds up. Headings and Total are set off in the
-  foreground colour, and in the Plan grid the list opens below the cell's frame. The whole
-  list is one button: a press anywhere fills the input with that total (future-dated rows are
-  in upcoming, not in spent, so never added twice) without committing. A cell with nothing still to
-  come (no due payment, no future-dated row) shows no list, Spent/Total lines included.
-  Past months and read-only cells never show it; there is no Post/Skip/Edit of templates from budget views.
-- **Gaps in stored rates**: a period with no rate at or before it snaps to the earliest stored
-  month (`RateProvider.snapPeriod`), and a currency that month has no rate for takes its latest
-  earlier rate, else its first (`AverageRates`), never face value, so a long report window or an
-  old budget month does not count 40,000 RUB as 40,000 CAD. Server conversions and the budget's
-  `currencyRates` block read the same rates. The import converter alone reads `StoredRates`, with
-  nothing filled: a transaction with no rate for its month queues as no-rate.
-- **Currency deletion is always soft**: deleting a custom currency sets `currencies.is_deleted`,
-  never removes the row — `accounts.currency_id` and `transactions.account_id` cascade from it,
-  so a hard delete would silently destroy every account and transaction in that currency. A
-  deleted currency still appears in `get-currency-list`/`get-currency-rate-list` so entities
-  that hold it keep resolving their symbol and rate.
-- **Budget account membership** is explicit (`budgets_accounts`): a budget counts exactly its
-  member accounts, soft-deleted members included (their history keeps counting so
-  `budgetedBefore`/`spentBefore` share one population). An account can be removed only while it
-  has no transactions between the budget start and the first of the caller's current month
-  (`budget.account_not_removable`); a departing participant's accounts leave with them.
-  `create-budget` requires ≥1 owned `accountIds`; `update-budget.accountIds` is optional (absent
-  = untouched, present = replace-set over the caller's own accounts). Deleting an account
-  auto-writes a "Balance adjustment (account deleted)" correction so deleted accounts always
-  have zero balance, and the invariant is **self-healing**: creating a transaction against a
-  deleted account is rejected (`transaction.account_deleted`), and deleting/editing a
-  transaction that still touches one (e.g. an old transfer to a live account) re-zeroes the
-  deleted side in the same DB transaction with a correction dated at the affected transaction's
-  `spent_at` ("Balance adjustment (deleted transaction)" / "(edited transaction)").
-- **Budget lifecycle**: a budget may carry an end month (`ended_at`, inclusive first-of-month;
-  `endedAt` on the wire, `""` when unset) and an archived flag (`isArchived` 0/1). Archived =
-  hidden + read-only: every budget write returns a coded 403 `budget.archived` except
-  unarchive/delete/revoke/decline/accept (and archive itself, idempotent). Readers clamp periods
-  to the end month; `set-limit` refuses periods past it; the membership removal window ends at
-  `min(current month, end month + 1)`. `clone-budget` is an owner-or-admin single-transaction deep
-  copy (structure, sharing, membership, optionally plans from a chosen start month; envelope
-  elements' `external_id` remapped) — the copy starts open-ended and unarchived, owned by the
-  cloner; when an admin clones, their own grant is dropped (they own the copy) and the former
-  owner joins the copy's sharing set as an accepted admin, so every member account keeps a
-  participant backing it.
-- **Budget period start day**: each budget starts its months on `period_start_day` 1-28
-  (default 1; `periodStartDay` on the meta, optional on `create-budget`/`update-budget`, copied
-  by `clone-budget`, anything else is the field error `budget.invalid_period_start_day`). A
-  period keeps its key `YYYY-MM-01` (`started_at`, `ended_at`, limit and comment periods, Plan
-  `months`, MCP `month`); only the date window it covers shifts. The rule lives in one helper
-  per stack (`model.PeriodWindow` / `model.PeriodOf`, `web/src/features/budgets/period.ts`):
-  every period is named after the month it starts in, key `M` covering day `d` of `M` to day
-  `d` of `M+1` (day 1 = the calendar month; day 5: "October" = 5 Oct to 4 Nov; day 28:
-  "October" = 28 Oct to 27 Nov). Request dates that pick a period name a key (snapped to the
-  first, day ignored),
-  never "the period containing this date". `get-budget` `filters.periodStart/periodEnd` carry
-  the real window. A budget whose day is not 1 converts at the rates inside each window
-  (`RateProvider.Windowed()`, wired through `budget.Service.SetShiftedPeriodRates`;
-  `currencyRates[]` reports that window, and a window holding no rate keeps the snap); day-1
-  budgets, legacy mid-month windows included, imports and everything else keep the default
-  latest-rate-month snap (`internal/currency/repo/convertor_provider.go`). "Current month"
-  everywhere (default period, Plan window, plan hints, removal window, overdue recurring) is
-  the period containing the caller's local today. The by-month SQL (`internal/budget/repo/read.go`,
-  `periodExpr`) keeps grouping by month for day 1, so a day-1 budget stays byte-identical, and
-  groups by day and folds the rows onto keys in Go (`foldPeriods`) otherwise. Changing the day
-  writes only the day: `started_at` (the first key, `Budget.FirstPeriod()`), `ended_at`, plans
-  and comments never move, so changing it back restores everything. Today may then fall
-  before the first key's window (key October switched to day 28 on 5 October): the budget
-  has not started yet, so the default `get-budget`/`get-budget-plan` period, create/clone
-  responses and the SPA's default month (`budgetCurrentPeriod`) open on the first key, and
-  days before its window belong to no period. Only the owner or an admin may change the day.
-  Reports, recurring schedules and account pages stay on calendar months. The SPA hides the
-  day picker against a server whose budgets carry no day. Changing the
-  naming rule after release needs a key migration (move `started_at`, `ended_at`, limit and
-  comment periods of the affected budgets by one month).
-- **Budget savings**: savings is a per-budget MEMBERSHIP flag
-  (`budgets_accounts.is_savings`), not an account type — the same account can be a
-  savings member of one budget and an everyday member of another, and `accounts.type`
-  is untouched. The owning member sets it from the budget's own settings (the
-  create/update budget dialogs' per-account "Savings" switch, visible next to every
-  own selected account, plus `add-account`'s `isSavings`) — never from the account
-  dialog, and never by another participant (only the account's owner may flag it).
-  A flagged member gets an `ElementSavings` (type 5) row per budget, in its own
-  ordering group (never a folder); the flag or membership write that adds or drops
-  the savings member creates or deletes the row in the same transaction, and a
-  departing participant's savings rows are deleted at revocation with their other
-  element rows. Turning a savings member off, or removing one,
-  while it still carries plans or comments is refused unless the write also sets
-  `confirmSavingsRemoval: true` (`update-budget`/`add-account`/`remove-account`). The
-  guard locks the leaving savings rows before it checks them and the element writers
-  share-lock theirs (`getElementSelfHeal`), so on PostgreSQL a concurrent plan or
-  comment is either seen by the guard or refused as not found, never cascaded away. The
-  SPA asks first (naming what will be deleted) and resends with the flag set on
-  confirm — cancel leaves the member's plans and comments untouched. "Actual saved" is
-  the net of everyday↔savings transfers only — savings↔savings and transfers with a
-  non-member account don't count, and neither does interest — so the Total savings
-  can rise by more than what shows as saved. These rows stay out of `structure.elements`
-  on the wire (unknown-field-safe for old clients): `get-budget` carries
-  `structure.savings`, `get-budget-plan` adds `savingsOpeningBalances`/`savingsFlows`
-  alongside it. Each savings row carries `closingBalance`, the account's balance at
-  the END of the month (element currency): on `get-budget` it is booked for a month
-  before the caller's current one and, from the current month on, projected by the
-  server — booked plus each month's plan not yet met by its saved amount, from the
-  current month through the selected one, per month and per row (an over-saved month
-  covers nothing); a plan cell's `closingBalance` is booked only and the SPA adds the
-  same gaps (`projectSavingsClosings`) the Total savings line adds, so the two
-  agree. The monthly block's columns are Planned / Saved / Balance (that figure).
-  Savings rows and balances are visible to every participant, guests included (the
-  budget settings' "Savings accounts" card says so). In the settings dialogs both
-  choices sit behind picker rows (`BudgetAccountsField` / `BudgetSavingsField`: a row
-  naming the picks, opening a searchable checklist), so the dialog does not grow with
-  the account count; the savings picker lists the included accounts only. On a phone
-  the monthly block keeps the table's two figures (Planned, Saved); Balance shows
-  from `sm` up. A deleted savings account's row stays
-  visible only while it still has a plan or actual activity in the period; the plan's
-  Balance/Savings-balance split follows the savings DATA rather than only the visible
-  rows, so a deleted savings account with a balance but no row in the window still
-  moves its money out of the everyday Balance.
-- **Transaction import (Apple Wallet)**: one `import_sources` row per user per
-  provider (`create-source` is idempotent on the pair); a Wallet card is keyed by its
-  normalized name and starts `unmapped` — its events queue (`import_transaction_links`
-  with no transaction) until the user maps it to an OWNED account (`link-account`
-  replays the queue in one run) or ignores it. Ingest is scope-gated (`ingest` PATs),
-  exact-duplicate-safe (`(source, external_account_id, external_transaction_id)`), and never fails the
-  request on a bad transaction — parse errors land in `import_events.status = failed`
-  for the queue page's "needs attention" list. Imported transactions read
-  `isImported: 1`; `get-transaction-import-list` is their provenance.
-- **Transaction import (SimpleFIN pull)**: the client claims the one-shot setup token
-  through `claim-setup-token` (the server returns the access URL and keeps nothing), encrypts
-  it in the browser with a passphrase-wrapped data key (`web/src/lib/importCrypto.ts`; the
-  wrapped key lives in `import_credential_keys`, one row per user; the unwrapped key stays
-  non-extractable in the `importKeys` store of the `econumo` IndexedDB), and stores only the ciphertext on the source. Every
-  `list-external-accounts`/`sync-source` call carries the plaintext access URL in the body —
-  "at rest zero-knowledge, in flight trusted" — and it is never persisted, logged, or
-  formatted into an error. A sync is one `import_runs` row; per-account failures leave the
-  run `partial` (so do rows the bridge returned in an unparsable shape), a bridge failure leaves it `failed`; `last_synced_at` moves only on
-  `completed`/`partial`. Sync is manual (a button); sync-on-open is a follow-up.
-- **Transaction import (rules)**: one `import_rules` row per rule, per user, optionally scoped
-  to a source; `classify` rules only fill empty fields on newly imported rows (first match per
-  field in priority order, labels unioned up to 10), `skip` rules drop the row after currency
-  conversion and before matching and beat every classify rule; the ledger row snapshots what was
-  applied (`applied*` on `get-transaction-import-list`) and the SPA diffs a later edit against it
-  to offer a rule; `apply-rule` backfills existing imports by run/source/all, skipping edited
-  rows unless `includeEdited`. A rule's category reaches only transactions of its own kind
-  (income category → income, expense → expense; `categoryFits`): on the other kind the
-  category is held back, the rule's payee/tag/labels still apply, and a lower rule may fill
-  the category; preview and apply skip rows the rule would not change. Rules belong to the account owner, not the importer: a card
-  mapped onto an account shared with its user is classified and skipped by the account
-  OWNER's rules (the transaction takes the owner's categories, payees, tags and labels), the
-  importer's own rules never apply there, and the owner's "all" apply reaches those rows.
-- **OAuth/OIDC auto-link and email verification**: a callback with a verified (or
-  `ECONUMO_OIDC_TRUST_EMAIL`-trusted) email auto-links to an existing **passwordless**
-  account by `email` (no matching identity yet) — no confirmation screen, since both
-  the account's address and the new claim were proven by providers. A match on an account
-  that has a password is refused (`account_exists_password`), never merged. An unverified
-  email is rejected (`email_unverified`) for every intent, including an already-linked
-  identity signing in again and a link started from Settings — there is no path around the
-  trust flag. **Every change to the set of sign-in methods emails the account owner** a
-  best-effort notice naming the provider's display name in the account's stored language:
-  `emails.identity_linked.*` when a provider is auto-linked or linked from Settings
-  (`complete-link`, on the INSERT branch only — a relink that just refreshes a stored
-  email grants nothing and stays silent), `emails.identity_unlinked.*` on
-  `unlink-identity`. The notice is about DETECTION, not surprise — mail is the one channel
-  a caller holding a stolen session cannot suppress — which is why the flows the owner
-  started notify too. Each send sits outside the write's transaction and never fails it (or
-  the callback redirect). The reclaim's identity sweep (`ReclaimAccount`) is the one
-  deliberate exception: it runs inside a password reset the owner just completed, which
-  announces itself.
-- **Notice emails reach every linked address**: the three NOTICES — identity linked,
-  identity unlinked, and the change-email heads-up to the old address — are CC'd to the
-  addresses the owner's linked providers reported (`users_identities.email`, via
-  `oauth.Service.ListIdentityEmails`; the user feature reads it through its
-  `IdentityEmailLister` port, wired in `internal/server` like `OAuthReclaimer`). The three
-  CODE emails are not: a reset, verification or change-email code exists to prove control
-  of one specific mailbox, so copying it elsewhere would defeat the check it exists for.
-  `mailer.ccAddresses` drops the To address and dedupes case-insensitively, so the primary
-  address never appears twice. Resolving the list is best-effort — a lookup failure sends
-  the notice to the primary address alone rather than failing it — and the unlink notice
-  copies the addresses that REMAIN, the removed row being gone by the time it sends.
-- **OAuth app return**: an app-client flow lands on `<ECONUMO_URL>/oauth/app-return` when
-  app links are configured (`ECONUMO_APP_LINKS_IOS`/`_ANDROID`) and on the private
-  `com.econumo.app://oauth` scheme otherwise. Either way the one-shot code rides in the
-  fragment (`#handoff=` / `#linkHandoff=`) and failures in the query (`?error=` /
-  `?linkError=`), so a handoff never reaches a server log or a `Referer` header on the https
-  variant. The https form matters because only the associated app can receive it (RFC 8252
-  §7): a counterfeit app that registers the private scheme can otherwise start its own flow,
-  hold the flow secret, and catch the victim's handoff.
-- **OAuth email drift**: when a provider's claimed email differs from the signed-in user's
-  stored email, the stored email is left alone UNLESS the user is passwordless, has exactly
-  one linked identity, and no other user already holds the new address — in that narrow case
-  (the IdP is the account's sole authority) the primary email is replaced immediately after,
-  in its own transaction. The rule stops applying the moment the user sets a password or
-  links a second identity.
-- **RP-initiated logout is web-only**: `logout-user` returns `logoutUrl` when the ending
-  session's provider published an `end_session_endpoint` (the custom OIDC slot only — Google
-  and Apple publish none); the web client navigates there, landing back at
-  `<ECONUMO_URL>/login`, while the app always logs out locally and shows the "your {provider}
-  session may still be active" notice instead.
+- A debt is a loan tracked on ONE expense element of ONE budget: a top-level expense category
+  or an envelope. It is not an account and not a budget row; the element keeps its own plans,
+  spending and totals. Name, icon and currency are the element's. One active debt per element
+  plus paid-off ones whose lives never overlap.
+- Access is the budget's: no accepted access = not found, readers read, owner/admin/user
+  write, archived budget = 403.
+- **Payments are exactly the money the element's Spent counts** (untagged expenses in its
+  categories on member accounts, within the debt's life). No rules or filters. Splits
+  (`debts_payments`) are materialized by the debt sync on read; stored splits are never
+  recomputed.
+- **Terms** are the contract's facts. The setup trio (amount borrowed, start date, last
+  payment date) makes the origin snapshot; without it the debt is not set up (`isSetUp` 0, no
+  figures). Statements (`reconcile-debt`) append snapshots and keep the loan's implied rate.
+  A correction rewrites the origin in place and drops the stored splits.
+- **Rate changes** (`debts_rate_changes`) set a yearly rate and payment from a date.
+  Schedule `none` ("Return by a date") has payment 0, no dues, and refuses rate changes.
+- **Paid off is a status**, set only by `mark-debt-paid-off` and undone by `reopen-debt`,
+  never by the balance reaching 0. `isPaidOff` is a display flag from the balance.
+- A planned extra is the element's plan above the scheduled payment. Elements carry an
+  additive `debt` object on `get-budget` / `get-budget-plan`.
+- **Lock order**: the debt's budget row (`LockBudget`) before any element row, budgets in id
+  order, everywhere. Every debt write runs its sync, write and presenting read in ONE
+  transaction (`inOneTx`). `Views`/`Timelines` are read-only so budget builders never invert
+  the lock.
+- A category with an active debt cannot join an envelope (`budget.element_has_debt`); use
+  `move-debt`. Category deletes and merges are never refused: they go through category's
+  `DebtUsage` port (`Prepare`/`Release`/`Reassign`).
+- SPA: reached from the element's row menu; the only way in is `DebtReviewScreen` (tabs
+  Overview, Balance, Settings, Danger zone).
+
+### Transaction import (`internal/imports`)
+
+Spec `2026-08-15-transaction-import-design.md`. 33 routes under `/api/v1/import/`; no MCP
+surface.
+
+- One `import_sources` row per user per provider. Apple Wallet is a push provider (scope
+  `ingest` PATs): a card starts `unmapped` and its events queue until mapped to an OWNED
+  account or ignored. Ingest never fails the request on a bad transaction.
+- SimpleFIN is a pull provider: the browser encrypts the access URL with a
+  passphrase-wrapped key; the server stores only ciphertext. The plaintext URL travels in
+  request bodies and is never persisted, logged or put in an error.
+- The matcher (a pure function of event, candidates and `ECONUMO_IMPORT_*` thresholds)
+  adopts an existing transaction before creating one. Deleting an imported transaction leaves
+  a tombstone so it never comes back; `reimport-link` undoes that.
+- **Rules** belong to the account OWNER, not the importer. `classify` rules only fill empty
+  fields; `skip` rules win. A rule's category reaches only transactions of its own kind.
+- **AI rule suggestions** (spec `2026-11-11-ai-import-rule-suggestions-design.md`): after a
+  live import leaves rows unclassified, a background job proposes a rule, landing in the
+  owner's Inbox. One open suggestion per (owner, merchant, type); one owner's jobs run one at
+  a time. The same AI pass also ASSIGNS the category and payee to those transactions that
+  still have NO category (a rule- or hand-set category means nothing is assigned, even an
+  empty payee; empty fields only, under a transaction row lock, like a rule's write; the link
+  then reads `assigned_by = 'ai'`, which keeps an agreeing rule suggestion listed). The link's
+  `assigned_by` (`rule`/`ai`/NULL) is rewritten by every write of its applied snapshot; a path
+  that leaves the transaction's classification alone keeps it; a hand edit that changes any
+  field the transaction carries (`update-transaction`, MCP update/bulk, a `move-transaction`
+  into another day; a save with no change or a same-day reorder does not count) clears it via the transaction feature's `HandEditListener` (the importer's
+  own writes use `AutomatedUpdateTransaction*`). The AI's payee also clears an Apple Pay tap's
+  description while it is still the merchant text. A missing payee is created only for a merchant the AI flags `wellKnown`
+  whose name no payee carries (an archived one included), and, for a row with similar payees
+  (step 2's candidates), only when the payee decision answered "none" at or above its
+  threshold; no decision model or no such answer = no new payee for that row. A rule
+  suggestion may carry such a name (`payee_name`), created when the user saves the rule. Spec
+  `2026-11-22-ai-import-suggestion-settings-design.md`. User options `ai_suggest_rules` and
+  `ai_suggest_fill` (assign; `update-ai-suggestions`, absent = on); both off = no AI call.
+- **CSV import** (`transaction/import-transaction-list`) into another user's shared account:
+  only the owner or an admin of it may add categories, payees, tags or labels to the owner's
+  lists; a user-role member's rows use the owner's existing names and leave a new one empty.
+
+### AI integration (`internal/infra/ai`)
+
+Two kinds of call, each with its own model (`model=` chat, `decision_model=` decisions, via
+OpenRouter). **Chat** (completions): step 1 of the import job (rule suggestions and automatic
+category/payee assignment), `suggest-match-text`, the CSV import wizard's
+`suggest-import-columns`. **Decisions** (`/api/alpha/decisions`, one yes/no or pick-one answer
+per question with a confidence): onboarding savings detection (one 0-1 yes/no probability per
+account, threshold 0.5), icon suggestions while typing plus the onboarding/import icon review
+(one choice per item over the 255-icon catalogue, described in `icons/descriptions.json`,
+threshold 0.1) and the import payee pick (step 2 of the import job, one choice per row over
+candidates + none, threshold 0.5; runs only with both models). System prompts are Markdown
+files in the top-level `prompts/`; reply schemas live in `internal/{imports,onboarding}/prompts.go`
+and `internal/transaction/suggest_columns.go`.
+
+- **Data allowlist, every prompt**: category names and types; payee, tag, label, envelope and
+  account names; currency codes; language; timezone; a transaction's type and the bank's payee text;
+  opaque per-request keys (`a1`, `c1`, `p1`); CSV column header names and browser-computed
+  column types (accepted exception, decided 2026-11-27: with no header row, first-row cells may
+  reach the AI when they read as neither dates nor numbers; the content check in
+  `web/src/features/csvImport` catches the rest). NEVER amounts, balances, plans, dates, descriptions/memos, entity ids, user
+  names or emails.
+- **Icons**: every new category, envelope and account starts on the placeholder
+  `radio_button_unchecked` (catalogue entry 256, never an AI choice) in the API, MCP, CSV import
+  and SPA. A category never gets an AI icon another non-archived category of the user shows
+  (the import review assigns across items from the decision probabilities; typing suggestions
+  drop taken icons via the client `exclude` plus saved categories). Envelopes (typing kind
+  `envelope`) avoid only the same budget's other envelopes (client `exclude`) and may share with
+  categories; accounts may share icons (top pick). Spec `2026-11-29-distinct-ai-icons-design.md`.
+- **Import files switch**: the AI reading of imported files (the CSV wizard's
+  `suggest-import-columns` today, PDF statements later) runs only while
+  `AIFactsInfo.ImportFilesAIInactive()` is false: AI active and user option `ai_import_files`
+  (`update-ai-suggestions`, absent = on); off answers empty roles (`outcome=opted_out`).
+- **Icon switch and on-create icons** (spec `2026-11-30-ai-suggest-icons-design.md`): every
+  icon request (typing suggestion, import review, new items) passes ONE gate,
+  `onboarding.mayAskIcons`: decision model, AI active, user option `ai_suggest_icons`
+  (`update-ai-suggestions`, absent = on). A category, account or envelope created on the
+  placeholder from any client calls its feature's `CreatedIcons` port inside the create's
+  transaction; `server.CreatedIcons` defers through `TxManager.AfterCommit` to
+  `AssignCreatedIcons` (one background request per transaction, owner and kind; the category
+  or account owner, the budget owner for envelopes), which writes only over the placeholder.
+  What a CSV import creates for the importer is skipped there (`transaction.ImportingUser`): the
+  import's own review covers it.
+- **No fallback between kinds**: a decision call needs `decision_model`; without it savings,
+  icon suggestions and the import payee pick among candidates are off (a chat-only DSN, or a
+  deprecated scheme, loses them, while exact payee matches and new payees for rows with no
+  candidates still work; a decisions-only DSN keeps them and loses the chat features). OpenRouter limits 200 questions
+  and 255 options per request, so an icon request carries at most 25 questions, a review at
+  most 100 items, each request only its own items. The SPA flag `AI_DECISIONS_ENABLED`
+  gates icon suggestion and the review refresh.
+- A user with the `ai` option off sends nothing; the option is re-read right before each
+  provider call.
+- AI never fails a request: a failure, timeout or unusable reply changes nothing and logs a
+  WARN with ids and `err_type` only. Each job has its own per-user rate-limit scope.
+- Icons are kept only from the shared catalogue `icons/icons.json` and applied with a
+  conditional update, so an icon the user picked is never repainted.
 
 ## Deployment
 
-- Image: `ghcr.io/econumo/econumo` (GitHub Container Registry only).
-  - `:dev` — published locally via `make publish-dev`, or by the release workflow's "Publish Dev" checkbox.
-  - `:latest` + `:vX.Y.Z` — published by the GitHub release workflow (latest only from `main`).
-- Docker-free: each release attaches single-file linux binaries (SPA embedded)
-  + `SHA256SUMS`; walkthrough in `docs/run-without-docker.md` (linked from the
-  README). The same binaries plus the ship unit template
-  `deploy/ship/econumo.service` go to R2 for hosts managed with ship.
-  `make release-binaries` builds the same artifacts locally.
-- Self-hosting: see the root `docker-compose.yml` (+ `.env.example`, copied to `.env`)
-  and the README quick-start. The Dockerfile is `deployment/docker/Dockerfile`.
-
-## Code Quality Tools
-
-- `gofmt` (formatting), `go vet` (static analysis), the coverage gate (`make go-test`).
-- Frontend: oxlint (`make web-lint`) + vitest (`make web-test`).
-
-## Comments — write sparingly
-
-Comment only **exceptional scenarios** and **non-obvious business logic / frozen-contract
-rationale** — the *why*, not the *what*. Do NOT add:
-
-- godoc or inline comments that merely restate a symbol's name or signature
-  (`// Id returns the id`, `// CreateCategory creates a category`), accessor docs;
-- section-divider / scaffolding comments, or anything that paraphrases the next line;
-- references to the former PHP/Symfony implementation. The backend was ported from a
-  now-removed Symfony 5.4 (PHP) app; state the behavior or constraint directly in Go
-  terms rather than naming the old code (e.g. "timestamps are bare `Y-m-d H:i:s` with no
-  zone, so the clock must be UTC" — not "to match the PHP DatetimeService").
-
-**Exempt:** Swagger `// @…` annotation blocks on handlers (they generate the OpenAPI
-spec) and `// Code generated … DO NOT EDIT.` markers — leave both intact.
+- Image `ghcr.io/econumo/econumo`: `:latest` + `:vX.Y.Z`, releases only. `dev` and `edge`
+  (main's head, production) exist only as R2 channels. Dockerfile:
+  `deployment/docker/Dockerfile`.
+- Self-hosting: root `docker-compose.yml` + `.env.example`; Docker-free:
+  `docs/run-without-docker.md` (`make release-binaries` builds the same artifacts).

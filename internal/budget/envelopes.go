@@ -2,6 +2,7 @@ package budget
 
 import (
 	"context"
+	"slices"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -69,12 +70,18 @@ func (s *Service) CreateEnvelope(ctx context.Context, userID vo.Id, req model.Cr
 		return nil, kerr
 	}
 	err = s.tx.WithTx(ctx, func(txCtx context.Context) error {
+		if derr := s.refuseDebtCarriers(txCtx, b, "categories", parseIDs(req.Categories)...); derr != nil {
+			return derr
+		}
 		if eerr := s.requireFreeEnvelopeID(txCtx, envelopeID); eerr != nil {
 			return eerr
 		}
 		env := model.NewBudgetEnvelope(envelopeID, budgetID, req.Name, req.Icon, now)
 		if serr := s.envelopes.SaveEnvelope(txCtx, env); serr != nil {
 			return serr
+		}
+		if s.newIcons != nil && env.Icon == model.PlaceholderIcon {
+			s.newIcons.EnvelopeCreated(txCtx, b.budget.UserID, budgetID, envelopeID)
 		}
 		el := model.NewBudgetElement(s.elements.NextIdentity(), budgetID, envelopeID, envType, &curID, folderID, now)
 		el.SetSortKey(newKey)
@@ -101,6 +108,46 @@ func (s *Service) CreateEnvelope(ctx context.Context, userID vo.Id, req model.Cr
 	}
 	// The new envelope lands at the front of its group, so its dense index is 0.
 	return &model.CreateEnvelopeResult{Item: newEnvelopeElementResult(envelopeID, req.Name, req.Icon, curID, folderID, 0, false, envType, children)}, nil
+}
+
+// EnvelopeIcons lists the budget's envelopes (archived ones included) for a
+// caller who may update it; the AI icon assignment reads names and icons here.
+func (s *Service) EnvelopeIcons(ctx context.Context, userID, budgetID vo.Id) ([]model.BudgetEnvelope, error) {
+	b, err := s.loadAggregate(ctx, budgetID)
+	if err != nil {
+		return nil, err
+	}
+	if !s.canUpdate(b, userID) {
+		return nil, accessDenied()
+	}
+	out := make([]model.BudgetEnvelope, 0, len(b.envelopes))
+	for _, e := range b.envelopes {
+		out = append(out, *e)
+	}
+	return out, nil
+}
+
+// ReplaceEnvelopeIcon sets the icon of an envelope of a budget the caller may
+// update, but only while it still shows from: one conditional write, so a
+// change made in the meantime wins. An archived budget is refused.
+func (s *Service) ReplaceEnvelopeIcon(ctx context.Context, userID, budgetID, envelopeID vo.Id, from, to string) (bool, error) {
+	if to == "" || to == from {
+		return false, nil
+	}
+	b, err := s.loadAggregate(ctx, budgetID)
+	if err != nil {
+		return false, err
+	}
+	if !s.canUpdate(b, userID) {
+		return false, accessDenied()
+	}
+	if aerr := s.requireNotArchived(b); aerr != nil {
+		return false, aerr
+	}
+	if !b.hasEnvelope(envelopeID) {
+		return false, nil
+	}
+	return s.envelopes.ReplaceEnvelopeIcon(ctx, budgetID, envelopeID, from, to, s.clock.Now())
 }
 
 // UpdateEnvelope updates an envelope's name/icon/archived + categories (canUpdate).
@@ -140,6 +187,21 @@ func (s *Service) UpdateEnvelope(ctx context.Context, userID vo.Id, req model.Up
 	// so it is read from the existing element row (default expense if missing).
 	envType := model.ElementEnvelope
 	err = s.tx.WithTx(ctx, func(txCtx context.Context) error {
+		// The envelope's active debt follows its row's currency. The budget's
+		// row lock goes before any element row's.
+		if s.debts != nil {
+			if derr := s.debts.LockBudget(txCtx, budgetID); derr != nil {
+				return derr
+			}
+		}
+		// only a category joining the envelope can bring an active debt in
+		current, cerr := s.envelopes.EnvelopeCategoryIDs(txCtx, envelopeID)
+		if cerr != nil {
+			return cerr
+		}
+		if derr := s.refuseDebtCarriers(txCtx, b, "categories", newIDs(parseIDs(req.Categories), current)...); derr != nil {
+			return derr
+		}
 		env, gerr := s.envelopes.GetEnvelope(txCtx, envelopeID)
 		if gerr != nil {
 			return gerr
@@ -159,6 +221,11 @@ func (s *Service) UpdateEnvelope(ctx context.Context, userID vo.Id, req model.Up
 			elementKeyOfEnvelope = el.SortKey
 			folderID = el.FolderID
 			envType = el.Type
+			if s.debts != nil {
+				if derr := s.debts.SetElementCurrency(txCtx, budgetID, envelopeID, curID); derr != nil {
+					return derr
+				}
+			}
 		}
 		if verr := s.validateEnvelopeCategories(txCtx, b, envType.IsIncomeSide(), req.Categories); verr != nil {
 			return verr
@@ -226,6 +293,13 @@ func (s *Service) DeleteEnvelope(ctx context.Context, userID vo.Id, req model.De
 	}
 	now := s.clock.Now()
 	err = s.tx.WithTx(ctx, func(txCtx context.Context) error {
+		// The envelope's debts go with it. The debt hook takes the budget's
+		// row lock, which goes before the element row's.
+		if s.debts != nil {
+			if derr := s.debts.DeleteElementDebts(txCtx, budgetID, envelopeID); derr != nil {
+				return derr
+			}
+		}
 		el, eerr := s.elements.GetElementByExternal(txCtx, budgetID, envelopeID)
 		if eerr == nil {
 			if serr := s.elements.DeleteElement(txCtx, el.ID); serr != nil {
@@ -241,6 +315,28 @@ func (s *Service) DeleteEnvelope(ctx context.Context, userID vo.Id, req model.De
 		return nil, err
 	}
 	return &model.DeleteEnvelopeResult{}, nil
+}
+
+// parseIDs keeps the ids that parse; the caller validates the rest.
+func parseIDs(raw []string) []vo.Id {
+	out := make([]vo.Id, 0, len(raw))
+	for _, r := range raw {
+		if id, err := vo.ParseId(r); err == nil {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// newIDs are the ids of want not in have.
+func newIDs(want, have []vo.Id) []vo.Id {
+	out := make([]vo.Id, 0, len(want))
+	for _, id := range want {
+		if !slices.ContainsFunc(have, id.Equal) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // lastElementKey returns the greatest sort key among a budget's elements, so a
@@ -286,12 +382,7 @@ func (s *Service) validateEnvelopeCategories(ctx context.Context, b *budgetAggre
 	if len(categoryIDs) == 0 {
 		return nil
 	}
-	userIDs := []vo.Id{b.budget.UserID}
-	for _, a := range b.access {
-		if a.IsAccepted && a.Role != roleGuest() {
-			userIDs = append(userIDs, a.UserID)
-		}
-	}
+	userIDs := b.participantIDs()
 	cats, err := s.metadata.CategoriesByOwners(ctx, userIDs)
 	if err != nil {
 		return err
@@ -327,12 +418,7 @@ func (s *Service) envelopeChildren(ctx context.Context, b *budgetAggregate, cate
 	if len(categoryIDs) == 0 {
 		return []model.ChildElementResult{}, nil
 	}
-	userIDs := []vo.Id{b.budget.UserID}
-	for _, a := range b.access {
-		if a.IsAccepted && a.Role != roleGuest() {
-			userIDs = append(userIDs, a.UserID)
-		}
-	}
+	userIDs := b.participantIDs()
 	cats, err := s.metadata.CategoriesByOwners(ctx, userIDs)
 	if err != nil {
 		return nil, err

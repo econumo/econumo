@@ -660,3 +660,369 @@ func TestRepo_ListRunsByUserAndLinksByRun(t *testing.T) {
 		t.Fatalf("links by run: %v err %v", links, err)
 	}
 }
+
+func TestSuggestionRepoRoundTrip(t *testing.T) {
+	repo, db := setup(t)
+	ctx := context.Background()
+	f := fixture.New(t, db)
+	srcID := f.ImportSource(fixture.ImportSource{UserID: userA, Name: "iPhone"})
+	l1, l2, l3 := newLink(srcID, "ext-1", nil, model.ImportLinkStatusQueued), newLink(srcID, "ext-2", nil, model.ImportLinkStatusQueued), newLink(srcID, "ext-3", nil, model.ImportLinkStatusQueued)
+	for _, l := range []*model.ImportTransactionLink{l1, l2, l3} {
+		if err := repo.InsertLink(ctx, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	catID := vo.NewId()
+	s := &model.ImportSuggestion{
+		ID: vo.NewId(), UserID: vo.MustParseId(userA), MatchField: model.ImportRuleMatchFieldExternalPayee,
+		MatchText: "coffee shop", CategoryID: &catID, Type: model.TransactionTypeIncome, Status: model.ImportSuggestionStatusOpen,
+		LinkIDs: []vo.Id{l1.ID, l2.ID}, CreatedAt: fixedTime, UpdatedAt: fixedTime,
+	}
+	if err := repo.InsertSuggestion(ctx, s); err != nil {
+		t.Fatalf("InsertSuggestion: %v", err)
+	}
+	list, err := repo.ListOpenSuggestionsByUser(ctx, s.UserID)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("list = %v, %v", list, err)
+	}
+	if got := list[0]; len(got.LinkIDs) != 2 || got.MatchText != "coffee shop" || got.CategoryID == nil || *got.CategoryID != catID || got.PayeeID != nil || got.PayeeName != nil || got.Type != model.TransactionTypeIncome || !got.CreatedAt.Equal(fixedTime) {
+		t.Errorf("mismatch: %+v", got)
+	}
+	name := "Whole Foods"
+	named := &model.ImportSuggestion{
+		ID: vo.NewId(), UserID: vo.MustParseId(userA), MatchField: model.ImportRuleMatchFieldExternalPayee,
+		MatchText: "wholefds", PayeeName: &name, Type: model.TransactionTypeExpense, Status: model.ImportSuggestionStatusOpen,
+		CreatedAt: fixedTime.Add(time.Second), UpdatedAt: fixedTime,
+	}
+	if err := repo.InsertSuggestion(ctx, named); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := repo.GetSuggestion(ctx, named.ID); err != nil || got.PayeeName == nil || *got.PayeeName != name || got.PayeeID != nil {
+		t.Fatalf("payee name round trip = %+v, %v", got, err)
+	}
+	if list, err := repo.ListOpenSuggestionsByUser(ctx, s.UserID); err != nil || len(list) != 2 || list[1].PayeeName == nil || *list[1].PayeeName != name {
+		t.Fatalf("list with a payee name = %+v, %v", list, err)
+	}
+	if err := repo.DeleteSuggestion(ctx, named.ID); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := repo.AddSuggestionLinks(ctx, s.ID, []vo.Id{l2.ID, l3.ID}, fixedTime); err != nil || !ok {
+		t.Fatalf("AddSuggestionLinks: %v, %v", ok, err)
+	}
+	got, err := repo.GetSuggestion(ctx, s.ID)
+	if err != nil || len(got.LinkIDs) != 3 {
+		t.Fatalf("get = %+v, %v", got, err)
+	}
+	if _, err := repo.GetSuggestion(ctx, vo.NewId()); err == nil {
+		t.Fatal("GetSuggestion(miss) must error")
+	} else if _, ok := errs.AsNotFound(err); !ok {
+		t.Errorf("miss = %T, want NotFound", err)
+	}
+	countLinks := func() int {
+		var n int
+		if err := db.Raw.QueryRow(db.Rebind(`SELECT COUNT(*) FROM import_suggestion_links WHERE suggestion_id = ?`), s.ID.String()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	db.Exec(t, db.Rebind(`DELETE FROM import_transaction_links WHERE id = ?`), l3.ID.String())
+	if n := countLinks(); n != 2 {
+		t.Errorf("link rows after ledger delete = %d, want 2", n)
+	}
+	if err := repo.DeleteSuggestion(ctx, s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.GetSuggestion(ctx, s.ID); err == nil {
+		t.Error("deleted suggestion still readable")
+	}
+	if ok, err := repo.AddSuggestionLinks(ctx, s.ID, []vo.Id{l1.ID}, fixedTime); err != nil || ok {
+		t.Errorf("AddSuggestionLinks on a deleted suggestion = %v, %v; want false, nil", ok, err)
+	}
+	if n := countLinks(); n != 0 {
+		t.Errorf("link rows after delete = %d", n)
+	}
+}
+
+// seedSuggestionWithLinks stores an open suggestion holding the first link,
+// and returns it with every link inserted.
+func seedSuggestionWithLinks(t *testing.T, repo *importsrepo.Repo, db *dbtest.DB, n int) (*model.ImportSuggestion, []*model.ImportTransactionLink) {
+	t.Helper()
+	ctx := context.Background()
+	srcID := fixture.New(t, db).ImportSource(fixture.ImportSource{UserID: userA, Name: "iPhone"})
+	var links []*model.ImportTransactionLink
+	for i := 0; i < n; i++ {
+		l := newLink(srcID, "ext-"+strconv.Itoa(i), nil, model.ImportLinkStatusQueued)
+		if err := repo.InsertLink(ctx, l); err != nil {
+			t.Fatal(err)
+		}
+		links = append(links, l)
+	}
+	catID := vo.NewId()
+	s := &model.ImportSuggestion{
+		ID: vo.NewId(), UserID: vo.MustParseId(userA), MatchField: model.ImportRuleMatchFieldExternalPayee, MatchText: "shop",
+		CategoryID: &catID, Status: model.ImportSuggestionStatusOpen, LinkIDs: []vo.Id{links[0].ID}, CreatedAt: fixedTime, UpdatedAt: fixedTime,
+	}
+	if err := repo.InsertSuggestion(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	return s, links
+}
+
+func TestReleaseSuggestionLinks(t *testing.T) {
+	repo, db := setup(t)
+	ctx := context.Background()
+	s, links := seedSuggestionWithLinks(t, repo, db, 3)
+	if ok, err := repo.AddSuggestionLinks(ctx, s.ID, []vo.Id{links[1].ID}, fixedTime); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	var gone bool
+	err := db.TX.WithTx(ctx, func(ctx context.Context) error {
+		var err error
+		gone, err = repo.ReleaseSuggestionLinks(ctx, s.ID, []vo.Id{links[0].ID})
+		return err
+	})
+	if err != nil || gone {
+		t.Fatalf("a link outside the released set keeps the suggestion: gone = %v, %v", gone, err)
+	}
+	got, err := repo.GetSuggestion(ctx, s.ID)
+	if err != nil || len(got.LinkIDs) != 1 || got.LinkIDs[0] != links[1].ID {
+		t.Fatalf("suggestion = %+v, %v", got, err)
+	}
+	err = db.TX.WithTx(ctx, func(ctx context.Context) error {
+		var err error
+		gone, err = repo.ReleaseSuggestionLinks(ctx, s.ID, []vo.Id{links[1].ID})
+		return err
+	})
+	if err != nil || !gone {
+		t.Fatalf("the last link released deletes it: gone = %v, %v", gone, err)
+	}
+	if _, err := repo.GetSuggestion(ctx, s.ID); err == nil {
+		t.Fatal("suggestion still there")
+	}
+	err = db.TX.WithTx(ctx, func(ctx context.Context) error {
+		var err error
+		gone, err = repo.ReleaseSuggestionLinks(ctx, s.ID, nil)
+		return err
+	})
+	if err != nil || !gone {
+		t.Fatalf("an already deleted suggestion reads as gone: %v, %v", gone, err)
+	}
+}
+
+// The two orders of a job's join racing a release, each in its own open
+// transaction: whichever comes second waits for the first to commit (a row
+// lock on PostgreSQL, the single connection on SQLite) and then sees its
+// outcome. A join that wins keeps the suggestion; a release that wins makes
+// the join a miss, never a foreign-key failure.
+func TestReleaseAndJoinRace(t *testing.T) {
+	for _, joinFirst := range []bool{true, false} {
+		name := "release first"
+		if joinFirst {
+			name = "join first"
+		}
+		t.Run(name, func(t *testing.T) {
+			repo, db := setup(t)
+			ctx := context.Background()
+			s, links := seedSuggestionWithLinks(t, repo, db, 2)
+			join := func(ctx context.Context) (bool, error) {
+				return repo.AddSuggestionLinks(ctx, s.ID, []vo.Id{links[1].ID}, fixedTime)
+			}
+			release := func(ctx context.Context) (bool, error) {
+				return repo.ReleaseSuggestionLinks(ctx, s.ID, []vo.Id{links[0].ID})
+			}
+			first, second := join, release
+			if !joinFirst {
+				first, second = release, join
+			}
+			held, letGo := make(chan struct{}), make(chan struct{})
+			firstDone := make(chan error, 1)
+			var firstOK bool
+			go func() {
+				firstDone <- db.TX.WithTx(ctx, func(ctx context.Context) error {
+					var err error
+					firstOK, err = first(ctx)
+					close(held)
+					<-letGo
+					return err
+				})
+			}()
+			<-held
+			secondDone := make(chan error, 1)
+			var secondOK bool
+			go func() {
+				secondDone <- db.TX.WithTx(ctx, func(ctx context.Context) error {
+					var err error
+					secondOK, err = second(ctx)
+					return err
+				})
+			}()
+			select {
+			case err := <-secondDone:
+				t.Fatalf("the second writer did not wait for the first: %v", err)
+			case <-time.After(150 * time.Millisecond):
+			}
+			close(letGo)
+			if err := <-firstDone; err != nil {
+				t.Fatal(err)
+			}
+			if err := <-secondDone; err != nil {
+				t.Fatal(err)
+			}
+			got, err := repo.GetSuggestion(ctx, s.ID)
+			if joinFirst {
+				// join: added; release: kept, the joined link still there
+				if !firstOK || secondOK || err != nil || len(got.LinkIDs) != 1 || got.LinkIDs[0] != links[1].ID {
+					t.Fatalf("join=%v release gone=%v suggestion=%+v err=%v", firstOK, secondOK, got, err)
+				}
+			} else {
+				// release: deleted; join: a miss
+				if !firstOK || secondOK || err == nil {
+					t.Fatalf("release gone=%v join=%v suggestion=%+v", firstOK, secondOK, got)
+				}
+			}
+		})
+	}
+}
+
+func TestExistingLinkIDs(t *testing.T) {
+	repo, db := setup(t)
+	ctx := context.Background()
+	_, links := seedSuggestionWithLinks(t, repo, db, 3)
+	db.Exec(t, db.Rebind(`DELETE FROM import_transaction_links WHERE id = ?`), links[1].ID.String())
+	got, err := repo.ExistingLinkIDs(ctx, []vo.Id{links[2].ID, links[1].ID, vo.NewId(), links[0].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != links[2].ID || got[1] != links[0].ID {
+		t.Fatalf("got = %v", got)
+	}
+	if got, err := repo.ExistingLinkIDs(ctx, nil); err != nil || len(got) != 0 {
+		t.Fatalf("empty = %v, %v", got, err)
+	}
+}
+
+func TestLinkAssignedByRoundTrip(t *testing.T) {
+	repo, db := setup(t)
+	ctx := context.Background()
+	_, links := seedSuggestionWithLinks(t, repo, db, 2)
+	read := func(id vo.Id) model.ImportAssignedBy {
+		t.Helper()
+		l, err := repo.GetLink(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l.AssignedBy
+	}
+	if got := read(links[0].ID); got != model.ImportAssignedByNone {
+		t.Fatalf("new link = %q, want none", got)
+	}
+	ruled := newLink(links[0].SourceID.String(), "ruled", nil, model.ImportLinkStatusQueued)
+	ruled.AssignedBy = model.ImportAssignedByRule
+	if err := repo.InsertLink(ctx, ruled); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(ruled.ID); got != model.ImportAssignedByRule {
+		t.Fatalf("inserted = %q, want rule", got)
+	}
+	links[1].AssignedBy = model.ImportAssignedByAI
+	if err := repo.UpdateLink(ctx, links[1]); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(links[1].ID); got != model.ImportAssignedByAI {
+		t.Fatalf("updated = %q, want ai", got)
+	}
+	listed, err := repo.ListLinksBySource(ctx, links[1].SourceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range listed {
+		if l.ID == links[1].ID && l.AssignedBy != model.ImportAssignedByAI {
+			t.Fatalf("listed = %q, want ai", l.AssignedBy)
+		}
+	}
+	links[1].AssignedBy = model.ImportAssignedByNone
+	if err := repo.UpdateLink(ctx, links[1]); err != nil {
+		t.Fatal(err)
+	}
+	var raw *string
+	if err := db.Raw.QueryRow(db.Rebind(`SELECT assigned_by FROM import_transaction_links WHERE id = ?`), links[1].ID.String()).Scan(&raw); err != nil || raw != nil {
+		t.Fatalf("cleared = %v, %v, want NULL", raw, err)
+	}
+}
+
+// Every link of the hand-edited transaction loses its marker; another
+// transaction's link keeps its own.
+func TestClearAssignedByTransaction(t *testing.T) {
+	repo, db := setup(t)
+	ctx := context.Background()
+	f := fixture.New(t, db)
+	srcID := f.ImportSource(fixture.ImportSource{UserID: userA, Name: "iPhone"})
+	edited := vo.MustParseId(f.Transaction(fixture.Transaction{UserID: userA, AccountID: acct1, Type: 0, Amount: "4.50000000", Description: "coffee"}))
+	other := vo.MustParseId(f.Transaction(fixture.Transaction{UserID: userA, AccountID: acct1, Type: 0, Amount: "3.00000000", Description: "tea"}))
+	byAI := newLink(srcID, "tap", &edited, model.ImportLinkStatusLinked)
+	byAI.AssignedBy = model.ImportAssignedByAI
+	byRule := newLink(srcID, "bank", &edited, model.ImportLinkStatusLinked)
+	byRule.AssignedBy = model.ImportAssignedByRule
+	untouched := newLink(srcID, "elsewhere", &other, model.ImportLinkStatusLinked)
+	untouched.AssignedBy = model.ImportAssignedByAI
+	for _, l := range []*model.ImportTransactionLink{byAI, byRule, untouched} {
+		if err := repo.InsertLink(ctx, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.ClearAssignedByTransaction(ctx, edited); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[vo.Id]model.ImportAssignedBy{byAI.ID: model.ImportAssignedByNone, byRule.ID: model.ImportAssignedByNone, untouched.ID: model.ImportAssignedByAI} {
+		l, err := repo.GetLink(ctx, id)
+		if err != nil || l.AssignedBy != want {
+			t.Fatalf("link %s assigned by = %v, %v; want %q", id, l, err, want)
+		}
+	}
+}
+
+// isAiAssigned rides on the downloaded transaction list, so a link write that
+// flips it moves the account's revision even when the transaction is untouched;
+// one that only swaps 'rule' for nothing changes nothing visible and does not.
+func TestLinkAssignedByFlipBumpsRevision(t *testing.T) {
+	repo, db := setup(t)
+	ctx := context.Background()
+	f := fixture.New(t, db)
+	srcID := f.ImportSource(fixture.ImportSource{UserID: userA, Name: "iPhone"})
+	txID := vo.MustParseId(f.Transaction(fixture.Transaction{UserID: userA, AccountID: acct1, Type: 0, Amount: "4.50000000", Description: "coffee"}))
+	rev := func() int64 {
+		t.Helper()
+		var n int64
+		if err := db.Raw.QueryRow(db.Rebind(`SELECT transactions_revision FROM accounts WHERE id = ?`), acct1).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	l := newLink(srcID, "tap", &txID, model.ImportLinkStatusLinked)
+	l.AssignedBy = model.ImportAssignedByAI
+	if err := repo.InsertLink(ctx, l); err != nil {
+		t.Fatal(err)
+	}
+	steps := []struct {
+		name string
+		do   func() error
+		bump int64
+	}{
+		{"ai to rule", func() error { l.AssignedBy = model.ImportAssignedByRule; return repo.UpdateLink(ctx, l) }, 1},
+		{"rule to none", func() error { l.AssignedBy = model.ImportAssignedByNone; return repo.UpdateLink(ctx, l) }, 0},
+		{"none to ai", func() error { l.AssignedBy = model.ImportAssignedByAI; return repo.UpdateLink(ctx, l) }, 1},
+		{"ai kept", func() error { return repo.UpdateLink(ctx, l) }, 0},
+		{"hand edit clears ai", func() error { return repo.ClearAssignedByTransaction(ctx, txID) }, 1},
+		{"none to rule", func() error { l.AssignedBy = model.ImportAssignedByRule; return repo.UpdateLink(ctx, l) }, 0},
+		{"hand edit clears rule", func() error { return repo.ClearAssignedByTransaction(ctx, txID) }, 0},
+	}
+	for _, s := range steps {
+		before := rev()
+		if err := s.do(); err != nil {
+			t.Fatalf("%s: %v", s.name, err)
+		}
+		if got := rev() - before; got != s.bump {
+			t.Fatalf("%s: revision moved by %d, want %d", s.name, got, s.bump)
+		}
+	}
+}

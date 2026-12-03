@@ -28,6 +28,11 @@ ON CONFLICT (id) DO UPDATE SET
     period_start_day = excluded.period_start_day,
     updated_at  = excluded.updated_at;
 
+-- name: InsertBudgetIfAbsent :execrows
+INSERT INTO budgets (id, currency_id, user_id, name, started_at, ended_at, is_archived, created_at, updated_at, period_start_day)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (id) DO NOTHING;
+
 -- name: DeleteBudget :exec
 DELETE FROM budgets WHERE id = ?;
 
@@ -86,6 +91,12 @@ ON CONFLICT (id) DO UPDATE SET
     icon        = excluded.icon,
     is_archived = excluded.is_archived,
     updated_at  = excluded.updated_at;
+
+-- name: ReplaceBudgetEnvelopeIcon :execrows
+-- A compare-and-set on the icon: an envelope whose icon changed since it was
+-- read is left alone, and nothing is written.
+UPDATE budgets_envelopes SET icon = ?, updated_at = ?
+WHERE id = ? AND budget_id = ? AND icon = ?;
 
 -- name: DeleteBudgetEnvelope :exec
 DELETE FROM budgets_envelopes WHERE id = ?;

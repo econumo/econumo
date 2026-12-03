@@ -1,13 +1,14 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react'
-import { Link, Outlet, useLocation } from 'react-router'
+import { Link, Outlet, useLocation, useSearchParams } from 'react-router'
 import { useIsFetching, useIsRestoring, useQueryClient } from '@tanstack/react-query'
-import { ChartColumn, RefreshCw, Rocket, Search, Settings, Wallet } from 'lucide-react'
+import { ChartColumn, RefreshCw, Rocket, Search, Settings, Wallet, WifiOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 // ?inline forces a data URI: the file sits right at vite's 4KB auto-inline
 // cutoff, and a separately shipped sidebar logo can 404 where an inlined one
 // still shows.
 import logo from '@/assets/econumo.svg?inline'
 import darkLogo from '@/assets/econumo-dark.svg?inline'
+import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
 import { LoadingDialog } from '@/components/LoadingDialog'
 import { UpdateNotice } from '@/components/UpdateNotice'
@@ -20,16 +21,23 @@ import { useAvailableUpdate } from '@/hooks/useAvailableUpdate'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { useLogoutEscape } from '@/hooks/useLogoutEscape'
 import { useLongPress } from '@/hooks/useLongPress'
+import { useOnline } from '@/hooks/useOnline'
 import { useScrollMemory } from '@/hooks/useScrollMemory'
 import { useSidebarStore, useUiStore } from '@/app/uiStore'
 import { RouterPage } from '@/app/router-pages'
 import { LogoutEscapeButton } from '@/features/auth/LogoutEscapeButton'
 import { InboxButton } from '@/features/inbox/InboxButton'
+import { formatInboxCount } from '@/features/inbox/useInbox'
+import { useWaitingCount } from '@/features/pendingWrites/hooks'
+import { pluralPick } from '@/lib/plural'
 import { SidebarAccountTree } from '@/features/accounts/SidebarAccountTree'
 import { AccountDialog } from '@/features/accounts/AccountDialog'
 import { SwitchAccountPrompt } from '@/features/accounts/SwitchAccountPrompt'
 import { TransactionDialog } from '@/features/transactions/TransactionDialog'
 import { RulePromptDialog } from '@/features/imports/RulePromptDialog'
+import { DebtReviewScreen } from '@/features/debts/DebtReviewScreen'
+import { DebtDialog } from '@/features/debts/DebtDialog'
+import { syncPullSourcesIfDue } from '@/features/imports/sidebarSync'
 import { RecurringDialog } from '@/features/recurring/RecurringDialog'
 import { GlobalSearchDialog } from '@/features/search/GlobalSearchDialog'
 import { FeedbackDialog } from '@/features/feedback/FeedbackDialog'
@@ -40,6 +48,7 @@ import { useCategories, usePayees, useTags } from '@/features/classifications/qu
 import { useCurrencies, useCurrencyRates } from '@/features/currencies/queries'
 import { useUserData, isOnboardingCompleted } from '@/features/user/queries'
 import { useBudgets } from '@/features/budgets/queries'
+import { useKeepBudgetMonths } from '@/features/budgets/offlineMonths'
 import { useBudgetPeriodStore } from '@/features/budgets/budgetStore'
 import { useFullReload } from '@/features/transactions/useFullReload'
 import { recordPathname } from '@/lib/navigation'
@@ -81,8 +90,9 @@ function useLastSyncAt(): string {
 }
 
 export function ApplicationLayout() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const location = useLocation()
+  const [searchParams] = useSearchParams()
   // Recorded during render (idempotent per pathname) so children mounting in
   // this same pass can already read their origin via previousPathname().
   recordPathname(location.pathname)
@@ -95,6 +105,7 @@ export function ApplicationLayout() {
   const searchLabel = t('search.open')
   const searchTooltip = t('search.open_tooltip', { shortcut: searchShortcutLabel() })
   useSearchHotkey()
+  useKeepBudgetMonths()
   // the main menu returns to the budget view last opened on this device
   const budgetLink = useBudgetPeriodStore((s) => s.lastMode) === 'plan' ? RouterPage.PLAN : RouterPage.BUDGET
 
@@ -111,15 +122,45 @@ export function ApplicationLayout() {
 
   const showLogoutEscape = useLogoutEscape(showBootLoader)
 
-  const showSidebar = !isCompact || location.pathname === '/'
-  const showWorkspace = !isCompact || location.pathname !== '/'
+  // a user still loading counts as not onboarded, so the install prompts never flash before getting started
+  const onboarded = isOnboardingCompleted(user)
+  const onboardingPending = user !== undefined && !onboarded
+  // On a phone `/` is the nav list, except while getting started takes its
+  // place; its menu button opens the list at `/?menu=1` without finishing.
+  const homeIsOnboarding = onboardingPending && searchParams.get('menu') !== '1'
+  const showSidebar = !isCompact || (location.pathname === '/' && !homeIsOnboarding)
+  const showWorkspace = !isCompact || location.pathname !== '/' || homeIsOnboarding
   const isFetching = useIsFetching() > 0
   const lastSyncAt = useLastSyncAt()
+  const online = useOnline()
   const syncFailing = useSyncFailing()
-  const syncTitle = `${t(syncFailing ? 'settings.sync.failing' : 'settings.sync.menu_item')} — ${lastSyncAt}\n${t('settings.sync.hold_hint')}`
+  const waiting = useWaitingCount()
+  const waitingText = waiting > 0 ? `\n${pluralPick(t('settings.sync.waiting'), waiting, i18n.language)}` : ''
+  const syncTitle = `${t(syncFailing ? 'settings.sync.failing' : 'settings.sync.menu_item')} — ${lastSyncAt}${waitingText}\n${t('settings.sync.hold_hint')}`
+  const waitingBadge = waiting > 0 ? (
+    <span
+      data-testid="sync-waiting"
+      className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] leading-4 text-primary-foreground"
+    >
+      {formatInboxCount(waiting)}
+    </span>
+  ) : null
+  const offlineIcon = {
+    role: 'img',
+    'aria-label': t('settings.sync.offline'),
+    title: `${t('settings.sync.offline')} — ${lastSyncAt}${waitingText}`,
+  }
   const fullReload = useFullReload()
   const syncPress = useLongPress({
-    onClick: () => void queryClient.invalidateQueries(),
+    onClick: () => {
+      void queryClient.invalidateQueries()
+      void syncPullSourcesIfDue(queryClient).then((totals) => {
+        // a failure stays quiet here: the Inbox lists a failing sync
+        if (totals && totals.imported + totals.matched > 0) {
+          toast.success(t('imports.data_page.sync_all_done', { imported: totals.imported, matched: totals.matched, failed: totals.failed }))
+        }
+      })
+    },
     onLongPress: () => void fullReload('sync_button'),
   })
   // constant geometry (-m/p cancel out) so the amber circle appears without
@@ -185,8 +226,8 @@ export function ApplicationLayout() {
       className={`flex h-dvh flex-col overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] ${showWorkspace ? '' : 'bg-sidebar'}`}
       data-surface={showWorkspace ? undefined : 'sidebar'}
     >
-      <TopBanner />
-      <InstallPopup />
+      <TopBanner installHidden={!onboarded} />
+      {onboarded ? <InstallPopup /> : null}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {showSidebar ? (
           <aside className={`flex w-full flex-col bg-sidebar ${rail ? 'lg:w-16' : 'lg:w-80'}`} data-testid="sidebar">
@@ -263,15 +304,23 @@ export function ApplicationLayout() {
                 <Link to={RouterPage.REPORTS} title={t('common.nav.reports')} className="text-muted-foreground hover:text-foreground">
                   <ChartColumn className="size-5" />
                 </Link>
-                <button
-                  type="button"
-                  aria-label="sync"
-                  title={syncTitle}
-                  className={`${syncClass} select-none [-webkit-touch-callout:none]`}
-                  {...syncPress}
-                >
-                  <RefreshCw className={`size-5 ${isFetching ? 'animate-spin' : ''}`} />
-                </button>
+                {online ? (
+                  <button
+                    type="button"
+                    aria-label="sync"
+                    title={syncTitle}
+                    className={`relative ${syncClass} select-none [-webkit-touch-callout:none]`}
+                    {...syncPress}
+                  >
+                    <RefreshCw className={`size-5 ${isFetching ? 'animate-spin' : ''}`} />
+                    {waitingBadge}
+                  </button>
+                ) : (
+                  <span {...offlineIcon} className="relative -m-1.5 p-1.5 text-muted-foreground">
+                    <WifiOff className="size-5" />
+                    {waitingBadge}
+                  </span>
+                )}
               </footer>
             ) : (
               <footer className={`flex items-center justify-between border-t ${isCompact ? 'px-3' : 'px-2'} pt-1 pb-[max(env(safe-area-inset-bottom),0.25rem)]`}>
@@ -292,15 +341,23 @@ export function ApplicationLayout() {
                   >
                     <ChartColumn className={isCompact ? 'size-6' : 'size-5'} />
                   </Link>
-                  <button
-                    type="button"
-                    aria-label="sync"
-                    title={syncTitle}
-                    className={`${syncClassFull} select-none [-webkit-touch-callout:none]`}
-                    {...syncPress}
-                  >
-                    <RefreshCw className={`${isCompact ? 'size-6' : 'size-5'} ${isFetching ? 'animate-spin' : ''}`} />
-                  </button>
+                  {online ? (
+                    <button
+                      type="button"
+                      aria-label="sync"
+                      title={syncTitle}
+                      className={`relative ${syncClassFull} select-none [-webkit-touch-callout:none]`}
+                      {...syncPress}
+                    >
+                      <RefreshCw className={`${isCompact ? 'size-6' : 'size-5'} ${isFetching ? 'animate-spin' : ''}`} />
+                      {waitingBadge}
+                    </button>
+                  ) : (
+                    <span {...offlineIcon} className={`relative grid ${isCompact ? 'size-11' : 'size-9'} place-items-center text-muted-foreground`}>
+                      <WifiOff className={isCompact ? 'size-6' : 'size-5'} />
+                      {waitingBadge}
+                    </span>
+                  )}
                 </div>
               </footer>
             )}
@@ -331,6 +388,8 @@ export function ApplicationLayout() {
       <FeedbackDialog />
       <RulePromptDialog />
       <RecurringDialog />
+      <DebtDialog />
+      <DebtReviewScreen />
       <SwitchAccountPrompt />
       <LoadingDialog open={showBootLoader} label={t('common.app.modal.loading.data_loading')} />
       {showLogoutEscape ? <LogoutEscapeButton /> : null}

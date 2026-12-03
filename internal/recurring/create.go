@@ -24,6 +24,9 @@ func (s *Service) CreateRecurringTransaction(ctx context.Context, userID vo.Id, 
 	if err != nil {
 		return nil, err
 	}
+	if st.EndsAt, err = req.EndsAtValue(); err != nil {
+		return nil, endsAtInvalid()
+	}
 	st.ID = vo.NewId()
 	st.UserID = userID
 
@@ -56,6 +59,11 @@ func (s *Service) CreateRecurringTransaction(ctx context.Context, userID vo.Id, 
 			}
 		}
 		created = model.NewRecurringTransaction(st)
+		if created.EndsBeforeNextPayment() {
+			return errs.NewValidation("Validation failed", errs.FieldError{
+				Key: "endsAt", Message: "The end date must be on or after the next payment.", Code: errs.CodeRecurringEndsBeforeNextPayment,
+			})
+		}
 		if serr := s.repo.Save(ctx, created); serr != nil {
 			return serr
 		}
@@ -131,6 +139,10 @@ func (s *Service) buildState(typAlias, accountID string, accountRecipID *string,
 	st.Schedule = sched
 	st.NextPaymentAt = nextAt
 	return st, nil
+}
+
+func endsAtInvalid() error {
+	return errs.NewValidation("Validation failed", errs.FieldError{Key: "endsAt", Message: "This value is not valid.", Code: errs.CodeInvalidFormat})
 }
 
 func parseOptID(s *string) (*vo.Id, error) {

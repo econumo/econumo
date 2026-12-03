@@ -136,6 +136,9 @@ func TestCreateAccountTool(t *testing.T) {
 	if len(items) != 1 {
 		t.Fatalf("list_accounts: want 1 account, got %#v", items)
 	}
+	if icon := items[0].(map[string]any)["icon"]; icon != "radio_button_unchecked" {
+		t.Fatalf("list_accounts: icon = %#v, want the placeholder radio_button_unchecked", icon)
+	}
 }
 
 func TestCreateAccountToolWithFolderID(t *testing.T) {

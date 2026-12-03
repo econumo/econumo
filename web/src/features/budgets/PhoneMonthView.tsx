@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
+import { PendingLimitMark } from '@/features/pendingWrites/NotSavedIcon'
 import { useTranslation } from 'react-i18next'
 import { EntityIcon } from '@/components/EntityIcon'
 import { moneyFormat } from '@/lib/money'
@@ -19,6 +20,8 @@ import { sheetPlanHint } from './phoneMonth'
 import { planHintClass } from './planHint'
 import { currentPeriod, periodStartDayOf } from './period'
 import { commentCellKey } from './queries'
+import { ElementDebtLine } from './debtRow'
+import { showsDebtLine } from './debtSummary'
 import { segmentTagGroups } from './tagGroups'
 
 const INCOME_FOLD_ID = '__phone_income__'
@@ -38,12 +41,16 @@ export interface PhoneMonthViewProps {
   buckets: BudgetBuckets
   currencies: CurrencyDto[]
   selectedDate: string
+  /** the month `budget` really holds, which a month switch can leave behind the selected one */
+  dataPeriod: string
   /** null while get-budget-plan loads, fails, or still shows another window */
   planMonth: PlanMonthFigures | null
   commentsByCell: Map<string, BudgetCommentDto[]>
   onOpenSheet: (target: SheetTarget) => void
-  /** rows whose only action is their transaction list (children, reporting tags) */
+  /** rows whose only action is their transaction list (children, labels) */
   onShowTransactions: (target: BudgetTransactionsTarget) => void
+  /** the caller plans in the unarchived budget, online: a debt not set up offers Finish setup */
+  canPlanDebts?: boolean
 }
 
 interface RowProps {
@@ -56,6 +63,8 @@ interface RowProps {
   first: string
   /** the plan hint's style on `first` */
   firstClass?: string
+  /** marks the plan figure while a change to it waits to be sent */
+  pendingLimit?: { budgetId: Id; elementId: Id; period: string }
   second: string
   secondClass?: string
   progress?: number | null
@@ -72,6 +81,8 @@ interface RowProps {
   grouped?: { owner?: string }
   /** a sum line (a same-name tag group): grey name and figures */
   muted?: boolean
+  /** a line under the name and figures (the debt the row carries) */
+  subline?: ReactNode
 }
 
 // with a bar under it, the row's first line gives up its bottom padding and minimum
@@ -89,6 +100,7 @@ function PhoneRow({
   carry,
   first,
   firstClass = '',
+  pendingLimit,
   second,
   secondClass = '',
   progress = null,
@@ -100,6 +112,7 @@ function PhoneRow({
   folderLike = false,
   grouped,
   muted = false,
+  subline,
 }: RowProps) {
   const Chevron = toggle?.open ? ChevronDown : ChevronRight
   const pad = folderLike ? 'min-h-9 py-1' : cellPad(progress !== null)
@@ -151,6 +164,7 @@ function PhoneRow({
               {carry.text}
             </span>
           ) : null}
+          {pendingLimit ? <PendingLimitMark {...pendingLimit} /> : null}
           <span className={`shrink-0 ${firstClass}`}>{first}</span>
         </span>
         {/* a colour of its own (overspent) replaces the muted grey rather than racing it */}
@@ -172,6 +186,8 @@ function PhoneRow({
           <span className={`block h-full rounded-full ${barClass}`} style={{ width: `${Math.round(progress * 100)}%` }} />
         </span>
       ) : null}
+      {/* under the bar, so the bar stays right under the figures it measures */}
+      {subline ? <div className={`col-span-full -mt-1 pr-2 pb-1.5 ${grouped ? 'pl-16' : 'pl-9'}`}>{subline}</div> : null}
     </div>
   )
 }
@@ -278,7 +294,18 @@ function TotalLine({ testId, label, value, negative = false }: { testId: string;
   )
 }
 
-export function PhoneMonthView({ budget, buckets, currencies, selectedDate, planMonth, commentsByCell, onOpenSheet, onShowTransactions }: PhoneMonthViewProps) {
+export function PhoneMonthView({
+  budget,
+  buckets,
+  currencies,
+  selectedDate,
+  dataPeriod,
+  planMonth,
+  commentsByCell,
+  onOpenSheet,
+  onShowTransactions,
+  canPlanDebts = false,
+}: PhoneMonthViewProps) {
   const { t } = useTranslation()
   const unfolded = useBudgetPeriodStore((s) => s.unfoldedElements)
   const accessById = new Map(budget.meta.access.map((a) => [a.user.id, a.user]))
@@ -294,8 +321,13 @@ export function PhoneMonthView({ budget, buckets, currencies, selectedDate, plan
   }
   const tagOf = (currencyId: Id | null) => (currencyId && currencyId !== base ? currencyOf(currencyId)?.code : undefined)
   const planFigure = (target: SheetTarget, planned: string, currencyId: Id | null) => {
-    const hint = sheetPlanHint(target)
-    return { first: planned === '' ? EMPTY : fmt(planned, currencyId), firstClass: planHintClass(hint) }
+    const hint = sheetPlanHint(target, { month: selectedDate, startDay: periodStartDayOf(budget.meta) })
+    const elementId = target.kind === 'expense' ? target.element.id : target.kind === 'savings' ? target.row.id : target.kind === 'plan' ? target.cell.element.id : null
+    return {
+      first: planned === '' ? EMPTY : fmt(planned, currencyId),
+      firstClass: planHintClass(hint),
+      ...(elementId ? { pendingLimit: { budgetId: budget.meta.id, elementId, period: dataPeriod } } : {}),
+    }
   }
   const future = selectedDate > currentPeriod(periodStartDayOf(budget.meta))
   const commented = (id: Id) => (commentsByCell.get(commentCellKey(id, selectedDate))?.length ?? 0) > 0
@@ -372,6 +404,7 @@ export function PhoneMonthView({ budget, buckets, currencies, selectedDate, plan
           toggle={expandable ? { open, onToggle: () => toggleElement(element.id) } : undefined}
           folderLike={isUncategorized}
           grouped={grouped}
+          subline={showsDebtLine(element.debt, canPlanDebts) ? <ElementDebtLine debt={element.debt} canPlan={canPlanDebts} /> : undefined}
         />
         {expandable && open ? element.children.map((child) => childLine(child, child.spent, element, !!grouped)) : null}
       </div>
@@ -617,8 +650,7 @@ export function PhoneMonthView({ budget, buckets, currencies, selectedDate, plan
         : null}
       {buckets.uncategorized.elements.length > 0 ? folderCard('__uncategorized__', '__uncategorized__', null, buckets.uncategorized) : null}
       {buckets.archive.elements.length > 0 ? folderCard('__archive__', 'archived', t('budgets.page.budget.structure.in_archive'), buckets.archive) : null}
-      {labels.length > 0 ? (
-        <Card testId="phone-labels">
+      <Card testId="phone-labels">
           <button
             type="button"
             aria-expanded={labelsOpen}
@@ -628,9 +660,14 @@ export function PhoneMonthView({ budget, buckets, currencies, selectedDate, plan
             {labelsOpen ? <ChevronDown className="size-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
             {t('budgets.page.budget.structure.labels.heading')}
           </button>
-          {labelsOpen ? labels.map(labelRow) : null}
+          {labelsOpen && labels.length === 0 ? (
+            <p className="px-2 pb-2 text-xs text-muted-foreground" data-testid="phone-labels-empty">
+              {t('budgets.page.budget.structure.labels.empty')}
+            </p>
+          ) : labelsOpen ? (
+            labels.map(labelRow)
+          ) : null}
         </Card>
-      ) : null}
 
 
       <section

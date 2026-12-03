@@ -59,3 +59,7 @@ func (pgsqlQuerier) ListPayeesByIDs(ctx context.Context, db backend.DBTX, ids st
 	}
 	return out, nil
 }
+
+func (pgsqlQuerier) LockPayeeOwner(ctx context.Context, db backend.DBTX, userID string) error {
+	return pgsqlgen.New(db).LockPayeeOwner(ctx, userID)
+}

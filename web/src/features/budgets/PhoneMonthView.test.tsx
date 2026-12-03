@@ -8,6 +8,8 @@ import { useBudgetPeriodStore } from './budgetStore'
 import type { PlanMonthFigures } from './phoneMonth'
 import { PhoneMonthView } from './PhoneMonthView'
 import type { PhoneMonthViewProps } from './PhoneMonthView'
+import { addChange } from '@/features/pendingWrites/queue'
+import { loadPendingWrites, mutate, resetPendingWritesForTests } from '@/features/pendingWrites/store'
 
 const usd = { id: 'cur-usd', code: 'USD', name: 'US Dollar', symbol: '$', fractionDigits: 2 }
 const eur = { id: 'cur-eur', code: 'EUR', name: 'Euro', symbol: '€', fractionDigits: 2 }
@@ -39,6 +41,15 @@ function incomeOf(row: { element: PlanElementDto; planned: string; actual: strin
   }
 }
 
+it('marks a waiting limit by the month the figures belong to, not the month selected', async () => {
+  resetPendingWritesForTests()
+  await loadPendingWrites('u1')
+  await mutate((ops) => addChange(ops, { kind: 'limit', budgetId: coerceBudgetFixture(fixtureWireBudget).meta.id, elementId: 'cat-food', period: '2026-07-01', amount: '9' }, { key: 'k', seq: 1 }))
+  renderView({ selectedDate: '2026-08-01', dataPeriod: '2026-07-01' })
+  expect(await screen.findAllByRole('img', { name: 'Not saved' })).toHaveLength(1)
+  resetPendingWritesForTests()
+})
+
 function renderView(overrides: Partial<PhoneMonthViewProps> = {}, mutate?: (b: BudgetDto) => void) {
   const budget = coerceBudgetFixture(fixtureWireBudget)
   mutate?.(budget)
@@ -47,6 +58,7 @@ function renderView(overrides: Partial<PhoneMonthViewProps> = {}, mutate?: (b: B
     buckets: bucketElements(budget, makeBudgetExchange(budget, [usd, eur])),
     currencies: [usd, eur],
     selectedDate: '2026-07-01',
+    dataPeriod: '2026-07-01',
     planMonth,
     commentsByCell: new Map(),
     onOpenSheet: vi.fn(),
@@ -518,7 +530,7 @@ it('shows the uncategorized row without a budget, and it opens the sheet', async
   expect(props.onOpenSheet).toHaveBeenCalledWith({ kind: 'expense', element: expect.objectContaining({ id: 'uncategorized' }) })
 })
 
-it('puts the reporting tags card below the Archived card', () => {
+it('puts the labels card below the Archived card', () => {
   renderView({}, (b) => {
     b.structure.labels = [{ id: 'label-kid-a', name: 'kid-A', icon: 'label', isArchived: 0, spent: '50.00', ownerUserId: 'u1', children: [] }]
     const archived = b.structure.elements.find((e) => e.id === 'tag-old')!
@@ -529,15 +541,24 @@ it('puts the reporting tags card below the Archived card', () => {
   expect(archive.compareDocumentPosition(labels) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
-it('tapping a reporting tag opens its sheet', async () => {
+it('tapping a label opens its sheet', async () => {
   const label = { id: 'label-kid-a', name: 'kid-A', icon: 'label', isArchived: 0 as const, spent: '50.00', ownerUserId: 'u1', children: [] }
   const props = renderView({}, (b) => {
     b.structure.labels = [label]
   })
-  await userEvent.click(screen.getByRole('button', { name: 'Reporting tags' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Labels' }))
   await userEvent.click(screen.getByRole('button', { name: 'kid-A, spent 50.00' }))
   expect(props.onOpenSheet).toHaveBeenCalledWith({ kind: 'label', label })
   expect(props.onShowTransactions).not.toHaveBeenCalled()
+})
+
+it('keeps the labels card in a month with no labelled spending and says so when unfolded', async () => {
+  renderView({}, (b) => {
+    b.structure.labels = []
+  })
+  expect(screen.queryByTestId('phone-labels-empty')).not.toBeInTheDocument()
+  await userEvent.click(within(screen.getByTestId('phone-labels')).getByRole('button', { name: 'Labels' }))
+  expect(screen.getByTestId('phone-labels-empty')).toBeInTheDocument()
 })
 
 it('an empty income folder reads as dashes in its Planned and Received', async () => {

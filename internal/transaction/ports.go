@@ -9,9 +9,67 @@ import (
 	"context"
 	"time"
 
+	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
+
+// Completer is one chat completion. nil = AI disabled. userID names the
+// requesting user so a metering endpoint can attribute the call.
+type Completer interface {
+	Complete(ctx context.Context, userID, system, user string, schema *ai.Schema) (string, error)
+}
+
+// AIFacts is what the CSV column guesser needs about the caller, re-read
+// right before each AI call so an opt-out takes effect at once.
+type AIFacts interface {
+	AIFacts(ctx context.Context, userID vo.Id) (AIFactsInfo, error)
+}
+
+// AIFactsInfo: the stored language ("" when unknown); Readonly when the
+// effective access level is readonly, AIOff when the user opted out of AI and
+// ImportFilesOff when their "Analyze import files" switch is off.
+type AIFactsInfo struct {
+	Language                        string
+	Readonly, AIOff, ImportFilesOff bool
+}
+
+// ImportFilesAIInactive is the gate of every AI reading of an imported file
+// (a CSV's first row today, PDF statements later): any of the three means no
+// AI call.
+func (f AIFactsInfo) ImportFilesAIInactive() bool {
+	return f.AIOff || f.Readonly || f.ImportFilesOff
+}
+
+// AttemptLimiter caps the AI calls per user. A nil limiter disables
+// protection (tests).
+type AttemptLimiter interface {
+	Allow(ctx context.Context, scope, key string) error
+	Reserve(scope, key string) error
+}
+
+// ImportIconReviewer picks icons, in the background, for the categories and
+// accounts a CSV import created. It is told about every successful import
+// request, empty lists included (an import may span several requests). It
+// returns at once and never fails the
+// import: AI being off, the user's opt-out and the per-user cap are its
+// concern.
+type ImportIconReviewer interface {
+	// ImportStarted holds a pending review while a request is in flight; its
+	// release runs when the request ends, however it ends.
+	ImportStarted(userID vo.Id) (release func())
+	ReviewImportedIcons(ctx context.Context, userID vo.Id, categoryIDs, accountIDs []vo.Id)
+}
+
+// HandEditListener is told, inside the edit's DB transaction, about every
+// transaction the user changed by hand: any field it carries (type, amounts,
+// accounts, category, payee, tag, labels, description, date). A save that
+// changes nothing is not reported. An error rolls the edit back. Writes made
+// on the user's behalf by automation (the importer's rules and AI) are never
+// reported.
+type HandEditListener interface {
+	EditedByHand(ctx context.Context, transactionID vo.Id) error
+}
 
 // UserLookup resolves the author (id, name, avatar).
 type UserLookup interface {
@@ -109,8 +167,12 @@ type Importer interface {
 	// CanAddTransaction reports whether the user may add a transaction to the
 	// account: they own it, or hold an admin/user grant on it.
 	CanAddTransaction(ctx context.Context, userID vo.Id, accountID vo.Id) (bool, error)
-	// CreateAccount creates a new account (base currency, first/new folder, icon
-	// 'wallet', balance 0) and returns its view.
+	// CanCreateForAccountOwner reports whether the user may add categories,
+	// payees, tags and labels to the account owner's lists: they own the
+	// account or hold an accepted admin grant on it, as the category API asks.
+	CanCreateForAccountOwner(ctx context.Context, userID vo.Id, accountID vo.Id) (bool, error)
+	// CreateAccount creates a new account (base currency, first/new folder, the
+	// placeholder icon, balance 0) and returns its view.
 	CreateAccount(ctx context.Context, userID vo.Id, name string) (model.ImportAccount, error)
 
 	// CategoriesByOwner / PayeesByOwner / TagsByOwner / LabelsByOwner return the
@@ -120,7 +182,7 @@ type Importer interface {
 	TagsByOwner(ctx context.Context, ownerID vo.Id) ([]model.ImportNamed, error)
 	LabelsByOwner(ctx context.Context, ownerID vo.Id) ([]model.ImportNamed, error)
 	// CreateCategory creates a category (income type when income==true, else
-	// expense; icon 'category'). CreatePayee/CreateTag create by name.
+	// expense; the placeholder icon). CreatePayee/CreateTag create by name.
 	CreateCategory(ctx context.Context, ownerID vo.Id, name string, income bool) (model.ImportNamed, error)
 	CreatePayee(ctx context.Context, ownerID vo.Id, name string) (model.ImportNamed, error)
 	CreateTag(ctx context.Context, ownerID vo.Id, name string) (model.ImportNamed, error)

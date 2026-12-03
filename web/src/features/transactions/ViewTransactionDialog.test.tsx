@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
+import { loadPendingWrites, mutate } from '@/features/pendingWrites/store'
+import { addChange } from '@/features/pendingWrites/queue'
+import type { CreateTransactionDto } from '@/api/dto/transaction'
 import { coreHandlers, fixtureOwner } from '@/test/fixtures'
 import type { ViewTransaction } from './useAccountTransactions'
 import { ViewTransactionDialog } from './ViewTransactionDialog'
@@ -197,18 +200,18 @@ it('a categoryless non-transfer transaction shows Uncategorized as the hero name
   expect(await screen.findByText('Uncategorized')).toBeInTheDocument()
 })
 
-it('shows reporting tags under one Tags card, with the stored icon', async () => {
+it('shows labels under one Tag & labels card, with the stored icon', async () => {
   renderView({ transaction: { ...fixtureTransaction, labelIds: ['label1'] } as ViewTransaction })
   expect(await screen.findByText('health')).toBeInTheDocument()
-  expect(screen.getByText('Tags')).toBeInTheDocument()
+  expect(screen.getByText('Tag & labels')).toBeInTheDocument()
   // neither kind gets its own heading any more
-  expect(screen.queryByText('Reporting tag')).toBeNull()
+  expect(screen.queryByText('Label')).toBeNull()
   // the fixture's icon differs from DEFAULT_ICON.label on purpose, so this goes red
   // if the card ever renders the kind default instead of the row's stored icon
   expect(screen.getByText('sell')).toBeInTheDocument()
 })
 
-it('puts a budget tag and reporting tags on the same line', async () => {
+it('puts a tag and labels on the same line', async () => {
   renderView({
     // the dialog reads the resolved tag object, not tagId
     transaction: {
@@ -218,13 +221,13 @@ it('puts a budget tag and reporting tags on the same line', async () => {
       labelIds: ['label1'],
     } as unknown as ViewTransaction,
   })
-  await screen.findByText('Tags')
+  await screen.findByText('Tag & labels')
   // one shared heading, both kinds under it, and no per-kind headings left.
   // labels resolve from an async query, so await that one.
   expect(screen.getByText('vacation')).toBeInTheDocument()
   expect(await screen.findByText('health')).toBeInTheDocument()
   expect(screen.queryByText('Tag')).toBeNull()
-  expect(screen.queryByText('Reporting tag')).toBeNull()
+  expect(screen.queryByText('Label')).toBeNull()
 })
 
 it('renders no labels card when the transaction has no labels', async () => {
@@ -251,4 +254,66 @@ it('lists the import provenance for an imported transaction', async () => {
 it('fetches no provenance for a hand-entered transaction', () => {
   renderView({ transaction: { ...fixtureTransaction, isImported: 0 } as ViewTransaction })
   expect(screen.queryByText('Imported from')).toBeNull()
+})
+
+const aiPayee = { id: 'p1', name: 'Blue Bottle', ownerUserId: 'u1', isArchived: 0, position: 0 }
+
+it('puts the AI sparkle in front of the category and the payee when the AI set them', () => {
+  renderView({ transaction: { ...fixtureTransaction, payeeId: 'p1', payee: aiPayee, isAiAssigned: 1 } as unknown as ViewTransaction })
+  const marks = screen.getAllByRole('img', { name: 'Set by AI' })
+  expect(marks).toHaveLength(2)
+  const [categoryMark, payeeMark] = marks
+  expect(categoryMark.closest('span[title="Set by AI"]')!.nextElementSibling).toHaveTextContent('Food')
+  expect(payeeMark.closest('span[title="Set by AI"]')!.nextElementSibling).toHaveTextContent('Blue Bottle')
+  // the mark is an icon, not a line of its own
+  expect(screen.queryByText('Set by AI')).toBeNull()
+})
+
+it('marks only the category when the AI set no payee', () => {
+  renderView({ transaction: { ...fixtureTransaction, isAiAssigned: 1 } as ViewTransaction })
+  const marks = screen.getAllByRole('img', { name: 'Set by AI' })
+  expect(marks).toHaveLength(1)
+  expect(marks[0].closest('span[title="Set by AI"]')!.nextElementSibling).toHaveTextContent('Food')
+})
+
+it('shows no AI sparkle when the AI did not set the transaction', () => {
+  renderView({ transaction: { ...fixtureTransaction, payeeId: 'p1', payee: aiPayee, isAiAssigned: 0 } as unknown as ViewTransaction })
+  expect(screen.queryByRole('img', { name: 'Set by AI' })).toBeNull()
+  expect(screen.getByText('Blue Bottle')).toBeInTheDocument()
+})
+
+describe('waiting change', () => {
+  const payload: CreateTransactionDto = {
+    id: 't1', type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '50.5', amountRecipient: null,
+    categoryId: 'cat1', description: 'test transaction', payeeId: null, tagId: null, labelIds: [], date: '2026-07-15 10:00:00',
+  }
+  const queue = async (extra: { status?: 'failed'; error?: string } = {}) => {
+    await loadPendingWrites('u1')
+    await mutate((ops) => addChange(ops, { kind: 'tx-update', txId: 't1', payload }, { key: 'k1', seq: 1 }, false))
+    if (extra.status) {
+      await mutate((ops) => ops.map((o) => ({ ...o, ...extra })))
+    }
+  }
+
+  it('shows Not saved on the preview of a waiting row', async () => {
+    await queue()
+    renderView({ onMakeRecurring: vi.fn() })
+    expect(await screen.findByText('Not saved')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Make recurring' })).toBeNull()
+  })
+
+  it('shows the server reason on a failed one', async () => {
+    await queue({ status: 'failed', error: 'Account is archived' })
+    renderView()
+    expect(await screen.findByText('Account is archived')).toBeInTheDocument()
+    expect(screen.queryByText('Not saved')).toBeNull()
+  })
+
+  it('shows neither on a server row', async () => {
+    await loadPendingWrites('u1')
+    renderView({ onMakeRecurring: vi.fn() })
+    await screen.findByRole('button', { name: 'Edit' })
+    expect(screen.queryByText('Not saved')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Make recurring' })).toBeInTheDocument()
+  })
 })

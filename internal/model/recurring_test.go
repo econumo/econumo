@@ -181,3 +181,114 @@ func TestRecurringUpdate_SameNextPaymentAt_PreservesScheduledDay(t *testing.T) {
 		t.Fatalf("NextPaymentAt after clamp recovery = %s, want %s", rt.NextPaymentAt, want)
 	}
 }
+
+func endedTemplate(next, ends string, schedule model.RecurringSchedule, day int16) *model.RecurringTransaction {
+	var endsAt *time.Time
+	if ends != "" {
+		e := d(ends)
+		endsAt = &e
+	}
+	return model.RecurringFromState(model.RecurringNewState{
+		ID: vo.NewId(), UserID: vo.NewId(), Type: model.TransactionTypeExpense,
+		AccountID: vo.NewId(), Amount: "50", Schedule: schedule,
+		NextPaymentAt: d(next), ScheduledDay: day, EndsAt: endsAt,
+		CreatedAt: d("2027-01-01 00:00:00"), UpdatedAt: d("2027-01-01 00:00:00"),
+	})
+}
+
+func TestAdvance_CompletesOnlyAfterLastPaymentOnEndDay(t *testing.T) {
+	rt := endedTemplate("2027-02-15 09:30:00", "2027-03-15 00:00:00", model.RecurringScheduleMonthly, 15)
+	rt.Advance(d("2027-02-16 00:00:00"))
+	if want := d("2027-03-15 09:30:00"); !rt.NextPaymentAt.Equal(want) || rt.IsCompleted() {
+		t.Fatalf("next=%s completed=%v", rt.NextPaymentAt, rt.IsCompleted())
+	}
+	now := d("2027-03-16 00:00:00")
+	rt.Advance(now)
+	if !rt.IsCompleted() || !rt.CompletedAt.Equal(now) {
+		t.Fatalf("CompletedAt = %v", rt.CompletedAt)
+	}
+}
+
+func TestAdvance_ClampedLastPaymentCounts(t *testing.T) {
+	rt := endedTemplate("2027-01-31 00:00:00", "2027-02-28 00:00:00", model.RecurringScheduleMonthly, 31)
+	rt.Advance(d("2027-02-01 00:00:00"))
+	if want := d("2027-02-28 00:00:00"); !rt.NextPaymentAt.Equal(want) || rt.IsCompleted() {
+		t.Fatalf("next=%s completed=%v", rt.NextPaymentAt, rt.IsCompleted())
+	}
+}
+
+func TestAdvance_NoEndNeverCompletes(t *testing.T) {
+	rt := endedTemplate("2027-01-31 00:00:00", "", model.RecurringScheduleMonthly, 31)
+	for i := 0; i < 5; i++ {
+		rt.Advance(d("2027-02-01 00:00:00"))
+	}
+	if rt.IsCompleted() {
+		t.Fatal("completed without an end date")
+	}
+}
+
+func TestComplete_Idempotent(t *testing.T) {
+	rt := endedTemplate("2027-01-31 00:00:00", "", model.RecurringScheduleMonthly, 31)
+	first := d("2027-02-01 00:00:00")
+	rt.Complete(first)
+	rt.Complete(d("2027-03-01 00:00:00"))
+	if !rt.CompletedAt.Equal(first) || !rt.UpdatedAt.Equal(first) {
+		t.Fatalf("CompletedAt=%v UpdatedAt=%v", rt.CompletedAt, rt.UpdatedAt)
+	}
+}
+
+func TestUpdate_EndBeforeNextPaymentCompletes(t *testing.T) {
+	rt := endedTemplate("2027-02-15 00:00:00", "", model.RecurringScheduleMonthly, 15)
+	e := d("2027-02-14 00:00:00")
+	now := d("2027-02-10 00:00:00")
+	rt.Update(model.RecurringNewState{
+		Type: model.TransactionTypeExpense, AccountID: rt.AccountID, Amount: "50",
+		Schedule: model.RecurringScheduleMonthly, NextPaymentAt: rt.NextPaymentAt, EndsAt: &e,
+	}, now)
+	if !rt.IsCompleted() || !rt.CompletedAt.Equal(now) {
+		t.Fatalf("not completed: %v", rt.CompletedAt)
+	}
+	later := d("2027-02-11 00:00:00")
+	rt.Update(model.RecurringNewState{
+		Type: model.TransactionTypeExpense, AccountID: rt.AccountID, Amount: "60",
+		Schedule: model.RecurringScheduleMonthly, NextPaymentAt: rt.NextPaymentAt, EndsAt: &e,
+	}, later)
+	if !rt.CompletedAt.Equal(now) {
+		t.Fatalf("CompletedAt moved: %v", rt.CompletedAt)
+	}
+}
+
+func TestUncomplete_ClearsCompleted(t *testing.T) {
+	rt := endedTemplate("2027-02-15 00:00:00", "", model.RecurringScheduleMonthly, 15)
+	rt.Uncomplete(d("2027-02-01 00:00:00"))
+	if rt.IsCompleted() || !rt.UpdatedAt.Equal(d("2027-01-01 00:00:00")) {
+		t.Fatal("active template changed by Uncomplete")
+	}
+	rt.Complete(d("2027-02-02 00:00:00"))
+	now := d("2027-02-03 00:00:00")
+	rt.Uncomplete(now)
+	if rt.IsCompleted() || !rt.UpdatedAt.Equal(now) {
+		t.Fatalf("completed=%v updated=%s", rt.IsCompleted(), rt.UpdatedAt)
+	}
+}
+
+func TestUncomplete_NaturalEndClearsEndDate(t *testing.T) {
+	rt := endedTemplate("2027-03-15 00:00:00", "2027-03-15 00:00:00", model.RecurringScheduleMonthly, 15)
+	rt.Advance(d("2027-03-16 00:00:00"))
+	if !rt.IsCompleted() {
+		t.Fatal("expected completed")
+	}
+	rt.Uncomplete(d("2027-03-17 00:00:00"))
+	if rt.IsCompleted() || rt.EndsAt != nil {
+		t.Fatalf("completed=%v endsAt=%v", rt.IsCompleted(), rt.EndsAt)
+	}
+}
+
+func TestUncomplete_KeepsLaterEndDate(t *testing.T) {
+	rt := endedTemplate("2027-02-15 00:00:00", "2027-06-15 00:00:00", model.RecurringScheduleMonthly, 15)
+	rt.Complete(d("2027-02-02 00:00:00"))
+	rt.Uncomplete(d("2027-02-03 00:00:00"))
+	if rt.IsCompleted() || rt.EndsAt == nil || !rt.EndsAt.Equal(d("2027-06-15 00:00:00")) {
+		t.Fatalf("completed=%v endsAt=%v", rt.IsCompleted(), rt.EndsAt)
+	}
+}

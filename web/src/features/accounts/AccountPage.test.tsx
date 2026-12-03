@@ -1,11 +1,12 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureAccounts, fixtureOwner, fixtureUser } from '@/test/fixtures'
 import { useUiStore } from '@/app/uiStore'
+import { formatShortInstantDay } from '@/lib/datetime'
 import { AccountPage } from './AccountPage'
 import { TransactionDialog } from '@/features/transactions/TransactionDialog'
 
@@ -310,6 +311,49 @@ it('posted transaction preview: one tap on the recurring row opens the template 
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Transaction details' })).not.toBeInTheDocument())
 })
 
+it('a completed template adds no not-posted row', async () => {
+  mockViewport(false)
+  const template = {
+    id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '9.99', categoryId: 'cat-food', payeeId: null, tagId: null, description: 'gym',
+    schedule: 'monthly', nextPaymentAt: '2026-01-01 00:00:00', endsAt: null, completedAt: '2026-02-01 09:00:00',
+  }
+  const past = {
+    id: 't-past', author: fixtureOwner, type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '9.99', amountRecipient: '9.99', categoryId: 'cat-food', description: 'settled',
+    payeeId: null, tagId: null, date: '2026-01-05 09:00:00', recurringId: null,
+  }
+  server.use(...coreHandlers({ recurring: [template], transactions: [past] }))
+  renderPage()
+  await screen.findByTestId('tx-t-past')
+  expect(screen.queryByTestId('tx-r1')).toBeNull()
+})
+
+it('a transaction posted by a completed template reads "Ended" and still opens the series', async () => {
+  mockViewport(true)
+  const template = {
+    id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '9.99', categoryId: 'cat-food', payeeId: null, tagId: null, description: 'coffee sub',
+    schedule: 'monthly', nextPaymentAt: '2026-08-03 00:00:00', endsAt: null, completedAt: '2026-07-20 09:00:00',
+  }
+  const posted = {
+    id: 't-posted', author: fixtureOwner, type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '9.99', amountRecipient: '9.99', categoryId: 'cat-food', description: 'coffee sub',
+    payeeId: null, tagId: null, date: '2026-07-03 09:00:00', recurringId: 'r1',
+  }
+  server.use(...coreHandlers({ recurring: [template], transactions: [posted] }))
+  useUiStore.setState({ recurringModal: null })
+  const user = userEvent.setup()
+  renderPage()
+
+  await user.click(await screen.findByTestId('tx-t-posted'))
+  const dialog = await screen.findByRole('dialog', { name: 'Transaction details' })
+  const row = within(dialog).getByRole('button', { name: /Recurring transaction/i })
+  expect(row).toHaveTextContent(`Monthly · Ended ${formatShortInstantDay('2026-07-20 09:00:00', 'en')}`)
+  await user.click(row)
+  await waitFor(() => expect(useUiStore.getState().recurringModal?.recurring?.id).toBe('r1'))
+})
+
 it('places the today anchor between the future block and the past', async () => {
   mockViewport(false)
   const day = 24 * 3600 * 1000
@@ -392,10 +436,14 @@ it('posting a future template renders the next occurrence as a new row, not the 
     amount: '9.99', categoryId: 'cat-food', payeeId: null, tagId: null, description: 'sub',
     schedule: 'monthly', nextPaymentAt: stamp(new Date(Date.now() + 5 * day)),
   }
+  // the list answers as the server would after the post: the refetch that
+  // follows must not bring the old date back
+  let list = [template]
   server.use(
     ...coreHandlers({ recurring: [template], transactions: [] }),
-    http.post('*/api/v1/recurring/post-recurring-transaction', () =>
-      HttpResponse.json({
+    http.post('*/api/v1/recurring/post-recurring-transaction', () => {
+      list = [{ ...template, nextPaymentAt: stamp(new Date(Date.now() + 35 * day)) }]
+      return HttpResponse.json({
         success: true, message: '',
         data: {
           item: {
@@ -406,9 +454,10 @@ it('posting a future template renders the next occurrence as a new row, not the 
           accounts: fixtureAccounts,
           nextPaymentAt: stamp(new Date(Date.now() + 35 * day)),
         },
-      }),
-    ),
+      })
+    }),
   )
+  server.use(http.get('*/api/v1/recurring/get-recurring-transaction-list', () => HttpResponse.json({ success: true, message: '', data: { items: list } })))
   renderPage()
   const user = userEvent.setup()
   const tapped = await screen.findByTestId('tx-r1')
@@ -420,6 +469,32 @@ it('posting a future template renders the next occurrence as a new row, not the 
   // of the future block, and browser scroll anchoring would follow it there.
   expect(tapped.isConnected).toBe(false)
   expect(screen.getByTestId('tx-r1')).not.toBe(tapped)
+})
+
+it('a post refused because the series ended elsewhere closes the preview once the list refetches', async () => {
+  mockViewport(true)
+  const day = 24 * 3600 * 1000
+  const stamp = (d: Date) => `${d.toISOString().slice(0, 10)} 12:00:00`
+  const template = {
+    id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '9.99', categoryId: 'cat-food', payeeId: null, tagId: null, description: 'sub',
+    schedule: 'monthly', nextPaymentAt: stamp(new Date(Date.now() + 5 * day)), endsAt: null, completedAt: null as string | null,
+  }
+  let list = [template]
+  server.use(
+    ...coreHandlers({ recurring: [template], transactions: [] }),
+    http.post('*/api/v1/recurring/post-recurring-transaction', () => {
+      list = [{ ...template, completedAt: stamp(new Date()) }]
+      return HttpResponse.json({ success: false, message: 'This recurring transaction has ended.', code: 400, errors: {} }, { status: 400 })
+    }),
+  )
+  server.use(http.get('*/api/v1/recurring/get-recurring-transaction-list', () => HttpResponse.json({ success: true, message: '', data: { items: list } })))
+  renderPage()
+  const user = userEvent.setup()
+  await user.click(await screen.findByTestId('tx-r1'))
+  await user.click(await screen.findByRole('button', { name: 'Post' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Post' })).toBeNull())
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 it('colours the Not posted label red only when the template is due', async () => {
@@ -550,6 +625,47 @@ describe('drag to reorder', () => {
     renderPage()
     await screen.findByTestId('tx-t1')
     expect(handles().length).toBe(document.querySelectorAll('[data-testid^="tx-"]').length)
+  })
+
+  it('desktop: a row waiting or refused in the queue has no handle, even online', async () => {
+    const { loadPendingWrites, mutate, resetPendingWritesForTests } = await import('@/features/pendingWrites/store')
+    const { addChange } = await import('@/features/pendingWrites/queue')
+    resetPendingWritesForTests()
+    await loadPendingWrites('u1')
+    await mutate((ops) => addChange(ops, { kind: 'tx-delete', txId: 't1', previous: null }, { key: 'k1', seq: 1 }, false))
+    mockViewport(false)
+    renderPage()
+    await screen.findByTestId('tx-t2')
+    expect(handles().length).toBe(document.querySelectorAll('[data-testid^="tx-"]').length - (document.querySelector('[data-testid="tx-t1"]') ? 1 : 0))
+    expect(handles().length).toBeGreaterThan(0)
+    resetPendingWritesForTests()
+  })
+
+  it('desktop: a refused row has no handle either', async () => {
+    const { loadPendingWrites, mutate, resetPendingWritesForTests } = await import('@/features/pendingWrites/store')
+    const { addChange } = await import('@/features/pendingWrites/queue')
+    resetPendingWritesForTests()
+    await loadPendingWrites('u1')
+    await mutate((ops) =>
+      addChange(ops, { kind: 'tx-delete', txId: 't1', previous: null }, { key: 'k1', seq: 1 }, false).map((op) => ({ ...op, status: 'failed' as const, error: 'refused' })),
+    )
+    mockViewport(false)
+    renderPage()
+    await screen.findByTestId('tx-t2')
+    const rows = document.querySelectorAll('[data-testid^="tx-"]').length - (document.querySelector('[data-testid="tx-t1"]') ? 1 : 0)
+    expect(handles().length).toBe(rows)
+    expect(handles().length).toBeGreaterThan(0)
+    resetPendingWritesForTests()
+  })
+
+  it('desktop: no handles offline', async () => {
+    mockViewport(false)
+    renderPage()
+    await screen.findByTestId('tx-t1')
+    expect(handles().length).toBeGreaterThan(0)
+    act(() => onlineManager.setOnline(false))
+    onTestFinished(() => act(() => onlineManager.setOnline(true)))
+    await waitFor(() => expect(handles()).toHaveLength(0))
   })
 
   it('desktop: no handles while searching', async () => {

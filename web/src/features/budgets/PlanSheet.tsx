@@ -1,15 +1,18 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ClipboardEvent, CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import type { ClipboardEvent, CSSProperties, KeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DndContext, DragOverlay, MeasuringStrategy, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import type { CollisionDetection, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { besidePointer, centerRowOnPointer } from '@/lib/dnd'
 import { afterIdFromDrop } from '@/lib/ordering'
+import { toastRefusal } from '@/lib/apiError'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { CoinLoader } from '@/components/CoinLoader'
+import { OfflineUnavailable } from '@/components/OfflineUnavailable'
+import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { cmp, isZero } from '@/lib/decimal'
 import { moneyFormat, normalizeNumber } from '@/lib/money'
 import type {
@@ -23,6 +26,7 @@ import { BudgetElementType, isIncomeType, isPlannedType, UNCATEGORIZED_ID } from
 import type { CurrencyDto } from '@/api/dto/currency'
 import type { Id } from '@/api/types'
 import { useIsCompact } from '@/hooks/useIsCompact'
+import { useUiStore } from '@/app/uiStore'
 import { elementDisplayName, periodLabeler } from './budgetMath'
 import { useBudgetPeriodStore } from './budgetStore'
 import { BudgetTransactionsDialog, TRANSFERS_TARGET_ID } from './BudgetTransactionsDialog'
@@ -96,6 +100,8 @@ import { PlanBalanceRow, PlanTotals } from './PlanTotalsLines'
 import type { GridCtx, PlanCellEdit, PlanLimitTarget, PlanSelection } from './PlanRows'
 import type { CellMove } from './PlanCellInput'
 import { wantsUpcomingPanel } from './planHint'
+import { DebtExtraNote } from './debtRow'
+import type { SheetTarget } from './phoneMonth'
 
 export interface PlanSheetProps {
   /** the ALREADY-LOADED budget (meta for permissions/currency); plan data is fetched inside */
@@ -296,8 +302,8 @@ function FolderRows({
   )
 }
 
-// Same flattening the renderer walks (folders -> loose, income then savings then
-// neutral folders then expense, then archived), so Up/Down can never reach a row that isn't on
+// Same flattening the renderer walks (folders -> loose, income then savings
+// then neutral folders then expense, then archived), so Up/Down can never reach a row that isn't on
 // screen. Section and folder lines are no stops; a folder contributes its visible
 // members only. Only root element rows — the ones a limit can be set on — are in the order: an expanded envelope's
 // children are read-only breakdown lines and are stepped over.
@@ -393,6 +399,7 @@ function buildFlatRows(
 export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings, viewSwitch }: PlanSheetProps) {
   const { t, i18n } = useTranslation()
   const isCompact = useIsCompact()
+  const openDebtDetails = useUiStore((s) => s.openDebtDetails)
   const [planLimitTarget, setPlanLimitTarget] = useState<PlanLimitTarget | null>(null)
   const [sheetCellTarget, setSheetCellTarget] = useState<PlanLimitTarget | null>(null)
   const openSheet = useCallback((target: PlanLimitTarget) => setSheetCellTarget(target), [])
@@ -490,6 +497,13 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
   const folded = useCallback((key: string): boolean => !!planFolds[key], [planFolds])
   const planUnfolded = useBudgetPeriodStore((s) => s.planUnfoldedElements)
   const [selection, setSelection] = useState<PlanSelection | null>(null)
+  // A click on a spot the cursor never stops on (a name, a section, folder, child or
+  // totals line, a month header) moves the crosshair there; the selection stays for
+  // the keyboard, and the crosshair returns to it once the selection or the picked
+  // cells change. row: a line's crosshair key, null for a month header; col: -1 for a name.
+  const [spot, setSpot] = useState<{ row: string | null; col: number } | null>(null)
+  // a drag over the month cells ends in a click on their row: not a click on the row
+  const dragSelected = useRef(false)
   // Desktop: every selected cell once a drag, Shift+click or Ctrl/⌘+click takes in
   // more than the active one — empty while one cell is selected. It is only read,
   // never written through: typing, Delete, paste and fill act on the active cell.
@@ -544,7 +558,11 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
   }
 
   const startDay = periodStartDayOf(budget.meta)
-  const { data: plan, isPending, isError, refetch, planKey, fetchFrom } = useBudgetPlan(budget.meta.id, firstMonth, visible, startDay)
+  const planQuery = useBudgetPlan(budget.meta.id, firstMonth, visible, startDay)
+  const { data: plan, isPending, isError, refetch, planKey, fetchFrom } = planQuery
+  // offline, a window this device never loaded: placeholder data would label
+  // the previous window's figures with these months
+  const windowOffline = useUnavailableOffline(planQuery)
   const setLimit = usePlanSetLimit(planKey)
   const fillCells = useFillPlannedCells(planKey)
   const menus = useBudgetLineMenus({ budget, plan, userId, onOpenSettings })
@@ -614,8 +632,12 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
   useEffect(() => {
     setPicked([])
   }, [visibleMonths, isCompact, setPicked])
-  // the selected cell's month column, marked down the whole grid
-  const crosshairCol = selection ? selection.col : -1
+  useEffect(() => {
+    setSpot(null)
+  }, [selection, picked, visible])
+  // the clicked spot's row and month column, else the selected cell's, marked across the grid
+  const crosshairCol = spot ? spot.col : (selection?.col ?? -1)
+  const crosshairRow = spot ? spot.row : (selection?.rowKey ?? null)
   const monthIndex = useCallback((m: string): number => (plan ? plan.months.indexOf(m) : -1), [plan])
   // The uncategorized row's synthetic id names no real element the server would
   // accept, so it gets no comment entry point at all — guarded here too since the
@@ -655,10 +677,12 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
     [startDay, i18n.language],
   )
   const layout = useMemo(
-    () => ({ kind: 'plan' as const, cols: visible, selectedCol: -1, crosshairCol, months: visibleMonths, monthLabels: visibleMonths.map(monthLabel) }),
-    [visible, crosshairCol, visibleMonths, monthLabel],
+    () => ({ kind: 'plan' as const, cols: visible, selectedCol: -1, crosshairCol, crosshairRow, months: visibleMonths, monthLabels: visibleMonths.map(monthLabel) }),
+    [visible, crosshairCol, crosshairRow, visibleMonths, monthLabel],
   )
-  const sheetPlanTarget = sheetCellTarget ? { kind: 'plan' as const, cell: planCellFigures(sheetCellTarget.el, sheetCellTarget.monthIndex) } : null
+  const sheetPlanTarget: SheetTarget | null = sheetCellTarget
+    ? { kind: 'plan', cell: planCellFigures(sheetCellTarget.el, sheetCellTarget.monthIndex) }
+    : null
   const sheetEdit = sheetPlanTarget ? menus.editAccess(sheetPlanTarget) : null
   // With a mouse every line's ⋮ menu shows on hover; a touch screen has no hover, so
   // there they show on every line while edit mode is on, and not at all without it.
@@ -666,6 +690,7 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
   const hoverMenus = lineControls !== null
   // grips show with the menus, for whoever may arrange the budget; an archived
   // budget is read-only whatever the role
+  // offline the wrappers stay (see MonthDrag), only dragging switches off there
   const dragEnabled = hoverMenus && budget.meta.isArchived === 0 && canConfigureBudget(budget.meta, userId)
   const selectedIndex = monthIndex(selectedDate)
   const rowMenu = hoverMenus ? (el: PlanElementDto) => menus.planRowMenu(el, selectedIndex) : undefined
@@ -711,7 +736,9 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
           targets.push({ period, monthIndex: idx })
         }
       }
-      fillCells.mutate({ budgetId: budget.meta.id, elementId: fillDrag.elementId, amount: fillDrag.amount, targets })
+      if (targets.length > 0) {
+        fillCells.mutate({ budgetId: budget.meta.id, elementId: fillDrag.elementId, amount: fillDrag.amount, targets })
+      }
     }
     setFillDrag(null)
     // the drag may have started from a merely hovered cell: the cell whose value was
@@ -928,6 +955,7 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
         return
       }
       setDragSelecting(true)
+      dragSelected.current = true
       window.getSelection()?.removeAllRanges()
       setSelection(from)
       setPicked(planCellRange(rowOrder, from, { rowKey: rk, col }))
@@ -965,6 +993,7 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
       selected: cur,
       selectedCol: -1,
       crosshairCol,
+      crosshairRow,
       currencies,
       cellExchange: (i: number) => planMonthExchange(plan, currencies, i),
       baseCurrencyId: budget.meta.currencyId,
@@ -1006,6 +1035,7 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
     selectedDate,
     cur,
     crosshairCol,
+    crosshairRow,
     currencies,
     budget.meta,
     userId,
@@ -1039,6 +1069,25 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
   // render rather than memoized; moving the selection re-renders the rows anyway.
   const ctx: GridCtx | null = gridCtx && { ...gridCtx, rowMenu, childMenu }
 
+  if (windowOffline) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className={`${PLAN_LINE} min-h-[45px] border-b`}>
+          <span className="-ml-2 flex items-center gap-1">
+            {viewSwitch}
+            <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={t('budgets.page.budget.nav.prev')} disabled={atStart} onClick={() => shiftWindow(-1)}>
+              <ChevronLeft className="size-4" />
+            </Button>
+            <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={t('budgets.page.budget.nav.next')} disabled={atEnd} onClick={() => shiftWindow(1)}>
+              <ChevronRight className="size-4" />
+            </Button>
+          </span>
+        </div>
+        <OfflineUnavailable />
+      </div>
+    )
+  }
+
   if (!plan || !shownRows || !ctx || !ex) {
     if (isError) {
       return (
@@ -1059,6 +1108,8 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
 
   const planCurrency = currencies.find((c) => c.id === plan.meta.currencyId)
   const dialogCell = planLimitTarget ? planLimitTarget.el.cells[planLimitTarget.monthIndex] : undefined
+  // what the month's planned extra buys on the debt in force then
+  const dialogDebt = dialogCell?.debt
 
   const incomeFolded = folded('income')
   const expenseFolded = folded('expense')
@@ -1077,7 +1128,7 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
   const fmtBudget = (v: string) => moneyFormat(v, planCurrency, { showCurrency: false, useNativePrecision: false })
   const sumCells = (sums: GroupSums | undefined, balance = false): ReactNode[] =>
     visibleMonths.map((m, i) => (
-      <SumCell key={m} index={i} sum={sums && monthIndex(m) >= 0 ? sums[i] : null} month={m} ctx={ctx} fmt={fmtBudget} balance={balance} />
+      <SumCell key={m} index={i} sum={sums && monthIndex(m) >= 0 ? sums[i] : null} month={m} ctx={ctx} fmt={fmtBudget} balance={balance} emptyDash={!balance && monthIndex(m) >= 0} />
     ))
 
   const folderMenu = (f: PlanFolderSection, side: BudgetFolderSide) =>
@@ -1259,7 +1310,15 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
     if (envelopeId !== null) {
       if (canEnterEnvelope(side)(activeId, envelopeId)) {
         holdMember(activeId)
-        moveIntoEnvelope.mutate({ budgetId: budget.meta.id, id: activeId, envelopeId }, { onError: releaseHold })
+        moveIntoEnvelope.mutate(
+          { budgetId: budget.meta.id, id: activeId, envelopeId },
+          {
+            onError: (err) => {
+              releaseHold()
+              toastRefusal(err)
+            },
+          },
+        )
       }
       return
     }
@@ -1600,6 +1659,36 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
       .catch(() => {})
   }
 
+  function handleSpotClick(e: ReactMouseEvent<HTMLDivElement>) {
+    const target = e.target as HTMLElement
+    // a portaled menu's click arrives through the React tree; an element's month cell
+    // selects itself
+    const afterDrag = dragSelected.current
+    dragSelected.current = false
+    // a line's own controls (its chevron, Σ, ⋮) leave the crosshair where it is; a
+    // folder's or section's name is its fold button, and a month's Σ fills its cell,
+    // so both still take it
+    const control = target.closest('button, [role="button"], input')
+    if (
+      afterDrag ||
+      !e.currentTarget.contains(target) ||
+      target.closest('[role="gridcell"][aria-selected]') ||
+      (control && !control.hasAttribute('data-fold') && !control.hasAttribute('data-cell-sum'))
+    ) {
+      return
+    }
+    const line = target.closest<HTMLElement>('[data-crosshair-row]')
+    const column = target.closest<HTMLElement>('[data-col]')
+    if (!line && !column) {
+      return
+    }
+    setSpot({ row: line?.dataset.crosshairRow ?? null, col: column ? Number(column.dataset.col) : -1 })
+    // the arrows pick up from here, as after a cell click
+    if (!control) {
+      containerRef.current?.focus()
+    }
+  }
+
   function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     // a control already handled it (a ⋮ trigger opens its menu on Enter or ArrowDown)
     if (e.defaultPrevented) {
@@ -1652,7 +1741,11 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
     if (!selection || !flatRows.some((r) => r.rowKey === selection.rowKey)) {
       if (arrowKeys.includes(e.key)) {
         e.preventDefault()
-        setSelection({ rowKey: flatRows[0].rowKey, col: 0 })
+        // the cursor starts from the clicked spot: its row when the cursor can stop
+        // there, its month column
+        const spotRow = spot?.row
+        const row = spotRow && flatRows.some((r) => r.rowKey === spotRow) ? spotRow : flatRows[0].rowKey
+        setSelection({ rowKey: row, col: Math.min(Math.max(spot?.col ?? 0, 0), visible - 1) })
       }
       return
     }
@@ -1739,6 +1832,10 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
         ref={attachContainer}
         role="grid"
         tabIndex={0}
+        onClick={handleSpotClick}
+        onPointerDown={() => {
+          dragSelected.current = false
+        }}
         onKeyDown={handleKeyDown}
         onKeyUp={handleKeyUp}
         onBlur={handleBlur}
@@ -2060,8 +2157,11 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
           }
         }}
         plan={planLimitTarget ? isPlannedType(planLimitTarget.el.type) : false}
+        note={dialogDebt && planLimitTarget ? <DebtExtraNote row={dialogDebt} currency={currencies.find((c) => c.id === planLimitTarget.el.currencyId)} /> : null}
         upcoming={
-          planLimitTarget && dialogCell && wantsUpcomingPanel(planLimitTarget.month, dialogCell.actual, dialogCell.upcoming, planLimitTarget.el.type === BudgetElementType.SAVINGS, startDay)
+          planLimitTarget &&
+          dialogCell &&
+          wantsUpcomingPanel(planLimitTarget.month, dialogCell.actual, dialogCell.upcoming, planLimitTarget.el.type === BudgetElementType.SAVINGS, startDay)
             ? {
                 budget,
                 target: {
@@ -2089,7 +2189,9 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
         currencies={currencies}
         exchange={plan && sheetCellTarget ? planMonthExchange(plan, currencies, sheetCellTarget.monthIndex) : (_from, _to, amount) => amount}
         comments={sheetCellTarget ? commentsByCell.get(commentCellKey(sheetCellTarget.el.id, sheetCellTarget.month)) ?? [] : []}
-        commentsReadOnly={sheetCellTarget ? commentsReadOnly(budget.meta, sheetCellTarget.month) : true}
+        commentsReadOnly={
+          sheetCellTarget ? commentsReadOnly(budget.meta, sheetCellTarget.month) : true
+        }
         canSetAmount={sheetCellTarget ? isEditableCell(sheetCellTarget.el, sheetCellTarget.month, sheetCellTarget.monthIndex, budget.meta, userId) : false}
         onClose={() => setSheetCellTarget(null)}
         onSetAmount={() => {
@@ -2122,6 +2224,11 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
             : undefined
         }
         canEdit={sheetEdit === true}
+        onDebtDetails={(id, tab) => {
+          openDebtDetails(id, tab)
+          setSheetCellTarget(null)
+        }}
+        canPlanDebt={menus.debtEditAccess}
       />
 
       <CommentsPanel
@@ -2135,7 +2242,11 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
         comments={commentsDialogTarget ? commentsByCell.get(commentCellKey(commentsDialogTarget.el.id, commentsDialogTarget.month)) ?? [] : []}
         currentUserId={userId}
         canModerate={canConfigureBudget(budget.meta, userId)}
-        readOnly={commentsDialogTarget ? commentsReadOnly(budget.meta, commentsDialogTarget.month) : true}
+        readOnly={
+          commentsDialogTarget
+            ? commentsReadOnly(budget.meta, commentsDialogTarget.month)
+            : true
+        }
         truncated={commentsTruncated}
       />
 

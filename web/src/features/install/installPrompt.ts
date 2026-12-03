@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { isIOS, isNativeApp } from '@/lib/platform'
+import { isIOS } from '@/lib/platform'
 
 // Chromium's install prompt; not in the DOM typings.
 interface BeforeInstallPromptEvent extends Event {
@@ -25,7 +25,7 @@ function notify(): void {
   listeners.forEach((l) => l())
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeInstallState(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
@@ -45,6 +45,11 @@ export function listenForInstallPrompt(): void {
   })
 }
 
+// true once this page saw the browser finish an install (appinstalled)
+export function isAppInstalled(): boolean {
+  return installed
+}
+
 export function isStandalone(): boolean {
   return (
     window.matchMedia?.('(display-mode: standalone)').matches === true ||
@@ -53,7 +58,7 @@ export function isStandalone(): boolean {
 }
 
 export function installMode(): InstallMode | null {
-  if (installed || isNativeApp() || isStandalone()) {
+  if (installed || isStandalone()) {
     return null
   }
   if (deferredPrompt) {
@@ -76,7 +81,7 @@ export function installMode(): InstallMode | null {
 }
 
 export function useInstallMode(): InstallMode | null {
-  return useSyncExternalStore(subscribe, installMode)
+  return useSyncExternalStore(subscribeInstallState, installMode)
 }
 
 // Resolves true when the user accepted the browser's install dialog.

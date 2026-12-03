@@ -1,6 +1,6 @@
 package budget
 
-// Covers the labels block's second level: a reporting label's period spend
+// Covers the labels block's second level: a label's period spend
 // broken down by the categories it landed in. A label's children must sum to
 // the label's own total, even though totals ACROSS labels deliberately overlap.
 

@@ -92,7 +92,7 @@ func newHarnessWithLimiter(t *testing.T, limiter appuser.AttemptLimiter) *harnes
 	// Recording mailer — reset codes are hashed at rest, so the plaintext is only
 	// available from the email. The reset test reads it from here.
 	rec := &recordingMailer{}
-	resetMailer := mailer.NewResetSender(rec, "", "")
+	resetMailer := mailer.NewResetSender(rec, "", "", "")
 
 	cfg := config.Config{CORSAllowedOrigins: []string{"*"}, AllowRegistration: true}
 	tokens := userrepo.NewAccessTokenRepo("sqlite", txm)
@@ -106,7 +106,7 @@ func newHarnessWithLimiter(t *testing.T, limiter appuser.AttemptLimiter) *harnes
 		handoff.NewSigner("0123456789abcdef0123456789abcdef"),
 		clk,
 	)
-	handlers := handleruser.NewHandlers(svc, readSvc, clk, billing)
+	handlers := handleruser.NewHandlers(svc, readSvc, clk, billing, appuser.NewBillingAccessService(nil, nil, nil, clk))
 
 	h := router.New(router.Deps{
 		Cfg:         cfg,

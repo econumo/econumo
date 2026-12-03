@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/econumo/econumo/compat"
 	appaccount "github.com/econumo/econumo/internal/account"
 	handleraccount "github.com/econumo/econumo/internal/account/api"
 	accountmcp "github.com/econumo/econumo/internal/account/mcp"
@@ -41,6 +40,9 @@ import (
 	handlercurrency "github.com/econumo/econumo/internal/currency/api"
 	currencymcp "github.com/econumo/econumo/internal/currency/mcp"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
+	appdebt "github.com/econumo/econumo/internal/debt"
+	handlerdebt "github.com/econumo/econumo/internal/debt/api"
+	debtrepo "github.com/econumo/econumo/internal/debt/repo"
 	appimports "github.com/econumo/econumo/internal/imports"
 	handlerimports "github.com/econumo/econumo/internal/imports/api"
 	"github.com/econumo/econumo/internal/imports/applewallet"
@@ -51,6 +53,7 @@ import (
 	"github.com/econumo/econumo/internal/infra/clock"
 	"github.com/econumo/econumo/internal/infra/handoff"
 	"github.com/econumo/econumo/internal/infra/i18n"
+	"github.com/econumo/econumo/internal/infra/idempotency"
 	"github.com/econumo/econumo/internal/infra/instance"
 	"github.com/econumo/econumo/internal/infra/mailer"
 	operationrepo "github.com/econumo/econumo/internal/infra/operation"
@@ -64,6 +67,8 @@ import (
 	appoauth "github.com/econumo/econumo/internal/oauth"
 	handleroauth "github.com/econumo/econumo/internal/oauth/api"
 	oauthrepo "github.com/econumo/econumo/internal/oauth/repo"
+	apponboarding "github.com/econumo/econumo/internal/onboarding"
+	handleronboarding "github.com/econumo/econumo/internal/onboarding/api"
 	apppayee "github.com/econumo/econumo/internal/payee"
 	handlerpayee "github.com/econumo/econumo/internal/payee/api"
 	payeemcp "github.com/econumo/econumo/internal/payee/mcp"
@@ -120,6 +125,27 @@ type Seams struct {
 	// calls when providers are built from cfg (nil = the default 10s client);
 	// the apiparity harness maps a fixed literal issuer onto its fake.
 	OAuthHTTPClient *http.Client
+	// BillingHTTPClient is the client for billing's get-access when
+	// ECONUMO_BILLING_URL is set (nil = a client with billing.Timeout); tests
+	// answer through a stub transport.
+	BillingHTTPClient *http.Client
+	// OnboardingDecider, when non-nil, is the AI decision provider onboarding
+	// asks (savings, icon suggestions and the import's icon review) instead of
+	// the configured one, and OnboardingRunner replaces how its background
+	// jobs start; tests use them to observe the jobs inline without a network.
+	OnboardingDecider apponboarding.Decider
+	OnboardingRunner  apponboarding.Runner
+	// OnboardingScheduler replaces the timer that waits for a CSV import's
+	// last chunk before its icon review; tests fire it themselves.
+	OnboardingScheduler apponboarding.Scheduler
+	// ImportsCompleter, ImportsDecider and ImportsJobRunner do the same for the
+	// import rule suggestion job (step 1 asks the completer, step 2's payee
+	// pick the decider).
+	ImportsCompleter appimports.Completer
+	ImportsDecider   appimports.Decider
+	ImportsJobRunner func(func())
+	// TransactionCompleter replaces the AI provider the CSV column guesser asks.
+	TransactionCompleter apptransaction.Completer
 }
 
 // BuildAPI wires every resource module over the given (already opened+migrated)
@@ -183,13 +209,10 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if mailTransport == nil {
 		mailTransport = MailTransport(cfg)
 	}
-	if cfg.AppURL != "" {
-		mailTransport = mailer.WithAppLink(mailTransport, cfg.AppURL)
-	}
-	resetMailer := mailer.NewResetSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo)
-	verifyMailer := mailer.NewVerifySender(mailTransport, cfg.MailFrom, cfg.MailReplyTo)
-	changeMailer := mailer.NewChangeEmailSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo)
-	identityMailer := mailer.NewIdentitySender(mailTransport, cfg.MailFrom, cfg.MailReplyTo)
+	resetMailer := mailer.NewResetSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL)
+	verifyMailer := mailer.NewVerifySender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL)
+	changeMailer := mailer.NewChangeEmailSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL)
+	identityMailer := mailer.NewIdentitySender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL)
 	limiterLimits := map[string]int{
 		appuser.RateScopeLogin:              cfg.RateLimitLogin,
 		appuser.RateScopeReset:              cfg.RateLimitReset,
@@ -204,6 +227,18 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		appimports.RateScopeClaimSetupToken: cfg.RateLimitClaimSetupToken,
 		appimports.RateScopeSync:            cfg.RateLimitSync,
 		appimports.RateScopePreviewRule:     cfg.RateLimitPreviewRule,
+		// A background AI round trip per import batch; the job is skipped over the cap.
+		appimports.RateScopeSuggest: 30,
+		// Each onboarding classification is a paid AI round trip; Day 0 needs a handful.
+		apponboarding.RateScopeClassify: 20,
+		// The new category and account forms ask while the user types (after a
+		// pause, and only for names not answered before), and items saved still
+		// on the placeholder ask once more; 60 covers a long Day 0.
+		apponboarding.RateScopeSuggestIcon: 60,
+		// One icon review per CSV import, apart from the savings job's allowance.
+		apponboarding.RateScopeIcons: 20,
+		// The CSV import wizard asks once per parsed file.
+		apptransaction.RateScopeImportColumns: 20,
 		// No per-key cap: the caller of start-login/start-link is anonymous
 		// until the provider answers. The per-IP per-minute cap applies.
 		appoauth.RateScopeOAuthStart: 0,
@@ -214,8 +249,13 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	limiterIPExempt := map[string]bool{
 		// One user's own limit could fill the cap for a household behind one IP, and
 		// their effects stay inside the caller's account.
-		appimports.RateScopeIngest:      true,
-		appimports.RateScopePreviewRule: true,
+		appimports.RateScopeIngest:            true,
+		appimports.RateScopePreviewRule:       true,
+		appimports.RateScopeSuggest:           true,
+		apponboarding.RateScopeClassify:       true,
+		apponboarding.RateScopeIcons:          true,
+		apponboarding.RateScopeSuggestIcon:    true,
+		apptransaction.RateScopeImportColumns: true,
 	}
 	// Ceilings per email address across all client IPs, above the per-address-and-IP
 	// limits. Reset and confirm-email take a 6-digit code, so their guess budget stays
@@ -259,7 +299,11 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	}
 	userReadSvc := appuser.NewReadService(userReadRepo, encodeSvc, clk)
 	billingSvc := appuser.NewBillingService(cfg.BillingURL, handoff.NewSigner(cfg.AdminToken), clk)
-	userHandlers := handleruser.NewHandlers(userSvc, userReadSvc, clk, billingSvc)
+	billingAccessSvc, err := newBillingAccessService(cfg, userRepo, connectionrepo.NewRepo(cfg.DatabaseDriver, txm), clk, seams.BillingHTTPClient)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	userHandlers := handleruser.NewHandlers(userSvc, userReadSvc, clk, billingSvc, billingAccessSvc)
 
 	oauthProviders := seams.OAuthProviders
 	if oauthProviders == nil {
@@ -270,7 +314,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	}
 	oauthSvc := appoauth.NewService(oauthProviders, NewOAuthUsers(userSvc),
 		oauthrepo.NewIdentityRepo(cfg.DatabaseDriver, txm), oauthrepo.NewStateRepo(cfg.DatabaseDriver, txm),
-		oauthrepo.NewHandoffRepo(cfg.DatabaseDriver, txm), txm, clk, authLimiter, cfg.AppURL, cfg.AllowRegistration, cfg.AppLinksEnabled())
+		oauthrepo.NewHandoffRepo(cfg.DatabaseDriver, txm), txm, clk, authLimiter, cfg.AppURL, cfg.AllowRegistration)
 	if cfg.PasswordLoginDisabled {
 		oauthSvc.DisablePasswordLogin()
 	}
@@ -373,6 +417,25 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	accountSvc := appaccount.NewService(
 		accountRepo, folderRepo, accountAccessRepo, accountCurrencyLookup, userOwnerLookup, accountAccessResolver, txm, opGuard, clk,
 	)
+	// One AI client shared by every feature that declares a Completer or a
+	// Decider port. It is handed out as a Completer only when the DSN names a
+	// chat model (cfg.AIEnabled) and as a Decider only when it names a decision
+	// model (cfg.AIDecisionsEnabled); nil (no ECONUMO_AI_DSN) leaves every
+	// feature without AI.
+	var aiClient *ai.Client
+	if cfg.AIEnabled || cfg.AIDecisionsEnabled {
+		aiCfg := ai.Config{
+			Dialect: cfg.AIDialect, ChatURL: cfg.AIChatURL, DecisionsURL: cfg.AIDecisionsURL,
+			APIKey: cfg.AIAPIKey, Model: cfg.AIModel, DecisionModel: cfg.AIDecisionModel, JSONSchema: cfg.AIJSON,
+		}
+		if cfg.AIDialect == config.AIDialectEconumo {
+			// An econumo AI gateway: each call carries a short-lived
+			// token naming the user, signed with the admin token both sides share.
+			aiSigner := handoff.NewSigner(cfg.AdminToken)
+			aiCfg.Sign = func(uid string) (string, error) { return aiSigner.SignAI(uid, clk.Now()) }
+		}
+		aiClient = ai.New(aiCfg)
+	}
 	accountHandlers := handleraccount.NewHandlers(accountSvc)
 
 	// Budget service is built before connection: delete-connection's unwind
@@ -393,6 +456,33 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	shiftedRates := rateProvider.Windowed()
 	budgetSvc.SetShiftedPeriodRates(appcurrency.NewConvertor(shiftedRates), shiftedRates)
 	budgetHandlers := handlerbudget.NewHandlers(budgetSvc)
+
+	onboardingSvc := apponboarding.NewService(budgetSvc, NewOnboardingAccountReader(accountRepo, accountCurrencyLookup), NewOnboardingUserFacts(userRepo, clk))
+	onboardingSvc.SetSteps(apponboarding.Steps{
+		Tx: txm, Ops: opGuard, Clock: clk,
+		Users:      userSvc,
+		Categories: NewOnboardingCategories(categorySvc, categoryReadSvc),
+		Accounts:   NewOnboardingAccounts(accountSvc, accountRepo, accountCurrencyLookup, clk),
+		Currencies: NewOnboardingCurrencies(currencyManageSvc, accountCurrencyLookup),
+		Budgets:    budgetSvc,
+	})
+	onboardingSvc.SetIconUsage(NewOnboardingIconUsage(categoryRepo))
+	if seams.OnboardingDecider != nil {
+		onboardingSvc.SetDecider(seams.OnboardingDecider, authLimiter)
+	} else if cfg.AIDecisionsEnabled {
+		onboardingSvc.SetDecider(aiClient, authLimiter)
+	}
+	if seams.OnboardingRunner != nil {
+		onboardingSvc.SetRunner(seams.OnboardingRunner)
+	}
+	if seams.OnboardingScheduler != nil {
+		onboardingSvc.SetScheduler(seams.OnboardingScheduler)
+	}
+	onboardingHandlers := handleronboarding.NewHandlers(onboardingSvc)
+	createdIcons := NewCreatedIcons(txm, onboardingSvc)
+	categorySvc.SetCreatedIcons(createdIcons)
+	accountSvc.SetCreatedIcons(createdIcons)
+	budgetSvc.SetCreatedIcons(createdIcons)
 
 	connectionRepo := connectionrepo.NewRepo(cfg.DatabaseDriver, txm)
 	connectionInviteRepo := connectionrepo.NewInviteRepo(cfg.DatabaseDriver, txm)
@@ -427,9 +517,16 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		transactionRepo, accountSvc, accountAccessResolver, accountSvc, userOwnerLookup, txExportLookup, txImportLookup,
 		labelOwnership, NewTransactionAccountZeroer(accountSvc), txm, opGuard, clk,
 	)
+	transactionSvc.SetImportIconReviewer(onboardingSvc)
+	if seams.TransactionCompleter != nil {
+		transactionSvc.SetColumnAdvisor(seams.TransactionCompleter, NewTransactionAIFacts(userRepo, clk), authLimiter)
+	} else if cfg.AIEnabled {
+		transactionSvc.SetColumnAdvisor(aiClient, NewTransactionAIFacts(userRepo, clk), authLimiter)
+	}
 	transactionHandlers := handlertransaction.NewHandlers(transactionSvc)
 
 	importsRepo := importsrepo.NewRepo(cfg.DatabaseDriver, txm)
+	transactionSvc.SetHandEditListener(NewTransactionHandEditedImports(importsRepo))
 	importsSvc := appimports.NewService(
 		importsRepo,
 		NewImportsAccountReader(accountSvc, accountAccessResolver, currencyLookup),
@@ -445,7 +542,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 			TokenMinLength:  cfg.ImportTokenMinLength,
 		},
 	)
-	if !cfg.ImportSimpleFIN {
+	if cfg.SimpleFINDisabled {
 		importsSvc.DisableProvider(model.ImportProviderSimpleFIN)
 	}
 	importsSvc.RegisterParser(model.ImportProviderAppleWallet, applewallet.Parser{})
@@ -456,18 +553,24 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	for name, p := range seams.ImportProviders {
 		importsSvc.RegisterProvider(name, p)
 	}
-	// The completion client is injected here, never imported by the feature:
-	// internal/imports declares the Completer interface and nothing more.
-	if cfg.AIEnabled {
-		aiCfg := ai.Config{Dialect: cfg.AIDialect, Endpoint: cfg.AIEndpoint, APIKey: cfg.AIAPIKey, Model: cfg.AIModel}
-		if cfg.AIDialect == config.AIDialectEconumo {
-			// An econumo AI gateway: each call carries a short-lived
-			// token naming the user, signed with the admin token both sides share.
-			aiSigner := handoff.NewSigner(cfg.AdminToken)
-			aiCfg.Sign = func(uid string) (string, error) { return aiSigner.SignAI(uid, clk.Now()) }
-		}
-		importsSvc.SetCompleter(ai.New(aiCfg))
+	// The AI client is injected here, never imported by the feature:
+	// internal/imports declares the Completer and Decider interfaces and
+	// nothing more.
+	if seams.ImportsCompleter != nil {
+		importsSvc.SetSuggester(seams.ImportsCompleter, NewImportsOwnerFacts(userRepo, clk))
+	} else if cfg.AIEnabled {
+		importsSvc.SetSuggester(aiClient, NewImportsOwnerFacts(userRepo, clk))
 	}
+	if seams.ImportsDecider != nil {
+		importsSvc.SetDecider(seams.ImportsDecider)
+	} else if cfg.AIDecisionsEnabled {
+		importsSvc.SetDecider(aiClient)
+	}
+	if seams.ImportsJobRunner != nil {
+		importsSvc.SetJobRunner(seams.ImportsJobRunner)
+	}
+	importsSvc.SetPayeeCreator(txImportPayees)
+	userSvc.SetAISuggestionClearer(importsSvc)
 	importsHandlers := handlerimports.NewHandlers(importsSvc)
 
 	recurringRepo := recurringrepo.NewRepo(cfg.DatabaseDriver, txm)
@@ -477,12 +580,24 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 
 	connectionHandlers := handlerconnection.NewHandlers(connectionSvc)
 
-	authn := NewTimezoneTrackingAuthenticator(userSvc, userSvc)
+	debtSvc := appdebt.NewService(
+		debtrepo.NewRepo(cfg.DatabaseDriver, txm), txm, clk,
+		NewDebtCategories(categoryRepo),
+		NewDebtRates(rateProvider, convertor),
+		NewDebtUsers(userRepo),
+	)
+	categorySvc.SetDebtUsage(NewDebtUsage(debtSvc))
+	budgetSvc.SetDebts(debtSvc)
+	debtSvc.SetBudgets(NewDebtBudgets(budgetSvc))
+	debtSvc.SetElements(NewDebtElements(budgetSvc))
+	debtHandlers := handlerdebt.NewHandlers(debtSvc)
+
+	authn := NewReadScopeGate(NewTimezoneTrackingAuthenticator(userSvc, userSvc, idempotency.NewStore(cfg.DatabaseDriver, txm, clk)), authSrv.Enabled())
 
 	// Disabled means unrouted: with SimpleFIN off its credential and sync
 	// routes 404.
 	importsAPI := handlerimports.RegisterAPI(importsHandlers, authn, handlerimports.Providers{
-		SimpleFIN: cfg.ImportSimpleFIN,
+		SimpleFIN: !cfg.SimpleFINDisabled,
 	})
 
 	registerAPI := router.Compose(
@@ -499,13 +614,15 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		handlerrecurring.RegisterAPI(recurringHandlers, authn),
 		handlerconnection.RegisterAPI(connectionHandlers, authn),
 		handlerbudget.RegisterAPI(budgetHandlers, authn),
+		handlerdebt.RegisterAPI(debtHandlers, authn),
+		handleronboarding.RegisterAPI(onboardingHandlers, authn),
 		handlerbudget.RegisterReportAPI(budgetHandlers, authn),
 		importsAPI,
 		handlersystem.RegisterAPI(systemHandlers, authn),
 		apidoc.RegisterAPI(),
 	)
 
-	adminSvc := appadmin.NewService(NewAdminUserAccess(userSvc), connectionRepo, clk)
+	adminSvc := appadmin.NewService(NewAdminUserAccess(userSvc), connectionRepo, userRepo, clk)
 	adminMux := http.NewServeMux()
 	handleradmin.RegisterAdmin(handleradmin.NewHandlers(adminSvc))(adminMux)
 	// No CORS (never browser-reached) and no timezone/language (nothing here is
@@ -538,7 +655,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	// reports the running binary's version as VERSION; ECONUMO_VERSION only
 	// relabels what the UI DISPLAYS (VERSION_LABEL, handy for demo/staging
 	// environments), so a relabelled instance still reports its real version
-	// to analytics and to the mobile app's compatibility check.
+	// to analytics and the update check.
 	spaFS, _ := web.DistFS()
 	// Failure here must not stop the server: analytics are not load-bearing.
 	instanceID, err := instance.ID(context.Background(), db)
@@ -562,7 +679,6 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		SPAVersion:         version.Version,
 		SPAVersionLabel:    cfg.Version,
 		SPAVersionRef:      version.Ref(),
-		MinAppVersion:      compat.MinAppVersion,
 		InstanceID:         instanceID,
 	}), adminHandler, rateUpdater, nil
 }

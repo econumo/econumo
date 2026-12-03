@@ -11,6 +11,8 @@ import type { ElementRowExtras } from './BudgetTable'
 import type { FolderBucket } from './budgetMath'
 import { bucketElements, makeBudgetExchange } from './budgetMath'
 import { useBudgetPeriodStore } from './budgetStore'
+import { addChange } from '@/features/pendingWrites/queue'
+import { loadPendingWrites, mutate, resetPendingWritesForTests } from '@/features/pendingWrites/store'
 import type { BudgetDto } from '@/api/dto/budget'
 import { UNCATEGORIZED_ID } from '@/api/dto/budget'
 
@@ -18,6 +20,7 @@ const usd = { id: 'cur-usd', code: 'USD', name: 'US Dollar', symbol: '$', fracti
 const eur = { id: 'cur-eur', code: 'EUR', name: 'Euro', symbol: '€', fractionDigits: 2 }
 
 type TableExtras = ElementRowExtras & {
+  dataPeriod?: string
   future?: boolean
   collapsedElementId?: string | null
   showEmptyNoFolder?: boolean
@@ -31,7 +34,7 @@ function renderTable(mutate?: (budget: BudgetDto) => void, extras: TableExtras =
   const buckets = bucketElements(budget, makeBudgetExchange(budget, [usd, eur]))
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <BudgetTable budget={budget} buckets={buckets} {...extras} />
+      <BudgetTable budget={budget} buckets={buckets} dataPeriod="2026-07-01" {...extras} />
     </QueryClientProvider>,
   )
   return budget
@@ -42,6 +45,17 @@ beforeEach(() => {
   window.econumoConfig = {}
   server.use(...coreHandlers())
   useBudgetPeriodStore.setState({ selectedDate: '2026-07-01', unfoldedElements: {}, foldBudgetId: null, planFolds: {}, budgetFolds: {}, planUnfoldedElements: {} })
+})
+
+it('marks a waiting limit by the month the figures belong to, not the month selected', async () => {
+  resetPendingWritesForTests()
+  await loadPendingWrites('u1')
+  await mutate((ops) => addChange(ops, { kind: 'limit', budgetId: coerceBudgetFixture(fixtureWireBudget).meta.id, elementId: 'cat-food', period: '2026-07-01', amount: '9' }, { key: 'k', seq: 1 }))
+  // the selected month is not cached yet, so July's figures stay on screen
+  useBudgetPeriodStore.setState({ selectedDate: '2026-08-01' })
+  renderTable(undefined, { dataPeriod: '2026-07-01' })
+  expect(await screen.findAllByRole('img', { name: 'Not saved' })).toHaveLength(1)
+  resetPendingWritesForTests()
 })
 
 it('renders column headers, folder, default and archived sections with aligned stat cells', async () => {
@@ -533,7 +547,7 @@ it('expanding the folder reveals the tags, tags still collapsed', async () => {
   expect(screen.queryByText('Groceries')).not.toBeInTheDocument()
 })
 
-it('explains reporting tags behind an info button, without toggling the fold', async () => {
+it('explains labels behind an info button, without toggling the fold', async () => {
   const user = userEvent.setup()
   renderTable(withLabels)
   const info = await screen.findByRole('button', { name: 'About' })
@@ -567,7 +581,7 @@ it('both fold levels persist in the budget period store', async () => {
   expect(unfolded['label-kid-a']).toBe(true)
 })
 
-it('a reporting tag with no children renders but is not expandable', async () => {
+it('a label with no children renders but is not expandable', async () => {
   const user = userEvent.setup()
   renderTable((budget) => {
     budget.structure.labels = [{ ...kidA, children: [] }]
@@ -579,7 +593,7 @@ it('a reporting tag with no children renders but is not expandable', async () =>
   expect(within(row).queryByRole('button', { name: /collapse|expand/i })).not.toBeInTheDocument()
 })
 
-it('the reporting tags folder is never part of the edit-structure surface', async () => {
+it('the labels folder is never part of the edit-structure surface', async () => {
   const user = userEvent.setup()
   const sectionWrapper = vi.fn((_bucket, _key, node) => node)
   renderTable(withLabels, {
@@ -601,16 +615,16 @@ it('the reporting tags folder is never part of the edit-structure surface', asyn
   expect(screen.queryByTestId('wrapped-label-kid-a')).not.toBeInTheDocument()
 })
 
-it('omits the labels block entirely when there are no labels', async () => {
+it('keeps the labels folder line in a month with no labelled spending and says so when unfolded', async () => {
+  const user = userEvent.setup()
   renderTable((budget) => {
     budget.structure.labels = []
   })
-  await screen.findByTestId('budget-table')
-  expect(screen.queryByTestId('budget-labels-section')).not.toBeInTheDocument()
-  // the heading itself carries its own testid, so this fails if the section
-  // ever renders headless (the untranslated catalog-key text is not a stable
-  // thing to assert against, before or after Task 8 lands real copy)
-  expect(screen.queryByTestId('budget-labels-heading')).not.toBeInTheDocument()
+  const section = await screen.findByTestId('budget-labels-section')
+  expect(within(section).getByTestId('budget-labels-heading')).toBeInTheDocument()
+  expect(screen.queryByTestId('budget-labels-empty')).not.toBeInTheDocument()
+  await user.click(within(section).getByRole('button', { name: 'Labels' }))
+  expect(within(section).getByTestId('budget-labels-empty')).toBeInTheDocument()
 })
 
 it('the labels block sits after Uncategorized and Archive, last before Total', async () => {
@@ -655,7 +669,7 @@ it('clicking a category child under a tag reports tag and category together', as
   await user.click(screen.getByText('kid-A'))
   await user.click(await screen.findByRole('button', { name: 'transactions Groceries' }))
   // without the parent the dialog would send categoryId alone, which is the
-  // whole category rather than its slice under this reporting tag
+  // whole category rather than its slice under this label
   expect(onSpentClick).toHaveBeenCalledWith({
     id: 'cat-groceries', type: 1, name: 'Groceries', icon: 'local_grocery_store', currencyId: null,
     parent: { id: 'label-kid-a', type: 'label' },

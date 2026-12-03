@@ -18,8 +18,8 @@ func NormalizeText(s string) string {
 }
 
 // ruleText picks the event text a match_field reads. external_payee is the
-// text that becomes the transaction description; description is the
-// provider's memo, which only SimpleFIN supplies — Apple Wallet events fall
+// bank's merchant text (the transaction description, except on an Apple Pay
+// tap a rule gave a payee); description is the provider's memo, which only SimpleFIN supplies — Apple Wallet events fall
 // back to the payee so a description rule still has something to match.
 func ruleText(field string, ev model.IngestEvent) string {
 	if field == model.ImportRuleMatchFieldDescription && ev.Description != "" {
@@ -65,8 +65,12 @@ func categoryFits(cat vo.Id, income map[vo.Id]bool, typ model.TransactionType) b
 
 // touches reports whether a classify rule would set anything on a
 // transaction of this kind (a rule whose only target is a category of the
-// other kind sets nothing there).
+// other kind sets nothing there). A transfer carries no category, payee or
+// tag, so no rule touches one: an import adopted a hand-entered transfer.
 func touches(r *model.ImportRule, income map[vo.Id]bool, typ model.TransactionType) bool {
+	if typ.IsTransfer() {
+		return false
+	}
 	return (r.TargetCategoryID != nil && categoryFits(*r.TargetCategoryID, income, typ)) ||
 		r.TargetPayeeID != nil || r.TargetTagID != nil || len(r.LabelIDs) > 0
 }

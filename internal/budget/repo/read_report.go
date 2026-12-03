@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/econumo/econumo/internal/infra/storage/sqlite"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -66,8 +67,8 @@ func (r *ReadRepo) FlowByMonth(ctx context.Context, accountIDs []vo.Id, from, to
 				return nil, err
 			}
 			if amount != nil {
-				// sqliteSum: a float SUM keeps binary noise and drifts past 2^26
-				a = sqliteSum(*amount)
+				// a float SUM keeps binary noise and drifts past 2^26
+				a = sqlite.FormatSum(*amount)
 			}
 		}
 		row.Amount = a

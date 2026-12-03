@@ -1,3 +1,4 @@
+import { fixtureElementDebt } from '@/test/fixtures'
 import { render, screen } from '@testing-library/react'
 import type { BudgetMetaDto, PlanElementDto } from '@/api/dto/budget'
 import { isEditableCell, SumCell } from './PlanRows'
@@ -39,6 +40,11 @@ describe('SumCell', () => {
   it('a month with no data is empty', () => {
     expect(sumCell(null).textContent).toBe('')
   })
+
+  it('a sum the user asked for reads as a dash when there is nothing to sum', () => {
+    render(<SumCell index={0} sum={null} month={sel} ctx={{ selected: sel }} fmt={(v) => v} emptyDash />)
+    expect(screen.getByTestId('plan-sum-0').textContent).toBe('—')
+  })
 })
 
 describe('isEditableCell', () => {
@@ -53,5 +59,10 @@ describe('isEditableCell', () => {
     expect(isEditableCell(row(2, 1), sel, 0, meta, 'u1')).toBe(true)
     expect(isEditableCell(row(5, 0), sel, 0, meta, 'u1')).toBe(true)
     expect(isEditableCell(row(5, 1), sel, 0, meta, 'u1')).toBe(false)
+  })
+
+  it('a row carrying a debt plans like any other', () => {
+    const food = { ...row(1, 0), cells: [{ actual: '0', planned: '', debt: fixtureElementDebt() }] } as PlanElementDto
+    expect(isEditableCell(food, sel, 0, meta, 'u1')).toBe(true)
   })
 })

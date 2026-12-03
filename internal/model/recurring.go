@@ -67,7 +67,7 @@ type RecurringTransaction struct {
 	CategoryID     *vo.Id
 	PayeeID        *vo.Id
 	TagID          *vo.Id
-	// LabelIDs are the reporting labels attached to this template (nil/empty =
+	// LabelIDs are the labels attached to this template (nil/empty =
 	// none). Posting copies them onto the created transaction; see
 	// model.Transaction.LabelIDs for the same many-relation shape.
 	LabelIDs      []vo.Id
@@ -75,6 +75,8 @@ type RecurringTransaction struct {
 	Schedule      RecurringSchedule
 	NextPaymentAt time.Time
 	ScheduledDay  int16
+	EndsAt        *time.Time
+	CompletedAt   *time.Time
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }
@@ -94,6 +96,8 @@ type RecurringNewState struct {
 	Schedule       RecurringSchedule
 	NextPaymentAt  time.Time
 	ScheduledDay   int16
+	EndsAt         *time.Time
+	CompletedAt    *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }
@@ -116,6 +120,7 @@ func recurringFrom(s RecurringNewState) *RecurringTransaction {
 		CategoryID: s.CategoryID, PayeeID: s.PayeeID, TagID: s.TagID, LabelIDs: s.LabelIDs,
 		Description: s.Description, Schedule: s.Schedule,
 		NextPaymentAt: s.NextPaymentAt, ScheduledDay: s.ScheduledDay,
+		EndsAt: s.EndsAt, CompletedAt: s.CompletedAt,
 		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
 	rt.normalize()
@@ -137,13 +142,64 @@ func (rt *RecurringTransaction) Update(s RecurringNewState, now time.Time) {
 		rt.ScheduledDay = int16(s.NextPaymentAt.Day())
 	}
 	rt.NextPaymentAt = s.NextPaymentAt
+	rt.EndsAt = s.EndsAt
 	rt.normalize()
 	rt.UpdatedAt = now
+	if !rt.IsCompleted() && rt.EndsBeforeNextPayment() {
+		rt.Complete(now)
+	}
 }
 
 func (rt *RecurringTransaction) Advance(now time.Time) {
 	rt.NextPaymentAt = NextOccurrence(rt.NextPaymentAt, rt.Schedule, rt.ScheduledDay)
 	rt.UpdatedAt = now
+	if rt.EndsBeforeNextPayment() {
+		rt.Complete(now)
+	}
+}
+
+func (rt *RecurringTransaction) IsCompleted() bool {
+	return rt.CompletedAt != nil
+}
+
+func (rt *RecurringTransaction) Complete(now time.Time) {
+	if rt.CompletedAt != nil {
+		return
+	}
+	rt.CompletedAt = &now
+	rt.UpdatedAt = now
+}
+
+// Uncomplete resumes the series. A template that finished by reaching its end
+// date would complete again at once, so that end date is dropped; one stopped
+// early keeps its later end date.
+func (rt *RecurringTransaction) Uncomplete(now time.Time) {
+	if rt.CompletedAt == nil {
+		return
+	}
+	rt.CompletedAt = nil
+	if rt.EndsBeforeNextPayment() {
+		rt.EndsAt = nil
+	}
+	rt.UpdatedAt = now
+}
+
+func (rt *RecurringTransaction) EndsBeforeNextPayment() bool {
+	return rt.EndsAt != nil && !sameOrBeforeDay(rt.NextPaymentAt, *rt.EndsAt)
+}
+
+// sameOrBeforeDay compares the wall-clock calendar days; both values are
+// zone-less wall clocks, so no zone conversion is applied.
+func sameOrBeforeDay(a, b time.Time) bool {
+	ay, am, ad := a.Date()
+	by, bm, bd := b.Date()
+	if ay != by {
+		return ay < by
+	}
+	if am != bm {
+		return am < bm
+	}
+	return ad <= bd
 }
 
 // Same invariant as Transaction.Update: transfers carry no classifiers,

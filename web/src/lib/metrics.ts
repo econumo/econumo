@@ -4,8 +4,7 @@ import { analyticsAllowed } from './analyticsPreference'
 import { authMethods } from './analyticsAuthMethods'
 import { profileAttributes } from './analyticsProfile'
 import { storedThemePreference } from './theme'
-import { backendHost, getInstanceId, getVersion, locale } from './config'
-import { isNativeApp } from './platform'
+import { getInstanceId, getVersion, locale } from './config'
 import { hasToken } from './storage'
 
 // Collector event names derive from these via analyticsEventName(), so a
@@ -22,6 +21,10 @@ export const METRICS = {
   USER_UPDATE_CURRENCY: 'appUserUpdateCurrency',
   USER_UPDATE_ANALYTICS: 'appUserUpdateAnalytics',
   USER_ANALYTICS_SETTINGS_OPEN: 'appUserAnalyticsSettingsOpen',
+  USER_UPDATE_AI: 'appUserUpdateAi',
+  USER_AI_SUGGESTIONS_UPDATE: 'appUserAiSuggestionsUpdate',
+  USER_AI_SETTINGS_OPEN: 'appUserAiSettingsOpen',
+  USER_AI_INFO_OPEN: 'appUserAiInfoOpen',
   CURRENCY_CREATE: 'appCurrencyCreate',
   CURRENCY_UPDATE: 'appCurrencyUpdate',
   CURRENCY_DELETE: 'appCurrencyDelete',
@@ -30,6 +33,16 @@ export const METRICS = {
   CURRENCY_DISABLE_ALL: 'appCurrencyDisableAll',
   CURRENCY_ENABLE_ALL: 'appCurrencyEnableAll',
   USER_COMPLETE_ONBOARDING: 'appUserCompleteOnboarding',
+  ONBOARDING_SKIP: 'appOnboardingSkip',
+  ONBOARDING_ACCOUNTS_COMPLETE: 'appOnboardingAccountsComplete',
+  ONBOARDING_CATEGORIES_COMPLETE: 'appOnboardingCategoriesComplete',
+  ONBOARDING_CATEGORY_REMOVED: 'appOnboardingCategoryRemoved',
+  ONBOARDING_PLAN_COMPLETE: 'appOnboardingPlanComplete',
+  ONBOARDING_IMPORT_FINISHED: 'appOnboardingImportFinished',
+  ONBOARDING_STEP_DONE: 'appOnboardingStepDone',
+  ONBOARDING_STEP_SKIP: 'appOnboardingStepSkip',
+  ICON_SUGGESTION_APPLIED: 'appIconSuggestionApplied',
+  ONBOARDING_CONNECT_OPEN: 'appOnboardingConnectOpen',
   USER_UPDATE_DEFAULT_BUDGET: 'appUserUpdateDefaultBudget',
   USER_UPDATE_LANGUAGE: 'appUserUpdateLanguage',
   USER_REMIND_PASSWORD: 'appUserRemindPassword',
@@ -113,10 +126,25 @@ export const METRICS = {
   BUDGET_PLAN_CLEAR_CELL: 'appBudgetPlanClearCell',
   BUDGET_PLAN_SELECT_CELLS: 'appBudgetPlanSelectCells',
   BUDGET_PLAN_USE_UPCOMING: 'appBudgetPlanUseUpcoming',
+  DEBT_UPDATE: 'appDebtUpdate',
+  DEBT_DELETE: 'appDebtDelete',
+  DEBT_CONVERT: 'appDebtConvert',
+  DEBT_MARK_PAID_OFF: 'appDebtMarkPaidOff',
+  DEBT_FINISH_SETUP: 'appDebtFinishSetup',
+  DEBT_FORECAST_VIEW: 'appDebtForecastView',
+  DEBT_RECONCILE: 'appDebtReconcile',
+  DEBT_RECONCILIATION_DELETE: 'appDebtReconciliationDelete',
+  DEBT_RATE_CHANGE_ADD: 'appDebtRateChangeAdd',
+  DEBT_RATE_CHANGE_DELETE: 'appDebtRateChangeDelete',
+  DEBT_REOPEN: 'appDebtReopen',
+  DEBT_MOVE: 'appDebtMove',
+  DEBT_PAST_LIST_OPEN: 'appDebtPastListOpen',
   BUDGET_CREATE_COMMENT: 'appBudgetCreateComment',
   BUDGET_TRANSACTIONS_OPEN: 'appBudgetTransactionsOpen',
   BUDGET_UPDATE_COMMENT: 'appBudgetUpdateComment',
   BUDGET_DELETE_COMMENT: 'appBudgetDeleteComment',
+  RECURRING_COMPLETE: 'appRecurringComplete',
+  RECURRING_UNCOMPLETE: 'appRecurringUncomplete',
   TAG_CREATE: 'appTagCreate',
   TAG_UPDATE: 'appTagUpdate',
   TAG_ORDER_LIST: 'appTagOrderList',
@@ -132,10 +160,20 @@ export const METRICS = {
   TRANSACTION_CREATE: 'appTransactionCreate',
   TRANSACTION_UPDATE: 'appTransactionUpdate',
   TRANSACTION_DATE_SELECT: 'appTransactionDateSelect',
+  TRANSACTION_DRAFT_RESTORE: 'appTransactionDraftRestore',
   TRANSACTION_DELETE: 'appTransactionDelete',
   TRANSACTION_MOVE: 'appTransactionMove',
   TRANSACTION_IMPORT: 'appTransactionImport',
+  TRANSACTION_IMPORT_FAIL: 'appTransactionImportFail',
+  TRANSACTION_IMPORT_OPEN: 'appTransactionImportOpen',
+  TRANSACTION_IMPORT_CLOSE: 'appTransactionImportClose',
+  TRANSACTION_IMPORT_AI_GUESS: 'appTransactionImportAiGuess',
+  TRANSACTION_IMPORT_LOOKS_WRONG: 'appTransactionImportLooksWrong',
+  TRANSACTION_IMPORT_CHANGE_ANSWER: 'appTransactionImportChangeAnswer',
   TRANSACTION_EXPORT: 'appTransactionExport',
+  WRITE_QUEUED: 'appWriteQueued',
+  WRITE_RETRIED: 'appWriteRetried',
+  WRITE_DISCARDED: 'appWriteDiscarded',
   CONNECTION_GENERATE_INVITE: 'appConnectionGenerateInvite',
   CONNECTION_ACCEPT_INVITE: 'appConnectionAcceptInvite',
   CONNECTION_DELETE: 'appConnectionDelete',
@@ -154,6 +192,7 @@ export const METRICS = {
   IMPORT_ACCOUNT_UNMAP: 'appImportAccountUnmap',
   IMPORT_QUEUE_IMPORT: 'appImportQueueImport',
   IMPORT_QUEUE_SKIP: 'appImportQueueSkip',
+  IMPORT_REIMPORT: 'appImportReimport',
   IMPORT_SHORTCUT_DOWNLOAD: 'appImportShortcutDownload',
   IMPORT_SHORTCUT_CONFIGURE: 'appImportShortcutConfigure',
   IMPORT_SHORTCUT_TEST: 'appImportShortcutTest',
@@ -167,6 +206,9 @@ export const METRICS = {
   IMPORT_SYNC: 'appImportSync',
   IMPORT_RULE_CREATE: 'appImportRuleCreate',
   IMPORT_RULE_APPLY: 'appImportRuleApply',
+  IMPORT_RULE_AI_MATCH_USED: 'appImportRuleAiMatchUsed',
+  IMPORT_SUGGESTION_ACCEPT: 'appImportSuggestionAccept',
+  IMPORT_SUGGESTION_DISMISS: 'appImportSuggestionDismiss',
   DATA_FULL_RELOAD: 'appDataFullReload',
   INSTALL_APP_OPEN: 'appInstallAppOpen',
   INSTALL_APP_ACCEPT: 'appInstallAppAccept',
@@ -174,6 +216,7 @@ export const METRICS = {
   INBOX_OPEN: 'appInboxOpen',
   GLOBAL_SEARCH_OPEN: 'appGlobalSearchOpen',
   GLOBAL_SEARCH_SELECT: 'appGlobalSearchSelect',
+  SEARCH_CLEAR: 'appSearchClear',
   REPORTS_OPEN: 'appReportsOpen',
   REPORTS_OPEN_REPORT: 'appReportsOpenReport',
   REPORTS_TAB_NEW: 'appReportsTabNew',
@@ -196,6 +239,13 @@ export const METRICS = {
   FEEDBACK_SEND: 'appFeedbackSend',
   WHATS_NEW_OPEN: 'appWhatsNewOpen',
   WHATS_NEW_DISMISS: 'appWhatsNewDismiss',
+  APP_LOCK_UNLOCKED: 'appAppLockUnlocked',
+  APP_LOCK_FORGOT_SECRET: 'appAppLockForgotSecret',
+  APP_LOCK_ATTEMPTS_EXCEEDED: 'appAppLockAttemptsExceeded',
+  APP_LOCK_ENABLED: 'appAppLockEnabled',
+  APP_LOCK_DISABLED: 'appAppLockDisabled',
+  APP_LOCK_SECRET_CHANGED: 'appAppLockSecretChanged',
+  APP_LOCK_TIMEOUT_CHANGED: 'appAppLockTimeoutChanged',
 } as const
 export type Metric = (typeof METRICS)[keyof typeof METRICS]
 
@@ -227,18 +277,8 @@ export function setAnalyticsAccessState(state: string | null): void {
   currentAccessState = state
 }
 
-// In a Capacitor WebView window.location.hostname is always 'localhost', so
-// the app must derive the effective host from the configured backend instead
-// (mirrors the web path exactly when not running natively).
 function currentHostname(): string {
-  if (!isNativeApp()) {
-    return window.location.hostname
-  }
-  try {
-    return new URL(backendHost()).hostname
-  } catch {
-    return window.location.hostname
-  }
+  return window.location.hostname
 }
 
 export function isCloudHost(hostname: string = currentHostname()): boolean {
@@ -258,13 +298,6 @@ export function analyticsHost(hostname: string = currentHostname()): string {
 
 export function deploymentKind(hostname: string = currentHostname()): 'cloud' | 'self-hosted' {
   return isCloudHost(hostname) ? 'cloud' : 'self-hosted'
-}
-
-export function analyticsPlatform(): 'web' | 'ios' | 'android' {
-  if (!isNativeApp()) {
-    return 'web'
-  }
-  return /android/i.test(navigator.userAgent) ? 'android' : 'ios'
 }
 
 // The billing portal reports into this same collector project, as the same
@@ -309,10 +342,6 @@ export function trackEvent(metric: Metric, eventData: Record<string, unknown> = 
   if (!hasToken()) {
     return
   }
-  // Resolved on every call rather than once at module load: in the mobile app
-  // this module evaluates before the async fetchServerConfig() merges the
-  // real INSTANCE_ID, so a fixed-at-import read would leave the group unset
-  // for the whole session. The cost is two cheap string reads per event.
   const instanceId = getInstanceId()
   if (instanceId) {
     setAnalyticsGroup(instanceId, analyticsHost())
@@ -328,7 +357,7 @@ export function trackEvent(metric: Metric, eventData: Record<string, unknown> = 
   // real hostname never appears. The SDK detects $os, $browser and $device.
   setAnalyticsContext({
     $app_version: getVersion(),
-    $platform: analyticsPlatform(),
+    $platform: 'web',
     $host: analyticsHost(),
     $app_locale: locale(),
     deployment: deploymentKind(),

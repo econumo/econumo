@@ -21,12 +21,20 @@ type Service struct {
 	entities  ClassificationLister
 	limiter   AttemptLimiter
 	completer Completer
+	decider   Decider
+	facts     OwnerFacts
+	payees    PayeeCreator
+	run       func(func())
 	tx        port.TxRunner
 	clk       port.Clock
 	cfg       MatcherConfig
 	providers map[string]Provider
 	parsers   map[string]EventParser
 	disabled  map[string]bool
+	// suggestLocks runs one owner's suggestion jobs one at a time, so two
+	// imports landing together cannot each open a suggestion for the same
+	// merchant.
+	suggestLocks ownerLocks
 }
 
 func NewService(repo Repository, accounts AccountReader, converter CurrencyConverter, txns TransactionWriter, lister TransactionLister, entities ClassificationLister, limiter AttemptLimiter, tx port.TxRunner, clk port.Clock, cfg MatcherConfig) *Service {
@@ -57,8 +65,19 @@ func (s *Service) enabledSources(ctx context.Context, userID vo.Id) ([]model.Imp
 	return out, nil
 }
 
-// SetCompleter configures the AI client for import features.
-func (s *Service) SetCompleter(c Completer) { s.completer = c }
+// SetSuggester turns on AI rule suggestions for newly imported transactions.
+func (s *Service) SetSuggester(c Completer, facts OwnerFacts) { s.completer, s.facts = c, facts }
+
+// SetPayeeCreator lets the AI job create a payee for a well-known merchant;
+// without one it assigns existing payees only.
+func (s *Service) SetPayeeCreator(p PayeeCreator) { s.payees = p }
+
+// SetDecider lets the suggestions pick an existing payee for a row (step 2),
+// which also needs the suggester's chat model; nil turns step 2 off.
+func (s *Service) SetDecider(d Decider) { s.decider = d }
+
+// SetJobRunner replaces how background jobs start (tests run them inline).
+func (s *Service) SetJobRunner(run func(func())) { s.run = run }
 
 // ownedSource resolves a source the caller owns; a foreign id reads as
 // not-found so ids cannot be probed.
@@ -179,12 +198,16 @@ func (s *Service) snapshotOf(ctx context.Context, txID vo.Id) (model.ImportClass
 	return model.ImportClassification{CategoryID: t.CategoryID, PayeeID: t.PayeeID, TagID: t.TagID, LabelIDs: t.LabelIDs}, nil
 }
 
-// setApplied overwrites the row's applied snapshot wholesale, rule id
-// included: a nil RuleID means "no rule classified this row", and anything
-// already on the column (e.g. the skip rule of a row the user later unskipped)
-// must not survive as a false attribution.
+// setApplied overwrites the row's applied snapshot wholesale, rule id and
+// assigned_by included: a nil RuleID means "no rule classified this row", and
+// anything already on the columns (e.g. the skip rule of a row the user later
+// unskipped, an earlier job's 'ai') must not survive as a false attribution.
 func setApplied(link *model.ImportTransactionLink, c model.ImportClassification) {
 	link.AppliedCategoryID, link.AppliedPayeeID, link.AppliedTagID, link.AppliedRuleID = c.CategoryID, c.PayeeID, c.TagID, c.RuleID
+	link.AssignedBy = model.ImportAssignedByNone
+	if c.RuleID != nil {
+		link.AssignedBy = model.ImportAssignedByRule
+	}
 }
 
 // writeApplied stores the classification the row's transaction carries as

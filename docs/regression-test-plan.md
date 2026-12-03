@@ -73,11 +73,14 @@ navigation (single-pane vs sidebar).
       the server's reason ("User already exists", localized), no account
       created.
 - [ ] Login with correct credentials → lands on `/` (onboarding for a fresh
-      user); wrong password → error dialog, no session created.
+      user, Day 0 step 1); wrong password → error dialog, no session created.
 - [ ] "Remember email" checkbox pre-fills the email on next visit.
-- [ ] Forgot password: send code → email arrives (console transport prints to
-      server stdout in dev) → enter code + new password → old password rejected,
-      new one works; all other sessions of the user are revoked.
+- [ ] Forgot password: send code → email arrives (console transport prints its
+      plain-text part, code included, to server stdout in dev; through Resend or
+      SMTP it arrives as HTML with the logo, heading, code box and Open Econumo
+      button; in Apple Mail the logo is about 144px wide, the size of the
+      newsletter's, and its "e" lines up with the heading) → enter code + new password → old password rejected, new one
+      works; all other sessions of the user are revoked.
 - [ ] Recovery with a wrong/expired code → clear error, password unchanged.
 - [ ] Registering `JÖRG@…` stores and shows `jörg@…`. Signing in and Forgot password work from any
       case, the code goes to the stored `jörg@…` and the reset succeeds, and registering `JÖRG@…`
@@ -197,27 +200,13 @@ navigation (single-pane vs sidebar).
       linked to another Econumo user) returns to Settings → Profile → Linked
       accounts with the error banner there ("This external account is already
       linked to another Econumo account."), not to the login page; the banner
-      does not survive a reload. 📱 The app does the same via the deep link.
+      does not survive a reload.
 - [ ] RP-initiated logout (custom OIDC slot with an end-session endpoint):
       logging out redirects through the provider and back to `/login`.
-- [ ] Logging out of a Google/Apple session (or any provider in the app) ends
+- [ ] Logging out of a Google/Apple session ends
       the Econumo session and lands on `/login` with no interstitial notice —
       those providers publish no end-session endpoint, so there is no IdP
       redirect and nothing to confirm.
-- [ ] 📱 App: starting provider sign-in opens the in-app browser sheet, not an
-      embedded web view; completing sign-in returns to the app (the verified
-      `https://<backend>/oauth/app-return` link, or the
-      `com.econumo.app://oauth` scheme on a backend without app links) and the
-      sheet closes automatically. An expired or already-used attempt returns to
-      the app's login page with "The sign-in attempt expired or was already
-      used." (not a web page inside the sheet).
-- [ ] 📱 With app links configured, the return from the provider opens the app
-      directly; opening the return URL in a browser with the app not installed
-      shows the "return to the app" page with a single "Open the app" link (and
-      no handoff code visible in the page text).
-- [ ] 📱 App: tapping a provider button twice while the browser sheet is
-      opening starts ONE flow; the buttons stay disabled until the sheet
-      closes or the sign-in returns.
 - [ ] Web: with a custom backend selected (different origin than the page),
       no provider buttons are shown.
 - [ ] Web: with a custom backend selected (different origin than the page),
@@ -246,14 +235,6 @@ navigation (single-pane vs sidebar).
       email address already exists and can't be linked automatically. Contact
       your administrator." An account that linked the provider while passwords
       were on signs in through it normally.
-- [ ] 📱 App pointed at a backend with `ECONUMO_PASSWORD_LOGIN=false`: on a
-      cold start the login screen drops the password form as soon as that
-      server's config arrives (no restart needed). Typing the address of a
-      backend that allows passwords into the custom-server field brings the
-      password form back within a second; switching back hides it again. An
-      unreachable address shows the password form (the server then decides).
-      Switching from a backend with no providers to a provider-only one shows
-      the new backend's provider buttons (never an empty screen).
 - [ ] Web, `ECONUMO_PASSWORD_LOGIN=false` with a custom backend selected on a
       different origin: the password form is shown again (the provider buttons
       are not), since the serving instance's setting says nothing about that
@@ -261,13 +242,420 @@ navigation (single-pane vs sidebar).
 
 ## 3. Onboarding (fresh user)
 
-- [ ] 📱 A fresh user lands on onboarding; steps show completion checkmarks as
-      they are done (account created, transactions, classifications, avatar,
-      connections, budget).
-- [ ] Inline actions work from the onboarding page: add account, import CSV,
-      pick avatar.
-- [ ] "Complete onboarding" navigates to `/budget`; the sidebar onboarding link
-      disappears; `/` now renders the budget.
+- [ ] 📱 A fresh user lands on Getting started at `/` (on a phone too, instead
+      of the nav list). Desktop shows a horizontal stepper (Import "optional",
+      Categories, Accounts, Budget & plan, plus Install app where the browser
+      can install and Connect when it has something to offer): done steps are filled
+      with ✓, skipped ones dashed, the selected one outlined. A phone shows
+      "Getting started · N of M" over a segmented bar.
+- [ ] The stepper shows no focus outline after page load or a click; Tab
+      onto a step shows a focus ring.
+- [ ] Clicking an open or skipped step (or its bar segment on a phone) opens
+      it; Save and continue or Skip on a step moves to the next open step after it, and
+      the stepper shows the new state. A done step is read-only: it keeps its
+      ✓, shows no hover, cannot be opened (clicking or tapping it changes
+      nothing) and is still announced as done.
+- [ ] On Budget & plan, "Add categories" / "Add an account" open the
+      Categories / Accounts step while it is open or skipped, and the
+      Categories / Accounts settings page once that step is done.
+- [ ] A freshly registered user's answers are saved: after Skip on Import and
+      Save and continue on Categories and Accounts, a reload keeps those steps checked
+      and opens Budget & plan; finishing it completes onboarding.
+- [ ] 📱 A screen reader announces the page heading "Getting started" and each
+      step with its state ("Import, done", "Categories, skipped"); each phone
+      bar segment is a comfortable (24px tall) tap target.
+- [ ] Answering the last open step completes onboarding and lands on the
+      Plan (`/plan`); the sidebar onboarding link disappears; `/` now renders
+      the budget (and on a phone the nav list again).
+- [ ] "Complete setup" (top right) skips every open step, completes
+      onboarding and lands on the Plan (`/plan`).
+- [ ] A user whose every visible step is already done or skipped (answered
+      on another device) is completed on arrival and lands on `/plan`; if
+      that request fails, the error shows with a Finish button that retries.
+- [ ] 📱 On a phone, the menu button at the top left of Getting started opens
+      the navigation list (Settings, accounts, logout reachable) without
+      completing onboarding; its "Getting started" link returns to the page.
+- [ ] With both import providers off, Getting started still opens at once
+      (no wait on the failing import-source request).
+- [ ] 📱 While onboarding is incomplete neither the "Econumo works best as an
+      app" banner nor the one-time install popup appears in the app; both
+      appear once onboarding is completed.
+- [ ] The main button on Categories, Accounts and Plan reads "Save and continue"
+      (translated), whether or not anything changed.
+- [ ] Every step's skip button reads "Skip" (Plan included, translated);
+      Import also has "I don't have one".
+- [ ] 📱 The step's buttons stay visible at the bottom while a long list
+      scrolls (Categories with every default row, a long Plan): the bar sits
+      on the page background with a thin top border only while rows run
+      under it, the last row is never hidden behind it, on an iPhone it clears
+      the home indicator, focusing a balance or plan input near the bottom
+      (with the keyboard open) scrolls it into view above the bar, and on a
+      desktop dragging a category to the bottom of the list still works.
+- [ ] Skip on Categories or Accounts creates nothing; Save and continue on Categories
+      creates every category still listed (in the listed order), Save and continue on Accounts only the new
+      accounts (and sets the main currency and visible currencies). Each Save and continue
+      sends one request (Network tab: `onboarding/save-categories` /
+      `save-accounts`); a user who already has categories or accounts can
+      Continue without adding any. The budget is created by whichever of the
+      two steps comes second with an account present (over every own account),
+      and not at all while the user has no account.
+- [ ] Categories: one card per type, a trash button on the right of each new
+      row ("Remove {name}" for a screen reader), an "Add your own" row at the
+      end. On a fresh account every default is listed; the trash button drops
+      a row from the list, and a removed name typed again under "Add your own"
+      comes back as a normal row. Save and continue is disabled only when no category
+      would be left at all (every row archived or removed and nothing new).
+      Categories the user already has (after an import) are listed with their
+      name read-only (no trash button, no checkbox), a tappable icon ("Change
+      icon") that opens the icon picker, and an Archive button
+      ("Archive {name}"; icon only on a phone, "Archive" next to it from a
+      tablet width up); archived ones (also the user's earlier archived
+      categories) read muted, "Archived" next to the name from a tablet width,
+      with a "Restore" button. Then no defaults are offered; defaults named
+      like any category the user has, archived ones included, are not offered
+      either. Typing the name of an archived category under "Add your own"
+      (or renaming a new row to it) restores that category instead of adding
+      a duplicate. Save and continue sends `archive`/`restore` in `save-categories` only for
+      the rows flipped against the server (flipping a row twice sends
+      nothing); after it the archived ones are gone from the category pickers
+      and restored ones are back. An icon picked for an existing category goes
+      out as `icons` (only when it differs from the server's) and shows on the
+      Categories settings page after Save and continue and a reload; an
+      archived row's icon is not tappable, and archiving a row drops its pick.
+      The defaults are, for
+      expenses, Groceries, Housing, Utilities, Transport, Eating out, Health,
+      Shopping, Entertainment, Kids, Pets, Subscriptions and, for income,
+      Salary, Bonus, Other income (translated in every UI language).
+- [ ] 📱 In dark mode the Getting started page scrolls with a thin, dark
+      scrollbar (no bright default one), and the list has no scroll box of
+      its own.
+- [ ] Categories on a desktop width: each row has a drag handle, and dragging
+      (or focusing the handle, Space, arrow keys, Space) reorders rows within
+      Expenses or Income, existing read-only categories included; a row never
+      moves to the other card. After Save and continue the Categories settings page
+      lists them in that order; a reload before Save and continue keeps the order.
+      On a phone or tablet width there are no handles.
+- [ ] Accounts: one card of compact rows (icon, name, balance, currency chip,
+      and on a new row an ✕ that removes it), with no label under the name and
+      no savings switch or details expander (a cash-like name picks the cash
+      icon; a savings-like name picks nothing special, and no icon makes the
+      account a savings account); tapping a new row's icon opens the icon picker, the chosen icon is kept when the name changes and is
+      used for the created account; "Add account" adds a row. Accounts the user
+      already has are listed first with their name locked and their icon,
+      balance and currency editable (tapping the icon opens the icon picker;
+      the pick goes out as `icons` in `save-accounts` and shows on Accounts
+      after Save and continue, also when the same account's currency or
+      balance changed; an archived account's icon is not tappable), each with
+      an Archive button (an archive box; "Archive" next to
+      it from a tablet width up); an archived one (also an account already in
+      a hidden folder) reads muted with "Archived" instead of its balance and
+      a Restore button. Save and continue sends `hide`/`unhide` in `save-accounts`
+      for the flipped rows only: an archived account then sits in the hidden
+      "Archive" folder (translated) and is gone from the budget (unless it has
+      history in an earlier month, then it stays a member); a shown one moves
+      back to a visible folder and into the budget. Save and continue is disabled while
+      every account is archived and no new row has a name. A user with no accounts starts with one row named "Cash" (cash
+      icon, blank balance saved as 0, the default currency) that
+      can be renamed or removed like any row; a user who already has accounts,
+      or resumes a draft with rows, gets no Cash row. Each row's currency chip
+      changes that row only: with several rows, picking a currency on the
+      first one leaves the other rows and the "· Main" chip unchanged. Under the Currencies
+      label a hint reads "Select the currencies you use most often. You can
+      add more later in Settings." above the currency chips. No note about missing exchange rates appears.
+- [ ] 📱 Accounts after a CSV import (accounts arrive in the currency picked
+      in the import wizard): an existing, shown account's currency chip is tappable and
+      opens the currency list, and its balance is an input prefilled with the
+      current balance (to the currency's decimals, in the UI language's
+      number format); its name stays read-only and an archived one shows
+      "Archived" with no chip or input. Changing any row's currency, the first
+      included, moves only that row: other accounts, new rows and the main
+      currency stay as they were (a currency no longer used by any account
+      stays in the chips; "+ Add account" starts a row in the main currency).
+      Save and continue sends the changed existing accounts as
+      `currencies` and edited balances as `balances` in `save-accounts`:
+      afterwards they show the new currency on Accounts, an untouched balance
+      unchanged with no correction, an edited one at the typed amount with one
+      "Balance adjustment" transaction dated today; an unreadable balance shows
+      the error and blocks Save and continue. The budget the import created (nothing
+      planned, not shared) switches to the main currency; a budget that has a
+      plan, or is shared with someone (also a pending invite), keeps its
+      currency.
+- [ ] 📱 Accounts layout: on a phone and on a desktop the balance inputs,
+      currency chips and the trailing Archive / ✕ buttons line up in columns
+      across existing and new rows. Existing rows' toggle reads "Archive"
+      (an archive-box icon; the word from a tablet width up) and "Restore" on
+      an archived row; there is no hint line under the list.
+- [ ] 📱 Currencies block: under the hint one wrapping row of chips, the main
+      currency first (filled, star, "· Main"), then the other selected
+      currencies (outlined), then "+ Add currency", and under them "Tap a
+      currency to make it main or remove it." Tapping the main chip opens the
+      full searchable currency list: the pick becomes main and is added to the
+      chips, the old main stays. Tapping another chip opens a menu with "Make
+      main" and "Remove"; Remove is missing for a currency a listed account
+      uses. "+ Add currency" adds a chip and leaves the main currency alone.
+      Both lists also offer currencies hidden in Settings → Currencies (but
+      no deleted one); a hidden one picked here is visible again after Save
+      and continue.
+- [ ] 📱 Plan step: every category row shows its currency code next to the
+      amount (the budget's, or the element's own currency).
+- [ ] Default names follow the UI language: switching the language on
+      Categories or Accounts (or reloading in another language mid-flow)
+      re-labels the default categories and the Cash row that were not
+      renamed, and Save and continue creates them in that language; a renamed row
+      keeps the typed name; categories and accounts that already exist keep
+      their stored names.
+- [ ] Accounts skipped, then opened again after Budget & plan: a new account
+      joins the budget at once: without AI as an everyday account, whatever
+      its name or icon; with AI (`ECONUMO_AI_DSN` set with a `decision_model`) it turns into a savings
+      account a few seconds later when the AI judges it one (e.g. "Emergency
+      fund"; reload the budget to see it); the user's other accounts keep
+      their budget membership and savings flags.
+- [ ] 📱 Categories and Accounts render usably on a phone, tablet and desktop
+      width (each account row stays on one line; no horizontal scroll;
+      Save and continue and Skip reachable).
+- [ ] Import step: "Choose a CSV file" (a dashed, accent-tinted area) opens
+      the "Import transactions" wizard (§5, CSV import); under it sit "Skip" on the left and "I don't
+      have one" on the right, both skipping the step (there is no separate
+      Import button). On a desktop the area also reads "or
+      drop it here": dragging a file over it highlights it, dropping a .csv
+      opens the wizard with that file already read (on its Account step, or on
+      Check for an Econumo export), and dropping another kind of file opens nothing and shows "Only CSV
+      files can be imported here."; a successful import sends one
+      `onboarding/finish-import` (it creates the budget when the user has
+      none), ticks Import only and opens Categories: Categories and Accounts
+      stay open as review steps of what the import brought in (they are not
+      ticked); closing the wizard or importing nothing leaves the step open;
+      "Skip" and "I don't have one" skip only Import. A failed finish-import shows the
+      error with "Try again", which resends the same operation id; the drop
+      area is disabled meanwhile. The Network tab shows no
+      `update-onboarding` carrying `import`.
+- [ ] 📱 Import step with a bank statement and NO accounts (e.g.
+      `Buchungstag;Betrag;Verwendungszweck` with `03.11.2026;-12,50;REWE`,
+      `05.11.2026;2.500,00;Gehalt`): the wizard opens on Account with "A new
+      account" chosen (there is no "An account I already have"), the name EMPTY
+      (placeholder "e.g. Everyday card"; the Account step shows its attention
+      mark, the sidebar says "Name the new account" and Continue/Import are
+      blocked until a name is typed) and the currency the user's currency;
+      naming it and picking EUR, then importing, creates ONE account with
+      that name in EUR (in a "General" folder) holding exactly the file's rows,
+      2,487.50 here; the step is ticked and Categories opens. Nothing is
+      created before Import is pressed: closing the wizard earlier leaves no
+      account. Choosing "Each row says which account" and a column, then
+      taking that column for Category, and coming back to Account shows "A
+      new account" chosen WITH its name and currency fields (attention mark
+      until named).
+- [ ] Import step, some rows not sent (stop the server while the second of
+      two 500-row chunks uploads, then start it): the result dialog shows
+      "Import completed with errors" with the imported and failed counts and
+      "Try the rest again"; pressing it (server up) sends only the failed
+      chunk, the counts update, and the account holds every row once. While it
+      runs the dialog cannot be closed (no ✕; Escape, an outside click or a
+      swipe-down do nothing). Rows the
+      wizard skipped are listed with their reason and row number, never
+      re-sent. While the step waits for a failed `finish-import`, the drop area
+      stays disabled so the same file cannot be imported twice. With every
+      other step already done or skipped, the result dialog still shows and
+      Getting started completes (landing on Budget) only after it is closed.
+- [ ] While onboarding is in progress, a CSV import from Settings → Data also
+      settles the Import step through `finish-import` (the budget appears and,
+      with AI, icons arrive).
+- [ ] With AI (`ECONUMO_AI_DSN` set with a `decision_model`), after an import the imported categories
+      and accounts get matching icons later without a reload (the review
+      screens refetch about 10 s, 30 s and 90 s after the import, also when
+      onboarding was completed meanwhile; without AI there are no such
+      refetches), the
+      budget the import created flags the accounts the AI judges savings, and
+      an icon the user changed meanwhile is kept. Without AI the icons stay
+      as imported. The accounts the CSV wizard makes itself (A new account,
+      or one per name in an account column) are created with the icon the AI
+      suggests for their name and currency, already on the first refetch;
+      without AI, offline, or with the AI option off they are created on the
+      empty ring, and a failing or slow suggestion still creates the account
+      (on the ring) and the import goes ahead.
+- [ ] With AI (needs `decision_model`), importing categories that would fit
+      the same icon (e.g. Groceries and Supermarket, Cafe and Coffee) gives
+      each a different icon, and none takes an icon another category of the
+      user already shows; one with no other fitting icon keeps the empty ring.
+      Accounts may share an icon (Visa, Mastercard and Amex can all show the
+      credit card).
+- [ ] With AI, on the Categories step with several typed rows, each name is
+      asked about once: picking or applying an icon on one row does not make
+      the other rows ask again (server log: one `suggest-icon` with outcome
+      `suggested`/`none` per name, later ones `cached` or none at all), and a
+      row with no suggestion keeps the empty ring.
+- [ ] With AI (needs `decision_model`; a chat-only DSN gives no icons), typing a category name on the Categories step (a new row, or
+      a renamed default) changes the row's icon to a matching one about a
+      second after typing pauses; the same for a new or renamed account row on
+      Accounts. An untouched default category (Groceries, ...) and the
+      untouched Cash row keep theirs; once the user picks an icon, typing
+      never changes it again. After Save and continue no icon of these rows
+      changes any more. Without AI, or with the Profile's "Use AI features"
+      or "Suggest icons" switch off, no icon changes while typing (and no inline-created
+      category gets one).
+- [ ] With AI (needs `decision_model`), the New category and New account dialogs pick a matching icon
+      as the name is typed, until the user picks one; editing an existing
+      category or account never changes its icon. Typing fast or a slow
+      provider shows no error.
+- [ ] With AI (needs `decision_model`), typing a category name (New category
+      dialog, onboarding's Categories step) never suggests an icon another
+      non-archived category of the user already shows (e.g. with Groceries on
+      the shopping cart, typing "Supermarket" gets a different icon or keeps
+      the empty ring); the icon of an already archived category, or that of a category of
+      another owner seen through a shared account, may be suggested. On the
+      Categories step a category restored there counts as live (its icon is
+      not suggested); one archived on that step still counts until the step is
+      saved. Two rows
+      typed on the Categories step (e.g. "Mortgage" and "Rent") end on
+      different icons and then stop changing; a row renamed away from its
+      suggestion whose old icon another row shows by now gets the empty ring.
+      The New envelope dialog suggests
+      an icon as the name is typed (once the budget's plan has loaded) and avoids the icons of the budget's other
+      envelopes, income envelopes included, though it may take one a category
+      uses; typing an account name may suggest an icon another account already
+      shows.
+- [ ] With AI, a category created inline from the transaction dialog's
+      category picker ("Create Mortgage") saves at once with the empty-ring placeholder
+      and, within about 15 s, shows a matching icon in the picker and the
+      category list without a reload (the server picks it; the app makes no
+      `suggest-icon` or `apply-suggested-icon` request for it); if its icon was changed in the
+      meantime (here or on another device), that icon stays, and a rename
+      made meanwhile is kept. Without AI, or with "Suggest icons" off, it keeps the placeholder.
+- [ ] With AI (needs `decision_model`) and "Suggest icons" on, the server
+      gives a category, account or envelope created on the empty ring an icon
+      a few seconds after the create, whichever client made it: the New
+      category / New account / New envelope dialog saved before its preview
+      arrived (the list shows the icon about 15 s later without a reload), an
+      MCP `create_category` without an icon, `create_account` without an
+      icon, `create_envelope` with `radio_button_unchecked`, and rows left on
+      the ring on onboarding's Categories and Accounts steps (one AI request
+      per step), and a category a CSV import creates for a partner whose
+      shared account it imports into (asked under the partner's settings). A category never gets an icon another live category of its
+      owner shows, an envelope none another live envelope of the same budget
+      shows (another budget's may), an account may share one. An icon picked
+      before the answer arrives (here or on another device) stays, and an
+      item created with a chosen icon is never asked about. With "Suggest
+      icons" or "Use AI features" off, read-only access, or no decision model,
+      new items keep the ring and no AI request is made (server log:
+      `new item icons` lines only on failure, with ids and `err_type`).
+- [ ] With AI, a name that got a suggested icon and is then renamed to
+      something with no match (e.g. "Rent" -> "Xyz") goes back to the
+      empty-ring placeholder instead of keeping the old suggestion.
+- [ ] 📱 A readonly (lapsed trial) user gets no AI on a server with AI: the New category and
+      New account dialogs keep the empty-ring placeholder while a name is typed, and Settings > Profile
+      still shows their AI switch as they left it. After access is restored (`user:set-access`),
+      icons are suggested again and any Suggested rules they had come back in the Inbox.
+- [ ] 📱 A new category, envelope or account starts with the empty-ring
+      placeholder icon, never a house, star or card: the New category, New
+      envelope and New account dialogs, a new row on onboarding's Categories
+      and Accounts steps, a category created inline from a picker, a category
+      created through the API or MCP without an icon, an account created
+      through MCP without an icon, and the categories and
+      accounts a CSV import creates. With AI the ring then changes to a
+      suggested icon (the CSV wizard's own new accounts are created with it
+      straight away); items still on an old default (star, local_offer,
+      category, wallet) keep it and are not repainted.
+- [ ] 📱 The icon picker (New category, New envelope, New account, edit
+      dialogs) offers 256 icons, the empty ring last. It lists the new money
+      and everyday icons (e.g. atm, contactless, request_quote, show_chart,
+      send_money, storefront, medication, dentistry, liquor, work,
+      car_crash, plumbing, cleaning_services, content_cut, stroller, gavel,
+      card_giftcard, camping) and no longer lists change_history,
+      fingerprint, assistant_navigation, functions, not_listed_location,
+      my_location, near_me, navigation, time_to_leave, mode_edit,
+      sports_kabaddi, nor the 37 removed in the rebalance (e.g.
+      sports_volleyball, kayaking, surfing, snowmobile, mood, android, mouse,
+      print, layers, tag, alarm, castle, factory, mic, soup_kitchen); an
+      account or category that already uses one of them still shows it, and
+      tags keep their tag icon.
+- [ ] Onboarding never creates debts, with or without AI: after an import or
+      after planning a loan category (e.g. "Mortgage") on Budget & plan, the
+      budget shows no debt line and the Debts list stays empty.
+- [ ] With AI, a CSV import from Settings → Data AFTER onboarding (onboarding
+      completed) that creates a new account and new categories: about 30-110 s
+      later they get matching icons without a reload (a file large enough to be
+      sent in several requests still sends ONE categories and ONE accounts
+      request, about 15 s after its last request); categories and accounts
+      that existed before the import keep their icons, and so does an icon the
+      user changed meanwhile. An import that creates nothing new sends no AI
+      request. With the Profile's "Use AI features" switch off (or without AI on
+      the server) the icons stay as imported and no refetches run; with only
+      "Suggest icons" off the icons stay as imported too.
+- [ ] Steps per device: Install app appears only where the browser can
+      install or show home-screen instructions (a standalone PWA shows
+      none); the Install button or "Done" marks it done and Skip skips it. On
+      an iPhone or Mac, or with SimpleFIN on (https or localhost), or with an MCP address (https
+      `ECONUMO_URL`), the last step is "Connect your accounts"; with none of the three it is left
+      out. It shows a card per option: Apple Wallet (iPhone/Mac only) and SimpleFIN each with a
+      line of text and a "Set up …" link (SimpleFIN also has "SimpleFIN Bridge website" opening
+      https://bridge.simplefin.org/ in a new tab); AI assistants with the MCP address and a Copy button
+      (no link). The page's top-right "Complete setup" is hidden on this step; the step's own
+      "Complete setup" marks Connect done, skips every other open step, completes onboarding and
+      opens the Plan. Having any import source ticks Connect. A user who answered the former
+      Apple Wallet step sees Connect with that answer. When Categories and Accounts are both done,
+      a "Set up …" link first skips every other open step and completes onboarding, then opens
+      that settings page (not `/plan`); otherwise it only opens the page. If completing fails,
+      the error shows, nothing navigates, and Finish then
+      opens that settings page. Install instructions render as a grouped rounded card
+      with dividers and icon tiles.
+- [ ] An existing user who owns accounts (upgraded instance) is not sent to
+      onboarding.
+- [ ] 📱 Reloading mid-flow (or retrying after a failed request) resumes at the
+      same step with the same rows and creates nothing twice. With the network
+      cut (DevTools offline) Save and continue shows an error and stays on the step;
+      back online, Save and continue again creates each row once; a step whose request
+      landed but whose answer was lost shows done after the user reloads.
+- [ ] An invalid balance in a row with no name does not block Save and continue; Skip is
+      disabled while a save is running.
+- [ ] Balances follow the UI language: in English "2,500" saves 2500 and
+      "2.50" saves 2.50; in German "2.500" saves 2500 and "2,50" saves 2.50;
+      a mark that is not the language's own followed by exactly three digits
+      (e.g. "2.500" in Russian) shows the "Enter a number" error.
+- [ ] An account or category name shorter than 3 or longer than 64 characters
+      shows the server's length message under the row once the field is left,
+      and Save and continue stays disabled until it is fixed (or, for a new row,
+      removed). In Chinese every default category saves without an error.
+- [ ] 📱 Opening "Budget & plan" writes nothing: it plans the budget the
+      Categories/Accounts steps created (over every own account; without AI
+      none of them is savings, even one named "Savings" with the piggy-bank
+      icon; with AI the Accounts step moves on without waiting for the AI, and
+      a few seconds later the accounts it judges savings (e.g. "Tagesgeld" for
+      a German user) become savings members, never accounts the user does not
+      own; an AI failure or timeout leaves them all everyday), or the
+      default/first budget the user already has (its savings flags are left
+      alone). With no budget (Accounts skipped and no account) it says a budget
+      needs an account and "Add an account" opens the Accounts step; Skip stays
+      available.
+- [ ] "Plan this month" lists an "Income · {month}" card (the user's own
+      income categories, e.g. Salary right after Day 0) and an "Expenses ·
+      {month}" card (own expense categories, not archived ones nor those inside
+      an envelope), one amount per row, prefilled with this month's existing
+      plan exactly as stored; a row with no plan is blank, not 0. With history
+      (e.g. after an import) a blank row is then prefilled with the suggestion from the last
+      three complete months (`onboarding/get-plan-suggestions`: only a
+      category with transactions in at least 2 of those 3 months, the total
+      divided by 3, rounded to the currency's digits, in the budget currency;
+      counted over every account the user owns, so archiving the imported
+      account on the Accounts step, or one deleted earlier, still leaves the
+      suggestions, while a partner's shared account adds nothing);
+      a stored plan is never replaced, and an amount typed (or a row cleared)
+      before the suggestions arrive is kept. A prefilled amount is saved by
+      "Save and continue" like a typed one; an archived category is never listed. The
+      step reads "Enter rough planned amounts — you can adjust them later." and
+      shows no "Planned X of Y" total.
+- [ ] "Save and continue" on Plan writes only changed rows for this month in one request
+      (`onboarding/save-plan`): a typed 0 is saved as a zero plan, a blank row
+      is never written (clearing an existing plan here leaves it); the step is
+      then marked done and the next open step opens. An unreadable or negative amount shows an inline error and
+      disables "Save and continue"; "Skip" skips the step and writes nothing.
+- [ ] Reusing a budget whose months start on another day (e.g. the 15th) plans
+      that budget's current period: its month name heads the cards and the
+      saved plan shows in that period on the budget page.
+- [ ] A budget with no income or expense categories shows a hint and an "Add
+      categories" button that opens the Categories step; "Save and continue" is
+      disabled.
+- [ ] 📱 The budget page never shows get-ready cards (an empty budget shows the
+      normal table or the create-budget prompt), and the Inbox has no "Next
+      steps" section, for a user still getting started or not.
 
 ## 4. Accounts & folders
 
@@ -342,8 +730,11 @@ navigation (single-pane vs sidebar).
 - [ ] Account page in a narrow desktop browser window (phone layout): press and
       hold a row with the mouse for about half a second, then drag; a plain
       click still opens the preview.
-- [ ] CSV import that names a new category/payee/tag in different letter cases
-      ("Snacks" on one row, "snacks" on a later one) creates it as first spelled.
+- [ ] CSV import whose Category, Payee or Tags & labels step uses a column as
+      Category, Payee or Tag, naming a new one in different letter cases ("Snacks" on one row,
+      "snacks" on a later one), creates it once, as first spelled; for a
+      category the wizard's "Categories in your file" list has one "Snacks"
+      row reading "New category".
 - [ ] Account page 📱: dropping a row into another day's group moves it to that
       day (time of day kept, edit dialog shows the new date) at the drop
       position; while the row hovers another day, that day's header is
@@ -374,6 +765,14 @@ navigation (single-pane vs sidebar).
       global add button: date picker, amount (formula), category & payee
       selects with **create-on-type** inline creation, tags & labels chips,
       description.
+- [ ] 📱 Add transaction, unsaved work: enter an amount or description, then Cancel
+      or reload the page, and reopen Add transaction within 2 minutes: the form opens
+      empty with a one-line suggestion naming the amount and account. Restore brings
+      every field back; Cancel or Escape while it is still showing drops it and it is
+      not offered again (a reload keeps it); typing into the empty form replaces it.
+      Not offered after 2 minutes, after the transaction
+      was added, after logout, when only the type, account or date were changed,
+      or on Edit, posting a recurring payment or adding a queued import.
 - [ ] 📱 On an account page, add an expense/income after picking a different
       account: a bottom "Switch to <account>" bar appears and opens that
       account. Adding to the open account shows no bar. A transfer shows the
@@ -402,7 +801,18 @@ navigation (single-pane vs sidebar).
 - [ ] Same-currency transfer: single amount; swap from/to button works.
 - [ ] With only one account you can add transactions to (accounts in hidden
       folders and read-only shared ones don't count), the Transfer type is
-      greyed out and cannot be selected; editing an existing transfer keeps it.
+      greyed out and cannot be selected, in Add and in Edit; editing an existing
+      transfer keeps it, even after switching to another type and back.
+- [ ] 📱 Account pickers in Add/Edit transaction and recurring transaction (From
+      and To included) leave out accounts in hidden folders until the search has
+      3 or more characters; then they appear with an eye-off icon and "Hidden
+      folder" (a shorter name is found by typing all of it). Editing one on a
+      hidden-folder account still shows its name, with the eye-off icon in the
+      field. A new form never defaults to a hidden-folder account, unless it was
+      opened from that account's page; read-only accounts can't be picked.
+- [ ] 📱 Settings → Recurring lists templates on hidden-folder accounts under their
+      account, marked "Hidden folder", and they can be edited and deleted; a due
+      payment on such an account does not appear in the Inbox or its badge.
 - [ ] 📱 Transfer with no "To" account: Add/Update shows "Required field" under
       the To select and sends nothing; the API rejects the same body with a
       400 on `accountRecipientId` (create AND update).
@@ -418,23 +828,396 @@ navigation (single-pane vs sidebar).
 - [ ] Future-dated transaction shows above the "today" separator and does not
       count toward "balance as of end of today" — including one dated exactly
       00:00 tomorrow (SQLite AND PostgreSQL).
+- [ ] An account holding one income of `123456789.01` shows exactly that balance
+      in the sidebar and on the account page, with no extra decimals (SQLite AND
+      PostgreSQL).
 - [ ] Transaction list rows carry `isImported` (0/1) in the API response; an
       imported row shows the import glyph (tooltip "Imported"), hand-entered
       rows do not; the preview dialog of an imported row lists "Imported from"
       (source · card · merchant amount currency · posted time).
-- [ ] **CSV import** 📱: pick a file, map columns (single amount and
-      inflow/outflow dual mode, date, category, payee, description, tags,
-      labels with separator), constant-value fields; result dialog shows
-      imported/failed counts and per-row errors; imported rows appear with
-      correct signs and classifications.
-- [ ] Import with a broken row (bad date/amount) → partial result, failed rows
-      detailed, good rows imported.
+- [ ] **CSV import wizard** 📱 (Settings → Data → Import & export → Import
+      CSV, or Getting started's Import step): titled "Import transactions".
+      On a desktop it is one wide dialog in two panes: on the left the title,
+      the file (name and "N rows"; before a file "No file yet"), the
+      steps Account, Date, Amount, Category, Description, Payee, Extra
+      details, Check and import as a vertical list, and at the bottom "N
+      transactions ready · M left out"; on the right "Step 2 of 8 · Date" ("of
+      7" when Tags & labels is skipped), the step's question as a
+      heading with ✕ at the dialog's top-right corner, its answers, and Back / Continue (Import on the last step;
+      no Back on Account). Your file accepts a .csv picked or dropped; a file
+      over 10 MB says "This file is larger than 10 MB", an empty one "This file
+      is empty", a non-CSV one "This file couldn't be read as a spreadsheet
+      (CSV)", and each stays on Your file (the file step keeps "CSV" because
+      banks name their export that way). No step body, question or step-list
+      summary uses the words "column", "header", "mapping", "field" or "CSV",
+      in any of the 11 languages. Answer first: a step with an answer (one an
+      Econumo export or the AI gave, or one the user picked: Account's
+      per-row option, Date, Amount, Category, Description, Payee, Extra
+      details) opens on the
+      answer as a settings-style row (a rounded box): the answer in plain words
+      about the money — Date "Nov 3, 2026 · Nov 5, 2026 · Nov 7, 2026 …",
+      Amount "−12.50 € · +2,500.00 € · −4.99 € …" (income green), Category
+      "Strata · Interest · Car Insurance …", Description "REWE Markt Berlin ·
+      Gehalt November · Spotify …", Payee "WealthSimple · ICBC · IFS Premium
+      …", the per-row account
+      "Your file names the account for each transaction", Tags & labels "We’ll
+      also bring along:" with "Tag: … (from “tag”)" lines — with the
+      file's own name in small grey text under it ("from “Buchungstag”") and a
+      quiet "Change" on the right. Under the per-row account's row, a second
+      answer row for the currency, then a small grey heading "Accounts in your
+      file" over one line per account (no form fields): "WS Cash · 572
+      transactions" on the left and "New account · CAD" with a quiet "Change
+      currency" on the right, or "Your existing account · EUR" (the status
+      drops under the name on a phone). The footer's primary button reads Continue on
+      every step (Import on Check); over an answer it accepts it and
+      goes to the next step (never an empty footer, also on Account). It is
+      disabled on Account with no option answered and on Date or Amount with
+      no part picked, and on Account with a new account still unnamed, until
+      answered (pressing it right after typing a name goes on). A step with a complete answer opens on it, not its list:
+      Amount the AI read opens on "−5.50 · +100.00 …" from “amount”. Open questions (date order, decimal separator, "Spending
+      shows as" with Flip the signs, Labels' separator) and the grey
+      skipped-rows notes stay visible under the answer. Change answers
+      nothing. Change puts the choices IN PLACE of the answer row (the answer is not
+      shown twice), with the question
+      ("Which of these is the account?") and the short list; picking one
+      (also the one already chosen) closes the list and shows the answer
+      again. Money in and money out take two picks: the list stays open
+      after the first and folds back to the answer after the second. Tags & labels
+      take more than one pick: its list stays open, with a quiet "Done" that
+      goes back to the answer. An opened list stays open when the step is left and opened
+      again. A step with nothing to show (no answer, or values that read as
+      nothing) opens on its choices with NO row selected ("none of these"
+      included); picking one that reads shows the answer row. The choices are ONE rounded list with thin lines between rows (no
+      grid of cards), on Account's per-row option, Date, Amount ("Which of
+      these is money in?" / "…money out?" one under the other), Category,
+      Description and Payee: each row is a radio led by its first values, written as
+      dates or amounts where they read as such ("Nov 3, 2026 · Nov 5, 2026",
+      "−12.50 · 2,500.00"; a date whose day and month could swap stays as in
+      the file), the file's own name under them in small grey text ("from
+      “Buchungstag”"; none for a blank header or a file without a header
+      row); the whole row is tappable, the chosen one is tinted and listed
+      first, a "none of these" answer is the list's last row. Only what could
+      answer is listed: Account — short text that repeats on many rows (not
+      currency codes such as CAD/EUR, not ids, not long free text); Date —
+      dates; Amount — money; Category — short text that repeats (not
+      currency codes, not ids), the fewest different names first;
+      Description — text, the longest first; Payee and Tags & labels — text. Change lists every non-empty part of the file at once: the
+      plausible ones first, then a small muted "Other parts of your file"
+      divider and the rest, each one another step uses with a small grey tag
+      ("used for payee", "used for description"); picking one claims it from
+      that step. There is no "Show all". When the list truly has one entry
+      and no None, a muted line says so ("This is the only part of your
+      file that looks like a date."). When nothing fits, a muted line says
+      so ("Nothing in your file looks like a date, so here is everything.")
+      and every part is listed with no divider. On
+      an Econumo export, Change on the Account step lists "WS Cash · …
+      from “account_name”" first, then account_currency, transaction_id,
+      category, description and payee under "Other parts of your file". No table, no dropdowns of bare
+      header names. Change fires `appTransactionImportChangeAnswer` with the
+      step.
+- [ ] 📱 Step list: once a file is read every step can be opened in any order
+      by clicking it. Each step shows its answer in plain words under its name
+      ("New: Girokonto · EUR", "From WS Cash and 2 more accounts", "Oct 2,
+      2026", "−12.50 · +2,500.00", "Strata · Interest", "REWE Markt Berlin",
+      "WealthSimple · ICBC", "With tag", "12 to import · 1 left out";
+      "None" for a Category or Payee left out; never a header name). An
+      optional step (Category, Description, Payee, Extra details) nothing has
+      answered yet reads "Not chosen yet" in grey italics until it is answered
+      or left (then "None" / "No description"). A
+      step turns into a green check only once the user has been on it and left
+      it (Continue there, or another step picked while it was open); an
+      answer the AI or an export gave alone keeps the neutral numbered circle with its answer in grey
+      under the name, and the steps an Econumo export skips stay numbered
+      (Import is not held back by unseen steps); the open step is highlighted with its number
+      in magenta. A step whose required answer is missing (Account, Date,
+      Amount) shows a yellow warning mark instead, and Import stays disabled
+      until those are answered. Category and Payee are optional and never
+      carry a warning or hold Import back. Category and Payee are optional and never
+      carry a warning or hold Import back. Rows that will be skipped never put a mark on
+      a step: the step says so in grey with an info icon. Tags & labels appears
+      only when some column is left unused by the steps above it (Category
+      and Payee included). On a 390 px phone the list is the
+      first screen, with "Tap a step to answer it or change its answer." and a "Check N transactions" button; tapping a step
+      opens it full screen with ← (back to the list), the question and Back /
+      Continue at the bottom. Before a file is read the phone shows Your file
+      with ✕.
+- [ ] Bank statement without AI (`Buchungstag;Betrag;Verwendungszweck`,
+      decimal comma, `dd.mm.yyyy` dates with a day above 12): the wizard
+      assigns NO part of the file by itself: Account (no account selected,
+      also for a user with exactly one), Date and Amount carry the warning
+      mark and open on their lists with nothing selected; Category,
+      Description and Payee read "Not chosen yet". Dates and money are
+      listed first on their steps. Once Buchungstag, Betrag and
+      Verwendungszweck are picked, no date or decimal question is asked, and
+      Check shows `−12.50` for `-12,50` and `+2,500.00` for `2.500,00`, dated
+      as in the file. The same with any other header language. With AI on,
+      the same file opens with Date, Amount and Description already answered
+      (see AI on vs off).
+- [ ] Ambiguous dates (every date like `03/04/2026`, no day above 12): Date
+      asks "Is 03/04/2026 April 3 or March 4?" (day and month in the UI
+      language, no article in English) with a value from the file, and both
+      readings as full dates ("April 3, 2026" / "March 4, 2026") as two
+      side-by-side choices, preselected by the browser's language for slash
+      or dash dates (English US: month first; Russian, German: day first);
+      dotted dates (`03.11.2026`) are preselected day first in every browser
+      language, English US included ("Nov 3, 2026"); switching the answer moves every date
+      on Check and in the ✓ answer above it. Unreadable dates are counted in grey ("1 row has
+      no readable date and will be skipped"); unreadable amounts likewise on
+      Amount, rows with no account name on Account's per-row option.
+- [ ] Decimal separator: a column whose values never settle it (only
+      `-1,500` or `1.500` style values) asks "How much is -1,500?" with its two
+      readings (−1.5 and −1500, in the UI language's number format) as choices; the choice moves every amount on
+      Check. A file with `250,00` or `2.500,00` asks nothing.
+- [ ] Flip signs: a file that writes spending as positive (`12.50` for a
+      purchase): Amount shows "Spending shows as: −100.00", a fixed example in
+      the file's decimal notation (a decimal-comma file shows `−100,00`), and
+      `100.00` once flipped; turning on "Flip the signs" makes that row −12.50 on Check and
+      income positive; the ✓ answer shows the first three signed amounts as
+      they will be added (income green). In the choices, "One amount, minus
+      for spending" / "Money in and money out" switch how the file shows
+      money. With "Money in and money out" there is no switch: money in
+      imports as + and money out as −, whatever sign the file uses. The
+      choices show two lists, "Which of these is money in?" and "Which of
+      these is money out?", each with its own choice and "None of these is
+      money in/out"; the one chosen on one side carries "used for money out" /
+      "used for money in" on the other.
+- [ ] Description: choosing an answer picks it; "The file has no
+      description" is the last option and leaves descriptions empty.
+- [ ] Category and Payee 📱 (an Econumo export, or a file with Category and
+      Payee columns from another app): an export comes preselected; in another
+      file only the AI may answer them, otherwise the user picks;
+      Category ("How are the payments sorted?") opens on "Strata · Interest ·
+      Car Insurance …" from “category”, Payee ("Who was paid, or who paid
+      you?") on "WealthSimple · ICBC · IFS Premium …" from “payee”, each with
+      Continue. Change shows "Which of these is the category?" / "Which
+      of these says who was paid?", the likely parts, then the rest under "Other parts of your file", and "The
+      file has no category" / "The file has no payee";
+      picking None answers "Categories are left out. You can sort
+      transactions into categories later." (Payees likewise) and the step
+      list reads "None". One part of the file has one role, on every
+      step: picking a part another step uses (listed under "Other parts of your
+      file", tagged) takes it from there, the last pick wins; picking the amount as the category leaves
+      Amount with a warning mark and Import disabled until it is answered
+      again, picking the date as the description marks Date, and picking
+      the description as the date leaves Description at "Not chosen yet". The AI never gives a category or payee a
+      part Account, Date, Amount or Description reads. A bank statement with
+      neither (the German `Buchungstag;Betrag;Verwendungszweck` file, once
+      Description reads Verwendungszweck) answers calmly: "Your file has no categories. You can sort transactions into
+      categories later." and "Your file doesn’t say who was paid. You can add
+      payees later.", with Continue, no warning mark, and Import enabled.
+      On Description, a part Payee uses is listed under "Other parts of your
+      file" with "used for payee"; one that ends up on Description anyway (e.g. by the
+      AI guess) is never also uploaded as a category or payee. Under a chosen
+      column, Category lists "Categories in your file" and Payee "Payees in
+      your file": one row per name (letter case and spaces ignored), "Name ·
+      N transactions" on the left, "New category" / "Your existing category"
+      (archived ones count as existing; "New payee" / "Your existing payee")
+      on the right, counted from the rows that will be imported only (a name
+      found only on a skipped row is not listed). A name used by both income
+      and expense rows that exists for only one kind says which kind is new
+      ("New category · income"); one new for both kinds reads "New category
+      · income and expense". The 8 most used come first, then a quiet
+      "and N more" shows the rest in place. Description shows no such list.
+      The imported rows carry exactly those values.
+- [ ] Tags & labels (a file with Tags and Labels columns from another app):
+      columns an export or the AI named come preselected and the step opens on "We’ll also
+      bring along:" with one line per detail ("Labels: Mexico2025 ·
+      #oregon2410 (from “labels”)"). Change shows one row per detail (Tag,
+      Labels), each with a one-line hint and a dropdown of the
+      text the earlier steps left free (ids and currency codes after a divider; never the category or payee column), written "first values
+      — from “Header”", or "Don’t bring it", and "Done" under them. Giving
+      one to the other detail takes it from the first. Labels asks
+      how several tags are separated (";" by default, ",", "|", Tab, New
+      line, or something else). Under them, "Tags in your file" and
+      "Labels in your file" (the latter split by the chosen
+      separator, and updating when it changes) list each name as Category
+      does: "New tag"/"New label" or "Your existing tag"/"Your existing label", from the rows that will be
+      imported only, 8 then "and N more". Tags and labels share
+      one name space: a tag named like an existing (or earlier in the
+      file) label reads "Left out: already a label", a
+      label named like a tag "Left out: already a
+      tag", and the row imports without it. The imported rows carry exactly
+      those values.
+- [ ] 📱 Check and import: three tiles, Transactions, Categories and Payees
+      (the distinct names of the rows that will be imported, as in the "in your
+      file" lists; under each "N new", "already exist" or a dash when the file
+      has none), then "first date to last date" in the UI language's
+      date format ("Nov 3, 2026" in English, "03.11.2026" in German, never
+      ISO) and, when rows will be skipped, "N will be skipped (reason: count)".
+      Below, the transactions as they will be added, in file order: day and
+      month, description, "payee · category · tag · labels" (the
+      account's name first for a per-row account; a name the import leaves
+      out, e.g. "Left out (shared account)", is not shown), and the signed amount with the account's currency
+      (income green with +). A long file shows its first 100 rows plus every
+      row that will be left out, then "Show N more rows". Hovering a row shows
+      the file's original line. Each value opens the step that shapes it (the account's
+      name Account, the payee Payee, the category Category, the tag and labels Tags & labels);
+      "Something looks wrong?" opens Date (Account for an Econumo export). The
+      Import button reads "Import N transactions" (the same N as the tile) and
+      stays inside its button on a 390 px phone, wrapping to two lines when the
+      language or count makes it long (Russian "Импортировать 3 операции").
+- [ ] 📱 Problem rows on Check: rows that will be left out sit in the list
+      where they are in the file, on a pale yellow background with a "Left
+      out" badge, "Row 9: Kartengebühr", the reason in grey ("No readable
+      date", "No readable amount", "More than 50 labels" with no
+      field and no Skip) and the file's original line. A row with no
+      readable date has a date field, one with no readable amount an amount
+      field (read with the file's decimal separator; unreadable input says
+      "Can't read this amount"). Filling it turns the row into a transaction
+      in the list, adds it to the tiles and the Import count, and imports it
+      with the typed value; "Skip this row" leaves it out ("Skipped by you",
+      undone by "Don't skip"). Changing a step so that the row reads on its
+      own drops the typed value.
+- [ ] A file with an unclosed quote (`Date,Amount\n2026-01-02,"-5`) says "This
+      file couldn't be read as a spreadsheet (CSV)" and stays on Your file.
+- [ ] Lost responses (block the response, not the request, with the browser's
+      dev tools): "Try the rest again" after a chunk's response was lost imports
+      none of its rows twice; the result dialog counts that chunk's rows as
+      "sent, but the answer was lost: check the account" (neither imported nor
+      failed, title "Import completed with errors"); pressing Import
+      again after a lost create-account response uses the account already made
+      instead of creating a second one, unless the new account's name or
+      currency was edited in between (then that account is made as asked). For a user with no folders and "Each
+      row says which account" naming two new accounts, a lost response to the
+      first create still lets the second land in the "General" folder the
+      first made.
+- [ ] Account step: "An account I already have" (the default when the user
+      can write to an account; no account in it is selected, not even the only
+      one, and Account carries the warning mark until one is picked) lists only accounts the user owns
+      or holds an accepted admin/user share of (not a guest share, not a
+      pending invitation), and rows imported into a shared one land there.
+      With a user (not admin) share (also when "Each row says which account"
+      names the shared account), the Category, Payee and Tags & labels lists read
+      "Left out (shared account)" for each name the owner doesn't have yet,
+      and the rows import
+      with the owner's existing ones and without the new ones (nothing is
+      added to the owner's lists, nor to the importer's); with an admin share
+      they are created in the owner's lists as for the owner, and the owner
+      can edit and save the imported rows;
+      "A new account" asks a name and a currency (the user's currency, always
+      changeable; never read from a part of the file, also when every row
+      names `EUR`); "Each row says which
+      account" asks "Which of these is the account?", then answers "Your file
+      names the account for each transaction". When any name is new, a second
+      answer row says where new accounts' currency comes from: outside an
+      Econumo export no part of the file is taken for it until the user
+      points at one; picking a part with codes reads "Your file says each
+      account's currency", "from “account_currency”"; its Change asks "Which
+      of these is the currency?" (only parts holding codes, the account's own
+      not among them; the rest of the file follows under "Other parts of your file"; with no code column, nothing but the next line) plus "My file has
+      no currency". With none, or after picking that, the row reads "New
+      accounts will be in [USD ▾]" (a small currency picker, the user's
+      currency first) with "Your file doesn't say which currency" under it.
+      The part of the file the currency reads is not offered to Extra
+      details, and Category, Payee and Description offer it only under Show
+      all, tagged "used for currency"; picking it there takes it from the
+      currency (last pick wins) and new accounts move to the picked
+      currency. Under that, one
+      line per name under "Accounts in your file", with how many
+      transactions it gets (only rows that will be imported: a name found
+      only on left-out rows is not listed); a name matching a writable account (any letter
+      case) reads "Your existing account · EUR" with no currency choice;
+      every other reads "New account · CAD" (the one code its own rows name when the app knows it,
+      else the currency picked above) and a quiet "Change currency" opens a
+      small picker for that account only, which wins over the file and the
+      picker above and survives picking the account or currency again. A
+      code the app has no currency for reads "New account · USD" with the note
+      "The file says AUD, which isn't set up here. You can add it in
+      Settings." under it
+      Import creates the new accounts
+      (in the user's first visible folder, never a hidden one: with every
+      folder hidden Import first makes a visible "All accounts" folder; or
+      "General" for a user with none) and
+      puts each row in its account; a name found only on rows that will be
+      left out (no readable date or amount, or skipped) gets no account.
+      Names are matched against the accounts read again when Import is
+      pressed, so an account made on another device meanwhile is used, not
+      made twice; a name the user only holds as a guest share gets the user's
+      own account of that name, or one new account for all its rows. When
+      the accounts can't be read, Your file says "Your accounts couldn't be
+      loaded, so it isn't clear which accounts are new. Check your
+      connection and try again." and the steps stay locked (choosing the file
+      again tries again); when they can't be read again at Import, Import
+      stops with the same message. During onboarding, rows answered as
+      already imported (a lost answer replayed) settle the Import step like
+      imported ones. A currency added
+      on another device is known as soon as the dialog opens. Import waits
+      for the folders only when it makes an account. Pressing Import again after an error
+      never creates an account twice, also after choosing the file again or
+      closing and reopening the dialog: an account the failed Import made is
+      then listed as "Your existing account · …".
+- [ ] Econumo export: export transactions (§ CSV export) and import that file,
+      with the UI in English and in another language: the wizard skips
+      straight to Check, with "Accounts in your file" listing each account (on
+      the Account step: "Your file names the account for each transaction"
+      with "WS Cash · N transactions", and the step list reads "From WS Cash
+      and N more accounts"; transaction_id never shows among the choices); the currency row reads "Your file says each
+      account's currency" from “account_currency”, and a new account reads
+      "New account · CAD" (CAD stays CAD when the instance has CAD, also for
+      a user whose currency is USD; otherwise "New account · USD" with "The
+      file says CAD, which isn't set up here. You can add it in Settings."). Every column is used by itself, the tags column
+      included, and the imported rows keep their account, category, payee,
+      tag and labels, also on a transaction with more than 10
+      labels (the limit is 50, as when entering a transaction). The
+      step list still opens any step.
+- [ ] 📱 While importing (a large file shows the progress bar): the dialog
+      cannot be closed (no ✕; Escape, an outside click or a swipe-down do nothing), Back,
+      the step list and every answer are disabled, and Import cannot be
+      pressed twice. Afterwards the result dialog shows "Import complete" (or
+      "Import completed with errors" with the failed rows by reason and row
+      number); when a request failed, "Try the rest again" re-sends only the
+      failed part and never duplicates rows that landed. Offline, Import
+      stays disabled.
+- [ ] AI on vs off: with AI (`ECONUMO_AI_DSN` set, the Profile's "Use AI
+      features" on) a file with unusual headers (e.g. `Wertstellung;Umsatz;
+      Info`) shows "Reading your file…" on Your file (the step list locked)
+      until the AI answers (8 seconds at most), then opens Account with every
+      role the AI was sure of already answered, and the rest unanswered; the
+      model answers each role as a header plus "sure", and an unsure role, a
+      header the file lacks or a type that cannot hold it is dropped; the request
+      (`GET transaction/suggest-import-columns`) carries only the header
+      names, a type per column (`date`/`number`/`text`/`empty`), whether a
+      number column has negatives and the language, never a cell value, and
+      the server log shows `outcome=suggested`. Without AI (`outcome=no_ai`)
+      or with the "Use AI features" or "Analyze import files" switch off (`outcome=opted_out`), and when the AI fails or
+      times out, no request is waited for (or the wait ends) and every step
+      starts unanswered, with no message. An Econumo export sends no such
+      request, and neither does a file whose first row is a transaction (no
+      header row): a header cell that is a date or a number, a bank reference
+      (IBAN), one of its own column's values (`Groceries` over a column of
+      categories), or a blank header over a date or money column means no
+      request. A first row whose date and amount cells are both unreadable
+      words (`unknown,Amount,Coffee` over dated rows) cannot be told from a
+      header and is sent. A suggested column whose type
+      cannot hold the role (a text column as Amount, an empty column) is
+      ignored.
+- [ ] A file whose first line is only delimiters (`;;`) still reads its real
+      header from the next line. A file with no header row whose first row has
+      a date over a date column or an amount over an amount column
+      (`2026-01-02,-5,Coffee` then `2026-01-03,-6,Tea`)
+      keeps that row as a transaction: Check lists and imports both, and the
+      steps show its columns by their values with no name beside them; a
+      header with a blank name over a date column (`,Memo`), a header that is
+      also one of its column's values (`Cleared` over Cleared/Uncleared) and a
+      header repeated further down stay the header. An import the server refuses as a whole
+      (e.g. the chosen account was unshared meanwhile) shows "Import failed"
+      with every row counted as failed, never "Import complete".
+- [ ] Non-UTF-8 file: a cp1251 statement (`Дата;Сумма;Описание`, saved in
+      Windows-1251) shows readable Cyrillic headers and descriptions on every
+      step and imports them readable, with the UI and the browser in English
+      as well as in Russian; a Windows-1252 file with accents (`Müller`,
+      `Café`) reads correctly with a Russian browser too. A UTF-8 file with a
+      BOM reads the same as without. A semicolon file whose memo cells are
+      quoted over several lines with commas inside still splits on `;`.
+- [ ] Import with a broken row (bad date/amount) → Check counts it as skipped
+      with the reason, the good rows import, and the result dialog lists the
+      skipped rows by reason and original row number: the line the row starts
+      on in the file, also with blank lines or a multi-line quoted cell above
+      it.
 - [ ] Category type guard: a category only goes on a transaction of its own
       type. CSV: an income row (positive amount) whose category cell names an
       expense category ("Food") gets a new income category "Food" (a second
-      "Food" under Income), never the expense one; with a constant
-      "Category" picked for every row, the rows of the other type import
-      without a category. API/MCP: `create-transaction` with an expense type
+      "Food" under Income), never the expense one. API/MCP: `create-transaction` with an expense type
       and an income category (or the reverse) returns 400 with
       `errors.categoryId` = "The category type must match the transaction
       type."; so does an update that switches the type but keeps the old
@@ -454,17 +1237,22 @@ navigation (single-pane vs sidebar).
 
 ## 5a. Imports — Apple Wallet
 
-Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN=true`.
+Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the default).
 
-- [ ] With `ECONUMO_IMPORT_SIMPLEFIN` unset, Apple Wallet and Import rules are
+- [ ] Econumo opened over plain http from another machine (e.g. `http://192.168.1.10:8181`):
+      Settings → SimpleFIN shows only "SimpleFIN needs Econumo opened over https (or on
+      localhost)…", no connect form; Settings → Data shows no "Sync SimpleFIN". Over https or
+      on localhost the form shows as usual. 📱
+- [ ] With `ECONUMO_IMPORT_SIMPLEFIN` unset, Settings lists SimpleFIN (on by default);
+      with `ECONUMO_IMPORT_SIMPLEFIN=false`, Apple Wallet and Import rules are
       available; SimpleFIN stays hidden, `/settings/simplefin` shows the
-      not-found page and "Sync bank connections" never appears. Apple Wallet
+      not-found page and "Sync SimpleFIN" never appears. Apple Wallet
       has no switch: a leftover `ECONUMO_IMPORT_APPLE_WALLET=false` in the
       environment changes nothing, and `econumo-config.js` carries no
       `IMPORT_APPLE_WALLET` key.
 
 - [ ] Settings → Data group has two rows 📱: "Import & export" (only the CSV
-      import/export rows; dialogs open as before) and "Apple Wallet" (its own page;
+      import/export rows; Import CSV opens the import wizard) and "Apple Wallet" (its own page;
       back returns to Settings), followed by "Clear cache and reload" as the
       group's last row on the Settings page itself (not inside Import & export).
 - [ ] Before connecting 📱: the Apple Wallet page explains the feature, lists
@@ -619,7 +1407,9 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN=true`.
       (toast with the outcome), Discard removes it.
 - [ ] Map card → account (the picker lists my accounts plus accounts shared
       with me as admin or user; guest-only shares are absent): the queue replays — toast "N imported, N matched, N skipped";
-      imported transactions appear on the account with the glyph; a same-amount
+      imported transactions appear on the account with the glyph; a tap a rule gave a payee
+      has no description (the payee names the merchant, the import details keep the bank's
+      text), an unclassified tap keeps the merchant text as its description; a same-amount
       hand-entered transaction within ±3 days is adopted (no duplicate) and shows
       the provenance card.
 - [ ] A card mapped to an account shared with me (two users, A shares "Joint"
@@ -655,10 +1445,11 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN=true`.
       Budget.
 - [ ] Inbox count 📱: the badge equals due recurring templates + pending invites +
       sources whose last sync failed/partially failed + failed imports + queued
-      imports; skipped rows are not counted.
-- [ ] Inbox page 📱: sections appear in order Due, To review, Sync problems,
-      Failed imports, Skipped (collapsed), Sharing; empty sections are hidden; with
-      nothing pending it reads "All caught up".
+      imports + suggested rules; skipped rows are not
+      counted.
+- [ ] Inbox page 📱: sections appear in order Due, To review, Suggested rules, Sync problems, Failed imports, Skipped (collapsed), Sharing; empty sections are hidden; with
+      nothing pending it reads "All caught up". On desktop the heading has no
+      breadcrumb above it (the Inbox is not part of Settings).
 - [ ] Inbox clears itself 📱: accepting/declining an invite, importing/skipping
       every queued row, and a successful re-sync each remove the item and lower
       the badge without a reload.
@@ -694,6 +1485,138 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN=true`.
       description, posted date); saving posts `import-queued-event` — the row
       leaves the Inbox and the transaction is created with the glyph; Skip moves
       a row to the Inbox's collapsed Skipped section, Restore brings it back.
+- [ ] Inbox's Suggested rules section 📱 (server with `ECONUMO_AI_DSN`, after new
+      imported transactions): under the section title a muted hint reads "AI-suggested rules for
+      automatically imported transactions. Tap one to review and save it."; each row shows the
+      match text, "→ <category> · <payee>" (whichever is set) and "<n> transactions" (no amount or date).
+      Dismiss removes the row and lowers the badge without a reload, and is disabled
+      offline. Tapping a row opens "Create an import rule" reading "Suggested for <n>
+      transactions" with the payee/description match, category and payee prefilled and
+      editable, and a live count. Cancel leaves the suggestion. Save creates the rule and
+      fills the empty fields of the suggestion's transactions: with no other import
+      matching it closes with "Updated <n> transactions"; otherwise it asks "Also apply
+      to all your imports?". Save is disabled offline and when neither a category nor a
+      payee is set. The category picker lists only categories of the suggestion's kind
+      (expense or income).
+- [ ] Suggested rule with a new payee 📱 (server with AI, an Apple Pay tap at a well-known chain
+      such as Starbucks that has no payee of that name yet, with "Auto-categorize" off so the
+      tap stays unfilled): the Suggested rules row reads
+      "→ <category> · Starbucks (new)" and the editor's payee field shows "Starbucks (new)". Dismiss
+      creates no payee (Settings → Payees unchanged). On another such suggestion, Save creates the
+      payee "Starbucks" (listed in Settings → Payees and in the transaction payee picker without a
+      reload), the rule naming it, and fills the transactions. If a payee of that name already
+      exists in another case or with punctuation (e.g. "starbucks."), the row and the editor show
+      that payee without "(new)" and Save creates none; when such a payee was created on another
+      device after the Inbox loaded, Save still creates none and the rule names that payee. If the only payee of that name is archived, the
+      row and the editor show no payee (no "(new)"), and Save creates none and saves the rule
+      without a payee. On a payee-only suggestion (no category) whose payee is archived, the
+      editor says "The suggested payee is archived. Choose a payee, or close." and Save stays off
+      until a payee or category is picked; when the payee is archived after the editor opened,
+      Save posts no rule (no error toast) and shows the same message. On a suggestion naming an
+      existing payee that is archived (in Settings → Payees) while the editor is open, Save posts
+      no rule, the payee field empties and the same message shows until a payee is picked or the
+      field is cleared. Picking another payee in the editor saves the rule with that payee and
+      creates none. With the network dropped right after tapping Save and Save tapped again,
+      Settings → Payees shows ONE "Starbucks".
+- [ ] Suggested rule retry 📱: when Save created the rule but the accept failed (an error
+      toast), Cancel, reopen the row and Save again: Import rules shows ONE rule for it, and an
+      edited match on the retry is saved into that same rule.
+- [ ] A readonly (lapsed trial) user sees no Suggested rules section and no suggestions in
+      the Inbox badge. 📱
+- [ ] Offline, on a device that never loaded the suggestions, the Inbox shows the offline
+      notice rather than loading forever. 📱
+- [ ] In the rule prompt after an edit, tapping "Create rule" twice quickly creates one rule. 📱
+- [ ] Suggestion creation (server with `ECONUMO_AI_DSN`): an Apple Pay tap at a merchant with
+      no matching rule, whose category or payee stays empty, adds a Suggested rules row to the
+      Inbox within about a minute, without a reload once the app is refocused (or within 60 s
+      of a SimpleFIN sync on the page that ran it); with no AI configured, none appears. 📱
+- [ ] Automatic assignment 📱 (server with `ECONUMO_AI_DSN`, "Auto-categorize" on): an Apple
+      Pay tap at a well-known merchant (e.g. Starbucks), no rule matching it, gets a category
+      and a payee within about a minute (the payee is created when the owner has none of that
+      name); a tap at an unknown local shop gets a category and no
+      payee. No Inbox item appears for the assignment itself. Without a reload (refocus the app
+      after an Apple Pay tap; within 60 s of a SimpleFIN sync on the page that ran it), the
+      transaction and the budget show the category and the new payee by name, and the payee is
+      in Settings → Payees and the transaction payee picker. A tap that gets a payee this way
+      loses its description (the merchant text, now the payee's job); one that gets only a
+      category keeps it, and so does a tap whose description was edited before the AI answered.
+      A SimpleFIN row given a payee keeps the bank's text as its description.
+- [ ] AI mark 📱: a tap the AI filled shows a small sparkle instead of the import arrow in the
+      account's list (on desktop, hovering it shows "Set by AI"), and its preview shows the same small
+      sparkle in front of the category name and in front of the payee name (the payee only when it has
+      one; no separate "Set by AI" line; hovering a sparkle shows "Set by AI"). A transaction the AI did not fill, or one a rule filled,
+      shows no sparkle (an imported one shows the import arrow). Changing anything on it by hand
+      (category, payee, description, amount, date, tag, labels or account; online, or offline
+      while the change waits to be sent) swaps the list's sparkle back to the import arrow and
+      drops both sparkles from the preview at once, and it stays that way after the sync; so does
+      dragging it into another day. Opening it and saving without a change, or dragging it to
+      another place within its day, keeps the sparkle. A
+      rule applied to it afterwards that fills its
+      empty payee removes the sparkle on every device after the next sync. "Set by AI" reads in
+      all 11 languages.
+- [ ] Automatic assignment never changes a value already set 📱: a payee a rule set is kept
+      while the AI fills the empty category. A tap whose category a rule set (payee left empty),
+      or one given a category by hand within the minute before the AI answers, gets nothing
+      assigned: its payee stays empty, though a Suggested rules row may still appear for it.
+- [ ] With "Auto-categorize" off 📱, new taps stay without a category
+      and payee (rule suggestions still appear while "Suggest rules" is on); with both switches
+      off nothing is assigned or suggested.
+- [ ] Rule suggestions for auto-filled taps 📱: with both switches on, taps at the same merchant
+      are filled AND listed under Suggested rules ("<n> transactions"); saving the rule fills
+      nothing more on them and closes with no "Updated 0 transactions" toast. Changing anything on
+      one tap by hand (even only its description) removes it from that suggestion.
+- [ ] A hand edit after an AI fill 📱: change an auto-filled tap's category (or payee) by hand,
+      then set it back to the value the AI chose: the tap is no longer listed under that Suggested
+      rules row. Giving it another category and clearing its payee also removes it (it never
+      comes back under a suggestion it disagrees with). Editing only its description or amount
+      removes it too; saving it without a change keeps it listed. The same holds
+      for a category or description changed through the MCP `update_transaction` tool, and a
+      category or tag changed through `bulk_update_transactions`.
+- [ ] With both switches on and a Suggested rules row that sets only a payee (no category) for a
+      merchant, a new tap there still gets a category within about a minute and is listed under
+      that row; with "Auto-categorize" off it is only listed, with no AI call. 📱
+- [ ] Two taps at the same new merchant a second apart give ONE Suggested rules row with
+      "2 transactions". 📱
+- [ ] On a server with only `model`, a Suggested rules row keeps the chat model's category and gets a
+      payee only when the merchant matches an existing payee name exactly; with both `model` and
+      `decision_model` an existing payee with a similar name is picked by the decision. 📱
+- [ ] A payee-only expense suggestion never takes an income row from the same merchant (a refund
+      gets its own row, read as income). 📱
+- [ ] Accepting a suggestion whose transaction already had a payee set by hand fills only the
+      category; "Apply to all imports" afterwards counts that transaction as edited and, without
+      "include edited", leaves its payee alone. 📱
+- [ ] If the suggestion list fails to load, the Inbox shows the import error and Retry loads
+      it again. 📱
+- [ ] Archive the category of an open suggestion, then tap the same merchant again: a new
+      Suggested rules row appears with a current category, the tap is not lost. 📱
+- [ ] Suggested rule retry after the rule was deleted in Import rules: Save creates a new rule and
+      the suggestion is accepted (no endless error). 📱
+- [ ] In the rule prompt after an edit, if counting all imports fails after Apply, the dialog
+      closes (the rule is saved) instead of showing "Loading" forever. 📱
+- [ ] Suggested rule Save on a flaky connection (drop the network right after tapping Save, then
+      Save again): Import rules shows ONE rule, and the suggestion leaves the Inbox without an
+      error. Dismiss retried the same way leaves no error either. 📱
+- [ ] Suggested rules list stays in the same order between visits (oldest first). 📱
+- [ ] Suggestions come only from live imports: the first SimpleFIN sync's rows older than a
+      week, and the queue replayed by mapping a card to an account, suggest nothing. A
+      transfer, or a row the owner's rules already fully classify, suggests nothing. 📱
+- [ ] A partner's tap on a shared account suggests to the account owner only: it appears in the
+      owner's Inbox and never in the partner's. 📱
+- [ ] Repeat taps at the same merchant (income and expense kept apart) join the one open
+      suggestion: its "<n> transactions" count grows and no second row appears; a different
+      merchant gets its own row. 📱
+- [ ] Dismiss, then the next tap at that merchant suggests again (dismissal is not
+      remembered). 📱
+- [ ] The "Suggest rules" AI switch 📱: with it off there is no Suggested rules section and its
+      rows leave the badge; switching it back on shows its open rows again.
+- [ ] Switching "Use AI features" off clears Suggested rules from the Inbox and the badge at
+      once; they do not come back after switching it on again. 📱
+- [ ] The AI match text in "Create an import rule" (server with AI): opening the editor from an
+      imported transaction fills the match with a short merchant text found in the payee,
+      at least 3 characters (a row with no payee text keeps the default and sends no AI request), still editable; with no
+      AI, offline, a readonly account or a transaction a rule classified (the prompt updates
+      that rule) it stays the plain default, and an answer arriving after "Create rule" was
+      pressed changes nothing. 📱
 - [ ] A second tap with the same amount on the same card within ±3 days of a
       hand-entered transaction of that amount is adopted (no duplicate); a tap
       already linked from this source is never adopted twice.
@@ -725,9 +1648,15 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN=true`.
 
 Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fresh setup token.
 
-- [ ] Settings → SimpleFIN on a device with no key: the connect form asks for a
-      setup token and a passphrase (+ repeat); a passphrase under 8 characters or
-      a mismatch is rejected inline before any request. 📱
+- [ ] Settings → SimpleFIN on a device with no key: one card holds the intro, the setup
+      token and passphrase (+ repeat) fields, each a card-style field with its label
+      inside (as in the transaction and account dialogs); a passphrase under 8
+      characters or a mismatch is rejected inline before any request. 📱
+- [ ] The connect card and the foot of the connected page both say Econumo is not
+      affiliated with SimpleFIN and that SimpleFIN Bridge is used at the user's own
+      risk. 📱
+- [ ] Under the setup token field, "SimpleFIN Bridge" in the help line is a link that opens
+      https://bridge.simplefin.org/ in a new tab (in every UI language). 📱
 - [ ] Connect: after "Connect" the page lists the bridge's accounts under "Needs mapping",
       the source row reads "Never synced", and the network log shows
       `create-source` carrying `credentialCiphertext` starting `v1:` — the access
@@ -735,13 +1664,28 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       bodies.
 - [ ] A used/invalid setup token shows the server's error inline; nothing is
       created (Settings → SimpleFIN still shows the connect form after reload).
-- [ ] Second device (or same browser after "Forget this device"): the page shows
+- [ ] Sign out and back in on an unlocked browser (same user): Settings → SimpleFIN asks for
+      the passphrase again; the login form still has the remembered email when "Remember
+      me" was on. 📱
+- [ ] Second device (or the same browser after its site data is cleared): the page shows
       the unlock prompt; a wrong passphrase reads "Wrong passphrase."; the right
       one lists the accounts. 📱
-- [ ] "Forget this device" returns the page to the unlock prompt; "Reconnect"
+- [ ] "Reconnect"
       from the unlock prompt with "I forgot my passphrase" ticked accepts a new
       setup token + new passphrase and replaces the connection (account mappings
       kept).
+- [ ] Connected page layout 📱: the sync card has the source name and last-synced time
+      over a divider, then "Sync now" and, before the first sync, "From" with a calendar
+      date picker (a sheet on a phone); after it, "Syncs transactions since <date>" (3 days
+      before the last sync) with a "Change" link that opens the picker, back to the text
+      after the next sync; "Import history" is a card row with a chevron (shown once a run
+      exists); a bridge account with nothing queued shows its currency, not "0 to
+      review"; only Reconnect and the red "Disconnect SimpleFIN" sit centered at the
+      bottom (there is no "Forget this device"). "Reconnect" there opens the reconnect form with a Cancel
+      that returns to the page.
+- [ ] "Disconnect SimpleFIN" asks "Disconnect SimpleFIN?"; confirming removes the
+      source (the page shows the connect form without a passphrase, the key stays on
+      the device) and keeps the previously imported transactions.
 - [ ] After that passphrase reset, a device still unlocked under the OLD
       passphrase opens Settings → SimpleFIN to the unlock prompt reading "Your
       passphrase was changed on another device…" (not the reconnect form); the
@@ -750,16 +1694,16 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       toasts "{n} imported, {m} matched, {s} skipped"; the imported transactions
       carry the Imported badge and their provenance sheet names the SimpleFIN
       source.
-- [ ] Mapping a bridge account onto an account in another currency (USD bank →
-      EUR account) is refused with the "The card's currency does not match the
-      account's currency." error.
+- [ ] Mapping a SimpleFIN account onto an account in another currency (USD bank →
+      EUR account) is refused with "The currency of this imported account does not
+      match the selected account."
 - [ ] "Sync now" pulls new transactions for a mapped account; a fully completed
       run toasts "{n} imported, {m} matched" (a partial or failed run shows no
       toast — the run summary card is the only record of it).
 - [ ] Sync with a "From" date after today, or a range longer than 400 days, is
       accepted by the form (there is no client-side check) but rejected by the
       server (`import.sync_range_invalid`) and surfaced as a toast; "From"
-      defaults to 3 days before the last sync (30 days back before the first).
+      (after "Change" once synced) defaults to 3 days before the last sync (30 days back before the first).
 - [ ] Sync twice with the same window: the second run reports 0 imported, 0
       matched (exact duplicates are skipped) and the last-synced timestamp
       advances.
@@ -791,7 +1735,13 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
 - [ ] Run detail names each row's bank account the way the run summary does
       (the bank's own account name, falling back to the bridge id) — never a
       bare `ACT-…` id when the source's accounts are known. 📱
-- [ ] Settings → Data: "Sync bank connections" is absent without a SimpleFIN
+- [ ] Sidebar sync button 📱: with SimpleFIN connected and unlocked on this device, a tap
+      also syncs SimpleFIN and, when anything came in, toasts "N imported, M matched, F
+      failed"; a second tap within 10 minutes (or a tap within 10 minutes of a sync from the
+      SimpleFIN page) only refreshes, no new run in Import history. After 10 minutes a tap
+      syncs again. Locked on this device, on plain http or with SimpleFIN off, a tap never
+      syncs and never asks for the passphrase. The SimpleFIN page's Sync now has no limit.
+- [ ] Settings → Data: "Sync SimpleFIN" is absent without a SimpleFIN
       source; with one and a locked device it navigates to Settings →
       SimpleFIN; unlocked it syncs every pull source and toasts the totals; the
       row is disabled (not clickable, dimmed) while the syncs run. 📱
@@ -802,8 +1752,24 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       status, counts and errors; a run opens its detail
       (`/settings/simplefin/history/<id>`, back returns to the list); a
       transaction deleted after import shows struck-through with "Deleted
-      since"; queued rows read "Waiting for review". Rows have no actions in
-      this version. 📱
+      since"; queued rows read "Waiting for review". Only a "Deleted since"
+      row opens: a dialog with the payee, amount, Account (the bank's name),
+      date, the deleted explanation and "Import again" (see below); the other
+      rows have no actions. 📱
+- [ ] Import again 📱: delete an imported SimpleFIN transaction, then sync again — it is
+      NOT re-imported. Open its "Deleted since" row in the run detail → "Import again":
+      the dialog closes with "Imported again", the row reads Imported (no strike-through)
+      in the same place in the same run, and the transaction is back on the account. Offline the button is
+      disabled. The same works for an Apple Wallet tap from Apple Wallet → Import history.
+- [ ] Card payment as a transfer 📱: enter a transfer checking → credit card by hand,
+      then sync SimpleFIN with both accounts mapped. The checking debit and the card's
+      payment credit (same amount, within 3 days) are both matched to that one transfer
+      (matched count 2, no new income or expense), in one sync or in two. A transfer in
+      two currencies matches the card side by the recipient amount. Fixing an earlier
+      wrong import: delete the income transaction the card payment created, enter the
+      transfer, open the deleted row → "Import again" toasts "Matched to an existing
+      transaction" and creates nothing; the run summary now counts it as matched (one
+      fewer imported, one more matched) and the row stays where it was.
 - [ ] Apple Wallet → status card → "Import history" (shown once a tap has
       arrived; `/settings/apple-wallet/history`; crumbs Settings › Apple
       Wallet) lists every tap newest first, grouped by day on the device's
@@ -825,7 +1791,8 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       tap — the row reads Imported, it leaves the Inbox's Skipped list, and no
       unskip happens if the form is cancelled. A Waiting row says it is waiting
       in the Inbox and offers the same button; a Deleted-since row says it was
-      imported and deleted later, with no button.
+      imported and deleted later and offers "Import again" instead (no "Create
+      transaction").
 - [ ] Rate limits: the 6th `claim-setup-token` within 15 minutes and the 11th
       `sync-source` return 429 with the standard envelope.
 - [ ] Ingest-scoped PATs get 401 on every SimpleFIN endpoint; a read-only
@@ -861,6 +1828,18 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       Wallet tap imported straight away) gets one step: "Apply this rule to N
       matching transactions across your imports?". Rules created from the
       prompt or the Import rules page apply to imports from every provider.
+- [ ] The live "Matches N transactions" line (prompt, suggestion editor, Import
+      rules editor) counts every transaction the rule matches, also the ones it
+      already classified (re-opening a rule already applied still shows its
+      matches, not 0). While the count cannot be loaded (server error) the line
+      stays empty instead of "Loading your data".
+- [ ] The apply question appears only when the rule would change at least one
+      other transaction: after "Create rule", if nothing else in that import
+      would change, the run step is skipped (straight to "Also apply to all
+      your imports?" when older imports would change); if nothing anywhere
+      would change, the dialog just closes. The edited transaction itself is
+      never counted. The all-imports step is likewise skipped after applying
+      to the run when no other import would change.
 - [ ] A transaction that a rule classified (Import rules page shows the rule):
       changing its category offers "Update rule" (match shown read-only, no
       editor) rather than a second rule; the rule's targets change.
@@ -886,7 +1865,7 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       (type to search, "Not set" when empty) and the tag/label chips;
       Skip replaces them with "Matching transactions are not imported".
       As in the transaction dialog, typing a new name in Category or Payee
-      offers "Add «name»", which creates it and selects it, and the Tags "+"
+      offers "Add «name»", which creates it and selects it, and the Tag & labels "+"
       creates a tag or label and ticks it. The Category card's Expense / Income
       switch picks which kind the list shows and which kind a new category
       gets; switching it to the other kind clears a picked category. Only your own categories, payees, tags and labels are offered
@@ -943,14 +1922,51 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       on a phone) as the transaction dialog.
 - [ ] Recurring settings page groups rules by account; actions are gated by
       write permission on shared accounts.
+- [ ] 📱 "Ends on" in the create/edit form is a small line inside the Repeats
+      card, optional, with a clear button; empty reads "Never" and means the
+      rule repeats forever. An active rule with an end date reads
+      "Monthly · Until {date}" in the recurring list. Create with an end date earlier than the
+      first payment is refused with an error on that field. Editing a rule to an
+      end date earlier than its next payment completes it on save (it moves to
+      the "Completed" block).
+- [ ] The end date is inclusive: a rule ending on the 15th still has its
+      payment due on the 15th. Post (or Skip) the last payment on or before the
+      end date: the rule completes automatically and leaves the active list; a
+      payment after the end date is never offered.
+- [ ] 📱 Settings → Recurring shows a collapsed "Completed (N)" block below the
+      active rules: closed by default, hidden when N is 0, newest completion
+      first, each row reading "Ended {date}". Tapping a row opens the same
+      preview/edit flow as an active rule; Edit and Save keep it completed.
+- [ ] 📱 Row menu of an active rule: Post, Edit, Complete, Delete. Complete asks
+      for confirmation ("No more payments will be expected. Transactions already
+      posted stay."); confirming moves the rule to "Completed (N)", cancelling
+      changes nothing. Transactions already posted stay.
+- [ ] 📱 Row menu of a completed rule: Edit, Uncomplete, Delete (no Post, no Skip,
+      no confirmation on Uncomplete). Uncomplete returns the rule to the active
+      list; when its end date had already passed it also clears the end date, so
+      the rule repeats again from its next payment (set a new end in Edit).
+      A completed rule's preview shows "Ended {date}" and no Post/Skip.
+- [ ] 📱 The edit dialog's "Ends on" line ends with "Complete now" (same
+      confirmation as the row menu) for an active rule and "Uncomplete" for a
+      completed one; the dialog closes after either. A new rule's dialog shows
+      neither, and the recurring preview has no such button.
+- [ ] Complete and Uncomplete are disabled offline (the other write controls'
+      offline rule applies); they work again once back online.
+- [ ] A completed rule is gone from the Inbox Due section and the Inbox badge,
+      from the account page's not-posted rows, from global search's "Recurring"
+      group, and from the Budget/Plan upcoming hints and still-due lists; its
+      posted transactions keep the repeat badge.
+- [ ] A transaction posted by a completed rule: its "Recurring · Monthly · Ended
+      {date}" row still opens the rule (edit form). For an active rule the row
+      reads "Recurring · Monthly" as before.
 
 ## 7. Classifications (categories, tags, labels, payees)
 
 For **each** of categories / tags / payees (and labels inside the tags page):
 
 - [ ] 📱 Create, rename, change icon (and type/kind where applicable:
-      expense/income category tabs, kind toggle — "Budget tag" is the tag entity,
-      "Reporting tag" is the label entity; kind locked after creation).
+      expense/income category tabs, kind toggle — "Tag" is the tag entity,
+      "Label" is the label entity; kind locked after creation).
 - [ ] Archive → item leaves active lists and pickers but history keeps it;
       unarchive restores; "active only" switch reveals archived entries.
 - [ ] Delete an unused item; deleting one in use warns / behaves per rules.
@@ -960,6 +1976,13 @@ For **each** of categories / tags / payees (and labels inside the tags page):
 - [ ] Manual sort dialog + drag reorder persists order across reload and is
       reflected in transaction-dialog pickers.
 - [ ] Search (inline on desktop, search dialog on compact) and empty states.
+- [ ] 📱 A search field with text shows a ✕ at its right end (account page
+      transaction search, the settings lists, every picker sheet's search and
+      the desktop Currency dropdown); one tap empties it, restores the full
+      list and leaves the cursor in the field. The ✕ is not a Tab stop. An
+      empty field shows no ✕. Global search keeps its own ✕, which closes
+      search; the transaction form's inline Category / payee / account fields
+      on desktop have none.
 - [ ] Creating from within the transaction dialog (create-on-type) lands the
       item in the settings list too.
 
@@ -1027,10 +2050,10 @@ and on tablet/phone only with a hardware keyboard.
       schedule row opens the template form (search closes).
 - [ ] Keyboard: ↑/↓ move the highlight, Enter opens the highlighted row, Esc
       closes search.
-- [ ] 📱 On a phone the search field reads "Search" with a ✕ to its right, and
-      a full-width Close button sits at the bottom; each closes the search, the
-      ✕ stays reachable while the on-screen keyboard is up, and the list
-      scrolls between the field and the Close button.
+- [ ] 📱 On a phone the search field reads "Search" with a ✕ to its right that
+      closes the search and stays reachable while the on-screen keyboard is up;
+      there is no Close button at the bottom, and the list scrolls below the
+      field down to the bottom of the screen.
 
 ## 8. Currencies
 
@@ -1057,6 +2080,11 @@ and on tablet/phone only with a hardware keyboard.
 - [ ] Budget table: budgeted / spent / available columns; expanding an element
       shows details; totals row; uncategorized and labels sections appear with
       info notes when relevant.
+- [ ] MCP `get_budget` Available: with 160 planned and 159.55 spent in a budget's first month, the app
+      shows 0.45 under Available while `get_budget` returns `available` -159.55 and `budgeted` 160. The
+      tool description (`tools/list`) and the budget prompts' glossary both say that the money left is
+      `available + budgeted` and that a savings row's `available` is already `budgeted - spent`; asked
+      "how much is left in Outings?", an MCP client answers 0.45.
 - [ ] Plan grid: a tag with spending in the window expands like in the Budget
       view, one read-only line per category its transactions carry
       (Uncategorized for tagged rows without a category), each with that
@@ -1080,10 +2108,14 @@ and on tablet/phone only with a hardware keyboard.
       The new value shows on the row and survives a reload, while the
       Expenses / Income totals, Balance and the Archived line still leave
       archived plans out.
-- [ ] 📱 Section order: the Reporting tags folder is the last expense section,
+- [ ] 📱 Section order: the Labels folder is the last expense section,
       below Uncategorized and Archived (desktop: right above the Total row;
       phone: right above the Total card), and still shows when neither of those
       has anything to show.
+- [ ] 📱 The Labels folder line shows in every month, also when no label
+      has spending that month (and for a user with no labels): unfolded, it
+      reads "No labelled spending this month" in grey; in a month with
+      labelled spending it lists only the labels that have some.
 - [ ] "Budget" / "Plan" (desktop and tablet) are plain words at the start
       of the month row, the current one underlined and bold. Switching between
       /budget and /plan moves neither the two words nor the ‹ › arrows by a
@@ -1094,13 +2126,16 @@ and on tablet/phone only with a hardware keyboard.
 - [ ] 📱 The main menu's "Budget & Plan" link opens the view last opened on
       this device (/budget or /plan), also after a reload, with the month
       last shown there. Opening the app at / (the home-screen icon, the
-      logo) shows that same view and does not reset the link to Budget. The selected month is shared by both views: pick a
+      logo) shows that same view and does not reset the link to Budget. A
+      browser that never opened either view (fresh profile, cleared site
+      data) opens the Plan at / and the link points to /plan; on a phone that
+      is the same month view as Budget. The selected month is shared by both views: pick a
       month in the strip on /budget (or page with ‹ › on /plan), switch
       Budget ↔ Plan (and back), and the same month is still selected.
 - [ ] Budget view (desktop and tablet) uses the phone's order: Income
       (Planned · Received · To receive), Savings (Planned · Saved · Balance, only with
       savings accounts), Expenses (Budget · Spent · Available: folders, No
-      folder, Uncategorized, Archived, Reporting tags), then the Total row
+      folder, Uncategorized, Archived, Labels), then the Total row
       and the lines Income, Expenses, "Transfers outside budget" (only when not zero),
       Savings, Total savings and Balance at month end. Each section header
       folds its section; a folded header shows the section's sums in its
@@ -1160,7 +2195,7 @@ and on tablet/phone only with a hardware keyboard.
       - a category inside an unfolded envelope: Edit, Archive, Merge into…,
         Delete, the same way;
       - a savings row: Edit (the account) only, no Change currency, in both
-        the Budget view and the Plan grid; a reporting tag: Edit ("Edit (no
+        the Budget view and the Plan grid; a label: Edit ("Edit (no
         access)" for another user's tag);
       - a folder line: New envelope, New category, New tag (expense folders
         only), Edit (rename), Delete folder (greyed out as "Delete folder (not
@@ -1173,10 +2208,10 @@ and on tablet/phone only with a hardware keyboard.
       New category asks for a name and icon only (the type is the section's)
       and the category shows at once at the top of the folder the menu
       belongs to (or No folder). New tag asks for a name only, with no
-      Budget/Reporting choice (it always makes a budget tag), and the tag
+      Tag/Label choice (it always makes a tag), and the tag
       shows at once at the top of the folder the menu belongs to (or No
       folder), in the Budget view and the Plan grid alike, and appears on the
-      Tags page under Budget tags; a name a reporting tag already holds is
+      Tags & labels page under Tags; a name a label already holds is
       refused in the dialog, which stays open. New account opens the account dialog; the
       new account shows as a savings row of this budget.
       Regression: an income folder must stay under Income after a reload,
@@ -1203,7 +2238,7 @@ and on tablet/phone only with a hardware keyboard.
       it is empty (dragging across sections is not possible, and the server
       refuses it with "A folder cannot contain both income and expenses").
 - [ ] Budget view lines highlight on hover like rows (pointer cursor): the
-      Income, Savings and Expenses lines, folder lines, and Reporting tags. A
+      Income, Savings and Expenses lines, folder lines, and Labels. A
       click anywhere on such a line folds it, its sums included; in Edit
       structure the grip and the folder's "⋮" menu (and the menu's
       items) keep their own action and do not fold.
@@ -1333,8 +2368,8 @@ and on tablet/phone only with a hardware keyboard.
 - [ ] 📱 **Plan grid header and window** (desktop and tablet): there is
       ONE row of months — the grid's sticky month row, no strip above it. It
       starts with `Budget · Plan ‹ ›` over the names, then the month names
-      over their columns, also while the page scrolls. The month names are
-      plain labels (a click does nothing); the CURRENT calendar month's name
+      over their columns, also while the page scrolls. A click on a month
+      name highlights its column (see Plan crosshair); the CURRENT calendar month's name
       is bold, and no column is tinted. The window starts one month before the
       month selected in the Budget view. ‹ › move the window by one month,
       disabled at the budget's first and last month. Switching Budget ↔ Plan
@@ -1342,11 +2377,17 @@ and on tablet/phone only with a hardware keyboard.
 - [ ] Plan crosshair: selecting a month cell (click or arrows) lightly
       highlights its whole row and its whole month column — the month
       header, section/folder lines, every row and the totals; moving the
-      selection moves both. Clicking a name
-      or a folder line highlights nothing new (the previous selection stays).
+      selection moves both. A click anywhere else in the grid moves the
+      highlight too (the selected cell keeps its ring for the keyboard, and
+      the highlight returns to it once the selection moves): a month header highlights its
+      column alone, a name its row alone, and a month of a section, folder,
+      envelope-category, tag-group or totals line both that line and that
+      month. With nothing selected yet, ↑ / ↓ / ← / → after such a click
+      select a cell in the clicked month (in the clicked row when it is an
+      element row).
 - [ ] Plan keyboard stops, desktop: the keyboard cursor lives only in month
       cells. A name is never selected (by click or keys) and a click on it
-      does nothing — only its chevron folds the row's breakdown, and editing
+      only highlights its row — only its chevron folds the row's breakdown, and editing
       the element is the row ⋮ menu's Edit (Enter, Space, ← / → and Ctrl/⌘+C
       on the grid never open a dialog, fold a row or copy a name). Section
       and folder lines (including "No folder") are no stops either: ↑ / ↓ go
@@ -1405,12 +2446,17 @@ and on tablet/phone only with a hardware keyboard.
       shows NO figures by default, folded or open (an empty folder no dashes
       either). Its sums, when shown, use the same `actual · plan` form (`— · 55`
       when nothing happened yet against a plan), on one line. Hovering a line
-      shows a Σ button before
-      its ⋮ (on a tablet Σ shows without hover); Σ shows that line's sums
+      shows a Σ button before its ⋮; the ⋮'s room is kept while it is hidden,
+      so the Σ does not move when the ⋮ appears (on a tablet both show
+      without hover); Σ shows that line's sums
       and stays visible, pressed, until pressed again — only that line, and
       the choice survives a reload (per device). Hovering one month cell of
       an open line shows a Σ in that cell: clicking it shows that month's sum
-      only (click the sum to hide it again; also remembered per device). A section/folder line sums
+      only (click the sum to hide it again; also remembered per device). The
+      line's Σ overrides the months' own choices: after showing two months
+      one by one, the line's Σ shows every month, and pressing it again hides
+      every month, the first column included. A shown month with nothing to
+      sum reads as a dash. A section/folder line sums
       every row listed under it (the Archived line shows its rows' actuals,
       with no plan). A section with folders groups its loose rows under a "No
       folder" line. A click on a line folds it; folds are shared with the
@@ -2107,14 +3153,421 @@ and on tablet/phone only with a hardware keyboard.
       carry unmet plans.
 - [ ] 📱 Tapping an item's name never opens a sheet: on an envelope/tag with
       children it folds/unfolds them (chevron in place of the icon), on any
-      other row — expense, income, savings, a child, a reporting tag — it does
+      other row — expense, income, savings, a child, a label — it does
       nothing. Tapping a child's Spent opens its transactions directly.
-- [ ] 📱 Tapping a reporting tag's Spent opens its sheet ("kid-A · July"):
+- [ ] 📱 Tapping a label's Spent opens its sheet ("kid-A · July"):
       Spent only, no comments, no "Set budget", and "Transactions", which
       lists that tag's transactions for the month. The pencil opens the
-      reporting tag's own edit dialog (kind locked) in place of the sheet; it
-      is greyed out for a reporting tag that belongs to another user. A rename
+      label's own edit dialog (kind locked) in place of the sheet; it
+      is greyed out for a label that belongs to another user. A rename
       shows on the row at once.
+
+### Debts
+
+A debt is a loan tracked on an expense category or an envelope of a budget
+(`internal/debt`); it is not an account and not a budget row, so it shows in no
+account list, account total or net worth, and the element keeps its own plans,
+comments, spending, folder and position. A debt belongs to one budget, not to a
+user: everyone who may plan in that budget manages it, a guest reads it, and only
+payments on the budget's member accounts count. An element has one active debt
+plus a history of paid-off ones. Share a budget with a partner ("Can edit") and a
+guest, and in it have a top-level expense category "Car" (USD) with a plan of
+500.00 and a debt "Car" (payment 500.00 monthly) finished up (amount borrowed
+10,000.00, start date four months ago, last payment date 20 months out), and add
+a second budget member account in USD, before running these.
+
+- [ ] 📱 Settings has no Debts entry and `/settings/debts` is not a page: a debt
+      is reached only from the row of its category or envelope.
+- [ ] 📱 **Track as debt** (⋮ menu of a top-level expense category row or of an
+      envelope, in the Budget view and the Plan grid, on a phone or tablet in the Budget view's edit mode,
+      for anyone who may
+      plan in an unarchived budget) opens a short form: the header shows the
+      element's icon and name, and there is only the Payment card (amount and
+      "every month ▾"); no name, icon, category picker, "Which payments count"
+      lines or Budget row, and no currency line (the payment shows the element's
+      symbol). The Payment is prefilled, still editable: this period's plan or
+      its spending so far, whichever is larger, else the average spending of the
+      three periods before (left empty when all are 0); typing before the
+      figures arrive keeps what was typed. Saving creates the debt and opens its review screen. The entry is
+      not offered on an archived element, on income, a tag, a savings row or
+      Uncategorized, nor on a category inside an envelope (the envelope itself
+      has it), nor to a guest, nor in an archived budget; once the element has an
+      active debt, or a paid-off one, the menu has one "Debt" submenu instead (Track as debt only without an
+      active debt, Debt details, Move debt to… for an active debt, Mark as paid off for set-up debts, Past
+      debts (N), a separator, Delete debt in red); with neither, a lone "Track as debt"; a guest or an
+      archived budget gets a lone "Debt details". On a phone the submenu opens by tap.
+- [ ] 📱 **Move debt to…**: on a category carrying an active debt, the dialog lists the budget's other
+      top-level expense categories and envelopes in the debt's currency that carry no active debt, not
+      archived (an envelope says "All its spending counts as payments"); with none it says why. Picking
+      an envelope moves the debt: the category row loses its debt line, the envelope row shows it, the
+      review keeps the amount borrowed, statements and rate changes, and its payments become the
+      envelope's spending. The category can then be moved into the envelope. A paid-off debt has no such
+      item; a refusal (another device gave the target a debt) shows under the list. Offline the items are
+      disabled.
+- [ ] 📱 On a 360 px wide phone the Payment card and the "every month ▾" card sit side by side
+      at the same height.
+- [ ] 📱 **Start date only when needed**: the create form has no start date field. Create a debt on an element whose
+      previous debt ended on a given date, then pick a start date on or before it
+      through the field that appears after a refusal: "The start date must be after the end of the
+      previous debt on this category or envelope." is shown under it; a later date saves.
+- [ ] **The element keeps everything**: after tracking a debt on "Car" its plans,
+      comments, Spent, Available, folder, position and drill-down are exactly as before, and
+      so are its folder's and envelope's totals and the Totals block; the same on the
+      Plan grid. No "Debts" block and no debt row exists anywhere; tracking a debt on a
+      category inside a folder leaves it in the folder, and on an envelope the envelope's
+      children and sums are unchanged.
+- [ ] 📱 **The row shows the debt**: under the element's name a quiet line gives payments left and the
+      payoff month (e.g. "36 payments left · paid off by Mar 2029"), opening the debt's
+      review; a debt not set up shows "Finish setup" to anyone who may plan and nothing to a
+      guest; a paid-off debt reads "Paid off" in the period it was paid off or before and the row
+      shows no debt in later periods. On a phone the item sheet has a debt line laid out like the
+      comments line under it: "N payments left" with "Paid off by <month>" muted under it (no
+      month-end balance or "paid off N months earlier" line), and a "Debt details" link (or
+      "Finish setup") across from them, styled like "Add comment"; on the Plan grid each cell
+      shows the debt in force in its own month. Spent, Planned and Available figures are the
+      element's own in every case.
+- [ ] 📱 **Past months show the debt then**: in a month the debt was in force the row shows it, in
+      a month before the debt started or after it was paid off the row shows none (a newer debt
+      on the same element shows in its own months).
+- [ ] **Payments are the element's Spent**: an EXPENSE in the element's category (an envelope's child
+      categories) dated from the debt's start (any date while not set up) counts as a payment;
+      transfers never do; an expense carrying a tag counted on its tag row, and one on a savings
+      member account, is not a payment; a category added to the envelope later counts from then on.
+      A debt not set up still matches: such payments show in its payment list with interest 0.
+- [ ] 📱 **A plan above the scheduled payment is an extra**: plan the element for a coming month above
+      its regular payment (500.00 payment, plan 5,000.00): the debt's payoff and payments left move
+      earlier on the row and in the review, and the same plan is the element's ordinary plan (Planned,
+      Available, Totals unchanged by the debt). A plan below the scheduled amount in the current or a
+      future month shows in red on the element's row (a plan of 0 too, an empty plan not); an expense
+      hint of "plan below spent plus upcoming" is not shown on the row while its debt is active.
+      Months before the debt starts or after it ends are ordinary: editable, never an extra.
+- [ ] 📱 **Mark as paid off with a date** (review screen's Danger zone tab, or the element's ⋮ menu; set-up
+      debts only, asks first with a date field defaulting to today): the debt becomes paid off as of
+      that date: "Paid off" shows in the review, the payment list keeps its history, a statement of 0
+      is added to the Balance tab's history as "Marked paid off" (one entered that day is replaced),
+      payments after the date no longer count as payments (they stay in the element's Spent), the
+      element is a regular element again and its menu offers "Track as debt" and "Past debts (1)".
+      The date picker offers only possible days (after the start date, no earlier than the latest statement,
+      no later than today; Balance statement dates, rate-change dates, the Return by day and Settings' Last
+      payment date are limited the same way); a date the server still refuses shows under the field with
+      the specific reason ("can't be in the future", "after the loan's start", "on or after the latest
+      statement"); the debt can be marked while it still owes (refinancing: mark the old debt paid
+      off, then track a new one on the same element, starting after the old end). A debt not set up
+      cannot be marked paid off.
+- [ ] 📱 **Reopen** (Danger zone of a paid-off debt, opened from "Past debts"): removes the end, the status and the
+      closing statement of 0, payments after the old end count again, and the debt is the element's active
+      one; it is how a wrong paid-off date is fixed (reopen, mark again with the right date). Refused with a
+      message when the element already has an active debt or a debt that started after it, and when the
+      element can no longer carry a debt (it was moved into an envelope). Reopening is not offered to a guest.
+- [ ] 📱 **Past debts (N)** (⋮ menu of an element with paid-off debts): a short list newest first (start and end
+      dates, amount borrowed) opening each debt's review read-only: Overview, Balance (summary and
+      history, no forms) and a Danger zone with Reopen and Delete only; no Settings tab, no Finish setup, no
+      reconcile or rate-change forms and no delete buttons on the Balance tab. The list's opening fires its
+      analytics event.
+- [ ] 📱 **Envelope rules**: dragging or moving a category with an ACTIVE debt into an envelope (move-element,
+      the envelope's category picker in create and edit) is refused with "A category that tracks a debt cannot
+      go into an envelope" (after a drag as a toast, the row back where it was; in the envelope dialog under
+      its categories, the dialog staying open), also through the MCP; a category with only paid-off debts can go in; adding a
+      category to an envelope that carries a debt is allowed and its expenses count as payments from then on.
+      A category inside an envelope has no "Track as debt" (the envelope has).
+- [ ] **Element currency change** (change the currency of a category or envelope row in the budget): the active
+      debt follows it (stored numbers kept and read in the new currency, payments converted and split
+      again, no statement added); a paid-off debt on that element keeps the currency it ended in, and
+      takes the element's currency when reopened. Changing the BUDGET's currency moves the active debt of
+      a category whose row never had a currency of its own (it showed the budget's) to the new currency;
+      a row with its own currency keeps its debt where it is. The debt screens refresh at once after an
+      element currency change and after any envelope edit (create, edit, delete, a category dragged in or out).
+- [ ] **Deleting**: deleting the category or the envelope deletes the debts attached to it, active and past,
+      with their history; a partner or guest deleting their own category that carries a shared debt succeeds.
+      Merging category A into B moves A's debts to B only when B has no debt at all, is a top-level
+      category and its row has the same currency; otherwise A's debts are deleted with it. Payee and
+      label deletes and merges, and tag merges, never touch debts; deleting a tag can add payments:
+      the expenses it carried in the debt's category now count for the debt (the debt's figures refresh
+      at once). Deleting a debt (review screen's Danger zone, or the element's menu) asks first: "The debt
+      and its history are deleted. The plans and transactions of its category or envelope are not
+      changed."; afterwards the element's plans, comments and transactions are untouched; it is offered
+      on active and past debts, and a guest cannot.
+- [ ] **Participants and clones**: removing a participant (or the participant leaving) keeps the budget's debts;
+      those on the leaver's categories show again if the category returns. Deleting the budget deletes its
+      debts. Duplicating (cloning) a budget copies its debts with their elements, start dates, terms,
+      statements and rate changes (set up or not as before, past debts too); the copies are separate debts of
+      the new budget, their payments show on the copy at once, and deleting one leaves the original alone.
+- [ ] **Guest and archived budget**: a guest sees the debt line and opens Details read-only (Overview, and for
+      a set-up debt the Balance tab with no forms); no Track as debt, Mark as paid off, Reopen, Delete,
+      Settings or Danger zone anywhere; the same on an archived budget.
+- [ ] 📱 **Offline**, debts need the server: the create form's Save, the review's Settings Save, Danger zone
+      actions (Mark as paid off, Reopen, Delete), statements and rate changes are disabled under the
+      offline notice, and the element menu's Track as debt, Mark as paid off, Delete and Past debts' Reopen
+      are greyed out. An offline limit on an element carrying a debt shows the new plan at once with the
+      not-saved icon and the element's Available moves; payments left keep the server's figures until the
+      change is sent, then the debt screen's future payments reflect the extra payment.
+- [ ] 📱 **Shared loan**: the partner's categories are theirs: only elements of the budget's owner or participants
+      can carry a debt (the element must appear in the budget); a payment from the partner's account in
+      the budget in a category of the element counts for the debt; one from an account outside the budget
+      (or removed from it) does not and stays out of the payments list, and the balance goes back up on the
+      next load after removing it.
+- [ ] 📱 **Two budgets, one account**: an account in two budgets, each with a debt on its own element
+      including the same category: a matching payment counts once in each budget's debt, never on the
+      other budget's debt.
+- [ ] 📱 In a budget whose months start on the 15th, a debt paid on the 10th counts in the period holding that
+      day (the period starting on the 15th of the previous month); the debt shows in the periods from the
+      one holding its first day to the one holding its end.
+- [ ] 📱 **Owed now follows the recorded payments**: with no statement,
+      Owed now (the Balance tab's balance today; the Overview's caption shows
+      the amount borrowed less it as repaid) is the amount borrowed less the principal of the payments
+      recorded since the start date: a payment dated before the start date
+      does not count, one ON the start date comes fully off (no interest, no
+      payment counted in the progress), a missed month adds no interest, an
+      extra payment comes fully off, and the first month's interest is only
+      the share of the days from the start date to the first payment (a loan
+      starting on the 25th with payments on the 1st owes about a fifth of a
+      month's interest at its first payment). With the details or the budget
+      open, add a matching expense, then open the Settings tab and save
+      without changes: no snapshot is written (the Balance tab's history
+      does not grow) and the payment keeps counting.
+- [ ] 📱 **Settings tab** (active debts only) holds one form with the loan contract's facts: Amount borrowed,
+      one row of two same-height date cards (Start date first, then Last payment date; no
+      clear X on a set-up debt; it fits a 360 px phone, the hints are read
+      only by screen readers), and the Payment row (amount and its "every month ▾"
+      card, as on the create form), then Cancel and Save; there is no name, icon, category line
+      or currency (they are the element's). Save sends one request and returns to the Overview with the
+      new figures; Cancel puts back what was loaded. Switching to the Overview and back keeps unsaved
+      edits; with no edits, each visit reloads the debt. No date is filled in or recalculated while
+      typing. Saving payments that cannot cover the amount borrowed, a last payment date not after the
+      start date, or a start date after today shows the error next to its field. A partner who may plan
+      edits the shared debt the same way.
+- [ ] 📱 **Balance tab** (set-up debts only; a debt not set up has no such
+      tab): ONE card: "Balance today" with the amount, one short muted line ("Compare
+      it with your bank statement."; a Return-by-a-date debt reads "Compare it
+      with what you agreed.") (just the hint, no button) and below a divider the table of the amount
+      borrowed and every statement (date, statement, Econumo, difference, e.g.
+      -120.00; no separate heading), whose last line is a link-styled "+ Add a
+      statement" (none for a guest, an archived budget or a paid-off debt;
+      disabled offline). The link is replaced in the same spot by the form:
+      a statement balance and a statement date (today by default); an empty
+      balance is "Required field", a date on or before the start date shows
+      "Pick a date after the start date and no later than today. To change what
+      was borrowed, correct Amount borrowed in Settings." (the server also
+      refuses a date after today); Cancel collapses it
+      unsaved and brings the link back; Reconcile writes it, the form collapses, and the table shows the
+      new statement and difference, Owed now following. A statement dated on a payment's day
+      leaves that payment's row in the Overview's Payments table adding up: its Balance is the
+      previous row's less its Principal (Econumo's figure, as in the statement's Econumo
+      column), and the next payment starts from the statement. Story: a loan started five years ago with monthly
+      dues and no payments entered: reconcile today with the statement
+      balance; the Balance tab shows that balance as today's and the
+      Overview "60 of N paid" with the amount borrowed less it as repaid.
+      A statement keeps the loan's rate: reconciling the demo Car loan
+      (16,500 borrowed, 450 a month) to 10,000 today drops payments left
+      well below the contract's count, moves the payoff date earlier than
+      the last payment date and the next payment's interest in "Show future
+      payments" to about 1% of 10,000; a statement above Econumo's balance
+      moves the payoff past the last payment date; a balance the payment
+      can never repay (its interest at least the payment) is refused with
+      "The payments do not cover the balance." A loan still owed after its
+      contract's last payment date reconciles too: the payments continue
+      past that date until the balance is repaid.
+      A statement dated in the past re-splits only the payments after its
+      date (the earlier ones keep their interest); a second statement on the
+      same date replaces the first. The history lists the start (marked
+      "Amount borrowed", no delete button) first, then each statement with
+      Econumo's figure then (hidden on a phone) and the difference; deleting
+      one asks first, then removes it and the payments after its date are
+      split again. After Mark as paid off the history shows a 0 entry marked
+      "Marked paid off" (no difference; a statement entered the same day is
+      replaced, not doubled); deleting it is refused on a paid-off debt (it is Reopen that removes it). Both
+      actions are greyed out offline.
+- [ ] 📱 **Rate changes** (Balance tab, one card under the balance card, no heading; set-up
+      debts only): with no change recorded the table has one row, "From the
+      start" with the rate implied by the loan's terms and the payment,
+      captioned "from your loan's terms", and no delete button. The card's top
+      row shows "Rate today" with the rate and payment in force; "+ Add a
+      rate change" (last line of the table; hidden read-only, disabled
+      offline) expands the form in place, prefilled with them, and Cancel or
+      a save collapses it. Adding a change dated after
+      the start (e.g. 3.69% and the same payment) lists the start row as a
+      stored one (implied rate, origin payment, now with a delete button)
+      plus the new row, oldest first; with the payment unchanged and a higher
+      rate, Last payment on the Overview moves later than the contract date
+      (shown "contract: ...") and payments left grows; a lower rate or a
+      higher payment moves it earlier. Changing only the payment in a new row
+      moves payments left and the next payments in "Show future payments".
+      Settings then reads "Payment at the start" (the contract's, unchanged)
+      with "Now <payment>, after a rate change (Balance tab)." under it, at
+      once, no reload; with no change in force it reads just "Payment".
+      Adding on a date that already has a change replaces it (one row per
+      date). A date before the start is refused under the field; a payment
+      the balance can never be repaid with shows "The payments do not
+      cover the balance.". Deleting a row asks first; deleting the start row
+      brings the derived "From the start" row back; the payments after the
+      deleted date are split again. A correction in Settings that puts the
+      start date after a change other than the start row is refused ("Delete
+      that rate change first."); moving the start later than the start row but
+      before the next change is accepted and the start row moves to the new
+      date (same rate and payment); correcting the payment there changes the
+      start row's payment, its rate kept. A guest and an archived budget
+      see the table without the form or delete buttons. Offline the form and
+      deletes are greyed out.
+- [ ] 📱 **Return by a date** (schedule `none`, a loan returned by a date, e.g. a personal loan from a friend):
+      Track as debt on a category and pick "Return by a date" in the Repeats picker (after "every year"): the
+      Payment card turns into "Amount" (empty, not prefilled) and a "Return by" date (empty)
+      appears (there is no "Borrowed on" field); picking "every month" again brings the payment back. Add with no amount or no return-by date, or a
+      return-by date on or before today, is refused under the field without a request. With both
+      filled, Add creates the debt in one request and opens its review already set up (no Finish setup; the
+      Balance tab is there). With any other repeat a payment of 0 or empty is refused. The last date reads
+      "Return by" (Settings and Overview). With 3,000.00 borrowed and a return-by date in December 2027 the Overview top
+      reads "3,000.00 $ left · return by Dec 2027" (no "payments left", no progress bar) with "≈ N a month to
+      finish on time" under it, N being the balance over the budget's periods from the current one through the
+      one holding the return-by date; Paid extra and Next payment are not listed; the budget row line and the
+      item sheet read the same "X left · return by <month>" and the plan is never red for it. Planning
+      amounts on the row moves the payoff in "Show future payments" and the planned extra; plans after the
+      return-by date still count and a loan the plans never repay has no end month to plan until. The
+      Balance tab has no "Rate changes" card, and adding a rate change by the API is refused. A statement
+      and payments split with rate 0. Once the return-by period is past the monthly hint disappears.
+- [ ] 📱 **Danger zone tab** (the fourth tab): a red-tinted card lists, for an active set-up debt, Mark as paid off
+      (asks the date, default today) and Delete (its confirm says the element's plans and transactions are
+      not changed); for a paid-off debt Reopen and Delete. Each is a row with its description and button; on a
+      phone the button sits under its description. Neither is on the Settings tab. After Mark as paid
+      off the screen returns to the Overview.
+- [ ] 📱 Correcting the amount borrowed, start date, payment, repeats or last payment date rewrites the first entry
+      of the Balance tab's history (the loan's start) instead of adding one, and every listed
+      payment's interest is recomputed from the corrected facts; a statement
+      on file keeps its date and balance and takes the corrected payment,
+      repeats and last payment date. A correction that would put the start
+      after a statement, or the last payment date on or before one that
+      still owes, is refused with "This conflicts with a balance you entered
+      from a statement..." under the field. Saving the form without touching
+      the start date sends no start date (a start changed on another device
+      meanwhile stays). With the review screen open on two devices, edit the terms on the second, then
+      save a different fact on the first without reloading: the debt keeps the second device's terms and
+      the history does not grow.
+- [ ] 📱 **Review screen** (one entry, "Details": the
+      row's ⋮ menu "Debt details", the debt line on the row, or on a phone/tablet the item
+      sheet's "Details" button; for every participant, there is no separate
+      Edit entry or pencil): on desktop a centred dialog about 90% of the screen's
+      height and only as wide as its content (about 52rem, narrower on a
+      small window) that scrolls inside, its four corners rounded (the
+      header never squares the top ones); on a phone a full page. The header is the element's (category's or envelope's) icon, name and the close X, with no ⋮
+      menu on any width. Under it the tabs Overview (selected on open),
+      Balance (set-up debts only), Settings and Danger zone (a paid-off debt has no Settings tab). The header and the tabs are one opaque block
+      with a bottom border that never scrolls: scroll a long Overview (or
+      Settings on a phone) and nothing (no "N payments left", no card title)
+      shows between the header and the tabs or above the tabs; content
+      disappears exactly at the border. The selected tab's underline is
+      exactly as wide as its label and lies on that border, for each tab, on
+      desktop and on a phone. Overview is
+      read-only. Top: "N payments left" in large text (or "Paid off"), a
+      progress bar whose grey track is the whole loan and whose filled part
+      is what is paid, captioned "77 of 360 paid (110.00 $ of 1,200.00 $)":
+      the principal repaid (amount borrowed less what is owed, never below 0)
+      of the amount borrowed (hidden when both counts are 0); no "Owed now"
+      or "Paid off by" line. Once paid off: "Paid off", "N of N paid" with no
+      amounts, and "Owed now 0.00 $".
+      The "Loan" card (no Edit button) lists first Balance today (the amount owed
+      now · the rate in force, e.g. "588,465.22 CA$ · 3.69%"; the amount alone for
+      a Return-by-a-date debt; no such row once paid off), then Borrowed (the amount · the start
+      date), payment · repeats, next payment, Last payment, Paid extra and
+      Planned extra (no interest, Owed now, Left to pay or Currency row; interest
+      stays in the payments table). Last payment is where the budget's plans
+      end the loan: plan an extra payment and it moves earlier, with
+      "contract: <date>" beside it in grey; with no extras it is the
+      contract's last payment date alone. Paid extra is what the payments went
+      above the regular payment, due window by due window, up to today: a
+      payment of 1,000 against a payment of 450 shows 550.00; a second
+      payment of 300 in a window already paid 450 shows 300.00; a payment on
+      the start date counts only what it took off the amount borrowed (it pays
+      up to a month's interest first: a mortgage's interest adjustment of
+      1,175.27 on its start date shows Interest 1,175.27, leaves the balance at
+      the amount borrowed and adds 0.00); a future-dated payment adds nothing
+      until its day; with nothing extra it reads 0.00 (not hidden). Planned
+      extra is what the budget plans above the regular payment from now on
+      (0.00 with no plans); it appears only once the plans have loaded and
+      stays hidden offline with nothing loaded before;
+      below it the
+      payments (Date / Payment / Interest / Principal / Balance, newest
+      first; Balance is what was owed after that payment, the newest one
+      matching the Balance tab's balance today when it is not dated after
+      today; on a phone the
+      Principal column is left out); there is no "History of terms" section
+      (the Balance tab holds the history). The figures
+      follow the entered payments with no typing: add a matching expense and
+      the balance drops by its debt part, the payment appears in the list and
+      the progress moves by one when the payment lands in a new due window
+      (several payments in one window count once; payments from before setup
+      count).
+- [ ] 📱 **Guest review**: a guest of the budget opens the debt's Details (row debt line or
+      item sheet) and gets a read-only screen: the Overview and,
+      for a set-up debt, the Balance tab with the summary and the history but no
+      reconcile form and no delete buttons; there is no Settings or Danger zone tab
+      and no Finish setup button. Opened from a "Finish setup" path (an old link)
+      it shows the Overview.
+- [ ] 📱 **Overview follows the plans**: in the debt's budget, plan the element's row above
+      its regular payment in a coming month, then open the debt's Details: "N payments left" and the "X of Y paid" total drop (an
+      earlier payoff) and Planned extra shows the plan above the regular
+      payment (a plan of 5,000 against a payment of 450: 4,550.00) while the repaid
+      amount in brackets stays. Clear the plan:
+      the Overview returns to them. Opening the screen fires no "future payments"
+      analytics event. Offline, or while the server cannot answer, the Overview
+      shows the plan-free figures with no error and no Planned extra row.
+- [ ] 📱 **Future payments**: on a set-up debt that is not paid off, "Show
+      future payments" sits beside the PAYMENTS heading. It adds the
+      projected payments to the TOP of the same payments table (one table,
+      same columns, newest first): the last projected payment (balance 0,
+      possibly smaller) on top, down to the next due, in muted italics, then
+      a "Recorded" line, then the booked payments (a booked payment dated
+      after today stays below it). Over 24 projected rows the
+      table shows the 3 at the payoff end and the 12 nearest today, with
+      "Show N more payments" between them opening the rest. The note of which
+      plan they follow sits under the heading, above the table; the link
+      turns into "Hide future payments", which takes the projected rows, the
+      Recorded line and the note away again. Wherever the screen was
+      opened from (a budget row or the item sheet), the plans
+      are those of the debt's own budget: a month whose plan for the element
+      is above the regular payments adds the difference to that month's first
+      payment and the note reads "Includes extra payments planned in
+      <budget>"; with no extra planned the list is the regular schedule and
+      the note reads "Regular payments only". A plan outside the debt's
+      months is ignored. A debt not set up or paid off shows no link.
+      Opening the list fires its analytics event once (a refresh does not).
+      A payment recorded with a date after today is not projected again: the
+      list starts after the last recorded payment, its first balance being
+      the newest booked Balance less that row's principal. A projected due
+      dated before today is marked "overdue". Change the element's plan in
+      the budget (a cell, Fill or Copy), reopen the screen or hide and show
+      the list: it reflects the new plan at once.
+- [ ] 📱 **Not set up**: a debt created without terms shows "Paid so far" (the
+      sum of its payments dated up to today; a future-dated payment is listed
+      but not counted), the hint "Add the amount borrowed and the loan's
+      dates to see payments left" and a "Finish setup" button; there is no balance
+      or progress bar, the Loan card is short (payment · repeats, start date,
+      currency) and the payment list shows Date and Payment only (no
+      Balance column, no "Show future payments"). Mark as
+      paid off is not offered (and the server refuses it). Finish setup
+      switches to the Settings tab with the Amount borrowed field focused (the
+      start date chip when the amount is there, then the last payment date);
+      the row's debt line "Finish setup" and the item sheet's "Finish setup" button
+      of such a debt open the screen straight on
+      that tab (offline Finish setup is hidden). Saving with the amount borrowed, start date and last payment
+      date finishes the setup (Owed now optional on top); once any of them or
+      Owed now is typed the missing ones are field errors, and with none of
+      them Save keeps just the other fields (payment, repeats,
+      start date). After finishing, the Overview shows payments left, the progress and
+      the Loan card, payments entered before setup are split into interest and
+      principal, and "Finish setup" fires its analytics event once.
+- [ ] Interest and principal: a payment equal to the schedule splits into an
+      interest part and a debt part; an extra payment in the same period goes
+      entirely to the debt; a period with no payment adds nothing to the
+      balance (it never rises on its own); a foreign-currency payment is
+      converted to the debt's currency with the rates the app uses for its day
+      (the month's average) and shows in the
+      payment list in the debt currency.
+- [ ] MCP `get_budget` carries the `debt` object on a category or envelope with a debt in force that
+      month (payments stay in the element's Spent; there is no `structure.debts`), `set_limit` takes no
+      debt id, and `move_element` refuses putting a category whose debt is active into an envelope. The debt
+      itself has no MCP tool.
+- [ ] Analytics: creating (converting from the budget), editing, deleting, marking paid off, reopening and
+      opening the Past debts list each fire their event once; saving terms on a debt that was not set up
+      fires the "finish setup" event once (and not the edit event).
 
 ## 10. Budget lifecycle & list
 
@@ -2128,7 +3581,10 @@ and on tablet/phone only with a hardware keyboard.
       deep copy with/without plans from a chosen start month (a savings
       account's Savings row carries over, and its planned limits carry over
       too when plans are copied); copy starts unarchived/open-ended;
-      structure and sharing carried.
+      structure and sharing carried. The budget's debts are copied too (with their
+      elements, start date, terms, statements and rate changes; set up or not as before);
+      the copies are separate debts of the new budget, and editing or deleting one leaves the
+      original alone. Their payments show on the copy at once.
 - [ ] **Duplicate/Complete as shared admin** ("Full control", not owner): both
       actions are offered and succeed; the cloner owns the copy, the former
       owner appears in its sharing set as an accepted "Full control"
@@ -2284,7 +3740,10 @@ tag, and a budget with a planned limit on one category.
       signed amount and currency; a partner's other unshared accounts are not
       listed. A month that fails to load
       shows an error instead of a shorter list; offline with nothing cached the
-      report and its card show the error, not an endless placeholder. A plain click on the chart or
+      report, its card and the Transactions list say "This data isn't saved on this
+      device. Connect to the internet to load it." (no endless placeholder, no "Something
+      went wrong"), while a report the device already loaded still shows; online, a
+      server error still shows "Something went wrong. Please try again." A plain click on the chart or
       the chip's × clears the range; changing the period or scope drops it.
       Clicking the chart draws no outline around it.
 - [ ] Net worth: an account row (inside an opened folder, or a budget's
@@ -2409,6 +3868,79 @@ User C sees none of it.
       reload; log out and back in — the switch still reads off; a read-only
       user (lapsed trial) can still flip it, unlike other writes on that
       account. There is no Privacy group on the Profile page any more.
+- [ ] AI features 📱 (Settings → Profile → Preferences, after Usage
+      statistics): the row shows only when the server has an AI provider
+      (`ECONUMO_AI_DSN`); without one it is absent. Tapping it opens a dialog
+      (bottom sheet on a phone) laid out like Usage statistics: first "Econumo
+      sends AI only what a feature needs, and asks or tells you before any of your financial
+      data is sent.", then,
+      muted, "AI helps you keep your finances organized and makes Econumo easier
+      to use.", then a card with a "Use AI features" switch (no other text), on
+      for a user who never touched it. Check the same order and register in
+      another language (e.g. German "Ihre ... Daten", Russian «Ваши ... данные»). The switch is
+      disabled offline. Switching it off persists across a reload; a read-only
+      user can still flip it. While off: open rule suggestions vanish from the
+      Inbox at once and do not come back after switching on again; a new Apple
+      Wallet tap or SimpleFIN sync brings no suggestion (also for a partner's
+      tap on an account this user owns); the import rule dialog makes no
+      `suggest-match-text` request; onboarding's finish-import and
+      save-accounts start no AI job, and neither does a CSV import (icons stay
+      default, no savings flagged); the import wizard's column guess reaches no
+      AI (`suggest-import-columns` logs `outcome=opted_out`).
+      Switching it back on brings suggestions for new imports only.
+      While on, four more switches appear right below that card, with no group
+      headings, all on by default, in this order: "Auto-categorize", "Suggest rules",
+      "Suggest icons" and "Analyze import files" (German "Automatisch kategorisieren",
+      "Regeln vorschlagen", "Symbole vorschlagen", "Importdateien analysieren").
+      Each shows only when the server has the model its feature needs: with a
+      chat model only (`ECONUMO_AI_DSN` with `model=` and no `decision_model=`)
+      "Suggest icons" is missing; with a decision model only, "Suggest icons" is
+      the only one; with both, all four show;
+      they are disabled offline and vanish when "Use AI
+      features" is switched off. Turning one off persists across a reload and
+      keeps the others as they were; turning two off in quick succession leaves
+      both off. A refused switch write shows one error toast, even when a
+      quick second toggle after it went through.
+- [ ] "Suggest icons" off 📱 (AI on): the New category, New account and New
+      envelope dialogs and onboarding's Categories and Accounts steps show no
+      icon preview while a name is typed (no `suggest-icon` request), the CSV
+      wizard creates its new accounts on the empty ring, a CSV import's icon
+      review sends no request (imported items keep the ring), and items
+      created anywhere keep the ring. Rule suggestions, Auto-categorize and
+      the savings flags in Getting started still work. Switching it back on
+      brings icons for items created afterwards only.
+- [ ] "Analyze import files" off 📱 (AI on): the CSV import wizard's Your
+      file step shows no "sends the file's first row to AI" notice and does not
+      wait on "Reading your file…"; no `suggest-import-columns` request is made
+      (a hand-made request answers empty roles, server log `outcome=opted_out`)
+      and every step starts unanswered, as with AI off. Icons, rule suggestions
+      and Auto-categorize still work. Switching it back on brings the column
+      guess for the next file.
+- [ ] AI data info 📱 (the AI features dialog): "Suggest rules",
+      "Auto-categorize", "Suggest icons" and "Analyze import files" each have an (i) button after their label ("Use AI features" has none)
+      (screen reader: "What data the AI uses"). Tapping it opens a modal (a
+      bottom sheet on phones) over the AI dialog, titled with that switch's
+      name, with a Close button; the switch does not flip. Close, Escape or
+      tapping outside it closes only the modal: the AI dialog stays open and
+      keyboard focus is back on the (i) button.
+      "Suggest rules" and "Auto-categorize" each give one line on what the
+      switch does, one on the AI possibly creating a payee for a well-known
+      brand (for a rule, only when you save it), "The AI sees:" with six items (merchant text, income or
+      expense, account name and currency, category names, payees that might
+      match, language and time zone), the same "Never sent" line and a note
+      that both use the same requests. "Suggest icons" says it picks icons for
+      categories, accounts and envelopes added or imported without one and
+      suggests one while a name is typed, never changing a picked icon, then
+      "The AI sees:" with four items (the item's name, a category's type, an
+      account's currency, language and time zone) and the same "Never sent"
+      line. "Analyze import files" says it recognizes the columns of an
+      imported file and that reading PDF statements will use it too, then
+      "The AI sees:" with three items (the file's first row, or the first
+      transaction's text cells when there are no column names; each column's
+      kind of values and whether its numbers include negatives; the language)
+      and "Never sent: the other rows of the file, amounts, balances, your name
+      or email." The buttons also work offline; the same
+      in German ("Welche Daten die KI verwendet").
 - [ ] Create a personal token with scope "full" — it works everywhere; an
       "ingest" token (created via "Configure on this iPhone" or the API) is
       rejected with 401 on every non-import route and accepted on
@@ -2473,8 +4005,7 @@ User C sees none of it.
       email naming the provider (console transport prints it to server stdout
       in dev); linking a SECOND
       provider straight afterwards, without leaving the page, works the same
-      way (📱 especially in the app, where the deep link returns to the same
-      screen); unlinking a provider (with confirm dialog) removes it from the
+      way; unlinking a provider (with confirm dialog) removes it from the
       list AND emails the owner a notice naming the unlinked provider.
 - [ ] Linking a provider account that is ALREADY linked to this same Econumo
       account again (unlink then relink is a fresh link, so use a second pass
@@ -2516,6 +4047,92 @@ User C sees none of it.
       password, a second linked provider, or where the new email already
       belongs to another user leaves the stored email unchanged.
 
+- [ ] **App lock** 📱 (Settings → Profile → App lock, the row after Sessions,
+      reading On/Off): the page explains the lock covers this device only,
+      a forgotten PIN or pattern means logging in again and data on the device
+      is not encrypted. Turning the switch on asks for a PIN (4–8 digits, Continue
+      enabled from 4) and then for it again; typing a different PIN the second
+      time shows "The PINs don't match" and starts over; closing the dialog
+      leaves the lock off. After confirming, the switch reads on, the current
+      tab stays unlocked, and "Change PIN or pattern" and Lock after (default 1 minute)
+      appear; there is no biometrics option. Everything works offline.
+- [ ] App lock: "Change PIN or pattern" asks for the current PIN first (a wrong one says
+      "Wrong PIN" and counts towards the same limit as the lock screen; once
+      fewer than 5 attempts are left, "N attempts left" stays under the pad
+      after a wrong try and through the lockout countdown), then
+      the new one twice; the next lock asks for the new PIN. Turning the lock
+      off asks for the current PIN and the Profile row then reads Off.
+- [ ] App lock 📱 cold start: with the lock on, a new tab and opening the
+      installed PWA show the lock screen (logo, avatar, name, "Enter PIN") with
+      no balance or transaction visible; the right PIN opens the page that was
+      asked for.
+- [ ] App lock reload: with "1 minute", reloading an unlocked tab stays
+      unlocked; reloading after more than a minute away, reloading a locked
+      tab, or any reload with "Immediately" shows the lock screen.
+- [ ] App lock 📱 background timeout: with "1 minute", leaving the app for under
+      a minute returns unlocked and for over a minute returns locked; with
+      "Immediately" any switch away locks; a phone left asleep with the app
+      open past the timeout is locked on wake.
+- [ ] App lock 📱 app switcher: with the lock on, the app-switcher preview shows
+      the Econumo logo on a plain background, not the page (best effort: note
+      the platform if a snapshot still shows data).
+- [ ] App lock wrong PINs: dots shake and "Wrong PIN" shows; from the 5th
+      failure the keypad is disabled with a "Try again in 0:30" countdown
+      (longer after each further failure) that survives a reload; the
+      remaining attempts show once fewer than 5 are left; the 10th failure
+      logs out, and after logging back in as the same user the changes that
+      were waiting to be sent (make one offline first) are still sent. A right
+      PIN before that resets the count.
+- [ ] App lock "Forgot PIN?": confirming logs out; logging back in opens
+      without a PIN and the Profile row reads Off; the offline queue survives
+      as above.
+- [ ] App lock with two users on one browser: user A turns the lock on and logs
+      out; user B logs in and is never asked for a PIN, and B's Profile row
+      reads Off.
+- [ ] App lock fresh login: logging in with a password (or a provider) right
+      after a sign-out or a "Set a password" never asks for the PIN in that tab,
+      also with "Immediately". Turning the lock on right after a login and then
+      reloading shows the lock screen.
+- [ ] App lock in two tabs: with the lock on and tab 2 locked, logging out in
+      tab 1 reloads tab 2 onto the login page; changing the PIN (to another
+      length) or switching to a pattern in tab 1 reloads tab 2, whose lock
+      screen then matches; unlocking one tab never unlocks the other.
+- [ ] App lock on a plain-http instance (not localhost): the PIN lock works end
+      to end: the Profile row is a link, turning the lock on with a PIN works,
+      a reload shows the lock screen and the PIN unlocks it in about a second;
+      the settings page looks the same as over https.
+- [ ] App lock PIN pad 📱 (set-up sheet, settings prompts, lock screen; phone and
+      desktop, light and dark): the title, then the dots, then one quiet line
+      under them ("4 to 8 digits", attempts left, or the error in red) that
+      never makes the keypad jump; a typed digit fills its dot with a short
+      pop; set-up shows empty slots up to 4 that grow to 8; the delete key
+      appears only once something is typed and the key left of 0 stays blank; tapping a key leaves no focus
+      ring on it (Tab still shows one); a wrong PIN turns the dots red and
+      shakes them (no shake with reduced motion), then clears. Set-up's
+      "Continue"/"Save" is a full-width button in sentence case.
+- [ ] App lock pattern set-up 📱: the PIN | Pattern switch at the top of the set-up
+      dialog swaps the keypad for a 3x3 grid ("Draw a pattern", "Connect at least 4
+      dots") and back. A line follows the finger;
+      crossing a dot straight on (corner to corner) picks up the dot in
+      between; fewer than 4 dots shows "Connect at least 4 dots" in red and
+      clears; 4 or more ask to draw it again, a different second pattern says
+      "The patterns don't match" and starts over. Then the row "Change PIN or
+      pattern" shows "Pattern". Swiping on the grid never scrolls the page nor drags the sheet
+      closed; dragging the sheet by its handle still closes it.
+- [ ] App lock pattern unlock 📱: a reload shows "Draw your pattern" with the
+      grid; the
+      right pattern opens the app; a wrong one turns the line red with "Wrong
+      pattern" for a moment, clears, and counts towards the same 5-failure
+      lockout (grid greyed with the countdown) and 10-failure sign-out as a
+      PIN; a too-short pattern is not counted and says "Connect at least 4 dots"
+      even right after a wrong try; a fast flick that lifts on a dot keeps
+      that dot. "Forgot pattern?" logs out like
+      "Forgot PIN?". Change pattern and turning the lock off ask for the
+      current pattern; changing can switch to a PIN and back.
+- [ ] App lock pattern with a keyboard or screen reader: Tab reaches each dot
+      ("Dot 1" ... "Dot 9"); Enter or Space picks it (a single tap does the
+      same), Clear and Done appear, and Done submits once 4 dots are picked.
+
 ## 12a. Connected apps (MCP OAuth)
 
 Needs `ECONUMO_URL` set (for a local run, `ECONUMO_URL=http://localhost:8181`)
@@ -2535,11 +4152,22 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 - [ ] 📱 Signed in, the consent page (`/oauth/authorize?...`) is headed "Connect
       an app to Econumo" and shows the app's name followed by "wants to access
       your Econumo account.", "After you allow, you'll be sent to <host>." for a
-      web client, "It will be able to read and change all of your Econumo data.",
+      web client, "It will be able to read and change your data.",
       "Signed in as <email>" with "Not you? Switch account", and the Allow and
       Deny buttons. Allow stays disabled for about half a second after the page
       appears (or until you move the mouse or press a key); Deny works at once.
       A double-click that lands on the page as it opens does not approve.
+- [ ] The consent page of an app that asks for the `read` scope alone
+      (`&scope=read`) shows "wants to read your Econumo data." and "It can't change
+      anything." (not
+      the read-and-change sentence). No scope, `mcp`, or `mcp read` shows the
+      read-and-change sentence. A read-only (lapsed trial) user can Allow the
+      `read` request, but Allow on an `mcp` one shows the read-only message.
+- [ ] After a `read` app is allowed, it appears under Settings > Profile >
+      Connected apps; revoking it makes its next request fail, and its token
+      answers 401 on any route other than the nine read-only GETs (for example
+      `get-budget`, `/mcp`, or any POST). With the OAuth server turned off
+      (`ECONUMO_URL` unset), its token answers 401 everywhere.
 - [ ] Switching to another window or tab and back (or clicking outside the
       browser window) disables Allow again; it re-enables about half a second
       after the consent page is visible and focused again, or on the next mouse
@@ -2547,11 +4175,34 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 - [ ] 📱 A client that registered a loopback redirect (Claude Code, Codex) shows
       "After you allow, you'll return to an app on this computer." instead of a
       host.
+- [ ] 📱 An app registered with `app:register` shows an "Official" badge next
+      to its name on the consent page and in Connected apps, and the consent
+      page has no "Registered by the app itself" line for it.
+- [ ] 📱 An app that registered itself shows no badge. On the consent page a
+      web client (Claude) has the muted line "Registered by the app itself.
+      Econumo doesn't verify its name; check the address below." above the
+      "After you allow, you'll be sent to <host>." line; a loopback client
+      (Claude Code, Codex) has "Registered by the app itself. Econumo doesn't
+      verify its name." (no "check the address below") above the "return to an
+      app on this computer" line. Connected apps shows nothing extra for it.
 - [ ] "Not you? Switch account" signs out and returns to the same consent page
       after signing in as the other user.
 - [ ] Allow sends the browser to the client's callback; the client finishes
       connecting and its MCP tools (for example listing accounts) return the
       signed-in user's data.
+- [ ] `POST /api/v1/budget/create-budget` and `clone-budget` with an `id` /
+      `newId` that an existing budget already uses (your own or another user's)
+      are refused with the field error "That budget id is already in use"
+      (`budget.id_in_use`), and that budget keeps its name, currency, start day
+      and member accounts. A fresh id still creates normally.
+- [ ] In the connected client, a read tool (`list_accounts`, `get_budget`) runs
+      without asking for per-call confirmation, and a destructive one
+      (`delete_transaction`, `delete_budget_comment`, any `merge_*`,
+      `add_budget_account`, `remove_budget_account`, `bulk_update_transactions`,
+      `update_transaction`, `update_envelope`) prompts every time. Recording an
+      expense with `create_transaction`, renaming a tag or setting a limit does
+      NOT prompt. Each tool shows a readable title rather than its
+      raw `snake_case` name.
 - [ ] Deny sends the browser back to the client with an `access_denied` result;
       the client reports that the sign-in was refused and nothing appears under
       Connected apps.
@@ -2572,6 +4223,19 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       `resource`) shows "This app sent an invalid request" and does
       NOT leave the page until you press "Return to <host>" (or "Return to the
       app" for a loopback client).
+- [ ] Signed in as user B, opening a consent link for an app user A already
+      connected (the same Claude Code or Codex registration) shows "This app is
+      connected to a different Econumo account. Remove Econumo from the app and
+      add it again.", no buttons and no redirect, and the page names nobody. The
+      same happens when the link also carries a redirect URI the app never
+      registered.
+- [ ] User A disconnects the app in Connected apps and connects again from the
+      same client: it works.
+- [ ] One account approves an app registered with `app:register` twice (for
+      example from two Claude accounts): Connected apps lists two rows for it,
+      both keep working, and revoking one leaves the other connected. Approving
+      a self-registered app a second time still leaves one row. An eleventh
+      approval of the same official app removes the row used longest ago.
 - [ ] Read-only account: pressing Allow shows "Your account is read-only, so apps
       can't be connected." and "Return to the app" sends the client back with an
       `access_denied` result; Deny works on a read-only account too.
@@ -2613,6 +4277,9 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 - [ ] Dark theme: text inputs, selects, textareas and the amount/plan fields
       (Add transaction, Set plan) carry no fill of their own: they show the
       surface they sit on, as in the light theme. 📱
+- [ ] Desktop: every enabled control shows the hand cursor on hover: buttons,
+      ⋮ menu and dropdown items, picker and select options, switches,
+      checkboxes, tabs. Disabled ones keep the arrow (or the not-allowed sign).
 - [ ] 📱 Offline start of the installed app: open the app online once (in
       DevTools → Application → Service workers, `/sw.js` is activated and Cache
       storage holds `econumo-config` and one `econumo-shell-…` cache), then go offline (airplane
@@ -2656,8 +4323,7 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 - [ ] 📱 One top banner at a time: with the subscription banner up (trial
       ending within 3 days, or read-only) the install banner is not shown
       under it; dismissing the subscription banner brings the install banner
-      back in its place. In the native app the server-version notice outranks
-      the install banner the same way.
+      back in its place.
 - [ ] 📱 Install banner, iOS Safari (not yet added to the Home Screen): a
       one-line banner "Econumo works best as an app" with an "Install" button
       and × sits at the top of every page — `/login`, `/register`, the app
@@ -2670,7 +4336,8 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       Launched from the Home Screen icon, neither the banner nor the row
       appears.
 - [ ] 📱 Install popup, iOS Safari: on a device that never saw it, the first
-      signed-in page opens the install steps by itself, once; after "Got it"
+      signed-in page once onboarding is complete opens the install steps by
+      itself, once; after "Got it"
       it never opens again on that device (reload, logout and login included),
       and it never opens after the banner was dismissed, in the installed app,
       or in Chrome/Edge (they get the browser's own install dialog instead).
@@ -2698,6 +4365,125 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 - [ ] Sync button: spins during refetch; failure (kill the server briefly)
       turns it amber with a tooltip; recovery clears it. App restores from the
       persisted cache on reload without a boot-loader flash.
+- [ ] 📱 No network (airplane mode, or DevTools "Offline"), both while the app
+      is open and when it is opened that way: the sync button is replaced by a
+      no-connection icon that cannot be pressed and does not spin, its tooltip
+      says "No connection" with the last sync time, and the network log shows
+      no retries. When the network returns the button is back and the data
+      refreshes by itself. A transaction or budget plan saved while offline
+      shows at once, the icon carries a badge with the number of changes
+      waiting (its tooltip says so too), and they are sent when the network
+      returns. Every other write is visibly disabled instead (buttons, menu items,
+      confirm buttons, create rows in the pickers, drag handles); nothing waiting
+      is written to local storage. Signing
+      in offline fails at once with an error. A budget cell's transaction list
+      that was never loaded says "This data isn't available without an internet connection" offline,
+      never a spinner or "List is empty".
+- [ ] 📱 Offline, a page whose data this device never loaded says so in the page
+      (a cloud icon, "Not available offline", then "This data isn't available without an internet connection.": one message for every page, month, report and list)
+      instead of a loader that never ends, a "LOADING" screen with "Having trouble? Log
+      out", a generic error, or an empty list. Check: Budget view and phone view on a
+      month never opened (the month strip stays and switching back to a loaded month works),
+      the page opened on such a month, the Plan grid shifted to months never loaded (the
+      ‹ › arrows stay), Reports > Net worth and its card on a period or scope never loaded,
+      Settings > Profile > Sessions, Personal access tokens, Connected apps, Sign-in methods,
+      Import rules, Apple Wallet history, SimpleFIN history and a run, and the Inbox
+      (the same message, the other sections
+      still listed). The sidebar and every page already loaded stay usable, and when the
+      network returns the page loads by itself.
+- [ ] 📱 Offline notice: with no network, a small bordered line with a cloud icon, "No internet connection. Data is view-only.", sits under the page
+      header (below the action button on desktop), readable in light and dark mode, on: Settings,
+      Personal settings and each of its pages (Change password, Change email, Sessions, API
+      tokens, Connected apps, Sign-in methods), Accounts, Shared access, Budgets & Plans,
+      Recurring transactions, Categories, Tags & labels, Payees, Currencies, Import & export (Import CSV
+      and Export CSV both disabled), Apple Wallet and its history, SimpleFIN and its history and
+      runs, Import rules, Getting started, the OAuth consent page, and inside the account and
+      recurring dialogs. It is NOT on Home, an account page, Budget, Plan, the Inbox or Reports.
+      It disappears as soon as the network returns, without a reload, and never shows online.
+- [ ] 📱 Budget months kept offline: sign in online and open only Home (never the budget), then go
+      offline. The default budget's previous, current and next month open in the Budget view and
+      the Plan with their figures; any other month says "This month isn't saved on this device".
+      Still true after a day away (device clock forward 25 h) once the app was online at the start.
+      The Plan shows its figures offline at phone width and on a wide desktop (1440 px), and the
+      Plan at 1920 px, on the current and the next month; a budget that starts this
+      month also opens the month before it offline.
+- [ ] While online, saving several transactions in a row on Home (no budget page open) does not
+      fire a burst of `get-budget` / `get-budget-plan` requests per save: the budget months refetch
+      once, about 3 s after the last save.
+- [ ] 📱 Offline, a budget opened on a month this device never loaded keeps its header with the
+      back button on a phone (the budget name next to it), so the page can be left.
+- [ ] Offline, the OAuth consent page (`/oauth/authorize?...`) says "Not available offline"
+      instead of a loader that never ends; SimpleFIN never opened on this device says the same
+      instead of "Loading your data"; Net worth on a period never loaded shows no "…" headline.
+- [ ] 📱 Offline, Settings > Personal settings: the Name reads as plain text in its card
+      (slightly faded like the Currency picker below it, no grey bar behind the text) and
+      cannot be edited; the same for every other card field disabled offline.
+- [ ] 📱 Offline, what stays usable and what is off: adding, editing and deleting
+      a transaction, and changing a budget limit (Budget view, phone sheet, Plan grid,
+      fill right) work; the Inbox "Try again" on a refused change works; Sign out works.
+      Off: creating a category, payee or tag from the transaction form (no create row, no
+      "+"), posting a recurring template, make recurring, drag reorder (transactions,
+      budget lines, folders, accounts, lists), the non-limit items of the budget line
+      menus (greyed out, labelled "No connection"), every settings page save, sharing,
+      connections, imports and the import rules; no "save as a rule" prompt appears after
+      editing an imported row. A transaction still waiting or refused cannot be dragged
+      even online.
+- [ ] 📱 Offline add: tap Add transaction, fill it in, Add. The dialog closes at once, the row is on
+      top of its day in the list, the account balance moves and the sidebar's no-connection icon
+      counts one change. The row looks like any other row; tapping it opens the preview, which says
+      "Not saved". The category, recipient and tag pickers offer existing entries only (no create
+      row for a name that does not exist, no "+").
+- [ ] 📱 Offline edit: change the amount of a saved transaction. The dialog closes at once and the
+      list and the balance show the new amount. Editing a transaction added offline keeps one
+      waiting change (the badge does not grow) and only the last version is sent.
+- [ ] 📱 Offline delete: delete a saved transaction. It leaves every list at once and the balance
+      moves. Deleting a transaction added offline removes it and sends nothing on reconnect.
+- [ ] 📱 Offline limit: change a plan in the Budget view, the phone sheet, the Plan grid (single
+      cell and fill right). The new number shows at once with a small not-saved icon beside it and
+      Total follows; changing the same cell again keeps one waiting change.
+- [ ] 📱 Budget figures do not guess offline: Spent, Available and the budget cell's transaction
+      list keep the server's numbers for a waiting transaction (an edit or delete of a listed row
+      shows there, a new one only once sent), and update when the server confirms it.
+- [ ] 📱 Reopening with waiting changes: with changes waiting, close the app or reload while
+      still offline. It opens with every change in place: rows, balance, the plan and its icon, the
+      "Not saved" preview and the badge. Open it again with the network back and each change is
+      sent once by itself.
+- [ ] 📱 Back online: each waiting change goes out once, oldest first, the badge and the
+      icons and "Not saved" labels clear, the list shows one row per change (no flash of a
+      duplicate) and the balance stays right. With the network log open, every request of one
+      change carries the same `Idempotency-Key`; a change whose response was lost (no network
+      just as it arrives) is sent again, answered 409 and still leaves one row, the balance
+      counting it once the whole time. With two tabs open, only one of them sends. Open an
+      account's Edit dialog while a change on it goes out: the Balance field moves to the new
+      stored balance unless you already typed in it, and saving writes no correction.
+- [ ] A slow server while online: no answer within about 10 seconds closes the dialog and the
+      change waits and goes out later, one row in the end. The same for a 5xx from the app: the
+      dialog closes and the change is retried under the same key, one row in the end; a delete
+      whose server failed after committing does not come back as a failure.
+- [ ] 📱 A change whose response was lost, app killed: add a transaction with the response cut
+      off, kill the app, reopen it online. The row appears once and the balance counts it once,
+      at every moment, including while the app refreshes after opening.
+- [ ] With two tabs open and the network off, edit the same waiting transaction in the second
+      tab just as the first reconnects: the row ends with the last values on the server, and
+      nothing is left waiting.
+- [ ] Dropped connection on a screen with its own error (add a tag, delete a currency, skip an
+      import row): one message appears, not two. Two failures in a row collapse into one toast.
+- [ ] 📱 A refused change in the Inbox: go offline, add a transaction on an account, delete that
+      account from another session, come back online. The Inbox badge counts it and its "Not saved"
+      section shows the row with the server's reason; other waiting changes still went through.
+      Tapping a refused add or edit opens the transaction dialog with the entered values and saving
+      sends it again (refused again: it returns to the Inbox with the reason; accepted: it leaves
+      the Inbox and one row is left). A refused delete or plan offers Try again and Discard; Discard
+      brings back the row or the server's number. The preview of a refused row shows the reason.
+- [ ] 📱 Signing out with changes unsent, waiting or refused: no confirmation mentions them (Settings and
+      Profile ask only "Are you sure you want to log out?", Sign out on this device's row in Sessions
+      only "Sign out of this device?"; the "Log out" link under a stuck loader and "Switch account" on
+      the consent page go straight to sign-out). Signing out drops them and the next user of the device
+      never sees or sends them. Signing back in as the same user keeps them if the session ended by itself.
+      "Set a password" with changes waiting: after signing back in as the same user they are still waiting and get sent.
+- [ ] 📱 Budget view with a plan waiting, offline, switching to a month not yet downloaded: it says "This data isn't available without an internet connection", and switching back shows the month with the not-saved icon still on the cell.
+- [ ] Plan edits in flight on a flaky connection: edit one cell and then another before the first answers; when the requests time out both cells keep their new numbers with the not-saved icon, and discarding one in the Inbox brings back the server's number there and leaves the other.
+- [ ] 📱 Budget transaction list (Spent drill-down and a report's savings drill-down) with a transaction edited offline: a transfer shows the amount of the side listed; a new date within the period moves it under that day with no repeated day heading; a date outside the period, or another category or tag, takes it off the list until it is confirmed; a new category shows its name.
 - [ ] Sync button tap = incremental refresh: after an edit made on another
       device, one tap shows it, and the network log shows a single
       `get-account-transaction-list` request whose `accountIds` names only the
@@ -2711,8 +4497,8 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 - [ ] 📱 Transactions survive a reload while the server is unreachable: load
       the app, stop the server (or go offline), reload — the account pages,
       the transaction lists and global search still show the previously
-      synced transactions; the sync button shows its failure state instead of
-      an empty list.
+      synced transactions instead of an empty list; the sync button shows its
+      failure state (the no-connection icon when the device itself is offline).
 - [ ] 📱 Offline start more than 24 h after the last visit: use the app, close
       it, wait over a day (or set the device clock forward 25 h), go offline
       and open it — accounts and transactions show at once, with no "Loading
@@ -2769,18 +4555,18 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       appear (simulate with a binary built at an older version — Docker
       `--build-arg ECONUMO_VERSION=v0.0.1`; the runtime variable no longer
       moves this, it only relabels the UI).
-- [ ] What's new notice 📱: after the server moves to a newer `vX.Y.Z`
-      (patch releases included), an existing user sees "What's new in vX.Y.Z"
+- [ ] What's new notice 📱: after the server moves to a newer major or minor
+      line, an existing user sees "What's new in vX.Y", with no patch number,
       in the sidebar (expanded sidebar and the phone drawer; not the
-      collapsed rail). The link opens `https://econumo.com/releases/vX.Y.Z`
-      in a new window. An upgrade into a new minor line names and links its
-      `.0` release (v1.6.x -> v1.7.2 shows v1.7.0); a patch upgrade within
-      the line (v1.7.0 -> v1.7.2) shows v1.7.2. Hidden while onboarding is
+      collapsed rail). The link opens `https://econumo.com/releases/vX.Y.0`
+      in a new window, whatever patch is running (v1.6.x -> v1.7.2 shows
+      v1.7 and links v1.7.0); a patch upgrade within
+      the line (v1.7.0 -> v1.7.2) shows no card. Hidden while onboarding is
       in progress; it appears once onboarding is completed; opening it or pressing ✕ hides the card, and it stays
       hidden after a reload and on the user's other devices. A user
       registered on the current version never sees it; a `dev` build or a
       downgrade shows nothing. Works for a read-only (lapsed) user too (no
-      402). Web and home-screen PWA only; the native app never shows it.
+      402).
 - [ ] Version label: with `ECONUMO_VERSION=demo-42` set at RUNTIME, the
       sidebar header and the settings version row both read `demo-42`, while
       the update notice above still compares the real binary version (so a
@@ -2788,6 +4574,26 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 - [ ] Readonly/trial gating (cloud only, `ECONUMO_TRIAL` set): expired user
       gets 402 toasts on writes, subscription banner shows; security actions
       (logout, password, sessions) still work.
+- [ ] Subscription view (cloud only, billing answering
+      `get-access`): for a subscriber billing reports as renewing, with access
+      ending within 3 days, no "Your subscription ends in N days" banner shows,
+      not even for a moment while the page loads. Settings > Billing > Manage
+      subscription reads "Renews <date>" (ru "Продление …"), or "Active
+      subscription" (ru "Подписка активна") while the renewal date has just
+      passed and the payment is landing. A partner who
+      renews shows no "ends in" status and no Pay button on Connections, and
+      gets no partner banner. A scheduled cancellation reads "Subscription
+      ends <endsAt>". A failed renewal payment brings the dated warnings
+      back. With billing unreachable, an older billing, or no
+      `ECONUMO_BILLING_URL`, everything looks as before (`get-billing-access`
+      answers `available: false`, and without the URL the server makes no
+      outbound call). After a purchase changes the access, the next
+      `get-billing-access` asks billing again instead of serving the cached
+      answer.
+- [ ] Sale banner request (DevTools > Network, `get-offer`): it is sent only
+      after `get-billing-access` has answered, and each entry, the user's and
+      every connection's, carries `paid` (true for one who already pays) and
+      no user id.
 - [ ] 404 page renders for an unknown route; deep links (e.g. `/settings/
       profile/sessions`, `/account/<id>`) survive a hard reload.
 - [ ] API docs reachable from settings footer (`/api/doc`).
@@ -2823,6 +4629,12 @@ A dedicated pass on Mobile (375×812) and Tablet (768×1024):
       between. Switching keyboard language, opening the emoji keyboard or the
       suggestion bar appearing keeps it attached; closing the keyboard returns
       the sheet to its normal size (no blank area, no squeezed body).
+- [ ] 📱 Dismissing a bottom sheet that stood on the keyboard (pick a category
+      in Add transaction) on an iPhone: the sheet slides all the way off the
+      bottom of the screen and is gone in about a fifth of a second. It must
+      not stop part-way down, hang there covering the lower third of the
+      screen and then vanish on the spot. The dim lifts with it and the form
+      behind is tappable as soon as it is clear.
 - [ ] 📱 Full-screen form with the keyboard up (Add transaction: the amount
       is focused on open) on an iPhone: the page shrinks to the area above the
       keyboard. The header, date and account switcher stay visible at the top
@@ -2848,8 +4660,7 @@ A dedicated pass on Mobile (375×812) and Tablet (768×1024):
 - [ ] One way to choose, everywhere. A field like Category (inline searchable
       dropdown on desktop / tablet, picker sheet on a phone): the Inbox folder
       for an accepted shared account (hidden folders marked with a crossed-out
-      eye), every CSV import column (each read with a sample value; the clear
-      row "—" unmaps it). A picker row that opens a checklist sheet: an
+      eye), the account under the import wizard's "An account I already have". A picker row that opens a checklist sheet: an
       envelope's categories, like a budget's Accounts / Savings accounts (the
       row names the ticked ones and counts them). A short fixed list (envelope
       status, recurring schedule, the end month when completing a budget): the
@@ -2871,7 +4682,7 @@ A dedicated pass on Mobile (375×812) and Tablet (768×1024):
       a budget's Accounts / Savings
       accounts checklist with 6+ accounts; Merge into on categories, tags and
       payees; the account on Map to account for Apple Wallet / SimpleFIN cards;
-      the fixed account, category, payee and tag of a CSV import): on a phone
+      the account under the import wizard's "An account I already have"): on a phone
       the search is the sheet's bottom row, right above the keyboard (above the
       sheet's OK / Merge buttons where it has them), with the list above it;
       typing filters and the first row is highlighted, ↑ / ↓ move the
@@ -2879,6 +4690,30 @@ A dedicated pass on Mobile (375×812) and Tablet (768×1024):
       carries a check mark. Search-first pickers (Category, Recipient, account,
       Currency) raise the keyboard on open; the checklist and Merge into do
       not. Desktop keeps the search above the list, with the same keys.
+- [ ] 📱 iPhone home-screen app: open Category on Add transaction with 10+
+      categories, hide the keyboard, then tap the search (repeat a few times,
+      and with another keyboard language). Every time the sheet shrinks to
+      the space above the keyboard: the handle, the title and the first rows
+      stay on screen and the rest of the list scrolls; the top of the sheet
+      never goes off the screen. Hiding the keyboard (✓) lets the sheet grow
+      back down to its full height without first jumping up to the top of
+      the screen. Opening Category from the amount (number keyboard up),
+      hiding and re-raising the keyboard show no one-frame blink of the sheet
+      in the wrong place. A list longer than the screen opens up to just
+      below the status bar and its top stays there: the keyboard coming and
+      going (✓, tapping the search, the number keyboard switching to the text
+      one) only moves its bottom edge and the list between them scrolls, so
+      with the keyboard up about 4 rows stay visible. A shorter list (Income
+      with about 9 categories) rises above the keyboard as far as its rows
+      need, up to the status bar, so 6 or more rows show, not 2, and it comes
+      back down to its own height when the keyboard is hidden (✓). Filtering
+      does not move the top in either case. The Add transaction page behind
+      it stays still. From the second time a picker's keyboard has been up
+      on the device, the sheet is already keyboard-sized when the search is
+      tapped or the picker opens with the keyboard coming (it then fades in
+      instead of sliding up), and the screen does not slide as the keyboard
+      comes or goes. The "Type a name to create it" row stays reachable at
+      the end of the list, with and without the keyboard.
 - [ ] 📱 Rows in every picker sheet on a phone (a budget's Accounts /
       Savings accounts checklist, Category, Currency, Merge into) have the
       same rounded corners as the sheet's search field and OK button, not

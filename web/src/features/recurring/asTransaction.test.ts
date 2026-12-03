@@ -24,12 +24,12 @@ const lookups = {
   ],
 } as never
 
-it('resolves a template\'s reporting tags, ignoring ids it cannot match', () => {
+it('resolves a template\'s labels, ignoring ids it cannot match', () => {
   const tx = recurringAsTransaction(template, lookups)
   expect(tx.labels?.map((l) => l.name)).toEqual(['Doggo'])
 })
 
-it('leaves reporting tags empty when the template carries none', () => {
+it('leaves labels empty when the template carries none', () => {
   const tx = recurringAsTransaction({ ...template, labelIds: [] } as unknown as RecurringDto, lookups)
   expect(tx.labels).toEqual([])
 })

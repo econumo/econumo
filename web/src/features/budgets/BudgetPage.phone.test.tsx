@@ -1,11 +1,11 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { delay, http, HttpResponse } from 'msw'
 import type { HttpHandler } from 'msw'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureAccounts, fixtureUser, fixtureWireBudget, fixtureWirePlan, planHandler } from '@/test/fixtures'
+import { coreHandlers, fixtureAccounts, fixtureElementDebt, fixtureElementDebtNotSetUp, fixtureUser, fixtureWireBudget, fixtureWirePlan, planHandler } from '@/test/fixtures'
 import { useUiStore } from '@/app/uiStore'
 import { queryKeys } from '@/app/queryKeys'
 import { BudgetPage } from './BudgetPage'
@@ -84,7 +84,7 @@ function renderPage(path: '/budget' | '/plan' = '/budget') {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
-  return { queryClient }
+  return { queryClient, router }
 }
 
 beforeEach(() => {
@@ -409,12 +409,12 @@ const labelBudget = {
   },
 }
 
-it('a reporting tag’s sheet → Transactions lists that tag’s spending that month', async () => {
+it('a label’s sheet → Transactions lists that label’s spending that month', async () => {
   handlers({ budget: labelBudget })
   const params = captureTxListParams()
   const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never })
   renderPage()
-  await user.click(await screen.findByRole('button', { name: 'Reporting tags' }))
+  await user.click(await screen.findByRole('button', { name: 'Labels' }))
   await user.click(await screen.findByRole('button', { name: /^kid-A, spent/ }))
   await user.click(within(await screen.findByTestId('element-sheet')).getByRole('button', { name: 'Transactions' }))
   expect(await screen.findByRole('dialog', { name: /kid-A/ })).toBeInTheDocument()
@@ -422,26 +422,81 @@ it('a reporting tag’s sheet → Transactions lists that tag’s spending that 
   expect(params()?.get('periodStart')).toBe('2026-07-01')
 })
 
-it('a reporting tag’s Edit opens its tag dialog in place of the sheet', async () => {
+it('a label’s Edit opens its tag dialog in place of the sheet', async () => {
   handlers({ budget: labelBudget })
   const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never })
   renderPage()
-  await user.click(await screen.findByRole('button', { name: 'Reporting tags' }))
+  await user.click(await screen.findByRole('button', { name: 'Labels' }))
   await user.click(await screen.findByRole('button', { name: /^kid-A, spent/ }))
   await user.click(within(await screen.findByRole('dialog', { name: /^kid-A · / })).getByRole('button', { name: 'Edit' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Edit tag' })
+  const dialog = await screen.findByRole('dialog', { name: 'Edit label' })
   expect(within(dialog).getByDisplayValue('kid-A')).toBeInTheDocument()
   expect(within(dialog).getByTestId('kind-locked-note')).toBeInTheDocument()
   expect(screen.queryByTestId('element-sheet')).toBeNull()
 })
 
-it('someone else’s reporting tag shows Edit inactive', async () => {
+it('someone else’s label shows Edit inactive', async () => {
   handlers({ budget: { ...labelBudget, structure: { ...labelBudget.structure, labels: [{ ...labelBudget.structure.labels[0], ownerUserId: 'u9' }] } } })
   const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never })
   renderPage()
-  await user.click(await screen.findByRole('button', { name: 'Reporting tags' }))
+  await user.click(await screen.findByRole('button', { name: 'Labels' }))
   await user.click(await screen.findByRole('button', { name: /^kid-A, spent/ }))
   expect(within(await screen.findByRole('dialog', { name: /^kid-A · / })).getByRole('button', { name: 'Edit' })).toBeDisabled()
+})
+
+describe('the item sheet of an element carrying a debt', () => {
+  // the caller (u1) in a budget owned by u9, with a role
+  const debtBudget = (role?: 'user' | 'guest', debt = fixtureElementDebt()) => ({
+    ...fixtureWireBudget,
+    meta: role
+      ? {
+          ...fixtureWireBudget.meta,
+          ownerUserId: 'u9',
+          access: [{ user: { id: 'u9', name: 'Anna', avatar: 'face:fuchsia' }, role: 'owner', isAccepted: 1 }, { user: fixtureUser, role, isAccepted: 1 }],
+        }
+      : fixtureWireBudget.meta,
+    structure: { ...fixtureWireBudget.structure, elements: fixtureWireBudget.structure.elements.map((el) => (el.id === 'cat-food' ? { ...el, debt } : el)) },
+  })
+  const openSheet = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: /^Food, budget/ }))
+    return within(await screen.findByTestId('element-sheet')).getByTestId('sheet-debt')
+  }
+
+  it('offers the debt\'s details', async () => {
+    handlers({ budget: debtBudget() })
+    useUiStore.setState({ debtDetailsId: null })
+    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never })
+    renderPage()
+    const debt = await openSheet(user)
+    expect(debt).not.toHaveTextContent('23,000.00')
+    await user.click(within(debt).getByRole('button', { name: 'Debt details' }))
+    expect(useUiStore.getState().debtDetailsId).toBe('debt-1')
+    expect(useUiStore.getState().debtDetailsTab).toBe('overview')
+    await waitFor(() => expect(screen.queryByTestId('element-sheet')).toBeNull())
+  })
+
+  it('offers a participant who plans in the budget Finish setup on a debt not set up, opening its Settings', async () => {
+    handlers({ budget: debtBudget('user', fixtureElementDebtNotSetUp()) })
+    useUiStore.setState({ debtDetailsId: null, debtDetailsTab: 'overview' })
+    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never })
+    renderPage()
+    const debt = await openSheet(user)
+    await user.click(within(debt).getByRole('button', { name: 'Finish setup' }))
+    expect(useUiStore.getState().debtDetailsId).toBe('debt-1')
+    expect(useUiStore.getState().debtDetailsTab).toBe('settings')
+  })
+
+  it('offers a guest Details (the read-only review), not Finish setup', async () => {
+    handlers({ budget: debtBudget('guest', fixtureElementDebtNotSetUp()) })
+    useUiStore.setState({ debtDetailsId: null, debtDetailsTab: 'settings' })
+    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never })
+    renderPage()
+    const debt = await openSheet(user)
+    expect(within(debt).queryByRole('button', { name: 'Finish setup' })).toBeNull()
+    await user.click(within(debt).getByRole('button', { name: 'Debt details' }))
+    expect(useUiStore.getState().debtDetailsId).toBe('debt-1')
+    expect(useUiStore.getState().debtDetailsTab).toBe('overview')
+  })
 })
 
 it('a shifted budget shows its dates under the strip months and figures for its current period', async () => {
@@ -467,4 +522,49 @@ it('a shifted budget shows its dates under the strip months and figures for its 
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('offline: Set budget on the sheet still works, Configure does not', async () => {
+  handlers()
+  const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never })
+  renderPage()
+  const row = await screen.findByRole('button', { name: /^Food, budget 200.00/ })
+  act(() => onlineManager.setOnline(false))
+  onTestFinished(() => act(() => onlineManager.setOnline(true)))
+  expect(screen.getByRole('button', { name: 'Configure' })).toBeDisabled()
+  await user.click(row)
+  const sheet = await screen.findByTestId('element-sheet')
+  expect(within(sheet).getByRole('button', { name: 'Set budget' })).toBeEnabled()
+  await user.click(within(sheet).getByRole('button', { name: 'Set budget' }))
+  expect(await screen.findByLabelText('Budget')).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+})
+
+it('offline: a month never loaded on this device says so under the month strip', async () => {
+  handlers()
+  renderPage()
+  await screen.findByRole('button', { name: /^Food, budget 200.00/ })
+  act(() => onlineManager.setOnline(false))
+  onTestFinished(() => act(() => onlineManager.setOnline(true)))
+  act(() => useBudgetPeriodStore.setState({ selectedDate: '2026-06-01' }))
+  expect(await screen.findByTestId('offline-unavailable')).toHaveTextContent("This data isn't available without an internet connection.")
+  expect(screen.queryByTestId('budget-loading')).toBeNull()
+  expect(screen.getByRole('tablist', { name: 'period' })).toBeInTheDocument()
+})
+
+it('offline: opened cold on a month never loaded, the header and month strip stay to reach a saved month', async () => {
+  handlers()
+  const { router } = renderPage()
+  await screen.findByRole('button', { name: /^Food, budget 200.00/ })
+  act(() => onlineManager.setOnline(false))
+  onTestFinished(() => act(() => onlineManager.setOnline(true)))
+  act(() => useBudgetPeriodStore.setState({ selectedDate: '2026-06-01' }))
+  await act(() => router.navigate('/plan'))  // a fresh page: no previous month to hold
+  expect(await screen.findByTestId('offline-unavailable')).toHaveTextContent("This data isn't available without an internet connection.")
+  expect(screen.getByRole('button', { name: 'back' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Main budget' })).toBeInTheDocument()
+  expect(screen.getByRole('tablist', { name: 'period' })).toBeInTheDocument()
+  act(() => useBudgetPeriodStore.setState({ selectedDate: '2026-07-01' }))
+  expect(await screen.findByRole('button', { name: /^Food, budget 200.00/ })).toBeInTheDocument()
+  expect(screen.queryByTestId('offline-unavailable')).toBeNull()
 })

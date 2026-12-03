@@ -38,6 +38,9 @@ type TransactionResult struct {
 	// this transaction — int 0/1 like isArchived. Full provenance is a
 	// separate per-transaction read (stage 2), so the list carries only the flag.
 	IsImported int `json:"isImported"`
+	// IsAiAssigned is 1 while any of those links says the AI set the
+	// category and payee (assigned_by 'ai'); int 0/1 like isImported.
+	IsAiAssigned int `json:"isAiAssigned"`
 	// SortKey orders the row within its day on accountId, RecipientSortKey on
 	// accountRecipientId (null unless a transfer): fractional keys compared
 	// byte-wise, the higher listed first.
@@ -50,6 +53,8 @@ type TransactionResult struct {
 // keeps accepting the deprecated JSON-number form from third-party clients (see
 // vo.FlexString's doc).
 type CreateTransactionRequest struct {
+	// Id is optional: when blank the server mints the transaction id and the
+	// request is guarded by Idempotency-Key instead of an operation id.
 	Id                 string         `json:"id"`
 	Type               string         `json:"type"`
 	Amount             vo.FlexString  `json:"amount" swaggertype:"string"`
@@ -67,12 +72,14 @@ type CreateTransactionRequest struct {
 	LabelIds []string `json:"labelIds"`
 }
 
-// Validate enforces tier-1 NotBlank on id/type/amount/accountId/date.
+// Validate enforces tier-1 NotBlank on type/amount/accountId/date. A blank id
+// is allowed: the server then mints the transaction id and the request is
+// guarded by Idempotency-Key instead of an operation id.
 // categoryId is optional for every transaction type, including non-transfers.
 func (r CreateTransactionRequest) Validate() error {
 	var fields []errs.FieldError
 	for _, f := range []struct{ key, val string }{
-		{"id", r.Id}, {"type", r.Type}, {"amount", r.Amount.String()},
+		{"type", r.Type}, {"amount", r.Amount.String()},
 		{"accountId", r.AccountId}, {"date", r.Date},
 	} {
 		if strings.TrimSpace(f.val) == "" {
@@ -323,6 +330,7 @@ type AccountTransactionItem struct {
 	RecurringId        *string  `json:"recurringId"`
 	LabelIds           []string `json:"labelIds"`
 	IsImported         int      `json:"isImported"`
+	IsAiAssigned       int      `json:"isAiAssigned"`
 	SortKey            string   `json:"sortKey"`
 	RecipientSortKey   *string  `json:"recipientSortKey"`
 }

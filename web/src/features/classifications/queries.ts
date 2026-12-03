@@ -11,8 +11,10 @@ import type { RecurringDto } from '@/api/dto/recurring'
 import type { TagDto } from '@/api/dto/tag'
 import type { Id } from '@/api/types'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
+import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
 import { patchTransactions } from '@/features/transactions/revisionTracking'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import type { OwnErrorHandling } from '@/lib/appQueryClient'
 
 const byPosition = <T extends { position: number }>(items: T[]) => [...items].sort((a, b) => a.position - b.position)
 
@@ -38,9 +40,10 @@ function findByName<T extends { name: string; ownerUserId: Id }>(items: T[] | un
   return (items ?? []).find((i) => i.name.toLowerCase() === target && (!ownerUserId || i.ownerUserId === ownerUserId))
 }
 
-export function useCreateCategory() {
+export function useCreateCategory({ handlesOwnErrors = false }: OwnErrorHandling = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { handlesOwnErrors },
     mutationFn: async (form: { name: string; type: CategoryType; accountId?: Id; ownerUserId?: Id; icon?: string }) => {
       const existing = findByName(queryClient.getQueryData<CategoryDto[]>(queryKeys.categories), form.name, form.ownerUserId)
       if (existing && existing.type === form.type) {
@@ -49,6 +52,7 @@ export function useCreateCategory() {
       const item = await categoryApi.createCategory({ id: uuidv7(), name: form.name, type: form.type, accountId: form.accountId, icon: form.icon })
       // in mutationFn, not onSuccess: the dedupe path above is not a create
       trackEvent(METRICS.CATEGORY_CREATE)
+      scheduleIconRefresh(queryClient, 'category', item.icon)
       return item
     },
     onSuccess: (item) => {
@@ -60,9 +64,10 @@ export function useCreateCategory() {
   })
 }
 
-export function useCreatePayee() {
+export function useCreatePayee({ handlesOwnErrors = false }: OwnErrorHandling = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { handlesOwnErrors },
     mutationFn: async (form: { name: string; accountId?: Id; ownerUserId?: Id }) => {
       const existing = findByName(queryClient.getQueryData<PayeeDto[]>(queryKeys.payees), form.name, form.ownerUserId)
       if (existing) {
@@ -87,22 +92,34 @@ type EntityDto = CategoryDto | PayeeDto | TagDto | LabelDto
 function useEntityCacheOps(kind: EntityKind, touchesBudget: boolean) {
   const queryClient = useQueryClient()
   const key = queryKeys[kind]
+  // debts are attached to categories (and envelopes): a category's delete,
+  // merge, rename or re-icon reaches them, and so does a tag's delete, since an
+  // untagged expense counts on its category and so for that category's debt
+  const invalidateDebts = (force = false) => {
+    if (force || kind === 'categories') {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
+    }
+  }
   // A merge or delete drops a budget element (and re-points or cascades its
   // limits, transactions and comments). The Plan view reads its own queries,
   // separate from the Budget view's, so every one of them must refetch or the
   // Plan keeps the gone row until a manual sync.
   const invalidateBudgetViews = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
+    invalidateDebts()
     void queryClient.invalidateQueries({ queryKey: queryKeys.budgetPlan })
     void queryClient.invalidateQueries({ queryKey: queryKeys.budgetTransactions })
     void queryClient.invalidateQueries({ queryKey: queryKeys.budgetComments })
   }
   return {
+    invalidateBudgetViews,
     replaceItem: (id: Id, patch: Partial<EntityDto>) => {
       queryClient.setQueryData<EntityDto[]>(key, (prev) => (prev ?? []).map((i) => (i.id === id ? { ...i, ...patch } : i)))
       if (touchesBudget) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
         void queryClient.invalidateQueries({ queryKey: queryKeys.budgetPlan })
+        // a debt shows its element's name and icon
+        invalidateDebts()
       }
     },
     setArchived: (id: Id, isArchived: 0 | 1) => {
@@ -110,6 +127,8 @@ function useEntityCacheOps(kind: EntityKind, touchesBudget: boolean) {
       if (touchesBudget) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
         void queryClient.invalidateQueries({ queryKey: queryKeys.budgetPlan })
+        // a debt shows its element's name and icon
+        invalidateDebts()
       }
     },
     remove: (id: Id, txField: 'categoryId' | 'payeeId' | 'tagId') => {
@@ -123,6 +142,9 @@ function useEntityCacheOps(kind: EntityKind, touchesBudget: boolean) {
       )
       if (touchesBudget) {
         invalidateBudgetViews()
+      }
+      if (kind === 'tags') {
+        invalidateDebts(true)
       }
     },
     // A merge RE-POINTS rows at the target rather than nulling them, which is
@@ -273,6 +295,7 @@ export function useDeletePayee() {
     mutationFn: (id: Id) => payeeApi.deletePayee(id),
     onSuccess: (_r, id) => {
       ops.remove(id, 'payeeId')
+      ops.invalidateBudgetViews()
       trackEvent(METRICS.PAYEE_DELETE)
     },
   })
@@ -303,6 +326,7 @@ export function useMovePayee() {
 export function useUpdateTag() {
   const ops = useEntityCacheOps('tags', true)
   return useMutation({
+    meta: { handlesOwnErrors: true },
     mutationFn: (form: { id: Id; name: string }) => tagApi.updateTag(form),
     onSuccess: (item, form) => {
       ops.replaceItem(form.id, { name: item?.name ?? form.name })
@@ -369,6 +393,7 @@ export function useMoveTag() {
 export function useCreateTag() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { handlesOwnErrors: true },
     mutationFn: async (form: { name: string; accountId?: Id; ownerUserId?: Id }) => {
       const existing = findByName(queryClient.getQueryData<TagDto[]>(queryKeys.tags), form.name, form.ownerUserId)
       if (existing) {
@@ -441,6 +466,7 @@ export function useSortTags() {
 export function useUpdateLabel() {
   const ops = useEntityCacheOps('labels', true)
   return useMutation({
+    meta: { handlesOwnErrors: true },
     mutationFn: (form: { id: Id; name: string }) => labelApi.updateLabel(form),
     onSuccess: (item, form) => {
       ops.replaceItem(form.id, { name: item?.name ?? form.name })
@@ -483,13 +509,14 @@ function withoutLabel<T extends { labelIds?: Id[] }>(rows: T[] | undefined, id: 
 
 export function useDeleteLabel() {
   const queryClient = useQueryClient()
+  const ops = useEntityCacheOps('labels', true)
   return useMutation({
     mutationFn: (id: Id) => labelApi.deleteLabel(id),
     onSuccess: (_r, id) => {
       queryClient.setQueryData<LabelDto[]>(queryKeys.labels, (prev) => (prev ?? []).filter((l) => l.id !== id))
       patchTransactions(queryClient, (rows) => withoutLabel(rows, id))
       queryClient.setQueryData<RecurringDto[]>(queryKeys.recurring, (prev) => withoutLabel(prev, id))
-      void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
+      ops.invalidateBudgetViews()
       trackEvent(METRICS.LABEL_DELETE)
     },
   })
@@ -549,6 +576,7 @@ export function useSortLabels() {
 export function useCreateLabel() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { handlesOwnErrors: true },
     mutationFn: async (form: { name: string; accountId?: Id; ownerUserId?: Id }) => {
       const existing = findByName(queryClient.getQueryData<LabelDto[]>(queryKeys.labels), form.name, form.ownerUserId)
       if (existing) {

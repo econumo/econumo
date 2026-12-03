@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { IDBFactory } from 'fake-indexeddb'
@@ -13,6 +13,8 @@ import { STORE_ACCOUNT_TRANSACTIONS, resetDbForTests } from '@/lib/db'
 import { loadBuckets, putBuckets, resetTransactionStoreForTests, tryLoadStored } from '@/lib/transactionStore'
 import { queryKeys } from '@/app/queryKeys'
 import type { TransactionDto } from '@/api/dto/transaction'
+import { addChange } from '@/features/pendingWrites/queue'
+import { loadPendingWrites, mutate, resetPendingWritesForTests } from '@/features/pendingWrites/store'
 import { useTransactions } from '@/features/transactions/queries'
 import { installTransactionTracking, resetRevisions } from '@/features/transactions/revisionTracking'
 import { econumoPackage } from '@/lib/package'
@@ -20,6 +22,7 @@ import type { AvailableUpdate } from '@/hooks/useAvailableUpdate'
 import { useSidebarStore, useUiStore } from '@/app/uiStore'
 import { useBudgetPeriodStore } from '@/features/budgets/budgetStore'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { syncPullSourcesIfDue } from '@/features/imports/sidebarSync'
 import { ApplicationLayout } from './ApplicationLayout'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
@@ -28,6 +31,7 @@ vi.mock('@/lib/metrics', async (importOriginal) => ({
 }))
 
 const mockUpdate = vi.hoisted(() => ({ value: null as AvailableUpdate | null }))
+vi.mock('@/features/imports/sidebarSync', () => ({ syncPullSourcesIfDue: vi.fn(async () => null) }))
 vi.mock('@/hooks/useAvailableUpdate', () => ({
   useAvailableUpdate: () => mockUpdate.value,
 }))
@@ -132,6 +136,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  resetPendingWritesForTests()
   server.events.removeAllListeners()
   uninstalls.splice(0).forEach((u) => u())
   vi.restoreAllMocks()
@@ -143,6 +148,36 @@ it('the Budget & Plan link opens the budget view last opened on this device', as
   expect(await screen.findByRole('link', { name: 'Budget & Plan' })).toHaveAttribute('href', '/budget')
   useBudgetPeriodStore.setState({ lastMode: 'plan' })
   await waitFor(() => expect(screen.getByRole('link', { name: 'Budget & Plan' })).toHaveAttribute('href', '/plan'))
+})
+
+it('the sync control shows how many changes are waiting, and says so in its title', async () => {
+  mockViewport(false)
+  resetPendingWritesForTests()
+  await loadPendingWrites('u1')
+  // backed off far into the future, so the sender leaves it waiting
+  await mutate((ops) =>
+    addChange(ops, { kind: 'tx-delete', txId: 't1', previous: null }, { key: 'k1', seq: 1 }).map((op) => ({ ...op, notBefore: Date.now() + 3_600_000 })),
+  )
+  renderShell('/')
+  const sync = await screen.findByRole('button', { name: 'sync' })
+  expect(within(sync).getByTestId('sync-waiting')).toHaveTextContent('1')
+  expect(sync.title).toContain('1 change waiting for an internet connection')
+})
+
+it('the no-connection icon shows the waiting changes too', async () => {
+  mockViewport(false)
+  onTestFinished(() => onlineManager.setOnline(true))
+  resetPendingWritesForTests()
+  await loadPendingWrites('u1')
+  await mutate((ops) =>
+    addChange(ops, { kind: 'tx-delete', txId: 't1', previous: null }, { key: 'k1', seq: 1 }).map((op) => ({ ...op, notBefore: Date.now() + 3_600_000 })),
+  )
+  renderShell('/')
+  await screen.findByRole('button', { name: 'sync' })
+  act(() => onlineManager.setOnline(false))
+  const icon = screen.getByRole('img', { name: 'No connection' })
+  expect(within(icon).getByTestId('sync-waiting')).toHaveTextContent('1')
+  expect(icon.title).toContain('1 change waiting for an internet connection')
 })
 
 it('Reports is an icon next to sync in the footer, expanded and collapsed', async () => {
@@ -460,12 +495,14 @@ it('a snapshot of another user never shows the stored transactions', async () =>
 
 it('clearPersistedQueryCache empties the stored transactions and the snapshot', async () => {
   localStorage.setItem(QUERY_CACHE_KEY, '{}')
+  localStorage.setItem('econumo.transaction-draft', '{}')
   await putBuckets(fixtureUser.id, [{ accountId: 'a1', revision: 1, items: [], authors: [] }])
   expect((await loadBuckets(fixtureUser.id)).size).toBe(1)
 
   await clearPersistedQueryCache()
 
   expect(localStorage.getItem(QUERY_CACHE_KEY)).toBeNull()
+  expect(localStorage.getItem('econumo.transaction-draft')).toBeNull()
   expect((await loadBuckets(fixtureUser.id)).size).toBe(0)
 })
 
@@ -501,6 +538,23 @@ describe('the sync button', () => {
     return { ...view, seen }
   }
 
+  it.each([
+    ['the full footer', false],
+    ['the icon rail', true],
+  ])('offline, %s shows a no-connection icon instead of the button, until the connection returns', async (_, collapsed) => {
+    onTestFinished(() => onlineManager.setOnline(true))
+    useSidebarStore.setState({ collapsed })
+    await bootWarm()
+
+    act(() => onlineManager.setOnline(false))
+    expect(screen.queryByRole('button', { name: 'sync' })).not.toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'No connection' })).toHaveAttribute('title', expect.stringContaining('No connection'))
+
+    act(() => onlineManager.setOnline(true))
+    expect(screen.getByRole('button', { name: 'sync' })).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'No connection' })).not.toBeInTheDocument()
+  })
+
   it('a tap refreshes without downloading transactions whose revisions are unchanged', async () => {
     const { queryClient, seen } = await bootWarm()
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
@@ -509,6 +563,14 @@ describe('the sync button', () => {
     await waitFor(() => expect(queryClient.isFetching()).toBe(0))
     expect(seen).toEqual([])
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.DATA_FULL_RELOAD)
+  })
+
+  it('a tap also pulls SimpleFIN when it is due, and toasts what it brought', async () => {
+    vi.mocked(syncPullSourcesIfDue).mockResolvedValueOnce({ imported: 3, matched: 1, failed: 0 })
+    await bootWarm()
+    fireEvent.click(screen.getByRole('button', { name: 'sync' }))
+    expect(syncPullSourcesIfDue).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText(/3 imported/)).toBeInTheDocument()
   })
 
   it('a long press says so, counts the action and downloads every account again', async () => {
@@ -646,6 +708,25 @@ it('compact viewport shows only the sidebar at / and only the workspace elsewher
   renderShell('/')
   await waitFor(() => expect(screen.getByTestId('sidebar')).toBeInTheDocument())
   expect(screen.queryByTestId('workspace')).not.toBeInTheDocument()
+})
+
+it('compact viewport shows the workspace at / while onboarding is incomplete', async () => {
+  mockViewport(true)
+  server.use(...coreHandlers({ user: { ...fixtureUser, options: fixtureUser.options.map((o) => (o.name === 'onboarding' ? { ...o, value: '' } : o)) } }))
+  renderShell('/')
+  expect(await screen.findByText('HOME CONTENT')).toBeInTheDocument()
+  expect(screen.getByTestId('workspace')).toBeInTheDocument()
+  expect(screen.queryByTestId('sidebar')).not.toBeInTheDocument()
+})
+
+it('compact viewport shows the navigation at /?menu=1 while onboarding is incomplete, Settings and Getting started included', async () => {
+  mockViewport(true)
+  server.use(...coreHandlers({ user: { ...fixtureUser, options: fixtureUser.options.map((o) => (o.name === 'onboarding' ? { ...o, value: '' } : o)) } }))
+  renderShell('/?menu=1')
+  await waitFor(() => expect(screen.getByTestId('sidebar')).toBeInTheDocument())
+  expect(screen.queryByTestId('workspace')).not.toBeInTheDocument()
+  expect(await screen.findByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
+  expect(screen.getByRole('link', { name: 'Getting started' })).toHaveAttribute('href', '/onboarding')
 })
 
 it('compact viewport hides the sidebar on content routes', async () => {

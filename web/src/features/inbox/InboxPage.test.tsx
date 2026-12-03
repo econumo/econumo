@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -5,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router'
 import { delay, http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureAccounts, fixtureOwner } from '@/test/fixtures'
+import { coreHandlers, fixtureAccounts, fixtureOwner, fixtureUser } from '@/test/fixtures'
 import { formatDateTime } from '@/lib/datetime'
 import { InboxButton } from './InboxButton'
 import { InboxPage } from './InboxPage'
@@ -302,10 +303,14 @@ it('puts Due first and Sharing last, marking overdue templates and today\'s apar
 
 it('posting a due template from the Inbox drops it and lowers the badge', async () => {
   let posted: Record<string, unknown> | null = null
+  // the list answers as the server would after the post: the refetch that
+  // follows must not bring the old due date back
+  let list = [dueTemplate()]
   server.use(
     ...coreHandlers({ recurring: [dueTemplate()], transactions: [] }),
     http.post('*/api/v1/recurring/post-recurring-transaction', async ({ request }) => {
       posted = (await request.json()) as Record<string, unknown>
+      list = [dueTemplate({ nextPaymentAt: daysFromNow(25) })]
       return HttpResponse.json({
         success: true, message: '',
         data: {
@@ -320,6 +325,7 @@ it('posting a due template from the Inbox drops it and lowers the badge', async 
       })
     }),
   )
+  server.use(http.get('*/api/v1/recurring/get-recurring-transaction-list', () => HttpResponse.json({ success: true, message: '', data: { items: list } })))
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const router = createMemoryRouter(
     [{ element: <div><InboxButton variant="row" /><Outlet /></div>, children: [{ path: '/inbox', element: <InboxPage /> }] }],
@@ -343,11 +349,15 @@ it('posting a due template from the Inbox drops it and lowers the badge', async 
 })
 
 it('skipping a due template from the Inbox drops it', async () => {
+  let list = [dueTemplate()]
   server.use(
     ...coreHandlers({ recurring: [dueTemplate()] }),
-    http.post('*/api/v1/recurring/skip-recurring-transaction', () =>
-      HttpResponse.json({ success: true, message: '', data: { item: dueTemplate({ nextPaymentAt: daysFromNow(25) }) } })),
+    http.post('*/api/v1/recurring/skip-recurring-transaction', () => {
+      list = [dueTemplate({ nextPaymentAt: daysFromNow(25) })]
+      return HttpResponse.json({ success: true, message: '', data: { item: list[0] } })
+    }),
   )
+  server.use(http.get('*/api/v1/recurring/get-recurring-transaction-list', () => HttpResponse.json({ success: true, message: '', data: { items: list } })))
   renderInbox()
   const user = userEvent.setup()
   await user.click(await screen.findByTestId('due-r1'))
@@ -367,4 +377,21 @@ it('does not list a due template on an account shared with me read-only', async 
   renderInbox()
   expect(await screen.findByText('All caught up')).toBeInTheDocument()
   expect(screen.queryByTestId('due-r-ro')).toBeNull()
+})
+
+it('lists no next steps, even for a user still in onboarding', async () => {
+  server.use(...coreHandlers({ user: { ...fixtureUser, options: fixtureUser.options.map((o) => (o.name === 'onboarding' ? { ...o, value: 'started' } : o)) } }))
+  renderInbox()
+  expect(await screen.findByText('All caught up')).toBeInTheDocument()
+  expect(screen.queryByText('Next steps')).toBeNull()
+})
+
+it('offline with the import queue never loaded, the inbox says so instead of an error or a blank page', async () => {
+  server.use(...coreHandlers())
+  onlineManager.setOnline(false)
+  onTestFinished(() => onlineManager.setOnline(true))
+  renderInbox()
+  expect(await screen.findByTestId('offline-unavailable')).toBeInTheDocument()
+  expect(screen.queryByText('Something went wrong. Please try again.')).toBeNull()
+  expect(screen.queryByText('All caught up')).toBeNull()
 })

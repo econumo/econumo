@@ -1,16 +1,23 @@
+import { isAxiosError } from 'axios'
 import type { AccountDto } from '@/api/dto/account'
-import type { ImportFailedEventDto, ImportQueuedEventDto, ImportSourceDto } from '@/api/dto/imports'
+import { useUnavailableOffline } from '@/lib/offlineQuery'
+import type { ImportFailedEventDto, ImportQueuedEventDto, ImportSourceDto, ImportSuggestionDto } from '@/api/dto/imports'
 import type { RecurringDto } from '@/api/dto/recurring'
 import type { Id } from '@/api/types'
-import { useAccounts } from '@/features/accounts/queries'
+import { useAccounts, useFolders } from '@/features/accounts/queries'
 import { usePendingInvites, type PendingInvite } from '@/features/connections/pendingInvites'
 import { canWriteToAccount } from '@/features/connections/shared'
-import { useImportQueue, useImportSources } from '@/features/imports/queries'
-import { useRecurring } from '@/features/recurring/queries'
-import { useUserData } from '@/features/user/queries'
+import { useImportQueue, useImportSources, useImportSuggestions } from '@/features/imports/queries'
+import { useActiveRecurring } from '@/features/recurring/queries'
+import { useFailedWrites, useStoredQueueSettled } from '@/features/pendingWrites/hooks'
+import type { PendingOp } from '@/features/pendingWrites/types'
+import { hiddenFolderAccountIds } from '@/features/transactions/useTransactionForm'
+import { userAiActive, userAiSuggestRules, useUserData } from '@/features/user/queries'
 import { isFuture } from '@/lib/datetime'
 
 export interface Inbox {
+  /** changes made on this device that the server refused */
+  failedWrites: PendingOp[]
   /** templates due today or earlier on an account I can post to, oldest first */
   dueRecurring: RecurringDto[]
   invites: PendingInvite[]
@@ -18,12 +25,16 @@ export interface Inbox {
   failed: ImportFailedEventDto[]
   queued: ImportQueuedEventDto[]
   skipped: ImportQueuedEventDto[]
-  /** dueRecurring + invites + syncProblems + failed + queued; skipped is never counted */
+  /** rules the server proposes for imported transactions; none for a readonly user (who can neither accept nor dismiss them), one who opted out of AI or turned rule suggestions off */
+  suggestions: ImportSuggestionDto[]
+  /** failedWrites + dueRecurring + invites + syncProblems + failed + queued + suggestions; skipped is never counted */
   count: number
-  /** queue, sources AND recurring have each resolved (success or error) at least once (no "All caught up" flash) */
+  /** the changes stored on this device, the import queue, sources AND recurring have each resolved (success or error) at least once (no "All caught up" flash) */
   isLoaded: boolean
-  /** the import queue or the source list request failed; either section may be showing stale/partial data */
+  /** the import queue, the source list or a suggestion list request failed; any of those sections may be showing stale/partial data */
   importsError: boolean
+  // offline with the import queue, sources or suggestions never loaded on this device
+  importsOffline: boolean
   retryImports: () => void
 }
 
@@ -46,39 +57,68 @@ export function isDueRecurring(rt: RecurringDto, accounts: AccountDto[] | undefi
   return !!account && canWriteToAccount(account, meId)
 }
 
+function isNotFound(query: { isError: boolean; error: unknown }): boolean {
+  return query.isError && isAxiosError(query.error) && query.error.response?.status === 404
+}
+
 export function formatInboxCount(count: number): string {
   return count > 99 ? '99+' : String(count)
 }
 
 export function useInbox(): Inbox {
+  const failedWrites = useFailedWrites()
+  const storedQueueSettled = useStoredQueueSettled()
   const { invites } = usePendingInvites()
   const queue = useImportQueue()
   const sources = useImportSources()
-  const recurring = useRecurring()
-  const { data: accounts } = useAccounts()
+  const suggestionList = useImportSuggestions()
   const { data: user } = useUserData()
-  // useRecurring already sorts by next payment, so the oldest debt leads
-  const dueRecurring = (recurring.data ?? []).filter((rt) => isDueRecurring(rt, accounts, user?.id))
+  // a readonly user cannot act on suggestions, and one who opted out of AI or turned them off
+  // gets none of it; either way that list is shown empty, so it never decides the offline notice
+  const noRuleSuggestions = !userAiActive(user) || !userAiSuggestRules(user)
+  const importsOffline = useUnavailableOffline(queue, sources, ...(noRuleSuggestions ? [] : [suggestionList]))
+  const recurring = useActiveRecurring()
+  const { data: accounts } = useAccounts()
+  const folders = useFolders()
+  const foldersKnown = folders.data !== undefined || folders.isError
+  // a hidden folder's accounts are out of the way on purpose, so they don't ask for attention
+  const hiddenAccountIds = hiddenFolderAccountIds(accounts ?? [], folders.data ?? [])
+  // useActiveRecurring already sorts by next payment, so the oldest debt leads
+  const dueRecurring = foldersKnown
+    ? (recurring.data ?? []).filter((rt) => !hiddenAccountIds.has(rt.accountId) && isDueRecurring(rt, accounts, user?.id))
+    : []
   const syncProblems = (sources.data ?? []).filter(isSyncProblem)
   const queued = queue.data?.queued ?? []
   const skipped = queue.data?.skipped ?? []
   const failed = queue.data?.failed ?? []
+  // a 404 is an older server without the route: there is nothing to suggest (a list cached or
+  // restored from before shows nothing either), not a failure
+  const suggestionsGone = isNotFound(suggestionList)
+  const suggestions = noRuleSuggestions || suggestionsGone ? [] : (suggestionList.data ?? [])
+  const suggestionsError = !noRuleSuggestions && suggestionList.isError && !suggestionsGone
   return {
+    failedWrites,
     dueRecurring,
     invites,
     syncProblems,
     failed,
     queued,
     skipped,
-    count: dueRecurring.length + invites.length + syncProblems.length + failed.length + queued.length,
+    suggestions,
+    count: failedWrites.length + dueRecurring.length + invites.length + syncProblems.length + failed.length + queued.length + suggestions.length,
     isLoaded:
+      storedQueueSettled &&
       (queue.data !== undefined || queue.isError) &&
+      (noRuleSuggestions || suggestionList.data !== undefined || suggestionList.isError) &&
       (sources.data !== undefined || sources.isError) &&
-      (recurring.data !== undefined || recurring.isError),
-    importsError: queue.isError || sources.isError,
+      (recurring.data !== undefined || recurring.isError) &&
+      foldersKnown,
+    importsError: !importsOffline && (queue.isError || sources.isError || suggestionsError),
+    importsOffline,
     retryImports: () => {
       void queue.refetch()
       void sources.refetch()
+      if (!noRuleSuggestions) void suggestionList.refetch()
     },
   }
 }

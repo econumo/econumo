@@ -2,6 +2,7 @@ package imports
 
 import (
 	"context"
+	"time"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -46,6 +47,8 @@ type Repository interface {
 	InsertLink(ctx context.Context, l *model.ImportTransactionLink) error
 	GetLink(ctx context.Context, id vo.Id) (*model.ImportTransactionLink, error)
 	UpdateLink(ctx context.Context, l *model.ImportTransactionLink) error
+	ClearSiblingAIMarks(ctx context.Context, transactionID, keepLinkID vo.Id) error
+	DeleteLink(ctx context.Context, id vo.Id) error
 	GetLinkByExternalKey(ctx context.Context, sourceID vo.Id, externalAccountID, externalTransactionID string) (*model.ImportTransactionLink, error)
 	ListLinksByTransaction(ctx context.Context, transactionID vo.Id) ([]model.ImportTransactionLink, error)
 	ListLinksBySource(ctx context.Context, sourceID vo.Id) ([]model.ImportTransactionLink, error)
@@ -65,6 +68,21 @@ type Repository interface {
 	// applied-label snapshot on ledger rows
 	ReplaceLinkAppliedLabels(ctx context.Context, linkID vo.Id, labelIDs []vo.Id) error
 	ListLinkAppliedLabels(ctx context.Context, linkID vo.Id) ([]vo.Id, error)
+	// AI rule suggestions
+	InsertSuggestion(ctx context.Context, s *model.ImportSuggestion) error
+	AddSuggestionLinks(ctx context.Context, suggestionID vo.Id, linkIDs []vo.Id, now time.Time) (bool, error)
+	ExistingLinkIDs(ctx context.Context, linkIDs []vo.Id) ([]vo.Id, error)
+	GetSuggestion(ctx context.Context, id vo.Id) (*model.ImportSuggestion, error)
+	// LockSuggestion takes the suggestion's row lock in the caller's
+	// transaction and reads it again with its links (NotFound once deleted).
+	LockSuggestion(ctx context.Context, id vo.Id) (*model.ImportSuggestion, error)
+	ListOpenSuggestionsByUser(ctx context.Context, userID vo.Id) ([]model.ImportSuggestion, error)
+	DeleteSuggestion(ctx context.Context, id vo.Id) error
+	ReleaseSuggestionLinks(ctx context.Context, id vo.Id, linkIDs []vo.Id) (bool, error)
+
+	// LockTransactionRow takes the transaction's row lock in the caller's
+	// transaction; a missing row is not an error.
+	LockTransactionRow(ctx context.Context, transactionID vo.Id) error
 	// scope=all for preview/apply
 	ListLinksByUser(ctx context.Context, userID vo.Id) ([]model.ImportTransactionLink, error)
 	ListLinksIntoUserAccounts(ctx context.Context, userID vo.Id) ([]model.ImportTransactionLink, error)

@@ -34,6 +34,7 @@ type (
 
 type querier interface {
 	GetTransactionByID(ctx context.Context, db backend.DBTX, id string) (txRow, error)
+	LockTransactionRow(ctx context.Context, db backend.DBTX, id string) error
 	UpsertTransaction(ctx context.Context, db backend.DBTX, p upsertParams) error
 	LinkTransactionToRecurring(ctx context.Context, db backend.DBTX, p linkParams) error
 	DeleteTransaction(ctx context.Context, db backend.DBTX, id string) error
@@ -91,6 +92,10 @@ func (r *Repo) GetByID(ctx context.Context, id vo.Id) (*model.Transaction, error
 		return nil, err
 	}
 	return hydrate(row)
+}
+
+func (r *Repo) LockRow(ctx context.Context, id vo.Id) error {
+	return r.q.LockTransactionRow(ctx, r.db(ctx), id.String())
 }
 
 // Save upserts a transaction. A re-save may move the row to other accounts, so
@@ -316,12 +321,12 @@ func (r *Repo) TransactionsRevisions(ctx context.Context, accountIDs []vo.Id) (m
 	return out, rows.Err()
 }
 
-// ImportedTransactionIDs reads import_transaction_links, a table the imports
-// feature owns. This is the one place the transaction feature touches it —
-// SQL, not a Go import, so archtest cannot see the coupling; keep it here and
-// nowhere else. Chunked like LabelsByTransactionIDs; an empty id slice never reaches the IN list.
-func (r *Repo) ImportedTransactionIDs(ctx context.Context, ids []vo.Id) (map[string]bool, error) {
-	out := make(map[string]bool, len(ids))
+// ImportMarks reads import_transaction_links, a table the imports feature
+// owns. This is the one place the transaction feature touches it — SQL, not a
+// Go import, so archtest cannot see the coupling; keep it here and nowhere
+// else. Chunked like LabelsByTransactionIDs; an empty id slice never reaches the IN list.
+func (r *Repo) ImportMarks(ctx context.Context, ids []vo.Id) (map[string]model.TransactionImportMark, error) {
+	out := make(map[string]model.TransactionImportMark, len(ids))
 	for len(ids) > 0 {
 		n := len(ids)
 		if n > labelsByTransactionIDsChunkSize {
@@ -329,20 +334,20 @@ func (r *Repo) ImportedTransactionIDs(ctx context.Context, ids []vo.Id) (map[str
 		}
 		chunk := ids[:n]
 		ids = ids[n:]
-		if err := r.importedTransactionIDsChunk(ctx, chunk, out); err != nil {
+		if err := r.importMarksChunk(ctx, chunk, out); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
 }
 
-func (r *Repo) importedTransactionIDsChunk(ctx context.Context, ids []vo.Id, out map[string]bool) error {
+func (r *Repo) importMarksChunk(ctx context.Context, ids []vo.Id, out map[string]model.TransactionImportMark) error {
 	args := make([]any, len(ids))
 	for i, id := range ids {
 		args[i] = id.String()
 	}
-	query := "SELECT DISTINCT transaction_id FROM import_transaction_links WHERE transaction_id IN (" +
-		placeholders(r.driver, 1, len(args)) + ")"
+	query := "SELECT transaction_id, MAX(CASE WHEN assigned_by = 'ai' THEN 1 ELSE 0 END) FROM import_transaction_links WHERE transaction_id IN (" +
+		placeholders(r.driver, 1, len(args)) + ") GROUP BY transaction_id"
 	rows, err := r.db(ctx).QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
@@ -351,10 +356,11 @@ func (r *Repo) importedTransactionIDsChunk(ctx context.Context, ids []vo.Id, out
 
 	for rows.Next() {
 		var txID string
-		if err := rows.Scan(&txID); err != nil {
+		var ai int64
+		if err := rows.Scan(&txID, &ai); err != nil {
 			return err
 		}
-		out[txID] = true
+		out[txID] = model.TransactionImportMark{Imported: true, AIAssigned: ai == 1}
 	}
 	return rows.Err()
 }
@@ -646,6 +652,9 @@ type sqliteQuerier struct{}
 func (sqliteQuerier) GetTransactionByID(ctx context.Context, db backend.DBTX, id string) (txRow, error) {
 	return sqlitegen.New(db).GetTransactionByID(ctx, id)
 }
+func (sqliteQuerier) LockTransactionRow(context.Context, backend.DBTX, string) error {
+	return nil
+}
 func (sqliteQuerier) UpsertTransaction(ctx context.Context, db backend.DBTX, p upsertParams) error {
 	return sqlitegen.New(db).UpsertTransaction(ctx, p)
 }
@@ -673,6 +682,9 @@ type pgsqlQuerier struct{}
 func (pgsqlQuerier) GetTransactionByID(ctx context.Context, db backend.DBTX, id string) (txRow, error) {
 	t, err := pgsqlgen.New(db).GetTransactionByID(ctx, id)
 	return txRow(t), err
+}
+func (pgsqlQuerier) LockTransactionRow(ctx context.Context, db backend.DBTX, id string) error {
+	return pgsqlgen.New(db).LockTransactionRow(ctx, id)
 }
 func (pgsqlQuerier) UpsertTransaction(ctx context.Context, db backend.DBTX, p upsertParams) error {
 	return pgsqlgen.New(db).UpsertTransaction(ctx, pgsqlgen.UpsertTransactionParams(p))

@@ -1,6 +1,6 @@
 import { api, apiUrl } from './client'
 import type { Id } from './types'
-import type { CreatedPersonalTokenDto, CurrentUserDto, CurrentUserResponseDto, LogoutResultDto, PersonalTokenDto, SessionDto, UserLoginItemDto } from './dto/user'
+import type { BillingAccessDto, CreatedPersonalTokenDto, CurrentUserDto, CurrentUserResponseDto, LogoutResultDto, PersonalTokenDto, SessionDto, UserLoginItemDto } from './dto/user'
 import { UserOptions } from './dto/user'
 import { deriveAccessState } from '@/lib/access'
 import { analyticsUserId } from '@/lib/analyticsId'
@@ -85,6 +85,21 @@ export async function updateCurrency(currency: string): Promise<CurrentUserDto> 
 
 export async function updateAnalytics(enabled: boolean): Promise<CurrentUserDto> {
   const response = await api.post<CurrentUserResponseDto>(apiUrl('/api/v1/user/update-analytics'), { enabled })
+  return response.data.data.user
+}
+
+export async function updateAi(enabled: boolean): Promise<CurrentUserDto> {
+  const response = await api.post<CurrentUserResponseDto>(apiUrl('/api/v1/user/update-ai'), { enabled })
+  return response.data.data.user
+}
+
+export async function updateAiSuggestions(body: { suggestRules: boolean; suggestFill: boolean; suggestIcons: boolean; importFiles: boolean }): Promise<CurrentUserDto> {
+  const response = await api.post<CurrentUserResponseDto>(apiUrl('/api/v1/user/update-ai-suggestions'), body)
+  return response.data.data.user
+}
+
+export async function updateOnboarding(value: string): Promise<CurrentUserDto> {
+  const response = await api.post<CurrentUserResponseDto>(apiUrl('/api/v1/user/update-onboarding'), { value })
   return response.data.data.user
 }
 
@@ -176,4 +191,9 @@ export async function createPersonalToken(
 
 export async function revokePersonalToken(id: Id): Promise<void> {
   await api.post(apiUrl('/api/v1/user/revoke-personal-token'), { id })
+}
+
+export async function getBillingAccess(): Promise<BillingAccessDto> {
+  const response = await api.get<Envelope<BillingAccessDto>>(apiUrl('/api/v1/user/get-billing-access'))
+  return response.data.data
 }

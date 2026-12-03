@@ -22,6 +22,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -117,9 +118,9 @@ func NewHarness(t *testing.T, db *dbtest.DB) *Harness {
 		Analytics:          true,
 		DataSalt:           ignoredDataSalt, // set on purpose; the API must ignore it
 		CORSAllowedOrigins: []string{"*"},
-		// AppURL drives both the oauth redirect/handoff URLs and the mailer's
-		// WithAppLink wrapper (an extra trailing line on reset emails —
-		// resetCodeRe still matches, anchored on the code marker text).
+		// AppURL drives both the oauth redirect/handoff URLs and the app URL
+		// in the email footer (resetCodeRe still matches, anchored on the code
+		// marker text).
 		AppURL:           "https://app.example.test",
 		OIDCIssuerURL:    fakeIDP.IssuerURL(),
 		OIDCClientID:     fakeIDP.ClientID,
@@ -140,7 +141,6 @@ func NewHarness(t *testing.T, db *dbtest.DB) *Harness {
 		RateLimitClaimSetupToken: 5,
 		RateLimitSync:            10,
 		// SimpleFIN is off by default; the catalogue covers it.
-		ImportSimpleFIN: true,
 		// Production matcher defaults so the seeded queued tap adopts Txn1 by
 		// the same rules a real instance applies.
 		ImportMatchDays:       3,
@@ -165,6 +165,8 @@ func NewHarness(t *testing.T, db *dbtest.DB) *Harness {
 		// Every discovery/token/JWKS/userinfo call for the fixed issuer above is
 		// rewritten onto the fake's real loopback address.
 		OAuthHTTPClient: &http.Client{Transport: fakeIDP.Transport(), Timeout: 10 * time.Second},
+		// get-billing-access reaches the stub portal, never the network.
+		BillingHTTPClient: &http.Client{Transport: billingAccessStub{key: cfg.AdminToken}},
 	})
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
@@ -309,27 +311,66 @@ func (h *Harness) Replay(t *testing.T, calls []Call) ([]int, [][]byte) {
 			tok = readonlyTok
 		case "ingest":
 			tok = IngestToken
+		case "read":
+			tok = ReadToken
 		case "":
 			tok = ""
 		default:
 			t.Fatalf("[%s] unknown auth %q", c.Label, c.Auth)
 		}
-		statuses[i], bodies[i] = h.do(t, c.Method, c.Path, tok, c.Body, c.Form, c.RawBody, c.ContentType)
+		path := c.Path
+		if c.PathID != nil {
+			if *c.PathID == "" {
+				t.Fatalf("[%s] PathID is empty: the call that captures it failed or its response changed shape", c.Label)
+			}
+			path += *c.PathID
+		}
+		statuses[i], bodies[i] = h.do(t, c.Method, path, tok, c.Body, c.Form, c.RawBody, c.ContentType)
 		if c.CaptureIDInto != nil {
-			*c.CaptureIDInto = extractItemID(bodies[i])
+			if c.CapturePath != "" {
+				*c.CaptureIDInto = extractPath(bodies[i], c.CapturePath)
+			} else {
+				*c.CaptureIDInto = extractItemID(bodies[i])
+			}
 		}
 	}
 	return statuses, bodies
 }
 
+// extractPath reads a string at a dot path of a JSON body ("" when absent).
+func extractPath(body []byte, path string) string {
+	var node any
+	if err := json.Unmarshal(body, &node); err != nil {
+		return ""
+	}
+	for _, part := range strings.Split(path, ".") {
+		switch n := node.(type) {
+		case map[string]any:
+			node = n[part]
+		case []any:
+			i, err := strconv.Atoi(part)
+			if err != nil || i < 0 || i >= len(n) {
+				return ""
+			}
+			node = n[i]
+		default:
+			return ""
+		}
+	}
+	v, _ := node.(string)
+	return v
+}
+
 // extractItemID pulls "data.item.id" out of a create-endpoint response —
-// every CREATE result wraps the new entity as {item: {id, ...}}. Returns ""
+// almost every CREATE result wraps the new entity as {item: {id, ...}}; a
+// result that is the entity itself (debts) carries "data.id". Returns ""
 // (a deliberately invalid id for any later call that dereferences it) if the
 // call failed or the shape doesn't match, so a wiring mistake surfaces as a
 // downstream "not found" rather than silently reusing a stale id.
 func extractItemID(body []byte) string {
 	var env struct {
 		Data struct {
+			Id   string `json:"id"`
 			Item struct {
 				Id string `json:"id"`
 			} `json:"item"`
@@ -338,5 +379,8 @@ func extractItemID(body []byte) string {
 	if err := json.Unmarshal(body, &env); err != nil {
 		return ""
 	}
-	return env.Data.Item.Id
+	if env.Data.Item.Id != "" {
+		return env.Data.Item.Id
+	}
+	return env.Data.Id
 }

@@ -1,13 +1,16 @@
 import { useState } from 'react'
+import { OfflineUnavailable } from '@/components/OfflineUnavailable'
+import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { Check, Copy, Plug } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { InfoBox } from '@/components/InfoBox'
 import { RouterPage } from '@/app/router-pages'
+import { useOnline } from '@/hooks/useOnline'
 import type { ConnectedAppDto } from '@/api/dto/authserver'
 import { mcpUrl } from '@/lib/config'
-import { useServerConfig } from '@/lib/appConfig'
 import { copyText } from '@/lib/clipboard'
 import { formatDate } from '@/lib/datetime'
 import { parseUtcDateTime, relativeTime } from '@/features/settings/securityFormat'
@@ -16,12 +19,14 @@ import { useConnectedApps, useRevokeConnectedApp } from './queries'
 
 export function ConnectedAppsPage() {
   const { t, i18n } = useTranslation()
-  const { data: apps } = useConnectedApps()
+  const appsQuery = useConnectedApps()
+  const { data: apps } = appsQuery
+  const offline = useUnavailableOffline(appsQuery)
   const revoke = useRevokeConnectedApp()
+  const online = useOnline()
   const [confirmRevoke, setConfirmRevoke] = useState<ConnectedAppDto | null>(null)
   const [copied, setCopied] = useState(false)
 
-  useServerConfig((s) => s.revision)
   const address = mcpUrl()
 
   const copy = () => {
@@ -40,6 +45,7 @@ export function ConnectedAppsPage() {
       <InfoBox>{t('authserver.apps.description')}</InfoBox>
 
       <div className="flex max-w-md flex-col gap-2 py-2">
+        {offline ? <OfflineUnavailable /> : null}
         {apps && apps.length === 0 ? (
           <div className="flex flex-col gap-3 px-1">
             <p className="text-sm text-muted-foreground">{t('authserver.apps.empty')}</p>
@@ -60,10 +66,21 @@ export function ConnectedAppsPage() {
           </div>
         ) : null}
         {(apps ?? []).map((app) => (
-          <div key={app.id} className="flex items-center gap-3 rounded-lg bg-econumo-card px-4 py-3">
+          <div
+            key={app.id}
+            data-testid={`connected-app-${app.id}`}
+            className="flex items-center gap-3 rounded-lg bg-econumo-card px-4 py-3"
+          >
             <Plug className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate text-sm">{app.clientName}</span>
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="truncate text-sm">{app.clientName}</span>
+                {app.isGlobal && (
+                  <Badge variant="secondary" className="shrink-0">
+                    {t('authserver.apps.official')}
+                  </Badge>
+                )}
+              </div>
               <span className="truncate text-xs text-muted-foreground">
                 {app.isLoopback
                   ? t('authserver.apps.loopback')
@@ -82,6 +99,7 @@ export function ConnectedAppsPage() {
               variant="ghost"
               size="sm"
               className="shrink-0 text-econumo-link"
+              disabled={!online}
               onClick={() => setConfirmRevoke(app)}
             >
               {t('authserver.apps.revoke')}

@@ -402,6 +402,7 @@ type Tag struct {
 
 	SortKey  string
 	Archived bool
+	Icon     string // default "tag", the column's default
 }
 
 func (b *Builder) Tag(tg Tag) string {
@@ -417,10 +418,13 @@ func (b *Builder) Tag(tg Tag) string {
 	if tg.SortKey == "" {
 		tg.SortKey = sortKeyAt(tg.Position)
 	}
+	if tg.Icon == "" {
+		tg.Icon = "tag"
+	}
 
 	now := b.now()
-	b.insert(`INSERT INTO tags (id, user_id, name, sort_key, is_archived, created_at, updated_at) VALUES (?, ?, ?, ?, `+arch+`, ?, ?)`,
-		id, tg.UserID, tg.Name, tg.SortKey, now, now)
+	b.insert(`INSERT INTO tags (id, user_id, name, sort_key, is_archived, icon, created_at, updated_at) VALUES (?, ?, ?, ?, `+arch+`, ?, ?, ?)`,
+		id, tg.UserID, tg.Name, tg.SortKey, tg.Icon, now, now)
 	return id
 }
 
@@ -728,9 +732,9 @@ func (b *Builder) BudgetAccount(budgetID, accountID string) {
 type AccessToken struct {
 	ID        string
 	UserID    string
-	Kind      string // "session" | "personal"
+	Kind      string // "session" | "personal" | "oauth"
 	TokenHash string
-	Scope     string // "full" | "ingest" ("" -> "full")
+	Scope     string // "full" | "ingest" | "mcp" | "read" ("" -> "full")
 	Name      string // PAT label ("" -> NULL)
 	UserAgent string // session UA ("" -> NULL)
 	ExpiresAt *time.Time
@@ -759,6 +763,8 @@ type OAuthClient struct {
 	ID           string
 	Name         string
 	RedirectURIs []string
+	OwnerUserID  string
+	IsGlobal     bool
 }
 
 func (b *Builder) OAuthClient(c OAuthClient) string {
@@ -768,8 +774,8 @@ func (b *Builder) OAuthClient(c OAuthClient) string {
 	if err != nil {
 		b.t.Fatalf("fixture oauth client: %v", err)
 	}
-	b.insert(`INSERT INTO oauth_clients (id, name, redirect_uris, secret_hash, created_at, last_used_at) VALUES (?, ?, ?, NULL, ?, NULL)`,
-		id, c.Name, string(uris), b.now())
+	b.insert(`INSERT INTO oauth_clients (id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global) VALUES (?, ?, ?, NULL, ?, NULL, ?, ?)`,
+		id, c.Name, string(uris), b.now(), nullable(c.OwnerUserID), c.IsGlobal)
 	return id
 }
 
@@ -780,14 +786,19 @@ type OAuthGrant struct {
 	UserID      string
 	ClientID    string
 	RefreshHash string
+	Scope       string // "" -> "mcp"
 }
 
 func (b *Builder) OAuthGrant(g OAuthGrant) string {
 	b.t.Helper()
 	id := b.orNewID(g.ID)
 	now := b.now()
-	b.insert(`INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		id, g.UserID, g.ClientID, g.RefreshHash, now, now, time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC))
+	scope := g.Scope
+	if scope == "" {
+		scope = "mcp"
+	}
+	b.insert(`INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, created_at, last_used_at, expires_at, scope) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, g.UserID, g.ClientID, g.RefreshHash, now, now, time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), scope)
 	return id
 }
 

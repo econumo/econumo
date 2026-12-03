@@ -5,31 +5,34 @@ import { Link, useNavigate } from 'react-router'
 import { Input } from '@/components/ui/input'
 import { CardField, cardFieldControlClass } from '@/components/CardField'
 import { LanguageDialog } from '@/components/LanguageDialog'
-import { getLocaleOptions, mcpUrl } from '@/lib/config'
-import { useServerConfig } from '@/lib/appConfig'
+import { getLocaleOptions, isAiDecisionsEnabled, isAiEnabled, mcpUrl } from '@/lib/config'
 import i18n from '@/app/i18n'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { CurrencyField } from '@/features/currencies/CurrencyField'
 import { AvatarPickerDialog } from '@/components/AvatarPickerDialog'
 import { UserCard } from '@/components/UserCard'
 import { apiFieldErrors } from '@/lib/apiError'
+import { useOnline } from '@/hooks/useOnline'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { isNotEmpty, isValidName } from '@/lib/validation'
 import { RouterPage } from '@/app/router-pages'
 import { useCurrencies } from '@/features/currencies/queries'
 import { UserOptions } from '@/api/dto/user'
-import { useUserData, useUpdateName, useUpdateCurrency, useUpdateAnalytics, userCurrencyId, userOption } from '@/features/user/queries'
+import { useUserData, useUpdateName, useUpdateCurrency, useUpdateAnalytics, useUpdateAi, useUpdateAiSuggestions, userAiOn, userAiSuggestRules, userAiSuggestFill, userAiSuggestIcons, userAiImportFiles, userCurrencyId, userOption } from '@/features/user/queries'
 import { RecoveryDialog } from '@/features/auth/RecoveryDialog'
 import { usePasswordLoginAvailable } from '@/features/auth/oauthQueries'
 import { SettingsShell } from './SettingsShell'
 import { AnalyticsDialog } from './AnalyticsDialog'
+import { AiDialog } from './AiDialog'
 import { ThemeDialog } from './ThemeDialog'
 import { themePreference } from '@/lib/theme'
 import { useTheme } from 'next-themes'
+import { activeConfig } from '@/features/appLock/config'
 
 
 export function ProfilePage() {
   const { t } = useTranslation()
+  const online = useOnline()
   const navigate = useNavigate()
   const { data: user } = useUserData()
   const updateName = useUpdateName()
@@ -40,6 +43,8 @@ export function ProfilePage() {
   const currentCurrencyId = userCurrencyId(user)
   const updateAnalytics = useUpdateAnalytics()
   const analyticsOn = userOption(user, UserOptions.ANALYTICS) !== '0'
+  const updateAi = useUpdateAi()
+  const updateAiSuggestions = useUpdateAiSuggestions()
 
   const [name, setName] = useState('')
   const [nameError, setNameError] = useState<string | null>(null)
@@ -47,13 +52,13 @@ export function ProfilePage() {
   const [languageOpen, setLanguageOpen] = useState(false)
   const [themeOpen, setThemeOpen] = useState(false)
   const [analyticsOpen, setAnalyticsOpen] = useState(false)
+  const [aiOpen, setAiOpen] = useState(false)
   const [avatarOpen, setAvatarOpen] = useState(false)
   const [savedVisible, setSavedVisible] = useState(false)
   const [recoveryOpen, setRecoveryOpen] = useState(false)
   const savedTimer = useRef<number | null>(null)
   const hasPassword = user?.hasPassword !== false
   const passwordLogin = usePasswordLoginAvailable()
-  useServerConfig((s) => s.revision)
   const connectedAppsAvailable = mcpUrl() !== ''
 
   useEffect(() => {
@@ -137,6 +142,7 @@ export function ProfilePage() {
                 setName(e.target.value)
                 setSavedVisible(false)
               }}
+              disabled={!online}
               onBlur={saveName}
             />
             {/* unobtrusive save confirmation: fades in on success, fades out on its own */}
@@ -161,6 +167,7 @@ export function ProfilePage() {
         <CurrencyField
           label={t('user.page.settings.profile.currency.label')}
           value={currentCurrencyId}
+          disabled={!online}
           onChange={(id) => {
             const currency = currencies?.find((c) => c.id === id)
             if (currency && id !== currentCurrencyId) {
@@ -202,6 +209,19 @@ export function ProfilePage() {
         {t('user.page.settings.profile.analytics.menu_item')}
         <ChevronRight className="size-4 text-muted-foreground" />
       </button>
+      {isAiEnabled() || isAiDecisionsEnabled() ? (
+        <button
+          type="button"
+          className="mt-2 flex w-full max-w-md items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
+          onClick={() => {
+            trackEvent(METRICS.USER_AI_SETTINGS_OPEN)
+            setAiOpen(true)
+          }}
+        >
+          {t('user.page.settings.profile.ai.menu_item')}
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </button>
+      ) : null}
 
       <p className="px-1 pb-1 pt-4 text-xs font-medium uppercase text-muted-foreground">
         {t('user.page.settings.profile.groups.security')}
@@ -225,7 +245,8 @@ export function ProfilePage() {
         ) : (
           <button
             type="button"
-            className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-left text-sm hover:bg-econumo-hover"
+            className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-left text-sm hover:bg-econumo-hover disabled:opacity-50"
+            disabled={!online}
             onClick={() => setRecoveryOpen(true)}
           >
             {t('user.page.settings.profile.linked_accounts.set_password.menu_item')}
@@ -245,6 +266,16 @@ export function ProfilePage() {
         >
           {t('user.page.settings.profile.sessions.menu_item')}
           <ChevronRight className="size-4 text-muted-foreground" />
+        </Link>
+        <Link
+          to={RouterPage.SETTINGS_APP_LOCK}
+          className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
+        >
+          {t('appLock.settings.menu_item')}
+          <span className="flex items-center gap-2 text-xs text-muted-foreground">
+            {activeConfig() ? t('appLock.settings.on') : t('appLock.settings.off')}
+            <ChevronRight className="size-4" />
+          </span>
         </Link>
         <Link
           to={RouterPage.SETTINGS_TOKENS}
@@ -275,10 +306,22 @@ export function ProfilePage() {
         onChange={(checked) => updateAnalytics.mutate(checked)}
       />
 
+      <AiDialog
+        open={aiOpen}
+        onClose={() => setAiOpen(false)}
+        enabled={userAiOn(user)}
+        onChange={(checked) => updateAi.mutate(checked)}
+        suggestRules={userAiSuggestRules(user)}
+        suggestFill={userAiSuggestFill(user)}
+        suggestIcons={userAiSuggestIcons(user)}
+        importFiles={userAiImportFiles(user)}
+        onSuggestionsChange={(next) => updateAiSuggestions.mutate(next)}
+      />
+
       <AvatarPickerDialog open={avatarOpen} onClose={() => setAvatarOpen(false)} />
 
       {recoveryOpen ? (
-        <RecoveryDialog open onClose={() => setRecoveryOpen(false)} onSuccess={() => navigate(RouterPage.LOGOUT)} email={user?.email} />
+        <RecoveryDialog open onClose={() => setRecoveryOpen(false)} onSuccess={() => navigate(RouterPage.LOGOUT, { state: { keepPendingWrites: true } })} email={user?.email} />
       ) : null}
 
       <ConfirmDialog
@@ -289,6 +332,7 @@ export function ProfilePage() {
         question={t('auth.sign_out.question')}
         confirmLabel={t('auth.sign_out.action.logout')}
         cancelLabel={t('auth.sign_out.action.cancel')}
+        offlineOk
       />
     </SettingsShell>
   )

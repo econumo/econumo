@@ -26,6 +26,8 @@ const (
 	languageKey
 	explicitLocationKey
 	clientIPKey
+	idempotencyResourceKey
+	affiliateKey
 )
 
 // WithClientIP returns a context carrying the caller's rate-limit bucket: an IP
@@ -38,6 +40,82 @@ func WithClientIP(ctx context.Context, ip string) context.Context {
 func ClientIP(ctx context.Context) string {
 	ip, _ := ctx.Value(clientIPKey).(string)
 	return ip
+}
+
+type affiliate struct{ program, code string }
+
+// WithAffiliate returns a context carrying the already-validated program and
+// referral code of the visitor.
+func WithAffiliate(ctx context.Context, program, code string) context.Context {
+	return context.WithValue(ctx, affiliateKey, affiliate{program, code})
+}
+
+// Affiliate returns the program and referral code, both "" when the request
+// carried none.
+func Affiliate(ctx context.Context) (program, code string) {
+	a, _ := ctx.Value(affiliateKey).(affiliate)
+	return a.program, a.code
+}
+
+// idempotencyResource is a mutable holder: the auth middleware installs it and
+// reads it back, a handler far below fills it in.
+type idempotencyResource struct {
+	mu     sync.Mutex
+	id     string
+	pinned bool
+}
+
+// WithIdempotencyResource installs an empty holder for the id of the resource
+// the request creates, which a replay of the request is told about.
+func WithIdempotencyResource(ctx context.Context) context.Context {
+	return context.WithValue(ctx, idempotencyResourceKey, &idempotencyResource{})
+}
+
+// SetIdempotencyResource is a no-op on a request with no Idempotency-Key.
+func SetIdempotencyResource(ctx context.Context, id string) {
+	h, ok := ctx.Value(idempotencyResourceKey).(*idempotencyResource)
+	if !ok {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.id = id
+}
+
+// IdempotencyResource returns the id set for this request, "" when none.
+func IdempotencyResource(ctx context.Context) string {
+	h, ok := ctx.Value(idempotencyResourceKey).(*idempotencyResource)
+	if !ok {
+		return ""
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.id
+}
+
+// PinIdempotency says the request's business write is done: if the transaction
+// it is called in commits, the key stays even when the response then fails, and
+// a retry is told the write landed instead of repeating it. A no-op on a request
+// with no Idempotency-Key.
+func PinIdempotency(ctx context.Context) {
+	h, ok := ctx.Value(idempotencyResourceKey).(*idempotencyResource)
+	if !ok {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.pinned = true
+}
+
+// IdempotencyPinned reports whether PinIdempotency was called for this request.
+func IdempotencyPinned(ctx context.Context) bool {
+	h, ok := ctx.Value(idempotencyResourceKey).(*idempotencyResource)
+	if !ok {
+		return false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.pinned
 }
 
 // WithLocation returns a context carrying the request's timezone.

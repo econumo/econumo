@@ -174,7 +174,7 @@ func (s *Service) listResults(ctx context.Context, userID vo.Id) ([]model.TagRes
 
 // ensureNameUnique enforces the per-owner name-uniqueness rule. exceptID, when
 // non-empty, is excluded from the comparison (for updates of the tag itself).
-// The duplicate error message is exactly "Tag already exists." (wire-compat).
+// The duplicate error message is exactly "A tag or label with this name already exists." (wire-compat).
 func (s *Service) ensureNameUnique(ctx context.Context, userID vo.Id, name string, exceptID vo.Id) error {
 	tags, err := s.repo.ListByOwner(ctx, userID)
 	if err != nil {
@@ -184,7 +184,7 @@ func (s *Service) ensureNameUnique(ctx context.Context, userID vo.Id, name strin
 		// Case-insensitive: one name means one tag regardless of case, matching
 		// how CSV import already resolves names.
 		if strings.EqualFold(t.Name, name) && !t.ID.Equal(exceptID) {
-			return &errs.ValidationError{Msg: "Tag already exists.", MsgCode: errs.CodeTagAlreadyExists}
+			return &errs.ValidationError{Msg: "A tag or label with this name already exists.", MsgCode: errs.CodeTagAlreadyExists}
 		}
 	}
 	// The other classification kind shares this namespace. exceptID needs no
@@ -199,7 +199,7 @@ func (s *Service) ensureNameUnique(ctx context.Context, userID vo.Id, name strin
 	}
 	for _, n := range names {
 		if strings.EqualFold(n, name) {
-			return &errs.ValidationError{Msg: "Tag already exists.", MsgCode: errs.CodeTagAlreadyExists}
+			return &errs.ValidationError{Msg: "A tag or label with this name already exists.", MsgCode: errs.CodeTagAlreadyExists}
 		}
 	}
 	return nil

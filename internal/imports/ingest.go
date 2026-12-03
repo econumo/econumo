@@ -19,6 +19,7 @@ func (s *Service) IngestAppleWallet(ctx context.Context, userID vo.Id, payload [
 		return nil, err
 	}
 	var res *model.IngestEventResult
+	var created *model.ImportTransactionLink
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		src, err := s.repo.GetSourceByUserProvider(ctx, userID, model.ImportProviderAppleWallet)
 		if err != nil {
@@ -39,15 +40,19 @@ func (s *Service) IngestAppleWallet(ctx context.Context, userID vo.Id, payload [
 			res = &model.IngestEventResult{Status: model.ImportIngestStatusDuplicate}
 			return nil
 		}
-		status, err := s.processEvent(ctx, src, ev)
+		status, link, err := s.processEvent(ctx, src, ev)
 		if err != nil {
 			return err
 		}
+		created = link
 		res = &model.IngestEventResult{Status: status, EventId: ev.ID.String()}
 		return nil
 	})
 	if err != nil {
 		return nil, err
+	}
+	if created != nil {
+		s.startSuggestJob([]model.ImportTransactionLink{*created})
 	}
 	return res, nil
 }
@@ -65,7 +70,8 @@ func (s *Service) RetryEvent(ctx context.Context, userID vo.Id, req model.RetryI
 		if ev.Status != model.ImportEventStatusFailed {
 			return &errs.ValidationError{Msg: "This event did not fail", MsgCode: errs.CodeImportEventNotFailed}
 		}
-		status, err := s.processEvent(ctx, src, ev)
+		// A retry is not a live import: no suggestion job.
+		status, _, err := s.processEvent(ctx, src, ev)
 		if err != nil {
 			return err
 		}
@@ -78,26 +84,107 @@ func (s *Service) RetryEvent(ctx context.Context, userID vo.Id, req model.RetryI
 	return res, nil
 }
 
+// ReimportLink runs a deleted transaction's stored event through the pipeline
+// again. Deleting an imported transaction leaves its ledger row behind so a
+// later sync or a re-fired push never brings it back; this is the user's way
+// to undo that, e.g. after entering the transfer it should have matched. The
+// row keeps its run so the run's history still lists it.
+func (s *Service) ReimportLink(ctx context.Context, userID vo.Id, req model.ImportLinkActionRequest) (*model.IngestEventResult, error) {
+	var res *model.IngestEventResult
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		link, src, err := s.ownedLink(ctx, userID, req.LinkId)
+		if err != nil {
+			return err
+		}
+		if !link.IsTombstone() {
+			return &errs.ValidationError{Msg: "This transaction was not deleted", MsgCode: errs.CodeImportLinkNotDeleted}
+		}
+		if link.EventID == nil {
+			return errs.NewNotFound("Import event not found")
+		}
+		ev, err := s.repo.GetEvent(ctx, *link.EventID)
+		if err != nil {
+			return err
+		}
+		parsed, err := s.parse(ctx, src, ev)
+		if err != nil {
+			return err
+		}
+		rules, err := s.loadRules(ctx, src)
+		if err != nil {
+			return err
+		}
+		if err := s.repo.DeleteLink(ctx, link.ID); err != nil {
+			return err
+		}
+		// A reimport is not a live import: no suggestion job.
+		status, _, _, err := s.applyEvent(ctx, src, ev.ID, parsed, link.RunID, false, rules, link)
+		if err != nil {
+			return err
+		}
+		if err := s.recountReimport(ctx, link.RunID, status); err != nil {
+			return err
+		}
+		res = &model.IngestEventResult{Status: status, EventId: ev.ID.String()}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// recountReimport moves a reimported row's count in its run's summary to
+// what the row is now. The ledger does not record whether the deleted row
+// was created or adopted, so it is taken as created: deleting a wrongly
+// imported transaction is what leaves one to reimport.
+func (s *Service) recountReimport(ctx context.Context, runID *vo.Id, status string) error {
+	if runID == nil || status == model.ImportIngestStatusCreated {
+		return nil
+	}
+	run, err := s.repo.GetRun(ctx, *runID)
+	if err != nil {
+		if _, ok := errs.AsNotFound(err); ok {
+			return nil
+		}
+		return err
+	}
+	switch status {
+	case model.ImportIngestStatusMatched:
+		run.MatchedCount++
+	case model.ImportIngestStatusQueued:
+		run.QueuedCount++
+	case model.ImportIngestStatusSkipped:
+		run.SkippedCount++
+	default:
+		return nil
+	}
+	if run.ImportedCount > 0 {
+		run.ImportedCount--
+	}
+	return s.repo.UpdateRun(ctx, run)
+}
+
 // processEvent runs stages 0-3 for one stored event and records the outcome
-// on the event row. It returns the ingest status; only infrastructure
-// failures are errors.
-func (s *Service) processEvent(ctx context.Context, src *model.ImportSource, ev *model.ImportEvent) (string, error) {
+// on the event row. It returns the ingest status and, for a created
+// transaction, its ledger row; only infrastructure failures are errors.
+func (s *Service) processEvent(ctx context.Context, src *model.ImportSource, ev *model.ImportEvent) (string, *model.ImportTransactionLink, error) {
 	parsed, perr := s.parse(ctx, src, ev)
 	if perr != nil {
 		msg := perr.Error()
-		return model.ImportIngestStatusFailed, s.repo.UpdateEventStatus(ctx, ev.ID, model.ImportEventStatusFailed, &msg)
+		return model.ImportIngestStatusFailed, nil, s.repo.UpdateEventStatus(ctx, ev.ID, model.ImportEventStatusFailed, &msg)
 	}
 	rules, err := s.loadRules(ctx, src)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	// A retried event is reprocessed exactly like the original push: it never
 	// carries a run id and never corrects an already-adopted amount.
-	status, _, err := s.applyEvent(ctx, src, ev.ID, parsed, nil, false, rules)
+	status, _, created, err := s.applyEvent(ctx, src, ev.ID, parsed, nil, false, rules, nil)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return status, s.repo.UpdateEventStatus(ctx, ev.ID, model.ImportEventStatusProcessed, nil)
+	return status, created, s.repo.UpdateEventStatus(ctx, ev.ID, model.ImportEventStatusProcessed, nil)
 }
 
 func (s *Service) parse(ctx context.Context, src *model.ImportSource, ev *model.ImportEvent) (model.IngestEvent, error) {
@@ -180,8 +267,12 @@ func (s *Service) resolve(ctx context.Context, src *model.ImportSource, ev model
 // for a new external key. runID is nil for a push event and the enclosing
 // sync run's id for a pull event; correctAmount lets a tip-adopt overwrite a
 // stale tap-time amount (a bank sync only — a push never rewrites a
-// hand-entered amount).
-func (s *Service) applyEvent(ctx context.Context, src *model.ImportSource, eventID vo.Id, ev model.IngestEvent, runID *vo.Id, correctAmount bool, rules *ruleBook) (status string, amountUpdated bool, err error) {
+// hand-entered amount). created is the new ledger row, set only for
+// ImportIngestStatusCreated.
+//
+// prior is the ledger row a reimport replaces (nil otherwise): the new row
+// keeps its id and import time, so it stays where it was in its run.
+func (s *Service) applyEvent(ctx context.Context, src *model.ImportSource, eventID vo.Id, ev model.IngestEvent, runID *vo.Id, correctAmount bool, rules *ruleBook, prior *model.ImportTransactionLink) (status string, amountUpdated bool, created *model.ImportTransactionLink, err error) {
 	// The ledger stores the card name in its original case (the queue page
 	// displays it), so the dedup lookup itself is case-insensitive on the
 	// card name at the query layer (GetLinkByExternalKey) rather than being
@@ -189,11 +280,11 @@ func (s *Service) applyEvent(ctx context.Context, src *model.ImportSource, event
 	existing, err := s.repo.GetLinkByExternalKey(ctx, src.ID, ev.ExternalAccountID, ev.ExternalTransactionID)
 	if err == nil {
 		if existing.IsSeen() {
-			return model.ImportIngestStatusDuplicate, false, nil
+			return model.ImportIngestStatusDuplicate, false, nil, nil
 		}
-		return model.ImportIngestStatusQueued, false, nil // still waiting on the user; nothing new to record
+		return model.ImportIngestStatusQueued, false, nil, nil // still waiting on the user; nothing new to record
 	} else if _, ok := errs.AsNotFound(err); !ok {
-		return "", false, err
+		return "", false, nil, err
 	}
 	if ev.Currency == "" {
 		// SimpleFIN rows carry no currency of their own — the account does.
@@ -202,7 +293,7 @@ func (s *Service) applyEvent(ctx context.Context, src *model.ImportSource, event
 		// first time the account was seen.
 		links, err := s.repo.ListAccountLinksBySource(ctx, src.ID)
 		if err != nil {
-			return "", false, err
+			return "", false, nil, err
 		}
 		if al := findAccountLink(links, ev.ExternalAccountID); al != nil && al.ExternalCurrency != nil {
 			ev.Currency = *al.ExternalCurrency
@@ -215,37 +306,58 @@ func (s *Service) applyEvent(ctx context.Context, src *model.ImportSource, event
 		ExternalAmount: ev.Amount, ExternalCurrency: optionalString(ev.Currency),
 		ExternalPostedAt: wallClock(ev.PostedAt), ImportedAt: s.clk.Now().UTC(),
 	}
+	if prior != nil {
+		link.ID, link.ImportedAt = prior.ID, prior.ImportedAt
+	}
 	r, err := s.resolve(ctx, src, ev, rules)
 	if err != nil {
-		return "", false, err
+		return "", false, nil, err
 	}
 	switch r.status {
 	case model.ImportIngestStatusQueued:
-		return r.status, false, s.repo.InsertLink(ctx, link)
+		return r.status, false, nil, s.repo.InsertLink(ctx, link)
 	case model.ImportIngestStatusSkipped:
 		link.Status = model.ImportLinkStatusSkipped
 		link.AppliedRuleID = r.skipRuleID
-		return r.status, false, s.repo.InsertLink(ctx, link)
+		return r.status, false, nil, s.repo.InsertLink(ctx, link)
 	}
 	txID, adopted, amountUpdated, applied, err := s.place(ctx, src, ev, r, correctAmount)
 	if err != nil {
-		return "", false, err
+		return "", false, nil, err
 	}
 	link.Status = model.ImportLinkStatusLinked
 	link.TransactionID = &txID
 	setApplied(link, applied)
 	// the applied-label rows carry an FK on link_id, so the link goes in first
 	if err := s.repo.InsertLink(ctx, link); err != nil {
-		return "", false, err
+		return "", false, nil, err
 	}
 	if err := s.repo.ReplaceLinkAppliedLabels(ctx, link.ID, applied.LabelIDs); err != nil {
-		return "", false, err
+		return "", false, nil, err
 	}
-	status = model.ImportIngestStatusCreated
 	if adopted {
-		status = model.ImportIngestStatusMatched
+		return model.ImportIngestStatusMatched, amountUpdated, nil, nil
 	}
-	return status, amountUpdated, nil
+	return model.ImportIngestStatusCreated, amountUpdated, link, nil
+}
+
+// candidateLeg presents t as the matched account sees it, so a transfer
+// entered by hand (paying a card from checking) matches the bank's debit on
+// one account and its credit on the other.
+func candidateLeg(t *model.Transaction, accountID vo.Id) model.ImportCandidate {
+	c := model.ImportCandidate{TransactionID: t.ID, Type: t.Type, Amount: t.Amount, SpentAt: t.SpentAt}
+	if !t.Type.IsTransfer() {
+		return c
+	}
+	c.Transfer = true
+	c.Type = model.TransactionTypeExpense
+	if t.AccountRecipID != nil && t.AccountRecipID.Equal(accountID) && !t.AccountID.Equal(accountID) {
+		c.Type = model.TransactionTypeIncome
+		if t.AmountRecipient != nil {
+			c.Amount = *t.AmountRecipient
+		}
+	}
+	return c
 }
 
 // place is stage 3: adopt an existing transaction the matcher recognizes
@@ -266,11 +378,9 @@ func (s *Service) place(ctx context.Context, src *model.ImportSource, ev model.I
 		return vo.Id{}, false, false, model.ImportClassification{}, err
 	}
 	providers := map[vo.Id]string{}
-	byID := make(map[vo.Id]*model.Transaction, len(txs))
 	candidates := make([]model.ImportCandidate, 0, len(txs))
 	for _, t := range txs {
-		byID[t.ID] = t
-		c := model.ImportCandidate{TransactionID: t.ID, Type: t.Type, Amount: t.Amount, SpentAt: t.SpentAt}
+		c := candidateLeg(t, r.accountID)
 		links, err := s.repo.ListLinksByTransaction(ctx, t.ID)
 		if err != nil {
 			return vo.Id{}, false, false, model.ImportClassification{}, err
@@ -285,7 +395,7 @@ func (s *Service) place(ctx context.Context, src *model.ImportSource, ev model.I
 				provider = ls.Provider
 				providers[l.SourceID] = provider
 			}
-			c.Links = append(c.Links, model.ImportCandidateLink{SourceID: l.SourceID, Provider: provider, ExternalAmount: l.ExternalAmount, ExternalPayee: l.ExternalPayee})
+			c.Links = append(c.Links, model.ImportCandidateLink{SourceID: l.SourceID, Provider: provider, ExternalAccountID: l.ExternalAccountID, ExternalAmount: l.ExternalAmount, ExternalPayee: l.ExternalPayee})
 		}
 		candidates = append(candidates, c)
 	}
@@ -294,7 +404,16 @@ func (s *Service) place(ctx context.Context, src *model.ImportSource, ev model.I
 	matchEv.PostedAt = at
 	if m := Match(matchEv, src.ID, candidates, s.cfg); m.Kind != MatchCreate {
 		if correctAmount && m.Kind == MatchTipAdopt && m.CorrectAmount {
-			cand := byID[m.TransactionID]
+			// Locked and read again before the update is built: a
+			// classification written since the candidate list was read
+			// (the AI job, a hand edit) must not be reverted.
+			if err := s.repo.LockTransactionRow(ctx, m.TransactionID); err != nil {
+				return vo.Id{}, false, false, model.ImportClassification{}, err
+			}
+			cand, err := s.lister.GetByID(ctx, m.TransactionID)
+			if err != nil {
+				return vo.Id{}, false, false, model.ImportClassification{}, err
+			}
 			req := model.UpdateTransactionRequest{
 				Id: cand.ID.String(), Type: cand.Type.Alias(), AccountId: cand.AccountID.String(),
 				Amount: vo.NewFlexString(r.amount), Date: cand.SpentAt.Format(datetime.Layout),
@@ -324,9 +443,17 @@ func (s *Service) place(ctx context.Context, src *model.ImportSource, ev model.I
 		return m.TransactionID, true, false, applied, nil
 	}
 	c := r.rules.classify(ev)
+	// A tap a rule gave a payee needs no description: the payee names the
+	// merchant and the import details keep the bank's text. An unclassified
+	// tap keeps the text, its only readable label for sharers, search, export
+	// and MCP, and the only copy once Apple Wallet is disconnected.
+	description := optionalString(ev.Payee)
+	if model.ImportProviderIsPush(src.Provider) && c.PayeeID != nil {
+		description = nil
+	}
 	res, err := s.txns.CreateTransaction(ctx, src.UserID, model.CreateTransactionRequest{
 		Id: vo.NewId().String(), Type: ev.Type.Alias(), Amount: vo.NewFlexString(r.amount), AccountId: r.accountID.String(),
-		Date: at.Format(datetime.Layout), Description: optionalString(ev.Payee),
+		Date: at.Format(datetime.Layout), Description: description,
 		CategoryId: idString2(c.CategoryID), PayeeId: idString2(c.PayeeID), TagId: idString2(c.TagID), LabelIds: idStrings(c.LabelIDs),
 	})
 	if err != nil {

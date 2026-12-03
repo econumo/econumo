@@ -7,6 +7,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
@@ -66,10 +67,40 @@ type ClassificationLister interface {
 	LabelsByOwner(ctx context.Context, ownerID vo.Id) ([]model.ImportNamed, error)
 }
 
+// PayeeCreator creates a payee owned by ownerID: the AI job's new payee for a
+// well-known merchant. It goes through the payee feature's own checks (name
+// length, uniqueness).
+type PayeeCreator interface {
+	CreatePayee(ctx context.Context, ownerID vo.Id, name string) (model.ImportNamed, error)
+}
+
 // Completer is one chat completion. nil = AI disabled. userID names the
 // requesting user so a metering endpoint can attribute the call.
 type Completer interface {
-	Complete(ctx context.Context, userID, system, user string) (string, error)
+	Complete(ctx context.Context, userID, system, user string, schema *ai.Schema) (string, error)
+}
+
+// Decider answers decision questions with the configured AI decision model;
+// nil = no decision model. userID names the requesting user, as for Completer.
+type Decider interface {
+	Decide(ctx context.Context, userID string, req ai.DecisionRequest) (map[string]ai.Answer, error)
+}
+
+// OwnerFacts is what the suggestion job needs about an account owner.
+type OwnerFacts interface {
+	OwnerFacts(ctx context.Context, userID vo.Id) (OwnerInfo, error)
+}
+
+// OwnerInfo: the stored language and timezone ("" when unknown) for the
+// prompt; Readonly when the effective access level is readonly and AIOff when
+// the user opted out of AI. Either one means no AI call with their data.
+// SuggestRules and SuggestFill are the user's two switches: suggest rules, and
+// assign category and payee automatically.
+type OwnerInfo struct {
+	Language, Timezone string
+	Readonly, AIOff    bool
+	SuggestRules       bool
+	SuggestFill        bool
 }
 
 // AttemptLimiter caps the unbounded import endpoints per user; every request
@@ -84,4 +115,5 @@ const (
 	RateScopeClaimSetupToken = "import-claim"
 	RateScopeSync            = "import-sync"
 	RateScopePreviewRule     = "import-preview"
+	RateScopeSuggest         = "import-ai-suggest"
 )

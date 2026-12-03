@@ -1,4 +1,4 @@
-.PHONY: help web-install web-run web-test web-bundle web-lint mobile-install mobile-sync mobile-ios mobile-android mobile-testflight mobile-testflight-guard go-build go-run go-test test-cover go-lint test test-engines test-repo-pgsql test-upgrade pg-ensure docker-up docker-down publish-dev publish-buildx-ensure swagger swagger-check release-binaries ship-dist ship-publish
+.PHONY: help web-install web-run web-test web-bundle web-lint go-build go-run go-test test-cover go-lint test test-engines test-repo-pgsql test-upgrade pg-ensure docker-up docker-down publish-dev swagger swagger-check ai-eval release-binaries ship-dist ship-publish
 
 # Default target
 .DEFAULT_GOAL := help
@@ -19,12 +19,6 @@ help:
 	@echo "  make web-lint         - Run web linter"
 	@echo "  make web-bundle       - Bundle web for production"
 	@echo ""
-	@echo "Mobile (mobile/):"
-	@echo "  make mobile-install   - Install mobile dependencies"
-	@echo "  make mobile-sync      - Build web/ and sync into the native iOS/Android projects"
-	@echo "  make mobile-ios       - Sync + open the iOS project in Xcode"
-	@echo "  make mobile-android   - Sync + open the Android project in Android Studio"
-	@echo ""
 	@echo "Releases:"
 	@echo "  make release-binaries - Cross-compile the downloadable release binaries (SPA embedded)"
 	@echo "  make ship-dist        - Build the binaries and stage dist/ship/ (binaries + unit template + env example)"
@@ -35,7 +29,7 @@ help:
 	@echo "  make test-upgrade - upgrade databases written by published releases (linux, network, git tags)"
 	@echo "  make docker-up    - Start the stack (compose, builds from source)"
 	@echo "  make docker-down  - Stop the stack"
-	@echo "  make publish-dev  - Build + push the multi-arch 'dev' image to $(GHCR_IMAGE) + publish the dev channel to R2 (ship)"
+	@echo "  make publish-dev  - Build the linux binaries and publish the dev channel to R2 (ship)"
 
 # --- Frontend (web/) ---
 
@@ -58,40 +52,6 @@ web-lint:
 web-bundle:
 	@echo "Bundling web for production..."
 	cd web && pnpm build
-
-# --- Mobile (Capacitor, mobile/) ---
-
-mobile-install:
-	cd mobile && pnpm install
-
-mobile-sync:
-	cd web && ECONUMO_COMMIT=$(COMMIT) pnpm build
-	cd mobile && pnpm exec cap sync
-
-mobile-ios: mobile-sync
-	cd mobile && pnpm exec cap open ios
-
-mobile-android: mobile-sync
-	cd mobile && pnpm exec cap open android
-
-# Archive the iOS app and upload it to App Store Connect / TestFlight using
-# the Apple ID stored in Xcode (one-time: Xcode -> Settings -> Accounts).
-# APP_VERSION is the marketing version, BUILD must be unique per upload; the
-# SPA's version label follows APP_VERSION automatically. See mobile/README.md.
-mobile-testflight: export ECONUMO_VERSION = v$(APP_VERSION)
-mobile-testflight: mobile-testflight-guard mobile-sync
-	cd mobile/ios/App && xcodebuild -project App.xcodeproj -scheme App \
-		-destination generic/platform=iOS -archivePath build/App.xcarchive \
-		MARKETING_VERSION=$(APP_VERSION) CURRENT_PROJECT_VERSION=$(BUILD) \
-		DEVELOPMENT_TEAM=$(APPLE_TEAM_ID) \
-		archive -allowProvisioningUpdates
-	cd mobile/ios/App && xcodebuild -exportArchive -archivePath build/App.xcarchive \
-		-exportOptionsPlist ExportOptions.plist -exportPath build/export \
-		-allowProvisioningUpdates
-
-mobile-testflight-guard:
-	@test -n "$(APP_VERSION)" && test -n "$(BUILD)" && test -n "$(APPLE_TEAM_ID)" || \
-		{ echo "usage: APPLE_TEAM_ID=XXXXXXXXXX make mobile-testflight APP_VERSION=1.0.0 BUILD=1"; exit 1; }
 
 # --- Backend (Go) ---
 
@@ -197,7 +157,7 @@ go-lint: swagger-check
 # runs; the build pipeline uses this pinned version). `go run <pkg>@<ver>` needs
 # the module cache (network on first use).
 SWAG_VERSION := $(shell go list -m -f '{{.Version}}' github.com/swaggo/swag 2>/dev/null || echo v1.16.6)
-SWAG_INIT     = go run github.com/swaggo/swag/cmd/swag@$(SWAG_VERSION) init -g doc.go -d .,../../user,../../currency,../../account,../../category,../../tag,../../label,../../payee,../../transaction,../../connection,../../budget,../../recurring,../../system,../../imports,../../oauth,../../authserver,../../model --parseInternal --parseDependency
+SWAG_INIT     = go run github.com/swaggo/swag/cmd/swag@$(SWAG_VERSION) init -g doc.go -d .,../../user,../../currency,../../account,../../category,../../tag,../../label,../../payee,../../transaction,../../connection,../../budget,../../recurring,../../system,../../imports,../../oauth,../../authserver,../../debt,../../onboarding,../../model --parseInternal --parseDependency
 
 # Regenerate the committed OpenAPI docs from the handler/DTO annotations. This is
 # a prerequisite of go-build / go-run / publish-dev / up so a built artifact never
@@ -270,6 +230,19 @@ test-upgrade:
 	CGO_ENABLED=0 DATABASE_TEST_PGSQL_URL='$(DATABASE_TEST_PGSQL_URL)' \
 		go test -tags upgrade -v -timeout 30m -count=1 ./internal/test/upgradetest/
 
+# AI eval suite: sends the real AI prompts to the provider in ECONUMO_AI_DSN
+# (an openrouter://<key>@openrouter.ai DSN; without a query the suite adds aieval.EvalQuery) and
+# fails an area (per language) that passes under 90% of its cases. Skips
+# without the variable. Never part of go-test/test: it costs money and depends
+# on a model. AIEVAL_TABLE / AIEVAL_FAILURES name the Markdown files the
+# results go to (temporary files by default).
+ai-eval:
+	@t="$${AIEVAL_TABLE:-$$(mktemp)}"; f="$${AIEVAL_FAILURES:-$$(mktemp)}"; : > "$$t"; : > "$$f"; \
+	AIEVAL_TABLE="$$t" AIEVAL_FAILURES="$$f" CGO_ENABLED=0 \
+		go test -tags aieval -count=1 -timeout 15m -run AIEval -v ./internal/imports/ ./internal/onboarding/ ./internal/transaction/; s=$$?; \
+	printf '\n| Area | Passed | Rate | Threshold | Status |\n|---|---|---|---|---|\n'; cat "$$t"; \
+	if [ -s "$$f" ]; then printf '\nFailed cases:\n'; cat "$$f"; fi; exit $$s
+
 # --- Suite & stack (full tests, docker, publishing) ------------------------
 
 # Full suite: the Go smoke suite + the engine-comparison suite against a real
@@ -288,38 +261,12 @@ docker-up: swagger
 docker-down:
 	docker compose down --remove-orphans
 
-# `make publish-dev` builds the multi-arch image locally and pushes the "dev" tag to
-# ghcr.io/econumo/econumo (GitHub Container Registry only). Releases ("latest" +
-# vX.Y.Z) are published by the GitHub release workflow, NOT here. Requires
-# `docker login ghcr.io` first.
-# Override any of these on the command line, e.g. `make publish-dev PUBLISH_TAG=foo`.
-GHCR_IMAGE        ?= ghcr.io/econumo/econumo
-PUBLISH_TAG       ?= dev
-PUBLISH_PLATFORMS ?= linux/amd64,linux/arm64
-BUILDX_BUILDER    ?= econumo-mb
-ECONUMO_VERSION   ?= dev
-
-# Ensure a docker-container buildx builder exists (multi-arch push needs it).
-publish-buildx-ensure:
-	@docker buildx inspect $(BUILDX_BUILDER) >/dev/null 2>&1 || \
-		docker buildx create --name $(BUILDX_BUILDER) --driver docker-container --bootstrap
-
-# Regenerates the OpenAPI docs (swagger) first so the image built from source
-# embeds the current spec. Also cross-compiles the release binaries and
-# publishes them as the "dev" channel to the private R2 bucket (see ship-publish).
-publish-dev: swagger publish-buildx-ensure release-binaries
-	@echo "Publishing $(GHCR_IMAGE):$(PUBLISH_TAG) ($(PUBLISH_PLATFORMS))..."
-	docker buildx build \
-		--builder $(BUILDX_BUILDER) \
-		--platform $(PUBLISH_PLATFORMS) \
-		--file deployment/docker/Dockerfile \
-		--target prod \
-		--build-arg ECONUMO_VERSION=$(ECONUMO_VERSION) \
-		--build-arg ECONUMO_COMMIT=$(COMMIT) \
-		--tag $(GHCR_IMAGE):$(PUBLISH_TAG) \
-		--push \
-		.
-	@$(MAKE) ship-dist SHIP_SKIP_BUILD=1
+# `make publish-dev` cross-compiles the release binaries and publishes them as
+# the "dev" channel to the private R2 bucket (see ship-publish). No docker
+# image: images ("latest" + vX.Y.Z) are published by the GitHub release
+# workflow only.
+publish-dev:
+	@$(MAKE) ship-dist
 	@$(MAKE) ship-publish VERSION=dev CHANNELS=dev
 
 # --- ship (https://github.com/dmtrkzntsv/ship) -------------------------------
@@ -332,6 +279,11 @@ publish-dev: swagger publish-buildx-ensure release-binaries
 #   make ship-publish VERSION=v1.2.3 CHANNELS=latest  # immutable version (+ channels)
 #   make ship-dist && make ship-publish CHANNELS=dev  # the moving dev channel only
 #
+# Channels: `latest` (newest release), `dev` (manual, any branch) and `edge`
+# (main's head, published by .github/workflows/publish-edge.yml on every push
+# to main and on every release of the newest version). ship accepts any channel
+# name.
+#
 # ship-dist runs release-binaries and stages the flat folder ship expects in
 # dist/ship/: econumo-linux-{amd64,arm64}, econumo.service and
 # econumo.env.example, nothing else (release-out/ also carries the GitHub
@@ -342,7 +294,7 @@ publish-dev: swagger publish-buildx-ensure release-binaries
 # ship-publish does not build. VERSION=dev (the default) publishes no
 # immutable version, only the channels; any other VERSION is published as an
 # immutable version, refused if it already exists with different files.
-# CHANNELS is a comma-separated subset of latest,dev. Credentials come from
+# CHANNELS is a comma-separated list of channel names. Credentials come from
 # ship's config file or SHIP_R2_ENDPOINT, SHIP_R2_ACCESS_KEY_ID and
 # SHIP_R2_SECRET_ACCESS_KEY (Read & Write token); the bucket defaults to `ship`.
 #
