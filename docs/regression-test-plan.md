@@ -3739,6 +3739,9 @@ User C sees none of it.
       partner's Inbox shows "<name>'s data is scheduled for deletion..." under
       Sharing without changing the Inbox badge count; it disappears when that
       user signs in.
+- [ ] Same setup, with `get-connection-list` throttled in the browser's dev tools: opening
+      the Inbox never shows "All caught up" before the "<name>'s data is scheduled for
+      deletion..." notice appears.
 
 **Account sharing**
 - [ ] A shares an account with B (`guest`, then upgrade to `user`, `admin`):
@@ -4159,6 +4162,11 @@ User C sees none of it.
       `get-account-list` in the browser's dev tools) and "Download my transactions" pressed:
       the card says the download failed, the button and "Schedule deletion" are enabled;
       unblocking and pressing "Download my transactions" again saves the CSV.
+- [ ] Delete my data, tab closed at once: press Schedule deletion and close the tab right away,
+      before the sign-in page appears; open the app again: it starts on sign-in, and this
+      browser holds none of the account's data (dev tools: no `econumo.query-cache` in Local
+      Storage, the `econumo` IndexedDB stores `accountTransactions` and `pendingWrites` are
+      empty, no `econumo.deletionCleanupOwed` key).
 - [ ] `user:delete <email>` after the above: the partner's shared accounts and budgets are gone,
       transfers with them show as "Original transaction deleted: ..." on the same dates, and the
       partner's balances are unchanged.

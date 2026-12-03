@@ -159,7 +159,12 @@ an error for the CLI and impossible from the API (no session survives the mark).
   and the response, a flag set before the request makes the next refused request finish the
   local clean-up. The flag is a timestamp and counts for ten minutes, so an ordinary expired
   session later on is never mistaken for a deletion; a sign-in removes it. While the confirm is
-  in flight, a 401 on any other request does nothing (the confirm's outcome decides); only a
+  in flight, a 401 on any other request, in any tab, does nothing (the confirm's outcome
+  decides): the marker is a send time in local storage that counts for 70 seconds (the
+  confirm's 60-second timeout plus a margin), so a tab that died cannot mute 401s for good.
+  Once the deletion is believed committed, a second key records the local clean-up as owed
+  until the sign-out finished; a sign-in keeps it, and the next start of the app finishes the
+  clean-up before rendering, so a tab closed midway leaves nothing behind. Only a
   definite refusal (a 4xx other than 401) removes the flag, while a 5xx is treated like no
   response, since a proxy's 502/504 can arrive after the mark committed. The confirm's own
   401 is read by the page: when a flag from an earlier attempt that got no response was
