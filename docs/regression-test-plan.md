@@ -3709,6 +3709,14 @@ shared with a partner.
       (no cents, the currency kept, e.g. "+48,450 CA$") and never run into
       each other; Change equals Now minus Start as shown; the headline keeps
       cents.
+- [ ] Net worth with large numbers (a user whose currency is AMD, IDR or
+      IRR, balances in the billions) in a ~1100px window with the sidebar
+      open, and at 768px and 390px: Start, Now and Change never overlap or
+      spill into the name; each column is as wide as its longest amount and
+      lines up across rows. When the exact amounts do not fit, the table
+      shows whole amounts, then short ones ("371.4B IRR"); hovering a
+      shortened amount shows the exact one. Widening the window brings the
+      exact amounts back.
 - [ ] 📱 At 390px the Net worth header fits, the chart fits the width and
       the list shows the name, Now and Change; light and dark theme keep the
       line, the fill and the change colours readable.

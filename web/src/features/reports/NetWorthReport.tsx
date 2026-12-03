@@ -22,9 +22,10 @@ import { netWorthGroupOf } from './reportMath'
 import { netWorthQueryArgs } from './reportPeriod'
 import { usePeriodLabels } from './usePeriodLabels'
 import { useNetWorthReport, useReportBudgets } from './queries'
-import { compactNumber, signedMoney, useMoney } from './reportFormat'
+import { compactNumber, signedMoney, useCompactMoney, useMoney } from './reportFormat'
+import { useFitLevel } from './useFitLevel'
 import { ReportUpdatedAt } from './ReportUpdatedAt'
-import { LINE, NAME_COL } from '@/features/budgets/monthLayout'
+import { NAME_COL } from '@/features/budgets/monthLayout'
 import { addMonths } from '@/features/budgets/planMath'
 import { ReportTransactionsDialog } from './ReportTransactionsDialog'
 import type { AccountsDrill } from './ReportTransactionsDialog'
@@ -37,7 +38,13 @@ const PRESETS = [
   { value: 'all', key: 'reports.networth.period_all' },
 ] as const
 const MINE = 'mine'
-const COL = 'w-24 shrink-0 justify-end text-right tabular-nums whitespace-nowrap sm:w-28 flex'
+// figure columns as wide as their longest amount, aligned across rows (each row a subgrid);
+// the name takes the rest down to a floor (it holds the account rows' indent), below which the amounts get shorter (FIT)
+const TABLE = 'grid grid-cols-[minmax(8.5rem,1fr)_repeat(2,max-content)] gap-x-3 sm:grid-cols-[minmax(8rem,1fr)_repeat(3,max-content)] sm:gap-x-6'
+const ROW = 'group/line col-span-full grid grid-cols-subgrid items-center pr-2.5 pl-2'
+const COL = 'flex justify-end text-right tabular-nums whitespace-nowrap sm:min-w-20'
+// the amounts as they are, in whole units, then compact ("371.4B")
+const FIT = 3
 const STROKE = 'var(--primary)'
 // calm, ordered by size: the biggest band gets the first colour
 const BANDS = ['#a78bfa', '#7dd3fc', '#6ee7b7', '#fcd34d', '#f9a8d4', '#cbd5e1']
@@ -69,10 +76,9 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
   const setParams = (patch: Partial<ReportParams>) => useReportTabs.getState().setParams(tab.id, patch)
   const report = useNetWorthReport(netWorthQueryArgs(p))
   const money = useMoney(report.data?.currencyId)
-  // on a phone the table's two figure columns hold whole amounts, so they never run together
   const isPhone = useIsPhone()
   const wholeMoney = useMoney(report.data?.currencyId, { whole: true })
-  const cellMoney = isPhone ? wholeMoney : money
+  const compactMoney = useCompactMoney(report.data?.currencyId, i18n.language)
   const compact = useMemo(() => compactNumber(i18n.language), [i18n.language])
   const { data: user } = useUserData()
   const { data: accounts } = useAccounts()
@@ -210,15 +216,24 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
       }
       return next
     })
+  // a phone starts at whole amounts; a window too narrow for the amounts (big numbers in
+  // a currency like IRR) steps down until the table fits its width
+  const [fit, fitRef] = useFitLevel(FIT, isPhone ? 1 : 0, `${i18n.language}|${data?.currencyId}|${report.dataUpdatedAt}|${lo}-${hi}|${[...open].join()}`)
+  const cellMoney = fit === 2 ? compactMoney : fit === 1 ? wholeMoney : money
   // Lines styled like the Budget/Plan rows: rounded hover, no rules between rows.
   const figures = (l: Line, muted = false) => {
-    // whole amounts on a phone: the change is taken from the rounded figures, so the row adds up
-    const change = isPhone ? sub(round(l.now, 0), round(l.start, 0)) : l.change
+    // whole amounts: the change is taken from the rounded figures, so the row adds up
+    const change = fit === 1 ? sub(round(l.now, 0), round(l.start, 0)) : l.change
+    // a shortened amount keeps the exact one on hover
+    const cell = (v: string, signed = false) => {
+      const text = signed ? signedMoney(v, cellMoney) : cellMoney(v)
+      return { children: text, title: fit === 0 ? undefined : signed ? signedMoney(l.change, money) : money(v) }
+    }
     return (
       <>
-        <span role="cell" className={`hidden ${COL} text-muted-foreground sm:flex`}>{cellMoney(l.start)}</span>
-        <span role="cell" className={`${COL} ${muted ? '' : 'text-foreground'}`}>{cellMoney(l.now)}</span>
-        <span role="cell" className={`${COL} ${changeClass(change)}`}>{signedMoney(change, cellMoney)}</span>
+        <span role="cell" className={`hidden ${COL} text-muted-foreground sm:flex`} {...cell(l.start)} />
+        <span role="cell" className={`${COL} ${muted ? '' : 'text-foreground'}`} {...cell(l.now)} />
+        <span role="cell" className={`${COL} ${changeClass(change)}`} {...cell(change, true)} />
       </>
     )
   }
@@ -226,7 +241,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
     const isOpen = open.has(g.line.id)
     if (g.accounts.length === 0) {
       return [
-        <div key={g.line.id} role="row" className={`${LINE} min-h-10 rounded-md py-1.5 pl-6 hover:bg-accent/50`}>
+        <div key={g.line.id} role="row" className={`${ROW} min-h-10 rounded-md py-1.5 pl-6 hover:bg-accent/50`}>
           <span role="cell" className={NAME_COL}>{g.line.icon}<span className="truncate">{g.line.name}</span></span>
           {figures(g.line)}
         </div>,
@@ -237,7 +252,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
         key={g.line.id}
         role="row"
         onClick={() => toggle(g.line.id)}
-        className={`${LINE} min-h-10 cursor-pointer rounded-md py-1.5 hover:bg-accent/50`}
+        className={`${ROW} min-h-10 cursor-pointer rounded-md py-1.5 hover:bg-accent/50`}
       >
         <span role="cell" className={NAME_COL}>
           <button
@@ -271,7 +286,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
                 key={`${g.line.id}-${acc.id}`}
                 role="row"
                 onClick={show}
-                className={`${LINE} min-h-8 rounded-md py-1 pl-12 text-sm text-muted-foreground hover:bg-accent/50 ${show ? 'cursor-pointer' : ''}`}
+                className={`${ROW} min-h-8 rounded-md py-1 pl-9 text-sm sm:pl-12 text-muted-foreground hover:bg-accent/50 ${show ? 'cursor-pointer' : ''}`}
               >
                 <span role="cell" className={NAME_COL}>
                   {acc.icon}
@@ -512,16 +527,16 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
             )}
           </figure>
 
-          <div role="table" aria-label={t('reports.list.networth_q')} className={`-mx-2 flex flex-col ${dim}`}>
-            <div role="row" className={`${LINE} pb-1 text-xs text-muted-foreground`}>
+          <div ref={fitRef} role="table" aria-label={t('reports.list.networth_q')} className={`-mx-2 ${TABLE} ${dim}`}>
+            <div role="row" className={`${ROW} pb-1 text-xs text-muted-foreground`}>
               <span role="columnheader" className={NAME_COL} />
               <span role="columnheader" className={`hidden ${COL} sm:flex`}>{t('reports.networth.col_start')}</span>
               <span role="columnheader" className={COL}>{t('reports.networth.col_now')}</span>
               <span role="columnheader" className={COL}>{t('reports.networth.col_change')}</span>
             </div>
             {p.budgetId ? personRows : folderRows}
-            <div className="mt-1 border-t pt-1">
-              <div role="row" className={`${LINE} min-h-10 rounded-md py-1.5 pl-6 text-[15px] hover:bg-accent/50`}>
+            <div className="col-span-full mt-1 grid grid-cols-subgrid border-t pt-1">
+              <div role="row" className={`${ROW} min-h-10 rounded-md py-1.5 pl-6 text-[15px] hover:bg-accent/50`}>
                 <span role="cell" className={NAME_COL}>{totalLine.name}</span>
                 {figures(totalLine)}
               </div>

@@ -1,14 +1,26 @@
+import { useMemo } from 'react'
 import type { Id } from '@/api/types'
 import { useCurrencies } from '@/features/currencies/queries'
 import { abs, isNegative, isZero, round } from '@/lib/decimal'
 import { moneyFormat } from '@/lib/money'
 
-/** `whole` rounds to whole units, for narrow columns on phones */
+// the minus sign signedMoney uses, so a balance and its change read alike
+const minus = (amount: string, format: (a: string) => string) => (isNegative(amount) ? `−${format(abs(amount))}` : format(amount))
+
+/** `whole` rounds to whole units, for narrow columns */
 export function useMoney(currencyId: Id | undefined, { whole = false }: { whole?: boolean } = {}) {
   const { data: currencies } = useCurrencies()
   const currency = currencies?.find((c) => c.id === currencyId)
   const shape = { symbol: currency?.symbol ?? '', fractionDigits: whole ? 0 : (currency?.fractionDigits ?? 2) }
-  return (amount: string) => moneyFormat(whole ? round(amount, 0) : amount, shape, { showCurrency: !!currency })
+  return (amount: string) => minus(whole ? round(amount, 0) : amount, (a) => moneyFormat(a, shape, { showCurrency: !!currency }))
+}
+
+/** "371.4B IRR": a short form for columns too narrow for the whole amount */
+export function useCompactMoney(currencyId: Id | undefined, lang: string) {
+  const { data: currencies } = useCurrencies()
+  const symbol = currencies?.find((c) => c.id === currencyId)?.symbol
+  const short = useMemo(() => compactNumber(lang), [lang])
+  return (amount: string) => minus(amount, (a) => (symbol ? `${short(Number(a))} ${symbol}` : short(Number(a))))
 }
 
 export function compactNumber(lang: string) {

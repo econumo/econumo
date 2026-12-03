@@ -98,7 +98,7 @@ it('my accounts: folders, debts included, all-zero accounts hidden', async () =>
   await screen.findByRole('table')
   expect(cells(await waitFor(() => rowNamed('Savings')))).toEqual(['Savings', '5,100.00 $', '6,200.00 $', '+1,100.00 $'])
   expect(cells(rowNamed('General'))).toEqual(['General', '1,000.00 $', '2,000.00 $', '+1,000.00 $'])
-  expect(cells(rowNamed('No folder'))).toEqual(['No folder', '-3,000.00 $', '-2,000.00 $', '+1,000.00 $'])
+  expect(cells(rowNamed('No folder'))).toEqual(['No folder', '−3,000.00 $', '−2,000.00 $', '+1,000.00 $'])
   expect(screen.queryByText('Empty wallet')).not.toBeInTheDocument()
 })
 
