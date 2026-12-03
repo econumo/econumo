@@ -78,7 +78,7 @@ it('headline: saved and its share of income, with the income and spent totals', 
   // 10 * 5000 earned, 10 * 4000 + 2000 spent
   expect(within(headline()).getByText('8,000.00 $')).toBeInTheDocument()
   expect(within(headline()).getByText('saved')).toBeInTheDocument()
-  expect(within(headline()).getByText('16% of income')).toBeInTheDocument()
+  expect(within(headline()).getByText(/16% of income/)).toBeInTheDocument()
   expect(plain(headline().textContent)).toContain('Jan – Oct 2026')
   expect(within(headline()).getByText('50,000.00 $')).toBeInTheDocument()
   expect(within(headline()).getByText('42,000.00 $')).toBeInTheDocument()
@@ -255,4 +255,20 @@ it('Flow with only money taken out of savings says so instead of drawing nothing
   }))
   expect(await screen.findByRole('table')).toBeInTheDocument()
   expect(await screen.findByText('No transactions yet')).toBeInTheDocument()
+})
+
+it('a quarter the period cuts is named by the months it covers', async () => {
+  // Feb .. Oct 2026 by quarter: Q1 holds only Feb and Mar
+  openCashFlow({ step: 'quarter', period: 'custom', from: '2026-02-01' }, report({ months: months.slice(1) }))
+  const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1)
+  expect(plain(rows[rows.length - 1].textContent)).toMatch(/^Feb – Mar 2026/)
+  expect(plain(rows[2].textContent)).toMatch(/^Q2 2026/)
+})
+
+it('Flow: the step sits above the table it sets, not with the diagram controls', async () => {
+  openCashFlow({ view: 'flow' })
+  await waitFor(flowChart)
+  const steps = screen.getAllByRole('radiogroup', { name: 'Step' })
+  expect(steps).toHaveLength(1)
+  expect(steps[0].compareDocumentPosition(flowChart()) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
 })

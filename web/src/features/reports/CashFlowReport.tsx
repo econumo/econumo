@@ -60,7 +60,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
 
   const controls = (
     <div className="flex flex-col gap-1">
-      <ReportFilters tab={tab} showScope={false} showGroupBy={flowView}>
+      <ReportFilters tab={tab} showScope={false} showGroupBy={flowView} showStep={!flowView}>
         {isPhone ? null : (
           <Segmented
             label={t('reports.cashflow.view')}
@@ -132,7 +132,10 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
     running: b.first <= cur && lastMonthOf(b) >= cur,
   }))
   const running = buckets.find((b) => b.running) ?? null
-  const bucketName = (b: CashFlowBucket) => `${labels.bucket(b.bucket.start, p.step)}${b.running ? '*' : ''}`
+  // a quarter or year the window cuts is named by the months it covers, never as a whole one
+  const clipped = (b: Bucket) => p.step !== 'month' && (b.first !== b.start || (b.last < cur && b.months < (p.step === 'quarter' ? 3 : 12)))
+  const bucketLabel = (b: Bucket) => (clipped(b) ? labels.range([b.first, lastMonthOf(b)]) : labels.bucket(b.start, p.step))
+  const bucketName = (b: CashFlowBucket) => `${bucketLabel(b.bucket)}${b.running ? '*' : ''}`
   const showTransfers = buckets.some((b) => !isZero(b.transfersIn) || !isZero(b.transfersOut))
 
   const windowRange: MonthRange = [months[0], months[months.length - 1]]
@@ -171,10 +174,10 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
           <span className="flex flex-wrap items-baseline gap-x-2">
             <span className={`text-2xl tabular-nums sm:text-3xl ${overspent ? 'text-expense' : ''}`}>{money(abs(saved))}</span>
             <span className="text-sm text-muted-foreground">{t(overspent ? 'reports.cashflow.caption_overspent' : 'reports.cashflow.caption_saved')}</span>
+            {rate !== null ? <span className="text-sm text-muted-foreground">· {t('reports.list.saved_rate', { rate })}</span> : null}
           </span>
           <span className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
             {transfersOnly ? <span>{t('reports.cashflow.only_transfers')}</span> : null}
-            {rate !== null ? <span>{t('reports.list.saved_rate', { rate })}</span> : null}
             {transfersOnly ? null : (
               <>
                 <span>{t('reports.cashflow.income')} <span className="tabular-nums text-foreground">{money(income)}</span></span>
@@ -243,6 +246,20 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
         </figure>
       )}
       <div className={`flex flex-col gap-1 ${dim}`}>
+        {flowView ? (
+          // the diagram covers the whole period; the step only sets the table's rows
+          <div className="pt-2">
+            <Segmented
+              label={t('reports.filters.step')}
+              value={p.step}
+              options={(['month', 'quarter', 'year'] as const).map((s) => ({ value: s, label: t(`reports.filters.step_${s}`) }))}
+              onChange={(step) => {
+                setParams({ step })
+                trackEvent(METRICS.REPORTS_CHANGE_STEP, { step })
+              }}
+            />
+          </div>
+        ) : null}
         <table className="w-full table-fixed text-sm">
           <thead>
             <tr className="border-b text-xs text-muted-foreground">

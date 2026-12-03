@@ -3736,8 +3736,10 @@ tag, and a budget with a planned limit on one category.
       feeds the hub as "{name} refunds" (an income row below zero leaves it),
       so Saved still equals income minus spending. The hub reads "Income"
       (equal to the headline Income) when only income feeds it, "Available"
-      otherwise. The step still sets the table's rows; Group by (My
-      accounts) regroups the rows.
+      otherwise. In Flow, Month / Quarter / Year sits right above the table,
+      whose rows it sets; Group by (My accounts) regroups the rows.
+- [ ] A quarter or year cut by a Custom period is named by the months it
+      covers in the table and on the chart ("Feb – Mar 2026", not "Q1 2026").
 - [ ] Offline, a Cash flow or Spending tab switched to a scope or period
       never loaded on this device says the data isn't available without a
       connection, never the previous scope's figures.
