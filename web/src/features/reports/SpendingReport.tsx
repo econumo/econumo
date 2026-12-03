@@ -44,7 +44,8 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
   const budget = budgets?.find((b) => b.id === stored.budgetId)
   const today = new Date()
   const args = flowQueryArgs(stored, today, budget)
-  const report = useFlowReport(args)
+  // a budget's end month and start day shape the request, so a budget scope waits for the list
+  const report = useFlowReport({ ...args, enabled: !stored.budgetId || !!budgets })
   const unavailable = useUnavailableOffline(report)
   const data = report.isPlaceholderData ? undefined : report.data?.spending
   const p = { ...stored, step: data?.step ?? (args.step === 'auto' ? stored.step : args.step ?? stored.step) }

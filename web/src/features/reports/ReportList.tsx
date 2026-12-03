@@ -81,9 +81,9 @@ function Figure({ isPending, offline, isError, empty, amount, caption, series, s
   )
 }
 
-function SpendingCard({ budgetId, year, onChoose }: { budgetId: Id | null; year: number; onChoose: () => void }) {
+function SpendingCard({ budgetId, year, ready, onChoose }: { budgetId: Id | null; year: number; ready: boolean; onChoose: () => void }) {
   const { t } = useTranslation()
-  const report = useFlowReport({ budgetId, from: `${year}-01-01`, step: 'month', compareYear: String(year - 1) })
+  const report = useFlowReport({ budgetId, from: `${year}-01-01`, step: 'month', compareYear: String(year - 1), enabled: ready })
   const unavailable = useUnavailableOffline(report)
   const money = useMoney(report.data?.currencyId)
   const data = report.isPlaceholderData ? undefined : report.data?.spending
@@ -174,7 +174,7 @@ export function ReportList({ budgetId, onScope, onChoose }: {
         ) : null}
       </div>
       <div className="grid gap-3 md:grid-cols-2">
-        <SpendingCard budgetId={known ? budgetId : null} year={Number(lastReportingMonth(new Date(), budgets?.find((b) => b.id === budgetId)).slice(0, 4))} onChoose={() => onChoose('spending')} />
+        <SpendingCard budgetId={known ? budgetId : null} ready={!budgetId || !!budgets} year={Number(lastReportingMonth(new Date(), budgets?.find((b) => b.id === budgetId)).slice(0, 4))} onChoose={() => onChoose('spending')} />
         <NetWorthCard budgetId={known ? budgetId : null} year={year} onChoose={() => onChoose('networth')} />
         {isFeedbackEnabled() ? (
           <Card

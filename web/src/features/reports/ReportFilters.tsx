@@ -79,7 +79,8 @@ export function ReportFilters({ tab, showSide = false, showStep = true, showGrou
           onValueChange={(v) => {
             const budgetId = v === MINE ? null : v
             // a selected row belongs to the scope it was picked in
-            setParams({ budgetId, selectedId: null })
+            // a custom range may fall outside the new scope's months (an ended budget)
+            setParams({ budgetId, selectedId: null, ...(p.period === 'custom' && { period: 'thisYear', from: undefined, to: undefined }) })
             trackEvent(METRICS.REPORTS_CHANGE_SCOPE, { scope: budgetId ? 'budget' : 'mine' })
           }}
         >

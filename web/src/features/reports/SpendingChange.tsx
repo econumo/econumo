@@ -10,7 +10,9 @@ export function Change({ row, side, money, headline = false }: {
   headline?: boolean
 }) {
   const { t, i18n } = useTranslation()
-  const sign = Math.sign(Number(row.change))
+  const shown = signedMoney(row.change, money)
+  // a change below the formatter's precision reads as zero, so it is no change
+  const sign = /[1-9]/.test(shown) ? Math.sign(Number(row.change)) : 0
   if (!sign) return <span className="text-muted-foreground">—</span>
   const color = (sign > 0) === (side === 'expense') ? 'text-expense' : 'text-income'
   // Cached reports can still carry a percentage for a sub-unit baseline.
@@ -18,7 +20,7 @@ export function Change({ row, side, money, headline = false }: {
   const detail = isZero(previous) ? t('reports.spending.new_activity')
     : row.pct != null && cmp(abs(previous), 1) >= 0 ? percent(row.pct, i18n.language, true) : null
   return <span className={`inline-flex max-w-full flex-wrap justify-end gap-x-1 tabular-nums ${color}`}>
-    <span className="whitespace-nowrap">{signedMoney(row.change, money)}</span>
+    <span className="whitespace-nowrap">{shown}</span>
     {detail && <span className="self-baseline text-xs">{headline ? `(${detail})` : detail}</span>}
   </span>
 }

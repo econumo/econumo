@@ -194,6 +194,8 @@ it.each([
   ['strings', ['2025', '2026']],
   ['in the wrong order', [2026, 2025]],
   ['one year twice', [2025, 2025]],
+  ['out of range', [-1, 2025]],
+  ['in the future', [2025, 9999]],
 ])('compare that is %s falls back to none', async (_, compare) => {
   expect((await storedParams({ compare })).compare).toBeNull()
 })
