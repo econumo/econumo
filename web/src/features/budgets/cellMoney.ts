@@ -18,8 +18,9 @@ export function cellMoney(amount: string, currency: CurrencyDto | undefined, fit
   const text = moneyFormat(v, shape, { showCurrency: false, useNativePrecision: false, maxPrecision: fit >= 1 ? 0 : digits })
   // below a thousand the short form is the whole one; in some languages a short form is
   // longer than the whole amount ("1,2 тыс." for 1,234): it is used only where it is shorter
-  if (fit >= 2 && cmp(abs(v), '1000') >= 0) {
-    const short = compactAmount(v, lang)
+  const whole = round(v, 0)
+  if (fit >= 2 && cmp(abs(whole), '1000') >= 0) {
+    const short = compactAmount(whole, lang)
     if (short.length < text.length) return short
   }
   return text

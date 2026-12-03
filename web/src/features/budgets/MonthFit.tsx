@@ -13,12 +13,15 @@ export function MonthFit({
   columns,
   nameFloor,
   compactNameFloor,
+  isolated = false,
   children,
 }: {
   contentKey: string
   columns: readonly string[]
   nameFloor: string
   compactNameFloor: string
+  /** inside another MonthFit: its overflow stays its own (the outer fit would shorten too) */
+  isolated?: boolean
   children: ReactNode
 }) {
   // the columns take their widths right before each fit check reads the table: on new
@@ -26,7 +29,7 @@ export function MonthFit({
   const [fit, ref] = useFitLevel(CELL_FIT_LEVELS, 0, contentKey, (el) => measureColumns(el, columns))
   const style = { '--name-floor': fit < CELL_FIT_LEVELS - 1 ? nameFloor : compactNameFloor } as CSSProperties
   return (
-    <div ref={ref} style={style} className="flex flex-col" data-fit={fit}>
+    <div ref={ref} style={style} className={`flex flex-col ${isolated ? 'overflow-hidden' : ''}`} data-fit={fit}>
       <CellFitContext.Provider value={fit}>{children}</CellFitContext.Provider>
     </div>
   )

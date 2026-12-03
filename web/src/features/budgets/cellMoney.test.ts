@@ -20,6 +20,8 @@ it('in whole units, then short, at the narrower levels', () => {
 
 it('keeps the familiar digits below a thousand even when short', () => {
   expect(cellMoney('950.4', usd, 2, 'en')).toBe('950')
+  // what reads 1,000 in whole units is a thousand: it shortens
+  expect(cellMoney('999.50', usd, 2, 'en')).toBe('1K')
   expect(cutForms('950.4', 'en', (v) => `${v}!`)).toEqual(['950.4!'])
   expect(cutForms('54455094.34', 'en', (v) => v)).toEqual(['54455094.34', '54.5M', '54M'])
   // the short forms come from the figure as shown, so they agree with it

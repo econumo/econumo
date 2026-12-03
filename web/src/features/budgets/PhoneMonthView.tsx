@@ -756,7 +756,7 @@ export function PhoneMonthView({
         </Card>
 
 
-      <MonthFit contentKey={totalsFitKey} columns={NO_COLUMNS} nameFloor="0px" compactNameFloor="0px">
+      <MonthFit contentKey={totalsFitKey} columns={NO_COLUMNS} nameFloor="0px" compactNameFloor="0px" isolated>
         <PhoneTotals base={currencyOf(null)} expenseTotals={expenseTotals} planMonth={planMonth} savingsSum={savingsSum} future={future} />
       </MonthFit>
     </div>

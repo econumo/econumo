@@ -96,8 +96,10 @@ interface BudgetTableProps extends ElementRowExtras {
 /* an expense row's Available: a green pill while money is left, red once it runs out */
 function AvailablePill({ available, currency }: { available: string; currency: CurrencyDto | undefined }) {
   const fmt = useCellMoney()
+  const exactTitle = useExactTitle()
   return (
     <span
+      title={exactTitle(available, currency)}
       data-testid="available-pill"
       data-pill=""
       className={`inline-flex items-center rounded-full px-2 py-0.5 text-sm font-medium tabular-nums ${
@@ -133,12 +135,13 @@ export function InfoNote({ text, testId }: { text: string; testId: string }) {
 }
 
 /** what earlier months left, read-only, right before the budget: "530.00 + 700.00" */
-function CarryLeadIn({ carry, text, testId }: { carry: string; text: string; testId: string }) {
+function CarryLeadIn({ carry, text, testId, currency }: { carry: string; text: string; testId: string; currency: CurrencyDto | undefined }) {
   const { t } = useTranslation()
+  const exact = useExactTitle()(carry, currency)
   return (
     <span
       data-testid={testId}
-      title={t('budgets.page.budget.structure.carry_over_hint')}
+      title={`${exact ? `${exact}. ` : ''}${t('budgets.page.budget.structure.carry_over_hint')}`}
       className={`shrink-0 text-[13px] ${cmp(carry, '0') < 0 ? 'text-expense' : 'text-muted-foreground'}`}
     >
       {text}
@@ -244,7 +247,7 @@ function ElementRow({
   const budgetCell = (() => {
     const cell = (
       <span {...{ [COMMENT_ANCHOR_ATTR]: '' }} className={`group/cell relative ${FIRST_COL} ${size}`} data-testid="cell-budgeted">
-        {carryText !== null ? <CarryLeadIn carry={carry} text={carryText} testId="cell-carry" /> : null}
+        {carryText !== null ? <CarryLeadIn carry={carry} text={carryText} testId="cell-carry" currency={currency} /> : null}
         <span className="shrink-0">
           {isUncategorized ? (
             <Dash />
@@ -421,7 +424,7 @@ function TagGroupRow({
         {/* a sum, not a row of its own: grey like a folder line, red only where the
             tags together overspent */}
         <span className={`${FIRST_COL} text-[15px] text-muted-foreground`} data-testid="tag-group-budgeted">
-          {!isZero(stats.carry) ? <CarryLeadIn carry={stats.carry} text={`${fmt(stats.carry, currency)} +`} testId="tag-group-carry" /> : null}
+          {!isZero(stats.carry) ? <CarryLeadIn carry={stats.carry} text={`${fmt(stats.carry, currency)} +`} testId="tag-group-carry" currency={currency} /> : null}
           <span className="shrink-0">{fmt(stats.budgeted, currency)}</span>
         </span>
         <span className={`${SECOND_COL} text-[15px] tabular-nums ${overspent ? 'text-expense' : 'text-muted-foreground'}`} data-testid="tag-group-spent">
@@ -854,7 +857,7 @@ export function BudgetTotals({
             <span className="truncate">{t('budgets.page.budget.structure.total.name')}</span>
           </span>
           <span className={FIRST_COL}>
-            {!isZero(totals.carry) ? <CarryLeadIn carry={totals.carry} text={`${fmt(totals.carry, budgetCurrency)} +`} testId="totals-carry" /> : null}
+            {!isZero(totals.carry) ? <CarryLeadIn carry={totals.carry} text={`${fmt(totals.carry, budgetCurrency)} +`} testId="totals-carry" currency={budgetCurrency} /> : null}
             <span className="shrink-0" title={exactTitle(totals.budgeted, budgetCurrency)}>
               {fmt(totals.budgeted, budgetCurrency)}
             </span>

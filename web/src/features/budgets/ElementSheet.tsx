@@ -83,7 +83,7 @@ export function ElementSheet({
   // the figures share one line; too long for it, they stack, one label and amount per line,
   // so the sheet keeps every digit the row had to shorten
   const fitCell = target ? sheetCell(target, baseCurrencyId) : null
-  const [stacked, fitRef] = useFitLevel(2, 0, `${fitCell?.id}|${fitCell?.currencyId}|${month}|${i18n.language}|${currencies.length}`)
+  const [stacked, fitRef] = useFitLevel(2, 0, `${JSON.stringify(fitCell)}|${month}|${i18n.language}|${currencies.map((c) => `${c.id}:${c.fractionDigits}`).join()}`)
   if (!target) {
     return null
   }
