@@ -37,6 +37,12 @@ type AffiliateLister interface {
 	ListAffiliateUsers(ctx context.Context, program string, since time.Time, afterUserID string, limit int) ([]model.AdminAffiliateUser, error)
 }
 
+// MarketingLister pages through every user, ordered by id, for the marketing
+// contacts sync.
+type MarketingLister interface {
+	ListMarketingUsers(ctx context.Context, afterUserID string, limit int) ([]model.AdminMarketingUserRecord, error)
+}
+
 type ConnectionLookup interface {
 	ConnectedUserIDs(ctx context.Context, userID vo.Id) ([]vo.Id, error)
 }

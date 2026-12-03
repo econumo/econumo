@@ -55,6 +55,7 @@ type (
 	emailLookupParams   = sqlitegen.GetUserByEmailParams
 	userEmailRow        = sqlitegen.ListUserEmailsOldestFirstRow
 	affiliateRow        = sqlitegen.ListAffiliateUsersRow
+	marketingRow        = sqlitegen.ListMarketingUsersRow
 	setEmailParams      = sqlitegen.SetUserEmailParams
 )
 
@@ -76,6 +77,7 @@ type querier interface {
 	GetUserOptions(ctx context.Context, db backend.DBTX, userID string) ([]optionRow, error)
 	UpsertUserOption(ctx context.Context, db backend.DBTX, p optionParams) error
 	ListAffiliateUsers(ctx context.Context, db backend.DBTX, program string, since time.Time, afterUserID string, limit int) ([]affiliateRow, error)
+	ListMarketingUsers(ctx context.Context, db backend.DBTX, afterUserID string, limit int) ([]marketingRow, error)
 	UpdateUserLanguage(ctx context.Context, db backend.DBTX, p languageParams) error
 	GetUserTimezone(ctx context.Context, db backend.DBTX, id string) (string, error)
 	UpdateUserTimezone(ctx context.Context, db backend.DBTX, p timezoneParams) error

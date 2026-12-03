@@ -12,11 +12,12 @@ type Service struct {
 	users      UserLookup
 	conns      ConnectionLookup
 	affiliates AffiliateLister
+	marketing  MarketingLister
 	clock      port.Clock
 }
 
-func NewService(users UserLookup, conns ConnectionLookup, affiliates AffiliateLister, clk port.Clock) *Service {
-	return &Service{users: users, conns: conns, affiliates: affiliates, clock: clk}
+func NewService(users UserLookup, conns ConnectionLookup, affiliates AffiliateLister, marketing MarketingLister, clk port.Clock) *Service {
+	return &Service{users: users, conns: conns, affiliates: affiliates, marketing: marketing, clock: clk}
 }
 
 func (s *Service) view(r UserRecord) model.AdminUserView {
