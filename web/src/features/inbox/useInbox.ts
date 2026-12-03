@@ -33,7 +33,7 @@ export interface Inbox {
   suggestions: ImportSuggestionDto[]
   /** failedWrites + dueRecurring + invites + syncProblems + failed + queued + suggestions; skipped is never counted */
   count: number
-  /** the changes stored on this device, the import queue, sources AND recurring have each resolved (success or error) at least once (no "All caught up" flash) */
+  /** the changes stored on this device, the import queue, sources, recurring AND connections have each resolved (success or error) at least once (no "All caught up" flash) */
   isLoaded: boolean
   /** the import queue, the source list or a suggestion list request failed; any of those sections may be showing stale/partial data */
   importsError: boolean
@@ -78,8 +78,8 @@ export function useInbox(): Inbox {
   const failedWrites = useFailedWrites()
   const storedQueueSettled = useStoredQueueSettled()
   const { invites } = usePendingInvites()
-  const { data: connections } = useConnections()
-  const markedConnections = (connections ?? []).filter(isMarkedForDeletion)
+  const connections = useConnections()
+  const markedConnections = (connections.data ?? []).filter(isMarkedForDeletion)
   const queue = useImportQueue()
   const sources = useImportSources()
   const suggestionList = useImportSuggestions()
@@ -124,6 +124,7 @@ export function useInbox(): Inbox {
       (noRuleSuggestions || suggestionList.data !== undefined || suggestionList.isError) &&
       (sources.data !== undefined || sources.isError) &&
       (recurring.data !== undefined || recurring.isError) &&
+      (connections.data !== undefined || connections.isError) &&
       foldersKnown,
     importsError: !importsOffline && (queue.isError || sources.isError || suggestionsError),
     importsOffline,

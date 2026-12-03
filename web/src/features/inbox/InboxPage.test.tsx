@@ -88,6 +88,28 @@ it('shows All caught up only once the queue has resolved, and not before', async
   expect(await screen.findByText('All caught up')).toBeInTheDocument()
 })
 
+it('does not show All caught up while the connections are loading; a marked connection then shows its notice', async () => {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  server.use(...coreHandlers())
+  server.use(http.get('*/api/v1/connection/get-connection-list', async () => {
+    await held
+    return HttpResponse.json({ success: true, message: '', data: { items: [{
+      user: { id: 'u2', avatar: 'pets:sky', name: 'Partner' }, accessLevel: 'full', accessUntil: '', createdAt: '',
+      sharedAccounts: [], deletionMarkedAt: '2026-11-20 09:30:15',
+    }] } })
+  }))
+  renderInbox()
+  // every other request settles; the connections one is still pending
+  await new Promise((r) => setTimeout(r, 100))
+  expect(screen.queryByText('All caught up')).toBeNull()
+  release()
+  expect(await screen.findByText(/Partner's data is scheduled for deletion/)).toBeInTheDocument()
+  expect(screen.queryByText('All caught up')).toBeNull()
+})
+
 it('keeps the skipped list collapsed until its header is toggled', async () => {
   server.use(...coreHandlers({ importQueue: { queued: [], skipped: [queued()], failed: [] } }))
   renderInbox()

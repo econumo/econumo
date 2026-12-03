@@ -220,6 +220,26 @@ it('is not loaded until the recurring list resolves', async () => {
   expect(result.current.isLoaded).toBe(false)
 })
 
+it('is not loaded until the connection list resolves', async () => {
+  const wrapper = makeWrapper()
+  server.use(...coreHandlers())
+  server.use(http.get('*/api/v1/connection/get-connection-list', () => new Promise(() => {})))
+  const { result } = renderHook(() => useInbox(), { wrapper })
+  await new Promise((r) => setTimeout(r, 50))
+  expect(result.current.isLoaded).toBe(false)
+})
+
+it('a failed connection list settles like the other lists: loaded, no notice', async () => {
+  const wrapper = makeWrapper()
+  server.use(...coreHandlers())
+  server.use(http.get('*/api/v1/connection/get-connection-list', () =>
+    HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'x' }, { status: 500 })))
+  const { result } = renderHook(() => useInbox(), { wrapper })
+  await waitFor(() => expect(result.current.isLoaded).toBe(true))
+  expect(result.current.markedConnections).toEqual([])
+  expect(result.current.importsError).toBe(false)
+})
+
 it('counts refused changes made on this device, and not the ones still waiting', async () => {
   const wrapper = makeWrapper()
   server.use(...coreHandlers())
