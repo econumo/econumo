@@ -4152,8 +4152,9 @@ User C sees none of it.
       the code and pressing it schedules the deletion, no file saved). While a download runs,
       "Download my transactions" shows a spinner and both buttons are disabled; once it ends
       both enable. While changes made offline are waiting to be sent, both buttons are
-      disabled and the page says why; once they are sent both enable. Changes listed under
-      "Not saved" do not block them.
+      disabled and the page says why; once they are sent both enable. Offline, both are
+      disabled. After "Schedule deletion" is pressed, "Download my transactions" is disabled
+      too. Changes listed under "Not saved" do not block them.
 - [ ] Delete my data with the account list failing to load (block
       `get-account-list` in the browser's dev tools) and "Download my transactions" pressed:
       the card says the download failed, the button and "Schedule deletion" are enabled;

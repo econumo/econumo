@@ -847,6 +847,8 @@ describe('the confirm', () => {
     await user.type(screen.getByLabelText('Confirmation code'), '482913')
     await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
     await waitFor(() => expect(confirmArrived).toBe(true))
+    // a download started now would be cut off by the sign-out that follows the confirm
+    expect(screen.getByRole('button', { name: 'Download my transactions' })).toBeDisabled()
 
     await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
     await new Promise((resolve) => setTimeout(resolve, 20))

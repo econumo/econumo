@@ -83,8 +83,9 @@ export function DeleteDataPage() {
   const [inactivityOpen, setInactivityOpen] = useState(false)
 
   const userId = user?.id
-  // the CSV must hold every change, so it waits for the queue to be known and empty
-  const exportReady = queueSettled && waiting === 0 && !!userId && online && exportState !== 'running'
+  // the CSV must hold every change, so it waits for the queue to be known and empty;
+  // a download started while the deletion is being confirmed would be cut off by the sign-out
+  const exportReady = queueSettled && waiting === 0 && !!userId && online && exportState !== 'running' && !confirming
 
   const download = useCallback(async (ids: Id[]) => {
     if (ids.length === 0) {
