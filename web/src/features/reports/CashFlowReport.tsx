@@ -142,7 +142,8 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
   const overspent = isNegative(saved)
   // no income (or refunds outweighing it), no share of it to quote
   const rate = overspent || cmp(income, 0) <= 0 ? null : Math.round(Number(div(mul(saved, 100), income)))
-  const transfersOnly = isZero(income) && isZero(spent)
+  // savings activity alone is not a transfer across the scope
+  const transfersOnly = isZero(income) && isZero(spent) && flow.some((m) => !isZero(m.transfersIn) || !isZero(m.transfersOut))
 
   const chartData = buckets.map((b) => {
     const range = labels.range([b.bucket.first, lastMonthOf(b.bucket)])

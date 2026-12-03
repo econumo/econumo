@@ -255,6 +255,7 @@ it('Flow with only money taken out of savings says so instead of drawing nothing
   }))
   expect(await screen.findByRole('table')).toBeInTheDocument()
   expect(await screen.findByText('No transactions yet')).toBeInTheDocument()
+  expect(within(headline()).queryByText('Only transfers in this period')).toBeNull()
 })
 
 it('a quarter the period cuts is named by the months it covers', async () => {
