@@ -1,0 +1,23 @@
+import { cellMoney, shortAmount } from './cellMoney'
+
+const usd = { id: 'usd', code: 'USD', symbol: '$', name: 'Dollar', fractionDigits: 2 } as never
+const irr = { id: 'irr', code: 'IRR', symbol: 'IRR', name: 'Rial', fractionDigits: 0 } as never
+
+it('writes the amount as it is, rounded to the currency', () => {
+  expect(cellMoney('1234567.891', usd, 0, 'en')).toBe('1,234,567.89')
+  // the noise a float sum can carry past the currency's digits never shows
+  expect(cellMoney('5235522205.54000001', usd, 0, 'en')).toBe('5,235,522,205.54')
+  expect(cellMoney('20890658014', irr, 0, 'en')).toBe('20,890,658,014')
+})
+
+it('in whole units, then short, at the narrower levels', () => {
+  expect(cellMoney('1234567.891', usd, 1, 'en')).toBe('1,234,568')
+  expect(cellMoney('-20890658014', irr, 2, 'en')).toBe('-20.9B')
+  expect(cellMoney('20890658014', irr, 2, 'ru')).toBe('20,9 млрд')
+})
+
+it('keeps the familiar digits below a thousand even when short', () => {
+  expect(cellMoney('950.4', usd, 2, 'en')).toBe('950')
+  expect(shortAmount('950.4', 'en', (v) => `${v}!`)).toBe('950.4!')
+  expect(shortAmount('54455094.34', 'en', (v) => v)).toBe('54.5M')
+})

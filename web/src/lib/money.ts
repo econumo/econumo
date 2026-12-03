@@ -63,3 +63,15 @@ export function moneyFormat(
   }
   return result
 }
+
+const compactFormats = new Map<string, Intl.NumberFormat>()
+
+/** "371.4B": an amount shortened for a column too narrow for it, in the reader's language */
+export function compactAmount(amount: number | string, lang: string): string {
+  let format = compactFormats.get(lang)
+  if (!format) {
+    format = new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 1 })
+    compactFormats.set(lang, format)
+  }
+  return format.format(Number(amount))
+}

@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button'
 import { ResponsiveDialog } from '@/components/ResponsiveDialog'
 import { EntityIcon } from '@/components/EntityIcon'
 import { moneyFormat } from '@/lib/money'
+import { useFitLevel } from '@/hooks/useFitLevel'
+import { CELL_FIT_LEVELS, cellMoney } from './cellMoney'
 import { cmp, sub } from '@/lib/decimal'
 import type { BudgetCommentDto } from '@/api/dto/budget'
 import { BudgetElementType, isIncomeType, UNCATEGORIZED_ID } from '@/api/dto/budget'
@@ -79,6 +81,9 @@ export function ElementSheet({
 }: ElementSheetProps) {
   const { t, i18n } = useTranslation()
   const debtSummary = useDebtSummaryText({ lines: true })
+  // the figures share one line: too long for it, they turn whole, then short, together
+  const fitCell = target ? sheetCell(target, baseCurrencyId) : null
+  const [fit, fitRef] = useFitLevel(CELL_FIT_LEVELS, 0, `${fitCell?.id}|${fitCell?.currencyId}|${month}|${i18n.language}`)
   if (!target) {
     return null
   }
@@ -96,13 +101,14 @@ export function ElementSheet({
     moneyFormat(amount, c, { showCurrency: false, useNativePrecision: false, maxPrecision: c?.fractionDigits ?? 2 })
   // the sheet repeats a foreign item's code beside every amount (the row only tags its name)
   const fmt = (amount: string) => `${fmtIn(amount, currency)}${foreign && currency ? ` ${currency.code}` : ''}`
-  const actual = (amount: string) => (future ? EMPTY : fmt(amount))
+  const fig = (amount: string) => `${cellMoney(amount, currency, fit, i18n.language)}${foreign && currency ? ` ${currency.code}` : ''}`
+  const actual = (amount: string) => (future ? EMPTY : fig(amount))
   const hint = sheetPlanHint(target, { month, startDay })
   const debt = sheetDebt(target)
   const planFigure = (key: string, figureLabel: string, planned: string): Figure => ({
     key,
     label: figureLabel,
-    value: planned === '' ? EMPTY : fmt(planned),
+    value: planned === '' ? EMPTY : fig(planned),
     className: planHintClass(hint),
   })
   const label = {
@@ -126,7 +132,7 @@ export function ElementSheet({
     }
     figures.push({ key: 'spent', label: label.spent, value: actual(el.spent) })
     if (!isUncategorized) {
-      figures.push({ key: 'available', label: label.available, value: fmt(available), negative: cmp(available, '0') < 0 })
+      figures.push({ key: 'available', label: label.available, value: fig(available), negative: cmp(available, '0') < 0 })
       const state = rowState({ budgeted: el.budgeted, spent: el.spent, available }, future)
       if (state === 'covered') {
         stateSentence = t('budgets.page.sheet.covered', { over: fmt(sub(el.spent, el.budgeted)), carry: fmt(carryOver(el)) })
@@ -144,7 +150,7 @@ export function ElementSheet({
     if (type === BudgetElementType.SAVINGS) {
       figures.push(planFigure('planned', label.planned, planned))
       figures.push({ key: 'saved', label: label.saved, value: actual(done) })
-      figures.push({ key: 'balance', label: label.balance, value: closing !== undefined ? fmt(closing) : EMPTY })
+      figures.push({ key: 'balance', label: label.balance, value: closing !== undefined ? fig(closing) : EMPTY })
     } else if (isIncomeType(type)) {
       figures.push(planFigure('planned', label.planned, planned))
       figures.push({ key: 'received', label: label.received, value: actual(done) })
@@ -175,9 +181,9 @@ export function ElementSheet({
       }
     >
       <div className="flex flex-col gap-4" data-testid="element-sheet">
-        <div className={`grid gap-2 ${figures.length === 1 ? 'grid-cols-1' : figures.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+        <div ref={fitRef} className="flex gap-3">
           {figures.map((f) => (
-            <div key={f.key} className="flex flex-col items-center text-center" data-testid={`sheet-figure-${f.key}`}>
+            <div key={f.key} className="flex min-w-max flex-1 basis-0 flex-col items-center text-center" data-testid={`sheet-figure-${f.key}`}>
               <span className="text-[13px] text-muted-foreground">{f.label}</span>
               <span className={`text-[17px] font-medium tabular-nums ${f.negative ? 'text-expense' : ''} ${f.className ?? ''}`}>{f.value}</span>
             </div>

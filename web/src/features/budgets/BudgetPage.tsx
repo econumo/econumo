@@ -66,6 +66,7 @@ import { planMonthFigures, sheetCell, sheetDebt as sheetDebtOf, sheetSetsPlan, s
 import type { UpcomingQuery } from './UpcomingPaymentsPanel'
 import { planHintClass, wantsUpcomingPanel, type PlanHint } from './planHint'
 import { PhoneMonthView } from './PhoneMonthView'
+import { MonthFit } from './MonthFit'
 import { ViewSwitch } from './ViewSwitch'
 import { MonthFlows, MonthTotalsLines } from './MonthFlows'
 import type { FlowTarget } from './MonthFlows'
@@ -93,6 +94,9 @@ const BUDGET_MODE_ROUTE: Record<BudgetMode, string> = {
   budget: RouterPage.BUDGET,
   plan: RouterPage.PLAN,
 }
+
+const DESKTOP_COLUMNS = ['budget-col-2', 'budget-col-3'] as const
+const PHONE_COLUMNS = ['phone-col-2'] as const
 
 export function BudgetPage({ mode }: { mode: BudgetMode }) {
   const { t, i18n } = useTranslation()
@@ -237,6 +241,18 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   // where the dragged row or category would land: the insertion line
   const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null)
   const budgetFolds = useBudgetPeriodStore((s) => s.budgetFolds)
+  const unfoldedElements = useBudgetPeriodStore((s) => s.unfoldedElements)
+  // what changes the month's figures at an unchanged width: MonthFit refits on it
+  const monthFitKey = [
+    i18n.language,
+    budget?.meta.id,
+    dataPeriod,
+    budgetQuery.dataUpdatedAt,
+    currencies.length,
+    editMode,
+    Object.keys(unfoldedElements).filter((id) => unfoldedElements[id]).join(),
+    Object.keys(budgetFolds).filter((id) => budgetFolds[id]).join(),
+  ].join('|')
   // a FOLDER is being dragged: every section renders header-only
   const [draggingFolderId, setDraggingFolderId] = useState<Id | null>(null)
   useEffect(() => {
@@ -726,6 +742,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
             </div>
           ) : (
             <div ref={tableScrollRef} className="min-h-0 flex-1 overflow-y-auto">
+              <MonthFit contentKey={monthFitKey} columns={PHONE_COLUMNS} nameFloor="5rem" compactNameFloor="3.5rem">
               <PhoneMonthView
                 budget={budget}
                 buckets={buckets}
@@ -738,6 +755,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
                 onShowTransactions={setTransactionsTarget}
                 canPlanDebts={menus.debtEditAccess}
               />
+              </MonthFit>
             </div>
           )}
         </>
@@ -770,6 +788,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
             <>
               <div ref={tableScrollRef} className="min-h-0 flex-1 overflow-y-auto">
                 <LineControlsContext.Provider value={lineControls ?? 'hover'}>
+                <MonthFit contentKey={monthFitKey} columns={DESKTOP_COLUMNS} nameFloor="10rem" compactNameFloor="6rem">
                 <div className="flex flex-col">
                   <MonthFlows
                     budget={budget}
@@ -921,6 +940,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
                     />
                   ) : null}
                 </div>
+                </MonthFit>
                 </LineControlsContext.Provider>
               </div>
             </>

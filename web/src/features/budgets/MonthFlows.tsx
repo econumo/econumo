@@ -10,8 +10,7 @@ import { PendingLimitMark } from '@/features/pendingWrites/NotSavedIcon'
 import { useTranslation } from 'react-i18next'
 import { EntityIcon } from '@/components/EntityIcon'
 import { cmp, isZero } from '@/lib/decimal'
-import { moneyFormat } from '@/lib/money'
-import type { MoneyFormatOptions } from '@/lib/money'
+import { useCellMoney } from './cellMoney'
 import type { BudgetDto, BudgetSavingsElementDto, PlanChildDto } from '@/api/dto/budget'
 import { BudgetElementType, UNCATEGORIZED_ID } from '@/api/dto/budget'
 import type { CurrencyDto } from '@/api/dto/currency'
@@ -33,11 +32,6 @@ import { periodOf, periodStartDayOf } from './period'
 
 export type FlowTarget = Extract<SheetTarget, { kind: 'plan' } | { kind: 'savings' }>
 
-const cellOpts = (currency: CurrencyDto | undefined): MoneyFormatOptions => ({
-  showCurrency: false,
-  useNativePrecision: false,
-  maxPrecision: currency?.fractionDigits ?? 2,
-})
 
 function FlowRow({
   testId,
@@ -171,10 +165,8 @@ export function MonthFlows({
   const { t } = useTranslation()
   const base = budget.meta.currencyId
   const currencyOf = (id: Id | null) => currencies.find((c) => c.id === (id ?? base))
-  const fmt = (amount: string, currencyId: Id | null = base) => {
-    const c = currencyOf(currencyId)
-    return moneyFormat(amount, c, cellOpts(c))
-  }
+  const cell = useCellMoney()
+  const fmt = (amount: string, currencyId: Id | null = base) => cell(amount, currencyOf(currencyId))
   const startDay = periodStartDayOf(budget.meta)
   // filters.periodStart is the period's first day; the hint wants its key
   const month = periodOf(budget.filters.periodStart.slice(0, 10), startDay)
@@ -673,7 +665,8 @@ export function MonthTotalsLines({
 }) {
   const { t } = useTranslation()
   const base = currencies.find((c) => c.id === budget.meta.currencyId)
-  const fmt = (amount: string) => moneyFormat(amount, base, cellOpts(base))
+  const cell = useCellMoney()
+  const fmt = (amount: string) => cell(amount, base)
   const hasSavings = (budget.structure.savings ?? []).length > 0
   const savingsSpent = hasSavings ? totalsWithSavings({ budgeted: '0', spent: '0', available: '0', carry: '0' }, budget, makeBudgetExchange(budget, currencies)).spent : null
   const shared = { actionsColumn }

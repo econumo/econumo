@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { PendingLimitMark } from '@/features/pendingWrites/NotSavedIcon'
 import { useTranslation } from 'react-i18next'
 import { EntityIcon } from '@/components/EntityIcon'
-import { moneyFormat } from '@/lib/money'
+import { useCellMoney } from './cellMoney'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { cmp, isZero } from '@/lib/decimal'
 import type { BudgetCommentDto, BudgetDto, BudgetElementDto, BudgetSavingsElementDto, LabelSpendDto } from '@/api/dto/budget'
@@ -29,7 +29,9 @@ const SAVINGS_FOLD_ID = '__phone_savings__'
 const EMPTY = '—'
 // name | Budget | Spent: the heading row, folder headers and rows share one grid; the
 // Budget column grows to the left for a carry-over lead-in while its right edge stays put
-const GRID = 'grid grid-cols-[minmax(0,1fr)_minmax(5.5rem,auto)_5.5rem] items-center gap-x-2'
+// the last column is as wide as the widest second figure in the month (--phone-col-2,
+// measured by the page) so every row's columns end on one edge; the name keeps --name-floor
+const GRID = 'grid grid-cols-[minmax(var(--name-floor,0px),1fr)_minmax(5.5rem,auto)_max(5.5rem,var(--phone-col-2,0px))] items-center gap-x-2'
 // A row's figures sit in a subgrid whose right padding only insets the LAST track, so
 // every other line keeps its tracks flush right too and pads just its last cell — a
 // container padding would pull the Budget column left of the rows' figures
@@ -168,7 +170,7 @@ function PhoneRow({
           <span className={`shrink-0 ${firstClass}`}>{first}</span>
         </span>
         {/* a colour of its own (overspent) replaces the muted grey rather than racing it */}
-        <span className={`relative text-right tabular-nums ${secondClass ? size.replace(' text-muted-foreground', '') : size} ${secondClass}`}>
+        <span className={`phone-col-2 relative text-right tabular-nums ${secondClass ? size.replace(' text-muted-foreground', '') : size} ${secondClass}`}>
           {second}
           {commented ? (
             <span
@@ -315,10 +317,8 @@ export function PhoneMonthView({
 
   const base = budget.meta.currencyId
   const currencyOf = (id: Id | null) => currencies.find((c) => c.id === (id ?? base))
-  const fmt = (amount: string, currencyId: Id | null = base) => {
-    const c = currencyOf(currencyId)
-    return moneyFormat(amount, c, { showCurrency: false, useNativePrecision: false, maxPrecision: c?.fractionDigits ?? 2 })
-  }
+  const cell = useCellMoney()
+  const fmt = (amount: string, currencyId: Id | null = base) => cell(amount, currencyOf(currencyId))
   const tagOf = (currencyId: Id | null) => (currencyId && currencyId !== base ? currencyOf(currencyId)?.code : undefined)
   const planFigure = (target: SheetTarget, planned: string, currencyId: Id | null) => {
     const hint = sheetPlanHint(target, { month: selectedDate, startDay: periodStartDayOf(budget.meta) })
