@@ -95,6 +95,10 @@ func (sqliteQuerier) UpdateUserEmailIfGeneration(ctx context.Context, db backend
 	return sqlitegen.New(db).UpdateUserEmailIfGeneration(ctx, p)
 }
 
+func (sqliteQuerier) ListMarketingUsers(ctx context.Context, db backend.DBTX, afterUserID string, limit int) ([]marketingRow, error) {
+	return sqlitegen.New(db).ListMarketingUsers(ctx, sqlitegen.ListMarketingUsersParams{AfterUserID: afterUserID, RowLimit: int64(limit)})
+}
+
 func (sqliteQuerier) ListAffiliateUsers(ctx context.Context, db backend.DBTX, program string, since time.Time, afterUserID string, limit int) ([]affiliateRow, error) {
 	return sqlitegen.New(db).ListAffiliateUsers(ctx, sqlitegen.ListAffiliateUsersParams{Program: program, Since: since, AfterUserID: afterUserID, RowLimit: int64(limit)})
 }
