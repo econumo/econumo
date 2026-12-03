@@ -170,9 +170,11 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   useEffect(() => {
     setLastMode(mode)
   }, [mode, setLastMode])
-  // a phone shows one month view for both routes, so only a wider screen opens the Plan
+  // a phone shows one month view for both routes, so only a wider screen opens the Plan, once per visit
+  const planOpenTracked = useRef(false)
   useEffect(() => {
-    if (mode === 'plan' && !isPhone) {
+    if (mode === 'plan' && !isPhone && !planOpenTracked.current) {
+      planOpenTracked.current = true
       trackEvent(METRICS.BUDGET_PLAN_OPEN)
     }
   }, [mode, isPhone])

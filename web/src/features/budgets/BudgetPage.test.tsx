@@ -518,6 +518,30 @@ it('rendering /plan fires BUDGET_PLAN_OPEN once; /budget does not', async () => 
   expect(vi.mocked(trackEvent).mock.calls.filter(([k]) => k === METRICS.BUDGET_PLAN_OPEN)).toHaveLength(1)
 })
 
+it('/plan fires BUDGET_PLAN_OPEN once per visit, however often the window crosses the phone width', async () => {
+  let phone = true
+  const listeners: ((e: { matches: boolean }) => void)[] = []
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: q.includes('639') && phone, media: q,
+    addEventListener: (_: string, f: (e: { matches: boolean }) => void) => { if (q.includes('639')) listeners.push(f) },
+    removeEventListener: vi.fn(),
+  }))
+  server.use(
+    ...coreHandlers({ user: userWithBudget }),
+    http.get('*/api/v1/budget/get-budget', () => HttpResponse.json({ success: true, message: '', data: { item: fixtureWireBudget } })),
+    planHandler(),
+  )
+  renderPage('/plan')
+  await screen.findByRole('tablist', { name: 'period' })
+  const cross = (matches: boolean) => act(() => { phone = matches; listeners.forEach((f) => f({ matches })) })
+  await cross(false)
+  await screen.findByTestId('plan-sheet')
+  await cross(true)
+  await cross(false)
+  await screen.findByTestId('plan-sheet')
+  expect(vi.mocked(trackEvent).mock.calls.filter(([k]) => k === METRICS.BUDGET_PLAN_OPEN)).toHaveLength(1)
+})
+
 it('on a phone /plan is the month view and fires no BUDGET_PLAN_OPEN', async () => {
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({
     matches: q.includes('639'), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
