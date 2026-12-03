@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { isAxiosError } from 'axios'
@@ -7,7 +8,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/PasswordInput'
-import { dialogActionsClass } from '@/components/ResponsiveDialog'
+import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
+import { useIsPhone } from '@/hooks/useIsPhone'
 import { apiErrorMessage, apiFieldErrors } from '@/lib/apiError'
 import { isNotEmpty, isValidEmail, isValidName, isValidPassword } from '@/lib/validation'
 import { takePostLoginRedirect } from '@/features/authserver/postLoginRedirect'
@@ -21,11 +23,81 @@ interface CreateProfileFields {
 
 const FIELDS = ['name', 'email', 'password'] as const
 
-// onCancel is given when the form sits in the Add user dialog, which carries
-// the title; on first run the form stands alone in the card.
-export function CreateProfileForm({ onCancel }: { onCancel?: () => void }) {
+type CreateProfile = ReturnType<typeof useCreateProfile>
+
+const ADD_FORM_ID = 'add-profile-form'
+const submitClass = 'h-11 bg-econumo-yellow text-econumo-yellow-text hover:bg-econumo-yellow/85'
+
+// First run: the form stands alone in the card with its own heading and action.
+export function CreateProfileForm() {
   const { t } = useTranslation()
   const createProfile = useCreateProfile()
+  const titleId = 'create-profile-title'
+  return (
+    <ProfileFieldsForm
+      createProfile={createProfile}
+      labelledBy={titleId}
+      autoFocusName
+      header={
+        <h1 id={titleId} className="text-center text-xl leading-7 font-normal">
+          {t('profiles.create.first_title')}
+        </h1>
+      }
+      footer={
+        <Button type="submit" className={`${submitClass} w-full`} disabled={createProfile.isPending}>
+          {createProfile.isPending ? t('profiles.create.pending') : t('profiles.create.action')}
+        </Button>
+      }
+    />
+  )
+}
+
+interface AddProfileDialogProps {
+  open: boolean
+  onClose: () => void
+  onCloseAutoFocus: (e: Event) => void
+}
+
+// The actions sit in the dialog's footer (pinned to a phone sheet's bottom)
+// and submit the form through its id. A phone sheet takes the initial focus
+// itself rather than raising the keyboard over the fields it just showed.
+export function AddProfileDialog({ open, onClose, onCloseAutoFocus }: AddProfileDialogProps) {
+  const { t } = useTranslation()
+  const createProfile = useCreateProfile()
+  const isPhone = useIsPhone()
+  return (
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={(o) => !o && onClose()}
+      title={t('profiles.create.add_title')}
+      onCloseAutoFocus={onCloseAutoFocus}
+      footer={
+        <div className={dialogActionsClass}>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            {t('common.button.cancel.label')}
+          </Button>
+          <Button type="submit" form={ADD_FORM_ID} className={submitClass} disabled={createProfile.isPending}>
+            {createProfile.isPending ? t('profiles.create.pending') : t('profiles.create.action')}
+          </Button>
+        </div>
+      }
+    >
+      {open ? <ProfileFieldsForm id={ADD_FORM_ID} createProfile={createProfile} autoFocusName={!isPhone} /> : null}
+    </ResponsiveDialog>
+  )
+}
+
+interface ProfileFieldsFormProps {
+  createProfile: CreateProfile
+  id?: string
+  labelledBy?: string
+  autoFocusName: boolean
+  header?: ReactNode
+  footer?: ReactNode
+}
+
+function ProfileFieldsForm({ createProfile, id, labelledBy, autoFocusName, header, footer }: ProfileFieldsFormProps) {
+  const { t } = useTranslation()
   const [formError, setFormError] = useState<string | null>(null)
   const { register, handleSubmit, setError, formState: { errors } } = useForm<CreateProfileFields>({
     mode: 'onTouched',
@@ -53,7 +125,6 @@ export function CreateProfileForm({ onCancel }: { onCancel?: () => void }) {
     }
   })
 
-  const titleId = 'create-profile-title'
   const fieldProps = (field: keyof CreateProfileFields, helpId?: string) => {
     const describedBy = [helpId, errors[field] ? `create-profile-${field}-error` : undefined].filter(Boolean).join(' ')
     return {
@@ -69,33 +140,19 @@ export function CreateProfileForm({ onCancel }: { onCancel?: () => void }) {
       </p>
     ) : null
 
-  const submit = (
-    <Button
-      type="submit"
-      className={`h-11 bg-econumo-yellow text-econumo-yellow-text hover:bg-econumo-yellow/85 ${onCancel ? '' : 'w-full'}`}
-      disabled={createProfile.isPending}
-    >
-      {createProfile.isPending ? t('profiles.create.pending') : t('profiles.create.action')}
-    </Button>
-  )
-
   return (
-    <form onSubmit={onSubmit} aria-labelledby={onCancel ? undefined : titleId} className="flex flex-col gap-4" noValidate>
-      {onCancel ? null : (
-        <h1 id={titleId} className="text-center text-xl font-normal">
-          {t('profiles.create.first_title')}
-        </h1>
-      )}
+    <form id={id} onSubmit={onSubmit} aria-labelledby={labelledBy} className="flex flex-col gap-4" noValidate>
+      {header}
       {formError ? (
         <Alert variant="destructive">
           <AlertDescription>{formError}</AlertDescription>
         </Alert>
       ) : null}
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1.5">
         <Label htmlFor="create-profile-name">{t('user.form.name.label')}</Label>
         <Input
           className="h-11"
-          autoFocus
+          autoFocus={autoFocusName}
           autoComplete="name"
           aria-required="true"
           placeholder={t('user.form.name.placeholder')}
@@ -109,7 +166,7 @@ export function CreateProfileForm({ onCancel }: { onCancel?: () => void }) {
         />
         {fieldError('name')}
       </div>
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1.5">
         <Label htmlFor="create-profile-email">{t('user.form.email.label')}</Label>
         <Input
           className="h-11"
@@ -125,12 +182,12 @@ export function CreateProfileForm({ onCancel }: { onCancel?: () => void }) {
             },
           })}
         />
-        <p id="create-profile-email-help" className="text-sm text-muted-foreground">
+        <p id="create-profile-email-help" className="text-[13px] leading-[18px] text-muted-foreground">
           {t('profiles.create.email_help')}
         </p>
         {fieldError('email')}
       </div>
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1.5">
         <Label htmlFor="create-profile-password">{t('profiles.create.password_label')}</Label>
         <PasswordInput
           className="h-11"
@@ -140,21 +197,12 @@ export function CreateProfileForm({ onCancel }: { onCancel?: () => void }) {
             validate: (v) => v === '' || isValidPassword(v) || t('user.form.password.validation.invalid_password'),
           })}
         />
-        <p id="create-profile-password-help" className="text-sm text-muted-foreground">
+        <p id="create-profile-password-help" className="text-[13px] leading-[18px] text-muted-foreground">
           {t('profiles.create.password_help')}
         </p>
         {fieldError('password')}
       </div>
-      {onCancel ? (
-        <div className={dialogActionsClass}>
-          <Button type="button" variant="secondary" onClick={onCancel}>
-            {t('common.button.cancel.label')}
-          </Button>
-          {submit}
-        </div>
-      ) : (
-        submit
-      )}
+      {footer}
     </form>
   )
 }

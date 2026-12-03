@@ -73,7 +73,10 @@ export function ProfilePasswordForm({ profile, blockedUntil, onBlocked, onOpenin
       <Label htmlFor={fieldId} className="sr-only">
         {t('user.form.password.label')}
       </Label>
-      <InputGroup className="h-11 bg-background has-disabled:bg-background has-disabled:opacity-100 dark:has-disabled:bg-background">
+      {/* The arrow fills the field's right end inside its border; clipping the
+          group keeps it within the rounded corner, so the outline (red when
+          invalid) runs unbroken around field and arrow alike. */}
+      <InputGroup className="h-11 overflow-hidden bg-background has-disabled:bg-background has-disabled:opacity-100 dark:has-disabled:bg-background">
         <InputGroupInput
           className="h-full pl-3"
           id={fieldId}
@@ -89,11 +92,10 @@ export function ProfilePasswordForm({ profile, blockedUntil, onBlocked, onOpenin
         <InputGroupAddon align="inline-end" className="pr-1">
           <InputGroupButton
             size="icon-sm"
-            tabIndex={-1}
             aria-label={visibilityLabel}
             title={visibilityLabel}
             onClick={() => setVisible((v) => !v)}
-            className="text-muted-foreground hover:text-foreground"
+            className="rounded-md text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             {visible ? <EyeOff /> : <Eye />}
           </InputGroupButton>
@@ -103,7 +105,7 @@ export function ProfilePasswordForm({ profile, blockedUntil, onBlocked, onOpenin
           aria-label={t('profiles.password.action')}
           title={t('profiles.password.action')}
           disabled={openProfile.isPending}
-          className="order-last flex h-full w-11 shrink-0 items-center justify-center rounded-r-[calc(var(--radius-lg)-1px)] bg-primary text-primary-foreground transition-colors outline-none hover:bg-primary/85 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-70"
+          className="order-last flex h-full w-11 shrink-0 items-center justify-center bg-econumo-yellow text-econumo-yellow-text transition-colors outline-none hover:bg-econumo-yellow/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-70"
         >
           {openProfile.isPending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <ArrowRight aria-hidden="true" className="size-4" />}
         </button>

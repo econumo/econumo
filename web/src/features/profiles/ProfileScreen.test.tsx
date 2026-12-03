@@ -27,7 +27,7 @@ function listProfiles(items: DesktopProfileDto[]) {
 
 let assign: ReturnType<typeof vi.fn>
 
-function renderAt(path = '/profiles') {
+function renderAtWithContainer(path = '/profiles') {
   const router = createMemoryRouter(
     [
       { path: '/profiles', element: <ProfileScreen /> },
@@ -35,14 +35,17 @@ function renderAt(path = '/profiles') {
     ],
     { initialEntries: [path] },
   )
-  render(
+  return render(
     <StrictMode>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } })}>
         <RouterProvider router={router} />
       </QueryClientProvider>
     </StrictMode>,
   )
-  return router
+}
+
+function renderAt(path = '/profiles') {
+  renderAtWithContainer(path)
 }
 
 beforeEach(() => {
@@ -298,28 +301,101 @@ it('Escape collapses the expanded row and returns focus to it; clicking the row 
   expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
 })
 
-it('marks the expanded row as selected and fades the other rows until it collapses', async () => {
+it('marks the expanded row as the one selected surface and leaves the other rows as they were', async () => {
   listProfiles([ANNA, DMITRY])
   const user = userEvent.setup()
-  renderAt()
+  const { container } = renderAtWithContainer()
   const tile = await screen.findByRole('button', { name: DMITRY_TILE })
   const anna = screen.getByRole('button', { name: 'Sign in as Anna' })
   const add = screen.getByRole('button', { name: 'Add user' })
   const card = tile.parentElement!
-  expect(card).not.toHaveAttribute('data-selected')
-  expect(anna.parentElement).not.toHaveAttribute('data-faded')
+  expect(container.querySelectorAll('[data-selected]')).toHaveLength(0)
   await user.click(tile)
   expect(tile).toHaveAttribute('aria-expanded', 'true')
   expect(card).toHaveAttribute('data-selected', 'true')
-  expect(card).not.toHaveAttribute('data-faded')
-  expect(anna.parentElement).toHaveAttribute('data-faded', 'true')
-  expect(add.parentElement).toHaveAttribute('data-faded', 'true')
+  expect(card).toContainElement(screen.getByLabelText('Password'))
+  expect(container.querySelectorAll('[data-selected]')).toHaveLength(1)
+  expect(container.querySelectorAll('[data-faded]')).toHaveLength(0)
   expect(anna).toBeEnabled()
   expect(add).toBeEnabled()
   await user.keyboard('{Escape}')
-  expect(card).not.toHaveAttribute('data-selected')
-  expect(anna.parentElement).not.toHaveAttribute('data-faded')
-  expect(add.parentElement).not.toHaveAttribute('data-faded')
+  expect(container.querySelectorAll('[data-selected]')).toHaveLength(0)
+})
+
+it('puts Add user below the list of users, not as one of its rows', async () => {
+  listProfiles([ANNA, DMITRY])
+  renderAt()
+  const add = await screen.findByRole('button', { name: 'Add user' })
+  const list = screen.getByRole('list')
+  expect(within(list).getAllByRole('listitem')).toHaveLength(2)
+  expect(list).not.toContainElement(add)
+  expect(list.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+it('Up and Down move between the row buttons and Add user, but not out of the password field', async () => {
+  listProfiles([ANNA, DMITRY])
+  const user = userEvent.setup()
+  renderAt()
+  const anna = await screen.findByRole('button', { name: 'Sign in as Anna' })
+  const dmitry = screen.getByRole('button', { name: DMITRY_TILE })
+  const add = screen.getByRole('button', { name: 'Add user' })
+  anna.focus()
+  await user.keyboard('{ArrowDown}')
+  expect(dmitry).toHaveFocus()
+  await user.keyboard('{ArrowDown}')
+  expect(add).toHaveFocus()
+  await user.keyboard('{ArrowDown}')
+  expect(add).toHaveFocus()
+  await user.keyboard('{ArrowUp}{ArrowUp}')
+  expect(anna).toHaveFocus()
+  await user.click(dmitry)
+  const field = screen.getByLabelText('Password')
+  expect(field).toHaveFocus()
+  await user.keyboard('{ArrowDown}{ArrowUp}')
+  expect(field).toHaveFocus()
+  dmitry.focus()
+  await user.keyboard('{ArrowDown}')
+  expect(add).toHaveFocus()
+})
+
+it('the show-password eye is in the Tab order between the field and the arrow', async () => {
+  listProfiles([DMITRY])
+  const user = userEvent.setup()
+  renderAt()
+  await user.click(await screen.findByRole('button', { name: DMITRY_TILE }))
+  const field = screen.getByLabelText('Password')
+  expect(field).toHaveFocus()
+  await user.tab()
+  const eye = screen.getByRole('button', { name: 'Show password' })
+  expect(eye).toHaveFocus()
+  await user.keyboard('{Enter}')
+  expect(field).toHaveAttribute('type', 'text')
+  expect(screen.getByRole('button', { name: 'Hide password' })).toHaveFocus()
+  await user.tab()
+  expect(screen.getByRole('button', { name: 'Sign in' })).toHaveFocus()
+})
+
+it('a passwordless user being opened shows a spinner in place of its chevron', async () => {
+  listProfiles([ANNA, DMITRY])
+  let release: () => void = () => {}
+  server.use(
+    http.post('*/api/v1/desktop/open-profile', async () => {
+      await new Promise<void>((resolve) => { release = resolve })
+      return HttpResponse.json(session('u-anna'))
+    }),
+  )
+  const user = userEvent.setup()
+  renderAt()
+  const anna = await screen.findByRole('button', { name: 'Sign in as Anna' })
+  expect(within(anna).queryByTestId('profile-opening')).not.toBeInTheDocument()
+  await user.click(anna)
+  expect(await within(anna).findByTestId('profile-opening')).toBeInTheDocument()
+  expect(within(anna).getByText('Signing in…')).toBeInTheDocument()
+  expect(anna).toBeDisabled()
+  expect(screen.getByRole('button', { name: DMITRY_TILE })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Add user' })).toBeDisabled()
+  release()
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
 })
 
 it('submits from an arrow inside the field, which spins and is disabled while signing in', async () => {
@@ -422,6 +498,32 @@ it('creating a user from the Add user dialog signs it in', async () => {
   expect(localStorage.getItem('token')).toBe('tok-u-new')
   expect(localStorage.getItem('sessionUserId')).toBe('u-new')
   expect(trackEvent).toHaveBeenCalledWith(METRICS.PROFILE_CREATE)
+})
+
+it('the Add user dialog keeps its actions in the footer, outside the scrolling form, and disables Create user while creating', async () => {
+  listProfiles([ANNA])
+  let release: () => void = () => {}
+  server.use(
+    http.post('*/api/v1/desktop/create-profile', async () => {
+      await new Promise<void>((resolve) => { release = resolve })
+      return HttpResponse.json(session('u-new'))
+    }),
+  )
+  const user = userEvent.setup()
+  renderAt()
+  await user.click(await screen.findByRole('button', { name: 'Add user' }))
+  const dialog = screen.getByRole('dialog', { name: 'Add user' })
+  const form = within(dialog).getByLabelText('Name').closest('form')!
+  const create = within(dialog).getByRole('button', { name: 'Create user' })
+  expect(form).not.toContainElement(create)
+  expect(form).not.toContainElement(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(create).toHaveAttribute('form', form.id)
+  await user.type(within(dialog).getByLabelText('Name'), 'Boris')
+  await user.type(within(dialog).getByLabelText('Email'), 'boris@example.test')
+  await user.click(create)
+  expect(await within(dialog).findByRole('button', { name: 'Creating user…' })).toBeDisabled()
+  release()
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
 })
 
 it('the Add user dialog keeps the validation and the server refusal', async () => {

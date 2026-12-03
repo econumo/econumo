@@ -4690,34 +4690,46 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       its row without a lock. With a password of fewer than 8 characters the
       form refuses it; a taken email shows the server's "User already exists".
 - [ ] With users: "Who is using Econumo?" lists the active users one under
-      another (a row each: avatar, name, a lock icon on a user with a
-      password, a chevron), oldest first, with "Add user" as the last row,
-      on wide and narrow windows alike.
+      another (a row each: a round avatar, the name, a lock icon on a user
+      with a password, a chevron), oldest first, with a quiet full-width
+      "Add user" (a plain +, no circle) below a divider under the list, on
+      wide and narrow windows alike. The logo, heading and rows hang from a
+      fixed top position (on a wide window): opening a row, a wrong password
+      or another message grows the card downward and never moves them. In dark
+      mode the card stands out from a darker page.
+- [ ] With a row or Add user focused, Up and Down move focus between the rows
+      and Add user (stopping at the ends); in the password field they move
+      the cursor as usual.
 - [ ] Add user opens an "Add user" dialog over the list (the list stays
       visible behind it) with the same Name, Email, Password (optional)
-      fields and helpers, "Create user" and "Cancel", the cursor in Name (a window narrower
-      than 640px shows it as a bottom sheet instead).
+      fields and helpers, and "Cancel" and "Create user" in the dialog's
+      action row, the cursor in Name (a window narrower than 640px shows it as
+      a bottom sheet instead, with the actions pinned to its bottom and no
+      field focused on arrival). Enter in a field submits like "Create user".
       Tab stays inside the dialog. Cancel, Escape, the close button and a
       click outside each close it without creating anything, with focus back
-      on the Add user row; reopening it shows empty fields. Creating a user
+      on Add user; reopening it shows empty fields. Creating a user
       there opens the app as the new user at once; a taken email shows
       "User already exists" inside the dialog.
 - [ ] Clicking a user without a password signs in with one click (it shows
-      "Signing in…").
-- [ ] Clicking a locked user expands its row in place (the list does not
-      move away): the row gets a purple border and a light purple tint, and
-      the other user rows and Add user fade (still clickable, back to full
-      strength under the pointer or keyboard focus). Under the name a
+      "Signing in…" and a spinner in place of its chevron, the row at full
+      strength while the others are disabled).
+- [ ] Clicking a locked user expands its row in place (the row under the
+      pointer does not move): the row becomes one light purple surface with a
+      purple border, its chevron turns down, and the other rows and Add user
+      stay as they were (no fading). Under the name a
       full-width field reading "Password", already focused, with a show/hide
-      eye and a purple arrow square at its right end (named "Sign in" for a
-      screen reader) inside the row, also in a 390px-wide window. Enter
-      signs in like the arrow; while signing in the arrow spins and cannot
-      be pressed again. The arrow or Enter with the field empty shows
-      "Enter your password." and sends nothing. A wrong password shows
-      "Incorrect password. Try again." under the field and clears it; the
+      eye and a yellow arrow square at its right end inside the field (named
+      "Sign in" for a screen reader), also in a 390px-wide window. Tab goes
+      from the field to the eye (with a visible focus ring) and on to the
+      arrow. Enter signs in like the arrow; while signing in the arrow spins
+      and cannot be pressed again. The arrow or Enter with the field empty
+      shows "Enter your password." and sends nothing. A wrong password shows
+      "Incorrect password. Try again." under the field, with one red outline
+      around the field and its arrow (also in dark mode), and clears it; the
       right one opens the app. Escape, or clicking the row again, collapses
-      it with focus on the row, and the other rows stop fading; clicking
-      another locked user collapses the first and expands that one. After
+      it with focus on the row; clicking another locked user collapses the
+      first and expands that one. After
       too many wrong passwords: "Too many attempts. Try again in N min."
       under the field, and the row refuses to send until then, also after
       collapsing and reopening it; other users still open.

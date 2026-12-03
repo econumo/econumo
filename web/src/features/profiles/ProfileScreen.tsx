@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useSearchParams } from 'react-router'
 import { isAxiosError } from 'axios'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { ResponsiveDialog } from '@/components/ResponsiveDialog'
 import { AuthFrame } from '@/app/layouts/AuthFrame'
 import { RouterPage } from '@/app/router-pages'
 import { takePostLoginRedirect } from '@/features/authserver/postLoginRedirect'
 import { hasDesktopProfiles } from '@/lib/desktopKey'
 import { getToken } from '@/lib/storage'
 import type { DesktopProfileDto } from '@/api/dto/desktop'
-import { CreateProfileForm } from './CreateProfileForm'
+import { AddProfileDialog, CreateProfileForm } from './CreateProfileForm'
 import { ProfilePasswordForm } from './ProfilePasswordForm'
-import { AddProfileTile, ProfileTile } from './ProfileTile'
+import { AddProfileButton, ProfileTile } from './ProfileTile'
 import { useOpenProfile, useProfileList } from './queries'
 
 const ADD_TILE = 'add'
@@ -91,6 +91,29 @@ function ProfileScreenContent() {
     }
   }
 
+  // Up and Down step between the row buttons (Add user last), only while one of
+  // them has focus: in the password field the keys keep their usual meaning.
+  const moveBetweenRows = (e: KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') {
+      return
+    }
+    const order = [...profiles.map((profile) => profile.id), ADD_TILE]
+      .map((id) => tileRefs.current.get(id))
+      .filter((node): node is HTMLButtonElement => node !== undefined)
+    const at = order.indexOf(e.target as HTMLButtonElement)
+    if (at < 0) {
+      return
+    }
+    e.preventDefault()
+    const step = e.key === 'ArrowDown' ? 1 : -1
+    for (let i = at + step; i >= 0 && i < order.length; i += step) {
+      if (!order[i].disabled) {
+        order[i].focus()
+        return
+      }
+    }
+  }
+
   const tileRef = (id: string) => (node: HTMLButtonElement | null) => {
     if (node) {
       tileRefs.current.set(id, node)
@@ -102,7 +125,7 @@ function ProfileScreenContent() {
   let content
   if (list.isPending) {
     content = (
-      <p role="status" className="text-center text-sm text-muted-foreground">
+      <p role="status" className="grid min-h-28 place-items-center text-sm text-muted-foreground">
         {t('profiles.loading')}
       </p>
     )
@@ -130,55 +153,53 @@ function ProfileScreenContent() {
             <AlertDescription>{openError}</AlertDescription>
           </Alert>
         ) : null}
-        <ul className="flex flex-col gap-2">
-          {profiles.map((profile) => (
-            <li key={profile.id}>
-              <ProfileTile
-                profile={profile}
-                opening={openingId === profile.id}
-                disabled={openingId !== null}
-                expanded={expanded?.id === profile.id}
-                faded={expanded !== undefined && expanded.id !== profile.id}
-                onOpen={() => void open(profile)}
-                onCollapse={() => collapse(profile.id)}
-                buttonRef={tileRef(profile.id)}
-              >
-                <ProfilePasswordForm
-                  key={profile.id}
+        <div className="flex flex-col gap-2" onKeyDown={moveBetweenRows}>
+          <ul className="flex flex-col gap-1">
+            {profiles.map((profile) => (
+              <li key={profile.id}>
+                <ProfileTile
                   profile={profile}
-                  blockedUntil={blockedUntil[profile.id] ?? null}
-                  onBlocked={(until) => setBlockedUntil((current) => ({ ...current, [profile.id]: until }))}
-                  onOpening={(opening) => setOpeningId(opening ? profile.id : null)}
-                />
-              </ProfileTile>
-            </li>
-          ))}
-          <li>
-            <AddProfileTile disabled={openingId !== null} faded={expanded !== undefined} onAdd={() => { setExpandedId(null); setAdding(true) }} buttonRef={tileRef(ADD_TILE)} />
-          </li>
-        </ul>
+                  opening={openingId === profile.id}
+                  disabled={openingId !== null}
+                  expanded={expanded?.id === profile.id}
+                  onOpen={() => void open(profile)}
+                  onCollapse={() => collapse(profile.id)}
+                  buttonRef={tileRef(profile.id)}
+                >
+                  <ProfilePasswordForm
+                    key={profile.id}
+                    profile={profile}
+                    blockedUntil={blockedUntil[profile.id] ?? null}
+                    onBlocked={(until) => setBlockedUntil((current) => ({ ...current, [profile.id]: until }))}
+                    onOpening={(opening) => setOpeningId(opening ? profile.id : null)}
+                  />
+                </ProfileTile>
+              </li>
+            ))}
+          </ul>
+          <div className="border-t border-border pt-2">
+            <AddProfileButton disabled={openingId !== null} onAdd={() => { setExpandedId(null); setAdding(true) }} buttonRef={tileRef(ADD_TILE)} />
+          </div>
+        </div>
         {openingId !== null ? (
           <p role="status" className="sr-only">
             {t('profiles.password.pending')}
           </p>
         ) : null}
-        <ResponsiveDialog
+        <AddProfileDialog
           open={adding}
-          onOpenChange={(o) => !o && setAdding(false)}
-          title={t('profiles.create.add_title')}
+          onClose={() => setAdding(false)}
           onCloseAutoFocus={(e) => {
             e.preventDefault()
             tileRefs.current.get(ADD_TILE)?.focus()
           }}
-        >
-          {adding ? <CreateProfileForm onCancel={() => setAdding(false)} /> : null}
-        </ResponsiveDialog>
+        />
       </div>
     )
   }
 
   return (
-    <AuthFrame>
+    <AuthFrame variant="picker">
       <div className="flex w-full flex-col gap-4">
         {sessionExpired ? (
           <Alert variant="destructive">
