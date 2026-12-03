@@ -815,7 +815,7 @@ it('an info button by each AI switch opens a modal on what data the AI uses', as
     'what kind of values each column holds (dates, numbers, text or nothing) and whether its numbers include negative ones',
     'your language',
   ])
-  expect(within(filesInfo).getByText('Never sent: the other rows of the file, amounts, balances, your name or email.')).toBeInTheDocument()
+  expect(within(filesInfo).getByText(/A statement you choose to read with AI is sent in full, only after you confirm\./)).toBeInTheDocument()
   expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_INFO_OPEN, { feature: 'import_files' })
   await user.click(infoCloseButton(filesInfo))
   await waitFor(() => expect(files).toHaveFocus())
