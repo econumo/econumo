@@ -19,11 +19,17 @@ export function useMoney(currencyId: Id | undefined, { whole = false }: { whole?
 /** "371.4B IRR": a short form for columns too narrow for the whole amount */
 export function useCompactMoney(currencyId: Id | undefined, lang: string) {
   const { data: currencies } = useCurrencies()
-  const symbol = currencies?.find((c) => c.id === currencyId)?.symbol
+  const currency = currencies?.find((c) => c.id === currencyId)
+  const symbol = currency?.symbol
   const short = useMemo(() => compactNumber(lang), [lang])
   const exact = useMoney(currencyId)
-  // below one unit "0" would hide a nonzero amount (and its sign)
-  return (amount: string) => (cmp(abs(amount), '1') < 0 ? exact(amount) : minus(amount, (a) => (symbol ? `${short(Number(a))} ${symbol}` : short(Number(a)))))
+  // below one unit "0" would hide a nonzero amount (and its sign); above it, the
+  // amount is first rounded like the exact one, so "1.5 IRR" never stands for 1 IRR
+  return (amount: string) => {
+    const v = round(amount, currency?.fractionDigits ?? 2)
+    if (cmp(abs(v), '1') < 0) return exact(amount)
+    return minus(v, (a) => (symbol ? `${short(Number(a))} ${symbol}` : short(Number(a))))
+  }
 }
 
 export function compactNumber(lang: string) {
