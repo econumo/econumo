@@ -133,10 +133,12 @@ an error for the CLI and impossible from the API (no session survives the mark).
 - `POST /api/v1/user/confirm-user-deletion` `{code}`: validates the code and marks the user with
   reason `self_initiated`. No email is sent.
 - Both are on the readonly allowlist.
-- SPA: Settings danger zone, "Delete my data". Dialog: what gets deleted, that signing in within
-  the period cancels it, and that people the user shares with lose the shared accounts and budgets but keep
-  their own data, which includes transactions the user entered in their accounts and the
-  descriptions of transfers with them. Nothing is said about a subscription: billing handles
+- SPA: Settings danger zone, "Delete my data". The first step's box "What will be deleted":
+  what gets deleted, that people the user shares with lose access to the shared accounts and
+  budgets, and that they keep their own data, which includes transactions the user entered in
+  their accounts and the descriptions of transfers with them. The code step ("Confirm
+  deletion") says, right above its button "Schedule deletion", that signing in within the
+  period cancels it. Nothing is said about a subscription: billing handles
   it on its side (decided by the product owner after the final reviews). Steps: password -> code -> before confirming, the browser
   downloads the CSV export of the transactions in the accounts the user OWNS (existing
   `GET /api/v1/transaction/export-transaction-list`) -> confirm -> local sign-out at once (the
@@ -249,9 +251,9 @@ an error for the CLI and impossible from the API (no session survives the mark).
 8. `migration:seed-lifetime-inactivity` (command step 20261201000001, also runnable by hand)
    gives every user with `access_level = 'full'` and no `access_until` and no option the value
    36, once; accounts that become lifetime later start at the default.
-9. SPA: the choice is a row showing the current period at the top of Settings → Profile →
-   Delete my data, above the password, shown only when `inactivityMonths` > 0; it opens a
-   dialog of the periods where a tap saves and closes. The Profile page
+9. SPA: the choice is the row "Automatic deletion after inactivity", showing the current
+   period, at the top of Settings → Profile → Delete my data, above the password, shown only
+   when `inactivityMonths` > 0; it opens a dialog of the periods where a tap saves and closes. The Profile page
    lists "Delete my data" alone under "Danger zone".
 
 ### 3. CLI

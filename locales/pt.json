@@ -1335,19 +1335,18 @@
       }
     },
     "inactivity": {
-      "header": "Eliminar a minha conta quando inativa",
-      "information": "Se não utilizar o Econumo durante este tempo, enviamos-lhe um email e depois eliminamos os seus dados. Se iniciar sessão, os dados são mantidos.",
+      "header": "Eliminação automática após inatividade",
+      "information": "Enviamos-lhe um email antes de eliminar a sua conta inativa. Se iniciar sessão antes da eliminação, os seus dados são mantidos.",
       "months": "{count} mês | {count} meses"
     },
     "delete_data": {
       "menu_item": "Eliminar os meus dados",
       "header": "Eliminar os meus dados",
-      "now": {
-        "header": "Eliminar os meus dados agora"
-      },
       "explain": {
+        "title": "O que será eliminado",
         "what": "Isto elimina as suas contas com as respetivas transações, os seus orçamentos, categorias, beneficiários, etiquetas e definições.",
-        "shared": "As pessoas com quem partilha perdem as contas e os orçamentos que partilha com elas. Mantêm os seus próprios dados: as transações que introduziu nas contas delas ficam, com as respetivas descrições, e as transferências entre as suas contas e as delas ficam como correções que mantêm a descrição.",
+        "shared_access": "As pessoas com quem partilha perdem o acesso às contas e aos orçamentos que partilhou com elas.",
+        "shared_kept": "Mantêm os seus próprios dados. As transações que introduziu nas contas delas ficam, e as transferências com as suas contas passam a correções que mantêm a descrição.",
         "cancel": "Iniciar sessão novamente antes de os seus dados serem eliminados cancela a eliminação."
       },
       "form": {
@@ -1355,9 +1354,10 @@
         "submit": { "label": "Enviar código de confirmação" }
       },
       "confirm": {
+        "header": "Confirmar a eliminação",
         "information": "Enviámos um código de confirmação para o seu email.",
         "pending_writes": "Algumas das suas alterações ainda estão à espera de ser enviadas. Aguarde até serem enviadas antes de eliminar os seus dados.",
-        "action": "Eliminar os meus dados",
+        "action": "Agendar a eliminação",
         "export": {
           "done": "As suas transações foram transferidas. O ficheiro contém as transações das suas contas atuais. As contas que eliminou anteriormente não estão incluídas.",
           "failed": "Não foi possível transferir as suas transações.",

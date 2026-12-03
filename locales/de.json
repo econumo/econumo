@@ -1335,19 +1335,18 @@
       }
     },
     "inactivity": {
-      "header": "Konto bei Inaktivität löschen",
-      "information": "Wenn Sie Econumo so lange nicht nutzen, senden wir Ihnen eine E-Mail und löschen dann Ihre Daten. Wenn Sie sich anmelden, bleiben sie erhalten.",
+      "header": "Automatische Löschung bei Inaktivität",
+      "information": "Wir senden Ihnen eine E-Mail, bevor wir Ihr inaktives Konto löschen. Wenn Sie sich vor der Löschung anmelden, bleiben Ihre Daten erhalten.",
       "months": "{count} Monat | {count} Monate"
     },
     "delete_data": {
       "menu_item": "Meine Daten löschen",
       "header": "Meine Daten löschen",
-      "now": {
-        "header": "Meine Daten jetzt löschen"
-      },
       "explain": {
+        "title": "Was gelöscht wird",
         "what": "Dadurch werden Ihre Konten mit ihren Transaktionen, Ihre Budgets, Kategorien, Zahlungsempfänger, Tags und Einstellungen gelöscht.",
-        "shared": "Personen, mit denen Sie teilen, verlieren die Konten und Budgets, die Sie mit ihnen teilen. Ihre eigenen Daten behalten sie: Transaktionen, die Sie in ihren Konten erfasst haben, bleiben mit ihren Beschreibungen erhalten, und Überweisungen zwischen Ihren und ihren Konten bleiben als Korrekturen mit der Beschreibung erhalten.",
+        "shared_access": "Personen, mit denen Sie teilen, verlieren den Zugriff auf die Konten und Budgets, die Sie mit ihnen geteilt haben.",
+        "shared_kept": "Ihre eigenen Daten behalten sie. Transaktionen, die Sie in ihren Konten erfasst haben, bleiben erhalten, und Überweisungen mit Ihren Konten werden zu Korrekturen, die die Beschreibung behalten.",
         "cancel": "Wenn Sie sich vor dem Löschen Ihrer Daten erneut anmelden, wird die Löschung abgebrochen."
       },
       "form": {
@@ -1355,9 +1354,10 @@
         "submit": { "label": "Bestätigungscode senden" }
       },
       "confirm": {
+        "header": "Löschung bestätigen",
         "information": "Wir haben einen Bestätigungscode an Ihre E-Mail-Adresse gesendet.",
         "pending_writes": "Einige Ihrer Änderungen warten noch darauf, gesendet zu werden. Warten Sie, bis sie gesendet sind, bevor Sie Ihre Daten löschen.",
-        "action": "Meine Daten löschen",
+        "action": "Löschung planen",
         "export": {
           "done": "Ihre Transaktionen wurden heruntergeladen. Die Datei enthält die Transaktionen Ihrer aktuellen Konten. Früher gelöschte Konten sind nicht enthalten.",
           "failed": "Der Download Ihrer Transaktionen ist fehlgeschlagen.",

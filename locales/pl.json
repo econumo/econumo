@@ -1335,19 +1335,18 @@
       }
     },
     "inactivity": {
-      "header": "Usuń moje konto po okresie bezczynności",
-      "information": "Jeśli nie korzystasz z Econumo przez ten czas, wyślemy Ci e-mail, a potem usuniemy Twoje dane. Jeśli się zalogujesz, zostaną zachowane.",
+      "header": "Automatyczne usuwanie po okresie bezczynności",
+      "information": "Wyślemy Ci e-mail, zanim usuniemy Twoje nieaktywne konto. Jeśli zalogujesz się przed usunięciem, Twoje dane zostaną zachowane.",
       "months": "{count} miesiąc | {count} miesiące | {count} miesięcy"
     },
     "delete_data": {
       "menu_item": "Usuń moje dane",
       "header": "Usuń moje dane",
-      "now": {
-        "header": "Usuń moje dane teraz"
-      },
       "explain": {
+        "title": "Co zostanie usunięte",
         "what": "Spowoduje to usunięcie Twoich kont wraz z transakcjami, budżetów, kategorii, odbiorców, tagów i ustawień.",
-        "shared": "Osoby, którym udostępniasz dane, tracą konta i budżety, które im udostępniasz. Zachowują własne dane: transakcje, które wprowadzono w ich kontach, pozostają wraz z opisami, a przelewy między Twoimi kontami a ich kontami pozostają jako korekty z zachowanym opisem.",
+        "shared_access": "Osoby, którym udostępniasz dane, tracą dostęp do kont i budżetów, które im udostępniasz.",
+        "shared_kept": "Zachowują własne dane. Transakcje wprowadzone w ich kontach pozostają, a przelewy z Twoimi kontami stają się korektami z zachowanym opisem.",
         "cancel": "Ponowne zalogowanie się przed usunięciem danych anuluje usunięcie."
       },
       "form": {
@@ -1355,9 +1354,10 @@
         "submit": { "label": "Wyślij kod potwierdzający" }
       },
       "confirm": {
+        "header": "Potwierdź usunięcie",
         "information": "Wysłaliśmy kod potwierdzający na Twój adres e-mail.",
         "pending_writes": "Niektóre Twoje zmiany wciąż czekają na wysłanie. Poczekaj, aż zostaną wysłane, zanim usuniesz dane.",
-        "action": "Usuń moje dane",
+        "action": "Zaplanuj usunięcie",
         "export": {
           "done": "Twoje transakcje zostały pobrane. Plik zawiera transakcje z Twoich obecnych kont. Kont usuniętych wcześniej w nim nie ma.",
           "failed": "Nie udało się pobrać Twoich transakcji.",

@@ -1335,19 +1335,18 @@
       }
     },
     "inactivity": {
-      "header": "Eliminar mi cuenta si está inactiva",
-      "information": "Si no usas Econumo durante este tiempo, te enviamos un correo y luego eliminamos tus datos. Si inicias sesión, se conservan.",
+      "header": "Eliminación automática por inactividad",
+      "information": "Te enviaremos un correo antes de eliminar tu cuenta inactiva. Si inicias sesión antes de la eliminación, tus datos se conservan.",
       "months": "{count} mes | {count} meses"
     },
     "delete_data": {
       "menu_item": "Eliminar mis datos",
       "header": "Eliminar mis datos",
-      "now": {
-        "header": "Eliminar mis datos ahora"
-      },
       "explain": {
+        "title": "Qué se eliminará",
         "what": "Esto elimina tus cuentas con sus transacciones, tus presupuestos, categorías, beneficiarios, etiquetas y ajustes.",
-        "shared": "Las personas con las que compartes pierden las cuentas y los presupuestos que compartes con ellas. Conservan sus propios datos: las transacciones que introdujiste en sus cuentas se mantienen, con sus descripciones, y las transferencias entre tus cuentas y las suyas se mantienen como correcciones que conservan la descripción.",
+        "shared_access": "Las personas con las que compartes pierden el acceso a las cuentas y los presupuestos que compartiste con ellas.",
+        "shared_kept": "Conservan sus propios datos. Las transacciones que introdujiste en sus cuentas se mantienen, y las transferencias con tus cuentas pasan a ser correcciones que conservan la descripción.",
         "cancel": "Si vuelves a iniciar sesión antes de que se eliminen tus datos, la eliminación se cancela."
       },
       "form": {
@@ -1355,9 +1354,10 @@
         "submit": { "label": "Enviar el código de confirmación" }
       },
       "confirm": {
+        "header": "Confirmar la eliminación",
         "information": "Hemos enviado un código de confirmación a tu correo electrónico.",
         "pending_writes": "Algunos de tus cambios aún esperan para enviarse. Espera a que se envíen antes de eliminar tus datos.",
-        "action": "Eliminar mis datos",
+        "action": "Programar la eliminación",
         "export": {
           "done": "Se han descargado tus transacciones. El archivo contiene las transacciones de tus cuentas actuales. Las cuentas que eliminaste antes no están incluidas.",
           "failed": "No se pudieron descargar tus transacciones.",

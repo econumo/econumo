@@ -140,14 +140,37 @@ describe('the request phase', () => {
     )
     const user = userEvent.setup()
     renderPage()
-    expect(screen.getByText(/This deletes your accounts with their transactions/)).toBeInTheDocument()
+    const box = screen.getByRole('heading', { name: 'What will be deleted' }).parentElement!
+    expect(box.firstElementChild).toHaveTextContent('What will be deleted')
+    expect(within(box).getByText(/This deletes your accounts with their transactions/)).toBeInTheDocument()
+    expect(within(box).getByText('People you share with lose access to the accounts and budgets you shared with them.')).toBeInTheDocument()
+    expect(within(box).getByText('They keep their own data. Transactions you entered in their accounts stay, and transfers with your accounts become corrections that keep the description.')).toBeInTheDocument()
+    expect(screen.queryByText(/cancels the deletion/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Delete my data now' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Send confirmation code' }))
     expect(await screen.findByText('Required field')).toBeInTheDocument()
     expect(body).toBeUndefined()
+    expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Password')).toHaveAccessibleDescription('Required field')
+    expect(screen.getByRole('alert')).toHaveTextContent('Required field')
 
     await goToCode(user)
     expect(body).toEqual({ password: 'secret123' })
+    expect(screen.getByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
     expect(screen.getByText('We sent a confirmation code to your email.')).toBeInTheDocument()
+    const cancel = screen.getByText('Signing in again before your data is deleted cancels the deletion.')
+    const action = screen.getByRole('button', { name: 'Schedule deletion' })
+    expect(cancel.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(cancel.nextElementSibling).toBe(action)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    await waitFor(() => expect(action).toBeEnabled())
+    await user.type(screen.getByLabelText('Confirmation code'), '12')
+    await user.click(action)
+    const code = screen.getByLabelText('Confirmation code')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a valid code')
+    expect(code).toHaveAttribute('aria-invalid', 'true')
+    expect(code).toHaveAccessibleDescription('Enter a valid code')
   })
 
   it('a wrong password shows the field error', async () => {
@@ -163,6 +186,21 @@ describe('the request phase', () => {
     await user.click(screen.getByRole('button', { name: 'Send confirmation code' }))
     expect(await screen.findByText('Wrong password')).toBeInTheDocument()
     expect(screen.queryByLabelText('Confirmation code')).not.toBeInTheDocument()
+  })
+
+  it('a refused request shows its message as an alert', async () => {
+    server.use(
+      ...coreHandlers(),
+      http.post('*/api/v1/user/request-user-deletion', () =>
+        HttpResponse.json({ success: false, message: 'Too many attempts. Try again later.', code: 429, errors: {} }, { status: 429 }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await user.type(screen.getByLabelText('Password'), 'secret123')
+    await user.click(screen.getByRole('button', { name: 'Send confirmation code' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts. Try again later.')
+    expect(screen.getByLabelText('Password')).not.toHaveAttribute('aria-invalid')
   })
 
   it('a passwordless user is asked for no password and sends an empty one', async () => {
@@ -210,7 +248,7 @@ describe('the request phase', () => {
 })
 
 describe('the inactivity period', () => {
-  const rowName = /Delete my account when inactive/
+  const rowName = /Automatic deletion after inactivity/
 
   function withPeriod(inactivityMonths: number, inactivityChoices: number[]) {
     const current = { ...fixtureUser, inactivityMonths, inactivityChoices }
@@ -227,10 +265,10 @@ describe('the inactivity period', () => {
     return within(dialog).getAllByRole('button', { name: /months?$/ })
   }
 
-  it('is absent when the server does not delete inactive accounts; Delete my data now is shown', () => {
+  it('is absent when the server does not delete inactive accounts; the warning box is shown', () => {
     renderPage(withPeriod(0, []))
     expect(screen.queryByRole('button', { name: rowName })).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Delete my data now' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'What will be deleted' })).toBeInTheDocument()
   })
 
   it('is the first control, above the password, and saves a choice from its dialog', async () => {
@@ -247,13 +285,16 @@ describe('the inactivity period', () => {
     renderPage(current)
     const row = screen.getByRole('button', { name: rowName })
     expect(row.closest('form')?.firstElementChild).toBe(row)
-    expect(row).toHaveTextContent('12 months')
-    const now = screen.getByRole('heading', { name: 'Delete my data now' })
-    expect(row.compareDocumentPosition(now) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(now.compareDocumentPosition(screen.getByLabelText('Password')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(row).toHaveTextContent('Automatic deletion after inactivity12 months')
+    expect(row.compareDocumentPosition(screen.getByLabelText('Password')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     const dialog = await openDialog(user)
-    expect(within(dialog).getByText('If you do not use Econumo for this long, we email you and then delete your data. Signing in keeps it.')).toBeInTheDocument()
+    expect(dialog).toHaveAccessibleName('Automatic deletion after inactivity')
+    expect(dialog).toHaveAccessibleDescription("We'll email you before deleting your inactive account. Signing in before deletion keeps your data.")
+    expect(within(dialog).getByText("We'll email you before deleting your inactive account. Signing in before deletion keeps your data.")).toBeVisible()
+    for (const entry of entries(dialog)) {
+      expect(entry).toHaveClass('normal-case!')
+    }
     expect(entries(dialog).map((b) => b.textContent)).toEqual(['6 months', '12 months', '24 months'])
     expect(within(dialog).getByRole('button', { name: '12 months' })).toHaveAttribute('aria-pressed', 'true')
 
@@ -365,7 +406,6 @@ describe('the inactivity period', () => {
     renderPage(withPeriod(12, [6, 12, 24]))
     await goToCode(user)
     expect(screen.queryByRole('button', { name: rowName })).not.toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Delete my data now' })).not.toBeInTheDocument()
   })
 })
 
@@ -407,10 +447,10 @@ describe('the download', () => {
     await goToCode(user)
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(log.calls).toEqual([])
-    expect(screen.getByRole('button', { name: 'Delete my data' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeDisabled()
     releaseAccounts()
     await waitFor(() => expect(log.calls).toEqual(['a1,a2,a3,a-hidden']))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete my data' })).toBeEnabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
   })
 
   it('keeps Confirm disabled while the download runs', async () => {
@@ -430,10 +470,10 @@ describe('the download', () => {
     renderPage()
     await goToCode(user)
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(screen.getByRole('button', { name: 'Delete my data' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeDisabled()
     releaseExport()
     expect(await screen.findByText(/Your transactions were downloaded/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Delete my data' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled()
   })
 
   it('waits for the stored queue before downloading, with Confirm disabled', async () => {
@@ -445,14 +485,14 @@ describe('the download', () => {
     await goToCode(user)
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(log.calls).toEqual([])
-    expect(screen.getByRole('button', { name: 'Delete my data' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeDisabled()
 
     queueOverride.settled = undefined
     // any re-render reads the hook again
     act(() => onlineManager.setOnline(false))
     act(() => onlineManager.setOnline(true))
     await waitFor(() => expect(log.calls).toEqual(['a1,a2,a3,a-hidden']))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete my data' })).toBeEnabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
   })
 
   it('does not download while a change waits to be sent', async () => {
@@ -488,7 +528,7 @@ describe('the download', () => {
     renderPage()
     await goToCode(user)
     expect(await screen.findByText('The download of your transactions failed.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Delete my data' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled()
     expect(log.calls).toEqual([])
 
     accountsFail = false
@@ -510,7 +550,7 @@ describe('the download', () => {
     renderPage()
     await goToCode(user)
     expect(await screen.findByText('The download of your transactions failed.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Delete my data' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled()
 
     server.use(exportHandler(log))
     await user.click(screen.getByRole('button', { name: 'Try the download again' }))
@@ -533,7 +573,7 @@ describe('the download', () => {
     await goToCode(user)
     expect(await screen.findByText('The download of your transactions failed.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try the download again' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Delete my data' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled()
     expect(log.calls).toEqual([])
   })
 
@@ -550,7 +590,7 @@ describe('the download', () => {
     await goToCode(user)
     expect(await screen.findByText('The download of your transactions failed.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try the download again' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Delete my data' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled()
     expect(log.calls).toEqual([])
   })
 
@@ -627,7 +667,7 @@ describe('the confirm', () => {
     await goToCode(user)
     await screen.findByText(/Your transactions were downloaded/)
     await user.type(screen.getByLabelText('Confirmation code'), '482913')
-    await user.click(screen.getByRole('button', { name: 'Delete my data' }))
+    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
     expect(body).toEqual({ code: '482913' })
@@ -650,8 +690,9 @@ describe('the confirm', () => {
     await goToCode(user)
     await screen.findByText(/Your transactions were downloaded/)
     await user.type(screen.getByLabelText('Confirmation code'), '999999')
-    await user.click(screen.getByRole('button', { name: 'Delete my data' }))
+    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
     expect(await screen.findByText('The confirmation code is not valid.')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('The confirmation code is not valid.')
     expect(screen.getByLabelText('Confirmation code')).toBeInTheDocument()
     expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
     expect(localStorage.getItem('token')).toBe('tok')
@@ -667,7 +708,7 @@ describe('the confirm', () => {
     renderPage()
     await goToCode(user)
     expect(screen.getByText(/Some of your changes are still waiting to be sent/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Delete my data' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeDisabled()
   })
 
   it('is enabled with the queue empty', async () => {
@@ -678,7 +719,7 @@ describe('the confirm', () => {
     renderPage()
     await goToCode(user)
     expect(screen.queryByText(/Some of your changes are still waiting to be sent/)).not.toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete my data' })).toBeEnabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
   })
 
   it('a refused change does not block Confirm', async () => {
@@ -690,7 +731,7 @@ describe('the confirm', () => {
     const user = userEvent.setup()
     renderPage()
     await goToCode(user)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete my data' })).toBeEnabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
   })
 
   it('a 401 on a first attempt is an ordinary expired session: nothing is wiped', async () => {
@@ -710,7 +751,7 @@ describe('the confirm', () => {
     await goToCode(user)
     await screen.findByText(/Your transactions were downloaded/)
     await user.type(screen.getByLabelText('Confirmation code'), '482913')
-    await user.click(screen.getByRole('button', { name: 'Delete my data' }))
+    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=expired'))
     expect(assign).not.toHaveBeenCalledWith('/login?reason=deletion-scheduled')
@@ -746,7 +787,7 @@ describe('the confirm', () => {
     await goToCode(user)
     await screen.findByText(/Your transactions were downloaded/)
     await user.type(screen.getByLabelText('Confirmation code'), '482913')
-    await user.click(screen.getByRole('button', { name: 'Delete my data' }))
+    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
     await waitFor(() => expect(confirmArrived).toBe(true))
 
     await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
@@ -779,7 +820,7 @@ describe('the confirm', () => {
       await goToCode(user)
       await screen.findByText(/Your transactions were downloaded/)
       await user.type(screen.getByLabelText('Confirmation code'), '482913')
-      await user.click(screen.getByRole('button', { name: 'Delete my data' }))
+      await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
     }
 
     it('after a success, only once the page finished its own clean-up', async () => {
@@ -831,7 +872,7 @@ describe('the confirm', () => {
 
     it('after a network error', async () => {
       await confirmWith(() => HttpResponse.error())
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Delete my data' })).toBeEnabled())
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
       await siblingUnauthorizedRunsCleanup()
     })
   })
@@ -848,8 +889,8 @@ describe('the confirm', () => {
     await goToCode(user)
     await screen.findByText(/Your transactions were downloaded/)
     await user.type(screen.getByLabelText('Confirmation code'), '482913')
-    await user.click(screen.getByRole('button', { name: 'Delete my data' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete my data' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
     expect(Number(localStorage.getItem(CLEANUP_KEY))).toBeGreaterThan(0)
     expect(assign).not.toHaveBeenCalled()
   })
@@ -875,12 +916,12 @@ describe('the confirm', () => {
     await goToCode(user)
     await screen.findByText(/Your transactions were downloaded/)
     await user.type(screen.getByLabelText('Confirmation code'), '482913')
-    await user.click(screen.getByRole('button', { name: 'Delete my data' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete my data' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
     expect(Number(localStorage.getItem(CLEANUP_KEY))).toBeGreaterThan(0)
     expect(assign).not.toHaveBeenCalled()
 
-    await user.click(screen.getByRole('button', { name: 'Delete my data' }))
+    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
     expect(attempts).toBe(2)
     expect(localStorage.getItem('token')).toBeNull()
@@ -898,7 +939,7 @@ it('offline, both submit buttons are disabled', async () => {
   act(() => onlineManager.setOnline(true))
   await goToCode(user)
   act(() => onlineManager.setOnline(false))
-  expect(screen.getByRole('button', { name: 'Delete my data' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeDisabled()
 })
 
 describe('the sign-in page after a deletion request', () => {

@@ -228,7 +228,7 @@ export function DeleteDataPage() {
           {user && user.inactivityMonths > 0 ? (
             <button
               type="button"
-              className="mb-4 flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-left text-sm hover:bg-econumo-hover"
+              className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-left text-sm hover:bg-econumo-hover"
               onClick={() => setInactivityOpen(true)}
             >
               {t('user.inactivity.header')}
@@ -238,11 +238,11 @@ export function DeleteDataPage() {
               </span>
             </button>
           ) : null}
-          <h2 className="px-1 text-xs font-medium uppercase text-muted-foreground">{t('user.delete_data.now.header')}</h2>
           <div className="flex flex-col gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
+            <h2 className="font-medium">{t('user.delete_data.explain.title')}</h2>
             <p>{t('user.delete_data.explain.what')}</p>
-            <p>{t('user.delete_data.explain.shared')}</p>
-            <p>{t('user.delete_data.explain.cancel')}</p>
+            <p>{t('user.delete_data.explain.shared_access')}</p>
+            <p>{t('user.delete_data.explain.shared_kept')}</p>
           </div>
           {askPassword ? (
             <div className="flex flex-col gap-2">
@@ -253,11 +253,13 @@ export function DeleteDataPage() {
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                aria-invalid={passwordError ? true : undefined}
+                aria-describedby={passwordError ? 'dd-password-error' : undefined}
               />
-              {passwordError ? <p className="text-sm text-destructive">{passwordError}</p> : null}
+              {passwordError ? <p id="dd-password-error" role="alert" className="text-sm text-destructive">{passwordError}</p> : null}
             </div>
           ) : null}
-          {requestError ? <p className="text-sm text-destructive">{requestError}</p> : null}
+          {requestError ? <p role="alert" className="text-sm text-destructive">{requestError}</p> : null}
           <Button type="submit" className="h-10 w-full font-normal lg:w-auto lg:min-w-44 lg:self-start" disabled={requestDeletion.isPending || !online}>
             {t('user.delete_data.form.submit.label')}
           </Button>
@@ -271,6 +273,7 @@ export function DeleteDataPage() {
             void submitConfirm()
           }}
         >
+          <h2 className="text-sm font-medium">{t('user.delete_data.confirm.header')}</h2>
           <p className="text-sm text-muted-foreground">{t('user.delete_data.confirm.information')}</p>
           {exportState === 'done' ? <p className="text-sm text-muted-foreground">{t('user.delete_data.confirm.export.done')}</p> : null}
           {exportState === 'none' ? <p className="text-sm text-muted-foreground">{t('user.delete_data.confirm.export.none')}</p> : null}
@@ -292,11 +295,14 @@ export function DeleteDataPage() {
               maxLength={6}
               value={code}
               onChange={(e) => setCode(e.target.value)}
+              aria-invalid={codeError ? true : undefined}
+              aria-describedby={codeError ? 'dd-code-error' : undefined}
             />
-            {codeError ? <p className="text-sm text-destructive">{codeError}</p> : null}
+            {codeError ? <p id="dd-code-error" role="alert" className="text-sm text-destructive">{codeError}</p> : null}
           </div>
-          {confirmError ? <p className="text-sm text-destructive">{confirmError}</p> : null}
+          {confirmError ? <p role="alert" className="text-sm text-destructive">{confirmError}</p> : null}
           {waiting > 0 ? <p className="text-sm text-destructive">{t('user.delete_data.confirm.pending_writes')}</p> : null}
+          <p className="text-sm text-muted-foreground">{t('user.delete_data.explain.cancel')}</p>
           <Button
             type="submit"
             variant="destructive"

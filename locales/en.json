@@ -1335,19 +1335,18 @@
       }
     },
     "inactivity": {
-      "header": "Delete my account when inactive",
-      "information": "If you do not use Econumo for this long, we email you and then delete your data. Signing in keeps it.",
+      "header": "Automatic deletion after inactivity",
+      "information": "We'll email you before deleting your inactive account. Signing in before deletion keeps your data.",
       "months": "{count} month | {count} months"
     },
     "delete_data": {
       "menu_item": "Delete my data",
       "header": "Delete my data",
-      "now": {
-        "header": "Delete my data now"
-      },
       "explain": {
+        "title": "What will be deleted",
         "what": "This deletes your accounts with their transactions, your budgets, categories, payees, tags and settings.",
-        "shared": "People you share with lose the accounts and budgets you share with them. They keep their own data: transactions you entered in their accounts stay, with their descriptions, and transfers between your accounts and theirs stay as corrections that keep the description.",
+        "shared_access": "People you share with lose access to the accounts and budgets you shared with them.",
+        "shared_kept": "They keep their own data. Transactions you entered in their accounts stay, and transfers with your accounts become corrections that keep the description.",
         "cancel": "Signing in again before your data is deleted cancels the deletion."
       },
       "form": {
@@ -1355,9 +1354,10 @@
         "submit": { "label": "Send confirmation code" }
       },
       "confirm": {
+        "header": "Confirm deletion",
         "information": "We sent a confirmation code to your email.",
         "pending_writes": "Some of your changes are still waiting to be sent. Wait until they are sent before you delete your data.",
-        "action": "Delete my data",
+        "action": "Schedule deletion",
         "export": {
           "done": "Your transactions were downloaded. The file contains the transactions of your current accounts. Accounts you deleted earlier are not in it.",
           "failed": "The download of your transactions failed.",

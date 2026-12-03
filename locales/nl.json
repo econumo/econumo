@@ -1335,19 +1335,18 @@
       }
     },
     "inactivity": {
-      "header": "Mijn account verwijderen bij inactiviteit",
-      "information": "Als u Econumo zo lang niet gebruikt, sturen we u een e-mail en verwijderen we daarna uw gegevens. Als u inlogt, blijven ze bewaard.",
+      "header": "Automatisch verwijderen na inactiviteit",
+      "information": "We sturen u een e-mail voordat we uw inactieve account verwijderen. Als u vóór de verwijdering inlogt, blijven uw gegevens bewaard.",
       "months": "{count} maand | {count} maanden"
     },
     "delete_data": {
       "menu_item": "Mijn gegevens verwijderen",
       "header": "Mijn gegevens verwijderen",
-      "now": {
-        "header": "Mijn gegevens nu verwijderen"
-      },
       "explain": {
+        "title": "Wat er wordt verwijderd",
         "what": "Hiermee worden uw rekeningen met hun transacties, uw budgetten, categorieën, begunstigden, tags en instellingen verwijderd.",
-        "shared": "Mensen met wie u deelt, verliezen de rekeningen en budgetten die u met hen deelt. Hun eigen gegevens houden ze: transacties die u in hun rekeningen hebt ingevoerd, blijven staan met hun omschrijvingen, en overboekingen tussen uw rekeningen en die van hen blijven staan als correcties die de omschrijving behouden.",
+        "shared_access": "Mensen met wie u deelt, verliezen de toegang tot de rekeningen en budgetten die u met hen hebt gedeeld.",
+        "shared_kept": "Hun eigen gegevens houden ze. Transacties die u in hun rekeningen hebt ingevoerd, blijven staan, en overboekingen met uw rekeningen worden correcties die de omschrijving behouden.",
         "cancel": "Als u opnieuw inlogt voordat uw gegevens zijn verwijderd, wordt de verwijdering geannuleerd."
       },
       "form": {
@@ -1355,9 +1354,10 @@
         "submit": { "label": "Bevestigingscode verzenden" }
       },
       "confirm": {
+        "header": "Verwijdering bevestigen",
         "information": "We hebben een bevestigingscode naar uw e-mailadres gestuurd.",
         "pending_writes": "Sommige van uw wijzigingen wachten nog om verzonden te worden. Wacht tot ze verzonden zijn voordat u uw gegevens verwijdert.",
-        "action": "Mijn gegevens verwijderen",
+        "action": "Verwijdering inplannen",
         "export": {
           "done": "Uw transacties zijn gedownload. Het bestand bevat de transacties van uw huidige rekeningen. Rekeningen die u eerder hebt verwijderd, staan er niet in.",
           "failed": "Het downloaden van uw transacties is mislukt.",

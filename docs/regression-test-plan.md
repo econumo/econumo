@@ -4096,16 +4096,19 @@ User C sees none of it.
       `inactivity_months` option 36 once (`migration:seed-lifetime-inactivity`, also runnable by
       hand, a second run seeds 0); trial and read-only accounts get nothing.
 - [ ] 📱 Settings → Profile ends with a "Danger zone" group whose only row is "Delete my data";
-      the Profile page has no "Delete my account when inactive" row.
+      the Profile page has no "Automatic deletion after inactivity" row.
 - [ ] 📱 With ECONUMO_INACTIVE_USER_MONTHS=12, Settings → Profile → Delete my data starts with
-      the row "Delete my account when inactive" reading "12 months" for an account that never
-      chose; below it, set apart, "Delete my data now", the explanation box and the password.
-      The row's dialog lists 6, 12 and 24 months, 12 checked; tapping 6 saves it, closes the
+      the row "Automatic deletion after inactivity" reading "12 months" for an account that never
+      chose; below it the box "What will be deleted" (what goes, that people you share with
+      lose access, that they keep their own data; nothing about signing in) and the password.
+      The row's dialog is titled "Automatic deletion after inactivity", says "We'll email you
+      before deleting your inactive account. Signing in before deletion keeps your data." and
+      lists "6 months", "12 months" and "24 months" in sentence case, 12 checked; tapping 6 saves it, closes the
       dialog, the row reads "6 months" at once and still does after a reload, and the page
       stays on its first step; tapping the checked entry closes without a request; offline
       every entry is greyed out and nothing is saved. The row is gone on the code step.
 - [ ] 📱 With ECONUMO_INACTIVE_USER_MONTHS=0 the row is absent: Delete my data starts with
-      "Delete my data now".
+      the box "What will be deleted".
 - [ ] An account that had lifetime access at the upgrade shows 36 months on the row; its
       dialog lists 6, 12, 24 and 36 (checked, last); tapping 36 changes nothing; after
       choosing one of the three, 36 is no longer listed.
@@ -4113,7 +4116,9 @@ User C sees none of it.
 - [ ] ECONUMO_USER_DELETION_DAYS=1: a user marked 2 days ago is gone after the
       daily pass; with the setting at 0 they stay until `user:delete`.
 - [ ] 📱 **Delete my data**: Profile → Delete my data → password → code from the email →
-      the CSV of your transactions downloads → Delete my data → the sign-in page says in how
+      the code step is headed "Confirm deletion" and shows "Signing in again before your data is
+      deleted cancels the deletion." right above the button → the CSV of your transactions
+      downloads → Schedule deletion → the sign-in page says in how
       many days the data will be deleted (the server's ECONUMO_USER_DELETION_DAYS, "in 1 day"
       for 1).
       Every other device is signed out; signing in again cancels the deletion and nothing is lost.
@@ -4122,24 +4127,26 @@ User C sees none of it.
 - [ ] Delete my data on a page pointed at another server ("Use a custom server" on sign-in):
       the sign-in page says the data is scheduled for deletion, with no timing at all.
 - [ ] Delete my data, passwordless account (provider sign-in only): no password is asked.
-- [ ] Delete my data: a wrong code is refused; the page stays on the code step.
+- [ ] Delete my data: a wrong code is refused; the page stays on the code step. A screen reader
+      announces the error, and the code field reads as invalid with the error as its
+      description (the same for an empty password on the first step).
 - [ ] Delete my data, session revoked meanwhile: reach the code step, revoke this session
       from the Sessions list on another device, then enter the code
-      and press Delete my data: the sign-in page says the session expired (not that the data
+      and press Schedule deletion: the sign-in page says the session expired (not that the data
       will be deleted), signing in again shows the account unmarked, and changes refused
       earlier are still listed under "Not saved" in the Inbox.
 - [ ] Delete my data with the confirm answered 502 (a proxy in front, server stopped right
       after the request): the page shows the error and stays; any later refused request within
       10 minutes signs this browser out to "Your data will be deleted…" (the mark may have
       committed). A wrong code (400) drops that state: a later expired session reads as expired.
-- [ ] 📱 Delete my data, code step: "Delete my data" stays disabled until the CSV download
+- [ ] 📱 Delete my data, code step: "Schedule deletion" stays disabled until the CSV download
       has finished (or failed, with the failure message and "Try the download again"), and
       while changes made offline are waiting to be sent no download starts and the button
       says why; once they are sent the download runs and the button enables. Changes listed
       under "Not saved" do not block it.
 - [ ] Delete my data with the account list failing to load (block
       `get-account-list` in the browser's dev tools): the code step shows the download
-      failure and "Try the download again"; "Delete my data" is enabled; unblocking and
+      failure and "Try the download again"; "Schedule deletion" is enabled; unblocking and
       pressing the retry downloads the CSV.
 - [ ] `user:delete <email>` after the above: the partner's shared accounts and budgets are gone,
       transfers with them show as "Original transaction deleted: ..." on the same dates, and the

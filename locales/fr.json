@@ -1335,19 +1335,18 @@
       }
     },
     "inactivity": {
-      "header": "Supprimer mon compte en cas d’inactivité",
-      "information": "Si vous n’utilisez pas Econumo pendant cette durée, nous vous envoyons un e-mail, puis nous supprimons vos données. Il suffit de vous connecter pour les conserver.",
+      "header": "Suppression automatique après inactivité",
+      "information": "Nous vous enverrons un e-mail avant de supprimer votre compte inactif. Vous connecter avant la suppression conserve vos données.",
       "months": "{count} mois | {count} mois"
     },
     "delete_data": {
       "menu_item": "Supprimer mes données",
       "header": "Supprimer mes données",
-      "now": {
-        "header": "Supprimer mes données maintenant"
-      },
       "explain": {
+        "title": "Ce qui sera supprimé",
         "what": "Cela supprime vos comptes avec leurs transactions, vos budgets, catégories, bénéficiaires, tags et paramètres.",
-        "shared": "Les personnes avec qui vous partagez perdent les comptes et budgets que vous partagez avec elles. Elles conservent leurs propres données : les transactions que vous avez saisies dans leurs comptes restent, avec leurs descriptions, et les virements entre vos comptes et les leurs restent sous forme de corrections qui gardent la description.",
+        "shared_access": "Les personnes avec qui vous partagez perdent l’accès aux comptes et budgets que vous avez partagés avec elles.",
+        "shared_kept": "Elles conservent leurs propres données. Les transactions que vous avez saisies dans leurs comptes restent, et les virements avec vos comptes deviennent des corrections qui gardent la description.",
         "cancel": "Vous reconnecter avant la suppression de vos données annule la suppression."
       },
       "form": {
@@ -1355,9 +1354,10 @@
         "submit": { "label": "Envoyer le code de confirmation" }
       },
       "confirm": {
+        "header": "Confirmer la suppression",
         "information": "Nous avons envoyé un code de confirmation à votre adresse e-mail.",
         "pending_writes": "Certaines de vos modifications attendent encore d’être envoyées. Attendez qu’elles soient envoyées avant de supprimer vos données.",
-        "action": "Supprimer mes données",
+        "action": "Programmer la suppression",
         "export": {
           "done": "Vos transactions ont été téléchargées. Le fichier contient les transactions de vos comptes actuels. Les comptes que vous avez supprimés auparavant n’y figurent pas.",
           "failed": "Le téléchargement de vos transactions a échoué.",

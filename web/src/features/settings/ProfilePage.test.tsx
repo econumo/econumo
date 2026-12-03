@@ -489,7 +489,7 @@ describe('Danger zone', () => {
     const nameInput = await screen.findByLabelText('Name')
     await waitFor(() => expect(nameInput).toHaveValue(fixtureUser.name))
     expect(screen.getByText('Danger zone')).toBeInTheDocument()
-    expect(screen.queryByText(/Delete my account when inactive/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Delete my account when inactive|Automatic deletion after inactivity/)).not.toBeInTheDocument()
   })
 })
 

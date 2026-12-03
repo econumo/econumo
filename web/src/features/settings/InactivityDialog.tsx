@@ -36,16 +36,15 @@ export function InactivityDialog({ open, onClose, months, choices }: {
   }
 
   return (
-    <ResponsiveDialog open={open} onOpenChange={(o) => !o && close()} title={t('user.inactivity.header')}>
+    <ResponsiveDialog open={open} onOpenChange={(o) => !o && close()} title={t('user.inactivity.header')} description={t('user.inactivity.information')}>
       <div className="flex flex-col gap-4">
-        <p className="text-sm text-muted-foreground">{t('user.inactivity.information')}</p>
         <div className="flex flex-col gap-2 [&_button]:h-11">
           {entries.map((value) => (
             <Button
               key={value}
               type="button"
               variant={value === months ? 'secondary' : 'ghost'}
-              className="justify-between"
+              className="justify-between normal-case! tracking-normal!"
               aria-pressed={value === months}
               disabled={!online || update.isPending}
               onClick={() => pick(value)}
