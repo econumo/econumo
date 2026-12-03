@@ -20,7 +20,7 @@ function history(): DailyListEntry[] {
       { kind: 'separator' as const, day, label: 'date' as const },
       ...Array.from({ length: 10 }, (_, row) => ({
         kind: 'transaction' as const,
-        transaction: { ...fixtureTransactions[0], type: 'expense' as const, id: `${day}-${row}`, date: `${day} 12:00:00`, isInFuture: false, labelIds: [], recurringId: null, isImported: 0 as const },
+        transaction: { ...fixtureTransactions[0], type: 'expense' as const, id: `${day}-${row}`, date: `${day} 12:00:00`, isInFuture: false, labelIds: [], recurringId: null, isImported: 0 as const, isAiAssigned: 0 as const },
       })),
     ]
   }).flat()
@@ -269,7 +269,7 @@ it('aligns a sparse oldest month at the top instead of letting the browser clamp
   const entries = history().slice(0, 221)
   entries.push(
     { kind: 'separator', day: '2010-01-15', label: 'date' },
-    { kind: 'transaction', transaction: { ...fixtureTransactions[0], id: 'oldest', type: 'expense', date: '2010-01-15 12:00:00', isInFuture: false, labelIds: [], recurringId: null, isImported: 0 } },
+    { kind: 'transaction', transaction: { ...fixtureTransactions[0], id: 'oldest', type: 'expense', date: '2010-01-15 12:00:00', isInFuture: false, labelIds: [], recurringId: null, isImported: 0, isAiAssigned: 0 } },
   )
   renderHistory(entries)
   const container = screen.getByTestId('transaction-history')

@@ -1,7 +1,9 @@
-import { ChevronLeft, Plus } from 'lucide-react'
+import { ChevronLeft, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { useOnline } from '@/hooks/useOnline'
+import { OfflineNotice } from '@/components/OfflineNotice'
 import { Label } from '@/components/ui/label'
 import { OptionSelect } from '@/components/OptionSelect'
 import { Textarea } from '@/components/ui/textarea'
@@ -12,13 +14,16 @@ import { dayKey, formatDate, formatDateTime, parseDateTime } from '@/lib/datetim
 import { moneyFormat } from '@/lib/money'
 import { tryNormalize } from '@/lib/decimal'
 import { isNotEmpty, isValidFormula } from '@/lib/validation'
+import { apiFieldErrors } from '@/lib/apiError'
 import { useUiStore } from '@/app/uiStore'
 import type { OpenRecurringParams } from '@/app/uiStore'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
 import { useCategories, useLabels, usePayees, useTags } from '@/features/classifications/queries'
+import { canWriteToAccount } from '@/features/connections/shared'
 import { useUserData } from '@/features/user/queries'
 import {
-  accountOptions,
+  hiddenFolderAccountIds,
+  visibleAccountsFirst,
   canChangeAccountData,
   categoryOptions,
   classificationChips,
@@ -32,7 +37,8 @@ import { SelectCard } from '@/features/transactions/SelectCard'
 import { TransactionDatePicker } from '@/features/transactions/TransactionDatePicker'
 import type { TransactionType } from '@/api/dto/transaction'
 import type { RecurringSchedule } from '@/api/dto/recurring'
-import { useCreateRecurring, useUpdateRecurring } from './queries'
+import { useCreateRecurring, useRecurring, useUpdateRecurring } from './queries'
+import { RecurringStatusAction } from './RecurringStatusAction'
 import { useRecurringForm, buildRecurringPayload } from './useRecurringForm'
 import { useFormErrors } from '@/hooks/useFormErrors'
 
@@ -41,6 +47,7 @@ const SCHEDULE_ORDER: RecurringSchedule[] = ['weekly', 'biweekly', 'monthly', 'q
 
 function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone: () => void }) {
   const { t } = useTranslation()
+  const online = useOnline()
   const { data: accounts = [] } = useAccounts()
   const { data: folders = [] } = useFolders()
   const { data: categories = [] } = useCategories()
@@ -51,8 +58,9 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
   const { data: user } = useUserData()
   const createRecurring = useCreateRecurring()
   const updateRecurring = useUpdateRecurring()
+  const { data: recurringList } = useRecurring()
 
-  const { form, patch, setType, setSchedule, account } = useRecurringForm(params, accounts)
+  const { form, patch, setType, setSchedule, account } = useRecurringForm(params, visibleAccountsFirst(accounts, folders))
   const { errors, setErrors, clear: clearError } = useFormErrors<Record<string, string | undefined>>()
   const [addTagOpen, setAddTagOpen] = useState(false)
 
@@ -60,8 +68,9 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
   const isExpense = form.type === 'expense'
   const ownerId = account?.owner.id
   const canEditData = canChangeAccountData(account, user?.id)
+  const storedRecurring = form.isNew ? undefined : recurringList?.find((r) => r.id === form.id)
 
-  const selectableAccounts = accountOptions(accounts, folders, form.isNew)
+  const hiddenAccountIds = hiddenFolderAccountIds(accounts, folders)
   const currentCategories = categoryOptions(categories, form.type, ownerId)
   const currentPayees = payees.filter((p) => p.isArchived === 0 && (!ownerId || p.ownerUserId === ownerId))
   const chips = classificationChips(tags, labels, form, ownerId)
@@ -71,6 +80,8 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
     label: `${a.name} (${moneyFormat(a.balance, a.currency)})`,
     searchText: a.name,
     icon: a.icon,
+    disabled: !canWriteToAccount(a, user?.id),
+    hiddenLabel: hiddenAccountIds.has(a.id) ? t('search.hidden_folder') : undefined,
   })
 
   const validate = (): boolean => {
@@ -101,8 +112,13 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
         await updateRecurring.mutateAsync(payload)
       }
       onDone()
-    } catch {
-      // dialog stays open on failure
+    } catch (err) {
+      // dialog stays open on failure; an end date before the first payment is
+      // refused on create and belongs under the field
+      const endsAtError = apiFieldErrors(err, 'endsAt')?.[0]
+      if (endsAtError) {
+        setErrors((prev) => ({ ...prev, endsAt: endsAtError }))
+      }
     }
   }
 
@@ -126,7 +142,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
           <Button type="button" variant="secondary" onClick={onDone}>
             {t('common.button.cancel.label')}
           </Button>
-          <Button type="submit" form="recurring-dialog-form" disabled={pending}>
+          <Button type="submit" form="recurring-dialog-form" disabled={pending || !online}>
             {form.isNew ? t('common.button.add.label') : t('common.button.update.label')}
           </Button>
         </div>
@@ -141,6 +157,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
           void submit()
         }}
       >
+        <OfflineNotice />
         {/* the dialog header is visually hidden — the title shares one row with
             the back-a-day arrow + date chip, exactly as in TransactionDialog.
             That chip IS the next payment, so there is no separate date row. */}
@@ -194,7 +211,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
                 title={t('transactions.modal.form.account.label')}
                 value={form.accountId}
                 onChange={(id) => patch({ accountId: id })}
-                options={selectableAccounts.map(accountToOption)}
+                options={accounts.map(accountToOption)}
               />
             </div>
           ) : null}
@@ -224,7 +241,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
                 title={t('transactions.modal.form.from.label')}
                 value={form.accountId}
                 onChange={(id) => patch({ accountId: id })}
-                options={selectableAccounts.filter((a) => a.id !== form.accountRecipientId).map(accountToOption)}
+                options={accounts.filter((a) => a.id !== form.accountRecipientId).map(accountToOption)}
               />
             </SelectCard>
             <SelectCard label={t('transactions.modal.form.to.label')} error={errors.accountRecipientId}>
@@ -236,7 +253,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
                   clearError('accountRecipientId')
                   patch({ accountRecipientId: id })
                 }}
-                options={selectableAccounts.filter((a) => a.id !== form.accountId).map(accountToOption)}
+                options={accounts.filter((a) => a.id !== form.accountId).map(accountToOption)}
               />
             </SelectCard>
           </div>
@@ -266,7 +283,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
               <CardField label={t('accounts.page.preview_transaction_modal.tags.label')}>
                 <div className="flex items-center gap-2">
                   <ClassificationChips chips={chips} onToggle={(chip) => patch(toggleClassification(form, chip.kind, chip.id))} />
-                  {canEditData ? (
+                  {canEditData && online ? (
                     <button
                       type="button"
                       aria-label={t('classifications.tags.forms.tag.add_button')}
@@ -283,7 +300,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
           </>
         )}
 
-        <CardField label={t('recurring.modal.form.schedule.label')} htmlFor="rt-schedule">
+        <CardField label={t('recurring.modal.form.schedule.label')} htmlFor="rt-schedule" error={errors.endsAt}>
           <div className="[&_button]:h-auto [&_button]:w-full [&_button]:border-0 [&_button]:bg-transparent [&_button]:p-0 [&_button]:text-sm [&_button]:shadow-none [&_button]:focus-visible:ring-0">
             <OptionSelect
               id="rt-schedule"
@@ -294,6 +311,41 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
               onValueChange={(v) => setSchedule(v as RecurringSchedule)}
               options={SCHEDULE_ORDER.map((schedule) => ({ value: schedule, label: t(`recurring.schedule.${schedule}`) }))}
             />
+          </div>
+          <div className="mt-1.5 flex min-w-0 items-center gap-2 border-t border-border/60 pt-1.5">
+            <span className="shrink-0 text-xs text-muted-foreground">{t('recurring.modal.form.ends_on.label')}</span>
+            <TransactionDatePicker
+              variant="field"
+              className="flex-1 text-xs md:text-xs"
+              label={t('recurring.modal.form.ends_on.label')}
+              placeholder={t('recurring.modal.form.ends_on.placeholder')}
+              value={form.endsAt ? dayKey(form.endsAt) : ''}
+              onChange={(day) => {
+                clearError('endsAt')
+                patch({ endsAt: `${formatDate(day)} 00:00:00` })
+              }}
+            />
+            {form.endsAt ? (
+              <button
+                type="button"
+                aria-label={t('recurring.modal.form.ends_on.clear')}
+                title={t('recurring.modal.form.ends_on.clear')}
+                className="shrink-0 text-muted-foreground hover:text-foreground"
+                onClick={() => {
+                  clearError('endsAt')
+                  patch({ endsAt: null })
+                }}
+              >
+                <X className="size-3.5" />
+              </button>
+            ) : null}
+            {storedRecurring ? (
+              <RecurringStatusAction
+                recurring={storedRecurring}
+                canChange={canEditData}
+                onDone={onDone}
+              />
+            ) : null}
           </div>
         </CardField>
 

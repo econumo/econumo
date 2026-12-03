@@ -19,6 +19,11 @@ type BudgetStore interface {
 	// ListForUser returns budgets the user owns or has (any) access to.
 	ListForUser(ctx context.Context, userID vo.Id) ([]*model.Budget, error)
 	Save(ctx context.Context, b *model.Budget) error
+	// InsertIfAbsent creates the budget only when its id is free, reporting
+	// false when the id is taken. Save upserts, so a client-supplied id needs
+	// an insert that cannot overwrite; a SELECT-then-Save will not do, because
+	// a read that finds no row takes no lock under READ COMMITTED.
+	InsertIfAbsent(ctx context.Context, b *model.Budget) (bool, error)
 	Delete(ctx context.Context, id vo.Id) error
 
 	MemberAccounts(ctx context.Context, budgetID vo.Id) ([]model.BudgetAccount, error)
@@ -72,6 +77,9 @@ type EnvelopeStore interface {
 	ListEnvelopes(ctx context.Context, budgetID vo.Id) ([]*model.BudgetEnvelope, error)
 	GetEnvelope(ctx context.Context, id vo.Id) (*model.BudgetEnvelope, error)
 	SaveEnvelope(ctx context.Context, e *model.BudgetEnvelope) error
+	// ReplaceEnvelopeIcon sets the icon of the budget's envelope only while it
+	// is from; it reports whether a row changed.
+	ReplaceEnvelopeIcon(ctx context.Context, budgetID, id vo.Id, from, to string, now time.Time) (bool, error)
 	DeleteEnvelope(ctx context.Context, id vo.Id) error
 	// EnvelopeCategoryIDs returns the category ids assigned to an envelope.
 	EnvelopeCategoryIDs(ctx context.Context, envelopeID vo.Id) ([]vo.Id, error)

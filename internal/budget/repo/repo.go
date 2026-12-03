@@ -20,18 +20,20 @@ import (
 )
 
 type (
-	budgetRow   = sqlitegen.Budget
-	accessRow   = sqlitegen.BudgetsAccess
-	folderRow   = sqlitegen.BudgetsFolder
-	envelopeRow = sqlitegen.BudgetsEnvelope
-	elementRow  = sqlitegen.BudgetsElement
-	limitRow    = sqlitegen.BudgetsElementsLimit
-	upBudgetP   = sqlitegen.UpsertBudgetParams
-	upAccessP   = sqlitegen.UpsertBudgetAccessParams
-	upFolderP   = sqlitegen.UpsertBudgetFolderParams
-	upEnvelopeP = sqlitegen.UpsertBudgetEnvelopeParams
-	upElementP  = sqlitegen.UpsertBudgetElementParams
-	upLimitP    = sqlitegen.UpsertBudgetLimitParams
+	budgetRow            = sqlitegen.Budget
+	accessRow            = sqlitegen.BudgetsAccess
+	folderRow            = sqlitegen.BudgetsFolder
+	envelopeRow          = sqlitegen.BudgetsEnvelope
+	elementRow           = sqlitegen.BudgetsElement
+	limitRow             = sqlitegen.BudgetsElementsLimit
+	upBudgetP            = sqlitegen.UpsertBudgetParams
+	insBudgetP           = sqlitegen.InsertBudgetIfAbsentParams
+	upAccessP            = sqlitegen.UpsertBudgetAccessParams
+	upFolderP            = sqlitegen.UpsertBudgetFolderParams
+	upEnvelopeP          = sqlitegen.UpsertBudgetEnvelopeParams
+	replaceEnvelopeIconP = sqlitegen.ReplaceBudgetEnvelopeIconParams
+	upElementP           = sqlitegen.UpsertBudgetElementParams
+	upLimitP             = sqlitegen.UpsertBudgetLimitParams
 
 	commentRow    = sqlitegen.BudgetsElementsComment
 	commentJoined = sqlitegen.ListBudgetCommentsForWindowRow
@@ -91,6 +93,18 @@ func (r *Repo) Save(ctx context.Context, b *model.Budget) error {
 		Name: b.Name, StartedAt: b.StartedAt, EndedAt: b.EndedAt, IsArchived: b.IsArchived,
 		CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt, PeriodStartDay: int16(b.PeriodStartDay),
 	})
+}
+
+func (r *Repo) InsertIfAbsent(ctx context.Context, b *model.Budget) (bool, error) {
+	n, err := r.q.InsertBudgetIfAbsent(ctx, r.db(ctx), insBudgetP{
+		ID: b.ID.String(), CurrencyID: b.CurrencyID.String(), UserID: b.UserID.String(),
+		Name: b.Name, StartedAt: b.StartedAt, EndedAt: b.EndedAt, IsArchived: b.IsArchived,
+		CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt, PeriodStartDay: int16(b.PeriodStartDay),
+	})
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
 }
 
 func (r *Repo) Delete(ctx context.Context, id vo.Id) error {
@@ -237,6 +251,13 @@ func (r *Repo) SaveEnvelope(ctx context.Context, e *model.BudgetEnvelope) error 
 		ID: e.ID.String(), BudgetID: e.BudgetID.String(), Name: strPtr(e.Name),
 		Icon: strPtr(e.Icon), IsArchived: e.IsArchived, CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt,
 	})
+}
+
+func (r *Repo) ReplaceEnvelopeIcon(ctx context.Context, budgetID, id vo.Id, from, to string, now time.Time) (bool, error) {
+	n, err := r.q.ReplaceBudgetEnvelopeIcon(ctx, r.db(ctx), replaceEnvelopeIconP{
+		Icon: &to, UpdatedAt: now, ID: id.String(), BudgetID: budgetID.String(), Icon_2: &from,
+	})
+	return n > 0, err
 }
 
 func (r *Repo) DeleteEnvelope(ctx context.Context, id vo.Id) error {

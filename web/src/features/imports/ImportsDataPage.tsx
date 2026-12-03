@@ -6,14 +6,16 @@ import { toast } from 'sonner'
 import { RouterPage } from '@/app/router-pages'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { ExportCsvDialog } from '@/features/transactions/ExportCsvDialog'
-import { ImportCsvDialog } from '@/features/transactions/ImportCsvDialog'
+import { ImportWizard, type RetryFailedChunks } from '@/features/csvImport/ImportWizard'
+import type { ImportResult } from '@/features/csvImport/upload'
 import { ImportResultDialog } from '@/features/transactions/ImportResultDialog'
-import type { AggregatedImportResult } from '@/features/transactions/importCsv'
 import { apiErrorMessage } from '@/lib/apiError'
+import { isSimpleFINImportEnabled } from '@/lib/config'
 import { decryptCredential } from '@/lib/importCrypto'
 import { syncStartDate } from './syncWindow'
 import { useImportKey } from './useImportKey'
 import { useImportSources, useSyncImportSource } from './queries'
+import { useOnline } from '@/hooks/useOnline'
 
 function ActionRow({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
   return (
@@ -28,12 +30,14 @@ function ActionRow({ label, onClick, disabled }: { label: string; onClick: () =>
 // Settings menu and each provider's history on its own page.
 function TransactionImportRows() {
   const { t } = useTranslation()
+  const online = useOnline()
   const navigate = useNavigate()
   const { data: sources = [] } = useImportSources()
   const { state: keyState } = useImportKey()
   const sync = useSyncImportSource()
   const [syncing, setSyncing] = useState(false)
-  const pullSources = sources.filter((s) => s.provider === 'simplefin')
+  // on a plain-http page the browser cannot decrypt the stored access URL
+  const pullSources = window.isSecureContext && isSimpleFINImportEnabled() ? sources.filter((s) => s.provider === 'simplefin') : []
 
   // One source at a time: each sync holds the server's single SQLite writer
   // for a moment, and the summary toast wants the totals.
@@ -73,7 +77,7 @@ function TransactionImportRows() {
   return (
     <>
       {pullSources.length > 0 ? (
-        <ActionRow label={syncing ? t('imports.simplefin.sync.running') : t('imports.data_page.sync_all')} onClick={() => void syncAll()} disabled={syncing} />
+        <ActionRow label={syncing ? t('imports.simplefin.sync.running') : t('imports.data_page.sync_all')} onClick={() => void syncAll()} disabled={syncing || !online} />
       ) : null}
     </>
   )
@@ -81,9 +85,11 @@ function TransactionImportRows() {
 
 export function ImportsDataPage() {
   const { t } = useTranslation()
+  const online = useOnline()
   const [exportOpen, setExportOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
-  const [importResult, setImportResult] = useState<AggregatedImportResult | null>(null)
+  const [importResult, setImportResult] = useState<ImportResult | null>(null)
+  const [retryImport, setRetryImport] = useState<RetryFailedChunks | null>(null)
 
   return (
     <SettingsShell
@@ -91,14 +97,29 @@ export function ImportsDataPage() {
       backTo={RouterPage.SETTINGS}
     >
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
-        <ActionRow label={t('settings.import_csv.menu_item')} onClick={() => setImportOpen(true)} />
-        <ActionRow label={t('settings.export_csv.menu_item')} onClick={() => setExportOpen(true)} />
+        <ActionRow label={t('settings.import_csv.menu_item')} onClick={() => setImportOpen(true)} disabled={!online} />
+        <ActionRow label={t('settings.export_csv.menu_item')} onClick={() => setExportOpen(true)} disabled={!online} />
         <TransactionImportRows />
       </div>
 
       <ExportCsvDialog open={exportOpen} onClose={() => setExportOpen(false)} />
-      <ImportCsvDialog open={importOpen} onClose={() => setImportOpen(false)} onComplete={setImportResult} />
-      <ImportResultDialog open={importResult !== null} result={importResult} onClose={() => setImportResult(null)} />
+      <ImportWizard
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onComplete={(result, retry) => {
+          setImportResult(result)
+          setRetryImport(() => retry ?? null)
+        }}
+      />
+      <ImportResultDialog
+        open={importResult !== null}
+        result={importResult}
+        onClose={() => {
+          setImportResult(null)
+          setRetryImport(null)
+        }}
+        onRetry={retryImport ? async () => setImportResult(await retryImport()) : undefined}
+      />
     </SettingsShell>
   )
 }

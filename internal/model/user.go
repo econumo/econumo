@@ -9,7 +9,9 @@ package model
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -25,6 +27,17 @@ const (
 	OptionBudget       = "budget"
 	OptionOnboarding   = "onboarding"
 	OptionAnalytics    = "analytics"
+	// OptionAI is the user's consent to AI features ("0" off, "1" on); absent
+	// reads as on, so no backfill is needed.
+	OptionAI = "ai"
+	// OptionAISuggestRules and OptionAISuggestFill switch the two kinds of AI
+	// import suggestion, OptionAISuggestIcons the AI icons for categories,
+	// accounts and envelopes, OptionAIImportFiles the AI reading of imported
+	// files (a CSV's first row) ("0" off, "1" on); absent reads as on.
+	OptionAISuggestRules = "ai_suggest_rules"
+	OptionAISuggestFill  = "ai_suggest_fill"
+	OptionAISuggestIcons = "ai_suggest_icons"
+	OptionAIImportFiles  = "ai_import_files"
 	// OptionLastSeenVersion is the newest release whose "what's new" notice the
 	// user has seen (a vX.Y.Z string); absent for users predating it.
 	OptionLastSeenVersion = "last_seen_version"
@@ -195,6 +208,45 @@ func (u *User) AnalyticsEnabled() bool {
 	return *o.Value != "0"
 }
 
+// AIEnabled reports whether the user lets their data reach the configured AI
+// provider. Absent or empty reads as enabled, like AnalyticsEnabled.
+func (u *User) AIEnabled() bool {
+	o := u.Option(OptionAI)
+	if o == nil || o.Value == nil || *o.Value == "" {
+		return true
+	}
+	return *o.Value != "0"
+}
+
+// AISuggestRules reports whether AI may propose import rules for the user.
+func (u *User) AISuggestRules() bool { return u.optionOnByDefault(OptionAISuggestRules) }
+
+// AISuggestFill reports whether AI may propose values for blank fields of
+// imported transactions.
+func (u *User) AISuggestFill() bool { return u.optionOnByDefault(OptionAISuggestFill) }
+
+// AISuggestIcons reports whether AI may pick icons for the user's new
+// categories, accounts and envelopes.
+func (u *User) AISuggestIcons() bool { return u.optionOnByDefault(OptionAISuggestIcons) }
+
+// AIImportFiles reports whether AI may read the files the user imports.
+func (u *User) AIImportFiles() bool { return u.optionOnByDefault(OptionAIImportFiles) }
+
+func (u *User) optionOnByDefault(name string) bool {
+	o := u.Option(name)
+	if o == nil || o.Value == nil || *o.Value == "" {
+		return true
+	}
+	return *o.Value != "0"
+}
+
+// AIActive is whether AI may run on the user's data right now: consent given
+// and full access. A read-only account is treated as AI off without touching
+// the stored preference, so restoring access brings AI back.
+func (u *User) AIActive(now time.Time) bool {
+	return u.AIEnabled() && u.EffectiveAccessLevel(now) == AccessLevelFull
+}
+
 func (u *User) UpdateName(name string, now time.Time) {
 	u.Name = name
 	u.UpdatedAt = now
@@ -284,6 +336,122 @@ func (u *User) SetAnalytics(enabled bool, id vo.Id, now time.Time) {
 		return
 	}
 	u.Options = append(u.Options, NewUserOption(id, OptionAnalytics, &v, now))
+}
+
+// SetAI writes the AI preference, appending the option row when absent (like
+// SetAnalytics).
+func (u *User) SetAI(enabled bool, id vo.Id, now time.Time) {
+	v := "0"
+	if enabled {
+		v = "1"
+	}
+	if o := u.Option(OptionAI); o != nil {
+		o.setValue(&v, now)
+		return
+	}
+	u.Options = append(u.Options, NewUserOption(id, OptionAI, &v, now))
+}
+
+// SetAISuggestions writes the per-feature AI switches, appending the option
+// rows that are absent (newID names each new row).
+func (u *User) SetAISuggestions(rules, fill, icons, importFiles bool, newID func() vo.Id, now time.Time) {
+	u.setBoolOption(OptionAISuggestRules, rules, newID, now)
+	u.setBoolOption(OptionAISuggestFill, fill, newID, now)
+	u.setBoolOption(OptionAISuggestIcons, icons, newID, now)
+	u.setBoolOption(OptionAIImportFiles, importFiles, newID, now)
+}
+
+func (u *User) setBoolOption(name string, on bool, newID func() vo.Id, now time.Time) {
+	v := "0"
+	if on {
+		v = "1"
+	}
+	if o := u.Option(name); o != nil {
+		o.setValue(&v, now)
+		return
+	}
+	u.Options = append(u.Options, NewUserOption(newID(), name, &v, now))
+}
+
+// SetOnboardingProgress stores the step states of an onboarding still in
+// progress ("started" or a step list, see UpdateOnboardingRequest). Completion is
+// terminal and written only by CompleteOnboarding, so a completed (or absent,
+// i.e. predating the option) onboarding is left alone. Reports whether the
+// option is still in progress.
+func (u *User) SetOnboardingProgress(value string, now time.Time) bool {
+	o := u.Option(OptionOnboarding)
+	if o == nil || o.Value == nil || *o.Value == OnboardingCompleted || value == OnboardingCompleted {
+		return false
+	}
+	v := keepServerSteps(*o.Value, value)
+	o.setValue(&v, now)
+	return true
+}
+
+// serverSteps are the steps the onboarding step writes mark done after
+// creating their rows. A stale client write must not reopen one: a later save
+// under a new operation id would then create the rows a second time.
+var serverSteps = []string{"import", "categories", "accounts", "plan"}
+
+// keepServerSteps returns next with every server step done in stored kept
+// done, replacing a skipped entry for it.
+func keepServerSteps(stored, next string) string {
+	listed := func(value, step string) bool {
+		return value != OnboardingStarted && slices.Contains(strings.Split(value, ","), step)
+	}
+	var items []string
+	if next != OnboardingStarted && next != "" {
+		items = strings.Split(next, ",")
+	}
+	changed := false
+	for _, step := range serverSteps {
+		if !listed(stored, step) || listed(next, step) {
+			continue
+		}
+		items = append(slices.DeleteFunc(items, func(item string) bool { return item == "!"+step }), step)
+		changed = true
+	}
+	if !changed {
+		return next
+	}
+	return strings.Join(items, ",")
+}
+
+// OnboardingStepDone reports whether step needs no more work: it is in the
+// stored step list unskipped, or onboarding is completed or predates the
+// option (neither is ever reopened).
+func OnboardingStepDone(value *string, step string) bool {
+	if value == nil || *value == OnboardingCompleted {
+		return true
+	}
+	if *value == OnboardingStarted {
+		return false
+	}
+	for _, item := range strings.Split(*value, ",") {
+		if item == step {
+			return true
+		}
+	}
+	return false
+}
+
+// MarkOnboardingStep records step as finished in an onboarding still in
+// progress, replacing a skipped entry for it; a completed or absent onboarding
+// is left alone. Reports whether the option changed.
+func (u *User) MarkOnboardingStep(step string, now time.Time) bool {
+	o := u.Option(OptionOnboarding)
+	if o == nil || OnboardingStepDone(o.Value, step) {
+		return false
+	}
+	var items []string
+	if *o.Value != OnboardingStarted {
+		for _, item := range strings.Split(*o.Value, ",") {
+			if item != "!"+step {
+				items = append(items, item)
+			}
+		}
+	}
+	return u.SetOnboardingProgress(strings.Join(append(items, step), ","), now)
 }
 
 // SetLastSeenVersion records the release whose "what's new" notice the user has

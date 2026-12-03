@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Info } from 'lucide-react'
+import { PendingLimitMark } from '@/features/pendingWrites/NotSavedIcon'
 import { useTranslation } from 'react-i18next'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { EntityIcon } from '@/components/EntityIcon'
@@ -26,6 +27,9 @@ import { segmentTagGroups } from './tagGroups'
 import { sheetPlanHint } from './phoneMonth'
 import type { PlanHint } from './planHint'
 import { planHintClass } from './planHint'
+import { periodOf, periodStartDayOf } from './period'
+import { ElementDebtLine } from './debtRow'
+import { showsDebtLine } from './debtSummary'
 
 export interface ElementRowExtras {
   /** the budget cell contents (set-limit editor) — defaults to a plain value */
@@ -61,6 +65,8 @@ export interface ElementRowExtras {
 interface BudgetTableProps extends ElementRowExtras {
   budget: BudgetDto
   buckets: BudgetBuckets
+  /** the month `budget` really holds, which a month switch can leave behind the selected one */
+  dataPeriod: string
   /** a month that has not started: Spent reads as a dash and nothing turns red */
   future?: boolean
   /** the caller renders BudgetTotals itself (below the Savings block) */
@@ -80,10 +86,12 @@ interface BudgetTableProps extends ElementRowExtras {
   renderFolderHandle?: (bucket: FolderBucket) => ReactNode
   /** a folder line's ⋮ menu (real folders and No folder) */
   folderMenu?: (bucket: FolderBucket) => MenuAction[] | undefined
-  /** a reporting tag's ⋮ menu */
+  /** a label's ⋮ menu */
   labelMenu?: (label: LabelSpendDto) => MenuAction[] | undefined
   /** the Expenses line's ⋮ menu */
   sectionMenu?: MenuAction[]
+  /** the caller plans in the unarchived budget, online: a debt not set up offers Finish setup */
+  canPlanDebts?: boolean
 }
 
 const cellOpts = (currency: CurrencyDto | undefined): MoneyFormatOptions => ({
@@ -151,10 +159,12 @@ function ElementRow({
   currencies,
   accessById,
   extras,
+  dataPeriod,
   actionsColumn = false,
   hideChildren = false,
   future = false,
   ownerHint,
+  canPlanDebts = false,
 }: {
   element: BudgetElementDto
   bucket: FolderBucket
@@ -162,12 +172,14 @@ function ElementRow({
   currencies: CurrencyDto[]
   accessById: Map<string, UserDto>
   extras: ElementRowExtras
+  dataPeriod: string
   /** the table renders an actions column (edit mode): rows without their own actions pad it */
   actionsColumn?: boolean
   hideChildren?: boolean
   future?: boolean
   /** a tag in a same-name group: whose tag it is, since the names match */
   ownerHint?: string
+  canPlanDebts?: boolean
 }) {
   const { t } = useTranslation()
   const level = useRowLevel()
@@ -194,7 +206,9 @@ function ElementRow({
   // Uncategorized sits among the folders and reads like one: a folder line's step,
   // height and type, with no icon
   const size = isUncategorized ? '' : 'text-[15px]'
-  const hint = sheetPlanHint({ kind: 'expense', element })
+  const startDay = periodStartDayOf(budget.meta)
+  // filters.periodStart is the period's first day; the hint wants its key
+  const hint = sheetPlanHint({ kind: 'expense', element }, { month: periodOf(budget.filters.periodStart.slice(0, 10), startDay), startDay })
   const hintClass = planHintClass(hint)
   // no plan set reads as a dash; a plan of 0 shows its 0
   const plannedText = element.budgeted === '' ? <PlanDash /> : moneyFormat(element.budgeted, currency, opts)
@@ -266,6 +280,7 @@ function ElementRow({
             </span>
           )}
         </span>
+        {isUncategorized ? null : <PendingLimitMark budgetId={budget.meta.id} elementId={element.id} period={dataPeriod} className="ml-1" />}
         {extras.renderBudgetCellMarker?.(element)}
       </span>
     )
@@ -313,33 +328,41 @@ function ElementRow({
 
   const row = (
     <div className="flex flex-col" data-testid={`element-${element.id}`}>
-      <div
-        className={`${LINE} relative rounded-md hover:bg-accent/50 ${isUncategorized ? `${FOLDER_INDENT} min-h-9 text-sm text-muted-foreground` : `${ROW_INDENT[level]} min-h-10 py-1.5`}`}
-      >
-        {expandable ? (
-          <button
-            type="button"
-            className={`${NAME_COL} text-left`}
-            aria-expanded={unfolded}
-            title={t(unfolded ? 'common.button.collapse.label' : 'common.button.expand.label')}
-            onClick={() => toggleElement(element.id)}
-          >
-            {name}
-          </button>
-        ) : (
-          // a folder line's chevron-to-name gap, so the name lines up with the folders'
-          <span className={`${NAME_COL} ${isUncategorized ? 'gap-1.5!' : ''}`}>{name}</span>
-        )}
-        <RowMenu name={displayName} actions={extras.rowMenu?.(element)} />
-        {budgetCell}
-        <span data-testid="cell-spent" className={`${SECOND_COL} ${size}`}>
-          {spentCell({ id: element.id, type: element.type, name: displayName, icon: element.icon, currencyId: element.currencyId }, element.spent, overspent)}
-        </span>
-        <span data-testid="cell-available" className={`${THIRD_COL} ${size} ${blank ? 'text-muted-foreground' : ''}`}>
-          {blank ? <Dash /> : <AvailablePill available={available} currency={currency} />}
-        </span>
-        {extras.renderActions ? extras.renderActions(element, bucket) : actionsColumn ? <ActionsSpacer /> : null}
-        {extras.envelopeHeadDrop && isEnvelopeType(element.type) && !unfolded ? extras.envelopeHeadDrop(element) : null}
+      <div data-testid={`element-row-${element.id}`} className="relative rounded-md hover:bg-accent/50">
+        <div
+          className={`${LINE} relative ${isUncategorized ? `${FOLDER_INDENT} min-h-9 text-sm text-muted-foreground` : `${ROW_INDENT[level]} min-h-10 py-1.5`}`}
+        >
+          {expandable ? (
+            <button
+              type="button"
+              className={`${NAME_COL} text-left`}
+              aria-expanded={unfolded}
+              title={t(unfolded ? 'common.button.collapse.label' : 'common.button.expand.label')}
+              onClick={() => toggleElement(element.id)}
+            >
+              {name}
+            </button>
+          ) : (
+            // a folder line's chevron-to-name gap, so the name lines up with the folders'
+            <span className={`${NAME_COL} ${isUncategorized ? 'gap-1.5!' : ''}`}>{name}</span>
+          )}
+          <RowMenu name={displayName} actions={extras.rowMenu?.(element)} />
+          {budgetCell}
+          <span data-testid="cell-spent" className={`${SECOND_COL} ${size}`}>
+            {spentCell({ id: element.id, type: element.type, name: displayName, icon: element.icon, currencyId: element.currencyId }, element.spent, overspent)}
+          </span>
+          <span data-testid="cell-available" className={`${THIRD_COL} ${size} ${blank ? 'text-muted-foreground' : ''}`}>
+            {blank ? <Dash /> : <AvailablePill available={available} currency={currency} />}
+          </span>
+          {extras.renderActions ? extras.renderActions(element, bucket) : actionsColumn ? <ActionsSpacer /> : null}
+          {extras.envelopeHeadDrop && isEnvelopeType(element.type) && !unfolded ? extras.envelopeHeadDrop(element) : null}
+        </div>
+        {/* under the name, past the chevron and icon, so it reads as part of the row */}
+        {showsDebtLine(element.debt, canPlanDebts) ? (
+          <div className={ROW_INDENT[level]}>
+            <ElementDebtLine debt={element.debt} canPlan={canPlanDebts} className="-mt-1.5 pr-2.5 pb-1.5 pl-14" />
+          </div>
+        ) : null}
       </div>
       {expandable && unfolded ? (extras.wrapChildren ? extras.wrapChildren(element, childList) : childList) : null}
     </div>
@@ -420,7 +443,7 @@ function TagGroupRow({
   )
 }
 
-/** one reporting tag: the row columns, with the amount under Spent — a label has
+/** one label: the row columns, with the amount under Spent — a label has
  *  only one amount, so Budget and Available read as dashes */
 function LabelRow({
   label,
@@ -543,7 +566,7 @@ function LabelRow({
   )
 }
 
-function ReportingTagsFolder({
+function LabelsFolder({
   labels,
   currency,
   future,
@@ -586,7 +609,11 @@ function ReportingTagsFolder({
         <span className="flex-1" />
         {actionsColumn ? <ActionsSpacer /> : null}
       </div>
-      {open ? (
+      {open && labels.length === 0 ? (
+        <p className={`${ROW_INDENT['in-folder']} px-2 py-1 text-xs text-muted-foreground`} data-testid="budget-labels-empty">
+          {t('budgets.page.budget.structure.labels.empty')}
+        </p>
+      ) : open ? (
         <ul>
           {labels.map((label) => (
             <LabelRow key={label.id} label={label} currency={currency} opts={opts} future={future} onLabelClick={onLabelClick} menu={labelMenu?.(label)} />
@@ -612,6 +639,7 @@ function folderSums(stats: BucketStats, currency: CurrencyDto | undefined, futur
 export function BudgetTable({
   budget,
   buckets,
+  dataPeriod,
   future = false,
   renderFolderActions,
   renderFolderHandle,
@@ -623,6 +651,7 @@ export function BudgetTable({
   folderMenu,
   labelMenu,
   sectionMenu,
+  canPlanDebts = false,
   ...extras
 }: BudgetTableProps) {
   const { t } = useTranslation()
@@ -656,10 +685,12 @@ export function BudgetTable({
       currencies={currencies}
       accessById={accessById}
       extras={rowExtras}
+      dataPeriod={dataPeriod}
       actionsColumn={actionsColumn}
       hideChildren={collapsedElementId === element.id}
       future={future}
       ownerHint={ownerHint}
+      canPlanDebts={canPlanDebts}
     />
   )
   const rowsOf = (bucket: FolderBucket, rowExtras: ElementRowExtras) =>
@@ -781,8 +812,8 @@ export function BudgetTable({
       {/* an ephemeral folder, last: none of the edit-mode props (folder
           actions, drag handles, section/row wrappers) reach it, so it can
           never be renamed, moved, deleted, or become a drop target */}
-      {!folded && labels.length > 0 ? (
-        <ReportingTagsFolder
+      {!folded ? (
+        <LabelsFolder
           labels={labels}
           currency={budgetCurrency}
           future={future}

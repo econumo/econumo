@@ -426,3 +426,90 @@ func TestOptionConstants_Pinned(t *testing.T) {
 		}
 	}
 }
+
+func TestSetOnboardingProgress(t *testing.T) {
+	now := time.Date(2026, 11, 7, 10, 0, 0, 0, time.UTC)
+	started := OnboardingStarted
+	u := &User{Options: []UserOption{NewUserOption(vo.NewId(), OptionOnboarding, &started, now)}}
+
+	later := now.Add(time.Hour)
+	if !u.SetOnboardingProgress("plan,!import", later) {
+		t.Fatal("in-progress onboarding must accept progress")
+	}
+	if got := *u.Option(OptionOnboarding).Value; got != "plan,!import" {
+		t.Fatalf("value = %q", got)
+	}
+	if !u.Option(OptionOnboarding).UpdatedAt.Equal(later) {
+		t.Fatalf("UpdatedAt not bumped")
+	}
+	if u.SetOnboardingProgress(OnboardingCompleted, later) {
+		t.Fatal("completed must not be written through progress")
+	}
+
+	u.CompleteOnboarding(later)
+	if u.SetOnboardingProgress("plan", later.Add(time.Hour)) {
+		t.Fatal("completed onboarding must stay completed")
+	}
+	if got := *u.Option(OptionOnboarding).Value; got != OnboardingCompleted {
+		t.Fatalf("value = %q, want completed", got)
+	}
+
+	// a stale client write cannot reopen a step the server marked done
+	marked := "!import,categories,accounts"
+	m := &User{Options: []UserOption{NewUserOption(vo.NewId(), OptionOnboarding, &marked, now)}}
+	m.SetOnboardingProgress("!import,!categories,!plan", later)
+	if got := *m.Option(OptionOnboarding).Value; got != "!import,!plan,categories,accounts" {
+		t.Fatalf("value = %q", got)
+	}
+	m.SetOnboardingProgress(OnboardingStarted, later)
+	if got := *m.Option(OptionOnboarding).Value; got != "categories,accounts" {
+		t.Fatalf("value = %q", got)
+	}
+	m.SetOnboardingProgress("apple_wallet", later)
+	if got := *m.Option(OptionOnboarding).Value; got != "apple_wallet,categories,accounts" {
+		t.Fatalf("value = %q", got)
+	}
+
+	none := &User{}
+	if none.SetOnboardingProgress("plan", now) || len(none.Options) != 0 {
+		t.Fatal("a user without the option must be left alone")
+	}
+}
+
+func TestAIOption(t *testing.T) {
+	now := time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)
+	u := &User{}
+	if !u.AIEnabled() {
+		t.Fatal("absent option must read as enabled")
+	}
+	u.SetAI(false, vo.NewId(), now)
+	if len(u.Options) != 1 || u.Options[0].Name != OptionAI || *u.Options[0].Value != "0" || u.AIEnabled() {
+		t.Fatalf("options = %+v after opting out", u.Options)
+	}
+	id := u.Options[0].ID
+	u.SetAI(true, vo.NewId(), now.Add(time.Hour))
+	if len(u.Options) != 1 || u.Options[0].ID != id || *u.Options[0].Value != "1" || !u.AIEnabled() {
+		t.Fatalf("options = %+v after opting in", u.Options)
+	}
+}
+
+func TestUserAISuggestionsDefaultOn(t *testing.T) {
+	now := time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)
+	u := &User{}
+	if !u.AISuggestRules() || !u.AISuggestFill() || !u.AISuggestIcons() || !u.AIImportFiles() {
+		t.Fatal("absent options must read as on")
+	}
+	off, empty := "0", ""
+	u.Options = append(u.Options, NewUserOption(vo.NewId(), OptionAISuggestRules, &off, now), NewUserOption(vo.NewId(), OptionAISuggestFill, &empty, now))
+	if u.AISuggestRules() || !u.AISuggestFill() {
+		t.Fatalf("rules=%v fill=%v", u.AISuggestRules(), u.AISuggestFill())
+	}
+	u.SetAISuggestions(true, false, false, false, vo.NewId, now.Add(time.Hour))
+	if len(u.Options) != 4 || !u.AISuggestRules() || u.AISuggestFill() || u.AISuggestIcons() || u.AIImportFiles() {
+		t.Fatalf("options = %+v", u.Options)
+	}
+	u.SetAISuggestions(true, false, true, true, vo.NewId, now.Add(2*time.Hour))
+	if len(u.Options) != 4 || !u.AISuggestIcons() || !u.AIImportFiles() {
+		t.Fatalf("options = %+v", u.Options)
+	}
+}

@@ -29,8 +29,15 @@ const (
 	aliasIncome  = "income"
 )
 
+// PlaceholderIcon mirrors icons.Placeholder (model cannot import icons): the
+// empty ring a new item shows until someone picks an icon.
+const PlaceholderIcon = "radio_button_unchecked"
+
 // DefaultIcon is the create-time fallback icon used when none is provided.
-const DefaultIcon = "local_offer"
+const DefaultIcon = PlaceholderIcon
+
+// ImportCategoryIcon is the icon the CSV import gives the categories it creates.
+const ImportCategoryIcon = PlaceholderIcon
 
 func (t CategoryType) Int16() int16 { return int16(t) }
 

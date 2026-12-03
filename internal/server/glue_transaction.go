@@ -146,14 +146,13 @@ func (a *TransactionImportAccounts) AvailableAccounts(ctx context.Context, userI
 	return out, nil
 }
 
-func (a *TransactionImportAccounts) AccountByID(ctx context.Context, userID vo.Id, id vo.Id) (*model.ImportAccount, error) {
+// AccountByID only looks the account up; whether the caller may import into
+// it (owner or write grant) is ImportLookup's check, the same one a per-row
+// account name goes through.
+func (a *TransactionImportAccounts) AccountByID(ctx context.Context, _ vo.Id, id vo.Id) (*model.ImportAccount, error) {
 	acct, err := a.accountRepo.GetByID(ctx, id)
-	if err != nil {
+	if err != nil || acct.IsDeleted {
 		return nil, nil // not found -> nil
-	}
-	// Only available (own) accounts qualify.
-	if !acct.UserID.Equal(userID) {
-		return nil, nil
 	}
 	return &model.ImportAccount{ID: acct.ID.String(), Name: acct.Name, OwnerID: acct.UserID.String()}, nil
 }
@@ -187,7 +186,7 @@ func (a *TransactionImportAccounts) CreateAccount(ctx context.Context, userID vo
 		CurrencyId: currencyID,
 		FolderId:   folderID,
 		Balance:    vo.NewFlexString("0"),
-		Icon:       "wallet",
+		Icon:       model.ImportAccountIcon,
 	})
 	if err != nil {
 		return model.ImportAccount{}, err
@@ -225,7 +224,7 @@ func (c *TransactionImportCategories) CategoriesByOwner(ctx context.Context, own
 	}
 	out := make([]model.ImportNamed, len(list))
 	for i, cat := range list {
-		out[i] = model.ImportNamed{ID: cat.ID.String(), Name: cat.Name, OwnerID: cat.UserID.String(), Income: cat.Type == model.TypeIncome}
+		out[i] = model.ImportNamed{ID: cat.ID.String(), Name: cat.Name, OwnerID: cat.UserID.String(), Income: cat.Type == model.TypeIncome, Archived: cat.IsArchived}
 	}
 	return out, nil
 }
@@ -235,7 +234,7 @@ func (c *TransactionImportCategories) CreateCategory(ctx context.Context, ownerI
 	if income {
 		typ = "income"
 	}
-	icon := "category"
+	icon := model.ImportCategoryIcon
 	res, err := c.svc.CreateCategory(ctx, ownerID, model.CreateCategoryRequest{
 		Id: vo.NewId().String(), Name: name, Type: typ, Icon: &icon,
 	})
@@ -320,7 +319,7 @@ func (p *TransactionImportPayees) PayeesByOwner(ctx context.Context, ownerID vo.
 	}
 	out := make([]model.ImportNamed, len(list))
 	for i, py := range list {
-		out[i] = model.ImportNamed{ID: py.ID.String(), Name: py.Name, OwnerID: py.UserID.String()}
+		out[i] = model.ImportNamed{ID: py.ID.String(), Name: py.Name, OwnerID: py.UserID.String(), Archived: py.IsArchived}
 	}
 	return out, nil
 }

@@ -9,6 +9,8 @@ import (
 
 	appaccount "github.com/econumo/econumo/internal/account"
 	accountrepo "github.com/econumo/econumo/internal/account/repo"
+	appauthserver "github.com/econumo/econumo/internal/authserver"
+	authserverrepo "github.com/econumo/econumo/internal/authserver/repo"
 	"github.com/econumo/econumo/internal/config"
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	appcurrency "github.com/econumo/econumo/internal/currency"
@@ -39,6 +41,7 @@ type container struct {
 	currency *appcurrency.WriteService
 	loader   *currencyrepo.Loader
 	account  *appaccount.Service
+	apps     *appauthserver.Service
 }
 
 // newContainer loads config, opens the database, and wires the container's
@@ -93,10 +96,7 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 	emailVerificationRepo := userrepo.NewEmailVerificationRepo(cfg.DatabaseDriver, txm)
 	emailChangeRepo := userrepo.NewEmailChangeRequestRepo(cfg.DatabaseDriver, txm)
 	mailTransport := server.MailTransport(cfg)
-	if cfg.AppURL != "" {
-		mailTransport = mailer.WithAppLink(mailTransport, cfg.AppURL)
-	}
-	resetMailer := mailer.NewResetSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo)
+	resetMailer := mailer.NewResetSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL)
 	userSvc := appuser.NewService(
 		userRepo, txm, encodeSvc, hasher, accessTokens, server.NewUserCurrencyLookup(currencyLookup), budgetExistence,
 		passwordReqRepo, resetMailer, emailVerificationRepo, nil,
@@ -110,7 +110,7 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 	// sign-in flow — so the slot is empty and the rate limiter nil.
 	oauthSvc := appoauth.NewService(nil, server.NewOAuthUsers(userSvc),
 		oauthrepo.NewIdentityRepo(cfg.DatabaseDriver, txm), oauthrepo.NewStateRepo(cfg.DatabaseDriver, txm),
-		oauthrepo.NewHandoffRepo(cfg.DatabaseDriver, txm), txm, clk, nil, cfg.AppURL, cfg.AllowRegistration, cfg.AppLinksEnabled())
+		oauthrepo.NewHandoffRepo(cfg.DatabaseDriver, txm), txm, clk, nil, cfg.AppURL, cfg.AllowRegistration)
 	userSvc.SetOAuthReclaimer(server.NewOAuthReclaimer(oauthSvc))
 	userSvc.SetAppVersion(version.Version)
 
@@ -131,6 +131,9 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 		accountAccessResolver, txm, opGuard, clk,
 	)
 
+	// The CLI never serves /oauth/register, so no rate limiter.
+	apps := appauthserver.NewService(authserverrepo.NewRepo(cfg.DatabaseDriver, txm), userSvc, txm, clk, nil, cfg.AppURL)
+
 	return &container{
 		db:       db,
 		cfg:      cfg,
@@ -139,6 +142,7 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 		currency: currencySvc,
 		loader:   loader,
 		account:  accountSvc,
+		apps:     apps,
 	}
 }
 

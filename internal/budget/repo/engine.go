@@ -18,6 +18,7 @@ type querier interface {
 	GetBudget(ctx context.Context, db backend.DBTX, id string) (budgetRow, error)
 	ListBudgetsForUser(ctx context.Context, db backend.DBTX, userID string) ([]budgetRow, error)
 	UpsertBudget(ctx context.Context, db backend.DBTX, p upBudgetP) error
+	InsertBudgetIfAbsent(ctx context.Context, db backend.DBTX, p insBudgetP) (int64, error)
 	DeleteBudget(ctx context.Context, db backend.DBTX, id string) error
 
 	ListBudgetAccess(ctx context.Context, db backend.DBTX, budgetID string) ([]accessRow, error)
@@ -33,6 +34,7 @@ type querier interface {
 	ListBudgetEnvelopes(ctx context.Context, db backend.DBTX, budgetID string) ([]envelopeRow, error)
 	GetBudgetEnvelope(ctx context.Context, db backend.DBTX, id string) (envelopeRow, error)
 	UpsertBudgetEnvelope(ctx context.Context, db backend.DBTX, p upEnvelopeP) error
+	ReplaceBudgetEnvelopeIcon(ctx context.Context, db backend.DBTX, p replaceEnvelopeIconP) (int64, error)
 	DeleteBudgetEnvelope(ctx context.Context, db backend.DBTX, id string) error
 	ListEnvelopeCategoryIDs(ctx context.Context, db backend.DBTX, envelopeID string) ([]string, error)
 	AddEnvelopeCategory(ctx context.Context, db backend.DBTX, envelopeID, categoryID string) error
@@ -84,6 +86,9 @@ func (sqliteQuerier) ListBudgetsForUser(ctx context.Context, db backend.DBTX, us
 func (sqliteQuerier) UpsertBudget(ctx context.Context, db backend.DBTX, p upBudgetP) error {
 	return sqlitegen.New(db).UpsertBudget(ctx, p)
 }
+func (sqliteQuerier) InsertBudgetIfAbsent(ctx context.Context, db backend.DBTX, p insBudgetP) (int64, error) {
+	return sqlitegen.New(db).InsertBudgetIfAbsent(ctx, p)
+}
 func (sqliteQuerier) DeleteBudget(ctx context.Context, db backend.DBTX, id string) error {
 	return sqlitegen.New(db).DeleteBudget(ctx, id)
 }
@@ -119,6 +124,9 @@ func (sqliteQuerier) GetBudgetEnvelope(ctx context.Context, db backend.DBTX, id 
 }
 func (sqliteQuerier) UpsertBudgetEnvelope(ctx context.Context, db backend.DBTX, p upEnvelopeP) error {
 	return sqlitegen.New(db).UpsertBudgetEnvelope(ctx, p)
+}
+func (sqliteQuerier) ReplaceBudgetEnvelopeIcon(ctx context.Context, db backend.DBTX, p replaceEnvelopeIconP) (int64, error) {
+	return sqlitegen.New(db).ReplaceBudgetEnvelopeIcon(ctx, p)
 }
 func (sqliteQuerier) DeleteBudgetEnvelope(ctx context.Context, db backend.DBTX, id string) error {
 	return sqlitegen.New(db).DeleteBudgetEnvelope(ctx, id)
@@ -288,6 +296,9 @@ func (pgsqlQuerier) ListBudgetsForUser(ctx context.Context, db backend.DBTX, use
 func (pgsqlQuerier) UpsertBudget(ctx context.Context, db backend.DBTX, p upBudgetP) error {
 	return pgsqlgen.New(db).UpsertBudget(ctx, pgsqlgen.UpsertBudgetParams(p))
 }
+func (pgsqlQuerier) InsertBudgetIfAbsent(ctx context.Context, db backend.DBTX, p insBudgetP) (int64, error) {
+	return pgsqlgen.New(db).InsertBudgetIfAbsent(ctx, pgsqlgen.InsertBudgetIfAbsentParams(p))
+}
 func (pgsqlQuerier) DeleteBudget(ctx context.Context, db backend.DBTX, id string) error {
 	return pgsqlgen.New(db).DeleteBudget(ctx, id)
 }
@@ -350,6 +361,9 @@ func (pgsqlQuerier) GetBudgetEnvelope(ctx context.Context, db backend.DBTX, id s
 }
 func (pgsqlQuerier) UpsertBudgetEnvelope(ctx context.Context, db backend.DBTX, p upEnvelopeP) error {
 	return pgsqlgen.New(db).UpsertBudgetEnvelope(ctx, pgsqlgen.UpsertBudgetEnvelopeParams(p))
+}
+func (pgsqlQuerier) ReplaceBudgetEnvelopeIcon(ctx context.Context, db backend.DBTX, p replaceEnvelopeIconP) (int64, error) {
+	return pgsqlgen.New(db).ReplaceBudgetEnvelopeIcon(ctx, pgsqlgen.ReplaceBudgetEnvelopeIconParams(p))
 }
 func (pgsqlQuerier) DeleteBudgetEnvelope(ctx context.Context, db backend.DBTX, id string) error {
 	return pgsqlgen.New(db).DeleteBudgetEnvelope(ctx, id)

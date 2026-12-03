@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/econumo/econumo/internal/web/middleware"
 )
 
 var routePatternRe = regexp.MustCompile(`"((?:GET|POST) /api/v1/[a-z-]+/[a-z-]+)"`)
@@ -94,8 +96,18 @@ func registeredRoutes(t *testing.T) map[string]bool {
 	// 129 -> 133 on 2026-09-23: +4 budget cell comment routes (get-comment-list,
 	// create/update/delete-comment).
 	// 133 -> 134 on 2026-10-11: transaction/get-account-transaction-list.
-	// 134 -> 136 on 2026-10-22: report/get-flow-report, report/get-net-worth-report.
-	const minRoutes = 136
+	// 134 -> 135 on 2026-11-03: report/get-net-worth-report.
+	// 135 -> 141 on 2026-11-07: the 6 debt routes were added.
+	// 141 -> 142 on 2026-11-08: debt/get-debt-forecast.
+	// 142 -> 147 on 2026-11-11: merged main's 5 onboarding routes (finish-import,
+	// save-categories, save-accounts, save-plan, get-plan-suggestions).
+	// 147 -> 148 on 2026-11-11: onboarding/suggest-icon.
+	// 148 -> 149 on 2026-11-11: onboarding/apply-suggested-icon.
+	// 149 -> 151 on 2026-11-12: debt/add-debt-rule and debt/get-debt-rule-options.
+	// 151 -> 150 on 2026-11-13: debts attach to budget elements, so the two
+	// rule routes went (unreleased) and debt/reopen-debt was added.
+	// 150 -> 151 on 2026-12-03: report/get-flow-report.
+	const minRoutes = 151
 	if len(routes) < minRoutes {
 		t.Fatalf("route scan found only %d routes, want >= %d — a registration file moved outside handlerGlobs, or a route is no longer a literal \"METHOD /path\" string (see comment above)", len(routes), minRoutes)
 	}
@@ -145,6 +157,18 @@ func TestGuard_NoOrphanedGoldens(t *testing.T) {
 		name := strings.TrimSuffix(filepath.Base(f), ".golden")
 		if !scenarios[name] {
 			t.Errorf("orphaned golden (scenario renamed or deleted): %s — delete the stale golden or restore the scenario", f)
+		}
+	}
+}
+
+// TestReadScopePathsAreRegisteredGETRoutes fails when a path in
+// middleware.ReadScopePaths is not a registered GET route, e.g. after a rename,
+// which would silently cut read-scoped apps off from it.
+func TestReadScopePathsAreRegisteredGETRoutes(t *testing.T) {
+	routes := registeredRoutes(t)
+	for path := range middleware.ReadScopePaths {
+		if !routes["GET "+path] {
+			t.Errorf("ReadScopePaths has %q, but no registered GET route matches it; the route was likely renamed", path)
 		}
 	}
 }

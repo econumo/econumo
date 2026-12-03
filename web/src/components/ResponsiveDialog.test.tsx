@@ -47,6 +47,28 @@ it('fullScreen on mobile renders a full-viewport fading page, not a bottom sheet
   expect(content?.querySelector('[data-slot="dialog-header"]')?.className).toContain('safe-area-inset-top')
 })
 
+it('fullScreen="always" is a full-viewport page on desktop too', () => {
+  mockMatchMedia(false)
+  const { baseElement } = render(
+    <ResponsiveDialog open fullScreen="always" onOpenChange={() => {}} title="My title">
+      <p>body text</p>
+    </ResponsiveDialog>,
+  )
+  const content = baseElement.querySelector('[data-slot="dialog-content"]')
+  expect(content?.className).toContain('h-dvh')
+  expect(content?.className).toContain('sm:max-w-none')
+})
+
+it('plain fullScreen stays a centred dialog on desktop', () => {
+  mockMatchMedia(false)
+  const { baseElement } = render(
+    <ResponsiveDialog open fullScreen onOpenChange={() => {}} title="My title">
+      <p>body text</p>
+    </ResponsiveDialog>,
+  )
+  expect(baseElement.querySelector('[data-slot="dialog-content"]')?.className).not.toContain('h-dvh')
+})
+
 it('bottom-reaching content clears the home indicator: body inset without a footer, footer inset with one', () => {
   mockMatchMedia(true)
   const { baseElement, rerender } = render(
@@ -133,14 +155,15 @@ it('a fullScreen page holds still while a sheet is open over it', () => {
     expect(content()?.style.height).toBe('450px')
 
     rerender(page(true))
-    // the sheet's own keyboard (and iOS's pan for it) moves the sheet, not the page
+    // the sheet's own keyboard does not resize the page; iOS's pan for it is
+    // followed, so the same part of the page stays behind the sheet
     act(() => {
       vv.height = 400
       vv.offsetTop = 300
       vv.dispatchEvent(new Event('resize'))
     })
     expect(content()?.style.height).toBe('450px')
-    expect(content()?.style.top).toBe('0px')
+    expect(content()?.style.top).toBe('300px')
 
     // the keyboard hidden inside the sheet: the page is full height again
     // already, so closing the sheet later changes nothing
@@ -231,6 +254,42 @@ it('a fullScreen page stays held after a sheet closes until its keyboard is down
   }
 })
 
+it('a held page keeps its size but follows the pan of a sheet\'s taller keyboard', () => {
+  mockMatchMedia(true)
+  // the amount's number keyboard: iOS panned 21px
+  const vv = Object.assign(new EventTarget(), { height: 442, offsetTop: 21 })
+  const original = Object.getOwnPropertyDescriptor(window, 'visualViewport')
+  Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv })
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: 812 })
+  const page = (sheetOpen: boolean) => (
+    <ResponsiveDialog open fullScreen onOpenChange={() => {}} title="Page">
+      <ResponsiveDialog open={sheetOpen} onOpenChange={() => {}} title="Sheet">
+        <p>sheet</p>
+      </ResponsiveDialog>
+    </ResponsiveDialog>
+  )
+  try {
+    const { baseElement, rerender } = render(page(false))
+    const content = () => baseElement.querySelector<HTMLElement>('[data-slot="dialog-content"]')
+    expect(content()?.style.top).toBe('21px')
+    rerender(page(true))
+    // the sheet's search raises the taller text keyboard: iOS pans to 365 (measured)
+    act(() => {
+      vv.height = 416
+      vv.offsetTop = 365
+      vv.dispatchEvent(new Event('resize'))
+    })
+    expect(content()?.style.height).toBe('442px')
+    expect(content()?.style.top).toBe('365px')
+  } finally {
+    if (original) {
+      Object.defineProperty(window, 'visualViewport', original)
+    } else {
+      delete (window as { visualViewport?: unknown }).visualViewport
+    }
+  }
+})
+
 it('a sheet closed with its keyboard already down leaves the page free to fit the next keyboard', () => {
   mockMatchMedia(true)
   const vv = Object.assign(new EventTarget(), { height: 450, offsetTop: 0 })
@@ -309,4 +368,56 @@ it('focus a closing sheet hands back to a button keeps the page held; a text fie
       delete (window as { visualViewport?: unknown }).visualViewport
     }
   }
+})
+
+it('size="large" is a centred dialog covering most of a desktop screen, scrolling inside', () => {
+  mockMatchMedia(false)
+  const { baseElement } = render(
+    <ResponsiveDialog open fullScreen size="large" onOpenChange={() => {}} title="My title">
+      <p>body text</p>
+    </ResponsiveDialog>,
+  )
+  const content = baseElement.querySelector('[data-slot="dialog-content"]')
+  expect(content?.className).toContain('sm:max-w-[90vw]')
+  expect(content?.className).toContain('h-[90vh]')
+  expect(content?.className).not.toContain('h-dvh')
+  expect(baseElement.querySelector('[data-slot="dialog-body"]')?.className).toContain('overflow-y-auto')
+})
+
+it('size="column" is a centred dialog as wide as a reading column, 90% of the height, scrolling inside', () => {
+  mockMatchMedia(false)
+  const { baseElement } = render(
+    <ResponsiveDialog open fullScreen size="column" onOpenChange={() => {}} title="My title">
+      <p>body text</p>
+    </ResponsiveDialog>,
+  )
+  const content = baseElement.querySelector('[data-slot="dialog-content"]')
+  expect(content?.className).toContain('sm:max-w-[min(90vw,52rem)]')
+  expect(content?.className).toContain('h-[90vh]')
+  expect(content?.className).not.toContain('max-w-[90vw]')
+  expect(baseElement.querySelector('[data-slot="dialog-body"]')?.className).toContain('overflow-y-auto')
+})
+
+it.each(['large', 'column'] as const)('size="%s" clips its header to the dialog\'s rounded corners', (size) => {
+  mockMatchMedia(false)
+  const { baseElement } = render(
+    <ResponsiveDialog open fullScreen size={size} onOpenChange={() => {}} title="My title" subheader={<div>tabs</div>}>
+      <p>body text</p>
+    </ResponsiveDialog>,
+  )
+  const content = baseElement.querySelector('[data-slot="dialog-content"]')
+  expect(content?.className).toContain('rounded-xl')
+  expect(content?.className).toContain('overflow-hidden')
+  // the body still scrolls inside, so focus rings sit within it
+  expect(baseElement.querySelector('[data-slot="dialog-body"]')?.className).toContain('overflow-y-auto')
+})
+
+it('size="large" with fullScreen stays a full page on a phone', () => {
+  mockMatchMedia(true)
+  const { baseElement } = render(
+    <ResponsiveDialog open fullScreen size="large" onOpenChange={() => {}} title="My title">
+      <p>body text</p>
+    </ResponsiveDialog>,
+  )
+  expect(baseElement.querySelector('[data-slot="dialog-content"]')?.className).toContain('h-dvh')
 })

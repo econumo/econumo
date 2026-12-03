@@ -638,8 +638,8 @@ it('section and folder sums read actual · plan up to the selected month, plan a
   // two separate figures at the cell's two ends, no dot; one line, never wrapped
   expect(cell(0).textContent).toBe(`${fmt(sums[1].actual)}${plannedText(sums[1].planned)}`)
   expect(cell(1).textContent).toBe(`${fmt(sums[2].actual)}${plannedText(sums[2].planned)}`)
-  // Aug is after the selected July: its plan alone, no actual
-  expect(cell(2).textContent).toBe(plannedText(sums[3].planned))
+  // Aug is after the selected July: its plan alone, no actual; with no plan, a dash
+  expect(cell(2).textContent).toBe(isZero(sums[3].planned) ? '—' : plannedText(sums[3].planned))
 })
 
 it('a cell keeps its actual at the left edge and its plan at the right, with no dot between', async () => {
@@ -2751,7 +2751,7 @@ it('a section ⋮ menu creates a folder on that section\'s side', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New folder' })).not.toBeInTheDocument())
 })
 
-it('a folder ⋮ menu creates a budget tag in that folder; income folders never offer one', async () => {
+it('a folder ⋮ menu creates a tag in that folder; income folders never offer one', async () => {
   const plan = fixtureWirePlan as unknown as BudgetPlanDto
   const planWithFolders: BudgetPlanDto = {
     ...plan,
@@ -3304,10 +3304,10 @@ it('row ⋮ menus: an envelope offers Edit and Delete, a category and a tag Edit
   expect(items()).toEqual(['Edit', 'Change currency', 'Move to folder…', 'Delete'])
   await user.keyboard('{Escape}')
 
-  // pe1/Living is an expense envelope (type 0) — the same items
+  // pe1/Living is an expense envelope (type 0) — the same items, and it can carry a debt
   await user.click(await screen.findByRole('button', { name: 'menu Living' }))
   await screen.findByRole('menuitem', { name: 'Edit' })
-  expect(items()).toEqual(['Edit', 'Change currency', 'Move to folder…', 'Delete'])
+  expect(items()).toEqual(['Edit', 'Change currency', 'Move to folder…', 'Track as debt', 'Delete'])
   await user.keyboard('{Escape}')
 
   // cat-food/Food is a category (type 1): the envelope's Delete is not offered, its
@@ -3550,12 +3550,53 @@ it('selecting a cell highlights its whole row and its whole month column', async
   }
   expect(document.querySelector('[data-row-id="cat-food:1"]')!.querySelector('[data-crosshair="row"]')).toBeNull()
 
-  // a name is no stop: clicking Food's highlights nothing new, the crosshair stays
-  // on Living's July
+  // a name is no stop, but it still takes the crosshair: Food's row, no column; the
+  // selection stays on Living's July for the keyboard
   await user.click(within(document.querySelector('[data-row-id="cat-food:1"]') as HTMLElement).getByTitle('Food'))
-  expect(document.querySelector('[data-row-id="cat-food:1"]')!.querySelector('[data-crosshair="row"]')).toBeNull()
+  expect(document.querySelector('[data-row-id="cat-food:1"]')!.querySelector('[data-crosshair="row"]')).not.toBeNull()
+  expect(row.closest('[data-crosshair="row"]')).toBeNull()
+  expect(sheet.querySelector('[data-crosshair="col"]')).toBeNull()
+  expect(screen.getByTestId('plan-cell-pe1:1')).toHaveAttribute('aria-selected', 'true')
+
+  // moving the selection brings the crosshair back to it
+  fireEvent.keyDown(sheet, { key: 'ArrowRight' })
+  expect(screen.getByTestId('plan-cell-pe1:2')).toHaveAttribute('data-crosshair', 'col')
   expect(row.closest('[data-crosshair="row"]')).not.toBeNull()
-  expect(screen.getByTestId('plan-cell-pe1:1')).toHaveAttribute('data-crosshair', 'col')
+})
+
+it('a click on a month header or a line no cursor stops on still marks its row and column', async () => {
+  usePlanHandlers()
+  useBudgetPeriodStore.setState({ selectedDate: '2026-07-01' })
+  const user = userEvent.setup()
+  renderPage()
+  await screen.findByTestId('plan-sheet')
+  const sheet = screen.getByTestId('plan-sheet')
+  const header = () => within(screen.getByTestId('plan-month-header')).getAllByRole('columnheader')
+
+  // the month header: its column alone
+  await user.click(header()[1])
+  for (const cell of Array.from(sheet.querySelectorAll('[data-col="1"]'))) {
+    expect(cell).toHaveAttribute('data-crosshair', 'col')
+  }
+  expect(sheet.querySelector('[data-crosshair="row"]')).toBeNull()
+
+  // a totals line's month: that line and that month
+  await user.click(screen.getByTestId('plan-total-expenses').querySelector('[data-col="2"]')!)
+  expect(screen.getByTestId('plan-total-expenses')).toHaveAttribute('data-crosshair', 'row')
+  expect(header()[2]).toHaveAttribute('data-crosshair', 'col')
+  expect(header()[1]).not.toHaveAttribute('data-crosshair')
+
+  // a folder line's month: its month Σ fills the cell and still marks the line and month
+  await user.click(within(screen.getByTestId('plan-folder-bf1')).getAllByRole('row')[0].querySelector('[data-col="0"] button')!)
+  expect(screen.getByTestId('plan-folder-bf1').querySelector('[data-crosshair="row"]')).not.toBeNull()
+  expect(header()[0]).toHaveAttribute('data-crosshair', 'col')
+  await user.click(screen.getByTestId('plan-total-expenses').querySelector('[data-col="2"]')!)
+
+  // the click focuses the grid, and the arrows start from the clicked column
+  expect(sheet).toHaveFocus()
+  await user.keyboard('{ArrowDown}')
+  const selected = sheet.querySelector('[role="gridcell"][aria-selected="true"]')
+  expect(selected).toHaveAttribute('data-col', '2')
 })
 
 it('one cell of an open line shows its own sum from its Σ, and hides it on a second click', async () => {
@@ -3577,6 +3618,38 @@ it('one cell of an open line shows its own sum from its Σ, and hides it on a se
   // the line's own Σ still shows every month
   await user.click(within(line()).getByRole('button', { name: /show sums for expenses/i }))
   expect(within(line()).getAllByTestId(/^plan-sum-/)).toHaveLength(3)
+})
+
+it("the line's Σ drops every month's own choice: hiding hides all of them", async () => {
+  usePlanHandlers()
+  useBudgetPeriodStore.setState({ selectedDate: '2026-07-01' })
+  const user = userEvent.setup()
+  renderPage()
+  await screen.findByTestId('plan-sheet')
+  const line = () => screen.getByTestId('plan-section-line-expense')
+  await user.click(within(line()).getByRole('button', { name: /show the june sum for expenses/i }))
+  await user.click(within(line()).getByRole('button', { name: /show the july sum for expenses/i }))
+  expect(within(line()).getAllByTestId(/^plan-sum-/)).toHaveLength(2)
+  await user.click(within(line()).getByRole('button', { name: /show sums for expenses/i }))
+  expect(within(line()).getAllByTestId(/^plan-sum-/)).toHaveLength(3)
+  expect(useBudgetPeriodStore.getState().planSumsShown).toEqual({ expense: true })
+  await user.click(within(line()).getByRole('button', { name: /hide sums for expenses/i }))
+  expect(within(line()).queryAllByTestId(/^plan-sum-/)).toHaveLength(0)
+  expect(useBudgetPeriodStore.getState().planSumsShown).toEqual({})
+})
+
+it("a line with a Σ keeps its hidden ⋮'s room, so the Σ does not move on hover", async () => {
+  usePlanHandlers()
+  useBudgetPeriodStore.setState({ selectedDate: '2026-07-01' })
+  renderPage()
+  await screen.findByTestId('plan-sheet')
+  for (const line of [screen.getByTestId('plan-section-line-expense'), within(screen.getByTestId('plan-folder-bf1')).getAllByRole('row')[0]]) {
+    const sigma = within(line).getByRole('button', { name: /^show sums for/i })
+    const menu = within(line).getByRole('button', { name: /^menu / })
+    expect(sigma.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // no collapsing w-0 wrapper around the ⋮: its slot is always there
+    expect(menu.parentElement!.classList.contains('w-0')).toBe(false)
+  }
 })
 
 it('a section line shows no sums by default, folded or open; its Σ works either way', async () => {

@@ -1,12 +1,14 @@
 import { waitFor } from '@testing-library/react'
 import { AxiosError, type AxiosResponse } from 'axios'
-import { hashKey, QueryClient } from '@tanstack/react-query'
+import { dehydrate, hashKey, QueryClient } from '@tanstack/react-query'
 import { IDBFactory } from 'fake-indexeddb'
 import { fixtureAccounts, fixtureOwner, fixtureUser } from '@/test/fixtures'
 import { installTransactionTracking, resetRevisions } from '@/features/transactions/revisionTracking'
 import { delayTransactionCompletion } from '@/test/idbDelay'
 import { createAppQueryClient } from './appQueryClient'
 import { resetDbForTests } from './db'
+import { rememberedEmail } from './config'
+import { createKey, loadStoredKey } from './importCrypto'
 import { QUERY_CACHE_KEY, clearPersistedQueryCache, createPersistOptions } from './queryPersist'
 import { STORE_TIMEOUT_MS, loadBuckets, putBuckets, putSnapshot, resetTransactionStoreForTests, storeBuster, tryLoadStored, type Bucket } from './transactionStore'
 
@@ -48,6 +50,16 @@ it('never persists an authorization request', () => {
   expect(should({ queryKey: ['accounts'], state: { status: 'error' } })).toBe(false)
 })
 
+it('never persists a paused write: a login waiting for the network holds the password', () => {
+  const client = new QueryClient()
+  client.getMutationCache().build(client, {}, {
+    context: undefined, data: undefined, error: null, failureCount: 0, failureReason: null,
+    isPaused: true, status: 'pending', submittedAt: 1, variables: { password: 'secret' },
+  })
+  expect(dehydrate(client).mutations).toHaveLength(1)
+  expect(dehydrate(client, createPersistOptions().dehydrateOptions).mutations).toEqual([])
+})
+
 it('never persists the transactions list: it lives in IndexedDB', () => {
   const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
   expect(should({ queryKey: ['transactions'], state: { status: 'success' } })).toBe(false)
@@ -81,7 +93,7 @@ describe('restoring the stored transactions', () => {
   const row = (id: string, accountId: string) => ({
     id, type: 'expense', accountId, accountRecipientId: null, amount: '1', amountRecipient: '1',
     categoryId: null, description: id, payeeId: null, tagId: null, labelIds: [], date: '2026-07-01 00:00:00',
-    recurringId: null, isImported: 0, authorId: fixtureOwner.id,
+    recurringId: null, isImported: 0, isAiAssigned: 0, authorId: fixtureOwner.id,
   })
   const bucket = (accountId: string, ids: string[]): Bucket =>
     ({ accountId, revision: 1, items: ids.map((id) => row(id, accountId)), authors: [fixtureOwner] }) as Bucket
@@ -268,6 +280,17 @@ describe('restoring the stored transactions', () => {
     expect(await restoredTransactions()).toBeUndefined()
   })
 
+  it('a clear forgets the SimpleFIN device key and keeps the remembered email', async () => {
+    rememberedEmail('me@example.test')
+    await createKey('correct horse')
+    expect(await loadStoredKey()).not.toBeNull()
+
+    await clearPersistedQueryCache()
+
+    expect(await loadStoredKey()).toBeNull()
+    expect(rememberedEmail()).toBe('me@example.test')
+  })
+
   it('a clear forgets the restored revisions, so the next user adopts none of them', async () => {
     await putBuckets(fixtureUser.id, [bucket('a1', ['t1'])])
     snapshot({ user: fixtureUser, accounts: fixtureAccounts })
@@ -323,4 +346,14 @@ describe('restoring the stored transactions', () => {
 
 it('the query-cache buster moves with the stored format version too', () => {
   expect(createPersistOptions().buster).toBe(storeBuster())
+})
+
+it('never persists an AI match-text answer', () => {
+  const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
+  expect(should({ queryKey: ['importMatchText', 'l1'], state: { status: 'success' } })).toBe(false)
+})
+
+it("never persists billing's subscription view", () => {
+  const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
+  expect(should({ queryKey: ['billingAccess'], state: { status: 'success' } })).toBe(false)
 })

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { delay, http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
@@ -199,6 +199,18 @@ describe('recurring templates', () => {
   }
   beforeEach(() => {
     server.use(...coreHandlers({ recurring: [rent] }))
+  })
+
+  it('offline: the template preview cannot be posted or skipped', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await screen.findByTestId('tx-t1')
+    await user.type(input(), 'rent')
+    await user.click(await screen.findByTestId('search-recurring-r-rent'))
+    const preview = await screen.findByRole('dialog', { name: 'Transaction details' })
+    act(() => onlineManager.setOnline(false))
+    onTestFinished(() => act(() => onlineManager.setOnline(true)))
+    await waitFor(() => expect(within(preview).getByRole('button', { name: 'Post' })).toBeDisabled())
   })
 
   it('a query shows the Recurring group; a template opens its preview and Edit hands it to the form', async () => {
@@ -454,27 +466,23 @@ describe('layout', () => {
     expect(list.className).toContain('sm:max-h-[70vh]')
   })
 
-  it.each([
-    ['the ✕ beside the field', 0],
-    ['the bottom Close bar', 1],
-  ])('on a phone %s closes the search', async (_, index) => {
+  it('on a phone the ✕ beside the field is the only close button and closes the search', async () => {
     phone(true)
     const user = userEvent.setup()
     renderDialog()
     await screen.findByTestId('tx-t1')
-    const [cross, bar] = screen.getAllByRole('button', { name: 'Close' })
+    const cross = screen.getByRole('button', { name: 'Close' })
     expect(cross.closest('[cmdk-root]')).not.toBeNull()
-    expect(bar.closest('[cmdk-root]')).toBeNull()
-    await user.click(index === 0 ? cross : bar)
+    await user.click(cross)
     expect(useUiStore.getState().searchOpen).toBe(false)
   })
 
-  it('on a phone both close buttons are hidden while the transaction preview is open', async () => {
+  it('on a phone the ✕ is hidden while the transaction preview is open', async () => {
     phone(true)
     const user = userEvent.setup()
     renderDialog()
     const searchSheet = await screen.findByRole('dialog', { name: 'Search' })
-    expect(within(searchSheet).getAllByRole('button', { name: 'Close' })).toHaveLength(2)
+    expect(within(searchSheet).getByRole('button', { name: 'Close' })).toBeInTheDocument()
     await user.click(await screen.findByTestId('tx-t1'))
     await screen.findByRole('dialog', { name: 'Transaction details' })
     expect(within(searchSheet).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()

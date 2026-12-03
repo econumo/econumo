@@ -3,6 +3,7 @@ package recurring
 import (
 	"context"
 	"sort"
+	"time"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/datetime"
@@ -12,20 +13,20 @@ import (
 )
 
 type Service struct {
-	repo     Repository
-	accounts AccountResolver
-	grants   AccountGrants
-	visible  VisibleAccounts
-	creator  TransactionCreator
-	labels   LabelOwnership
-	cats     CategoryLister
-	tx       port.TxRunner
-	ops      port.OperationGuard
-	clock    port.Clock
+	repo      Repository
+	accounts  AccountResolver
+	grants    AccountGrants
+	available AvailableAccounts
+	creator   TransactionCreator
+	labels    LabelOwnership
+	cats      CategoryLister
+	tx        port.TxRunner
+	ops       port.OperationGuard
+	clock     port.Clock
 }
 
-func NewService(repo Repository, accounts AccountResolver, grants AccountGrants, visible VisibleAccounts, creator TransactionCreator, labels LabelOwnership, cats CategoryLister, tx port.TxRunner, ops port.OperationGuard, clock port.Clock) *Service {
-	return &Service{repo: repo, accounts: accounts, grants: grants, visible: visible, creator: creator, labels: labels, cats: cats, tx: tx, ops: ops, clock: clock}
+func NewService(repo Repository, accounts AccountResolver, grants AccountGrants, available AvailableAccounts, creator TransactionCreator, labels LabelOwnership, cats CategoryLister, tx port.TxRunner, ops port.OperationGuard, clock port.Clock) *Service {
+	return &Service{repo: repo, accounts: accounts, grants: grants, available: available, creator: creator, labels: labels, cats: cats, tx: tx, ops: ops, clock: clock}
 }
 
 // checkCategoryKind refuses a category of the other kind (an income category
@@ -105,7 +106,21 @@ func toResult(rt *model.RecurringTransaction, labelIDs []string) model.Recurring
 		CreatedAt:          rt.CreatedAt.Format(datetime.Layout),
 		UpdatedAt:          rt.UpdatedAt.Format(datetime.Layout),
 		LabelIds:           labelIds,
+		EndsAt:             timeStr(rt.EndsAt),
+		CompletedAt:        timeStr(rt.CompletedAt),
 	}
+}
+
+func timeStr(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := t.Format(datetime.Layout)
+	return &s
+}
+
+func errCompleted() error {
+	return &errs.ValidationError{Msg: "recurring.completed", MsgCode: errs.CodeRecurringCompleted}
 }
 
 func idStr(id *vo.Id) *string {

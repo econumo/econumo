@@ -2,11 +2,13 @@ import { ChevronDown } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { RecurringDto } from '@/api/dto/recurring'
 import { Button } from '@/components/ui/button'
+import { useOnline } from '@/hooks/useOnline'
 import { EntityIcon } from '@/components/EntityIcon'
 import { ViewTransactionDialog } from '@/features/transactions/ViewTransactionDialog'
 import { useAccounts } from '@/features/accounts/queries'
 import { useCategories, useLabels, usePayees, useTags } from '@/features/classifications/queries'
 import { recurringAsTransaction } from './asTransaction'
+import { isCompletedRecurring } from './queries'
 
 export interface ViewRecurringDialogProps {
   recurring: RecurringDto
@@ -41,6 +43,8 @@ export function ViewRecurringDialog({
   postPending = false,
 }: ViewRecurringDialogProps) {
   const { t } = useTranslation()
+  const online = useOnline()
+  const canAct = canChange && online
   const { data: accounts } = useAccounts()
   const { data: categories } = useCategories()
   const { data: payees } = usePayees()
@@ -48,6 +52,8 @@ export function ViewRecurringDialog({
   const { data: labels } = useLabels()
 
   const asTransaction = recurringAsTransaction(recurring, { accounts, categories, payees, tags, labels })
+  // a completed series expects no payment, so there is nothing to post or skip
+  const completed = isCompletedRecurring(recurring)
 
   return (
     <ViewTransactionDialog
@@ -61,6 +67,8 @@ export function ViewRecurringDialog({
       dismissible={dismissible}
       recurringSchedule={recurring.schedule}
       onOpenRecurring={onEdit}
+      recurringEndedAt={recurring.completedAt ?? undefined}
+      recurringEndsAt={recurring.endsAt ?? undefined}
       footer={
         /* hide | post | skip — small, wide, small. Post leads because a due
            template is here to be acted on, and on this sheet it posts outright
@@ -79,9 +87,9 @@ export function ViewRecurringDialog({
           >
             <ChevronDown className="size-4" />
           </Button>
-          {onPost ? (
+          {completed ? null : onPost ? (
             <>
-              <Button type="button" className="flex-1" disabled={!canChange || postPending || skipPending} onClick={onPost}>
+              <Button type="button" className="flex-1" disabled={!canAct || postPending || skipPending} onClick={onPost}>
                 {t('recurring.preview.post')}
               </Button>
               <Button
@@ -89,7 +97,7 @@ export function ViewRecurringDialog({
                 variant="secondary"
                 size="icon"
                 className="size-11"
-                disabled={!canChange || skipPending || postPending}
+                disabled={!canAct || skipPending || postPending}
                 aria-label={t('recurring.preview.skip')}
                 title={t('recurring.preview.skip')}
                 onClick={onSkip}
@@ -104,7 +112,7 @@ export function ViewRecurringDialog({
               type="button"
               variant="secondary"
               className="flex-1"
-              disabled={!canChange || skipPending}
+              disabled={!canAct || skipPending}
               onClick={onSkip}
             >
               {t('recurring.preview.skip')}

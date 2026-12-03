@@ -1,11 +1,11 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { delay, http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { act } from 'react'
-import { coreHandlers, fixtureBudgets, fixtureCategories, fixtureUser, fixtureWireBudget, fixtureWirePlan, planHandler } from '@/test/fixtures'
+import { coreHandlers, fixtureBudgets, fixtureCategories, fixtureElementDebt, fixtureUser, fixtureWireBudget, fixtureWirePlan, planHandler } from '@/test/fixtures'
 import { BudgetPage } from './BudgetPage'
 import { HomePage } from '@/features/home/HomePage'
 import { useBudgetPeriodStore } from './budgetStore'
@@ -518,6 +518,46 @@ it('rendering /plan fires BUDGET_PLAN_OPEN once; /budget does not', async () => 
   expect(vi.mocked(trackEvent).mock.calls.filter(([k]) => k === METRICS.BUDGET_PLAN_OPEN)).toHaveLength(1)
 })
 
+it('/plan fires BUDGET_PLAN_OPEN once per visit, however often the window crosses the phone width', async () => {
+  let phone = true
+  const listeners: ((e: { matches: boolean }) => void)[] = []
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: q.includes('639') && phone, media: q,
+    addEventListener: (_: string, f: (e: { matches: boolean }) => void) => { if (q.includes('639')) listeners.push(f) },
+    removeEventListener: vi.fn(),
+  }))
+  server.use(
+    ...coreHandlers({ user: userWithBudget }),
+    http.get('*/api/v1/budget/get-budget', () => HttpResponse.json({ success: true, message: '', data: { item: fixtureWireBudget } })),
+    planHandler(),
+  )
+  renderPage('/plan')
+  await screen.findByRole('tablist', { name: 'period' })
+  const cross = (matches: boolean) => act(() => { phone = matches; listeners.forEach((f) => f({ matches })) })
+  await cross(false)
+  await screen.findByTestId('plan-sheet')
+  await cross(true)
+  await cross(false)
+  await screen.findByTestId('plan-sheet')
+  expect(vi.mocked(trackEvent).mock.calls.filter(([k]) => k === METRICS.BUDGET_PLAN_OPEN)).toHaveLength(1)
+})
+
+it('on a phone /plan is the month view and fires no BUDGET_PLAN_OPEN', async () => {
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: q.includes('639'), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }))
+  server.use(
+    ...coreHandlers({ user: userWithBudget }),
+    http.get('*/api/v1/budget/get-budget', () => HttpResponse.json({ success: true, message: '', data: { item: fixtureWireBudget } })),
+    planHandler(),
+  )
+  renderPage('/plan')
+  await screen.findByRole('tablist', { name: 'period' })
+  expect(screen.queryByTestId('plan-sheet')).toBeNull()
+  expect(useBudgetPeriodStore.getState().lastMode).toBe('plan')
+  expect(trackEvent).not.toHaveBeenCalledWith(METRICS.BUDGET_PLAN_OPEN)
+})
+
 it('offers change currency on every element, and move to folder', async () => {
   server.use(
     ...coreHandlers({ user: userWithBudget }),
@@ -609,6 +649,51 @@ it('the Budget view follows the phone order: Income, Savings, Expenses, then the
   expect(screen.getByTestId('month-total-savings')).toHaveTextContent('120.00')
   expect(screen.queryByTestId('month-total-transfers')).toBeNull()
   expect(screen.getByTestId('month-total-balance')).toBeInTheDocument()
+})
+
+it('a debt shows on its element: no Debts block, and the expense totals are the elements\' own', async () => {
+  const budget = budgetWithSavings()
+  budget.structure.elements[0].debt = fixtureElementDebt()
+  server.use(
+    ...coreHandlers({ user: userWithBudget }),
+    http.get('*/api/v1/budget/get-budget', () => HttpResponse.json({ success: true, message: '', data: { item: budget } })),
+    planHandler(),
+  )
+  renderPage()
+  const food = await screen.findByTestId('element-cat-food')
+  expect(within(food).getByTestId('element-debt-line')).toHaveTextContent('24 payments left')
+  expect(screen.queryByTestId('month-debts')).toBeNull()
+  // the Total row: the expenses' own 300.00 / 45.50 / 554.50
+  const totals = screen.getByTestId('budget-totals')
+  expect(totals).toHaveTextContent('300.00')
+  expect(totals).toHaveTextContent('45.50')
+  expect(totals).not.toHaveTextContent('945.50')
+  expect(screen.getByTestId('month-total-expenses')).toHaveTextContent('45.50')
+})
+
+it('the plan editor of an element carrying a debt says what an extra buys and plans the element', async () => {
+  let body: unknown
+  const budget = budgetWithSavings()
+  budget.structure.elements[0].debt = fixtureElementDebt({ payoffDate: '2027-08-05', overpaymentLeft: '1500' })
+  server.use(
+    ...coreHandlers({ user: userWithBudget }),
+    http.get('*/api/v1/budget/get-budget', () => HttpResponse.json({ success: true, message: '', data: { item: budget } })),
+    planHandler(),
+    http.post('*/api/v1/budget/set-limit', async ({ request }) => {
+      body = await request.json()
+      return HttpResponse.json({ success: true, message: '', data: {} })
+    }),
+  )
+  const user = userEvent.setup()
+  renderPage()
+  const food = await screen.findByTestId('element-cat-food')
+  await user.click(within(food).getByRole('button', { name: 'limit Food' }))
+  expect(await screen.findByTestId('debt-extra-effect')).toHaveTextContent('Paid off 14 months earlier')
+  const input = await screen.findByLabelText('Budget')
+  await user.clear(input)
+  await user.type(input, '2000')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(body).toEqual({ budgetId: 'b1', elementId: 'cat-food', period: '2026-07-01', amount: '2000' }))
 })
 
 it('the Budget view\'s Total and totals lines take the element rows\' hover tint', async () => {
@@ -721,7 +806,7 @@ describe('the ⋮ menus on the Budget view', () => {
     await waitFor(() => expect(queryClient.getQueryData(queryKeys.categories)).toBeTruthy())
     await user.click(within(food).getByRole('button', { name: 'menu Food' }))
     const items = (await screen.findAllByRole('menuitem')).map((i) => i.textContent)
-    expect(items).toEqual(['Edit', 'Change currency', 'Move to folder…', 'Archive', 'Merge into…', 'Delete'])
+    expect(items).toEqual(['Edit', 'Change currency', 'Move to folder…', 'Track as debt', 'Archive', 'Merge into…', 'Delete'])
   })
 
   it('a greyed-out action says why: Edit on another member\'s category, Delete on a folder with items', async () => {
@@ -759,7 +844,7 @@ describe('the ⋮ menus on the Budget view', () => {
     await waitFor(() => expect(queryClient.getQueryData(queryKeys.categories)).toBeTruthy())
     await user.click(within(food).getByRole('button', { name: 'menu Food' }))
     const items = (await screen.findAllByRole('menuitem')).map((i) => i.textContent)
-    // a category is personal: its owner manages it in any budget
+    // a category is personal: its owner manages it in any budget; debts are for those who plan
     expect(items).toEqual(['Edit', 'Archive', 'Merge into…', 'Delete'])
     // and the Expenses line has no Create folder for a guest
     expect(within(screen.getByTestId('column-headers')).queryByRole('button', { name: 'menu Expenses' })).toBeNull()
@@ -816,6 +901,26 @@ describe('the ⋮ menus on the Budget view', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(sent).toMatchObject({ name: 'Home', folderId: null }))
     expect(sent).not.toHaveProperty('side')
+  })
+
+  it('a refused envelope save keeps the dialog open with the server\'s message under the categories', async () => {
+    const message = 'A category that tracks a debt cannot go into an envelope'
+    server.use(
+      ...coreHandlers({ user: userWithBudget }),
+      http.get('*/api/v1/budget/get-budget', () => HttpResponse.json({ success: true, message: '', data: { item: fixtureWireBudget } })),
+      planHandler(fixtureWirePlan),
+      http.post('*/api/v1/budget/create-envelope', () =>
+        HttpResponse.json({ success: false, message: 'Validation failed', code: 400, errors: { categories: [message] } }, { status: 400 }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(within(await screen.findByTestId('column-headers')).getByRole('button', { name: 'menu Expenses' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'New envelope' }))
+    await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'Home')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    expect(await screen.findByTestId('envelope-server-error')).toHaveTextContent(message)
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Home')
   })
 
   it('Create folder from Income creates an income folder, listed under Income while still empty', async () => {
@@ -900,13 +1005,13 @@ describe('managing categories, tags and accounts from the ⋮ menus', () => {
     expect(calls[1].body).toMatchObject({ budgetId: 'b1', id: 'cat-new', folderId: 'bf1', afterId: null })
   })
 
-  it('New tag in a folder creates a budget tag there', async () => {
+  it('New tag in a folder creates a tag there', async () => {
     const calls = setup()
     const user = userEvent.setup()
     renderPage()
     await user.click(within(await screen.findByTestId('budget-folder-Essentials')).getByRole('button', { name: 'menu Essentials' }))
     await user.click(await screen.findByRole('menuitem', { name: 'New tag' }))
-    // a budget line can only be a budget tag: no budget/reporting choice
+    // a budget line can only be a tag: no tag/label choice
     const dialog = await screen.findByRole('dialog', { name: 'New tag' })
     expect(within(dialog).queryByRole('radiogroup')).toBeNull()
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Wedding')
@@ -1207,5 +1312,168 @@ describe('a budget whose months start on the 28th', () => {
     expect(await screen.findByTestId('budget-folder-Essentials')).toBeInTheDocument()
     expect(screen.queryAllByTestId('period-strip-dates')).toHaveLength(0)
     expect(useBudgetPeriodStore.getState().selectedDate).toBe('2026-10-01')
+  })
+})
+
+describe('offline', () => {
+  const goOffline = () => {
+    act(() => onlineManager.setOnline(false))
+    onTestFinished(() => act(() => onlineManager.setOnline(true)))
+  }
+  const budgetHandlers = () =>
+    server.use(
+      ...coreHandlers({ user: userWithBudget }),
+      http.get('*/api/v1/budget/get-budget', () => HttpResponse.json({ success: true, message: '', data: { item: fixtureWireBudget } })),
+      planHandler(),
+    )
+
+  it('a month never loaded on this device says so instead of an endless loader; the strip stays usable', async () => {
+    budgetHandlers()
+    renderPage()
+    await screen.findByTestId('element-cat-food')
+    goOffline()
+    act(() => useBudgetPeriodStore.setState({ selectedDate: '2026-06-01' }))
+    const state = await screen.findByTestId('offline-unavailable')
+    expect(state).toHaveTextContent("This data isn't available without an internet connection.")
+    expect(screen.queryByTestId('budget-loading')).toBeNull()
+    expect(screen.getByRole('tablist', { name: 'period' })).toBeInTheDocument()
+    // a month the device has comes back at once
+    act(() => useBudgetPeriodStore.setState({ selectedDate: '2026-07-01' }))
+    expect(await screen.findByTestId('element-cat-food')).toBeInTheDocument()
+    expect(screen.queryByTestId('offline-unavailable')).toBeNull()
+  })
+
+  it('opening the page offline on a month never loaded shows the offline state, not the cold loader and its log-out escape', async () => {
+    budgetHandlers()
+    const { router } = renderPage()
+    await screen.findByTestId('element-cat-food')
+    goOffline()
+    await act(() => router.navigate('/settings/budgets'))
+    act(() => useBudgetPeriodStore.setState({ selectedDate: '2026-06-01' }))
+    await act(() => router.navigate('/budget'))
+    const state = await screen.findByTestId('offline-unavailable')
+    expect(state).toHaveTextContent("This data isn't available without an internet connection.")
+    expect(screen.queryByTestId('budget-loading')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Log out' })).toBeNull()
+    // the header and the month strip come from the cached budget list, so a
+    // month the device has is one tap away
+    expect(screen.getByRole('heading', { name: 'Main budget' })).toBeInTheDocument()
+    const strip = screen.getByRole('tablist', { name: 'period' })
+    expect(within(strip).getByRole('tab', { selected: true })).toHaveTextContent(/Jun/)
+    expect(screen.getByRole('tab', { name: 'Budget' })).toBeInTheDocument()
+    act(() => useBudgetPeriodStore.setState({ selectedDate: '2026-07-01' }))
+    expect(await screen.findByTestId('element-cat-food')).toBeInTheDocument()
+    expect(screen.queryByTestId('offline-unavailable')).toBeNull()
+  })
+
+  it('opening the page offline on a month never loaded, with the budget list not cached either, keeps the bare offline state', async () => {
+    budgetHandlers()
+    const { router, queryClient } = renderPage()
+    await screen.findByTestId('element-cat-food')
+    goOffline()
+    await act(() => router.navigate('/settings/budgets'))
+    queryClient.removeQueries({ queryKey: queryKeys.budgets })
+    act(() => useBudgetPeriodStore.setState({ selectedDate: '2026-06-01' }))
+    await act(() => router.navigate('/budget'))
+    expect(await screen.findByTestId('offline-unavailable')).toHaveTextContent("This data isn't available without an internet connection.")
+    expect(screen.queryByRole('tablist', { name: 'period' })).toBeNull()
+  })
+
+  it('a user with no default budget sees the no-budget screen offline, not the offline state', async () => {
+    server.use(...coreHandlers())
+    act(() => onlineManager.setOnline(false))
+    onTestFinished(() => act(() => onlineManager.setOnline(true)))
+    renderPage('/budget', (qc) => {
+      qc.setQueryData(queryKeys.user, fixtureUser)
+      qc.setQueryData(queryKeys.budgets, [])
+    })
+    expect(await screen.findByTestId('budget-empty')).toBeInTheDocument()
+    expect(screen.queryByTestId('offline-unavailable')).toBeNull()
+  })
+
+  it('the Plan: months never loaded on this device say so, and the arrows still lead back', async () => {
+    budgetHandlers()
+    const user = userEvent.setup()
+    renderPage('/plan')
+    await screen.findByTestId('plan-month-header')
+    goOffline()
+    await user.click(screen.getByRole('button', { name: 'Scroll to later months' }))
+    const state = await screen.findByTestId('offline-unavailable')
+    expect(state).toHaveTextContent("This data isn't available without an internet connection.")
+    await user.click(screen.getByRole('button', { name: 'Scroll to earlier months' }))
+    expect(await screen.findByTestId('plan-month-header')).toBeInTheDocument()
+    expect(screen.queryByTestId('offline-unavailable')).toBeNull()
+  })
+
+  it('a server error while online keeps the retryable error', async () => {
+    server.use(
+      ...coreHandlers({ user: userWithBudget }),
+      http.get('*/api/v1/budget/get-budget', () => HttpResponse.json({ success: false, message: 'boom', code: 0 }, { status: 500 })),
+    )
+    renderPage()
+    expect(await screen.findByTestId('budget-error')).toBeInTheDocument()
+    expect(screen.queryByTestId('offline-unavailable')).toBeNull()
+  })
+
+  it('the inline limit editor stays enabled', async () => {
+    budgetHandlers()
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByTestId('element-cat-food')
+    goOffline()
+    await act(async () => {})
+    const limit = within(await screen.findByTestId('element-cat-food')).getByRole('button', { name: 'limit Food' })
+    expect(limit).toBeEnabled()
+    await user.click(limit)
+    expect(await screen.findByLabelText('Budget')).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+
+  it('a non-limit line menu item is disabled, saying why', async () => {
+    budgetHandlers()
+    const user = userEvent.setup()
+    const { queryClient } = renderPage()
+    await screen.findByTestId('element-cat-food')
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.categories)).toBeTruthy())
+    goOffline()
+    await act(async () => {})
+    await user.click(within(await screen.findByTestId('element-cat-food')).getByRole('button', { name: 'menu Food' }))
+    const change = (await screen.findAllByRole('menuitem')).find((i) => i.textContent?.startsWith('Change currency'))
+    expect(change).toHaveAttribute('aria-disabled', 'true')
+    expect(change).toHaveTextContent('No connection')
+  })
+
+  it('structure controls are off: Configure and the drag grips are disabled, the rows stay', async () => {
+    budgetHandlers()
+    renderPage()
+    await screen.findByTestId('element-cat-food')
+    const grips = () => screen.getAllByRole('button', { name: /^move / })
+    expect(grips().length).toBeGreaterThan(0)
+    grips().forEach((g) => expect(g).toBeEnabled())
+    goOffline()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Configure' })).toBeDisabled())
+    await waitFor(() => grips().forEach((g) => expect(g).toBeDisabled()))
+  })
+
+  it('an open limit editor survives the connection dropping: the typed value stays and saving queues it', async () => {
+    const { getOps, loadPendingWrites, resetPendingWritesForTests } = await import('@/features/pendingWrites/store')
+    resetPendingWritesForTests()
+    await loadPendingWrites('u1')
+    onTestFinished(() => resetPendingWritesForTests())
+    budgetHandlers()
+    const user = userEvent.setup()
+    // the app's client sends writes offline into the queue instead of pausing them
+    renderPage('/budget', (qc) => qc.setDefaultOptions({ queries: { retry: false }, mutations: { retry: false, networkMode: 'always' } }))
+    const food = await screen.findByTestId('element-cat-food')
+    await user.click(within(food).getByRole('button', { name: 'limit Food' }))
+    const input = await screen.findByLabelText('Budget')
+    await user.clear(input)
+    await user.type(input, '321')
+    goOffline()
+    await act(async () => {})
+    expect(screen.getByLabelText('Budget')).toHaveValue('321')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByLabelText('Budget')).toBeNull())
+    await waitFor(() => expect(getOps().some((op) => op.kind === 'limit' && op.amount === '321')).toBe(true))
   })
 })

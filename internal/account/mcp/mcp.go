@@ -19,7 +19,7 @@ type createAccountInput struct {
 	Name       string `json:"name" jsonschema:"account name"`
 	CurrencyID string `json:"currency_id" jsonschema:"currency id (UUID), from list_currencies"`
 	Balance    string `json:"balance,omitempty" jsonschema:"opening balance as a decimal string, e.g. 100.00; defaults to 0"`
-	Icon       string `json:"icon,omitempty" jsonschema:"optional icon name; defaults to 'wallet'"`
+	Icon       string `json:"icon,omitempty" jsonschema:"optional icon name; defaults to 'radio_button_unchecked' (an empty ring)"`
 	FolderID   string `json:"folder_id,omitempty" jsonschema:"account folder id (UUID), from an existing account's folderId in list_accounts; may be omitted only if you have no folders yet"`
 }
 
@@ -32,8 +32,8 @@ type createAccountResult struct {
 
 func Register(svc *appaccount.Service) webmcp.Register {
 	return func(s *sdk.Server) {
-		sdk.AddTool(s, &sdk.Tool{Name: "list_accounts",
-			Description: "The user's accounts with current balances."},
+		sdk.AddTool(s, webmcp.ReadOnlyTool("list_accounts", "List accounts",
+			"The user's accounts with current balances."),
 			func(ctx context.Context, req *sdk.CallToolRequest, in emptyInput) (*sdk.CallToolResult, model.GetAccountListResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "list_accounts")
 				userID, err := webmcp.UserID(ctx)
@@ -47,8 +47,8 @@ func Register(svc *appaccount.Service) webmcp.Register {
 				return nil, model.GetAccountListResult{Items: items}, nil
 			})
 
-		sdk.AddTool(s, &sdk.Tool{Name: "create_account",
-			Description: "Create an account for the caller. currency_id is required (use list_currencies). Optional opening balance and icon. folder_id may be omitted only by a user with no folders yet (one is then created automatically); otherwise it is required."},
+		sdk.AddTool(s, webmcp.WriteTool("create_account", "Create account",
+			"Create an account for the caller. currency_id is required (use list_currencies). Optional opening balance and icon. folder_id may be omitted only by a user with no folders yet (one is then created automatically); otherwise it is required."),
 			func(ctx context.Context, req *sdk.CallToolRequest, in createAccountInput) (*sdk.CallToolResult, createAccountResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "create_account")
 				userID, err := webmcp.UserID(ctx)
@@ -57,7 +57,7 @@ func Register(svc *appaccount.Service) webmcp.Register {
 				}
 				icon := in.Icon
 				if icon == "" {
-					icon = "wallet"
+					icon = model.PlaceholderIcon
 				}
 				balance := in.Balance
 				if balance == "" {

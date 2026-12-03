@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import type { ConnectionDto } from '@/api/dto/connection'
+import type { ElementDebtDto } from '@/api/dto/budget'
 
 export const fixtureUser = {
   id: 'u1',
@@ -143,6 +144,26 @@ export const fixtureWireBudget = {
     labels: [],
   },
 }
+
+/** the debt in force on an element in a period (get-budget elements, plan rows and
+ *  cells): 1,000 a month scheduled, 23,000 left at the month's end, 24 payments
+ *  left. Its payoff figures equal the base ones (as if the plans changed nothing):
+ *  override payoffDate/overpaymentLeft to give the extra an effect. */
+export function fixtureElementDebt(overrides: Partial<ElementDebtDto> = {}): ElementDebtDto {
+  return {
+    id: 'debt-1', isSetUp: 1, paymentsLeft: 24, payoffDate: '2028-10-05', basePayoffDate: '2028-10-05',
+    closingBalance: '23000', scheduledTotal: '1000', upcoming: '100', isPaidOff: 0,
+    overpaymentLeft: '2000', baseOverpaymentLeft: '2000',
+    ...overrides,
+  }
+}
+
+/** a debt not set up: payment and schedule only, no projection */
+export const fixtureElementDebtNotSetUp = (overrides: Partial<ElementDebtDto> = {}): ElementDebtDto =>
+  fixtureElementDebt({
+    isSetUp: 0, paymentsLeft: 0, payoffDate: '', basePayoffDate: '', closingBalance: '', scheduledTotal: '0', upcoming: '0',
+    overpaymentLeft: '', baseOverpaymentLeft: '', ...overrides,
+  })
 
 // Shared fixture for the budget plan-view sheet: 4 months, one of every element
 // shape (folder-bound expense envelope + child, standalone expense category, tag,
@@ -334,19 +355,28 @@ export function coreHandlers(overrides: Partial<Record<string, unknown>> = {}) {
     budgets: fixtureBudgets,
     user: fixtureUser,
     connections: [],
+    // billing's view: unavailable unless a test says otherwise
+    billingAccess: { available: false, user: null, connections: [] } as unknown,
     recurring: [],
     importSources: [] as unknown[],
     importQueue: { queued: [], skipped: [], failed: [] } as unknown,
     importRuns: [] as unknown[],
     importRules: [] as unknown[],
+    importSuggestions: [] as unknown[],
     importCredentialKey: null as unknown,
     personalTokens: [] as unknown[],
+    debts: [] as unknown[],
     ...overrides,
   }
   return [
     http.get('*/api/v1/connection/get-connection-list', () => envelope({ items: data.connections })),
     http.get('*/api/v1/account/get-account-list', () => envelope({ items: data.accounts })),
     http.get('*/api/v1/account/get-folder-list', () => envelope({ items: data.folders })),
+    http.get('*/api/v1/onboarding/suggest-icon', () => envelope({ icon: '' })),
+    http.get('*/api/v1/onboarding/get-plan-suggestions', ({ request }) =>
+      envelope({ budgetId: new URL(request.url).searchParams.get('budgetId') ?? '', items: [] }),
+    ),
+    http.get('*/api/v1/transaction/suggest-import-columns', () => envelope({ roles: {} })),
     http.get('*/api/v1/transaction/get-transaction-list', () => envelope({ items: data.transactions })),
     http.get('*/api/v1/transaction/get-account-transaction-list', ({ request }) => {
       const accounts = data.accounts as { id: string; transactionsRevision?: number }[]
@@ -370,15 +400,18 @@ export function coreHandlers(overrides: Partial<Record<string, unknown>> = {}) {
     http.get('*/api/v1/currency/get-currency-list', () => envelope({ items: data.currencies })),
     http.get('*/api/v1/currency/get-currency-rate-list', () => envelope({ items: data.rates })),
     http.get('*/api/v1/user/get-user-data', () => envelope({ user: data.user })),
+    http.get('*/api/v1/user/get-billing-access', () => envelope(data.billingAccess)),
     http.get('*/api/v1/budget/get-budget-list', () => envelope({ items: data.budgets })),
     http.get('*/api/v1/recurring/get-recurring-transaction-list', () => envelope({ items: data.recurring })),
     http.get('*/api/v1/import/get-source-list', () => envelope({ items: data.importSources })),
     http.get('*/api/v1/import/get-queued-event-list', () => envelope(data.importQueue)),
     http.get('*/api/v1/import/get-run-list', () => envelope({ items: data.importRuns })),
     http.get('*/api/v1/import/get-rule-list', () => envelope({ items: data.importRules })),
+    http.get('*/api/v1/import/get-suggestion-list', () => envelope({ items: data.importSuggestions })),
     http.get('*/api/v1/import/get-credential-key', () =>
       envelope(data.importCredentialKey ?? { wrappedDataKey: '', kdf: '', updatedAt: '' })),
     http.get('*/api/v1/user/get-personal-token-list', () => envelope(data.personalTokens)),
+    http.get('*/api/v1/debt/get-debt-list', () => envelope({ items: data.debts })),
     http.get('*/api/v1/system/get-update-info', () => envelope({ version: 'v0.0.0', url: 'https://econumo.com/releases/v0.0.0/' })),
   ]
 }

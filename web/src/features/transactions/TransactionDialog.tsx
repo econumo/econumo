@@ -1,4 +1,8 @@
 import { useEffect, useState } from 'react'
+import { isAxiosError } from 'axios'
+import { toast } from 'sonner'
+import { onlineManager } from '@tanstack/react-query'
+import { apiErrorMessage } from '@/lib/apiError'
 import { ArrowUpDown, ChevronLeft, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useMatch, useParams } from 'react-router'
@@ -15,6 +19,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { isNotEmpty, isValidDecimalNumber, isValidFormula, isValidNumber, isValidCategoryName, isValidPayeeName } from '@/lib/validation'
 import { tryNormalize } from '@/lib/decimal'
 import { useUiStore } from '@/app/uiStore'
+import { useOnline } from '@/hooks/useOnline'
 import type { OpenTransactionParams } from '@/app/uiStore'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
 import {
@@ -27,6 +32,7 @@ import {
 } from '@/features/classifications/queries'
 import { canWriteToAccount } from '@/features/connections/shared'
 import { useExchange } from '@/features/currencies/useExchange'
+import { usePendingOpForTransaction } from '@/features/pendingWrites/hooks'
 import { usePostRecurring } from '@/features/recurring/queries'
 import { useImportQueuedEvent, useTransactionImportLinks } from '@/features/imports/queries'
 import { latestImportLink, ruleDiff } from '@/lib/importMatch'
@@ -36,7 +42,8 @@ import {
   useTransactionForm,
   buildPayload,
   scrubForeignClassifications,
-  accountOptions,
+  hiddenFolderAccountIds,
+  visibleAccountsFirst,
   categoryOptions,
   canChangeAccountData,
   classificationChips,
@@ -50,6 +57,7 @@ import { TagDialog } from '@/features/classifications/TagDialog'
 import type { TransactionType } from '@/api/dto/transaction'
 import { useFormErrors } from '@/hooks/useFormErrors'
 import { TransactionDatePicker } from './TransactionDatePicker'
+import { clearTransactionDraftOf, useTransactionDraft } from './transactionDraft'
 
 const TYPE_ORDER: TransactionType[] = ['income', 'transfer', 'expense']
 
@@ -67,23 +75,27 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
   const exchangeFn = useExchange()
   const setSwitchAccountPrompt = useUiStore((s) => s.setSwitchAccountPrompt)
   const setRulePrompt = useUiStore((s) => s.setRulePrompt)
+  const online = useOnline()
   const isImported = params.transaction?.isImported === 1
   const { data: importLinks = [] } = useTransactionImportLinks(params.transaction?.id ?? '', isImported)
 
   const createTransaction = useCreateTransaction()
   const updateTransaction = useUpdateTransaction()
-  const postRecurring = usePostRecurring()
+  const postRecurring = usePostRecurring({ toastRefusals: false })
+  const queuedOp = usePendingOpForTransaction(params.transaction?.id ?? '')
   const importQueued = useImportQueuedEvent()
   const createCategory = useCreateCategory()
   const createPayee = useCreatePayee()
 
   const { form, patch, setType, account, accountRecipient, recomputeRecipientAmount, swapAccounts } = useTransactionForm(
     params,
-    accounts,
+    visibleAccountsFirst(accounts, folders),
     routeAccountId ?? null,
   )
   const { errors, setErrors, clear: clearError } = useFormErrors<Record<string, string | undefined>>()
   const [addTagOpen, setAddTagOpen] = useState(false)
+  // prefilled forms can simply be opened again from where they came from
+  const draft = useTransactionDraft(form, !params.transaction && !params.postRecurring && !params.importQueued)
 
   const isTransfer = form.type === 'transfer'
   const isExpense = form.type === 'expense'
@@ -120,10 +132,11 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
     }
   }, [ownerId, categories, payees, tags, labels, form, patch])
 
-  const selectableAccounts = accountOptions(accounts, folders, form.isNew)
-  // a transfer needs two accounts the user can write to; an existing transfer
-  // keeps its type so it stays editable
-  const transferUnavailable = !isTransfer && selectableAccounts.filter((a) => canWriteToAccount(a, user?.id)).length < 2
+  const hiddenAccountIds = hiddenFolderAccountIds(accounts, folders)
+  // a transfer needs two accounts the user can write to, outside hidden folders;
+  // an existing transfer keeps its type, even after trying another one, so it stays editable
+  const wasTransfer = (params.transaction ?? params.postRecurring)?.type === 'transfer'
+  const transferUnavailable = !isTransfer && !wasTransfer && accounts.filter((a) => !hiddenAccountIds.has(a.id) && canWriteToAccount(a, user?.id)).length < 2
   const currentCategories = categoryOptions(categories, form.type, ownerId)
   const currentPayees = payees.filter((p) => p.isArchived === 0 && (!ownerId || p.ownerUserId === ownerId))
   const chips = classificationChips(tags, labels, form, ownerId)
@@ -214,6 +227,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
         await postRecurring.mutateAsync({ ...payload, recurringId: params.postRecurring.id })
       } else if (form.isNew) {
         await createTransaction.mutateAsync(payload)
+        clearTransactionDraftOf(form.id)
         if (isTransfer && payload.accountRecipientId && payload.accountRecipientId !== accountPageId) {
           setSwitchAccountPrompt(payload.accountRecipientId)
         } else if (accountPageId && payload.accountId !== accountPageId && payload.accountRecipientId !== accountPageId) {
@@ -222,28 +236,63 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
           setSwitchAccountPrompt(payload.accountId)
         }
       } else {
-        await updateTransaction.mutateAsync(payload)
+        const { queued } = await updateTransaction.mutateAsync(payload)
         // An account shared with the user takes its owner's rules, which the
         // user cannot write: no prompt there.
         const link = account?.owner.id === user?.id ? latestImportLink(importLinks) : undefined
         // params.transaction is the row as it was BEFORE this edit: only a
         // classification THIS save changed may prompt for a rule
         const diff = link ? ruleDiff(payload, link, params.transaction ?? null) : null
-        if (link && diff) {
-          setRulePrompt({ link, diff })
+        // the rule editor needs the server, and the server may yet refuse an edit that only queued
+        if (!queued && link && diff && onlineManager.isOnline()) {
+          setRulePrompt({ kind: 'edit', link, diff })
         }
       }
       onDone()
-    } catch {
-      // dialog stays open on failure
+    } catch (err) {
+      // dialog stays open on failure; a refusal from the server says why
+      if (isAxiosError(err) && err.response && err.response.status !== 402) {
+        toast.error(apiErrorMessage(err))
+      }
     }
   }
 
+  const cancel = () => {
+    draft.leave()
+    onDone()
+  }
+
+  // The draft keeps its id, which keys the add: if its first submit reached the
+  // server and only the response was lost, the server refuses the repeat instead
+  // of duplicating.
+  const restoreDraft = () => {
+    if (draft.offer) {
+      patch(draft.offer)
+      setErrors({})
+      trackEvent(METRICS.TRANSACTION_DRAFT_RESTORE)
+    }
+  }
+
+  const draftSummary = draft.offer
+    ? [
+        draft.offer.amount,
+        accounts.find((a) => a.id === draft.offer?.accountId)?.name,
+        categories.find((c) => c.id === draft.offer?.categoryId)?.name,
+        payees.find((p) => p.id === draft.offer?.payeeId)?.name,
+        draft.offer.description,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+
   const dateOnly = dayKey(form.date)
+  // these two post to the server directly: only add/edit of a transaction queues
+  const needsNetwork = Boolean(params.postRecurring || params.importQueued)
   const pending = createTransaction.isPending || updateTransaction.isPending || postRecurring.isPending || importQueued.isPending
   // posting a template creates an ordinary transaction (prefilled from it), so
   // it reads as the regular add dialog rather than a mode of its own
-  const title = form.isNew
+  const addsARow = form.isNew || queuedOp?.kind === 'tx-create'
+  const title = addsARow
     ? t('transactions.modal.create_form.header')
     : t('transactions.modal.update_form.header')
 
@@ -253,6 +302,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
     searchText: a.name,
     icon: a.icon,
     disabled: !canWriteToAccount(a, user?.id),
+    hiddenLabel: hiddenAccountIds.has(a.id) ? t('search.hidden_folder') : undefined,
   })
 
   return (
@@ -262,15 +312,15 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
       fullScreen
       hideHeader
       dismissible={false}
-      onOpenChange={(o) => !o && onDone()}
+      onOpenChange={(o) => !o && cancel()}
       title={title}
       footer={
         <div className={dialogActionsClass}>
-          <Button type="button" variant="secondary" onClick={onDone}>
+          <Button type="button" variant="secondary" onClick={cancel}>
             {t('common.button.cancel.label')}
           </Button>
-          <Button type="submit" form="transaction-dialog-form" disabled={pending}>
-            {form.isNew ? t('common.button.add.label') : t('common.button.update.label')}
+          <Button type="submit" form="transaction-dialog-form" disabled={pending || (needsNetwork && !online)}>
+            {addsARow ? t('common.button.add.label') : t('common.button.update.label')}
           </Button>
         </div>
       }
@@ -310,6 +360,17 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
         </span>
       </div>
 
+      {draft.offer ? (
+        <div role="status" className="flex items-center gap-2 rounded-lg bg-econumo-card pl-3 text-sm">
+          <p className="min-w-0 flex-1 truncate">
+            {t('transactions.modal.draft.message')} <span className="text-muted-foreground">{draftSummary}</span>
+          </p>
+          <Button type="button" variant="ghost" size="sm" className="shrink-0 max-sm:h-11" onClick={restoreDraft}>
+            {t('transactions.modal.draft.restore')}
+          </Button>
+        </div>
+      ) : null}
+
       <div className="flex rounded-lg bg-econumo-card p-1" role="radiogroup" aria-label="type">
         {TYPE_ORDER.map((type) => (
           <button
@@ -337,7 +398,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
               title={t('transactions.modal.form.account.label')}
               value={form.accountId}
               onChange={(id) => patch({ accountId: id })}
-              options={selectableAccounts.map(accountToOption)}
+              options={accounts.map(accountToOption)}
             />
           </div>
         ) : null}
@@ -388,7 +449,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
                     title={t('transactions.modal.form.from.label')}
                     value={form.accountId}
                     onChange={setSenderAccount}
-                    options={selectableAccounts.filter((a) => a.id !== form.accountRecipientId).map(accountToOption)}
+                    options={accounts.filter((a) => a.id !== form.accountRecipientId).map(accountToOption)}
                   />
                 </SelectCard>
               </div>
@@ -409,7 +470,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
                 title={t('transactions.modal.form.to.label')}
                 value={form.accountRecipientId}
                 onChange={setRecipientAccount}
-                options={selectableAccounts.filter((a) => a.id !== form.accountId).map(accountToOption)}
+                options={accounts.filter((a) => a.id !== form.accountId).map(accountToOption)}
               />
             </SelectCard>
           </div>
@@ -424,7 +485,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
                 options={currentCategories.map((c) => ({ value: c.id, label: c.name, icon: c.icon || 'pending' }))}
                 clearable
                 onCreate={
-                  canEditData
+                  canEditData && online
                     ? (name) => {
                         createCategory.mutate(
                           { name, type: form.type as 'expense' | 'income', accountId: form.accountId ?? undefined, ownerUserId: ownerId },
@@ -445,7 +506,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
                 options={currentPayees.map((p) => ({ value: p.id, label: p.name }))}
                 clearable
                 onCreate={
-                  canEditData
+                  canEditData && online
                     ? (name) => {
                         createPayee.mutate(
                           { name, accountId: form.accountId ?? undefined, ownerUserId: ownerId },
@@ -462,7 +523,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
             <CardField label={t('accounts.page.preview_transaction_modal.tags.label')}>
               <div className="flex items-center gap-2">
                 <ClassificationChips chips={chips} onToggle={(chip) => patch(toggleClassification(form, chip.kind, chip.id))} />
-                {canEditData ? (
+                {canEditData && online ? (
                   <button
                     type="button"
                     aria-label={t('classifications.tags.forms.tag.add_button')}

@@ -1,6 +1,9 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import { v7 as uuidv7 } from 'uuid'
 import * as importsApi from '@/api/imports'
+import * as payeeApi from '@/api/payee'
+import type { PayeeDto } from '@/api/dto/payee'
 import type { Id } from '@/api/types'
 import type {
   ImportProvider,
@@ -10,11 +13,16 @@ import type {
   ImportRuleScopeDto,
   ImportRuleSpecDto,
   ImportSourceDto,
+  ImportSuggestionDto,
   UpdateImportAccountDto,
 } from '@/api/dto/imports'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { useApplyTransactionItem } from '@/features/transactions/queries'
+import { retryPolicy, type OwnErrorHandling } from '@/lib/appQueryClient'
+import { afterFailedPullSync, afterPullSync } from './sidebarSync'
+import { resolveSuggestedPayee } from './suggestionRule'
+import { refetchPayeesIfUnknown } from '@/features/classifications/unknownPayees'
 
 // The queries reached from surfaces that exist with transaction import off
 // (the Inbox, the transaction dialogs) never fetch then: the server does not
@@ -27,9 +35,228 @@ export function useImportQueue() {
   return useQuery({ queryKey: queryKeys.importQueue, queryFn: importsApi.getImportQueue, staleTime: TEN_MINUTES })
 }
 
-export function useCreateImportSource() {
+// The server writes suggestions in the background after an import answers, and an Apple Wallet
+// push reaches the server without this device knowing: a short staleTime plus a refetch on focus
+// is how they show up. The same refetch brings the tap itself and what the AI job filled in on
+// it: an accounts list older than the staleTime is refreshed (at most once a minute), and its
+// revisions make the transaction sync download the changed accounts, which refreshes the budget,
+// plan and debt views.
+const SUGGESTIONS_STALE_MS = 60_000
+
+export function useImportSuggestions() {
+  const queryClient = useQueryClient()
+  return useQuery({
+    queryKey: queryKeys.importSuggestions,
+    queryFn: async () => {
+      const items = await importsApi.getImportSuggestionList()
+      refetchPayeesIfUnknown(queryClient, items.map((s) => s.payeeId))
+      // a suggestion no longer listed (accepted or dismissed elsewhere) never saves again
+      for (const id of suggestedPayees.keys()) {
+        if (!items.some((s) => s.id === id)) suggestedPayees.delete(id)
+      }
+      const accounts = queryClient.getQueryState(queryKeys.accounts)
+      if (accounts && Date.now() - accounts.dataUpdatedAt > SUGGESTIONS_STALE_MS) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+      }
+      return items
+    },
+    staleTime: SUGGESTIONS_STALE_MS,
+    refetchOnWindowFocus: true,
+    retry: suggestionRetry,
+  })
+}
+
+// A 404 is an older server without the route: asking again cannot help.
+export function suggestionRetry(failureCount: number, error: unknown): boolean {
+  return !(isAxiosError(error) && error.response?.status === 404) && retryPolicy(failureCount, error)
+}
+
+export { cancelSuggestionRefresh, scheduleSuggestionRefresh, SUGGESTION_REFRESH_DELAYS_MS } from './suggestionRefresh'
+
+export interface SuggestionChanges {
+  changedMatch: boolean
+  changedCategory: boolean
+  changedPayee: boolean
+  /** the rule carries the payee the suggestion proposed, created by this save */
+  newPayee?: true
+}
+
+// Per suggestion: the create-payee operation id, minted once so a Save retried after a lost answer
+// is refused as a replay instead of making a second payee; whether a request went out with it
+// whose outcome is unknown; and whether the payee is one this suggestion's Save created. Module
+// level, so Cancel and a reopen of the prompt keep it; dropped once the suggestion is accepted,
+// dismissed or no longer listed.
+const suggestedPayees = new Map<Id, { opId: Id; unsettled: boolean; created: boolean }>()
+
+// The payee list read fresh, not from the cache: Save checks that a payee chosen when the list
+// loaded is still active.
+export function useFreshPayees() {
+  const queryClient = useQueryClient()
+  return () => queryClient.fetchQuery({ queryKey: queryKeys.payees, queryFn: payeeApi.getPayeeList, staleTime: 0 })
+}
+
+// The payee a suggestion proposes by name, created unless the owner already has one of that name;
+// an archived one of that name means none (payee null). create-payee answers a replayed operation
+// id, and a name already taken, with a refusal and no payee: after an answered refusal the fresh
+// list is searched by name, and the refusal stands only when the payee is not there.
+export function useCreateSuggestedPayee() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: async ({ suggestionId, name, ownerUserId }: { suggestionId: Id; name: string; ownerUserId: Id | undefined }): Promise<{ payee: PayeeDto | null; created: boolean }> => {
+      let op = suggestedPayees.get(suggestionId)
+      if (!op) {
+        op = { opId: uuidv7(), unsettled: false, created: false }
+        suggestedPayees.set(suggestionId, op)
+      }
+      // A fresh list, not the cache: the server refuses only an exact name, so a payee of that
+      // name made since the list was read (another device, the import job) would get a twin.
+      const known = await queryClient.fetchQuery({ queryKey: queryKeys.payees, queryFn: payeeApi.getPayeeList, staleTime: 0 })
+      const named = resolveSuggestedPayee(known, name, ownerUserId)
+      if (named.kind === 'archived') {
+        return { payee: null, created: false }
+      }
+      if (named.kind === 'active') {
+        // the earlier request whose answer was lost made it
+        if (op.unsettled) {
+          op.unsettled = false
+          op.created = true
+        }
+        return { payee: named.payee, created: op.created }
+      }
+      for (let attempt = 0; ; attempt++) {
+        const retry = op.unsettled
+        // the server may already have handled this id, in which case it refuses it again
+        const usedBefore = retry || op.created
+        op.unsettled = true
+        try {
+          const payee = await payeeApi.createPayee({ id: op.opId, name })
+          op.unsettled = false
+          op.created = true
+          trackEvent(METRICS.PAYEE_CREATE)
+          return { payee, created: true }
+        } catch (err) {
+          if (!isAxiosError(err) || err.response === undefined || err.response.status >= 500) {
+            throw err
+          }
+          op.unsettled = false
+          const fresh = await queryClient.fetchQuery({ queryKey: queryKeys.payees, queryFn: payeeApi.getPayeeList, staleTime: 0 }).catch(() => undefined)
+          const found = resolveSuggestedPayee(fresh, name, ownerUserId)
+          if (found.kind === 'archived') {
+            return { payee: null, created: false }
+          }
+          if (found.kind === 'new') {
+            // An id the server already handled whose payee is gone (deleted or merged elsewhere
+            // since) would be refused on every Save: a new id gets one more try.
+            if (!usedBefore || attempt > 0) {
+              throw err
+            }
+            op = { opId: uuidv7(), unsettled: false, created: false }
+            suggestedPayees.set(suggestionId, op)
+            continue
+          }
+          // refused as a replay: the earlier request whose answer was lost made it
+          if (retry) {
+            op.created = true
+          }
+          return { payee: found.payee, created: op.created }
+        }
+      }
+    },
+    onSuccess: ({ payee }) => {
+      if (!payee) return
+      queryClient.setQueryData<PayeeDto[]>(queryKeys.payees, (prev) => {
+        const items = prev ?? []
+        return items.some((p) => p.id === payee.id) ? items : [...items, payee]
+      })
+    },
+  })
+}
+
+// The AI's match text for an edited import. An empty answer (no AI) and a
+// failed request (an error with no data, a 429 included) both leave the
+// heuristic in place; no error is surfaced.
+export function useSuggestMatchText(linkId: Id, enabled: boolean) {
+  return useQuery({
+    queryKey: ['importMatchText', linkId],
+    queryFn: () => importsApi.suggestImportMatchText(linkId),
+    enabled,
+    staleTime: Infinity,
+    retry: false,
+  })
+}
+
+// A refused accept or dismiss whose suggestion is no longer listed already
+// happened: a retry after a lost answer, or another device. Answers the fresh
+// list then, else null (the refusal stands).
+async function listWithout(err: unknown, id: Id): Promise<ImportSuggestionDto[] | null> {
+  if (!isAxiosError(err) || err.response === undefined || err.response.status >= 500) {
+    return null
+  }
+  const items = await importsApi.getImportSuggestionList().catch(() => undefined)
+  return items !== undefined && !items.some((s) => s.id === id) ? items : null
+}
+
+// suggestions an accept was sent for whose outcome is unknown (no answer, or a 5xx the server may
+// have answered after committing): only a retry may find its suggestion gone because its own first
+// attempt landed; a first accept refused that way was settled elsewhere (a dismiss, the list's
+// cleanup) and is an error. A definite refusal (a 4xx) landed nothing, so it is forgotten. Module
+// level, so Cancel and a reopen of the prompt keep it.
+const acceptsSent = new Set<Id>()
+
+export function useAcceptImportSuggestion() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: async ({ id, ruleId }: { id: Id; ruleId: Id; changes: SuggestionChanges }): Promise<{ updated: number; alreadyGone?: true }> => {
+      const retry = acceptsSent.has(id)
+      acceptsSent.add(id)
+      try {
+        return await importsApi.acceptImportSuggestion(id, ruleId)
+      } catch (err) {
+        if (retry && (await listWithout(err, id)) !== null) return { updated: 0, alreadyGone: true }
+        if (isAxiosError(err) && err.response !== undefined && err.response.status < 500) acceptsSent.delete(id)
+        throw err
+      }
+    },
+    onSuccess: (_result, { id, changes }) => {
+      acceptsSent.delete(id)
+      suggestedPayees.delete(id)
+      for (const queryKey of [queryKeys.importSuggestions, queryKeys.transactions, queryKeys.accounts, queryKeys.budget, queryKeys.budgetPlan, queryKeys.budgetTransactions]) {
+        void queryClient.invalidateQueries({ queryKey })
+      }
+      void queryClient.invalidateQueries({ queryKey: ['transactionImports'] })
+      trackEvent(METRICS.IMPORT_SUGGESTION_ACCEPT, { ...changes })
+    },
+  })
+}
+
+export function useDismissImportSuggestion() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: async (id: Id) => {
+      try {
+        await importsApi.dismissImportSuggestion(id)
+      } catch (err) {
+        if ((await listWithout(err, id)) === null) throw err
+      }
+    },
+    // Never replace the cache with the answer's list: two dismisses answered out of order would
+    // bring the first one's row back. Drop this id and refetch.
+    onSuccess: (_result, id) => {
+      suggestedPayees.delete(id)
+      queryClient.setQueryData<ImportSuggestionDto[]>(queryKeys.importSuggestions, (prev) => prev?.filter((s) => s.id !== id))
+      void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
+      trackEvent(METRICS.IMPORT_SUGGESTION_DISMISS)
+    },
+  })
+}
+
+export function useCreateImportSource({ handlesOwnErrors = false }: OwnErrorHandling = {}) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    meta: { handlesOwnErrors },
     mutationFn: ({ provider, name, credentialCiphertext }: { provider: ImportProvider; name: string; credentialCiphertext?: string }) =>
       importsApi.createImportSource(provider, name, credentialCiphertext),
     onSuccess: (item) => {
@@ -42,14 +269,16 @@ export function useCreateImportSource() {
   })
 }
 
-export function useDeleteImportSource() {
+export function useDeleteImportSource({ handlesOwnErrors = false }: OwnErrorHandling = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { handlesOwnErrors },
     mutationFn: importsApi.deleteImportSource,
     onSuccess: (items, id) => {
       const source = queryClient.getQueryData<ImportSourceDto[]>(queryKeys.importSources)?.find((item) => item.id === id)
       queryClient.setQueryData(queryKeys.importSources, items)
       void queryClient.invalidateQueries({ queryKey: queryKeys.importQueue })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
       trackEvent(METRICS.IMPORT_SOURCE_DISCONNECT, source ? { provider: source.provider } : {})
     },
   })
@@ -63,10 +292,12 @@ function useApplyImportAccount() {
     queryClient.setQueryData<ImportSourceDto[]>(queryKeys.importSources, (prev) =>
       (prev ?? []).map((s) => (s.id === result.item.id ? result.item : s)))
     void queryClient.invalidateQueries({ queryKey: queryKeys.importQueue })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
     if (result.run) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.transactions })
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
       void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
       void queryClient.invalidateQueries({ queryKey: queryKeys.budgetTransactions })
     }
   }
@@ -85,6 +316,7 @@ export function useLinkImportAccount() {
   const apply = useApplyImportAccount()
   const cardBefore = useCardBefore()
   return useMutation({
+    meta: { handlesOwnErrors: true },
     mutationFn: ({ sourceId, externalAccountId, accountId, externalName }: { sourceId: Id; externalAccountId: string; accountId: Id; externalName?: string }) =>
       importsApi.linkImportAccount(sourceId, externalAccountId, accountId, externalName),
     onSuccess: (result, { sourceId, externalAccountId, accountId }) => {
@@ -108,6 +340,7 @@ export function useLinkImportAccount() {
 export function useIgnoreImportAccount() {
   const apply = useApplyImportAccount()
   return useMutation({
+    meta: { handlesOwnErrors: true },
     mutationFn: ({ sourceId, externalAccountId, externalName }: { sourceId: Id; externalAccountId: string; externalName?: string }) =>
       importsApi.ignoreImportAccount(sourceId, externalAccountId, externalName),
     onSuccess: (result) => {
@@ -120,6 +353,7 @@ export function useIgnoreImportAccount() {
 export function useUnlinkImportAccount() {
   const apply = useApplyImportAccount()
   return useMutation({
+    meta: { handlesOwnErrors: true },
     mutationFn: ({ sourceId, externalAccountId }: { sourceId: Id; externalAccountId: string }) =>
       importsApi.unlinkImportAccount(sourceId, externalAccountId),
     onSuccess: (result) => {
@@ -143,6 +377,7 @@ export function useImportQueuedEvent() {
           : prev)
       void queryClient.invalidateQueries({ queryKey: queryKeys.importSources })
       void queryClient.invalidateQueries({ queryKey: ['importSourceHistory'] })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
       trackEvent(METRICS.IMPORT_QUEUE_IMPORT)
     },
   })
@@ -159,6 +394,7 @@ function useReplaceQueue() {
 export function useSkipQueuedEvent() {
   const replace = useReplaceQueue()
   return useMutation({
+    meta: { handlesOwnErrors: true },
     mutationFn: importsApi.skipQueuedEvent,
     onSuccess: (queue) => {
       replace(queue)
@@ -169,12 +405,12 @@ export function useSkipQueuedEvent() {
 
 export function useUnskipQueuedEvent() {
   const replace = useReplaceQueue()
-  return useMutation({ mutationFn: importsApi.unskipQueuedEvent, onSuccess: replace })
+  return useMutation({ meta: { handlesOwnErrors: true }, mutationFn: importsApi.unskipQueuedEvent, onSuccess: replace })
 }
 
-export function useDiscardImportEvent() {
+export function useDiscardImportEvent({ handlesOwnErrors = false }: OwnErrorHandling = {}) {
   const replace = useReplaceQueue()
-  return useMutation({ mutationFn: importsApi.discardImportEvent, onSuccess: replace })
+  return useMutation({ meta: { handlesOwnErrors }, mutationFn: importsApi.discardImportEvent, onSuccess: replace })
 }
 
 // A retry may create a transaction (status "created") or park the event
@@ -182,13 +418,33 @@ export function useDiscardImportEvent() {
 export function useRetryImportEvent() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { handlesOwnErrors: true },
     mutationFn: importsApi.retryImportEvent,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.importQueue })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
       void queryClient.invalidateQueries({ queryKey: queryKeys.importSources })
       void queryClient.invalidateQueries({ queryKey: queryKeys.transactions })
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
       void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
+    },
+  })
+}
+
+// "Import again" on a row whose transaction was deleted: it may create a
+// transaction or adopt an existing one (a transfer entered by hand), and the
+// row gets a new id in its run and history.
+export function useReimportImportLink() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: importsApi.reimportLink,
+    onSuccess: (res) => {
+      for (const key of [['importRun'], ['importSourceHistory'], queryKeys.importQueue, queryKeys.importSources, queryKeys.transactions, queryKeys.accounts, queryKeys.budget, queryKeys.budgetTransactions, queryKeys.debts]) {
+        void queryClient.invalidateQueries({ queryKey: key })
+      }
+      trackEvent(METRICS.IMPORT_REIMPORT, { status: res.status })
     },
   })
 }
@@ -209,13 +465,14 @@ export function useImportCredentialKey() {
 export function useSetImportCredentialKey() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { handlesOwnErrors: true },
     mutationFn: importsApi.setImportCredentialKey,
     onSuccess: (key) => queryClient.setQueryData(queryKeys.importCredentialKey, key),
   })
 }
 
 export function useClaimSetupToken() {
-  return useMutation({ mutationFn: importsApi.claimSetupToken })
+  return useMutation({ meta: { handlesOwnErrors: true, skipInvalidate: true }, mutationFn: importsApi.claimSetupToken })
 }
 
 // The access URL is a per-request secret: it is the query's input, never
@@ -233,27 +490,11 @@ export function useExternalAccounts(sourceId: Id, accessUrl: string | null) {
 export function useSyncImportSource() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { handlesOwnErrors: true },
     mutationFn: ({ sourceId, accessUrl, startDate, endDate }: { sourceId: Id; accessUrl: string; startDate: string; endDate?: string }) =>
       importsApi.syncImportSource(sourceId, accessUrl, startDate, endDate),
-    onSuccess: (result, vars) => {
-      queryClient.setQueryData(queryKeys.importExternalAccounts(vars.sourceId), result.accounts)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.importSources })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.importQueue })
-      void queryClient.invalidateQueries({ queryKey: ['importRuns'] })
-      if (result.run.importedCount + result.run.matchedCount + result.run.amountsUpdatedCount > 0) {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.transactions })
-        void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
-        void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
-        void queryClient.invalidateQueries({ queryKey: queryKeys.budgetTransactions })
-      }
-      trackEvent(METRICS.IMPORT_SYNC, { trigger: result.run.trigger, imported: result.run.importedCount, matched: result.run.matchedCount })
-    },
-    // a failed sync still wrote a run row, and the source's lastRunStatus
-    // must reach the Inbox badge immediately
-    onError: () => {
-      void queryClient.invalidateQueries({ queryKey: ['importRuns'] })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.importSources })
-    },
+    onSuccess: (result, vars) => afterPullSync(queryClient, vars.sourceId, result, 'settings'),
+    onError: () => afterFailedPullSync(queryClient),
   })
 }
 
@@ -290,6 +531,7 @@ export function useImportRules() {
 export function useCreateImportRule() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { handlesOwnErrors: true },
     // The id is the create's idempotency key and the server requires it, so it
     // is minted HERE — the one choke point every call site goes through.
     mutationFn: ({ spec, id }: { spec: ImportRuleSpecDto; id?: Id }) => importsApi.createImportRule(spec, id ?? uuidv7()),
@@ -303,6 +545,7 @@ export function useCreateImportRule() {
 export function useUpdateImportRule() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { handlesOwnErrors: true },
     mutationFn: ({ id, spec }: { id: Id; spec: ImportRuleSpecDto }) => importsApi.updateImportRule(id, spec),
     onSuccess: (rule) => {
       queryClient.setQueryData<ImportRuleDto[]>(queryKeys.importRules, (prev = []) => prev.map((r) => (r.id === rule.id ? rule : r)))
@@ -313,6 +556,7 @@ export function useUpdateImportRule() {
 export function useDeleteImportRule() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { handlesOwnErrors: true },
     mutationFn: (id: Id) => importsApi.deleteImportRule(id),
     onSuccess: (_void, id) => {
       queryClient.setQueryData<ImportRuleDto[]>(queryKeys.importRules, (prev = []) => prev.filter((r) => r.id !== id))
@@ -324,6 +568,7 @@ export function useDeleteImportRule() {
 // never cached — the count must reflect the value the user is typing.
 export function usePreviewImportRule() {
   return useMutation({
+    meta: { skipInvalidate: true },
     mutationFn: ({ spec, scope }: { spec: ImportRuleSpecDto; scope: ImportRuleScopeDto }) => importsApi.previewImportRule(spec, scope),
   })
 }
@@ -331,6 +576,7 @@ export function usePreviewImportRule() {
 export function useApplyImportRule() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { handlesOwnErrors: true },
     mutationFn: ({ ruleId, scope, includeEdited }: { ruleId: Id; scope: ImportRuleScopeDto; includeEdited: boolean }) =>
       importsApi.applyImportRule(ruleId, scope, includeEdited),
     onSuccess: (result) => {
@@ -338,6 +584,7 @@ export function useApplyImportRule() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.transactions })
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
       void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
       // an apply rewrote the rows' applied_* snapshots; the per-transaction
       // link caches hold them for ten minutes, and a stale snapshot is what
       // the post-edit rule prompt compares against

@@ -7,6 +7,7 @@
     "list": {
       "list_empty": "L'elenco è vuoto",
       "search": "Cerca",
+      "clear_search": "Cancella la ricerca",
       "search_empty": "Nessun risultato",
       "order_list": "Riordina l'elenco",
       "active_only": "Solo attivi"
@@ -97,14 +98,8 @@
       "back": {
         "label": "Indietro"
       },
-      "import": {
-        "label": "Importa"
-      },
       "export": {
         "label": "Esporta"
-      },
-      "change": {
-        "label": "Cambia"
       }
     },
     "date": {
@@ -154,14 +149,11 @@
       "notice": "È disponibile Econumo {version}",
       "dismiss": "Ignora"
     },
-    "serverUpdate": {
-      "notice": "Il tuo server Econumo ({version}) è più vecchio di questa app. Aggiorna il server per ottenere le ultime funzionalità."
+    "offline_unavailable": {
+      "title": "Non disponibile offline",
+      "text": "Questi dati non sono disponibili senza una connessione a internet."
     },
-    "appUpdate": {
-      "title": "Aggiornamento necessario",
-      "blockedApp": "Questa app è troppo vecchia per il tuo server Econumo: è richiesta la versione {version} o successiva. Aggiorna l'app per continuare.",
-      "blockedServer": "Questa app richiede un server Econumo {min} o successivo, ma il tuo server è {version}. Aggiorna il server per continuare."
-    }
+    "offline_notice": "Nessuna connessione a internet. I dati sono in sola lettura."
   },
   "accounts": {
     "folders": {
@@ -245,10 +237,10 @@
           "label": "Tag"
         },
         "label": {
-          "label": "Tag per i report"
+          "label": "Etichetta"
         },
         "tags": {
-          "label": "Tag"
+          "label": "Tag ed etichette"
         },
         "author": {
           "label": "Autore"
@@ -296,7 +288,9 @@
       "failing": "Impossibile raggiungere il server — nuovo tentativo in corso",
       "full_reload": "Svuotamento della cache e ricaricamento…",
       "hold_hint": "Tieni premuto per svuotare la cache e ricaricare",
-      "full_reload_offline": "Sei offline. Svuota la cache e ricarica quando torni online."
+      "waiting": "{count} modifica in attesa di una connessione a internet | {count} modifiche in attesa di una connessione a internet",
+      "full_reload_offline": "Sei offline. Svuota la cache e ricarica quando torni online.",
+      "offline": "Nessuna connessione"
     },
     "data": {
       "reload_all": "Svuota la cache e ricarica"
@@ -349,6 +343,7 @@
       "empty": "Nessuna transazione ricorrente",
       "create": "Aggiungi transazione",
       "delete_question": "Eliminare questa transazione ricorrente?",
+      "completed_block": "Conclusa ({count}) | Concluse ({count})",
       "info": "Qui trovi i pagamenti che si ripetono a intervalli regolari. Il prossimo pagamento compare nella pagina del conto come non registrato — non viene aggiunto nulla automaticamente: registralo o saltalo tu, e la data passa a quello successivo."
     },
     "update": {
@@ -356,6 +351,7 @@
     }
   },
   "transactions": {
+    "not_saved": "Non salvata",
     "modal": {
       "transaction_type": {
         "expense": "Uscita",
@@ -367,6 +363,10 @@
       },
       "update_form": {
         "header": "Modifica transazione"
+      },
+      "draft": {
+        "message": "Non completata",
+        "restore": "Ripristina"
       },
       "form": {
         "date": {
@@ -406,43 +406,232 @@
         }
       }
     },
-    "import_csv": {
-      "header": "Importa CSV",
-      "none": "Nessuno",
-      "file": {
-        "label": "File CSV",
-        "hint": "Dimensione massima del file: 10 MB"
-      },
-      "mapping": {
-        "description": "Associa le colonne del file CSV ai campi della transazione. I campi obbligatori sono contrassegnati da un asterisco (*)."
-      },
-      "amount_mode": {
-        "switch_to_single": "Usa una sola colonna per l'importo",
-        "switch_to_dual": "Dividi in colonne entrate/uscite"
-      },
-      "switch_to_manual": "Inserisci un valore manualmente",
-      "switch_to_csv": "Usa una colonna del CSV",
-      "fields": {
+    "import_wizard": {
+      "title": "Importa transazioni",
+      "steps_label": "Passaggi dell’importazione",
+      "needs_attention": "da controllare",
+      "back": "Indietro",
+      "steps": {
+        "file": "Il tuo file",
         "account": "Conto",
         "date": "Data",
         "amount": "Importo",
-        "amount_inflow": "Importo (entrata)",
-        "amount_outflow": "Importo (uscita)",
         "category": "Categoria",
         "description": "Descrizione",
-        "description_placeholder": "Inserisci una descrizione per tutte le transazioni",
         "payee": "Beneficiario",
-        "tag": "Tag di budget",
-        "labels": "Tag per i report"
+        "extras": "Tag ed etichette",
+        "preview": "Controlla e importa"
       },
-      "labels_separator": {
-        "button": "Cambia il separatore dei tag",
-        "title": "Separatore dei tag",
+      "file": {
+        "title": "Scegli un file della tua banca o di un’altra app",
+        "choose": "Scegli un file",
+        "choose_another": "Scegli un altro file",
+        "drop_here": "oppure trascinalo qui",
+        "hint": "Un file di foglio di calcolo (CSV), fino a 10 MB",
+        "ai_notice": "Per riconoscere le colonne, Econumo invia all’IA la prima riga del file.",
+        "error": {
+          "too_big": "Questo file supera i 10 MB",
+          "empty": "Questo file è vuoto",
+          "unreadable": "Questo file non può essere letto come foglio di calcolo (CSV)"
+        },
+        "none": "Ancora nessun file",
+        "reading": "Lettura del file…"
+      },
+      "account": {
+        "skipped": "{count} riga non ha il nome del conto e verrà saltata | {count} righe non hanno il nome del conto e verranno saltate",
+        "title": "Da quale conto provengono queste transazioni?",
+        "new": "Un nuovo conto",
+        "existing": "Un conto che ho già",
+        "column": "Ogni riga indica il suo conto",
+        "name": "Nome del conto",
+        "currency": "Valuta",
+        "column_question": "Quale di questi è il conto?",
+        "found": "Conti nel tuo file",
+        "currency_of": "Valuta di {name}",
+        "name_hint": "Puoi rinominarlo più tardi",
+        "name_placeholder": "ad es. Carta di tutti i giorni",
+        "currency_unknown": "Il file indica {code}, che qui non è configurata. Puoi aggiungerla nelle Impostazioni.",
+        "per_row": "Il tuo file indica il conto di ogni movimento",
+        "transactions": "{count} movimento | {count} movimenti",
+        "currency_question": "Quale di questi è la valuta?",
+        "currency_none": "Il mio file non indica la valuta",
+        "currency_from_file": "Il tuo file indica la valuta di ogni conto",
+        "currency_default": "I nuovi conti saranno in {currency}",
+        "currency_default_hint": "Il tuo file non indica la valuta",
+        "currency_new_accounts": "Valuta dei nuovi conti",
+        "status_existing": "Il tuo conto esistente · {code}",
+        "status_new": "Nuovo conto · {code}",
+        "change_currency": "Cambia valuta"
+      },
+      "date": {
+        "title": "Quando è avvenuto ogni pagamento?",
+        "question": "{example} è il {dmy} o il {mdy}?",
+        "skipped": "{count} riga non ha una data leggibile e verrà saltata | {count} righe non hanno una data leggibile e verranno saltate",
+        "choose": "Quale di questi è la data?"
+      },
+      "amount": {
+        "none_in": "Nessuno di questi sono entrate",
+        "none_out": "Nessuno di questi sono uscite",
+        "skipped": "{count} riga non ha un importo leggibile e verrà saltata | {count} righe non hanno un importo leggibile e verranno saltate",
+        "title": "Quanto è stato ogni pagamento?",
+        "single": "Un importo, meno per le spese",
+        "dual": "Entrate e uscite",
+        "money_in": "Entrate",
+        "money_out": "Uscite",
+        "separator_question": "Quanto vale {example}?",
+        "spending": "Le spese appaiono come: {example}",
+        "flip": "Inverti i segni",
+        "mode": "Come sono indicati gli importi",
+        "flip_hint": "Attivalo se la tua banca mostra i pagamenti senza segno meno",
+        "example_label": "Come appariranno i pagamenti",
+        "choose": "Quale di questi è l’importo?",
+        "choose_in": "Quale di questi sono le entrate?",
+        "choose_out": "Quale di questi sono le uscite?"
+      },
+      "category": {
+        "title": "Come sono suddivisi i pagamenti?",
+        "choose": "Quale di questi è la categoria?",
+        "none": "Il file non ha una categoria",
+        "none_found": "Il tuo file non ha categorie. Puoi suddividere le transazioni in categorie più tardi.",
+        "left_out": "Le categorie vengono tralasciate. Puoi suddividere le transazioni in categorie più tardi.",
+        "found": "Categorie nel tuo file",
+        "status_new": "Nuova categoria",
+        "status_existing": "La tua categoria esistente",
+        "kind_expense": "spesa",
+        "kind_income": "entrata",
+        "kind_both": "entrata e spesa"
+      },
+      "description": {
+        "none": "Il file non ha una descrizione",
+        "title": "A cosa serviva ogni pagamento?",
+        "choose": "Quale di questi dice a cosa serviva?"
+      },
+      "payee": {
+        "title": "Chi è stato pagato, o chi ti ha pagato?",
+        "choose": "Quale di questi dice chi è stato pagato?",
+        "none": "Il file non ha un beneficiario",
+        "none_found": "Il tuo file non dice chi è stato pagato. Puoi aggiungere i beneficiari più tardi.",
+        "left_out": "I beneficiari vengono tralasciati. Puoi aggiungerli più tardi.",
+        "found": "Beneficiari nel tuo file",
+        "status_new": "Nuovo beneficiario",
+        "status_existing": "Il tuo beneficiario esistente"
+      },
+      "extras": {
+        "title": "Il tuo file ha tag o etichette?",
+        "leave_out": "Non portare",
+        "role": {
+          "tag": "Tag",
+          "labels": "Etichette"
+        },
+        "separator_question": "Quando ci sono più etichette, sono separate da",
         "tab": "Tabulazione",
         "newline": "A capo",
-        "custom_label": "Separatore personalizzato"
+        "custom_separator": "Altro",
+        "role_hint": {
+          "tag": "Un progetto o un viaggio",
+          "labels": "Anche più di uno alla volta"
+        },
+        "answer": "Porteremo anche:",
+        "found": {
+          "tag": "Tag nel tuo file",
+          "labels": "Etichette nel tuo file"
+        },
+        "status_new": {
+          "tag": "Nuovo tag",
+          "labels": "Nuova etichetta"
+        },
+        "status_existing": {
+          "tag": "Il tuo tag esistente",
+          "labels": "La tua etichetta esistente"
+        },
+        "status_taken": {
+          "tag": "Tralasciato: è già un’etichetta",
+          "labels": "Tralasciata: è già un tag"
+        }
       },
-      "new_labels_count": "Questa importazione creerà {count} nuovo tag | Questa importazione creerà {count} nuovi tag"
+      "preview": {
+        "title": "Ecco cosa verrà aggiunto",
+        "nothing": "Per ora non verrà importato nulla.",
+        "skipped": "{count} verrà saltata | {count} verranno saltate",
+        "from_file": "Dal file:",
+        "looks_wrong": "Qualcosa non torna?",
+        "skip_row": "Salta questa riga",
+        "unskip_row": "Non saltare",
+        "fix_date": "Data di questa riga",
+        "fix_amount": "Importo di questa riga",
+        "no_description": "Nessuna descrizione",
+        "no_account": "Nessun conto scelto",
+        "import": "Importa {count} transazione | Importa {count} transazioni",
+        "importing": "Importazione…",
+        "amount_unreadable": "Questo importo non è leggibile",
+        "transactions": "Transazioni",
+        "range": "Dal {first} al {last}",
+        "accounts": "Conti",
+        "accounts_unavailable": "Non è stato possibile caricare i tuoi conti, quindi non è chiaro quali siano nuovi. Controlla la connessione e riprova.",
+        "categories": "Categorie",
+        "payees": "Beneficiari",
+        "new_count": "{count} da creare",
+        "all_existing": "esistono già",
+        "left_out": "Esclusa",
+        "row": "Riga {n}",
+        "list": "Transazioni da aggiungere",
+        "show_more": "Mostra {count} altra riga | Mostra altre {count} righe"
+      },
+      "skipped": {
+        "no_date": "Nessuna data leggibile",
+        "no_amount": "Nessun importo leggibile",
+        "no_account": "Nessun nome del conto",
+        "user_skipped": "Saltata da te",
+        "unconfirmed": "Inviata, ma la risposta è andata persa: controlla il conto",
+        "too_many_labels": "Più di 50 etichette"
+      },
+      "continue": "Continua",
+      "step_of": "Passo {n} di {total} · {title}",
+      "list_hint": "Tocca un passo per rispondere o cambiare la risposta.",
+      "check_button": "Controlla {count} transazione | Controlla {count} transazioni",
+      "ready": "{count} transazione pronta · {skipped} escluse | {count} transazioni pronte · {skipped} escluse",
+      "rows": "{count} riga | {count} righe",
+      "all_steps": "Tutti i passi",
+      "column_empty": "vuota",
+      "column_reference": "Un lungo numero di riferimento",
+      "other_parts": "Altre parti del file",
+      "nothing_fits": {
+        "date": "Niente nel file somiglia a una data, quindi ecco tutto.",
+        "amount": "Niente nel file somiglia a un importo, quindi ecco tutto.",
+        "account": "Niente nel file somiglia a un nome di conto, quindi ecco tutto.",
+        "category": "Niente nel file somiglia a una categoria, quindi ecco tutto.",
+        "description": "Niente nel file somiglia a una descrizione, quindi ecco tutto.",
+        "payee": "Niente nel file somiglia a un beneficiario, quindi ecco tutto.",
+        "tags": "Niente nel file somiglia a un tag o un'etichetta, quindi ecco tutto."
+      },
+      "only_one": {
+        "date": "Questa è l'unica parte del file che somiglia a una data.",
+        "amount": "Questa è l'unica parte del file che somiglia a un importo.",
+        "account": "Questa è l'unica parte del file che somiglia a un nome di conto.",
+        "category": "Questa è l'unica parte del file che somiglia a una categoria.",
+        "description": "Questa è l'unica parte del file che somiglia a una descrizione.",
+        "payee": "Questa è l'unica parte del file che somiglia a un beneficiario.",
+        "tags": "Questa è l'unica parte del file che somiglia a un tag o un'etichetta."
+      },
+      "now_used": "usato per {role}",
+      "summary": {
+        "not_chosen": "Non scelto",
+        "new_account": "Nuovo: {name} · {currency}",
+        "name_new_account": "Dai un nome al nuovo conto",
+        "none": "Nessuna descrizione",
+        "with": "Con {list}",
+        "nothing_extra": "Nient’altro",
+        "check": "{count} da importare · {skipped} escluse | {count} da importare · {skipped} escluse",
+        "from_account": "Da {name}",
+        "from_accounts": "Da {name} e {count} altro conto | Da {name} e altri {count} conti",
+        "nothing": "Nessuno",
+        "not_chosen_yet": "Non ancora scelto"
+      },
+      "from": "da «{name}»",
+      "change": "Modifica",
+      "done": "Fatto",
+      "names_more": "e altri {count}",
+      "status_left_out": "Tralasciato (conto condiviso)"
     },
     "import_result": {
       "success_title": "Importazione completata",
@@ -450,11 +639,13 @@
       "error_title": "Importazione non riuscita",
       "imported": "{count} transazione importata | {count} transazioni importate",
       "failed": "{count} transazione non importata | {count} transazioni non importate",
+      "unconfirmed": "{count} transazione è stata inviata, ma la risposta è andata persa: controlla il conto | {count} transazioni sono state inviate, ma la risposta è andata persa: controlla il conto",
       "errors_detail": "Dettagli degli errori",
       "row": "Riga",
       "rows": "Righe",
       "more": "altri",
-      "and_more": "e altri {count} errori"
+      "and_more": "e altri {count} errori",
+      "retry": "Riprova il resto"
     },
     "export_csv": {
       "export_csv_form": {
@@ -463,6 +654,187 @@
         "select_all": "Seleziona tutto",
         "deselect_all": "Deseleziona tutto"
       }
+    },
+    "ai_assigned": "Impostato dall'IA"
+  },
+  "debts": {
+    "list": {
+      "payments_left": "Manca {count} pagamento | Mancano {count} pagamenti",
+      "paid_off": "Estinto"
+    },
+    "form": {
+      "header": "Debito",
+      "intro": "Monitora un debito senza creare un conto. Potrai definire i dettagli in seguito.",
+      "currency": {
+        "label": "Valuta"
+      },
+      "start_date": {
+        "label": "Data di inizio",
+        "hint": "Quando è iniziato il debito",
+        "none": "Nessuna data",
+        "clear": "Cancella la data di inizio"
+      },
+      "amount_borrowed": {
+        "label": "Importo del debito"
+      },
+      "amount": {
+        "label": "Importo"
+      },
+      "payment": {
+        "label": "Pagamento",
+        "label_start": "Pagamento all'inizio",
+        "now": "Ora {amount}, dopo una variazione del tasso (scheda Saldo)."
+      },
+      "schedule": {
+        "label": "Si ripete",
+        "every": {
+          "weekly": "ogni settimana",
+          "biweekly": "ogni 2 settimane",
+          "monthly": "ogni mese",
+          "quarterly": "ogni trimestre",
+          "yearly": "ogni anno",
+          "none": "restituzione entro una data"
+        }
+      },
+      "return_by": {
+        "label": "Restituire entro",
+        "hint": "Il giorno entro cui restituire il debito",
+        "after_today": "Scegli una data successiva a oggi."
+      },
+      "last_payment_date": {
+        "label": "Data dell'ultimo pagamento",
+        "hint": "Quando finisce il debito",
+        "choose": "Scegli una data"
+      }
+    },
+    "details": {
+      "payments": "Pagamenti",
+      "payments_empty": "Ancora nessun pagamento",
+      "column": {
+        "date": "Data",
+        "amount": "Pagamento",
+        "interest": "Interessi",
+        "principal": "Capitale",
+        "balance": "Saldo"
+      },
+      "forecast": {
+        "show": "Mostra i pagamenti futuri",
+        "hide": "Nascondi i pagamenti futuri",
+        "with_plan": "Include i pagamenti anticipati pianificati in {budget}",
+        "regular_only": "Solo pagamenti regolari",
+        "overdue": "scaduto",
+        "recorded": "Registrati",
+        "more": "Mostra {count} altro pagamento | Mostra altri {count} pagamenti"
+      },
+      "mark_paid_off": "Segna come estinto",
+      "reopen": "Segna come attivo",
+      "paid_off_confirm": {
+        "title": "Segnare come estinto?",
+        "question": "Il saldo viene impostato a 0 dalla data qui sotto. I tuoi pagamenti restano invariati.",
+        "date": "Estinto il",
+        "error": {
+          "future": "La data di estinzione non può essere nel futuro.",
+          "before_start": "Scegli una data successiva all'inizio del debito ({date}).",
+          "before_statement": "Scegli una data uguale o successiva all'ultimo estratto conto ({date})."
+        }
+      },
+      "delete_confirm": {
+        "title": "Eliminare questo debito?",
+        "question": "Il debito e la sua cronologia vengono eliminati. I piani e le transazioni della sua categoria o busta restano invariati."
+      }
+    },
+    "terms": {
+      "finish_setup": "Completa la configurazione"
+    },
+    "balance": {
+      "econumo": "Saldo attuale",
+      "hint": "Confrontalo con l'estratto conto.",
+      "hint_none": "Confrontalo con quanto concordato.",
+      "enter": "Aggiungi un estratto conto",
+      "form": {
+        "balance": "Saldo dell'estratto conto",
+        "date": "Data dell'estratto conto",
+        "date_range": "Scegli una data successiva all'inizio del debito e non oltre oggi. Per cambiare l'importo del debito, modificalo nelle impostazioni.",
+        "save": "Riconcilia"
+      },
+      "column": {
+        "date": "Data",
+        "statement": "Estratto conto",
+        "econumo": "Econumo",
+        "difference": "Differenza"
+      },
+      "origin": "Importo del debito",
+      "paid_off": "Segnato come estinto",
+      "delete": "Elimina l'estratto conto del {date}",
+      "delete_confirm": {
+        "title": "Eliminare questo estratto conto?",
+        "question": "I pagamenti successivi alla sua data vengono di nuovo calcolati dal saldo precedente."
+      },
+      "delete_paid_off_confirm": {
+        "title": "Eliminare il segno di estinzione?",
+        "question": "Il debito torna attivo: il residuo viene ricalcolato dagli estratti conto precedenti e dai pagamenti."
+      }
+    },
+    "move": {
+      "action": "Sposta debito in…",
+      "title": "Sposta debito",
+      "hint": "Condizioni, estratti e variazioni del tasso si spostano con lui.",
+      "empty": "Nessun'altra categoria o busta può ricevere questo debito: serve una categoria di spesa fuori da una busta, o una busta, nella stessa valuta e senza un debito attivo.",
+      "envelope_note": "Tutte le sue spese contano come pagamenti"
+    },
+    "rates": {
+      "title": "Tasso attuale",
+      "from_start": "Dall'inizio",
+      "from_terms": "dalle condizioni del debito",
+      "column": {
+        "date": "Data",
+        "rate": "Tasso",
+        "payment": "Pagamento"
+      },
+      "form": {
+        "date": "Data",
+        "rate": "Tasso, % annuo",
+        "payment": "Pagamento",
+        "save": "Aggiungi"
+      },
+      "delete": "Elimina la variazione del tasso del {date}",
+      "delete_confirm": {
+        "title": "Eliminare questa variazione del tasso?",
+        "question": "I pagamenti successivi alla sua data vengono di nuovo calcolati con il tasso e il pagamento precedenti."
+      },
+      "per_month": "{amount} al mese",
+      "add": "Aggiungi una variazione del tasso"
+    },
+    "review": {
+      "progress": "{paid} di {total} pagati",
+      "progress_repaid": "{paid} di {total} pagati ({repaid} di {borrowed})",
+      "owed_now": "Debito attuale: {amount}",
+      "paid_so_far": "Pagato finora",
+      "paid_off_on": "Estinto il {date}",
+      "not_set_up": "Aggiungi l'importo del debito e le sue date per vedere i pagamenti rimanenti",
+      "loan": "Debito",
+      "borrowed": "Importo del debito",
+      "next_payment": "Prossimo pagamento",
+      "last_payment": "Ultimo pagamento",
+      "last_payment_contract": "da contratto: {date}",
+      "start_date": "Data di inizio",
+      "from_first_payment": "Dal primo pagamento",
+      "paid_extra": "Pagato in anticipo",
+      "left": "Restano {amount}",
+      "left_return_by": "Restano {amount} · restituire entro {date}",
+      "monthly_to_finish": "≈ {amount} al mese per finire in tempo",
+      "planned_extra": "Pagamenti anticipati pianificati",
+      "danger": {
+        "title": "Zona pericolosa",
+        "paid_off": "Il saldo va a 0 e il conteggio dei pagamenti si ferma.",
+        "delete": "Elimina il debito e la sua cronologia; le transazioni registrate restano.",
+        "reopen": "Riattiva il debito: puoi modificarlo e i suoi pagamenti contano di nuovo."
+      },
+      "tab": {
+        "overview": "Panoramica",
+        "balance": "Saldo",
+        "settings": "Impostazioni"
+      }
     }
   },
   "recurring": {
@@ -470,6 +842,11 @@
       "form": {
         "schedule": {
           "label": "Si ripete"
+        },
+        "ends_on": {
+          "label": "Termina il",
+          "placeholder": "Mai",
+          "clear": "Cancella data di fine"
         }
       }
     },
@@ -486,19 +863,44 @@
       "skip": "Salta"
     },
     "make_recurring": "Rendi ricorrente",
-    "not_posted": "Non registrata"
+    "not_posted": "Non registrata",
+    "complete": "Concludi",
+    "complete_now": "Concludi ora",
+    "uncomplete": "Riprendi",
+    "complete_confirm": {
+      "title": "Concludere questa transazione ricorrente?",
+      "body": "Non sono previsti altri pagamenti. Le transazioni già registrate restano.",
+      "confirm": "Concludi"
+    },
+    "until": "Fino al {date}",
+    "ended": "Conclusa il {date}"
   },
   "inbox": {
     "title": "Posta in arrivo",
     "open": "Posta in arrivo, {count} in attesa",
     "empty": "Nessuna nuova notifica",
+    "failed_writes": {
+      "kind_create": "Aggiunta",
+      "kind_update": "Modifica",
+      "kind_delete": "Eliminazione",
+      "delete_generic": "Transazione eliminata",
+      "limit": "{name}: piano di {amount} ({period})",
+      "limit_generic": "Piano di {amount} ({period})",
+      "limit_cleared": "{name}: piano rimosso ({period})",
+      "limit_cleared_generic": "Piano rimosso ({period})",
+      "retry": "Riprova",
+      "discard": "Scarta",
+      "reason_unknown": "Il server ha rifiutato questa modifica."
+    },
     "sections": {
       "due": "Transazioni programmate",
       "sharing": "Condivisioni",
       "sync": "Problemi di sincronizzazione",
       "failed": "Importazioni non riuscite",
       "to_review": "Da rivedere",
-      "skipped": "Saltati ({count})"
+      "failed_writes": "Non salvato",
+      "skipped": "Saltati ({count})",
+      "suggested_rules": "Regole suggerite"
     },
     "due": {
       "overdue": "Scaduto · {date}",
@@ -523,7 +925,7 @@
     "data_page": {
       "menu_item": "Importa ed esporta",
       "header": "Importa ed esporta",
-      "sync_all": "Sincronizza connessioni bancarie",
+      "sync_all": "Sincronizza SimpleFIN",
       "history": "Cronologia importazioni",
       "sync_all_done": "{imported} importate, {matched} abbinate, {failed} non riuscite"
     },
@@ -634,15 +1036,21 @@
     "simplefin": {
       "menu_item": "SimpleFIN",
       "title": "SimpleFIN",
-      "intro": "Collega una banca tramite SimpleFIN Bridge. Le tue credenziali del bridge sono cifrate su questo dispositivo con una passphrase che solo tu conosci; il server le memorizza cifrate e le vede solo per la durata di una sincronizzazione.",
-      "forget_device": "Dimentica questo dispositivo",
+      "intro": "Configura la sincronizzazione tramite SimpleFIN Bridge. Le tue credenziali SimpleFIN sono cifrate su questo dispositivo con una passphrase che solo tu conosci; il server le memorizza cifrate.",
+      "disclaimer": "Econumo non è affiliato a SimpleFIN. SimpleFIN Bridge è un servizio di terze parti con i propri termini; lo usi a tuo rischio.",
+      "insecure": "SimpleFIN richiede che Econumo sia aperto tramite https (o su localhost): il browser cifra le tue credenziali SimpleFIN solo su una pagina sicura. Chiedi al tuo amministratore di servire Econumo tramite https.",
+      "disconnect": "Disconnetti",
+      "disconnect_full": "Disconnetti SimpleFIN",
+      "disconnect_modal": {
+        "title": "Disconnettere SimpleFIN?",
+        "question": "La connessione SimpleFIN verrà rimossa da Econumo. Le transazioni già importate resteranno."
+      },
       "connect": {
-        "intro": "Incolla il token di configurazione del tuo account SimpleFIN Bridge e scegli una passphrase. La passphrase non viene mai inviata al server — se la dimentichi, dovrai riconnetterti con un nuovo token di configurazione.",
         "reconnect_intro": "Incolla un nuovo token di configurazione da SimpleFIN Bridge. La connessione precedente sarà sostituita; le associazioni dei tuoi conti vengono mantenute.",
         "token_label": "Token di configurazione",
         "token_placeholder": "aHR0cHM6Ly9…",
-        "token_help": "SimpleFIN Bridge → Nuova connessione → copia il token di configurazione. Un token può essere usato una sola volta.",
-        "forgot_passphrase": "Ho dimenticato la passphrase — impostane una nuova",
+        "token_help": "{bridge} → Nuova connessione → copia il token di configurazione. Un token può essere usato una sola volta.",
+        "forgot_passphrase": "Ho dimenticato la passphrase, impostane una nuova",
         "passphrase_new": "Passphrase",
         "passphrase_existing": "La tua passphrase",
         "passphrase_confirm": "Ripeti la passphrase",
@@ -666,15 +1074,15 @@
       },
       "accounts": {
         "header": "Conti",
-        "empty": "Il bridge non ha ancora segnalato conti.",
-        "needs_mapping": "Non associate",
+        "empty": "SimpleFIN non ha ancora segnalato conti.",
+        "needs_mapping": "Non associati",
         "state": {
           "ignored": "Ignorato"
         },
         "taps": "{count} transazione | {count} transazioni",
         "waiting": "{count} da rivedere",
         "map": "Associa a un conto",
-        "mapped_to": "associata a",
+        "mapped_to": "associato a",
         "remap": "Riassocia",
         "ignore": "Ignora",
         "unlink": "Dissocia",
@@ -693,6 +1101,8 @@
         "button": "Sincronizza ora",
         "running": "Sincronizzazione…",
         "from": "Da",
+        "since": "Sincronizza le transazioni dal {date}",
+        "change": "Cambia",
         "last_synced": "Ultima sincronizzazione {date}",
         "never": "Mai sincronizzato",
         "done_toast": "{imported} importate, {matched} abbinate"
@@ -746,15 +1156,25 @@
       "header": "Importata da"
     },
     "rules": {
-      "field": { "external_payee": "Beneficiario", "description": "Descrizione" },
-      "type": { "contains": "contiene", "prefix": "inizia con", "exact": "è esattamente" },
-      "action": { "classify": "Classifica", "skip": "Salta" },
+      "field": {
+        "external_payee": "Beneficiario",
+        "description": "Descrizione"
+      },
+      "type": {
+        "contains": "contiene",
+        "prefix": "inizia con",
+        "exact": "è esattamente"
+      },
+      "action": {
+        "classify": "Classifica",
+        "skip": "Salta"
+      },
       "prompt": {
         "title": "Crea una regola di importazione",
         "changed_category": "Hai impostato la categoria su {name}. Vuoi creare una regola per importazioni simili?",
         "changed_payee": "Hai impostato il beneficiario su {name}. Vuoi creare una regola per importazioni simili?",
         "changed_tag": "Hai impostato il tag su {name}. Vuoi creare una regola per importazioni simili?",
-        "changed_labels": "Hai aggiunto i tag {names}. Vuoi creare una regola per importazioni simili?",
+        "changed_labels": "Hai aggiunto le etichette {names}. Vuoi creare una regola per importazioni simili?",
         "existing_rule": "Questa transazione è stata classificata dalla regola «{rule}».",
         "match_count": "Corrisponde a {count} transazioni in questa importazione",
         "not_now": "Non ora",
@@ -781,8 +1201,8 @@
         "case_sensitive": "Distingui maiuscole e minuscole",
         "category": "Categoria",
         "payee": "Beneficiario",
-        "tag": "Tag di budget",
-        "labels": "Tag per i report",
+        "tag": "Tag",
+        "labels": "Etichette",
         "match_count": "Corrisponde a {count} transazioni importate",
         "when": "Quando",
         "then": "Allora",
@@ -813,7 +1233,25 @@
       "waiting": "Questa transazione è in attesa nella posta in arrivo.",
       "deleted": "Questa transazione è stata importata e poi eliminata.",
       "create": "Crea transazione",
-      "unavailable": "Questa transazione è stata importata, ma non è disponibile per te."
+      "unavailable": "Questa transazione è stata importata, ma non è disponibile per te.",
+      "account": "Conto",
+      "reimport": "Importa di nuovo",
+      "reimport_hint": "Importala di nuovo per aggiungerla, o per abbinarla a una transazione inserita da te, come un trasferimento.",
+      "reimported": {
+        "created": "Importata di nuovo",
+        "matched": "Abbinata a una transazione esistente",
+        "queued": "Importata di nuovo; è in attesa nella posta in arrivo",
+        "skipped": "Non aggiunta: corrisponde a una regola di esclusione o a un conto ignorato"
+      }
+    },
+    "suggestions": {
+      "dismiss": "Ignora",
+      "hint": "Regole suggerite dall'IA per le transazioni importate automaticamente. Tocca una regola per rivederla e salvarla.",
+      "new_payee": "{name} (nuovo)",
+      "payee_archived": "Il beneficiario suggerito è archiviato. Scegli un beneficiario oppure chiudi.",
+      "payee_gone": "Il beneficiario scelto non esiste più. Scegli un beneficiario oppure chiudi.",
+      "prompt_summary": "Suggerita per {count} transazione | Suggerita per {count} transazioni",
+      "transactions": "{count} transazione | {count} transazioni"
     }
   },
   "user": {
@@ -1057,6 +1495,39 @@
             "label": "Aiuta a migliorare Econumo",
             "description": "Le statistiche di utilizzo ci mostrano quali funzioni dell'app sono le più usate e cosa migliorare.",
             "promise": "I tuoi dati finanziari e personali restano privati e non finiscono nelle statistiche."
+          },
+          "ai": {
+            "menu_item": "Funzioni IA",
+            "label": "Usa le funzioni IA",
+            "description": "L'IA ti aiuta a tenere in ordine le tue finanze e rende Econumo più facile da usare.",
+            "promise": "Econumo invia all’IA solo ciò che serve a una funzione e ti chiede il permesso o ti avvisa prima di inviare i tuoi dati finanziari.",
+            "suggest_rules_label": "Suggerisci regole",
+            "suggest_fill_label": "Categorizza automaticamente",
+            "info_button": "Quali dati usa l’IA",
+            "info_sees": "L’IA vede:",
+            "info_payee": "il testo dell’esercente che la tua banca dà alla transazione",
+            "info_type": "se è un’entrata o una spesa",
+            "info_account": "il nome e la valuta del conto",
+            "info_categories": "i nomi delle tue categorie",
+            "info_payees": "i nomi dei tuoi beneficiari che potrebbero corrispondere",
+            "info_locale": "la tua lingua e il tuo fuso orario",
+            "info_never": "Mai inviati: importi, saldi, piani di budget, date, note o descrizioni, il tuo nome o la tua email.",
+            "info_imports_shared": "Suggerisci regole e Categorizza automaticamente usano le stesse richieste all’IA; con entrambe disattivate, non vengono fatte.",
+            "suggest_rules_info": "Propone una regola di importazione per un esercente le cui transazioni importate non hanno categoria. Nulla cambia finché non la salvi.",
+            "suggest_fill_info": "Compila la categoria e il beneficiario delle nuove transazioni importate che nessuna regola ha categorizzato.",
+            "suggest_icons_label": "Suggerisci icone",
+            "suggest_icons_info": "Sceglie un’icona per una categoria, un conto o una busta che aggiungi o importi senza sceglierne una, e ne suggerisce una mentre ne scrivi il nome. Un’icona che hai scelto non viene mai cambiata.",
+            "info_icon_name": "il nome della categoria, del conto o della busta",
+            "info_icon_type": "il tipo di una categoria: entrata o spesa",
+            "info_icon_currency": "la valuta di un conto",
+            "import_files_label": "Analizza i file importati",
+            "import_files_info": "Riconosce le colonne di un file che importi (data, importo, beneficiario e così via), così non devi abbinarle a mano. Anche la lettura degli estratti conto in PDF userà questo interruttore.",
+            "info_import_files_row": "la prima riga del file: i nomi delle colonne o, se non ne ha, le celle di testo della prima transazione",
+            "info_import_files_types": "che tipo di valori contiene ogni colonna (date, numeri, testo o niente) e se i suoi numeri includono valori negativi",
+            "info_language": "la tua lingua",
+            "info_import_files_never": "Mai inviati: le altre righe del file, importi, saldi, il tuo nome o la tua email.",
+            "suggest_fill_info_new_payee": "Se l’esercente è un marchio noto per cui non hai ancora un beneficiario, ne viene creato uno nuovo.",
+            "suggest_rules_info_new_payee": "Una regola suggerita può proporre un nuovo beneficiario per un marchio noto; viene creato solo quando salvi la regola."
           }
         }
       }
@@ -1144,10 +1615,6 @@
       "callback": {
         "signing_in": "Accesso in corso…"
       },
-      "app_return": {
-        "title": "Accesso completato: torna all'app Econumo.",
-        "open_app": "Apri l'app"
-      },
       "provider_name": {
         "google": "Google",
         "apple": "Apple",
@@ -1169,46 +1636,129 @@
     }
   },
   "onboarding": {
-    "header": "Per iniziare",
-    "title": "Benvenuto in Econumo!",
-    "complete": "Completa la configurazione",
-    "add_account": "Aggiungi conto",
-    "import_transactions": "Importa transazioni",
-    "steps": {
-      "accounts": {
-        "title": "Aggiungi i tuoi conti",
-        "text": "Per cominciare, puoi aggiungere un conto premendo il pulsante qui sotto. In alternativa, puoi sempre andare alla pagina <settings>Impostazioni</settings> -> <accounts>Conti</accounts> per gestire i tuoi conti e organizzarli in cartelle."
-      },
-      "transactions": {
-        "title": "Inserisci la tua prima transazione",
-        "text": "Puoi inserire le transazioni selezionando un conto nella barra laterale a sinistra e premendo il pulsante <action>Aggiungi transazione</action>.",
-        "hint": "Puoi creare categorie, tag e beneficiari direttamente dalla finestra della transazione: inserisci il nome e premi Invio."
-      },
-      "classifications": {
-        "title": "Gestisci categorie, tag e beneficiari",
-        "text": "Per gestire categorie, tag e beneficiari, vai su <settings>Impostazioni</settings> -> <categories>Categorie</categories>, <tags>Tag</tags> o <payees>Beneficiari</payees>. Puoi anche ordinarli o archiviarli se necessario."
-      },
-      "avatar": {
-        "title": "Aggiorna il tuo avatar",
-        "text": "Scegli un'icona e un colore per il tuo avatar: ti rappresenta nei conti condivisi. <choose>Scegli il tuo avatar</choose>"
-      },
-      "connections": {
-        "title": "Collegati al tuo partner",
-        "text": "Per collegarti al tuo partner e gestire insieme l'accesso al budget o ai conti, vai su <settings>Impostazioni</settings> -> <connections>Accesso condiviso</connections>."
-      },
-      "budget": {
-        "title": "Crea il tuo budget",
-        "text": "Puoi creare il tuo primo budget nella pagina <budget>Budget</budget>.",
-        "text_secondary": "Inoltre, nella pagina <settings>Impostazioni</settings> -> <budgets>Budget</budgets> puoi gestire i tuoi budget, l'accesso condiviso e altro ancora."
-      }
+    "categories": {
+      "groceries": "Spesa",
+      "housing": "Casa",
+      "utilities": "Utenze",
+      "transport": "Trasporti",
+      "eating_out": "Ristoranti",
+      "health": "Salute",
+      "shopping": "Shopping",
+      "entertainment": "Intrattenimento",
+      "kids": "Figli",
+      "pets": "Animali",
+      "subscriptions": "Abbonamenti",
+      "salary": "Stipendio",
+      "bonus": "Bonus",
+      "other_income": "Altre entrate"
     },
-    "user_guide": {
-      "accounts": "Guida utente: conti",
-      "transactions": "Guida utente: transazioni",
-      "classifications": "Guida utente: classificazione",
-      "user_profile": "Guida utente: profilo utente",
-      "shared_access": "Guida utente: accesso condiviso",
-      "budgets": "Guida utente: budget"
+    "archive_folder": "Archivio",
+    "budget_name": "Il mio budget",
+    "accounts": {
+      "heading": "Dove sono i tuoi soldi adesso?",
+      "subtext": "Bastano i saldi attuali, non serve la cronologia.",
+      "name_label": "Nome del conto",
+      "balance_label": "Saldo",
+      "balance_invalid": "Inserisci un numero, ad esempio 1234,50",
+      "currency_title": "Valuta",
+      "add": "Aggiungi conto",
+      "default_cash": "Contanti",
+      "balance_of": "Saldo di {name}"
+    },
+    "categories_step": {
+      "heading": "In cosa spendi?",
+      "subtext": "Rimuovi ciò che non ti serve. Potrai modificare questo elenco più tardi.",
+      "expenses": "Spese",
+      "income": "Entrate",
+      "name_label": "Nome della categoria",
+      "icon_label": "Cambia icona",
+      "reorder_label": "Riordina {name}",
+      "add_placeholder": "Aggiungi le tue"
+    },
+    "currencies": {
+      "title": "Valute",
+      "main_title": "Valuta principale",
+      "add": "Aggiungi valuta",
+      "hint": "Seleziona le valute che usi più spesso. Potrai aggiungerne altre in seguito nelle Impostazioni.",
+      "selected": "Valute selezionate",
+      "main_label": "Valuta principale: {code}",
+      "main_suffix": "Principale",
+      "make_main": "Imposta come principale",
+      "chips_hint": "Tocca una valuta per renderla principale o rimuoverla."
+    },
+    "steps_nav": {
+      "title": "Per iniziare",
+      "progress": "Per iniziare · {current} di {total}",
+      "complete_setup": "Completa la configurazione",
+      "optional": "facoltativo",
+      "import": "Importa",
+      "categories": "Categorie",
+      "accounts": "Conti",
+      "plan": "Budget e piano",
+      "home_screen": "Installa l'app",
+      "connect": "Collega",
+      "menu": "Menu",
+      "finish": "Fine",
+      "state_done": "fatto",
+      "state_skipped": "saltato"
+    },
+    "import_step": {
+      "heading": "Porta la tua cronologia",
+      "text": "Hai un export CSV della tua banca o di un'altra app? Crea conti, categorie e transazioni in un colpo solo.",
+      "choose": "Scegli un file CSV",
+      "no_file": "Non ne ho uno",
+      "drop_here": "oppure trascinalo qui",
+      "not_csv": "Qui si possono importare solo file CSV."
+    },
+    "install_step": {
+      "heading": "Econumo a portata di tap",
+      "text": "Aggiungilo alla schermata Home per registrare un caffè in pochi secondi.",
+      "install": "Installa",
+      "done": "Fatto"
+    },
+    "connect_step": {
+      "heading": "Collega i tuoi conti",
+      "text": "Lascia che le transazioni arrivino da sole invece di digitarle.",
+      "apple_wallet": {
+        "title": "Apple Wallet",
+        "text": "Un'automazione di Comandi Rapidi sul tuo iPhone invia ogni pagamento Apple Pay a Econumo.",
+        "link": "Configura Apple Wallet"
+      },
+      "simplefin": {
+        "title": "SimpleFIN",
+        "text": "SimpleFIN Bridge è un servizio di terze parti a pagamento che si collega alla tua banca (soprattutto negli Stati Uniti e in Canada). Econumo ne importa le transazioni a ogni sincronizzazione.",
+        "link": "Configura SimpleFIN",
+        "site": "Sito di SimpleFIN Bridge"
+      },
+      "mcp": {
+        "title": "Assistenti IA (MCP)",
+        "text": "Aggiungi questo indirizzo a Claude, ChatGPT o un'altra app compatibile con MCP per gestire le tue finanze."
+      },
+      "copy": "Copia",
+      "copied": "Copiato",
+      "later": "Puoi configurarli in seguito nelle Impostazioni.",
+      "finish": "Completa la configurazione"
+    },
+    "retry": "Riprova",
+    "save_continue": "Salva e continua",
+    "skip": "Salta",
+    "archive": "Archivia",
+    "restore": "Ripristina",
+    "archive_label": "Archivia {name}",
+    "restore_label": "Ripristina {name}",
+    "archived": "In archivio",
+    "remove": "Rimuovi",
+    "remove_label": "Rimuovi {name}",
+    "plan_step": {
+      "heading": "Pianifica questo mese",
+      "subtext": "Inserisci importi indicativi previsti: potrai modificarli più tardi.",
+      "income": "Entrate · {month}",
+      "expenses": "Spese · {month}",
+      "needs_account": "Un budget richiede almeno un conto. Aggiungine uno prima.",
+      "add_account": "Aggiungi un conto",
+      "no_categories": "Non ci sono ancora categorie da pianificare. Aggiungine prima alcune.",
+      "add_categories": "Aggiungi categorie",
+      "amount_invalid": "Inserisci un importo pari a zero o superiore, ad esempio 250,50"
     }
   },
   "budgets": {
@@ -1218,6 +1768,7 @@
         "accounts_included": "{count} di {total} inclusi",
         "accounts_hidden": "In cartelle nascoste",
         "accounts_locked_hint": "I conti con transazioni nei mesi passati non possono essere rimossi",
+        "debts_note": "I debiti sono mostrati per nome, con pagamenti e saldi, a tutti coloro che hanno accesso a questo budget.",
         "savings": {
           "label": "Conti di risparmio",
           "description": "Il denaro trasferito su questi conti conta come risparmiato, non come speso.",
@@ -1423,8 +1974,9 @@
             }
           },
           "labels": {
-            "heading": "Tag per i report",
-            "info": "I tag di reportistica mostrano in cosa finiscono i tuoi soldi. Contrassegna persone, animali o luoghi — un figlio, un cane, una seconda casa — e scopri quanto spendi. Una transazione può avere diversi tag di reportistica."
+            "heading": "Etichette",
+            "info": "Le etichette mostrano in cosa finiscono i tuoi soldi. Contrassegna persone, animali o luoghi — un figlio, un cane, una seconda casa — e scopri quanto spendi. Una transazione può avere diverse etichette.",
+            "empty": "Nessuna spesa con etichette questo mese"
           },
           "uncategorized": {
             "info": "Spese ancora senza categoria. Assegna una categoria a queste transazioni e passeranno nel budget qui sopra, dove potrai pianificarle."
@@ -1528,6 +2080,23 @@
         "saved": "Risparmiato",
         "balance_hint": "Saldo a fine mese."
       },
+      "debts": {
+        "payoff_by": "Estinzione prevista: {date}",
+        "left": "Restano {amount}",
+        "left_return_by": "Restano {amount} · restituire entro {date}",
+        "payments_left": "Manca {count} pagamento | Mancano {count} pagamenti",
+        "extra_effect": "Estinto {months} mese prima, {amount} di interessi in meno | Estinto {months} mesi prima, {amount} di interessi in meno",
+        "extra_effect_earlier": "Estinto {months} mese prima | Estinto {months} mesi prima",
+        "track": "Monitora come debito",
+        "details": "Dettagli",
+        "debt_details": "Dettagli del debito",
+        "delete": "Elimina debito",
+        "past": "Debiti passati ({count})",
+        "past_title": "Debiti passati",
+        "borrowed": "Importo del debito: {amount}",
+        "section": "Debito",
+        "not_set_up": "Non ancora configurato"
+      },
       "phone": {
         "row_aria": "{name}, budget {budget}, speso {spent}",
         "child_aria": "{name}, speso {spent}",
@@ -1582,6 +2151,9 @@
           "header": "Archiviati"
         }
       }
+    },
+    "limit": {
+      "not_saved": "Non salvato"
     }
   },
   "reports": {
@@ -1807,12 +2379,12 @@
     "tags": {
       "pages": {
         "settings": {
-          "menu_item": "Tag",
-          "header": "Tag",
-          "info": "I tag di budget ti aiutano a pianificare un progetto o un evento: una vacanza, un matrimonio, una ristrutturazione. Una transazione può avere un solo tag di questo tipo, così puoi pianificarne la spesa complessiva. I tag di reportistica mostrano dove finiscono i tuoi soldi: contrassegna persone, animali o luoghi. Una transazione può averne diversi — non partecipano al budget.",
-          "section_budget": "Tag di budget",
-          "section_reporting": "Tag per i report",
-          "create_tag": "Crea tag",
+          "menu_item": "Tag ed etichette",
+          "header": "Tag ed etichette",
+          "info": "I tag ti aiutano a pianificare un progetto o un evento: una vacanza, un matrimonio, una ristrutturazione. Una transazione può avere un solo tag, così puoi pianificarne la spesa complessiva. Le etichette mostrano dove finiscono i tuoi soldi: contrassegna persone, animali o luoghi. Una transazione può avere diverse etichette — non partecipano al budget.",
+          "section_budget": "Tag",
+          "section_reporting": "Etichette",
+          "create_tag": "Crea tag o etichetta",
           "archived_item": "Archiviato"
         }
       },
@@ -1831,15 +2403,15 @@
       "forms": {
         "tag": {
           "kind": {
-            "tag": "Tag di budget",
-            "label": "Tag per i report",
-            "tag_option": "Tag di budget",
+            "tag": "Tag",
+            "label": "Etichetta",
+            "tag_option": "Tag",
             "tag_hint": "Pianifica un progetto o un evento. Un solo tag per transazione.",
-            "label_option": "Tag di reportistica",
-            "label_hint": "Analizza in cosa sono finiti i soldi. Sono ammessi più tag per transazione.",
-            "locked_note": "Lo scopo di un tag non può essere modificato dopo la creazione."
+            "label_option": "Etichetta",
+            "label_hint": "Analizza in cosa sono finiti i soldi. Sono ammesse più etichette per transazione.",
+            "locked_note": "Dopo la creazione, un tag non può diventare un’etichetta, né un’etichetta un tag."
           },
-          "add_button": "Aggiungi tag",
+          "add_button": "Aggiungi tag o etichetta",
           "name": {
             "label": "Nome",
             "validation": {
@@ -1858,20 +2430,20 @@
       },
       "modals": {
         "edit": {
-          "header": "Modifica tag"
+          "header": "Modifica etichetta"
         },
         "create": {
-          "header": "Nuovo tag"
+          "header": "Nuova etichetta"
         },
         "delete": {
-          "title": "Eliminare il tag?"
+          "title": "Eliminare l’etichetta?"
         }
       },
       "forms": {
         "label": {
           "name": {
             "validation": {
-              "invalid_name": "Il nome del tag deve contenere da 3 a 64 caratteri"
+              "invalid_name": "Il nome dell’etichetta deve contenere da 3 a 64 caratteri"
             }
           }
         }
@@ -2051,7 +2623,7 @@
       "categories": "Categorie",
       "payees": "Beneficiari",
       "tags": "Tag",
-      "labels": "Tag per i report",
+      "labels": "Etichette",
       "recurring": "Ricorrenti",
       "transactions": "Transazioni"
     },
@@ -2109,6 +2681,9 @@
       "portal": "Gestisci l'abbonamento",
       "status": {
         "trial": "L'abbonamento scade il {date}",
+        "trial_ends": "La prova scade il {date}",
+        "renews": "Si rinnova il {date}",
+        "active": "Abbonamento attivo",
         "readonly": "Scaduto"
       }
     },
@@ -2127,9 +2702,14 @@
     "consent": {
       "title": "Collega un'app a Econumo",
       "wantsAccess": "vuole accedere al tuo account Econumo.",
+      "official": "Ufficiale",
       "redirect": "Dopo il tuo consenso verrai reindirizzato a {host}.",
       "loopback": "Dopo il tuo consenso tornerai a un'app su questo computer.",
-      "fullAccess": "Potrà leggere e modificare tutti i tuoi dati di Econumo.",
+      "unverified": "Registrata dall'app stessa. Econumo non verifica il suo nome; controlla l'indirizzo qui sotto.",
+      "unverifiedLoopback": "Registrata dall'app stessa. Econumo non verifica il suo nome.",
+      "wantsRead": "vuole leggere i tuoi dati di Econumo.",
+      "readAccess": "Non potrà modificare nulla.",
+      "fullAccess": "Potrà leggere e modificare i tuoi dati.",
       "signedInAs": "Accesso effettuato come {email}",
       "switchAccount": "Non sei tu? Cambia account",
       "allow": "Consenti",
@@ -2154,6 +2734,7 @@
       "lastUsed": "Ultimo utilizzo {when}",
       "loopback": "Funziona su questo computer",
       "returnsTo": "Ti riporta a {host}",
+      "official": "Ufficiale",
       "menuItem": "App connesse"
     }
   },
@@ -2189,6 +2770,70 @@
   "whatsNew": {
     "notice": "Novità della {version}",
     "dismiss": "Ignora"
+  },
+  "appLock": {
+    "settings": {
+      "menu_item": "Blocco app",
+      "title": "Blocco app",
+      "on": "Attivato",
+      "off": "Disattivato",
+      "about": "Il blocco protegge Econumo solo su questo dispositivo. Se dimentichi il PIN o la sequenza, dovrai accedere di nuovo. Non cifra i dati salvati sul dispositivo.",
+      "enabled_label": "Blocco app",
+      "enabled_hint": "Chiedi un PIN o una sequenza all'apertura di Econumo",
+      "change_secret": "Cambia PIN o sequenza",
+      "pin_changed": "PIN cambiato",
+      "pattern_changed": "Sequenza cambiata",
+      "lock_after": {
+        "label": "Blocca dopo",
+        "immediately": "Subito",
+        "one_minute": "1 minuto",
+        "five_minutes": "5 minuti",
+        "fifteen_minutes": "15 minuti"
+      },
+      "dialog": {
+        "create_title": "Scegli un PIN",
+        "create_title_pattern": "Disegna una sequenza",
+        "new_title": "Scegli un nuovo PIN",
+        "new_title_pattern": "Disegna una nuova sequenza",
+        "current_title": "Inserisci il PIN attuale",
+        "current_title_pattern": "Disegna la sequenza attuale",
+        "confirm_title": "Inserisci di nuovo il PIN",
+        "confirm_title_pattern": "Disegna di nuovo la sequenza",
+        "pin_hint": "Da 4 a 8 cifre",
+        "pattern_hint": "Collega almeno 4 punti",
+        "mismatch": "I PIN non coincidono. Riprova.",
+        "mismatch_pattern": "Le sequenze non coincidono. Riprova.",
+        "kind_pin": "PIN",
+        "kind_pattern": "Sequenza",
+        "save": "Salva"
+      }
+    },
+    "lock_screen": {
+      "title": "Inserisci il PIN",
+      "title_pattern": "Disegna la sequenza",
+      "wrong_pin": "PIN errato",
+      "wrong_pattern": "Sequenza errata",
+      "attempts_left": "Rimane {count} tentativo | Rimangono {count} tentativi",
+      "try_again_in": "Riprova tra {time}",
+      "forgot_pin": "PIN dimenticato?",
+      "forgot_pattern": "Sequenza dimenticata?",
+      "forgot_title": "Uscire per reimpostare il PIN?",
+      "forgot_title_pattern": "Uscire per reimpostare la sequenza?",
+      "forgot_question": "Dovrai accedere di nuovo.",
+      "forgot_confirm": "Esci"
+    },
+    "pin_pad": {
+      "entered": "Cifre inserite: {count}",
+      "delete": "Cancella cifra",
+      "continue": "Continua"
+    },
+    "pattern_pad": {
+      "grid": "Sequenza",
+      "dot": "Punto {n}",
+      "too_short": "Collega almeno 4 punti",
+      "clear": "Cancella",
+      "done": "Fatto"
+    }
   },
   "errors": {
     "common": {
@@ -2229,6 +2874,7 @@
       "folder_side_mixed": "Una cartella non può contenere contemporaneamente entrate e uscite",
       "envelope_member_not_category": "Solo una categoria può essere aggiunta a una busta",
       "savings_folder_not_allowed": "I conti di risparmio non possono essere inseriti in una cartella",
+      "element_has_debt": "Una categoria con un debito non può essere spostata in una busta. Segna prima il debito come estinto.",
       "account_not_removable": "Questo conto ha transazioni nei mesi passati e non può più essere rimosso dal budget",
       "savings_account_not_member": "I conti di risparmio devono essere tuoi conti in questo budget",
       "savings_removal_unconfirmed": "Questo elimina gli importi pianificati e i commenti dei conti di risparmio che hai disattivato o rimosso da questo budget; conferma per continuare",
@@ -2237,7 +2883,8 @@
       "end_before_start": "Il mese finale precede l'inizio del budget",
       "invalid_period_start_day": "Scegli un giorno da 1 a 28",
       "comment_not_found": "Commento non trovato",
-      "comment_forbidden": "Non puoi modificare questo commento"
+      "comment_forbidden": "Non puoi modificare questo commento",
+      "id_in_use": "Questo identificativo di budget è già in uso"
     },
     "category": {
       "name_length": "Il nome della categoria deve contenere da {min} a {max} caratteri",
@@ -2263,32 +2910,51 @@
       "not_available": "La valuta non è disponibile",
       "in_use": "La valuta è in uso e non può essere eliminata",
       "base_immutable": "La valuta di base non può essere modificata",
-      "cannot_be_hidden": "Questa valuta non può essere nascosta"
+      "cannot_be_hidden": "Questa valuta non può essere nascosta",
+      "rate_range_order": "La data di fine non può precedere la data di inizio",
+      "rate_range_too_long": "L'intervallo di date può essere al massimo di {max} giorni"
     },
     "import": {
       "source_not_found": "Apple Wallet non è collegato. Collegalo prima in Impostazioni → Apple Wallet.",
       "provider_unsupported": "Questo provider di importazione non è supportato.",
-      "account_link_exists": "Questa carta è già collegata.",
-      "currency_mismatch": "La valuta della carta non corrisponde alla valuta del conto.",
+      "account_link_exists": "È già associato a quel conto.",
+      "currency_mismatch": "La valuta di questo conto importato non corrisponde al conto selezionato.",
       "link_not_queued": "Questo evento non è in attesa di revisione.",
       "link_not_skipped": "Questo evento non è stato saltato.",
       "event_not_failed": "Questo evento non è fallito.",
-      "setup_token_rejected": "SimpleFIN ha rifiutato questo token di configurazione. Potrebbe essere già stato utilizzato: generane uno nuovo nel tuo bridge SimpleFIN.",
-      "provider_unavailable": "Impossibile raggiungere il bridge bancario. Riprova tra qualche minuto.",
+      "link_not_deleted": "Questa transazione non è stata eliminata.",
+      "setup_token_rejected": "SimpleFIN ha rifiutato questo token di configurazione. Potrebbe essere già stato usato; creane uno nuovo in SimpleFIN Bridge.",
+      "provider_unavailable": "Impossibile raggiungere SimpleFIN. Riprova tra qualche minuto.",
       "sync_range_invalid": "L'intervallo di date non è valido: la data di inizio non deve essere successiva a quella di fine e l'intervallo non deve superare i 400 giorni.",
-      "access_url_invalid": "La credenziale bancaria salvata non è un URL di accesso valido. Ricollega SimpleFIN con un nuovo token di configurazione.",
+      "access_url_invalid": "La connessione SimpleFIN salvata non è valida. Riconnetti SimpleFIN con un nuovo token di configurazione.",
       "rule_skip_not_applicable": "Una regola di esclusione non può essere applicata a transazioni esistenti"
     },
     "label": {
-      "name_length": "Il nome del tag deve contenere da {min} a {max} caratteri",
-      "cannot_be_merged": "I tag selezionati non possono essere uniti.",
-      "list_empty": "L'elenco dei tag è vuoto"
+      "name_length": "Il nome dell’etichetta deve contenere da {min} a {max} caratteri",
+      "cannot_be_merged": "Le etichette selezionate non possono essere unite.",
+      "list_empty": "L’elenco delle etichette è vuoto"
+    },
+    "debt": {
+      "payments_dont_cover": "I pagamenti non coprono il saldo. Aumenta il pagamento o imposta una data dell'ultimo pagamento successiva.",
+      "element_not_eligible": "Un debito può essere associato a una categoria di spesa fuori da una busta oppure a una busta.",
+      "element_has_debt": "Questa categoria o busta ha già un debito. Segna prima quel debito come estinto.",
+      "start_before_previous_end": "La data di inizio deve essere successiva alla fine del debito precedente di questa categoria o busta.",
+      "cannot_reopen": "Questo debito non può essere segnato come attivo: la sua categoria o busta ha un altro debito attivo o iniziato dopo.",
+      "paid_off": "Questo debito è estinto. Segna il debito come attivo per modificarlo.",
+      "last_payment_before_start": "La data dell'ultimo pagamento deve essere successiva alla data di inizio.",
+      "start_in_future": "La data di inizio deve essere oggi o precedente.",
+      "not_set_up": "Completa prima la configurazione di questo debito.",
+      "conflicts_with_reconciliation": "Questo è in conflitto con un saldo che hai inserito da un estratto conto. Modifica o elimina prima quella riconciliazione.",
+      "conflicts_with_rate_change": "Questa data di inizio è successiva a una variazione del tasso. Elimina prima quella variazione.",
+      "no_fixed_payments": "Questo debito non ha pagamenti fissi, quindi non ha un tasso da modificare.",
+      "element_currency": "Questa categoria o busta è in un'altra valuta. Sposta il debito in una nella sua valuta."
     },
     "authserver": {
       "disabled": "Il collegamento di app non è disponibile su questo server.",
       "client_not_found": "La registrazione di questa app è scaduta o non è riconosciuta. Rimuovi Econumo dall'app e aggiungilo di nuovo.",
       "redirect_uri_mismatch": "Questo link di accesso non è valido per questa app. Avvia di nuovo la connessione dall'app.",
-      "grant_not_found": "App collegata non trovata."
+      "grant_not_found": "App collegata non trovata.",
+      "app_not_yours": "Questa app è collegata a un altro account Econumo. Rimuovi Econumo dall'app e aggiungilo di nuovo."
     },
     "oauth": {
       "provider_not_configured": "Il provider di accesso non è configurato",
@@ -2308,7 +2974,7 @@
     },
     "tag": {
       "name_length": "Il nome del tag deve contenere da {min} a {max} caratteri",
-      "already_exists": "Il tag esiste già.",
+      "already_exists": "Esiste già un tag o un’etichetta con questo nome.",
       "cannot_be_merged": "I tag selezionati non possono essere uniti.",
       "list_empty": "L'elenco dei tag è vuoto"
     },
@@ -2322,11 +2988,15 @@
       "account_not_available": "Questo conto non è disponibile per questa operazione.",
       "item_not_available": "Questa transazione non è disponibile per questa operazione.",
       "invalid_import_file": "Carica un file CSV valido",
-      "too_many_labels": "Una transazione può avere al massimo 50 tag per i report.",
+      "too_many_labels": "Una transazione può avere al massimo 50 etichette.",
       "account_deleted": "Questo conto è stato eliminato.",
       "category_type_mismatch": "Il tipo di categoria deve corrispondere al tipo di transazione.",
       "day_changed": "Questo giorno è stato modificato nel frattempo. Aggiorna e riprova.",
       "cannot_move": "Questa transazione non può essere spostata in un altro giorno."
+    },
+    "recurring": {
+      "completed": "Questa transazione ricorrente è terminata.",
+      "ends_before_next_payment": "La data di fine deve coincidere con il prossimo pagamento o essere successiva."
     },
     "user": {
       "report_period_invalid": "Il periodo del report non è corretto",
@@ -2344,29 +3014,49 @@
     }
   },
   "emails": {
+    "common": {
+      "greeting": "Ciao {name},",
+      "greeting_anonymous": "Ciao,",
+      "code_label": "Codice di conferma",
+      "code_text": "Il tuo codice di conferma è: {code}.",
+      "tagline": "Gestisci il denaro. Insieme.",
+      "open_app": "Apri Econumo"
+    },
     "reset": {
       "subject": "Codice di conferma per la reimpostazione della password",
-      "body": "Ciao {name},\nIl tuo codice di conferma è: {code}.\n\nSe non hai richiesto questo codice, ignora questa email.\n\n--\nEconumo — Gestisci il denaro. Insieme.\n"
+      "heading": "Reimposta la tua password",
+      "body": "Inserisci questo codice in Econumo per scegliere una nuova password.",
+      "note": "Se non hai richiesto questo codice, puoi ignorare questa email. La tua password resta invariata."
     },
     "verify": {
       "subject": "Codice di verifica dell'email",
-      "body": "Ciao {name},\nIl tuo codice di conferma è: {code}.\n\nInserisci questo codice nella schermata di accesso per verificare il tuo indirizzo email.\n\nSe non hai creato un account Econumo, ignora questa email.\n\n--\nEconumo — Gestisci il denaro. Insieme.\n"
+      "heading": "Verifica la tua email",
+      "body": "Inserisci questo codice nella schermata di accesso per verificare il tuo indirizzo email.",
+      "note": "Se non hai creato un account Econumo, puoi ignorare questa email."
     },
     "change_email": {
       "subject": "Conferma la tua nuova email",
-      "body": "Ciao {name},\n\nUsa questo codice per confermare il tuo nuovo indirizzo email: {code}\n\nIl codice scade tra 10 minuti. Se non hai richiesto questa operazione, puoi ignorare questa email."
+      "heading": "Conferma la tua nuova email",
+      "body": "Usa questo codice per confermare il tuo nuovo indirizzo email. Scade tra 10 minuti.",
+      "note": "Se non hai richiesto questa operazione, puoi ignorare questa email."
     },
     "change_email_notice": {
       "subject": "Richiesta di modifica dell'email",
-      "body": "Ciao {name},\n\nQualcuno ha richiesto di modificare l'email del tuo account in {email}. Se non sei stato tu, cambia immediatamente la tua password."
+      "heading": "Richiesta di modifica dell'email",
+      "body": "Qualcuno ha richiesto di modificare l'email del tuo account in {email}.",
+      "note": "Se non sei stato tu, cambia subito la tua password."
     },
     "identity_linked": {
       "subject": "Nuovo metodo di accesso aggiunto",
-      "body": "Ciao {name},\n\nIl tuo account {provider} è stato appena collegato al tuo account Econumo e ora può essere usato per accedere.\n\nSe non sei stato tu, scollega l'account dalle Impostazioni e cambia la tua password.\n\n--\nEconumo — Gestisci il denaro. Insieme.\n"
+      "heading": "Nuovo metodo di accesso aggiunto",
+      "body": "Il tuo account {provider} è stato appena collegato al tuo account Econumo e ora può essere usato per accedere.",
+      "note": "Se non sei stato tu, scollegalo dalle Impostazioni e cambia la tua password."
     },
     "identity_unlinked": {
       "subject": "Metodo di accesso rimosso",
-      "body": "Ciao {name},\n\nIl tuo account {provider} è stato appena scollegato dal tuo account Econumo e non può più essere usato per accedere.\n\nSe non sei stato tu, cambia la tua password e controlla gli account collegati nelle Impostazioni.\n\n--\nEconumo — Gestisci il denaro. Insieme.\n"
+      "heading": "Metodo di accesso rimosso",
+      "body": "Il tuo account {provider} è stato appena scollegato dal tuo account Econumo e non può più essere usato per accedere.",
+      "note": "Se non sei stato tu, cambia la tua password e controlla gli account collegati nelle Impostazioni."
     }
   }
 }

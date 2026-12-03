@@ -6,13 +6,15 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import type { RecurringDto } from '@/api/dto/recurring'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { SearchInput } from '@/components/SearchInput'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EntityIcon } from '@/components/EntityIcon'
 import { UserAvatar } from '@/components/UserAvatar'
 import { moneyFormat } from '@/lib/money'
 import { useIsCompact } from '@/hooks/useIsCompact'
+import { useOnline } from '@/hooks/useOnline'
+import { usePendingOps } from '@/features/pendingWrites/hooks'
 import { useUiStore } from '@/app/uiStore'
 import { RouterPage } from '@/app/router-pages'
 import { useAccounts } from './queries'
@@ -22,7 +24,7 @@ import { entryKey } from './historyDrop'
 import type { HistoryDrop } from './historyDrop'
 import { useUserData } from '@/features/user/queries'
 import { useDeleteTransaction, useMoveTransaction } from '@/features/transactions/queries'
-import { useDeleteRecurring, usePostRecurring, useRecurring, useSkipRecurring } from '@/features/recurring/queries'
+import { isCompletedRecurring, useDeleteRecurring, usePostRecurring, useRecurring, useSkipRecurring } from '@/features/recurring/queries'
 import { ViewRecurringDialog } from '@/features/recurring/ViewRecurringDialog'
 import { recurringPostPayload } from '@/features/recurring/postPayload'
 import { useExchange } from '@/features/currencies/useExchange'
@@ -37,6 +39,8 @@ export function AccountPage() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const isCompact = useIsCompact()
+  const online = useOnline()
+  const pendingOps = usePendingOps()
   const { id } = useParams()
   const { data: accounts } = useAccounts()
   const { data: user } = useUserData()
@@ -60,9 +64,13 @@ export function AccountPage() {
   const [recurringDeleteTarget, setRecurringDeleteTarget] = useState<RecurringDto | null>(null)
   const [preview, setPreview] = useState<ViewTransaction | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<ViewTransaction | null>(null)
-  // the template being previewed: reached either from its own (unposted) list row
-  // or from the provenance row inside a posted transaction's preview
-  const [recurringPreview, setRecurringPreview] = useState<RecurringDto | null>(null)
+  // the template being previewed from its own (unposted) list row, read from
+  // the live list: one completed or deleted elsewhere (a refused post or skip
+  // refetches the list) closes the preview instead of offering Post again
+  const [recurringPreviewId, setRecurringPreviewId] = useState<string | null>(null)
+  const recurringPreview = recurringPreviewId
+    ? (recurringList?.find((rt) => rt.id === recurringPreviewId && !isCompletedRecurring(rt)) ?? null)
+    : null
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const liveEntries = useAccountTransactions(id, search)
   // A drop shows at once: the list keeps the dropped arrangement until the
@@ -110,7 +118,13 @@ export function AccountPage() {
   const canTouchRow = (tx: ViewTransaction): boolean => canTouchTransaction(tx, canChangeTransaction)
   // reordering writes only this account's order, so write access to it is
   // enough; moving to another day edits the transaction (canTouchRow)
-  const canDrag = (tx: ViewTransaction): boolean => canChangeTransaction && !tx.recurring && search.trim() === ''
+  // a row waiting or refused in the queue has no server row to move yet
+  const canDrag = (tx: ViewTransaction): boolean =>
+    online &&
+    canChangeTransaction &&
+    !tx.recurring &&
+    search.trim() === '' &&
+    !pendingOps.some((op) => op.kind !== 'limit' && op.txId === tx.id)
 
   const dropTransaction = (tx: ViewTransaction, drop: HistoryDrop, dayChanged: boolean) => {
     if (dayChanged && !canTouchRow(tx)) {
@@ -179,12 +193,13 @@ export function AccountPage() {
             </div>
             <div ref={setHistoryNavigationTarget} className="relative h-3 border-b" />
           </header>
-          <Input
+          <SearchInput
             aria-label={t('accounts.page.toolbar.search')}
             placeholder={t('accounts.page.toolbar.search')}
             className="border-0 bg-econumo-card shadow-none"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            onClear={() => setSearch('')}
           />
         </>
       ) : (
@@ -234,18 +249,21 @@ export function AccountPage() {
             ) : (
               <span />
             )}
-            <Input
+            <SearchInput
               aria-label={t('accounts.page.toolbar.search')}
               placeholder={t('accounts.page.toolbar.search')}
-              className="w-60 border-0 bg-econumo-card shadow-none"
+              wrapperClassName="w-60"
+              className="border-0 bg-econumo-card shadow-none"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              onClear={() => setSearch('')}
             />
           </div>
         </>
       )}
 
       <HistoryDragProvider
+        accountId={account.id}
         entries={entries}
         onDrop={dropTransaction}
         renderOverlay={(tx) => <TransactionRow transaction={tx} pageAccount={account} />}
@@ -292,7 +310,7 @@ export function AccountPage() {
                 }
                 const rt = entry.transaction.recurring
                 if (rt) {
-                  setRecurringPreview(rt)
+                  setRecurringPreviewId(rt.id)
                 } else {
                   setPreview(entry.transaction)
                 }
@@ -359,6 +377,7 @@ export function AccountPage() {
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           variant="destructive"
+                          disabled={!online}
                           onSelect={() => setRecurringDeleteTarget(entry.transaction.recurring ?? null)}
                         >
                           {t('common.button.delete.label')}
@@ -414,6 +433,7 @@ export function AccountPage() {
             openRecurringModal({ fromTransaction: txToMakeRecurring })
           }}
           recurringSchedule={previewRecurring?.schedule}
+          recurringEndedAt={previewRecurring?.completedAt ?? undefined}
           onOpenRecurring={
             previewRecurring
               ? () => {
@@ -442,22 +462,23 @@ export function AccountPage() {
         confirmLabel={t('common.button.delete.label')}
         cancelLabel={t('common.button.cancel.label')}
         destructive
+        offlineOk
       />
 
       {recurringPreview ? (
         <ViewRecurringDialog
           recurring={recurringPreview}
-          onClose={() => setRecurringPreview(null)}
+          onClose={() => setRecurringPreviewId(null)}
           onPost={() => {
             postRecurring.mutate(recurringPostPayload(recurringPreview, accounts ?? [], exchangeFn), {
-              onSuccess: () => setRecurringPreview(null),
+              onSuccess: () => setRecurringPreviewId(null),
             })
           }}
           onSkip={() => {
-            skipRecurring.mutate(recurringPreview.id, { onSuccess: () => setRecurringPreview(null) })
+            skipRecurring.mutate(recurringPreview.id, { onSuccess: () => setRecurringPreviewId(null) })
           }}
           onEdit={() => {
-            setRecurringPreview(null)
+            setRecurringPreviewId(null)
             openRecurringModal({ recurring: recurringPreview })
           }}
           canChange={canChangeTransaction}

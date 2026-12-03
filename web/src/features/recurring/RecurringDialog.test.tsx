@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureAccounts, fixtureCategories, fixtureFolders, fixtureLabels, fixturePayees, fixtureTags } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
-import { formatDateTime } from '@/lib/datetime'
+import { formatDateTime, formatShortDay } from '@/lib/datetime'
 import { useUiStore } from '@/app/uiStore'
 import type { RecurringDto } from '@/api/dto/recurring'
 import { RecurringDialog } from './RecurringDialog'
@@ -82,6 +82,46 @@ it('edit mode prefills the amount and schedule, under the mode-less header', asy
   expect(screen.getByRole('button', { name: 'Update' })).toBeInTheDocument()
   expect(screen.getByLabelText('Amount')).toHaveValue('50.5')
   expect(screen.getByRole('combobox', { name: 'Repeats' })).toHaveTextContent('Weekly')
+})
+
+it('editing offers a hidden-folder account only to a search of three characters', async () => {
+  const user = userEvent.setup()
+  renderDialog()
+  useUiStore.getState().openRecurringModal({ recurring: wireRecurringAsDto })
+  await screen.findByRole('heading', { name: 'Recurring transaction' })
+
+  await user.click(screen.getByRole('combobox', { name: 'account' }))
+  await screen.findByRole('option', { name: /Bank/ })
+  expect(screen.queryByRole('option', { name: /Under the mattress/ })).not.toBeInTheDocument()
+
+  await user.keyboard('und')
+  expect(await screen.findByRole('option', { name: /Under the mattress.*Hidden folder/ })).toBeInTheDocument()
+})
+
+it('disables an account the user can only read', async () => {
+  const user = userEvent.setup()
+  const queryClient = renderDialog()
+  const partner = { id: 'u2', avatar: 'pets:sky', name: 'Partner' }
+  const owner = fixtureAccounts[0].owner
+  queryClient.setQueryData(queryKeys.accounts, [
+    ...fixtureAccounts,
+    { ...fixtureAccounts[1], id: 'a-ro', name: 'Partner cash', owner: partner, sharedAccess: [{ user: owner, role: 'guest', isAccepted: 1 }] },
+  ])
+  useUiStore.getState().openRecurringModal({ recurring: wireRecurringAsDto })
+  await screen.findByRole('heading', { name: 'Recurring transaction' })
+
+  await user.click(screen.getByRole('combobox', { name: 'account' }))
+  await waitFor(() => expect(screen.getByRole('option', { name: /Bank/ })).not.toHaveAttribute('aria-disabled', 'true'))
+  expect(screen.getByRole('option', { name: /Partner cash/ })).toHaveAttribute('aria-disabled', 'true')
+})
+
+it('a template already on a hidden-folder account keeps it, marked', async () => {
+  renderDialog()
+  useUiStore.getState().openRecurringModal({ recurring: { ...wireRecurringAsDto, accountId: 'a-hidden' } })
+  await screen.findByRole('heading', { name: 'Recurring transaction' })
+
+  expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'account' }).value).toContain('Under the mattress')
+  expect(screen.getByRole('img', { name: 'Hidden folder' })).toBeInTheDocument()
 })
 
 it('the next payment is the header date chip, not a separate row', async () => {
@@ -183,4 +223,117 @@ it('a transfer template posts an empty label set', async () => {
 
   await waitFor(() => expect(body).toBeDefined())
   expect(body!.labelIds).toEqual([])
+})
+
+describe('Ends on', () => {
+  const year = new Date().getFullYear() + 2
+  const endsAt = `${year}-03-15 00:00:00`
+
+  function captureUpdate() {
+    const bodies: Record<string, unknown>[] = []
+    server.use(
+      http.post('*/api/v1/recurring/update-recurring-transaction', async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>
+        bodies.push(body)
+        return HttpResponse.json({ success: true, message: '', data: { item: { ...wireRecurringAsDto, ...body, amount: '50.5' } } })
+      }),
+    )
+    return bodies
+  }
+
+  it('an untouched edit sends the stored end date back', async () => {
+    const bodies = captureUpdate()
+    const user = userEvent.setup()
+    renderDialog()
+    useUiStore.getState().openRecurringModal({ recurring: { ...wireRecurringAsDto, endsAt } })
+    expect(await screen.findByRole('button', { name: 'Ends on' })).toHaveTextContent(formatShortDay(endsAt, 'en'))
+    await user.click(screen.getByRole('button', { name: 'Update' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0].endsAt).toBe(endsAt)
+  })
+
+  it('a date picked in the calendar is sent as a day', async () => {
+    const bodies = captureUpdate()
+    const user = userEvent.setup()
+    renderDialog()
+    useUiStore.getState().openRecurringModal({ recurring: { ...wireRecurringAsDto, endsAt } })
+    await user.click(await screen.findByRole('button', { name: 'Ends on' }))
+    await user.click(screen.getByRole('button', { name: new RegExp(`March 20th, ${year}`) }))
+    await user.click(screen.getByRole('button', { name: 'Update' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0].endsAt).toBe(`${year}-03-20 00:00:00`)
+  })
+
+  it('clearing the field sends endsAt: null', async () => {
+    const bodies = captureUpdate()
+    const user = userEvent.setup()
+    renderDialog()
+    useUiStore.getState().openRecurringModal({ recurring: { ...wireRecurringAsDto, endsAt } })
+    await user.click(await screen.findByRole('button', { name: 'Clear end date' }))
+    expect(screen.getByRole('button', { name: 'Ends on' })).toHaveTextContent('Never')
+    expect(screen.queryByRole('button', { name: 'Clear end date' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Update' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toHaveProperty('endsAt', null)
+  })
+
+  it('a template without an end date reads "Never" and sends null', async () => {
+    const bodies = captureUpdate()
+    const user = userEvent.setup()
+    renderDialog()
+    useUiStore.getState().openRecurringModal({ recurring: wireRecurringAsDto })
+    expect(await screen.findByRole('button', { name: 'Ends on' })).toHaveTextContent('Never')
+    await user.click(screen.getByRole('button', { name: 'Update' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toHaveProperty('endsAt', null)
+  })
+
+  it('shows the server refusal of the end date on the field', async () => {
+    server.use(
+      http.post('*/api/v1/recurring/create-recurring-transaction', () =>
+        HttpResponse.json(
+          { success: false, message: 'Validation failed', code: 400, errors: { endsAt: ['The end date must be on or after the next payment.'] } },
+          { status: 400 },
+        )),
+    )
+    const user = userEvent.setup()
+    renderDialog()
+    useUiStore.getState().openRecurringModal({})
+    await user.type(await screen.findByLabelText('Amount'), '10')
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    expect(await screen.findByText('The end date must be on or after the next payment.')).toBeInTheDocument()
+    expect(useUiStore.getState().recurringModal).not.toBeNull()
+  })
+})
+
+it('editing offers Complete or Uncomplete; creating offers neither', async () => {
+  const queryClient = renderDialog()
+  queryClient.setQueryData(queryKeys.recurring, [{ ...wireRecurringAsDto, endsAt: null, completedAt: '2026-06-02 01:00:00' }])
+  useUiStore.getState().openRecurringModal({ recurring: wireRecurringAsDto })
+  await screen.findByRole('heading', { name: 'Recurring transaction' })
+  expect(await screen.findByTestId('recurring-status-action')).toHaveTextContent('Uncomplete')
+
+  act(() => useUiStore.setState({ recurringModal: null }))
+  act(() => useUiStore.getState().openRecurringModal({}))
+  await screen.findByRole('button', { name: 'Add' })
+  expect(screen.queryByTestId('recurring-status-action')).toBeNull()
+})
+
+it('Complete now asks first, then completes the series and closes the dialog', async () => {
+  let completedId: string | null = null
+  server.use(http.post('*/api/v1/recurring/complete-recurring-transaction', async ({ request }) => {
+    completedId = ((await request.json()) as { id: string }).id
+    return HttpResponse.json({ success: true, message: '', data: { item: { ...wireRecurringAsDto, completedAt: '2026-11-29 10:00:00' } } })
+  }))
+  const user = userEvent.setup()
+  const queryClient = renderDialog()
+  queryClient.setQueryData(queryKeys.recurring, [{ ...wireRecurringAsDto, endsAt: null, completedAt: null }])
+  useUiStore.getState().openRecurringModal({ recurring: wireRecurringAsDto })
+  const action = await screen.findByTestId('recurring-status-action')
+  expect(action).toHaveTextContent('Complete now')
+  await user.click(action)
+  expect(completedId).toBeNull()
+  await user.click(await screen.findByRole('button', { name: 'Complete' }))
+  await waitFor(() => expect(completedId).toBe('r1'))
+  await waitFor(() => expect(useUiStore.getState().recurringModal).toBeNull())
 })

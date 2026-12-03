@@ -40,11 +40,17 @@ type txState struct {
 	mu     sync.Mutex
 	values map[any]any
 	hooks  []txHook
+	after  []afterHook
 }
 
 type txHook struct {
 	key any
 	fn  func(ctx context.Context) error
+}
+
+type afterHook struct {
+	key any
+	fn  func(ctx context.Context)
 }
 
 // TxValue returns the value attached to the active transaction under key,
@@ -90,7 +96,77 @@ func (m *TxManager) BeforeCommit(ctx context.Context, key any, fn func(ctx conte
 	return true
 }
 
+// AfterCommit registers fn once per transaction per key; it runs right after
+// the outermost COMMIT succeeds, with the context the outermost WithTx was
+// given (no transaction in it), and never when the transaction rolls back.
+// Work started there sees the committed rows. It reports false when no
+// transaction is active. Rolling back a savepoint does not unregister it, so
+// fn must tolerate rows that were undone.
+func (m *TxManager) AfterCommit(ctx context.Context, key any, fn func(ctx context.Context)) bool {
+	st, ok := dbtxFromCtx(ctx)
+	if !ok {
+		return false
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for _, h := range st.after {
+		if h.key == key {
+			return true
+		}
+	}
+	st.after = append(st.after, afterHook{key: key, fn: fn})
+	return true
+}
+
 type ctxKey struct{}
+
+type commitHookKey struct{}
+
+// commitHook belongs to a whole request, not to one transaction, so a handler
+// that opens several top-level transactions must not fire it for each.
+type commitHook struct {
+	fn func(ctx context.Context) error
+
+	mu   sync.Mutex
+	done bool
+}
+
+func (h *commitHook) claim() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.done {
+		return false
+	}
+	h.done = true
+	return true
+}
+
+func (h *commitHook) release() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.done = false
+}
+
+// WithCommitHook arranges for the first top-level transaction opened under the
+// returned context to run fn inside itself, after its unit of work and before
+// its BeforeCommit hooks; an error rolls that transaction back. Should that
+// transaction not commit, what fn wrote is gone and the next one runs it again.
+// A SAVEPOINT nested in a caller-managed transaction never runs it.
+func WithCommitHook(ctx context.Context, fn func(ctx context.Context) error) context.Context {
+	return context.WithValue(ctx, commitHookKey{}, &commitHook{fn: fn})
+}
+
+// CommitHookDone reports whether the hook installed by WithCommitHook has run
+// in a transaction that committed.
+func CommitHookDone(ctx context.Context) bool {
+	h, ok := ctx.Value(commitHookKey{}).(*commitHook)
+	if !ok {
+		return false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.done
+}
 
 // ctxWithDBTX returns a child context carrying the given txState as the active
 // transaction for this unit of work.
@@ -152,6 +228,14 @@ func (m *TxManager) top(ctx context.Context, fn func(ctx context.Context) error)
 	st := &txState{tx: tx}
 	txCtx := ctxWithDBTX(ctx, st)
 
+	hook, _ := ctx.Value(commitHookKey{}).(*commitHook)
+	hookClaimed, committed := false, false
+	defer func() {
+		if hookClaimed && !committed {
+			hook.release()
+		}
+	}()
+
 	defer func() {
 		if p := recover(); p != nil {
 			_ = tx.Rollback()
@@ -165,11 +249,25 @@ func (m *TxManager) top(ctx context.Context, fn func(ctx context.Context) error)
 		}
 		if cErr := tx.Commit(); cErr != nil {
 			err = fmt.Errorf("commit transaction: %w", cErr)
+			return
+		}
+		committed = true
+		st.mu.Lock()
+		after := append([]afterHook(nil), st.after...)
+		st.mu.Unlock()
+		for _, h := range after {
+			h.fn(ctx)
 		}
 	}()
 
 	if err = fn(txCtx); err != nil {
 		return err
+	}
+	if hook != nil && hook.claim() {
+		hookClaimed = true
+		if err = hook.fn(txCtx); err != nil {
+			return err
+		}
 	}
 	st.mu.Lock()
 	hooks := append([]txHook(nil), st.hooks...)

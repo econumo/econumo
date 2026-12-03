@@ -55,6 +55,14 @@ func (pgsqlQuerier) GetImportTransactionLinkByExternalKey(ctx context.Context, d
 	return linkRow(l), err
 }
 
+func (pgsqlQuerier) ClearImportTransactionLinksAssignedBy(ctx context.Context, db backend.DBTX, transactionID *string) error {
+	return pgsqlgen.New(db).ClearImportTransactionLinksAssignedBy(ctx, transactionID)
+}
+
+func (pgsqlQuerier) ClearImportTransactionSiblingLinksAI(ctx context.Context, db backend.DBTX, p siblingLinksAIPs) error {
+	return pgsqlgen.New(db).ClearImportTransactionSiblingLinksAI(ctx, pgsqlgen.ClearImportTransactionSiblingLinksAIParams(p))
+}
+
 func (pgsqlQuerier) ListImportTransactionLinksByTransaction(ctx context.Context, db backend.DBTX, transactionID *string) ([]linkRow, error) {
 	rows, err := pgsqlgen.New(db).ListImportTransactionLinksByTransaction(ctx, transactionID)
 	if err != nil {
@@ -119,6 +127,10 @@ func (pgsqlQuerier) ListImportAccountLinksBySource(ctx context.Context, db backe
 
 func (pgsqlQuerier) DeleteImportEvent(ctx context.Context, db backend.DBTX, id string) error {
 	return pgsqlgen.New(db).DeleteImportEvent(ctx, id)
+}
+
+func (pgsqlQuerier) DeleteImportTransactionLink(ctx context.Context, db backend.DBTX, id string) error {
+	return pgsqlgen.New(db).DeleteImportTransactionLink(ctx, id)
 }
 
 func (pgsqlQuerier) ListImportEventsBySourceStatus(ctx context.Context, db backend.DBTX, p eventsBySourceStatusPs) ([]eventRow, error) {
@@ -329,4 +341,73 @@ func (pgsqlQuerier) ListImportTransactionLinksIntoUserAccounts(ctx context.Conte
 		out[i] = linkRow(row)
 	}
 	return out, nil
+}
+
+func (pgsqlQuerier) InsertImportSuggestion(ctx context.Context, db backend.DBTX, p insertSuggestionParams) error {
+	return pgsqlgen.New(db).InsertImportSuggestion(ctx, pgsqlgen.InsertImportSuggestionParams(p))
+}
+
+func (pgsqlQuerier) InsertImportSuggestionLink(ctx context.Context, db backend.DBTX, p insertSuggestionLinkPs) error {
+	return pgsqlgen.New(db).InsertImportSuggestionLink(ctx, pgsqlgen.InsertImportSuggestionLinkParams(p))
+}
+
+func (pgsqlQuerier) TouchOpenImportSuggestion(ctx context.Context, db backend.DBTX, p touchSuggestionParams) (int64, error) {
+	return pgsqlgen.New(db).TouchOpenImportSuggestion(ctx, pgsqlgen.TouchOpenImportSuggestionParams(p))
+}
+
+func (pgsqlQuerier) LockImportSuggestion(ctx context.Context, db backend.DBTX, id string) (int64, error) {
+	return pgsqlgen.New(db).LockImportSuggestion(ctx, id)
+}
+
+func (pgsqlQuerier) DeleteImportSuggestionLink(ctx context.Context, db backend.DBTX, p deleteSuggestionLinkPs) error {
+	return pgsqlgen.New(db).DeleteImportSuggestionLink(ctx, pgsqlgen.DeleteImportSuggestionLinkParams(p))
+}
+
+func (pgsqlQuerier) GetImportSuggestionByID(ctx context.Context, db backend.DBTX, id string) (suggestionRow, error) {
+	row, err := pgsqlgen.New(db).GetImportSuggestionByID(ctx, id)
+	return suggestionRow(row), err
+}
+
+func (pgsqlQuerier) ListOpenImportSuggestionsByUser(ctx context.Context, db backend.DBTX, userID string) ([]suggestionRow, error) {
+	rows, err := pgsqlgen.New(db).ListOpenImportSuggestionsByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]suggestionRow, len(rows))
+	for i, row := range rows {
+		out[i] = suggestionRow(row)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) ListImportSuggestionLinks(ctx context.Context, db backend.DBTX, suggestionID string) ([]suggestionLinkRow, error) {
+	rows, err := pgsqlgen.New(db).ListImportSuggestionLinks(ctx, suggestionID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]suggestionLinkRow, len(rows))
+	for i, row := range rows {
+		out[i] = suggestionLinkRow(row)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) ListOpenImportSuggestionLinksByUser(ctx context.Context, db backend.DBTX, userID string) ([]suggestionLinkRow, error) {
+	rows, err := pgsqlgen.New(db).ListOpenImportSuggestionLinksByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]suggestionLinkRow, len(rows))
+	for i, row := range rows {
+		out[i] = suggestionLinkRow(row)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) DeleteImportSuggestion(ctx context.Context, db backend.DBTX, id string) error {
+	return pgsqlgen.New(db).DeleteImportSuggestion(ctx, id)
+}
+
+func (pgsqlQuerier) LockImportTransactionRow(ctx context.Context, db backend.DBTX, transactionID string) error {
+	return pgsqlgen.New(db).LockImportTransactionRow(ctx, transactionID)
 }

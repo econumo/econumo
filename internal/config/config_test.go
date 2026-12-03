@@ -1,11 +1,16 @@
 package config
 
 import (
+	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/econumo/econumo/internal/model"
 )
 
 func TestDriverFromURL(t *testing.T) {
@@ -705,16 +710,16 @@ func TestLoad_ImportSimpleFIN(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.ImportSimpleFIN {
-		t.Error("SimpleFIN must default off")
+	if cfg.SimpleFINDisabled {
+		t.Error("SimpleFIN must default on")
 	}
 
-	t.Setenv("ECONUMO_IMPORT_SIMPLEFIN", "true")
+	t.Setenv("ECONUMO_IMPORT_SIMPLEFIN", "false")
 	if cfg, err = Load(); err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.ImportSimpleFIN {
-		t.Error("explicit true must enable SimpleFIN")
+	if !cfg.SimpleFINDisabled {
+		t.Error("explicit false must disable SimpleFIN")
 	}
 
 	t.Setenv("ECONUMO_IMPORT_SIMPLEFIN", "yes please")
@@ -781,48 +786,79 @@ func TestLoad_ImportMatcherBounds(t *testing.T) {
 }
 
 func TestParseAIDSN(t *testing.T) {
+	const decURL = "https://openrouter.ai/api/alpha/decisions"
 	cases := []struct {
-		name, dsn, dialect, endpoint, apiKey, model string
-		wantErr                                     bool
+		name, dsn, wantErr string
+		want               AIDSN
 	}{
 		{name: "empty disables", dsn: ""},
-		{name: "openai with key", dsn: "openai://sk-abc@api.openai.com?model=gpt-5-mini", dialect: "openai", endpoint: "https://api.openai.com/v1", apiKey: "sk-abc", model: "gpt-5-mini"},
-		{name: "scheme is case-insensitive", dsn: "OpenAI://sk-abc@api.openai.com?model=m", dialect: "openai", endpoint: "https://api.openai.com/v1", apiKey: "sk-abc", model: "m"},
-		{name: "keyless loopback is plain http", dsn: "openai://localhost:11434?model=llama3", dialect: "openai", endpoint: "http://localhost:11434/v1", model: "llama3"},
-		{name: "127.0.0.1 is plain http", dsn: "openai://127.0.0.1:8000?model=m", dialect: "openai", endpoint: "http://127.0.0.1:8000/v1", model: "m"},
-		{name: "custom prefix kept, trailing slash trimmed", dsn: "openai://k@gateway.example/openai/v1/?model=m", dialect: "openai", endpoint: "https://gateway.example/openai/v1", apiKey: "k", model: "m"},
-		{name: "insecure flag forces http on a LAN host", dsn: "openai://10.0.0.5:8080?model=m&insecure=true", dialect: "openai", endpoint: "http://10.0.0.5:8080/v1", model: "m"},
-		{name: "econumo keyless", dsn: "econumo://ai.example.com?model=openai/gpt-5-mini", dialect: "econumo", endpoint: "https://ai.example.com/v1", model: "openai/gpt-5-mini"},
-		{name: "econumo loopback", dsn: "econumo://localhost:8290?model=m", dialect: "econumo", endpoint: "http://localhost:8290/v1", model: "m"},
-		{name: "econumo refuses a key", dsn: "econumo://k@ai.example.com?model=m", wantErr: true},
-		{name: "econumo needs a model", dsn: "econumo://ai.example.com", wantErr: true},
-		{name: "anthropic with key", dsn: "anthropic://sk-ant-abc@api.anthropic.com?model=claude-sonnet-4-6", dialect: "anthropic", endpoint: "https://api.anthropic.com/v1", apiKey: "sk-ant-abc", model: "claude-sonnet-4-6"},
-		{name: "anthropic scheme is case-insensitive", dsn: "Anthropic://k@api.anthropic.com?model=m", dialect: "anthropic", endpoint: "https://api.anthropic.com/v1", apiKey: "k", model: "m"},
-		{name: "anthropic keyless loopback", dsn: "anthropic://localhost:8000?model=m", dialect: "anthropic", endpoint: "http://localhost:8000/v1", model: "m"},
-		{name: "anthropic ipv6 loopback", dsn: "anthropic://[::1]:8000?model=m", dialect: "anthropic", endpoint: "http://[::1]:8000/v1", model: "m"},
-		{name: "anthropic gateway prefix", dsn: "anthropic://k@gateway.example/anthropic/v1/?model=m", dialect: "anthropic", endpoint: "https://gateway.example/anthropic/v1", apiKey: "k", model: "m"},
-		{name: "anthropic insecure LAN", dsn: "anthropic://k@10.0.0.5:8080?model=m&insecure=true", dialect: "anthropic", endpoint: "http://10.0.0.5:8080/v1", apiKey: "k", model: "m"},
-		{name: "anthropic missing model", dsn: "anthropic://k@api.anthropic.com", wantErr: true},
-		{name: "anthropic missing host", dsn: "anthropic://k@?model=m", wantErr: true},
-		{name: "unknown scheme", dsn: "unsupported://k@api.example.com?model=m", wantErr: true},
-		{name: "missing model", dsn: "openai://k@api.openai.com", wantErr: true},
-		{name: "missing host", dsn: "openai://k@?model=m", wantErr: true},
-		{name: "not a url", dsn: "::nope", wantErr: true},
+		{name: "openrouter chat and decisions", dsn: "openrouter://k@openrouter.ai?model=openai/gpt-6-luna&decision_model=openai/gpt-6-luna-decisions",
+			want: AIDSN{Dialect: "openrouter", ChatURL: "https://openrouter.ai/api/v1/chat/completions", DecisionsURL: decURL, APIKey: "k", Model: "openai/gpt-6-luna", DecisionModel: "openai/gpt-6-luna-decisions", JSONSchema: true}},
+		{name: "openrouter decisions only on loopback", dsn: "openrouter://k@localhost:9999?decision_model=d",
+			want: AIDSN{Dialect: "openrouter", ChatURL: "http://localhost:9999/api/v1/chat/completions", DecisionsURL: "http://localhost:9999/api/alpha/decisions", APIKey: "k", DecisionModel: "d", JSONSchema: true}},
+		{name: "openrouter path replaces the api root", dsn: "openrouter://k@proxy.test/custom?model=m",
+			want: AIDSN{Dialect: "openrouter", ChatURL: "https://proxy.test/custom/v1/chat/completions", DecisionsURL: "https://proxy.test/custom/alpha/decisions", APIKey: "k", Model: "m", JSONSchema: true}},
+		{name: "openrouter json=0", dsn: "openrouter://k@openrouter.ai?model=m&json=0",
+			want: AIDSN{Dialect: "openrouter", ChatURL: "https://openrouter.ai/api/v1/chat/completions", DecisionsURL: decURL, APIKey: "k", Model: "m"}},
+		{name: "openrouter scheme is case-insensitive", dsn: "OpenRouter://k@openrouter.ai?model=m",
+			want: AIDSN{Dialect: "openrouter", ChatURL: "https://openrouter.ai/api/v1/chat/completions", DecisionsURL: decURL, APIKey: "k", Model: "m", JSONSchema: true}},
+		{name: "openrouter needs a key", dsn: "openrouter://openrouter.ai?model=m", wantErr: "API key"},
+		{name: "openrouter needs a model", dsn: "openrouter://k@openrouter.ai", wantErr: "model or decision_model"},
+		{name: "econumo chat and decisions", dsn: "econumo://billing.econumo.com?model=m&decision_model=d",
+			want: AIDSN{Dialect: "econumo", ChatURL: "https://billing.econumo.com/v1/chat/completions", DecisionsURL: "https://billing.econumo.com/v1/decisions", Model: "m", DecisionModel: "d", JSONSchema: true}},
+		{name: "econumo loopback", dsn: "econumo://localhost:8290?model=m",
+			want: AIDSN{Dialect: "econumo", ChatURL: "http://localhost:8290/v1/chat/completions", DecisionsURL: "http://localhost:8290/v1/decisions", Model: "m", JSONSchema: true}},
+		{name: "econumo json=false", dsn: "econumo://gw.example?model=m&json=false",
+			want: AIDSN{Dialect: "econumo", ChatURL: "https://gw.example/v1/chat/completions", DecisionsURL: "https://gw.example/v1/decisions", Model: "m"}},
+		{name: "econumo refuses a key", dsn: "econumo://k@billing.test?model=m", wantErr: "carries no key"},
+		{name: "econumo needs a model", dsn: "econumo://ai.example.com", wantErr: "model or decision_model"},
+		{name: "openai with key", dsn: "openai://k@api.openai.com?model=m",
+			want: AIDSN{Dialect: "openai", ChatURL: "https://api.openai.com/v1/chat/completions", APIKey: "k", Model: "m"}},
+		{name: "openai scheme is case-insensitive", dsn: "OpenAI://sk-abc@api.openai.com?model=m",
+			want: AIDSN{Dialect: "openai", ChatURL: "https://api.openai.com/v1/chat/completions", APIKey: "sk-abc", Model: "m"}},
+		{name: "keyless loopback is plain http", dsn: "openai://localhost:11434?model=llama3.1",
+			want: AIDSN{Dialect: "openai", ChatURL: "http://localhost:11434/v1/chat/completions", Model: "llama3.1"}},
+		{name: "127.0.0.1 is plain http", dsn: "openai://127.0.0.1:8000?model=m",
+			want: AIDSN{Dialect: "openai", ChatURL: "http://127.0.0.1:8000/v1/chat/completions", Model: "m"}},
+		{name: "custom prefix kept, trailing slash trimmed", dsn: "openai://k@gateway.example/openai/v1/?model=m",
+			want: AIDSN{Dialect: "openai", ChatURL: "https://gateway.example/openai/v1/chat/completions", APIKey: "k", Model: "m"}},
+		{name: "insecure flag forces http on a LAN host", dsn: "openai://10.0.0.5:8080?model=m&insecure=true",
+			want: AIDSN{Dialect: "openai", ChatURL: "http://10.0.0.5:8080/v1/chat/completions", Model: "m"}},
+		{name: "openai json=1", dsn: "openai://localhost:11434?model=m&json=1",
+			want: AIDSN{Dialect: "openai", ChatURL: "http://localhost:11434/v1/chat/completions", Model: "m", JSONSchema: true}},
+		{name: "openai refuses decision_model", dsn: "openai://k@api.openai.com?model=m&decision_model=d", wantErr: "decision_model needs openrouter:// or econumo://"},
+		{name: "anthropic with key", dsn: "anthropic://k@api.anthropic.com?model=m",
+			want: AIDSN{Dialect: "anthropic", ChatURL: "https://api.anthropic.com/v1/messages", APIKey: "k", Model: "m"}},
+		{name: "anthropic ipv6 loopback", dsn: "anthropic://[::1]:8000?model=m",
+			want: AIDSN{Dialect: "anthropic", ChatURL: "http://[::1]:8000/v1/messages", Model: "m"}},
+		{name: "anthropic gateway prefix", dsn: "anthropic://k@gateway.example/anthropic/v1/?model=m",
+			want: AIDSN{Dialect: "anthropic", ChatURL: "https://gateway.example/anthropic/v1/messages", APIKey: "k", Model: "m"}},
+		{name: "anthropic insecure LAN", dsn: "anthropic://k@10.0.0.5:8080?model=m&insecure=true&json=true",
+			want: AIDSN{Dialect: "anthropic", ChatURL: "http://10.0.0.5:8080/v1/messages", APIKey: "k", Model: "m", JSONSchema: true}},
+		{name: "anthropic refuses decision_model", dsn: "anthropic://k@api.anthropic.com?decision_model=d", wantErr: "decision_model needs openrouter:// or econumo://"},
+		{name: "anthropic missing model", dsn: "anthropic://k@api.anthropic.com", wantErr: "model or decision_model"},
+		{name: "anthropic missing host", dsn: "anthropic://k@?model=m", wantErr: "host is required"},
+		{name: "unknown scheme", dsn: "unsupported://k@api.example.com?model=m", wantErr: "openrouter://, econumo://, openai://, anthropic://"},
+		{name: "missing host", dsn: "openai://k@?model=m", wantErr: "host is required"},
+		{name: "not a url", dsn: "::nope", wantErr: "ECONUMO_AI_DSN"},
+		{name: "json=yes", dsn: "openai://localhost?model=m&json=yes", wantErr: "json="},
+		{name: "json=2", dsn: "openrouter://k@openrouter.ai?model=m&json=2", wantErr: "json="},
+		{name: "json=on", dsn: "econumo://gw.example?model=m&json=on", wantErr: "json="},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			dialect, endpoint, apiKey, model, err := parseAIDSN(tc.dsn)
-			if tc.wantErr {
-				if err == nil {
-					t.Fatal("expected error")
+			got, err := ParseAIDSN(tc.dsn)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want one containing %q", err, tc.wantErr)
 				}
 				return
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
-			if dialect != tc.dialect || endpoint != tc.endpoint || apiKey != tc.apiKey || model != tc.model {
-				t.Fatalf("got (%q, %q, %q, %q), want (%q, %q, %q, %q)", dialect, endpoint, apiKey, model, tc.dialect, tc.endpoint, tc.apiKey, tc.model)
+			if got != tc.want {
+				t.Fatalf("got %+v\nwant %+v", got, tc.want)
 			}
 		})
 	}
@@ -845,7 +881,7 @@ func TestLoad_AIDSNEconumoNeedsTheAdminToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.AIDialect != AIDialectEconumo || !c.AIEnabled || c.AIEndpoint != "https://ai.example.com/v1" || c.AdminPort != "127.0.0.1:9090" {
+	if c.AIDialect != AIDialectEconumo || !c.AIEnabled || c.AIChatURL != "https://ai.example.com/v1/chat/completions" || c.AdminPort != "127.0.0.1:9090" {
 		t.Fatalf("ai config = %+v", c)
 	}
 }
@@ -855,8 +891,11 @@ func TestParseAIDSN_ParseErrorsKeepSecretsOut(t *testing.T) {
 		"openai://sk-SECRET@api.openai.com:badport?model=m",
 		"anthropic://sk-ant-SECRET@api.anthropic.com:badport?model=m",
 		"econumo://k-SECRET@gateway.example:badport?model=m",
+		"openrouter://sk-or-SECRET@openrouter.ai:badport?model=m",
+		"openrouter://sk-or-SECRET@openrouter.ai",
+		"openai://sk-SECRET@api.openai.com?model=m&decision_model=d",
 	} {
-		_, _, _, _, err := parseAIDSN(dsn)
+		_, err := ParseAIDSN(dsn)
 		if err == nil {
 			t.Fatalf("%q must fail to parse", dsn)
 		}
@@ -866,14 +905,32 @@ func TestParseAIDSN_ParseErrorsKeepSecretsOut(t *testing.T) {
 	}
 }
 
+func TestLoad_AIDSNJSONFlag(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	t.Setenv("ECONUMO_AI_DSN", "openai://localhost:11434?model=m&json=1")
+	if c, err := Load(); err != nil || !c.AIJSON {
+		t.Fatalf("json=1: AIJSON = %v, err = %v", c.AIJSON, err)
+	}
+	t.Setenv("ECONUMO_AI_DSN", "openai://localhost:11434?model=m")
+	if c, err := Load(); err != nil || c.AIJSON {
+		t.Fatalf("no json: AIJSON = %v, err = %v", c.AIJSON, err)
+	}
+	t.Setenv("ECONUMO_AI_DSN", "openai://localhost:11434?model=m&json=maybe")
+	if _, err := Load(); err == nil {
+		t.Fatal("json=maybe must fail at boot")
+	}
+}
+
 func TestLoad_AIDSN(t *testing.T) {
 	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
-	t.Setenv("ECONUMO_AI_DSN", "openai://sk-abc@api.openai.com?model=gpt-5-mini")
+	t.Setenv("ECONUMO_AI_DSN", "openrouter://sk-or@openrouter.ai?model=openai/gpt-6-luna&decision_model=openai/gpt-6-luna-decisions")
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.AIEnabled || c.AIEndpoint != "https://api.openai.com/v1" || c.AIAPIKey != "sk-abc" || c.AIModel != "gpt-5-mini" {
+	if !c.AIEnabled || !c.AIDecisionsEnabled || c.AIDialect != AIDialectOpenRouter || !c.AIJSON ||
+		c.AIChatURL != "https://openrouter.ai/api/v1/chat/completions" || c.AIDecisionsURL != "https://openrouter.ai/api/alpha/decisions" ||
+		c.AIAPIKey != "sk-or" || c.AIModel != "openai/gpt-6-luna" || c.AIDecisionModel != "openai/gpt-6-luna-decisions" {
 		t.Fatalf("ai config = %+v", c)
 	}
 	t.Setenv("ECONUMO_AI_DSN", "anthropic://sk-ant-abc@api.anthropic.com?model=claude-sonnet-4-6")
@@ -881,7 +938,7 @@ func TestLoad_AIDSN(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.AIEnabled || c.AIDialect != AIDialectAnthropic || c.AIEndpoint != "https://api.anthropic.com/v1" || c.AIAPIKey != "sk-ant-abc" || c.AIModel != "claude-sonnet-4-6" {
+	if !c.AIEnabled || c.AIDecisionsEnabled || c.AIDialect != AIDialectAnthropic || c.AIChatURL != "https://api.anthropic.com/v1/messages" || c.AIAPIKey != "sk-ant-abc" || c.AIModel != "claude-sonnet-4-6" {
 		t.Fatalf("ai config = %+v", c)
 	}
 	t.Setenv("ECONUMO_AI_DSN", "")
@@ -889,12 +946,89 @@ func TestLoad_AIDSN(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.AIEnabled {
+	if c.AIEnabled || c.AIDecisionsEnabled {
 		t.Fatal("empty DSN must disable AI")
 	}
 	t.Setenv("ECONUMO_AI_DSN", "smtp://x")
 	if _, err := Load(); err == nil {
 		t.Fatal("bad scheme must fail boot")
+	}
+}
+
+func TestLoad_AIFlags(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	t.Setenv("ECONUMO_AI_DSN", "openrouter://k@openrouter.ai?decision_model=d")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.AIEnabled || !c.AIDecisionsEnabled {
+		t.Fatalf("decisions-only DSN: AIEnabled = %v, AIDecisionsEnabled = %v", c.AIEnabled, c.AIDecisionsEnabled)
+	}
+}
+
+type recordingHandler struct {
+	mu      sync.Mutex
+	records []slog.Record
+}
+
+func (h *recordingHandler) Enabled(context.Context, slog.Level) bool { return true }
+
+func (h *recordingHandler) Handle(_ context.Context, r slog.Record) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.records = append(h.records, r.Clone())
+	return nil
+}
+
+func (h *recordingHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h *recordingHandler) WithGroup(string) slog.Handler      { return h }
+
+func TestLoad_DeprecatedAIScheme(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	for _, tc := range []struct{ dsn, scheme string }{
+		{"openai://sk-SECRET-test@api.openai.com?model=m", "openai"},
+		{"anthropic://sk-SECRET-test@api.anthropic.com?model=m", "anthropic"},
+		{"openrouter://sk-SECRET-test@openrouter.ai?model=m", ""},
+	} {
+		h := &recordingHandler{}
+		slog.SetDefault(slog.New(h))
+		t.Setenv("ECONUMO_AI_DSN", tc.dsn)
+		if _, err := Load(); err != nil {
+			t.Fatalf("%s: %v", tc.dsn, err)
+		}
+		var hits []slog.Record
+		for _, r := range h.records {
+			if r.Message == "ai dsn scheme is deprecated" {
+				hits = append(hits, r)
+			}
+		}
+		if tc.scheme == "" {
+			if len(hits) != 0 {
+				t.Fatalf("%s: unexpected deprecation warning", tc.dsn)
+			}
+			continue
+		}
+		if len(hits) != 1 || hits[0].Level != slog.LevelWarn {
+			t.Fatalf("%s: deprecation records = %d", tc.dsn, len(hits))
+		}
+		var scheme string
+		full := hits[0].Message
+		hits[0].Attrs(func(a slog.Attr) bool {
+			if a.Key == "scheme" {
+				scheme = a.Value.String()
+			}
+			full += " " + a.Key + "=" + a.Value.String()
+			return true
+		})
+		if strings.Contains(full, "SECRET") {
+			t.Fatalf("%s: record carries the key: %s", tc.dsn, full)
+		}
+		if scheme != tc.scheme {
+			t.Fatalf("%s: scheme attr = %q", tc.dsn, scheme)
+		}
 	}
 }
 
@@ -1029,98 +1163,6 @@ func TestLoad_OIDCDefaultsAndValidation(t *testing.T) {
 	}
 }
 
-func TestLoad_AppLinks(t *testing.T) {
-	t.Run("parses both platforms", func(t *testing.T) {
-		t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
-		t.Setenv("ECONUMO_URL", "https://app.econumo.com")
-		t.Setenv("ECONUMO_APP_LINKS_IOS", "ABCDE12345.com.econumo.app, ZZZZZ99999.com.econumo.app.dev")
-		t.Setenv("ECONUMO_APP_LINKS_ANDROID", "com.econumo.app="+strings.Repeat("aa:", 31)+"aa")
-		c, err := Load()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !c.AppLinksEnabled() {
-			t.Fatal("AppLinksEnabled() = false")
-		}
-		if len(c.AppLinksIOSAppIDs) != 2 || c.AppLinksIOSAppIDs[0] != "ABCDE12345.com.econumo.app" ||
-			c.AppLinksIOSAppIDs[1] != "ZZZZZ99999.com.econumo.app.dev" {
-			t.Fatalf("iOS app ids = %q", c.AppLinksIOSAppIDs)
-		}
-		want := strings.Repeat("AA:", 31) + "AA" // fingerprints are upper-cased on load
-		if len(c.AppLinksAndroid) != 1 || c.AppLinksAndroid[0].Package != "com.econumo.app" ||
-			len(c.AppLinksAndroid[0].Fingerprints) != 1 || c.AppLinksAndroid[0].Fingerprints[0] != want {
-			t.Fatalf("android = %+v", c.AppLinksAndroid)
-		}
-	})
-
-	// Play App Signing gives one package two certificates (upload + app signing).
-	t.Run("repeated package accumulates fingerprints", func(t *testing.T) {
-		t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
-		t.Setenv("ECONUMO_URL", "https://app.econumo.com")
-		t.Setenv("ECONUMO_APP_LINKS_ANDROID",
-			"com.econumo.app="+strings.Repeat("AA:", 31)+"AA,com.econumo.app="+strings.Repeat("BB:", 31)+"BB")
-		c, err := Load()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(c.AppLinksAndroid) != 1 || len(c.AppLinksAndroid[0].Fingerprints) != 2 {
-			t.Fatalf("android = %+v", c.AppLinksAndroid)
-		}
-	})
-
-	t.Run("unset", func(t *testing.T) {
-		t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
-		c, err := Load()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if c.AppLinksEnabled() || c.AppLinksIOSAppIDs != nil || c.AppLinksAndroid != nil {
-			t.Fatalf("enabled=%v ios=%q android=%+v", c.AppLinksEnabled(), c.AppLinksIOSAppIDs, c.AppLinksAndroid)
-		}
-	})
-
-	for _, v := range []string{"com.econumo.app", "abcde12345.com.econumo.app", "ABCDE1234.com.econumo.app", "ABCDE12345."} {
-		t.Run("reject ios "+v, func(t *testing.T) {
-			t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
-			t.Setenv("ECONUMO_URL", "https://app.econumo.com")
-			t.Setenv("ECONUMO_APP_LINKS_IOS", v)
-			if _, err := Load(); err == nil || !strings.Contains(err.Error(), "ECONUMO_APP_LINKS_IOS") {
-				t.Fatalf("ECONUMO_APP_LINKS_IOS=%q must fail at boot, got %v", v, err)
-			}
-		})
-	}
-
-	for _, v := range []string{
-		"com.econumo.app",                                     // no fingerprint
-		"com.econumo.app=AA:BB",                               // too short
-		"=" + strings.Repeat("AA:", 31) + "AA",                // no package
-		"com.econumo.app=" + strings.Repeat("ZZ:", 31) + "ZZ", // not hex
-		"com.econumo.app=" + strings.Repeat("AA", 32),         // no separators
-	} {
-		t.Run("reject android "+v, func(t *testing.T) {
-			t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
-			t.Setenv("ECONUMO_URL", "https://app.econumo.com")
-			t.Setenv("ECONUMO_APP_LINKS_ANDROID", v)
-			if _, err := Load(); err == nil || !strings.Contains(err.Error(), "ECONUMO_APP_LINKS_ANDROID") {
-				t.Fatalf("ECONUMO_APP_LINKS_ANDROID=%q must fail at boot, got %v", v, err)
-			}
-		})
-	}
-
-	// A verified app link is an https URL; the OS will not fetch an association
-	// document over plain http, and neither platform claims an http link.
-	for _, appURL := range []string{"http://192.168.1.10:8181", ""} {
-		t.Run("reject app url "+appURL, func(t *testing.T) {
-			t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
-			t.Setenv("ECONUMO_URL", appURL)
-			t.Setenv("ECONUMO_APP_LINKS_IOS", "ABCDE12345.com.econumo.app")
-			if _, err := Load(); err == nil || !strings.Contains(err.Error(), "ECONUMO_URL") {
-				t.Fatalf("app links with ECONUMO_URL=%q must fail at boot naming ECONUMO_URL, got %v", appURL, err)
-			}
-		})
-	}
-}
-
 func TestLoad_PasswordLogin(t *testing.T) {
 	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
 
@@ -1151,5 +1193,28 @@ func TestLoad_PasswordLogin(t *testing.T) {
 	}
 	if !c.PasswordLoginDisabled {
 		t.Error("password login should be disabled")
+	}
+}
+
+func TestLoad_Affiliates(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	t.Setenv("ECONUMO_AFFILIATES", "affonso:affonso_referral")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Affiliates) != 1 || c.Affiliates[0] != (model.AffiliateCookie{Program: "affonso", Cookie: "affonso_referral"}) {
+		t.Fatalf("Affiliates = %+v", c.Affiliates)
+	}
+	t.Setenv("ECONUMO_AFFILIATES", "a:x,b:y")
+	c, err = Load()
+	if err != nil || len(c.Affiliates) != 2 || c.Affiliates[0].Program != "a" || c.Affiliates[1].Program != "b" {
+		t.Fatalf("order: %+v %v", c.Affiliates, err)
+	}
+	for _, bad := range []string{"bad", "A:x", "a:bad name", "a:x,a:y", "a:x,b:x", "a:x,,", ":x", "a:"} {
+		t.Setenv("ECONUMO_AFFILIATES", bad)
+		if _, err := Load(); err == nil {
+			t.Errorf("%q must fail at boot", bad)
+		}
 	}
 }

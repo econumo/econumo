@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Carousel, CarouselContent, CarouselItem } from '@/components/ui/carousel'
 import type { CarouselApi } from '@/components/ui/carousel'
 import { EntityIcon } from '@/components/EntityIcon'
-import { availableIcons } from '@/lib/icons'
+import { availableIcons, startPageOf } from '@/lib/icons'
 
 const COLS = 9
 const BASE_ROWS = 4
@@ -59,10 +59,7 @@ export function IconPicker({ value, onChange, 'aria-label': ariaLabel, fill = fa
   }, [rows, icons])
   // the page holding the current icon — embla only reads startIndex on init,
   // so a rows-change remount (key) re-anchors there too
-  const startPage = Math.max(
-    0,
-    pages.findIndex((page) => page.includes(value)),
-  )
+  const startPage = startPageOf(pages, value)
   const [page, setPage] = useState(startPage)
 
   useEffect(() => {

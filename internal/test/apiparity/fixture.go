@@ -4,6 +4,7 @@ package apiparity
 // engines store the same keys; the comparison is over the API RESPONSES.
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -75,6 +76,10 @@ const (
 	IngestToken   = "eco_pat_owner-ingest-token-000000000000000000000000"
 	IngestTokenID = "99999999-9999-9999-9999-999999999999"
 
+	// A read-scoped OAuth token of the owner (no grant behind it): valid only on GET of middleware.ReadScopePaths.
+	ReadToken   = "eco_oat_owner-read-token-00000000000000000000000000"
+	ReadTokenID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+
 	// One import link on Txn2 so get-transaction-list pins isImported=1 on a
 	// real row (Txn1 stays 0). SimpleFIN's seeded run below adds a SECOND
 	// link on Txn2 (a bank sync "adopting" a push-created row is exactly the
@@ -83,15 +88,21 @@ const (
 	ImportSourceBank  = "0c000000-0000-0000-0000-000000000002" // owner's SimpleFIN source
 	ImportRunSeeded   = "0c000000-0000-0000-0000-000000000003" // completed run on ImportSourceBank
 	ImportLinkTxn2    = "0d000000-0000-0000-0000-000000000001"
+	// An open AI rule suggestion of the owner's: PayeeShop for the Employer
+	// tap on Txn2, which has no payee.
+	ImportSuggestionEmployer = "0f000000-0000-0000-0000-000000000001"
 
 	// A registered MCP client and one live grant of the owner's on it, for the
 	// authserver scenarios (non-v7 ids, so they survive normalization).
-	OAuthClientID = "e1000000-0000-0000-0000-000000000001"
-	OAuthGrantID  = "e2000000-0000-0000-0000-000000000001"
+	OAuthClientID       = "e1000000-0000-0000-0000-000000000001"
+	OAuthGlobalClientID = "e1000000-0000-0000-0000-000000000002"
+	OAuthGrantID        = "e2000000-0000-0000-0000-000000000001"
 
 	ImportEventQueued = "0e000000-0000-0000-0000-000000000001" // processed event behind ImportLinkQueued
 	ImportLinkQueued  = "0d000000-0000-0000-0000-000000000002" // "wallet" tap-2, queued (card unmapped)
 	ImportEventFailed = "0e000000-0000-0000-0000-000000000002" // unparsable payload awaiting retry/discard
+	ImportEventGone   = "0e000000-0000-0000-0000-000000000003" // bank row behind ImportLinkGone
+	ImportLinkGone    = "0d000000-0000-0000-0000-000000000005" // bank seed-0, its transaction deleted (tombstone)
 	ImportLinkEuro    = "0d000000-0000-0000-0000-000000000003" // "eurocard" tap-9, queued, EUR
 )
 
@@ -137,9 +148,12 @@ func Seed(t testing.TB, db *dbtest.DB) {
 		TokenHash: appuser.HashAccessToken(ReadonlyToken), UserAgent: "apiparity", ExpiresAt: &ownerExp})
 	f.AccessToken(fixture.AccessToken{ID: IngestTokenID, UserID: OwnerID, Kind: model.TokenKindPersonal,
 		TokenHash: appuser.HashAccessToken(IngestToken), Name: "Phone shortcut", Scope: string(model.TokenScopeIngest)})
+	f.AccessToken(fixture.AccessToken{ID: ReadTokenID, UserID: OwnerID, Kind: model.TokenKindOAuth,
+		TokenHash: appuser.HashAccessToken(ReadToken), Name: "Reports", Scope: string(model.TokenScopeRead), ExpiresAt: &ownerExp})
 	f.Connect(OwnerID, GuestID)
 
-	f.OAuthClient(fixture.OAuthClient{ID: OAuthClientID, Name: "Claude", RedirectURIs: []string{"https://claude.ai/api/mcp/auth_callback"}})
+	f.OAuthClient(fixture.OAuthClient{ID: OAuthClientID, Name: "Claude", RedirectURIs: []string{"https://claude.ai/api/mcp/auth_callback"}, OwnerUserID: OwnerID})
+	f.OAuthClient(fixture.OAuthClient{ID: OAuthGlobalClientID, Name: "Econumo Share", RedirectURIs: []string{"https://share.example.test/auth/callback"}, IsGlobal: true})
 	f.OAuthGrant(fixture.OAuthGrant{ID: OAuthGrantID, UserID: OwnerID, ClientID: OAuthClientID, RefreshHash: "seeded-refresh-hash"})
 
 	// Folders.
@@ -178,8 +192,11 @@ func Seed(t testing.TB, db *dbtest.DB) {
 	f.Transaction(fixture.Transaction{ID: Txn1, UserID: OwnerID, AccountID: OwnerAccount, CategoryID: CatFood, PayeeID: PayeeShop, Type: 0, Amount: "12.50000000", Description: "lunch"})
 	f.Transaction(fixture.Transaction{ID: Txn2, UserID: OwnerID, AccountID: OwnerAccount, CategoryID: CatSalary, Type: 1, Amount: "1000.00000000", Description: "pay"})
 
-	// A budget owned by the owner.
-	f.Budget(fixture.Budget{ID: Budget, UserID: OwnerID, CurrencyID: USD, Name: "Budget"})
+	// A budget owned by the owner. Every production writer starts a budget at
+	// midnight UTC on the 1st; the builder's noon clock made the last full
+	// month overlap the current one, so on the 1st before noon a payment dated
+	// that morning counted twice.
+	f.Budget(fixture.Budget{ID: Budget, UserID: OwnerID, CurrencyID: USD, Name: "Budget", StartedAt: time.Date(2024, 4, 1, 0, 0, 0, 0, time.UTC)})
 
 	// Second account folder (replace-folder / order-folder-list targets).
 	f.Folder(fixture.Folder{ID: OwnerFolder2, UserID: OwnerID, Name: "Spare"})
@@ -228,12 +245,17 @@ func Seed(t testing.TB, db *dbtest.DB) {
 		Status: model.ImportRunStatusCompleted, ImportedCount: 2, StartedAt: seededRunAt, FinishedAt: &seededRunAt})
 	f.ImportTransactionLink(fixture.ImportTransactionLink{SourceID: ImportSourceBank, RunID: ImportRunSeeded, ExternalAccountID: "ACT-CHK", ExternalTransactionID: "seed-1",
 		TransactionID: Txn2, Status: model.ImportLinkStatusLinked, ExternalPayee: "Seeded Shop", ExternalAmount: "12.50000000", ExternalCurrency: "USD", ExternalPostedAt: ClockTime})
-	f.ImportTransactionLink(fixture.ImportTransactionLink{SourceID: ImportSourceBank, RunID: ImportRunSeeded, ExternalAccountID: "ACT-CHK", ExternalTransactionID: "seed-0",
+	f.ImportEvent(fixture.ImportEvent{ID: ImportEventGone, SourceID: ImportSourceBank,
+		Payload:    fmt.Sprintf(`{"externalAccountId":"ACT-CHK","transaction":{"id":"seed-0","posted":%d,"amount":"-3.00","payee":"Deleted Later","description":"Deleted Later"}}`, ClockTime.Unix()),
+		ReceivedAt: seededRunAt})
+	f.ImportTransactionLink(fixture.ImportTransactionLink{ID: ImportLinkGone, EventID: ImportEventGone, SourceID: ImportSourceBank, RunID: ImportRunSeeded, ExternalAccountID: "ACT-CHK", ExternalTransactionID: "seed-0",
 		Status: model.ImportLinkStatusLinked, ExternalPayee: "Deleted Later", ExternalAmount: "3.00000000", ExternalCurrency: "USD", ExternalPostedAt: ClockTime})
 
 	f.ImportTransactionLink(fixture.ImportTransactionLink{ID: ImportLinkTxn2, SourceID: ImportSourcePhone,
 		ExternalAccountID: "wallet", ExternalTransactionID: "tap-1", TransactionID: Txn2,
 		ExternalPayee: "Employer", ExternalAmount: "1000.00000000", ExternalPostedAt: ClockTime})
+	f.ImportSuggestion(fixture.ImportSuggestion{ID: ImportSuggestionEmployer, UserID: OwnerID, MatchText: "EMPLOYER", Type: "income",
+		PayeeID: PayeeShop, LinkIDs: []string{ImportLinkTxn2}})
 
 	// A queued tap on the same "wallet" card: 12.50 at "Shop" received at
 	// ClockTime. Txn1 has the same amount but is seeded at the fixture

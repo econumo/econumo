@@ -43,6 +43,7 @@ const (
 	CodeBudgetFolderSideMixed           = "budget.folder_side_mixed"
 	CodeBudgetEnvelopeMemberNotCategory = "budget.envelope_member_not_category"
 	CodeBudgetSavingsFolderNotAllowed   = "budget.savings_folder_not_allowed"
+	CodeBudgetElementHasDebt            = "budget.element_has_debt"
 	CodeBudgetAccountNotRemovable       = "budget.account_not_removable"
 	CodeBudgetSavingsAccountNotMember   = "budget.savings_account_not_member"
 	CodeBudgetSavingsRemovalUnconfirmed = "budget.savings_removal_unconfirmed"
@@ -52,6 +53,7 @@ const (
 	CodeBudgetInvalidPeriodStartDay     = "budget.invalid_period_start_day"
 	CodeBudgetCommentNotFound           = "budget.comment_not_found"
 	CodeBudgetCommentForbidden          = "budget.comment_forbidden"
+	CodeBudgetIDInUse                   = "budget.id_in_use"
 
 	CodeCategoryNameLength     = "category.name_length"
 	CodeCategoryTypeInvalid    = "category.type_invalid"
@@ -89,6 +91,8 @@ const (
 	CodeCurrencyInUse               = "currency.in_use"
 	CodeCurrencyBaseImmutable       = "currency.base_immutable"
 	CodeCurrencyCannotBeHidden      = "currency.cannot_be_hidden"
+	CodeCurrencyRateRangeOrder      = "currency.rate_range_order"
+	CodeCurrencyRateRangeTooLong    = "currency.rate_range_too_long"
 
 	CodeTokenNameLength            = "token.name_length"
 	CodeTokenInvalidExpirationDate = "token.invalid_expiration_date"
@@ -103,6 +107,9 @@ const (
 	CodeTransactionCategoryTypeMismatch = "transaction.category_type_mismatch"
 	CodeTransactionDayChanged           = "transaction.day_changed"
 	CodeTransactionCannotMove           = "transaction.cannot_move"
+
+	CodeRecurringCompleted             = "recurring.completed"
+	CodeRecurringEndsBeforeNextPayment = "recurring.ends_before_next_payment"
 
 	CodeUserReportPeriodInvalid       = "user.report_period_invalid"
 	CodeUserLanguageInvalid           = "user.language_invalid"
@@ -124,6 +131,7 @@ const (
 	CodeImportLinkNotQueued         = "import.link_not_queued"
 	CodeImportLinkNotSkipped        = "import.link_not_skipped"
 	CodeImportEventNotFailed        = "import.event_not_failed"
+	CodeImportLinkNotDeleted        = "import.link_not_deleted"
 	CodeImportSetupTokenRejected    = "import.setup_token_rejected"
 	CodeImportProviderUnavailable   = "import.provider_unavailable"
 	CodeImportSyncRangeInvalid      = "import.sync_range_invalid"
@@ -138,10 +146,25 @@ const (
 	CodeOAuthProviderAlreadyLinked  = "oauth.provider_already_linked"
 	CodeOAuthLastSignInMethod       = "oauth.last_sign_in_method"
 
+	CodeDebtPaymentsDontCover           = "debt.payments_dont_cover"
+	CodeDebtElementNotEligible          = "debt.element_not_eligible"
+	CodeDebtElementHasDebt              = "debt.element_has_debt"
+	CodeDebtStartBeforePreviousEnd      = "debt.start_before_previous_end"
+	CodeDebtCannotReopen                = "debt.cannot_reopen"
+	CodeDebtPaidOff                     = "debt.paid_off"
+	CodeDebtLastPaymentBeforeStart      = "debt.last_payment_before_start"
+	CodeDebtStartInFuture               = "debt.start_in_future"
+	CodeDebtNotSetUp                    = "debt.not_set_up"
+	CodeDebtConflictsWithReconciliation = "debt.conflicts_with_reconciliation"
+	CodeDebtConflictsWithRateChange     = "debt.conflicts_with_rate_change"
+	CodeDebtNoFixedPayments             = "debt.no_fixed_payments"
+	CodeDebtElementCurrency             = "debt.element_currency"
+
 	CodeAuthServerDisabled         = "authserver.disabled"
 	CodeAuthServerClientNotFound   = "authserver.client_not_found"
 	CodeAuthServerRedirectMismatch = "authserver.redirect_uri_mismatch"
 	CodeAuthServerGrantNotFound    = "authserver.grant_not_found"
+	CodeAuthServerAppNotYours      = "authserver.app_not_yours"
 )
 
 var AllCodes = []string{
@@ -179,6 +202,7 @@ var AllCodes = []string{
 	CodeBudgetFolderSideMixed,
 	CodeBudgetEnvelopeMemberNotCategory,
 	CodeBudgetSavingsFolderNotAllowed,
+	CodeBudgetElementHasDebt,
 	CodeBudgetAccountNotRemovable,
 	CodeBudgetSavingsAccountNotMember,
 	CodeBudgetSavingsRemovalUnconfirmed,
@@ -188,6 +212,7 @@ var AllCodes = []string{
 	CodeBudgetInvalidPeriodStartDay,
 	CodeBudgetCommentNotFound,
 	CodeBudgetCommentForbidden,
+	CodeBudgetIDInUse,
 
 	CodeCategoryNameLength,
 	CodeCategoryTypeInvalid,
@@ -225,6 +250,8 @@ var AllCodes = []string{
 	CodeCurrencyInUse,
 	CodeCurrencyBaseImmutable,
 	CodeCurrencyCannotBeHidden,
+	CodeCurrencyRateRangeOrder,
+	CodeCurrencyRateRangeTooLong,
 
 	CodeTokenNameLength,
 	CodeTokenInvalidExpirationDate,
@@ -239,6 +266,9 @@ var AllCodes = []string{
 	CodeTransactionCategoryTypeMismatch,
 	CodeTransactionDayChanged,
 	CodeTransactionCannotMove,
+
+	CodeRecurringCompleted,
+	CodeRecurringEndsBeforeNextPayment,
 
 	CodeUserReportPeriodInvalid,
 	CodeUserLanguageInvalid,
@@ -260,6 +290,7 @@ var AllCodes = []string{
 	CodeImportLinkNotQueued,
 	CodeImportLinkNotSkipped,
 	CodeImportEventNotFailed,
+	CodeImportLinkNotDeleted,
 	CodeImportSetupTokenRejected,
 	CodeImportProviderUnavailable,
 	CodeImportSyncRangeInvalid,
@@ -278,4 +309,19 @@ var AllCodes = []string{
 	CodeAuthServerClientNotFound,
 	CodeAuthServerRedirectMismatch,
 	CodeAuthServerGrantNotFound,
+	CodeAuthServerAppNotYours,
+
+	CodeDebtPaymentsDontCover,
+	CodeDebtElementNotEligible,
+	CodeDebtElementHasDebt,
+	CodeDebtStartBeforePreviousEnd,
+	CodeDebtCannotReopen,
+	CodeDebtPaidOff,
+	CodeDebtLastPaymentBeforeStart,
+	CodeDebtStartInFuture,
+	CodeDebtNotSetUp,
+	CodeDebtConflictsWithReconciliation,
+	CodeDebtConflictsWithRateChange,
+	CodeDebtNoFixedPayments,
+	CodeDebtElementCurrency,
 }

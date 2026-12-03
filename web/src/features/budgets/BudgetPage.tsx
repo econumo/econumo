@@ -5,6 +5,7 @@ import type { DragEndEvent, DragOverEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { besidePointer, centerRowOnPointer } from '@/lib/dnd'
 import { afterIdFromDrop } from '@/lib/ordering'
+import { toastRefusal } from '@/lib/apiError'
 import { Check, ChevronLeft, Settings2 } from 'lucide-react'
 import { v7 as uuidv7 } from 'uuid'
 import { isAxiosError } from 'axios'
@@ -15,10 +16,11 @@ import { Button } from '@/components/ui/button'
 import { LogoutEscapeButton } from '@/features/auth/LogoutEscapeButton'
 import { ResponsiveDialog } from '@/components/ResponsiveDialog'
 import { useIsCompact } from '@/hooks/useIsCompact'
+import { useOnline } from '@/hooks/useOnline'
 import { useIsPhone } from '@/hooks/useIsPhone'
 import { useLogoutEscape } from '@/hooks/useLogoutEscape'
 import { useScrollMemory } from '@/hooks/useScrollMemory'
-import type { BudgetElementDto } from '@/api/dto/budget'
+import type { BudgetElementDto, ElementDebtDto } from '@/api/dto/budget'
 import { BudgetElementType, UNCATEGORIZED_ID } from '@/api/dto/budget'
 import type { Id } from '@/api/types'
 import { RouterPage } from '@/app/router-pages'
@@ -31,6 +33,7 @@ import {
   useBudget,
   useBudgets,
   useBudgetComments,
+  monthPlanSpan,
   useBudgetPlan,
   usePlanSetLimit,
   useSetLimit,
@@ -46,8 +49,8 @@ import { useBudgetLineMenus } from './useBudgetLineMenus'
 import { useBudgetPeriodStore } from './budgetStore'
 import type { BudgetMode } from './budgetStore'
 import { bucketElements, budgetTotals, elementDisplayName, makeBudgetExchange } from './budgetMath'
+import { DebtExtraNote } from './debtRow'
 import type { FolderBucket } from './budgetMath'
-import { monthDiff } from './planMath'
 import { currentPeriod, periodStartDayOf } from './period'
 import { BudgetTable, BudgetTotals } from './BudgetTable'
 import { PeriodStrip } from './PeriodStrip'
@@ -59,7 +62,7 @@ import { CommentMarker } from './CommentThread'
 import { CommentsPanel } from './CommentsPanel'
 import { CellShell } from './CellShell'
 import { ElementSheet } from './ElementSheet'
-import { planMonthFigures, sheetCell, sheetSetsPlan, sheetSpent, sheetUpcoming, type IncomeGroup, type SheetTarget } from './phoneMonth'
+import { planMonthFigures, sheetCell, sheetDebt as sheetDebtOf, sheetSetsPlan, sheetSpent, sheetUpcoming, type IncomeGroup, type SheetTarget } from './phoneMonth'
 import type { UpcomingQuery } from './UpcomingPaymentsPanel'
 import { planHintClass, wantsUpcomingPanel, type PlanHint } from './planHint'
 import { PhoneMonthView } from './PhoneMonthView'
@@ -80,6 +83,8 @@ import { applyArrangement, arrangementFromBuckets, arrangementItem, dropIndicato
 import type { DropIndicator } from './elementMove'
 import { DragChild, DragFolder, DragGhost, DragRow, EnvelopeDrop, EnvelopeHeadDrop, FolderGrip } from './MonthDrag'
 import { CoinLoader } from '@/components/CoinLoader'
+import { OfflineUnavailable } from '@/components/OfflineUnavailable'
+import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { METRICS, trackEvent } from '@/lib/metrics'
 
 type CellTarget = Pick<BudgetElementDto, 'id' | 'name' | 'budgeted'>
@@ -94,17 +99,23 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   const navigate = useNavigate()
   const isCompact = useIsCompact()
   const isPhone = useIsPhone()
+  // limits queue offline; structure, comments and settings need the server
+  const online = useOnline()
   const { data: user } = useUserData()
   // isPending covers the whole cold boot (incl. the disabled phase while the
   // user record loads); month switches show the previous period as placeholder
   // data (isPlaceholderData) while the new one loads
-  const { data: budget, isPending, isPlaceholderData, isFetching, isError, error, refetch } = useBudget()
+  const budgetQuery = useBudget()
+  const { data: budget, dataPeriod, isPending, isPlaceholderData, isFetching, isError, error, refetch } = budgetQuery
+  // offline, a month this device never loaded would hold the loader forever
+  const monthOffline = useUnavailableOffline(budgetQuery)
   const { data: budgetList } = useBudgets()
   const showLogoutEscape = useLogoutEscape(isPending)
   const { data: currencies = [] } = useCurrencies()
   const { data: accounts = [] } = useAccounts()
   const selectedDate = useBudgetPeriodStore((s) => s.selectedDate)
   const openAccountModal = useUiStore((s) => s.openAccountModal)
+  const openDebtDetails = useUiStore((s) => s.openDebtDetails)
   const [editMode, setEditMode] = useState(false)
   const phoneView = isPhone && !editMode
   // the monthly view's own one-month window (also the phone view's, on both
@@ -147,8 +158,8 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   // The window starts no later than the current period: the server books only
   // what precedes the window, so a future month's Balance needs every unmet plan
   // from the current period on inside it.
-  const monthPlanFirst = selectedDate < curPeriod ? selectedDate : curPeriod
-  const monthPlan = useBudgetPlan(monthBudgetId, monthPlanFirst, monthDiff(monthPlanFirst, selectedDate) + 1, startDay)
+  const monthPlanWindow = monthPlanSpan(selectedDate, curPeriod)
+  const monthPlan = useBudgetPlan(monthBudgetId, monthPlanWindow.first, monthPlanWindow.visible, startDay)
   const planSetLimit = usePlanSetLimit(monthPlan.planKey)
   const planMonth = useMemo(
     () => (monthPlan.data && !monthPlan.isPlaceholderData ? planMonthFigures(monthPlan.data, currencies, selectedDate) : null),
@@ -158,10 +169,15 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   const setLastMode = useBudgetPeriodStore((s) => s.setLastMode)
   useEffect(() => {
     setLastMode(mode)
-    if (mode === 'plan') {
+  }, [mode, setLastMode])
+  // a phone shows one month view for both routes, so only a wider screen opens the Plan, once per visit
+  const planOpenTracked = useRef(false)
+  useEffect(() => {
+    if (mode === 'plan' && !isPhone && !planOpenTracked.current) {
+      planOpenTracked.current = true
       trackEvent(METRICS.BUDGET_PLAN_OPEN)
     }
-  }, [mode, setLastMode])
+  }, [mode, isPhone])
   // the two views are separate routes; the keyed remount ends edit structure
   const switchBudgetMode = (m: BudgetMode) => {
     if (m !== mode) {
@@ -173,7 +189,9 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   const [createBudgetOpen, setCreateBudgetOpen] = useState(false)
   const [updateBudgetOpen, setUpdateBudgetOpen] = useState(false)
   const [configureOpen, setConfigureOpen] = useState(false)
-  const [limitTarget, setLimitTarget] = useState<(CellTarget & { viaPlan?: boolean; setsPlan?: boolean; upcoming?: UpcomingQuery | null }) | null>(null)
+  const [limitTarget, setLimitTarget] = useState<
+    (CellTarget & { viaPlan?: boolean; setsPlan?: boolean; upcoming?: UpcomingQuery | null; debt?: { figures: ElementDebtDto; currencyId: Id } }) | null
+  >(null)
   const [transactionsTarget, setTransactionsTarget] = useState<BudgetTransactionsTarget | null>(null)
   const [sheetTarget, setSheetTarget] = useState<SheetTarget | null>(null)
   const menus = useBudgetLineMenus({ budget, plan: monthPlan.data, userId: user?.id, onOpenSettings: () => setUpdateBudgetOpen(true) })
@@ -260,6 +278,21 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   const structureMode = isCompact
   const configureVisible = editDetails || (structureMode && configure)
 
+  // on a phone the back button is the only way out of this page
+  const budgetTitleParts = (name: string) => (
+    <>
+      {isCompact ? (
+        <Button type="button" variant="ghost" size="icon" aria-label="back" onClick={() => navigate(RouterPage.HOME)}>
+          <ChevronLeft className="size-5" />
+        </Button>
+      ) : null}
+      <h1 className={isPhone ? 'min-w-0 shrink truncate text-lg font-medium' : 'min-w-0 shrink truncate text-xl'} title={name}>
+        {name}
+      </h1>
+    </>
+  )
+  const budgetTitle = (name: string) => <header className="flex items-center gap-2">{budgetTitleParts(name)}</header>
+
   // The default budget can 403/404 while still being the stored option: access
   // was revoked or the budget deleted. keepPreviousData would otherwise pin
   // isPlaceholderData forever (the fetch never succeeds), so the error must be
@@ -280,7 +313,24 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
       </div>
     )
   }
-  if (isError && !budgetUnavailable) {
+  // Nothing to show yet: the page opened on a month never loaded. The header
+  // and the month strip come from the budget list's meta, so a month the
+  // device has stays one tap away; only without that meta is the page bare.
+  if (monthOffline && !budget) {
+    const listMeta = budgetList?.find((b) => b.id === budgetId)
+    return (
+      <div className="flex h-full flex-col gap-3 p-2.5 sm:p-4">
+        {listMeta || isCompact ? budgetTitle(listMeta?.name ?? '') : null}
+        {listMeta && (isPhone || mode === 'budget') ? (
+          <PeriodStrip startedAt={listMeta.startedAt} endedAt={listMeta.endedAt} startDay={periodStartDayOf(listMeta)} leading={viewSwitch} />
+        ) : listMeta ? (
+          viewSwitch
+        ) : null}
+        <OfflineUnavailable />
+      </div>
+    )
+  }
+  if (isError && !budgetUnavailable && !monthOffline) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center" data-testid="budget-error">
         <p className="max-w-md text-sm text-muted-foreground">{t('common.app.error')}</p>
@@ -302,14 +352,14 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
         {hasAccounts ? (
           <>
             <p className="max-w-md text-sm text-muted-foreground">{t('budgets.page.budget.empty.description')}</p>
-            <Button type="button" onClick={() => setCreateBudgetOpen(true)}>
+            <Button type="button" disabled={!online} onClick={() => setCreateBudgetOpen(true)}>
               {t('budgets.page.budget.empty.create_budget')}
             </Button>
           </>
         ) : (
           <>
             <p className="max-w-md text-sm text-muted-foreground">{t('budgets.page.budget.empty.initial_setup')}</p>
-            <Button type="button" onClick={() => openAccountModal({})}>
+            <Button type="button" disabled={!online} onClick={() => openAccountModal({})}>
               {t('budgets.page.budget.empty.create_account')}
             </Button>
           </>
@@ -427,7 +477,15 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
     if (envelopeId !== null) {
       if (canEnterEnvelope(activeId, envelopeId)) {
         setPendingMemberId(activeId)
-        moveIntoEnvelope.mutate({ budgetId: budget.meta.id, id: activeId, envelopeId }, { onError: () => setPendingMemberId(null) })
+        moveIntoEnvelope.mutate(
+          { budgetId: budget.meta.id, id: activeId, envelopeId },
+          {
+            onError: (err) => {
+              setPendingMemberId(null)
+              toastRefusal(err)
+            },
+          },
+        )
       }
       return
     }
@@ -470,6 +528,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
             hint={hint}
             upcoming={upcomingQueryOf({ kind: 'expense', element: cell })}
             currency={currencies.find((c) => c.id === (cell.currencyId ?? budget.meta.currencyId))}
+            note={cell.debt ? <DebtExtraNote row={cell.debt} currency={currencies.find((c) => c.id === (cell.currencyId ?? budget.meta.currencyId))} /> : undefined}
             onCommit={(amount) => setLimit.mutate({ budgetId: budget.meta.id, elementId: cell.id, period: selectedDate, amount })}
           />
         )
@@ -558,6 +617,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   const cellActionsDisabled = isPhone || editMode
   // the hover-only corner that starts a thread on a cell with none yet
   const canAddComment = !cellActionsDisabled && !commentsReadOnly(budget.meta, selectedDate)
+  const threadReadOnly = () => commentsReadOnly(budget.meta, selectedDate)
   const wrapBudgetCell = (element: BudgetElementDto, cell: ReactElement) => (
     <CellShell
       comments={commentsByCell.get(commentCellKey(element.id, selectedDate)) ?? []}
@@ -630,17 +690,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   return (
     <div className="flex h-full flex-col gap-3 p-2.5 sm:p-4">
       <header className="flex items-center gap-2">
-        {isCompact ? (
-          <Button type="button" variant="ghost" size="icon" aria-label="back" onClick={() => navigate(RouterPage.HOME)}>
-            <ChevronLeft className="size-5" />
-          </Button>
-        ) : null}
-        <h1
-          className={isPhone ? 'min-w-0 shrink truncate text-lg font-medium' : 'min-w-0 shrink truncate text-xl'}
-          title={budget.meta.name}
-        >
-          {budget.meta.name}
-        </h1>
+        {budgetTitleParts(budget.meta.name)}
         <span className="flex-1" />
         {editMode ? (
           <Button type="button" size="sm" onClick={() => setEditMode(false)}>
@@ -655,6 +705,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
             className="uppercase tracking-wide text-muted-foreground"
             aria-label={t('budgets.page.budget.settings.button')}
             title={t('budgets.page.budget.settings.button')}
+            disabled={!online}
             onClick={() => (structureMode ? setConfigureOpen(true) : setUpdateBudgetOpen(true))}
           >
             <Settings2 className="size-4" />
@@ -667,7 +718,9 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
         <>
           {archived ? <InfoBox>{t('budgets.page.budget.archived_banner')}</InfoBox> : null}
           <PeriodStrip startedAt={budget.meta.startedAt} endedAt={budget.meta.endedAt} startDay={periodStartDay} />
-          {isPlaceholderData || periodSwitching ? (
+          {monthOffline ? (
+            <OfflineUnavailable />
+          ) : isPlaceholderData || periodSwitching ? (
             <div className="flex flex-1 items-center justify-center" data-testid="budget-loading">
               <CoinLoader label={t('common.app.modal.loading.data_loading')} />
             </div>
@@ -678,10 +731,12 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
                 buckets={buckets}
                 currencies={currencies}
                 selectedDate={selectedDate}
+                dataPeriod={dataPeriod}
                 planMonth={planMonth}
                 commentsByCell={commentsByCell}
                 onOpenSheet={setSheetTarget}
                 onShowTransactions={setTransactionsTarget}
+                canPlanDebts={menus.debtEditAccess}
               />
             </div>
           )}
@@ -703,7 +758,9 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
           {archived ? <InfoBox>{t('budgets.page.budget.archived_banner')}</InfoBox> : null}
           <PeriodStrip startedAt={budget.meta.startedAt} endedAt={budget.meta.endedAt} startDay={periodStartDay} leading={viewSwitch} />
 
-          {isPlaceholderData || periodSwitching ? (
+          {monthOffline ? (
+            <OfflineUnavailable />
+          ) : isPlaceholderData || periodSwitching ? (
             // month switch in flight — the strip stays put, the stale table is
             // replaced by the loader until the new period lands
             <div className="flex flex-1 items-center justify-center" data-testid="budget-loading">
@@ -716,6 +773,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
                 <div className="flex flex-col">
                   <MonthFlows
                     budget={budget}
+                    dataPeriod={dataPeriod}
                     currencies={currencies}
                     planMonth={planMonth}
                     future={selectedDate > curPeriod}
@@ -733,7 +791,15 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
                         ? {
                             onMoveIncome: (item, onFailed) => moveElement.mutate({ budgetId: budget.meta.id, item }, { onError: onFailed }),
                             onMoveIncomeIntoEnvelope: (id, envelopeId, onFailed) =>
-                              moveIntoEnvelope.mutate({ budgetId: budget.meta.id, id, envelopeId }, { onError: onFailed }),
+                              moveIntoEnvelope.mutate(
+                                { budgetId: budget.meta.id, id, envelopeId },
+                                {
+                                  onError: (err) => {
+                                    onFailed()
+                                    toastRefusal(err)
+                                  },
+                                },
+                              ),
                             onMoveIncomeFolder: (id, afterId) => orderFolders.mutate({ budgetId: budget.meta.id, id, afterId }),
                             onMoveSavings: (id, afterId) =>
                               moveElement.mutate({ budgetId: budget.meta.id, item: { id, folderId: null, position: 0, afterId } }),
@@ -765,6 +831,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
                   >
                   <BudgetTable
                     budget={budget}
+                    dataPeriod={dataPeriod}
                     buckets={buckets}
                     future={selectedDate > curPeriod}
                     hideTotals
@@ -835,6 +902,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
                     folderMenu={hoverMenus ? expenseFolderMenu : undefined}
                     labelMenu={hoverMenus ? menus.labelMenu : undefined}
                     sectionMenu={hoverMenus ? menus.sectionMenu('expense') : undefined}
+                    canPlanDebts={menus.debtEditAccess}
                   />
                   </SortableContext>
                   {/* no drop animation: the moved row shows in its new place instead */}
@@ -867,6 +935,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
         target={limitTarget ? { id: limitTarget.id, name: elementDisplayName(limitTarget.id, limitTarget.name, t), value: limitTarget.budgeted } : null}
         plan={limitTarget?.setsPlan}
         upcoming={limitTarget?.upcoming}
+        note={limitTarget?.debt ? <DebtExtraNote row={limitTarget.debt.figures} currency={currencies.find((c) => c.id === limitTarget.debt?.currencyId)} /> : undefined}
         onClose={() => setLimitTarget(null)}
         onCommit={(elementId, amount) => {
           // an income plan lives only in the plan window, so it patches that cache;
@@ -887,16 +956,18 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
         currencies={currencies}
         exchange={makeBudgetExchange(budget, currencies)}
         comments={sheetTarget ? commentsByCell.get(commentCellKey(sheetCell(sheetTarget, budget.meta.currencyId).id, selectedDate)) ?? [] : []}
-        commentsReadOnly={commentsReadOnly(budget.meta, selectedDate)}
+        commentsReadOnly={sheetTarget ? threadReadOnly() : true}
         canSetAmount={sheetTarget ? sheetCanSetAmount(sheetTarget) : false}
         onClose={() => setSheetTarget(null)}
         onSetAmount={() => {
           if (sheetTarget) {
+            const debt = sheetDebtOf(sheetTarget)
             setLimitTarget({
               ...sheetCellTarget(sheetTarget),
               viaPlan: sheetTarget.kind === 'plan',
               setsPlan: sheetSetsPlan(sheetTarget),
               upcoming: upcomingQueryOf(sheetTarget),
+              ...(debt ? { debt: { figures: debt, currencyId: sheetCell(sheetTarget, budget.meta.currencyId).currencyId } } : {}),
             })
             setSheetTarget(null)
           }
@@ -925,6 +996,11 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
             : undefined
         }
         canEdit={sheetEdit === true}
+        onDebtDetails={(id, tab) => {
+          openDebtDetails(id, tab)
+          setSheetTarget(null)
+        }}
+        canPlanDebt={menus.debtEditAccess}
       />
 
       <CommentsPanel
@@ -938,7 +1014,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
         comments={commentsTarget ? commentsByCell.get(commentCellKey(commentsTarget.el.id, selectedDate)) ?? [] : []}
         currentUserId={user?.id}
         canModerate={canConfigureBudget(budget.meta, user?.id)}
-        readOnly={commentsTarget ? commentsReadOnly(budget.meta, selectedDate) : true}
+        readOnly={commentsTarget ? threadReadOnly() : true}
         truncated={commentsTruncated}
       />
 

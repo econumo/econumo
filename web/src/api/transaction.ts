@@ -1,5 +1,7 @@
-import { api, apiUrl } from './client'
+import { api, apiUrl, writeConfig, type WriteOptions } from './client'
 import type { Id } from './types'
+import type { ColumnType } from '@/features/csvImport/columns'
+import type { Role } from '@/features/csvImport/prepare'
 import type { AccountTransactionListDto, CreateTransactionDto, MoveTransactionDto, MoveTransactionResultDto, TransactionDto, TransactionItemDto } from './dto/transaction'
 
 interface Envelope<T> {
@@ -21,13 +23,14 @@ export async function getAccountTransactionList(accountIds?: Id[], signal?: Abor
   return response.data.data
 }
 
-export async function createTransaction(form: CreateTransactionDto): Promise<TransactionItemDto> {
-  const response = await api.post<Envelope<TransactionItemDto>>(apiUrl('/api/v1/transaction/create-transaction'), form)
+// The server mints the id; what the form holds is local to this device.
+export async function createTransaction({ id: _id, ...body }: CreateTransactionDto, opts?: WriteOptions): Promise<TransactionItemDto> {
+  const response = await api.post<Envelope<TransactionItemDto>>(apiUrl('/api/v1/transaction/create-transaction'), body, writeConfig(opts))
   return response.data.data
 }
 
-export async function updateTransaction(form: CreateTransactionDto): Promise<TransactionItemDto> {
-  const response = await api.post<Envelope<TransactionItemDto>>(apiUrl('/api/v1/transaction/update-transaction'), form)
+export async function updateTransaction(form: CreateTransactionDto, opts?: WriteOptions): Promise<TransactionItemDto> {
+  const response = await api.post<Envelope<TransactionItemDto>>(apiUrl('/api/v1/transaction/update-transaction'), form, writeConfig(opts))
   return response.data.data
 }
 
@@ -36,8 +39,8 @@ export async function moveTransaction(req: MoveTransactionDto): Promise<MoveTran
   return response.data.data
 }
 
-export async function deleteTransaction(id: Id): Promise<TransactionItemDto> {
-  const response = await api.post<Envelope<TransactionItemDto>>(apiUrl('/api/v1/transaction/delete-transaction'), { id })
+export async function deleteTransaction(id: Id, opts?: WriteOptions): Promise<TransactionItemDto> {
+  const response = await api.post<Envelope<TransactionItemDto>>(apiUrl('/api/v1/transaction/delete-transaction'), { id }, writeConfig(opts))
   return response.data.data
 }
 
@@ -53,6 +56,7 @@ export async function importTransactionList(
   file: File,
   mapping: Record<string, string | null>,
   fields: Record<string, string>,
+  opts?: WriteOptions,
 ): Promise<ImportResultDto> {
   const form = new FormData()
   form.append('file', file)
@@ -61,8 +65,25 @@ export async function importTransactionList(
     form.append(key, value)
   }
   // no explicit Content-Type: the browser adds multipart/form-data WITH the boundary
-  const response = await api.post<Envelope<ImportResultDto>>(apiUrl('/api/v1/transaction/import-transaction-list'), form)
+  const response = await api.post<Envelope<ImportResultDto>>(apiUrl('/api/v1/transaction/import-transaction-list'), form, writeConfig(opts))
   return response.data.data
+}
+
+// The import columns the server's AI provider assigns to roles, by header name; {} when there
+// is no provider, the user's AI option is off, or the request fails. Never an error.
+export async function suggestImportColumns(
+  columns: { name: string; type: ColumnType; negatives: boolean }[],
+  signal?: AbortSignal,
+): Promise<Partial<Record<Role, string>>> {
+  try {
+    const response = await api.get<Envelope<{ roles: Partial<Record<Role, string>> }>>(apiUrl('/api/v1/transaction/suggest-import-columns'), {
+      params: { columns: JSON.stringify(columns) },
+      signal,
+    })
+    return response.data.data.roles ?? {}
+  } catch {
+    return {}
+  }
 }
 
 // raw CSV, not the JSON envelope; a single comma-joined accountId param

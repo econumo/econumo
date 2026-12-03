@@ -52,6 +52,7 @@ export function recurringAsTransaction(recurring: RecurringDto, { accounts, cate
     isInFuture: false,
     recurringId: recurring.id,
     isImported: 0,
+    isAiAssigned: 0,
     recurring,
   } as unknown as ViewTransaction
 }

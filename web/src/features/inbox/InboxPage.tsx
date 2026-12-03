@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
+import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { ImportQueuedEventDto } from '@/api/dto/imports'
@@ -6,19 +7,13 @@ import { RouterPage } from '@/app/router-pages'
 import { Button } from '@/components/ui/button'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { FailedImportsSection, SkippedSection, ToReviewSection } from '@/features/imports/QueueSections'
+import { SuggestionsSection } from '@/features/imports/SuggestionsSection'
 import { DueRecurringSection } from './DueRecurringSection'
+import { FailedWritesSection } from './FailedWritesSection'
+import { InboxSection } from './InboxSection'
 import { SharingSection } from './SharingSection'
 import { SyncProblemsSection } from './SyncProblemsSection'
 import { useInbox } from './useInbox'
-
-export function InboxSection({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2">
-      <h2 className="px-1 text-xs uppercase text-muted-foreground">{title}</h2>
-      {children}
-    </section>
-  )
-}
 
 export function SkippedInboxSection({ skipped }: { skipped: ImportQueuedEventDto[] }) {
   const { t } = useTranslation()
@@ -43,12 +38,16 @@ export function InboxPage() {
   const empty = inbox.isLoaded && !inbox.importsError && inbox.count === 0 && inbox.skipped.length === 0
 
   return (
-    <SettingsShell title={t('inbox.title')} backTo={RouterPage.HOME}>
+    <SettingsShell title={t('inbox.title')} backTo={RouterPage.HOME} crumbs={[]} editableOffline>
       <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
         {empty ? <p className="px-1 text-sm text-muted-foreground">{t('inbox.empty')}</p> : null}
+        {inbox.failedWrites.length > 0 ? (
+          <InboxSection title={t('inbox.sections.failed_writes')}><FailedWritesSection items={inbox.failedWrites} /></InboxSection>
+        ) : null}
         {inbox.dueRecurring.length > 0 ? (
           <InboxSection title={t('inbox.sections.due')}><DueRecurringSection items={inbox.dueRecurring} /></InboxSection>
         ) : null}
+        {inbox.importsOffline ? <OfflineUnavailable compact /> : null}
         {inbox.importsError ? (
           <div className="flex flex-col items-center gap-3 p-6 text-center">
             <p className="max-w-md text-sm text-muted-foreground">{t('common.app.error')}</p>
@@ -57,6 +56,9 @@ export function InboxPage() {
         ) : null}
         {inbox.queued.length > 0 ? (
           <InboxSection title={t('inbox.sections.to_review')}><ToReviewSection queued={inbox.queued} /></InboxSection>
+        ) : null}
+        {inbox.suggestions.length > 0 ? (
+          <InboxSection title={t('inbox.sections.suggested_rules')}><SuggestionsSection suggestions={inbox.suggestions} /></InboxSection>
         ) : null}
         {inbox.syncProblems.length > 0 ? (
           <InboxSection title={t('inbox.sections.sync')}><SyncProblemsSection sources={inbox.syncProblems} /></InboxSection>

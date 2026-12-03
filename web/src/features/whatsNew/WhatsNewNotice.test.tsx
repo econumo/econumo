@@ -6,7 +6,6 @@ import { WhatsNewNotice } from './WhatsNewNotice'
 const mocks = vi.hoisted(() => ({
   user: undefined as Partial<CurrentUserDto> | undefined,
   version: 'v1.6.0',
-  native: false,
   mutate: vi.fn(),
   trackEvent: vi.fn(),
 }))
@@ -17,7 +16,6 @@ vi.mock('@/features/user/queries', async (importOriginal) => ({
   useUpdateLastSeenVersion: () => ({ mutate: mocks.mutate }),
 }))
 vi.mock('@/lib/config', () => ({ getVersion: () => mocks.version }))
-vi.mock('@/lib/platform', () => ({ isNativeApp: () => mocks.native }))
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
   trackEvent: mocks.trackEvent,
@@ -34,7 +32,6 @@ function seen(value: string | null, onboarding = 'completed') {
 
 beforeEach(() => {
   mocks.version = 'v1.6.0'
-  mocks.native = false
   mocks.mutate.mockReset()
   mocks.trackEvent.mockReset()
   seen('v1.5.0')
@@ -42,29 +39,22 @@ beforeEach(() => {
 
 it('links to the release notes in a new window after an upgrade', () => {
   render(<WhatsNewNotice />)
-  const link = screen.getByRole('link', { name: /v1\.6\.0/ })
+  const link = screen.getByRole('link', { name: "What's new in v1.6" })
   expect(link).toHaveAttribute('href', 'https://econumo.com/releases/v1.6.0')
   expect(link).toHaveAttribute('target', '_blank')
 })
 
-it('links a patch upgrade within the line to the running patch', () => {
-  mocks.version = 'v1.6.1'
-  seen('v1.6.0')
-  render(<WhatsNewNotice />)
-  expect(screen.getByRole('link', { name: /v1\.6\.1/ })).toHaveAttribute('href', 'https://econumo.com/releases/v1.6.1')
-})
-
 it.each([
-  ['a new minor line', 'v1.6.4', 'v1.7.2', 'v1.7.0'],
-  ['a new major line', 'v1.9.0', 'v2.0.3', 'v2.0.0'],
-  ['a user with nothing stored', null, 'v1.7.2', 'v1.7.0'],
-])('links %s to its .0 notes', (_, stored, version, notes) => {
+  ['a new minor line', 'v1.6.4', 'v1.7.2', 'v1.7'],
+  ['a new major line', 'v1.9.0', 'v2.0.3', 'v2.0'],
+  ['a user with nothing stored', null, 'v1.7.2', 'v1.7'],
+])('names %s without its patch and links its .0 notes', (_, stored, version, line) => {
   mocks.version = version
   seen(stored)
   render(<WhatsNewNotice />)
   const link = screen.getByRole('link')
-  expect(link).toHaveTextContent(notes)
-  expect(link).toHaveAttribute('href', `https://econumo.com/releases/${notes}`)
+  expect(link.textContent).toBe(`What's new in ${line}`)
+  expect(link).toHaveAttribute('href', `https://econumo.com/releases/${line}.0`)
 })
 
 it('stores the running version, not the notes version', async () => {
@@ -84,6 +74,8 @@ it('shows for a user who predates the stored version', () => {
 
 it.each([
   ['the version was already seen', 'v1.6.0', 'v1.6.0'],
+  ['the upgrade is a patch of the seen line', 'v1.6.1', 'v1.6.0'],
+  ['the upgrade is a later patch of the seen line', 'v1.6.5', 'v1.6.3'],
   ['the server was downgraded', 'v1.5.0', 'v1.6.0'],
   ['the build is not a release', 'dev', 'v1.5.0'],
 ])('renders nothing when %s', (_, version, stored) => {
@@ -95,12 +87,6 @@ it.each([
 
 it('waits until onboarding is completed', () => {
   seen('v1.5.0', 'started')
-  const { container } = render(<WhatsNewNotice />)
-  expect(container).toBeEmptyDOMElement()
-})
-
-it('renders nothing in the native app', () => {
-  mocks.native = true
   const { container } = render(<WhatsNewNotice />)
   expect(container).toBeEmptyDOMElement()
 })

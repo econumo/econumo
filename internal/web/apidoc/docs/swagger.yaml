@@ -81,6 +81,18 @@ definitions:
     type: object
   model.AcceptAccountAccessResult:
     type: object
+  model.AcceptImportSuggestionRequest:
+    properties:
+      id:
+        type: string
+      ruleId:
+        type: string
+    type: object
+  model.AcceptImportSuggestionResult:
+    properties:
+      updated:
+        type: integer
+    type: object
   model.AcceptInviteRequest:
     properties:
       code:
@@ -177,6 +189,8 @@ definitions:
         type: string
       id:
         type: string
+      isAiAssigned:
+        type: integer
       isImported:
         type: integer
       labelIds:
@@ -214,6 +228,17 @@ definitions:
     properties:
       item:
         $ref: '#/definitions/model.MetaResult'
+    type: object
+  model.AddDebtRateChangeRequest:
+    properties:
+      annualRate:
+        $ref: '#/definitions/vo.FlexString'
+      date:
+        type: string
+      id:
+        type: string
+      payment:
+        $ref: '#/definitions/vo.FlexString'
     type: object
   model.ApplyImportRuleRequest:
     properties:
@@ -304,9 +329,14 @@ definitions:
       errorRedirectUrl:
         description: 'non-empty: navigate there instead of showing consent'
         type: string
+      isGlobal:
+        type: boolean
       isLoopback:
         type: boolean
       redirectHost:
+        type: string
+      scope:
+        description: '"mcp" | "read"'
         type: string
     type: object
   model.AverageCurrencyRateResult:
@@ -320,6 +350,30 @@ definitions:
       periodStart:
         type: string
       rate:
+        type: string
+    type: object
+  model.BillingAccessConnection:
+    properties:
+      id:
+        type: string
+      paid:
+        type: boolean
+      renewing:
+        type: boolean
+    type: object
+  model.BillingAccessUser:
+    properties:
+      discountUntil:
+        type: string
+      endsAt:
+        type: string
+      paid:
+        type: boolean
+      paymentFailed:
+        type: boolean
+      renewing:
+        type: boolean
+      renewsAt:
         type: string
     type: object
   model.BudgetAccountFilter:
@@ -418,7 +472,7 @@ definitions:
         type: string
       labelIds:
         description: |-
-          Reporting labels attached to the row. Always non-nil ([] when none) so a
+          Labels attached to the row. Always non-nil ([] when none) so a
           client can render it without a null check, matching labelIds on the
           transaction feature's own wire.
         items:
@@ -481,7 +535,7 @@ definitions:
         type: boolean
       labelIds:
         description: |-
-          Reporting labels attached to the row. Always non-nil ([] when none) so a
+          Labels attached to the row. Always non-nil ([] when none) so a
           client can render it without a null check, matching labelIds on the
           transaction feature's own wire.
         items:
@@ -628,6 +682,16 @@ definitions:
       user:
         $ref: '#/definitions/model.CurrentUserResult'
     type: object
+  model.CompleteRecurringTransactionRequest:
+    properties:
+      id:
+        type: string
+    type: object
+  model.CompleteRecurringTransactionResult:
+    properties:
+      item:
+        $ref: '#/definitions/model.RecurringTransactionResult'
+    type: object
   model.ConfirmEmailChangeRequest:
     properties:
       code:
@@ -650,6 +714,8 @@ definitions:
         type: string
       id:
         type: string
+      isGlobal:
+        type: boolean
       isLoopback:
         type: boolean
       lastUsedAt:
@@ -848,6 +914,23 @@ definitions:
       item:
         $ref: '#/definitions/model.CurrencyListItem'
     type: object
+  model.CreateDebtRequest:
+    properties:
+      amountBorrowed:
+        $ref: '#/definitions/vo.FlexString'
+      budgetId:
+        type: string
+      elementId:
+        type: string
+      lastPaymentDate:
+        type: string
+      payment:
+        $ref: '#/definitions/vo.FlexString'
+      schedule:
+        type: string
+      startDate:
+        type: string
+    type: object
   model.CreateEnvelopeRequest:
     properties:
       budgetId:
@@ -994,6 +1077,9 @@ definitions:
         type: string
       description:
         type: string
+      endsAt:
+        description: EndsAt absent, null or "" means the series has no end.
+        type: string
       id:
         type: string
       labelIds:
@@ -1057,6 +1143,9 @@ definitions:
       description:
         type: string
       id:
+        description: |-
+          Id is optional: when blank the server mints the transaction id and the
+          request is guarded by Idempotency-Key instead of an operation id.
         type: string
       labelIds:
         description: |-
@@ -1124,6 +1213,8 @@ definitions:
         type: string
       currencyId:
         type: string
+      date:
+        type: string
       rate:
         type: string
       updatedAt:
@@ -1167,6 +1258,185 @@ definitions:
           $ref: '#/definitions/model.OptionResult'
         type: array
       reportPeriod:
+        type: string
+    type: object
+  model.DebtDetailsResult:
+    properties:
+      item:
+        $ref: '#/definitions/model.DebtResult'
+      payments:
+        items:
+          $ref: '#/definitions/model.DebtPaymentResult'
+        type: array
+      rateChanges:
+        items:
+          $ref: '#/definitions/model.DebtRateChangeResult'
+        type: array
+      snapshots:
+        items:
+          $ref: '#/definitions/model.DebtSnapshotResult'
+        type: array
+    type: object
+  model.DebtForecastItem:
+    properties:
+      balance:
+        type: string
+      date:
+        type: string
+      interest:
+        type: string
+      payment:
+        type: string
+      principal:
+        type: string
+    type: object
+  model.DebtForecastResult:
+    properties:
+      budgetId:
+        type: string
+      budgetName:
+        type: string
+      extraPlanned:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/model.DebtForecastItem'
+        type: array
+      overpaymentLeft:
+        type: string
+      paymentsLeft:
+        type: integer
+      payoffDate:
+        type: string
+    type: object
+  model.DebtListResult:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/model.DebtResult'
+        type: array
+    type: object
+  model.DebtPaymentResult:
+    properties:
+      amount:
+        type: string
+      balance:
+        description: Balance is what was owed after the payment, "" while the debt
+          is not set up.
+        type: string
+      date:
+        type: string
+      interest:
+        type: string
+      principal:
+        type: string
+      transactionId:
+        type: string
+    type: object
+  model.DebtRateChangeResult:
+    properties:
+      annualRate:
+        type: string
+      date:
+        type: string
+      id:
+        type: string
+      payment:
+        type: string
+    type: object
+  model.DebtResult:
+    properties:
+      amountBorrowed:
+        type: string
+      annualRate:
+        description: |-
+          AnnualRate is the yearly percent in force today, ImpliedAnnualRate the
+          one the loan's terms imply; at most 8 decimals, "" while not set up.
+        type: string
+      balance:
+        type: string
+      budgetId:
+        type: string
+      budgetName:
+        type: string
+      canEdit:
+        type: integer
+      currencyId:
+        type: string
+      currentBalance:
+        type: string
+      elementId:
+        type: string
+      elementType:
+        type: string
+      endedAt:
+        type: string
+      extraPaid:
+        type: string
+      icon:
+        type: string
+      id:
+        type: string
+      impliedAnnualRate:
+        type: string
+      isPaidOff:
+        type: integer
+      isSetUp:
+        type: integer
+      lastPaymentDate:
+        type: string
+      moneyLeft:
+        type: string
+      monthlyToFinish:
+        description: |-
+          MonthlyToFinish is, for a debt with no fixed payments, what a period
+          repays it by its return-by date: the balance over the budget's periods
+          from the current one through the one holding the return-by date. "" for
+          any other schedule, while not set up, paid off, with nothing owed or
+          once that period is past.
+        type: string
+      name:
+        type: string
+      nextDueDate:
+        type: string
+      overpaidSoFar:
+        type: string
+      overpaymentLeft:
+        type: string
+      payment:
+        type: string
+      paymentsLeft:
+        type: integer
+      payoffDate:
+        type: string
+      periodRate:
+        type: string
+      periodsPaid:
+        type: integer
+      schedule:
+        type: string
+      startDate:
+        type: string
+      status:
+        type: string
+    type: object
+  model.DebtSnapshotResult:
+    properties:
+      asOf:
+        type: string
+      balance:
+        type: string
+      computedBalance:
+        type: string
+      id:
+        type: string
+      isOrigin:
+        type: integer
+      lastPaymentDate:
+        type: string
+      payment:
+        type: string
+      schedule:
         type: string
     type: object
   model.DeclineAccessRequest:
@@ -1226,6 +1496,27 @@ definitions:
         type: string
     type: object
   model.DeleteCurrencyResult:
+    type: object
+  model.DeleteDebtRateChangeRequest:
+    properties:
+      id:
+        type: string
+      rateChangeId:
+        type: string
+    type: object
+  model.DeleteDebtReconciliationRequest:
+    properties:
+      id:
+        type: string
+      reconciliationId:
+        type: string
+    type: object
+  model.DeleteDebtRequest:
+    properties:
+      id:
+        type: string
+    type: object
+  model.DeleteDebtResult:
     type: object
   model.DeleteEnvelopeRequest:
     properties:
@@ -1304,6 +1595,38 @@ definitions:
   model.DiscardImportEventRequest:
     properties:
       eventId:
+        type: string
+    type: object
+  model.DismissImportSuggestionRequest:
+    properties:
+      id:
+        type: string
+    type: object
+  model.ElementDebtResult:
+    properties:
+      baseOverpaymentLeft:
+        type: string
+      basePayoffDate:
+        type: string
+      closingBalance:
+        type: string
+      id:
+        type: string
+      isPaidOff:
+        type: integer
+      isSetUp:
+        type: integer
+      monthlyToFinish:
+        type: string
+      overpaymentLeft:
+        type: string
+      paymentsLeft:
+        type: integer
+      payoffDate:
+        type: string
+      scheduledTotal:
+        type: string
+      upcoming:
         type: string
     type: object
   model.ExchangeHandoffRequest:
@@ -1399,6 +1722,17 @@ definitions:
           format: int64
           type: integer
         type: object
+    type: object
+  model.GetBillingAccessResult:
+    properties:
+      available:
+        type: boolean
+      connections:
+        items:
+          $ref: '#/definitions/model.BillingAccessConnection'
+        type: array
+      user:
+        $ref: '#/definitions/model.BillingAccessUser'
     type: object
   model.GetBudgetListResult:
     properties:
@@ -1538,6 +1872,14 @@ definitions:
       items:
         items:
           $ref: '#/definitions/model.ImportSourceResult'
+        type: array
+    type: object
+  model.GetImportSuggestionListResult:
+    properties:
+      items:
+        description: oldest first, so the Inbox order is stable
+        items:
+          $ref: '#/definitions/model.ImportSuggestionResult'
         type: array
     type: object
   model.GetLabelListResult:
@@ -1870,6 +2212,47 @@ definitions:
       status:
         type: string
     type: object
+  model.ImportSuggestionResult:
+    properties:
+      categoryId:
+        type: string
+      id:
+        type: string
+      matchField:
+        type: string
+      matchText:
+        type: string
+      payeeId:
+        type: string
+      payeeName:
+        description: a payee to create on save, for a well-known merchant; "" when
+          none
+        type: string
+      transactions:
+        description: newest first
+        items:
+          $ref: '#/definitions/model.ImportSuggestionTransactionResult'
+        type: array
+      type:
+        description: '"income" | "expense", of every listed transaction'
+        type: string
+    type: object
+  model.ImportSuggestionTransactionResult:
+    properties:
+      accountId:
+        type: string
+      amount:
+        type: string
+      currency:
+        description: the account's currency code
+        type: string
+      date:
+        type: string
+      externalPayee:
+        type: string
+      transactionId:
+        type: string
+    type: object
   model.IngestEventResult:
     properties:
       eventId:
@@ -1963,6 +2346,13 @@ definitions:
       provider:
         type: string
       result:
+        type: string
+    type: object
+  model.MarkDebtPaidOffRequest:
+    properties:
+      date:
+        type: string
+      id:
         type: string
     type: object
   model.MergeCategoryRequest:
@@ -2082,6 +2472,13 @@ definitions:
           $ref: '#/definitions/model.CategoryResult'
         type: array
     type: object
+  model.MoveDebtRequest:
+    properties:
+      elementId:
+        type: string
+      id:
+        type: string
+    type: object
   model.MoveElementRequest:
     properties:
       afterId:
@@ -2199,6 +2596,205 @@ definitions:
           type: string
         type: array
     type: object
+  model.OnboardingAccountBalance:
+    properties:
+      accountId:
+        type: string
+      balance:
+        type: string
+    type: object
+  model.OnboardingAccountCurrency:
+    properties:
+      accountId:
+        type: string
+      currencyId:
+        type: string
+    type: object
+  model.OnboardingAccountRow:
+    properties:
+      balance:
+        type: string
+      currencyId:
+        type: string
+      icon:
+        type: string
+      key:
+        type: string
+      name:
+        type: string
+    type: object
+  model.OnboardingApplySuggestedIconRequest:
+    properties:
+      categoryId:
+        type: string
+      expectedIcon:
+        type: string
+      icon:
+        type: string
+    type: object
+  model.OnboardingApplySuggestedIconResult:
+    properties:
+      applied:
+        type: boolean
+    type: object
+  model.OnboardingCategoryRow:
+    properties:
+      icon:
+        type: string
+      key:
+        type: string
+      name:
+        type: string
+      type:
+        type: string
+    type: object
+  model.OnboardingFinishImportRequest:
+    properties:
+      id:
+        type: string
+    type: object
+  model.OnboardingFinishImportResult:
+    properties:
+      budgetId:
+        type: string
+      user:
+        $ref: '#/definitions/model.CurrentUserResult'
+    type: object
+  model.OnboardingGetPlanSuggestionsResult:
+    properties:
+      budgetId:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/model.OnboardingPlanSuggestion'
+        type: array
+    type: object
+  model.OnboardingIconChange:
+    properties:
+      icon:
+        type: string
+      id:
+        type: string
+    type: object
+  model.OnboardingPlanAmount:
+    properties:
+      amount:
+        type: string
+      categoryId:
+        type: string
+    type: object
+  model.OnboardingPlanSuggestion:
+    properties:
+      amount:
+        type: string
+      categoryId:
+        type: string
+    type: object
+  model.OnboardingSaveAccountsRequest:
+    properties:
+      accounts:
+        items:
+          $ref: '#/definitions/model.OnboardingAccountRow'
+        type: array
+      balances:
+        items:
+          $ref: '#/definitions/model.OnboardingAccountBalance'
+        type: array
+      currencies:
+        items:
+          $ref: '#/definitions/model.OnboardingAccountCurrency'
+        type: array
+      currencyIds:
+        items:
+          type: string
+        type: array
+      hide:
+        items:
+          type: string
+        type: array
+      icons:
+        items:
+          $ref: '#/definitions/model.OnboardingIconChange'
+        type: array
+      id:
+        type: string
+      mainCurrencyId:
+        type: string
+      unhide:
+        items:
+          type: string
+        type: array
+    type: object
+  model.OnboardingSaveAccountsResult:
+    properties:
+      accounts:
+        additionalProperties:
+          type: string
+        type: object
+      budgetId:
+        type: string
+      user:
+        $ref: '#/definitions/model.CurrentUserResult'
+    type: object
+  model.OnboardingSaveCategoriesRequest:
+    properties:
+      archive:
+        items:
+          type: string
+        type: array
+      categories:
+        items:
+          $ref: '#/definitions/model.OnboardingCategoryRow'
+        type: array
+      icons:
+        items:
+          $ref: '#/definitions/model.OnboardingIconChange'
+        type: array
+      id:
+        type: string
+      order:
+        items:
+          type: string
+        type: array
+      restore:
+        items:
+          type: string
+        type: array
+    type: object
+  model.OnboardingSaveCategoriesResult:
+    properties:
+      budgetId:
+        type: string
+      categories:
+        additionalProperties:
+          type: string
+        type: object
+      user:
+        $ref: '#/definitions/model.CurrentUserResult'
+    type: object
+  model.OnboardingSavePlanRequest:
+    properties:
+      amounts:
+        items:
+          $ref: '#/definitions/model.OnboardingPlanAmount'
+        type: array
+      budgetId:
+        type: string
+      id:
+        type: string
+    type: object
+  model.OnboardingSavePlanResult:
+    properties:
+      budgetId:
+        type: string
+      user:
+        $ref: '#/definitions/model.CurrentUserResult'
+    type: object
+  model.OnboardingSuggestIconResult:
+    properties:
+      icon:
+        type: string
+    type: object
   model.OpeningBalanceResult:
     properties:
       amount:
@@ -2229,6 +2825,13 @@ definitions:
         type: array
       currencyId:
         type: string
+      debt:
+        allOf:
+        - $ref: '#/definitions/model.ElementDebtResult'
+        description: |-
+          Debt is the debt in force on this element in the period: its active
+          debt, or a paid-off one whose start..end covers the period. Only a
+          top-level expense category or an expense envelope carries one.
       folderId:
         type: string
       icon:
@@ -2296,6 +2899,12 @@ definitions:
     properties:
       actual:
         type: string
+      debt:
+        allOf:
+        - $ref: '#/definitions/model.ElementDebtResult'
+        description: |-
+          Debt is the debt in force on the row in this cell's period, with its
+          figures for the period.
       planned:
         type: string
       upcoming:
@@ -2339,6 +2948,12 @@ definitions:
         type: array
       currencyId:
         type: string
+      debt:
+        allOf:
+        - $ref: '#/definitions/model.ElementDebtResult'
+        description: |-
+          Debt is the element's active debt, with its figures for the caller's
+          current period; each cell carries the debt in force in its own period.
       folderId:
         type: string
       icon:
@@ -2527,6 +3142,11 @@ definitions:
     properties:
       alreadyEdited:
         type: integer
+      changes:
+        description: |-
+          Changes is how many of the matched rows applying the rule would change;
+          AlreadyEdited counts among them.
+        type: integer
       matched:
         type: integer
     type: object
@@ -2535,6 +3155,15 @@ definitions:
       id:
         type: string
       name:
+        type: string
+    type: object
+  model.ReconcileDebtRequest:
+    properties:
+      balance:
+        $ref: '#/definitions/vo.FlexString'
+      balanceDate:
+        type: string
+      id:
         type: string
     type: object
   model.RecurringTransactionResult:
@@ -2547,9 +3176,13 @@ definitions:
         type: string
       categoryId:
         type: string
+      completedAt:
+        type: string
       createdAt:
         type: string
       description:
+        type: string
+      endsAt:
         type: string
       id:
         type: string
@@ -2601,6 +3234,11 @@ definitions:
     properties:
       item:
         $ref: '#/definitions/model.MetaResult'
+    type: object
+  model.ReopenDebtRequest:
+    properties:
+      id:
+        type: string
     type: object
   model.ReplaceFolderRequest:
     properties:
@@ -2939,6 +3577,26 @@ definitions:
           $ref: '#/definitions/model.SavingsElementResult'
         type: array
     type: object
+  model.SuggestImportColumnsResult:
+    properties:
+      roles:
+        additionalProperties:
+          type: string
+        type: object
+    type: object
+  model.SuggestImportMatchTextRequest:
+    properties:
+      linkId:
+        type: string
+    type: object
+  model.SuggestImportMatchTextResult:
+    properties:
+      matchField:
+        description: '"" when no text could be picked'
+        type: string
+      matchText:
+        type: string
+    type: object
   model.SyncImportSourceRequest:
     properties:
       accessUrl:
@@ -3041,6 +3699,11 @@ definitions:
         type: string
       id:
         type: string
+      isAiAssigned:
+        description: |-
+          IsAiAssigned is 1 while any of those links says the AI set the
+          category and payee (assigned_by 'ai'); int 0/1 like isImported.
+        type: integer
       isImported:
         description: |-
           IsImported is 1 when at least one import link (any provider) points at
@@ -3135,12 +3798,48 @@ definitions:
     type: object
   model.UnarchiveTagResult:
     type: object
+  model.UncompleteRecurringTransactionRequest:
+    properties:
+      id:
+        type: string
+    type: object
+  model.UncompleteRecurringTransactionResult:
+    properties:
+      item:
+        $ref: '#/definitions/model.RecurringTransactionResult'
+    type: object
   model.UnlinkIdentityRequest:
     properties:
       provider:
         type: string
     type: object
   model.UnlinkIdentityResult:
+    type: object
+  model.UpdateAIRequest:
+    properties:
+      enabled:
+        type: boolean
+    type: object
+  model.UpdateAIResult:
+    properties:
+      user:
+        $ref: '#/definitions/model.CurrentUserResult'
+    type: object
+  model.UpdateAISuggestionsRequest:
+    properties:
+      importFiles:
+        type: boolean
+      suggestFill:
+        type: boolean
+      suggestIcons:
+        type: boolean
+      suggestRules:
+        type: boolean
+    type: object
+  model.UpdateAISuggestionsResult:
+    properties:
+      user:
+        $ref: '#/definitions/model.CurrentUserResult'
     type: object
   model.UpdateAccountRequest:
     properties:
@@ -3302,6 +4001,25 @@ definitions:
       item:
         $ref: '#/definitions/model.CurrencyListItem'
     type: object
+  model.UpdateDebtRequest:
+    properties:
+      amountBorrowed:
+        $ref: '#/definitions/vo.FlexString'
+      balance:
+        $ref: '#/definitions/vo.FlexString'
+      balanceDate:
+        type: string
+      id:
+        type: string
+      lastPaymentDate:
+        type: string
+      payment:
+        $ref: '#/definitions/vo.FlexString'
+      schedule:
+        type: string
+      startDate:
+        type: string
+    type: object
   model.UpdateEnvelopeRequest:
     properties:
       budgetId:
@@ -3417,6 +4135,16 @@ definitions:
       user:
         $ref: '#/definitions/model.CurrentUserResult'
     type: object
+  model.UpdateOnboardingRequest:
+    properties:
+      value:
+        type: string
+    type: object
+  model.UpdateOnboardingResult:
+    properties:
+      user:
+        $ref: '#/definitions/model.CurrentUserResult'
+    type: object
   model.UpdatePasswordRequest:
     properties:
       newPassword:
@@ -3446,6 +4174,12 @@ definitions:
       categoryId:
         type: string
       description:
+        type: string
+      endsAt:
+        description: |-
+          EndsAt is raw so absent can be told from null: absent keeps the stored
+          end date (an older SPA bundle that does not know the field must not wipe
+          one set elsewhere), null or "" clears it. Read it through EndsAtChange.
         type: string
       id:
         type: string
@@ -5285,7 +6019,7 @@ paths:
         in: query
         name: envelopeId
         type: string
-      - description: Label id (reporting label)
+      - description: Label id
         in: query
         name: labelId
         type: string
@@ -6590,8 +7324,19 @@ paths:
       - Currency
   /api/v1/currency/get-currency-rate-list:
     get:
-      description: Returns all currency rates published on the most-recent available
-        date.
+      description: Returns the latest published rate per currency. With from and to
+        (both, YYYY-MM-DD, at most 366 days) it returns every rate published within
+        that window plus, per currency, the latest one published before it. Each item
+        carries its published day as date.
+      parameters:
+      - description: Start day (YYYY-MM-DD); requires to
+        in: query
+        name: from
+        type: string
+      - description: End day (YYYY-MM-DD), inclusive; requires from
+        in: query
+        name: to
+        type: string
       produces:
       - application/json
       responses:
@@ -6604,6 +7349,10 @@ paths:
                 data:
                   $ref: '#/definitions/model.GetCurrencyRateListResult'
               type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
         "401":
           description: Unauthorized
           schema:
@@ -6614,7 +7363,7 @@ paths:
             $ref: '#/definitions/apidoc.JsonResponseException'
       security:
       - Bearer: []
-      summary: Get the latest currency rates
+      summary: Get currency rates
       tags:
       - Currency
   /api/v1/currency/hide-all-currencies:
@@ -6825,6 +7574,722 @@ paths:
       summary: Update a custom currency
       tags:
       - Currency
+  /api/v1/debt/add-debt-rate-change:
+    post:
+      consumes:
+      - application/json
+      description: Records that from date on (on or after the start date) the loan's
+        yearly rate is annualRate percent (0 to 100) and its regular payment is payment;
+        interest and the schedule's dues follow it, and the payments are split again
+        from the start of the schedule window holding the date. A payment that can
+        never repay the balance is refused (debt.payments_dont_cover). A change on
+        a date that already has one replaces it. A debt not set up is refused (debt.not_set_up).
+        A paid-off debt is refused (debt.paid_off).
+      parameters:
+      - description: Add debt rate change request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.AddDebtRateChangeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.DebtResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Add a rate change to a debt
+      tags:
+      - Debt
+  /api/v1/debt/create-debt:
+    post:
+      consumes:
+      - application/json
+      description: 'Attaches a debt to an element of a budget the caller may plan
+        in (403 for a guest, budget.archived for an archived budget): elementId is
+        a top-level expense category or an envelope of the budget, else debt.element_not_eligible
+        on elementId; an element that already carries an active debt is refused with
+        debt.element_has_debt. The debt is created not set up, in the element row''s
+        currency, with its payment and schedule; its payments are the untagged expenses
+        the element''s Spent counts (on the budget''s everyday accounts, in its category
+        or the envelope''s categories). An optional startDate bounds which payments
+        count and must follow the end of the element''s previous debt (debt.start_before_previous_end).'
+      parameters:
+      - description: Create debt request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateDebtRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.DebtResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Create a debt
+      tags:
+      - Debt
+  /api/v1/debt/delete-debt:
+    post:
+      consumes:
+      - application/json
+      description: Deletes a debt, active or paid off, with its history (snapshots,
+        payment splits, rate changes). Its element's plans, comments and transactions
+        are untouched.
+      parameters:
+      - description: Delete debt request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.DeleteDebtRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.DeleteDebtResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Delete a debt
+      tags:
+      - Debt
+  /api/v1/debt/delete-debt-rate-change:
+    post:
+      consumes:
+      - application/json
+      description: Removes one rate change by its id; the payments from its date are
+        split again. Deleting the one stored on the start date brings back the rate
+        the loan's terms imply; that implied first row, shown when none sits on the
+        start date, has no id and cannot be deleted (not found). A paid-off debt is
+        refused (debt.paid_off).
+      parameters:
+      - description: Delete debt rate change request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.DeleteDebtRateChangeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.DebtResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Delete a debt's rate change
+      tags:
+      - Debt
+  /api/v1/debt/delete-debt-reconciliation:
+    post:
+      consumes:
+      - application/json
+      description: Removes one statement balance (a history entry after the origin,
+        by its id); the payments after its date are split again from what comes before
+        it. The origin cannot be deleted (not found). A paid-off debt is refused (debt.paid_off).
+      parameters:
+      - description: Delete debt reconciliation request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.DeleteDebtReconciliationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.DebtResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Delete a debt's statement balance
+      tags:
+      - Debt
+  /api/v1/debt/get-debt:
+    get:
+      description: Returns one debt with its terms history and the payments split
+        into interest and principal. A debt of a budget the caller cannot read is
+        not found.
+      parameters:
+      - description: Debt id
+        in: query
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.DebtDetailsResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Get a debt
+      tags:
+      - Debt
+  /api/v1/debt/get-debt-forecast:
+    get:
+      description: 'Projects the payments still to come, soonest first, to the payoff:
+        the regular schedule plus the extras its element''s plans add in its budget
+        (a period''s plan above its scheduled payments). budgetId and budgetName name
+        that budget only when its plans add an extra. paymentsLeft, payoffDate and
+        overpaymentLeft are the debt''s figures with those extras (get-debt''s own
+        when there are none); extraPlanned sums the planned extras those payments
+        carry ("0" with none). A debt not set up has no items, 0 payments left and
+        empty figures. A debt of a budget the caller cannot read is not found.'
+      parameters:
+      - description: Debt id
+        in: query
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.DebtForecastResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Get a debt's future payments
+      tags:
+      - Debt
+  /api/v1/debt/get-debt-list:
+    get:
+      description: Returns the debts, active and paid off, of every budget the caller
+        can read, archived ones included, with their projections. Each names its element
+        (elementId, elementType category|envelope) and takes the element's name, icon
+        and currency; status is active or paid_off, endedAt the last day payments
+        count. canEdit is 1 where the caller may change the debt (plan access to an
+        unarchived budget), whatever the debt's status.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.DebtListResult'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Get the debt list
+      tags:
+      - Debt
+  /api/v1/debt/mark-debt-paid-off:
+    post:
+      consumes:
+      - application/json
+      description: 'Ends a set-up debt as of date (default today; after its start
+        date and no later than today, else common.out_of_range on date): a statement
+        of 0 as of that date (replacing one entered that day), status paid_off and
+        endedAt that date. Payments after it no longer count. A debt that still owes
+        may be marked (refinancing: mark the old loan paid off, then track a new one
+        on the same element). A debt not set up is refused (debt.not_set_up), a paid-off
+        one with debt.paid_off.'
+      parameters:
+      - description: Mark debt paid off request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.MarkDebtPaidOffRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.DebtResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Mark a debt paid off
+      tags:
+      - Debt
+  /api/v1/debt/move-debt:
+    post:
+      consumes:
+      - application/json
+      description: 'Attaches an active debt, with its terms, statements and rate changes,
+        to another element of its budget: a top-level expense category or an envelope
+        that carries no active debt and none created after this one, in the debt''s
+        currency. The payments are matched again on the new element (every stored
+        split is dropped and the next read splits them again). Refused with debt.paid_off
+        on a paid-off debt, debt.element_not_eligible, debt.element_has_debt, debt.element_currency,
+        or debt.start_before_previous_end when the debt starts before the end of a
+        debt the element carried. Moving to its own element returns the debt unchanged.'
+      parameters:
+      - description: Move debt request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.MoveDebtRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.DebtResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Move a debt to another element
+      tags:
+      - Debt
+  /api/v1/debt/reconcile-debt:
+    post:
+      consumes:
+      - application/json
+      description: 'Writes the balance a statement gives for a set-up debt as of balanceDate
+        (default today; after the start date and no later than today, else common.out_of_range
+        on balanceDate). The balance is the principal still owed: interest since the
+        last payment comes with the next due: a snapshot under the latest terms that
+        overrides what the recorded payments give from that date on. A statement on
+        a date that already has one replaces it. The payments after that date are
+        split again from it, and every due up to the latest statement counts as paid.
+        A debt not set up is refused (debt.not_set_up). A paid-off debt is refused
+        (debt.paid_off).'
+      parameters:
+      - description: Reconcile debt request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.ReconcileDebtRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.DebtResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Reconcile a debt with a statement
+      tags:
+      - Debt
+  /api/v1/debt/reopen-debt:
+    post:
+      consumes:
+      - application/json
+      description: 'Takes a paid-off debt back to active: its end and the statement
+        of 0 dated on it go, and the payments after it count again (reopen, then mark
+        paid off again, fixes a wrong paid-off date). Refused with debt.cannot_reopen
+        while its element carries another active debt or a debt created after it.
+        A statement mark-debt-paid-off replaced on its end date is not restored. The
+        debt takes its element''s current currency. An active debt is returned unchanged.'
+      parameters:
+      - description: Reopen debt request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.ReopenDebtRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.DebtResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Reopen a paid-off debt
+      tags:
+      - Debt
+  /api/v1/debt/update-debt:
+    post:
+      consumes:
+      - application/json
+      description: 'Updates a debt''s start date and terms; its element and currency
+        stay. A debt not set up is set up by a body carrying amountBorrowed, startDate
+        and lastPaymentDate (its first snapshot as of startDate, plus a statement
+        balance when a balance is sent); without them only its payment, schedule and
+        start date change. On a set-up debt startDate, amountBorrowed, lastPaymentDate,
+        payment or schedule left out keep the stored ones; one that differs corrects
+        the loan''s facts: the first snapshot is rewritten (a later one takes the
+        corrected payment, schedule and last payment date, keeping its date and balance;
+        debt.conflicts_with_reconciliation when the new start would follow it or the
+        new last payment date not follow it) and every payment is split again. amountBorrowed
+        and lastPaymentDate come as a pair. A balance adds a statement balance as
+        of balanceDate (default today), as reconcile-debt does. A start on or before
+        the end of the element''s previous debt is refused (debt.start_before_previous_end).
+        A paid-off debt is refused (debt.paid_off).'
+      parameters:
+      - description: Update debt request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateDebtRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.DebtResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Update a debt
+      tags:
+      - Debt
+  /api/v1/import/accept-suggestion:
+    post:
+      consumes:
+      - application/json
+      description: After a rule was created from the suggestion, fills that rule's
+        category and payee into the empty fields of the suggestion's transactions
+        the rule matches, and closes the suggestion.
+      parameters:
+      - description: Accept suggestion request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.AcceptImportSuggestionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AcceptImportSuggestionResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Accept an import rule suggestion
+      tags:
+      - Import
   /api/v1/import/apply-rule:
     post:
       consumes:
@@ -6932,7 +8397,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a classify or skip rule for matching future/existing imports.
+      description: 'Creates a classify or skip rule for matching future/existing imports.
+        The id is the idempotency key: sending a stored id of your own again answers
+        that rule as stored.'
       parameters:
       - description: Create rule request
         in: body
@@ -7148,6 +8615,52 @@ paths:
       security:
       - Bearer: []
       summary: Discard a failed event
+      tags:
+      - Import
+  /api/v1/import/dismiss-suggestion:
+    post:
+      consumes:
+      - application/json
+      description: Deletes the suggestion and returns the remaining list. A later
+        import from the same merchant may bring a new one.
+      parameters:
+      - description: Dismiss suggestion request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.DismissImportSuggestionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.GetImportSuggestionListResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Dismiss an import rule suggestion
       tags:
       - Import
   /api/v1/import/get-credential-key:
@@ -7391,6 +8904,35 @@ paths:
       security:
       - Bearer: []
       summary: List import sources
+      tags:
+      - Import
+  /api/v1/import/get-suggestion-list:
+    get:
+      description: Returns the caller's open AI rule suggestions, oldest first, each
+        with the imported transactions it would still fill, newest first.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.GetImportSuggestionListResult'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: List import rule suggestions
       tags:
       - Import
   /api/v1/import/get-transaction-import-list:
@@ -7725,6 +9267,57 @@ paths:
       summary: Count the existing imports a rule would touch
       tags:
       - Import
+  /api/v1/import/reimport-link:
+    post:
+      consumes:
+      - application/json
+      description: 'Runs the stored event of a ledger row whose transaction was deleted
+        through the pipeline again: it adopts a matching transaction or creates one.
+        Only deleted rows qualify; a sync never re-imports them on its own.'
+      parameters:
+      - description: Reimport request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.ImportLinkActionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.IngestEventResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Import a deleted transaction again
+      tags:
+      - Import
   /api/v1/import/retry-event:
     post:
       consumes:
@@ -7862,6 +9455,62 @@ paths:
       security:
       - Bearer: []
       summary: Skip a queued event
+      tags:
+      - Import
+  /api/v1/import/suggest-match-text:
+    post:
+      consumes:
+      - application/json
+      description: Asks the AI provider for the shortest part of the payee that identifies
+        the merchant and returns it only when the transaction really contains it;
+        empty fields when no AI is configured or it had nothing usable. Counts against
+        the preview-rule limit.
+      parameters:
+      - description: Suggest match text request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.SuggestImportMatchTextRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.SuggestImportMatchTextResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Suggest rule match text for an imported transaction
       tags:
       - Import
   /api/v1/import/sync-source:
@@ -8102,8 +9751,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a reporting label for the authenticated user. Idempotent
-        on the request id; the name must be unique among the user's labels.
+      description: Creates a label for the authenticated user. Idempotent on the request
+        id; the name must be unique among the user's labels.
       parameters:
       - description: Create label request
         in: body
@@ -8770,6 +10419,405 @@ paths:
       summary: Unlink a provider from the current account
       tags:
       - OAuth
+  /api/v1/onboarding/apply-suggested-icon:
+    post:
+      consumes:
+      - application/json
+      description: 'Sets the icon of the caller''s own category to icon (one from
+        the app''s icon catalogue, else a 400 on icon), but only while the category
+        still shows expectedIcon: one conditional write, so an icon changed in the
+        meantime is kept and nothing is written. The name and everything else stay
+        as they are. applied reports whether the icon changed. Used after a category
+        is created inline from a picker and suggest-icon answered for its name. Another
+        user''s or an unknown category is refused as not found.'
+      parameters:
+      - description: Apply suggested icon request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.OnboardingApplySuggestedIconRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.OnboardingApplySuggestedIconResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Apply a suggested icon to a new category
+      tags:
+      - Onboarding
+  /api/v1/onboarding/finish-import:
+    post:
+      consumes:
+      - application/json
+      description: 'In one transaction: creates the budget when the user has none
+        (over their live accounts outside hidden folders, in the profile currency,
+        named in the request language; no budget without such an account) and marks
+        the import step done. The categories and accounts steps stay open for review.
+        After the commit, when the server has an AI provider, a background job sends
+        the user''s active categories still on a default icon (names and types) and
+        live accounts (names and currencies), with the caller''s timezone and language,
+        and applies the icons it picks from the app''s icon catalogue (only to items
+        still on a default icon that has not changed since) and flags the savings
+        accounts it picks in the budget this call created. Idempotent on the operation
+        id like onboarding/save-categories.'
+      parameters:
+      - description: Finish import request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.OnboardingFinishImportRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.OnboardingFinishImportResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Finish the onboarding import step
+      tags:
+      - Onboarding
+  /api/v1/onboarding/get-plan-suggestions:
+    get:
+      description: For the current period of the budget (budgetId, which the caller
+        must be able to update; else the user's default budget, when they can update
+        it), suggests per own active category, income and expense, the average monthly
+        amount over the last three complete periods (sum divided by three, in the
+        element currency, rounded to its fraction digits), only for categories with
+        transactions in at least two of them. The history is read over every account
+        the caller owns (archived and deleted ones included), not the budget's members;
+        accounts other users share are left out. Read-only. budgetId is "" and items
+        empty when the user has no default budget they can update.
+      parameters:
+      - description: 'Budget id (default: the user''s default budget)'
+        in: query
+        name: budgetId
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.OnboardingGetPlanSuggestionsResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Suggest the onboarding plan
+      tags:
+      - Onboarding
+  /api/v1/onboarding/save-accounts:
+    post:
+      consumes:
+      - application/json
+      description: 'In one transaction: creates the accounts (validated like account/create-account,
+        opening balance as a correction; the first account of a user with no folder
+        creates one), moves each existing account in currencies (the caller''s own
+        live accounts and a currency they may use, else a 400 on currencies) to its
+        currency and sets each existing account in balances (same rules, else a 400
+        on balances) to its balance, both through account/update-account with the
+        account''s name and icon unchanged (a changed balance books a Balance adjustment
+        correction dated now in the caller''s timezone, an untouched one none), sets
+        the profile currency to mainCurrencyId, keeps only the main, listed and account
+        currencies visible, moves the accounts in hide into the user''s hidden archive
+        folder (named in the request language; created hidden when missing, with a
+        number appended when a visible folder holds the name) and those in unhide
+        into the first visible folder (a "General" folder when there is none; the
+        caller''s own live accounts only, another id is a 400 on that list), then
+        creates the budget over the user''s live accounts outside hidden folders when
+        they have none, else adds the new and unhidden accounts to their default budget
+        and removes the hidden ones from it (an account that has transactions in a
+        past period, or a savings member with plans or comments, stays a member),
+        and switches that budget to mainCurrencyId when the caller owns it alone (no
+        participant, invited or accepted) and it has no limit in any period yet, and
+        marks the accounts step done. After the commit, when the server has an AI
+        provider, a background job sends the new accounts'' names and currencies with
+        the caller''s timezone and language to it and flags the ones it judges savings
+        in that budget. Idempotent on the operation id like onboarding/save-categories.'
+      parameters:
+      - description: Save accounts request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.OnboardingSaveAccountsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.OnboardingSaveAccountsResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Save the onboarding accounts step
+      tags:
+      - Onboarding
+  /api/v1/onboarding/save-categories:
+    post:
+      consumes:
+      - application/json
+      description: 'In one transaction: creates the categories in display order (validated
+        like category/create-category; a row named like an active category of its
+        type, or like an earlier row, maps to that category instead), applies the
+        optional order (existing category ids and row keys, each type ordered on its
+        own), archives the categories in archive and restores those in restore (the
+        caller''s own; another id is a 400 on that list), creates the budget when
+        the user owns a live account but has no budget, and marks the categories step
+        done. The operation id makes it idempotent: a replay, or a call after the
+        step is done, writes nothing and answers with the current state (row keys
+        matched by name).'
+      parameters:
+      - description: Save categories request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.OnboardingSaveCategoriesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.OnboardingSaveCategoriesResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Save the onboarding categories step
+      tags:
+      - Onboarding
+  /api/v1/onboarding/save-plan:
+    post:
+      consumes:
+      - application/json
+      description: 'In one transaction: writes each amount as the category''s limit
+        for the budget''s current period (budgetId, else the user''s default budget;
+        the caller must be able to update it) like budget/set-limit, and marks the
+        plan step done. Idempotent on the operation id like onboarding/save-categories.'
+      parameters:
+      - description: Save plan request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.OnboardingSavePlanRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.OnboardingSavePlanResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Save the onboarding plan step
+      tags:
+      - Onboarding
+  /api/v1/onboarding/suggest-icon:
+    get:
+      description: 'Asks the server''s AI provider for the icon from the app''s icon
+        catalogue that fits a category, account or envelope name the user is typing
+        (with the category''s type or the account''s currency code when given, and
+        the caller''s language and timezone). A category or envelope suggestion never
+        offers a taken icon: for a category the icons in exclude plus the icons of
+        the caller''s own categories, for an envelope the icons in exclude only. Accounts
+        may share icons, so exclude has no effect on them. Answers icon "" when there
+        is no suggestion: no AI provider configured, the caller over their per-user
+        limit, a failed, late (8 s) or unusable reply, or no free icon that fits.
+        The model''s raw answer is cached per user and name; taken icons are applied
+        afresh on every read. Read-only; the name is never logged.'
+      parameters:
+      - description: category, account or envelope
+        in: query
+        name: kind
+        required: true
+        type: string
+      - description: The name typed (1-64 characters after trimming)
+        in: query
+        name: name
+        required: true
+        type: string
+      - description: expense or income (categories)
+        in: query
+        name: type
+        type: string
+      - description: Currency code (accounts)
+        in: query
+        name: currency
+        type: string
+      - description: Comma-separated icon names the client already shows for that
+          kind (at most 256; names outside the catalogue are ignored)
+        in: query
+        name: exclude
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.OnboardingSuggestIconResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Suggest an icon for a name
+      tags:
+      - Onboarding
   /api/v1/payee/archive-payee:
     post:
       consumes:
@@ -9166,6 +11214,52 @@ paths:
       summary: Update a payee
       tags:
       - Payee
+  /api/v1/recurring/complete-recurring-transaction:
+    post:
+      consumes:
+      - application/json
+      description: 'Ends a recurring transaction template now: no more payments are
+        expected. Completing an already completed template changes nothing.'
+      parameters:
+      - description: Complete recurring transaction request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CompleteRecurringTransactionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.CompleteRecurringTransactionResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Complete a recurring transaction
+      tags:
+      - Recurring
   /api/v1/recurring/create-recurring-transaction:
     post:
       consumes:
@@ -9376,6 +11470,53 @@ paths:
       security:
       - Bearer: []
       summary: Skip a recurring transaction
+      tags:
+      - Recurring
+  /api/v1/recurring/uncomplete-recurring-transaction:
+    post:
+      consumes:
+      - application/json
+      description: Resumes a completed recurring transaction template. An end date
+        before the next payment is cleared. Uncompleting an active template changes
+        nothing.
+      parameters:
+      - description: Uncomplete recurring transaction request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UncompleteRecurringTransactionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.UncompleteRecurringTransactionResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Uncomplete a recurring transaction
       tags:
       - Recurring
   /api/v1/recurring/update-recurring-transaction:
@@ -10286,6 +12427,52 @@ paths:
       summary: Move a transaction within or between days
       tags:
       - Transaction
+  /api/v1/transaction/suggest-import-columns:
+    get:
+      description: 'Asks the server''s AI provider which CSV header holds the date,
+        amount (or money in and out), description, payee, category, tag, labels and
+        account. Only the header names, their browser-computed types and the caller''s
+        language are sent; never a cell value. Answers empty roles when there is no
+        suggestion: no AI provider configured, AI turned off for the caller, read-only
+        access, the caller over their per-user limit, or a failed, late (8 s) or unusable
+        reply. A header not in the request is never suggested, and each header plays
+        at most one role.'
+      parameters:
+      - description: 'JSON array (1-60) of {name, type: date|number|text|empty, negatives}
+          in file order; names 1-100 characters after trimming'
+        in: query
+        name: columns
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.SuggestImportColumnsResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Suggest CSV import column roles
+      tags:
+      - Transaction
   /api/v1/transaction/update-transaction:
     post:
       consumes:
@@ -10534,6 +12721,36 @@ paths:
       security:
       - Bearer: []
       summary: Create a personal access token
+      tags:
+      - User
+  /api/v1/user/get-billing-access:
+    get:
+      description: Returns the payment portal's view of the caller's subscription
+        and of their connections' (paid, renewing). available is false, with user
+        null and connections empty, when billing is not configured or did not answer.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.GetBillingAccessResult'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Get billing access
       tags:
       - User
   /api/v1/user/get-option-list:
@@ -11090,6 +13307,93 @@ paths:
       summary: Revoke a session
       tags:
       - User
+  /api/v1/user/update-ai:
+    post:
+      consumes:
+      - application/json
+      description: Enables or disables AI features for the authenticated user (nothing
+        of theirs is sent to the AI provider while off) and returns the refreshed
+        user.
+      parameters:
+      - description: Update AI request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateAIRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.UpdateAIResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Update AI preference
+      tags:
+      - User
+  /api/v1/user/update-ai-suggestions:
+    post:
+      consumes:
+      - application/json
+      description: Turns AI rule suggestions, AI suggestions for blank fields of imported
+        transactions, AI icons for new categories, accounts and envelopes and the
+        AI reading of imported files on or off for the authenticated user (nothing
+        is deleted when one is turned off) and returns the refreshed user.
+      parameters:
+      - description: Update AI suggestions request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateAISuggestionsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.UpdateAISuggestionsResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Update AI suggestion switches
+      tags:
+      - User
   /api/v1/user/update-analytics:
     post:
       consumes:
@@ -11402,6 +13706,53 @@ paths:
       security:
       - Bearer: []
       summary: Update name
+      tags:
+      - User
+  /api/v1/user/update-onboarding:
+    post:
+      consumes:
+      - application/json
+      description: Stores which onboarding steps the authenticated user finished or
+        skipped ("started" = none yet) and returns the refreshed user. A completed
+        onboarding is left unchanged.
+      parameters:
+      - description: Update onboarding request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateOnboardingRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.UpdateOnboardingResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Update onboarding progress
       tags:
       - User
   /api/v1/user/update-password:

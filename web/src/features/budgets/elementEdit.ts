@@ -6,6 +6,24 @@ import { hasAccountAdminAccess } from '@/features/connections/shared'
 export const isEnvelopeType = (type: BudgetElementType): boolean =>
   type === BudgetElementType.ENVELOPE || type === BudgetElementType.INCOME_ENVELOPE
 
+type IconElement = { id: Id; type: BudgetElementType; icon: string }
+type IconStructure = { meta: { id: Id }; structure: { elements: IconElement[] } }
+
+// The icons a new envelope's suggestion avoids: the budget's other envelopes. get-budget
+// leaves income envelopes out, so this budget's plan structure adds them; null until that plan
+// is loaded, so no suggestion is made against half the list. The budget's icon of an envelope
+// wins over the plan's, which may be older.
+export function envelopeIconsTaken(budget: IconStructure | null | undefined, plan: IconStructure | null | undefined, exceptId: Id | undefined): string[] | null {
+  if (!budget || !plan || plan.meta.id !== budget.meta.id) return null
+  const byId = new Map<Id, string>()
+  for (const source of [budget, plan]) {
+    for (const el of source.structure.elements) {
+      if (isEnvelopeType(el.type) && el.id !== exceptId && !byId.has(el.id)) byId.set(el.id, el.icon)
+    }
+  }
+  return [...byId.values()]
+}
+
 export interface EditableElement {
   id: Id
   type: BudgetElementType

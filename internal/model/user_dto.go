@@ -241,6 +241,105 @@ type UpdateAnalyticsResult struct {
 }
 
 // ---------------------------------------------------------------------------
+// update-ai
+// ---------------------------------------------------------------------------
+
+// UpdateAIRequest is the update-ai request body; Enabled is required.
+type UpdateAIRequest struct {
+	Enabled *bool `json:"enabled"`
+}
+
+func (r UpdateAIRequest) Validate() error {
+	if r.Enabled == nil {
+		return errs.NewValidation("Validation failed", errs.FieldError{Key: "enabled", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	}
+	return nil
+}
+
+// UpdateAIResult is the update-ai response.
+type UpdateAIResult struct {
+	User CurrentUserResult `json:"user"`
+}
+
+// ---------------------------------------------------------------------------
+// update-ai-suggestions
+// ---------------------------------------------------------------------------
+
+// UpdateAISuggestionsRequest is the update-ai-suggestions request body; every
+// switch is required.
+type UpdateAISuggestionsRequest struct {
+	SuggestRules *bool `json:"suggestRules"`
+	SuggestFill  *bool `json:"suggestFill"`
+	SuggestIcons *bool `json:"suggestIcons"`
+	ImportFiles  *bool `json:"importFiles"`
+}
+
+func (r UpdateAISuggestionsRequest) Validate() error {
+	var fields []errs.FieldError
+	if r.SuggestRules == nil {
+		fields = append(fields, errs.FieldError{Key: "suggestRules", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	}
+	if r.SuggestFill == nil {
+		fields = append(fields, errs.FieldError{Key: "suggestFill", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	}
+	if r.SuggestIcons == nil {
+		fields = append(fields, errs.FieldError{Key: "suggestIcons", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	}
+	if r.ImportFiles == nil {
+		fields = append(fields, errs.FieldError{Key: "importFiles", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	}
+	if len(fields) > 0 {
+		return errs.NewValidation("Validation failed", fields...)
+	}
+	return nil
+}
+
+// UpdateAISuggestionsResult is the update-ai-suggestions response.
+type UpdateAISuggestionsResult struct {
+	User CurrentUserResult `json:"user"`
+}
+
+// ---------------------------------------------------------------------------
+// update-onboarding
+// ---------------------------------------------------------------------------
+
+// UpdateOnboardingRequest is the update-onboarding request body. Value is
+// "started" (nothing answered) or a comma-separated list of steps (import,
+// categories, accounts, plan, connect, and apple_wallet, which clients before the
+// connect step wrote), each at most once with an optional
+// "!" prefix meaning skipped. "completed" is refused: completion goes through
+// complete-onboarding.
+type UpdateOnboardingRequest struct {
+	Value *string `json:"value"`
+}
+
+var onboardingSteps = map[string]bool{"plan": true, "import": true, "apple_wallet": true, "connect": true, "categories": true, "accounts": true}
+
+func (r UpdateOnboardingRequest) Validate() error {
+	if r.Value == nil || *r.Value == "" {
+		return errs.NewValidation("Validation failed", errs.FieldError{Key: "value", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	}
+	if *r.Value == OnboardingStarted {
+		return nil
+	}
+	invalid := errs.NewValidation("Validation failed", errs.FieldError{Key: "value", Message: "The value you selected is not a valid choice.", Code: errs.CodeInvalidChoice})
+	seen := map[string]bool{}
+	for _, item := range strings.Split(*r.Value, ",") {
+		key := strings.TrimPrefix(item, "!")
+		if !onboardingSteps[key] || seen[key] {
+			return invalid
+		}
+		seen[key] = true
+	}
+	return nil
+}
+
+// UpdateOnboardingResult is the update-onboarding response.
+type UpdateOnboardingResult struct {
+	User CurrentUserResult `json:"user"`
+}
+
+// ---------------------------------------------------------------------------
 // update-last-seen-version
 // ---------------------------------------------------------------------------
 
@@ -572,4 +671,36 @@ func (r CreateBillingLinkRequest) Validate() error { return nil }
 
 type CreateBillingLinkResult struct {
 	URL string `json:"url"`
+}
+
+// BillingAccessUser is billing's subscription view of the caller. Dates use
+// the frozen datetime layout, "" when none. Paid is paid access in effect
+// now; Renewing a subscription still billing, whose next renewal is RenewsAt
+// (which can be just behind us until the payment lands); EndsAt when
+// paid access ends without renewing (a scheduled cancellation);
+// PaymentFailed a renewal charge that failed and is being retried;
+// DiscountUntil the last discounted period of the subscription.
+type BillingAccessUser struct {
+	Paid          bool   `json:"paid"`
+	Renewing      bool   `json:"renewing"`
+	RenewsAt      string `json:"renewsAt"`
+	EndsAt        string `json:"endsAt"`
+	PaymentFailed bool   `json:"paymentFailed"`
+	DiscountUntil string `json:"discountUntil"`
+}
+
+// BillingAccessConnection is billing's view of one of the caller's connections.
+type BillingAccessConnection struct {
+	Id       string `json:"id"`
+	Paid     bool   `json:"paid"`
+	Renewing bool   `json:"renewing"`
+}
+
+// GetBillingAccessResult is get-billing-access. Available is false when billing
+// is not configured or did not answer; User is then null and Connections
+// empty, and clients behave as without billing data.
+type GetBillingAccessResult struct {
+	Available   bool                      `json:"available"`
+	User        *BillingAccessUser        `json:"user"`
+	Connections []BillingAccessConnection `json:"connections"`
 }

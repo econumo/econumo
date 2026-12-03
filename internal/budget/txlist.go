@@ -26,7 +26,7 @@ import (
 // through to the same CodeBudgetTransactionFilterRequired error as any other
 // unsupported combination, exactly like tagId+envelopeId. labelId selects that
 // label's transactions (a many-to-many join, unlike tagId's column compare),
-// narrowed by categoryId or uncategorized when either is set - the reporting-tag
+// narrowed by categoryId or uncategorized when either is set - the label
 // folder's child rows drill down to exactly that pair. Pairing labelId with
 // another SELECTOR (tagId or envelopeId) stays rejected up front with
 // CodeBudgetTransactionFilterRequired: which of the two narrows would be

@@ -7,6 +7,7 @@
     "list": {
       "list_empty": "列表为空",
       "search": "搜索",
+      "clear_search": "清除搜索",
       "search_empty": "未找到任何内容",
       "order_list": "调整顺序",
       "active_only": "仅显示启用中的项目"
@@ -97,14 +98,8 @@
       "back": {
         "label": "返回"
       },
-      "import": {
-        "label": "导入"
-      },
       "export": {
         "label": "导出"
-      },
-      "change": {
-        "label": "更改"
       }
     },
     "date": {
@@ -154,14 +149,11 @@
       "notice": "Econumo {version} 已发布",
       "dismiss": "忽略"
     },
-    "serverUpdate": {
-      "notice": "您的 Econumo 服务器（{version}）比此应用旧。请更新服务器以获取最新功能。"
+    "offline_unavailable": {
+      "title": "离线时不可用",
+      "text": "没有网络连接时无法查看这些数据。"
     },
-    "appUpdate": {
-      "title": "需要更新",
-      "blockedApp": "此应用对您的 Econumo 服务器来说过旧：需要 {version} 或更新版本的应用。请更新应用后继续。",
-      "blockedServer": "此应用需要 {min} 或更新版本的 Econumo 服务器，而您的服务器为 {version}。请更新服务器后继续。"
-    }
+    "offline_notice": "无网络连接。数据仅可查看。"
   },
   "accounts": {
     "folders": {
@@ -245,10 +237,10 @@
           "label": "标签"
         },
         "label": {
-          "label": "统计标签"
+          "label": "标记"
         },
         "tags": {
-          "label": "标签"
+          "label": "标签和标记"
         },
         "author": {
           "label": "创建者"
@@ -296,7 +288,9 @@
       "failing": "无法连接到服务器——正在重试",
       "full_reload": "正在清除缓存并重新加载…",
       "hold_hint": "长按可清除缓存并重新加载",
-      "full_reload_offline": "您当前处于离线状态。请在恢复联网后清除缓存并重新加载。"
+      "waiting": "{count} 项更改等待网络连接",
+      "full_reload_offline": "您当前处于离线状态。请在恢复联网后清除缓存并重新加载。",
+      "offline": "无网络连接"
     },
     "data": {
       "reload_all": "清除缓存并重新加载"
@@ -349,6 +343,7 @@
       "empty": "暂无定期交易",
       "create": "添加交易",
       "delete_question": "删除这笔定期交易？",
+      "completed_block": "已完成（{count}）",
       "info": "这里存放按计划重复的付款。下一笔付款会在账户页面显示为未入账——系统不会自动添加任何内容：请您自行入账或跳过，日期随即顺延至下一次。"
     },
     "update": {
@@ -356,6 +351,7 @@
     }
   },
   "transactions": {
+    "not_saved": "未保存",
     "modal": {
       "transaction_type": {
         "expense": "支出",
@@ -367,6 +363,10 @@
       },
       "update_form": {
         "header": "编辑交易"
+      },
+      "draft": {
+        "message": "未完成",
+        "restore": "恢复"
       },
       "form": {
         "date": {
@@ -406,43 +406,232 @@
         }
       }
     },
-    "import_csv": {
-      "header": "导入 CSV",
-      "none": "无",
-      "file": {
-        "label": "CSV 文件",
-        "hint": "文件大小上限：10 MB"
-      },
-      "mapping": {
-        "description": "将 CSV 文件中的列与交易字段对应。带星号（*）的为必填字段。"
-      },
-      "amount_mode": {
-        "switch_to_single": "使用单个金额列",
-        "switch_to_dual": "拆分为收入和支出两列"
-      },
-      "switch_to_manual": "手动输入值",
-      "switch_to_csv": "使用 CSV 列",
-      "fields": {
+    "import_wizard": {
+      "title": "导入交易",
+      "steps_label": "导入步骤",
+      "needs_attention": "需要你留意",
+      "back": "上一步",
+      "steps": {
+        "file": "你的文件",
         "account": "账户",
         "date": "日期",
         "amount": "金额",
-        "amount_inflow": "金额（收入）",
-        "amount_outflow": "金额（支出）",
         "category": "分类",
         "description": "说明",
-        "description_placeholder": "为所有交易填写统一说明",
         "payee": "收款人",
-        "tag": "预算标签",
-        "labels": "统计标签"
+        "extras": "标签和标记",
+        "preview": "核对并导入"
       },
-      "labels_separator": {
-        "button": "修改标签分隔符",
-        "title": "标签分隔符",
+      "file": {
+        "title": "选择来自银行或其他应用的文件",
+        "choose": "选择文件",
+        "choose_another": "选择其他文件",
+        "drop_here": "或拖放到这里",
+        "hint": "表格文件（CSV），最大 10 MB",
+        "ai_notice": "为了识别各列，Econumo 会将文件的第一行发送给 AI。",
+        "error": {
+          "too_big": "此文件超过 10 MB",
+          "empty": "此文件是空的",
+          "unreadable": "无法将此文件读取为表格（CSV）"
+        },
+        "none": "还没有文件",
+        "reading": "正在读取文件…"
+      },
+      "account": {
+        "skipped": "{count} 行没有账户名称，将被跳过",
+        "title": "这些交易来自哪个账户？",
+        "new": "新账户",
+        "existing": "我已有的账户",
+        "column": "每一行写明了所属账户",
+        "name": "账户名称",
+        "currency": "货币",
+        "column_question": "哪一项是账户？",
+        "found": "您文件中的账户",
+        "currency_of": "{name} 的货币",
+        "name_hint": "以后可以改名",
+        "name_placeholder": "例如：日常银行卡",
+        "currency_unknown": "文件中的货币是 {code}，此处尚未设置。可以在设置中添加。",
+        "per_row": "您的文件为每笔交易写明了账户",
+        "transactions": "{count} 笔交易",
+        "currency_question": "哪一项是货币？",
+        "currency_none": "我的文件没有货币",
+        "currency_from_file": "您的文件写明了每个账户的货币",
+        "currency_default": "新账户将使用 {currency}",
+        "currency_default_hint": "您的文件没有写明货币",
+        "currency_new_accounts": "新账户的货币",
+        "status_existing": "您现有的账户 · {code}",
+        "status_new": "新账户 · {code}",
+        "change_currency": "更改货币"
+      },
+      "date": {
+        "title": "每笔付款是什么时候发生的？",
+        "question": "{example} 是 {dmy} 还是 {mdy}？",
+        "skipped": "{count} 行没有可识别的日期，将被跳过",
+        "choose": "哪一项是日期？"
+      },
+      "amount": {
+        "none_in": "这里没有收入",
+        "none_out": "这里没有支出",
+        "skipped": "{count} 行没有可识别的金额，将被跳过",
+        "title": "每笔付款是多少钱？",
+        "single": "一个金额，支出用负号",
+        "dual": "收入和支出",
+        "money_in": "收入",
+        "money_out": "支出",
+        "separator_question": "{example} 是多少？",
+        "spending": "支出显示为：{example}",
+        "flip": "反转正负号",
+        "mode": "金额的表示方式",
+        "flip_hint": "如果你的银行列出付款时不带负号，请打开",
+        "example_label": "付款将显示为",
+        "choose": "哪一项是金额？",
+        "choose_in": "哪一项是收入？",
+        "choose_out": "哪一项是支出？"
+      },
+      "category": {
+        "title": "这些付款如何分类？",
+        "choose": "哪一项是分类？",
+        "none": "文件中没有分类",
+        "none_found": "你的文件中没有分类。之后可以再把交易归入分类。",
+        "left_out": "不导入分类。之后可以再把交易归入分类。",
+        "found": "您文件中的分类",
+        "status_new": "新分类",
+        "status_existing": "您现有的分类",
+        "kind_expense": "支出",
+        "kind_income": "收入",
+        "kind_both": "收入和支出"
+      },
+      "description": {
+        "none": "文件中没有描述",
+        "title": "每笔付款是用来做什么的？",
+        "choose": "哪一项说明了用途？"
+      },
+      "payee": {
+        "title": "付给了谁，或者谁付给了你？",
+        "choose": "哪一项说明了付给谁？",
+        "none": "文件中没有收款人",
+        "none_found": "你的文件没有说明付给了谁。之后可以再添加收款人。",
+        "left_out": "不导入收款人。之后可以再添加。",
+        "found": "您文件中的收款人",
+        "status_new": "新收款人",
+        "status_existing": "您现有的收款人"
+      },
+      "extras": {
+        "title": "你的文件里有标签或标记吗？",
+        "leave_out": "不导入",
+        "role": {
+          "tag": "标签",
+          "labels": "标记"
+        },
+        "separator_question": "有多个标记时，它们之间用以下符号分隔",
         "tab": "制表符",
         "newline": "换行",
-        "custom_label": "自定义分隔符"
+        "custom_separator": "其他",
+        "role_hint": {
+          "tag": "一个项目或一次旅行",
+          "labels": "可以同时有多个"
+        },
+        "answer": "还会一起带过来：",
+        "found": {
+          "tag": "您文件中的标签",
+          "labels": "您文件中的标记"
+        },
+        "status_new": {
+          "tag": "新标签",
+          "labels": "新标记"
+        },
+        "status_existing": {
+          "tag": "您现有的标签",
+          "labels": "您现有的标记"
+        },
+        "status_taken": {
+          "tag": "略过：已是标记",
+          "labels": "略过：已是标签"
+        }
       },
-      "new_labels_count": "本次导入将创建 {count} 个新标签"
+      "preview": {
+        "title": "以下内容将被添加",
+        "nothing": "目前不会导入任何内容。",
+        "skipped": "{count} 笔将被跳过",
+        "from_file": "文件中的原文：",
+        "looks_wrong": "看起来不对？",
+        "skip_row": "跳过此行",
+        "unskip_row": "不跳过",
+        "fix_date": "此行的日期",
+        "fix_amount": "此行的金额",
+        "no_description": "无描述",
+        "no_account": "未选择账户",
+        "import": "导入 {count} 笔交易",
+        "importing": "正在导入…",
+        "amount_unreadable": "无法识别此金额",
+        "transactions": "交易",
+        "range": "{first} 至 {last}",
+        "accounts": "账户",
+        "accounts_unavailable": "无法加载您的账户，因此无法判断哪些账户是新的。请检查网络连接后重试。",
+        "categories": "分类",
+        "payees": "收款人",
+        "new_count": "{count} 个新增",
+        "all_existing": "均已存在",
+        "left_out": "不导入",
+        "row": "第 {n} 行",
+        "list": "将添加的交易",
+        "show_more": "再显示 {count} 行"
+      },
+      "skipped": {
+        "no_date": "没有可识别的日期",
+        "no_amount": "没有可识别的金额",
+        "no_account": "没有账户名称",
+        "user_skipped": "已由你跳过",
+        "unconfirmed": "已发送，但回应丢失：请检查账户",
+        "too_many_labels": "标记超过 50 个"
+      },
+      "continue": "继续",
+      "step_of": "第 {n} 步，共 {total} 步 · {title}",
+      "list_hint": "点一个步骤即可作答或修改答案。",
+      "check_button": "核对 {count} 笔交易",
+      "ready": "{count} 笔交易已就绪 · {skipped} 笔不导入",
+      "rows": "{count} 行",
+      "all_steps": "全部步骤",
+      "column_empty": "空",
+      "column_reference": "一长串参考编号",
+      "other_parts": "文件的其他部分",
+      "nothing_fits": {
+        "date": "文件中没有看起来像日期的内容，所以这里列出全部。",
+        "amount": "文件中没有看起来像金额的内容，所以这里列出全部。",
+        "account": "文件中没有看起来像账户名称的内容，所以这里列出全部。",
+        "category": "文件中没有看起来像类别的内容，所以这里列出全部。",
+        "description": "文件中没有看起来像描述的内容，所以这里列出全部。",
+        "payee": "文件中没有看起来像收款方的内容，所以这里列出全部。",
+        "tags": "文件中没有看起来像标签或标记的内容，所以这里列出全部。"
+      },
+      "only_one": {
+        "date": "这是文件中唯一看起来像日期的部分。",
+        "amount": "这是文件中唯一看起来像金额的部分。",
+        "account": "这是文件中唯一看起来像账户名称的部分。",
+        "category": "这是文件中唯一看起来像类别的部分。",
+        "description": "这是文件中唯一看起来像描述的部分。",
+        "payee": "这是文件中唯一看起来像收款方的部分。",
+        "tags": "这是文件中唯一看起来像标签或标记的部分。"
+      },
+      "now_used": "已用作{role}",
+      "summary": {
+        "not_chosen": "未选择",
+        "new_account": "新建：{name} · {currency}",
+        "name_new_account": "给新账户起个名字",
+        "none": "无描述",
+        "with": "包括{list}",
+        "nothing_extra": "无其他",
+        "check": "{count} 笔待导入 · {skipped} 笔不导入",
+        "from_account": "来自 {name}",
+        "from_accounts": "来自 {name} 和另外 {count} 个账户",
+        "nothing": "无",
+        "not_chosen_yet": "尚未选择"
+      },
+      "from": "来自“{name}”",
+      "change": "更改",
+      "done": "完成",
+      "names_more": "还有 {count} 个",
+      "status_left_out": "略过（共享账户）"
     },
     "import_result": {
       "success_title": "导入完成",
@@ -450,11 +639,13 @@
       "error_title": "导入失败",
       "imported": "已导入 {count} 笔交易",
       "failed": "{count} 笔交易导入失败",
+      "unconfirmed": "已发送 {count} 笔交易，但回应丢失：请检查账户",
       "errors_detail": "错误详情",
       "row": "行",
       "rows": "行",
       "more": "更多",
-      "and_more": "另有 {count} 个错误"
+      "and_more": "另有 {count} 个错误",
+      "retry": "重试其余部分"
     },
     "export_csv": {
       "export_csv_form": {
@@ -463,6 +654,187 @@
         "select_all": "全选",
         "deselect_all": "取消全选"
       }
+    },
+    "ai_assigned": "由 AI 设置"
+  },
+  "debts": {
+    "list": {
+      "payments_left": "还剩 {count} 笔还款",
+      "paid_off": "已还清"
+    },
+    "form": {
+      "header": "债务",
+      "intro": "无需单独的账户即可跟踪债务，详细信息可稍后调整。",
+      "currency": {
+        "label": "币种"
+      },
+      "start_date": {
+        "label": "开始日期",
+        "hint": "债务开始的日期",
+        "none": "无日期",
+        "clear": "清除开始日期"
+      },
+      "amount_borrowed": {
+        "label": "借款金额"
+      },
+      "amount": {
+        "label": "金额"
+      },
+      "payment": {
+        "label": "还款额",
+        "label_start": "初始还款额",
+        "now": "利率变更后现为 {amount}（见“余额”标签页）。"
+      },
+      "schedule": {
+        "label": "重复周期",
+        "every": {
+          "weekly": "每周",
+          "biweekly": "每 2 周",
+          "monthly": "每月",
+          "quarterly": "每季度",
+          "yearly": "每年",
+          "none": "在指定日期前归还"
+        }
+      },
+      "return_by": {
+        "label": "归还期限",
+        "hint": "需还清债务的日期",
+        "after_today": "请选择晚于今天的日期。"
+      },
+      "last_payment_date": {
+        "label": "最后还款日",
+        "hint": "债务结束的日期",
+        "choose": "选择日期"
+      }
+    },
+    "details": {
+      "payments": "还款记录",
+      "payments_empty": "暂无还款",
+      "column": {
+        "date": "日期",
+        "amount": "还款额",
+        "interest": "利息",
+        "principal": "本金",
+        "balance": "余额"
+      },
+      "forecast": {
+        "show": "显示未来还款",
+        "hide": "隐藏未来还款",
+        "with_plan": "包含在 {budget} 中计划的提前还款",
+        "regular_only": "仅定期还款",
+        "overdue": "已逾期",
+        "recorded": "已记录",
+        "more": "再显示 {count} 笔还款"
+      },
+      "mark_paid_off": "标记为已还清",
+      "reopen": "标记为进行中",
+      "paid_off_confirm": {
+        "title": "标记为已还清？",
+        "question": "自下方日期起余额将清零，已记录的还款不受影响。",
+        "date": "还清日期",
+        "error": {
+          "future": "还清日期不能在未来。",
+          "before_start": "请选择债务开始日期（{date}）之后的日期。",
+          "before_statement": "请选择不早于最近一份对账单（{date}）的日期。"
+        }
+      },
+      "delete_confirm": {
+        "title": "删除此债务？",
+        "question": "该债务及其历史记录将被删除。其分类或信封的计划和交易不受影响。"
+      }
+    },
+    "terms": {
+      "finish_setup": "完成设置"
+    },
+    "balance": {
+      "econumo": "今日余额",
+      "hint": "请与银行对账单核对。",
+      "hint_none": "请与约定的金额核对。",
+      "enter": "添加对账单",
+      "form": {
+        "balance": "对账单余额",
+        "date": "对账单日期",
+        "date_range": "请选择债务开始日期之后、不晚于今天的日期。如需更改借款金额，请在设置中修改。",
+        "save": "核对"
+      },
+      "column": {
+        "date": "日期",
+        "statement": "对账单",
+        "econumo": "Econumo",
+        "difference": "差额"
+      },
+      "origin": "借款金额",
+      "paid_off": "已标记为还清",
+      "delete": "删除 {date} 的对账单",
+      "delete_confirm": {
+        "title": "删除此对账单？",
+        "question": "此对账单日期之后的还款将重新按之前的余额计算。"
+      },
+      "delete_paid_off_confirm": {
+        "title": "删除还清标记？",
+        "question": "债务将恢复为进行中：欠款将根据之前的对账单和还款重新计算。"
+      }
+    },
+    "move": {
+      "action": "将债务移至…",
+      "title": "移动债务",
+      "hint": "其条款、对账单和利率变更会一并移动。",
+      "empty": "没有其他分类或信封可接收此债务：需要信封外的支出分类，或一个信封，币种相同且没有进行中的债务。",
+      "envelope_note": "其中所有支出都计为还款"
+    },
+    "rates": {
+      "title": "今日利率",
+      "from_start": "从起始日起",
+      "from_terms": "按债务条款",
+      "column": {
+        "date": "日期",
+        "rate": "利率",
+        "payment": "还款额"
+      },
+      "form": {
+        "date": "日期",
+        "rate": "年利率（%）",
+        "payment": "还款额",
+        "save": "添加"
+      },
+      "delete": "删除 {date} 的利率变更",
+      "delete_confirm": {
+        "title": "删除此利率变更？",
+        "question": "该日期之后的还款将重新按之前的利率和还款额计算。"
+      },
+      "per_month": "每月 {amount}",
+      "add": "添加利率变更"
+    },
+    "review": {
+      "progress": "已还 {paid}/{total} 期",
+      "progress_repaid": "已还 {paid}/{total} 期（{repaid}/{borrowed}）",
+      "owed_now": "当前欠款 {amount}",
+      "paid_so_far": "已还金额",
+      "paid_off_on": "已于 {date} 还清",
+      "not_set_up": "填写借款金额和债务日期，即可查看剩余还款笔数",
+      "loan": "债务",
+      "borrowed": "借款金额",
+      "next_payment": "下次还款",
+      "last_payment": "最后一次还款",
+      "last_payment_contract": "合同约定：{date}",
+      "start_date": "开始日期",
+      "from_first_payment": "从第一笔还款起",
+      "paid_extra": "已提前还款",
+      "left": "剩余{amount}",
+      "left_return_by": "剩余{amount} · 请在{date}前归还",
+      "monthly_to_finish": "每月约{amount}即可按时还清",
+      "planned_extra": "计划提前还款",
+      "danger": {
+        "title": "危险操作",
+        "paid_off": "余额将清零，不再计算剩余还款。",
+        "delete": "删除这笔债务及其历史，已记录的交易会保留。",
+        "reopen": "债务将恢复为进行中：您可以修改它，其还款也会重新计入。"
+      },
+      "tab": {
+        "overview": "概览",
+        "balance": "余额",
+        "settings": "设置"
+      }
     }
   },
   "recurring": {
@@ -470,6 +842,11 @@
       "form": {
         "schedule": {
           "label": "重复周期"
+        },
+        "ends_on": {
+          "label": "结束日期",
+          "placeholder": "永不",
+          "clear": "清除结束日期"
         }
       }
     },
@@ -486,19 +863,44 @@
       "skip": "跳过"
     },
     "make_recurring": "设为定期交易",
-    "not_posted": "未入账"
+    "not_posted": "未入账",
+    "complete": "完成",
+    "complete_now": "立即完成",
+    "uncomplete": "恢复",
+    "complete_confirm": {
+      "title": "完成这笔定期交易？",
+      "body": "将不再预期任何付款。已入账的交易会保留。",
+      "confirm": "完成"
+    },
+    "until": "截至 {date}",
+    "ended": "已于 {date} 结束"
   },
   "inbox": {
     "title": "收件箱",
     "open": "收件箱，{count} 项待处理",
     "empty": "没有新通知",
+    "failed_writes": {
+      "kind_create": "新增",
+      "kind_update": "修改",
+      "kind_delete": "删除",
+      "delete_generic": "已删除的交易",
+      "limit": "{name}：计划 {amount}（{period}）",
+      "limit_generic": "计划 {amount}（{period}）",
+      "limit_cleared": "{name}：计划已删除（{period}）",
+      "limit_cleared_generic": "计划已删除（{period}）",
+      "retry": "重试",
+      "discard": "放弃",
+      "reason_unknown": "服务器拒绝了此更改。"
+    },
     "sections": {
       "due": "计划交易",
       "sharing": "共享",
       "sync": "同步问题",
       "failed": "导入失败",
       "to_review": "待审核",
-      "skipped": "已跳过（{count}）"
+      "failed_writes": "未保存",
+      "skipped": "已跳过（{count}）",
+      "suggested_rules": "建议的规则"
     },
     "due": {
       "overdue": "已逾期 · {date}",
@@ -523,7 +925,7 @@
     "data_page": {
       "menu_item": "导入与导出",
       "header": "导入与导出",
-      "sync_all": "同步银行连接",
+      "sync_all": "同步 SimpleFIN",
       "history": "导入历史",
       "sync_all_done": "已导入 {imported}，已匹配 {matched}，失败 {failed}"
     },
@@ -634,15 +1036,21 @@
     "simplefin": {
       "menu_item": "SimpleFIN",
       "title": "SimpleFIN",
-      "intro": "通过 SimpleFIN Bridge 连接银行。您的桥接凭据会在此设备上使用只有您知道的密码加密；服务器只存储加密后的凭据，并且仅在同步期间才能看到它们。",
-      "forget_device": "忘记此设备",
+      "intro": "通过 SimpleFIN Bridge 设置同步。您的 SimpleFIN 凭据会在此设备上使用只有您知道的密码加密；服务器只存储加密后的凭据。",
+      "disclaimer": "Econumo 与 SimpleFIN 没有关联。SimpleFIN Bridge 是第三方服务，适用其自身条款；使用风险由您自行承担。",
+      "insecure": "SimpleFIN 需要通过 https（或在 localhost 上）打开 Econumo：浏览器仅在安全页面上加密您的 SimpleFIN 凭据。请让管理员通过 https 提供 Econumo。",
+      "disconnect": "断开连接",
+      "disconnect_full": "断开 SimpleFIN",
+      "disconnect_modal": {
+        "title": "断开 SimpleFIN？",
+        "question": "SimpleFIN 连接将从 Econumo 中移除。之前导入的交易会保留。"
+      },
       "connect": {
-        "intro": "粘贴您 SimpleFIN Bridge 账户中的设置令牌，并选择一个密码。密码永远不会发送到服务器 — 如果您忘记了密码，需要使用新的设置令牌重新连接。",
         "reconnect_intro": "粘贴 SimpleFIN Bridge 提供的新设置令牌。之前的连接将被替换；您的账户映射会保留。",
         "token_label": "设置令牌",
         "token_placeholder": "aHR0cHM6Ly9…",
-        "token_help": "SimpleFIN Bridge → 新建连接 → 复制设置令牌。令牌只能使用一次。",
-        "forgot_passphrase": "我忘记了密码 — 设置新密码",
+        "token_help": "{bridge} → 新建连接 → 复制设置令牌。令牌只能使用一次。",
+        "forgot_passphrase": "我忘记了密码，设置新密码",
         "passphrase_new": "密码",
         "passphrase_existing": "您的密码",
         "passphrase_confirm": "重复密码",
@@ -666,7 +1074,7 @@
       },
       "accounts": {
         "header": "账户",
-        "empty": "桥接尚未报告任何账户。",
+        "empty": "SimpleFIN 尚未报告任何账户。",
         "needs_mapping": "未映射",
         "state": {
           "ignored": "已忽略"
@@ -692,7 +1100,9 @@
       "sync": {
         "button": "立即同步",
         "running": "正在同步…",
-        "from": "起始",
+        "from": "开始日期",
+        "since": "同步 {date} 起的交易",
+        "change": "更改",
         "last_synced": "上次同步 {date}",
         "never": "从未同步",
         "done_toast": "已导入 {imported}，已匹配 {matched}"
@@ -746,15 +1156,25 @@
       "header": "导入自"
     },
     "rules": {
-      "field": { "external_payee": "收款人", "description": "说明" },
-      "type": { "contains": "包含", "prefix": "开头是", "exact": "完全等于" },
-      "action": { "classify": "分类", "skip": "跳过" },
+      "field": {
+        "external_payee": "收款人",
+        "description": "说明"
+      },
+      "type": {
+        "contains": "包含",
+        "prefix": "开头是",
+        "exact": "完全等于"
+      },
+      "action": {
+        "classify": "分类",
+        "skip": "跳过"
+      },
       "prompt": {
         "title": "创建导入规则",
         "changed_category": "分类已设置为“{name}”。是否为类似的导入创建规则？",
         "changed_payee": "收款人已设置为“{name}”。是否为类似的导入创建规则？",
         "changed_tag": "标签已设置为“{name}”。是否为类似的导入创建规则？",
-        "changed_labels": "已添加统计标签“{names}”。是否为类似的导入创建规则？",
+        "changed_labels": "已添加标记“{names}”。是否为类似的导入创建规则？",
         "existing_rule": "此交易已由规则“{rule}”分类。",
         "match_count": "匹配此次导入中的 {count} 笔交易",
         "not_now": "暂不",
@@ -781,8 +1201,8 @@
         "case_sensitive": "区分大小写",
         "category": "分类",
         "payee": "收款人",
-        "tag": "预算标签",
-        "labels": "统计标签",
+        "tag": "标签",
+        "labels": "标记",
         "match_count": "匹配 {count} 笔已导入的交易",
         "when": "当",
         "then": "则",
@@ -813,7 +1233,25 @@
       "waiting": "此交易正在收件箱中等待处理。",
       "deleted": "此交易已导入，之后被删除。",
       "create": "创建交易",
-      "unavailable": "此交易已导入，但你无法查看。"
+      "unavailable": "此交易已导入，但你无法查看。",
+      "account": "账户",
+      "reimport": "重新导入",
+      "reimport_hint": "重新导入可将其添加回来，或与您手动输入的交易（例如转账）匹配。",
+      "reimported": {
+        "created": "已重新导入",
+        "matched": "已与现有交易匹配",
+        "queued": "已重新导入，正在收件箱中等待",
+        "skipped": "未添加：匹配了跳过规则或已忽略的账户"
+      }
+    },
+    "suggestions": {
+      "dismiss": "忽略",
+      "hint": "AI 为自动导入的交易建议的规则。点按某条规则即可查看并保存。",
+      "new_payee": "{name}（新）",
+      "payee_archived": "建议的收款人已归档。请选择收款人或关闭。",
+      "payee_gone": "所选收款人已不存在。请选择收款人或关闭。",
+      "prompt_summary": "建议用于 {count} 笔交易 | 建议用于 {count} 笔交易",
+      "transactions": "{count} 笔交易 | {count} 笔交易"
     }
   },
   "user": {
@@ -1057,6 +1495,39 @@
             "label": "帮助改进 Econumo",
             "description": "使用统计让我们了解应用中哪些功能最受欢迎，以及需要改进什么。",
             "promise": "您的财务和个人数据始终保密，不会被纳入统计。"
+          },
+          "ai": {
+            "menu_item": "AI 功能",
+            "label": "使用 AI 功能",
+            "description": "AI 帮助您让财务井井有条，让 Econumo 更易于使用。",
+            "promise": "Econumo 只向 AI 发送功能所需的信息，在发送任何财务数据之前都会先征求你的同意或提前告知你。",
+            "suggest_rules_label": "建议规则",
+            "suggest_fill_label": "自动分类",
+            "info_button": "AI 使用哪些数据",
+            "info_sees": "AI 能看到：",
+            "info_payee": "银行为该笔交易提供的商户文本",
+            "info_type": "这是收入还是支出",
+            "info_account": "账户的名称和货币",
+            "info_categories": "您的分类名称",
+            "info_payees": "可能匹配的收款人名称",
+            "info_locale": "您的语言和时区",
+            "info_never": "绝不发送：金额、余额、预算计划、日期、备注或描述、您的姓名或电子邮箱。",
+            "info_imports_shared": "“建议规则”和“自动分类”使用相同的 AI 请求；两者都关闭时，不会发出这些请求。",
+            "suggest_rules_info": "为导入交易没有分类的商户建议一条导入规则。在您保存之前，不会有任何更改。",
+            "suggest_fill_info": "为没有被任何规则分类的新导入交易填写分类和收款人。",
+            "suggest_icons_label": "建议图标",
+            "suggest_icons_info": "为您添加或导入时未选择图标的分类、账户或信封挑选图标，并在您输入名称时给出建议。您自己选择的图标永远不会被更改。",
+            "info_icon_name": "分类、账户或信封的名称",
+            "info_icon_type": "分类的类型：收入或支出",
+            "info_icon_currency": "账户的货币",
+            "import_files_label": "分析导入文件",
+            "import_files_info": "识别您导入的文件中的各列（日期、金额、收款人等），这样您就不必手动对应。将来读取 PDF 对账单也会使用此开关。",
+            "info_import_files_row": "文件的第一行：列名；若文件没有列名，则为第一笔交易中的文本单元格",
+            "info_import_files_types": "每列包含哪类值（日期、数字、文本或为空），以及其中的数字是否包含负数",
+            "info_language": "您的语言",
+            "info_import_files_never": "绝不发送：文件的其他行、金额、余额、您的姓名或电子邮箱。",
+            "suggest_fill_info_new_payee": "如果商户是您尚未建立收款人的知名品牌，会创建一个新的收款人。",
+            "suggest_rules_info_new_payee": "建议的规则可以为知名品牌提议一个新的收款人；只有在您保存规则时才会创建。"
           }
         }
       }
@@ -1144,10 +1615,6 @@
       "callback": {
         "signing_in": "正在登录…"
       },
-      "app_return": {
-        "title": "登录完成，请返回 Econumo 应用。",
-        "open_app": "打开应用"
-      },
       "provider_name": {
         "google": "Google",
         "apple": "Apple",
@@ -1169,46 +1636,129 @@
     }
   },
   "onboarding": {
-    "header": "快速入门",
-    "title": "欢迎使用 Econumo！",
-    "complete": "完成设置",
-    "add_account": "添加账户",
-    "import_transactions": "导入交易",
-    "steps": {
-      "accounts": {
-        "title": "添加您的账户",
-        "text": "首先，您可以点击下方按钮添加账户。您也可以随时前往<settings>设置</settings> -> <accounts>账户</accounts>页面管理账户，并将它们整理到文件夹中。"
-      },
-      "transactions": {
-        "title": "添加第一笔交易",
-        "text": "在左侧边栏中选择任意账户，然后点击<action>添加交易</action>按钮，即可录入交易。",
-        "hint": "您可以直接在交易窗口中创建分类、标签和收款人：输入名称后按 Enter 键即可。"
-      },
-      "classifications": {
-        "title": "管理分类、标签和收款人",
-        "text": "要管理分类、标签和收款人，请前往<settings>设置</settings> -> <categories>分类</categories>、<tags>标签</tags>或<payees>收款人</payees>页面。您还可以根据需要对它们排序或归档。"
-      },
-      "avatar": {
-        "title": "更新您的头像",
-        "text": "为您的头像选择一个图标和颜色，它将在共享账户中代表您。<choose>选择头像</choose>"
-      },
-      "connections": {
-        "title": "与您的伴侣建立关联",
-        "text": "要与伴侣一起管理预算或账户的共享访问，请前往<settings>设置</settings> -> <connections>共享访问</connections>。"
-      },
-      "budget": {
-        "title": "创建您的预算",
-        "text": "您可以在<budget>预算</budget>页面创建第一个预算。",
-        "text_secondary": "此外，您还可以在<settings>设置</settings> -> <budgets>预算</budgets>页面管理预算、共享访问等内容。"
-      }
+    "categories": {
+      "groceries": "日常买菜",
+      "housing": "住房开支",
+      "utilities": "水电燃气",
+      "transport": "交通出行",
+      "eating_out": "外出就餐",
+      "health": "医疗健康",
+      "shopping": "日常购物",
+      "entertainment": "休闲娱乐",
+      "kids": "子女开销",
+      "pets": "宠物开销",
+      "subscriptions": "订阅服务",
+      "salary": "工资收入",
+      "bonus": "奖金收入",
+      "other_income": "其他收入"
     },
-    "user_guide": {
-      "accounts": "用户指南：账户",
-      "transactions": "用户指南：交易",
-      "classifications": "用户指南：分类管理",
-      "user_profile": "用户指南：个人资料",
-      "shared_access": "用户指南：共享访问",
-      "budgets": "用户指南：预算"
+    "archive_folder": "已归档",
+    "budget_name": "我的预算",
+    "accounts": {
+      "heading": "您的钱现在在哪里？",
+      "subtext": "只需当前余额，无需历史记录。",
+      "name_label": "账户名称",
+      "balance_label": "余额",
+      "balance_invalid": "请输入数字，例如 1234.50",
+      "currency_title": "币种",
+      "add": "添加账户",
+      "default_cash": "现金账户",
+      "balance_of": "{name} 的余额"
+    },
+    "categories_step": {
+      "heading": "你的钱花在哪里？",
+      "subtext": "移除不需要的项目。之后可以编辑此列表。",
+      "expenses": "支出",
+      "income": "收入",
+      "name_label": "分类名称",
+      "icon_label": "更换图标",
+      "reorder_label": "移动{name}",
+      "add_placeholder": "添加自定义分类"
+    },
+    "currencies": {
+      "title": "币种",
+      "main_title": "主币种",
+      "add": "添加币种",
+      "hint": "选择你最常用的币种。之后可以在设置中添加更多。",
+      "selected": "已选币种",
+      "main_label": "主币种：{code}",
+      "main_suffix": "主",
+      "make_main": "设为主币种",
+      "chips_hint": "点按币种可将其设为主币种或移除。"
+    },
+    "steps_nav": {
+      "title": "开始使用",
+      "progress": "开始使用 · 第 {current} 步，共 {total} 步",
+      "complete_setup": "完成设置",
+      "optional": "可选",
+      "import": "导入",
+      "categories": "分类",
+      "accounts": "账户",
+      "plan": "预算与计划",
+      "home_screen": "安装应用",
+      "connect": "连接",
+      "menu": "菜单",
+      "finish": "完成",
+      "state_done": "已完成",
+      "state_skipped": "已跳过"
+    },
+    "import_step": {
+      "heading": "导入你的历史记录",
+      "text": "有银行或其他应用导出的 CSV 吗？它会一次性创建账户、分类和交易。",
+      "choose": "选择 CSV 文件",
+      "no_file": "我没有",
+      "drop_here": "或拖放到这里",
+      "not_csv": "这里只能导入 CSV 文件。"
+    },
+    "install_step": {
+      "heading": "让 Econumo 触手可及",
+      "text": "添加到主屏幕，几秒钟就能记下一杯咖啡。",
+      "install": "安装",
+      "done": "完成"
+    },
+    "connect_step": {
+      "heading": "连接你的账户",
+      "text": "交易自动导入，无需手动录入。",
+      "apple_wallet": {
+        "title": "Apple Wallet",
+        "text": "iPhone 上的快捷指令自动化会把每笔 Apple Pay 付款发送到 Econumo。",
+        "link": "设置 Apple Wallet"
+      },
+      "simplefin": {
+        "title": "SimpleFIN",
+        "text": "SimpleFIN Bridge 是一项付费的第三方服务，可连接你的银行（主要在美国和加拿大）。每次同步时 Econumo 都会从中拉取交易。",
+        "link": "设置 SimpleFIN",
+        "site": "SimpleFIN Bridge 官网"
+      },
+      "mcp": {
+        "title": "AI 助手（MCP）",
+        "text": "将此地址添加到 Claude、ChatGPT 或其他支持 MCP 的应用，即可管理你的财务。"
+      },
+      "copy": "复制",
+      "copied": "已复制",
+      "later": "你可以稍后随时在“设置”中完成。",
+      "finish": "完成设置"
+    },
+    "retry": "重试",
+    "save_continue": "保存并继续",
+    "skip": "跳过",
+    "archive": "归档",
+    "restore": "恢复",
+    "archive_label": "归档 {name}",
+    "restore_label": "恢复 {name}",
+    "archived": "已归档",
+    "remove": "移除",
+    "remove_label": "移除{name}",
+    "plan_step": {
+      "heading": "规划本月",
+      "subtext": "填写大致的计划金额——之后可以调整。",
+      "income": "收入 · {month}",
+      "expenses": "支出 · {month}",
+      "needs_account": "预算至少需要一个账户。请先添加账户。",
+      "add_account": "添加账户",
+      "no_categories": "还没有可规划的分类。请先添加几个。",
+      "add_categories": "添加分类",
+      "amount_invalid": "请输入零或更大的金额，例如 250.50"
     }
   },
   "budgets": {
@@ -1218,6 +1768,7 @@
         "accounts_included": "已包含 {count} 个，共 {total} 个",
         "accounts_hidden": "在隐藏文件夹中",
         "accounts_locked_hint": "在过去月份中有交易的账户无法移除",
+        "debts_note": "债务会以名称连同还款和余额显示给所有有权访问此预算的人。",
         "savings": {
           "label": "储蓄账户",
           "description": "转入这些账户的钱计为储蓄，而不是支出。",
@@ -1423,8 +1974,9 @@
             }
           },
           "labels": {
-            "heading": "统计标签",
-            "info": "统计标签显示钱花在了什么上。标记人物、宠物或地点——孩子、狗、第二处住所——即可看到你花了多少。一笔交易可以有多个统计标签。"
+            "heading": "标记",
+            "info": "标记显示钱花在了什么上。给人物、宠物或地点加上标记——孩子、狗、第二处住所——即可看到你花了多少。一笔交易可以有多个标记。",
+            "empty": "本月没有带标记的支出"
           },
           "uncategorized": {
             "info": "尚未归类的支出。为这些交易指定分类后，它们会进入上方的预算，你就可以为其做计划。"
@@ -1528,6 +2080,23 @@
         "saved": "已储蓄",
         "balance_hint": "月末余额。"
       },
+      "debts": {
+        "payoff_by": "预计{date}还清",
+        "left": "剩余{amount}",
+        "left_return_by": "剩余{amount} · 请在{date}前归还",
+        "payments_left": "还剩 {count} 笔还款",
+        "extra_effect": "提前 {months} 个月还清，少付 {amount} 利息与费用",
+        "extra_effect_earlier": "提前 {months} 个月还清",
+        "track": "作为债务跟踪",
+        "details": "详情",
+        "debt_details": "债务详情",
+        "delete": "删除债务",
+        "past": "过往债务（{count}）",
+        "past_title": "过往债务",
+        "borrowed": "借款金额 {amount}",
+        "section": "债务",
+        "not_set_up": "尚未设置"
+      },
       "phone": {
         "row_aria": "{name}，预算 {budget}，已支出 {spent}",
         "child_aria": "{name}，已支出 {spent}",
@@ -1582,6 +2151,9 @@
           "header": "已归档"
         }
       }
+    },
+    "limit": {
+      "not_saved": "未保存"
     }
   },
   "reports": {
@@ -1807,12 +2379,12 @@
     "tags": {
       "pages": {
         "settings": {
-          "menu_item": "标签",
-          "header": "标签",
-          "info": "预算标签帮助你规划一个项目或事件——一次旅行、一场婚礼、一次装修。一笔交易只能有一个这样的标签，以便规划它的总支出。统计标签显示钱花到了哪里：标记人物、宠物或地点。这类标签一笔交易可以有多个——它们不参与预算。",
-          "section_budget": "预算标签",
-          "section_reporting": "统计标签",
-          "create_tag": "创建标签",
+          "menu_item": "标签和标记",
+          "header": "标签和标记",
+          "info": "标签帮助你规划一个项目或事件——一次旅行、一场婚礼、一次装修。一笔交易只能有一个标签，以便规划它的总支出。标记显示钱花到了哪里：给人物、宠物或地点加上标记。一笔交易可以有多个标记——它们不参与预算。",
+          "section_budget": "标签",
+          "section_reporting": "标记",
+          "create_tag": "创建标签或标记",
           "archived_item": "已归档"
         }
       },
@@ -1831,15 +2403,15 @@
       "forms": {
         "tag": {
           "kind": {
-            "tag": "预算标签",
-            "label": "统计标签",
-            "tag_option": "预算标签",
+            "tag": "标签",
+            "label": "标记",
+            "tag_option": "标签",
             "tag_hint": "规划一个项目或事件。每笔交易只能有一个标签。",
-            "label_option": "统计标签",
-            "label_hint": "分析钱花在了什么上。每笔交易可以有多个标签。",
-            "locked_note": "标签的用途在创建后无法更改。"
+            "label_option": "标记",
+            "label_hint": "分析钱花在了什么上。每笔交易可以有多个标记。",
+            "locked_note": "创建后，标签不能改为标记，标记也不能改为标签。"
           },
-          "add_button": "添加标签",
+          "add_button": "添加标签或标记",
           "name": {
             "label": "名称",
             "validation": {
@@ -1858,20 +2430,20 @@
       },
       "modals": {
         "edit": {
-          "header": "编辑标签"
+          "header": "编辑标记"
         },
         "create": {
-          "header": "新建标签"
+          "header": "新建标记"
         },
         "delete": {
-          "title": "删除标签？"
+          "title": "删除标记？"
         }
       },
       "forms": {
         "label": {
           "name": {
             "validation": {
-              "invalid_name": "标签名称需为 3-64 个字符"
+              "invalid_name": "标记名称需为 3-64 个字符"
             }
           }
         }
@@ -2051,7 +2623,7 @@
       "categories": "分类",
       "payees": "收款人",
       "tags": "标签",
-      "labels": "统计标签",
+      "labels": "标记",
       "recurring": "定期交易",
       "transactions": "交易"
     },
@@ -2109,6 +2681,9 @@
       "portal": "管理订阅",
       "status": {
         "trial": "订阅有效期至 {date}",
+        "trial_ends": "试用期至 {date}",
+        "renews": "将于 {date} 续订",
+        "active": "订阅有效",
         "readonly": "已到期"
       }
     },
@@ -2127,9 +2702,14 @@
     "consent": {
       "title": "将应用连接到 Econumo",
       "wantsAccess": "请求访问您的 Econumo 账户。",
+      "official": "官方",
       "redirect": "允许后，您将被转到 {host}。",
       "loopback": "允许后，您将返回此电脑上的应用。",
-      "fullAccess": "它将能够读取并更改您所有的 Econumo 数据。",
+      "unverified": "由应用自行注册。Econumo 不验证其名称，请核对下方的地址。",
+      "unverifiedLoopback": "由应用自行注册。Econumo 不验证其名称。",
+      "wantsRead": "请求读取您的 Econumo 数据。",
+      "readAccess": "它无法更改任何内容。",
+      "fullAccess": "它将能够读取并更改您的数据。",
       "signedInAs": "当前登录账户：{email}",
       "switchAccount": "不是您？切换账户",
       "allow": "允许",
@@ -2154,6 +2734,7 @@
       "lastUsed": "上次使用 {when}",
       "loopback": "在这台电脑上运行",
       "returnsTo": "会将您带回 {host}",
+      "official": "官方",
       "menuItem": "已连接的应用"
     }
   },
@@ -2189,6 +2770,70 @@
   "whatsNew": {
     "notice": "{version} 新功能",
     "dismiss": "关闭"
+  },
+  "appLock": {
+    "settings": {
+      "menu_item": "应用锁",
+      "title": "应用锁",
+      "on": "已开启",
+      "off": "已关闭",
+      "about": "应用锁仅在此设备上保护 Econumo。如果忘记 PIN 码或图案，需要重新登录。它不会加密设备上存储的数据。",
+      "enabled_label": "应用锁",
+      "enabled_hint": "打开 Econumo 时要求输入 PIN 码或图案",
+      "change_secret": "更改 PIN 码或图案",
+      "pin_changed": "PIN 码已更改",
+      "pattern_changed": "图案已更改",
+      "lock_after": {
+        "label": "自动锁定",
+        "immediately": "立即",
+        "one_minute": "1 分钟",
+        "five_minutes": "5 分钟",
+        "fifteen_minutes": "15 分钟"
+      },
+      "dialog": {
+        "create_title": "设置 PIN 码",
+        "create_title_pattern": "绘制图案",
+        "new_title": "设置新 PIN 码",
+        "new_title_pattern": "绘制新图案",
+        "current_title": "输入当前 PIN 码",
+        "current_title_pattern": "绘制当前图案",
+        "confirm_title": "再次输入 PIN 码",
+        "confirm_title_pattern": "再次绘制图案",
+        "pin_hint": "4 到 8 位数字",
+        "pattern_hint": "至少连接 4 个点",
+        "mismatch": "两次输入的 PIN 码不一致，请重试。",
+        "mismatch_pattern": "两次绘制的图案不一致，请重试。",
+        "kind_pin": "PIN 码",
+        "kind_pattern": "图案",
+        "save": "保存"
+      }
+    },
+    "lock_screen": {
+      "title": "输入 PIN 码",
+      "title_pattern": "绘制图案",
+      "wrong_pin": "PIN 码错误",
+      "wrong_pattern": "图案错误",
+      "attempts_left": "还剩 {count} 次机会",
+      "try_again_in": "{time} 后重试",
+      "forgot_pin": "忘记 PIN 码？",
+      "forgot_pattern": "忘记图案？",
+      "forgot_title": "退出登录以重置 PIN 码？",
+      "forgot_title_pattern": "退出登录以重置图案？",
+      "forgot_question": "您需要重新登录。",
+      "forgot_confirm": "退出登录"
+    },
+    "pin_pad": {
+      "entered": "已输入 {count} 位数字",
+      "delete": "删除数字",
+      "continue": "继续"
+    },
+    "pattern_pad": {
+      "grid": "图案",
+      "dot": "第 {n} 个点",
+      "too_short": "至少连接 4 个点",
+      "clear": "清除",
+      "done": "完成"
+    }
   },
   "errors": {
     "common": {
@@ -2229,6 +2874,7 @@
       "folder_side_mixed": "文件夹中不能同时包含收入和支出。",
       "envelope_member_not_category": "只能将分类添加到信封中",
       "savings_folder_not_allowed": "储蓄账户不能放入文件夹",
+      "element_has_debt": "已有债务的分类不能放入信封。请先将该债务标记为已还清。",
       "account_not_removable": "此账户在过去的月份中有交易，无法再从预算中移除",
       "savings_account_not_member": "储蓄账户必须是您在此预算中的账户",
       "savings_removal_unconfirmed": "这将删除你在此预算中关闭或移除的储蓄账户的计划金额和评论；请确认以继续",
@@ -2237,7 +2883,8 @@
       "end_before_start": "结束月份早于预算开始时间",
       "invalid_period_start_day": "请选择1到28之间的日期",
       "comment_not_found": "未找到评论",
-      "comment_forbidden": "您无法修改此评论"
+      "comment_forbidden": "您无法修改此评论",
+      "id_in_use": "该预算 ID 已被占用"
     },
     "category": {
       "name_length": "分类名称需为 {min}-{max} 个字符。",
@@ -2263,32 +2910,51 @@
       "not_available": "该货币不可用。",
       "in_use": "该货币正在使用中，无法删除。",
       "base_immutable": "基准货币无法修改。",
-      "cannot_be_hidden": "该货币无法隐藏。"
+      "cannot_be_hidden": "该货币无法隐藏。",
+      "rate_range_order": "结束日期不能早于开始日期",
+      "rate_range_too_long": "日期范围最多为 {max} 天"
     },
     "import": {
       "source_not_found": "尚未连接 Apple Wallet。请先在 设置 → Apple Wallet 中连接。",
       "provider_unsupported": "不支持此导入来源。",
-      "account_link_exists": "此卡已关联。",
-      "currency_mismatch": "卡片货币与账户货币不一致。",
+      "account_link_exists": "已映射到该账户。",
+      "currency_mismatch": "此导入账户的币种与所选账户不一致。",
       "link_not_queued": "此事件不在待审核状态。",
       "link_not_skipped": "此事件未被跳过。",
       "event_not_failed": "此事件没有失败。",
-      "setup_token_rejected": "SimpleFIN 拒绝了此设置令牌。它可能已被使用 — 请在你的 SimpleFIN 网桥中生成一个新令牌。",
-      "provider_unavailable": "无法连接到银行网桥。请几分钟后重试。",
+      "link_not_deleted": "此交易未被删除。",
+      "setup_token_rejected": "SimpleFIN 拒绝了此设置令牌。它可能已被使用；请在 SimpleFIN Bridge 中创建一个新令牌。",
+      "provider_unavailable": "无法连接到 SimpleFIN。请几分钟后重试。",
       "sync_range_invalid": "日期范围无效：开始日期不能晚于结束日期，且范围不能超过 400 天。",
-      "access_url_invalid": "保存的银行凭据不是有效的访问 URL。请使用新的设置令牌重新连接 SimpleFIN。",
+      "access_url_invalid": "已保存的 SimpleFIN 连接无效。请使用新的设置令牌重新连接 SimpleFIN。",
       "rule_skip_not_applicable": "跳过规则无法应用于现有交易"
     },
     "label": {
-      "name_length": "标签名称需为 {min}-{max} 个字符。",
-      "cannot_be_merged": "无法合并所选标签。",
-      "list_empty": "标签列表为空。"
+      "name_length": "标记名称需为 {min}-{max} 个字符。",
+      "cannot_be_merged": "无法合并所选标记。",
+      "list_empty": "标记列表为空。"
+    },
+    "debt": {
+      "payments_dont_cover": "还款金额不足以还清余额。请提高每期还款额，或将最后还款日设得更晚。",
+      "element_not_eligible": "债务只能记在不属于信封的支出分类上，或记在信封上。",
+      "element_has_debt": "此分类或信封已有一笔债务。请先将那笔债务标记为已还清。",
+      "start_before_previous_end": "开始日期必须晚于此分类或信封上一笔债务的结束日期。",
+      "cannot_reopen": "无法将此债务标记为进行中：其分类或信封有另一笔进行中或开始更晚的债务。",
+      "paid_off": "此债务已还清。如需修改，请先将其标记为进行中。",
+      "last_payment_before_start": "最后还款日必须晚于开始日期。",
+      "start_in_future": "开始日期不能晚于今天。",
+      "not_set_up": "请先完成此债务的设置。",
+      "conflicts_with_reconciliation": "这与您输入的对账单余额冲突。请先修改或删除该对账单。",
+      "conflicts_with_rate_change": "此开始日期晚于一次利率变更。请先删除该利率变更。",
+      "no_fixed_payments": "此债务没有固定还款，因此没有可更改的利率。",
+      "element_currency": "此分类或信封使用其他币种。请将债务移至币种相同的分类或信封。"
     },
     "authserver": {
       "disabled": "此服务器不支持连接应用。",
       "client_not_found": "此应用的注册已过期或无法识别。请在应用中移除 Econumo，然后重新添加。",
       "redirect_uri_mismatch": "此登录链接对该应用无效。请从应用中重新开始连接。",
-      "grant_not_found": "未找到已连接的应用。"
+      "grant_not_found": "未找到已连接的应用。",
+      "app_not_yours": "此应用已连接到另一个 Econumo 账号。请在应用中移除 Econumo，然后重新添加。"
     },
     "oauth": {
       "provider_not_configured": "登录提供方未配置",
@@ -2308,7 +2974,7 @@
     },
     "tag": {
       "name_length": "标签名称需为 {min}-{max} 个字符。",
-      "already_exists": "该标签已存在。",
+      "already_exists": "已存在同名的标签或标记。",
       "cannot_be_merged": "无法合并所选标签。",
       "list_empty": "标签列表为空。"
     },
@@ -2322,11 +2988,15 @@
       "account_not_available": "该账户不可用于此操作。",
       "item_not_available": "该交易不可用于此操作。",
       "invalid_import_file": "请上传有效的 CSV 文件。",
-      "too_many_labels": "一笔交易最多可以有 50 个统计标签。",
+      "too_many_labels": "一笔交易最多可以有 50 个标记。",
       "account_deleted": "该账户已删除。",
       "category_type_mismatch": "类别类型必须与交易类型一致。",
       "day_changed": "这一天的记录已被更改。请刷新后重试。",
       "cannot_move": "此交易无法移到其他日期。"
+    },
+    "recurring": {
+      "completed": "这笔定期交易已结束。",
+      "ends_before_next_payment": "结束日期不能早于下一次付款日期。"
     },
     "user": {
       "report_period_invalid": "报表周期不正确。",
@@ -2344,29 +3014,49 @@
     }
   },
   "emails": {
+    "common": {
+      "greeting": "您好，{name}：",
+      "greeting_anonymous": "您好：",
+      "code_label": "验证码",
+      "code_text": "您的验证码是：{code}。",
+      "tagline": "一起管理财务。",
+      "open_app": "打开 Econumo"
+    },
     "reset": {
       "subject": "密码重置验证码",
-      "body": "您好，{name}：\n您的验证码是：{code}。\n\n如果您没有请求此验证码，请忽略这封邮件。\n\n--\nEconumo — 一起管理财务。\n"
+      "heading": "重置密码",
+      "body": "请在 Econumo 中输入此验证码，以设置新密码。",
+      "note": "如果您没有请求此验证码，请忽略这封邮件。您的密码不会改变。"
     },
     "verify": {
       "subject": "邮箱验证码",
-      "body": "您好，{name}：\n您的验证码是：{code}。\n\n请在登录页面输入此验证码，以验证您的邮箱地址。\n\n如果您没有注册 Econumo 账户，请忽略这封邮件。\n\n--\nEconumo — 一起管理财务。\n"
+      "heading": "验证邮箱",
+      "body": "请在登录页面输入此验证码，以验证您的邮箱地址。",
+      "note": "如果您没有注册 Econumo 账户，请忽略这封邮件。"
     },
     "change_email": {
       "subject": "确认您的新邮箱",
-      "body": "您好，{name}：\n\n请使用此验证码确认您的新邮箱地址：{code}\n\n验证码将在 10 分钟后失效。如果这不是您本人的操作，可以忽略这封邮件。"
+      "heading": "确认您的新邮箱",
+      "body": "请使用此验证码确认您的新邮箱地址。验证码将在 10 分钟后失效。",
+      "note": "如果这不是您本人的操作，可以忽略这封邮件。"
     },
     "change_email_notice": {
       "subject": "收到更改邮箱的请求",
-      "body": "您好，{name}：\n\n有人请求将您账户的邮箱更改为 {email}。如果这不是您本人的操作，请立即更改密码。"
+      "heading": "收到更改邮箱的请求",
+      "body": "有人请求将您账户的邮箱更改为 {email}。",
+      "note": "如果这不是您本人的操作，请立即更改密码。"
     },
     "identity_linked": {
       "subject": "已添加新的登录方式",
-      "body": "您好，{name}：\n\n您的 {provider} 账户刚刚已关联到您的 Econumo 账户，现在可以用于登录。\n\n如果这不是您本人的操作，请在设置中解除关联并修改密码。\n\n--\nEconumo — 一起管理财务。\n"
+      "heading": "已添加新的登录方式",
+      "body": "您的 {provider} 账户刚刚已关联到您的 Econumo 账户，现在可以用于登录。",
+      "note": "如果这不是您本人的操作，请在设置中解除关联并修改密码。"
     },
     "identity_unlinked": {
       "subject": "已移除登录方式",
-      "body": "您好，{name}：\n\n您的 {provider} 账户刚刚已与您的 Econumo 账户解除关联，现在无法再用于登录。\n\n如果这不是您本人的操作，请修改密码并在设置中检查已关联的账户。\n\n--\nEconumo — 一起管理财务。\n"
+      "heading": "已移除登录方式",
+      "body": "您的 {provider} 账户刚刚已与您的 Econumo 账户解除关联，现在无法再用于登录。",
+      "note": "如果这不是您本人的操作，请修改密码并在设置中检查已关联的账户。"
     }
   }
 }

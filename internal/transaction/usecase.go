@@ -2,7 +2,9 @@ package transaction
 
 import (
 	"context"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
@@ -39,6 +41,12 @@ type Service struct {
 	tx       port.TxRunner
 	ops      port.OperationGuard
 	clock    port.Clock
+	icons    ImportIconReviewer
+	handEdit HandEditListener
+
+	columnAI      Completer
+	columnFacts   AIFacts
+	columnLimiter AttemptLimiter
 }
 
 // NewService wires the transaction service.
@@ -57,6 +65,86 @@ func NewService(
 	clock port.Clock,
 ) *Service {
 	return &Service{repo: repo, accounts: accounts, grants: grants, visible: visible, users: users, export: export, importer: importer, labels: labels, zeroer: zeroer, tx: tx, ops: ops, clock: clock}
+}
+
+// SetImportIconReviewer starts the AI icon review after each CSV import; nil
+// (the default) starts none.
+func (s *Service) SetImportIconReviewer(r ImportIconReviewer) { s.icons = r }
+
+// lockAndReread locks a transaction row the caller has been shown, by a plain
+// read, to be allowed to write, and reads it again under the lock, checking
+// access once more in case the row moved in between: a caller never holds a
+// lock on a stranger's row, and the read a write relies on still comes after
+// the lock.
+func (s *Service) lockAndReread(ctx context.Context, userID, id vo.Id) (*model.Transaction, error) {
+	if err := s.repo.LockRow(ctx, id); err != nil {
+		return nil, err
+	}
+	t, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkWriteAccess(ctx, userID, t.AccountID, "transaction.transaction.not_available"); err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
+// SetHandEditListener reports hand edits; nil (the default) reports none.
+func (s *Service) SetHandEditListener(l HandEditListener) { s.handEdit = l }
+
+// carried is what a transaction's downloaded row shows the user, compared
+// before and after a hand edit. Amounts are normalized: the stored text and a
+// request's may spell one value differently. The recipient side counts only on
+// a transfer: an older non-transfer row may still store one, and the edit drops
+// it unseen.
+type carried struct {
+	typ                          model.TransactionType
+	account, recipient           string
+	amount, amountRecipient      string
+	category, payee, tag         string
+	labels, description, spentAt string
+}
+
+func carriedOf(t *model.Transaction, labels []string) carried {
+	c := carried{
+		typ: t.Type, account: t.AccountID.String(),
+		amount:   vo.NewDecimal(t.Amount).String(),
+		category: optIDString(t.CategoryID), payee: optIDString(t.PayeeID), tag: optIDString(t.TagID),
+		description: t.Description, spentAt: t.SpentAt.UTC().Format(time.RFC3339Nano),
+	}
+	if t.Type.IsTransfer() {
+		c.recipient = optIDString(t.AccountRecipID)
+		if t.AmountRecipient != nil {
+			c.amountRecipient = vo.NewDecimal(*t.AmountRecipient).String()
+		}
+	}
+	sorted := slices.Clone(labels)
+	slices.Sort(sorted)
+	c.labels = strings.Join(slices.Compact(sorted), ",")
+	return c
+}
+
+func optIDString(id *vo.Id) string {
+	if id == nil {
+		return ""
+	}
+	return id.String()
+}
+
+// reportHandEdit tells the listener when a hand edit changed anything the
+// transaction carries.
+func (s *Service) reportHandEdit(ctx context.Context, t *model.Transaction, before carried, labels []string) error {
+	if s.handEdit == nil || carriedOf(t, labels) == before {
+		return nil
+	}
+	return s.handEdit.EditedByHand(ctx, t.ID)
+}
+
+// SetColumnAdvisor lets suggest-import-columns ask the AI; without it (the
+// default) every suggestion is empty.
+func (s *Service) SetColumnAdvisor(c Completer, facts AIFacts, limiter AttemptLimiter) {
+	s.columnAI, s.columnFacts, s.columnLimiter = c, facts, limiter
 }
 
 // party is one side of a transaction: the account and the request field that
@@ -251,7 +339,7 @@ func (s *Service) checkReferences(ctx context.Context, userID vo.Id, st *model.N
 // follow-up ReplaceLabels one INSERT per id, both inside the open write
 // transaction (BulkUpdateTransactions caps its own id list at 100 for the
 // identical reason — see maxBulkUpdateIds in bulk.go). 50 is far past any
-// real classification (reporting labels tag a transaction along a handful of
+// real classification (labels tag a transaction along a handful of
 // axes, not hundreds) while keeping the per-request statement count small.
 const maxTransactionLabels = 50
 
@@ -365,11 +453,11 @@ func (s *Service) toResult(ctx context.Context, t *model.Transaction, labelIDs [
 	if err != nil {
 		return model.TransactionResult{}, err
 	}
-	imported, err := s.repo.ImportedTransactionIDs(ctx, []vo.Id{t.ID})
+	marks, err := s.repo.ImportMarks(ctx, []vo.Id{t.ID})
 	if err != nil {
 		return model.TransactionResult{}, err
 	}
-	return s.buildResult(t, model.UserResult{Id: author.ID, Avatar: author.Avatar, Name: author.Name}, labelIDs, imported[t.ID.String()]), nil
+	return s.buildResult(t, model.UserResult{Id: author.ID, Avatar: author.Avatar, Name: author.Name}, labelIDs, marks[t.ID.String()]), nil
 }
 
 // labelIDStrings converts a resolved label id slice to its wire string form
@@ -388,7 +476,7 @@ func labelIDStrings(ids []vo.Id) []string {
 // buildResult assembles the wire DTO from an already-resolved author (no DB
 // access) and an already-resolved label id list, so callers control author
 // resolution/caching and label-loading strategy (single lookup vs. batch).
-func (s *Service) buildResult(t *model.Transaction, author model.UserResult, labelIDs []string, imported bool) model.TransactionResult {
+func (s *Service) buildResult(t *model.Transaction, author model.UserResult, labelIDs []string, mark model.TransactionImportMark) model.TransactionResult {
 	amountRecipient := t.Amount
 	if ar := t.AmountRecipient; ar != nil {
 		amountRecipient = *ar
@@ -433,7 +521,8 @@ func (s *Service) buildResult(t *model.Transaction, author model.UserResult, lab
 		Date:               t.SpentAt.Format(datetime.Layout),
 		RecurringId:        recurringID,
 		LabelIds:           labelIds,
-		IsImported:         boolToInt(imported),
+		IsImported:         boolToInt(mark.Imported),
+		IsAiAssigned:       boolToInt(mark.AIAssigned),
 		SortKey:            t.SortKey,
 		RecipientSortKey:   t.RecipientSortKey,
 	}

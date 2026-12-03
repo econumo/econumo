@@ -4,6 +4,7 @@ package user
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -89,6 +90,66 @@ func (s *Service) UpdateAnalytics(ctx context.Context, userID vo.Id, req model.U
 		return nil, err
 	}
 	return &model.UpdateAnalyticsResult{User: cur}, nil
+}
+
+// UpdateAI writes the caller's AI preference and returns the refreshed current
+// user. Turning it off also drops their open import suggestions, best effort:
+// the suggestion list hides them anyway while the option is off.
+func (s *Service) UpdateAI(ctx context.Context, userID vo.Id, req model.UpdateAIRequest) (*model.UpdateAIResult, error) {
+	u, err := s.mutate(ctx, userID, func(u *model.User, now time.Time) error {
+		u.SetAI(*req.Enabled, s.repo.NextIdentity(), now)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !*req.Enabled && s.aiSuggestions != nil {
+		if err := s.aiSuggestions.ClearSuggestions(ctx, userID); err != nil {
+			slog.WarnContext(ctx, "ai suggestion cleanup failed", "user_id", userID.String(), "err_type", fmt.Sprintf("%T", err))
+		}
+	}
+	cur, err := s.toCurrentUser(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	return &model.UpdateAIResult{User: cur}, nil
+}
+
+// UpdateAISuggestions writes the caller's per-feature AI switches (import
+// rules, import fill, icons, import files) and returns the refreshed current user. Turning one off
+// deletes nothing: the suggestions are only hidden.
+func (s *Service) UpdateAISuggestions(ctx context.Context, userID vo.Id, req model.UpdateAISuggestionsRequest) (*model.UpdateAISuggestionsResult, error) {
+	u, err := s.mutate(ctx, userID, func(u *model.User, now time.Time) error {
+		u.SetAISuggestions(*req.SuggestRules, *req.SuggestFill, *req.SuggestIcons, *req.ImportFiles, s.repo.NextIdentity, now)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	cur, err := s.toCurrentUser(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	return &model.UpdateAISuggestionsResult{User: cur}, nil
+}
+
+// UpdateOnboarding stores the step states of the caller's onboarding and
+// returns the refreshed current user. Once onboarding is completed the write is
+// a no-op: completion is terminal, so a late write from another tab cannot
+// reopen it.
+func (s *Service) UpdateOnboarding(ctx context.Context, userID vo.Id, req model.UpdateOnboardingRequest) (*model.UpdateOnboardingResult, error) {
+	u, err := s.mutate(ctx, userID, func(u *model.User, now time.Time) error {
+		u.SetOnboardingProgress(*req.Value, now)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	cur, err := s.toCurrentUser(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	return &model.UpdateOnboardingResult{User: cur}, nil
 }
 
 // UpdateLastSeenVersion records the release whose "what's new" notice the

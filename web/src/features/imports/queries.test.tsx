@@ -10,7 +10,14 @@ import type { TransactionDto } from '@/api/dto/transaction'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { profileAttributes, setAnalyticsQueryClient } from '@/lib/analyticsProfile'
 import {
+  cancelSuggestionRefresh,
+  scheduleSuggestionRefresh,
+  suggestionRetry,
+  useAcceptImportSuggestion,
   useApplyImportRule,
+  useCreateSuggestedPayee,
+  useDismissImportSuggestion,
+  useImportSuggestions,
   useCreateImportRule,
   useCreateImportSource,
   useDeleteImportSource,
@@ -19,6 +26,7 @@ import {
   useImportRules,
   useImportSources,
   useLinkImportAccount,
+  useRetryImportEvent,
   useSkipQueuedEvent,
   useSyncImportSource,
   useUnlinkImportAccount,
@@ -90,11 +98,14 @@ it('useLinkImportAccount replaces the source in the cache and refetches the ledg
   const { queryClient, wrapper } = makeWrapper()
   queryClient.setQueryData<ImportSourceDto[]>(queryKeys.importSources, [wireSource])
   queryClient.setQueryData<TransactionDto[]>(queryKeys.transactions, [])
+  queryClient.setQueryData(queryKeys.debt('d1'), null)
   const { result } = renderHook(() => useLinkImportAccount(), { wrapper })
   result.current.mutate({ sourceId: 's1', externalAccountId: 'wallet', accountId: 'a1' })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
   expect(queryClient.getQueryData<ImportSourceDto[]>(queryKeys.importSources)![0].cards[0].state).toBe('mapped')
   expect(queryClient.getQueryState(queryKeys.transactions)?.isInvalidated).toBe(true)
+  // imported payments move a debt's balance, which Edit pre-fills from
+  expect(queryClient.getQueryState(queryKeys.debt('d1'))?.isInvalidated).toBe(true)
 })
 
 it('a link fires map, remap or nothing extra depending on the card it replaces', async () => {
@@ -134,7 +145,7 @@ it('useImportQueuedEvent prepends the transaction and drops the queue row', asyn
   const wireTx = {
     id: 't1', author: { id: 'u1', name: 'U', avatar: 'face:fuchsia' }, type: 'expense',
     accountId: 'a1', accountRecipientId: null, amount: '4.75', amountRecipient: null,
-    categoryId: 'c1', description: 'Blue Bottle', payeeId: null, tagId: null, labelIds: [], recurringId: null, isImported: 1,
+    categoryId: 'c1', description: 'Blue Bottle', payeeId: null, tagId: null, labelIds: [], recurringId: null, isImported: 1, isAiAssigned: 0,
     date: '2026-08-20 17:42:03',
   }
   server.use(http.post('*/api/v1/import/import-queued-event', () =>
@@ -176,11 +187,243 @@ it('useSyncImportSource refreshes ledger caches only when the run wrote somethin
   }))
   const { queryClient, wrapper } = makeWrapper()
   queryClient.setQueryData(queryKeys.transactions, { stale: true })
+  queryClient.setQueryData(queryKeys.debts, [])
   const { result } = renderHook(() => useSyncImportSource(), { wrapper })
   await act(() => result.current.mutateAsync({ sourceId: 's2', accessUrl: 'https://u:p@b/x', startDate: '2026-08-01' }))
   expect(body).toEqual({ sourceId: 's2', accessUrl: 'https://u:p@b/x', startDate: '2026-08-01' })
   expect(queryClient.getQueryState(queryKeys.transactions)?.isInvalidated).toBe(true)
-  expect(trackEventMock).toHaveBeenCalledWith(METRICS.IMPORT_SYNC, { trigger: 'manual', imported: 2, matched: 1 })
+  expect(queryClient.getQueryState(queryKeys.debts)?.isInvalidated).toBe(true)
+  expect(trackEventMock).toHaveBeenCalledWith(METRICS.IMPORT_SYNC, { trigger: 'manual', imported: 2, matched: 1, from: 'settings' })
+})
+
+it('a sync refreshes the payees with the suggestions', async () => {
+  const run = {
+    id: 'r1', sourceId: 's2', provider: 'simplefin', status: 'completed', trigger: 'manual',
+    importedCount: 1, matchedCount: 0, amountsUpdatedCount: 0, queuedCount: 0, skippedCount: 0, failedCount: 0,
+    errors: [], startedAt: '2026-09-07 10:00:00', finishedAt: '2026-09-07 10:00:02',
+  }
+  server.use(http.post('*/api/v1/import/sync-source', () => HttpResponse.json({ success: true, message: '', data: { run, accounts: [] } })))
+  const { queryClient, wrapper } = makeWrapper()
+  queryClient.setQueryData(queryKeys.payees, [])
+  const { result } = renderHook(() => useSyncImportSource(), { wrapper })
+  await act(() => result.current.mutateAsync({ sourceId: 's2', accessUrl: 'https://u:p@b/x', startDate: '2026-08-01' }))
+  expect(queryClient.getQueryState(queryKeys.payees)?.isInvalidated).toBe(true)
+})
+
+// An Apple Wallet tap reaches the server without this device, and the job then fills it in: the
+// suggestion list's refetch on focus also refreshes an accounts list older than a minute, whose
+// revisions drive the transaction sync.
+it('a suggestion list fetch refreshes the accounts list when it is older than a minute', async () => {
+  server.use(http.get('*/api/v1/import/get-suggestion-list', () => HttpResponse.json({ success: true, message: '', data: { items: [] } })))
+  const { queryClient, wrapper } = makeWrapper()
+  queryClient.setQueryData(queryKeys.accounts, [], { updatedAt: Date.now() - 61_000 })
+  const { result } = renderHook(() => useImportSuggestions(), { wrapper })
+  await waitFor(() => expect(result.current.isSuccess).toBe(true))
+  expect(queryClient.getQueryState(queryKeys.accounts)?.isInvalidated).toBe(true)
+})
+
+it('a suggestion list fetch leaves a fresh accounts list alone', async () => {
+  server.use(http.get('*/api/v1/import/get-suggestion-list', () => HttpResponse.json({ success: true, message: '', data: { items: [] } })))
+  const { queryClient, wrapper } = makeWrapper()
+  queryClient.setQueryData(queryKeys.accounts, [])
+  const { result } = renderHook(() => useImportSuggestions(), { wrapper })
+  await waitFor(() => expect(result.current.isSuccess).toBe(true))
+  expect(queryClient.getQueryState(queryKeys.accounts)?.isInvalidated).toBe(false)
+})
+
+// the create-payee state of a suggestion no longer listed (accepted or dismissed elsewhere) is dropped
+it('a suggestion gone from the list forgets its create-payee operation id', async () => {
+  const ids: string[] = []
+  server.use(
+    http.get('*/api/v1/payee/get-payee-list', () => HttpResponse.json({ success: true, message: '', data: { items: [] } })),
+    http.post('*/api/v1/payee/create-payee', async ({ request }) => {
+      const body = (await request.json()) as { id: string; name: string }
+      ids.push(body.id)
+      return ids.length === 1
+        ? HttpResponse.error()
+        : HttpResponse.json({ success: true, message: '', data: { item: { id: 'p-new', ownerUserId: 'u1', name: body.name, position: 0, isArchived: 0, createdAt: '', updatedAt: '' } } })
+    }),
+    http.get('*/api/v1/import/get-suggestion-list', () => HttpResponse.json({ success: true, message: '', data: { items: [] } })),
+  )
+  const { wrapper } = makeWrapper()
+  const create = renderHook(() => useCreateSuggestedPayee(), { wrapper })
+  const vars = { suggestionId: 'sg-pruned', name: 'Blue Bottle', ownerUserId: 'u1' }
+  await expect(act(() => create.result.current.mutateAsync(vars))).rejects.toBeDefined()
+  const list = renderHook(() => useImportSuggestions(), { wrapper })
+  await waitFor(() => expect(list.result.current.isSuccess).toBe(true))
+  await act(() => create.result.current.mutateAsync(vars))
+  expect(ids).toHaveLength(2)
+  expect(ids[1]).not.toBe(ids[0])
+})
+
+it('a suggestion naming a payee the cached list lacks refetches the payee list', async () => {
+  server.use(http.get('*/api/v1/import/get-suggestion-list', () => HttpResponse.json({ success: true, message: '', data: { items: [{ id: 'sg1', payeeId: 'p-job', payeeName: '' }] } })))
+  const { queryClient, wrapper } = makeWrapper()
+  queryClient.setQueryData(queryKeys.payees, [{ id: 'p1', ownerUserId: 'u1', name: 'Grocer', position: 0, isArchived: 0, createdAt: '', updatedAt: '' }])
+  const { result } = renderHook(() => useImportSuggestions(), { wrapper })
+  await waitFor(() => expect(result.current.isSuccess).toBe(true))
+  expect(queryClient.getQueryState(queryKeys.payees)?.isInvalidated).toBe(true)
+})
+
+it('useAcceptImportSuggestion invalidates the plan with the other ledger views', async () => {
+  server.use(http.post('*/api/v1/import/accept-suggestion', () => HttpResponse.json({ success: true, message: '', data: { updated: 1 } })))
+  const { queryClient, wrapper } = makeWrapper()
+  for (const key of [queryKeys.budgetPlan, queryKeys.budget, queryKeys.budgetTransactions, queryKeys.transactions, queryKeys.accounts]) {
+    queryClient.setQueryData(key, { stale: true })
+  }
+  const { result } = renderHook(() => useAcceptImportSuggestion(), { wrapper })
+  await act(() => result.current.mutateAsync({ id: 'sg1', ruleId: 'r1', changes: { changedMatch: false, changedCategory: false, changedPayee: false } }))
+  for (const key of [queryKeys.budgetPlan, queryKeys.budget, queryKeys.budgetTransactions, queryKeys.transactions, queryKeys.accounts]) {
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true)
+  }
+})
+
+it('an accept retried from a new hook instance after a lost answer counts as done', async () => {
+  const calls: number[] = []
+  server.use(
+    http.post('*/api/v1/import/accept-suggestion', () => {
+      calls.push(1)
+      return calls.length === 1
+        ? HttpResponse.error()
+        : HttpResponse.json({ success: false, message: 'Import suggestion not found', code: 0, errors: {} }, { status: 400 })
+    }),
+    http.get('*/api/v1/import/get-suggestion-list', () => HttpResponse.json({ success: true, message: '', data: { items: [] } })),
+  )
+  const vars = { id: 'sg-remount', ruleId: 'r1', changes: { changedMatch: false, changedCategory: false, changedPayee: false } }
+  const { wrapper } = makeWrapper()
+  const first = renderHook(() => useAcceptImportSuggestion(), { wrapper })
+  await expect(act(() => first.result.current.mutateAsync(vars))).rejects.toBeDefined()
+  first.unmount()
+  const second = renderHook(() => useAcceptImportSuggestion(), { wrapper })
+  await expect(act(() => second.result.current.mutateAsync(vars))).resolves.toEqual({ updated: 0, alreadyGone: true })
+})
+
+it('an accept after a definite refusal is a first attempt again, so a gone suggestion is an error', async () => {
+  const calls: number[] = []
+  server.use(
+    http.post('*/api/v1/import/accept-suggestion', () => {
+      calls.push(1)
+      return calls.length === 1
+        ? HttpResponse.json({ success: false, message: 'Import rule not found', code: 0, errors: {} }, { status: 400 })
+        : HttpResponse.json({ success: false, message: 'Import suggestion not found', code: 0, errors: {} }, { status: 400 })
+    }),
+    http.get('*/api/v1/import/get-suggestion-list', () => HttpResponse.json({ success: true, message: '', data: { items: [] } })),
+  )
+  const vars = { id: 'sg-refused', ruleId: 'r1', changes: { changedMatch: false, changedCategory: false, changedPayee: false } }
+  const { wrapper } = makeWrapper()
+  const { result } = renderHook(() => useAcceptImportSuggestion(), { wrapper })
+  await expect(act(() => result.current.mutateAsync(vars))).rejects.toBeDefined()
+  await expect(act(() => result.current.mutateAsync(vars))).rejects.toBeDefined()
+  expect(calls).toHaveLength(2)
+})
+
+it('a dismiss refused because the suggestion is already gone counts as done', async () => {
+  server.use(
+    http.post('*/api/v1/import/dismiss-suggestion', () => HttpResponse.json({ success: false, message: 'Import suggestion not found', code: 0, errors: {} }, { status: 400 })),
+    http.get('*/api/v1/import/get-suggestion-list', () => HttpResponse.json({ success: true, message: '', data: { items: [] } })),
+  )
+  const { queryClient, wrapper } = makeWrapper()
+  queryClient.setQueryData(queryKeys.importSuggestions, [{ id: 'sg1' }])
+  const { result } = renderHook(() => useDismissImportSuggestion(), { wrapper })
+  await act(() => result.current.mutateAsync('sg1'))
+  expect(queryClient.getQueryData(queryKeys.importSuggestions)).toEqual([])
+  expect(trackEventMock).toHaveBeenCalledWith(METRICS.IMPORT_SUGGESTION_DISMISS)
+})
+
+// Dismisses answered out of order must not bring a dismissed row back: only
+// that id leaves the cache, and the list is refetched.
+it('a dismiss removes only its own row from the cached list and invalidates it', async () => {
+  server.use(
+    http.post('*/api/v1/import/dismiss-suggestion', () => HttpResponse.json({ success: true, message: '', data: { items: [{ id: 'sg1' }, { id: 'sg2' }, { id: 'sg3' }] } })),
+  )
+  const { queryClient, wrapper } = makeWrapper()
+  queryClient.setQueryData(queryKeys.importSuggestions, [{ id: 'sg1' }, { id: 'sg2' }])
+  const { result } = renderHook(() => useDismissImportSuggestion(), { wrapper })
+  await act(() => result.current.mutateAsync('sg1'))
+  expect(queryClient.getQueryData(queryKeys.importSuggestions)).toEqual([{ id: 'sg2' }])
+  expect(queryClient.getQueryState(queryKeys.importSuggestions)?.isInvalidated).toBe(true)
+})
+
+it('a dismiss refused for a suggestion still listed stays an error', async () => {
+  server.use(
+    http.post('*/api/v1/import/dismiss-suggestion', () => HttpResponse.json({ success: false, message: 'boom', code: 0, errors: {} }, { status: 400 })),
+    http.get('*/api/v1/import/get-suggestion-list', () => HttpResponse.json({ success: true, message: '', data: { items: [{ id: 'sg1' }] } })),
+  )
+  const { wrapper } = makeWrapper()
+  const { result } = renderHook(() => useDismissImportSuggestion(), { wrapper })
+  await act(async () => { await expect(result.current.mutateAsync('sg1')).rejects.toThrow() })
+})
+
+it('the suggestion list does not retry a 404 from an older server', async () => {
+  let calls = 0
+  server.use(http.get('*/api/v1/import/get-suggestion-list', () => {
+    calls += 1
+    return HttpResponse.json({ success: false, message: 'Not found', code: 0, errors: {} }, { status: 404 })
+  }))
+  const queryClient = new QueryClient()
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  const { result } = renderHook(() => useImportSuggestions(), { wrapper })
+  await waitFor(() => expect(result.current.isError).toBe(true))
+  expect(calls).toBe(1)
+})
+
+it('suggestionRetry retries other failures like every read', () => {
+  const httpError = (status: number) => Object.assign(new Error('x'), { isAxiosError: true, response: { status } })
+  expect(suggestionRetry(0, httpError(404))).toBe(false)
+  expect(suggestionRetry(0, httpError(500))).toBe(true)
+  expect(suggestionRetry(3, httpError(500))).toBe(false)
+})
+
+describe('suggestion refresh after a sync', () => {
+  afterEach(() => {
+    cancelSuggestionRefresh()
+    vi.useRealTimers()
+  })
+
+  // the job assigns categories and payees (creating payees) after the sync answered: the ledger
+  // views and the payee list must show them
+  it('refetches the suggestions, the payees and the ledger views at 15 s and 60 s when AI is on', () => {
+    vi.useFakeTimers()
+    window.econumoConfig = { AI_ENABLED: true }
+    const queryClient = new QueryClient()
+    const spy = vi.spyOn(queryClient, 'invalidateQueries')
+    scheduleSuggestionRefresh(queryClient)
+    vi.advanceTimersByTime(14_999)
+    expect(spy).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    const keys = [queryKeys.importSuggestions, queryKeys.payees, queryKeys.transactions, queryKeys.accounts, queryKeys.budget, queryKeys.budgetPlan, queryKeys.debts, queryKeys.budgetTransactions]
+    expect(spy.mock.calls).toEqual(keys.map((queryKey) => [{ queryKey }]))
+    vi.advanceTimersByTime(45_000)
+    expect(spy).toHaveBeenCalledTimes(keys.length * 2)
+  })
+
+  it('schedules nothing without AI', () => {
+    vi.useFakeTimers()
+    window.econumoConfig = { AI_ENABLED: false }
+    const queryClient = new QueryClient()
+    const spy = vi.spyOn(queryClient, 'invalidateQueries')
+    scheduleSuggestionRefresh(queryClient)
+    vi.advanceTimersByTime(120_000)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('a sync that imported rows schedules the refresh', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    window.econumoConfig = { IMPORT_SIMPLEFIN: true, AI_ENABLED: true }
+    const run = {
+      id: 'r1', sourceId: 's2', provider: 'simplefin', status: 'completed', trigger: 'manual',
+      importedCount: 1, matchedCount: 0, amountsUpdatedCount: 0, queuedCount: 0, skippedCount: 0, failedCount: 0,
+      errors: [], startedAt: '2026-09-07 10:00:00', finishedAt: '2026-09-07 10:00:02',
+    }
+    server.use(http.post('*/api/v1/import/sync-source', () => HttpResponse.json({ success: true, message: '', data: { run, accounts: [] } })))
+    const { queryClient, wrapper } = makeWrapper()
+    const { result } = renderHook(() => useSyncImportSource(), { wrapper })
+    await act(() => result.current.mutateAsync({ sourceId: 's2', accessUrl: 'https://u:p@b/x', startDate: '2026-08-01' }))
+    queryClient.setQueryData(queryKeys.importSuggestions, [])
+    expect(queryClient.getQueryState(queryKeys.importSuggestions)?.isInvalidated).toBe(false)
+    vi.advanceTimersByTime(15_000)
+    expect(queryClient.getQueryState(queryKeys.importSuggestions)?.isInvalidated).toBe(true)
+  })
 })
 
 it('useSyncImportSource invalidates the source list on a failed sync (a failed run still recorded on the source)', async () => {
@@ -269,8 +512,21 @@ it('useApplyImportRule posts the scope and invalidates the ledger caches', async
   expect(out).toEqual({ updated: 3, skipped: 2 })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.transactions })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.budget })
+  // a recategorized row can become, or stop being, a debt payment
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.debts })
   // an apply rewrites applied_* on the rows it touched; that cache holds them
   // for ten minutes and the post-edit rule prompt compares against it
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['transactionImports'] })
   expect(trackEventMock).toHaveBeenCalledWith(METRICS.IMPORT_RULE_APPLY, { updated: 3, skipped: 2 })
 })
+
+it('useRetryImportEvent refreshes the ledger caches, debts included', async () => {
+  server.use(http.post('*/api/v1/import/retry-event', () => HttpResponse.json({ success: true, message: '', data: {} })))
+  const { queryClient, wrapper } = makeWrapper()
+  const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+  const { result } = renderHook(() => useRetryImportEvent(), { wrapper })
+  await act(() => result.current.mutateAsync('e1'))
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.budget })
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.debts })
+})
+

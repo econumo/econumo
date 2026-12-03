@@ -1,24 +1,33 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { hashKey, keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import { v7 as uuidv7 } from 'uuid'
 import { toast } from 'sonner'
 import * as budgetApi from '@/api/budget'
-import type { BudgetCommentDto, BudgetDto, BudgetMetaDto, BudgetPlanDto, PlanCellDto } from '@/api/dto/budget'
+import type { BudgetCommentDto, BudgetDto, BudgetTransactionListDto, BudgetMetaDto, BudgetPlanDto } from '@/api/dto/budget'
 import type { CurrentUserDto } from '@/api/dto/user'
 import type { Id } from '@/api/types'
-import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
+import { isDebtForecastKey, queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { apiErrorMessage } from '@/lib/apiError'
 import { compareNames } from '@/lib/collate'
-import { add, cmp, sub } from '@/lib/decimal'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { applyMove } from '@/lib/ordering'
 import type { ElementMoveItem } from './elementMove'
 import { UserOptions } from '@/api/dto/user'
 import { useUserData, userOption } from '@/features/user/queries'
+import { useCategories, usePayees, useTags } from '@/features/classifications/queries'
+import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
 import { followsCurrentPeriod, useBudgetPeriodStore } from './budgetStore'
-import { addMonths, monthDiff } from './planMath'
+import { addMonths, monthDiff, PLAN_COLUMNS_MAX } from './planMath'
+import { usePendingOps } from '@/features/pendingWrites/hooks'
+import { patchBudgetLimit, patchPlanLimit } from '@/features/pendingWrites/limitPatches'
+import { overlayBudget, overlayBudgetTransactions, overlayPlan } from '@/features/pendingWrites/overlay'
+import { submitChange } from '@/features/pendingWrites/submit'
 import { budgetCurrentPeriod, currentPeriod, periodStartDayOf } from './period'
+import type { OwnErrorHandling } from '@/lib/appQueryClient'
+import { useOnline } from '@/hooks/useOnline'
+import { coveredPlan, findCoveringPlan } from './planCover'
 
 export function useBudgets() {
   const { i18n } = useTranslation()
@@ -36,10 +45,11 @@ export function useBudgets() {
   })
 }
 
-export function useCreateBudget() {
+export function useCreateBudget({ handlesOwnErrors = false }: OwnErrorHandling = {}) {
   const queryClient = useQueryClient()
   const invalidate = useInvalidateBudget()
   return useMutation({
+    meta: { handlesOwnErrors },
     mutationFn: async (form: budgetApi.CreateBudgetForm & { ownerUserId?: Id }) => {
       // Vue guard: a same-name own budget resolves without an API call
       const existing = queryClient
@@ -137,12 +147,30 @@ export function useDefaultPeriodSettled(budgetId: Id | null): boolean {
   return !meta || budgetCurrentPeriod(meta) === selectedDate
 }
 
+// One definition for the page and for useKeepBudgetMonths, so the months kept
+// for offline use land under the very keys the page reads.
+export function budgetQueryOptions(budgetId: Id | null, period: string) {
+  return {
+    queryKey: [...queryKeys.budget, budgetId ?? 'none', period] as const,
+    queryFn: (): Promise<BudgetDto | null> => (budgetId ? budgetApi.getBudget(budgetId, period) : Promise.resolve(null)),
+    staleTime: TEN_MINUTES,
+    // no default budget needs no server: offline, 'online' would pause the
+    // query and the page would say the month is not saved instead of offering
+    // to create a budget
+    networkMode: budgetId ? ('online' as const) : ('always' as const),
+  }
+}
+
 export function useBudget() {
   const { data: user } = useUserData()
   const selectedDate = useBudgetPeriodStore((s) => s.selectedDate)
   const resetFoldsFor = useBudgetPeriodStore((s) => s.resetFoldsFor)
   const budgetId = userOption(user, UserOptions.BUDGET)
   const periodSettled = useDefaultPeriodSettled(budgetId)
+  const ops = usePendingOps()
+  // Placeholder data is another period's: its waiting limits are matched by the
+  // period it really holds, never the selected one.
+  const shownPeriod = useRef(selectedDate)
 
   useEffect(() => {
     if (budgetId) {
@@ -150,79 +178,48 @@ export function useBudget() {
     }
   }, [budgetId, resetFoldsFor])
 
-  return useQuery<BudgetDto | null>({
-    queryKey: [...queryKeys.budget, budgetId ?? 'none', selectedDate],
-    queryFn: () => (budgetId ? budgetApi.getBudget(budgetId, selectedDate) : Promise.resolve(null)),
+  const query = useQuery<BudgetDto | null>({
+    ...budgetQueryOptions(budgetId, selectedDate),
     enabled: user !== undefined && periodSettled,
-    staleTime: TEN_MINUTES,
     // month switches keep showing the previous period instead of a blank page
     placeholderData: keepPreviousData,
   })
+  if (!query.isPlaceholderData) {
+    shownPeriod.current = selectedDate
+  }
+  const period = shownPeriod.current
+  const { data } = query
+  const overlaid = useMemo(() => (data && budgetId ? overlayBudget(data, ops, budgetId, period) : data), [data, ops, budgetId, period])
+  return { ...query, data: overlaid, dataPeriod: period } as typeof query & { dataPeriod: string }
+}
+
+// the plan of an element carrying a debt is that debt's payment in its forecast
+function invalidateDebtForecasts(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ predicate: (q) => isDebtForecastKey(q.queryKey) })
 }
 
 export function useSetLimit() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (form: { budgetId: Id; elementId: Id; period: string; amount: string | null }) =>
-      budgetApi.setLimit(form),
+      submitChange(queryClient, { kind: 'limit', ...form }, (opts) => budgetApi.setLimit(form, opts)),
     onMutate: async (form) => {
       // optimistic budgeted patch with rollback (Vue parity: instant cell feedback)
       const key = [...queryKeys.budget, form.budgetId, form.period]
       await queryClient.cancelQueries({ queryKey: key })
-      const previous = queryClient.getQueryData<BudgetDto | null>(key)
-      queryClient.setQueryData<BudgetDto | null>(key, (prev) => {
-        if (!prev) {
-          return prev
-        }
-        const budgeted = form.amount ?? ''
-        const isBudgeted = form.amount === null ? (0 as const) : (1 as const)
-        const savings = prev.structure.savings
-        // from the current month on a savings row's closing balance still expects
-        // its unmet plan, so the edit moves it by the change in that gap
-        const projected = form.period >= currentPeriod(periodStartDayOf(prev.meta))
-        const gap = (planned: string, spent: string) => (cmp(planned, spent) > 0 ? sub(planned, spent) : '0')
-        return {
-          ...prev,
-          structure: {
-            ...prev.structure,
-            elements: prev.structure.elements.map((el) => (el.id === form.elementId ? { ...el, budgeted, isBudgeted } : el)),
-            // a savings row carries no carry-over: its available is planned minus saved
-            ...(savings
-              ? {
-                  savings: savings.map((row) =>
-                    row.id === form.elementId
-                      ? {
-                          ...row,
-                          budgeted,
-                          isBudgeted,
-                          available: sub(budgeted, row.spent),
-                          ...(projected && row.isArchived === 0 && row.closingBalance !== undefined
-                            ? { closingBalance: add(sub(row.closingBalance, gap(row.budgeted, row.spent)), gap(budgeted, row.spent)) }
-                            : {}),
-                        }
-                      : row,
-                  ),
-                }
-              : {}),
-          },
-        }
-      })
-      return { previous, key }
+      return { patch: patchBudgetLimit(queryClient, key, form) }
     },
-    onError: (_err, _form, context) => {
-      if (context) {
-        queryClient.setQueryData(context.key, context.previous)
+    onError: (_err, _form, context) => context?.patch.withdraw(),
+    // A queued change is not an error: the overlay shows it, so the raw cache
+    // goes back to server truth and a discarded change leaves nothing behind.
+    // A direct success is confirmed (caches invalidated, metric fired) by
+    // submitChange, a queued one by the sender once it lands.
+    onSuccess: (res, _form, context) => {
+      if (res.queued) {
+        context?.patch.withdraw()
+      } else {
+        context?.patch.confirm()
       }
-    },
-    onSuccess: (_data, form) => {
-      trackEvent(METRICS.BUDGET_UPDATE_ELEMENT_LIMIT)
-      // budget-mode edits patch only the budget-page cache above; the plan cache
-      // (a different window/query key) must be invalidated too or the plan sheet
-      // keeps showing the pre-edit limit until something else happens to refetch it
-      void queryClient.invalidateQueries({ queryKey: queryKeys.budgetPlan })
-      // every later month moves too: a budget carries over (what a month shows as
-      // left from earlier months), and a savings plan moves later closing balances
-      void queryClient.invalidateQueries({ queryKey: [...queryKeys.budget, form.budgetId] })
     },
   })
 }
@@ -246,70 +243,124 @@ export function planFetchWindow(firstMonth: string, visibleMonths: number, start
   return { from: buffered, months: Math.min(visibleMonths + 2 * PLAN_BUFFER, PLAN_MONTHS_MAX) }
 }
 
-export function useBudgetPlan(budgetId: Id | null, firstMonth: string, visibleMonths: number, startDay: number) {
-  const { from, months } = planFetchWindow(firstMonth, visibleMonths, startDay)
-  const planKey = [...queryKeys.budgetPlan, budgetId ?? 'none', from, months] as const
-  const query = useQuery<BudgetPlanDto | null>({
-    queryKey: planKey,
-    queryFn: () => (budgetId ? budgetApi.getBudgetPlan(budgetId, from, months) : Promise.resolve(null)),
-    enabled: budgetId !== null,
+export function budgetPlanQueryOptions(budgetId: Id | null, from: string, months: number) {
+  return {
+    queryKey: [...queryKeys.budgetPlan, budgetId ?? 'none', from, months] as const,
+    queryFn: (): Promise<BudgetPlanDto | null> => (budgetId ? budgetApi.getBudgetPlan(budgetId, from, months) : Promise.resolve(null)),
     staleTime: TEN_MINUTES,
-    // shifting months keeps showing the previous window instead of a blank sheet
-    placeholderData: keepPreviousData,
-  })
-  return { ...query, fetchFrom: from, planKey }
+  }
 }
 
-// A plan row's id is either an element's or, for a savings row, the savings
-// account's; the two sets never collide, so one patch covers both arrays.
-function patchPlanCells(
-  plan: BudgetPlanDto | null | undefined,
-  elementId: Id,
-  patch: (cell: PlanCellDto, monthIndex: number) => PlanCellDto,
-): BudgetPlanDto | null | undefined {
-  if (!plan) {
-    return plan
+/** periods before the earliest kept one the kept plan window reaches back */
+export const KEPT_PLAN_REACH = 6
+
+/** the plan window useKeepBudgetMonths keeps: from KEPT_PLAN_REACH periods before
+ *  the previous period to the next period plus the widest Plan grid (which starts
+ *  a column before the selected month, or at the budget's start when that is
+ *  later), so every Plan or Budget view opened on a kept period falls inside it
+ *  offline. 21 months; were it over the server's cap, the months ahead win. */
+export function keptPlanWindow(current: string): { from: string; months: number } {
+  const to = addMonths(current, 1 + PLAN_COLUMNS_MAX)
+  const from = addMonths(current, -1 - KEPT_PLAN_REACH)
+  const months = Math.min(monthDiff(from, to) + 1, PLAN_MONTHS_MAX)
+  return { from: addMonths(to, -(months - 1)), months }
+}
+
+/** the Budget view's plan months. Within one period of the current one it is the
+ *  kept window (less the buffer planFetchWindow adds back), so the previous,
+ *  current and next period share it. Further away the window runs from the
+ *  selected month, or from the current period to it: the server books only what
+ *  precedes the window, so a future month's Balance needs every unmet plan from
+ *  the current period on inside it. */
+export function monthPlanSpan(selected: string, current: string): { first: string; visible: number } {
+  if (Math.abs(monthDiff(current, selected)) <= 1) {
+    const kept = keptPlanWindow(current)
+    return { first: addMonths(kept.from, PLAN_BUFFER), visible: kept.months - 2 * PLAN_BUFFER }
   }
-  const patchRow = <T extends { id: Id; cells: PlanCellDto[] }>(row: T): T =>
-    row.id === elementId ? { ...row, cells: row.cells.map(patch) } : row
-  const { savings } = plan.structure
-  return {
-    ...plan,
-    structure: {
-      ...plan.structure,
-      elements: plan.structure.elements.map(patchRow),
-      ...(savings ? { savings: savings.map(patchRow) } : {}),
-    },
+  const first = selected < current ? selected : current
+  return { first, visible: monthDiff(first, selected) + 1 }
+}
+
+export function useBudgetPlan(budgetId: Id | null, firstMonth: string, visibleMonths: number, startDay: number) {
+  const { from, months } = planFetchWindow(firstMonth, visibleMonths, startDay)
+  const { queryKey: planKey, ...planOptions } = budgetPlanQueryOptions(budgetId, from, months)
+  const ops = usePendingOps()
+  const online = useOnline()
+  const queryClient = useQueryClient()
+  const select = useCallback(
+    (plan: BudgetPlanDto | null) => (plan && budgetId ? overlayPlan(plan, ops, budgetId) : plan),
+    [ops, budgetId],
+  )
+  const query = useQuery<BudgetPlanDto | null>({
+    ...planOptions,
+    queryKey: planKey,
+    enabled: budgetId !== null,
+    // shifting months keeps showing the previous window instead of a blank sheet
+    placeholderData: keepPreviousData,
+    select,
+  })
+  // Offline, a window this device never fetched under its own key (another width,
+  // a clamped start, a period that rolled over) is served from a cached window
+  // of the budget holding all its months. Only ever returned, never stored under
+  // this key, so the next online fetch replaces it.
+  const ownData = query.data !== undefined && !query.isPlaceholderData
+  // once served, the cover stays until the key has data of its own: when the
+  // connection returns the paused fetch resumes, and the window must not drop
+  // to a loader until it lands; online, a failed fetch drops it so the error
+  // and Retry show instead of the older window
+  const keyHash = hashKey(planKey)
+  const coveringKey = useRef<string | null>(null)
+  const resuming = coveringKey.current === keyHash && !(online && query.isError)
+  const wantsCover = budgetId !== null && !ownData && (!online || query.fetchStatus === 'paused' || resuming)
+  const coverFirst = [firstMonth, currentPeriod(startDay)].sort()[0]
+  const coverLast = addMonths(firstMonth, visibleMonths - 1)
+  const cover = useSyncExternalStore(
+    useCallback((onChange: () => void) => queryClient.getQueryCache().subscribe(onChange), [queryClient]),
+    () => (wantsCover && budgetId ? findCoveringPlan(queryClient, budgetId, coverFirst, coverLast) : undefined),
+  )
+  const fetchLast = addMonths(from, months - 1)
+  const covered = useMemo(
+    () => (cover && budgetId ? overlayPlan(coveredPlan(cover, fetchLast), ops, budgetId) : undefined),
+    [cover, fetchLast, ops, budgetId],
+  )
+  coveringKey.current = covered ? keyHash : null
+  if (covered) {
+    return {
+      ...query,
+      data: covered,
+      isPlaceholderData: false,
+      isPending: false,
+      isSuccess: true,
+      isError: false,
+      error: null,
+      status: 'success',
+      fetchFrom: from,
+      planKey,
+    } as typeof query & { fetchFrom: string; planKey: typeof planKey }
   }
+  return { ...query, fetchFrom: from, planKey }
 }
 
 export function usePlanSetLimit(planKey: readonly unknown[]) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (form: { budgetId: Id; elementId: Id; period: string; amount: string | null; monthIndex: number }) =>
-      budgetApi.setLimit({ budgetId: form.budgetId, elementId: form.elementId, period: form.period, amount: form.amount }),
+      submitChange(
+        queryClient,
+        { kind: 'limit', budgetId: form.budgetId, elementId: form.elementId, period: form.period, amount: form.amount },
+        (opts) => budgetApi.setLimit({ budgetId: form.budgetId, elementId: form.elementId, period: form.period, amount: form.amount }, opts),
+      ),
     onMutate: async (form) => {
       await queryClient.cancelQueries({ queryKey: planKey })
-      const previous = queryClient.getQueryData<BudgetPlanDto | null>(planKey)
-      const planned = form.amount === null ? '' : form.amount
-      queryClient.setQueryData<BudgetPlanDto | null>(planKey, (prev) =>
-        patchPlanCells(prev, form.elementId, (c, i) => (i === form.monthIndex ? { ...c, planned } : c)),
-      )
-      return { previous }
+      return { patch: patchPlanLimit(queryClient, planKey, { elementId: form.elementId, monthIndex: form.monthIndex, planned: form.amount ?? '' }) }
     },
-    onError: (_err, _form, context) => {
-      if (context) {
-        queryClient.setQueryData(planKey, context.previous)
+    onError: (_err, _form, context) => context?.patch.withdraw(),
+    onSuccess: (res, _form, context) => {
+      if (res.queued) {
+        context?.patch.withdraw()
+      } else {
+        context?.patch.confirm()
       }
-    },
-    onSuccess: (_res, form) => {
-      trackEvent(METRICS.BUDGET_UPDATE_ELEMENT_LIMIT)
-      // the budget-page cache is now stale: that month's figures, and for a savings
-      // row the projected closing balance of every later month. Every cached plan
-      // window of the budget resyncs too, not just this one: later months' balances
-      // are cumulative, and each phone month switch caches a window of its own
-      void queryClient.invalidateQueries({ queryKey: [...queryKeys.budget, form.budgetId] })
-      void queryClient.invalidateQueries({ queryKey: [...queryKeys.budgetPlan, form.budgetId] })
     },
   })
 }
@@ -319,19 +370,27 @@ export function useFillPlannedCells(planKey: readonly unknown[]) {
   return useMutation({
     mutationFn: (form: { budgetId: Id; elementId: Id; amount: string; targets: { period: string; monthIndex: number }[] }) =>
       Promise.all(
-        form.targets.map((t) =>
-          budgetApi.setLimit({ budgetId: form.budgetId, elementId: form.elementId, period: t.period, amount: form.amount === '' ? null : form.amount }),
-        ),
+        form.targets.map((t) => {
+          const amount = form.amount === '' ? null : form.amount
+          return submitChange(
+            queryClient,
+            { kind: 'limit', budgetId: form.budgetId, elementId: form.elementId, period: t.period, amount },
+            (opts) => budgetApi.setLimit({ budgetId: form.budgetId, elementId: form.elementId, period: t.period, amount }, opts),
+          )
+        }),
       ),
     onMutate: async (form) => {
       await queryClient.cancelQueries({ queryKey: planKey })
-      const covered = new Set(form.targets.map((t) => t.monthIndex))
-      queryClient.setQueryData<BudgetPlanDto | null>(planKey, (prev) =>
-        patchPlanCells(prev, form.elementId, (c, i) => (covered.has(i) ? { ...c, planned: form.amount } : c)),
-      )
+      return { patches: form.targets.map((t) => patchPlanLimit(queryClient, planKey, { elementId: form.elementId, monthIndex: t.monthIndex, planned: form.amount })) }
     },
-    onSuccess: () => {
+    onSuccess: (results, _form, context) => {
       trackEvent(METRICS.BUDGET_PLAN_FILL_RIGHT)
+      // waiting targets show through the overlay; the raw cache keeps server truth
+      results.forEach((r, i) => {
+        if (r.queued) {
+          context?.patches[i]?.withdraw()
+        }
+      })
     },
     // No partial rollback: any failure means some months may have landed, so both a
     // success and a failure need the same resync — the budget-page caches (every
@@ -339,9 +398,11 @@ export function useFillPlannedCells(planKey: readonly unknown[]) {
     // plus every cached plan window of the budget — from the server rather than trusting the
     // optimistic patch. Invalidating here (not split across onSuccess/onError) also
     // means it happens exactly once regardless of outcome.
-    onSettled: (_res, _err, form) => {
+    onSettled: (_res, _err, form, context) => {
+      context?.patches.forEach((patch) => patch.confirm())
       void queryClient.invalidateQueries({ queryKey: [...queryKeys.budget, form.budgetId] })
       void queryClient.invalidateQueries({ queryKey: [...queryKeys.budgetPlan, form.budgetId] })
+      invalidateDebtForecasts(queryClient)
     },
   })
 }
@@ -354,19 +415,33 @@ function useInvalidateBudget() {
   }
 }
 
-export function useCreateEnvelope() {
+// An envelope's membership decides what its debt counts, and a deleted
+// envelope or a row's currency takes its debt with it; the debts prefix
+// covers each debt's details and forecast too.
+function useInvalidateBudgetAndDebts() {
+  const queryClient = useQueryClient()
   const invalidate = useInvalidateBudget()
+  return () => {
+    invalidate()
+    void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
+  }
+}
+
+export function useCreateEnvelope() {
+  const queryClient = useQueryClient()
+  const invalidate = useInvalidateBudgetAndDebts()
   return useMutation({
     mutationFn: budgetApi.createEnvelope,
-    onSuccess: () => {
+    onSuccess: (item) => {
       invalidate()
+      scheduleIconRefresh(queryClient, 'envelope', item.icon)
       trackEvent(METRICS.BUDGET_ENVELOPE_CREATE)
     },
   })
 }
 
 export function useUpdateEnvelope() {
-  const invalidate = useInvalidateBudget()
+  const invalidate = useInvalidateBudgetAndDebts()
   return useMutation({
     mutationFn: budgetApi.updateEnvelope,
     onSuccess: () => {
@@ -377,7 +452,7 @@ export function useUpdateEnvelope() {
 }
 
 export function useDeleteEnvelope() {
-  const invalidate = useInvalidateBudget()
+  const invalidate = useInvalidateBudgetAndDebts()
   return useMutation({
     mutationFn: ({ budgetId, id }: { budgetId: Id; id: Id }) => budgetApi.deleteEnvelope(budgetId, id),
     onSuccess: () => {
@@ -457,8 +532,9 @@ export function useMoveBudgetFolder() {
   })
 }
 
+// a category placed outside an envelope leaves the one it sat in
 export function useMoveElement() {
-  const invalidate = useInvalidateBudget()
+  const invalidate = useInvalidateBudgetAndDebts()
   return useMutation({
     mutationFn: ({ budgetId, item }: { budgetId: Id; item: ElementMoveItem }) =>
       budgetApi.moveElement(budgetId, item.id, item.folderId, item.afterId),
@@ -471,11 +547,14 @@ export function useMoveElement() {
 
 // an account created from the budget's Savings line joins the budget as a savings member
 export function useAddSavingsAccount() {
+  const queryClient = useQueryClient()
   const invalidate = useInvalidateBudget()
   return useMutation({
     mutationFn: ({ budgetId, accountId }: { budgetId: Id; accountId: Id }) => budgetApi.addAccount(budgetId, accountId, true),
     onSuccess: () => {
       invalidate()
+      // a debt counts only the payments on its budget's accounts
+      void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
       trackEvent(METRICS.BUDGET_SAVINGS_TOGGLE)
     },
   })
@@ -483,7 +562,7 @@ export function useAddSavingsAccount() {
 
 // joining an envelope changes its membership, as editing the envelope's categories does
 export function useMoveIntoEnvelope() {
-  const invalidate = useInvalidateBudget()
+  const invalidate = useInvalidateBudgetAndDebts()
   return useMutation({
     mutationFn: ({ budgetId, id, envelopeId }: { budgetId: Id; id: Id; envelopeId: Id }) => budgetApi.moveIntoEnvelope(budgetId, id, envelopeId),
     onSuccess: () => {
@@ -494,7 +573,7 @@ export function useMoveIntoEnvelope() {
 }
 
 export function useChangeElementCurrency() {
-  const invalidate = useInvalidateBudget()
+  const invalidate = useInvalidateBudgetAndDebts()
   return useMutation({
     mutationFn: budgetApi.changeElementCurrency,
     onSuccess: () => {
@@ -509,19 +588,26 @@ function sameIdSet(a: Id[], b: Id[]): boolean {
   return set.size === new Set(b).size && b.every((id) => set.has(id))
 }
 
-export function useUpdateBudgetDetail() {
+export function useUpdateBudgetDetail({ handlesOwnErrors = false }: OwnErrorHandling = {}) {
   const queryClient = useQueryClient()
   const invalidate = useInvalidateBudget()
   return useMutation({
+    meta: { handlesOwnErrors },
     // previousSavingsAccountIds is client-only: the set the dialog opened with,
     // so the metric fires only when the request actually changes a flag
     mutationFn: ({ previousSavingsAccountIds: _prev, ...form }: budgetApi.UpdateBudgetForm & { previousSavingsAccountIds?: Id[] }) =>
       budgetApi.updateBudget(form),
     onSuccess: (meta, variables) => {
+      const before = queryClient.getQueryData<BudgetMetaDto[]>(queryKeys.budgets)?.find((b) => b.id === variables.id)
       queryClient.setQueryData<BudgetMetaDto[]>(queryKeys.budgets, (prev) =>
         (prev ?? []).map((b) => (b.id === meta.id ? meta : b)),
       )
       invalidate()
+      // a debt counts only the payments on its budget's accounts, and a debt on
+      // a row with no currency of its own follows the budget's currency
+      if (variables.accountIds !== undefined || before?.currencyId !== variables.currencyId) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
+      }
       trackEvent(METRICS.BUDGET_UPDATE)
       if (variables.endDate !== undefined) trackEvent(METRICS.BUDGET_SET_END_DATE)
       // the dialog sends the day only when it differs from the stored one; the
@@ -541,16 +627,29 @@ export function useUpdateBudgetDetail() {
 }
 
 export function useBudgetTransactions(params: budgetApi.BudgetTransactionsParams | null) {
+  const ops = usePendingOps()
+  const { data: categories } = useCategories()
+  const { data: payees } = usePayees()
+  const { data: tags } = useTags()
+  const { data: budgets } = useBudgets()
+  const meta = budgets?.find((b) => b.id === params?.budgetId)
+  const select = useCallback((list: BudgetTransactionListDto) => {
+    const lookups = { categories, payees, tags }
+    const listing = params ? { params: [params], meta } : undefined
+    return { ...list, items: overlayBudgetTransactions(list.items, ops, lookups, listing), upcoming: overlayBudgetTransactions(list.upcoming, ops, lookups, listing) }
+  }, [ops, categories, payees, tags, params, meta])
   return useQuery({
     queryKey: [...queryKeys.budgetTransactions, params],
     queryFn: () => budgetApi.getBudgetTransactions(params as budgetApi.BudgetTransactionsParams),
     enabled: params !== null,
+    select,
   })
 }
 
-export function useGrantBudgetAccess() {
+export function useGrantBudgetAccess({ handlesOwnErrors = false }: OwnErrorHandling = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { handlesOwnErrors },
     mutationFn: (form: { budgetId: Id; userId: Id; role: string }) => budgetApi.grantAccess(form),
     onSuccess: (items) => {
       queryClient.setQueryData(queryKeys.budgets, items)
@@ -565,6 +664,7 @@ export function useRevokeBudgetAccess() {
     mutationFn: (form: { budgetId: Id; userId: Id }) => budgetApi.revokeAccess(form),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.budgets })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
       trackEvent(METRICS.BUDGET_REVOKE_ACCESS)
     },
   })
@@ -586,6 +686,7 @@ export function useAcceptBudgetAccess() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.tags })
       void queryClient.invalidateQueries({ queryKey: queryKeys.currencies })
       void queryClient.invalidateQueries({ queryKey: queryKeys.currencyRates })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
       trackEvent(METRICS.BUDGET_ACCEPT_ACCESS)
     },
   })
@@ -599,6 +700,7 @@ export function useDeclineBudgetAccess() {
       // drop it synchronously so the invite disappears before the refetch lands
       queryClient.setQueryData<BudgetMetaDto[]>(queryKeys.budgets, (prev) => (prev ?? []).filter((b) => b.id !== budgetId))
       void queryClient.invalidateQueries({ queryKey: queryKeys.budgets })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
       trackEvent(METRICS.BUDGET_DECLINE_ACCESS)
     },
   })
@@ -612,6 +714,8 @@ export function useDeleteBudget() {
       queryClient.setQueryData<BudgetMetaDto[]>(queryKeys.budgets, (prev) => (prev ?? []).filter((b) => b.id !== id))
       void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
       void queryClient.invalidateQueries({ queryKey: queryKeys.user })
+      // the budget's debts go with it
+      void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
       trackEvent(METRICS.BUDGET_DELETE)
     },
   })
@@ -625,6 +729,8 @@ function useReplaceBudgetMeta() {
       (prev ?? []).map((b) => (b.id === meta.id ? meta : b)),
     )
     void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
+    // an archived budget's debts are read-only
+    void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
   }
 }
 
@@ -658,6 +764,8 @@ export function useCloneBudget() {
       queryClient.setQueryData<BudgetMetaDto[]>(queryKeys.budgets, (prev) => [...(prev ?? []), meta])
       void queryClient.invalidateQueries({ queryKey: queryKeys.budgets })
       void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
+      // the copy has the debts of the budget it was cloned from
+      void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
       trackEvent(METRICS.BUDGET_CLONE)
     },
   })

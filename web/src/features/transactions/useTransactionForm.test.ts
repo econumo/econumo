@@ -2,7 +2,8 @@ import {
   initialFormState,
   buildPayload,
   evaluatedAmount,
-  accountOptions,
+  hiddenFolderAccountIds,
+  visibleAccountsFirst,
   categoryOptions,
   canChangeAccountData,
   classificationChips,
@@ -45,7 +46,7 @@ it('edit seeds all fields from the transaction, amounts unformatted', () => {
   const tx: TransactionDto = {
     id: 't1', author: owner, type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '1234.5', amountRecipient: null, categoryId: 'cat1', description: 'x', payeeId: 'p1', tagId: null,
-    labelIds: ['lb1', 'lb2'], date: '2026-07-01 10:00:00', recurringId: null, isImported: 0,
+    labelIds: ['lb1', 'lb2'], date: '2026-07-01 10:00:00', recurringId: null, isImported: 0, isAiAssigned: 0,
   }
   const state = initialFormState({ transaction: tx }, [account({})], null)
   expect(state.isNew).toBe(false)
@@ -96,7 +97,7 @@ it('hydrates labelIds from a recurring template being posted', () => {
   const rt: RecurringDto = {
     id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '50', categoryId: 'cat1', payeeId: null, tagId: 'tg1', labelIds: ['l1'], description: 'rent',
-    schedule: 'monthly', nextPaymentAt: '2026-08-02 00:00:00',
+    schedule: 'monthly', nextPaymentAt: '2026-08-02 00:00:00', endsAt: null, completedAt: null,
   }
   expect(initialFormState({ postRecurring: rt }, [account({})], null).labelIds).toEqual(['l1'])
 })
@@ -107,7 +108,7 @@ it('seeds the date with now when the template being posted is overdue', () => {
   const rt: RecurringDto = {
     id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '50', categoryId: 'cat1', payeeId: null, tagId: null, labelIds: [], description: 'rent',
-    schedule: 'monthly', nextPaymentAt: '2026-06-15 00:00:00',
+    schedule: 'monthly', nextPaymentAt: '2026-06-15 00:00:00', endsAt: null, completedAt: null,
   }
   expect(initialFormState({ postRecurring: rt }, [account({})], null).date).toBe('2026-08-20 14:30:45')
 })
@@ -118,7 +119,7 @@ it('keeps the scheduled date when the template being posted is still in the futu
   const rt: RecurringDto = {
     id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '50', categoryId: 'cat1', payeeId: null, tagId: null, labelIds: [], description: 'rent',
-    schedule: 'monthly', nextPaymentAt: '2026-09-01 00:00:00',
+    schedule: 'monthly', nextPaymentAt: '2026-09-01 00:00:00', endsAt: null, completedAt: null,
   }
   expect(initialFormState({ postRecurring: rt }, [account({})], null).date).toBe('2026-09-01 00:00:00')
 })
@@ -219,14 +220,26 @@ it('falls back to the primary amount when the recipient amount is unparseable', 
   expect(transfer.amountRecipient).toBe('10')
 })
 
-it('creation offers only accounts in visible folders; edit offers all', () => {
-  const accounts = [account({ id: 'a1', folderId: 'f-visible' }), account({ id: 'a2', folderId: 'f-hidden' })]
+it('a new form defaults to the first visible account', () => {
+  const accounts = [account({ id: 'a-h', folderId: 'f-hidden' }), account({ id: 'a-v', folderId: 'f-visible' })]
   const folders = [
     { id: 'f-visible', name: 'V', position: 0, isVisible: 1 as const },
     { id: 'f-hidden', name: 'H', position: 1, isVisible: 0 as const },
   ]
-  expect(accountOptions(accounts, folders, true).map((a) => a.id)).toEqual(['a1'])
-  expect(accountOptions(accounts, folders, false).map((a) => a.id)).toEqual(['a1', 'a2'])
+  expect(initialFormState({}, visibleAccountsFirst(accounts, folders), null).accountId).toBe('a-v')
+})
+
+it('finds the accounts living in hidden folders', () => {
+  const accounts = [
+    account({ id: 'a1', folderId: 'f-visible' }),
+    account({ id: 'a2', folderId: 'f-hidden' }),
+    account({ id: 'a3', folderId: null }),
+  ]
+  const folders = [
+    { id: 'f-visible', name: 'V', position: 0, isVisible: 1 as const },
+    { id: 'f-hidden', name: 'H', position: 1, isVisible: 0 as const },
+  ]
+  expect([...hiddenFolderAccountIds(accounts, folders)]).toEqual(['a2'])
 })
 
 it('categories filter by type, owner and archived flag', () => {

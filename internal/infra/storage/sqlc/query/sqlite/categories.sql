@@ -54,3 +54,9 @@ UPDATE recurring_transactions SET category_id = ? WHERE category_id = ?;
 SELECT id, user_id, name, type, icon, is_archived, created_at, updated_at, sort_key
 FROM categories
 WHERE id IN (SELECT j.value FROM (SELECT CAST(sqlc.arg(ids) AS TEXT) AS ids) w, json_each(w.ids) j);
+
+-- name: ReplaceCategoryIcon :execrows
+-- A compare-and-set on the icon: a category whose icon changed since it was
+-- read is left alone, and nothing is written.
+UPDATE categories SET icon = ?, updated_at = ?
+WHERE id = ? AND user_id = ? AND icon = ?;

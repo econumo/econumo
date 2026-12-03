@@ -53,6 +53,7 @@ type ImportTransactionLink struct {
 	ExternalAmount        string // decimal text, e.g. "12.50000000"
 	ExternalCurrency      string // "" -> NULL
 	ExternalPostedAt      time.Time
+	AssignedBy            string // "" -> NULL
 }
 
 func (b *Builder) ImportTransactionLink(l ImportTransactionLink) string {
@@ -69,10 +70,10 @@ func (b *Builder) ImportTransactionLink(l ImportTransactionLink) string {
 	if posted.IsZero() {
 		posted = b.now()
 	}
-	b.insert(`INSERT INTO import_transaction_links (id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?)`,
+	b.insert(`INSERT INTO import_transaction_links (id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, ?)`,
 		id, l.SourceID, nullable(l.RunID), nullable(l.EventID), l.ExternalAccountID, l.ExternalTransactionID, nullable(l.TransactionID), status,
-		l.ExternalPayee, l.ExternalDescription, l.ExternalAmount, nullable(l.ExternalCurrency), posted, b.now())
+		l.ExternalPayee, l.ExternalDescription, l.ExternalAmount, nullable(l.ExternalCurrency), posted, b.now(), nullable(l.AssignedBy))
 	return id
 }
 
@@ -239,4 +240,42 @@ func (b *Builder) ImportCredentialKey(k ImportCredentialKey) {
 	now := b.now()
 	b.insert(`INSERT INTO import_credential_keys (user_id, wrapped_data_key, kdf, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
 		k.UserID, k.WrappedDataKey, k.KDF, now, now)
+}
+
+// ImportSuggestion seeds one open AI rule suggestion with its link rows.
+type ImportSuggestion struct {
+	ID         string
+	UserID     string
+	MatchField string // default external_payee
+	MatchText  string // default "Rule"
+	CategoryID string // "" -> NULL
+	PayeeID    string
+	Type       string // default expense
+	Status     string // default open
+	LinkIDs    []string
+}
+
+func (b *Builder) ImportSuggestion(s ImportSuggestion) string {
+	b.t.Helper()
+	id := b.orNewID(s.ID)
+	if s.MatchField == "" {
+		s.MatchField = "external_payee"
+	}
+	if s.MatchText == "" {
+		s.MatchText = "Rule"
+	}
+	if s.Status == "" {
+		s.Status = "open"
+	}
+	if s.Type == "" {
+		s.Type = "expense"
+	}
+	now := b.now()
+	b.insert(`INSERT INTO import_suggestions (id, user_id, match_field, match_text, category_id, payee_id, transaction_type, status, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, s.UserID, s.MatchField, s.MatchText, nullable(s.CategoryID), nullable(s.PayeeID), s.Type, s.Status, now, now)
+	for _, l := range s.LinkIDs {
+		b.insert(`INSERT INTO import_suggestion_links (suggestion_id, link_id) VALUES (?, ?)`, id, l)
+	}
+	return id
 }

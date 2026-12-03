@@ -15,6 +15,7 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
@@ -40,21 +41,27 @@ func (c clock) Now() time.Time { return c.t }
 type fakeAccounts struct {
 	deleted, shared bool
 	db              *dbtest.DB
+	ownerCalls      int
 }
 
-// AccountListForUser reports acct1 with its revision as the caller's
+// AccountListForUser reports acct1 (acctB for userB) with its revision as the caller's
 // connection sees it: inside the pipeline's transaction that is the value
 // before the commit-time bump.
-func (f *fakeAccounts) AccountListForUser(ctx context.Context, _ vo.Id) ([]model.AccountResult, error) {
+func (f *fakeAccounts) AccountListForUser(ctx context.Context, userID vo.Id) ([]model.AccountResult, error) {
+	id, name := acct1, "Card"
+	if userID.String() == userB {
+		id, name = acctB, "Other"
+	}
 	var rev int64
-	row := f.db.TX.Querier(ctx).QueryRowContext(ctx, f.db.Rebind(`SELECT transactions_revision FROM accounts WHERE id = ?`), acct1)
+	row := f.db.TX.Querier(ctx).QueryRowContext(ctx, f.db.Rebind(`SELECT transactions_revision FROM accounts WHERE id = ?`), id)
 	if err := row.Scan(&rev); err != nil {
 		return nil, err
 	}
-	return []model.AccountResult{{Id: acct1, TransactionsRevision: rev}}, nil
+	return []model.AccountResult{{Id: id, Name: name, TransactionsRevision: rev}}, nil
 }
 
 func (f *fakeAccounts) AccountOwner(_ context.Context, id vo.Id) (vo.Id, error) {
+	f.ownerCalls++
 	switch id.String() {
 	case acct1:
 		return vo.MustParseId(userA), nil
@@ -95,17 +102,25 @@ func (f *fakeConverter) Convert(_ context.Context, _ vo.Id, from, to, amount str
 // on a pool capped at one — going through db.Raw here would deadlock against
 // the outer WithTx.
 type fakeTxns struct {
-	db         *dbtest.DB
-	builder    *fixture.Builder
-	created    []model.CreateTransactionRequest
-	updated    []model.UpdateTransactionRequest
-	replaced   []model.UpdateTransactionRequest
-	candidates []*model.Transaction
-	fail       error
+	// readDeadlines records the deadline of every GetByID context
+	readDeadlines []time.Time
+	db            *dbtest.DB
+	builder       *fixture.Builder
+	created       []model.CreateTransactionRequest
+	updated       []model.UpdateTransactionRequest
+	updatedBy     []vo.Id
+	replaced      []model.UpdateTransactionRequest
+	candidates    []*model.Transaction
+	fail          error
 	// failOn, when non-empty, makes CreateTransaction fail for a request
 	// whose Description matches it — used to test that one bad account in a
 	// sync does not roll back the others.
 	failOn string
+	// failUpdateAt, when positive, makes the n-th UpdateTransaction call fail.
+	failUpdateAt int
+	// getFailOn, when non-empty, makes GetByID fail (not a not-found) for a
+	// transaction whose description matches it.
+	getFailOn string
 }
 
 func aliasToType(alias string) int {
@@ -168,6 +183,8 @@ func (f *fakeTxns) replaceLabels(ctx context.Context, transactionID string, labe
 }
 
 func (f *fakeTxns) GetByID(ctx context.Context, id vo.Id) (*model.Transaction, error) {
+	deadline, _ := ctx.Deadline()
+	f.readDeadlines = append(f.readDeadlines, deadline)
 	q := f.db.TX.Querier(ctx)
 	var (
 		userID, accountID, amount, description string
@@ -182,6 +199,9 @@ func (f *fakeTxns) GetByID(ctx context.Context, id vo.Id) (*model.Transaction, e
 			return nil, errs.NewNotFound("Transaction not found")
 		}
 		return nil, err
+	}
+	if f.getFailOn != "" && description == f.getFailOn {
+		return nil, errors.New("read failed")
 	}
 	t := &model.Transaction{
 		ID: id, UserID: vo.MustParseId(userID), Type: model.TransactionType(typ),
@@ -229,8 +249,26 @@ func (f *fakeTxns) UpdateTransactionReplacingLabels(ctx context.Context, _ vo.Id
 	return &model.UpdateTransactionResult{}, nil
 }
 
-func (f *fakeTxns) UpdateTransaction(_ context.Context, _ vo.Id, req model.UpdateTransactionRequest) (*model.UpdateTransactionResult, error) {
+// UpdateTransaction is the labels-preserving update: it writes the
+// classification columns and the description and leaves the label rows alone.
+func (f *fakeTxns) UpdateTransaction(ctx context.Context, userID vo.Id, req model.UpdateTransactionRequest) (*model.UpdateTransactionResult, error) {
 	f.updated = append(f.updated, req)
+	f.updatedBy = append(f.updatedBy, userID)
+	if f.failUpdateAt > 0 && len(f.updated) == f.failUpdateAt {
+		return nil, errors.New("update failed")
+	}
+	// the real update-transaction pins the request's Idempotency-Key
+	reqctx.PinIdempotency(ctx)
+	description := ""
+	if req.Description != nil {
+		description = *req.Description
+	}
+	q := f.db.TX.Querier(ctx)
+	if _, err := q.ExecContext(ctx, f.db.Rebind(
+		`UPDATE transactions SET category_id = ?, payee_id = ?, tag_id = ?, description = ? WHERE id = ?`),
+		optID(req.CategoryId), optID(req.PayeeId), optID(req.TagId), description, req.Id); err != nil {
+		return nil, err
+	}
 	return &model.UpdateTransactionResult{}, nil
 }
 func (f *fakeTxns) ListByAccount(_ context.Context, _ vo.Id, _, _ time.Time) ([]*model.Transaction, error) {
@@ -272,6 +310,10 @@ type fakeEntities struct {
 	// cancellation), which every caller must handle without leaving
 	// half-finished state behind (e.g. a sync run stuck at "running").
 	err error
+	// created holds the payees the AI job created in the database: listed
+	// only while their row exists, so a create rolled back with its row's
+	// savepoint is gone again, as from the real lister.
+	created map[string]*dbtest.DB
 }
 
 func newFakeEntities() *fakeEntities {
@@ -279,6 +321,13 @@ func newFakeEntities() *fakeEntities {
 		categories: map[vo.Id][]model.ImportNamed{}, payees: map[vo.Id][]model.ImportNamed{},
 		tags: map[vo.Id][]model.ImportNamed{}, labels: map[vo.Id][]model.ImportNamed{},
 	}
+}
+
+func (f *fakeEntities) trackCreated(id string, db *dbtest.DB) {
+	if f.created == nil {
+		f.created = map[string]*dbtest.DB{}
+	}
+	f.created[id] = db
 }
 
 func (f *fakeEntities) add(m map[vo.Id][]model.ImportNamed, owner vo.Id, id, name string) {
@@ -289,10 +338,26 @@ func (f *fakeEntities) CategoriesByOwner(_ context.Context, o vo.Id) ([]model.Im
 	if f.err != nil {
 		return nil, f.err
 	}
-	return f.categories[o], nil
+	return rememberNames(f.categories[o]), nil
 }
-func (f *fakeEntities) PayeesByOwner(_ context.Context, o vo.Id) ([]model.ImportNamed, error) {
-	return f.payees[o], nil
+func (f *fakeEntities) PayeesByOwner(ctx context.Context, o vo.Id) ([]model.ImportNamed, error) {
+	list := f.payees[o]
+	if len(f.created) > 0 {
+		list = nil
+		for _, p := range f.payees[o] {
+			if db, ok := f.created[p.ID]; ok {
+				var n int
+				if err := db.TX.Querier(ctx).QueryRowContext(ctx, db.Rebind(`SELECT COUNT(*) FROM payees WHERE id = ?`), p.ID).Scan(&n); err != nil {
+					return nil, err
+				}
+				if n == 0 {
+					continue
+				}
+			}
+			list = append(list, p)
+		}
+	}
+	return rememberNames(list), nil
 }
 func (f *fakeEntities) TagsByOwner(_ context.Context, o vo.Id) ([]model.ImportNamed, error) {
 	return f.tags[o], nil
@@ -331,6 +396,8 @@ type harness struct {
 	lim      *limiter
 	f        *fixture.Builder
 	db       *dbtest.DB
+	payees   *fakePayees
+	facts    imports.OwnerFacts
 }
 
 // setup builds a harness with rate limiting disabled (nil limiter — see
@@ -427,16 +494,38 @@ func TestIngest_MappedCardCreatesTransaction(t *testing.T) {
 		t.Fatalf("created = %+v", h.txns.created)
 	}
 	req := h.txns.created[0]
-	if req.AccountId != acct1 || req.Type != "expense" || req.Amount.String() != vo.NewDecimal("4.75").String() || req.Date != "2026-08-20 10:42:03" || req.Description == nil || *req.Description != "Blue Bottle" || req.Id == "" {
+	if req.AccountId != acct1 || req.Type != "expense" || req.Amount.String() != vo.NewDecimal("4.75").String() || req.Date != "2026-08-20 10:42:03" || req.Id == "" {
 		t.Errorf("create request = %+v", req)
 	}
+	if req.Description == nil || *req.Description != "Blue Bottle" {
+		t.Errorf("an unclassified tap keeps the merchant text as its description: %+v", req.Description)
+	}
 	links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
-	if len(links) != 1 || links[0].Status != model.ImportLinkStatusLinked || links[0].TransactionID == nil {
+	if len(links) != 1 || links[0].Status != model.ImportLinkStatusLinked || links[0].TransactionID == nil || links[0].ExternalPayee != "Blue Bottle" {
 		t.Fatalf("ledger = %+v", links)
 	}
 	// the exact key is now seen: re-delivery with a fresh payload hash is a duplicate at the ledger
 	if again := ingest(t, h, `{"account":"Apple Card","payee":"Blue Bottle","amount":"4.75","currency":"USD","occurredAt":"2026-08-20T10:42:03-07:00","eventId":"evt-1","type":"expense"}`); again.Status != model.ImportIngestStatusDuplicate {
 		t.Errorf("re-delivery = %+v", again)
+	}
+}
+
+func TestIngest_TapWithARulePayeeHasNoDescription(t *testing.T) {
+	h := setup(t)
+	uid := vo.MustParseId(userA)
+	payee := h.f.Payee(fixture.Payee{UserID: userA, Name: "Blue Bottle"})
+	h.entities.add(h.entities.payees, uid, payee, "Blue Bottle")
+	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchValue: "blue bottle", PayeeID: payee})
+	h.mapCard(t, "Apple Card")
+	if res := ingest(t, h, tap); res.Status != model.ImportIngestStatusCreated {
+		t.Fatalf("status = %s", res.Status)
+	}
+	req := h.txns.created[0]
+	if req.PayeeId == nil || *req.PayeeId != payee {
+		t.Fatalf("the rule must set the payee: %+v", req)
+	}
+	if req.Description != nil {
+		t.Errorf("the payee already names the merchant, got description %q", *req.Description)
 	}
 }
 
@@ -865,4 +954,75 @@ func linkByExternalID(t *testing.T, h *harness, externalTxID string) model.Impor
 	}
 	t.Fatalf("no link for %s in %+v", externalTxID, links)
 	return model.ImportTransactionLink{}
+}
+
+func TestReimportLink(t *testing.T) {
+	h := setup(t)
+	h.mapCard(t, "Apple Card")
+	ctx := context.Background()
+	if res := ingest(t, h, tap); res.Status != model.ImportIngestStatusCreated {
+		t.Fatalf("ingest = %+v", res)
+	}
+	links, _ := h.repo.ListLinksBySource(ctx, vo.MustParseId(source))
+	linkID := links[0].ID.String()
+	_, err := h.svc.ReimportLink(ctx, vo.MustParseId(userA), model.ImportLinkActionRequest{LinkId: linkID})
+	if verr, isV := errs.AsValidation(err); !isV || verr.MsgCode != errs.CodeImportLinkNotDeleted {
+		t.Fatalf("reimport of a live link = %v", err)
+	}
+	// the user deletes the imported transaction: the row becomes a tombstone,
+	// and a re-fired push stays a duplicate
+	if _, err := h.db.Raw.ExecContext(ctx, h.db.Rebind(`DELETE FROM transactions WHERE id = ?`), links[0].TransactionID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.svc.ReimportLink(ctx, vo.MustParseId(userB), model.ImportLinkActionRequest{LinkId: linkID}); err == nil {
+		t.Fatal("foreign user must not reimport")
+	}
+	res, err := h.svc.ReimportLink(ctx, vo.MustParseId(userA), model.ImportLinkActionRequest{LinkId: linkID})
+	if err != nil || res.Status != model.ImportIngestStatusCreated {
+		t.Fatalf("reimport = %+v, %v", res, err)
+	}
+	if len(h.txns.created) != 2 {
+		t.Fatalf("created = %d, want the original and the reimport", len(h.txns.created))
+	}
+	links, _ = h.repo.ListLinksBySource(ctx, vo.MustParseId(source))
+	if len(links) != 1 || links[0].TransactionID == nil || links[0].Status != model.ImportLinkStatusLinked {
+		t.Fatalf("ledger = %+v", links)
+	}
+	if links[0].ID.String() != linkID {
+		t.Fatalf("the row must keep its id (and so its place in the run): %s != %s", links[0].ID, linkID)
+	}
+}
+
+// A reimport that adopts a hand-entered transaction moves the row from
+// imported to matched in its run's summary.
+func TestReimportLink_MatchedMovesTheRunCount(t *testing.T) {
+	h := setup(t)
+	h.mapCard(t, "Apple Card")
+	ctx := context.Background()
+	run := h.f.ImportRun(fixture.ImportRun{UserID: userA, SourceID: source, Provider: model.ImportProviderAppleWallet, Status: model.ImportRunStatusCompleted, ImportedCount: 1, StartedAt: now})
+	ingest(t, h, tap)
+	links, _ := h.repo.ListLinksBySource(ctx, vo.MustParseId(source))
+	if _, err := h.db.Raw.ExecContext(ctx, h.db.Rebind(`UPDATE import_transaction_links SET run_id = ? WHERE id = ?`), run, links[0].ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.Raw.ExecContext(ctx, h.db.Rebind(`DELETE FROM transactions WHERE id = ?`), links[0].TransactionID.String()); err != nil {
+		t.Fatal(err)
+	}
+	// the user enters it by hand, then imports the deleted row again
+	existing := vo.NewId()
+	at := time.Date(2026, 8, 20, 9, 0, 0, 0, time.UTC)
+	h.f.Transaction(fixture.Transaction{ID: existing.String(), UserID: userA, AccountID: acct1, Type: 0, Amount: "4.75000000", SpentAt: at})
+	h.txns.candidates = []*model.Transaction{{ID: existing, AccountID: vo.MustParseId(acct1), Type: model.TransactionTypeExpense, Amount: "4.75000000", SpentAt: at}}
+	res, err := h.svc.ReimportLink(ctx, vo.MustParseId(userA), model.ImportLinkActionRequest{LinkId: links[0].ID.String()})
+	if err != nil || res.Status != model.ImportIngestStatusMatched {
+		t.Fatalf("reimport = %+v, %v", res, err)
+	}
+	got, _ := h.repo.GetRun(ctx, vo.MustParseId(run))
+	if got.ImportedCount != 0 || got.MatchedCount != 1 {
+		t.Fatalf("run counts = imported %d, matched %d", got.ImportedCount, got.MatchedCount)
+	}
+	moved, _ := h.repo.ListLinksByRun(ctx, vo.MustParseId(run))
+	if len(moved) != 1 || moved[0].TransactionID == nil || !moved[0].TransactionID.Equal(existing) {
+		t.Fatalf("run rows = %+v", moved)
+	}
 }

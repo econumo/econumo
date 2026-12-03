@@ -1,15 +1,21 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
+import { Toaster } from '@/components/ui/sonner'
 import { server } from '@/test/msw'
+import { onlineManager } from '@tanstack/react-query'
+import { getOps, loadPendingWrites, mutate } from '@/features/pendingWrites/store'
+import { addChange } from '@/features/pendingWrites/queue'
 import { coreHandlers, fixtureAccounts, fixtureCategories, fixtureLabels, fixtureOwner, fixtureUsd } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
 import { useUiStore } from '@/app/uiStore'
 import type { RecurringDto } from '@/api/dto/recurring'
 import type { TransactionDto } from '@/api/dto/transaction'
 import { TransactionDialog } from './TransactionDialog'
+import { DRAFT_TTL_MS, hasDraftContent } from './transactionDraft'
+import type { TransactionFormState } from './useTransactionForm'
 
 function mockMatchMedia(phone = false) {
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({
@@ -18,7 +24,7 @@ function mockMatchMedia(phone = false) {
 }
 
 function renderDialog(routePath = '/account/a1') {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false, networkMode: 'always' } } })
   const router = createMemoryRouter(
     [{ path: '/account/:id', element: <TransactionDialog /> }, { path: '/', element: <TransactionDialog /> }],
     { initialEntries: [routePath] },
@@ -561,7 +567,7 @@ it('posting a recurring template: regular add dialog + date prefill, submits to 
   const wireRecurringDto: RecurringDto = {
     id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '42.5', categoryId: 'cat-food', payeeId: null, tagId: null, labelIds: [], description: 'rent',
-    schedule: 'monthly', nextPaymentAt: `${dueDay} 00:00:00`,
+    schedule: 'monthly', nextPaymentAt: `${dueDay} 00:00:00`, endsAt: null, completedAt: null,
   }
   let createCalled = false
   let postBody: Record<string, unknown> | undefined
@@ -668,6 +674,90 @@ it('editing an existing transfer keeps the Transfer type with one writable accou
   expect(transfer).toHaveAttribute('aria-checked', 'true')
 })
 
+it('editing offers a hidden-folder account only to a search of three characters', async () => {
+  const user = userEvent.setup()
+  renderDialog()
+  useUiStore.getState().openTransactionModal({ transaction: wireTxEcho() as unknown as TransactionDto })
+  await screen.findByRole('heading', { name: 'Edit transaction' })
+
+  const picker = await screen.findByRole('combobox', { name: 'account' })
+  await waitFor(() => expect((picker as HTMLInputElement).value).toContain('Cash'))
+  await user.click(picker)
+  await screen.findByRole('option', { name: /Bank/ })
+  // the folder list arrives on its own request
+  await waitFor(() => expect(screen.queryByRole('option', { name: /Under the mattress/ })).not.toBeInTheDocument())
+
+  await user.keyboard('und')
+  expect(await screen.findByRole('option', { name: /Under the mattress.*Hidden folder/ })).toBeInTheDocument()
+})
+
+it('editing a transaction of a hidden-folder account still names that account', async () => {
+  renderDialog()
+  useUiStore.getState().openTransactionModal({ transaction: wireTxEcho({ accountId: 'a-hidden' }) as unknown as TransactionDto })
+  await screen.findByRole('heading', { name: 'Edit transaction' })
+
+  await waitFor(() => expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'account' }).value).toContain('Under the mattress'))
+  expect(await screen.findByRole('img', { name: 'Hidden folder' })).toBeInTheDocument()
+})
+
+it('adding reaches a hidden-folder account through a search too', async () => {
+  const user = userEvent.setup()
+  renderDialog()
+  useUiStore.getState().openTransactionModal({ type: 'expense' })
+  await screen.findByRole('heading', { name: 'Add transaction' })
+
+  await user.click(await screen.findByRole('combobox', { name: 'account' }))
+  await screen.findByRole('option', { name: /Bank/ })
+  // the folder list arrives on its own request
+  await waitFor(() => expect(screen.queryByRole('option', { name: /Under the mattress/ })).not.toBeInTheDocument())
+
+  await user.keyboard('und')
+  expect(await screen.findByRole('option', { name: /Under the mattress/ })).toBeInTheDocument()
+})
+
+it.each([
+  ['adding', { type: 'expense' as const }, 'Add transaction'],
+  ['editing', { transaction: wireTxEcho() as unknown as TransactionDto }, 'Edit transaction'],
+])('%s: Transfer is unavailable when the only other writable account sits in a hidden folder', async (_mode, params, heading) => {
+  const hidden = fixtureAccounts.find((a) => a.id === 'a-hidden')!
+  server.use(...coreHandlers({ accounts: [fixtureAccounts[0], hidden] }))
+  renderDialog()
+  useUiStore.getState().openTransactionModal(params)
+  await screen.findByRole('heading', { name: heading })
+
+  await waitFor(() => expect(screen.getByRole('radio', { name: 'Transfer' })).toBeDisabled())
+})
+
+it('an existing transfer can go back to Transfer after trying another type', async () => {
+  const hidden = fixtureAccounts.find((a) => a.id === 'a-hidden')!
+  server.use(...coreHandlers({ accounts: [fixtureAccounts[0], hidden] }))
+  const user = userEvent.setup()
+  renderDialog()
+  useUiStore.getState().openTransactionModal({
+    transaction: wireTxEcho({ type: 'transfer', accountId: 'a1', accountRecipientId: 'a-hidden', categoryId: null }) as unknown as TransactionDto,
+  })
+  await screen.findByRole('heading', { name: 'Edit transaction' })
+  await screen.findByRole('combobox', { name: 'to account' })
+
+  await user.click(screen.getByRole('radio', { name: 'Expense' }))
+  expect(screen.getByRole('radio', { name: 'Transfer' })).toBeEnabled()
+})
+
+it('a transfer reaches a hidden-folder account through a search in the To field', async () => {
+  const user = userEvent.setup()
+  renderDialog()
+  useUiStore.getState().openTransactionModal({ type: 'transfer', accountId: 'a1' })
+  await screen.findByRole('heading', { name: 'Add transaction' })
+
+  await user.click(await screen.findByRole('combobox', { name: 'to account' }))
+  await screen.findByRole('option', { name: /Bank/ })
+  // the folder list arrives on its own request
+  await waitFor(() => expect(screen.queryByRole('option', { name: /Under the mattress/ })).not.toBeInTheDocument())
+
+  await user.keyboard('und')
+  expect(await screen.findByRole('option', { name: /Under the mattress.*Hidden folder/ })).toBeInTheDocument()
+})
+
 it('editing a transaction round-trips its existing labels', async () => {
   // update-transaction REPLACES the label set: an edit that forgets to resend
   // the attached ids deletes them, which is what this asserts against
@@ -772,7 +862,7 @@ it('the inline create dialog picks the label kind and attaches the new label', a
 
   await screen.findByRole('heading', { name: 'Edit transaction' })
   // the button only appears once the user query resolves (canChangeAccountData)
-  await user.click(await screen.findByRole('button', { name: 'Add tag' }))
+  await user.click(await screen.findByRole('button', { name: 'Add tag or label' }))
   // reporting is the default kind, so the dialog needs no kind click
   await user.type(await screen.findByLabelText('Name'), 'Books')
   await user.click(screen.getByRole('button', { name: 'Create' }))
@@ -787,8 +877,8 @@ it('the inline create dialog picks the label kind and attaches the new label', a
 })
 
 it('a rejected inline create shows the server message and keeps the dialog open', async () => {
-  // both kinds share one name namespace, so creating a reporting tag named
-  // after an existing budget tag is rejected by the server, not by this form
+  // both kinds share one name namespace, so creating a label named
+  // after an existing tag is rejected by the server, not by this form
   server.use(
     http.post('*/api/v1/label/create-label', () =>
       HttpResponse.json(
@@ -802,7 +892,7 @@ it('a rejected inline create shows the server message and keeps the dialog open'
   useUiStore.getState().openTransactionModal({ transaction: wireTxEcho() as unknown as TransactionDto })
 
   await screen.findByRole('heading', { name: 'Edit transaction' })
-  await user.click(await screen.findByRole('button', { name: 'Add tag' }))
+  await user.click(await screen.findByRole('button', { name: 'Add tag or label' }))
   await user.type(await screen.findByLabelText('Name'), 'vacation')
   await user.click(screen.getByRole('button', { name: 'Create' }))
 
@@ -819,7 +909,7 @@ it('posting a template sends the chips the user actually left checked', async ()
   const wireRecurringWithLabels: RecurringDto = {
     id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '42.5', categoryId: 'cat-food', payeeId: null, tagId: null, labelIds: ['label1'],
-    description: 'rent', schedule: 'monthly', nextPaymentAt: '2026-07-05 00:00:00',
+    description: 'rent', schedule: 'monthly', nextPaymentAt: '2026-07-05 00:00:00', endsAt: null, completedAt: null,
   }
   server.use(...coreHandlers({ labels: [...fixtureLabels, wireLabel()] }))
   let postBody: Record<string, unknown> | undefined
@@ -900,6 +990,32 @@ it('a queued import in a foreign currency opens with an empty amount and shows t
   expect(screen.getByLabelText('Amount')).toHaveValue('11')
 })
 
+it('an edit that only queued does not prompt for a rule: the server has not taken it yet', async () => {
+  window.econumoConfig = { IMPORT_SIMPLEFIN: true }
+  const importLink = {
+    id: 'l1', sourceId: 's1', runId: 'r1', provider: 'apple-wallet', sourceName: 'iPhone', externalAccountId: 'wallet',
+    externalTransactionId: 'tap-1', externalPayee: 'BLUE BOTTLE COFFEE #142', externalDescription: '', externalAmount: '9.99',
+    externalCurrency: 'USD', externalPostedAt: '2026-07-03 10:00:00', status: 'created', importedAt: '2026-07-03 10:00:05',
+    appliedCategoryId: 'cat-food', appliedPayeeId: '', appliedTagId: '', appliedLabelIds: [], appliedRuleId: '',
+  }
+  server.use(
+    http.get('*/api/v1/import/get-transaction-import-list', () => HttpResponse.json({ success: true, message: '', data: { items: [importLink] } })),
+    http.post('*/api/v1/transaction/update-transaction', () => HttpResponse.error()),
+  )
+  const user = userEvent.setup()
+  renderDialog()
+  useUiStore.setState({ rulePrompt: null })
+  useUiStore.getState().openTransactionModal({ transaction: wireTxEcho({ id: 't-imported', isImported: 1 }) as unknown as TransactionDto })
+  await screen.findByRole('heading', { name: 'Edit transaction' })
+  await waitFor(() => expect(chip('health', 'label')).toBeInTheDocument())
+  await user.click(chip('health', 'label'))
+  await user.click(screen.getByRole('button', { name: 'Update' }))
+  await waitFor(() => expect(useUiStore.getState().transactionModal).toBeNull())
+  expect(getOps()).toHaveLength(1)
+  expect(useUiStore.getState().rulePrompt).toBeNull()
+  await mutate(() => [])
+})
+
 it('editing an imported transaction prompts for a rule only when the classification diverges from what the import applied', async () => {
   window.econumoConfig = { IMPORT_SIMPLEFIN: true }
   const seen = captureUpdate()
@@ -930,7 +1046,7 @@ it('editing an imported transaction prompts for a rule only when the classificat
   await user.click(chip('health', 'label'))
   await user.click(screen.getByRole('button', { name: 'Update' }))
   await waitFor(() => expect(useUiStore.getState().rulePrompt).not.toBeNull())
-  expect(useUiStore.getState().rulePrompt).toEqual({ link: importLink, diff: { labelIds: ['label1'] } })
+  expect(useUiStore.getState().rulePrompt).toEqual({ kind: 'edit', link: importLink, diff: { labelIds: ['label1'] } })
 })
 
 // An account shared with the user takes its owner's rules, which the user
@@ -1004,7 +1120,7 @@ it('re-saving an already corrected import does not prompt again, but a further c
   await user.click(chip('health', 'label'))
   await user.click(screen.getByRole('button', { name: 'Update' }))
   await waitFor(() => expect(useUiStore.getState().rulePrompt).not.toBeNull())
-  expect(useUiStore.getState().rulePrompt).toEqual({ link: importLink, diff: { labelIds: ['label1'] } })
+  expect(useUiStore.getState().rulePrompt).toEqual({ kind: 'edit', link: importLink, diff: { labelIds: ['label1'] } })
 })
 
 // Issue #261: a transfer saved with no "to" account was persisted with a NULL
@@ -1046,4 +1162,402 @@ it('account pickers match the account name with skipped letters, never its balan
   await user.clear(picker)
   await user.keyboard('2000')
   expect(screen.queryAllByRole('option')).toHaveLength(0)
+})
+
+describe('unfinished new transaction', () => {
+  const draftKey = 'econumo.transaction-draft'
+
+  const openNew = async () => {
+    useUiStore.getState().openTransactionModal({ type: 'expense' })
+    await screen.findByRole('heading', { name: 'Add transaction' })
+  }
+
+  const typeAmountAndCancel = async (user: ReturnType<typeof userEvent.setup>, amount = '42') => {
+    await openNew()
+    await user.type(await screen.findByLabelText('Amount'), amount)
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(useUiStore.getState().transactionModal).toBeNull())
+  }
+
+  const offer = () => screen.queryByRole('button', { name: 'Restore' })
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('offers a cancelled form and restores it, sending no id', async () => {
+    let body: Record<string, unknown> | undefined
+    server.use(
+      http.post('*/api/v1/transaction/create-transaction', async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ success: true, message: '', data: { item: wireTxEcho(), accounts: fixtureAccounts } })
+      }),
+    )
+    const user = userEvent.setup()
+    renderDialog()
+    await typeAmountAndCancel(user)
+
+    await openNew()
+    expect(offer()).toBeInTheDocument()
+    expect(screen.getByLabelText('Amount')).toHaveValue('')
+
+    await user.click(screen.getByRole('button', { name: 'Restore' }))
+    expect(screen.getByLabelText('Amount')).toHaveValue('42')
+    expect(offer()).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(body).toBeDefined())
+    expect(body).toMatchObject({ amount: '42' })
+    expect(body).not.toHaveProperty('id')
+    await waitFor(() => expect(localStorage.getItem(draftKey)).toBeNull())
+  })
+
+  it('survives a page reload without Cancel', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await openNew()
+    await user.type(await screen.findByLabelText('Amount'), '7')
+    cleanup()
+
+    useUiStore.setState({ transactionModal: null })
+    renderDialog()
+    await openNew()
+    expect(offer()).toBeInTheDocument()
+  })
+
+  it('stops offering after two minutes, counted from leaving the form', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await typeAmountAndCancel(user)
+    const left = Date.now()
+
+    vi.spyOn(Date, 'now').mockReturnValue(left + DRAFT_TTL_MS + 5000)
+    await openNew()
+    expect(offer()).not.toBeInTheDocument()
+    expect(localStorage.getItem(draftKey)).toBeNull()
+  })
+
+  it('still offers when the form sat idle and was then cancelled', async () => {
+    const user = userEvent.setup()
+    const start = Date.now()
+    renderDialog()
+    await openNew()
+    await user.type(await screen.findByLabelText('Amount'), '42')
+
+    const left = start + DRAFT_TTL_MS * 5
+    vi.spyOn(Date, 'now').mockReturnValue(left)
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(useUiStore.getState().transactionModal).toBeNull())
+
+    vi.spyOn(Date, 'now').mockReturnValue(left + DRAFT_TTL_MS - 1000)
+    await openNew()
+    expect(offer()).toBeInTheDocument()
+  })
+
+  it.each([
+    ['Cancel', (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Cancel' }))],
+    ['Escape', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+  ])('is dropped by %s while it is still offered', async (_name, close) => {
+    const user = userEvent.setup()
+    renderDialog()
+    await typeAmountAndCancel(user)
+
+    await openNew()
+    expect(offer()).toBeInTheDocument()
+    await close(user)
+    await waitFor(() => expect(useUiStore.getState().transactionModal).toBeNull())
+    expect(localStorage.getItem(draftKey)).toBeNull()
+
+    await openNew()
+    expect(offer()).not.toBeInTheDocument()
+  })
+
+  it('stays offered across a reload while it is showing', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await typeAmountAndCancel(user)
+
+    await openNew()
+    cleanup()
+    useUiStore.setState({ transactionModal: null })
+    renderDialog()
+    await openNew()
+    expect(offer()).toBeInTheDocument()
+  })
+
+  it('is offered again when the restored form is cancelled', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await typeAmountAndCancel(user)
+
+    await openNew()
+    await user.click(screen.getByRole('button', { name: 'Restore' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(useUiStore.getState().transactionModal).toBeNull())
+
+    await openNew()
+    expect(offer()).toBeInTheDocument()
+  })
+
+  it('is replaced by typing into the new form, even if it is emptied again', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await typeAmountAndCancel(user, '42')
+
+    await openNew()
+    const amount = screen.getByLabelText('Amount')
+    await user.type(amount, '9')
+    expect(offer()).not.toBeInTheDocument()
+    expect((JSON.parse(localStorage.getItem(draftKey)!) as { form: { amount: string } }).form.amount).toBe('9')
+
+    await user.clear(amount)
+    expect(offer()).not.toBeInTheDocument()
+    expect(localStorage.getItem(draftKey)).toBeNull()
+  })
+
+  it('is kept when adding fails', async () => {
+    server.use(
+      http.post('*/api/v1/transaction/create-transaction', () =>
+        HttpResponse.json({ success: false, message: 'nope', code: 400, errors: {} }, { status: 400 }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderDialog()
+    await openNew()
+    await user.type(await screen.findByLabelText('Amount'), '42')
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+
+    await screen.findByRole('button', { name: 'Add' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled())
+    expect(localStorage.getItem(draftKey)).not.toBeNull()
+    expect(useUiStore.getState().transactionModal).not.toBeNull()
+  })
+
+  it('does not save a form where only the prefilled choices changed', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await openNew()
+    await user.click(screen.getByRole('radio', { name: 'Income' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(localStorage.getItem(draftKey)).toBeNull()
+  })
+
+  it('is neither offered nor overwritten by a prefilled form', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await typeAmountAndCancel(user, '42')
+    const before = localStorage.getItem(draftKey)
+
+    useUiStore.getState().openTransactionModal({
+      importQueued: { linkId: 'l1', accountId: 'a1', amount: '5.00', currency: 'USD', type: 'expense', payee: 'Shop', date: '2026-07-03 10:00:00' },
+    })
+    await screen.findByRole('heading', { name: 'Add transaction' })
+    expect(offer()).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('Amount'), '1')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(localStorage.getItem(draftKey)).toBe(before)
+  })
+
+  it('restamps when the app is backgrounded', async () => {
+    const user = userEvent.setup()
+    const start = Date.now()
+    renderDialog()
+    await openNew()
+    await user.type(await screen.findByLabelText('Amount'), '42')
+
+    const hiddenAt = start + DRAFT_TTL_MS * 5
+    vi.spyOn(Date, 'now').mockReturnValue(hiddenAt)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+
+    expect((JSON.parse(localStorage.getItem(draftKey)!) as { savedAt: number }).savedAt).toBe(hiddenAt)
+  })
+
+  it('is not offered to another user', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem('sessionUserId', 'user-a')
+    renderDialog()
+    await typeAmountAndCancel(user)
+
+    localStorage.setItem('sessionUserId', 'user-b')
+    await openNew()
+    expect(offer()).not.toBeInTheDocument()
+    expect(localStorage.getItem(draftKey)).toBeNull()
+  })
+
+  it('leaves a newer draft alone when an earlier add succeeds', async () => {
+    const newer = JSON.stringify({ savedAt: Date.now(), userId: null, form: { id: 'newer', amount: '1', description: '', labelIds: [] } })
+    server.use(
+      http.post('*/api/v1/transaction/create-transaction', () => {
+        localStorage.setItem(draftKey, newer)
+        return HttpResponse.json({ success: true, message: '', data: { item: wireTxEcho(), accounts: fixtureAccounts } })
+      }),
+    )
+    const user = userEvent.setup()
+    renderDialog()
+    await openNew()
+    await user.type(await screen.findByLabelText('Amount'), '42')
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+
+    await waitFor(() => expect(useUiStore.getState().transactionModal).toBeNull())
+    expect(localStorage.getItem(draftKey)).toBe(newer)
+  })
+
+  it('counts only what the current type shows as content', () => {
+    const empty: TransactionFormState = {
+      id: 'x', isNew: true, type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '', amountRecipient: '',
+      categoryId: null, payeeId: null, tagId: null, labelIds: [], description: '', date: '2026-07-03 10:00:00',
+    }
+    expect(hasDraftContent(empty)).toBe(false)
+    expect(hasDraftContent({ ...empty, accountRecipientId: 'a2' })).toBe(false)
+    expect(hasDraftContent({ ...empty, type: 'transfer', accountRecipientId: 'a2' })).toBe(true)
+    expect(hasDraftContent({ ...empty, type: 'transfer', payeeId: 'p1' })).toBe(false)
+    expect(hasDraftContent({ ...empty, payeeId: 'p1' })).toBe(true)
+    expect(hasDraftContent({ ...empty, tagId: 't1' })).toBe(true)
+    expect(hasDraftContent({ ...empty, type: 'income', tagId: 't1', labelIds: ['l1'] })).toBe(false)
+  })
+
+  it.each([
+    ['invalid JSON', () => '{not json'],
+    ['the wrong shape', () => JSON.stringify({ savedAt: Date.now(), userId: null, form: {} })],
+  ])('ignores a stored draft with %s', async (_name, stored) => {
+    localStorage.setItem(draftKey, stored())
+    renderDialog()
+    await openNew()
+    expect(offer()).not.toBeInTheDocument()
+    expect(localStorage.getItem(draftKey)).toBeNull()
+  })
+})
+
+it('offline Add closes the dialog with no request and queues the change', async () => {
+  let called = false
+  server.use(
+    http.post('*/api/v1/transaction/create-transaction', () => {
+      called = true
+      return HttpResponse.json({ success: true, message: '', data: { item: wireTxEcho(), accounts: fixtureAccounts } })
+    }),
+  )
+  onlineManager.setOnline(false)
+  try {
+    await loadPendingWrites('u1')
+    const user = userEvent.setup()
+    renderDialog()
+    useUiStore.getState().openTransactionModal({ type: 'expense', accountId: 'a1' })
+    await screen.findByRole('heading', { name: 'Add transaction' })
+    await user.type(await screen.findByLabelText('Amount'), '7')
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(useUiStore.getState().transactionModal).toBeNull())
+    expect(called).toBe(false)
+    expect(getOps()).toMatchObject([{ kind: 'tx-create', payload: { amount: '7', accountId: 'a1' } }])
+  } finally {
+    onlineManager.setOnline(true)
+  }
+})
+
+it('a server error closes the dialog and queues the add under the key it was sent with, with no id', async () => {
+  const seen: { key: string | null; body: Record<string, unknown> }[] = []
+  server.use(
+    http.post('*/api/v1/transaction/create-transaction', async ({ request }) => {
+      seen.push({ key: request.headers.get('idempotency-key'), body: (await request.json()) as Record<string, unknown> })
+      return HttpResponse.json({ success: false, message: 'Boom', code: 0, exceptionType: 'x' }, { status: 500 })
+    }),
+  )
+  await loadPendingWrites('u1')
+  const user = userEvent.setup()
+  renderDialog()
+  useUiStore.getState().openTransactionModal({ type: 'expense', accountId: 'a1' })
+  await screen.findByRole('heading', { name: 'Add transaction' })
+  await user.type(await screen.findByLabelText('Amount'), '7')
+  await user.click(screen.getByRole('button', { name: 'Add' }))
+  await waitFor(() => expect(useUiStore.getState().transactionModal).toBeNull())
+
+  expect(seen).toHaveLength(1)
+  expect(seen[0].key).toMatch(/^[0-9a-f-]{36}$/)
+  expect(seen[0].body).not.toHaveProperty('id')
+  expect(getOps()).toMatchObject([{ kind: 'tx-create', key: seen[0].key, attempted: true, status: 'waiting' }])
+})
+
+it('a 402 leaves its toast to the API client', async () => {
+  server.use(
+    http.post('*/api/v1/transaction/create-transaction', () =>
+      HttpResponse.json({ success: false, message: 'Read only envelope', code: 402, errors: {} }, { status: 402 }),
+    ),
+  )
+  await loadPendingWrites('u1')
+  const user = userEvent.setup()
+  renderDialog()
+  render(<Toaster />)
+  useUiStore.getState().openTransactionModal({ type: 'expense', accountId: 'a1' })
+  await screen.findByRole('heading', { name: 'Add transaction' })
+  await user.type(await screen.findByLabelText('Amount'), '7')
+  await user.click(screen.getByRole('button', { name: 'Add' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled())
+  expect(screen.queryByText('Read only envelope')).not.toBeInTheDocument()
+})
+
+it('a refused add reads as the add it still is', async () => {
+  await loadPendingWrites('u1')
+  const change = { kind: 'tx-create' as const, txId: 't-queued', payload: { id: 't-queued', type: 'expense' as const, accountId: 'a1', accountRecipientId: null, amount: '7', amountRecipient: null, categoryId: null, description: '', payeeId: null, tagId: null, labelIds: [], date: '2026-07-03 10:00:00' } }
+  await mutate((ops) => addChange(ops, change, { key: 't-queued', seq: 1 }).map((o) => ({ ...o, status: 'failed' as const, error: 'No' })))
+  renderDialog()
+  useUiStore.getState().openTransactionModal({ transaction: wireTxEcho({ id: 't-queued', amount: '7' }) as unknown as TransactionDto })
+  expect(await screen.findByRole('heading', { name: 'Add transaction' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Update' })).not.toBeInTheDocument()
+  await mutate(() => [])
+})
+
+it('an online validation refusal still shows in the dialog', async () => {
+  server.use(
+    http.post('*/api/v1/transaction/create-transaction', () =>
+      HttpResponse.json({ success: false, message: 'Refused by server', code: 0, errors: {} }, { status: 400 }),
+    ),
+  )
+  await loadPendingWrites('u1')
+  const user = userEvent.setup()
+  renderDialog()
+  render(<Toaster />)
+  useUiStore.getState().openTransactionModal({ type: 'expense', accountId: 'a1' })
+  await screen.findByRole('heading', { name: 'Add transaction' })
+  await user.type(await screen.findByLabelText('Amount'), '7')
+  await user.click(screen.getByRole('button', { name: 'Add' }))
+  expect(await screen.findByText('Refused by server')).toBeInTheDocument()
+  expect(useUiStore.getState().transactionModal).not.toBeNull()
+  expect(getOps()).toEqual([])
+})
+
+describe('offline', () => {
+  beforeEach(() => {
+    onlineManager.setOnline(false)
+  })
+  afterEach(() => {
+    act(() => onlineManager.setOnline(true))
+  })
+
+  it('offers no create row in the pickers and no "+" for a tag', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    useUiStore.getState().openTransactionModal({ transaction: wireTxEcho() as unknown as TransactionDto })
+    await screen.findByRole('heading', { name: 'Edit transaction' })
+    // the user query decides the "+" online; wait on a settled picker instead
+    await screen.findByRole('combobox', { name: 'Category' })
+    expect(screen.queryByRole('button', { name: 'Add tag or label' })).toBeNull()
+
+    await user.click(screen.getByRole('combobox', { name: 'Category' }))
+    expect(await screen.findByPlaceholderText('Search')).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Search or enter a new name')).toBeNull()
+  })
+
+  it('keeps adding and updating a transaction enabled, posting a template is not', async () => {
+    renderDialog()
+    useUiStore.getState().openTransactionModal({ type: 'expense' })
+    expect(await screen.findByRole('button', { name: 'Add' })).toBeEnabled()
+    act(() => useUiStore.getState().closeTransactionModal())
+
+    const template: RecurringDto = {
+      id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
+      amount: '42.5', categoryId: 'cat-food', payeeId: null, tagId: null, labelIds: [],
+      description: 'rent', schedule: 'monthly', nextPaymentAt: '2026-07-05 00:00:00', endsAt: null, completedAt: null,
+    }
+    useUiStore.getState().openTransactionModal({ postRecurring: template })
+    expect(await screen.findByRole('button', { name: 'Add' })).toBeDisabled()
+  })
 })

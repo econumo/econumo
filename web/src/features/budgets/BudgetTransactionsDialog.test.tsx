@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureOwner, fixtureWireBudget } from '@/test/fixtures'
@@ -67,6 +67,16 @@ beforeEach(() => {
     // the analytics auth-method probe fired once the user data lands
     http.get('*/api/v1/oauth/get-identity-list', () => HttpResponse.json({ success: true, message: '', data: [] })),
   )
+})
+
+it('offline with nothing cached, it says the list is not on this device instead of loading or claiming it is empty', async () => {
+  onlineManager.setOnline(false)
+  onTestFinished(() => onlineManager.setOnline(true))
+  const queryClient = renderDialog()
+  await waitFor(() => expect(queryClient.getQueryCache().find({ queryKey: queryKeys.budgetTransactions, exact: false })?.state.fetchStatus).toBe('paused'))
+  expect(await screen.findByTestId('offline-unavailable')).toBeInTheDocument()
+  expect(screen.queryByLabelText('loading')).not.toBeInTheDocument()
+  expect(screen.queryByText('List is empty')).not.toBeInTheDocument()
 })
 
 it('every row opens the preview; a foreign transaction shows disabled Edit/Delete', async () => {
@@ -272,7 +282,7 @@ it("a tag's Uncategorized child requests uncategorized=1 and tagId, and no categ
   expect(params.has('categoryId')).toBe(false)
 })
 
-it("a partner's row previews with its reporting tags", async () => {
+it("a partner's row previews with its labels", async () => {
   // not in the caller's own transaction list, so the preview is SYNTHESIZED
   // from the budget wire — which now carries labelIds
   server.use(

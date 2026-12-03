@@ -12,13 +12,14 @@ import { useIsCompact } from '@/hooks/useIsCompact'
 import { useNavigate } from 'react-router'
 import { RouterPage } from '@/app/router-pages'
 import { SEMVER } from '@/lib/version'
-import { dayKey, formatDayHeading } from '@/lib/datetime'
+import { formatAccessDate } from '@/lib/access'
 import { useUserData, useAccessState } from '@/features/user/queries'
 import { useOpenBillingPortal } from '@/features/access/useOpenBillingPortal'
 import { useFullReload, useFullReloadPending } from '@/features/transactions/useFullReload'
 import { useInstallApp } from '@/features/install/useInstallApp'
 import { InstallInstructionsDialog } from '@/features/install/InstallInstructionsDialog'
 import { useUiStore } from '@/app/uiStore'
+import { OfflineNotice } from '@/components/OfflineNotice'
 
 function MenuGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -97,6 +98,7 @@ export function SettingsPage() {
       ) : (
         <h1 className="text-xl font-semibold">{t('settings.page.header_desktop')}</h1>
       )}
+      <OfflineNotice className="max-w-md" />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="flex max-w-md flex-col gap-2">
@@ -137,13 +139,26 @@ export function SettingsPage() {
               <MenuRow
                 accent={access.state === 'full_access' ? 'hover' : 'rest'}
                 label={t('subscription.settings.portal')}
+                disabled={portal.disabled}
                 onClick={() => {
-                  if (!portal.pending) portal.open()
+                  if (!portal.disabled) portal.open()
                 }}
                 trailing={
-                  access.state === 'trial' ? (
+                  access.renewing ? (
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {access.renewsAt
+                        ? t('subscription.settings.status.renews', { date: formatAccessDate(access.renewsAt, i18n.language) })
+                        : t('subscription.settings.status.active')}
+                    </span>
+                  ) : access.endsAt ? (
                     <span className="shrink-0 text-xs text-econumo-link/80">
-                      {t('subscription.settings.status.trial', { date: formatDayHeading(dayKey(access.accessUntil), i18n.language) })}
+                      {t('subscription.settings.status.trial', { date: formatAccessDate(access.endsAt, i18n.language) })}
+                    </span>
+                  ) : access.state === 'trial' && access.billingSettled ? (
+                    <span className="shrink-0 text-xs text-econumo-link/80">
+                      {t(access.onTrial ? 'subscription.settings.status.trial_ends' : 'subscription.settings.status.trial', {
+                        date: formatAccessDate(access.accessUntil, i18n.language),
+                      })}
                     </span>
                   ) : access.state === 'readonly' ? (
                     <span className="shrink-0 text-xs text-destructive">{t('subscription.settings.status.readonly')}</span>
@@ -158,7 +173,7 @@ export function SettingsPage() {
               accent="hover"
               label={t('install.menu_item')}
               trailing={<Download className="size-4 shrink-0 text-muted-foreground" />}
-              onClick={() => install.start('settings')}
+              onClick={() => void install.start('settings')}
             />
           ) : null}
 
@@ -231,6 +246,7 @@ export function SettingsPage() {
         question={t('auth.sign_out.question')}
         confirmLabel={t('auth.sign_out.action.logout')}
         cancelLabel={t('auth.sign_out.action.cancel')}
+        offlineOk
       />
     </div>
   )

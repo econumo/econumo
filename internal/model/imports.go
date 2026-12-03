@@ -141,7 +141,20 @@ type ImportTransactionLink struct {
 	AppliedTagID          *vo.Id
 	AppliedRuleID         *vo.Id
 	ImportedAt            time.Time
+	AssignedBy            ImportAssignedBy
 }
+
+// ImportAssignedBy says who wrote the transaction's current classification
+// through the import system. None covers the import's own data, an adopted
+// transaction, a queued row the user filled in and a skip: a skip rule's id
+// sits on AppliedRuleID without classifying anything.
+type ImportAssignedBy string
+
+const (
+	ImportAssignedByNone ImportAssignedBy = ""
+	ImportAssignedByRule ImportAssignedBy = "rule"
+	ImportAssignedByAI   ImportAssignedBy = "ai"
+)
 
 // A queued row is not "seen": the user has not decided yet, so the same
 // external id may be re-offered by a later sync.
@@ -166,19 +179,26 @@ type IngestEvent struct {
 
 // ImportCandidate is an existing transaction the matcher may adopt, with the
 // ledger rows already pointing at it.
+//
+// A transfer is presented as the leg the matched account sees: expense with
+// the source amount on its source account, income with the recipient amount
+// on its recipient account. Transfer marks it so a link from the other leg
+// does not hide it.
 type ImportCandidate struct {
 	TransactionID vo.Id
 	Type          TransactionType
+	Transfer      bool
 	Amount        string
 	SpentAt       time.Time
 	Links         []ImportCandidateLink
 }
 
 type ImportCandidateLink struct {
-	SourceID       vo.Id
-	Provider       string
-	ExternalAmount string
-	ExternalPayee  string
+	SourceID          vo.Id
+	Provider          string
+	ExternalAccountID string
+	ExternalAmount    string
+	ExternalPayee     string
 }
 
 // ExternalAccount is a pull provider's account row before it is linked to an
@@ -248,4 +268,26 @@ type ImportClassification struct {
 	TagID      *vo.Id
 	LabelIDs   []vo.Id
 	RuleID     *vo.Id // the first classify rule that contributed, nil when none fired
+}
+
+const (
+	ImportSuggestionStatusOpen     = "open"
+	ImportSuggestionStatusAccepted = "accepted"
+)
+
+type ImportSuggestion struct {
+	ID         vo.Id
+	UserID     vo.Id // the account owner
+	MatchField string
+	MatchText  string // normalized
+	CategoryID *vo.Id
+	PayeeID    *vo.Id
+	// PayeeName is a payee the owner does not have yet, for a well-known
+	// merchant; set only when PayeeID is nil.
+	PayeeName *string
+	Type      TransactionType // expense or income: every row it offers is of this type
+	Status    string
+	LinkIDs   []vo.Id // filled by the read methods
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }

@@ -17,7 +17,7 @@
 {"success":false,"message":"Import link not found","code":0,"errors":{}}
 
 == import-queued-event POST /api/v1/import/import-queued-event [owner] -> 200
-{"success":true,"message":"","data":{"item":{"id":"<generated-uuid>","author":{"id":"11111111-1111-1111-1111-111111111111","avatar":"diamond:sky","name":"User 1111"},"type":"expense","accountId":"a0000000-0000-0000-0000-000000000001","accountRecipientId":null,"amount":"12.5","amountRecipient":"12.5","categoryId":"c0000000-0000-0000-0000-000000000001","description":"Shop (wallet)","payeeId":"20000000-0000-0000-0000-000000000001","tagId":null,"date":"<datetime>","recurringId":null,"labelIds":[],"isImported":1,"sortKey":"a0","recipientSortKey":null},"accounts":[{"id":"a0000000-0000-0000-0000-000000000001","owner":{"id":"11111111-1111-1111-1111-111111111111","avatar":"diamond:sky","name":"User 1111"},"folderId":"f0000000-0000-0000-0000-000000000001","name":"Cash","position":1,"currency":{"id":"dffc2a06-6f29-4704-8575-31709adee926","code":"USD","name":"US Dollar","symbol":"$","fractionDigits":2},"balance":"975","type":2,"icon":"wallet","sharedAccess":[],"transactionsRevision":1,"transactionsCount":3},{"id":"a0000000-0000-0000-0000-000000000002","owner":{"id":"22222222-2222-2222-2222-222222222222","avatar":"diamond:sky","name":"User 2222"},"folderId":null,"name":"Shared","position":0,"currency":{"id":"dffc2a06-6f29-4704-8575-31709adee926","code":"USD","name":"US Dollar","symbol":"$","fractionDigits":2},"balance":"0","type":2,"icon":"wallet","sharedAccess":[{"user":{"id":"11111111-1111-1111-1111-111111111111","avatar":"diamond:sky","name":"User 1111"},"role":"user","isAccepted":1}],"transactionsRevision":0,"transactionsCount":0}]}}
+{"success":true,"message":"","data":{"item":{"id":"<generated-uuid>","author":{"id":"11111111-1111-1111-1111-111111111111","avatar":"diamond:sky","name":"User 1111"},"type":"expense","accountId":"a0000000-0000-0000-0000-000000000001","accountRecipientId":null,"amount":"12.5","amountRecipient":"12.5","categoryId":"c0000000-0000-0000-0000-000000000001","description":"Shop (wallet)","payeeId":"20000000-0000-0000-0000-000000000001","tagId":null,"date":"<datetime>","recurringId":null,"labelIds":[],"isImported":1,"isAiAssigned":0,"sortKey":"a0","recipientSortKey":null},"accounts":[{"id":"a0000000-0000-0000-0000-000000000001","owner":{"id":"11111111-1111-1111-1111-111111111111","avatar":"diamond:sky","name":"User 1111"},"folderId":"f0000000-0000-0000-0000-000000000001","name":"Cash","position":1,"currency":{"id":"dffc2a06-6f29-4704-8575-31709adee926","code":"USD","name":"US Dollar","symbol":"$","fractionDigits":2},"balance":"975","type":2,"icon":"wallet","sharedAccess":[],"transactionsRevision":1,"transactionsCount":3},{"id":"a0000000-0000-0000-0000-000000000002","owner":{"id":"22222222-2222-2222-2222-222222222222","avatar":"diamond:sky","name":"User 2222"},"folderId":null,"name":"Shared","position":0,"currency":{"id":"dffc2a06-6f29-4704-8575-31709adee926","code":"USD","name":"US Dollar","symbol":"$","fractionDigits":2},"balance":"0","type":2,"icon":"wallet","sharedAccess":[{"user":{"id":"11111111-1111-1111-1111-111111111111","avatar":"diamond:sky","name":"User 1111"},"role":"user","isAccepted":1}],"transactionsRevision":0,"transactionsCount":0}]}}
 
 == err:import-queued-event-again POST /api/v1/import/import-queued-event [owner] -> 400
 {"success":false,"message":"This event is not waiting for review.","code":400,"errors":{}}
@@ -45,4 +45,19 @@
 
 == get-queued-event-list-final GET /api/v1/import/get-queued-event-list [owner] -> 200
 {"success":true,"message":"","data":{"queued":[{"linkId":"0d000000-0000-0000-0000-000000000003","sourceId":"0c000000-0000-0000-0000-000000000001","externalAccountId":"eurocard","accountId":"","payee":"Bakery","amount":"3","currency":"EUR","type":"expense","postedAt":"<datetime>","reason":"unmapped"}],"skipped":[],"failed":[]}}
+
+== err:reimport-link-live POST /api/v1/import/reimport-link [owner] -> 400
+{"success":false,"message":"This transaction was not deleted.","code":400,"errors":{}}
+
+== err:reimport-link-foreign POST /api/v1/import/reimport-link [guest] -> 400
+{"success":false,"message":"Import link not found","code":0,"errors":{}}
+
+== err:reimport-link-blank POST /api/v1/import/reimport-link [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"linkId":["This value should not be blank."]}}
+
+== reimport-link POST /api/v1/import/reimport-link [owner] -> 200
+{"success":true,"message":"","data":{"status":"created","eventId":"0e000000-0000-0000-0000-000000000003"}}
+
+== get-run-after-reimport GET /api/v1/import/get-run?id=0c000000-0000-0000-0000-000000000003 [owner] -> 200
+{"success":true,"message":"","data":{"item":{"id":"0c000000-0000-0000-0000-000000000003","sourceId":"0c000000-0000-0000-0000-000000000002","provider":"simplefin","status":"completed","trigger":"manual","importedCount":2,"matchedCount":0,"amountsUpdatedCount":0,"queuedCount":0,"skippedCount":0,"failedCount":0,"errors":[],"startedAt":"<datetime>","finishedAt":"<datetime>"},"links":[{"id":"<generated-uuid>","externalAccountId":"ACT-CHK","externalTransactionId":"seed-1","transactionId":"d0000000-0000-0000-0000-000000000002","status":"linked","externalPayee":"Seeded Shop","externalAmount":"12.5","externalCurrency":"USD","externalPostedAt":"<datetime>"},{"id":"0d000000-0000-0000-0000-000000000005","externalAccountId":"ACT-CHK","externalTransactionId":"seed-0","transactionId":"<generated-uuid>","status":"linked","externalPayee":"Deleted Later","externalAmount":"3","externalCurrency":"USD","externalPostedAt":"<datetime>"}]}}
 

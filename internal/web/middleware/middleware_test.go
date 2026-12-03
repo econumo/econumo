@@ -150,7 +150,7 @@ func TestCORS_Preflight_ShortCircuits(t *testing.T) {
 	if got := hdr.Get("Access-Control-Allow-Methods"); got != "OPTIONS, POST, GET" {
 		t.Fatalf("Allow-Methods=%q", got)
 	}
-	if got := hdr.Get("Access-Control-Allow-Headers"); got != "Content-Type, Authorization, X-Timezone, X-Request-Id" {
+	if got := hdr.Get("Access-Control-Allow-Headers"); got != "Content-Type, Authorization, X-Timezone, X-Request-Id, Idempotency-Key" {
 		t.Fatalf("Allow-Headers=%q", got)
 	}
 	// Retry-After must stay exposed: a cross-origin SPA cannot read it otherwise,
@@ -664,6 +664,14 @@ func TestReadonlyReachesBillingLink(t *testing.T) {
 // that only works while you are paying is not an objection.
 func TestReadonlyMayUpdateAnalytics(t *testing.T) {
 	rec, ran := authRequest(t, http.MethodPost, "/api/v1/user/update-analytics", readonlyStub())
+	if !ran || rec.Code == http.StatusPaymentRequired {
+		t.Fatalf("status = %d, ran = %v, want the handler to run", rec.Code, ran)
+	}
+}
+
+// Opting out of AI is a privacy choice, so a lapsed user can still make it.
+func TestReadonlyMayUpdateAI(t *testing.T) {
+	rec, ran := authRequest(t, http.MethodPost, "/api/v1/user/update-ai", readonlyStub())
 	if !ran || rec.Code == http.StatusPaymentRequired {
 		t.Fatalf("status = %d, ran = %v, want the handler to run", rec.Code, ran)
 	}

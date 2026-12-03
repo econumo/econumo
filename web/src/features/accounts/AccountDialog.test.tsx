@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
@@ -8,6 +8,7 @@ import { queryKeys } from '@/app/queryKeys'
 import { useUiStore } from '@/app/uiStore'
 import { AccountDialog } from './AccountDialog'
 import type { AccountDto } from '@/api/dto/account'
+import * as metrics from '@/lib/metrics'
 
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
@@ -17,8 +18,12 @@ function mockMatchMedia() {
   }))
 }
 
-function renderDialog() {
+// accounts: already cached when the dialog mounts, so no fetch of them can land over a test's values
+function renderDialog(accounts?: unknown[]) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  if (accounts) {
+    queryClient.setQueryData(queryKeys.accounts, accounts)
+  }
   render(
     <QueryClientProvider client={queryClient}>
       <AccountDialog />
@@ -189,8 +194,8 @@ it('edit mode seeds the raw balance and posts updatedAt in Y-m-d H:i:s', async (
     }),
   )
   const user = userEvent.setup()
-  renderDialog()
   const account = { ...fixtureAccounts[0], balance: 1234.5 } as unknown as AccountDto
+  renderDialog([account])
   useUiStore.getState().openAccountModal({ account })
 
   await screen.findByText('Edit account')
@@ -274,4 +279,130 @@ it('has no savings switch and sends no type on create or update', async () => {
   await user.click(screen.getByRole('button', { name: 'Update' }))
   await waitFor(() => expect(bodies).toHaveLength(2))
   expect(bodies[1]).not.toHaveProperty('type')
+})
+
+it('follows the stored balance when a waiting change is confirmed while the dialog is open', async () => {
+  let body: Record<string, unknown> | undefined
+  server.use(
+    http.post('*/api/v1/account/update-account', async ({ request }) => {
+      body = (await request.json()) as Record<string, unknown>
+      return HttpResponse.json({ success: true, message: '', data: { item: fixtureAccounts[0], transaction: null } })
+    }),
+  )
+  const user = userEvent.setup()
+  const queryClient = renderDialog([{ ...fixtureAccounts[0], balance: '100.5' }])
+  useUiStore.getState().openAccountModal({ account: { ...fixtureAccounts[0], balance: '90.5' } as unknown as AccountDto })
+  await screen.findByText('Edit account')
+  expect(screen.getByLabelText('Balance')).toHaveValue('100.50')
+
+  act(() => queryClient.setQueryData(queryKeys.accounts, [{ ...fixtureAccounts[0], balance: '90.5' }]))
+  expect(screen.getByLabelText('Balance')).toHaveValue('90.50')
+
+  await user.click(screen.getByRole('button', { name: 'Update' }))
+  await waitFor(() => expect(body).toBeDefined())
+  expect(Number(body!.balance)).toBe(90.5)
+})
+
+it('keeps a balance the user typed when the stored one moves', async () => {
+  const user = userEvent.setup()
+  const queryClient = renderDialog([{ ...fixtureAccounts[0], balance: '100.5' }])
+  // the user arriving re-seeds the form, which is not what this is about
+  await waitFor(() => expect(queryClient.getQueryState(queryKeys.user)?.status).toBe('success'))
+  useUiStore.getState().openAccountModal({ account: { ...fixtureAccounts[0], balance: '90.5' } as unknown as AccountDto })
+  await screen.findByText('Edit account')
+  const balanceField = screen.getByLabelText('Balance')
+  await user.clear(balanceField)
+  await user.type(balanceField, '42')
+
+  act(() => queryClient.setQueryData(queryKeys.accounts, [{ ...fixtureAccounts[0], balance: '90.5' }]))
+  expect(balanceField).toHaveValue('42')
+})
+
+it('renaming an account with a waiting change sends the stored balance, not the overlaid one', async () => {
+  let body: Record<string, unknown> | undefined
+  server.use(
+    http.post('*/api/v1/account/update-account', async ({ request }) => {
+      body = (await request.json()) as Record<string, unknown>
+      return HttpResponse.json({ success: true, message: '', data: { item: fixtureAccounts[0], transaction: null } })
+    }),
+  )
+  const user = userEvent.setup()
+  // the cache holds what the server stores; the list handed to the dialog also counts a waiting expense of 10
+  renderDialog([{ ...fixtureAccounts[0], balance: '100.5' }])
+  useUiStore.getState().openAccountModal({ account: { ...fixtureAccounts[0], balance: '90.5' } as unknown as AccountDto })
+
+  await screen.findByText('Edit account')
+  expect(screen.getByLabelText('Balance')).toHaveValue('100.50')
+  await user.type(screen.getByLabelText('Name'), ' 2')
+  await user.click(screen.getByRole('button', { name: 'Update' }))
+  await waitFor(() => expect(body).toBeDefined())
+  expect(Number(body!.balance)).toBe(100.5)
+})
+
+describe('icon suggestion', () => {
+  let asked: URLSearchParams[]
+  let posted: Record<string, unknown> | undefined
+
+  beforeEach(() => {
+    window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
+    asked = []
+    posted = undefined
+    server.use(
+      http.get('*/api/v1/onboarding/suggest-icon', ({ request }) => {
+        const params = new URL(request.url).searchParams
+        asked.push(params)
+        return HttpResponse.json({ success: true, message: '', data: { icon: 'savings' } })
+      }),
+      ...(['create', 'update'] as const).map((verb) =>
+        http.post(`*/api/v1/account/${verb}-account`, async ({ request }) => {
+          posted = (await request.json()) as Record<string, unknown>
+          return HttpResponse.json({ success: true, message: '', data: { item: fixtureAccounts[0], transaction: null } })
+        }),
+      ),
+    )
+  })
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('a new account takes the icon suggested for its name and currency', async () => {
+    const track = vi.spyOn(metrics, 'trackEvent').mockImplementation(() => undefined)
+    const user = userEvent.setup()
+    renderDialog()
+    useUiStore.getState().openAccountModal({})
+    await screen.findByText('New account')
+    await user.type(screen.getByLabelText('Name'), 'Tagesgeld')
+    await waitFor(() => expect(track).toHaveBeenCalledWith(metrics.METRICS.ICON_SUGGESTION_APPLIED, { kind: 'account', source: 'dialog' }), { timeout: 3000 })
+    expect(Object.fromEntries(asked[0])).toEqual({ kind: 'account', name: 'Tagesgeld', currency: 'USD' })
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(posted).toBeDefined())
+    expect(posted!.icon).toBe('savings')
+  })
+
+  it('an icon the user picked stays', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    useUiStore.getState().openAccountModal({})
+    await screen.findByText('New account')
+    await user.click(screen.getByRole('option', { name: 'wallet' }))
+    await user.type(screen.getByLabelText('Name'), 'Tagesgeld')
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(posted).toBeDefined())
+    expect(posted!.icon).toBe('wallet')
+    expect(asked).toHaveLength(0)
+  })
+
+  it('editing an account never asks', async () => {
+    const user = userEvent.setup()
+    renderDialog([fixtureAccounts[0]])
+    useUiStore.getState().openAccountModal({ account: fixtureAccounts[0] as unknown as AccountDto })
+    await screen.findByText('Edit account')
+    await user.clear(screen.getByLabelText('Name'))
+    await user.type(screen.getByLabelText('Name'), 'Tagesgeld')
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    await user.click(screen.getByRole('button', { name: 'Update' }))
+    await waitFor(() => expect(posted).toBeDefined())
+    expect(posted!.icon).toBe(fixtureAccounts[0].icon)
+    expect(asked).toHaveLength(0)
+  })
 })

@@ -135,6 +135,35 @@ func (q *Queries) ListCategoriesByOwner(ctx context.Context, userID string) ([]C
 	return items, nil
 }
 
+const lockCategoryRow = `-- name: LockCategoryRow :one
+SELECT id FROM categories WHERE id = $1 FOR UPDATE
+`
+
+// Taken by a delete or merge after the debt budgets are locked and before the
+// debts attached to the category are deleted or moved: FOR UPDATE conflicts
+// with the FOR KEY SHARE a debt create takes on the row, so the delete or
+// merge waits for that write to commit and then sees its debt.
+func (q *Queries) LockCategoryRow(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRowContext(ctx, lockCategoryRow, id)
+	err := row.Scan(&id)
+	return id, err
+}
+
+const lockKeptCategoryRow = `-- name: LockKeptCategoryRow :one
+SELECT id FROM categories WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// The merge target's lock. The target is kept, so it needs no FOR UPDATE, and
+// FOR NO KEY UPDATE lets the FOR KEY SHARE of a foreign key check pass: a
+// transaction moved onto the target while the merge runs does not wait on it
+// holding its row, which the merge's reassignment would then wait for
+// (deadlock).
+func (q *Queries) LockKeptCategoryRow(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRowContext(ctx, lockKeptCategoryRow, id)
+	err := row.Scan(&id)
+	return id, err
+}
+
 const reassignCategoryRecurring = `-- name: ReassignCategoryRecurring :exec
 
 UPDATE recurring_transactions SET category_id = $1 WHERE category_id = $2
@@ -164,6 +193,35 @@ type ReassignCategoryTransactionsParams struct {
 func (q *Queries) ReassignCategoryTransactions(ctx context.Context, arg ReassignCategoryTransactionsParams) error {
 	_, err := q.db.ExecContext(ctx, reassignCategoryTransactions, arg.CategoryID, arg.CategoryID_2)
 	return err
+}
+
+const replaceCategoryIcon = `-- name: ReplaceCategoryIcon :execrows
+UPDATE categories SET icon = $1, updated_at = $2
+WHERE id = $3 AND user_id = $4 AND icon = $5
+`
+
+type ReplaceCategoryIconParams struct {
+	Icon      string
+	UpdatedAt time.Time
+	ID        string
+	UserID    string
+	Icon_2    string
+}
+
+// A compare-and-set on the icon: a category whose icon changed since it was
+// read is left alone, and nothing is written.
+func (q *Queries) ReplaceCategoryIcon(ctx context.Context, arg ReplaceCategoryIconParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, replaceCategoryIcon,
+		arg.Icon,
+		arg.UpdatedAt,
+		arg.ID,
+		arg.UserID,
+		arg.Icon_2,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const upsertCategory = `-- name: UpsertCategory :exec
