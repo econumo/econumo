@@ -164,7 +164,9 @@ Each person using the computer is a user of the app's own database. The window o
 - **Every user is connected to every other** (`ECONUMO_AUTO_CONNECT`, always on here), so
   sharing an account or a budget offers the other users directly. There is no Shared access
   page and no invite code. Users that existed before (a database copied from a server) are
-  connected with `connection:connect-all`.
+  connected with `connection:connect-all`. It skips users whose email was never verified
+  (possible on a server with `ECONUMO_EMAIL_VERIFICATION`); run
+  `Econumo user:verify-email <email>` for each of them first.
 - The user list needs the window's per-launch key. The same address opened in an ordinary
   browser shows the email + password sign-in instead, which works only for users with a
   password.
