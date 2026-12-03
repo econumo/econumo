@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { prepareRows, type WizardAnswers } from './prepare'
-import { prepareStatementUpload, routeFile, statementAnswers, statementToParsed, type StatementInfo } from './statement'
-import { MAX_FILE_SIZE } from './parse'
+import { prepareStatementUpload, readsAsTable, routeFile, statementAnswers, statementKind, statementToParsed, type StatementInfo } from './statement'
+import { MAX_FILE_SIZE, parseCsvText } from './parse'
 
 const file = (name: string, type = '') => new File(['x'], name, { type })
 
@@ -19,7 +19,10 @@ const currencies = [
 ]
 const headers = { date: 'Date', description: 'Description', amount: 'Amount' }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 describe('routeFile', () => {
   it.each([
@@ -32,6 +35,29 @@ describe('routeFile', () => {
     [file('a.zip'), 'other'],
   ])('%#', (f, route) => {
     expect(routeFile(f)).toBe(route)
+  })
+})
+
+describe('statementKind', () => {
+  it('reads the type in any case', () => {
+    expect(statementKind(file('scan', 'Application/PDF'))).toBe('pdf')
+    expect(statementKind(file('notes', 'TEXT/PLAIN'))).toBe('text')
+    expect(statementKind(file('photo', 'image/png'))).toBe('image')
+  })
+})
+
+describe('readsAsTable', () => {
+  it('takes a table whose rows follow the header', () => {
+    expect(readsAsTable(parseCsvText('Date,Amount,Details\n2026-01-02,-5.50,Coffee\n2026-01-03,100.00,Salary\n'))).toBe(true)
+  })
+
+  it('refuses prose whose first line only happens to hold a comma', () => {
+    expect(readsAsTable(parseCsvText('ACME Bank, N.A.\nStatement for March\n02.01 Coffee 5.50\n03.01 Salary 100.00\n'))).toBe(false)
+  })
+
+  it('refuses a single column or a single row', () => {
+    expect(readsAsTable(parseCsvText('Statement\nCoffee\nSalary\n'))).toBe(false)
+    expect(readsAsTable(parseCsvText('Date,Amount\n2026-01-02,-5.50\n'))).toBe(false)
   })
 })
 
@@ -82,6 +108,17 @@ describe('prepareStatementUpload', () => {
     expect(await prepareStatementUpload(big)).toEqual({ error: 'too_big' })
   })
 
+  it('sends a legacy-encoded text file as the UTF-8 text it shows', async () => {
+    // "Кофе -5.50\nЗарплата 100.00" in Windows-1251
+    const bytes = new Uint8Array([0xca, 0xee, 0xf4, 0xe5, 0x20, 0x2d, 0x35, 0x2e, 0x35, 0x30, 0x0a, 0xc7, 0xe0, 0xf0, 0xef, 0xeb, 0xe0, 0xf2, 0xe0, 0x20, 0x31, 0x30, 0x30, 0x2e, 0x30, 0x30])
+    const out = await prepareStatementUpload(new File([bytes], 'march.txt', { type: 'text/plain' }))
+    expect(out).toBeInstanceOf(File)
+    expect((out as File).name).toBe('march.txt')
+    expect((out as File).type).toBe('text/plain')
+    const sent = new Uint8Array(await (out as File).arrayBuffer())
+    expect(new TextDecoder('utf-8', { fatal: true }).decode(sent)).toBe('Кофе -5.50\nЗарплата 100.00')
+  })
+
   it('refuses an image the browser cannot decode', async () => {
     vi.stubGlobal('createImageBitmap', vi.fn().mockRejectedValue(new Error('bad')))
     expect(await prepareStatementUpload(file('a.heic'))).toEqual({ error: 'unsupported' })
@@ -89,12 +126,18 @@ describe('prepareStatementUpload', () => {
 
   it('converts a decodable image to a scaled JPEG file', async () => {
     const close = vi.fn()
-    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 4800, height: 2400, close }))
-    const drawImage = vi.fn()
+    const decode = vi.fn().mockResolvedValue({ width: 4800, height: 2400, close })
+    vi.stubGlobal('createImageBitmap', decode)
+    const painted: string[] = []
+    const ctx = {
+      fillStyle: '',
+      fillRect: vi.fn(() => painted.push(`fill ${ctx.fillStyle}`)),
+      drawImage: vi.fn(() => painted.push('image')),
+    }
     const canvas = {
       width: 0,
       height: 0,
-      getContext: () => ({ drawImage }),
+      getContext: () => ctx,
       toBlob: (cb: (b: Blob) => void, type: string) => cb(new Blob(['jpg'], { type })),
     }
     const real = document.createElement.bind(document)
@@ -104,7 +147,10 @@ describe('prepareStatementUpload', () => {
     expect((out as File).name).toBe('Scan.jpg')
     expect((out as File).type).toBe('image/jpeg')
     expect([canvas.width, canvas.height]).toEqual([2400, 1200])
+    expect(decode).toHaveBeenCalledWith(expect.any(File), { imageOrientation: 'from-image' })
+    // a transparent PNG lands on white, not on JPEG's black
+    expect(painted).toEqual(['fill #fff', 'image'])
+    expect(ctx.fillRect).toHaveBeenCalledWith(0, 0, 2400, 1200)
     expect(close).toHaveBeenCalled()
-    vi.restoreAllMocks()
   })
 })

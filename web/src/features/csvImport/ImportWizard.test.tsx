@@ -979,7 +979,7 @@ describe('statement files', () => {
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_STATEMENT_DECLINED)
   })
 
-  it('while a statement is read, the first-row notice is not shown', async () => {
+  it('while a statement awaits consent or is read, the first-row notice is not shown', async () => {
     const { gate, release } = deferred()
     withStatements(async () => {
       await gate
@@ -987,8 +987,9 @@ describe('statement files', () => {
     })
     renderWizard({ client: known(), initialFile: pdf() })
     const user = userEvent.setup()
-    expect(await screen.findByText("To recognize the columns, Econumo sends the file's first row to AI.")).toBeInTheDocument()
-    await user.click(within(await consent()).getByRole('button', { name: 'Read with AI' }))
+    const dialog = await consent()
+    expect(screen.queryByText("To recognize the columns, Econumo sends the file's first row to AI.")).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Read with AI' }))
     await screen.findByRole('status')
     expect(screen.queryByText("To recognize the columns, Econumo sends the file's first row to AI.")).not.toBeInTheDocument()
     release()
@@ -1004,6 +1005,16 @@ describe('statement files', () => {
     await user.click(screen.getByRole('button', { name: /^Check/ }))
     expect(await screen.findByText(/Only the first 2 transactions were read/)).toBeInTheDocument()
     expect(trackEvent).toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_STATEMENT_READ, { kind: 'pdf', complete: false })
+  })
+
+  it('a statement cut short after one row says so in the singular', async () => {
+    withStatements(() => HttpResponse.json({ success: true, message: '', data: { ...STATEMENT, rows: STATEMENT.rows.slice(0, 1), complete: 0 } }))
+    renderWizard({ client: known(), initialFile: pdf() })
+    const user = userEvent.setup()
+    await user.click(within(await consent()).getByRole('button', { name: 'Read with AI' }))
+    await screen.findByRole('heading', { name: 'Which account are these transactions from?' })
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    expect(await screen.findByText(/Only the first transaction was read;/)).toBeInTheDocument()
   })
 
   it('shows unreadable and stays on file', async () => {
@@ -1173,22 +1184,43 @@ describe('statement files', () => {
     expect(calls.read).toBe(0)
   })
 
-  it('with statements not offered a text file is unreadable and nothing is asked', async () => {
-    let asked = 0
+  it('a prose statement whose first line holds a comma asks for consent', async () => {
+    const calls = withStatements()
+    renderWizard({ client: known(), initialFile: txt('ACME Bank, N.A.\nStatement for March\n02.01 Coffee 5.50\n03.01 Salary 100.00\n') })
+    expect(await consent()).toBeInTheDocument()
+    expect(calls.columns).toBe(0)
+    expect(calls.read).toBe(0)
+  })
+
+  function withoutStatements() {
     window.econumoConfig = { AI_ENABLED: true }
+    const calls = { read: 0 }
     server.use(
-      http.get('*/api/v1/transaction/suggest-import-columns', () => {
-        asked++
-        return HttpResponse.json({ success: true, message: '', data: { roles: {} } })
-      }),
+      http.get('*/api/v1/transaction/suggest-import-columns', () => HttpResponse.json({ success: true, message: '', data: { roles: {} } })),
       http.post('*/api/v1/transaction/read-statement', () => {
-        asked++
+        calls.read++
         return HttpResponse.json({ success: true, message: '', data: STATEMENT })
       }),
     )
-    renderWizard({ initialFile: txt(BANK) })
-    expect(await screen.findByRole('alert')).toHaveTextContent("This file couldn't be read as a spreadsheet (CSV)")
+    return calls
+  }
+
+  it('with statements not offered a text table loads as before', async () => {
+    const calls = withoutStatements()
+    renderWizard({ client: known(), initialFile: txt(BANK) })
+    expect(await screen.findByRole('heading', { name: 'Which account are these transactions from?' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Read this statement with AI?' })).not.toBeInTheDocument()
-    expect(asked).toBe(0)
+    expect(calls.read).toBe(0)
+  })
+
+  it('with statements not offered a prose text file is never read as a statement', async () => {
+    const calls = withoutStatements()
+    renderWizard({ client: known(), initialFile: txt('ACME Bank, N.A.\nStatement for March\n02.01 Coffee 5.50\n') })
+    await screen.findByLabelText('Choose a file')
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(screen.queryByRole('dialog', { name: 'Read this statement with AI?' })).not.toBeInTheDocument()
+    expect(calls.read).toBe(0)
   })
 })

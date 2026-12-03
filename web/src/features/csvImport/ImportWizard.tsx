@@ -21,7 +21,7 @@ import { profileColumns, type ColumnProfile } from './columns'
 import { withAccountCurrencies } from './fileCurrency'
 import { applyAiGuess, initialAnswers, isEconumoExport, redetectFormats } from './guess'
 import { readCsvFile, type ParsedFile } from './parse'
-import { prepareStatementUpload, routeFile, STATEMENT_ACCEPT, statementAnswers, statementKind, statementToParsed, type StatementInfo } from './statement'
+import { prepareStatementUpload, readsAsTable, routeFile, STATEMENT_ACCEPT, statementAnswers, statementKind, statementToParsed, type StatementInfo } from './statement'
 import { StatementConsent } from './StatementConsent'
 import { useStatementRead } from './useStatementRead'
 import { useStatementsOffered } from './useStatementsOffered'
@@ -166,32 +166,29 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     // picking the file again is how the user tries again after the accounts failed to load
     if (accountsQuery.isError) void accountsQuery.refetch()
     const token = readToken.current
-    if (routeFile(picked) === 'statement') {
-      // never through the CSV reader: nothing of a statement may reach the column guess
-      if (!statementsOffered) {
-        setFileError('unreadable')
-        return
-      }
-      const kind = statementKind(picked)
-      if (kind === 'text') {
-        const parsed = await readCsvFile(picked)
-        if (token !== readToken.current) return
-        if (!('error' in parsed) && parsed.header.length >= 2) {
-          setLoaded({ file: parsed, fileName: picked.name, profiles: profileColumns(parsed) })
-          return
-        }
-      }
+    const kind = routeFile(picked) === 'statement' ? statementKind(picked) : null
+    const offerStatement = async (readKind: StatementInfo['kind']) => {
       const prepared = await prepareStatementUpload(picked)
       if (token !== readToken.current) return
       if ('error' in prepared) {
         setFileError(prepared.error)
         return
       }
-      statement.offer({ file: prepared, name: picked.name, kind })
+      statement.offer({ file: prepared, name: picked.name, kind: readKind })
+    }
+    // a PDF or an image never goes through the CSV reader: nothing of it may reach the column guess
+    if (kind === 'pdf' || kind === 'image') {
+      if (!statementsOffered) setFileError('unreadable')
+      else await offerStatement(kind)
       return
     }
     const parsed = await readCsvFile(picked)
     if (token !== readToken.current) return
+    // a text file that is not a real table is a statement for the AI, and must not reach the column guess
+    if (kind === 'text' && statementsOffered && ('error' in parsed || !readsAsTable(parsed))) {
+      await offerStatement(kind)
+      return
+    }
     if ('error' in parsed) {
       setFileError(parsed.error)
       return
@@ -547,7 +544,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
             reading={statement.reading || (loaded !== null && answers === null && !accountsFailed)}
             error={fileError}
             serverError={statement.error}
-            aiNotice={online && !isExport && !statement.reading && !loaded?.statement && isAiEnabled() && userAiImportFilesActive(user)}
+            aiNotice={online && !isExport && statement.pending === null && !loaded?.statement && isAiEnabled() && userAiImportFilesActive(user)}
             accept={statementsOffered ? STATEMENT_ACCEPT : undefined}
             statements={statementsOffered}
             incomplete={loaded?.statement && !loaded.statement.complete ? loaded.statement.rows : null}

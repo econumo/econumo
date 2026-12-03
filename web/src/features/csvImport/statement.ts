@@ -1,7 +1,7 @@
 import { serializeCell } from '@/lib/csv'
 import type { ReadStatementDto } from '@/api/transaction'
 import type { WizardAnswers } from './prepare'
-import { MAX_FILE_SIZE, type ParsedFile } from './parse'
+import { decodeBytes, MAX_FILE_SIZE, type ParsedFile } from './parse'
 
 export const STATEMENT_ACCEPT = '.csv,text/csv,.pdf,application/pdf,.txt,text/plain,image/*'
 
@@ -29,9 +29,19 @@ export interface StatementInfo {
 
 export function statementKind(file: File): StatementInfo['kind'] {
   const name = file.name.toLowerCase()
-  if (name.endsWith('.pdf') || file.type === 'application/pdf') return 'pdf'
-  if (name.endsWith('.txt') || file.type === 'text/plain') return 'text'
+  const type = file.type.toLowerCase()
+  if (name.endsWith('.pdf') || type === 'application/pdf') return 'pdf'
+  if (name.endsWith('.txt') || type === 'text/plain') return 'text'
   return 'image'
+}
+
+// A text file goes the CSV way only when it reads as a real table: a statement's prose
+// ("ACME Bank, N.A.") splits its first line too, but its other lines do not follow it.
+export function readsAsTable(file: ParsedFile): boolean {
+  const width = file.header.length
+  if (width < 2 || file.rows.length < 2) return false
+  const even = file.rows.filter((row) => row.length === width).length
+  return even >= 0.8 * file.rows.length
 }
 
 async function toJpeg(file: File): Promise<File | null> {
@@ -48,6 +58,9 @@ async function toJpeg(file: File): Promise<File | null> {
     canvas.height = Math.max(1, Math.round(bitmap.height * scale))
     const ctx = canvas.getContext('2d')
     if (!ctx) return null
+    // JPEG has no transparency: a transparent PNG's background would turn black
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
     if (!blob) return null
@@ -60,10 +73,15 @@ async function toJpeg(file: File): Promise<File | null> {
 
 export async function prepareStatementUpload(file: File): Promise<File | { error: 'too_big' | 'unsupported' }> {
   let result = file
-  if (statementKind(file) === 'image') {
+  const kind = statementKind(file)
+  if (kind === 'image') {
     const jpeg = await toJpeg(file)
     if (!jpeg) return { error: 'unsupported' }
     result = jpeg
+  } else if (kind === 'text') {
+    if (file.size > MAX_FILE_SIZE) return { error: 'too_big' }
+    // the server reads only UTF-8: a Windows-1251 or -1252 file is sent as the text it shows
+    result = new File([decodeBytes(new Uint8Array(await file.arrayBuffer()))], file.name, { type: 'text/plain' })
   }
   if (result.size > MAX_FILE_SIZE) return { error: 'too_big' }
   return result
