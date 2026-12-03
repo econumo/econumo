@@ -54,6 +54,8 @@ export function flowQueryArgs(p: ReportParams, today = new Date(), budget?: Budg
     return { ...args, step: 'month', from: `${later}-${firstMonth}`, to: `${later}-${lastMonth}`, compareYear: String(earlier) }
   }
   const [y, m] = end.split('-').map(Number)
+  if (p.autoStep) args.step = p.period === 'all' || p.period === 'custom' ? 'auto' : 'month'
+  if (p.period === 'thisYear') args.compareYear = String(y - 1)
   args.from = periodFrom(p, new Date(y, m - 1, 1))
   if (p.period === 'custom' || budget?.endedAt || budget?.periodStartDay && budget.periodStartDay > 1) args.to = last
   return args

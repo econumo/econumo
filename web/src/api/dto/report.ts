@@ -57,6 +57,8 @@ export interface NetWorthReportDto {
 }
 
 export interface SpendingBucketDto {
+  yearChange?: string
+  yearPct?: number
   first: string
   last: string
   total: string
@@ -66,6 +68,7 @@ export interface SpendingBucketDto {
 }
 
 export interface SpendingRowDto {
+  ownerUserId?: Id
   id: string
   kind: string
   name: string
@@ -89,6 +92,9 @@ export interface SpendingSideDto {
 }
 
 export interface SpendingDto {
+  step?: 'month' | 'quarter' | 'year'
+  through?: string
+  previousThrough?: string
   from: string
   to: string
   previousFrom: string

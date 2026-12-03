@@ -2283,6 +2283,10 @@
       "breakdown": "Breakdown",
       "trend": "Trend",
       "details": "Details",
+      "earlier": "Earlier period",
+      "annual_change": "Year-over-year change",
+      "to_date": "To date",
+      "cutoffs": "Through {later} and {earlier}",
       "incomplete_history": "There isn’t enough earlier history to compare this period."
     },
     "drill": {

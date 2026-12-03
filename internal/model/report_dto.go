@@ -27,12 +27,13 @@ type ReportRow struct {
 }
 
 type ReportChildRow struct {
-	Id         string   `json:"id"`
-	Kind       string   `json:"kind"`
-	Name       string   `json:"name"`
-	Icon       string   `json:"icon"`
-	IsArchived int      `json:"isArchived"`
-	Amounts    []string `json:"amounts"`
+	OwnerUserId string   `json:"-"`
+	Id          string   `json:"id"`
+	Kind        string   `json:"kind"`
+	Name        string   `json:"name"`
+	Icon        string   `json:"icon"`
+	IsArchived  int      `json:"isArchived"`
+	Amounts     []string `json:"amounts"`
 }
 
 type FlowReportResult struct {
@@ -79,13 +80,16 @@ type GetNetWorthReportResult struct {
 }
 
 type SpendingResult struct {
-	From         string       `json:"from"`
-	To           string       `json:"to"`
-	PreviousFrom string       `json:"previousFrom"`
-	PreviousTo   string       `json:"previousTo"`
-	Comparable   bool         `json:"comparable"`
-	Expense      SpendingSide `json:"expense"`
-	Income       SpendingSide `json:"income"`
+	Step            string       `json:"step"`
+	Through         string       `json:"through,omitempty"`
+	PreviousThrough string       `json:"previousThrough,omitempty"`
+	From            string       `json:"from"`
+	To              string       `json:"to"`
+	PreviousFrom    string       `json:"previousFrom"`
+	PreviousTo      string       `json:"previousTo"`
+	Comparable      bool         `json:"comparable"`
+	Expense         SpendingSide `json:"expense"`
+	Income          SpendingSide `json:"income"`
 }
 
 type SpendingSide struct {
@@ -95,27 +99,30 @@ type SpendingSide struct {
 }
 
 type SpendingReportRow struct {
-	Id         string              `json:"id"`
-	Kind       string              `json:"kind"`
-	Name       string              `json:"name"`
-	Icon       string              `json:"icon"`
-	FolderId   string              `json:"folderId,omitempty"`
-	FolderName string              `json:"folderName,omitempty"`
-	Total      string              `json:"total"`
-	Previous   string              `json:"previous"`
-	Change     string              `json:"change"`
-	Pct        *float64            `json:"pct"`
-	Share      float64             `json:"share"`
-	MonthlyAvg string              `json:"monthlyAvg"`
-	Buckets    []SpendingBucket    `json:"buckets"`
-	Children   []SpendingReportRow `json:"children"`
+	OwnerUserId *string             `json:"ownerUserId,omitempty"`
+	Id          string              `json:"id"`
+	Kind        string              `json:"kind"`
+	Name        string              `json:"name"`
+	Icon        string              `json:"icon"`
+	FolderId    string              `json:"folderId,omitempty"`
+	FolderName  string              `json:"folderName,omitempty"`
+	Total       string              `json:"total"`
+	Previous    string              `json:"previous"`
+	Change      string              `json:"change"`
+	Pct         *float64            `json:"pct"`
+	Share       float64             `json:"share"`
+	MonthlyAvg  string              `json:"monthlyAvg"`
+	Buckets     []SpendingBucket    `json:"buckets"`
+	Children    []SpendingReportRow `json:"children"`
 }
 
 type SpendingBucket struct {
-	First     string  `json:"first"`
-	Last      string  `json:"last"`
-	Total     string  `json:"total"`
-	Previous  string  `json:"previous"`
-	Projected *string `json:"projected"`
-	Planned   *string `json:"planned"`
+	YearChange *string  `json:"yearChange,omitempty"`
+	YearPct    *float64 `json:"yearPct,omitempty"`
+	First      string   `json:"first"`
+	Last       string   `json:"last"`
+	Total      string   `json:"total"`
+	Previous   string   `json:"previous"`
+	Projected  *string  `json:"projected"`
+	Planned    *string  `json:"planned"`
 }

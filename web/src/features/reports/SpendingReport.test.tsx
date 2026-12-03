@@ -59,7 +59,7 @@ it('opens on ranked groups with shares and the same periods in the headline and 
   openSpending()
   const breakdown = await screen.findByRole('list', { name: 'Breakdown' })
   expect(within(breakdown).queryByRole('button', { name: /Pets/ })).toBeNull()
-  fireEvent.click(within(breakdown).getByRole('button', { name: 'Show 1 more' }))
+  fireEvent.click(within(breakdown).getByRole('button', { name: /Everything else/ }))
   expect(within(breakdown).getByRole('button', { name: /Pets/ })).toBeInTheDocument()
   expect(within(breakdown).getByText('75%')).toBeInTheDocument()
   const summary = await headline()
@@ -76,7 +76,7 @@ it('opens on ranked groups with shares and the same periods in the headline and 
 it('omits comparisons throughout the report when earlier history is incomplete', async () => {
   openSpending({}, sample({ comparable: false, previousFrom: '', previousTo: '' }))
   expect(await screen.findByText(/enough earlier history/)).toBeInTheDocument()
-  expect(screen.queryByRole('columnheader', { name: 'Change' })).toBeNull()
+  expect(within(screen.getByRole('table')).getAllByText('—').length).toBeGreaterThan(0)
   expect(await headline()).not.toHaveTextContent('-0.05%')
 })
 
@@ -117,7 +117,7 @@ it('the category under a budget tag narrows and drills into the intersection', a
   await user.click(within(table).getByRole('button', { name: 'Show what Vacation is made of' }))
   await user.click(within(table).getAllByRole('button', { name: 'Groceries' })[1])
   expect(params().selectedId).toBe(rowKey(tag.children[0], tag))
-  expect(within(await headline()).getAllByText('22.15 $', { selector: '[title]' })[0]).toBeInTheDocument()
+  expect(within(await headline()).getAllByText('22 $', { selector: '[title]' })[0]).toHaveAttribute('title', '22.15 $')
   await user.click(screen.getByRole('button', { name: 'Show transactions' }))
   expect(await screen.findByRole('dialog')).toBeInTheDocument()
   await waitFor(() => expect(asked.length).toBeGreaterThan(0))
@@ -148,7 +148,7 @@ it.each([
   const row = { ...groceries, buckets: [{ ...groceries.buckets[0], planned: '200' }] }
   openSpending({ budgetId, step, selectedId: groceries.id }, sample({ expense: spendingSide('1500', [row]) }))
   await screen.findByRole('list', { name: 'Legend' })
-  expect(Boolean(screen.queryByText('Planned'))).toBe(planned)
+  expect(Boolean(within(screen.getByRole('list', { name: 'Legend' })).queryByText('Planned'))).toBe(planned)
   expect(Boolean(document.querySelector('.recharts-line'))).toBe(planned)
 })
 
@@ -200,4 +200,54 @@ it.each([true, false])('orders expanded siblings using the same comparison rule 
   await userEvent.click(within(table).getByRole('button', { name: 'Show what Vacation is made of' }))
   expect(within(table).getAllByRole('button', { name: /change/ }).map((button) => button.textContent))
     .toEqual(comparable ? [second.name, first.name] : [first.name, second.name])
+})
+
+it('sorts detail rows and replaces them with the selected periods and their annual changes', async () => {
+  const row = { ...groceries, buckets: [{ first: from, last: from, total: '90', previous: '75', yearChange: '15', yearPct: 20, planned: '85', projected: null }] }
+  openSpending({ budgetId: 'b1', step: 'month' }, sample({ expense: spendingSide('310', [row, tag]) }))
+  const user = userEvent.setup()
+  const table = await screen.findByRole('table')
+  await user.click(within(table).getByRole('button', { name: 'Name' }))
+  expect(within(table).getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'ascending')
+  await user.click(within(table).getByRole('button', { name: 'Name' }))
+  expect(within(table).getAllByRole('row')[1]).toHaveTextContent(tag.name)
+  await user.click(within(table).getByRole('button', { name: groceries.name }))
+  const periods = await screen.findByRole('table', { name: groceries.name })
+  expect(periods).toHaveTextContent('85.00 $')
+  expect(periods).toHaveTextContent('+15.00 $')
+  expect(periods).toHaveTextContent('+20%')
+  expect(periods).not.toHaveTextContent(tag.name)
+  await user.click(within(periods).getByRole('button', { name: 'Jan 2026' }))
+  expect(await screen.findByRole('dialog', { name: /Groceries.*Jan 2026/ })).toBeInTheDocument()
+})
+
+it('labels both cutoffs and outlines only the incomplete month of a year comparison', async () => {
+  const complete = { first: '2026-09-01', last: '2026-09-01', total: '80', previous: '70', planned: null, projected: null }
+  const partial = { ...complete, first: to, last: to, total: '50', previous: '40', projected: '100' }
+  const side = spendingSide('130', [{ ...groceries, buckets: [complete, partial] }])
+  side.summary.buckets = [complete, partial]
+  openSpending({ mode: 'compare' }, sample({ through: '2026-10-15', previousThrough: '2025-10-15', expense: side }))
+  const summary = await headline()
+  expect(summary).toHaveTextContent('Oct 15, 2026')
+  expect(summary).toHaveTextContent('Oct 15, 2025')
+  expect(screen.getByText('* To date')).toBeInTheDocument()
+  await waitFor(() => expect(document.querySelectorAll('.recharts-bar path[stroke-dasharray="3 2"]')).toHaveLength(2))
+})
+
+it('names a shared category in the breakdown, legend, tab and details', async () => {
+  const partner = { ...groceries, id: 'partner-food', ownerUserId: 'sam' }
+  openSpending({ budgetId: 'b1' }, sample({ expense: spendingSide('3000', [groceries, partner]) }))
+  server.use(http.get('*/api/v1/budget/get-budget-list', () => HttpResponse.json({
+    success: true, data: { items: [{ id: 'b1', ownerUserId: 'u1', name: 'Family', isArchived: 0, access: [
+      { user: { id: 'sam', name: 'Sam' }, isAccepted: 1 },
+    ] }] },
+  })))
+  const user = userEvent.setup()
+  const name = /Groceries.*Sam/
+  expect(await within(await screen.findByRole('list', { name: 'Breakdown' })).findByRole('button', { name })).toBeInTheDocument()
+  expect(within(screen.getByRole('table')).getByRole('button', { name })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Trend' }))
+  await user.click(within(screen.getByRole('list', { name: 'Legend' })).getByRole('button', { name }))
+  expect(await screen.findByRole('tab', { name })).toBeInTheDocument()
+  expect(screen.getByRole('table', { name })).toBeInTheDocument()
 })

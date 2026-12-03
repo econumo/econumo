@@ -2283,6 +2283,10 @@
       "breakdown": "Aufschlüsselung",
       "trend": "Verlauf",
       "details": "Details",
+      "earlier": "Vorzeitraum",
+      "annual_change": "Änderung zum Vorjahr",
+      "to_date": "Bis heute",
+      "cutoffs": "Bis {later} und {earlier}",
       "incomplete_history": "Für den Vergleich dieses Zeitraums liegen nicht genügend frühere Daten vor."
     },
     "drill": {

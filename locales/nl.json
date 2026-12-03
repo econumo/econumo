@@ -2283,6 +2283,10 @@
       "breakdown": "Verdeling",
       "trend": "Verloop",
       "details": "Details",
+      "earlier": "Vorige periode",
+      "annual_change": "Verschil met vorig jaar",
+      "to_date": "Tot nu toe",
+      "cutoffs": "Tot en met {later} en {earlier}",
       "incomplete_history": "Er zijn te weinig eerdere gegevens om deze periode te vergelijken."
     },
     "drill": {

@@ -3631,23 +3631,25 @@ tag, and a budget with a planned limit on one category.
       card shows spending in its last reporting year and labels that year.
 - [ ] Spending counts transactions through today. A future-dated expense is
       absent from both the actual and the My accounts drill until its day.
-- [ ] **Breakdown** opens first. The largest five groups are ranked by actual
-      amount, with the amount and share directly labelled. Show more reveals
-      the remaining groups in rank order. Select one to see
-      its Trend. Clearing the selection returns to the previous overview.
-      📱 At 390 px the chart is visible in the first screen. Filters scroll
-      horizontally and the name and period amount fit on each detail row.
-- [ ] **Trend** stacks the top five groups and a neutral Everything else.
-      Selecting a segment, legend item or detail row uses the same colour
-      and narrows the chart. Month, Quarter and Year change the chart scale.
-      The selected period and table totals stay the same.
-- [ ] The headline and table use actuals for the entire displayed range.
-      For a preset or custom range they use the same equal-length previous
-      period. If the recorded history starts after the comparison begins,
-      the report explains that and omits both change and comparison columns.
-      All time has no previous period. An observed zero baseline has no
-      percentage increase. Currency precision is retained in details and
-      tooltips. Large headline figures are shown in whole units.
+- [ ] A new Spending tab opens on This year and Breakdown. The top five
+      groups and Everything else show amount, share and change in money and
+      percent. Expanding Everything else lists the remaining groups. Income
+      increases are green and expense increases are red. 📱
+- [ ] Select a partner’s Groceries in a shared budget. Its owner name appears
+      beside the category in Breakdown, Details, the selected chip, legend,
+      chart tooltip and generated tab title. The two totals match their own
+      Plan rows. Selecting a nested category preserves its parent. 📱
+- [ ] **Trend** stacks the top five groups and Everything else. A segment or
+      legend chip selects its group. Automatic steps are monthly through 36
+      months and quarterly beyond. A manual step survives period changes
+      and reopening the tab.
+- [ ] The headline and Details use the same comparison. This year uses the
+      same months last year. Other fixed ranges use the preceding equal-length
+      period. When the last month is open, both stop after the same number
+      of days in that budget month. Check the two cutoff dates and exclude
+      later transactions from either period's drill. An incomplete baseline
+      shows a history note and dashes. An observed zero has no percentage.
+      The headline total and monthly average use whole currency units. 📱
 - [ ] A quarter or year projection is a dashed outline around its actual bar. Its
       footnote and tooltip identify the estimate. The headline and details
       keep actuals. A clipped first bucket and a projection beyond the end
@@ -3657,13 +3659,14 @@ tag, and a budget with a planned limit on one category.
 - [ ] The period presets include This year, Last 12 months, Last 3 years,
       All time and Custom. Range labels and chart ticks follow the UI
       language. From cannot follow To and To cannot be in the future.
-- [ ] **Details** show the earlier and later amounts when comparable, change
-      in money and percent, and monthly average. Comparisons sort by absolute
-      change within each folder and within expanded parents. Expand a budget folder, envelope or tag,
-      then select a category also present outside its parent. The headline,
-      selected chart and transaction list all use the nested slice. The
-      parent is visible beside the selected name. Show more reveals additional
-      groups in a long flat ranking.
+- [ ] **Details** lists all groups and defaults to the largest absolute change
+      when a comparison exists. Sort either way by name, earlier or later
+      amount, change or monthly average. Folder membership and expanded
+      children are preserved. At 390 px, amounts and changes remain visible. 📱
+- [ ] Select a row. Details switches to its chronological chart periods with
+      actual amount, change from the same months one year earlier, and a plan
+      at month step where available. Activate a period using touch or keyboard
+      to open its matching transactions. The chip’s × restores all groups. 📱
 - [ ] Switching Expenses / Income clears the selection. Category / Payee /
       Tag grouping is available in My accounts. Unassigned payees and tags
       have translated names. Budget scope uses the budget’s own rows.
@@ -3671,7 +3674,9 @@ tag, and a budget with a planned limit on one category.
       Set a custom range ending in August or open a budget that ended in
       August in a past year. Compare uses matching months in both years,
       including a custom start within the same year. The headline, both
-      table columns and either bar’s drill use those months.
+      table columns and either bar’s drill use those months. The unfinished
+      month is outlined and its tooltip says “To date”. Compare a nonadjacent
+      year and verify the detail periods still use the year immediately before. 📱
 - [ ] **Planned line**: in a budget scope, with one budget row selected and
       Month step, a dashed "Planned" line follows the row's plan with gaps
       in months without a plan; it is absent in My accounts, with no row

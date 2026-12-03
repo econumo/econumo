@@ -157,13 +157,14 @@ function useLocalRows(enabled: boolean, row: AccountsDrill | DrillRow, from: str
   return { isLoading: enabled && isLoading, isError: enabled && isError && !transactions, offline: enabled && unavailable, rows }
 }
 
-export function ReportTransactionsDialog({ budgetId, row, from, to, expected, onClose, onCloseAutoFocus }: {
+export function ReportTransactionsDialog({ budgetId, row, from, to, through, expected, onClose, onCloseAutoFocus }: {
   budgetId: Id | null
   /** an account (or a set of them), or a report row: a category, tag, payee or envelope */
   row: AccountsDrill | DrillRow
   from: string
   to: string
   /** a report row's figure, to note what the local list cannot show */
+  through?: string
   expected?: Expected
   onClose: () => void
   onCloseAutoFocus?: (event: Event) => void
@@ -186,9 +187,9 @@ export function ReportTransactionsDialog({ budgetId, row, from, to, expected, on
   // newest first across both sources; a transfer between two listed accounts once
   const rows = useMemo(() => {
     const local = new Set(localRows.rows.map((r) => r.view.id))
-    const merged = [...localRows.rows, ...budgetRows.rows.filter((r) => !local.has(r.view.id))]
+    const merged = [...localRows.rows, ...budgetRows.rows.filter((r) => !local.has(r.view.id))].filter((r) => !through || dayKey(r.view.date) <= through)
     return budgetRows.rows.length > 0 ? merged.sort((a, b) => (a.view.date < b.view.date ? 1 : a.view.date > b.view.date ? -1 : 0)) : merged
-  }, [localRows.rows, budgetRows.rows])
+  }, [localRows.rows, budgetRows.rows, through])
   const { data: accounts } = useAccounts()
   const pageAccount = accountsDrill && row.kind !== 'accounts' ? accounts?.find((a) => a.id === row.id) : undefined
   const { data: user } = useUserData()

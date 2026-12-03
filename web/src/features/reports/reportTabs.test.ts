@@ -47,7 +47,7 @@ it('choose turns a tab into a report', () => {
   store().ensureFor('u1')
   const id = store().tabs[0].id
   store().choose(id, 'spending')
-  expect(store().tabs[0].kind).toBe('spending')
+  expect(store().tabs[0]).toMatchObject({ kind: 'spending', params: { period: 'thisYear', step: 'month', autoStep: true } })
 })
 
 it('rename sets a title; a blank title goes back to the generated one', () => {

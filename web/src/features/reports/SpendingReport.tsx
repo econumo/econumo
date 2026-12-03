@@ -13,12 +13,13 @@ import { ReportUpdatedAt } from './ReportUpdatedAt'
 import { compareYearsOf, flowQueryArgs, lastReportingMonth } from './reportPeriod'
 import { usePeriodLabels } from './usePeriodLabels'
 import { seriesColors } from './reportColors'
-import { findRow, rowDisplayName, rowKey } from './reportRows'
+import { findRow, spendingRowName, rowKey } from './reportRows'
 import { useMoney } from './reportFormat'
 import { Breakdown, SpendingTrend } from './SpendingCharts'
-import { SpendingTable, Change } from './SpendingTable'
+import { Change } from './SpendingChange'
+import { SpendingTable, SpendingPeriods } from './SpendingTable'
 import { useReportTabs } from './reportTabs'
-import type { SpendingBucketDto } from '@/api/dto/report'
+import type { SpendingBucketDto, SpendingRowDto } from '@/api/dto/report'
 import type { ReportTab } from './reportTabs'
 import type { DrillRow } from './reportRows'
 
@@ -35,15 +36,18 @@ function bucketPeriod(bucket: SpendingBucketDto, earlierYear?: string): [string,
 }
 
 export function SpendingReport({ tab }: { tab: ReportTab }) {
-  const { t } = useTranslation()
-  const p = tab.params
+  const { t, i18n } = useTranslation()
+  const viewerId = useReportTabs((s) => s.userId)
+  const stored = tab.params
   const { data: budgets } = useReportBudgets()
-  const budget = budgets?.find((b) => b.id === p.budgetId)
+  const budget = budgets?.find((b) => b.id === stored.budgetId)
   const today = new Date()
-  const args = flowQueryArgs(p, today, budget)
+  const args = flowQueryArgs(stored, today, budget)
   const report = useFlowReport(args)
   const unavailable = useUnavailableOffline(report)
   const data = report.isPlaceholderData ? undefined : report.data?.spending
+  const p = { ...stored, step: data?.step ?? (args.step === 'auto' ? stored.step : args.step ?? stored.step) }
+  const nameOf = (row: SpendingRowDto) => spendingRowName(row, t, budget, viewerId, report.data?.[p.side])
   const side = data?.[p.side]
   const found = findRow(side?.rows ?? [], p.selectedId)
   const selectedKey = found ? rowKey(found.row, found.parent) : null
@@ -51,7 +55,6 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
   const summary = found?.row ?? side?.summary
   const money = useMoney(report.data?.currencyId)
   const whole = useMoney(report.data?.currencyId, { whole: true })
-  const headlineMoney = (amount: string) => Math.abs(Number(amount)) >= 1000 ? whole(amount) : money(amount)
   const labels = usePeriodLabels()
   const topColors = seriesColors(side?.rows.slice(0, 5).map((row) => row.id) ?? [])
   const colors: Record<string, string> = {}
@@ -65,17 +68,17 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
   const drillTrigger = useRef<HTMLButtonElement>(null)
   const periodTrigger = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef<HTMLButtonElement | null>(null)
-  const [drill, setDrill] = useState<{ row: DrillRow; from: string; to: string; amount: string } | null>(null)
+  const [drill, setDrill] = useState<{ row: DrillRow; from: string; to: string; amount: string; through?: string } | null>(null)
   const select = (key: string) => {
     const next = key === selectedKey ? null : key
     setParams(tab.id, { selectedId: next })
     trackEvent(METRICS.REPORTS_SELECT_ROW, { selected: next !== null })
   }
-  const openDrill = (from: string, to: string, amount: string, trigger = drillTrigger.current) => {
+  const openDrill = (from: string, to: string, amount: string, trigger = drillTrigger.current, through = data?.through) => {
     if (!found) return
     returnFocus.current = trigger
-    setDrill({ row: { id: found.row.id, kind: found.row.kind, name: rowDisplayName(found.row, t), side: p.side,
-      parent: found.parent ? { id: found.parent.id, kind: found.parent.kind } : undefined }, from, to, amount })
+    setDrill({ row: { id: found.row.id, kind: found.row.kind, name: nameOf(found.row), side: p.side,
+      parent: found.parent ? { id: found.parent.id, kind: found.parent.kind } : undefined }, from, to, amount, through })
     trackEvent(METRICS.REPORTS_DRILL_DOWN, { scope: p.budgetId ? 'budget' : 'mine', mode: p.mode })
   }
 
@@ -84,7 +87,7 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
     const bucket = found?.row.buckets[index]
     if (!bucket || (earlier && !earlierYear)) return
     const [from, to] = bucketPeriod(bucket, earlier ? earlierYear : undefined)
-    openDrill(from, to, earlier ? bucket.previous : bucket.total, trigger)
+    openDrill(from, to, earlier ? bucket.previous : bucket.total, trigger, earlier ? data?.previousThrough : data?.through)
   }
 
   const partialBuckets = found?.row.buckets
@@ -101,16 +104,17 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
     <SelectTrigger className={PILL} aria-label={t(isEarlier ? 'reports.spending.earlier_year' : 'reports.spending.later_year')}><SelectValue /></SelectTrigger>
     <SelectContent>{years.filter((y) => isEarlier ? y < later : y > earlier).map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}</SelectContent>
   </Select>
+  const shortDate = (date: string) => new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(date))
   const top = side?.rows[0]
   return <div className="flex min-w-0 flex-col gap-4">
     <ReportFilters tab={tab} showSide showGroupBy showStep={false} showPeriod={view !== 'compare'} />
     <ReportUpdatedAt query={report} />
-    <div ref={card} className="min-w-0 scroll-mt-3 overflow-hidden rounded-xl border bg-background">
-      {data && summary && side && side.rows.length > 0 && <section aria-label={t('reports.spending.headline')} className="bg-econumo-card/75 px-4 py-4 sm:px-6 sm:py-5">
+    <div ref={card} className="min-w-0 scroll-mt-3 rounded-2xl bg-econumo-card">
+      {data && summary && side && side.rows.length > 0 && <section aria-label={t('reports.spending.headline')} className="px-4 pt-4 pb-2 sm:px-5 sm:pt-5">
         {found && <div className="mb-2 flex flex-wrap items-center gap-2">
           <button type="button" aria-label={t('reports.spending.show_all')} onClick={() => select(selectedKey!)} className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-2 py-1 text-sm text-foreground">
-            {found.parent && <span className="text-muted-foreground">{rowDisplayName(found.parent, t)} /</span>}
-            {rowDisplayName(found.row, t)}<X className="size-3.5" />
+            {found.parent && <span className="text-muted-foreground">{nameOf(found.parent)} /</span>}
+            {nameOf(found.row)}<X className="size-3.5" />
           </button>
           <div role="group" aria-label={t('reports.spending.show_transactions')} className="inline-flex divide-x rounded-md bg-background/50">
             <button ref={drillTrigger} type="button" onClick={() => openDrill(data.from, data.to, summary.total)} className="flex items-center gap-1.5 rounded-l-md px-2 py-1 text-xs hover:bg-accent">
@@ -123,7 +127,7 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
               <DropdownMenuContent align="end" className="w-max max-w-[calc(100vw-1rem)]" onCloseAutoFocus={(event) => {
                 if (returnFocus.current === periodTrigger.current) event.preventDefault()
               }}>
-                {earlierYear && <DropdownMenuItem onSelect={() => openDrill(data.previousFrom, data.previousTo, summary.previous, periodTrigger.current)}>
+                {earlierYear && <DropdownMenuItem onSelect={() => openDrill(data.previousFrom, data.previousTo, summary.previous, periodTrigger.current, data.previousThrough)}>
                   {labels.range([data.previousFrom, data.previousTo])}
                 </DropdownMenuItem>}
                 {partialBuckets.flatMap(({ bucket, index }) => [undefined, ...(earlierYear ? [earlierYear] : [])].map((year) => (
@@ -135,20 +139,18 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
             </DropdownMenu>}
           </div>
         </div>}
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-sm text-muted-foreground">{t(p.side === 'expense' ? 'reports.spending.spent_in' : 'reports.spending.earned_in', { period: labels.range([data.from, data.to]) })}</div>
-            <div className="mt-1 text-3xl leading-tight tracking-tight tabular-nums sm:text-4xl" title={money(summary.total)}>{headlineMoney(summary.total)}</div>
-          </div>
-          <div className="shrink-0 border-l pl-3 text-right sm:pl-5">
-            <div className="text-xs text-muted-foreground">{t('reports.spending.col_avg')}</div>
-            <div className="mt-1 text-base tabular-nums sm:text-xl" title={money(summary.monthlyAvg)}>{headlineMoney(summary.monthlyAvg)}</div>
-          </div>
+        <div className="text-sm text-muted-foreground">{t(p.side === 'expense' ? 'reports.spending.spent_in' : 'reports.spending.earned_in', { period: labels.range([data.from, data.to]) })}</div>
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <span className="text-3xl leading-tight tracking-tight tabular-nums sm:text-4xl" title={money(summary.total)}>{whole(summary.total)}</span>
+          <span className="text-xs text-muted-foreground sm:text-sm">{t('reports.spending.col_avg')} <span className="tabular-nums text-foreground" title={money(summary.monthlyAvg)}>{whole(summary.monthlyAvg)}</span></span>
         </div>
         <p className="mt-2 text-xs text-muted-foreground sm:text-sm">
-          {data.comparable ? <><Change row={summary} side={p.side} money={money} /> {t('reports.spending.vs', { period: labels.range([data.previousFrom, data.previousTo]) })}</>
+          {data.comparable ? <><Change row={summary} side={p.side} money={money} /> {t('reports.spending.vs', { period: labels.range([data.previousFrom, data.previousTo]) })}
+            {data.previousThrough && data.through && <> · {t('reports.spending.cutoffs', {
+              later: shortDate(data.through), earlier: shortDate(data.previousThrough),
+            })}</>}</>
             : p.period !== 'all' || p.mode === 'compare' ? t('reports.spending.incomplete_history')
-            : top && !found ? t('reports.insight.spending_top', { name: rowDisplayName(top, t), amount: headlineMoney(top.total), share: Math.round(top.share) }) : null}
+            : top && !found ? t('reports.insight.spending_top', { name: nameOf(top), amount: whole(top.total), share: Math.round(top.share) }) : null}
         </p>
       </section>}
       <div className="px-3 sm:px-5">
@@ -172,25 +174,26 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
           : !data || !side ? <p className="py-6 text-sm text-muted-foreground">{t('common.app.error')}</p>
           : !side.rows.length ? <p className="py-6 text-sm text-muted-foreground">{t('reports.insight.empty')}</p>
           : <div className="py-3">
-            {view === 'breakdown' ? <Breakdown side={side} colors={colors} money={headlineMoney} onSelect={select} />
+            {view === 'breakdown' ? <Breakdown key={`${p.budgetId}|${p.groupBy}|${p.side}`} side={side} colors={colors} money={money} amount={whole} nameOf={nameOf} direction={p.side} comparable={data.comparable} onSelect={select} />
               : <>
                 {view === 'trend' && <div role="radiogroup" aria-label={t('reports.filters.step')} className="mb-1 flex justify-end gap-1">
                   {(['month', 'quarter', 'year'] as const).map((step) => <button type="button" key={step} role="radio" aria-checked={p.step === step} className={`rounded-md px-2 py-1 text-xs ${p.step === step ? 'bg-primary/10 text-foreground' : 'text-muted-foreground hover:bg-accent'}`} onClick={() => {
                     if (step === p.step) return
-                    setParams(tab.id, { step })
+                    setParams(tab.id, { step, autoStep: false })
                     trackEvent(METRICS.REPORTS_CHANGE_STEP, { step })
                   }}>{t(`reports.filters.step_${step}`)}</button>)}
                 </div>}
-                <SpendingTrend data={data} side={side} found={found} colors={colors} params={p} money={money} onSelect={select} onDrillBucket={openBucket} />
+                <SpendingTrend data={data} side={side} found={found} colors={colors} params={p} money={money} nameOf={nameOf} onSelect={select} onDrillBucket={openBucket} />
               </>}
           </div>}
       </div>
     </div>
-    {data && side && !!side.rows.length && <SpendingTable key={`${p.budgetId}|${p.side}|${p.groupBy}`} data={data} params={p} colors={colors} selectedKey={selectedKey} money={money} onSelect={(key) => {
+    {data && side && !!side.rows.length && (found ? <SpendingPeriods row={found.row} params={p} name={nameOf(found.row)} money={money} onOpen={openBucket} />
+      : <SpendingTable key={`${p.budgetId}|${p.side}|${p.groupBy}`} data={data} params={p} colors={colors} nameOf={nameOf} money={money} onSelect={(key) => {
       select(key)
       if (card.current && card.current.getBoundingClientRect().top < 0) card.current.scrollIntoView({ block: 'start' })
-    }} />}
-    {drill && report.data && <ReportTransactionsDialog budgetId={p.budgetId} row={drill.row} from={drill.from} to={drill.to}
+    }} />)}
+    {drill && report.data && <ReportTransactionsDialog budgetId={p.budgetId} row={drill.row} through={drill.through} from={drill.from} to={drill.to}
       expected={{ amount: drill.amount, currencyId: report.data.currencyId }} onClose={() => setDrill(null)} onCloseAutoFocus={(event) => {
         if (!returnFocus.current?.isConnected) return
         event.preventDefault()

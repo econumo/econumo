@@ -13,6 +13,7 @@ export interface ReportParams {
   from?: string
   to?: string
   step: Step
+  autoStep?: boolean
   mode: 'overTime' | 'compare'
   spendingView: 'breakdown' | 'trend'
   side: 'expense' | 'income'
@@ -94,6 +95,7 @@ function sanitizeParams(raw: unknown): ReportParams {
     ...d,
     // a custom range without a readable start would silently become "all time"
     period: period === 'custom' && !from ? d.period : period,
+    ...(p.autoStep === true && { autoStep: true }),
     step: oneOf(STEPS, p.step, d.step),
     spendingView: p.spendingView === 'trend' ? 'trend' : 'breakdown',
     mode: oneOf(MODES, p.mode, d.mode),
@@ -153,7 +155,11 @@ export const useReportTabs = create<ReportTabsState>()(
           set({ tabs: [...s.tabs, tab], activeId: tab.id })
           return tab.id
         },
-        choose: (id, kind) => patchTab(id, (t) => ({ ...t, kind })),
+        choose: (id, kind) => patchTab(id, (t) => ({
+          ...t, kind, params: kind === 'spending' && t.kind === 'list'
+            ? { ...t.params, period: 'thisYear', step: 'month', autoStep: true }
+            : t.params,
+        })),
         rename: (id, title) => patchTab(id, (t) => ({ ...t, title: title.trim() || null })),
         close: (id) => {
           const s = get()

@@ -1,6 +1,7 @@
 import type { BudgetTransactionsParams } from '@/api/budget'
+import type { BudgetMetaDto } from '@/api/dto/budget'
 import { UNCATEGORIZED_ID } from '@/api/dto/budget'
-import type { SpendingRowDto } from '@/api/dto/report'
+import type { ReportRowDto, SpendingRowDto } from '@/api/dto/report'
 import type { Id } from '@/api/types'
 
 type RowIdentity = Pick<SpendingRowDto, 'id' | 'kind'>
@@ -72,4 +73,13 @@ export function rowDisplayName(row: { id: Id; name: string; kind: string }, t: (
   if (row.kind === 'payee') return t('reports.spending.no_payee')
   if (row.kind === 'tag') return t('reports.spending.no_tag')
   return t('common.uncategorized')
+}
+
+export function spendingRowName(row: SpendingRowDto, t: (key: string) => string, budget?: BudgetMetaDto, viewerId?: string | null, rawRows?: ReportRowDto[]) {
+  const name = rowDisplayName(row, t)
+  if (!budget) return name
+  // Reports cached before Spending included ownership still carry the Plan's top-level rows.
+  const ownerId = row.ownerUserId ?? rawRows?.find((r) => r.id === row.id && r.kind === row.kind)?.ownerUserId
+  const owner = ownerId && ownerId !== viewerId && budget.access.find((a) => a.user.id === ownerId)?.user
+  return owner ? `${name} · ${owner.name}` : name
 }

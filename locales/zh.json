@@ -2283,6 +2283,10 @@
       "breakdown": "构成",
       "trend": "趋势",
       "details": "明细",
+      "earlier": "上个期间",
+      "annual_change": "同比变化",
+      "to_date": "截至目前",
+      "cutoffs": "分别截至{later}和{earlier}",
       "incomplete_history": "历史数据不足，无法比较此时段。"
     },
     "drill": {

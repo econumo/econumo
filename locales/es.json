@@ -2283,6 +2283,10 @@
       "breakdown": "Desglose",
       "trend": "Tendencia",
       "details": "Detalle",
+      "earlier": "Período anterior",
+      "annual_change": "Variación interanual",
+      "to_date": "Hasta la fecha",
+      "cutoffs": "Hasta el {later} y el {earlier}",
       "incomplete_history": "No hay suficiente historial anterior para comparar este período."
     },
     "drill": {

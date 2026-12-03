@@ -11,7 +11,7 @@ describe('flowQueryArgs', () => {
     ['last3y', '2024-01-01'],
     ['all', undefined],
   ] as const)('%s starts at %s and never sends to', (period, from) => {
-    expect(flowQueryArgs({ ...defaultParams(null), period }, today)).toEqual({ budgetId: null, from, groupBy: undefined, step: 'year' })
+    expect(flowQueryArgs({ ...defaultParams(null), period }, today)).toEqual({ budgetId: null, from, groupBy: undefined, step: 'year', ...(period === 'thisYear' && { compareYear: '2025' }) })
   })
 
   it('custom sends both ends', () => {

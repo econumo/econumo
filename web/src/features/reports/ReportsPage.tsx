@@ -17,7 +17,7 @@ import { flowReportQuery, useReportBudgets } from './queries'
 import { compareYearsOf, flowQueryArgs } from './reportPeriod'
 import { SpendingReport } from './SpendingReport'
 import { NetWorthReport } from './NetWorthReport'
-import { findRow, rowDisplayName } from './reportRows'
+import { findRow, spendingRowName } from './reportRows'
 
 function ReportBody({ tab }: { tab: ReportTab }) {
   const { t } = useTranslation()
@@ -90,7 +90,7 @@ export function ReportsPage() {
   for (const [i, tab] of spendingTabs.entries()) {
     const report = cached[i].data as FlowReportDto | undefined
     const found = findRow(report?.spending?.[tab.params.side].rows ?? [], tab.params.selectedId)
-    if (found) selectedNames.set(tab.id, rowDisplayName(found.row, t))
+    if (found) selectedNames.set(tab.id, spendingRowName(found.row, t, budgets?.find((b) => b.id === tab.params.budgetId), userId, report?.[tab.params.side]))
   }
 
   const titleOf = (tab: ReportTab) => {

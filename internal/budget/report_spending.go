@@ -12,13 +12,13 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-func (s *Service) flowWindows(ctx context.Context, req model.GetFlowReportRequest, accounts []vo.Id, endCap *time.Time, day int, build func(reportWindow) (model.FlowReportResult, error)) (*model.GetFlowReportResult, error) {
+func (s *Service) flowWindows(ctx context.Context, req model.GetFlowReportRequest, accounts []vo.Id, endCap *time.Time, day int, build func(reportWindow, time.Time) (model.FlowReportResult, error)) (*model.GetFlowReportResult, error) {
 	if req.Step == "" {
 		window, err := s.resolveReportWindow(ctx, req.From, req.To, accounts, endCap)
 		if err != nil {
 			return nil, err
 		}
-		item, err := build(window)
+		item, err := build(window, time.Time{})
 		if err != nil {
 			return nil, err
 		}
@@ -70,14 +70,34 @@ func (s *Service) flowWindows(ctx context.Context, req model.GetFlowReportReques
 		}
 		previous.from = window.from.AddDate(year.Year()-window.from.Year(), 0, 0)
 	}
-	item, err := build(window)
+	item, err := build(window, time.Time{})
 	if err != nil {
 		return nil, err
 	}
 	report := model.SpendingResult{From: window.from.Format(datetime.DateLayout), To: last.Format(datetime.DateLayout)}
-	var prior model.FlowReportResult
+	var prior, yearAgo model.FlowReportResult
+	start, end := model.PeriodWindow(active, day)
+	partial := last.Equal(active) && today.AddDate(0, 0, 1).Before(end)
+	cutoff := func(w reportWindow) time.Time {
+		if !partial {
+			return time.Time{}
+		}
+		startEarlier, endEarlier := model.PeriodWindow(w.end().AddDate(0, -1, 0), day)
+		until := startEarlier.Add(today.AddDate(0, 0, 1).Sub(start))
+		if until.After(endEarlier) {
+			return endEarlier
+		}
+		return until
+	}
+	if partial {
+		report.Through = today.Format(datetime.DateLayout)
+	}
 	if hasFrom && first != nil && !previous.from.Before(*first) {
-		prior, err = build(previous)
+		until := cutoff(previous)
+		if !until.IsZero() {
+			report.PreviousThrough = until.AddDate(0, 0, -1).Format(datetime.DateLayout)
+		}
+		prior, err = build(previous, until)
 		if err != nil {
 			return nil, err
 		}
@@ -85,14 +105,36 @@ func (s *Service) flowWindows(ctx context.Context, req model.GetFlowReportReques
 		report.PreviousFrom = previous.from.Format(datetime.DateLayout)
 		report.PreviousTo = previous.end().AddDate(0, -1, 0).Format(datetime.DateLayout)
 	}
-	buckets := spendingBuckets(window, req.Step, today, day, endCap)
-	report.Expense = spendingSide(item.Expense, prior.Expense, buckets, window.months, report.Comparable)
-	report.Income = spendingSide(item.Income, prior.Income, buckets, window.months, report.Comparable)
+	report.Step = req.Step
+	if report.Step == "auto" {
+		report.Step = "month"
+		if window.months > 36 {
+			report.Step = "quarter"
+		}
+	}
+	buckets := spendingBuckets(window, report.Step, today, day, endCap)
+	annual := reportWindow{from: window.from.AddDate(-1, 0, 0), months: window.months}
+	if first != nil && annual.end().After(*first) {
+		if report.Comparable && annual.from.Equal(previous.from) {
+			yearAgo = prior
+		} else {
+			yearAgo, err = build(annual, cutoff(annual))
+			if err != nil {
+				return nil, err
+			}
+		}
+		for i, b := range buckets {
+			buckets[i].yearComparable = !annual.from.AddDate(0, b.start, 0).Before(*first)
+		}
+	}
+	report.Expense = spendingSide(item.Expense, prior.Expense, yearAgo.Expense, buckets, window.months, report.Comparable)
+	report.Income = spendingSide(item.Income, prior.Income, yearAgo.Income, buckets, window.months, report.Comparable)
 	item.Spending = &report
 	return &model.GetFlowReportResult{Item: item}, nil
 }
 
 type spendingSpan struct {
+	yearComparable         bool
 	first, last            string
 	start, end             int
 	numerator, denominator int
@@ -132,8 +174,8 @@ func spendingBuckets(window reportWindow, step string, today time.Time, day int,
 }
 
 type spendingPair struct {
-	current, prior model.ReportRow
-	total          vo.DecimalNumber
+	current, prior, yearAgo model.ReportRow
+	total                   vo.DecimalNumber
 }
 
 func (p spendingPair) metadata() model.ReportRow {
@@ -143,7 +185,7 @@ func (p spendingPair) metadata() model.ReportRow {
 	return p.prior
 }
 
-func pairSpendingRows(current, prior []model.ReportRow) []spendingPair {
+func pairSpendingRows(current, prior, yearAgo []model.ReportRow) []spendingPair {
 	type key struct{ id, kind string }
 	seen := map[key]int{}
 	pairs := make([]spendingPair, 0, len(current))
@@ -157,6 +199,14 @@ func pairSpendingRows(current, prior []model.ReportRow) []spendingPair {
 		} else {
 			pairs = append(pairs, spendingPair{prior: r})
 		}
+	}
+	annual := make(map[key]model.ReportRow, len(yearAgo))
+	for _, r := range yearAgo {
+		annual[key{r.Id, r.Kind}] = r
+	}
+	for i, p := range pairs {
+		r := p.metadata()
+		pairs[i].yearAgo = annual[key{r.Id, r.Kind}]
 	}
 	sort.Slice(pairs, func(i, j int) bool {
 		a, b := pairs[i], pairs[j]
@@ -179,6 +229,9 @@ func childRows(children []model.ReportChildRow) []model.ReportRow {
 	rows := make([]model.ReportRow, len(children))
 	for i, c := range children {
 		rows[i] = model.ReportRow{Id: c.Id, Kind: c.Kind, Name: c.Name, Icon: c.Icon, Amounts: c.Amounts}
+		if c.OwnerUserId != "" {
+			rows[i].OwnerUserId = &c.OwnerUserId
+		}
 	}
 	return rows
 }
@@ -197,13 +250,19 @@ func percent(value, base vo.DecimalNumber) float64 {
 }
 
 func spendingRow(meta model.ReportRow, pairs []spendingPair, spans []spendingSpan, months int, comparable bool, sideTotal vo.DecimalNumber) model.SpendingReportRow {
-	r := model.SpendingReportRow{Id: meta.Id, Kind: meta.Kind, Name: meta.Name, Icon: meta.Icon, FolderId: meta.FolderId, FolderName: meta.FolderName, Children: []model.SpendingReportRow{}, Buckets: make([]model.SpendingBucket, len(spans))}
+	r := model.SpendingReportRow{Id: meta.Id, Kind: meta.Kind, Name: meta.Name, Icon: meta.Icon, OwnerUserId: meta.OwnerUserId, FolderId: meta.FolderId, FolderName: meta.FolderName, Children: []model.SpendingReportRow{}, Buckets: make([]model.SpendingBucket, len(spans))}
 	var total, previous vo.DecimalNumber
+	// Year-over-year details belong to selectable rows. The synthetic remainder's
+	// membership is ranked in the displayed range and can differ a year earlier.
+	selectedPeriod := meta.Kind != "summary" && meta.Kind != "other"
 	for i, span := range spans {
-		var actual, prior, plan vo.DecimalNumber
+		var actual, prior, annual, plan vo.DecimalNumber
 		hasPlan := false
 		for _, pair := range pairs {
 			actual = actual.Add(sumSpending(pair.current.Amounts, span.start, span.end))
+			if selectedPeriod && span.yearComparable {
+				annual = annual.Add(sumSpending(pair.yearAgo.Amounts, span.start, span.end))
+			}
 			prior = prior.Add(sumSpending(pair.prior.Amounts, span.start, span.end))
 			for m := span.start; m < span.end && m < len(pair.current.Planned); m++ {
 				if v := pair.current.Planned[m]; v != "" {
@@ -213,6 +272,13 @@ func spendingRow(meta model.ReportRow, pairs []spendingPair, spans []spendingSpa
 			}
 		}
 		b := model.SpendingBucket{First: span.first, Last: span.last, Total: actual.String(), Previous: prior.String()}
+		if selectedPeriod && span.yearComparable {
+			change := actual.Sub(annual)
+			b.YearChange = new(change.String())
+			if !annual.IsZero() {
+				b.YearPct = new(percent(change, annual))
+			}
+		}
 		if hasPlan {
 			v := plan.String()
 			b.Planned = &v
@@ -243,8 +309,8 @@ func spendingRow(meta model.ReportRow, pairs []spendingPair, spans []spendingSpa
 	return r
 }
 
-func spendingSide(current, prior []model.ReportRow, spans []spendingSpan, months int, comparable bool) model.SpendingSide {
-	pairs := pairSpendingRows(current, prior)
+func spendingSide(current, prior, yearAgo []model.ReportRow, spans []spendingSpan, months int, comparable bool) model.SpendingSide {
+	pairs := pairSpendingRows(current, prior, yearAgo)
 	var sideTotal vo.DecimalNumber
 	for _, p := range pairs {
 		sideTotal = sideTotal.Add(p.total)
@@ -261,7 +327,7 @@ func spendingSide(current, prior []model.ReportRow, spans []spendingSpan, months
 	}
 	list := rows(pairs)
 	for i, p := range pairs {
-		list[i].Children = rows(pairSpendingRows(childRows(p.current.Children), childRows(p.prior.Children)))
+		list[i].Children = rows(pairSpendingRows(childRows(p.current.Children), childRows(p.prior.Children), childRows(p.yearAgo.Children)))
 	}
 	tail := pairs[min(5, len(pairs)):]
 	return model.SpendingSide{

@@ -118,3 +118,33 @@ func TestSpendingShiftedBudgetHistoryPlanAndProjection(t *testing.T) {
 		t.Fatalf("ended %+v", r)
 	}
 }
+
+func TestSpendingSameDayAndAnnualBuckets(t *testing.T) {
+	h := newReportHarness(t)
+	cat := h.f.Category(fixture.Category{UserID: h.user, Name: "Food"})
+	budget := h.budget(t, "2024-01-01 00:00:00", h.acct)
+	h.f.BudgetElement(fixture.BudgetElement{BudgetID: budget, ExternalID: cat, Type: 1})
+	h.tx(0, h.acct, cat, "", "", "1", "2024-01-01 09:00:00")
+	h.tx(0, h.acct, cat, "", "", "10", "2024-05-17 23:00:00")
+	h.tx(0, h.acct, cat, "", "", "500", "2024-05-18 00:00:00")
+	h.tx(0, h.acct, cat, "", "", "30", "2025-05-17 23:00:00")
+	h.tx(0, h.acct, cat, "", "", "900", "2025-05-18 00:00:00")
+	h.tx(0, h.acct, cat, "", "", "45", "2026-05-17 23:00:00")
+	for _, scope := range []string{"", budget} {
+		req := model.GetFlowReportRequest{BudgetId: scope, From: "2026-01-01", CompareYear: "2024", Step: "auto"}
+		report := h.report(t, req).Spending
+		row := report.Expense.Rows[0]
+		may := row.Buckets[4]
+		if report.Step != "month" || report.Through != "2026-05-17" || report.PreviousThrough != "2024-05-17" || row.Previous != "11" || may.Previous != "10" || may.YearChange == nil || *may.YearChange != "15" || may.YearPct == nil || *may.YearPct != 50 {
+			t.Fatalf("scope %q, row %+v, May %+v, cutoffs %s/%s", scope, row, may, report.Through, report.PreviousThrough)
+		}
+		if scope != "" && (row.OwnerUserId == nil || *row.OwnerUserId != h.user) {
+			t.Fatalf("owner %+v", row.OwnerUserId)
+		}
+		req.From, req.CompareYear = "2023-01-01", ""
+		report = h.report(t, req).Spending
+		if report.Step != "quarter" || report.Comparable || report.Expense.Rows[0].Buckets[0].YearChange != nil {
+			t.Fatalf("long range %+v", report)
+		}
+	}
+}

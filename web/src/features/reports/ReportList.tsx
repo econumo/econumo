@@ -83,7 +83,7 @@ function Figure({ isPending, offline, isError, empty, amount, caption, series, s
 
 function SpendingCard({ budgetId, year, onChoose }: { budgetId: Id | null; year: number; onChoose: () => void }) {
   const { t } = useTranslation()
-  const report = useFlowReport({ budgetId, from: `${year}-01-01`, step: 'month' })
+  const report = useFlowReport({ budgetId, from: `${year}-01-01`, step: 'month', compareYear: String(year - 1) })
   const unavailable = useUnavailableOffline(report)
   const money = useMoney(report.data?.currencyId)
   const data = report.isPlaceholderData ? undefined : report.data?.spending

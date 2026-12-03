@@ -11762,7 +11762,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Include Spending figures by month, quarter or year",
+                        "description": "Include Spending figures by month, quarter, year or auto (monthly through 36 months, quarterly beyond)",
                         "name": "step",
                         "in": "query"
                     },
@@ -20760,6 +20760,12 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "string"
+                },
+                "yearChange": {
+                    "type": "string"
+                },
+                "yearPct": {
+                    "type": "number"
                 }
             }
         },
@@ -20802,6 +20808,9 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "ownerUserId": {
+                    "type": "string"
+                },
                 "pct": {
                     "type": "number"
                 },
@@ -20834,7 +20843,16 @@ const docTemplate = `{
                 "previousFrom": {
                     "type": "string"
                 },
+                "previousThrough": {
+                    "type": "string"
+                },
                 "previousTo": {
+                    "type": "string"
+                },
+                "step": {
+                    "type": "string"
+                },
+                "through": {
                     "type": "string"
                 },
                 "to": {

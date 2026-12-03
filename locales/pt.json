@@ -2283,6 +2283,10 @@
       "breakdown": "Distribuição",
       "trend": "Evolução",
       "details": "Detalhes",
+      "earlier": "Período anterior",
+      "annual_change": "Variação homóloga",
+      "to_date": "Até à data",
+      "cutoffs": "Até {later} e {earlier}",
       "incomplete_history": "Não há histórico suficiente para comparar este período."
     },
     "drill": {

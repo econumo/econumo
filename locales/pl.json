@@ -2283,6 +2283,10 @@
       "breakdown": "Podział",
       "trend": "Trend",
       "details": "Szczegóły",
+      "earlier": "Wcześniejszy okres",
+      "annual_change": "Zmiana rok do roku",
+      "to_date": "Do dziś",
+      "cutoffs": "Do {later} i {earlier}",
       "incomplete_history": "Brakuje wcześniejszych danych do porównania tego okresu."
     },
     "drill": {

@@ -23,7 +23,7 @@ function query(entries: Record<string, string | null | undefined>): string {
 
 export interface FlowParams extends ReportParams {
   groupBy?: GroupBy
-  step?: 'month' | 'quarter' | 'year'
+  step?: 'auto' | 'month' | 'quarter' | 'year'
   compareYear?: string
 }
 
