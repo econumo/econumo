@@ -1684,6 +1684,8 @@ definitions:
         items:
           $ref: '#/definitions/model.ReportRow'
         type: array
+      spending:
+        $ref: '#/definitions/model.SpendingResult'
       transfersIn:
         items:
           type: string
@@ -3540,6 +3542,84 @@ definitions:
         items:
           $ref: '#/definitions/model.TagResult'
         type: array
+    type: object
+  model.SpendingBucket:
+    properties:
+      first:
+        type: string
+      last:
+        type: string
+      planned:
+        type: string
+      previous:
+        type: string
+      projected:
+        type: string
+      total:
+        type: string
+    type: object
+  model.SpendingReportRow:
+    properties:
+      buckets:
+        items:
+          $ref: '#/definitions/model.SpendingBucket'
+        type: array
+      change:
+        type: string
+      children:
+        items:
+          $ref: '#/definitions/model.SpendingReportRow'
+        type: array
+      folderId:
+        type: string
+      folderName:
+        type: string
+      icon:
+        type: string
+      id:
+        type: string
+      kind:
+        type: string
+      monthlyAvg:
+        type: string
+      name:
+        type: string
+      pct:
+        type: number
+      previous:
+        type: string
+      share:
+        type: number
+      total:
+        type: string
+    type: object
+  model.SpendingResult:
+    properties:
+      comparable:
+        type: boolean
+      expense:
+        $ref: '#/definitions/model.SpendingSide'
+      from:
+        type: string
+      income:
+        $ref: '#/definitions/model.SpendingSide'
+      previousFrom:
+        type: string
+      previousTo:
+        type: string
+      to:
+        type: string
+    type: object
+  model.SpendingSide:
+    properties:
+      other:
+        $ref: '#/definitions/model.SpendingReportRow'
+      rows:
+        items:
+          $ref: '#/definitions/model.SpendingReportRow'
+        type: array
+      summary:
+        $ref: '#/definitions/model.SpendingReportRow'
     type: object
   model.StartOAuthRequest:
     properties:
@@ -11580,6 +11660,15 @@ paths:
           current month; window is at most 240 months)
         in: query
         name: to
+        type: string
+      - description: Include Spending figures by month, quarter or year
+        in: query
+        name: step
+        type: string
+      - description: Earlier calendar year for the same months (requires step and
+          from)
+        in: query
+        name: compareYear
         type: string
       - description: category (default), tag or payee; budget scope supports category
           only

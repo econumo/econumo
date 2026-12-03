@@ -1,3 +1,4 @@
+import type { SpendingRowDto, SpendingSideDto } from '@/api/dto/report'
 import { render } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createAppQueryClient } from '@/lib/appQueryClient'
@@ -14,11 +15,25 @@ const row = (id: string, name: string, kind: string, amounts: string[]) => ({
   id, kind, name, icon: '', isArchived: 0, ownerUserId: null, amounts, planned: [], children: [],
 })
 
+export function spendingRow(id: string, name: string, total: string, overrides: Partial<SpendingRowDto> = {}): SpendingRowDto {
+  return { id, name, kind: 'category', icon: '', total, previous: '0', change: '0', pct: null, share: 0,
+    monthlyAvg: total, children: [], buckets: [{ first: months[0], last: months[2], total, previous: '0', planned: null, projected: null }], ...overrides }
+}
+
+export function spendingSide(total: string, rows: SpendingRowDto[]): SpendingSideDto {
+  return { rows, summary: spendingRow('summary', '', total), other: spendingRow('other', '', '0') }
+}
+
 export const flowReport = {
   currencyId: 'cur-usd',
   months,
   expense: [row('cat-food', 'Groceries', 'category', ['100', '150', '250']), row('cat-fun', 'Fun', 'category', ['50', '0', '0'])],
   income: [row('cat-salary', 'Salary', 'income_category', ['1000', '1000', '1000'])],
+  spending: {
+    from: months[0], to: months[2], previousFrom: '', previousTo: '', comparable: false,
+    expense: spendingSide('550', [spendingRow('cat-food', 'Groceries', '500', { share: 91 }), spendingRow('cat-fun', 'Fun', '50', { share: 9 })]),
+    income: spendingSide('3000', [spendingRow('cat-salary', 'Salary', '3000', { share: 100 })]),
+  },
   transfersIn: ['0', '0', '0'],
   transfersOut: ['0', '0', '0'],
   savings: [],

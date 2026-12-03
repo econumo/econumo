@@ -28,7 +28,7 @@ import { enrichTransaction, groupByDay, separatorText, useTransactionLookups } f
 import type { ViewTransaction } from '@/features/transactions/useAccountTransactions'
 import { ViewTransactionDialog } from '@/features/transactions/ViewTransactionDialog'
 import { useUserData } from '@/features/user/queries'
-import { dayKey } from '@/lib/datetime'
+import { dayKey, formatDate } from '@/lib/datetime'
 import { add, cmp } from '@/lib/decimal'
 import { moneyFormat } from '@/lib/money'
 import { usePeriodLabels } from './usePeriodLabels'
@@ -123,6 +123,7 @@ function useLocalRows(enabled: boolean, row: AccountsDrill | DrillRow, from: str
   const unavailable = useUnavailableOffline(transactionsQuery)
   const { data: user } = useUserData()
   const lookups = useTransactionLookups()
+  const today = formatDate(new Date())
   const rows = useMemo(() => {
     if (!enabled) return []
     const first = from.slice(0, 7)
@@ -136,7 +137,7 @@ function useLocalRows(enabled: boolean, row: AccountsDrill | DrillRow, from: str
         // an account's own list: either side, whoever owns the account
         if (isAccountsDrill(row)) return ids.includes(tx.accountId) || (tx.accountRecipientId !== null && ids.includes(tx.accountRecipientId))
         // a report row: my own accounts' transactions of that row
-        if (tx.type !== row.side || !owned.has(tx.accountId)) return false
+        if (dayKey(tx.date) > today || tx.type !== row.side || !owned.has(tx.accountId)) return false
         switch (row.kind) {
           case 'category':
           case 'income_category':
@@ -152,11 +153,11 @@ function useLocalRows(enabled: boolean, row: AccountsDrill | DrillRow, from: str
       // the account page's order: day, then the account's own position within the day
       .sort((a, b) => compareTransactions(a, b, row.kind === 'account' ? row.id : undefined))
       .map((tx) => ({ view: enrichTransaction(tx, lookups), currencyId: undefined as Id | undefined, amount: undefined }))
-  }, [enabled, transactions, lookups, user, row, from, to])
+  }, [enabled, transactions, lookups, user, row, from, to, today])
   return { isLoading: enabled && isLoading, isError: enabled && isError && !transactions, offline: enabled && unavailable, rows }
 }
 
-export function ReportTransactionsDialog({ budgetId, row, from, to, expected, onClose }: {
+export function ReportTransactionsDialog({ budgetId, row, from, to, expected, onClose, onCloseAutoFocus }: {
   budgetId: Id | null
   /** an account (or a set of them), or a report row: a category, tag, payee or envelope */
   row: AccountsDrill | DrillRow
@@ -165,6 +166,7 @@ export function ReportTransactionsDialog({ budgetId, row, from, to, expected, on
   /** a report row's figure, to note what the local list cannot show */
   expected?: Expected
   onClose: () => void
+  onCloseAutoFocus?: (event: Event) => void
 }) {
   const { t, i18n } = useTranslation()
   const labels = usePeriodLabels()
@@ -209,7 +211,7 @@ export function ReportTransactionsDialog({ budgetId, row, from, to, expected, on
 
   return (
     <>
-      <ResponsiveDialog open onOpenChange={(o) => !o && onClose()} title={title} dismissible={!preview && !deleteTarget}>
+      <ResponsiveDialog open onOpenChange={(o) => !o && onClose()} title={title} onCloseAutoFocus={onCloseAutoFocus} dismissible={!preview && !deleteTarget}>
         {offline ? (
           <div className="py-2"><OfflineUnavailable compact /></div>
         ) : !supported ? (

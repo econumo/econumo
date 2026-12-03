@@ -6,15 +6,19 @@ import type { CurrencyDto } from '@/api/dto/currency'
 import type { Id } from '@/api/types'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useCurrencies } from '@/features/currencies/queries'
-import { abs, add, isNegative, isZero, sub } from '@/lib/decimal'
+import { abs, isNegative, isZero, sub } from '@/lib/decimal'
 import { useUiStore } from '@/app/uiStore'
 import { isFeedbackEnabled } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { moneyFormat } from '@/lib/money'
-import { netWorthInsight, netWorthSeries, spendingInsight } from './reportMath'
+import { netWorthInsight, netWorthSeries } from './reportMath'
 import { useFlowReport, useNetWorthReport, useReportBudgets } from './queries'
 import { REPORT_QUESTION } from './reportTabs'
 import type { ReportKind } from './reportTabs'
+
+import { ReportSparkline } from './ReportSparkline'
+import { rowDisplayName } from './reportRows'
+import { lastReportingMonth } from './reportPeriod'
 
 const MINE = 'mine'
 
@@ -24,25 +28,6 @@ function useMoney(currencyId: Id | undefined) {
   // headline figures are whole units: cents add nothing to "how much this year"
   return (amount: string) =>
     moneyFormat(amount, { symbol: currency?.symbol ?? '', fractionDigits: 0 }, { showCurrency: !!currency })
-}
-
-function Sparkline({ values, className }: { values: string[]; className: string }) {
-  if (values.length < 2) return <div className="h-8" />
-  const nums = values.map(Number)
-  // the trend is the point, so the line spans its own range; zero joins only when crossed
-  const crosses = Math.min(...nums) < 0 && Math.max(...nums) > 0
-  const min = Math.min(...nums)
-  const max = Math.max(...nums)
-  const span = max - min
-  const y = (v: number) => (span === 0 ? 16 : 30 - ((v - min) / span) * 28)
-  const points = nums.map((v, i) => `${(i / (nums.length - 1)) * 100},${y(v)}`).join(' ')
-  const zero = y(0)
-  return (
-    <svg viewBox="0 0 100 32" preserveAspectRatio="none" className={`h-8 w-full ${className}`} aria-hidden="true">
-      {crosses ? <line x1="0" x2="100" y1={zero} y2={zero} className="stroke-border" strokeWidth="1" vectorEffect="non-scaling-stroke" /> : null}
-      <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-    </svg>
-  )
 }
 
 function Card({ question, onClick, children }: { question: string; onClick: () => void; children: ReactNode }) {
@@ -90,35 +75,32 @@ function Figure({ isPending, offline, isError, empty, amount, caption, series, s
         <span className="text-2xl tabular-nums">{amount}</span>
         <span className="text-sm text-muted-foreground">{caption}</span>
       </span>
-      {series ? <Sparkline values={series} className={seriesClass} /> : null}
+      {series ? <ReportSparkline values={series} className={seriesClass} /> : null}
       {note ? <span className="text-sm text-muted-foreground">{note}</span> : null}
     </>
   )
 }
 
-const sum = (xs: string[]) => xs.reduce((acc, x) => add(acc, x), '0')
-
 function SpendingCard({ budgetId, year, onChoose }: { budgetId: Id | null; year: number; onChoose: () => void }) {
   const { t } = useTranslation()
-  const report = useFlowReport({ budgetId, from: `${year}-01-01` })
+  const report = useFlowReport({ budgetId, from: `${year}-01-01`, step: 'month' })
   const unavailable = useUnavailableOffline(report)
   const money = useMoney(report.data?.currencyId)
-  const rows = report.data?.expense ?? []
-  const monthly = (report.data?.months ?? []).map((_, i) => sum(rows.map((r) => r.amounts[i] ?? '0')))
-  const total = sum(monthly)
-  const insight = spendingInsight(rows)
+  const data = report.isPlaceholderData ? undefined : report.data?.spending
+  const side = data?.expense
+  const top = side?.rows[0]
   return (
     <Card question={t(REPORT_QUESTION.spending)} onClick={onChoose}>
       <Figure
-        isPending={report.isPending}
+        isPending={report.isPending || report.isPlaceholderData}
         offline={unavailable}
         isError={report.isError && !report.data}
-        empty={insight.key === 'reports.insight.empty'}
-        amount={money(total)}
-        caption={t('reports.list.spent_caption', { year })}
-        series={monthly}
+        empty={!side || !top || isZero(side.summary.total)}
+        amount={money(side?.summary.total ?? '0')}
+        caption={t('reports.list.spent_caption', { year: data?.to.slice(0, 4) ?? year })}
+        series={side?.summary.buckets.map((b) => b.total)}
         seriesClass="text-orange-500 dark:text-orange-400"
-        note={t(insight.key, { ...insight.params, amount: money(insight.params.amount ?? '0') })}
+        note={top && t('reports.insight.spending_top', { name: rowDisplayName(top, t), share: Math.round(top.share), amount: money(top.total) })}
       />
     </Card>
   )
@@ -192,7 +174,7 @@ export function ReportList({ budgetId, onScope, onChoose }: {
         ) : null}
       </div>
       <div className="grid gap-3 md:grid-cols-2">
-        <SpendingCard budgetId={known ? budgetId : null} year={year} onChoose={() => onChoose('spending')} />
+        <SpendingCard budgetId={known ? budgetId : null} year={Number(lastReportingMonth(new Date(), budgets?.find((b) => b.id === budgetId)).slice(0, 4))} onChoose={() => onChoose('spending')} />
         <NetWorthCard budgetId={known ? budgetId : null} year={year} onChoose={() => onChoose('networth')} />
         {isFeedbackEnabled() ? (
           <Card

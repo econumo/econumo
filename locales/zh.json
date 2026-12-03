@@ -2246,6 +2246,7 @@
     "spending": {
       "headline": "摘要",
       "show_transactions": "查看交易",
+      "transaction_period": "选择交易时段",
       "mode": "视图",
       "mode_overTime": "随时间变化",
       "mode_compare": "按年对比",
@@ -2278,7 +2279,11 @@
       "projected_note": "* {period} 尚未结束：虚线框表示按当前速度的预计值。",
       "compare_note": "两个年份都只取 {period}，以便同期对比。",
       "hint_select": "点按某一行或柱子，图表只显示该行。",
-      "hint_drill": "点按柱子查看相应交易。"
+      "hint_drill": "点按柱子查看相应交易。",
+      "breakdown": "构成",
+      "trend": "趋势",
+      "details": "明细",
+      "incomplete_history": "历史数据不足，无法比较此时段。"
     },
     "drill": {
       "unsupported": "这些交易无法在此列出。请打开预算页面查看。",

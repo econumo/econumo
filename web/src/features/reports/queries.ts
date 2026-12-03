@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as reportApi from '@/api/report'
-import type { FlowReportDto, GroupBy, NetWorthReportDto } from '@/api/dto/report'
+import type { FlowReportDto, NetWorthReportDto } from '@/api/dto/report'
 import type { Id } from '@/api/types'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { useBudgets } from '@/features/budgets/queries'
@@ -11,16 +11,16 @@ interface ReportQueryParams {
   to?: string
 }
 
-export function flowReportQuery(params: ReportQueryParams & { groupBy?: GroupBy }) {
-  const { budgetId, from, to, groupBy } = params
+export function flowReportQuery(params: reportApi.FlowParams) {
+  const { budgetId, from, to, groupBy, step, compareYear } = params
   return {
-    queryKey: [...queryKeys.reportFlow, budgetId ?? 'mine', from ?? '', to ?? '', groupBy ?? ''],
-    queryFn: () => reportApi.getFlowReport({ budgetId, from, to, groupBy }),
+    queryKey: [...queryKeys.reportFlow, budgetId ?? 'mine', from ?? '', to ?? '', groupBy ?? '', step ?? '', compareYear ?? ''],
+    queryFn: () => reportApi.getFlowReport({ budgetId, from, to, groupBy, step, compareYear }),
     staleTime: TEN_MINUTES,
   }
 }
 
-export function useFlowReport(params: ReportQueryParams & { groupBy?: GroupBy; enabled?: boolean }) {
+export function useFlowReport(params: reportApi.FlowParams & { enabled?: boolean }) {
   return useQuery<FlowReportDto>({ ...flowReportQuery(params), placeholderData: keepPreviousData, enabled: params.enabled ?? true })
 }
 

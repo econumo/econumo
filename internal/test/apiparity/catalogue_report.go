@@ -49,6 +49,11 @@ func init() {
 			get("flow-my-payee", "/api/v1/report/get-flow-report?"+win+"&groupBy=payee"),
 			get("flow-my-tag", "/api/v1/report/get-flow-report?"+win+"&groupBy=tag"),
 			get("flow-budget", "/api/v1/report/get-flow-report?budgetId="+reportBudget+"&"+win),
+			get("spending-my-payee", "/api/v1/report/get-flow-report?from=2024-04-01&to=2024-04-01&groupBy=payee&step=month"),
+			get("spending-budget", "/api/v1/report/get-flow-report?budgetId="+reportBudget+"&"+win+"&step=quarter"),
+			get("spending-compared", "/api/v1/report/get-flow-report?from=2024-06-01&to=2024-06-01&step=month"),
+			get("err:bad-spending-step", "/api/v1/report/get-flow-report?step=week"),
+			get("err:bad-compare-year", "/api/v1/report/get-flow-report?"+win+"&step=month&compareYear=2025"),
 			get("net-worth-my", "/api/v1/report/get-net-worth-report?"+win),
 			get("net-worth-budget", "/api/v1/report/get-net-worth-report?budgetId="+reportBudget+"&"+win),
 

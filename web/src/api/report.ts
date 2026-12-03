@@ -21,9 +21,15 @@ function query(entries: Record<string, string | null | undefined>): string {
   return s ? `?${s}` : ''
 }
 
-export async function getFlowReport(p: ReportParams & { groupBy?: GroupBy }): Promise<FlowReportDto> {
+export interface FlowParams extends ReportParams {
+  groupBy?: GroupBy
+  step?: 'month' | 'quarter' | 'year'
+  compareYear?: string
+}
+
+export async function getFlowReport(p: FlowParams): Promise<FlowReportDto> {
   const response = await api.get<Envelope<{ item: FlowReportDto }>>(
-    apiUrl(`/api/v1/report/get-flow-report${query({ budgetId: p.budgetId, from: p.from, to: p.to, groupBy: p.groupBy })}`),
+    apiUrl(`/api/v1/report/get-flow-report${query({ budgetId: p.budgetId, from: p.from, to: p.to, groupBy: p.groupBy, step: p.step, compareYear: p.compareYear })}`),
   )
   return response.data.data.item
 }

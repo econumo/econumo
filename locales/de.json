@@ -2246,6 +2246,7 @@
     "spending": {
       "headline": "Übersicht",
       "show_transactions": "Transaktionen anzeigen",
+      "transaction_period": "Zeitraum für Transaktionen wählen",
       "mode": "Ansicht",
       "mode_overTime": "Im Zeitverlauf",
       "mode_compare": "Jahre vergleichen",
@@ -2278,7 +2279,11 @@
       "projected_note": "* {period} ist noch nicht vorbei: Der gestrichelte Umriss zeigt, wohin es beim bisherigen Tempo geht.",
       "compare_note": "Beide Jahre umfassen nur {period}, damit der Vergleich fair ist.",
       "hint_select": "Tippe auf eine Zeile oder einen Balken, um nur diese Zeile darzustellen.",
-      "hint_drill": "Tippe auf einen Balken, um seine Transaktionen zu sehen."
+      "hint_drill": "Tippe auf einen Balken, um seine Transaktionen zu sehen.",
+      "breakdown": "Aufschlüsselung",
+      "trend": "Verlauf",
+      "details": "Details",
+      "incomplete_history": "Für den Vergleich dieses Zeitraums liegen nicht genügend frühere Daten vor."
     },
     "drill": {
       "unsupported": "Diese Transaktionen können hier nicht aufgelistet werden. Öffne die Budget-Seite, um sie zu sehen.",

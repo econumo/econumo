@@ -16,10 +16,9 @@ export function compactNumber(lang: string) {
   return (v: number) => fmt.format(v)
 }
 
-export function percent(pct: number | null): string | null {
-  if (pct === null) return null
-  const r = Math.round(pct)
-  return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}%`
+export function percent(value: number, language: string, signed = false): string {
+  const precision = value !== 0 && Math.abs(value) < 1 ? { maximumSignificantDigits: 1 } : { maximumFractionDigits: 0 }
+  return new Intl.NumberFormat(language, { style: 'percent', signDisplay: signed ? 'exceptZero' : 'auto', ...precision }).format(value / 100)
 }
 
 export function signedMoney(diff: string, money: (a: string) => string): string {

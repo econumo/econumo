@@ -2246,6 +2246,7 @@
     "spending": {
       "headline": "Resumen",
       "show_transactions": "Ver transacciones",
+      "transaction_period": "Elegir el periodo de las transacciones",
       "mode": "Vista",
       "mode_overTime": "En el tiempo",
       "mode_compare": "Comparar años",
@@ -2278,7 +2279,11 @@
       "projected_note": "* {period} aún no ha terminado: el contorno discontinuo indica hacia dónde va al ritmo actual.",
       "compare_note": "Ambos años abarcan solo {period}, para comparar en igualdad de condiciones.",
       "hint_select": "Toca una fila o una barra para ver solo esa fila en el gráfico.",
-      "hint_drill": "Toca una barra para ver sus transacciones."
+      "hint_drill": "Toca una barra para ver sus transacciones.",
+      "breakdown": "Desglose",
+      "trend": "Tendencia",
+      "details": "Detalle",
+      "incomplete_history": "No hay suficiente historial anterior para comparar este período."
     },
     "drill": {
       "unsupported": "Estas transacciones no se pueden listar aquí. Abre la página de Presupuesto para verlas.",

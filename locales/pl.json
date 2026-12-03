@@ -2246,6 +2246,7 @@
     "spending": {
       "headline": "Podsumowanie",
       "show_transactions": "Pokaż transakcje",
+      "transaction_period": "Wybierz okres transakcji",
       "mode": "Widok",
       "mode_overTime": "W czasie",
       "mode_compare": "Porównaj lata",
@@ -2278,7 +2279,11 @@
       "projected_note": "* {period} jeszcze trwa: przerywany obrys pokazuje, dokąd zmierza przy obecnym tempie.",
       "compare_note": "Oba lata obejmują tylko {period}, więc porównanie jest uczciwe.",
       "hint_select": "Dotknij wiersza lub słupka, aby pokazać tylko ten wiersz.",
-      "hint_drill": "Dotknij słupka, aby zobaczyć jego transakcje."
+      "hint_drill": "Dotknij słupka, aby zobaczyć jego transakcje.",
+      "breakdown": "Podział",
+      "trend": "Trend",
+      "details": "Szczegóły",
+      "incomplete_history": "Brakuje wcześniejszych danych do porównania tego okresu."
     },
     "drill": {
       "unsupported": "Tych transakcji nie można tu wyświetlić. Otwórz stronę Budżetu, aby je zobaczyć.",

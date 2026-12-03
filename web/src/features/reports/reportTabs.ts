@@ -14,6 +14,7 @@ export interface ReportParams {
   to?: string
   step: Step
   mode: 'overTime' | 'compare'
+  spendingView: 'breakdown' | 'trend'
   side: 'expense' | 'income'
   groupBy: GroupBy
   selectedId: Id | null
@@ -43,6 +44,7 @@ export function defaultParams(budgetId: Id | null): ReportParams {
     period: 'last3y',
     step: 'year',
     mode: 'overTime',
+    spendingView: 'breakdown',
     side: 'expense',
     groupBy: 'category',
     selectedId: null,
@@ -93,6 +95,7 @@ function sanitizeParams(raw: unknown): ReportParams {
     // a custom range without a readable start would silently become "all time"
     period: period === 'custom' && !from ? d.period : period,
     step: oneOf(STEPS, p.step, d.step),
+    spendingView: p.spendingView === 'trend' ? 'trend' : 'breakdown',
     mode: oneOf(MODES, p.mode, d.mode),
     side: oneOf(SIDES, p.side, d.side),
     groupBy: oneOf(GROUP_BYS, p.groupBy, d.groupBy),

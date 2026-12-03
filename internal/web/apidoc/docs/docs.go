@@ -11762,6 +11762,18 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "description": "Include Spending figures by month, quarter or year",
+                        "name": "step",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Earlier calendar year for the same months (requires step and from)",
+                        "name": "compareYear",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "category (default), tag or payee; budget scope supports category only",
                         "name": "groupBy",
                         "in": "query"
@@ -17898,6 +17910,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/model.ReportRow"
                     }
                 },
+                "spending": {
+                    "$ref": "#/definitions/model.SpendingResult"
+                },
                 "transfersIn": {
                     "type": "array",
                     "items": {
@@ -20722,6 +20737,125 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/model.TagResult"
                     }
+                }
+            }
+        },
+        "model.SpendingBucket": {
+            "type": "object",
+            "properties": {
+                "first": {
+                    "type": "string"
+                },
+                "last": {
+                    "type": "string"
+                },
+                "planned": {
+                    "type": "string"
+                },
+                "previous": {
+                    "type": "string"
+                },
+                "projected": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.SpendingReportRow": {
+            "type": "object",
+            "properties": {
+                "buckets": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.SpendingBucket"
+                    }
+                },
+                "change": {
+                    "type": "string"
+                },
+                "children": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.SpendingReportRow"
+                    }
+                },
+                "folderId": {
+                    "type": "string"
+                },
+                "folderName": {
+                    "type": "string"
+                },
+                "icon": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "monthlyAvg": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "pct": {
+                    "type": "number"
+                },
+                "previous": {
+                    "type": "string"
+                },
+                "share": {
+                    "type": "number"
+                },
+                "total": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.SpendingResult": {
+            "type": "object",
+            "properties": {
+                "comparable": {
+                    "type": "boolean"
+                },
+                "expense": {
+                    "$ref": "#/definitions/model.SpendingSide"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "income": {
+                    "$ref": "#/definitions/model.SpendingSide"
+                },
+                "previousFrom": {
+                    "type": "string"
+                },
+                "previousTo": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.SpendingSide": {
+            "type": "object",
+            "properties": {
+                "other": {
+                    "$ref": "#/definitions/model.SpendingReportRow"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.SpendingReportRow"
+                    }
+                },
+                "summary": {
+                    "$ref": "#/definitions/model.SpendingReportRow"
                 }
             }
         },

@@ -2246,6 +2246,7 @@
     "spending": {
       "headline": "Samenvatting",
       "show_transactions": "Transacties tonen",
+      "transaction_period": "Kies de periode voor transacties",
       "mode": "Weergave",
       "mode_overTime": "In de tijd",
       "mode_compare": "Jaren vergelijken",
@@ -2278,7 +2279,11 @@
       "projected_note": "* {period} is nog niet voorbij: de gestippelde omtrek laat zien waar het in dit tempo uitkomt.",
       "compare_note": "Beide jaren beslaan alleen {period}, zodat je gelijke perioden vergelijkt.",
       "hint_select": "Tik op een rij of balk om alleen die rij te tonen.",
-      "hint_drill": "Tik op een balk om de transacties te zien."
+      "hint_drill": "Tik op een balk om de transacties te zien.",
+      "breakdown": "Verdeling",
+      "trend": "Verloop",
+      "details": "Details",
+      "incomplete_history": "Er zijn te weinig eerdere gegevens om deze periode te vergelijken."
     },
     "drill": {
       "unsupported": "Deze transacties kunnen hier niet worden getoond. Open de Budget-pagina om ze te zien.",

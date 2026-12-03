@@ -2246,6 +2246,7 @@
     "spending": {
       "headline": "Riepilogo",
       "show_transactions": "Mostra transazioni",
+      "transaction_period": "Scegli il periodo delle transazioni",
       "mode": "Vista",
       "mode_overTime": "Nel tempo",
       "mode_compare": "Confronta anni",
@@ -2278,7 +2279,11 @@
       "projected_note": "* {period} non è ancora finito: il contorno tratteggiato indica dove arriverà al ritmo attuale.",
       "compare_note": "Entrambi gli anni coprono solo {period}, così il confronto è alla pari.",
       "hint_select": "Tocca una riga o una barra per mostrare solo quella riga.",
-      "hint_drill": "Tocca una barra per vederne le transazioni."
+      "hint_drill": "Tocca una barra per vederne le transazioni.",
+      "breakdown": "Ripartizione",
+      "trend": "Andamento",
+      "details": "Dettagli",
+      "incomplete_history": "I dati precedenti non bastano per confrontare questo periodo."
     },
     "drill": {
       "unsupported": "Queste transazioni non possono essere elencate qui. Apri la pagina Budget per vederle.",
