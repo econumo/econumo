@@ -413,50 +413,161 @@ describe('the inactivity period', () => {
 })
 
 describe('the download', () => {
-  it('runs once on the code phase, for the accounts the user owns only', async () => {
+  const downloadName = 'Download my transactions'
+  const downloadButton = () => screen.getByRole('button', { name: downloadName })
+  const scheduleButton = () => screen.getByRole('button', { name: 'Schedule deletion' })
+
+  function countedAccountList(counter: { calls: number }, fail: () => 'ok' | '500' | 'network' = () => 'ok') {
+    return http.get('*/api/v1/account/get-account-list', () => {
+      counter.calls++
+      const mode = fail()
+      if (mode === 'network') {
+        return HttpResponse.error()
+      }
+      if (mode === '500') {
+        return HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'x' }, { status: 500 })
+      }
+      return HttpResponse.json({ success: true, message: '', data: { items: fixtureAccounts } })
+    })
+  }
+
+  it('starts nothing when the code step opens', async () => {
+    const log: ExportLog = { calls: [] }
+    const accounts = { calls: 0 }
+    server.use(countedAccountList(accounts), ...coreHandlers(), exportHandler(log), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    const user = userEvent.setup()
+    renderPage()
+    await goToCode(user)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(accounts.calls).toBe(0)
+    expect(log.calls).toEqual([])
+    expect(downloads).toEqual([])
+    expect(screen.queryByText(/Your transactions were downloaded/)).not.toBeInTheDocument()
+  })
+
+  it('is a card before the code field; a tap downloads the user\'s own accounts with the timeouts, and again on a second tap', async () => {
     const log: ExportLog = { calls: [] }
     const withShared = [...fixtureAccounts, { ...fixtureAccounts[0], id: 'a-shared', name: 'Partner wallet', owner: partner }]
-    server.use(
-      ...coreHandlers({ accounts: withShared }),
-      exportHandler(log),
-      http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()),
-    )
+    server.use(...coreHandlers({ accounts: withShared }), exportHandler(log), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    const get = vi.spyOn(api, 'get')
     const user = userEvent.setup()
     renderPage()
-    expect(log.calls).toEqual([])
     await goToCode(user)
-    expect(await screen.findByText(/Your transactions were downloaded/)).toBeInTheDocument()
+    const title = screen.getByRole('heading', { name: 'Download your data first' })
+    const card = title.parentElement!
+    expect(card).toHaveClass('bg-econumo-card')
+    expect(card.firstElementChild).toBe(title)
+    const explanation = within(card).getByText('Before you enter the code, you can download a file with the transactions of your current accounts. Accounts you deleted earlier are not in it.')
+    expect(within(card).getByRole('button', { name: downloadName })).toBe(downloadButton())
+    const codeInput = screen.getByLabelText('Confirmation code')
+    for (const el of [title, explanation, downloadButton()]) {
+      expect(el.compareDocumentPosition(codeInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+    expect(screen.getByText('We sent a confirmation code to your email.').nextElementSibling).toBe(card)
+    expect(screen.queryByRole('button', { name: 'Try the download again' })).not.toBeInTheDocument()
+
+    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    await user.click(downloadButton())
+    expect(await within(card).findByText('Your transactions were downloaded.')).toBeInTheDocument()
     expect(log.calls).toEqual(['a1,a2,a3,a-hidden'])
     expect(downloads).toEqual([expect.stringMatching(/^transactions-\d{4}-\d{2}-\d{2}\.csv$/)])
+    const listCall = get.mock.calls.find(([url]) => String(url).includes('get-account-list'))
+    expect(listCall?.[1]).toMatchObject({ timeout: 30_000 })
+    const exportCall = get.mock.calls.find(([url]) => String(url).includes('export-transaction-list'))
+    expect(exportCall?.[1]).toMatchObject({ timeout: 5 * 60_000 })
+
+    expect(downloadButton()).toBeEnabled()
+    await user.click(downloadButton())
+    await waitFor(() => expect(downloads).toHaveLength(2))
+    expect(log.calls).toHaveLength(2)
   })
 
-  it('waits for the account list before downloading', async () => {
+  it('exports the freshly fetched account list, not the cached one', async () => {
     const log: ExportLog = { calls: [] }
-    let releaseAccounts: () => void = () => {}
-    const accountsReady = new Promise<void>((resolve) => {
-      releaseAccounts = resolve
-    })
+    const fresh = [...fixtureAccounts, { ...fixtureAccounts[0], id: 'a-new', name: 'Made on another device' }]
+    server.use(...coreHandlers({ accounts: fresh }), exportHandler(log), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    const user = userEvent.setup()
+    const { queryClient } = renderPage()
+    queryClient.setQueryData(queryKeys.accounts, fixtureAccounts)
+    await goToCode(user)
+    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    await user.click(downloadButton())
+    expect(await screen.findByText('Your transactions were downloaded.')).toBeInTheDocument()
+    expect(log.calls).toHaveLength(1)
+    expect(log.calls[0].split(',').sort()).toEqual(['a-hidden', 'a-new', 'a1', 'a2', 'a3'])
+  })
+
+  it('says so and requests no file for a user who owns no account', async () => {
+    const log: ExportLog = { calls: [] }
     server.use(
-      http.get('*/api/v1/account/get-account-list', async () => {
-        await accountsReady
-        return HttpResponse.json({ success: true, message: '', data: { items: fixtureAccounts } })
-      }),
-      ...coreHandlers(),
+      ...coreHandlers({ accounts: [{ ...fixtureAccounts[0], id: 'a-shared', name: 'Partner wallet', owner: partner }] }),
       exportHandler(log),
       http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()),
     )
     const user = userEvent.setup()
     renderPage()
     await goToCode(user)
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    await user.click(downloadButton())
+    expect(await screen.findByText('You have no accounts of your own to export.')).toBeInTheDocument()
     expect(log.calls).toEqual([])
-    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeDisabled()
-    releaseAccounts()
-    await waitFor(() => expect(log.calls).toEqual(['a1,a2,a3,a-hidden']))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
   })
 
-  it('keeps Confirm disabled while the download runs', async () => {
+  it('an unreachable account list ends as a failed download under the app\'s own retry policy; the same button tries again', async () => {
+    const log: ExportLog = { calls: [] }
+    const accounts = { calls: 0 }
+    let mode: 'ok' | 'network' = 'network'
+    server.use(countedAccountList(accounts, () => mode), ...coreHandlers(), exportHandler(log), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    const user = userEvent.setup()
+    renderPage(fixtureUser, createAppQueryClient())
+    await goToCode(user)
+    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    await user.click(downloadButton())
+    expect(await screen.findByText('The download of your transactions failed.')).toBeInTheDocument()
+    expect(downloadButton()).toBeEnabled()
+    expect(scheduleButton()).toBeEnabled()
+    expect(log.calls).toEqual([])
+
+    mode = 'ok'
+    await user.click(downloadButton())
+    expect(await screen.findByText('Your transactions were downloaded.')).toBeInTheDocument()
+    expect(screen.queryByText('The download of your transactions failed.')).not.toBeInTheDocument()
+    expect(accounts.calls).toBe(2)
+    expect(log.calls).toEqual(['a1,a2,a3,a-hidden'])
+  })
+
+  it('a failed account list over cached accounts is a failed download', async () => {
+    const log: ExportLog = { calls: [] }
+    server.use(countedAccountList({ calls: 0 }, () => '500'), ...coreHandlers(), exportHandler(log), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    const user = userEvent.setup()
+    const { queryClient } = renderPage()
+    queryClient.setQueryData(queryKeys.accounts, fixtureAccounts)
+    await goToCode(user)
+    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    await user.click(downloadButton())
+    expect(await screen.findByText('The download of your transactions failed.')).toBeInTheDocument()
+    expect(log.calls).toEqual([])
+  })
+
+  it('a failed file request shows the failure and the button works again', async () => {
+    const log: ExportLog = { calls: [] }
+    server.use(...coreHandlers(), exportHandler(log, 500), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    const user = userEvent.setup()
+    renderPage()
+    await goToCode(user)
+    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    await user.click(downloadButton())
+    expect(await screen.findByText('The download of your transactions failed.')).toBeInTheDocument()
+    expect(downloadButton()).toBeEnabled()
+    expect(scheduleButton()).toBeEnabled()
+
+    server.use(exportHandler(log))
+    await user.click(downloadButton())
+    expect(await screen.findByText('Your transactions were downloaded.')).toBeInTheDocument()
+    expect(log.calls).toHaveLength(2)
+  })
+
+  it('disables both buttons while a download runs', async () => {
     let releaseExport: () => void = () => {}
     const exportReady = new Promise<void>((resolve) => {
       releaseExport = resolve
@@ -472,178 +583,122 @@ describe('the download', () => {
     const user = userEvent.setup()
     renderPage()
     await goToCode(user)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeDisabled()
+    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    await user.click(downloadButton())
+    await waitFor(() => expect(downloadButton()).toBeDisabled())
+    expect(downloadButton()).toHaveAttribute('aria-busy', 'true')
+    expect(scheduleButton()).toBeDisabled()
     releaseExport()
-    expect(await screen.findByText(/Your transactions were downloaded/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled()
+    expect(await screen.findByText('Your transactions were downloaded.')).toBeInTheDocument()
+    expect(downloadButton()).toBeEnabled()
+    expect(downloadButton()).not.toHaveAttribute('aria-busy')
+    expect(scheduleButton()).toBeEnabled()
   })
 
-  it('waits for the stored queue before downloading, with Confirm disabled', async () => {
+  it('is disabled while the stored queue is loading', async () => {
     queueOverride.settled = false
-    const log: ExportLog = { calls: [] }
-    server.use(...coreHandlers(), exportHandler(log), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
     const user = userEvent.setup()
     renderPage()
     await goToCode(user)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(log.calls).toEqual([])
-    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeDisabled()
-
+    expect(downloadButton()).toBeDisabled()
+    expect(scheduleButton()).toBeDisabled()
     queueOverride.settled = undefined
-    // any re-render reads the hook again
     act(() => onlineManager.setOnline(false))
     act(() => onlineManager.setOnline(true))
-    await waitFor(() => expect(log.calls).toEqual(['a1,a2,a3,a-hidden']))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
+    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    expect(scheduleButton()).toBeEnabled()
   })
 
-  it('does not download while a change waits to be sent', async () => {
+  it('is disabled while a change waits to be sent', async () => {
     setToken('tok', 'u1')
     await loadPendingWrites('u1')
     await mutate((ops) => addChange(ops, { kind: 'limit', budgetId: 'b', elementId: 'e', period: '2026-11-01', amount: '1' }, { key: 'k', seq: 1 }))
-    const log: ExportLog = { calls: [] }
-    server.use(...coreHandlers(), exportHandler(log), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
     const user = userEvent.setup()
     renderPage()
     await goToCode(user)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(log.calls).toEqual([])
+    expect(screen.getByText(/Some of your changes are still waiting to be sent/)).toBeInTheDocument()
+    expect(downloadButton()).toBeDisabled()
+    expect(scheduleButton()).toBeDisabled()
   })
 
-  it('a failed account list counts as a failed download: Confirm stays enabled and Retry reloads the accounts', async () => {
-    const log: ExportLog = { calls: [] }
-    let accountCalls = 0
-    let accountsFail = true
-    server.use(
-      http.get('*/api/v1/account/get-account-list', () => {
-        accountCalls++
-        if (accountsFail) {
-          return HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'x' }, { status: 500 })
-        }
-        return HttpResponse.json({ success: true, message: '', data: { items: fixtureAccounts } })
-      }),
-      ...coreHandlers(),
-      exportHandler(log),
-      http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()),
-    )
+  it('is disabled offline', async () => {
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
     const user = userEvent.setup()
     renderPage()
     await goToCode(user)
-    expect(await screen.findByText('The download of your transactions failed.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled()
-    expect(log.calls).toEqual([])
-
-    accountsFail = false
-    const before = accountCalls
-    await user.click(screen.getByRole('button', { name: 'Try the download again' }))
-    expect(await screen.findByText(/Your transactions were downloaded/)).toBeInTheDocument()
-    expect(accountCalls).toBeGreaterThan(before)
-    expect(log.calls).toEqual(['a1,a2,a3,a-hidden'])
+    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    act(() => onlineManager.setOnline(false))
+    expect(downloadButton()).toBeDisabled()
+    expect(scheduleButton()).toBeDisabled()
   })
 
-  it('a failed download offers a retry and leaves Confirm enabled', async () => {
+  it('tracks a successful download only', async () => {
+    vi.mocked(trackEvent).mockClear()
     const log: ExportLog = { calls: [] }
-    server.use(
-      ...coreHandlers(),
-      exportHandler(log, 500),
-      http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()),
-    )
+    server.use(...coreHandlers(), exportHandler(log, 500), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
     const user = userEvent.setup()
     renderPage()
     await goToCode(user)
+    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    await user.click(downloadButton())
     expect(await screen.findByText('The download of your transactions failed.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled()
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.TRANSACTION_EXPORT)
 
     server.use(exportHandler(log))
-    await user.click(screen.getByRole('button', { name: 'Try the download again' }))
-    expect(await screen.findByText(/Your transactions were downloaded/)).toBeInTheDocument()
-    expect(log.calls).toHaveLength(2)
+    await user.click(downloadButton())
+    expect(await screen.findByText('Your transactions were downloaded.')).toBeInTheDocument()
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.TRANSACTION_EXPORT)
+    expect(vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.TRANSACTION_EXPORT)).toHaveLength(1)
   })
 
-  it('a failed account refetch over cached accounts is a failed download, not a stuck page', async () => {
-    const log: ExportLog = { calls: [] }
+  it('a tap does not submit the code form', async () => {
+    let confirms = 0
     server.use(
-      http.get('*/api/v1/account/get-account-list', () =>
-        HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'x' }, { status: 500 })),
+      ...coreHandlers(),
+      exportHandler({ calls: [] }),
+      http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()),
+      http.post('*/api/v1/user/confirm-user-deletion', () => {
+        confirms++
+        return okEnvelope()
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await goToCode(user)
+    await user.type(screen.getByLabelText('Confirmation code'), '482913')
+    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    await user.click(downloadButton())
+    expect(await screen.findByText('Your transactions were downloaded.')).toBeInTheDocument()
+    expect(confirms).toBe(0)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('deleting without a download is allowed', async () => {
+    const log: ExportLog = { calls: [] }
+    let body: unknown
+    server.use(
       ...coreHandlers(),
       exportHandler(log),
       http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()),
+      http.post('*/api/v1/user/confirm-user-deletion', async ({ request }) => {
+        body = await request.json()
+        return okEnvelope()
+      }),
     )
-    const user = userEvent.setup()
-    const { queryClient } = renderPage()
-    queryClient.setQueryData(queryKeys.accounts, fixtureAccounts)
-    await goToCode(user)
-    expect(await screen.findByText('The download of your transactions failed.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Try the download again' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled()
-    expect(log.calls).toEqual([])
-  })
-
-  it('an unreachable account list ends as a failed download under the app\'s own retry policy', async () => {
-    const log: ExportLog = { calls: [] }
-    server.use(
-      http.get('*/api/v1/account/get-account-list', () => HttpResponse.error()),
-      ...coreHandlers(),
-      exportHandler(log),
-      http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()),
-    )
-    const user = userEvent.setup()
-    renderPage(fixtureUser, createAppQueryClient())
-    await goToCode(user)
-    expect(await screen.findByText('The download of your transactions failed.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Try the download again' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled()
-    expect(log.calls).toEqual([])
-  })
-
-  it('fetches the export\'s account list with a 30-second timeout', async () => {
-    server.use(...coreHandlers(), exportHandler({ calls: [] }), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
-    const get = vi.spyOn(api, 'get')
+    setToken('tok', 'u1')
     const user = userEvent.setup()
     renderPage()
     await goToCode(user)
-    expect(await screen.findByText(/Your transactions were downloaded/)).toBeInTheDocument()
-    const listCall = get.mock.calls.find(([url]) => String(url).includes('get-account-list'))
-    expect(listCall?.[1]).toMatchObject({ timeout: 30_000 })
-  })
-
-  it('exports the freshly fetched account list, not the cached one', async () => {
-    const log: ExportLog = { calls: [] }
-    const fresh = [...fixtureAccounts, { ...fixtureAccounts[0], id: 'a-new', name: 'Made on another device' }]
-    server.use(...coreHandlers({ accounts: fresh }), exportHandler(log), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
-    const user = userEvent.setup()
-    const { queryClient } = renderPage()
-    queryClient.setQueryData(queryKeys.accounts, fixtureAccounts)
-    await goToCode(user)
-    expect(await screen.findByText(/Your transactions were downloaded/)).toBeInTheDocument()
-    expect(log.calls).toHaveLength(1)
-    expect(log.calls[0].split(',').sort()).toEqual(['a-hidden', 'a-new', 'a1', 'a2', 'a3'])
-  })
-
-  it('gives the download a five-minute timeout', async () => {
-    server.use(...coreHandlers(), exportHandler({ calls: [] }), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
-    const get = vi.spyOn(api, 'get')
-    const user = userEvent.setup()
-    renderPage()
-    await goToCode(user)
-    expect(await screen.findByText(/Your transactions were downloaded/)).toBeInTheDocument()
-    const exportCall = get.mock.calls.find(([url]) => String(url).includes('export-transaction-list'))
-    expect(exportCall?.[1]).toMatchObject({ timeout: 5 * 60_000 })
-  })
-
-  it('makes no request for a user who owns no account', async () => {
-    const log: ExportLog = { calls: [] }
-    server.use(
-      ...coreHandlers({ accounts: [{ ...fixtureAccounts[0], id: 'a-shared', name: 'Partner wallet', owner: partner }] }),
-      exportHandler(log),
-      http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()),
-    )
-    const user = userEvent.setup()
-    renderPage()
-    await goToCode(user)
-    expect(await screen.findByText('You have no accounts of your own to export.')).toBeInTheDocument()
+    await waitFor(() => expect(scheduleButton()).toBeEnabled())
+    await user.type(screen.getByLabelText('Confirmation code'), '482913')
+    await user.click(scheduleButton())
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(body).toEqual({ code: '482913' })
     expect(log.calls).toEqual([])
+    expect(downloads).toEqual([])
   })
 })
 
@@ -668,7 +723,7 @@ describe('the confirm', () => {
     const user = userEvent.setup()
     renderPage()
     await goToCode(user)
-    await screen.findByText(/Your transactions were downloaded/)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
     await user.type(screen.getByLabelText('Confirmation code'), '482913')
     await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
 
@@ -691,7 +746,7 @@ describe('the confirm', () => {
     const user = userEvent.setup()
     renderPage()
     await goToCode(user)
-    await screen.findByText(/Your transactions were downloaded/)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
     await user.type(screen.getByLabelText('Confirmation code'), '999999')
     await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
     expect(await screen.findByText('The confirmation code is not valid.')).toBeInTheDocument()
@@ -752,7 +807,7 @@ describe('the confirm', () => {
     const user = userEvent.setup()
     renderPage()
     await goToCode(user)
-    await screen.findByText(/Your transactions were downloaded/)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
     await user.type(screen.getByLabelText('Confirmation code'), '482913')
     await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
 
@@ -788,7 +843,7 @@ describe('the confirm', () => {
     const user = userEvent.setup()
     renderPage()
     await goToCode(user)
-    await screen.findByText(/Your transactions were downloaded/)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
     await user.type(screen.getByLabelText('Confirmation code'), '482913')
     await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
     await waitFor(() => expect(confirmArrived).toBe(true))
@@ -821,7 +876,7 @@ describe('the confirm', () => {
       const user = userEvent.setup()
       renderPage()
       await goToCode(user)
-      await screen.findByText(/Your transactions were downloaded/)
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
       await user.type(screen.getByLabelText('Confirmation code'), '482913')
       await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
     }
@@ -890,7 +945,7 @@ describe('the confirm', () => {
     const user = userEvent.setup()
     renderPage()
     await goToCode(user)
-    await screen.findByText(/Your transactions were downloaded/)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
     await user.type(screen.getByLabelText('Confirmation code'), '482913')
     await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
@@ -917,7 +972,7 @@ describe('the confirm', () => {
     const user = userEvent.setup()
     renderPage()
     await goToCode(user)
-    await screen.findByText(/Your transactions were downloaded/)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
     await user.type(screen.getByLabelText('Confirmation code'), '482913')
     await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())

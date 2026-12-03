@@ -1360,9 +1360,11 @@
         "pending_writes": "Niektóre Twoje zmiany wciąż czekają na wysłanie. Poczekaj, aż zostaną wysłane, zanim usuniesz dane.",
         "action": "Zaplanuj usunięcie",
         "export": {
-          "done": "Twoje transakcje zostały pobrane. Plik zawiera transakcje z Twoich obecnych kont. Kont usuniętych wcześniej w nim nie ma.",
+          "title": "Najpierw pobierz swoje dane",
+          "information": "Zanim wpiszesz kod, możesz pobrać plik z transakcjami z Twoich obecnych kont. Kont usuniętych wcześniej w nim nie ma.",
+          "action": "Pobierz moje transakcje",
+          "done": "Twoje transakcje zostały pobrane.",
           "failed": "Nie udało się pobrać Twoich transakcji.",
-          "retry": "Spróbuj pobrać ponownie",
           "none": "Nie masz własnych kont do wyeksportowania."
         }
       }

@@ -1360,9 +1360,11 @@
         "pending_writes": "Some of your changes are still waiting to be sent. Wait until they are sent before you delete your data.",
         "action": "Schedule deletion",
         "export": {
-          "done": "Your transactions were downloaded. The file contains the transactions of your current accounts. Accounts you deleted earlier are not in it.",
+          "title": "Download your data first",
+          "information": "Before you enter the code, you can download a file with the transactions of your current accounts. Accounts you deleted earlier are not in it.",
+          "action": "Download my transactions",
+          "done": "Your transactions were downloaded.",
           "failed": "The download of your transactions failed.",
-          "retry": "Try the download again",
           "none": "You have no accounts of your own to export."
         }
       }

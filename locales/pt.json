@@ -1360,9 +1360,11 @@
         "pending_writes": "Algumas das suas alterações ainda estão à espera de ser enviadas. Aguarde até serem enviadas antes de eliminar os seus dados.",
         "action": "Agendar a eliminação",
         "export": {
-          "done": "As suas transações foram transferidas. O ficheiro contém as transações das suas contas atuais. As contas que eliminou anteriormente não estão incluídas.",
+          "title": "Transfira primeiro os seus dados",
+          "information": "Antes de introduzir o código, pode transferir um ficheiro com as transações das suas contas atuais. As contas que eliminou anteriormente não estão incluídas.",
+          "action": "Transferir as minhas transações",
+          "done": "As suas transações foram transferidas.",
           "failed": "Não foi possível transferir as suas transações.",
-          "retry": "Tentar transferir novamente",
           "none": "Não tem contas suas para exportar."
         }
       }

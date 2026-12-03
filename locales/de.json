@@ -1360,9 +1360,11 @@
         "pending_writes": "Einige Ihrer Änderungen warten noch darauf, gesendet zu werden. Warten Sie, bis sie gesendet sind, bevor Sie Ihre Daten löschen.",
         "action": "Löschung planen",
         "export": {
-          "done": "Ihre Transaktionen wurden heruntergeladen. Die Datei enthält die Transaktionen Ihrer aktuellen Konten. Früher gelöschte Konten sind nicht enthalten.",
+          "title": "Laden Sie zuerst Ihre Daten herunter",
+          "information": "Bevor Sie den Code eingeben, können Sie eine Datei mit den Transaktionen Ihrer aktuellen Konten herunterladen. Früher gelöschte Konten sind nicht enthalten.",
+          "action": "Meine Transaktionen herunterladen",
+          "done": "Ihre Transaktionen wurden heruntergeladen.",
           "failed": "Der Download Ihrer Transaktionen ist fehlgeschlagen.",
-          "retry": "Download erneut versuchen",
           "none": "Sie haben keine eigenen Konten zum Exportieren."
         }
       }

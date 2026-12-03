@@ -1360,9 +1360,11 @@
         "pending_writes": "Algunos de tus cambios aún esperan para enviarse. Espera a que se envíen antes de eliminar tus datos.",
         "action": "Programar la eliminación",
         "export": {
-          "done": "Se han descargado tus transacciones. El archivo contiene las transacciones de tus cuentas actuales. Las cuentas que eliminaste antes no están incluidas.",
+          "title": "Primero descarga tus datos",
+          "information": "Antes de introducir el código, puedes descargar un archivo con las transacciones de tus cuentas actuales. Las cuentas que eliminaste antes no están incluidas.",
+          "action": "Descargar mis transacciones",
+          "done": "Se han descargado tus transacciones.",
           "failed": "No se pudieron descargar tus transacciones.",
-          "retry": "Intentar la descarga de nuevo",
           "none": "No tienes cuentas propias que exportar."
         }
       }

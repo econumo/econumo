@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Loader2 } from 'lucide-react'
 import { isAxiosError } from 'axios'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -9,6 +9,7 @@ import { LoadingDialog } from '@/components/LoadingDialog'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage, apiFieldErrors } from '@/lib/apiError'
 import { downloadBlob, localDateStamp } from '@/lib/download'
+import { METRICS, trackEvent } from '@/lib/metrics'
 import { pluralPick } from '@/lib/plural'
 import { isNotEmpty, isValidRecoveryCode } from '@/lib/validation'
 import { DELETION_CLEANUP_KEY, deletionConfirmPending, expireSession, finishDeletionCleanup, setDeletionConfirmInFlight } from '@/api/client'
@@ -31,7 +32,7 @@ type ExportState = 'idle' | 'running' | 'done' | 'failed' | 'none'
 const EXPORT_TIMEOUT_MS = 5 * 60_000
 // The export's account list is its own request, outside the app's retry policy
 // (which retries an unreachable backend forever): any failure must end as a
-// failed export with Retry, never as a download that runs for good.
+// failed export the user can try again, never as a download that runs for good.
 const ACCOUNT_LIST_TIMEOUT_MS = 30_000
 // A hung confirm would keep the in-flight marker set, muting every other 401.
 const CONFIRM_TIMEOUT_MS = 60_000
@@ -80,11 +81,10 @@ export function DeleteDataPage() {
   const [confirming, setConfirming] = useState(false)
   const [exportState, setExportState] = useState<ExportState>('idle')
   const [inactivityOpen, setInactivityOpen] = useState(false)
-  const exportStarted = useRef(false)
 
   const userId = user?.id
   // the CSV must hold every change, so it waits for the queue to be known and empty
-  const exportReady = phase === 'confirm' && queueSettled && waiting === 0 && !!userId
+  const exportReady = queueSettled && waiting === 0 && !!userId && online && exportState !== 'running'
 
   const download = useCallback(async (ids: Id[]) => {
     if (ids.length === 0) {
@@ -95,18 +95,18 @@ export function DeleteDataPage() {
     try {
       const blob = await exportTransactionList(ids, { timeout: EXPORT_TIMEOUT_MS })
       downloadBlob(blob, `transactions-${localDateStamp()}.csv`)
+      trackEvent(METRICS.TRANSACTION_EXPORT)
       setExportState('done')
     } catch {
       setExportState('failed')
     }
   }, [])
 
-  // One path for the first run and for Retry. The account list is fetched
-  // fresh: a cached one can miss an account made on another device, so a
-  // failed fetch is a failed export, never a silent fallback to the cache. It
-  // is read straight from the API, so the shared accounts query is untouched.
+  // The account list is fetched fresh: a cached one can miss an account made
+  // on another device, so a failed fetch is a failed export, never a silent
+  // fallback to the cache. It is read straight from the API, so the shared
+  // accounts query is untouched.
   const runExport = useCallback(async () => {
-    exportStarted.current = true
     setExportState('running')
     let fresh: Awaited<ReturnType<typeof getAccountListWithin>>
     try {
@@ -117,13 +117,6 @@ export function DeleteDataPage() {
     }
     await download(ownedAccountIds(fresh, userId))
   }, [download, userId])
-
-  useEffect(() => {
-    if (!exportReady || exportStarted.current) {
-      return
-    }
-    void runExport()
-  }, [exportReady, runExport])
 
   const submitRequest = () => {
     setRequestError('')
@@ -275,16 +268,24 @@ export function DeleteDataPage() {
         >
           <h2 className="text-sm font-medium">{t('user.delete_data.confirm.header')}</h2>
           <p className="text-sm text-muted-foreground">{t('user.delete_data.confirm.information')}</p>
-          {exportState === 'done' ? <p className="text-sm text-muted-foreground">{t('user.delete_data.confirm.export.done')}</p> : null}
-          {exportState === 'none' ? <p className="text-sm text-muted-foreground">{t('user.delete_data.confirm.export.none')}</p> : null}
-          {exportState === 'failed' ? (
-            <div className="flex flex-col items-start gap-2">
-              <p className="text-sm text-destructive">{t('user.delete_data.confirm.export.failed')}</p>
-              <Button type="button" variant="secondary" disabled={!exportReady} onClick={() => void runExport()}>
-                {t('user.delete_data.confirm.export.retry')}
-              </Button>
-            </div>
-          ) : null}
+          <div className="flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-3 text-sm">
+            <h3 className="font-medium">{t('user.delete_data.confirm.export.title')}</h3>
+            <p className="text-muted-foreground">{t('user.delete_data.confirm.export.information')}</p>
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-10 w-full font-normal lg:w-auto lg:min-w-44 lg:self-start"
+              disabled={!exportReady}
+              aria-busy={exportState === 'running' ? true : undefined}
+              onClick={() => void runExport()}
+            >
+              {exportState === 'running' ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+              {t('user.delete_data.confirm.export.action')}
+            </Button>
+            {exportState === 'done' ? <p className="text-muted-foreground">{t('user.delete_data.confirm.export.done')}</p> : null}
+            {exportState === 'none' ? <p className="text-muted-foreground">{t('user.delete_data.confirm.export.none')}</p> : null}
+            {exportState === 'failed' ? <p className="text-destructive">{t('user.delete_data.confirm.export.failed')}</p> : null}
+          </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="dd-code">{t('user.form.code.placeholder')}</Label>
             <Input
@@ -307,7 +308,7 @@ export function DeleteDataPage() {
             type="submit"
             variant="destructive"
             className="h-10 w-full font-normal lg:w-auto lg:min-w-44 lg:self-start"
-            // a failed download never blocks: the user was told and may go ahead
+            // a running download would be cut off by the sign-out; none is required
             disabled={confirming || !online || !queueSettled || waiting > 0 || exportState === 'running'}
           >
             {t('user.delete_data.confirm.action')}

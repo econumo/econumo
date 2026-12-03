@@ -4122,8 +4122,12 @@ User C sees none of it.
       daily pass; with the setting at 0 they stay until `user:delete`.
 - [ ] 📱 **Delete my data**: Profile → Delete my data → password → code from the email →
       the code step is headed "Confirm deletion" and shows "Signing in again before your data is
-      deleted cancels the deletion." right above the button → the CSV of your transactions
-      downloads → Schedule deletion → the sign-in page says in how
+      deleted cancels the deletion." right above the button. Nothing downloads by itself: the
+      card "Download your data first", right under "We sent a confirmation code to your
+      email." and above the code field, explains the file and offers "Download my
+      transactions"; tapping it saves the CSV of your own accounts and says "Your transactions
+      were downloaded." (a second tap downloads it again) → Schedule deletion → the sign-in
+      page says in how
       many days the data will be deleted (the server's ECONUMO_USER_DELETION_DAYS, "in 1 day"
       for 1).
       Every other device is signed out; signing in again cancels the deletion and nothing is lost.
@@ -4144,15 +4148,16 @@ User C sees none of it.
       after the request): the page shows the error and stays; any later refused request within
       10 minutes signs this browser out to "Your data will be deleted…" (the mark may have
       committed). A wrong code (400) drops that state: a later expired session reads as expired.
-- [ ] 📱 Delete my data, code step: "Schedule deletion" stays disabled until the CSV download
-      has finished (or failed, with the failure message and "Try the download again"), and
-      while changes made offline are waiting to be sent no download starts and the button
-      says why; once they are sent the download runs and the button enables. Changes listed
-      under "Not saved" do not block it.
+- [ ] 📱 Delete my data, code step: "Schedule deletion" is enabled without any download (typing
+      the code and pressing it schedules the deletion, no file saved). While a download runs,
+      "Download my transactions" shows a spinner and both buttons are disabled; once it ends
+      both enable. While changes made offline are waiting to be sent, both buttons are
+      disabled and the page says why; once they are sent both enable. Changes listed under
+      "Not saved" do not block them.
 - [ ] Delete my data with the account list failing to load (block
-      `get-account-list` in the browser's dev tools): the code step shows the download
-      failure and "Try the download again"; "Schedule deletion" is enabled; unblocking and
-      pressing the retry downloads the CSV.
+      `get-account-list` in the browser's dev tools) and "Download my transactions" pressed:
+      the card says the download failed, the button and "Schedule deletion" are enabled;
+      unblocking and pressing "Download my transactions" again saves the CSV.
 - [ ] `user:delete <email>` after the above: the partner's shared accounts and budgets are gone,
       transfers with them show as "Original transaction deleted: ..." on the same dates, and the
       partner's balances are unchanged.

@@ -139,9 +139,10 @@ an error for the CLI and impossible from the API (no session survives the mark).
   their accounts and the descriptions of transfers with them. The code step ("Confirm
   deletion") says, right above its button "Schedule deletion", that signing in within the
   period cancels it. Nothing is said about a subscription: billing handles
-  it on its side (decided by the product owner after the final reviews). Steps: password -> code -> before confirming, the browser
-  downloads the CSV export of the transactions in the accounts the user OWNS (existing
-  `GET /api/v1/transaction/export-transaction-list`) -> confirm -> local sign-out at once (the
+  it on its side (decided by the product owner after the final reviews). Steps: password -> code -> on the code step, above the
+  code field, the card "Download your data first" offers "Download my transactions"; only a
+  tap downloads the CSV export of the transactions in the accounts the user OWNS (existing
+  `GET /api/v1/transaction/export-transaction-list`), and nothing downloads by itself -> confirm -> local sign-out at once (the
   session is already revoked; a closed tab must not leave cached data behind) -> the sign-in
   page showing "Your data will be deleted in N days. Sign in before then to keep it." with N
   from `ECONUMO_USER_DELETION_DAYS` (served to the SPA as `USER_DELETION_DAYS` in the runtime
@@ -151,9 +152,10 @@ an error for the CLI and impossible from the API (no session survives the mark).
   deletion. Sign in to keep it."
   Confirm is refused while the stored offline queue is still loading or changes made offline
   are still waiting to be sent (sign-out drops them, and the CSV holds server rows only), and
-  while the download has not finished; the download itself starts only once the queue is known
-  and nothing is waiting, after the account list has loaded (a failed account list counts as a
-  failed download). Refused changes do not block. If the tab dies between the server's commit
+  while a download is running (the sign-out would cut it off); it never waits for a download
+  to have been attempted. The download button is disabled under the same queue conditions,
+  offline and while running; a tap fetches the account list fresh (a failed account list
+  counts as a failed download), then the CSV. Refused changes do not block. If the tab dies between the server's commit
   and the response, a flag set before the request makes the next refused request finish the
   local clean-up. The flag is a timestamp and counts for ten minutes, so an ordinary expired
   session later on is never mistaken for a deletion; a sign-in removes it. While the confirm is
@@ -164,11 +166,11 @@ an error for the CLI and impossible from the API (no session survives the mark).
   already pending, it finishes the clean-up; otherwise the session was revoked before this
   attempt and it is an ordinary expired session (nothing is wiped, the offline queue stays).
   Offline-disabled via `useOnline`. Analytics event on confirm.
-- The CSV download failing does not block deletion, but the UI says so and offers a retry
-  (which reloads the account list first).
+- The CSV download failing does not block deletion, but the UI says so; the same button tries
+  again (which reloads the account list first).
 - The existing export lists live accounts only (`ListExportAccountsForUser` skips deleted
-  ones). The dialog says so in plain words: "The file contains the transactions of your
-  current accounts. Accounts you deleted earlier are not in it."
+  ones). The card says so in plain words: "Before you enter the code, you can download a file
+  with the transactions of your current accounts. Accounts you deleted earlier are not in it."
 
 ### 2. Inactivity
 

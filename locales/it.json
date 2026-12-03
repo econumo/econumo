@@ -1360,9 +1360,11 @@
         "pending_writes": "Alcune delle tue modifiche sono ancora in attesa di essere inviate. Attendi che vengano inviate prima di eliminare i tuoi dati.",
         "action": "Programma l'eliminazione",
         "export": {
-          "done": "Le tue transazioni sono state scaricate. Il file contiene le transazioni dei tuoi conti attuali. I conti che hai eliminato in precedenza non sono inclusi.",
+          "title": "Prima scarica i tuoi dati",
+          "information": "Prima di inserire il codice, puoi scaricare un file con le transazioni dei tuoi conti attuali. I conti che hai eliminato in precedenza non sono inclusi.",
+          "action": "Scarica le mie transazioni",
+          "done": "Le tue transazioni sono state scaricate.",
           "failed": "Il download delle tue transazioni non è riuscito.",
-          "retry": "Riprova il download",
           "none": "Non hai conti tuoi da esportare."
         }
       }

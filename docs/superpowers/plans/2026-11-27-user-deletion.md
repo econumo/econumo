@@ -1189,6 +1189,12 @@ under "Per-user inactivity period".
   setting, or twice the setting. First a row in Settings → Profile with a dialog; since Task 25
   (2026-12-02) the same row and dialog at the top of Settings → Profile → Delete my data, above
   the password, and "Delete my data" sits alone under "Danger zone" on the Profile page.
+- **Task 25 follow-up (2026-12-02):** the transactions file is no longer downloaded when the
+  code step opens. The card "Download your data first", above the code field, offers
+  "Download my transactions"; only a tap runs the export (fresh account list, owned accounts,
+  the CSV), the same button tries again after a failure, and "Schedule deletion" waits only
+  for a running download. Step 3 above and the `export.done`/`export.retry` copy of Task 21
+  describe the first, automatic version.
 
 Decided while building, not by the product owner:
 
