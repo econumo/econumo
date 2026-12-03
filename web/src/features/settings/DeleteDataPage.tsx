@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChevronRight } from 'lucide-react'
 import { isAxiosError } from 'axios'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,17 +9,19 @@ import { LoadingDialog } from '@/components/LoadingDialog'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage, apiFieldErrors } from '@/lib/apiError'
 import { downloadBlob, localDateStamp } from '@/lib/download'
+import { pluralPick } from '@/lib/plural'
 import { isNotEmpty, isValidRecoveryCode } from '@/lib/validation'
 import { DELETION_CLEANUP_KEY, deletionConfirmPending, expireSession, finishDeletionCleanup, setDeletionConfirmInFlight } from '@/api/client'
 import { getAccountListWithin } from '@/api/account'
 import { exportTransactionList } from '@/api/transaction'
 import type { Id } from '@/api/types'
 import { RouterPage } from '@/app/router-pages'
+import i18n from '@/app/i18n'
 import { signOutLocally } from '@/features/auth/localSignOut'
 import { usePasswordLoginAvailable } from '@/features/auth/oauthQueries'
 import { useStoredQueueSettled, useWaitingCount } from '@/features/pendingWrites/hooks'
 import { useConfirmUserDeletion, useRequestUserDeletion, useUserData } from '@/features/user/queries'
-import { InactivityPeriod } from './InactivityPeriod'
+import { InactivityDialog } from './InactivityDialog'
 import { SettingsShell } from './SettingsShell'
 
 type ExportState = 'idle' | 'running' | 'done' | 'failed' | 'none'
@@ -76,6 +79,7 @@ export function DeleteDataPage() {
   const [confirmError, setConfirmError] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [exportState, setExportState] = useState<ExportState>('idle')
+  const [inactivityOpen, setInactivityOpen] = useState(false)
   const exportStarted = useRef(false)
 
   const userId = user?.id
@@ -222,7 +226,17 @@ export function DeleteDataPage() {
           }}
         >
           {user && user.inactivityMonths > 0 ? (
-            <InactivityPeriod months={user.inactivityMonths} choices={user.inactivityChoices ?? []} />
+            <button
+              type="button"
+              className="mb-4 flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-left text-sm hover:bg-econumo-hover"
+              onClick={() => setInactivityOpen(true)}
+            >
+              {t('user.inactivity.header')}
+              <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                {pluralPick(t('user.inactivity.months'), user.inactivityMonths, i18n.language)}
+                <ChevronRight className="size-4" />
+              </span>
+            </button>
           ) : null}
           <h2 className="px-1 text-xs font-medium uppercase text-muted-foreground">{t('user.delete_data.now.header')}</h2>
           <div className="flex flex-col gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
@@ -294,6 +308,15 @@ export function DeleteDataPage() {
           </Button>
         </form>
       )}
+
+      {phase === 'request' && user && user.inactivityMonths > 0 ? (
+        <InactivityDialog
+          open={inactivityOpen}
+          onClose={() => setInactivityOpen(false)}
+          months={user.inactivityMonths}
+          choices={user.inactivityChoices ?? []}
+        />
+      ) : null}
 
       <LoadingDialog open={requestDeletion.isPending} label={t('user.change_email.loading.label')} />
     </SettingsShell>

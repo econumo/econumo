@@ -1186,8 +1186,8 @@ under "Per-user inactivity period".
   accounts with lifetime access at the upgrade.
 - **Task 24 (frontend):** the choice "Delete my account when inactive": half the setting, the
   setting, or twice the setting. First a row in Settings → Profile with a dialog; since Task 25
-  (2026-12-02) a list at the top of Settings → Profile → Delete my data, above the password,
-  and "Delete my data" sits alone under "Danger zone" on the Profile page.
+  (2026-12-02) the same row and dialog at the top of Settings → Profile → Delete my data, above
+  the password, and "Delete my data" sits alone under "Danger zone" on the Profile page.
 
 Decided while building, not by the product owner:
 

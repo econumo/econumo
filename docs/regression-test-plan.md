@@ -4098,17 +4098,18 @@ User C sees none of it.
 - [ ] 📱 Settings → Profile ends with a "Danger zone" group whose only row is "Delete my data";
       the Profile page has no "Delete my account when inactive" row.
 - [ ] 📱 With ECONUMO_INACTIVE_USER_MONTHS=12, Settings → Profile → Delete my data starts with
-      "Delete my account when inactive": its explanation and 6, 12 and 24 months, 12 checked
-      for an account that never chose; below it "Delete my data now", the explanation box and
-      the password. Tapping 6 saves it at once: the check moves to 6, the page stays where it
-      is, and 6 is still checked after a reload; tapping the checked entry sends no request;
-      offline every entry is greyed out and nothing is saved. The list is gone on the code step.
-- [ ] 📱 With ECONUMO_INACTIVE_USER_MONTHS=0 the period list is absent: Delete my data starts with
+      the row "Delete my account when inactive" reading "12 months" for an account that never
+      chose; below it, set apart, "Delete my data now", the explanation box and the password.
+      The row's dialog lists 6, 12 and 24 months, 12 checked; tapping 6 saves it, closes the
+      dialog, the row reads "6 months" at once and still does after a reload, and the page
+      stays on its first step; tapping the checked entry closes without a request; offline
+      every entry is greyed out and nothing is saved. The row is gone on the code step.
+- [ ] 📱 With ECONUMO_INACTIVE_USER_MONTHS=0 the row is absent: Delete my data starts with
       "Delete my data now".
-- [ ] An account that had lifetime access at the upgrade sees 6, 12, 24 and 36 months (36
-      checked, last) on Delete my data; tapping 36 changes nothing; after choosing one of the
-      three, 36 is no longer listed.
-- [ ] A read-only account (trial ended) can still change the period on Delete my data.
+- [ ] An account that had lifetime access at the upgrade shows 36 months on the row; its
+      dialog lists 6, 12, 24 and 36 (checked, last); tapping 36 changes nothing; after
+      choosing one of the three, 36 is no longer listed.
+- [ ] A read-only account (trial ended) can still change the period from that dialog.
 - [ ] ECONUMO_USER_DELETION_DAYS=1: a user marked 2 days ago is gone after the
       daily pass; with the setting at 0 they stay until `user:delete`.
 - [ ] 📱 **Delete my data**: Profile → Delete my data → password → code from the email →

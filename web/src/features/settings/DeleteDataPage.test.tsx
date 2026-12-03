@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -210,27 +210,30 @@ describe('the request phase', () => {
 })
 
 describe('the inactivity period', () => {
-  const header = 'Delete my account when inactive'
+  const rowName = /Delete my account when inactive/
 
   function withPeriod(inactivityMonths: number, inactivityChoices: number[]) {
     const current = { ...fixtureUser, inactivityMonths, inactivityChoices }
-    server.use(...coreHandlers({ user: current }), exportHandler({ calls: [] }), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    server.use(...coreHandlers({ user: current }), exportHandler({ calls: [] }))
     return current
   }
 
-  function entries() {
-    return screen.getAllByRole('button', { name: /months?$/ })
+  async function openDialog(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: rowName }))
+    return screen.findByRole('dialog')
   }
 
-  it('is absent when the server does not delete inactive accounts; the page starts with Delete my data now', () => {
+  function entries(dialog: HTMLElement) {
+    return within(dialog).getAllByRole('button', { name: /months?$/ })
+  }
+
+  it('is absent when the server does not delete inactive accounts; Delete my data now is shown', () => {
     renderPage(withPeriod(0, []))
-    expect(screen.queryByText(header)).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /months?$/ })).not.toBeInTheDocument()
-    const now = screen.getByRole('heading', { name: 'Delete my data now' })
-    expect(now.closest('form')?.firstElementChild).toBe(now)
+    expect(screen.queryByRole('button', { name: rowName })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Delete my data now' })).toBeInTheDocument()
   })
 
-  it('comes first, above the password, and saves a choice in place', async () => {
+  it('is the first control, above the password, and saves a choice from its dialog', async () => {
     const current = withPeriod(12, [6, 12, 24])
     vi.mocked(trackEvent).mockClear()
     let body: unknown
@@ -242,29 +245,29 @@ describe('the inactivity period', () => {
     )
     const user = userEvent.setup()
     renderPage(current)
-    const heading = screen.getByRole('heading', { name: header })
-    const form = heading.closest('form')!
-    expect(form.firstElementChild).toContainElement(heading)
-    expect(screen.getByText('If you do not use Econumo for this long, we email you and then delete your data. Signing in keeps it.')).toBeInTheDocument()
+    const row = screen.getByRole('button', { name: rowName })
+    expect(row.closest('form')?.firstElementChild).toBe(row)
+    expect(row).toHaveTextContent('12 months')
     const now = screen.getByRole('heading', { name: 'Delete my data now' })
-    const password = screen.getByLabelText('Password')
-    expect(heading.compareDocumentPosition(now) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(entries().at(-1)!.compareDocumentPosition(now) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(now.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(entries().map((b) => b.textContent)).toEqual(['6 months', '12 months', '24 months'])
-    expect(screen.getByRole('button', { name: '12 months' })).toHaveAttribute('aria-pressed', 'true')
+    expect(row.compareDocumentPosition(now) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(now.compareDocumentPosition(screen.getByLabelText('Password')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    await user.click(screen.getByRole('button', { name: '6 months' }))
+    const dialog = await openDialog(user)
+    expect(within(dialog).getByText('If you do not use Econumo for this long, we email you and then delete your data. Signing in keeps it.')).toBeInTheDocument()
+    expect(entries(dialog).map((b) => b.textContent)).toEqual(['6 months', '12 months', '24 months'])
+    expect(within(dialog).getByRole('button', { name: '12 months' })).toHaveAttribute('aria-pressed', 'true')
 
-    await waitFor(() => expect(screen.getByRole('button', { name: '6 months' })).toHaveAttribute('aria-pressed', 'true'))
-    expect(screen.getByRole('button', { name: '12 months' })).toHaveAttribute('aria-pressed', 'false')
+    await user.click(within(dialog).getByRole('button', { name: '6 months' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(body).toEqual({ months: 6 })
+    expect(screen.getByRole('button', { name: rowName })).toHaveTextContent('6 months')
     expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_UPDATE_INACTIVITY_PERIOD, { months: 6 })
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
     expect(screen.queryByLabelText('Confirmation code')).not.toBeInTheDocument()
   })
 
-  it('lists a period outside the choices last, selected, sends nothing for it, and drops it once a choice is saved', async () => {
+  it('lists a period outside the choices last, selected; tapping it only closes; a saved choice drops it', async () => {
     const current = withPeriod(36, [6, 12, 24])
     let calls = 0
     server.use(
@@ -275,38 +278,49 @@ describe('the inactivity period', () => {
     )
     const user = userEvent.setup()
     renderPage(current)
-    expect(entries().map((b) => b.textContent)).toEqual(['6 months', '12 months', '24 months', '36 months'])
-    expect(screen.getByRole('button', { name: '36 months' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: rowName })).toHaveTextContent('36 months')
+    let dialog = await openDialog(user)
+    expect(entries(dialog).map((b) => b.textContent)).toEqual(['6 months', '12 months', '24 months', '36 months'])
+    expect(within(dialog).getByRole('button', { name: '36 months' })).toHaveAttribute('aria-pressed', 'true')
 
-    await user.click(screen.getByRole('button', { name: '36 months' }))
+    await user.click(within(dialog).getByRole('button', { name: '36 months' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(calls).toBe(0)
 
-    await user.click(screen.getByRole('button', { name: '24 months' }))
-    await waitFor(() => expect(entries().map((b) => b.textContent)).toEqual(['6 months', '12 months', '24 months']))
+    dialog = await openDialog(user)
+    await user.click(within(dialog).getByRole('button', { name: '24 months' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(calls).toBe(1)
-    expect(screen.getByRole('button', { name: '24 months' })).toHaveAttribute('aria-pressed', 'true')
+
+    dialog = await openDialog(user)
+    expect(entries(dialog).map((b) => b.textContent)).toEqual(['6 months', '12 months', '24 months'])
+    expect(within(dialog).getByRole('button', { name: '24 months' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('places a period outside the choices in ascending order', () => {
+  it('places a period outside the choices in ascending order', async () => {
+    const user = userEvent.setup()
     renderPage(withPeriod(9, [6, 12, 24]))
-    expect(entries().map((b) => b.textContent)).toEqual(['6 months', '9 months', '12 months', '24 months'])
-    expect(screen.getByRole('button', { name: '9 months' })).toHaveAttribute('aria-pressed', 'true')
+    const dialog = await openDialog(user)
+    expect(entries(dialog).map((b) => b.textContent)).toEqual(['6 months', '9 months', '12 months', '24 months'])
+    expect(within(dialog).getByRole('button', { name: '9 months' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('reads one month in the singular', () => {
     renderPage(withPeriod(1, [1, 2]))
-    expect(entries().map((b) => b.textContent)).toEqual(['1 month', '2 months'])
+    expect(screen.getByRole('button', { name: rowName })).toHaveTextContent('1 month')
   })
 
-  it('cannot be changed offline', () => {
+  it('cannot be changed offline', async () => {
+    const user = userEvent.setup()
     renderPage(withPeriod(12, [6, 12, 24]))
+    const dialog = await openDialog(user)
     act(() => onlineManager.setOnline(false))
-    for (const entry of entries()) {
+    for (const entry of entries(dialog)) {
       expect(entry).toBeDisabled()
     }
   })
 
-  it('a refused save shows the message and the page stays', async () => {
+  it('a refused save shows the message and keeps the dialog open', async () => {
     const current = withPeriod(12, [6, 12, 24])
     server.use(
       http.post('*/api/v1/user/update-inactivity-period', () => HttpResponse.json(
@@ -316,19 +330,41 @@ describe('the inactivity period', () => {
     )
     const user = userEvent.setup()
     renderPage(current)
-    await user.click(screen.getByRole('button', { name: '6 months' }))
-    expect(await screen.findByText('This value is not valid.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '12 months' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('heading', { name: header })).toBeInTheDocument()
-    expect(screen.getByLabelText('Password')).toBeInTheDocument()
+    const dialog = await openDialog(user)
+    await user.click(within(dialog).getByRole('button', { name: '6 months' }))
+    expect(await within(dialog).findByText('This value is not valid.')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: rowName, hidden: true })).toHaveTextContent('12 months')
+  })
+
+  it('a tap on the row does not submit the request; Enter in the password field does', async () => {
+    let body: unknown
+    let requests = 0
+    server.use(http.post('*/api/v1/user/request-user-deletion', async ({ request }) => {
+      requests++
+      body = await request.json()
+      return okEnvelope()
+    }))
+    const user = userEvent.setup()
+    renderPage(withPeriod(12, [6, 12, 24]))
+    await openDialog(user)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(requests).toBe(0)
+    expect(screen.queryByText('Required field')).not.toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Password'), 'secret123{Enter}')
+    await screen.findByLabelText('Confirmation code')
+    expect(requests).toBe(1)
+    expect(body).toEqual({ password: 'secret123' })
   })
 
   it('is not shown on the code phase', async () => {
+    server.use(http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
     const user = userEvent.setup()
     renderPage(withPeriod(12, [6, 12, 24]))
     await goToCode(user)
-    expect(screen.queryByText(header)).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /months?$/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: rowName })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Delete my data now' })).not.toBeInTheDocument()
   })
 })
