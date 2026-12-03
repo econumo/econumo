@@ -177,6 +177,10 @@ export function isAiEnabled(): boolean {
   return window.econumoConfig?.AI_ENABLED === true
 }
 
+export function isAiStatementsEnabled(): boolean {
+  return window.econumoConfig?.AI_STATEMENTS_ENABLED === true
+}
+
 export function isAiDecisionsEnabled(): boolean {
   return window.econumoConfig?.AI_DECISIONS_ENABLED === true
 }
