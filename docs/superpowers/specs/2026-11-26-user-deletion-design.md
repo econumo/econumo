@@ -163,8 +163,9 @@ an error for the CLI and impossible from the API (no session survives the mark).
   decides): the marker is a send time in local storage that counts for 70 seconds (the
   confirm's 60-second timeout plus a margin), so a tab that died cannot mute 401s for good.
   Once the deletion is believed committed, a second key records the local clean-up as owed
-  until the sign-out finished; a sign-in keeps it, and the next start of the app finishes the
-  clean-up before rendering, so a tab closed midway leaves nothing behind. Only a
+  until the sign-out finished; the next start of the app finishes the clean-up before
+  rendering, so a tab closed midway leaves nothing behind. A sign-in drops the key: from then
+  on the stores hold a live session's data, which a later start must not clear. Only a
   definite refusal (a 4xx other than 401) removes the flag, while a 5xx is treated like no
   response, since a proxy's 502/504 can arrive after the mark committed. The confirm's own
   401 is read by the page: when a flag from an earlier attempt that got no response was

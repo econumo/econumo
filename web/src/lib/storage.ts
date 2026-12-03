@@ -10,7 +10,8 @@ export const DELETION_CLEANUP_KEY = 'econumo.deletionCleanup'
 // The send time of a deletion confirm still awaiting its response, in any tab.
 export const DELETION_CONFIRM_IN_FLIGHT_KEY = 'econumo.deletionConfirmInFlight'
 // Set once a deletion is believed committed and kept until the local sign-out
-// finished; a sign-in never clears it, the next start does.
+// finished. The next start finishes it, before anyone can sign in; a sign-in
+// drops it, because from then on the stores hold a live session's data.
 export const DELETION_CLEANUP_OWED_KEY = 'econumo.deletionCleanupOwed'
 
 export function getToken(): string | null {
@@ -59,6 +60,9 @@ export function setToken(token: string, userId?: string): void {
   // A fresh session is not the one a lost deletion confirm revoked: a later
   // 401 must read as an ordinary expiry, not as that deletion.
   localStorage.removeItem(DELETION_CLEANUP_KEY)
+  // A clean-up still owed after a failed resume must not sign this session out
+  // at the next start and take its unsent changes with it.
+  localStorage.removeItem(DELETION_CLEANUP_OWED_KEY)
   localStorage.setItem(TOKEN_KEY, token)
   if (userId) {
     localStorage.setItem(SESSION_USER_KEY, userId)

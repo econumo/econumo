@@ -20,10 +20,10 @@ describe('a pending deletion clean-up', () => {
     expect(localStorage.getItem('econumo.deletionCleanup')).toBeNull()
   })
 
-  it('a sign-in leaves a clean-up owed by a confirmed deletion: only the next start finishes it', () => {
+  it('a sign-in drops a clean-up still owed: a later start must not sign this session out', () => {
     localStorage.setItem('econumo.deletionCleanupOwed', String(Date.now()))
     setToken('abc', 'u1')
-    expect(localStorage.getItem('econumo.deletionCleanupOwed')).not.toBeNull()
+    expect(localStorage.getItem('econumo.deletionCleanupOwed')).toBeNull()
   })
 })
 
