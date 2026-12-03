@@ -1337,6 +1337,7 @@
     "inactivity": {
       "header": "Automatische Löschung bei Inaktivität",
       "information": "Wir senden Ihnen eine E-Mail, bevor wir Ihr inaktives Konto löschen. Wenn Sie sich vor der Löschung anmelden, bleiben Ihre Daten erhalten.",
+      "household": "Ihr Konto bleibt auch erhalten, solange eine Person, mit der Sie teilen, Econumo weiter nutzt.",
       "months": "{count} Monat | {count} Monate"
     },
     "delete_data": {

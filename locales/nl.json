@@ -1337,6 +1337,7 @@
     "inactivity": {
       "header": "Automatisch verwijderen na inactiviteit",
       "information": "We sturen u een e-mail voordat we uw inactieve account verwijderen. Als u vóór de verwijdering inlogt, blijven uw gegevens bewaard.",
+      "household": "Uw account blijft ook behouden zolang iemand met wie u deelt Econumo blijft gebruiken.",
       "months": "{count} maand | {count} maanden"
     },
     "delete_data": {

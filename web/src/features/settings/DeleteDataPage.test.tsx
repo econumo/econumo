@@ -290,8 +290,11 @@ describe('the inactivity period', () => {
 
     const dialog = await openDialog(user)
     expect(dialog).toHaveAccessibleName('Automatic deletion after inactivity')
-    expect(dialog).toHaveAccessibleDescription("We'll email you before deleting your inactive account. Signing in before deletion keeps your data.")
-    expect(within(dialog).getByText("We'll email you before deleting your inactive account. Signing in before deletion keeps your data.")).toBeVisible()
+    const explanation =
+      "We'll email you before deleting your inactive account. Signing in before deletion keeps your data. " +
+      'Your account is also kept while someone you share with keeps using Econumo.'
+    expect(dialog).toHaveAccessibleDescription(explanation)
+    expect(within(dialog).getByText(explanation)).toBeVisible()
     for (const entry of entries(dialog)) {
       expect(entry).toHaveClass('normal-case!')
     }

@@ -4105,7 +4105,8 @@ User C sees none of it.
       chose; below it the box "What will be deleted" (what goes, that people you share with
       lose access, that they keep their own data; nothing about signing in) and the password.
       The row's dialog is titled "Automatic deletion after inactivity", says "We'll email you
-      before deleting your inactive account. Signing in before deletion keeps your data." and
+      before deleting your inactive account. Signing in before deletion keeps your data. Your
+      account is also kept while someone you share with keeps using Econumo." and
       lists "6 months", "12 months" and "24 months" in sentence case, 12 checked; tapping 6
       saves it, closes the dialog, the row reads "6 months" at once and still does after a
       reload, and the page stays on its first step; tapping the checked entry closes without

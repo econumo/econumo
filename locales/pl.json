@@ -1337,6 +1337,7 @@
     "inactivity": {
       "header": "Automatyczne usuwanie po okresie bezczynności",
       "information": "Wyślemy Ci e-mail, zanim usuniemy Twoje nieaktywne konto. Jeśli zalogujesz się przed usunięciem, Twoje dane zostaną zachowane.",
+      "household": "Twoje konto pozostaje też zachowane, dopóki ktoś, komu udostępniasz dane, nadal korzysta z Econumo.",
       "months": "{count} miesiąc | {count} miesiące | {count} miesięcy"
     },
     "delete_data": {

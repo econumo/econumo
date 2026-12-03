@@ -1337,6 +1337,7 @@
     "inactivity": {
       "header": "Eliminación automática por inactividad",
       "information": "Te enviaremos un correo antes de eliminar tu cuenta inactiva. Si inicias sesión antes de la eliminación, tus datos se conservan.",
+      "household": "Tu cuenta también se conserva mientras alguien con quien compartes siga usando Econumo.",
       "months": "{count} mes | {count} meses"
     },
     "delete_data": {

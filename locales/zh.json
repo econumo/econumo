@@ -1337,6 +1337,7 @@
     "inactivity": {
       "header": "不活跃后自动删除",
       "information": "在删除您的不活跃账户之前，我们会发送邮件给您。在删除前登录即可保留您的数据。",
+      "household": "只要与您共享的人仍在使用 Econumo，您的账户也会保留。",
       "months": "{count} 个月"
     },
     "delete_data": {

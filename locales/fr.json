@@ -1337,6 +1337,7 @@
     "inactivity": {
       "header": "Suppression automatique après inactivité",
       "information": "Nous vous enverrons un e-mail avant de supprimer votre compte inactif. Si vous vous connectez avant la suppression, vos données sont conservées.",
+      "household": "Votre compte est également conservé tant qu’une personne avec qui vous partagez continue d’utiliser Econumo.",
       "months": "{count} mois | {count} mois"
     },
     "delete_data": {

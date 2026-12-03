@@ -36,7 +36,12 @@ export function InactivityDialog({ open, onClose, months, choices }: {
   }
 
   return (
-    <ResponsiveDialog open={open} onOpenChange={(o) => !o && close()} title={t('user.inactivity.header')} description={t('user.inactivity.information')}>
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={(o) => !o && close()}
+      title={t('user.inactivity.header')}
+      description={[t('user.inactivity.information'), t('user.inactivity.household')].join(' ')}
+    >
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-2 [&_button]:h-11">
           {entries.map((value) => (

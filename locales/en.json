@@ -1337,6 +1337,7 @@
     "inactivity": {
       "header": "Automatic deletion after inactivity",
       "information": "We'll email you before deleting your inactive account. Signing in before deletion keeps your data.",
+      "household": "Your account is also kept while someone you share with keeps using Econumo.",
       "months": "{count} month | {count} months"
     },
     "delete_data": {
