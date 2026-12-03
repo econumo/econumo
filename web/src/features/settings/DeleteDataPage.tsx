@@ -273,7 +273,7 @@ export function DeleteDataPage() {
             <p className="text-muted-foreground">{t('user.delete_data.confirm.export.information')}</p>
             <Button
               type="button"
-              variant="secondary"
+              variant="outline"
               className="h-10 w-full font-normal lg:w-auto lg:min-w-44 lg:self-start"
               disabled={!exportReady}
               aria-busy={exportState === 'running' ? true : undefined}
