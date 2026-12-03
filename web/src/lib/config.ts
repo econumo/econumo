@@ -16,6 +16,7 @@ export interface EconumoConfig {
   INSTANCE_ID?: string
   AI_ENABLED?: boolean
   AI_DECISIONS_ENABLED?: boolean
+  AI_STATEMENTS_ENABLED?: boolean
   IMPORT_SIMPLEFIN?: boolean
   FEEDBACK?: boolean
   BILLING_URL?: string

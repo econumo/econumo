@@ -3108,6 +3108,19 @@ definitions:
       name:
         type: string
     type: object
+  model.ReadStatementResult:
+    properties:
+      complete:
+        type: integer
+      currency:
+        type: string
+      rows:
+        items:
+          items:
+            type: string
+          type: array
+        type: array
+    type: object
   model.ReconcileDebtRequest:
     properties:
       balance:
@@ -12281,6 +12294,58 @@ paths:
       security:
       - Bearer: []
       summary: Move a transaction within or between days
+      tags:
+      - Transaction
+  /api/v1/transaction/read-statement:
+    post:
+      consumes:
+      - multipart/form-data
+      description: 'Sends the WHOLE uploaded file (PDF, image or text) to the server''s
+        AI provider, only at the caller''s explicit request, and returns the rows
+        it read as data = {rows: [[date, description, amount]], currency, complete}.
+        Nothing of the file is stored. Unavailable when AI is off or the caller opted
+        out of AI.'
+      parameters:
+      - description: Statement file (PDF, JPEG, PNG, WebP or text), up to 10 MiB
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.ReadStatementResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Read a bank statement file into transaction rows with AI
       tags:
       - Transaction
   /api/v1/transaction/suggest-import-columns:

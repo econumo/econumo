@@ -16,6 +16,7 @@ window.econumoConfig = {
   MCP_URL: '',
   AI_ENABLED: false,
   AI_DECISIONS_ENABLED: false,
+  AI_STATEMENTS_ENABLED: false,
   IMPORT_SIMPLEFIN: false,
   FEEDBACK: true,
   ALLOW_CUSTOM_API: true,

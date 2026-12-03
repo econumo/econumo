@@ -34,7 +34,9 @@ var (
 	errStatementUnreadable  = &errs.ValidationError{Msg: "The statement could not be read. Try another file or enter the transactions another way.", MsgCode: errs.CodeTransactionStatementUnreadable}
 )
 
-func errStatementUnsupported() error {
+// StatementUnsupportedError is the fixed refusal for a file that cannot be read
+// as a statement, shared with the upload handler.
+func StatementUnsupportedError() error {
 	return errs.NewValidation("Validation failed", errs.FieldError{
 		Key:     "file",
 		Message: "This file type is not supported. Use a PDF, an image (JPEG, PNG, WebP) or a text file.",
@@ -145,7 +147,7 @@ func (s *Service) ReadStatement(ctx context.Context, userID vo.Id, req model.Rea
 	if !ok {
 		reqctx.AddLogAttr(ctx, "outcome", "unsupported")
 		reqctx.AddLogAttr(ctx, "bytes", len(req.Data))
-		return nil, errStatementUnsupported()
+		return nil, StatementUnsupportedError()
 	}
 	reqctx.AddLogAttr(ctx, "kind", kind)
 	reqctx.AddLogAttr(ctx, "bytes", len(req.Data))

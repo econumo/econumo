@@ -129,13 +129,16 @@ type Config struct {
 	AIDSN              string
 	AIEnabled          bool
 	AIDecisionsEnabled bool
-	AIDialect          string // AIDialectOpenRouter | AIDialectEconumo | AIDialectOpenAI | AIDialectAnthropic, from the DSN scheme
-	AIChatURL          string // full completion URL (plain http for loopback hosts or ?insecure=true)
-	AIDecisionsURL     string // full decisions URL; empty for the deprecated schemes
-	AIAPIKey           string
-	AIModel            string
-	AIDecisionModel    string
-	AIJSON             bool // json=: send each call's reply schema (default on for openrouter:// and econumo://)
+	// AIStatementsEnabled: statement files are read with a model through a
+	// dialect that accepts file parts (openrouter://, econumo://).
+	AIStatementsEnabled bool
+	AIDialect           string // AIDialectOpenRouter | AIDialectEconumo | AIDialectOpenAI | AIDialectAnthropic, from the DSN scheme
+	AIChatURL           string // full completion URL (plain http for loopback hosts or ?insecure=true)
+	AIDecisionsURL      string // full decisions URL; empty for the deprecated schemes
+	AIAPIKey            string
+	AIModel             string
+	AIDecisionModel     string
+	AIJSON              bool // json=: send each call's reply schema (default on for openrouter:// and econumo://)
 
 	// HTTP
 	Port               string   // PORT: HTTP listen port ("8181" or ":8181"); required, no default
@@ -227,6 +230,7 @@ func Load() (Config, error) {
 	c.AIDialect, c.AIChatURL, c.AIDecisionsURL = aiDSN.Dialect, aiDSN.ChatURL, aiDSN.DecisionsURL
 	c.AIAPIKey, c.AIModel, c.AIDecisionModel, c.AIJSON = aiDSN.APIKey, aiDSN.Model, aiDSN.DecisionModel, aiDSN.JSONSchema
 	c.AIEnabled, c.AIDecisionsEnabled = c.AIModel != "", c.AIDecisionModel != ""
+	c.AIStatementsEnabled = c.AIEnabled && (c.AIDialect == AIDialectOpenRouter || c.AIDialect == AIDialectEconumo)
 	if c.AIDialect == AIDialectOpenAI || c.AIDialect == AIDialectAnthropic {
 		slog.Warn("ai dsn scheme is deprecated", "scheme", c.AIDialect)
 	}
