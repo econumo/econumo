@@ -117,17 +117,19 @@ func (s *Service) releaseListedMark(ctx context.Context, m model.MarkedUser) (bo
 	return released, nil
 }
 
-// WipeExpired wipes users marked at least DeletionDays ago; nobody when DeletionDays is 0.
-func (s *Service) WipeExpired(ctx context.Context) (wiped int, failed []PassFailure, err error) {
+// WipeExpired wipes users marked at least DeletionDays ago; nobody when
+// DeletionDays is 0. released counts inactive marks the wipe cancelled instead,
+// because a partner became active after ReleaseInactiveMarks ran.
+func (s *Service) WipeExpired(ctx context.Context) (wiped, released int, failed []PassFailure, err error) {
 	if err := s.requireDeletionStores(); err != nil {
-		return 0, nil, err
+		return 0, 0, nil, err
 	}
 	if s.deletionCfg.DeletionDays == 0 {
-		return 0, nil, nil
+		return 0, 0, nil, nil
 	}
 	marks, err := s.deletion.ListMarked(ctx)
 	if err != nil {
-		return 0, nil, err
+		return 0, 0, nil, err
 	}
 	due := s.clock.Now().Add(-time.Duration(s.deletionCfg.DeletionDays) * 24 * time.Hour)
 	for _, m := range marks {
@@ -147,11 +149,14 @@ func (s *Service) WipeExpired(ctx context.Context) (wiped int, failed []PassFail
 			failed = append(failed, PassFailure{UserID: m.ID, ErrType: reason, Err: werr})
 			continue
 		}
-		if outcome == WipeDone {
+		switch outcome {
+		case WipeDone:
 			wiped++
+		case WipeReleased:
+			released++
 		}
 	}
-	return wiped, failed, nil
+	return wiped, released, failed, nil
 }
 
 // wipePanicError stands for a wipe that panicked. It carries the panic value's
@@ -287,6 +292,8 @@ func (s *Service) PurgeDeleted(ctx context.Context) DeletionPassResult {
 	if res.Err != nil {
 		return res
 	}
-	res.Wiped, res.Failed, res.Err = s.WipeExpired(ctx)
+	var released int
+	res.Wiped, released, res.Failed, res.Err = s.WipeExpired(ctx)
+	res.Released += released
 	return res
 }

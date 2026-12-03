@@ -384,7 +384,7 @@ func TestDeletionPasses_Unwired(t *testing.T) {
 	if _, err := e.svc.ReleaseInactiveMarks(ctx); err == nil {
 		t.Error("ReleaseInactiveMarks must fail unwired")
 	}
-	if _, _, err := e.svc.WipeExpired(ctx); err == nil {
+	if _, _, _, err := e.svc.WipeExpired(ctx); err == nil {
 		t.Error("WipeExpired must fail unwired")
 	}
 }
@@ -516,7 +516,7 @@ func TestWipeExpired_AgeRule(t *testing.T) {
 	e.mark(t, young, model.DeletionReasonCLI, e.clk.now.Add(-29*day))
 	e.mark(t, old, model.DeletionReasonCLI, e.clk.now.Add(-31*day))
 
-	wiped, failed, err := e.svc.WipeExpired(context.Background())
+	wiped, _, failed, err := e.svc.WipeExpired(context.Background())
 	if err != nil || wiped != 1 || len(failed) != 0 {
 		t.Fatalf("WipeExpired = %d, %v, %v; want 1 wiped", wiped, failed, err)
 	}
@@ -533,7 +533,7 @@ func TestWipeExpired_DeletionDaysZero(t *testing.T) {
 	old := e.user(t, "old@pass.test", 40*day)
 	e.mark(t, old, model.DeletionReasonCLI, e.clk.now.Add(-400*day))
 
-	wiped, failed, err := e.svc.WipeExpired(context.Background())
+	wiped, _, failed, err := e.svc.WipeExpired(context.Background())
 	if err != nil || wiped != 0 || failed != nil {
 		t.Fatalf("WipeExpired = %d, %v, %v; want nothing", wiped, failed, err)
 	}
@@ -550,7 +550,7 @@ func TestWipeExpired_ContinuesPastAFailure(t *testing.T) {
 	e.mark(t, second, model.DeletionReasonCLI, e.clk.now.Add(-31*day))
 	e.svc.SetDataWiper(failingFirstWiper{fail: first})
 
-	wiped, failed, err := e.svc.WipeExpired(context.Background())
+	wiped, _, failed, err := e.svc.WipeExpired(context.Background())
 	if err != nil || wiped != 1 {
 		t.Fatalf("WipeExpired = %d, %v; want 1 wiped", wiped, err)
 	}
@@ -565,6 +565,49 @@ func TestWipeExpired_ContinuesPastAFailure(t *testing.T) {
 	}
 	if !e.exists(t, first) || e.exists(t, second) {
 		t.Error("want the first user kept and the second wiped")
+	}
+}
+
+func TestWipeExpired_CountsAReleaseInTheWipePhase(t *testing.T) {
+	e := newPassEnv(t, inactive30)
+	u := e.user(t, "idle@pass.test", 40*day)
+	p := e.user(t, "partner@pass.test", time.Hour)
+	e.connect(t, u, p)
+	e.mark(t, u, model.DeletionReasonInactive, e.clk.now.Add(-31*day))
+
+	wiped, released, failed, err := e.svc.WipeExpired(context.Background())
+	if err != nil || wiped != 0 || released != 1 || len(failed) != 0 {
+		t.Fatalf("WipeExpired = wiped %d, released %d, %v, %v; want released 1, wiped 0", wiped, released, failed, err)
+	}
+	if !e.exists(t, u) {
+		t.Fatal("the user row must stay")
+	}
+}
+
+func TestPurgeDeleted_CountsAReleaseInTheWipePhase(t *testing.T) {
+	e := newPassEnv(t, inactive30)
+	u := e.user(t, "idle@pass.test", 40*day)
+	p := e.user(t, "partner@pass.test", 40*day)
+	e.connect(t, u, p)
+	e.mark(t, u, model.DeletionReasonInactive, e.clk.now.Add(-31*day))
+	listings := 0
+	// The partner comes back after the release step and before the wipe step.
+	e.store.afterListMarked = func() {
+		listings++
+		if listings == 2 {
+			e.setLastActive(t, p, e.clk.now)
+		}
+	}
+
+	res := e.svc.PurgeDeleted(context.Background())
+	if res.Err != nil || res.Released != 1 || res.Wiped != 0 || len(res.Failed) != 0 {
+		t.Fatalf("PurgeDeleted = %+v, want released 1, wiped 0", res)
+	}
+	if listings != 2 {
+		t.Fatalf("listings = %d, want 2", listings)
+	}
+	if st := e.state(t, u); st.MarkedAt != nil {
+		t.Fatalf("still marked: %+v", st)
 	}
 }
 
@@ -706,7 +749,7 @@ func TestWipeExpired_ContinuesPastAPanic(t *testing.T) {
 	e.mark(t, second, model.DeletionReasonCLI, e.clk.now.Add(-31*day))
 	e.svc.SetDataWiper(panickingFirstWiper{fail: first})
 
-	wiped, failed, err := e.svc.WipeExpired(context.Background())
+	wiped, _, failed, err := e.svc.WipeExpired(context.Background())
 	if err != nil || wiped != 1 {
 		t.Fatalf("WipeExpired = %d, %v; want 1 wiped", wiped, err)
 	}
