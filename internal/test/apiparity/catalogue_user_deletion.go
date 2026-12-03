@@ -10,7 +10,7 @@ func init() {
 			{Label: "request-user-deletion", Method: "POST", Path: "/api/v1/user/request-user-deletion", Auth: "owner",
 				Body: map[string]any{"password": SeedPassword}},
 			{Label: "err:confirm-user-deletion-bad-code", Method: "POST", Path: "/api/v1/user/confirm-user-deletion", Auth: "owner",
-				Body: map[string]any{"code": "000000"}},
+				Body: map[string]any{"code": "wrong1"}},
 			{Label: "err:confirm-user-deletion-blank-code", Method: "POST", Path: "/api/v1/user/confirm-user-deletion", Auth: "owner",
 				Body: map[string]any{"code": " "}},
 			// On the readonly allowlist: leaving is never a paid feature.
