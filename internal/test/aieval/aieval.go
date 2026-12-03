@@ -109,6 +109,27 @@ func (c *Completer) Complete(ctx context.Context, userID, system, user string, s
 	return "", err
 }
 
+func (c *Completer) CompleteParts(ctx context.Context, userID, system string, parts []ai.Part, schema *ai.Schema, opts ai.CallOptions) (ai.Reply, error) {
+	in := int64(len(system))
+	for _, p := range parts {
+		in += int64(len(p.Text) + len(p.FileData) + len(p.ImageURL))
+	}
+	var reply ai.Reply
+	var err error
+	for attempt := 0; attempt < 2; attempt++ {
+		if attempt > 0 {
+			time.Sleep(2 * time.Second)
+		}
+		c.Calls.Add(1)
+		c.CharsIn.Add(in)
+		if reply, err = c.client.CompleteParts(ctx, userID, system, parts, schema, opts); err == nil {
+			c.CharsOut.Add(int64(len(reply.Content)))
+			return reply, nil
+		}
+	}
+	return ai.Reply{}, err
+}
+
 // Spend logs the calls and the bytes sent and received; a byte count is a
 // rough upper bound of the tokens (Cyrillic takes two bytes a letter).
 func (c *Completer) Spend(t *testing.T) {
