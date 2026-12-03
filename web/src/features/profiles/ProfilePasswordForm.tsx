@@ -6,7 +6,6 @@ import { ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Label } from '@/components/ui/label'
 import { retryAfterSeconds } from '@/lib/apiError'
-import { takePostLoginRedirect } from '@/features/authserver/postLoginRedirect'
 import type { DesktopProfileDto } from '@/api/dto/desktop'
 import { useOpenProfile } from './queries'
 
@@ -42,7 +41,6 @@ export function ProfilePasswordForm({ profile, blockedUntil, onBlocked, onOpenin
     onOpening(true)
     try {
       await openProfile.mutateAsync({ id: profile.id, password })
-      window.location.assign(takePostLoginRedirect())
     } catch (err) {
       onOpening(false)
       const status = isAxiosError(err) ? err.response?.status : undefined

@@ -526,6 +526,49 @@ it('the Add user dialog keeps its actions in the footer, outside the scrolling f
   await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
 })
 
+it('while a user is being created, the Add user dialog cannot be cancelled or closed with Escape', async () => {
+  listProfiles([ANNA])
+  let release: () => void = () => {}
+  server.use(
+    http.post('*/api/v1/desktop/create-profile', async () => {
+      await new Promise<void>((resolve) => { release = resolve })
+      return HttpResponse.json(session('u-new'))
+    }),
+  )
+  const user = userEvent.setup()
+  renderAt()
+  await user.click(await screen.findByRole('button', { name: 'Add user' }))
+  const dialog = screen.getByRole('dialog', { name: 'Add user' })
+  await user.type(within(dialog).getByLabelText('Name'), 'Boris')
+  await user.type(within(dialog).getByLabelText('Email'), 'boris@example.test')
+  await user.click(within(dialog).getByRole('button', { name: 'Create user' }))
+  expect(await within(dialog).findByRole('button', { name: 'Creating user…' })).toBeDisabled()
+  expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled()
+  await user.keyboard('{Escape}')
+  expect(screen.getByRole('dialog', { name: 'Add user' })).toBeInTheDocument()
+  release()
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
+})
+
+it('a successful open leaves without reloading the list or showing the loading state', async () => {
+  let listRequests = 0
+  server.use(
+    http.get('*/api/v1/desktop/get-profile-list', () => {
+      listRequests += 1
+      return HttpResponse.json({ success: true, message: '', data: { items: [ANNA] } })
+    }),
+    http.post('*/api/v1/desktop/open-profile', () => HttpResponse.json(session('u-anna'))),
+  )
+  const user = userEvent.setup()
+  renderAt()
+  await user.click(await screen.findByRole('button', { name: 'Sign in as Anna' }))
+  const loaded = listRequests
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(listRequests).toBe(loaded)
+  expect(screen.queryByText('Loading users…')).not.toBeInTheDocument()
+})
+
 it('the Add user dialog keeps the validation and the server refusal', async () => {
   listProfiles([ANNA])
   server.use(

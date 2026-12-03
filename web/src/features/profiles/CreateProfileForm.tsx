@@ -12,7 +12,6 @@ import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDia
 import { useIsPhone } from '@/hooks/useIsPhone'
 import { apiErrorMessage, apiFieldErrors } from '@/lib/apiError'
 import { isNotEmpty, isValidEmail, isValidName, isValidPassword } from '@/lib/validation'
-import { takePostLoginRedirect } from '@/features/authserver/postLoginRedirect'
 import { useCreateProfile } from './queries'
 
 interface CreateProfileFields {
@@ -68,12 +67,13 @@ export function AddProfileDialog({ open, onClose, onCloseAutoFocus }: AddProfile
   return (
     <ResponsiveDialog
       open={open}
-      onOpenChange={(o) => !o && onClose()}
+      onOpenChange={(o) => !o && !createProfile.isPending && onClose()}
+      dismissible={!createProfile.isPending}
       title={t('profiles.create.add_title')}
       onCloseAutoFocus={onCloseAutoFocus}
       footer={
         <div className={dialogActionsClass}>
-          <Button type="button" variant="secondary" onClick={onClose}>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={createProfile.isPending}>
             {t('common.button.cancel.label')}
           </Button>
           <Button type="submit" form={ADD_FORM_ID} className={submitClass} disabled={createProfile.isPending}>
@@ -108,7 +108,6 @@ function ProfileFieldsForm({ createProfile, id, labelledBy, autoFocusName, heade
     setFormError(null)
     try {
       await createProfile.mutateAsync(password === '' ? { name, email } : { name, email, password })
-      window.location.assign(takePostLoginRedirect())
     } catch (err) {
       let fieldErrors = false
       for (const field of FIELDS) {

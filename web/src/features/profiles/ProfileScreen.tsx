@@ -48,8 +48,15 @@ function ProfileScreenContent() {
     }
   }, [])
 
-  const profiles = list.data ?? []
-  const choosing = list.isSuccess && profiles.length > 0
+  // The cache is cleared on sign-in; the list stays as the user last saw it
+  // until the page leaves.
+  const lastList = useRef<DesktopProfileDto[] | undefined>(undefined)
+  if (list.data) {
+    lastList.current = list.data
+  }
+  const profiles = list.data ?? lastList.current ?? []
+  const listReady = list.isSuccess || lastList.current !== undefined
+  const choosing = listReady && profiles.length > 0
   // A reread list may have dropped the user or its password.
   const expanded = profiles.find((profile) => profile.id === expandedId && profile.hasPassword === 1)
 
@@ -78,7 +85,6 @@ function ProfileScreenContent() {
     setOpeningId(profile.id)
     try {
       await openProfile.mutateAsync({ id: profile.id })
-      window.location.assign(takePostLoginRedirect())
     } catch (err) {
       setOpeningId(null)
       setOpenError(t('profiles.open_failed', { name: profile.name }))
@@ -123,7 +129,7 @@ function ProfileScreenContent() {
   }
 
   let content
-  if (list.isPending) {
+  if (list.isPending && !listReady) {
     content = (
       <p role="status" className="grid min-h-28 place-items-center text-sm text-muted-foreground">
         {t('profiles.loading')}
