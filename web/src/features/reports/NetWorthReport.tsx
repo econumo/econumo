@@ -52,7 +52,8 @@ const STROKE = 'var(--primary)'
 // calm, ordered by size: the biggest band gets the first colour
 const BANDS = ['#a78bfa', '#7dd3fc', '#6ee7b7', '#fcd34d', '#f9a8d4', '#cbd5e1']
 
-const changeClass = (v: string) => (isZero(v) ? 'text-muted-foreground' : isNegative(v) ? 'text-expense' : 'text-income')
+// coloured by the sign as shown: a change too small to show stays muted
+const changeClass = (shown: string) => (shown.startsWith('+') ? 'text-income' : shown.startsWith('−') ? 'text-expense' : 'text-muted-foreground')
 // another member's unshared everyday accounts: one nameless sum per owner
 const isEverydaySum = (a: NetWorthAccountDto) => a.id === `everyday-${a.ownerUserId}`
 const allZero = (a: NetWorthAccountDto) => a.balances.every((b) => isZero(b))
@@ -224,7 +225,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
   // a phone starts at whole amounts; a window too narrow for the amounts (big numbers in
   // a currency like IRR) steps down until the table fits its width, and scrolls past the last
   // step. money('1') stands for the currency's symbol and decimals, which may load later
-  const [fit, fitRef] = useFitLevel(FIT, isPhone ? 1 : 0, `${i18n.language}|${money('1')}|${report.dataUpdatedAt}|${accountsQuery.dataUpdatedAt}|${foldersQuery.dataUpdatedAt}|${me}|${lo}-${hi}|${[...open].join()}`,
+  const [fit, fitRef] = useFitLevel(FIT, isPhone ? 1 : 0, `${i18n.language}|${money('1')}|${report.dataUpdatedAt}|${accountsQuery.dataUpdatedAt}|${foldersQuery.dataUpdatedAt}|${me}|${p.budgetId}|${lo}-${hi}|${[...open].join()}`,
   )
   const cellMoney = fit === 2 ? compactMoney : fit === 1 ? wholeMoney : money
   // with compact amounts the names have the least room: a phone's account rows give up most of their indent
@@ -238,11 +239,12 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
       const text = signed ? signedMoney(v, cellMoney) : cellMoney(v)
       return { children: text, title: fit === 0 ? undefined : signed ? signedMoney(l.change, money) : money(v) }
     }
+    const changeCell = cell(change, true)
     return (
       <>
         <span role="cell" className={`hidden ${COL} text-muted-foreground sm:flex`} {...cell(l.start)} />
         <span role="cell" className={`${COL} ${muted ? '' : 'text-foreground'}`} {...cell(l.now)} />
-        <span role="cell" className={`${COL} ${changeClass(change)}`} {...cell(change, true)} />
+        <span role="cell" className={`${COL} ${changeClass(changeCell.children)}`} {...changeCell} />
       </>
     )
   }
@@ -396,7 +398,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
           <span className="text-2xl tabular-nums sm:text-3xl">{data ? money(totalLine.now) : unavailable ? '\u00a0' : '…'}</span>
           {data && n > 1 ? (
             <span className="text-sm">
-              <span className={changeClass(totalLine.change)}>{signedMoney(totalLine.change, money)}</span>{' '}
+              <span className={changeClass(signedMoney(totalLine.change, money))}>{signedMoney(totalLine.change, money)}</span>{' '}
               <span className="text-muted-foreground">
                 {selected ? t('reports.networth.range_words', { from: labels.month(data.months[lo]) }) : t(`${preset.key}_words`)}
               </span>
@@ -536,7 +538,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
             )}
           </figure>
 
-          <div ref={fitRef} role="table" aria-label={t('reports.list.networth_q')} className={`-mx-2 overflow-x-auto ${TABLE} ${fit === 2 ? COLS_COMPACT : COLS} ${dim}`}>
+          <div ref={fitRef} role="table" aria-label={t('reports.list.networth_q')} className={`-mx-2 ${TABLE} ${fit === 2 ? `overflow-x-auto ${COLS_COMPACT}` : COLS} ${dim}`}>
             <div role="row" className={`${ROW} pb-1 text-xs text-muted-foreground`}>
               <span role="columnheader" className={NAME_COL} />
               <span role="columnheader" className={`hidden ${COL} sm:flex`}>{t('reports.networth.col_start')}</span>

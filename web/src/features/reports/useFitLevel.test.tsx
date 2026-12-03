@@ -59,3 +59,30 @@ it('new content starts a new pass from the floor', () => {
   act(() => rerender(<Probe contentKey="b" />))
   expect(screen.getByText('level 0')).toBeInTheDocument()
 })
+
+it('a width change as small as a scrollbar keeps the level; a real widening starts over', () => {
+  const callbacks: ResizeObserverCallback[] = []
+  const Original = globalThis.ResizeObserver
+  globalThis.ResizeObserver = class {
+    constructor(cb: ResizeObserverCallback) {
+      callbacks.push(cb)
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver
+  try {
+    width = 450
+    render(<Probe />)
+    expect(screen.getByText('level 1')).toBeInTheDocument()
+    const resize = () => act(() => callbacks.forEach((cb) => cb([], {} as ResizeObserver)))
+    width = 465
+    resize()
+    expect(screen.getByText('level 1')).toBeInTheDocument()
+    width = 600
+    resize()
+    expect(screen.getByText('level 0')).toBeInTheDocument()
+  } finally {
+    globalThis.ResizeObserver = Original
+  }
+})

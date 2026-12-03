@@ -12,7 +12,8 @@ export function useMoney(currencyId: Id | undefined, { whole = false }: { whole?
   const { data: currencies } = useCurrencies()
   const currency = currencies?.find((c) => c.id === currencyId)
   const shape = { symbol: currency?.symbol ?? '', fractionDigits: whole ? 0 : (currency?.fractionDigits ?? 2) }
-  return (amount: string) => minus(whole ? round(amount, 0) : amount, (a) => moneyFormat(a, shape, { showCurrency: !!currency }))
+  // rounded before the sign is chosen, so an amount that shows as zero has none
+  return (amount: string) => minus(round(amount, shape.fractionDigits), (a) => moneyFormat(a, shape, { showCurrency: !!currency }))
 }
 
 /** "371.4B IRR": a short form for columns too narrow for the whole amount */
@@ -31,6 +32,7 @@ export function compactNumber(lang: string) {
 }
 
 export function signedMoney(diff: string, money: (a: string) => string): string {
-  if (isZero(diff)) return money('0')
+  const zero = money('0')
+  if (isZero(diff) || money(abs(diff)) === zero) return zero
   return `${isNegative(diff) ? '−' : '+'}${money(abs(diff))}`
 }
