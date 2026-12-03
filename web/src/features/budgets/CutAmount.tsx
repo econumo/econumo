@@ -47,7 +47,13 @@ export function CutAmount({ forms }: { forms: string[] }) {
       setState((s) => ({ ...s, key: '' }))
     })
     ro.observe(slot)
-    return () => ro.disconnect()
+    // a web font arriving late changes the figure's width in the same cell
+    const restart = () => setState((s) => ({ ...s, key: '' }))
+    document.fonts?.addEventListener('loadingdone', restart)
+    return () => {
+      ro.disconnect()
+      document.fonts?.removeEventListener('loadingdone', restart)
+    }
   }, [])
 
   return <span ref={ref}>{forms[step]}</span>

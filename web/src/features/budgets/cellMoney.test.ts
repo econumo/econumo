@@ -12,6 +12,8 @@ it('writes the amount as it is, rounded to the currency', () => {
 
 it('in whole units, then short, at the narrower levels', () => {
   expect(cellMoney('1234567.891', usd, 1, 'en')).toBe('1,234,568')
+  // two amounts that read the same exactly read the same in whole units
+  expect(cellMoney('999.49999999', usd, 1, 'en')).toBe(cellMoney('999.50', usd, 1, 'en'))
   expect(cellMoney('-20890658014', irr, 2, 'en')).toBe('-20.9B')
   expect(cellMoney('20890658014', irr, 2, 'ru')).toBe('20,9 млрд')
 })

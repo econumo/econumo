@@ -11,13 +11,13 @@ export const CellFitContext = createContext(0)
 
 export function cellMoney(amount: string, currency: CurrencyDto | undefined, fit: number, lang: string): string {
   const digits = currency?.fractionDigits ?? 2
-  if (fit >= 2) {
-    const v = round(amount, digits)
-    // below a thousand the short form is the whole one: keep the familiar digits
-    if (cmp(abs(v), '1000') >= 0) return compactAmount(v, lang)
-  }
+  // every level starts from the amount as the exact one shows it, so two figures that read
+  // the same there (999.49999999 and 999.50) stay the same when shortened
+  const v = round(amount, digits)
+  // below a thousand the short form is the whole one: keep the familiar digits
+  if (fit >= 2 && cmp(abs(v), '1000') >= 0) return compactAmount(v, lang)
   const shape = fit >= 1 && currency ? { ...currency, fractionDigits: 0 } : currency
-  return moneyFormat(amount, shape, { showCurrency: false, useNativePrecision: false, maxPrecision: fit >= 1 ? 0 : digits })
+  return moneyFormat(v, shape, { showCurrency: false, useNativePrecision: false, maxPrecision: fit >= 1 ? 0 : digits })
 }
 
 /** a figure's forms for CutAmount: `fmt`'s, then from a thousand up the short ones ("20.9B", "21B") */
