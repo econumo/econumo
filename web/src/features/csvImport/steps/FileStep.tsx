@@ -4,8 +4,9 @@ import { FileUp, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { InfoBox } from '@/components/InfoBox'
+import { Button } from '@/components/ui/button'
 
-export type FileError = 'too_big' | 'empty' | 'unreadable'
+export type FileError = 'too_big' | 'empty' | 'unreadable' | 'unsupported'
 
 interface FileStepProps {
   /** the loaded file's name, null before one is loaded */
@@ -16,9 +17,28 @@ interface FileStepProps {
   /** AI will read the file's first row to recognize the columns, so the step says so */
   aiNotice?: boolean
   onFile: (file: File) => void
+  accept?: string
+  /** statements may be read through AI, so the hint names every kind of file */
+  statements?: boolean
+  /** rows read from a statement that was cut short */
+  incomplete?: number | null
+  /** an already translated server message, shown like `error` */
+  serverError?: string | null
+  onCancelReading?: () => void
 }
 
-export function FileStep({ fileName, reading = false, error, aiNotice = false, onFile }: FileStepProps) {
+export function FileStep({
+  fileName,
+  reading = false,
+  error,
+  aiNotice = false,
+  onFile,
+  accept = '.csv,text/csv',
+  statements = false,
+  incomplete = null,
+  serverError = null,
+  onCancelReading,
+}: FileStepProps) {
   const { t } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
@@ -61,7 +81,7 @@ export function FileStep({ fileName, reading = false, error, aiNotice = false, o
       <input
         ref={input}
         type="file"
-        accept=".csv,text/csv"
+        accept={accept}
         className="sr-only"
         tabIndex={-1}
         aria-label={t('transactions.import_wizard.file.choose')}
@@ -77,13 +97,21 @@ export function FileStep({ fileName, reading = false, error, aiNotice = false, o
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 aria-hidden className="size-4 animate-spin" />
           {t('transactions.import_wizard.file.reading')}
+          {onCancelReading ? (
+            <Button type="button" variant="ghost" size="sm" onClick={onCancelReading}>
+              {t('transactions.import_wizard.statement.cancel')}
+            </Button>
+          ) : null}
         </p>
       ) : null}
-      <p className="text-xs text-muted-foreground">{t('transactions.import_wizard.file.hint')}</p>
+      <p className="text-xs text-muted-foreground">{t(statements ? 'transactions.import_wizard.file.hint_statement' : 'transactions.import_wizard.file.hint')}</p>
       {aiNotice ? <InfoBox>{t('transactions.import_wizard.file.ai_notice')}</InfoBox> : null}
-      {error ? (
+      {incomplete != null ? (
+        <InfoBox>{t('transactions.import_wizard.statement.incomplete', { count: incomplete })}</InfoBox>
+      ) : null}
+      {error || serverError ? (
         <p role="alert" className="text-sm text-destructive">
-          {t(`transactions.import_wizard.file.error.${error}`)}
+          {error ? t(`transactions.import_wizard.file.error.${error}`) : serverError}
         </p>
       ) : null}
     </div>

@@ -432,10 +432,12 @@
         "error": {
           "too_big": "Ten plik jest większy niż 10 MB",
           "empty": "Ten plik jest pusty",
-          "unreadable": "Nie udało się odczytać tego pliku jako arkusza kalkulacyjnego (CSV)"
+          "unreadable": "Nie udało się odczytać tego pliku jako arkusza kalkulacyjnego (CSV)",
+          "unsupported": "Nie można odczytać tego pliku. Wybierz plik PDF, zdjęcie (JPEG, PNG lub WebP), plik tekstowy lub CSV."
         },
         "none": "Brak pliku",
-        "reading": "Czytanie pliku…"
+        "reading": "Czytanie pliku…",
+        "hint_statement": "CSV, PDF, zdjęcie wyciągu lub plik tekstowy"
       },
       "account": {
         "skipped": "{count} wiersz nie ma nazwy konta i zostanie pominięty | {count} wiersze nie mają nazwy konta i zostaną pominięte | {count} wierszy nie ma nazwy konta i zostanie pominiętych",
@@ -631,7 +633,15 @@
       "change": "Zmień",
       "done": "Gotowe",
       "names_more": "i jeszcze {count}",
-      "status_left_out": "Pominięte (konto współdzielone)"
+      "status_left_out": "Pominięte (konto współdzielone)",
+      "statement": {
+        "title": "Odczytać ten wyciąg za pomocą AI?",
+        "body": "Econumo nie może odczytać tego pliku bezpośrednio. Może wysłać go do usługi AI skonfigurowanej na tym serwerze, która zamieni go na listę transakcji do sprawdzenia. AI zobaczy cały plik, w tym kwoty, daty, opisy oraz wszelkie nazwiska i numery kont. Econumo niczego nie zapisuje, dopóki nie naciśniesz Importuj.",
+        "confirm": "Odczytaj za pomocą AI",
+        "cancel": "Anuluj",
+        "incomplete": "Ten wyciąg był zbyt długi, by odczytać go w całości. Odczytano tylko pierwsze {count} transakcji; zaimportuj resztę z krótszego pliku.",
+        "currency_mismatch": "Ten wyciąg jest w walucie {statement}, a konto w {account}. Kwoty są importowane bez zmian."
+      }
     },
     "import_result": {
       "success_title": "Import zakończony",

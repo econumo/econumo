@@ -432,10 +432,12 @@
         "error": {
           "too_big": "Este ficheiro tem mais de 10 MB",
           "empty": "Este ficheiro está vazio",
-          "unreadable": "Não foi possível ler este ficheiro como folha de cálculo (CSV)"
+          "unreadable": "Não foi possível ler este ficheiro como folha de cálculo (CSV)",
+          "unsupported": "Não é possível ler este ficheiro. Escolha um PDF, uma fotografia (JPEG, PNG ou WebP), um ficheiro de texto ou um CSV."
         },
         "none": "Ainda sem ficheiro",
-        "reading": "A ler o seu ficheiro…"
+        "reading": "A ler o seu ficheiro…",
+        "hint_statement": "CSV, PDF, uma fotografia de um extrato ou um ficheiro de texto"
       },
       "account": {
         "skipped": "{count} linha não tem nome de conta e será ignorada | {count} linhas não têm nome de conta e serão ignoradas",
@@ -631,7 +633,15 @@
       "change": "Alterar",
       "done": "Concluído",
       "names_more": "e mais {count}",
-      "status_left_out": "Omitido (conta partilhada)"
+      "status_left_out": "Omitido (conta partilhada)",
+      "statement": {
+        "title": "Ler este extrato com IA?",
+        "body": "O Econumo não consegue ler este ficheiro diretamente. Pode enviá-lo ao serviço de IA configurado neste servidor, que o transforma numa lista de transações para verificar. A IA vai ver o ficheiro inteiro, incluindo montantes, datas, descrições e quaisquer nomes ou números de conta que nele constem. O Econumo não guarda nada até carregar em Importar.",
+        "confirm": "Ler com IA",
+        "cancel": "Cancelar",
+        "incomplete": "Este extrato era demasiado longo para ser lido na totalidade. Só foram lidas as primeiras {count} transações; importe o resto a partir de um ficheiro mais curto.",
+        "currency_mismatch": "Este extrato está em {statement}; a conta está em {account}. Os montantes são importados tal como estão."
+      }
     },
     "import_result": {
       "success_title": "Importação concluída",

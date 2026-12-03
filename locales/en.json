@@ -432,10 +432,12 @@
         "error": {
           "too_big": "This file is larger than 10 MB",
           "empty": "This file is empty",
-          "unreadable": "This file couldn't be read as a spreadsheet (CSV)"
+          "unreadable": "This file couldn't be read as a spreadsheet (CSV)",
+          "unsupported": "This file can't be read. Choose a PDF, a photo (JPEG, PNG or WebP), a text file or a CSV."
         },
         "none": "No file yet",
-        "reading": "Reading your file…"
+        "reading": "Reading your file…",
+        "hint_statement": "CSV, PDF, a photo of a statement or a text file"
       },
       "account": {
         "skipped": "{count} row has no account name and will be skipped | {count} rows have no account name and will be skipped",
@@ -631,7 +633,15 @@
       "change": "Change",
       "done": "Done",
       "names_more": "and {count} more",
-      "status_left_out": "Left out (shared account)"
+      "status_left_out": "Left out (shared account)",
+      "statement": {
+        "title": "Read this statement with AI?",
+        "body": "Econumo can't read this file directly. It can send it to the AI service set up on this server, which turns it into a list of transactions for you to check. The AI will see the whole file, including amounts, dates, descriptions and any names or account numbers on it. Econumo saves nothing until you press Import.",
+        "confirm": "Read with AI",
+        "cancel": "Cancel",
+        "incomplete": "This statement was too long to read in full. Only the first {count} transactions were read; import the rest from a shorter file.",
+        "currency_mismatch": "This statement is in {statement}; the account is in {account}. Amounts are imported as they are."
+      }
     },
     "import_result": {
       "success_title": "Import complete",

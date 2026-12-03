@@ -432,10 +432,12 @@
         "error": {
           "too_big": "Questo file supera i 10 MB",
           "empty": "Questo file è vuoto",
-          "unreadable": "Questo file non può essere letto come foglio di calcolo (CSV)"
+          "unreadable": "Questo file non può essere letto come foglio di calcolo (CSV)",
+          "unsupported": "Questo file non può essere letto. Scegli un PDF, una foto (JPEG, PNG o WebP), un file di testo o un CSV."
         },
         "none": "Ancora nessun file",
-        "reading": "Lettura del file…"
+        "reading": "Lettura del file…",
+        "hint_statement": "CSV, PDF, una foto di un estratto conto o un file di testo"
       },
       "account": {
         "skipped": "{count} riga non ha il nome del conto e verrà saltata | {count} righe non hanno il nome del conto e verranno saltate",
@@ -631,7 +633,15 @@
       "change": "Modifica",
       "done": "Fatto",
       "names_more": "e altri {count}",
-      "status_left_out": "Tralasciato (conto condiviso)"
+      "status_left_out": "Tralasciato (conto condiviso)",
+      "statement": {
+        "title": "Leggere questo estratto conto con l’IA?",
+        "body": "Econumo non può leggere direttamente questo file. Può inviarlo al servizio di IA configurato su questo server, che lo trasforma in un elenco di transazioni da controllare. L’IA vedrà l’intero file, compresi importi, date, descrizioni ed eventuali nomi o numeri di conto presenti. Econumo non salva nulla finché non premi Importa.",
+        "confirm": "Leggi con l’IA",
+        "cancel": "Annulla",
+        "incomplete": "Questo estratto conto era troppo lungo per essere letto per intero. Sono state lette solo le prime {count} transazioni; importa il resto da un file più breve.",
+        "currency_mismatch": "Questo estratto conto è in {statement}; il conto è in {account}. Gli importi vengono importati così come sono."
+      }
     },
     "import_result": {
       "success_title": "Importazione completata",

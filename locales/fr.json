@@ -432,10 +432,12 @@
         "error": {
           "too_big": "Ce fichier dépasse 10 Mo",
           "empty": "Ce fichier est vide",
-          "unreadable": "Ce fichier n’a pas pu être lu comme un tableur (CSV)"
+          "unreadable": "Ce fichier n’a pas pu être lu comme un tableur (CSV)",
+          "unsupported": "Ce fichier ne peut pas être lu. Choisissez un PDF, une photo (JPEG, PNG ou WebP), un fichier texte ou un CSV."
         },
         "none": "Pas encore de fichier",
-        "reading": "Lecture de votre fichier…"
+        "reading": "Lecture de votre fichier…",
+        "hint_statement": "CSV, PDF, une photo de relevé ou un fichier texte"
       },
       "account": {
         "skipped": "{count} ligne n’a pas de nom de compte et sera ignorée | {count} lignes n’ont pas de nom de compte et seront ignorées",
@@ -631,7 +633,15 @@
       "change": "Modifier",
       "done": "Terminé",
       "names_more": "et {count} de plus",
-      "status_left_out": "Ignoré (compte partagé)"
+      "status_left_out": "Ignoré (compte partagé)",
+      "statement": {
+        "title": "Lire ce relevé avec l’IA ?",
+        "body": "Econumo ne peut pas lire ce fichier directement. Il peut l’envoyer au service d’IA configuré sur ce serveur, qui le transforme en une liste de transactions à vérifier. L’IA verra l’intégralité du fichier, y compris les montants, les dates, les descriptions ainsi que les noms ou numéros de compte qui y figurent. Econumo n’enregistre rien tant que vous n’appuyez pas sur Importer.",
+        "confirm": "Lire avec l’IA",
+        "cancel": "Annuler",
+        "incomplete": "Ce relevé était trop long pour être lu en entier. Seules les {count} premières transactions ont été lues ; importez le reste à partir d’un fichier plus court.",
+        "currency_mismatch": "Ce relevé est en {statement} ; le compte est en {account}. Les montants sont importés tels quels."
+      }
     },
     "import_result": {
       "success_title": "Import terminé",

@@ -432,10 +432,12 @@
         "error": {
           "too_big": "Diese Datei ist größer als 10 MB",
           "empty": "Diese Datei ist leer",
-          "unreadable": "Diese Datei konnte nicht als Tabelle (CSV) gelesen werden"
+          "unreadable": "Diese Datei konnte nicht als Tabelle (CSV) gelesen werden",
+          "unsupported": "Diese Datei kann nicht gelesen werden. Wählen Sie eine PDF-Datei, ein Foto (JPEG, PNG oder WebP), eine Textdatei oder eine CSV-Datei."
         },
         "none": "Noch keine Datei",
-        "reading": "Datei wird gelesen…"
+        "reading": "Datei wird gelesen…",
+        "hint_statement": "CSV, PDF, ein Foto eines Kontoauszugs oder eine Textdatei"
       },
       "account": {
         "skipped": "{count} Zeile hat keinen Kontonamen und wird übersprungen | {count} Zeilen haben keinen Kontonamen und werden übersprungen",
@@ -631,7 +633,15 @@
       "change": "Ändern",
       "done": "Fertig",
       "names_more": "und {count} weitere",
-      "status_left_out": "Weggelassen (geteiltes Konto)"
+      "status_left_out": "Weggelassen (geteiltes Konto)",
+      "statement": {
+        "title": "Diesen Kontoauszug mit KI lesen?",
+        "body": "Econumo kann diese Datei nicht direkt lesen. Es kann sie an den auf diesem Server eingerichteten KI-Dienst senden, der daraus eine Liste von Transaktionen zum Prüfen erstellt. Die KI sieht die gesamte Datei, einschließlich Beträgen, Daten, Beschreibungen sowie aller darin enthaltenen Namen oder Kontonummern. Econumo speichert nichts, bis Sie auf Importieren klicken.",
+        "confirm": "Mit KI lesen",
+        "cancel": "Abbrechen",
+        "incomplete": "Dieser Kontoauszug war zu lang, um ihn vollständig zu lesen. Nur die ersten {count} Transaktionen wurden gelesen; importieren Sie den Rest aus einer kürzeren Datei.",
+        "currency_mismatch": "Dieser Kontoauszug lautet auf {statement}, das Konto auf {account}. Die Beträge werden unverändert importiert."
+      }
     },
     "import_result": {
       "success_title": "Import abgeschlossen",

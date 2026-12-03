@@ -432,10 +432,12 @@
         "error": {
           "too_big": "此文件超过 10 MB",
           "empty": "此文件是空的",
-          "unreadable": "无法将此文件读取为表格（CSV）"
+          "unreadable": "无法将此文件读取为表格（CSV）",
+          "unsupported": "无法读取此文件。请选择 PDF、照片（JPEG、PNG 或 WebP）、文本文件或 CSV。"
         },
         "none": "还没有文件",
-        "reading": "正在读取文件…"
+        "reading": "正在读取文件…",
+        "hint_statement": "CSV、PDF、对账单照片或文本文件"
       },
       "account": {
         "skipped": "{count} 行没有账户名称，将被跳过",
@@ -631,7 +633,15 @@
       "change": "更改",
       "done": "完成",
       "names_more": "还有 {count} 个",
-      "status_left_out": "略过（共享账户）"
+      "status_left_out": "略过（共享账户）",
+      "statement": {
+        "title": "用 AI 读取这份对账单吗？",
+        "body": "Econumo 无法直接读取此文件。它可以把文件发送到此服务器上配置的 AI 服务，由其转换为交易列表供你核对。AI 会看到整个文件，包括金额、日期、说明以及其中的任何姓名或账号。在你点击导入之前，Econumo 不会保存任何内容。",
+        "confirm": "用 AI 读取",
+        "cancel": "取消",
+        "incomplete": "这份对账单太长，无法完整读取。只读取了前 {count} 笔交易；请用较短的文件导入其余部分。",
+        "currency_mismatch": "这份对账单的币种是 {statement}，账户的币种是 {account}。金额将按原样导入。"
+      }
     },
     "import_result": {
       "success_title": "导入完成",

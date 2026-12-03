@@ -432,10 +432,12 @@
         "error": {
           "too_big": "Dit bestand is groter dan 10 MB",
           "empty": "Dit bestand is leeg",
-          "unreadable": "Dit bestand kon niet als spreadsheet (CSV) worden gelezen"
+          "unreadable": "Dit bestand kon niet als spreadsheet (CSV) worden gelezen",
+          "unsupported": "Dit bestand kan niet worden gelezen. Kies een pdf, een foto (JPEG, PNG of WebP), een tekstbestand of een csv."
         },
         "none": "Nog geen bestand",
-        "reading": "Uw bestand wordt gelezen…"
+        "reading": "Uw bestand wordt gelezen…",
+        "hint_statement": "CSV, PDF, een foto van een afschrift of een tekstbestand"
       },
       "account": {
         "skipped": "{count} regel heeft geen rekeningnaam en wordt overgeslagen | {count} regels hebben geen rekeningnaam en worden overgeslagen",
@@ -631,7 +633,15 @@
       "change": "Wijzigen",
       "done": "Klaar",
       "names_more": "en nog {count}",
-      "status_left_out": "Weggelaten (gedeelde rekening)"
+      "status_left_out": "Weggelaten (gedeelde rekening)",
+      "statement": {
+        "title": "Dit afschrift met AI lezen?",
+        "body": "Econumo kan dit bestand niet rechtstreeks lezen. Het kan het naar de AI-dienst sturen die op deze server is ingesteld, die er een lijst transacties van maakt die u kunt controleren. De AI ziet het hele bestand, inclusief bedragen, datums, omschrijvingen en alle namen of rekeningnummers die erin staan. Econumo slaat niets op totdat u op Importeren drukt.",
+        "confirm": "Met AI lezen",
+        "cancel": "Annuleren",
+        "incomplete": "Dit afschrift was te lang om volledig te lezen. Alleen de eerste {count} transacties zijn gelezen; importeer de rest vanuit een korter bestand.",
+        "currency_mismatch": "Dit afschrift is in {statement}; de rekening is in {account}. Bedragen worden ongewijzigd geïmporteerd."
+      }
     },
     "import_result": {
       "success_title": "Import voltooid",
