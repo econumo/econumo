@@ -1537,11 +1537,11 @@
             "info_icon_type": "el tipo de una categoría: ingreso o gasto",
             "info_icon_currency": "la moneda de una cuenta",
             "import_files_label": "Analizar archivos importados",
-            "import_files_info": "Reconoce las columnas de un archivo que importas (fecha, importe, beneficiario, etc.), para que no tengas que asignarlas a mano. La lectura de extractos en PDF también usará este interruptor.",
+            "import_files_info": "Reconoce las columnas de un archivo que importas (fecha, importe, beneficiario, etc.), para que no tengas que asignarlas a mano. También te permite leer con IA un extracto en PDF, foto o texto; se te pregunta por cada archivo.",
             "info_import_files_row": "la primera fila del archivo: los nombres de sus columnas o, si no los tiene, las celdas de texto de la primera transacción",
             "info_import_files_types": "qué tipo de valores contiene cada columna (fechas, números, texto o nada) y si sus números incluyen negativos",
             "info_language": "tu idioma",
-            "info_import_files_never": "Nunca se envían: las demás filas del archivo, importes, saldos, tu nombre ni tu correo electrónico.",
+            "info_import_files_never": "Reconocer las columnas nunca envía las demás filas del archivo, importes, saldos, tu nombre ni tu correo electrónico. Un extracto que eliges leer con IA se envía completo, solo después de que lo confirmes.",
             "suggest_fill_info_new_payee": "Si el comercio es una marca conocida para la que aún no tienes beneficiario, se crea uno nuevo.",
             "suggest_rules_info_new_payee": "Una regla sugerida puede proponer un nuevo beneficiario para una marca conocida; solo se crea cuando guardas la regla."
           }

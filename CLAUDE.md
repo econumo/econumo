@@ -223,7 +223,8 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   `complete-onboarding`. Onboarding never creates debts.
 - **CSV import** (`web/src/features/csvImport`, spec `2026-11-16-csv-import-wizard-design.md`):
   the step wizard behind Getting started's Import step and Settings → Data; `prepareRows` builds
-  both the preview and the upload.
+  both the preview and the upload. With AI on it also reads a PDF, photo or text statement
+  (spec `2026-12-01-statement-file-import-design.md`) after a per-file consent dialog.
 - **Analytics** (`web/src/lib/analytics.ts`, the only file naming the vendor): identified
   only (nothing is sent without a session), hashed user id, synthetic `$host` so a
   self-hosted hostname never appears in a payload. Gated by the per-user `analytics` option
@@ -582,7 +583,11 @@ and `internal/transaction/suggest_columns.go`.
   column types (accepted exception, decided 2026-11-27: with no header row, first-row cells may
   reach the AI when they read as neither dates nor numbers; the content check in
   `web/src/features/csvImport` catches the rest). NEVER amounts, balances, plans, dates, descriptions/memos, entity ids, user
-  names or emails.
+  names or emails. **One explicit exception, statement reading** (`transaction/read-statement`,
+  `internal/transaction/read_statement.go`): the WHOLE statement file (dates, amounts,
+  descriptions, holder names) goes to the AI, only after the user confirms the per-file consent
+  dialog, only while Import files is on, and only on `openrouter://`/`econumo://` (flag
+  `AI_STATEMENTS_ENABLED`). Nothing of it is stored or logged; failures are shown, not swallowed.
 - **Icons**: every new category, envelope and account starts on the placeholder
   `radio_button_unchecked` (catalogue entry 256, never an AI choice) in the API, MCP, CSV import
   and SPA. A category never gets an AI icon another non-archived category of the user shows
@@ -591,9 +596,9 @@ and `internal/transaction/suggest_columns.go`.
   `envelope`) avoid only the same budget's other envelopes (client `exclude`) and may share with
   categories; accounts may share icons (top pick). Spec `2026-11-29-distinct-ai-icons-design.md`.
 - **Import files switch**: the AI reading of imported files (the CSV wizard's
-  `suggest-import-columns` today, PDF statements later) runs only while
+  `suggest-import-columns` and `read-statement`) runs only while
   `AIFactsInfo.ImportFilesAIInactive()` is false: AI active and user option `ai_import_files`
-  (`update-ai-suggestions`, absent = on); off answers empty roles (`outcome=opted_out`).
+  (`update-ai-suggestions`, absent = on); off answers empty roles (`outcome=opted_out`; `read-statement` answers `statement_unavailable`).
 - **Icon switch and on-create icons** (spec `2026-11-30-ai-suggest-icons-design.md`): every
   icon request (typing suggestion, import review, new items) passes ONE gate,
   `onboarding.mayAskIcons`: decision model, AI active, user option `ai_suggest_icons`

@@ -99,7 +99,8 @@ function IconsInfo() {
 }
 
 // sourced from the column guesser's payload (internal/transaction/suggest_columns.go): the header
-// names, each column's kind of values and negatives flag, and the language
+// names, each column's kind of values and negatives flag, and the language; a statement read is the
+// separate, consented whole-file exception stated in info_import_files_never
 function ImportFilesInfo() {
   const { t } = useTranslation()
   return (

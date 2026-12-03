@@ -1537,11 +1537,11 @@
             "info_icon_type": "le type d’une catégorie : revenu ou dépense",
             "info_icon_currency": "la devise d’un compte",
             "import_files_label": "Analyser les fichiers importés",
-            "import_files_info": "Reconnaît les colonnes d’un fichier que vous importez (date, montant, bénéficiaire, etc.), pour que vous n’ayez pas à les associer à la main. La lecture des relevés PDF utilisera aussi ce bouton.",
+            "import_files_info": "Reconnaît les colonnes d’un fichier que vous importez (date, montant, bénéficiaire, etc.), pour que vous n’ayez pas à les associer à la main. Il permet aussi de faire lire par l’IA un relevé en PDF, en photo ou en texte ; la question est posée pour chaque fichier.",
             "info_import_files_row": "la première ligne du fichier : ses noms de colonnes ou, s’il n’en a pas, les cellules de texte de la première transaction",
             "info_import_files_types": "le type de valeurs de chaque colonne (dates, nombres, texte ou rien) et si ses nombres comportent des valeurs négatives",
             "info_language": "votre langue",
-            "info_import_files_never": "Jamais envoyés : les autres lignes du fichier, montants, soldes, votre nom ou votre e-mail.",
+            "info_import_files_never": "La reconnaissance des colonnes n’envoie jamais les autres lignes du fichier, montants, soldes, votre nom ni votre e-mail. Un relevé que vous choisissez de faire lire par l’IA est envoyé en entier, seulement après votre confirmation.",
             "suggest_fill_info_new_payee": "Si le commerçant est une marque connue pour laquelle vous n’avez pas encore de bénéficiaire, un nouveau bénéficiaire est créé.",
             "suggest_rules_info_new_payee": "Une règle suggérée peut proposer un nouveau bénéficiaire pour une marque connue ; il n’est créé que lorsque vous enregistrez la règle."
           }

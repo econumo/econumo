@@ -1537,11 +1537,11 @@
             "info_icon_type": "a category's type: income or expense",
             "info_icon_currency": "an account's currency",
             "import_files_label": "Analyze import files",
-            "import_files_info": "Recognizes the columns of a file you import (date, amount, payee and so on), so you don't have to match them by hand. Reading PDF statements will use this switch too.",
+            "import_files_info": "Recognizes the columns of a file you import (date, amount, payee and so on), so you don't have to match them by hand. It also lets you read a PDF, photo or text statement with AI; you are asked for each file.",
             "info_import_files_row": "the file's first row: its column names, or the text cells of the first transaction when the file has none",
             "info_import_files_types": "what kind of values each column holds (dates, numbers, text or nothing) and whether its numbers include negative ones",
             "info_language": "your language",
-            "info_import_files_never": "Never sent: the other rows of the file, amounts, balances, your name or email.",
+            "info_import_files_never": "Choosing columns never sends the file's other rows, amounts, balances, your name or email. A statement you choose to read with AI is sent in full, only after you confirm.",
             "suggest_fill_info_new_payee": "If the merchant is a well-known brand you don't have a payee for yet, a new payee is created.",
             "suggest_rules_info_new_payee": "A suggested rule can propose a new payee for a well-known brand; it's created only when you save the rule."
           }

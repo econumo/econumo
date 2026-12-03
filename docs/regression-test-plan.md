@@ -3838,6 +3838,59 @@ User C sees none of it.
       and every step starts unanswered, as with AI off. Icons, rule suggestions
       and Auto-categorize still work. Switching it back on brings the column
       guess for the next file.
+- [ ] **Statement import** (AI on with `ECONUMO_AI_DSN` on `openrouter://`
+      or `econumo://` with a chat model, "Use AI features" and "Analyze import
+      files" on): the wizard's Your file step lists "CSV, PDF, a photo of a
+      statement or a text file" and accepts .pdf, .txt and images besides .csv.
+  - [ ] Text PDF: choosing it first shows "Read this statement with AI?"
+        (the AI sees the whole file; Econumo saves nothing until Import) with
+        Cancel and "Read with AI" and sends nothing yet (Network: no
+        `transaction/read-statement` request). "Read with AI" shows "Reading
+        your file…" with a Cancel, then opens the wizard on the Account step
+        with Date, Amount and Description answered; Check and import lists
+        one row per transaction (no balances, totals or repeated headers),
+        money out negative; no `suggest-import-columns` request is made. The
+        sidebar shows the PDF's own file name; the server log line carries
+        `kind=pdf`, `bytes`, `rows`, `complete=1` and no file text, file name
+        or cell. Nothing is saved until Import; Import adds the rows to the
+        picked account like a CSV.
+  - [ ] Scanned PDF (pages are pictures): reads the same way.
+  - [ ] 📱 Photo of a paper statement (JPEG; PNG and WebP too): after consent
+        the rows are read; on a phone the camera picture is re-encoded in the
+        browser before sending (orientation kept, large side at most 2400 px).
+        A HEIC photo on a browser that cannot decode it says the file type is
+        not supported and sends nothing.
+  - [ ] Text file (.txt): a text export that is a table of more than one
+        column goes the CSV way with no dialog; plain text lines show the
+        consent dialog and are read by AI.
+  - [ ] 📱 Consent Cancel: Cancel returns to Your file with no file loaded
+        and no request sent (a `appTransactionImportStatementDeclined` event);
+        picking the same file again asks again (nothing is remembered).
+        Cancel during "Reading your file…" aborts the wait and a late answer
+        is ignored.
+  - [ ] AI off on the server, "Use AI features" off, or "Analyze import
+        files" off: the picker accepts only .csv, the hint says "CSV" only and
+        dropping a PDF shows the existing "couldn't be read" error; a
+        hand-made `read-statement` request answers
+        `transaction.statement_unavailable`. Offline: only CSV is accepted.
+  - [ ] Incomplete statement: a very long statement shows "This statement
+        was too long to read in full. Only the first N transactions were
+        read; import the rest from a shorter file." on Your file and on Check
+        and import; the rows that were read import normally.
+  - [ ] Unreadable and unsupported files: a PDF with no transactions, a
+        damaged file or a provider failure shows "The statement could not be
+        read…" and stays on Your file; a file that is not a PDF, image or
+        text (a ZIP renamed .pdf) shows "This file type is not supported…";
+        a file over 10 MB says it is larger than 10 MB.
+  - [ ] Currency: the statement's currency preselects a NEW account's
+        currency; picking an existing account in another currency shows "This
+        statement is in USD; the account is in EUR. Amounts are imported as
+        they are." and never blocks. A credit-card statement with the opposite
+        sign is fixed with the Amount step's flip.
+  - [ ] Getting started's Import step with AI available: the hint says a PDF,
+        a photo or a text file works too and dropping a PDF opens the wizard
+        on the consent dialog; with AI unavailable dropping it shows "Only CSV
+        files can be imported here." and opens nothing.
 - [ ] AI data info 📱 (the AI features dialog): "Suggest rules",
       "Auto-categorize", "Suggest icons" and "Analyze import files" each have an (i) button after their label ("Use AI features" has none)
       (screen reader: "What data the AI uses"). Tapping it opens a modal (a
@@ -3856,12 +3909,14 @@ User C sees none of it.
       "The AI sees:" with four items (the item's name, a category's type, an
       account's currency, language and time zone) and the same "Never sent"
       line. "Analyze import files" says it recognizes the columns of an
-      imported file and that reading PDF statements will use it too, then
+      imported file and that it also lets you read a PDF, photo or text
+      statement with AI (asked for each file), then
       "The AI sees:" with three items (the file's first row, or the first
       transaction's text cells when there are no column names; each column's
       kind of values and whether its numbers include negatives; the language)
-      and "Never sent: the other rows of the file, amounts, balances, your name
-      or email." The buttons also work offline; the same
+      and a line saying choosing columns never sends the other rows, amounts,
+      balances, your name or email, while a statement you choose to read with
+      AI is sent in full, only after you confirm. The buttons also work offline; the same
       in German ("Welche Daten die KI verwendet").
 - [ ] Create a personal token with scope "full" — it works everywhere; an
       "ingest" token (created via "Configure on this iPhone" or the API) is

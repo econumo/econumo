@@ -1537,11 +1537,11 @@
             "info_icon_type": "der Typ einer Kategorie: Einnahme oder Ausgabe",
             "info_icon_currency": "die Währung eines Kontos",
             "import_files_label": "Importdateien analysieren",
-            "import_files_info": "Erkennt die Spalten einer Datei, die Sie importieren (Datum, Betrag, Zahlungsempfänger usw.), damit Sie sie nicht von Hand zuordnen müssen. Auch das Lesen von PDF-Kontoauszügen wird diesen Schalter verwenden.",
+            "import_files_info": "Erkennt die Spalten einer Datei, die Sie importieren (Datum, Betrag, Zahlungsempfänger usw.), damit Sie sie nicht von Hand zuordnen müssen. Außerdem können Sie einen PDF-, Foto- oder Text-Kontoauszug mit KI lesen lassen; Sie werden für jede Datei gefragt.",
             "info_import_files_row": "die erste Zeile der Datei: ihre Spaltennamen oder, wenn sie keine hat, die Textzellen der ersten Buchung",
             "info_import_files_types": "welche Art von Werten jede Spalte enthält (Datumsangaben, Zahlen, Text oder nichts) und ob ihre Zahlen negative enthalten",
             "info_language": "Ihre Sprache",
-            "info_import_files_never": "Nie gesendet: die übrigen Zeilen der Datei, Beträge, Salden, Ihr Name oder Ihre E-Mail-Adresse.",
+            "info_import_files_never": "Die Spaltenerkennung sendet nie die übrigen Zeilen der Datei, Beträge, Salden, Ihren Namen oder Ihre E-Mail-Adresse. Einen Kontoauszug, den Sie mit KI lesen lassen, wird vollständig gesendet, erst nach Ihrer Bestätigung.",
             "suggest_fill_info_new_payee": "Ist der Händler eine bekannte Marke, für die Sie noch keinen Zahlungsempfänger haben, wird ein neuer Zahlungsempfänger angelegt.",
             "suggest_rules_info_new_payee": "Eine vorgeschlagene Regel kann für eine bekannte Marke einen neuen Zahlungsempfänger vorschlagen; er wird erst angelegt, wenn Sie die Regel speichern."
           }
