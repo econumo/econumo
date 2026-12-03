@@ -1,5 +1,7 @@
 import { serializeCell } from '@/lib/csv'
 import type { ReadStatementDto } from '@/api/transaction'
+import type { CurrencyListItemDto } from '@/api/dto/currency'
+import { usableCurrencies } from '@/features/currencies/selectable'
 import type { WizardAnswers } from './prepare'
 import { decodeBytes, MAX_FILE_SIZE, type ParsedFile } from './parse'
 
@@ -10,13 +12,21 @@ export type FileRoute = 'csv' | 'statement' | 'other'
 const IMAGE_EXT = /\.(heic|heif|jpe?g|png|webp)$/i
 const MAX_LONG_SIDE = 2400
 
+// A browser's own MIME type beats the file name: an image named .txt is an image. The name
+// decides only when the type is empty or generic.
+const GENERIC_TYPES = new Set(['', 'application/octet-stream'])
+
 export function routeFile(file: File): FileRoute {
   const name = file.name.toLowerCase()
   const type = file.type.toLowerCase()
-  if (name.endsWith('.csv') || type === 'text/csv') return 'csv'
-  if (name.endsWith('.pdf') || type === 'application/pdf') return 'statement'
-  if (name.endsWith('.txt') || type === 'text/plain') return 'statement'
-  if (type.startsWith('image/') || IMAGE_EXT.test(name)) return 'statement'
+  if (type === 'text/csv') return 'csv'
+  if (type === 'application/pdf' || type === 'text/plain' || type.startsWith('image/')) return 'statement'
+  if (GENERIC_TYPES.has(type)) {
+    if (name.endsWith('.csv')) return 'csv'
+    if (name.endsWith('.pdf') || name.endsWith('.txt') || IMAGE_EXT.test(name)) return 'statement'
+    return 'other'
+  }
+  if (name.endsWith('.csv')) return 'csv'
   return 'other'
 }
 
@@ -30,8 +40,11 @@ export interface StatementInfo {
 export function statementKind(file: File): StatementInfo['kind'] {
   const name = file.name.toLowerCase()
   const type = file.type.toLowerCase()
-  if (name.endsWith('.pdf') || type === 'application/pdf') return 'pdf'
-  if (name.endsWith('.txt') || type === 'text/plain') return 'text'
+  if (type === 'application/pdf') return 'pdf'
+  if (type === 'text/plain') return 'text'
+  if (type.startsWith('image/')) return 'image'
+  if (name.endsWith('.pdf')) return 'pdf'
+  if (name.endsWith('.txt')) return 'text'
   return 'image'
 }
 
@@ -97,13 +110,13 @@ export function statementToParsed(dto: ReadStatementDto, headers: { date: string
   }
 }
 
-export function statementCurrencyId(info: StatementInfo | undefined, currencies: ReadonlyArray<{ id: string; code: string }>): string | null {
+export function statementCurrencyId(info: StatementInfo | undefined, currencies: ReadonlyArray<CurrencyListItemDto>): string | null {
   if (!info?.currency) return null
   const code = info.currency.toUpperCase()
-  return currencies.find((c) => c.code.toUpperCase() === code)?.id ?? null
+  return usableCurrencies([...currencies]).find((c) => c.code.toUpperCase() === code)?.id ?? null
 }
 
-export function statementAnswers(start: WizardAnswers, info: StatementInfo, currencies: ReadonlyArray<{ id: string; code: string }>): WizardAnswers {
+export function statementAnswers(start: WizardAnswers, info: StatementInfo, currencies: ReadonlyArray<CurrencyListItemDto>): WizardAnswers {
   const account =
     start.account?.kind === 'new'
       ? { ...start.account, currencyId: statementCurrencyId(info, currencies) ?? start.account.currencyId }

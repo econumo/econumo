@@ -15,7 +15,7 @@ import (
 
 // The provider call can take over a minute: the server's own write timeout
 // would cut the reply, so the handler sets its own deadlines.
-const (
+var (
 	readStatementUploadWindow = 60 * time.Second
 	readStatementReplyWindow  = 100 * time.Second
 )
@@ -61,6 +61,7 @@ func (h *Handlers) ReadStatement(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(r.Context(), w, err)
 		return
 	}
+	_ = rc.SetReadDeadline(time.Time{})
 	_ = rc.SetWriteDeadline(time.Now().Add(readStatementReplyWindow))
 
 	res, err := h.svc.ReadStatement(r.Context(), userID, model.ReadStatementRequest{Data: data})
@@ -92,7 +93,14 @@ func readStatementFile(r *http.Request) ([]byte, error) {
 		if part.FormName() != "file" {
 			continue
 		}
-		return readStatementPart(part)
+		data, err := readStatementPart(part)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := io.Copy(io.Discard, r.Body); err != nil {
+			return nil, err
+		}
+		return data, nil
 	}
 }
 

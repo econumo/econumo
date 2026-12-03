@@ -270,6 +270,12 @@ func TestRecoverRows_SyntaxErrorMidArray(t *testing.T) {
 	requireCode(t, err, errs.CodeTransactionStatementUnreadable)
 }
 
+func TestRecoverRows_ClosedInvalidFinalRow(t *testing.T) {
+	c := &statementCompleter{reply: ai.Reply{Content: `{"rows":[` + oneRow + `,{"date":"x","description":"a","amount":"1",}`, FinishReason: "length"}}
+	_, err := readStatement(statementService(c, apptransaction.AIFactsInfo{}, nil), []byte("text"))
+	requireCode(t, err, errs.CodeTransactionStatementUnreadable)
+}
+
 type failingFacts struct{}
 
 func (failingFacts) AIFacts(context.Context, vo.Id) (apptransaction.AIFactsInfo, error) {

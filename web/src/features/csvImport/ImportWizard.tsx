@@ -185,7 +185,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     const parsed = await readCsvFile(picked)
     if (token !== readToken.current) return
     // a text file that is not a real table is a statement for the AI, and must not reach the column guess
-    if (kind === 'text' && statementsOffered && ('error' in parsed || !readsAsTable(parsed))) {
+    if (kind === 'text' && statementsOffered && (('error' in parsed && parsed.error !== 'empty') || (!('error' in parsed) && !readsAsTable(parsed)))) {
       await offerStatement(kind)
       return
     }

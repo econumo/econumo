@@ -331,10 +331,13 @@ func recoverRows(content string, truncated bool) ([]statementRow, error) {
 // cut off somewhere inside it. A cut (end of input) keeps the closed rows;
 // a syntax error is not a cut and fails the read.
 func walkRows(doc string) ([]json.RawMessage, error) {
+	// Only the input ending is a cut: a row that closed but is invalid (a
+	// trailing comma) also errors at the very end, with an "invalid character"
+	// message.
 	isCut := func(err error) bool {
 		var syn *json.SyntaxError
 		return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
-			(errors.As(err, &syn) && syn.Offset >= int64(len(doc)))
+			(errors.As(err, &syn) && syn.Error() == "unexpected end of JSON input")
 	}
 	dec := json.NewDecoder(strings.NewReader(doc))
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {

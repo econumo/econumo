@@ -934,6 +934,14 @@ describe('statement files', () => {
     expect(calls.read).toBe(0)
   })
 
+  it('an empty text file shows the empty error, not the consent', async () => {
+    const calls = withStatements()
+    renderWizard({ client: known(), initialFile: txt('') })
+    expect(await screen.findByRole('alert')).toHaveTextContent('This file is empty')
+    expect(screen.queryByRole('dialog', { name: 'Read this statement with AI?' })).not.toBeInTheDocument()
+    expect(calls.read).toBe(0)
+  })
+
   it('Cancel in the consent sends nothing and leaves an empty File step', async () => {
     const calls = withStatements()
     renderWizard({ client: known(), initialFile: pdf() })

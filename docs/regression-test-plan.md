@@ -3866,7 +3866,10 @@ User C sees none of it.
         nearly every row as wide as the header) goes the CSV way with no
         dialog; plain text lines show the consent dialog and are read by AI,
         also when the first line happens to hold a comma ("ACME Bank, N.A.")
-        and when the file is in a legacy encoding (Windows-1251).
+        and when the file is in a legacy encoding (Windows-1251). An empty
+        .txt shows "This file is empty" with no dialog and no request. A
+        picture named .txt is read as a picture (the browser's file type
+        wins over the extension).
   - [ ] 📱 Consent Cancel: Cancel returns to Your file with no file loaded
         and no request sent (an `appTransactionImportStatementDeclined` event);
         picking the same file again asks again (nothing is remembered).

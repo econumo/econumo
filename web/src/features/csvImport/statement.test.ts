@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { prepareRows, type WizardAnswers } from './prepare'
 import { prepareStatementUpload, readsAsTable, routeFile, statementAnswers, statementKind, statementToParsed, type StatementInfo } from './statement'
+import type { CurrencyListItemDto } from '@/api/dto/currency'
 import { MAX_FILE_SIZE, parseCsvText } from './parse'
 
 const file = (name: string, type = '') => new File(['x'], name, { type })
@@ -13,10 +14,10 @@ const start: WizardAnswers = {
   extras: { payee: null, category: null, tag: null, labels: null, labelsSeparator: ';' },
 }
 const info: StatementInfo = { kind: 'pdf', currency: 'USD', complete: true, rows: 2 }
-const currencies = [
-  { id: 'c-eur', code: 'EUR' },
-  { id: 'c-usd', code: 'USD' },
-]
+const cur = (over: Partial<CurrencyListItemDto>): CurrencyListItemDto => ({
+  id: 'x', code: 'USD', name: 'Currency', symbol: '$', fractionDigits: 2, scope: 'global', isHidden: 0, isDeleted: 0, ...over,
+})
+const currencies = [cur({ id: 'c-eur', code: 'EUR' }), cur({ id: 'c-usd', code: 'USD' })]
 const headers = { date: 'Date', description: 'Description', amount: 'Amount' }
 
 afterEach(() => {
@@ -33,6 +34,8 @@ describe('routeFile', () => {
     [file('IMG.HEIC'), 'statement'],
     [file('p', 'image/png'), 'statement'],
     [file('a.zip'), 'other'],
+    [file('photo.txt', 'image/png'), 'statement'],
+    [file('a.pdf', 'application/octet-stream'), 'statement'],
   ])('%#', (f, route) => {
     expect(routeFile(f)).toBe(route)
   })
@@ -43,6 +46,13 @@ describe('statementKind', () => {
     expect(statementKind(file('scan', 'Application/PDF'))).toBe('pdf')
     expect(statementKind(file('notes', 'TEXT/PLAIN'))).toBe('text')
     expect(statementKind(file('photo', 'image/png'))).toBe('image')
+  })
+
+  it('prefers a known type to the extension, and uses the extension for an empty or generic type', () => {
+    expect(statementKind(file('photo.txt', 'image/png'))).toBe('image')
+    expect(statementKind(file('scan.txt', 'application/pdf'))).toBe('pdf')
+    expect(statementKind(file('notes.txt'))).toBe('text')
+    expect(statementKind(file('scan.pdf', 'application/octet-stream'))).toBe('pdf')
   })
 })
 
@@ -84,6 +94,13 @@ describe('statementAnswers', () => {
     const a = statementAnswers(start, info, currencies)
     expect(a.account).toMatchObject({ kind: 'new', currencyId: 'c-usd' })
     expect(a.amount).toEqual({ mode: 'single', column: 2, inColumn: null, outColumn: null, flip: false, sep: '.' })
+  })
+
+  it('does not preselect a deleted or shared currency the server would refuse', () => {
+    for (const over of [{ isDeleted: 1 as const }, { scope: 'shared' as const }]) {
+      const list = [cur({ id: 'c-eur', code: 'EUR' }), cur({ id: 'c-usd', code: 'USD', ...over })]
+      expect(statementAnswers(start, info, list).account).toMatchObject({ currencyId: 'c-eur' })
+    }
   })
 
   it('keeps the currency when unknown or null', () => {
