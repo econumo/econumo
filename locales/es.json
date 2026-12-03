@@ -642,7 +642,7 @@
         "body": "Econumo no puede leer este archivo directamente. Puede enviarlo al servicio de IA configurado en este servidor, que lo convierte en una lista de transacciones para que las revises. La IA verá todo el archivo, incluidos importes, fechas, descripciones y los nombres o números de cuenta que aparezcan. Econumo no guarda nada hasta que pulses Importar.",
         "confirm": "Leer con IA",
         "cancel": "Cancelar",
-        "incomplete": "Este extracto era demasiado largo para leerlo entero. Solo se leyeron las primeras {count} transacciones; importa el resto desde un archivo más corto.",
+        "incomplete": "Este extracto era demasiado largo para leerlo entero. Solo se leyó la primera transacción; importa el resto desde un archivo más corto. | Este extracto era demasiado largo para leerlo entero. Solo se leyeron las primeras {count} transacciones; importa el resto desde un archivo más corto.",
         "currency_mismatch": "Este extracto está en {statement}; la cuenta está en {account}. Los importes se importan tal cual.",
         "column_date": "Fecha",
         "column_description": "Descripción",

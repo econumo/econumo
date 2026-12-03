@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { DragEvent } from 'react'
 import { FileUp, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { pluralPick } from '@/lib/plural'
 import { cn } from '@/lib/utils'
 import { InfoBox } from '@/components/InfoBox'
 import { Button } from '@/components/ui/button'
@@ -39,7 +40,7 @@ export function FileStep({
   serverError = null,
   onCancelReading,
 }: FileStepProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
 
@@ -107,7 +108,7 @@ export function FileStep({
       <p className="text-xs text-muted-foreground">{t(statements ? 'transactions.import_wizard.file.hint_statement' : 'transactions.import_wizard.file.hint')}</p>
       {aiNotice ? <InfoBox>{t('transactions.import_wizard.file.ai_notice')}</InfoBox> : null}
       {incomplete != null ? (
-        <InfoBox>{t('transactions.import_wizard.statement.incomplete', { count: incomplete })}</InfoBox>
+        <InfoBox>{pluralPick(t('transactions.import_wizard.statement.incomplete'), incomplete, i18n.language)}</InfoBox>
       ) : null}
       {error || serverError ? (
         <p role="alert" className="text-sm text-destructive">

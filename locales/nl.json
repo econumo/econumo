@@ -642,7 +642,7 @@
         "body": "Econumo kan dit bestand niet rechtstreeks lezen. Het kan het naar de AI-dienst sturen die op deze server is ingesteld, die er een lijst transacties van maakt die u kunt controleren. De AI ziet het hele bestand, inclusief bedragen, datums, omschrijvingen en alle namen of rekeningnummers die erin staan. Econumo slaat niets op totdat u op Importeren drukt.",
         "confirm": "Met AI lezen",
         "cancel": "Annuleren",
-        "incomplete": "Dit afschrift was te lang om volledig te lezen. Alleen de eerste {count} transacties zijn gelezen; importeer de rest vanuit een korter bestand.",
+        "incomplete": "Dit afschrift was te lang om volledig te lezen. Alleen de eerste transactie is gelezen; importeer de rest vanuit een korter bestand. | Dit afschrift was te lang om volledig te lezen. Alleen de eerste {count} transacties zijn gelezen; importeer de rest vanuit een korter bestand.",
         "currency_mismatch": "Dit afschrift is in {statement}; de rekening is in {account}. Bedragen worden ongewijzigd geïmporteerd.",
         "column_date": "Datum",
         "column_description": "Omschrijving",

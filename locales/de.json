@@ -642,7 +642,7 @@
         "body": "Econumo kann diese Datei nicht direkt lesen. Es kann sie an den auf diesem Server eingerichteten KI-Dienst senden, der daraus eine Liste von Transaktionen zum Prüfen erstellt. Die KI sieht die gesamte Datei, einschließlich Beträgen, Daten, Beschreibungen sowie aller darin enthaltenen Namen oder Kontonummern. Econumo speichert nichts, bis Sie auf Importieren klicken.",
         "confirm": "Mit KI lesen",
         "cancel": "Abbrechen",
-        "incomplete": "Dieser Kontoauszug war zu lang, um ihn vollständig zu lesen. Nur die ersten {count} Transaktionen wurden gelesen; importieren Sie den Rest aus einer kürzeren Datei.",
+        "incomplete": "Dieser Kontoauszug war zu lang, um ihn vollständig zu lesen. Nur die erste Transaktion wurde gelesen; importieren Sie den Rest aus einer kürzeren Datei. | Dieser Kontoauszug war zu lang, um ihn vollständig zu lesen. Nur die ersten {count} Transaktionen wurden gelesen; importieren Sie den Rest aus einer kürzeren Datei.",
         "currency_mismatch": "Dieser Kontoauszug lautet auf {statement}, das Konto auf {account}. Die Beträge werden unverändert importiert.",
         "column_date": "Datum",
         "column_description": "Beschreibung",

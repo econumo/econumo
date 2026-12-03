@@ -231,7 +231,7 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
   return (
     <div className="flex flex-col gap-4">
       {state.statement && !state.statement.complete ? (
-        <InfoBox>{t('transactions.import_wizard.statement.incomplete', { count: state.statement.rows })}</InfoBox>
+        <InfoBox>{pluralPick(t('transactions.import_wizard.statement.incomplete'), state.statement.rows, i18n.language)}</InfoBox>
       ) : null}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {tiles.map((tile) => (

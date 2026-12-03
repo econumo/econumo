@@ -642,7 +642,7 @@
         "body": "Econumo can't read this file directly. It can send it to the AI service set up on this server, which turns it into a list of transactions for you to check. The AI will see the whole file, including amounts, dates, descriptions and any names or account numbers on it. Econumo saves nothing until you press Import.",
         "confirm": "Read with AI",
         "cancel": "Cancel",
-        "incomplete": "This statement was too long to read in full. Only the first {count} transactions were read; import the rest from a shorter file.",
+        "incomplete": "This statement was too long to read in full. Only the first transaction was read; import the rest from a shorter file. | This statement was too long to read in full. Only the first {count} transactions were read; import the rest from a shorter file.",
         "currency_mismatch": "This statement is in {statement}; the account is in {account}. Amounts are imported as they are.",
         "column_date": "Date",
         "column_description": "Description",

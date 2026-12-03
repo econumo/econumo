@@ -642,7 +642,7 @@
         "body": "Econumo ne peut pas lire ce fichier directement. Il peut l’envoyer au service d’IA configuré sur ce serveur, qui le transforme en une liste de transactions à vérifier. L’IA verra l’intégralité du fichier, y compris les montants, les dates, les descriptions ainsi que les noms ou numéros de compte qui y figurent. Econumo n’enregistre rien tant que vous n’appuyez pas sur Importer.",
         "confirm": "Lire avec l’IA",
         "cancel": "Annuler",
-        "incomplete": "Ce relevé était trop long pour être lu en entier. Seules les {count} premières transactions ont été lues ; importez le reste à partir d’un fichier plus court.",
+        "incomplete": "Ce relevé était trop long pour être lu en entier. Seule la première transaction a été lue ; importez le reste à partir d’un fichier plus court. | Ce relevé était trop long pour être lu en entier. Seules les {count} premières transactions ont été lues ; importez le reste à partir d’un fichier plus court.",
         "currency_mismatch": "Ce relevé est en {statement} ; le compte est en {account}. Les montants sont importés tels quels.",
         "column_date": "Date",
         "column_description": "Description",
