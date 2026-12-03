@@ -169,10 +169,15 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   const setLastMode = useBudgetPeriodStore((s) => s.setLastMode)
   useEffect(() => {
     setLastMode(mode)
-    if (mode === 'plan') {
+  }, [mode, setLastMode])
+  // a phone shows one month view for both routes, so only a wider screen opens the Plan, once per visit
+  const planOpenTracked = useRef(false)
+  useEffect(() => {
+    if (mode === 'plan' && !isPhone && !planOpenTracked.current) {
+      planOpenTracked.current = true
       trackEvent(METRICS.BUDGET_PLAN_OPEN)
     }
-  }, [mode, setLastMode])
+  }, [mode, isPhone])
   // the two views are separate routes; the keyed remount ends edit structure
   const switchBudgetMode = (m: BudgetMode) => {
     if (m !== mode) {
