@@ -1,5 +1,9 @@
 // Renders the synthetic statements of the statement-reading AI eval and their
 // expected.json. Every name, number and merchant is invented.
+// If require('playwright') does not resolve, point NODE_PATH at a node_modules
+// holding it; if chromium.launch() finds no browser, set CHROMIUM_PATH to a
+// Chromium executable. Regenerating rewrites the PDFs and the JPEG (their bytes
+// change even when the content does not), so commit them only on purpose.
 // Run from the repo root: node internal/transaction/testdata/statements/generate.mjs
 import { createRequire } from 'node:module'
 import { writeFileSync } from 'node:fs'
@@ -239,7 +243,7 @@ const expected = {
   'credit_card_en.pdf': {
     rows: expectedRows(card.rows, true),
     currency: card.currency,
-    foreign: { description: card.foreign.desc, original: card.foreign.original },
+    foreign: { ...expectedRows(card.rows.filter((r) => r[1] === card.foreign.desc), true).map(([date, amount]) => ({ date, amount }))[0], original: card.foreign.original },
   },
   'plain_en.txt': { rows: expectedRows(plainEn.rows), currency: plainEn.currency },
 }

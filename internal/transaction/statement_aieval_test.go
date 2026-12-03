@@ -24,13 +24,16 @@ import (
 // ECONUMO_AI_DSN through the production use case. Each fixture is an area; its
 // checks are the row count, every expected row (date and amount), the currency
 // and, for the card, the foreign purchase's original amount in its description.
+// A row the statement does not carry (a balance line read as a transaction, a
+// duplicate) fails one check each; a missing row is already its own check.
 
 type statementExpectation struct {
 	Rows     [][2]string `json:"rows"`
 	Currency string      `json:"currency"`
 	Foreign  *struct {
-		Description string `json:"description"`
-		Original    string `json:"original"`
+		Date     string `json:"date"`
+		Amount   string `json:"amount"`
+		Original string `json:"original"`
 	} `json:"foreign"`
 }
 
@@ -87,17 +90,23 @@ func TestAIEvalReadStatement(t *testing.T) {
 			continue
 		}
 
-		area.Check(len(res.Rows) == len(want.Rows), name+" row count", fmt.Sprint(len(res.Rows)), fmt.Sprint(len(want.Rows)))
 		used := make([]bool, len(res.Rows))
+		matched := map[string]int{}
 		for _, w := range want.Rows {
 			found := false
 			for i, r := range res.Rows {
 				if !used[i] && r[0] == w[0] && sameAmount(r[2], w[1]) {
 					used[i], found = true, true
+					matched[w[0]+" "+w[1]] = i
 					break
 				}
 			}
 			area.Check(found, name+" row "+w[0]+" "+w[1], "missing", "present")
+		}
+		for i, r := range res.Rows {
+			if !used[i] {
+				area.Check(false, name+" extra row", fmt.Sprintf("%v", r), "no such row")
+			}
 		}
 		gotCurrency := ""
 		if res.Currency != nil {
@@ -106,10 +115,8 @@ func TestAIEvalReadStatement(t *testing.T) {
 		area.Check(gotCurrency == want.Currency, name+" currency", aieval.Show(gotCurrency), aieval.Show(want.Currency))
 		if want.Foreign != nil {
 			original := ""
-			for _, r := range res.Rows {
-				if strings.Contains(strings.ToUpper(r[1]), strings.ToUpper(want.Foreign.Description)) {
-					original = r[1]
-				}
+			if i, ok := matched[want.Foreign.Date+" "+want.Foreign.Amount]; ok {
+				original = res.Rows[i][1]
 			}
 			area.Check(strings.Contains(original, want.Foreign.Original), name+" foreign original", aieval.Show(original), "contains "+aieval.Show(want.Foreign.Original))
 		}

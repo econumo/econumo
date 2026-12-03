@@ -208,7 +208,8 @@
     ],
     "currency": "EUR",
     "foreign": {
-      "description": "COFFEE ROASTERS NYC",
+      "date": "2026-07-07",
+      "amount": "-11.35",
       "original": "USD 12.50"
     }
   },
