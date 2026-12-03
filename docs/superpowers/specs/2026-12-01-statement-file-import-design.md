@@ -28,7 +28,8 @@ continues through the same steps as for a CSV, ending with the same preview. Use
   reaches the Check and import step with date, amount and description already assigned.
 - The user is told, before anything is sent, that the whole file goes to the AI service
   configured on this server, and can cancel.
-- Nothing about the file is stored or logged on the server.
+- Nothing about the file is stored or logged on the server (the idempotency middleware's
+  key row for the POST is the only row a read writes; it holds no file content).
 
 ## Non-goals
 
@@ -79,8 +80,7 @@ When not offered, the wizard behaves exactly as today (`accept=".csv,text/csv"`,
 
 ### 2. File step
 
-When offered, the File step's picker accepts `.csv, .pdf, .txt` and images (`image/jpeg`,
-`image/png`, `image/webp`, `image/heic`/`.heic` as the platform delivers them), and the hint
+When offered, the File step's picker accepts `.csv, .pdf, .txt` and images, and the hint
 text says so ("CSV, PDF, a photo of a statement or a text file"). The size cap stays
 `MAX_FILE_SIZE` (10 MB).
 
@@ -88,6 +88,12 @@ Routing by file:
 
 - `.csv` / `text/csv`: read locally as today (column guess and its first-row notice
   unchanged).
+- `.txt`: read locally first; when it parses as a table of more than one column it takes
+  the CSV path, otherwise the consent dialog.
+- Images: the browser re-encodes them to JPEG (orientation from the image, long side at
+  most 2400 px, quality 0.85) before consent; an image the browser cannot decode (HEIC on
+  Chrome) is refused with an "unsupported" message. The server accepts JPEG, PNG and WebP
+  only (OpenRouter's documented image types); HEIC never reaches it.
 - Anything else accepted: the consent dialog.
 - When the feature is not offered and a non-CSV file is dropped: the existing
   `unreadable` error, unchanged.
@@ -101,7 +107,7 @@ meaning):
 > Econumo can't read this file directly. It can send it to the AI service set up on this
 > server, which turns it into a list of transactions for you to check. The AI will see the
 > whole file, including amounts, dates, descriptions and any names or account numbers on
-> it. Nothing is saved until you press Import.
+> it. Econumo saves nothing until you press Import.
 > [Cancel] [Read with AI]
 
 Cancel returns to the File step with no file loaded. "Read with AI" posts the file and
@@ -119,7 +125,7 @@ included, in the `transaction` feature next to `suggest_columns.go`.
   (step 1, server side, re-reading the user's options right before the provider call);
   per-user rate limit (new scope `import-statement`, following `RateScopeImportColumns`).
 - Content type is sniffed from the bytes (`http.DetectContentType` plus PDF magic), not
-  trusted from the client: PDF, JPEG, PNG, WebP, HEIC, or UTF-8 text. Anything else:
+  trusted from the client: PDF, JPEG, PNG, WebP, or UTF-8 text. Anything else:
   `transaction.statement_unsupported`.
 - PDF: sent as an OpenRouter `file` content part (`data:application/pdf;base64,…`) with the
   `file-parser` plugin. Engine: `mistral-ocr` (handles both text and scanned PDFs, about
@@ -145,7 +151,9 @@ included, in the `transaction` feature next to `suggest_columns.go`.
 - Truncation is detected, not self-reported (my call): the request sets an output-token
   cap; a reply ending with `finish_reason=length` keeps the rows that parsed completely
   (the server recovers the closed objects of the `rows` array) and answers `complete: 0`.
-  The model's own `complete` field is dropped from the schema.
+  `stop` is a full reply; any other or missing finish reason is `statement_unreadable`.
+  The request disables OpenRouter's context compression (`transforms: []`), and neither
+  hop follows redirects, so the file reaches only the configured service.
 - Success: `200` envelope with `{"rows": [[date, description, amount]…], "currency": string|null, "complete": 0|1}` (`currency` = the code most rows carry).
   The server only checks the reply's shape and drops rows with every field empty. It does
   not parse dates or amounts: an unreadable value reaches the wizard as a problem row the
@@ -163,7 +171,7 @@ included, in the `transaction` feature next to `suggest_columns.go`.
 - Logging: the operation line gets `outcome`, `kind` (pdf/image/text), `bytes`, `rows`,
   `complete`; a failure logs a WARN with ids and `err_type` only. Never the file, the reply,
   the filename or a cell.
-- Nothing is persisted. No `Idempotency-Key` pin (a replay of a read changes nothing; the
+- No statement content is persisted. No `Idempotency-Key` pin (a replay of a read changes nothing; the
   SPA's key on every POST still applies: a replay answers 409 and the wizard shows the
   unreadable error, which the user retries by choosing the file again).
 
@@ -251,5 +259,3 @@ flip lets the user fix a credit-card statement read with the opposite sign.
 - Exact copy within the meaning above, and the localized column header names.
 - The timeout value and whether the client's ceiling rises for this call.
 - The rate-limit numbers (match the column-guess scope's style).
-- HEIC handling: whether the platform already delivers JPEG (iOS usually transcodes on
-  upload) or HEIC needs to be accepted and passed through.

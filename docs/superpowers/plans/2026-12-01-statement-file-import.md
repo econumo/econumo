@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-01-statement-file-import-design.md`
 
+Execution notes: tasks run sequentially (3, 6, 7, 9 all edit the 11 locale files). Go is `/usr/local/go/bin/go` with `GOTOOLCHAIN=go1.27.1`. The Bash tool empties `${...}` inside heredocs: write TS/JS with the Write/Edit tools. Locally run only the targeted tests named per task; full suites (`make go-test`, `make test`) run in CI. Billing and website work happens in fresh worktrees from `origin/main` (`git -C <repo> worktree add`), never by switching the primary checkouts.
+
 Revised after a Codex (gpt-6.2-astra, xhigh) review of the first draft: redirects, response size, finish reasons, gate order, upload bounding, deadlines through middleware, HEIC, rawLines, entry points, error display, test harness names.
 
 ## Global Constraints
@@ -154,7 +156,7 @@ Repo `/home/dmitry/dev/econumo/billing`, branch `feature/statement-file-limits`,
 - [ ] **Step 1: Failing tests:** `TestConfig_AIStatementsEnabled` (openrouter+model, econumo+model → true; openai, anthropic, no model → false); `TestDeadlinesThroughMiddleware` (a handler behind the real API middleware chain calls `SetReadDeadline`/`SetWriteDeadline`: no `ErrNotSupported`); `internal/server/statement_ai_test.go` with the seam's fake completer: PDF upload → rows; exactly 10 MiB accepted; 10 MiB + 1 → `statement_unsupported` and fake not called; `ai_import_files` off → `statement_unavailable`, not called; readonly user → 402; log capture during a success and a failure lacks the filename marker and file-text marker; router test expects `"AI_STATEMENTS_ENABLED":false`.
 - [ ] **Step 2: Run** → FAIL.
 - [ ] **Step 3: Implement.** apiparity scenarios (harness has no AI): `err:read-statement-unavailable` (tiny PDF, owner, 400), `err:read-statement-readonly` (402), `err:read-statement-missing-file` (400). No unsupported-bytes scenario: without AI it answers `unavailable`, which `err:read-statement-unavailable` already covers; unsupported bytes are tested in Task 3 with an enabled fake. Then `make swagger`, `UPDATE_GOLDEN=1 go test ./internal/test/apiparity/`, inspect the diff.
-- [ ] **Step 4: Run** `make go-test` → PASS.
+- [ ] **Step 4: Run** `go test ./internal/transaction/... ./internal/config/ ./internal/web/... ./internal/server/ -run 'Statement|AIStatements|Deadline|Router'` and `go test ./internal/test/apiparity/` → PASS; `go vet` + gofmt on touched packages.
 - [ ] **Step 5: Commit** `feat(transaction): read-statement endpoint and AI_STATEMENTS_ENABLED`.
 
 ### Task 5: SPA plumbing — config, API, upload preparation, statement → ParsedFile
@@ -183,7 +185,7 @@ Repo `/home/dmitry/dev/econumo/billing`, branch `feature/statement-file-limits`,
   export function statementAnswers(start: WizardAnswers, info: StatementInfo, currencies: ReadonlyArray<{ id: string; code: string }>): WizardAnswers
   export function statementCurrencyId(info: StatementInfo | undefined, currencies: ReadonlyArray<{ id: string; code: string }>): string | null
   ```
-- `prepareStatementUpload`: images → `createImageBitmap` (failure → `unsupported`), draw scaled so the long side ≤ 2400 px, `canvas.toBlob('image/jpeg', 0.85)`, new `File` named `<base>.jpg`; pdf/text unchanged; result > `MAX_FILE_SIZE` → `too_big`.
+- `prepareStatementUpload`: images → `createImageBitmap(file, { imageOrientation: 'from-image' })` (failure → `unsupported`), draw scaled so the long side ≤ 2400 px, `canvas.toBlob('image/jpeg', 0.85)`, new `File` named `<base>.jpg`; pdf/text unchanged; result > `MAX_FILE_SIZE` → `too_big`.
 - `statementToParsed`: `header` = the three names; `rows` as given; `delimiter: ','`; `rawLines[i]` = row i as one quoted CSV record (via `@/lib/csv` quoting, embedded newlines kept); `rowLines[i] = i + 2`.
 - `statementAnswers`: date `{column:0, order:'ymd'}`, description `1`, amount `{mode:'single', column:2, inColumn:null, outColumn:null, flip:false, sep:'.'}`, extras untouched; when `start.account?.kind === 'new'`, its `currencyId` = `statementCurrencyId(...) ?? start.account.currencyId`.
 
@@ -231,6 +233,7 @@ Repo `/home/dmitry/dev/econumo/billing`, branch `feature/statement-file-limits`,
 - Add `export function useStatementsOffered(): boolean` (in `statement.ts` or a hook file next to it): `online && isAiEnabled() && isAiStatementsEnabled() && user !== undefined && userAiImportFilesActive(user)` — a pending or failed user query is not eligible.
 - Flow in `handleFile(picked)`:
   - `routeFile` = `csv`, or `other`, or `statement` while not offered → existing CSV path, unchanged (a `.txt` parsed as CSV keeps today's first-row notice behaviour).
+  - A `.txt`/`text/plain` while offered: `readCsvFile` first; a result with a header of 2+ columns takes the CSV path, anything else goes to consent.
   - `statement` while offered → `prepareStatementUpload` (error → FileStep `too_big`/`unsupported`), then hold `pendingStatement` and open `StatementConsent` with `eligible={useStatementsOffered()}`. Cancel → declined metric, empty File step. Confirm → reading state, `readStatement(prepared, {signal})` under `readToken`; Cancel while reading aborts and resets.
   - `reset()` and the dialog's `dismiss()` both bump `readToken`, abort the request and clear `pendingStatement`; losing eligibility while consent is open clears it too.
   - Success → `setLoaded({file: statementToParsed(dto, localized headers), fileName: picked.name, profiles, statement: info})`, read metric with `{kind, complete}`. `asksAi` is false with `loaded.statement`; starting answers pass through `statementAnswers`; opens like a CSV (Account step / phone list).
@@ -257,6 +260,8 @@ Repo `/home/dmitry/dev/econumo/billing`, branch `feature/statement-file-limits`,
 - [ ] **Step 2: Write** the wrapper method and the eval.
 - [ ] **Step 3: Run** `make ai-eval` if `ECONUMO_AI_DSN` is set; otherwise `go vet -tags aieval ./internal/transaction/ ./internal/test/aieval/` and report the eval as not run.
 - [ ] **Step 4: Commit** `test(transaction): Statement reading AI eval`.
+
+Real-provider check (needs a DSN from the product owner; blocks marking the PR ready, not building): run the fixtures plus one 4-5 page statement through `openrouter://` and confirm the image part, the `mistral-ocr` plugin, `transforms: []` and `max_tokens: 32000` are accepted and a long statement finishes inside 90 s; if the timeout fires before `length`, lower `MaxTokens` from measured throughput.
 
 ### Task 9: docs and rules
 
