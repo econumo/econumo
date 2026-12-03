@@ -59,7 +59,11 @@ function ProfileScreenContent() {
     }
   }, [choosing])
 
+  // A sign-in in flight keeps its row open, where a refusal is shown.
   const collapse = (id: string) => {
+    if (openingId !== null) {
+      return
+    }
     setExpandedId(null)
     tileRefs.current.get(id)?.focus()
   }

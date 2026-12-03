@@ -4695,7 +4695,8 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       on wide and narrow windows alike.
 - [ ] Add user opens an "Add user" dialog over the list (the list stays
       visible behind it) with the same Name, Email, Password (optional)
-      fields and helpers, "Create user" and "Cancel", the cursor in Name.
+      fields and helpers, "Create user" and "Cancel", the cursor in Name (a window narrower
+      than 640px shows it as a bottom sheet instead).
       Tab stays inside the dialog. Cancel, Escape, the close button and a
       click outside each close it without creating anything, with focus back
       on the Add user row; reopening it shows empty fields. Creating a user
