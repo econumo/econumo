@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureBudgets } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { ReportFilters } from './ReportFilters'
+import { ReportFilters, ScopePicker, StepPicker } from './ReportFilters'
 import { defaultParams, useReportTabs } from './reportTabs'
 import type { ReportParams } from './reportTabs'
 import { setViewport } from './reportsTestUtils'
@@ -16,13 +16,23 @@ vi.mock('@/lib/metrics', async (importOriginal) => ({
 
 const params = () => useReportTabs.getState().tabs[0].params
 
-function renderFilters(patch: Partial<ReportParams> = {}, props: { showGroupBy?: boolean; showStep?: boolean } = { showGroupBy: true }) {
+function renderFilters(patch: Partial<ReportParams> = {}, props: { showGroupBy?: boolean } = { showGroupBy: true }) {
   useReportTabs.setState({
     userId: 'u1',
     tabs: [{ id: 't1', kind: 'spending', title: null, params: { ...defaultParams(null), ...patch } }],
     activeId: 't1',
   })
-  const Wrapper = () => <ReportFilters tab={useReportTabs((s) => s.tabs[0])} {...props} />
+  // the controls every report shares: the quiet scope, the filter row and the step
+  const Wrapper = () => {
+    const tab = useReportTabs((s) => s.tabs[0])
+    return (
+      <>
+        <ScopePicker tab={tab} />
+        <ReportFilters tab={tab} {...props} />
+        <StepPicker tab={tab} />
+      </>
+    )
+  }
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <Wrapper />
@@ -61,6 +71,14 @@ it('changing scope clears the selected row and fires its metric', async () => {
   expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_CHANGE_SCOPE, { scope: 'budget' })
 })
 
+it('a custom range falls back to this year when the scope changes', async () => {
+  renderFilters({ period: 'custom', from: '2024-01-01' })
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('combobox', { name: 'Scope' }))
+  await user.click(await screen.findByRole('option', { name: 'Main budget' }))
+  expect(params()).toMatchObject({ budgetId: 'b1', period: 'thisYear', from: undefined })
+})
+
 it('period presets and a custom month range', async () => {
   renderFilters()
   const user = userEvent.setup()
@@ -77,7 +95,8 @@ it('step is a segmented control', async () => {
   renderFilters()
   const user = userEvent.setup()
   await user.click(screen.getByRole('radio', { name: 'Quarter' }))
-  expect(params().step).toBe('quarter')
+  // a chosen step outlasts the one a period would pick
+  expect(params()).toMatchObject({ step: 'quarter', autoStep: false })
   expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_CHANGE_STEP, { step: 'quarter' })
 })
 

@@ -2197,9 +2197,6 @@
       "quarter": "{year}第{quarter}季度"
     },
     "networth": {
-      "period_1y": "1年",
-      "period_3y": "3年",
-      "period_all": "全部",
       "chart": "净资产图表",
       "col_start": "期初",
       "col_now": "当前",
@@ -2212,6 +2209,7 @@
       "period_1y_words": "过去一年",
       "period_3y_words": "过去 3 年",
       "period_all_words": "自开始以来",
+      "period_thisYear_words": "今年",
       "range_words": "自 {from} 以来",
       "clear_range": "清除选择",
       "show_transactions": "查看 {name} 的交易",
@@ -2312,7 +2310,6 @@
       "to_savings": "转入储蓄账户",
       "stayed": "留在日常账户",
       "other_income": "其他收入",
-      "running_note": "* {period} 尚未结束：数字为截至目前。",
       "flow_note": "流向图涵盖整个期间：收入从何而来、去向何处。",
       "caption_saved": "结余",
       "caption_overspent": "超支",

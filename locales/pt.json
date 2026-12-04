@@ -2197,9 +2197,6 @@
       "quarter": "{quarter}º tri. {year}"
     },
     "networth": {
-      "period_1y": "1 a",
-      "period_3y": "3 a",
-      "period_all": "Tudo",
       "chart": "Gráfico do património",
       "col_start": "Início",
       "col_now": "Agora",
@@ -2212,6 +2209,7 @@
       "period_1y_words": "no último ano",
       "period_3y_words": "nos últimos 3 anos",
       "period_all_words": "desde o início",
+      "period_thisYear_words": "este ano",
       "range_words": "desde {from}",
       "clear_range": "Limpar a seleção",
       "show_transactions": "Ver as transações de {name}",
@@ -2312,7 +2310,6 @@
       "to_savings": "Movido para contas poupança",
       "stayed": "Ficou nas contas do dia a dia",
       "other_income": "Outras receitas",
-      "running_note": "* {period} ainda não terminou: os valores são até agora.",
       "flow_note": "O fluxo abrange todo o período: de onde veio a receita e para onde foi.",
       "caption_saved": "poupado",
       "caption_overspent": "gasto a mais",

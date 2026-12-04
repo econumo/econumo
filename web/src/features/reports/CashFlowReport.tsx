@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
-import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from 'recharts'
+import { Bar, CartesianGrid, ComposedChart, Line, Rectangle, ReferenceLine, XAxis, YAxis } from 'recharts'
+import { ChartColumn, Waypoints } from 'lucide-react'
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import type { ChartConfig } from '@/components/ui/chart'
 import { calendarMonth } from './reportPeriod'
@@ -11,11 +12,13 @@ import { abs, add, cmp, div, isNegative, isZero, mul, sub } from '@/lib/decimal'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { cashFlow, rollUp } from './reportMath'
 import type { Bucket } from './reportMath'
-import { ReportFilters, ScopePicker, Segmented } from './ReportFilters'
+import { ReportFilters, ScopePicker, StepPicker } from './ReportFilters'
+import { AXIS_TICK, GRID } from './chartTheme'
+import { DetailsHeading, ReportHeadline, ViewTabs } from './ReportLayout'
 import { flowQueryArgs, lastMonthOf } from './reportPeriod'
 import type { MonthRange } from './reportPeriod'
 import { usePeriodLabels } from './usePeriodLabels'
-import { useFlowReport } from './queries'
+import { useFlowReport, useReportBudgets } from './queries'
 import { compactNumber, signedMoney, useMoney } from './reportFormat'
 import { TooltipBox } from './ReportTooltip'
 import type { TooltipEntry } from './ReportTooltip'
@@ -48,9 +51,16 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
   const isPhone = useIsMobile()
   const p = tab.params
   const setParams = (patch: Partial<ReportParams>) => useReportTabs.getState().setParams(tab.id, patch)
+  const viewerId = useReportTabs((s) => s.userId)
   const today = new Date()
-  // Cash flow has no Compare mode: a tab carrying one still reads its period
-  const report = useFlowReport(flowQueryArgs({ ...p, mode: 'overTime' }, today))
+  const budgetsQuery = useReportBudgets()
+  const budget = budgetsQuery.data?.find((b) => b.id === p.budgetId)
+  // Cash flow has no Compare mode: a tab carrying one still reads its period;
+  // a budget's end month and start day shape the request, so a budget scope waits for the list
+  const report = useFlowReport({
+    ...flowQueryArgs({ ...p, mode: 'overTime' }, today, budget),
+    enabled: !p.budgetId || !!budgetsQuery.data || budgetsQuery.isError,
+  })
   // offline, a period or scope with nothing cached: never the previous report's figures
   const unavailable = useUnavailableOffline(report)
   const money = useMoney(report.data?.currencyId)
@@ -60,24 +70,23 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
 
   const controls = (
     <div className="flex flex-col gap-1">
-      <ReportFilters tab={tab} showScope={false} showGroupBy={flowView} showStep={!flowView}>
-        {isPhone ? null : (
-          <Segmented
-            label={t('reports.cashflow.view')}
-            value={p.view}
-            options={[
-              { value: 'bars', label: t('reports.cashflow.view_bars') },
-              { value: 'flow', label: t('reports.cashflow.view_flow') },
-            ]}
-            onChange={(view) => {
-              setParams({ view })
-              trackEvent(METRICS.REPORTS_CASHFLOW_VIEW, { view })
-            }}
-          />
-        )}
-      </ReportFilters>
+      <ReportFilters tab={tab} showGroupBy={flowView} />
       <ReportUpdatedAt query={report} />
     </div>
+  )
+  const views = isPhone ? null : (
+    <ViewTabs
+      label={t('reports.cashflow.view')}
+      value={p.view}
+      options={[
+        { value: 'bars', label: t('reports.cashflow.view_bars'), icon: ChartColumn },
+        { value: 'flow', label: t('reports.cashflow.view_flow'), icon: Waypoints },
+      ]}
+      onChange={(view) => {
+        setParams({ view })
+        trackEvent(METRICS.REPORTS_CASHFLOW_VIEW, { view })
+      }}
+    />
   )
   const scope = <ScopePicker tab={tab} />
 
@@ -86,6 +95,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
       <div className="flex flex-col gap-4">
         <div className="flex justify-end">{scope}</div>
         {controls}
+        {views}
         {unavailable ? (
           <OfflineUnavailable />
         ) : report.isPending ? (
@@ -110,6 +120,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
       <div className="flex flex-col gap-4">
         <div className="flex justify-end">{scope}</div>
         {controls}
+        {views}
         <p className="py-6 text-sm text-muted-foreground">{t('reports.insight.empty')}</p>
       </div>
     )
@@ -131,7 +142,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
     transfersOut: outB[i].total,
     running: b.first <= cur && lastMonthOf(b) >= cur,
   }))
-  const running = buckets.find((b) => b.running) ?? null
+  const running = buckets.some((b) => b.running)
   // a quarter or year the window cuts is named by the months it covers, never as a whole one
   const clipped = (b: Bucket) => p.step !== 'month' && (b.first !== b.start || (b.last < cur && b.months < (p.step === 'quarter' ? 3 : 12)))
   const bucketLabel = (b: Bucket) => (clipped(b) ? labels.range([b.first, lastMonthOf(b)]) : labels.bucket(b.start, p.step))
@@ -156,6 +167,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
       incomeExact: b.income,
       spent: b.spent,
       saved: b.saved,
+      running: b.running,
     }
   })
   const config: ChartConfig = {
@@ -164,43 +176,42 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
   }
   const newestFirst = [...buckets].reverse()
   const visible = showAll ? newestFirst : newestFirst.slice(0, TABLE_ROWS)
-  const num = 'py-1.5 pl-2 text-right tabular-nums'
+  const num = 'py-2.5 pl-2 text-right tabular-nums'
   const transferCol = `hidden ${num} text-muted-foreground sm:table-cell`
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-3">
-        <section aria-label={t('reports.spending.headline')} className={`flex min-w-0 flex-col gap-0.5 ${dim}`}>
-          <span className="text-sm text-muted-foreground">{labels.range(windowRange)}</span>
-          <span className="flex flex-wrap items-baseline gap-x-2">
-            <span className={`text-2xl tabular-nums sm:text-3xl ${overspent ? 'text-expense' : ''}`}>{money(abs(saved))}</span>
-            <span className="text-sm text-muted-foreground">{t(overspent ? 'reports.cashflow.caption_overspent' : 'reports.cashflow.caption_saved')}</span>
-            {rate !== null ? <span className="text-sm text-muted-foreground">· {t('reports.list.saved_rate', { rate })}</span> : null}
+      <ReportHeadline
+        label={t('reports.spending.headline')}
+        className={dim}
+        scope={scope}
+        caption={labels.range(windowRange)}
+        amount={money(abs(saved))}
+        amountClass={overspent ? 'text-expense' : ''}
+        aside={<>{t(overspent ? 'reports.cashflow.caption_overspent' : 'reports.cashflow.caption_saved')}{rate !== null ? ` · ${t('reports.list.saved_rate', { rate })}` : null}</>}
+        context={transfersOnly ? t('reports.cashflow.only_transfers') : (
+          <span className="flex flex-wrap gap-x-3">
+            <span>{t('reports.cashflow.income')} <span className="tabular-nums text-foreground">{money(income)}</span></span>
+            <span>{t('reports.cashflow.spent')} <span className="tabular-nums text-foreground">{money(spent)}</span></span>
           </span>
-          <span className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
-            {transfersOnly ? <span>{t('reports.cashflow.only_transfers')}</span> : null}
-            {transfersOnly ? null : (
-              <>
-                <span>{t('reports.cashflow.income')} <span className="tabular-nums text-foreground">{money(income)}</span></span>
-                <span>{t('reports.cashflow.spent')} <span className="tabular-nums text-foreground">{money(spent)}</span></span>
-              </>
-            )}
-          </span>
-        </section>
-        {scope}
-      </div>
+        )}
+      />
       {controls}
+      <div className="min-w-0">
+      {views}
       {flowView ? (
-        <div className={dim}>
-          <SankeyFlow report={data} budget={p.budgetId !== null} money={money} />
+        <div className={`flex flex-col gap-2 pt-3 ${dim}`}>
+          <SankeyFlow report={data} budget={p.budgetId !== null} budgetMeta={budget} viewerId={viewerId} money={money} />
+          <p className="text-xs text-muted-foreground">{t('reports.cashflow.flow_note')}</p>
         </div>
       ) : (
-        <figure aria-label={t('reports.cashflow.chart')} className={`flex flex-col gap-2 ${dim}`}>
+        <figure aria-label={t('reports.cashflow.chart')} className={`flex flex-col gap-2 ${views ? 'pt-2' : ''} ${dim}`}>
+          <div className="flex min-h-6 items-center justify-end"><StepPicker tab={tab} /></div>
           <ChartContainer config={config} className="aspect-auto h-60 w-full sm:h-72">
             <ComposedChart data={chartData} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} stackOffset="sign" barCategoryGap="28%">
-              <CartesianGrid vertical={false} strokeOpacity={0.5} />
-              <XAxis dataKey="label" tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={isPhone ? 24 : 12} />
-              <YAxis width={44} tickLine={false} axisLine={false} tickFormatter={compact} />
+              <CartesianGrid {...GRID} />
+              <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={isPhone ? 24 : 12} />
+              <YAxis width={44} tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={compact} />
               <ReferenceLine y={0} stroke="var(--muted-foreground)" strokeOpacity={0.6} />
               <ChartTooltip
                 cursor={{ fillOpacity: 0.4 }}
@@ -216,8 +227,20 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
                   />
                 )}
               />
-              <Bar dataKey="income" stackId="cf" fill={INCOME} fillOpacity={0.85} radius={[3, 3, 0, 0]} isAnimationActive={false} />
-              <Bar dataKey="spentBar" stackId="cf" fill={SPENDING} fillOpacity={0.85} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+              {([['income', INCOME], ['spentBar', SPENDING]] as const).map(([key, color]) => (
+                <Bar
+                  key={key}
+                  dataKey={key}
+                  stackId="cf"
+                  fill={color}
+                  radius={[3, 3, 0, 0]}
+                  // an unfinished period is drawn as Spending draws it: faded, with a dashed outline
+                  shape={(props) => (
+                    <Rectangle {...props} fillOpacity={props.payload.running ? 0.4 : 0.85} stroke={props.payload.running ? color : 'none'} strokeDasharray={props.payload.running ? '3 2' : undefined} />
+                  )}
+                  isAnimationActive={false}
+                />
+              ))}
               <Line
                 dataKey="savedLine"
                 type="linear"
@@ -230,56 +253,46 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
               />
             </ComposedChart>
           </ChartContainer>
-          <ul aria-label={t('reports.spending.legend')} className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
-            <li className="flex items-center gap-1.5">
-              <span className="size-2.5 shrink-0 rounded-sm" style={{ background: INCOME }} />
-              {t('reports.cashflow.income')}
-            </li>
-            <li className="flex items-center gap-1.5">
-              <span className="size-2.5 shrink-0 rounded-sm" style={{ background: SPENDING }} />
-              {t('reports.cashflow.spending')}
-            </li>
-            <li className="flex items-center gap-1.5">
-              <span className="h-0 w-4 border-t-[1.5px] border-dashed border-foreground" />
+          <ul aria-label={t('reports.spending.legend')} className="flex flex-wrap items-center gap-1.5 text-xs">
+            {([[INCOME, 'reports.cashflow.income'], [SPENDING, 'reports.cashflow.spending']] as const).map(([color, key]) => (
+              <li key={key}>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1">
+                  <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
+                  {t(key)}
+                </span>
+              </li>
+            ))}
+            <li className="flex items-center gap-1 pl-1">
+              <span className="w-4 border-t-2 border-dashed border-foreground" />
               {t('reports.cashflow.net_saved')}
             </li>
           </ul>
+          {running ? <figcaption className="text-xs text-muted-foreground">* {t('reports.spending.to_date')}</figcaption> : null}
         </figure>
       )}
-      <div className={`flex flex-col gap-1 ${dim}`}>
-        {flowView ? (
-          // the diagram covers the whole period; the step only sets the table's rows
-          <div className="pt-2">
-            <Segmented
-              label={t('reports.filters.step')}
-              value={p.step}
-              options={(['month', 'quarter', 'year'] as const).map((s) => ({ value: s, label: t(`reports.filters.step_${s}`) }))}
-              onChange={(step) => {
-                setParams({ step })
-                trackEvent(METRICS.REPORTS_CHANGE_STEP, { step })
-              }}
-            />
-          </div>
-        ) : null}
-        <table className="w-full table-fixed text-sm">
+      </div>
+      <section className={`flex min-w-0 flex-col gap-1 ${dim}`}>
+        {/* the diagram covers the whole period; there the step only sets the table's rows */}
+        <DetailsHeading aside={flowView ? <StepPicker tab={tab} /> : undefined}>{t('reports.spending.details')}</DetailsHeading>
+        <table aria-label={t('reports.spending.details')} className="w-full table-fixed text-sm">
           <thead>
             <tr className="border-b text-xs text-muted-foreground">
-              <th className="py-1.5 pr-2 text-left font-normal">{t('reports.cashflow.col_period')}</th>
-              <th className="w-24 py-1.5 pl-2 text-right font-normal sm:w-28">{t('reports.cashflow.income')}</th>
-              <th className="w-24 py-1.5 pl-2 text-right font-normal sm:w-28">{t('reports.cashflow.spent')}</th>
-              <th className="w-24 py-1.5 pl-2 text-right font-normal sm:w-28">{t('reports.cashflow.saved')}</th>
+              <th className="pb-2 pl-1 text-left font-normal">{t('reports.cashflow.col_period')}</th>
+              <th className="w-24 pb-2 pl-2 text-right font-normal sm:w-28">{t('reports.cashflow.income')}</th>
+              <th className="w-24 pb-2 pl-2 text-right font-normal sm:w-28">{t('reports.cashflow.spent')}</th>
+              <th className="w-24 pb-2 pl-2 text-right font-normal sm:w-28">{t('reports.cashflow.saved')}</th>
               {showTransfers ? (
                 <>
-                  <th className="hidden w-28 py-1.5 pl-2 text-right font-normal sm:table-cell">{t('reports.cashflow.transfers_in')}</th>
-                  <th className="hidden w-28 py-1.5 pl-2 text-right font-normal sm:table-cell">{t('reports.cashflow.transfers_out')}</th>
+                  <th className="hidden w-28 pb-2 pl-2 text-right font-normal sm:table-cell">{t('reports.cashflow.transfers_in')}</th>
+                  <th className="hidden w-28 pb-2 pl-2 text-right font-normal sm:table-cell">{t('reports.cashflow.transfers_out')}</th>
                 </>
               ) : null}
             </tr>
           </thead>
           <tbody>
             {visible.map((b) => (
-              <tr key={b.bucket.start} className="border-b border-border/60">
-                <td className="truncate py-1.5 pr-2">{bucketName(b)}</td>
+              <tr key={b.bucket.start} className="border-b border-border/50">
+                <td className="truncate py-2.5 pr-2 pl-1">{bucketName(b)}</td>
                 <td className={num}>{money(b.income)}</td>
                 <td className={num}>{money(b.spent)}</td>
                 <td className={`${num} ${savedClass(b.saved)}`}>{signedMoney(b.saved, money)}</td>
@@ -298,11 +311,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
             {showAll ? t('reports.spending.show_less') : t('reports.spending.show_more', { count: buckets.length - TABLE_ROWS })}
           </button>
         ) : null}
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {running ? `${t('reports.cashflow.running_note', { period: bucketLabel(running.bucket) })} ` : null}
-        {flowView ? t('reports.cashflow.flow_note') : null}
-      </p>
+      </section>
     </div>
   )
 }

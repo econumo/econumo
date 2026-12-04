@@ -226,7 +226,8 @@ export const FLOW_OTHER_INCOME_OUT = '__otherIncomeOut'
 export const FLOW_TRANSFER_IN = '__transferIn'
 export const FLOW_TRANSFER_OUT = '__transferOut'
 const FLOW_TOP_INCOME = 5
-const FLOW_TOP_EXPENSE = 6
+// Spending's breakdown shows five too, so the same rows get the same colours
+const FLOW_TOP_EXPENSE = 5
 const FLOW_TOP_REVERSED = 3
 
 export interface FlowNode {
@@ -235,6 +236,8 @@ export interface FlowNode {
   /** the row's own name and kind; special nodes are named by the caller */
   name: string
   rowKind: string
+  /** budget scope: whose row it is, so two members' same-named rows read apart */
+  ownerUserId?: string | null
   value: string
   /** an expense row drawn as a source (refunds over spending), or an income row drawn as an outflow */
   reversed?: boolean
@@ -261,7 +264,7 @@ function flowSide(rows: RowTotal[], n: number, kind: FlowNode['kind'], otherId: 
   const ranked = rows.filter((x) => cmp(x.total, 0) > 0).sort((a, b) => cmp(b.total, a.total) || a.i - b.i)
   const top = ranked.slice(0, n)
   const rest = sum(ranked.slice(n).map((x) => x.total))
-  const nodes: FlowNode[] = top.map((x) => ({ id: x.r.id, kind, name: x.r.name, rowKind: x.r.kind, value: x.total }))
+  const nodes: FlowNode[] = top.map((x) => ({ id: x.r.id, kind, name: x.r.name, rowKind: x.r.kind, ownerUserId: x.r.ownerUserId, value: x.total }))
   if (cmp(rest, 0) > 0) nodes.push({ id: otherId, kind, name: '', rowKind: '', value: rest })
   return nodes
 }
@@ -273,7 +276,7 @@ function reversedRows(rows: RowTotal[], kind: FlowNode['kind'], otherId: string)
   const ranked = rows.filter((x) => cmp(x.total, 0) < 0).sort((a, b) => cmp(a.total, b.total) || a.i - b.i)
   const nodes: FlowNode[] = ranked
     .slice(0, FLOW_TOP_REVERSED)
-    .map((x) => ({ id: x.r.id, kind, name: x.r.name, rowKind: x.r.kind, value: abs(x.total), reversed: true }))
+    .map((x) => ({ id: x.r.id, kind, name: x.r.name, rowKind: x.r.kind, ownerUserId: x.r.ownerUserId, value: abs(x.total), reversed: true }))
   const rest = abs(sum(ranked.slice(FLOW_TOP_REVERSED).map((x) => x.total)))
   if (cmp(rest, 0) > 0) nodes.push({ id: otherId, kind, name: '', rowKind: '', value: rest, reversed: true })
   return nodes

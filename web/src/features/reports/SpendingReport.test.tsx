@@ -66,8 +66,9 @@ it('opens on ranked groups with shares and the same periods in the headline and 
   expect(rankedRow).toHaveTextContent('+500 $')
   expect(rankedRow).not.toHaveTextContent('.00')
   const summary = await headline()
-  expect(within(summary).getByText('2,000 $')).toHaveAttribute('title', '2,000.00 $')
-  expect(within(summary).getByText('−1 $')).toBeInTheDocument()
+  // the headline gives the exact figure, as every report's does
+  expect(within(summary).getByText('2,000.00 $')).toBeInTheDocument()
+  expect(within(summary).getByText('−1.04 $')).toBeInTheDocument()
   expect(within(summary).getByText('(-0.05%)')).toBeInTheDocument()
   const table = screen.getByRole('table')
   expect(within(table).getByRole('columnheader', { name: /Jan.*Oct 2026/ })).toBeInTheDocument()
@@ -96,7 +97,7 @@ it('switches to top-five Trend, labels projections and narrows from the legend',
   await user.click(within(legend).getByRole('button', { name: 'Groceries' }))
   expect(params().selectedId).toBe(rowKey(groceries))
   expect(await screen.findByRole('tab', { name: 'Groceries' })).toBeInTheDocument()
-  expect(within(await headline()).getByText('1,500 $')).toBeInTheDocument()
+  expect(within(await headline()).getByText('1,500.00 $')).toBeInTheDocument()
 })
 
 it('a ranked bar opens its trend and clearing it returns to Breakdown', async () => {
@@ -120,7 +121,7 @@ it('the category under a budget tag narrows and drills into the intersection', a
   await user.click(within(table).getByRole('button', { name: 'Show what Vacation is made of' }))
   await user.click(within(table).getAllByRole('button', { name: 'Groceries' })[1])
   expect(params().selectedId).toBe(rowKey(tag.children[0], tag))
-  expect(within(await headline()).getAllByText('22 $', { selector: '[title]' })[0]).toHaveAttribute('title', '22.15 $')
+  expect(within(await headline()).getAllByText('22.15 $')[0]).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Show transactions' }))
   expect(await screen.findByRole('dialog')).toBeInTheDocument()
   await waitFor(() => expect(asked.length).toBeGreaterThan(0))

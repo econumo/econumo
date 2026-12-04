@@ -178,7 +178,7 @@ describe('a selection across a refetch', () => {
     await screen.findByRole('table')
     await selectAll()
     await refetch(data(['2026-09-01', '2026-10-01'], ['300', '500']), queryClient)
-    await waitFor(() => expect(screen.getByRole('radiogroup', { name: 'Period' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Clear the selection' })).not.toBeInTheDocument())
   })
 })
 
@@ -260,8 +260,8 @@ it('dragging across the chart shows the change over the selected range', async (
   await at(220)
   fireEvent.mouseUp(surface, { clientX: 220, clientY: 100 })
   await waitFor(() => expect(screen.getAllByText('Jan – May 2026')).toHaveLength(2))
-  // the range takes the period presets' place, and the headline names it too
-  expect(screen.queryByRole('radiogroup', { name: 'Period' })).not.toBeInTheDocument()
+  // the range names itself above the chart, and the headline names it too
+  expect(screen.getByRole('button', { name: 'Clear the selection' })).toBeInTheDocument()
   expect(plain(headline().textContent)).toMatch(/^Jan\s*–\s*May 2026/)
   expect(plain(headline().textContent)).toContain('4,100.00 $')
   expect(plain(headline().textContent)).toContain('+1,000.00 $ since Dec 2025')
@@ -276,7 +276,7 @@ it('dragging across the chart shows the change over the selected range', async (
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   await userEvent.click(screen.getByRole('button', { name: 'Clear the selection' }))
   expect(plain(headline().textContent)).toMatch(/^Jan\s*–\s*Oct 2026/)
-  expect(screen.getByRole('radiogroup', { name: 'Period' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Clear the selection' })).not.toBeInTheDocument()
   expect(screen.getByText('Drag across the chart to pick a period')).toBeInTheDocument()
   expect(cells(rowNamed('Total'))).toEqual(['Total', '3,100.00 $', '6,200.00 $', '+3,100.00 $'])
 })
@@ -349,16 +349,28 @@ it('budget scope: a person with nothing to name is a single row', async () => {
   expect(screen.queryByRole('button', { name: /Show the accounts/ })).not.toBeInTheDocument()
 })
 
+// the period is the shared dropdown every report has
+async function pickPeriod(name: string) {
+  await userEvent.click(screen.getByRole('combobox', { name: 'Period' }))
+  await userEvent.click(await screen.findByRole('option', { name }))
+}
+
+it('this year names its change in words', async () => {
+  openNetWorth({ period: 'thisYear' })
+  await screen.findByRole('table')
+  expect(plain(headline().textContent)).toContain('this year')
+})
+
 it('period presets map onto the tab and fetch from the close before the period', async () => {
   openNetWorth()
   await screen.findByRole('table')
   expect(asked[0].get('from')).toBe('2023-12-01')
-  await userEvent.click(screen.getByRole('radio', { name: '1y' }))
+  await pickPeriod('Last 12 months')
   expect(useReportTabs.getState().tabs[0].params.period).toBe('last12')
   await waitFor(() => expect(asked[asked.length - 1].get('from')).toBe('2025-10-01'))
   expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_CHANGE_PERIOD, { period: 'last12' })
   expect(plain(headline().textContent)).toContain('in the last year')
-  await userEvent.click(screen.getByRole('radio', { name: 'All' }))
+  await pickPeriod('All time')
   await waitFor(() => expect(asked[asked.length - 1].get('from')).toBeNull())
 })
 
@@ -373,7 +385,7 @@ it('empty state when no account holds a balance', async () => {
   expect(await screen.findByText('No account balances yet')).toBeInTheDocument()
   expect(screen.queryByRole('table')).not.toBeInTheDocument()
   // the period stays switchable, so All can still reach older balances
-  expect(screen.getByRole('radio', { name: 'All' })).toBeInTheDocument()
+  expect(screen.getByRole('combobox', { name: 'Period' })).toBeInTheDocument()
 })
 
 it('a single-month report shows the balance without a change line', async () => {
@@ -388,7 +400,7 @@ it('offline: a period with nothing cached says it is not on this device, not the
   await screen.findByRole('table')
   onlineManager.setOnline(false)
   try {
-    await userEvent.click(screen.getByRole('radio', { name: 'All' }))
+    await pickPeriod('All time')
     expect(await screen.findByTestId('offline-unavailable')).toHaveTextContent("This data isn't available without an internet connection.")
     expect(screen.queryByText('Something went wrong. Please try again.')).toBeNull()
     expect(screen.queryByRole('table')).toBeNull()

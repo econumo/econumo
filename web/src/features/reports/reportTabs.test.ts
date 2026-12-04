@@ -57,6 +57,13 @@ it('choosing Cash flow opens on this year, month by month, as its card quotes', 
   expect(store().tabs[0].params).toMatchObject({ period: 'thisYear', step: 'month' })
 })
 
+it('choosing Net worth opens on this year too, as its card quotes', () => {
+  store().ensureFor('u1')
+  const id = store().tabs[0].id
+  store().choose(id, 'networth')
+  expect(store().tabs[0].params).toMatchObject({ period: 'thisYear' })
+})
+
 it('rename sets a title; a blank title goes back to the generated one', () => {
   store().ensureFor('u1')
   const id = store().tabs[0].id

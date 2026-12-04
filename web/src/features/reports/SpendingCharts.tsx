@@ -12,6 +12,7 @@ import { compactNumber, percent } from './reportFormat'
 import { OTHER_ID } from './reportColors'
 import { rowKey, rowDisplayName } from './reportRows'
 import type { Found } from './reportRows'
+import { AXIS_TICK, GRID } from './chartTheme'
 import { TooltipBox } from './ReportTooltip'
 import type { TooltipEntry } from './ReportTooltip'
 import type { ReportParams } from './reportTabs'
@@ -146,9 +147,9 @@ export function SpendingTrend({ data, side, found, colors, params, money, nameOf
   return <figure aria-label={t('reports.spending.chart')} className="space-y-2">
     <ChartContainer config={{}} className="aspect-auto h-48 w-full sm:h-60">
       <ComposedChart data={points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} stackOffset="sign" barCategoryGap={compare ? '14%' : '22%'} barGap={2}>
-        <CartesianGrid vertical={false} strokeDasharray="2 5" strokeOpacity={0.65} />
-        <XAxis dataKey="label" tick={{ fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} minTickGap={15} interval="preserveStartEnd" />
-        <YAxis width={41} tick={{ fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} tickCount={4} tickFormatter={compactNumber(i18n.language)} />
+        <CartesianGrid {...GRID} />
+        <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} minTickGap={15} interval="preserveStartEnd" />
+        <YAxis width={41} tick={AXIS_TICK} tickLine={false} axisLine={false} tickCount={4} tickFormatter={compactNumber(i18n.language)} />
         <ChartTooltip cursor={{ fill: 'var(--accent)', opacity: 0.4 }} content={(props) => (
           <TooltipBox {...(props as { active?: boolean; payload?: readonly TooltipEntry[] })} series={chartSeries} money={money} extra={(d) => [
             ...(!compare && series.length > 1 ? [{ label: t('reports.spending.total'), value: money(String(d.actual)) }] : []),

@@ -131,7 +131,7 @@ function CashFlowCard({ budgetId, year, onChoose }: { budgetId: Id | null; year:
         amount={money(abs(saved))}
         caption={t(overspent ? 'reports.list.overspent_caption' : 'reports.list.saved_caption', { year })}
         series={months.map((m) => m.saved)}
-        seriesClass="text-sky-600 dark:text-sky-400"
+        seriesClass="text-income"
         note={!overspent && rate !== null ? t('reports.list.saved_rate', { rate }) : null}
       />
     </Card>
@@ -165,9 +165,9 @@ function NetWorthCard({ budgetId, year, onChoose }: { budgetId: Id | null; year:
         amount={money(total[total.length - 1] ?? '0')}
         caption={t('reports.list.networth_caption')}
         series={total}
-        seriesClass="text-emerald-600 dark:text-emerald-400"
+        seriesClass="text-primary"
         note={noteKey ? (
-          <span className={isZero(change) ? '' : isNegative(change) ? 'text-orange-700 dark:text-orange-400' : 'text-emerald-700 dark:text-emerald-400'}>
+          <span className={isZero(change) ? '' : isNegative(change) ? 'text-expense' : 'text-income'}>
             {t(noteKey, { amount: money(abs(change)) })}
           </span>
         ) : null}

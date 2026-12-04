@@ -75,11 +75,15 @@ export function rowDisplayName(row: { id: Id; name: string; kind: string }, t: (
   return t('common.uncategorized')
 }
 
+/** A row's name, with its owner's when another member of the budget owns it ("Salary · Sam"). */
+export function ownedName(name: string, ownerId: Id | null | undefined, budget?: BudgetMetaDto, viewerId?: string | null): string {
+  const owner = budget && ownerId && ownerId !== viewerId && budget.access.find((a) => a.user.id === ownerId)?.user
+  return owner ? `${name} · ${owner.name}` : name
+}
+
 export function spendingRowName(row: SpendingRowDto, t: (key: string) => string, budget?: BudgetMetaDto, viewerId?: string | null, rawRows?: ReportRowDto[]) {
   const name = rowDisplayName(row, t)
   if (!budget) return name
   // Reports cached before Spending included ownership still carry the Plan's top-level rows.
-  const ownerId = row.ownerUserId ?? rawRows?.find((r) => r.id === row.id && r.kind === row.kind)?.ownerUserId
-  const owner = ownerId && ownerId !== viewerId && budget.access.find((a) => a.user.id === ownerId)?.user
-  return owner ? `${name} · ${owner.name}` : name
+  return ownedName(name, row.ownerUserId ?? rawRows?.find((r) => r.id === row.id && r.kind === row.kind)?.ownerUserId, budget, viewerId)
 }

@@ -36,7 +36,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
     buttons[next]?.focus()
   }
   return (
-    <div role="radiogroup" aria-label={label} onKeyDown={onKeyDown} className="inline-flex shrink-0 gap-0.5 text-sm">
+    <div role="radiogroup" aria-label={label} onKeyDown={onKeyDown} className="inline-flex shrink-0 gap-0.5 text-xs">
       {options.map((o, i) => (
         <button
           key={o.value}
@@ -45,7 +45,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
           aria-checked={value === o.value}
           tabIndex={i === index ? 0 : -1}
           onClick={() => value !== o.value && onChange(o.value)}
-          className={`rounded-md px-2.5 py-1 transition-colors ${value === o.value ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground'}`}
+          className={`rounded-md px-2 py-1 transition-colors ${value === o.value ? 'bg-primary/15 text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
         >
           {o.label}
         </button>
@@ -67,8 +67,9 @@ export function ScopePicker({ tab, onChange }: { tab: ReportTab; onChange?: () =
       onValueChange={(v) => {
         const budgetId = v === MINE ? null : v
         onChange?.()
-        // a selected row belongs to the scope it was picked in
-        useReportTabs.getState().setParams(tab.id, { budgetId, selectedId: null })
+        // a selected row belongs to the scope it was picked in;
+        // a custom range may fall outside the new scope's months (an ended budget)
+        useReportTabs.getState().setParams(tab.id, { budgetId, selectedId: null, ...(p.period === 'custom' && { period: 'thisYear', from: undefined, to: undefined }) })
         trackEvent(METRICS.REPORTS_CHANGE_SCOPE, { scope: budgetId ? 'budget' : 'mine' })
       }}
     >
@@ -91,13 +92,27 @@ export function ScopePicker({ tab, onChange }: { tab: ReportTab; onChange?: () =
 const toMonthInput = (m: string | undefined) => (m ? m.slice(0, 7) : '')
 const fromMonthInput = (v: string) => (/^\d{4}-\d{2}$/.test(v) ? `${v}-01` : null)
 
-export function ReportFilters({ tab, showSide = false, showStep = true, showGroupBy = false, showPeriod = true, showScope = true, children }: {
+/** Month, Quarter or Year: one control for every report, at the top right of what it steps. */
+export function StepPicker({ tab }: { tab: ReportTab }) {
+  const { t } = useTranslation()
+  return (
+    <Segmented
+      label={t('reports.filters.step')}
+      value={tab.params.step}
+      options={STEPS.map((s) => ({ value: s, label: t(`reports.filters.step_${s}`) }))}
+      onChange={(step) => {
+        // a chosen step is kept over the one a period would pick
+        useReportTabs.getState().setParams(tab.id, { step, autoStep: false })
+        trackEvent(METRICS.REPORTS_CHANGE_STEP, { step })
+      }}
+    />
+  )
+}
+
+export function ReportFilters({ tab, showSide = false, showGroupBy = false, showPeriod = true, children }: {
   tab: ReportTab
   showSide?: boolean
-  showStep?: boolean
-  /** false when the report shows the scope beside its headline instead */
-  showScope?: boolean
-  /** controls of the report's own, first in the row */
+  /** controls of the report's own, last in the row */
   children?: ReactNode
   showGroupBy?: boolean
   showPeriod?: boolean
@@ -107,13 +122,11 @@ export function ReportFilters({ tab, showSide = false, showStep = true, showGrou
   const setParams = (patch: Partial<ReportParams>) => useReportTabs.getState().setParams(tab.id, patch)
   const p = tab.params
   const thisMonth = lastReportingMonth(new Date(), budgets?.find((b) => b.id === p.budgetId))
-  const known = p.budgetId === null || !budgets || budgets.some((b) => b.id === p.budgetId)
   const customTo = p.to && p.to < thisMonth ? p.to : thisMonth
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&>*]:shrink-0">
-        {children}
+      <div className="-ml-2 flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&>*]:shrink-0 max-md:-ml-1">
         {showSide && <Select value={p.side} onValueChange={(value) => {
           const side = value as ReportParams['side']
           setParams({ side, selectedId: null })
@@ -125,28 +138,6 @@ export function ReportFilters({ tab, showSide = false, showStep = true, showGrou
             <SelectItem value="income">{t('reports.spending.side_income')}</SelectItem>
           </SelectContent>
         </Select>}
-        {showScope && (budgets ?? []).length > 0 ? (
-        <Select
-          value={known && p.budgetId ? p.budgetId : MINE}
-          onValueChange={(v) => {
-            const budgetId = v === MINE ? null : v
-            // a selected row belongs to the scope it was picked in
-            // a custom range may fall outside the new scope's months (an ended budget)
-            setParams({ budgetId, selectedId: null, ...(p.period === 'custom' && { period: 'thisYear', from: undefined, to: undefined }) })
-            trackEvent(METRICS.REPORTS_CHANGE_SCOPE, { scope: budgetId ? 'budget' : 'mine' })
-          }}
-        >
-          <SelectTrigger aria-label={t('reports.list.scope')} className={`${PILL} max-w-56`}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={MINE}>{t('reports.list.scope_mine')}</SelectItem>
-            {(budgets ?? []).map((b) => (
-              <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        ) : null}
         {showPeriod ? (
           <Select
             value={p.period}
@@ -189,17 +180,7 @@ export function ReportFilters({ tab, showSide = false, showStep = true, showGrou
             </SelectContent>
           </Select>
         ) : null}
-        {showStep ? (
-          <Segmented
-            label={t('reports.filters.step')}
-            value={p.step}
-            options={STEPS.map((s) => ({ value: s, label: t(`reports.filters.step_${s}`) }))}
-            onChange={(step) => {
-              setParams({ step })
-              trackEvent(METRICS.REPORTS_CHANGE_STEP, { step })
-            }}
-          />
-        ) : null}
+        {children}
       </div>
       {showPeriod && p.period === 'custom' ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">

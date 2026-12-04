@@ -28,15 +28,20 @@ import { NAME_COL } from '@/features/budgets/monthLayout'
 import { addMonths } from '@/features/budgets/planMath'
 import { ReportTransactionsDialog } from './ReportTransactionsDialog'
 import type { AccountsDrill } from './ReportTransactionsDialog'
-import { ScopePicker } from './ReportFilters'
-import { useReportTabs } from './reportTabs'
+import { ReportFilters, ScopePicker } from './ReportFilters'
+import { AXIS_TICK, GRID } from './chartTheme'
+import { DetailsHeading, ReportHeadline } from './ReportLayout'
+import { TooltipBox } from './ReportTooltip'
+import type { TooltipEntry } from './ReportTooltip'
 import type { ReportParams, ReportTab } from './reportTabs'
 
-const PRESETS = [
-  { value: 'last12', key: 'reports.networth.period_1y' },
-  { value: 'last3y', key: 'reports.networth.period_3y' },
-  { value: 'all', key: 'reports.networth.period_all' },
-] as const
+// the change line names a preset's window in words; any other period by its first month
+const PERIOD_WORDS: Partial<Record<ReportParams['period'], string>> = {
+  thisYear: 'reports.networth.period_thisYear_words',
+  last12: 'reports.networth.period_1y_words',
+  last3y: 'reports.networth.period_3y_words',
+  all: 'reports.networth.period_all_words',
+}
 const MINE = 'mine'
 // figure columns as wide as their longest amount, aligned across rows (each row a subgrid);
 // the name takes the rest down to a floor (it holds the account rows' indent), below which the amounts get shorter (FIT)
@@ -77,7 +82,6 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
   const { t, i18n } = useTranslation()
   const labels = usePeriodLabels()
   const p = tab.params
-  const setParams = (patch: Partial<ReportParams>) => useReportTabs.getState().setParams(tab.id, patch)
   const report = useNetWorthReport(netWorthQueryArgs(p))
   const money = useMoney(report.data?.currencyId)
   const isPhone = useIsPhone()
@@ -97,29 +101,11 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
   const [range, setRange] = useState<{ key: string; a: string; b: string } | null>(null)
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [drill, setDrill] = useState<AccountsDrill | null>(null)
-  const preset = PRESETS.find((o) => o.value === p.period) ?? PRESETS[1]
-
   const scopePicker = <ScopePicker tab={tab} onChange={() => setRange(null)} />
-
-  const periodPicker = (
-    <div role="radiogroup" aria-label={t('reports.networth.period')} className="flex gap-0.5 text-xs">
-      {PRESETS.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={preset.value === o.value}
-          onClick={() => {
-            if (preset.value === o.value) return
-            setRange(null)
-            setParams({ period: o.value })
-            trackEvent(METRICS.REPORTS_CHANGE_PERIOD, { period: o.value })
-          }}
-          className={`rounded-md px-2 py-0.5 ${preset.value === o.value ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground'}`}
-        >
-          {t(o.key)}
-        </button>
-      ))}
+  const controls = (
+    <div className="flex flex-col gap-1">
+      <ReportFilters tab={tab} />
+      <ReportUpdatedAt query={report} />
     </div>
   )
 
@@ -368,23 +354,21 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-3">
-        <section aria-label={t('reports.networth.headline')} className={`flex min-w-0 flex-col ${dim}`}>
-          {/* the months the figures cover, the whole window or the dragged range; the space holds the line while loading */}
-          <span className="text-sm text-muted-foreground">{drillRange ? labels.range([drillRange[0], drillRange[1]]) : '\u00a0'}</span>
-          <span className="text-2xl tabular-nums sm:text-3xl">{data ? money(totalLine.now) : unavailable ? '\u00a0' : '…'}</span>
-          {data && n > 1 ? (
-            <span className="text-sm">
-              <span className={changeClass(signedMoney(totalLine.change, money))}>{signedMoney(totalLine.change, money)}</span>{' '}
-              <span className="text-muted-foreground">
-                {selected ? t('reports.networth.range_words', { from: labels.month(data.months[lo]) }) : t(`${preset.key}_words`)}
-              </span>
-            </span>
-          ) : null}
-        </section>
-        {scopePicker}
-      </div>
-      <ReportUpdatedAt query={report} />
+      <ReportHeadline
+        label={t('reports.networth.headline')}
+        className={dim}
+        scope={scopePicker}
+        // the months the figures cover, the whole window or the dragged range; the space holds the line while loading
+        caption={drillRange ? labels.range([drillRange[0], drillRange[1]]) : '\u00a0'}
+        amount={data ? money(totalLine.now) : unavailable ? '\u00a0' : '…'}
+        context={data && n > 1 ? (
+          <>
+            <span className={changeClass(signedMoney(totalLine.change, money))}>{signedMoney(totalLine.change, money)}</span>{' '}
+            {selected || !PERIOD_WORDS[p.period] ? t('reports.networth.range_words', { from: labels.month(data.months[lo]) }) : t(PERIOD_WORDS[p.period]!)}
+          </>
+        ) : null}
+      />
+      {controls}
 
       {unavailable ? (
         <OfflineUnavailable />
@@ -393,16 +377,14 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
       ) : report.isError && !data ? (
         <p className="text-sm text-muted-foreground">{t('common.app.error')}</p>
       ) : shown.length === 0 ? (
-        // the period stays switchable: an empty 1y window may hide balances All would show
-        <div className="flex flex-col gap-1">
-          <div className="flex justify-end">{periodPicker}</div>
-          <p className="py-6 text-sm text-muted-foreground">{t('reports.networth.empty')}</p>
-        </div>
+        // the period stays switchable above: an empty year may hide balances All would show
+        <p className="py-6 text-sm text-muted-foreground">{t('reports.networth.empty')}</p>
       ) : (
         <>
-          <figure aria-label={t('reports.networth.chart')} className={`-mt-2 flex flex-col gap-2 ${dim}`}>
-            {/* the row the presets already hold, so the range's button moves nothing below */}
-            <div className="flex min-h-6 items-center justify-between gap-2">
+          <figure aria-label={t('reports.networth.chart')} className={`flex flex-col gap-2 ${dim}`}>
+            {/* the row a step holds in the other reports, so the range's button moves nothing below;
+                a range needs a mouse to drag, so touch screens get no empty row */}
+            <div className={`min-h-6 items-center justify-between gap-2 ${selected ? 'flex' : 'hidden [@media(hover:hover)]:flex'}`}>
               {selected ? (
                 <Button
                   variant="outline"
@@ -426,7 +408,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
                 <span />
               )}
               {selected && drillRange ? (
-                // a selected range takes the presets' place; it names the months whose transactions make the change
+                // a selected range names the months whose transactions make the change
                 <span className="flex h-6 items-center gap-0.5 rounded-md bg-primary/15 pl-2 pr-0.5 text-xs text-primary">
                   {labels.range([drillRange[0], drillRange[1]])}
                   <button
@@ -439,7 +421,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
                   </button>
                 </span>
               ) : (
-                periodPicker
+                <span />
               )}
             </div>
             {/* a click focuses the chart's svg or one of its layers, and browsers (Safari) frame it */}
@@ -468,37 +450,23 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
                 }}
                 onMouseLeave={() => setDragFrom(null)}
               >
-                <CartesianGrid vertical={false} strokeOpacity={0.5} />
-                <XAxis dataKey="label" tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={40} />
-                <YAxis width="auto" tickLine={false} axisLine={false} tickFormatter={compact} />
+                <CartesianGrid {...GRID} />
+                <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={40} />
+                <YAxis width="auto" tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={compact} />
                 {selected ? (
                   <ReferenceArea x1={chartData[Math.max(lo - chartFrom, 0)].label} x2={chartData[hi - chartFrom].label} fill={STROKE} fillOpacity={0.08} stroke={STROKE} strokeOpacity={0.3} />
                 ) : null}
                 {hasNegative ? <ReferenceLine y={0} stroke="var(--muted-foreground)" strokeOpacity={0.6} /> : null}
                 <ChartTooltip
                   cursor={{ stroke: 'var(--muted-foreground)', strokeDasharray: '3 3' }}
-                  content={({ active, payload }) => {
-                    if (!active || !payload?.length) return null
-                    const row = payload[0].payload as Record<string, number | string>
-                    return (
-                      <div className="min-w-40 rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-sm">
-                        <div className="mb-1 text-muted-foreground">{row.label}</div>
-                        {bands.map((b, bi) => (
-                          <div key={b.id} className="flex items-center justify-between gap-3 text-muted-foreground">
-                            <span className="flex items-center gap-1.5">
-                              <span className="size-2 rounded-full" style={{ background: colorOf(b.id) }} />
-                              {b.name}
-                            </span>
-                            <span className="tabular-nums">{money(String(row[`b${bi}`]))}</span>
-                          </div>
-                        ))}
-                        <div className="mt-1 flex items-center justify-between gap-3 border-t pt-1">
-                          <span>{t('reports.networth.total')}</span>
-                          <span className="tabular-nums">{money(String(row.value))}</span>
-                        </div>
-                      </div>
-                    )
-                  }}
+                  content={(props) => (
+                    <TooltipBox
+                      {...(props as { active?: boolean; payload?: readonly TooltipEntry[] })}
+                      money={(v) => money(v)}
+                      series={bands.map((b, bi) => ({ id: `b${bi}`, name: b.name, color: colorOf(b.id) }))}
+                      total={(d) => ({ label: t('reports.networth.total'), value: money(String(d.value)) })}
+                    />
+                  )}
                 />
                 <defs>
                   <linearGradient id="nw-fill" x1="0" y1="0" x2="0" y2="1">
@@ -515,6 +483,8 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
             )}
           </figure>
 
+          <section className="min-w-0">
+          <DetailsHeading>{t('reports.spending.details')}</DetailsHeading>
           <div ref={fitRef} role="table" aria-label={t('reports.list.networth_q')} className={`-mx-2 ${TABLE} ${fit === 2 ? `overflow-x-auto ${COLS_COMPACT}` : COLS} ${dim}`}>
             <div role="row" className={`${ROW} pb-1 text-xs text-muted-foreground`}>
               <span role="columnheader" className={NAME_COL} />
@@ -530,6 +500,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
               </div>
             </div>
           </div>
+          </section>
         </>
       )}
       {drill && drillRange ? (

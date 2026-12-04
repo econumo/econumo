@@ -8,7 +8,8 @@ import { localDate, periodWindow } from '@/features/budgets/period'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { useFlowReport, useReportBudgets } from './queries'
-import { ReportFilters, PILL } from './ReportFilters'
+import { ReportFilters, PILL, ScopePicker, StepPicker } from './ReportFilters'
+import { ReportHeadline, ViewTabs } from './ReportLayout'
 import { ReportTransactionsDialog } from './ReportTransactionsDialog'
 import { ReportUpdatedAt } from './ReportUpdatedAt'
 import { compareYearsOf, flowQueryArgs, lastReportingMonth } from './reportPeriod'
@@ -112,66 +113,62 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
       localDate(periodWindow(data.previousFrom, budget?.periodStartDay ?? 1).start), localDate(data.previousThrough))
     : labels.range([data.previousFrom, data.previousTo]))
   const top = side?.rows[0]
+  const selection = found && data && summary && <div className="mb-2 flex flex-wrap items-center gap-2">
+    <button type="button" aria-label={t('reports.spending.show_all')} onClick={() => select(selectedKey!)} className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-2 py-1 text-sm text-foreground">
+      {found.parent && <span className="text-muted-foreground">{nameOf(found.parent)} /</span>}
+      {nameOf(found.row)}<X className="size-3.5" />
+    </button>
+    <div role="group" aria-label={t('reports.spending.show_transactions')} className="inline-flex divide-x rounded-md bg-econumo-card">
+      <button ref={drillTrigger} type="button" onClick={() => openDrill(data.from, data.to, summary.total)} className="flex items-center gap-1.5 rounded-l-md px-2 py-1 text-xs hover:bg-accent">
+        <List className="size-3.5" />{t('reports.spending.show_transactions')}
+      </button>
+      {(partialBuckets.length > 0 || earlierYear) && <DropdownMenu>
+        <DropdownMenuTrigger ref={periodTrigger} aria-label={t('reports.spending.transaction_period')} className="rounded-r-md px-2 hover:bg-accent">
+          <ChevronDown className="size-3.5" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-max max-w-[calc(100vw-1rem)]" onCloseAutoFocus={(event) => {
+          if (returnFocus.current === periodTrigger.current) event.preventDefault()
+        }}>
+          {earlierYear && <DropdownMenuItem onSelect={() => openDrill(data.previousFrom, data.previousTo, summary.previous, periodTrigger.current, data.previousThrough)}>
+            {labels.range([data.previousFrom, data.previousTo])}
+          </DropdownMenuItem>}
+          {partialBuckets.flatMap(({ bucket, index }) => [undefined, ...(earlierYear ? [earlierYear] : [])].map((year) => (
+            <DropdownMenuItem key={`${bucket.first}-${year ?? 'current'}`} onSelect={() => openBucket(index, !!year, periodTrigger.current)}>
+              {labels.range(bucketPeriod(bucket, year))}
+            </DropdownMenuItem>
+          )))}
+        </DropdownMenuContent>
+      </DropdownMenu>}
+    </div>
+  </div>
+  const scope = <ScopePicker tab={tab} />
   return <div className="flex min-w-0 flex-col gap-4">
-    <ReportFilters tab={tab} showSide showGroupBy showStep={false} showPeriod={view !== 'compare'} />
-    <ReportUpdatedAt query={report} />
-    <div ref={card} className="min-w-0 scroll-mt-3 rounded-2xl bg-econumo-card">
-      {data && summary && side && side.rows.length > 0 && <section aria-label={t('reports.spending.headline')} className="px-4 pt-4 pb-2 sm:px-5 sm:pt-5">
-        {found && <div className="mb-2 flex flex-wrap items-center gap-2">
-          <button type="button" aria-label={t('reports.spending.show_all')} onClick={() => select(selectedKey!)} className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-2 py-1 text-sm text-foreground">
-            {found.parent && <span className="text-muted-foreground">{nameOf(found.parent)} /</span>}
-            {nameOf(found.row)}<X className="size-3.5" />
-          </button>
-          <div role="group" aria-label={t('reports.spending.show_transactions')} className="inline-flex divide-x rounded-md bg-background/50">
-            <button ref={drillTrigger} type="button" onClick={() => openDrill(data.from, data.to, summary.total)} className="flex items-center gap-1.5 rounded-l-md px-2 py-1 text-xs hover:bg-accent">
-              <List className="size-3.5" />{t('reports.spending.show_transactions')}
-            </button>
-            {(partialBuckets.length > 0 || earlierYear) && <DropdownMenu>
-              <DropdownMenuTrigger ref={periodTrigger} aria-label={t('reports.spending.transaction_period')} className="rounded-r-md px-2 hover:bg-accent">
-                <ChevronDown className="size-3.5" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-max max-w-[calc(100vw-1rem)]" onCloseAutoFocus={(event) => {
-                if (returnFocus.current === periodTrigger.current) event.preventDefault()
-              }}>
-                {earlierYear && <DropdownMenuItem onSelect={() => openDrill(data.previousFrom, data.previousTo, summary.previous, periodTrigger.current, data.previousThrough)}>
-                  {labels.range([data.previousFrom, data.previousTo])}
-                </DropdownMenuItem>}
-                {partialBuckets.flatMap(({ bucket, index }) => [undefined, ...(earlierYear ? [earlierYear] : [])].map((year) => (
-                  <DropdownMenuItem key={`${bucket.first}-${year ?? 'current'}`} onSelect={() => openBucket(index, !!year, periodTrigger.current)}>
-                    {labels.range(bucketPeriod(bucket, year))}
-                  </DropdownMenuItem>
-                )))}
-              </DropdownMenuContent>
-            </DropdownMenu>}
-          </div>
-        </div>}
-        <div className="text-sm text-muted-foreground">{t(p.side === 'expense' ? 'reports.spending.spent_in' : 'reports.spending.earned_in', { period: labels.range([data.from, data.to]) })}</div>
-        <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <span className="text-3xl leading-tight tracking-tight tabular-nums sm:text-4xl" title={money(summary.total)}>{whole(summary.total)}</span>
-          <span className="text-xs text-muted-foreground sm:text-sm">{t('reports.spending.col_avg')} <span className="tabular-nums text-foreground" title={money(summary.monthlyAvg)}>{whole(summary.monthlyAvg)}</span></span>
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground sm:text-sm">
-          {comparisonPeriod ? <><Change row={summary} side={p.side} money={whole} headline /> {t('reports.spending.vs', { period: comparisonPeriod })}</>
-            : p.period !== 'all' || p.mode === 'compare' ? t('reports.spending.incomplete_history')
-            : top && !found ? t('reports.insight.spending_top', { name: nameOf(top), amount: whole(top.total), share: Math.round(top.share) }) : null}
-        </p>
-      </section>}
-      <div className="px-3 sm:px-5">
-        <div role="radiogroup" aria-label={t('reports.spending.mode')} className="flex gap-3 border-b sm:gap-5">
-          {VIEWS.map(({ value, label, icon: Icon }) => <button type="button" key={value} role="radio" aria-checked={view === value}
-            onClick={() => {
-              if (value === view) return
-              const mode = value === 'compare' ? 'compare' : 'overTime'
-              setParams(tab.id, { mode, ...(value === 'compare' ? {} : { spendingView: value }), ...(value === 'breakdown' ? { selectedId: null } : {}) })
-              if (mode !== p.mode) trackEvent(METRICS.REPORTS_SPENDING_MODE, { mode })
-              trackEvent(METRICS.REPORTS_SPENDING_VIEW, { view: value })
-            }}
-            className={`-mb-px flex min-h-11 items-center gap-1.5 border-b-2 px-0.5 text-sm ${view === value ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
-            <Icon className="size-4 shrink-0" />{t(label)}
-          </button>)}
-        </div>
-        {view === 'compare' && <div className="mt-2 flex items-center justify-end gap-1 text-xs text-muted-foreground">
-          {yearPicker(false)}{t('reports.spending.versus')}{yearPicker(true)}
+    <div ref={card} className="scroll-mt-3">{data && summary && side && side.rows.length > 0 ? <ReportHeadline
+      label={t('reports.spending.headline')}
+      scope={scope}
+      top={selection}
+      caption={t(p.side === 'expense' ? 'reports.spending.spent_in' : 'reports.spending.earned_in', { period: labels.range([data.from, data.to]) })}
+      amount={money(summary.total)}
+      aside={<>{t('reports.spending.col_avg')} <span className="tabular-nums text-foreground">{money(summary.monthlyAvg)}</span></>}
+      context={comparisonPeriod ? <><Change row={summary} side={p.side} money={money} headline /> {t('reports.spending.vs', { period: comparisonPeriod })}</>
+        : p.period !== 'all' || p.mode === 'compare' ? t('reports.spending.incomplete_history')
+        : top && !found ? t('reports.insight.spending_top', { name: nameOf(top), amount: money(top.total), share: Math.round(top.share) }) : null}
+    /> : <div className="flex justify-end">{scope}</div>}</div>
+    <div className="flex flex-col gap-1">
+      <ReportFilters tab={tab} showSide showGroupBy showPeriod={view !== 'compare'} />
+      <ReportUpdatedAt query={report} />
+    </div>
+    <div className="min-w-0">
+      <div>
+        <ViewTabs label={t('reports.spending.mode')} value={view} options={VIEWS.map((v) => ({ ...v, label: t(v.label) }))}
+          onChange={(value) => {
+            const mode = value === 'compare' ? 'compare' : 'overTime'
+            setParams(tab.id, { mode, ...(value === 'compare' ? {} : { spendingView: value }), ...(value === 'breakdown' ? { selectedId: null } : {}) })
+            if (mode !== p.mode) trackEvent(METRICS.REPORTS_SPENDING_MODE, { mode })
+            trackEvent(METRICS.REPORTS_SPENDING_VIEW, { view: value })
+          }} />
+        {view !== 'breakdown' && <div className="mt-2 flex min-h-6 items-center justify-end gap-1 text-xs text-muted-foreground">
+          {view === 'compare' ? <>{yearPicker(false)}{t('reports.spending.versus')}{yearPicker(true)}</> : <StepPicker tab={tab} />}
         </div>}
         {unavailable ? <OfflineUnavailable /> : report.isPending || report.isPlaceholderData ? <div className="my-3 h-52 animate-pulse rounded-lg bg-econumo-card" />
           : !data || !side ? <p className="py-6 text-sm text-muted-foreground">{t('common.app.error')}</p>
@@ -179,13 +176,6 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
           : <div className="py-3">
             {view === 'breakdown' ? <Breakdown key={`${p.budgetId}|${p.groupBy}|${p.side}`} side={side} colors={colors} amount={whole} nameOf={nameOf} direction={p.side} comparable={data.comparable} onSelect={select} />
               : <>
-                {view === 'trend' && <div role="radiogroup" aria-label={t('reports.filters.step')} className="mb-1 flex justify-end gap-1">
-                  {(['month', 'quarter', 'year'] as const).map((step) => <button type="button" key={step} role="radio" aria-checked={p.step === step} className={`rounded-md px-2 py-1 text-xs ${p.step === step ? 'bg-primary/10 text-foreground' : 'text-muted-foreground hover:bg-accent'}`} onClick={() => {
-                    if (step === p.step) return
-                    setParams(tab.id, { step, autoStep: false })
-                    trackEvent(METRICS.REPORTS_CHANGE_STEP, { step })
-                  }}>{t(`reports.filters.step_${step}`)}</button>)}
-                </div>}
                 <SpendingTrend data={data} side={side} found={found} colors={colors} params={p} money={money} nameOf={nameOf} onSelect={select} onDrillBucket={openBucket} />
               </>}
           </div>}

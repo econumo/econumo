@@ -152,14 +152,14 @@ describe('flowGraph', () => {
     expect(balanced(g)).toEqual([1000, 1000])
   })
 
-  it('top 5 income and top 6 expense rows, the rest folded into Other', () => {
+  it('top 5 income and top 5 expense rows (as Spending shows), the rest folded into Other', () => {
     const income = Array.from({ length: 7 }, (_, i) => row(`i${i}`, [String(100 - i)], { kind: 'income_category' }))
     const expense = Array.from({ length: 9 }, (_, i) => row(`e${i}`, [String(50 - i)]))
     const g = flowGraph(flow({ income, expense }), false)
     expect(g.nodes.filter((n) => n.kind === 'income').map((n) => n.id)).toEqual(['i0', 'i1', 'i2', 'i3', 'i4', FLOW_OTHER_INCOME])
     expect(value(g, FLOW_OTHER_INCOME)).toBe(String(95 + 94))
-    expect(g.nodes.filter((n) => n.kind === 'expense').map((n) => n.id)).toHaveLength(7)
-    expect(value(g, FLOW_OTHER_EXPENSE)).toBe(String(44 + 43 + 42))
+    expect(g.nodes.filter((n) => n.kind === 'expense').map((n) => n.id)).toHaveLength(6)
+    expect(value(g, FLOW_OTHER_EXPENSE)).toBe(String(45 + 44 + 43 + 42))
     const [into, out] = balanced(g)
     expect(into).toBe(out)
   })
@@ -300,7 +300,7 @@ describe('flowGraph', () => {
   it('a negative row survives among many rows instead of lowering Other', () => {
     const expense = [...Array.from({ length: 9 }, (_, i) => row(`e${i}`, ['10'])), row('neg', ['-30'])]
     const g = flowGraph(flow({ income: [row('salary', ['1000'], { kind: 'income_category' })], expense }), false)
-    expect(value(g, FLOW_OTHER_EXPENSE)).toBe('30')
+    expect(value(g, FLOW_OTHER_EXPENSE)).toBe('40')
     expect(g.nodes.find((n) => n.id === 'neg')).toMatchObject({ value: '30', reversed: true })
     expect(value(g, FLOW_SAVED)).toBe(String(1000 - 90 + 30))
   })
