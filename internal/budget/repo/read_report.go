@@ -43,7 +43,7 @@ func (r *ReadRepo) FlowByMonth(ctx context.Context, accountIDs []vo.Id, from, to
 	query := "SELECT " + month + " as month, t.type, " + col + " as group_id, a.currency_id, SUM(t.amount) as amount" +
 		" FROM transactions t JOIN accounts a ON a.id = t.account_id" +
 		" WHERE t.account_id IN (" + accIn + ") AND t.type IN (0, 1) AND t.spent_at >= " + dStart + " AND t.spent_at < " + dEnd +
-		" GROUP BY month, t.type, " + col + ", a.currency_id"
+		r.monthlyLabelClause("t.id", &args) + " GROUP BY month, t.type, " + col + ", a.currency_id"
 	rows, err := r.db(ctx).QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -84,8 +84,9 @@ func (r *ReadRepo) FirstTransactionDate(ctx context.Context, accountIDs []vo.Id)
 	}
 	accArgs := idArgs(accountIDs)
 	n := len(accArgs)
-	query := "SELECT MIN(t.spent_at) FROM transactions t WHERE t.account_id IN (" + r.ph(1, n) + ") OR t.account_recipient_id IN (" + r.ph(1+n, n) + ")"
+	query := "SELECT MIN(t.spent_at) FROM transactions t WHERE (t.account_id IN (" + r.ph(1, n) + ") OR t.account_recipient_id IN (" + r.ph(1+n, n) + ")"
 	args := append(append([]any{}, accArgs...), accArgs...)
+	query += ")" + r.monthlyLabelClause("t.id", &args)
 	var raw any
 	if err := r.db(ctx).QueryRowContext(ctx, query, args...).Scan(&raw); err != nil {
 		if err == sql.ErrNoRows {

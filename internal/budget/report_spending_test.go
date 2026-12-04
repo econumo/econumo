@@ -154,7 +154,7 @@ func TestSpendingSameDayAndAnnualBuckets(t *testing.T) {
 		}
 		req.From, req.CompareYear = "2023-01-01", ""
 		report = h.report(t, req).Spending
-		if report.Step != "quarter" || report.Comparable || report.Expense.Rows[0].Buckets[0].YearChange != nil {
+		if report.Step != "quarter" || report.ComparisonKind != "inRangeYears" || report.Expense.Rows[0].Buckets[0].YearChange != nil {
 			t.Fatalf("long range %+v", report)
 		}
 	}

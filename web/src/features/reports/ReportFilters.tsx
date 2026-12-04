@@ -1,4 +1,11 @@
 import type { KeyboardEvent, ReactNode } from 'react'
+import { useState } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { PickerSheet } from '@/components/PickerSheet'
+import { CommandEmpty, CommandItem } from '@/components/ui/command'
+import { Button } from '@/components/ui/button'
+import { useLabels } from '@/features/classifications/queries'
+import { rankByName } from '@/lib/search'
 import { useTranslation } from 'react-i18next'
 import type { GroupBy } from '@/api/dto/report'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -8,7 +15,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import type { Step } from './reportMath'
 import { periodFrom } from './reportPeriod'
 import { useReportBudgets } from './queries'
-import { useReportTabs } from './reportTabs'
+import { MAX_REPORT_LABELS, useReportTabs } from './reportTabs'
 import type { ReportParams, ReportTab } from './reportTabs'
 
 const MINE = 'mine'
@@ -68,7 +75,8 @@ export function ScopePicker({ tab, onChange }: { tab: ReportTab; onChange?: () =
         const budgetId = v === MINE ? null : v
         onChange?.()
         // a selected row belongs to the scope it was picked in
-        useReportTabs.getState().setParams(tab.id, { budgetId, selectedId: null })
+        // a custom range may fall outside the new scope's months (an ended budget)
+        useReportTabs.getState().setParams(tab.id, { budgetId, selectedId: null, ...(p.period === 'custom' && { period: 'thisYear', from: undefined, to: undefined }) })
         trackEvent(METRICS.REPORTS_CHANGE_SCOPE, { scope: budgetId ? 'budget' : 'mine' })
       }}
     >
@@ -86,6 +94,35 @@ export function ScopePicker({ tab, onChange }: { tab: ReportTab; onChange?: () =
       </SelectContent>
     </Select>
   )
+}
+
+function LabelFilter({ ids, onChange }: { ids: string[]; onChange: (ids: string[]) => void }) {
+  const { t } = useTranslation()
+  const { data: labels } = useLabels()
+  const [open, setOpen] = useState(false)
+  const title = t('search.groups.labels')
+  const close = () => setOpen(false)
+  const selected = labels?.find(l => l.id === ids[0])
+  return <>
+    <button type="button" aria-haspopup="dialog" aria-expanded={open} disabled={!labels} onClick={() => setOpen(true)}
+      className={`${PILL} inline-flex items-center whitespace-nowrap`}>
+      {title}
+      {ids.length > 0 && <span className="max-w-28 truncate rounded bg-primary/10 px-1.5 text-xs text-foreground">{ids.length === 1 && selected ? selected.name : ids.length}</span>}
+      <ChevronDown className="size-3.5 text-muted-foreground" />
+    </button>
+    <PickerSheet open={open} onClose={close} title={title} searchLabel={t('accounts.page.toolbar.search')} focusSearch={false}
+      actions={<Button type="button" className="w-full" onClick={close}>{t('common.button.ok.label')}</Button>}>
+      {query => <>
+        <CommandEmpty>{t('common.list.list_empty')}</CommandEmpty>
+        {rankByName((labels ?? []).filter(l => !l.isArchived || query.trim()), l => l.name, query).map(label => {
+          const checked = ids.includes(label.id)
+          return <CommandItem key={label.id} value={label.id} aria-checked={checked} data-checked={checked}
+            disabled={!checked && ids.length >= MAX_REPORT_LABELS}
+            onSelect={() => onChange(checked ? ids.filter(id => id !== label.id) : [...ids, label.id])}>{label.name}</CommandItem>
+        })}
+      </>}
+    </PickerSheet>
+  </>
 }
 
 const toMonthInput = (m: string | undefined) => (m ? m.slice(0, 7) : '')
@@ -189,6 +226,10 @@ export function ReportFilters({ tab, showSide = false, showStep = true, showGrou
             </SelectContent>
           </Select>
         ) : null}
+        {tab.kind === 'spending' && <LabelFilter ids={p.labelIds} onChange={labelIds => {
+          setParams({ labelIds })
+          trackEvent(METRICS.REPORTS_CHANGE_LABELS, { count: labelIds.length })
+        }} />}
         {showStep ? (
           <Segmented
             label={t('reports.filters.step')}

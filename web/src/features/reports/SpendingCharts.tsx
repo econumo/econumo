@@ -120,7 +120,7 @@ export function SpendingTrend({ data, side, found, colors, params, money, nameOf
     series = side.rows.slice(0, 5).map((row) => makeSeries(row))
     if (side.rows.length > 5) series.push({ id: OTHER_ID, name: t('reports.spending.other'), color: CHART_OTHER, row: side.other })
   }
-  const planned = !compare && params.budgetId && found && !found.parent && params.step === 'month' && current.buckets.some((b) => b.planned !== null)
+  const planned = !params.labelIds?.length && !compare && params.budgetId && found && !found.parent && params.step === 'month' && current.buckets.some((b) => b.planned !== null)
   // Older servers and caches have day-scaled estimates without a completed-month count.
   const projected = !compare && params.step !== 'month' && (data.estimateMonths ?? 0) > 0 && current.buckets.find((b) => b.projected != null)
   const unfinished = !!data.through || current.buckets.at(-1)?.projected != null

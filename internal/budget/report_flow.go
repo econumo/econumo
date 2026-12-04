@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
@@ -29,6 +30,27 @@ func (s *Service) GetFlowReport(ctx context.Context, userID vo.Id, req model.Get
 	if err != nil {
 		return nil, err
 	}
+	if req.LabelIds == "" {
+		return s.flowReport(ctx, userID, req, groupBy)
+	}
+	ids, err := s.visibleReportLabels(ctx, userID, req.LabelIds)
+	if err != nil {
+		return nil, err
+	}
+	scoped := *s
+	scoped.read = s.read.WithMonthlyLabels(ids)
+	res, err := scoped.flowReport(ctx, userID, req, groupBy)
+	if err != nil {
+		return nil, err
+	}
+	res.Item.LabelIds = make([]string, len(ids))
+	for i, id := range ids {
+		res.Item.LabelIds[i] = id.String()
+	}
+	return res, nil
+}
+
+func (s *Service) flowReport(ctx context.Context, userID vo.Id, req model.GetFlowReportRequest, groupBy string) (*model.GetFlowReportResult, error) {
 	if req.BudgetId != "" {
 		if groupBy != flowGroupCategory {
 			return nil, invalidChoice("groupBy")
@@ -43,9 +65,35 @@ func (s *Service) GetFlowReport(ctx context.Context, userID vo.Id, req model.Get
 	if err != nil {
 		return nil, err
 	}
-	return s.flowWindows(ctx, req, accountIDs, nil, 1, func(w reportWindow, until time.Time) (model.FlowReportResult, error) {
+	return s.flowWindows(ctx, req, accountIDs, time.Time{}, nil, 1, func(w reportWindow, until time.Time) (model.FlowReportResult, error) {
 		return s.buildPersonalFlow(ctx, accountIDs, w, groupBy, currency, until)
 	})
+}
+
+func (s *Service) visibleReportLabels(ctx context.Context, userID vo.Id, raw string) ([]vo.Id, error) {
+	parts := strings.SplitN(raw, ",", 51)
+	if len(parts) > 50 {
+		return nil, invalidChoice("labelIds")
+	}
+	chosen := make(map[string]vo.Id, len(parts))
+	for _, part := range parts {
+		id, err := vo.ParseId(strings.TrimSpace(part))
+		if err != nil {
+			return nil, invalidChoice("labelIds")
+		}
+		chosen[id.String()] = id
+	}
+	labels, err := s.reportLabels.LabelListView(ctx, userID.String())
+	if err != nil {
+		return nil, err
+	}
+	var visible []vo.Id
+	for _, label := range labels {
+		if id, ok := chosen[label.ID]; ok {
+			visible = append(visible, id)
+		}
+	}
+	return visible, nil
 }
 
 type flowGroupMeta struct {
@@ -288,7 +336,7 @@ func (s *Service) budgetFlowReport(ctx context.Context, userID vo.Id, req model.
 	for _, m := range b.accounts {
 		accountIDs = append(accountIDs, m.AccountID)
 	}
-	return s.flowWindows(ctx, req, accountIDs, b.endMonth(), b.budget.PeriodStartDay, func(window reportWindow, until time.Time) (model.FlowReportResult, error) {
+	return s.flowWindows(ctx, req, accountIDs, model.FirstOfMonth(b.budget.StartedAt), b.endMonth(), b.budget.PeriodStartDay, func(window reportWindow, until time.Time) (model.FlowReportResult, error) {
 		reader := *s
 		if !until.IsZero() {
 			reader.read = windowRead{ReadModel: s.read, until: until}

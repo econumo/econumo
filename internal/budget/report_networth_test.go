@@ -14,6 +14,7 @@ import (
 	domcurrency "github.com/econumo/econumo/internal/currency"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
 	operationrepo "github.com/econumo/econumo/internal/infra/operation"
+	labelrepo "github.com/econumo/econumo/internal/label/repo"
 	"github.com/econumo/econumo/internal/model"
 	payeerepo "github.com/econumo/econumo/internal/payee/repo"
 	"github.com/econumo/econumo/internal/server"
@@ -73,6 +74,7 @@ func newReportHarnessAt(t *testing.T, now time.Time) *reportHarness {
 		operationrepo.NewGuard(eng, txm),
 		txm, clk,
 	)
+	svc.SetReportLabels(labelrepo.NewReadRepo(eng, txm))
 	shifted := rateProvider.Windowed()
 	svc.SetShiftedPeriodRates(domcurrency.NewConvertor(shifted), shifted)
 	return &reportHarness{ctx: context.Background(), svc: svc, f: f, user: user, acct: acct, accounts: accountRepo, tdb: tdb}
