@@ -1,3 +1,4 @@
+import type { KeyboardEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GroupBy } from '@/api/dto/report'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -23,16 +24,28 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
   options: { value: T; label: string }[]
   onChange: (value: T) => void
 }) {
+  const index = Math.max(0, options.findIndex((o) => o.value === value))
+  // a radio group: one tab stop, arrows move the choice
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+    if (delta === 0) return
+    e.preventDefault()
+    const next = (index + delta + options.length) % options.length
+    onChange(options[next].value)
+    const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')
+    buttons[next]?.focus()
+  }
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex shrink-0 rounded-full border p-0.5">
-      {options.map((o) => (
+    <div role="radiogroup" aria-label={label} onKeyDown={onKeyDown} className="inline-flex shrink-0 gap-0.5 text-sm">
+      {options.map((o, i) => (
         <button
           key={o.value}
           type="button"
           role="radio"
           aria-checked={value === o.value}
+          tabIndex={i === index ? 0 : -1}
           onClick={() => value !== o.value && onChange(o.value)}
-          className={`rounded-full px-3 py-1 text-sm transition-colors ${value === o.value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
+          className={`rounded-md px-2.5 py-1 transition-colors ${value === o.value ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground'}`}
         >
           {o.label}
         </button>
@@ -41,13 +54,51 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
   )
 }
 
+/** The scope as a quiet control, as Net worth shows it at the top right. */
+export function ScopePicker({ tab, onChange }: { tab: ReportTab; onChange?: () => void }) {
+  const { t } = useTranslation()
+  const { data: budgets } = useReportBudgets()
+  const p = tab.params
+  if ((budgets ?? []).length === 0) return null
+  const known = p.budgetId === null || !budgets || budgets.some((b) => b.id === p.budgetId)
+  return (
+    <Select
+      value={known && p.budgetId ? p.budgetId : MINE}
+      onValueChange={(v) => {
+        const budgetId = v === MINE ? null : v
+        onChange?.()
+        // a selected row belongs to the scope it was picked in
+        useReportTabs.getState().setParams(tab.id, { budgetId, selectedId: null })
+        trackEvent(METRICS.REPORTS_CHANGE_SCOPE, { scope: budgetId ? 'budget' : 'mine' })
+      }}
+    >
+      <SelectTrigger
+        aria-label={t('reports.list.scope')}
+        className="h-7 w-auto max-w-56 gap-1 border-0 bg-transparent px-1.5 text-sm text-muted-foreground shadow-none hover:text-foreground dark:bg-transparent"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent align="end">
+        <SelectItem value={MINE}>{t('reports.list.scope_mine')}</SelectItem>
+        {(budgets ?? []).map((b) => (
+          <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
 const toMonthInput = (m: string | undefined) => (m ? m.slice(0, 7) : '')
 const fromMonthInput = (v: string) => (/^\d{4}-\d{2}$/.test(v) ? `${v}-01` : null)
 
-export function ReportFilters({ tab, showSide = false, showStep = true, showGroupBy = false, showPeriod = true }: {
+export function ReportFilters({ tab, showSide = false, showStep = true, showGroupBy = false, showPeriod = true, showScope = true, children }: {
   tab: ReportTab
   showSide?: boolean
   showStep?: boolean
+  /** false when the report shows the scope beside its headline instead */
+  showScope?: boolean
+  /** controls of the report's own, first in the row */
+  children?: ReactNode
   showGroupBy?: boolean
   showPeriod?: boolean
 }) {
@@ -62,6 +113,7 @@ export function ReportFilters({ tab, showSide = false, showStep = true, showGrou
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&>*]:shrink-0">
+        {children}
         {showSide && <Select value={p.side} onValueChange={(value) => {
           const side = value as ReportParams['side']
           setParams({ side, selectedId: null })
@@ -73,7 +125,7 @@ export function ReportFilters({ tab, showSide = false, showStep = true, showGrou
             <SelectItem value="income">{t('reports.spending.side_income')}</SelectItem>
           </SelectContent>
         </Select>}
-        {(budgets ?? []).length > 0 ? (
+        {showScope && (budgets ?? []).length > 0 ? (
         <Select
           value={known && p.budgetId ? p.budgetId : MINE}
           onValueChange={(v) => {

@@ -2172,7 +2172,8 @@
     },
     "kind": {
       "networth": "净资产",
-      "spending": "支出"
+      "spending": "支出",
+      "cashflow": "现金流"
     },
     "list": {
       "choose": "选择报表",
@@ -2186,7 +2187,11 @@
       "networth_down": "今年减少 {amount}",
       "networth_flat": "今年没有变化",
       "spending_q": "我的钱花在哪里，变化如何？",
-      "spent_caption": "{year} 年支出"
+      "cashflow_q": "我的收入多于支出吗？",
+      "spent_caption": "{year} 年支出",
+      "saved_caption": "{year} 年结余",
+      "overspent_caption": "{year} 年超支",
+      "saved_rate": "占收入的 {rate}%"
     },
     "period": {
       "quarter": "{year}第{quarter}季度"
@@ -2287,6 +2292,35 @@
       "annual_change": "同比变化",
       "to_date": "截至目前",
       "incomplete_history": "历史数据不足，无法比较此时段。"
+    },
+    "cashflow": {
+      "view": "视图",
+      "view_bars": "柱状",
+      "view_flow": "流向",
+      "col_period": "期间",
+      "income": "收入",
+      "available": "可用",
+      "spent": "已支出",
+      "saved": "结余",
+      "spending": "支出",
+      "net_saved": "净结余",
+      "transfers_in": "转入",
+      "transfers_out": "转出",
+      "chart": "现金流图表",
+      "flow_chart": "资金流向",
+      "from_balance": "动用余额",
+      "to_savings": "转入储蓄账户",
+      "stayed": "留在日常账户",
+      "other_income": "其他收入",
+      "running_note": "* {period} 尚未结束：数字为截至目前。",
+      "flow_note": "流向图涵盖整个期间：收入从何而来、去向何处。",
+      "caption_saved": "结余",
+      "caption_overspent": "超支",
+      "only_transfers": "此期间只有转账",
+      "so_far": "{period}（截至目前）",
+      "remaining": "转账后剩余",
+      "refunds": "{name} 退款",
+      "other_refunds": "其他退款"
     },
     "drill": {
       "unsupported": "这些交易无法在此列出。请打开预算页面查看。",

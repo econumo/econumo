@@ -6,12 +6,12 @@ import type { CurrencyDto } from '@/api/dto/currency'
 import type { Id } from '@/api/types'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useCurrencies } from '@/features/currencies/queries'
-import { abs, isNegative, isZero, sub } from '@/lib/decimal'
+import { abs, add, div, isNegative, isZero, mul, sub } from '@/lib/decimal'
 import { useUiStore } from '@/app/uiStore'
 import { isFeedbackEnabled } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { moneyFormat } from '@/lib/money'
-import { netWorthInsight, netWorthSeries } from './reportMath'
+import { cashFlow, netWorthInsight, netWorthSeries } from './reportMath'
 import { useFlowReport, useNetWorthReport, useReportBudgets } from './queries'
 import { REPORT_QUESTION } from './reportTabs'
 import type { ReportKind } from './reportTabs'
@@ -81,6 +81,8 @@ function Figure({ isPending, offline, isError, empty, amount, caption, series, s
   )
 }
 
+const sum = (xs: string[]) => xs.reduce((acc, x) => add(acc, x), '0')
+
 function SpendingCard({ budgetId, year, ready, onChoose }: { budgetId: Id | null; year: number; ready: boolean; onChoose: () => void }) {
   const { t } = useTranslation()
   const report = useFlowReport({ budgetId, from: `${year}-01-01`, step: 'month', compareYear: String(year - 1), enabled: ready })
@@ -101,6 +103,36 @@ function SpendingCard({ budgetId, year, ready, onChoose }: { budgetId: Id | null
         series={side?.summary.buckets.map((b) => b.total)}
         seriesClass="text-orange-500 dark:text-orange-400"
         note={top && t('reports.insight.spending_top', { name: rowDisplayName(top, t), share: Math.round(top.share), amount: money(top.total) })}
+      />
+    </Card>
+  )
+}
+
+function CashFlowCard({ budgetId, year, onChoose }: { budgetId: Id | null; year: number; onChoose: () => void }) {
+  const { t } = useTranslation()
+  const report = useFlowReport({ budgetId, from: `${year}-01-01` })
+  const unavailable = useUnavailableOffline(report)
+  const money = useMoney(report.data?.currencyId)
+  const months = report.data ? cashFlow(report.data) : []
+  const income = sum(months.map((m) => m.income))
+  const saved = sum(months.map((m) => m.saved))
+  // transfers or savings movement alone are activity too, as the report shows them
+  const moved = months.some((m) => !isZero(m.transfersIn) || !isZero(m.transfersOut)) || (report.data?.savings ?? []).some((r) => r.amounts.some((a) => !isZero(a)))
+  const empty = isZero(income) && isZero(sum(months.map((m) => m.spent))) && !moved
+  const overspent = isNegative(saved)
+  const rate = isZero(income) ? null : Math.round(Number(div(mul(saved, 100), income)))
+  return (
+    <Card question={t(REPORT_QUESTION.cashflow)} onClick={onChoose}>
+      <Figure
+        isPending={report.isPending && !unavailable}
+        offline={unavailable}
+        isError={report.isError && !report.data}
+        empty={empty}
+        amount={money(abs(saved))}
+        caption={t(overspent ? 'reports.list.overspent_caption' : 'reports.list.saved_caption', { year })}
+        series={months.map((m) => m.saved)}
+        seriesClass="text-sky-600 dark:text-sky-400"
+        note={!overspent && rate !== null ? t('reports.list.saved_rate', { rate }) : null}
       />
     </Card>
   )
@@ -176,6 +208,7 @@ export function ReportList({ budgetId, onScope, onChoose }: {
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         <SpendingCard budgetId={known ? budgetId : null} ready={!budgetId || !!budgets || budgetsQuery.isError} year={Number(lastReportingMonth(new Date(), budgets?.find((b) => b.id === budgetId)).slice(0, 4))} onChoose={() => onChoose('spending')} />
+        <CashFlowCard budgetId={known ? budgetId : null} year={year} onChoose={() => onChoose('cashflow')} />
         <NetWorthCard budgetId={known ? budgetId : null} year={year} onChoose={() => onChoose('networth')} />
         {isFeedbackEnabled() ? (
           <Card

@@ -217,6 +217,8 @@ export function ReportTransactionsDialog({ budgetId, row, from, to, through, exp
           <div className="py-2"><OfflineUnavailable compact /></div>
         ) : !supported ? (
           <p className="py-2 text-sm text-muted-foreground">{t('reports.drill.unsupported')}</p>
+        ) : offline ? (
+          <div className="py-2"><OfflineUnavailable compact /></div>
         ) : isError ? (
           <p className="py-2 text-sm text-muted-foreground">{t('common.app.error')}</p>
         ) : isLoading ? (

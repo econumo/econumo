@@ -228,7 +228,7 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   only (nothing is sent without a session), hashed user id, synthetic `$host` so a
   self-hosted hostname never appears in a payload. Gated by the per-user `analytics` option
   (`update-analytics`). The per-user `ai` option (`update-ai`) is the AI opt-out.
-- **Other surfaces**: Reports (`/reports`: net worth and spending; `get-flow-report`'s budget scope reuses `BuildBudgetPlan`, so it equals the Plan), the sidebar "What's new" card
+- **Other surfaces**: Reports (`/reports`: net worth, spending and cash flow; `get-flow-report`'s budget scope reuses `BuildBudgetPlan`, so it equals the Plan), the sidebar "What's new" card
   (`features/whatsNew`, driven by `last_seen_version`), the feedback form
   (`features/feedback`, posted from the browser).
 

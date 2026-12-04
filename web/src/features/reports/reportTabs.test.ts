@@ -23,7 +23,7 @@ it('first visit has one list tab, active', () => {
 it('defaultParams: last 3 years by year, over time, expenses by category, ranked breakdown', () => {
   expect(defaultParams('b1')).toEqual({
     budgetId: 'b1', period: 'last3y', step: 'year', mode: 'overTime', side: 'expense', groupBy: 'category',
-    selectedId: null, compare: null, spendingView: 'breakdown',
+    selectedId: null, compare: null, spendingView: 'breakdown', view: 'bars',
   })
 })
 
@@ -48,6 +48,13 @@ it('choose turns a tab into a report', () => {
   const id = store().tabs[0].id
   store().choose(id, 'spending')
   expect(store().tabs[0]).toMatchObject({ kind: 'spending', params: { period: 'thisYear', step: 'month', autoStep: true } })
+})
+
+it('choosing Cash flow opens on this year, month by month, as its card quotes', () => {
+  store().ensureFor('u1')
+  const id = store().tabs[0].id
+  store().choose(id, 'cashflow')
+  expect(store().tabs[0].params).toMatchObject({ period: 'thisYear', step: 'month' })
 })
 
 it('rename sets a title; a blank title goes back to the generated one', () => {
@@ -172,7 +179,7 @@ const storedParams = async (params: unknown) => {
 
 it('replaces unknown enum values with the defaults', async () => {
   const params = await storedParams({
-    budgetId: 'b1', period: 'forever', step: 'week', mode: 'pie', side: 'both', groupBy: 'account',
+    budgetId: 'b1', period: 'forever', step: 'week', mode: 'pie', side: 'both', groupBy: 'account', view: 3,
     selectedId: 42, from: 7, to: null,
   })
   expect(params).toEqual(defaultParams('b1'))
@@ -181,7 +188,7 @@ it('replaces unknown enum values with the defaults', async () => {
 it('keeps valid stored values', async () => {
   const kept = {
     budgetId: null, period: 'custom', from: '2024-03-01', to: '2025-02-01', step: 'quarter', mode: 'compare',
-    side: 'income', groupBy: 'payee', spendingView: 'trend', selectedId: 'cat-1', compare: [2024, 2026],
+    side: 'income', groupBy: 'payee', spendingView: 'trend', selectedId: 'cat-1', compare: [2024, 2026], view: 'flow',
   }
   expect(await storedParams(kept)).toEqual(kept)
 })
@@ -210,7 +217,7 @@ it(`caps tabs at ${MAX_REPORT_TABS}`, () => {
 })
 
 const names = {
-  report: { list: 'New tab', spending: 'Spending', networth: 'Net worth' },
+  report: { list: 'New tab', spending: 'Spending', cashflow: 'Cash flow', networth: 'Net worth' },
   rows: { 'cat-food': 'Groceries' } as Record<string, string>,
   versus: (later: number, earlier: number) => `${later} vs ${earlier}`,
 }

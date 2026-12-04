@@ -9,13 +9,13 @@ vi.mock('@/lib/metrics', async (importOriginal) => ({
   trackEvent: vi.fn(),
 }))
 
+const card = () => screen.findByRole('button', { name: /Am I getting richer or poorer/ })
+
 beforeEach(() => {
   localStorage.clear()
   useReportTabs.setState({ userId: null, tabs: [], activeId: '' })
   setViewport(true)
 })
-
-const card = () => screen.findByRole('button', { name: /Am I getting richer or poorer/ })
 
 it('a user with no transactions sees the empty state on every card, without errors', async () => {
   const errors = vi.spyOn(console, 'error')
@@ -29,7 +29,7 @@ it('a user with no transactions sees the empty state on every card, without erro
     ),
   )
   renderReports()
-  for (const name of [/What do I spend money on/, /Am I getting richer or poorer/]) {
+  for (const name of [/What do I spend money on/, /Do I earn more than I spend/, /Am I getting richer or poorer/]) {
     expect(await within(await screen.findByRole('button', { name })).findByText('No transactions yet')).toBeInTheDocument()
   }
   expect(errors).not.toHaveBeenCalled()

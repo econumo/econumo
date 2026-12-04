@@ -1,4 +1,4 @@
-import type { NetWorthAccountDto, NetWorthReportDto, ReportRowDto } from '@/api/dto/report'
+import type { FlowReportDto, NetWorthAccountDto, NetWorthReportDto, ReportRowDto } from '@/api/dto/report'
 import type { Id } from '@/api/types'
 import { abs, add, cmp, div, isNegative, isZero, mul, sub } from '@/lib/decimal'
 import { monthDiff } from '@/features/budgets/planMath'
@@ -125,6 +125,30 @@ export function changeRows(
     .sort((x, y) => cmp(abs(y.diff), abs(x.diff)))
 }
 
+export interface CashFlowMonth {
+  month: string
+  income: string
+  spent: string
+  saved: string
+  transfersIn: string
+  transfersOut: string
+}
+
+export function cashFlow(report: FlowReportDto): CashFlowMonth[] {
+  return report.months.map((month, i) => {
+    const income = sum(report.income.map((r) => r.amounts[i] ?? '0'))
+    const spent = sum(report.expense.map((r) => r.amounts[i] ?? '0'))
+    return {
+      month,
+      income,
+      spent,
+      saved: sub(income, spent),
+      transfersIn: report.transfersIn[i] ?? '0',
+      transfersOut: report.transfersOut[i] ?? '0',
+    }
+  })
+}
+
 export function netWorthSeries(
   report: NetWorthReportDto,
   groupOf: (a: NetWorthAccountDto) => { id: string; name: string },
@@ -185,5 +209,123 @@ export function netWorthInsight(total: string[]): Insight {
   return {
     key: isNegative(change) ? 'reports.insight.networth_down' : 'reports.insight.networth_up',
     params: { amount: abs(change) },
+  }
+}
+
+
+export const FLOW_HUB = '__income'
+export const FLOW_BALANCE = '__balance'
+export const FLOW_SAVED = '__saved'
+export const FLOW_REMAINING = '__remaining'
+export const FLOW_TO_SAVINGS = '__toSavings'
+export const FLOW_STAYED = '__stayed'
+export const FLOW_OTHER_INCOME = '__otherIncome'
+export const FLOW_OTHER_EXPENSE = '__otherExpense'
+export const FLOW_OTHER_REFUNDS = '__otherRefunds'
+export const FLOW_OTHER_INCOME_OUT = '__otherIncomeOut'
+export const FLOW_TRANSFER_IN = '__transferIn'
+export const FLOW_TRANSFER_OUT = '__transferOut'
+const FLOW_TOP_INCOME = 5
+const FLOW_TOP_EXPENSE = 6
+const FLOW_TOP_REVERSED = 3
+
+export interface FlowNode {
+  id: string
+  kind: 'income' | 'expense' | 'special'
+  /** the row's own name and kind; special nodes are named by the caller */
+  name: string
+  rowKind: string
+  value: string
+  /** an expense row drawn as a source (refunds over spending), or an income row drawn as an outflow */
+  reversed?: boolean
+}
+
+export interface FlowGraph {
+  /** false when anything but income feeds the hub (transfers in, refunds, a balance draw) or an income row leaves it */
+  hubIncomeOnly: boolean
+  nodes: FlowNode[]
+  links: { source: number; target: number; value: string }[]
+}
+
+const positive = (v: string) => (cmp(v, 0) > 0 ? v : '0')
+
+interface RowTotal {
+  r: ReportRowDto
+  total: string
+  i: number
+}
+
+const totals = (rows: ReportRowDto[]): RowTotal[] => rows.map((r, i) => ({ r, total: sum(r.amounts), i }))
+
+function flowSide(rows: RowTotal[], n: number, kind: FlowNode['kind'], otherId: string): FlowNode[] {
+  const ranked = rows.filter((x) => cmp(x.total, 0) > 0).sort((a, b) => cmp(b.total, a.total) || a.i - b.i)
+  const top = ranked.slice(0, n)
+  const rest = sum(ranked.slice(n).map((x) => x.total))
+  const nodes: FlowNode[] = top.map((x) => ({ id: x.r.id, kind, name: x.r.name, rowKind: x.r.kind, value: x.total }))
+  if (cmp(rest, 0) > 0) nodes.push({ id: otherId, kind, name: '', rowKind: '', value: rest })
+  return nodes
+}
+
+// A Sankey has no negative flows: a row netting below zero (refunds over
+// spending, a debt's opening balance as negative income) crosses to the other
+// side, so both sides still add up to the headline's income minus spending.
+function reversedRows(rows: RowTotal[], kind: FlowNode['kind'], otherId: string): FlowNode[] {
+  const ranked = rows.filter((x) => cmp(x.total, 0) < 0).sort((a, b) => cmp(a.total, b.total) || a.i - b.i)
+  const nodes: FlowNode[] = ranked
+    .slice(0, FLOW_TOP_REVERSED)
+    .map((x) => ({ id: x.r.id, kind, name: x.r.name, rowKind: x.r.kind, value: abs(x.total), reversed: true }))
+  const rest = abs(sum(ranked.slice(FLOW_TOP_REVERSED).map((x) => x.total)))
+  if (cmp(rest, 0) > 0) nodes.push({ id: otherId, kind, name: '', rowKind: '', value: rest, reversed: true })
+  return nodes
+}
+
+/**
+ * The Flow view: income rows and transfers in -> the hub -> expense rows,
+ * transfers out and what was left. What was left is "Saved" (income minus
+ * spending) only when no transfer crossed the scope; otherwise it is what
+ * remained after them. In a budget with savings members it splits into what
+ * moved to them (Plan's Saved, never below zero) and what stayed in everyday
+ * accounts. Whenever the outflows exceed the inflows, "From balance" covers
+ * the gap, so the hub's two sides always add up.
+ */
+export function flowGraph(report: FlowReportDto, budget: boolean): FlowGraph {
+  const incomeRows = totals(report.income)
+  const expenseRows = totals(report.expense)
+  const income = flowSide(incomeRows, FLOW_TOP_INCOME, 'income', FLOW_OTHER_INCOME)
+  const expense = flowSide(expenseRows, FLOW_TOP_EXPENSE, 'expense', FLOW_OTHER_EXPENSE)
+  const refunds = reversedRows(expenseRows, 'expense', FLOW_OTHER_REFUNDS)
+  const incomeOut = reversedRows(incomeRows, 'income', FLOW_OTHER_INCOME_OUT)
+  const special = (id: string, value: string): FlowNode[] => (cmp(value, 0) > 0 ? [{ id, kind: 'special', name: '', rowKind: '', value }] : [])
+  const transferIn = special(FLOW_TRANSFER_IN, positive(sum(report.transfersIn)))
+  const transferOut = special(FLOW_TRANSFER_OUT, positive(sum(report.transfersOut)))
+  // a savings member with a plan but no activity moved nothing: one Saved node then
+  const moved = budget ? positive(sum(report.savings.flatMap((r) => r.amounts))) : '0'
+  const split = cmp(moved, 0) > 0
+  const inflow = sum([...income, ...refunds, ...transferIn].map((x) => x.value))
+  const outflow = sum([...expense, ...incomeOut, ...transferOut].map((x) => x.value))
+  const left = sub(inflow, add(outflow, moved))
+  const balance = special(FLOW_BALANCE, positive(sub('0', left)))
+  const transfers = transferIn.length > 0 || transferOut.length > 0
+  const sources = [...income, ...refunds, ...transferIn, ...balance]
+  const outputs = [
+    ...expense,
+    ...incomeOut,
+    ...transferOut,
+    ...(split
+      ? [...special(FLOW_TO_SAVINGS, moved), ...special(FLOW_STAYED, positive(left))]
+      : special(transfers ? FLOW_REMAINING : FLOW_SAVED, positive(left))),
+  ]
+  if (sources.length === 0 || outputs.length === 0) return { hubIncomeOnly: true, nodes: [], links: [] }
+  const hubValue = sum(sources.map((x) => x.value))
+  const nodes = [...sources, { id: FLOW_HUB, kind: 'special' as const, name: '', rowKind: '', value: hubValue }, ...outputs]
+  const hub = sources.length
+  return {
+    // the hub equals the headline's Income only while no income row leaves it either
+    hubIncomeOnly: incomeOut.length === 0 && sources.every((x) => x.kind === 'income'),
+    nodes,
+    links: [
+      ...sources.map((x, i) => ({ source: i, target: hub, value: x.value })),
+      ...outputs.map((x, i) => ({ source: hub, target: hub + 1 + i, value: x.value })),
+    ],
   }
 }

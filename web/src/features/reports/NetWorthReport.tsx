@@ -12,7 +12,6 @@ import type { NetWorthAccountDto } from '@/api/dto/report'
 import { Button } from '@/components/ui/button'
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import type { ChartConfig } from '@/components/ui/chart'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
 import { useUserData } from '@/features/user/queries'
 import { useIsPhone } from '@/hooks/useIsPhone'
@@ -29,6 +28,7 @@ import { NAME_COL } from '@/features/budgets/monthLayout'
 import { addMonths } from '@/features/budgets/planMath'
 import { ReportTransactionsDialog } from './ReportTransactionsDialog'
 import type { AccountsDrill } from './ReportTransactionsDialog'
+import { ScopePicker } from './ReportFilters'
 import { useReportTabs } from './reportTabs'
 import type { ReportParams, ReportTab } from './reportTabs'
 
@@ -99,30 +99,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
   const [drill, setDrill] = useState<AccountsDrill | null>(null)
   const preset = PRESETS.find((o) => o.value === p.period) ?? PRESETS[1]
 
-  const scopePicker = (budgets ?? []).length === 0 ? null : (
-    <Select
-      value={p.budgetId ?? MINE}
-      onValueChange={(v) => {
-        const budgetId = v === MINE ? null : v
-        setRange(null)
-        setParams({ budgetId })
-        trackEvent(METRICS.REPORTS_CHANGE_SCOPE, { scope: budgetId ? 'budget' : 'mine' })
-      }}
-    >
-      <SelectTrigger
-        aria-label={t('reports.list.scope')}
-        className="h-7 w-auto gap-1 border-0 bg-transparent px-1.5 text-sm text-muted-foreground shadow-none hover:text-foreground dark:bg-transparent"
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent align="end">
-        <SelectItem value={MINE}>{t('reports.list.scope_mine')}</SelectItem>
-        {(budgets ?? []).map((b) => (
-          <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
+  const scopePicker = <ScopePicker tab={tab} onChange={() => setRange(null)} />
 
   const periodPicker = (
     <div role="radiogroup" aria-label={t('reports.networth.period')} className="flex gap-0.5 text-xs">

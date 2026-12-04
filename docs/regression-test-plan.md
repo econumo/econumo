@@ -3617,8 +3617,8 @@ a second budget member account in USD, before running these.
 
 ## 10a. Reports
 
-- [ ] The report list offers "What do I spend money on?", "Am I getting richer
-      or poorer?" and "Suggest a report"; Suggest a report opens the feedback
+- [ ] The report list offers "What do I spend money on?", "Do I earn more than I
+      spend?", "Am I getting richer or poorer?" and "Suggest a report"; Suggest a report opens the feedback
       form on the feature-request type (no card when `ECONUMO_FEEDBACK=false`) 📱
 - [ ] **Entry point**: Reports is a chart icon right before the sync button in the
       sidebar footer (expanded, collapsed rail, and the phone menu); there is no
@@ -3731,6 +3731,58 @@ tag, and a budget with a planned limit on one category.
 - [ ] Light and dark theme: bars, outline, planned line, change colours and
       table stay readable. 📱 At 390px the controls wrap, the chart fits
       the width and the table shows Name, the later period and Change %.
+- [ ] **Cash flow, layout**: the answer comes first, as on Net worth: the
+      period ("Jan – Dec 2026"), then the amount large ("13,379.36 $ saved";
+      red "… overspent" when spending is higher), then "N% of income" (left
+      out when overspent or there is no income) with the Income and Spent
+      totals. The scope picker is a quiet control at the top right; Bars /
+      Flow, the period and Month / Quarter / Year share one row under the
+      headline as small chips (the selected one tinted, no filled pill), and
+      the arrow keys move between chips. A period with only transfers says
+      "Only transfers in this period". Amounts show cents. 📱
+- [ ] Choosing the Cash flow card opens it on This year, by month (the
+      months the card quotes); an existing Cash flow tab keeps its settings.
+- [ ] **Cash flow, Bars**: per step bucket, income (green) above the zero
+      line, spending (orange) below, and a thin dashed "Net saved" line with
+      no dots (a dot appears on the hovered bucket only). The tooltip names
+      the bucket's months ("Dec 2026 so far" for the running one) with its
+      exact Income, Spent and signed Saved.
+- [ ] Cash flow table: one row per bucket, newest first: Period, Income,
+      Spent, Saved (green "+", red "−" for a month that spent more than it
+      earned). "Transferred in / out" columns appear only when money moved
+      in or out of the scope's accounts (hidden at 390px). The running
+      bucket ends in "*" and the footnote says its figures are so far;
+      nothing is projected. "Show N more" after 12 rows.
+- [ ] **Cash flow matches Plan**: in a budget scope, Month step, the Income
+      and Spent of one month equal the Plan page's income and expense row
+      totals for that month (an account's opening balance appears as
+      Uncategorized income in its creation month on both screens).
+- [ ] **Flow (Sankey)**, desktop only: Bars / Flow switch; Flow draws the
+      top 5 income rows (+ "Other income") and "Transferred in" into the
+      hub, then out to the top 6 expense rows (+ "Everything else"),
+      "Transferred out" and what was left; transfer nodes appear only when
+      non-zero. What was left reads "Saved" and equals the headline when no
+      transfer crossed the scope, and "Remaining after transfers" when one
+      did. In a budget with savings members it splits into "Moved to
+      savings accounts" and "Stayed in everyday accounts"; a budget where
+      nothing moved to savings (no savings members, or none with money
+      moved in) shows one node. When the outflows are higher than the
+      inflows, a "From balance" source covers the gap and nothing is shown
+      as saved. A category whose refunds exceed its spending in the period
+      feeds the hub as "{name} refunds" (an income row below zero leaves it),
+      so Saved still equals income minus spending. The hub reads "Income"
+      (equal to the headline Income) when only income feeds it, "Available"
+      otherwise. In Flow, Month / Quarter / Year sits right above the table,
+      whose rows it sets; Group by (My accounts) regroups the rows.
+- [ ] A quarter or year cut by a Custom period is named by the months it
+      covers in the table and on the chart ("Feb – Mar 2026", not "Q1 2026").
+- [ ] Offline, a Cash flow or Spending tab switched to a scope or period
+      never loaded on this device says the data isn't available without a
+      connection, never the previous scope's figures.
+- [ ] 📱 At 390px the Bars / Flow switch is not shown, a tab left in Flow
+      on desktop opens as Bars, and the chart and four table columns fit
+      the width. Light and dark theme: bars, line, Sankey labels and links
+      stay readable.
 - [ ] **Net worth**: one line for the total with a soft fill under it (no
       stacked colours, no legend); hovering a month shows each folder (My
       accounts) or person (budget) with its amount and the Total at the

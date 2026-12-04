@@ -2172,7 +2172,8 @@
     },
     "kind": {
       "networth": "Nettovermögen",
-      "spending": "Ausgaben"
+      "spending": "Ausgaben",
+      "cashflow": "Cashflow"
     },
     "list": {
       "choose": "Bericht wählen",
@@ -2186,7 +2187,11 @@
       "networth_down": "Minus {amount} in diesem Jahr",
       "networth_flat": "Keine Veränderung in diesem Jahr",
       "spending_q": "Wofür gebe ich Geld aus, und wie verändert sich das?",
-      "spent_caption": "{year} ausgegeben"
+      "cashflow_q": "Verdiene ich mehr, als ich ausgebe?",
+      "spent_caption": "{year} ausgegeben",
+      "saved_caption": "{year} gespart",
+      "overspent_caption": "{year} zu viel ausgegeben",
+      "saved_rate": "{rate} % des Einkommens"
     },
     "period": {
       "quarter": "Q{quarter} {year}"
@@ -2287,6 +2292,35 @@
       "annual_change": "Änderung zum Vorjahr",
       "to_date": "Bis heute",
       "incomplete_history": "Für den Vergleich dieses Zeitraums liegen nicht genügend frühere Daten vor."
+    },
+    "cashflow": {
+      "view": "Ansicht",
+      "view_bars": "Balken",
+      "view_flow": "Fluss",
+      "col_period": "Zeitraum",
+      "income": "Einnahmen",
+      "available": "Verfügbar",
+      "spent": "Ausgegeben",
+      "saved": "Gespart",
+      "spending": "Ausgaben",
+      "net_saved": "Netto gespart",
+      "transfers_in": "Eingehende Überweisungen",
+      "transfers_out": "Ausgehende Überweisungen",
+      "chart": "Cashflow-Diagramm",
+      "flow_chart": "Geldfluss",
+      "from_balance": "Aus dem Guthaben",
+      "to_savings": "Auf Sparkonten übertragen",
+      "stayed": "Auf Alltagskonten geblieben",
+      "other_income": "Sonstige Einnahmen",
+      "running_note": "* {period} ist noch nicht vorbei: Die Zahlen sind der bisherige Stand.",
+      "flow_note": "Der Fluss umfasst den ganzen Zeitraum: woher die Einnahmen kamen und wohin sie gingen.",
+      "caption_saved": "gespart",
+      "caption_overspent": "zu viel ausgegeben",
+      "only_transfers": "In diesem Zeitraum nur Überweisungen",
+      "so_far": "{period}, bisheriger Stand",
+      "remaining": "Übrig nach Überweisungen",
+      "refunds": "Erstattungen: {name}",
+      "other_refunds": "Weitere Erstattungen"
     },
     "drill": {
       "unsupported": "Diese Transaktionen können hier nicht aufgelistet werden. Öffne die Budget-Seite, um sie zu sehen.",

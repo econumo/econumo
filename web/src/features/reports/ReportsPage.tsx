@@ -16,6 +16,7 @@ import { TabBar } from './TabBar'
 import { flowReportQuery, useReportBudgets } from './queries'
 import { compareYearsOf, flowQueryArgs } from './reportPeriod'
 import { SpendingReport } from './SpendingReport'
+import { CashFlowReport } from './CashFlowReport'
 import { NetWorthReport } from './NetWorthReport'
 import { findRow, spendingRowName } from './reportRows'
 
@@ -46,7 +47,17 @@ function ReportBody({ tab }: { tab: ReportTab }) {
       </div>
     )
   }
-  return <NetWorthReport tab={tab} />
+  if (tab.kind === 'cashflow') {
+    return (
+      <div className="flex flex-col gap-3">
+        <h2 className="text-lg font-normal">{t(REPORT_QUESTION.cashflow)}</h2>
+        <CashFlowReport tab={tab} />
+      </div>
+    )
+  }
+  return (
+    <NetWorthReport tab={tab} />
+  )
 }
 
 export function ReportsPage() {
@@ -98,7 +109,7 @@ export function ReportsPage() {
     const params = tab.params.mode === 'compare' ? { ...tab.params, compare: compareYearsOf(tab.params, new Date(), budget) } : tab.params
     const name = selectedNames.get(tab.id)
     return tabTitle({ ...tab, params }, {
-      report: { list: t('reports.tabs.new'), spending: t('reports.kind.spending'), networth: t('reports.kind.networth') },
+      report: { list: t('reports.tabs.new'), spending: t('reports.kind.spending'), cashflow: t('reports.kind.cashflow'), networth: t('reports.kind.networth') },
       rows: params.selectedId && name ? { [params.selectedId]: name } : {},
       versus: (later, earlier) => t('reports.tabs.versus', { later, earlier }),
     })
