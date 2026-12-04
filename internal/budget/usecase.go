@@ -39,16 +39,23 @@ type Service struct {
 	tx          port.TxRunner
 	clock       port.Clock
 
-	txLabels  TransactionLabels
-	recurring RecurringSource
-	debts     DebtSource
-	newIcons  CreatedIcons
+	reportLabels ReportLabelLookup
+	txLabels     TransactionLabels
+	recurring    RecurringSource
+	debts        DebtSource
+	newIcons     CreatedIcons
 
 	// shiftedConvertor/shiftedRates convert periods starting on a day other than
 	// the 1st at the rates inside each window; nil falls back to the defaults.
 	shiftedConvertor Convertor
 	shiftedRates     AverageRateLookup
 }
+
+type ReportLabelLookup interface {
+	LabelListView(context.Context, string) ([]model.LabelViewRow, error)
+}
+
+func (s *Service) SetReportLabels(l ReportLabelLookup) { s.reportLabels = l }
 
 // SetTransactionLabels wires the label lookup. It is a setter rather
 // than a constructor parameter because the transaction repo that backs it is

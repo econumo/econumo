@@ -1,6 +1,7 @@
 package model
 
 type GetFlowReportRequest struct {
+	LabelIds    string `json:"labelIds"`
 	BudgetId    string `json:"budgetId"`
 	From        string `json:"from"`
 	To          string `json:"to"`
@@ -37,6 +38,8 @@ type ReportChildRow struct {
 }
 
 type FlowReportResult struct {
+	// Present on label-filtered requests so a restored tab can drop obsolete IDs.
+	LabelIds     []string        `json:"labelIds,omitzero"`
 	Spending     *SpendingResult `json:"spending,omitempty"`
 	CurrencyId   string          `json:"currencyId"`
 	Months       []string        `json:"months"`
@@ -80,6 +83,9 @@ type GetNetWorthReportResult struct {
 }
 
 type SpendingResult struct {
+	ComparisonKind string `json:"comparisonKind,omitempty"`
+	LaterFrom      string `json:"laterFrom,omitempty"`
+	LaterTo        string `json:"laterTo,omitempty"`
 	// Completed reporting months used for the final bucket's estimate. Zero when only actuals are available.
 	EstimateMonths  int          `json:"estimateMonths"`
 	Step            string       `json:"step"`
@@ -101,21 +107,22 @@ type SpendingSide struct {
 }
 
 type SpendingReportRow struct {
-	OwnerUserId *string             `json:"ownerUserId,omitempty"`
-	Id          string              `json:"id"`
-	Kind        string              `json:"kind"`
-	Name        string              `json:"name"`
-	Icon        string              `json:"icon"`
-	FolderId    string              `json:"folderId,omitempty"`
-	FolderName  string              `json:"folderName,omitempty"`
-	Total       string              `json:"total"`
-	Previous    string              `json:"previous"`
-	Change      string              `json:"change"`
-	Pct         *float64            `json:"pct"`
-	Share       float64             `json:"share"`
-	MonthlyAvg  string              `json:"monthlyAvg"`
-	Buckets     []SpendingBucket    `json:"buckets"`
-	Children    []SpendingReportRow `json:"children"`
+	ComparisonTotal string              `json:"comparisonTotal,omitempty"`
+	OwnerUserId     *string             `json:"ownerUserId,omitempty"`
+	Id              string              `json:"id"`
+	Kind            string              `json:"kind"`
+	Name            string              `json:"name"`
+	Icon            string              `json:"icon"`
+	FolderId        string              `json:"folderId,omitempty"`
+	FolderName      string              `json:"folderName,omitempty"`
+	Total           string              `json:"total"`
+	Previous        string              `json:"previous"`
+	Change          string              `json:"change"`
+	Pct             *float64            `json:"pct"`
+	Share           float64             `json:"share"`
+	MonthlyAvg      string              `json:"monthlyAvg"`
+	Buckets         []SpendingBucket    `json:"buckets"`
+	Children        []SpendingReportRow `json:"children"`
 }
 
 type SpendingBucket struct {

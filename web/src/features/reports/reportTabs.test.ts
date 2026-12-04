@@ -22,7 +22,7 @@ it('first visit has one list tab, active', () => {
 
 it('defaultParams: last 3 years by year, over time, expenses by category, ranked breakdown', () => {
   expect(defaultParams('b1')).toEqual({
-    budgetId: 'b1', period: 'last3y', step: 'year', mode: 'overTime', side: 'expense', groupBy: 'category',
+    budgetId: 'b1', labelIds: [], period: 'last3y', step: 'year', mode: 'overTime', side: 'expense', groupBy: 'category',
     selectedId: null, compare: null, spendingView: 'breakdown', view: 'bars',
   })
 })
@@ -177,6 +177,12 @@ const storedParams = async (params: unknown) => {
   return store().tabs[0].params
 }
 
+it('sanitises persisted label ids independently of the label catalogue', async () => {
+  const id = 'abcdef00-0000-0000-0000-000000000001'
+  expect((await storedParams({ labelIds: [null, 1, id.toUpperCase(), 'deleted', id] })).labelIds).toEqual([id])
+  expect((await storedParams({ labelIds: id })).labelIds).toEqual([])
+})
+
 it('replaces unknown enum values with the defaults', async () => {
   const params = await storedParams({
     budgetId: 'b1', period: 'forever', step: 'week', mode: 'pie', side: 'both', groupBy: 'account', view: 3,
@@ -187,7 +193,7 @@ it('replaces unknown enum values with the defaults', async () => {
 
 it('keeps valid stored values', async () => {
   const kept = {
-    budgetId: null, period: 'custom', from: '2024-03-01', to: '2025-02-01', step: 'quarter', mode: 'compare',
+    budgetId: null, labelIds: ['30000000-0000-0000-0000-000000000001'], period: 'custom', from: '2024-03-01', to: '2025-02-01', step: 'quarter', mode: 'compare',
     side: 'income', groupBy: 'payee', spendingView: 'trend', selectedId: 'cat-1', compare: [2024, 2026], view: 'flow',
   }
   expect(await storedParams(kept)).toEqual(kept)

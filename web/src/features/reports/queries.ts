@@ -12,10 +12,10 @@ interface ReportQueryParams {
 }
 
 export function flowReportQuery(params: reportApi.FlowParams) {
-  const { budgetId, from, to, groupBy, step, compareYear } = params
+  const { budgetId, from, to, groupBy, step, compareYear, labelIds } = params
   return {
-    queryKey: [...queryKeys.reportFlow, budgetId ?? 'mine', from ?? '', to ?? '', groupBy ?? '', step ?? '', compareYear ?? ''],
-    queryFn: () => reportApi.getFlowReport({ budgetId, from, to, groupBy, step, compareYear }),
+    queryKey: [...queryKeys.reportFlow, budgetId ?? 'mine', from ?? '', to ?? '', groupBy ?? '', step ?? '', compareYear ?? '', ...(labelIds ? [labelIds] : [])],
+    queryFn: () => reportApi.getFlowReport({ budgetId, from, to, groupBy, step, compareYear, ...(labelIds && { labelIds }) }),
     staleTime: TEN_MINUTES,
   }
 }

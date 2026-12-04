@@ -116,7 +116,7 @@ function useBudgetRows(budgetId: Id | null, selectors: BudgetSelector[], from: s
   }
 }
 
-function useLocalRows(enabled: boolean, row: AccountsDrill | DrillRow, from: string, to: string) {
+function useLocalRows(enabled: boolean, row: AccountsDrill | DrillRow, from: string, to: string, labelIds: Id[]) {
   const transactionsQuery = useTransactions()
   const { data: transactions, isLoading, isError } = transactionsQuery
   // a device that never downloaded the list: paused offline, not loading and not empty
@@ -132,6 +132,7 @@ function useLocalRows(enabled: boolean, row: AccountsDrill | DrillRow, from: str
     const ids = isAccountsDrill(row) ? (row.kind === 'accounts' ? (row.accountIds ?? []) : [row.id]) : []
     return (transactions ?? [])
       .filter((tx) => {
+        if (labelIds.length && !tx.labelIds?.some(id => labelIds.includes(id))) return false
         const month = tx.date.slice(0, 7)
         if (month < first || month > last) return false
         // an account's own list: either side, whoever owns the account
@@ -153,12 +154,15 @@ function useLocalRows(enabled: boolean, row: AccountsDrill | DrillRow, from: str
       // the account page's order: day, then the account's own position within the day
       .sort((a, b) => compareTransactions(a, b, row.kind === 'account' ? row.id : undefined))
       .map((tx) => ({ view: enrichTransaction(tx, lookups), currencyId: undefined as Id | undefined, amount: undefined }))
-  }, [enabled, transactions, lookups, user, row, from, to, today])
+  }, [enabled, transactions, lookups, user, row, from, to, today, labelIds])
   return { isLoading: enabled && isLoading, isError: enabled && isError && !transactions, offline: enabled && unavailable, rows }
 }
 
-export function ReportTransactionsDialog({ budgetId, row, from, to, through, expected, onClose, onCloseAutoFocus }: {
+const EMPTY_LABELS: Id[] = []
+
+export function ReportTransactionsDialog({ labelIds = EMPTY_LABELS, budgetId, row, from, to, through, expected, onClose, onCloseAutoFocus }: {
   budgetId: Id | null
+  labelIds?: Id[]
   /** an account (or a set of them), or a report row: a category, tag, payee or envelope */
   row: AccountsDrill | DrillRow
   from: string
@@ -174,13 +178,17 @@ export function ReportTransactionsDialog({ budgetId, row, from, to, through, exp
   const accountsDrill = isAccountsDrill(row)
   // a budget lists a row with the Budget page's selectors; my accounts come from the local list
   const flowSelector = !accountsDrill && budgetId ? budgetSelector(row) : null
-  const selectors: BudgetSelector[] = accountsDrill
-    ? (row.kind === 'savings' ? [row.id] : (row.savingsIds ?? [])).map((accountId) => ({ accountId }))
-    : flowSelector ? [flowSelector] : []
+  let selectors: BudgetSelector[] = []
+  if (accountsDrill) {
+    const accounts = row.kind === 'savings' ? [row.id] : row.savingsIds ?? []
+    selectors = accounts.map(accountId => ({ accountId }))
+  } else if (flowSelector) {
+    selectors = labelIds.length ? labelIds.map(labelId => ({ ...flowSelector, labelId, reportRow: true })) : [flowSelector]
+  }
   const supported = accountsDrill || budgetId === null || flowSelector !== null
   const local = accountsDrill ? row.kind !== 'savings' : budgetId === null
   const budgetRows = useBudgetRows(budgetId, selectors, from, to)
-  const localRows = useLocalRows(local, row, from, to)
+  const localRows = useLocalRows(local, row, from, to, labelIds)
   const isLoading = budgetRows.isLoading || localRows.isLoading
   const isError = budgetRows.isError || localRows.isError
   const offline = budgetRows.offline || localRows.offline

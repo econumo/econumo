@@ -24,14 +24,19 @@ function query(entries: Record<string, string | null | undefined>): string {
 export interface FlowParams extends ReportParams {
   groupBy?: GroupBy
   step?: 'auto' | 'month' | 'quarter' | 'year'
+  labelIds?: string
   compareYear?: string
 }
 
 export async function getFlowReport(p: FlowParams): Promise<FlowReportDto> {
   const response = await api.get<Envelope<{ item: FlowReportDto }>>(
-    apiUrl(`/api/v1/report/get-flow-report${query({ budgetId: p.budgetId, from: p.from, to: p.to, groupBy: p.groupBy, step: p.step, compareYear: p.compareYear })}`),
+    apiUrl(`/api/v1/report/get-flow-report${query({ budgetId: p.budgetId, from: p.from, to: p.to, groupBy: p.groupBy, step: p.step, compareYear: p.compareYear, labelIds: p.labelIds })}`),
   )
-  return response.data.data.item
+  const item = response.data.data.item
+  // An older server ignores labelIds. Caching its range total under a filtered
+  // key would keep showing the wrong figure even after the backend upgrades.
+  if (p.labelIds && !Array.isArray(item.labelIds)) throw new Error('Flow report lacks applied label IDs')
+  return item
 }
 
 export async function getNetWorthReport(p: ReportParams): Promise<NetWorthReportDto> {

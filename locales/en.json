@@ -2267,6 +2267,7 @@
       "no_tag": "No tag",
       "total": "Total",
       "projected": "Estimate",
+      "label_plan_note": "Plans apply to the whole budget row.",
       "planned": "Planned",
       "legend": "Legend",
       "chart": "Chart",

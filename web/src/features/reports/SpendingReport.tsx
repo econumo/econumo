@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChartBar, ChartColumn, ChevronDown, Columns3, List, X } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -47,6 +47,12 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
   const args = flowQueryArgs(stored, today, budget)
   // a budget's end month and start day shape the request, so a budget scope waits for the list
   const report = useFlowReport({ ...args, enabled: !stored.budgetId || !!budgets || budgetsQuery.isError })
+  const applied = report.isPlaceholderData ? undefined : report.data?.labelIds
+  useEffect(() => {
+    if (!applied) return
+    const visible = stored.labelIds.filter(id => applied.includes(id))
+    if (visible.length !== stored.labelIds.length) useReportTabs.getState().setParams(tab.id, { labelIds: visible })
+  }, [applied, stored.labelIds, tab.id])
   const unavailable = useUnavailableOffline(report)
   const data = report.isPlaceholderData ? undefined : report.data?.spending
   const p = { ...stored, step: data?.step ?? (args.step === 'auto' ? stored.step : args.step ?? stored.step) }
@@ -111,9 +117,9 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
     ? new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short', year: 'numeric' }).formatRange(
       localDate(periodWindow(data.previousFrom, budget?.periodStartDay ?? 1).start), localDate(data.previousThrough))
     : labels.range([data.previousFrom, data.previousTo]))
-  const top = side?.rows[0]
   return <div className="flex min-w-0 flex-col gap-4">
     <ReportFilters tab={tab} showSide showGroupBy showStep={false} showPeriod={view !== 'compare'} />
+    {!!p.budgetId && p.labelIds.length > 0 && <p className="text-xs text-muted-foreground">{t('reports.spending.label_plan_note')}</p>}
     <ReportUpdatedAt query={report} />
     <div ref={card} className="min-w-0 scroll-mt-3 rounded-2xl bg-econumo-card">
       {data && summary && side && side.rows.length > 0 && <section aria-label={t('reports.spending.headline')} className="px-4 pt-4 pb-2 sm:px-5 sm:pt-5">
@@ -151,9 +157,11 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
           <span className="text-xs text-muted-foreground sm:text-sm">{t('reports.spending.col_avg')} <span className="tabular-nums text-foreground" title={money(summary.monthlyAvg)}>{whole(summary.monthlyAvg)}</span></span>
         </div>
         <p className="mt-2 text-xs text-muted-foreground sm:text-sm">
-          {comparisonPeriod ? <><Change row={summary} side={p.side} money={whole} headline /> {t('reports.spending.vs', { period: comparisonPeriod })}</>
-            : p.period !== 'all' || p.mode === 'compare' ? t('reports.spending.incomplete_history')
-            : top && !found ? t('reports.insight.spending_top', { name: nameOf(top), amount: whole(top.total), share: Math.round(top.share) }) : null}
+          {data.comparisonKind === 'inRangeYears' && data.laterFrom ? <>
+            {t('reports.tabs.versus', { later: data.laterFrom.slice(0, 4), earlier: data.previousFrom.slice(0, 4) })}{' · '}
+            <Change row={summary} side={p.side} money={whole} headline />
+          </> : comparisonPeriod ? <><Change row={summary} side={p.side} money={whole} headline /> {t('reports.spending.vs', { period: comparisonPeriod })}</>
+            : t('reports.spending.incomplete_history')}
         </p>
       </section>}
       <div className="px-3 sm:px-5">
@@ -196,7 +204,7 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
       select(key)
       if (card.current && card.current.getBoundingClientRect().top < 0) card.current.scrollIntoView({ block: 'start' })
     }} />)}
-    {drill && report.data && <ReportTransactionsDialog budgetId={p.budgetId} row={drill.row} through={drill.through} from={drill.from} to={drill.to}
+    {drill && report.data && <ReportTransactionsDialog labelIds={p.labelIds} budgetId={p.budgetId} row={drill.row} through={drill.through} from={drill.from} to={drill.to}
       expected={{ amount: drill.amount, currencyId: report.data.currencyId }} onClose={() => setDrill(null)} onCloseAutoFocus={(event) => {
         if (!returnFocus.current?.isConnected) return
         event.preventDefault()

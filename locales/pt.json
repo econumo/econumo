@@ -2267,6 +2267,7 @@
       "no_tag": "Sem etiqueta",
       "total": "Total",
       "projected": "Estimativa",
+      "label_plan_note": "Os montantes planeados aplicam-se à linha inteira do orçamento.",
       "planned": "Planeado",
       "legend": "Legenda",
       "chart": "Gráfico",

@@ -2895,6 +2895,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Actual transactions for a report row, optionally restricted by labelId",
+                        "name": "reportRow",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "Label id",
                         "name": "labelId",
@@ -11774,6 +11780,12 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "description": "Match any visible label (comma-separated UUIDs, up to 50)",
+                        "name": "labelIds",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "category (default), tag or payee; budget scope supports category only",
                         "name": "groupBy",
                         "in": "query"
@@ -17898,6 +17910,13 @@ const docTemplate = `{
                         "$ref": "#/definitions/model.ReportRow"
                     }
                 },
+                "labelIds": {
+                    "description": "Present on label-filtered requests so a restored tab can drop obsolete IDs.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "months": {
                     "type": "array",
                     "items": {
@@ -20787,6 +20806,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/model.SpendingReportRow"
                     }
                 },
+                "comparisonTotal": {
+                    "type": "string"
+                },
                 "folderId": {
                     "type": "string"
                 },
@@ -20831,6 +20853,9 @@ const docTemplate = `{
                 "comparable": {
                     "type": "boolean"
                 },
+                "comparisonKind": {
+                    "type": "string"
+                },
                 "estimateMonths": {
                     "description": "Completed reporting months used for the final bucket's estimate. Zero when only actuals are available.",
                     "type": "integer"
@@ -20843,6 +20868,12 @@ const docTemplate = `{
                 },
                 "income": {
                     "$ref": "#/definitions/model.SpendingSide"
+                },
+                "laterFrom": {
+                    "type": "string"
+                },
+                "laterTo": {
+                    "type": "string"
                 },
                 "previousFrom": {
                     "type": "string"

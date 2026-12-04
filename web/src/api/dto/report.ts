@@ -29,6 +29,7 @@ export interface ReportRowDto {
 }
 
 export interface FlowReportDto {
+  labelIds?: Id[]
   spending?: SpendingDto
   currencyId: Id
   months: string[]
@@ -68,6 +69,7 @@ export interface SpendingBucketDto {
 }
 
 export interface SpendingRowDto {
+  comparisonTotal?: string
   ownerUserId?: Id
   id: string
   kind: string
@@ -92,6 +94,9 @@ export interface SpendingSideDto {
 }
 
 export interface SpendingDto {
+  comparisonKind?: 'inRangeYears'
+  laterFrom?: string
+  laterTo?: string
   estimateMonths?: number
   step?: 'month' | 'quarter' | 'year'
   through?: string

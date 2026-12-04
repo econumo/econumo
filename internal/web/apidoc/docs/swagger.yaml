@@ -1676,6 +1676,12 @@ definitions:
         items:
           $ref: '#/definitions/model.ReportRow'
         type: array
+      labelIds:
+        description: Present on label-filtered requests so a restored tab can drop
+          obsolete IDs.
+        items:
+          type: string
+        type: array
       months:
         items:
           type: string
@@ -3574,6 +3580,8 @@ definitions:
         items:
           $ref: '#/definitions/model.SpendingReportRow'
         type: array
+      comparisonTotal:
+        type: string
       folderId:
         type: string
       folderName:
@@ -3603,6 +3611,8 @@ definitions:
     properties:
       comparable:
         type: boolean
+      comparisonKind:
+        type: string
       estimateMonths:
         description: Completed reporting months used for the final bucket's estimate.
           Zero when only actuals are available.
@@ -3613,6 +3623,10 @@ definitions:
         type: string
       income:
         $ref: '#/definitions/model.SpendingSide'
+      laterFrom:
+        type: string
+      laterTo:
+        type: string
       previousFrom:
         type: string
       previousThrough:
@@ -6115,6 +6129,11 @@ paths:
         in: query
         name: envelopeId
         type: string
+      - description: Actual transactions for a report row, optionally restricted by
+          labelId
+        in: query
+        name: reportRow
+        type: boolean
       - description: Label id
         in: query
         name: labelId
@@ -11686,6 +11705,10 @@ paths:
           from)
         in: query
         name: compareYear
+        type: string
+      - description: Match any visible label (comma-separated UUIDs, up to 50)
+        in: query
+        name: labelIds
         type: string
       - description: category (default), tag or payee; budget scope supports category
           only

@@ -2267,6 +2267,7 @@
       "no_tag": "Sans étiquette",
       "total": "Total",
       "projected": "Estimation",
+      "label_plan_note": "Les montants prévus concernent toute la ligne du budget.",
       "planned": "Prévu",
       "legend": "Légende",
       "chart": "Graphique",

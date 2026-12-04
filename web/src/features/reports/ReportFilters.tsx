@@ -1,4 +1,11 @@
 import type { KeyboardEvent, ReactNode } from 'react'
+import { useState } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { PickerSheet } from '@/components/PickerSheet'
+import { CommandEmpty, CommandItem } from '@/components/ui/command'
+import { Button } from '@/components/ui/button'
+import { useLabels } from '@/features/classifications/queries'
+import { rankByName } from '@/lib/search'
 import { useTranslation } from 'react-i18next'
 import type { GroupBy } from '@/api/dto/report'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -8,7 +15,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import type { Step } from './reportMath'
 import { periodFrom } from './reportPeriod'
 import { useReportBudgets } from './queries'
-import { useReportTabs } from './reportTabs'
+import { MAX_REPORT_LABELS, useReportTabs } from './reportTabs'
 import type { ReportParams, ReportTab } from './reportTabs'
 
 const MINE = 'mine'
@@ -68,7 +75,8 @@ export function ScopePicker({ tab, onChange }: { tab: ReportTab; onChange?: () =
         const budgetId = v === MINE ? null : v
         onChange?.()
         // a selected row belongs to the scope it was picked in
-        useReportTabs.getState().setParams(tab.id, { budgetId, selectedId: null })
+        // a custom range may fall outside the new scope's months (an ended budget)
+        useReportTabs.getState().setParams(tab.id, { budgetId, selectedId: null, ...(p.period === 'custom' && { period: 'thisYear', from: undefined, to: undefined }) })
         trackEvent(METRICS.REPORTS_CHANGE_SCOPE, { scope: budgetId ? 'budget' : 'mine' })
       }}
     >
@@ -86,6 +94,37 @@ export function ScopePicker({ tab, onChange }: { tab: ReportTab; onChange?: () =
       </SelectContent>
     </Select>
   )
+}
+
+const REPORT_MONTHS_MAX = 240
+
+function LabelFilter({ ids, onChange }: { ids: string[]; onChange: (ids: string[]) => void }) {
+  const { t } = useTranslation()
+  const { data: labels } = useLabels()
+  const [open, setOpen] = useState(false)
+  const title = t('search.groups.labels')
+  const close = () => setOpen(false)
+  const selected = labels?.find(l => l.id === ids[0])
+  return <>
+    <button type="button" aria-haspopup="dialog" aria-expanded={open} disabled={!labels} onClick={() => setOpen(true)}
+      className={`${PILL} inline-flex items-center whitespace-nowrap`}>
+      {title}
+      {ids.length > 0 && <span className="max-w-28 truncate rounded bg-primary/10 px-1.5 text-xs text-foreground">{ids.length === 1 && selected ? selected.name : ids.length}</span>}
+      <ChevronDown className="size-3.5 text-muted-foreground" />
+    </button>
+    <PickerSheet open={open} onClose={close} title={title} searchLabel={t('accounts.page.toolbar.search')} focusSearch={false}
+      actions={<Button type="button" className="w-full" onClick={close}>{t('common.button.ok.label')}</Button>}>
+      {query => <>
+        <CommandEmpty>{t('common.list.list_empty')}</CommandEmpty>
+        {rankByName((labels ?? []).filter(l => !l.isArchived || ids.includes(l.id) || query.trim()), l => l.name, query).map(label => {
+          const checked = ids.includes(label.id)
+          return <CommandItem key={label.id} value={label.id} aria-checked={checked} data-checked={checked}
+            disabled={!checked && ids.length >= MAX_REPORT_LABELS}
+            onSelect={() => onChange(checked ? ids.filter(id => id !== label.id) : [...ids, label.id])}>{label.name}</CommandItem>
+        })}
+      </>}
+    </PickerSheet>
+  </>
 }
 
 const toMonthInput = (m: string | undefined) => (m ? m.slice(0, 7) : '')
@@ -109,6 +148,9 @@ export function ReportFilters({ tab, showSide = false, showStep = true, showGrou
   const thisMonth = lastReportingMonth(new Date(), budgets?.find((b) => b.id === p.budgetId))
   const known = p.budgetId === null || !budgets || budgets.some((b) => b.id === p.budgetId)
   const customTo = p.to && p.to < thisMonth ? p.to : thisMonth
+  // the report API refuses a range longer than 240 months
+  const earliestFrom = addMonths(customTo, -(REPORT_MONTHS_MAX - 1))
+  const latestTo = p.from && addMonths(p.from, REPORT_MONTHS_MAX - 1) < thisMonth ? addMonths(p.from, REPORT_MONTHS_MAX - 1) : thisMonth
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -189,6 +231,10 @@ export function ReportFilters({ tab, showSide = false, showStep = true, showGrou
             </SelectContent>
           </Select>
         ) : null}
+        {tab.kind === 'spending' && <LabelFilter ids={p.labelIds} onChange={labelIds => {
+          setParams({ labelIds })
+          trackEvent(METRICS.REPORTS_CHANGE_LABELS, { count: labelIds.length })
+        }} />}
         {showStep ? (
           <Segmented
             label={t('reports.filters.step')}
@@ -209,10 +255,11 @@ export function ReportFilters({ tab, showSide = false, showStep = true, showGrou
               type="month"
               className="h-8 rounded-full border bg-transparent px-3"
               value={toMonthInput(p.from)}
+              min={toMonthInput(earliestFrom)}
               max={toMonthInput(customTo)}
               onChange={(e) => {
                 const from = fromMonthInput(e.target.value)
-                if (from && from <= customTo) {
+                if (from && from <= customTo && from >= earliestFrom) {
                   setParams({ from })
                   trackEvent(METRICS.REPORTS_CHANGE_PERIOD, { period: 'custom' })
                 }
@@ -226,10 +273,10 @@ export function ReportFilters({ tab, showSide = false, showStep = true, showGrou
               className="h-8 rounded-full border bg-transparent px-3"
               value={toMonthInput(customTo)}
               min={toMonthInput(p.from)}
-              max={toMonthInput(thisMonth)}
+              max={toMonthInput(latestTo)}
               onChange={(e) => {
                 const to = fromMonthInput(e.target.value)
-                if (to && (!p.from || to >= p.from) && to <= thisMonth) {
+                if (to && (!p.from || to >= p.from) && to <= latestTo) {
                   setParams({ to: to === thisMonth ? undefined : to })
                   trackEvent(METRICS.REPORTS_CHANGE_PERIOD, { period: 'custom' })
                 }

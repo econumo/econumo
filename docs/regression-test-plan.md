@@ -3670,9 +3670,29 @@ tag, and a budget with a planned limit on one category.
       change, percent in parentheses and one localized comparison range ending
       at the earlier cutoff. A shifted budget uses its actual start day.
       Later transactions are excluded from each drill. An incomplete baseline
-      shows a history note and dashes. An unchanged amount has a neutral dash,
+      uses the two most recent complete January–December years inside the range
+      when available, in budget scope too: months before the budget's start count,
+      as they do in the range total, and the later year's December reporting
+      period must have closed. The headline keeps the
+      range total, Breakdown keeps range shares, and their changes and the
+      two Details columns compare the named years. With fewer than two full
+      years, the history note and dashes remain. An unchanged amount has a neutral dash,
       activity from zero is marked New, and bases under one currency unit have
       no percentage. Details retains currency precision. 📱
+- [ ] Previous-period history is available when the first matching transaction
+      touching the scope falls in or before the baseline’s first reporting
+      month. A subsequent month with no matches contributes zero. Verify the
+      same cutoff in Compare years and the selected row’s annual changes.
+- [ ] Select Business and Reimbursable in either scope. All three views,
+      estimates and drills include any matching transaction once, including
+      a charge with both labels. Check a tagged category child, an envelope
+      and an income row against their budget transaction lists. Plans disappear
+      with an explanation. Clearing Labels restores the unfiltered report.
+- [ ] 📱 At 390px the filter controls scroll in one row. The Labels sheet
+      finds archived labels by search and shows checked items. The closed
+      control shows the selection compactly. Reopen a tab named “Business +1”,
+      delete a label and verify that the remaining selection survives. Offline,
+      previously opened label combinations use their own cached results.
 - [ ] In Trend, a running month shows its actual with a dashed outline,
       an asterisk and “To date” in the caption and tooltip. Paying rent on
       the first never produces a monthly estimate, including offline. 📱

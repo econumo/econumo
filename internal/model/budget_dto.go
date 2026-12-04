@@ -817,6 +817,7 @@ type MoveElementResult struct{}
 
 // BudgetTransactionListRequest is the budget transaction-list query.
 type BudgetTransactionListRequest struct {
+	ReportRow     bool    `json:"reportRow,omitempty"`
 	BudgetId      string  `json:"budgetId"`
 	PeriodStart   string  `json:"periodStart"`
 	CategoryId    *string `json:"categoryId"`
