@@ -691,6 +691,7 @@
           "weekly": "elke week",
           "biweekly": "elke 2 weken",
           "monthly": "elke maand",
+          "bimonthly": "elke 2 maanden",
           "quarterly": "elk kwartaal",
           "yearly": "elk jaar",
           "none": "terugbetalen vóór een datum"
@@ -854,6 +855,7 @@
       "weekly": "Wekelijks",
       "biweekly": "Elke 2 weken",
       "monthly": "Maandelijks",
+      "bimonthly": "Elke 2 maanden",
       "quarterly": "Elke 3 maanden",
       "yearly": "Jaarlijks"
     },

@@ -691,6 +691,7 @@
           "weekly": "jede Woche",
           "biweekly": "alle 2 Wochen",
           "monthly": "jeden Monat",
+          "bimonthly": "alle 2 Monate",
           "quarterly": "jedes Quartal",
           "yearly": "jedes Jahr",
           "none": "Rückzahlung bis zu einem Datum"
@@ -854,6 +855,7 @@
       "weekly": "Wöchentlich",
       "biweekly": "Alle 2 Wochen",
       "monthly": "Monatlich",
+      "bimonthly": "Alle 2 Monate",
       "quarterly": "Alle 3 Monate",
       "yearly": "Jährlich"
     },

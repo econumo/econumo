@@ -691,6 +691,7 @@
           "weekly": "ogni settimana",
           "biweekly": "ogni 2 settimane",
           "monthly": "ogni mese",
+          "bimonthly": "ogni 2 mesi",
           "quarterly": "ogni trimestre",
           "yearly": "ogni anno",
           "none": "restituzione entro una data"
@@ -854,6 +855,7 @@
       "weekly": "Ogni settimana",
       "biweekly": "Ogni 2 settimane",
       "monthly": "Ogni mese",
+      "bimonthly": "Ogni 2 mesi",
       "quarterly": "Ogni 3 mesi",
       "yearly": "Ogni anno"
     },

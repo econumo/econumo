@@ -691,6 +691,7 @@
           "weekly": "toutes les semaines",
           "biweekly": "toutes les 2 semaines",
           "monthly": "tous les mois",
+          "bimonthly": "tous les 2 mois",
           "quarterly": "tous les trimestres",
           "yearly": "tous les ans",
           "none": "à rembourser avant une date"
@@ -854,6 +855,7 @@
       "weekly": "Toutes les semaines",
       "biweekly": "Toutes les 2 semaines",
       "monthly": "Tous les mois",
+      "bimonthly": "Tous les 2 mois",
       "quarterly": "Tous les 3 mois",
       "yearly": "Tous les ans"
     },

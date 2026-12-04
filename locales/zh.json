@@ -691,6 +691,7 @@
           "weekly": "每周",
           "biweekly": "每 2 周",
           "monthly": "每月",
+          "bimonthly": "每 2 个月",
           "quarterly": "每季度",
           "yearly": "每年",
           "none": "在指定日期前归还"
@@ -854,6 +855,7 @@
       "weekly": "每周",
       "biweekly": "每 2 周",
       "monthly": "每月",
+      "bimonthly": "每 2 个月",
       "quarterly": "每 3 个月",
       "yearly": "每年"
     },
