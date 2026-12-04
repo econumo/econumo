@@ -160,6 +160,16 @@ it('my accounts: excludes a transaction dated later in the active month', async 
   expect(screen.queryByText('august groceries')).toBeNull()
 })
 
+it('an account: a transaction dated after today is not listed, as the balance does not count it', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 7, 5, 12))
+  onTestFinished(() => { vi.useRealTimers() })
+  server.use(...coreHandlers({ accounts, transactions }))
+  renderDialog({ budgetId: null, row: cash, from: '2026-07-01', to: '2026-08-01' })
+  expect(await screen.findByText('coffee beans')).toBeInTheDocument()
+  expect(screen.queryByText('august groceries')).toBeNull()
+})
+
 const deletedNote = /deleted accounts are counted in the report/
 
 it('my accounts: no note while the listed transactions add up to the report figure', async () => {
