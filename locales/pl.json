@@ -2265,6 +2265,7 @@
       "no_tag": "Bez tagu",
       "total": "Razem",
       "projected": "Szacunek",
+      "label_plan_note": "Planowane kwoty dotyczą całego wiersza budżetu.",
       "planned": "Plan",
       "legend": "Legenda",
       "chart": "Wykres",

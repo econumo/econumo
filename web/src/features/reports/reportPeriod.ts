@@ -47,6 +47,7 @@ export function flowQueryArgs(p: ReportParams, today = new Date(), budget?: Budg
   const end = lastReportingMonth(today, budget)
   const last = p.period === 'custom' && p.to && p.to < end ? p.to : end
   const args: FlowParams = { budgetId: p.budgetId, groupBy, step: p.step }
+  if (p.labelIds?.length) args.labelIds = [...p.labelIds].sort().join(',')
   if (p.mode === 'compare') {
     const [earlier, later] = compareYearsOf(p, today, budget)
     const firstMonth = p.period === 'custom' && p.from?.slice(0, 4) === last.slice(0, 4) ? p.from.slice(5) : '01-01'

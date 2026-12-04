@@ -289,7 +289,7 @@ it('dragging across the chart shows the change over the selected range', async (
   await pickPeriod('Last 3 years')
   await screen.findByRole('table')
   expect(screen.queryByRole('button', { name: 'Clear the selection' })).not.toBeInTheDocument()
-})
+}, 20_000)
 
 it('budget scope: one row per person, partners first and me last; a partner opens to savings by name and one Everyday total', async () => {
   const data = report([

@@ -68,3 +68,22 @@ func init() {
 		}
 	}})
 }
+
+func init() {
+	register(Scenario{Name: "report_label_years", Calls: func() []Call {
+		const endpoint = "/api/v1/report/get-flow-report?from=2023-01-01&to=2024-12-01&step=year&labelIds="
+		txn := func(id, at, amount string, labels ...string) Call {
+			return Call{Label: "expense-" + at, Method: "POST", Path: "/api/v1/transaction/create-transaction", Auth: "owner", Body: map[string]any{
+				"id": id, "type": "expense", "accountId": OwnerAccount, "categoryId": CatFood, "tagId": TagWork, "amount": amount, "date": at + " 12:00:00", "labelIds": labels,
+			}}
+		}
+		return []Call{
+			txn("d0000000-0000-0000-0000-0000000000c1", "2023-01-15", "10", LabelWork),
+			txn("d0000000-0000-0000-0000-0000000000c2", "2024-04-10", "15", LabelWork, LabelPersonal),
+			{Label: "in-range-labelled", Method: "GET", Path: endpoint + LabelWork + "," + LabelPersonal, Auth: "owner"},
+			{Label: "budget-labelled", Method: "GET", Path: "/api/v1/report/get-flow-report?budgetId=" + Budget + "&from=2024-04-01&to=2024-04-01&step=month&labelIds=" + LabelPersonal, Auth: "owner"},
+			{Label: "budget-label-row", Method: "GET", Path: "/api/v1/budget/get-transaction-list?budgetId=" + Budget + "&periodStart=2024-04-01&reportRow=1&tagId=" + TagWork + "&categoryId=" + CatFood + "&labelId=" + LabelPersonal, Auth: "owner"},
+			{Label: "err:bad-label-ids", Method: "GET", Path: endpoint + "invalid", Auth: "owner"},
+		}
+	}})
+}

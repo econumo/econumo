@@ -2265,6 +2265,7 @@
       "no_tag": "Sin etiqueta",
       "total": "Total",
       "projected": "Estimación",
+      "label_plan_note": "Los importes previstos se aplican a toda la fila del presupuesto.",
       "planned": "Planificado",
       "legend": "Leyenda",
       "chart": "Gráfico",

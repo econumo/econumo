@@ -27,7 +27,7 @@ const transactions = [
   tx('t-in', { description: 'moved in', type: 'transfer', accountId: 'a-shared', accountRecipientId: 'a1', categoryId: null, payeeId: null, date: '2026-07-07 10:00:00' }),
 ]
 
-function renderDialog(props: { budgetId: string | null; row: AccountsDrill | DrillRow; from: string; to: string; expected?: { amount: string; currencyId: string } }) {
+function renderDialog(props: { labelIds?: string[]; budgetId: string | null; row: AccountsDrill | DrillRow; from: string; to: string; expected?: { amount: string; currencyId: string } }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
@@ -306,4 +306,32 @@ it('offline on a device that never downloaded the transactions, an account drill
   renderDialog({ budgetId: null, row: cash, from: '2026-07-01', to: '2026-08-01' })
   expect(await screen.findByTestId('offline-unavailable')).toBeInTheDocument()
   expect(screen.queryByText('List is empty')).toBeNull()
+})
+
+it('My accounts drills show a transaction matching either label once', async () => {
+  server.use(...coreHandlers({ accounts, transactions: [
+    tx('t-both', { description: 'both labels', labelIds: ['work', 'trip'] }),
+    tx('t-trip', { description: 'trip only', labelIds: ['trip'] }),
+    ...transactions,
+  ] }))
+  renderDialog({ budgetId: null, labelIds: ['work', 'trip'], row: food, from: '2026-07-01', to: '2026-07-01' })
+  expect(await screen.findAllByText('both labels')).toHaveLength(1)
+  expect(screen.getByText('trip only')).toBeInTheDocument()
+  expect(screen.queryByText('coffee beans')).toBeNull()
+})
+
+it('budget drills union the label queries for the exact nested row', async () => {
+  const asked: string[] = []
+  server.use(...coreHandlers(), http.get('*/api/v1/budget/get-transaction-list', ({ request }) => {
+    const q = new URL(request.url).searchParams
+    asked.push(['labelId', 'tagId', 'categoryId', 'reportRow'].map(key => q.get(key)).join('|'))
+    return HttpResponse.json({ data: { items: [{
+      id: 'both', author: partner, currencyId: 'cur-usd', amount: '13', description: 'labelled fare',
+      category: null, payee: null, tag: null, labelIds: ['work', 'trip'], spentAt: '2026-07-04 12:00:00',
+    }] } })
+  }))
+  renderDialog({ budgetId: 'b1', labelIds: ['work', 'trip'], row: { ...food, parent: { kind: 'tag', id: 'vacation' } },
+    from: '2026-07-01', to: '2026-07-01' })
+  expect(await screen.findAllByText('labelled fare')).toHaveLength(1)
+  expect(asked.sort()).toEqual(['trip|vacation|cat-food|1', 'work|vacation|cat-food|1'])
 })

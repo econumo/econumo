@@ -2265,6 +2265,7 @@
       "no_tag": "无标签",
       "total": "合计",
       "projected": "估算",
+      "label_plan_note": "计划金额适用于整行预算。",
       "planned": "计划",
       "legend": "图例",
       "chart": "图表",

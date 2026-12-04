@@ -7,7 +7,10 @@ import type { Step } from './reportMath'
 
 export type ReportKind = 'list' | 'spending' | 'cashflow' | 'networth'
 
+export const MAX_REPORT_LABELS = 50
+
 export interface ReportParams {
+  labelIds: Id[]
   budgetId: Id | null
   period: 'thisYear' | 'last12' | 'last3y' | 'all' | 'custom'
   from?: string
@@ -43,6 +46,7 @@ const KINDS: ReportKind[] = ['list', 'spending', 'cashflow', 'networth']
 
 export function defaultParams(budgetId: Id | null): ReportParams {
   return {
+    labelIds: [],
     budgetId,
     period: 'last3y',
     step: 'year',
@@ -86,6 +90,18 @@ function oneOf<T>(allowed: readonly T[], value: unknown, fallback: T): T {
   return allowed.includes(value as T) ? (value as T) : fallback
 }
 
+const LABEL_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
+
+function storedLabelIds(raw: unknown): Id[] {
+  if (!Array.isArray(raw)) return []
+  const ids = new Set<Id>()
+  for (const id of raw) {
+    if (typeof id === 'string' && LABEL_ID.test(id)) ids.add(id.toLowerCase())
+    if (ids.size === MAX_REPORT_LABELS) break
+  }
+  return [...ids]
+}
+
 function sanitizeParams(raw: unknown): ReportParams {
   const p = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const d = defaultParams(typeof p.budgetId === 'string' ? p.budgetId : null)
@@ -97,6 +113,7 @@ function sanitizeParams(raw: unknown): ReportParams {
     : null
   const out: ReportParams = {
     ...d,
+    labelIds: storedLabelIds(p.labelIds),
     // a custom range without a readable start would silently become "all time"
     period: period === 'custom' && !from ? d.period : period,
     ...(p.autoStep === true && { autoStep: true }),
@@ -228,6 +245,7 @@ export const useReportTabs = create<ReportTabsState>()(
 
 export interface TabTitleNames {
   report: Record<ReportKind, string>
+  labels?: Record<Id, string>
   rows: Record<Id, string>
   versus: (later: number, earlier: number) => string
 }
@@ -238,6 +256,11 @@ export function tabTitle(tab: ReportTab, names: TabTitleNames): string {
   const row = tab.params.selectedId ? names.rows[tab.params.selectedId] : undefined
   const compare = tab.params.mode === 'compare' && tab.params.compare ? tab.params.compare : null
   const years = compare ? names.versus(compare[1], compare[0]) : null
+  const chosen = tab.kind === 'spending' ? tab.params.labelIds?.map(id => names.labels?.[id]).filter(Boolean) : []
+  if (chosen?.length) {
+    const label = chosen.length === 1 ? chosen[0] : `${chosen[0]} +${chosen.length - 1}`
+    return [label, row, years].filter(Boolean).join(' · ')
+  }
   if (row && years) return `${row} · ${years}`
   return row ?? years ?? names.report[tab.kind]
 }

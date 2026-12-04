@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router'
 import { ChevronLeft } from 'lucide-react'
 import { RouterPage } from '@/app/router-pages'
 import { Button } from '@/components/ui/button'
+import { useLabels } from '@/features/classifications/queries'
 import { useUserData } from '@/features/user/queries'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -69,6 +70,7 @@ export function ReportsPage() {
   const isCompact = useIsCompact()
   const { data: user } = useUserData()
   const { data: budgets } = useReportBudgets()
+  const { data: labels } = useLabels()
   const store = useReportTabs()
   const userId = user?.id
   const ready = !!userId && store.userId === userId && store.tabs.length > 0
@@ -94,6 +96,16 @@ export function ReportsPage() {
     for (const tab of tabs) repair(tab.id, ids)
   }, [ready, budgets, tabIds])
 
+  useEffect(() => {
+    if (!ready || !labels) return
+    const visible = new Set(labels.map(l => l.id))
+    const { tabs, setParams } = useReportTabs.getState()
+    for (const tab of tabs) {
+      const chosen = tab.params.labelIds
+      if (chosen?.some(id => !visible.has(id))) setParams(tab.id, { labelIds: chosen.filter(id => visible.has(id)) })
+    }
+  }, [ready, labels, tabIds])
+
   // titles name a selected row; budget rows (envelopes) are only known from the
   // report itself, so each spending tab's cached report is read, never fetched
   const spendingTabs = store.tabs.filter((tab) => tab.kind === 'spending' && tab.params.selectedId)
@@ -113,6 +125,7 @@ export function ReportsPage() {
     const name = selectedNames.get(tab.id)
     return tabTitle({ ...tab, params }, {
       report: { list: t('reports.tabs.new'), spending: t('reports.kind.spending'), cashflow: t('reports.kind.cashflow'), networth: t('reports.kind.networth') },
+      labels: Object.fromEntries((labels ?? []).map(l => [l.id, l.name])),
       rows: params.selectedId && name ? { [params.selectedId]: name } : {},
       versus: (later, earlier) => t('reports.tabs.versus', { later, earlier }),
     })

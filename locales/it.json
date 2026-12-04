@@ -2265,6 +2265,7 @@
       "no_tag": "Senza tag",
       "total": "Totale",
       "projected": "Stima",
+      "label_plan_note": "Gli importi pianificati si riferiscono all’intera riga del budget.",
       "planned": "Pianificato",
       "legend": "Legenda",
       "chart": "Grafico",

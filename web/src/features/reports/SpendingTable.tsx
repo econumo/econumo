@@ -18,6 +18,12 @@ type Fit = Pick<ReturnType<typeof useReportFit>, 'fit' | 'ref' | 'money' | 'exac
 
 type SortKey = 'name' | 'previous' | 'total' | 'change' | 'monthlyAvg'
 
+function sortAmount(row: SpendingRowDto, key: Exclude<SortKey, 'name'>) {
+  if (key === 'change') return abs(row.change)
+  if (key === 'total') return row.comparisonTotal ?? row.total
+  return row[key]
+}
+
 export function SpendingTable({ data, params, colors, nameOf, fit, onSelect }: {
   data: SpendingDto
   params: ReportParams
@@ -54,8 +60,7 @@ export function SpendingTable({ data, params, colors, nameOf, fit, onSelect }: {
   }
   const orderSiblings = (rows: SpendingRowDto[]) => [...rows].sort((a, b) => {
     const byName = nameOf(a).localeCompare(nameOf(b), i18n.language)
-    const result = sortKey === 'name' ? byName : sortKey === 'change'
-      ? cmp(abs(a.change), abs(b.change)) : cmp(a[sortKey], b[sortKey])
+    const result = sortKey === 'name' ? byName : cmp(sortAmount(a, sortKey), sortAmount(b, sortKey))
     return (asc ? result : -result) || byName
   })
   const rows = orderSiblings(data[params.side].rows)
@@ -66,7 +71,7 @@ export function SpendingTable({ data, params, colors, nameOf, fit, onSelect }: {
     if (!grouped.has(folder)) grouped.set(folder, [])
     grouped.get(folder)!.push(row)
   }
-  const period = labels.range([data.from, data.to])
+  const period = labels.range([data.laterFrom ?? data.from, data.laterTo ?? data.to])
   const cell = 'px-1 sm:px-2 py-2 text-right whitespace-nowrap'
   const line = (row: SpendingRowDto, parent?: SpendingRowDto) => {
     const key = rowKey(row, parent)
@@ -87,7 +92,7 @@ export function SpendingTable({ data, params, colors, nameOf, fit, onSelect }: {
         </td>
         <td className="hidden w-20 px-3 lg:table-cell" style={{ color }}><ReportSparkline values={row.buckets.map((b) => b.total)} className="!h-4 opacity-80" /></td>
         <td className={`${cell} hidden text-muted-foreground md:table-cell`} data-fit title={data.comparable ? exact(row.previous) : undefined}>{data.comparable ? money(row.previous) : '—'}</td>
-        <td data-fit className={cell} title={exact(row.total)}>{money(row.total)}</td>
+        <td data-fit className={cell} title={exact(row.comparisonTotal ?? row.total)}>{money(row.comparisonTotal ?? row.total)}</td>
         <td className={`${cell} text-xs sm:text-sm`}>{data.comparable ? <Change row={row} money={money} side={params.side} /> : '—'}</td>
         <td className={`${cell} hidden text-muted-foreground sm:table-cell`} data-fit title={exact(row.monthlyAvg)}>{money(row.monthlyAvg)}</td>
       </tr>
@@ -130,7 +135,7 @@ export function SpendingPeriods({ row, params, fit, name, onOpen }: {
 }) {
   const { t } = useTranslation()
   const labels = usePeriodLabels()
-  const plan = !!params.budgetId && (params.mode === 'compare' || params.step === 'month') && row.buckets.some((b) => b.planned != null)
+  const plan = !params.labelIds?.length && !!params.budgetId && (params.mode === 'compare' || params.step === 'month') && row.buckets.some((b) => b.planned != null)
   const heading = 'px-1 pb-2 text-right align-bottom font-normal sm:px-2'
   const money: Money = fit.money
   const exact = (v: string) => (fit.fit === 0 ? undefined : fit.exact(v))

@@ -36,8 +36,9 @@ let requests: URLSearchParams[]
 function openSpending(patch: Partial<ReportParams> = {}, spending = sample()) {
   useReportTabs.setState({ userId: 'u1', tabs: [{ id: 't1', kind: 'spending', title: null, params: { ...defaultParams(null), ...patch } }], activeId: 't1' })
   server.use(...coreHandlers(), http.get('*/api/v1/report/get-flow-report', ({ request }) => {
-    requests.push(new URL(request.url).searchParams)
-    return HttpResponse.json({ success: true, message: '', data: { item: { ...flowReport, spending } } })
+    const query = new URL(request.url).searchParams
+    requests.push(query)
+    return HttpResponse.json({ success: true, message: '', data: { item: { ...flowReport, spending, labelIds: query.get('labelIds')?.split(',') } } })
   }), http.get('*/api/v1/oauth/get-identity-list', () => HttpResponse.json({ success: true, message: '', data: [] })))
   return renderReports()
 }
@@ -77,8 +78,8 @@ it('opens on ranked groups with shares and the same periods in the headline and 
   expect(requests[0].get('step')).toBe('year')
 })
 
-it('omits comparisons throughout the report when earlier history is incomplete', async () => {
-  openSpending({}, sample({ comparable: false, previousFrom: '', previousTo: '' }))
+it.each(['last3y', 'all'] as const)('shows the history note throughout an incomplete %s comparison', async (period) => {
+  openSpending({ period }, sample({ comparable: false, previousFrom: '', previousTo: '' }))
   expect(await screen.findByText(/enough earlier history/)).toBeInTheDocument()
   expect(within(screen.getByRole('table')).getAllByText('—').length).toBeGreaterThan(0)
   expect(await headline()).not.toHaveTextContent('-0.05%')
@@ -282,4 +283,75 @@ it('distinguishes unchanged, new and sub-unit baselines in the ranked list', asy
   expect(within(list.getByRole('button', { name: /Fixed cost/ })).getByText('—')).toHaveClass('text-muted-foreground')
   expect(list.getByRole('button', { name: /First purchase/ })).toHaveTextContent('+2,400 $New')
   expect(list.getByRole('button', { name: /Small baseline/ })).toHaveTextContent(/\+20 \$$/)
+})
+
+it('keeps the range total in the headline and compares the two full years in Details', async () => {
+  const row = { ...groceries, previous: '400', comparisonTotal: '600', change: '200', pct: 50 }
+  openSpending({}, sample({
+    comparisonKind: 'inRangeYears', from: '2024-01-01', to: '2026-10-01',
+    previousFrom: '2024-01-01', previousTo: '2024-12-01', laterFrom: '2025-01-01', laterTo: '2025-12-01',
+    expense: { ...spendingSide('1500', [row]), summary: row },
+  }))
+  const summary = await headline()
+  expect(summary).toHaveTextContent('1,500.00 $')
+  expect(summary).toHaveTextContent('2025 vs 2024')
+  expect(summary).toHaveTextContent('+200.00 $')
+  const table = within(screen.getByRole('table'))
+  expect(table.getByRole('columnheader', { name: '2025' })).toBeInTheDocument()
+  expect(table.getByRole('columnheader', { name: '2024' })).toBeInTheDocument()
+  expect(table.getByText('600.00 $')).toBeInTheDocument()
+  expect(table.getByText('400.00 $')).toBeInTheDocument()
+})
+
+it('restores visible labels, searches archived ones and keeps the selection across views', async () => {
+  const work = '30000000-0000-0000-0000-000000000001'
+  const trip = '30000000-0000-0000-0000-000000000002'
+  const deleted = '30000000-0000-0000-0000-000000000003'
+  openSpending({ budgetId: 'b1', labelIds: [work, deleted] })
+  server.use(http.get('*/api/v1/label/get-label-list', () => HttpResponse.json({ data: { items: [
+    { id: work, name: 'Business', isArchived: 0, position: 0 },
+    { id: trip, name: 'Reimbursable', isArchived: 1, position: 1 },
+  ] } })))
+  await waitFor(() => expect(params().labelIds).toEqual([work]))
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: /Labels.*Business/ }))
+  const sheet = within(screen.getByRole('dialog', { name: 'Labels' }))
+  expect(sheet.queryByRole('option', { name: 'Reimbursable' })).toBeNull()
+  await user.type(sheet.getByRole('combobox'), 'reimb')
+  await user.click(sheet.getByRole('option', { name: 'Reimbursable' }))
+  await user.click(sheet.getByRole('button', { name: 'OK' }))
+  expect(await screen.findByRole('tab', { name: 'Business +1' })).toBeInTheDocument()
+  expect(screen.getByText('Plans apply to the whole budget row.')).toBeInTheDocument()
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_CHANGE_LABELS, { count: 2 })
+  await user.click(screen.getByRole('radio', { name: 'Compare years' }))
+  await waitFor(() => expect(requests.at(-1)?.get('compareYear')).toBeTruthy())
+  expect(requests.at(-1)?.get('labelIds')).toBe(work + ',' + trip)
+})
+
+it('offline uses the saved label combination and hides totals for an uncached one', async () => {
+  const { act } = await import('react')
+  const { onlineManager } = await import('@tanstack/react-query')
+  openSpending()
+  const user = userEvent.setup()
+  await headline()
+  const chooseHealth = async () => {
+    await user.click(screen.getByRole('button', { name: /^Labels/ }))
+    const sheet = within(screen.getByRole('dialog', { name: 'Labels' }))
+    await user.click(sheet.getByRole('option', { name: 'health' }))
+    await user.click(sheet.getByRole('button', { name: 'OK' }))
+  }
+  act(() => onlineManager.setOnline(false))
+  onTestFinished(() => onlineManager.setOnline(true))
+  await chooseHealth()
+  expect(await screen.findByText("This data isn't available without an internet connection.")).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Summary' })).toBeNull()
+  act(() => onlineManager.setOnline(true))
+  await headline()
+  await waitFor(() => expect(requests.at(-1)?.get('labelIds')).toBe('label1'))
+  act(() => onlineManager.setOnline(false))
+  await chooseHealth()
+  await headline()
+  await chooseHealth()
+  expect(await headline()).toBeInTheDocument()
+  expect(screen.queryByText("This data isn't available without an internet connection.")).toBeNull()
 })

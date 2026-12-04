@@ -232,6 +232,7 @@ export const METRICS = {
   REPORTS_CHANGE_PERIOD: 'appReportsChangePeriod',
   REPORTS_CHANGE_STEP: 'appReportsChangeStep',
   REPORTS_CHANGE_SIDE: 'appReportsChangeSide',
+  REPORTS_CHANGE_LABELS: 'appReportsChangeLabels',
   REPORTS_CHANGE_GROUP_BY: 'appReportsChangeGroupBy',
   REPORTS_SELECT_ROW: 'appReportsSelectRow',
   REPORTS_DRILL_DOWN: 'appReportsDrillDown',
