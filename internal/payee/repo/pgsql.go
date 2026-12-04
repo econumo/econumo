@@ -48,6 +48,18 @@ func (pgsqlQuerier) ReassignPayeeRecurring(ctx context.Context, db backend.DBTX,
 	return pgsqlgen.New(db).ReassignPayeeRecurring(ctx, pgsqlgen.ReassignPayeeRecurringParams(p))
 }
 
+func (pgsqlQuerier) ListPayeesByIDs(ctx context.Context, db backend.DBTX, ids string) ([]payeeRow, error) {
+	rows, err := pgsqlgen.New(db).ListPayeesByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]payeeRow, len(rows))
+	for i, x := range rows {
+		out[i] = payeeRow(x)
+	}
+	return out, nil
+}
+
 func (pgsqlQuerier) LockPayeeOwner(ctx context.Context, db backend.DBTX, userID string) error {
 	return pgsqlgen.New(db).LockPayeeOwner(ctx, userID)
 }

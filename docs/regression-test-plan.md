@@ -3617,19 +3617,20 @@ a second budget member account in USD, before running these.
 
 ## 10a. Reports
 
-- [ ] The report list offers "Am I getting richer or poorer?" and "Suggest a
-      report"; Suggest a report opens the feedback form on the feature-request
-      type (no card when `ECONUMO_FEEDBACK=false`) 📱
+- [ ] The report list offers "What do I spend money on?", "Am I getting richer
+      or poorer?" and "Suggest a report"; Suggest a report opens the feedback
+      form on the feature-request type (no card when `ECONUMO_FEEDBACK=false`) 📱
 - [ ] **Entry point**: Reports is a chart icon right before the sync button in the
       sidebar footer (expanded, collapsed rail, and the phone menu); there is no
       Reports entry under Budget & Plan 📱
 
-Seed at least two years of transactions on several accounts, and a budget
-shared with a partner.
+Seed at least two years of transactions over several categories, a payee, a
+tag, and a budget with a planned limit on one category.
 
 - [ ] **Tabs**: Reports opens on the FIRST tab, whichever was active last
       time. "+" adds a New tab (report list) in the active tab's scope;
-      double-click renames (a blank name goes back to the report's name);
+      double-click renames (blank name goes back to the generated title:
+      report name, then the selected row and "2026 vs 2025" in Compare);
       close removes it and a last closed tab leaves one New tab; drag
       reorders; Duplicate copies a tab next to it. At 12 tabs "+" is
       disabled with "Up to 12 tabs". Desktop tabs are underlined text like
@@ -3637,13 +3638,99 @@ shared with a partner.
       tab's width (the field grows only as the name does).
 - [ ] Tabs are per user and per device: another user on the same browser
       sees only their own tabs; a tab whose budget was deleted or unshared
-      falls back to My accounts. A tab left on a report this build does not
-      offer (a beta's Spending or Cash flow) is gone, without an error.
+      falls back to My accounts.
 - [ ] 📱 Phone: tabs are pills; long-press a pill (or Shift+click) opens the
       Rename / Duplicate / Close menu; the back arrow returns home.
-- [ ] Report list: the scope picker lists My accounts and every budget;
-      the Net worth card shows this year's figures for that scope; picking it
-      turns the tab into the report in the same scope.
+- [ ] A first visit starts in My accounts, including for a user with a default
+      budget. Choose Family or My accounts on the list and open Spending. The
+      filter, groups and figures use that scope. An ended budget's Spending
+      card shows spending in its last reporting year and labels that year.
+- [ ] A new user with no transactions sees “No transactions yet” on both
+      report cards and inside Spending. The console stays clear on login and
+      opening Reports in light and dark mode. 📱
+- [ ] Spending counts transactions through today. A future-dated expense is
+      absent from both the actual and the My accounts drill until its day.
+- [ ] A new Spending tab opens on This year and Breakdown. The top five
+      groups and Everything else show a capped bar alongside a compact amount,
+      share and change cluster. Breakdown amounts and changes use whole units.
+      Expanding Everything else lists the remaining groups. Income increases
+      are green and expense increases are red. 📱
+- [ ] Select a partner’s Groceries in a shared budget. Its owner name appears
+      beside the category in Breakdown, Details, the selected chip, legend,
+      chart tooltip and generated tab title. The two totals match their own
+      Plan rows. Selecting a nested category preserves its parent. 📱
+- [ ] **Trend** stacks the top five groups and Everything else. A segment or
+      legend chip selects its group. Automatic steps are monthly through 36
+      months and quarterly beyond. A manual step survives period changes
+      and reopening the tab.
+- [ ] The headline and Details use the same comparison. This year uses the
+      same months last year. Other fixed ranges use the preceding equal-length
+      period. When the last month is open, both stop after the same number
+      of days in that budget month. The headline gives the signed whole-unit
+      change, percent in parentheses and one localized comparison range ending
+      at the earlier cutoff. A shifted budget uses its actual start day.
+      Later transactions are excluded from each drill. An incomplete baseline
+      shows a history note and dashes. An unchanged amount has a neutral dash,
+      activity from zero is marked New, and bases under one currency unit have
+      no percentage. Details retains currency precision. 📱
+- [ ] In Trend, a running month shows its actual with a dashed outline,
+      an asterisk and “To date” in the caption and tooltip. Paying rent on
+      the first never produces a monthly estimate, including offline. 📱
+- [ ] A running quarter or year can show a dashed estimate only after a full
+      reporting month ends. Future months use the average of the completed
+      months. An open month already above that average keeps its actual.
+      Check the estimate caption and tooltip, the first month of a quarter,
+      a clipped start and a budget ending before the bucket ends. The
+      headline and Details always show actuals. Previously cached day-scaled
+      estimates fall back to actuals. 📱
+- [ ] The period presets include This year, Last 12 months, Last 3 years,
+      All time and Custom. Range labels and chart ticks follow the UI
+      language. From cannot follow To and To cannot be in the future.
+- [ ] **Details** lists all groups and defaults to the largest absolute change
+      when a comparison exists. Sort either way by name, earlier or later
+      amount, change or monthly average. Only the active header shows its arrow
+      at rest and announces its direction. Hover and keyboard focus reveal an
+      inactive header’s arrow and Enter sorts it. Folder membership and expanded
+      children are preserved. At 390 px, amounts and changes remain visible. 📱
+- [ ] Select a row. Details switches to its chronological chart periods with
+      actual amount, change from the same months one year earlier, and a plan
+      at month step where available. Activate a period using touch or keyboard
+      to open its matching transactions. The chip’s × restores all groups. 📱
+- [ ] Switching Expenses / Income clears the selection. Category / Payee /
+      Tag grouping is available in My accounts. Unassigned payees and tags
+      have translated names. Budget scope uses the budget’s own rows.
+- [ ] **Compare years** pairs monthly bars, earlier grey and later in colour.
+      Set a custom range ending in August or open a budget that ended in
+      August in a past year. Compare uses matching months in both years,
+      including a custom start within the same year. The headline, both
+      table columns and either bar’s drill use those months. The unfinished
+      month is outlined and its tooltip says “To date”. Compare a nonadjacent
+      year and verify the detail periods still use the year immediately before. 📱
+- [ ] **Planned line**: in a budget scope, with one budget row selected and
+      Month step, a dashed "Planned" line follows the row's plan with gaps
+      in months without a plan; it is absent in My accounts, with no row
+      selected, and in Quarter / Year step.
+- [ ] **Budget scope matches Plan**: for one budget row and month, the
+      Spending amount in the monthly chart tooltip equals the
+      Plan actual for that row and month;
+      months before the budget start are shown too.
+- [ ] **Drill-down**: with a row selected, "Show transactions" next to the
+      row chip (reachable with Tab + Enter) opens its transactions for the
+      period shown. Its adjacent menu opens transactions for a single
+      bucket in either comparison year using the keyboard. Closing the dialog
+      returns focus to its trigger. Tapping a bar (Over time) or a
+      month bar of either year (Compare) opens that row's transactions for
+      the bar's months, newest first, grouped by day. Budget scope lists
+      what the Budget page lists for the row (a partner's transactions
+      included, read-only; income Uncategorized too); My accounts lists my own accounts' matching
+      transactions only. When a deleted account of mine has transactions in
+      the bar, the listed amounts add up to less than the bar and a muted
+      note says that transactions of deleted accounts are counted in the
+      report but not listed. A transaction opens its preview; edit and delete
+      work from there, and the report figures refresh after the write.
+- [ ] Light and dark theme: bars, outline, planned line, change colours and
+      table stay readable. 📱 At 390px the controls wrap, the chart fits
+      the width and the table shows Name, the later period and Change %.
 - [ ] **Net worth**: one line for the total with a soft fill under it (no
       stacked colours, no legend); hovering a month shows each folder (My
       accounts) or person (budget) with its amount and the Total at the
@@ -3717,7 +3804,9 @@ shared with a partner.
       carries a muted "Updated {date and time}" line under its filters; it
       goes away after the next successful load. Reports longer than 36
       months (e.g. All time over several years) are not kept for an offline
-      start, shorter ones are.
+      start, shorter ones are. Switching offline to an uncached Spending
+      period shows OfflineUnavailable. Returning to the cached period
+      restores its figures. 📱
 - [ ] All time over more than 20 years of history shows the last 240
       months instead of an error; a Custom range longer than 240 months is
       refused.

@@ -51,6 +51,10 @@ func (sqliteQuerier) ReassignCategoryRecurring(ctx context.Context, db backend.D
 	return sqlitegen.New(db).ReassignCategoryRecurring(ctx, p)
 }
 
+func (sqliteQuerier) ListCategoriesByIDs(ctx context.Context, db backend.DBTX, ids string) ([]categoryRow, error) {
+	return sqlitegen.New(db).ListCategoriesByIDs(ctx, ids)
+}
+
 func (sqliteQuerier) ReplaceCategoryIcon(ctx context.Context, db backend.DBTX, p replaceIconParams) (int64, error) {
 	return sqlitegen.New(db).ReplaceCategoryIcon(ctx, p)
 }

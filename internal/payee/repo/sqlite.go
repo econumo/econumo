@@ -39,6 +39,10 @@ func (sqliteQuerier) ReassignPayeeRecurring(ctx context.Context, db backend.DBTX
 	return sqlitegen.New(db).ReassignPayeeRecurring(ctx, p)
 }
 
+func (sqliteQuerier) ListPayeesByIDs(ctx context.Context, db backend.DBTX, ids string) ([]payeeRow, error) {
+	return sqlitegen.New(db).ListPayeesByIDs(ctx, ids)
+}
+
 // LockPayeeOwner has nothing to take: the SQLite pool is one connection, so a
 // transaction already runs alone from its first statement to its commit.
 func (sqliteQuerier) LockPayeeOwner(ctx context.Context, db backend.DBTX, userID string) error {

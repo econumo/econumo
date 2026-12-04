@@ -11727,6 +11727,98 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/report/get-flow-report": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Report"
+                ],
+                "summary": "Monthly income/expense/transfer flow",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Budget id (omit for the caller's own accounts)",
+                        "name": "budgetId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "First month (Y-m-d, snapped to first of month; defaults to the first transaction's month, at most 240 months back)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last month (Y-m-d, snapped to first of month; defaults to the current month; window is at most 240 months)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Include Spending figures by month, quarter, year or auto (monthly through 36 months, quarterly beyond)",
+                        "name": "step",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Earlier calendar year for the same months (requires step and from)",
+                        "name": "compareYear",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "category (default), tag or payee; budget scope supports category only",
+                        "name": "groupBy",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.GetFlowReportResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/report/get-net-worth-report": {
             "get": {
                 "security": [
@@ -17788,6 +17880,53 @@ const docTemplate = `{
                 }
             }
         },
+        "model.FlowReportResult": {
+            "type": "object",
+            "properties": {
+                "currencyId": {
+                    "type": "string"
+                },
+                "expense": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ReportRow"
+                    }
+                },
+                "income": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ReportRow"
+                    }
+                },
+                "months": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "savings": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ReportRow"
+                    }
+                },
+                "spending": {
+                    "$ref": "#/definitions/model.SpendingResult"
+                },
+                "transfersIn": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "transfersOut": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "model.GenerateInviteRequest": {
             "type": "object"
         },
@@ -17950,6 +18089,14 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/model.CurrencyRateResult"
                     }
+                }
+            }
+        },
+        "model.GetFlowReportResult": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "$ref": "#/definitions/model.FlowReportResult"
                 }
             }
         },
@@ -20144,6 +20291,73 @@ const docTemplate = `{
         "model.ReplaceFolderResult": {
             "type": "object"
         },
+        "model.ReportChildRow": {
+            "type": "object",
+            "properties": {
+                "amounts": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "icon": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isArchived": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ReportRow": {
+            "type": "object",
+            "properties": {
+                "amounts": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "children": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ReportChildRow"
+                    }
+                },
+                "icon": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isArchived": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "ownerUserId": {
+                    "type": "string"
+                },
+                "planned": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "model.RequestEmailChangeRequest": {
             "type": "object",
             "properties": {
@@ -20523,6 +20737,147 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/model.TagResult"
                     }
+                }
+            }
+        },
+        "model.SpendingBucket": {
+            "type": "object",
+            "properties": {
+                "first": {
+                    "type": "string"
+                },
+                "last": {
+                    "type": "string"
+                },
+                "planned": {
+                    "type": "string"
+                },
+                "previous": {
+                    "type": "string"
+                },
+                "projected": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "string"
+                },
+                "yearChange": {
+                    "type": "string"
+                },
+                "yearPct": {
+                    "type": "number"
+                }
+            }
+        },
+        "model.SpendingReportRow": {
+            "type": "object",
+            "properties": {
+                "buckets": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.SpendingBucket"
+                    }
+                },
+                "change": {
+                    "type": "string"
+                },
+                "children": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.SpendingReportRow"
+                    }
+                },
+                "folderId": {
+                    "type": "string"
+                },
+                "folderName": {
+                    "type": "string"
+                },
+                "icon": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "monthlyAvg": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "ownerUserId": {
+                    "type": "string"
+                },
+                "pct": {
+                    "type": "number"
+                },
+                "previous": {
+                    "type": "string"
+                },
+                "share": {
+                    "type": "number"
+                },
+                "total": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.SpendingResult": {
+            "type": "object",
+            "properties": {
+                "comparable": {
+                    "type": "boolean"
+                },
+                "estimateMonths": {
+                    "description": "Completed reporting months used for the final bucket's estimate. Zero when only actuals are available.",
+                    "type": "integer"
+                },
+                "expense": {
+                    "$ref": "#/definitions/model.SpendingSide"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "income": {
+                    "$ref": "#/definitions/model.SpendingSide"
+                },
+                "previousFrom": {
+                    "type": "string"
+                },
+                "previousThrough": {
+                    "type": "string"
+                },
+                "previousTo": {
+                    "type": "string"
+                },
+                "step": {
+                    "type": "string"
+                },
+                "through": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.SpendingSide": {
+            "type": "object",
+            "properties": {
+                "other": {
+                    "$ref": "#/definitions/model.SpendingReportRow"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.SpendingReportRow"
+                    }
+                },
+                "summary": {
+                    "$ref": "#/definitions/model.SpendingReportRow"
                 }
             }
         },

@@ -36,6 +36,11 @@ export function compactNumber(lang: string) {
   return (v: number) => compactAmount(v, lang)
 }
 
+export function percent(value: number, language: string, signed = false): string {
+  const precision = value !== 0 && Math.abs(value) < 1 ? { maximumSignificantDigits: 1 } : { maximumFractionDigits: 0 }
+  return new Intl.NumberFormat(language, { style: 'percent', signDisplay: signed ? 'exceptZero' : 'auto', ...precision }).format(value / 100)
+}
+
 export function signedMoney(diff: string, money: (a: string) => string): string {
   const zero = money('0')
   if (isZero(diff) || money(abs(diff)) === zero) return zero

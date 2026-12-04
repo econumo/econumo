@@ -1,5 +1,56 @@
 package model
 
+type GetFlowReportRequest struct {
+	BudgetId    string `json:"budgetId"`
+	From        string `json:"from"`
+	To          string `json:"to"`
+	Step        string `json:"step"`
+	CompareYear string `json:"compareYear"`
+	GroupBy     string `json:"groupBy"`
+}
+
+// ReportRow is one expense/income/savings row of the flow report. Amounts[i]
+// is in the report currency for Months[i]; Planned has the same length in
+// budget scope ("" = no plan) and is empty in the my-accounts scope.
+type ReportRow struct {
+	FolderId    string           `json:"-"`
+	FolderName  string           `json:"-"`
+	Id          string           `json:"id"`
+	Kind        string           `json:"kind"`
+	Name        string           `json:"name"`
+	Icon        string           `json:"icon"`
+	IsArchived  int              `json:"isArchived"`
+	OwnerUserId *string          `json:"ownerUserId"`
+	Amounts     []string         `json:"amounts"`
+	Planned     []string         `json:"planned"`
+	Children    []ReportChildRow `json:"children"`
+}
+
+type ReportChildRow struct {
+	OwnerUserId string   `json:"-"`
+	Id          string   `json:"id"`
+	Kind        string   `json:"kind"`
+	Name        string   `json:"name"`
+	Icon        string   `json:"icon"`
+	IsArchived  int      `json:"isArchived"`
+	Amounts     []string `json:"amounts"`
+}
+
+type FlowReportResult struct {
+	Spending     *SpendingResult `json:"spending,omitempty"`
+	CurrencyId   string          `json:"currencyId"`
+	Months       []string        `json:"months"`
+	Expense      []ReportRow     `json:"expense"`
+	Income       []ReportRow     `json:"income"`
+	TransfersIn  []string        `json:"transfersIn"`
+	TransfersOut []string        `json:"transfersOut"`
+	Savings      []ReportRow     `json:"savings"`
+}
+
+type GetFlowReportResult struct {
+	Item FlowReportResult `json:"item"`
+}
+
 type GetNetWorthReportRequest struct {
 	BudgetId string `json:"budgetId"`
 	From     string `json:"from"`
@@ -26,4 +77,54 @@ type NetWorthReportResult struct {
 
 type GetNetWorthReportResult struct {
 	Item NetWorthReportResult `json:"item"`
+}
+
+type SpendingResult struct {
+	// Completed reporting months used for the final bucket's estimate. Zero when only actuals are available.
+	EstimateMonths  int          `json:"estimateMonths"`
+	Step            string       `json:"step"`
+	Through         string       `json:"through,omitempty"`
+	PreviousThrough string       `json:"previousThrough,omitempty"`
+	From            string       `json:"from"`
+	To              string       `json:"to"`
+	PreviousFrom    string       `json:"previousFrom"`
+	PreviousTo      string       `json:"previousTo"`
+	Comparable      bool         `json:"comparable"`
+	Expense         SpendingSide `json:"expense"`
+	Income          SpendingSide `json:"income"`
+}
+
+type SpendingSide struct {
+	Summary SpendingReportRow   `json:"summary"`
+	Rows    []SpendingReportRow `json:"rows"`
+	Other   SpendingReportRow   `json:"other"`
+}
+
+type SpendingReportRow struct {
+	OwnerUserId *string             `json:"ownerUserId,omitempty"`
+	Id          string              `json:"id"`
+	Kind        string              `json:"kind"`
+	Name        string              `json:"name"`
+	Icon        string              `json:"icon"`
+	FolderId    string              `json:"folderId,omitempty"`
+	FolderName  string              `json:"folderName,omitempty"`
+	Total       string              `json:"total"`
+	Previous    string              `json:"previous"`
+	Change      string              `json:"change"`
+	Pct         *float64            `json:"pct"`
+	Share       float64             `json:"share"`
+	MonthlyAvg  string              `json:"monthlyAvg"`
+	Buckets     []SpendingBucket    `json:"buckets"`
+	Children    []SpendingReportRow `json:"children"`
+}
+
+type SpendingBucket struct {
+	YearChange *string  `json:"yearChange,omitempty"`
+	YearPct    *float64 `json:"yearPct,omitempty"`
+	First      string   `json:"first"`
+	Last       string   `json:"last"`
+	Total      string   `json:"total"`
+	Previous   string   `json:"previous"`
+	Projected  *string  `json:"projected"`
+	Planned    *string  `json:"planned"`
 }

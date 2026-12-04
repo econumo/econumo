@@ -1,6 +1,6 @@
 package apiparity
 
-// report scenario: get-net-worth-report over a fixed 2024
+// report scenario: get-flow-report and get-net-worth-report over a fixed 2024
 // window of explicitly-dated data on OwnerAccount. The shared fixture's own
 // Txn1 (Food, 12.50) and Txn2 (Salary, 1000.00) land in April 2024 through the
 // fixture clock, exactly as in the budget_plan scenario.
@@ -45,9 +45,24 @@ func init() {
 			{Label: "tx-jun-income", Method: "POST", Path: "/api/v1/transaction/create-transaction", Auth: "owner",
 				Body: map[string]any{"id": txJunIncome, "accountId": OwnerAccount, "type": "income", "amount": "50.00", "date": "2024-06-06 08:00:00"}},
 
+			get("flow-my-category", "/api/v1/report/get-flow-report?"+win),
+			get("flow-my-payee", "/api/v1/report/get-flow-report?"+win+"&groupBy=payee"),
+			get("flow-my-tag", "/api/v1/report/get-flow-report?"+win+"&groupBy=tag"),
+			get("flow-budget", "/api/v1/report/get-flow-report?budgetId="+reportBudget+"&"+win),
+			get("spending-my-payee", "/api/v1/report/get-flow-report?from=2024-04-01&to=2024-04-01&groupBy=payee&step=month"),
+			get("spending-budget", "/api/v1/report/get-flow-report?budgetId="+reportBudget+"&"+win+"&step=quarter"),
+			get("spending-completed-year", "/api/v1/report/get-flow-report?from=2024-01-01&to=2024-12-01&step=year"),
+			get("spending-compared", "/api/v1/report/get-flow-report?from=2024-06-01&to=2024-06-01&step=month"),
+			get("spending-year-change", "/api/v1/report/get-flow-report?from=2025-04-01&to=2025-06-01&compareYear=2024&step=auto"),
+			get("err:bad-spending-step", "/api/v1/report/get-flow-report?step=week"),
+			get("err:bad-compare-year", "/api/v1/report/get-flow-report?"+win+"&step=month&compareYear=2025"),
 			get("net-worth-my", "/api/v1/report/get-net-worth-report?"+win),
 			get("net-worth-budget", "/api/v1/report/get-net-worth-report?budgetId="+reportBudget+"&"+win),
 
+			get("err:window-too-long", "/api/v1/report/get-flow-report?from=2000-01-01&to=2024-06-01"),
+			get("err:bad-group-by", "/api/v1/report/get-flow-report?"+win+"&groupBy=label"),
+			get("err:payee-on-budget-scope", "/api/v1/report/get-flow-report?budgetId="+reportBudget+"&"+win+"&groupBy=payee"),
+			get("err:flow-unknown-budget", "/api/v1/report/get-flow-report?budgetId="+unknownBudg+"&"+win),
 			get("err:net-worth-unknown-budget", "/api/v1/report/get-net-worth-report?budgetId="+unknownBudg+"&"+win),
 			get("err:net-worth-window-too-long", "/api/v1/report/get-net-worth-report?from=2000-01-01&to=2024-06-01"),
 		}
