@@ -3708,7 +3708,19 @@ shared with a partner.
 - [ ] 📱 Net worth on a phone: the table's Now and Change show whole amounts
       (no cents, the currency kept, e.g. "+48,450 CA$") and never run into
       each other; Change equals Now minus Start as shown; the headline keeps
-      cents.
+      cents. With amounts too big even for that (a user in IRR with balances
+      in the billions) they show short, e.g. "371.4B IRR", the names keep
+      at least a few letters, and nothing overlaps or scrolls sideways.
+- [ ] Net worth on desktop with large numbers (a user whose currency is AMD,
+      IDR or IRR, balances in the billions), in a ~1100px window with the
+      sidebar open and at 768px: Start, Now and Change never overlap or
+      spill into the name; each column is as wide as its longest amount and
+      lines up across rows. When the exact amounts do not fit, the table
+      shows whole amounts, then short ones ("371.4B IRR"); hovering a
+      shortened amount shows the exact one. Widening the window brings the
+      exact amounts back, with no flicker. A change too small to show reads
+      "0.00" in grey, never a red "−0.00". In Russian the chart's value
+      axis shows whole labels ("450 млрд"), not a clipped "млрд".
 - [ ] 📱 At 390px the Net worth header fits, the chart fits the width and
       the list shows the name, Now and Change; light and dark theme keep the
       line, the fill and the change colours readable.
