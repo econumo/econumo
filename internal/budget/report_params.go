@@ -82,6 +82,10 @@ func (s *Service) resolveReportWindow(ctx context.Context, rawFrom, rawTo string
 			}
 		}
 	}
+	return boundedReportWindow(from, to, hasFrom)
+}
+
+func boundedReportWindow(from, to time.Time, hasFrom bool) (reportWindow, error) {
 	if from.After(to) {
 		from = to
 	}

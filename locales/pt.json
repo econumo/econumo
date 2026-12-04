@@ -2178,7 +2178,7 @@
     "list": {
       "choose": "Escolha um relatório",
       "scope": "Âmbito",
-      "scope_mine": "Minhas contas",
+      "scope_mine": "As minhas contas",
       "networth_q": "Estou a ficar mais rico ou mais pobre?",
       "suggest_q": "Sugerir um relatório",
       "suggest_note": "Falta algum relatório? Conte-nos o que gostaria de ver.",
@@ -2186,12 +2186,12 @@
       "networth_up": "Mais {amount} este ano",
       "networth_down": "Menos {amount} este ano",
       "networth_flat": "Sem alteração este ano",
-      "spending_q": "Com o que gasto dinheiro e como isso está mudando?",
+      "spending_q": "Em que gasto o meu dinheiro e como têm evoluído as minhas despesas?",
       "cashflow_q": "Ganho mais do que gasto?",
       "spent_caption": "gasto em {year}",
       "saved_caption": "poupado em {year}",
       "overspent_caption": "gasto a mais em {year}",
-      "saved_rate": "{rate}% da renda"
+      "saved_rate": "{rate}% do rendimento"
     },
     "period": {
       "quarter": "{quarter}º tri. {year}"
@@ -2251,6 +2251,7 @@
     "spending": {
       "headline": "Resumo",
       "show_transactions": "Ver transações",
+      "transaction_period": "Escolher o período das transações",
       "mode": "Visualização",
       "mode_overTime": "Ao longo do tempo",
       "mode_compare": "Comparar anos",
@@ -2260,13 +2261,13 @@
       "spent_in": "Gasto em {period}",
       "earned_in": "Recebido em {period}",
       "vs": "em relação a {period}",
-      "on_pace": "Neste ritmo, {amount} em {period}",
-      "other": "Todo o resto",
+      "new_activity": "Novo",
+      "other": "Restantes",
       "no_payee": "Sem beneficiário",
       "no_tag": "Sem etiqueta",
       "total": "Total",
-      "projected": "Projeção",
-      "planned": "Planejado",
+      "projected": "Estimativa",
+      "planned": "Planeado",
       "legend": "Legenda",
       "chart": "Gráfico",
       "show_all": "Mostrar todas as linhas",
@@ -2276,14 +2277,21 @@
       "col_name": "Nome",
       "col_change": "Variação",
       "col_avg": "Média mensal",
-      "expand": "Mostrar do que {name} é composto",
-      "collapse": "Ocultar do que {name} é composto",
+      "expand": "Mostrar a composição de {name}",
+      "collapse": "Ocultar a composição de {name}",
       "show_more": "Mostrar mais {count}",
       "show_less": "Mostrar menos",
-      "projected_note": "* {period} ainda não terminou: o contorno tracejado indica aonde vai chegar no ritmo atual.",
-      "compare_note": "Os dois anos cobrem apenas {period}, para comparar em pé de igualdade.",
+      "projected_note": "* O contorno tracejado indica a estimativa para {period} com base nos meses completos.",
+      "compare_note": "Os dois anos abrangem apenas {period}, para que a comparação seja equivalente.",
       "hint_select": "Toque numa linha ou barra para mostrar só essa linha.",
-      "hint_drill": "Toque numa barra para ver as transações."
+      "hint_drill": "Toque numa barra para ver as transações.",
+      "breakdown": "Distribuição",
+      "trend": "Evolução",
+      "details": "Detalhes",
+      "earlier": "Período anterior",
+      "annual_change": "Variação homóloga",
+      "to_date": "Até à data",
+      "incomplete_history": "Não há histórico suficiente para comparar este período."
     },
     "cashflow": {
       "view": "Vista",
@@ -2315,8 +2323,8 @@
       "other_refunds": "Outros reembolsos"
     },
     "drill": {
-      "unsupported": "Estas transações não podem ser listadas aqui. Abra a página Orçamento para vê-las.",
-      "deleted_accounts": "As transações de contas excluídas entram no relatório, mas não são listadas aqui."
+      "unsupported": "Consulte estas transações na página do orçamento.",
+      "deleted_accounts": "O relatório inclui as transações de contas eliminadas. Essas transações não aparecem nesta lista."
     }
   },
   "classifications": {

@@ -11,18 +11,23 @@ describe('flowQueryArgs', () => {
     ['last3y', '2024-01-01'],
     ['all', undefined],
   ] as const)('%s starts at %s and never sends to', (period, from) => {
-    expect(flowQueryArgs({ ...defaultParams(null), period }, today)).toEqual({ budgetId: null, from, groupBy: undefined })
+    expect(flowQueryArgs({ ...defaultParams(null), period }, today)).toEqual({ budgetId: null, from, groupBy: undefined, step: 'year', ...(period === 'thisYear' && { compareYear: '2025' }) })
   })
 
   it('custom sends both ends', () => {
     const p = { ...defaultParams('b1'), period: 'custom' as const, from: '2024-03-01', to: '2025-02-01' }
-    expect(flowQueryArgs(p, today)).toEqual({ budgetId: 'b1', from: '2024-03-01', to: '2025-02-01', groupBy: undefined })
+    expect(flowQueryArgs(p, today)).toEqual({ budgetId: 'b1', from: '2024-03-01', to: '2025-02-01', groupBy: undefined, step: 'year' })
   })
 
-  it('compare fetches from January of the earlier year', () => {
-    const p = { ...defaultParams(null), mode: 'compare' as const, compare: [2022, 2026] as [number, number] }
-    expect(flowQueryArgs(p, today).from).toBe('2022-01-01')
-    expect(flowQueryArgs({ ...p, compare: null }, today).from).toBe('2025-01-01')
+  it('compares the same months through today, a custom end or a budget end', () => {
+    const p = { ...defaultParams(null), mode: 'compare' as const }
+    expect(flowQueryArgs(p, today)).toMatchObject({ from: '2026-01-01', to: '2026-10-01', compareYear: '2025', step: 'month' })
+    expect(flowQueryArgs({ ...p, period: 'custom', from: '2024-03-01', to: '2024-08-01' }, today)).toMatchObject({
+      from: '2024-03-01', to: '2024-08-01', compareYear: '2023',
+    })
+    expect(flowQueryArgs(p, today, { endedAt: '2022-05-01 00:00:00' })).toMatchObject({
+      from: '2022-01-01', to: '2022-05-01', compareYear: '2021',
+    })
   })
 
   it('group-by is sent only in the my-accounts scope', () => {

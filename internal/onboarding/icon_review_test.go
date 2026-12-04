@@ -68,6 +68,8 @@ type iconDecider struct {
 	reqs   []iconRequest
 	answer func(name string) ai.Answer
 	extra  map[string]ai.Answer
+	// afterDecide runs once the answers are built, before Decide returns.
+	afterDecide func()
 }
 
 type iconRequest struct {
@@ -99,6 +101,9 @@ func (d *iconDecider) Decide(_ context.Context, _ string, req ai.DecisionRequest
 		}
 	}
 	maps.Copy(out, extra)
+	if d.afterDecide != nil {
+		d.afterDecide()
+	}
 	return out, nil
 }
 

@@ -228,7 +228,7 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   only (nothing is sent without a session), hashed user id, synthetic `$host` so a
   self-hosted hostname never appears in a payload. Gated by the per-user `analytics` option
   (`update-analytics`). The per-user `ai` option (`update-ai`) is the AI opt-out.
-- **Other surfaces**: Reports (`/reports`: net worth, spending, cash flow), the sidebar "What's new" card
+- **Other surfaces**: Reports (`/reports`: net worth, spending and cash flow; `get-flow-report`'s budget scope reuses `BuildBudgetPlan`, so it equals the Plan), the sidebar "What's new" card
   (`features/whatsNew`, driven by `last_seen_version`), the feedback form
   (`features/feedback`, posted from the browser).
 
@@ -369,6 +369,7 @@ token:purge [days]
 data:remove-salt            # decrypt legacy salted emails; run with the old salt still set
 data:import-sqlite [--force] <sqlite-path>   # copy a SQLite database into PostgreSQL
 app:register|list|show|update|make-global|rotate-secret|disconnect|delete   # MCP OAuth clients
+icons:reassign --categories (<email>|--all) [--dry-run]   # AI re-picks category icons
 migration:*                 # idempotent boot steps, also runnable by hand
 ```
 

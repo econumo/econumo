@@ -19,6 +19,12 @@ const (
 // GetFlowReport returns the monthly income/expense/transfer flow. Without a
 // budgetId it covers every account the caller owns, deleted ones included.
 func (s *Service) GetFlowReport(ctx context.Context, userID vo.Id, req model.GetFlowReportRequest) (*model.GetFlowReportResult, error) {
+	if req.Step != "" && req.Step != "auto" && req.Step != "month" && req.Step != "quarter" && req.Step != "year" {
+		return nil, invalidChoice("step")
+	}
+	if req.Step == "" && req.CompareYear != "" {
+		return nil, invalidChoice("compareYear")
+	}
 	groupBy, err := parseFlowGroupBy(req.GroupBy)
 	if err != nil {
 		return nil, err
@@ -33,19 +39,13 @@ func (s *Service) GetFlowReport(ctx context.Context, userID vo.Id, req model.Get
 	if err != nil {
 		return nil, err
 	}
-	window, err := s.resolveReportWindow(ctx, req.From, req.To, accountIDs, nil)
-	if err != nil {
-		return nil, err
-	}
 	currency, err := s.personalReportCurrency(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	item, err := s.buildPersonalFlow(ctx, accountIDs, window, groupBy, currency)
-	if err != nil {
-		return nil, err
-	}
-	return &model.GetFlowReportResult{Item: item}, nil
+	return s.flowWindows(ctx, req, accountIDs, nil, 1, func(w reportWindow, until time.Time) (model.FlowReportResult, error) {
+		return s.buildPersonalFlow(ctx, accountIDs, w, groupBy, currency, until)
+	})
 }
 
 type flowGroupMeta struct {
@@ -112,7 +112,7 @@ func flowKey(typ int, group string, monthIdx int) string {
 	return fmt.Sprintf("f%d|%s|%d", typ, group, monthIdx)
 }
 
-func (s *Service) buildPersonalFlow(ctx context.Context, accountIDs []vo.Id, w reportWindow, groupBy string, currency vo.Id) (model.FlowReportResult, error) {
+func (s *Service) buildPersonalFlow(ctx context.Context, accountIDs []vo.Id, w reportWindow, groupBy string, currency vo.Id, until time.Time) (model.FlowReportResult, error) {
 	months := w.monthList()
 	monthStrs := make([]string, len(months))
 	monthIdx := map[string]int{}
@@ -125,6 +125,10 @@ func (s *Service) buildPersonalFlow(ctx context.Context, accountIDs []vo.Id, w r
 	end := w.end()
 	if tomorrow := localTomorrow(ctx, s.clock.Now()); tomorrow.Before(end) {
 		end = tomorrow
+	}
+
+	if !until.IsZero() && until.Before(end) {
+		end = until
 	}
 
 	flows, err := s.read.FlowByMonth(ctx, accountIDs, w.from, end, groupBy)
@@ -284,19 +288,17 @@ func (s *Service) budgetFlowReport(ctx context.Context, userID vo.Id, req model.
 	for _, m := range b.accounts {
 		accountIDs = append(accountIDs, m.AccountID)
 	}
-	window, err := s.resolveReportWindow(ctx, req.From, req.To, accountIDs, b.endMonth())
-	if err != nil {
-		return nil, err
-	}
-	plan, err := s.BuildBudgetPlan(ctx, userID, b, window.from, window.months)
-	if err != nil {
-		return nil, err
-	}
-	item, err := s.flowFromPlan(ctx, b.budget.CurrencyID, window.monthList(), b.budget.PeriodStartDay, plan)
-	if err != nil {
-		return nil, err
-	}
-	return &model.GetFlowReportResult{Item: item}, nil
+	return s.flowWindows(ctx, req, accountIDs, b.endMonth(), b.budget.PeriodStartDay, func(window reportWindow, until time.Time) (model.FlowReportResult, error) {
+		reader := *s
+		if !until.IsZero() {
+			reader.read = windowRead{ReadModel: s.read, until: until}
+		}
+		plan, err := reader.BuildBudgetPlan(ctx, userID, b, window.from, window.months)
+		if err != nil {
+			return model.FlowReportResult{}, err
+		}
+		return s.flowFromPlan(ctx, b.budget.CurrencyID, window.monthList(), b.budget.PeriodStartDay, plan)
+	})
 }
 
 // flowFromPlan converts the plan's element-currency cells (actuals and plans
@@ -393,6 +395,10 @@ func (s *Service) flowFromPlan(ctx context.Context, currency vo.Id, months []tim
 		return amounts, planned, total, active
 	}
 
+	folders := map[string]string{}
+	for _, f := range plan.Structure.Folders {
+		folders[f.Id] = f.Name
+	}
 	var expense, income []builtReportRow
 	for e, el := range plan.Structure.Elements {
 		row := fmt.Sprintf("e%d", e)
@@ -415,7 +421,7 @@ func (s *Service) flowFromPlan(ctx context.Context, currency vo.Id, months []tim
 				continue
 			}
 			children = append(children, model.ReportChildRow{
-				Id: ch.Id, Kind: reportElementKinds[ch.Type], Name: ch.Name, Icon: ch.Icon,
+				OwnerUserId: ch.OwnerUserId, Id: ch.Id, Kind: reportElementKinds[ch.Type], Name: ch.Name, Icon: ch.Icon,
 				IsArchived: ch.IsArchived, Amounts: chAmounts,
 			})
 		}
@@ -423,6 +429,10 @@ func (s *Service) flowFromPlan(ctx context.Context, currency vo.Id, months []tim
 			Id: el.Id, Kind: reportElementKinds[el.Type], Name: el.Name, Icon: el.Icon,
 			IsArchived: el.IsArchived, OwnerUserId: el.OwnerUserId,
 			Amounts: amounts, Planned: planned, Children: children,
+		}
+		if el.FolderId != nil {
+			r.FolderId = *el.FolderId
+			r.FolderName = folders[*el.FolderId]
 		}
 		if el.Type == int(model.ElementIncomeCategory) || el.Type == int(model.ElementIncomeEnvelope) {
 			income = append(income, builtReportRow{r, total})

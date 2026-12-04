@@ -67,6 +67,7 @@ func (r *ReadRepo) FlowByMonth(ctx context.Context, accountIDs []vo.Id, from, to
 				return nil, err
 			}
 			if amount != nil {
+				// a float SUM keeps binary noise and drifts past 2^26
 				a = sqlite.FormatSum(*amount)
 			}
 		}

@@ -15,7 +15,8 @@ describe('SumCell', () => {
     const cell = sumCell({ actual: '12445', planned: '6500' })
     expect(cell.textContent).toBe('12445.006500.00')
     expect(cell).toHaveClass('justify-between')
-    const actual = screen.getByText('12445.00')
+    // the figure sits in its own span, so it can switch to a short form before being cut
+    const actual = screen.getByText('12445.00').parentElement!
     expect(actual).toHaveClass('text-xs', 'min-w-0', 'truncate')
     expect(actual).toHaveAttribute('title', '12445.00')
     expect(screen.getByText('6500.00')).toHaveClass('text-sm', 'shrink-0', 'whitespace-nowrap')

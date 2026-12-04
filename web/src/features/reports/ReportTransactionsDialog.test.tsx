@@ -150,6 +150,16 @@ it('my accounts: lists my own matching transactions in the range', async () => {
   expect(screen.getByRole('dialog', { name: /^Food · Jul\s–\sAug 2026$/ })).toBeInTheDocument()
 })
 
+it('my accounts: excludes a transaction dated later in the active month', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 7, 5, 12))
+  onTestFinished(() => { vi.useRealTimers() })
+  server.use(...coreHandlers({ accounts, transactions }))
+  renderDialog({ budgetId: null, row: food, from: '2026-07-01', to: '2026-08-01' })
+  expect(await screen.findByText('coffee beans')).toBeInTheDocument()
+  expect(screen.queryByText('august groceries')).toBeNull()
+})
+
 const deletedNote = /deleted accounts are counted in the report/
 
 it('my accounts: no note while the listed transactions add up to the report figure', async () => {

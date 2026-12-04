@@ -13,7 +13,9 @@ export interface ReportParams {
   from?: string
   to?: string
   step: Step
+  autoStep?: boolean
   mode: 'overTime' | 'compare'
+  spendingView: 'breakdown' | 'trend'
   side: 'expense' | 'income'
   groupBy: GroupBy
   selectedId: Id | null
@@ -45,6 +47,7 @@ export function defaultParams(budgetId: Id | null): ReportParams {
     period: 'last3y',
     step: 'year',
     mode: 'overTime',
+    spendingView: 'breakdown',
     side: 'expense',
     groupBy: 'category',
     selectedId: null,
@@ -89,14 +92,16 @@ function sanitizeParams(raw: unknown): ReportParams {
   const from = typeof p.from === 'string' && MONTH.test(p.from) ? p.from : undefined
   const to = typeof p.to === 'string' && MONTH.test(p.to) ? p.to : undefined
   const period = oneOf(PERIODS, p.period, d.period)
-  const compare = Array.isArray(p.compare) && p.compare.length === 2 && p.compare.every((y) => Number.isInteger(y)) && (p.compare[0] as number) < (p.compare[1] as number)
+  const compare = Array.isArray(p.compare) && p.compare.length === 2 && p.compare.every((y) => Number.isInteger(y) && (y as number) >= 1970 && (y as number) <= new Date().getFullYear()) && (p.compare[0] as number) < (p.compare[1] as number)
     ? [p.compare[0] as number, p.compare[1] as number] as [number, number]
     : null
   const out: ReportParams = {
     ...d,
     // a custom range without a readable start would silently become "all time"
     period: period === 'custom' && !from ? d.period : period,
+    ...(p.autoStep === true && { autoStep: true }),
     step: oneOf(STEPS, p.step, d.step),
+    spendingView: p.spendingView === 'trend' ? 'trend' : 'breakdown',
     mode: oneOf(MODES, p.mode, d.mode),
     side: oneOf(SIDES, p.side, d.side),
     groupBy: oneOf(GROUP_BYS, p.groupBy, d.groupBy),
@@ -155,8 +160,16 @@ export const useReportTabs = create<ReportTabsState>()(
           set({ tabs: [...s.tabs, tab], activeId: tab.id })
           return tab.id
         },
-        // Cash flow opens on the months its card quotes: this year, month by month
-        choose: (id, kind) => patchTab(id, (t) => ({ ...t, kind, params: kind === 'cashflow' ? { ...t.params, period: 'thisYear', step: 'month' } : t.params })),
+        // a report chosen from the list opens on the months its card quotes: this year, month by month
+        choose: (id, kind) => patchTab(id, (t) => ({
+          ...t, kind, params: t.kind !== 'list'
+            ? t.params
+            : kind === 'spending'
+              ? { ...t.params, period: 'thisYear', step: 'month', autoStep: true }
+              : kind === 'cashflow'
+                ? { ...t.params, period: 'thisYear', step: 'month' }
+                : t.params,
+        })),
         rename: (id, title) => patchTab(id, (t) => ({ ...t, title: title.trim() || null })),
         close: (id) => {
           const s = get()

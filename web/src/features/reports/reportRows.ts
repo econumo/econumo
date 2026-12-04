@@ -1,24 +1,33 @@
 import type { BudgetTransactionsParams } from '@/api/budget'
+import type { BudgetMetaDto } from '@/api/dto/budget'
 import { UNCATEGORIZED_ID } from '@/api/dto/budget'
-import type { ReportRowDto } from '@/api/dto/report'
+import type { ReportRowDto, SpendingRowDto } from '@/api/dto/report'
 import type { Id } from '@/api/types'
 
-export interface Found {
-  row: ReportRowDto
-  parent: ReportRowDto | null
+type RowIdentity = Pick<SpendingRowDto, 'id' | 'kind'>
+
+export function rowKey(row: RowIdentity, parent?: RowIdentity | null): string {
+  return JSON.stringify([parent?.kind, parent?.id, row.kind, row.id])
 }
 
-// A child row (an envelope's category) carries no plan and no children of its own.
-export const asRow = (c: ReportRowDto['children'][number]): ReportRowDto => ({ ...c, ownerUserId: null, planned: [], children: [] })
+export interface Found {
+  row: SpendingRowDto
+  parent: SpendingRowDto | null
+}
 
-export function findRow(rows: ReportRowDto[], id: Id | null): Found | null {
-  if (!id) return null
+export function findRow(rows: SpendingRowDto[], key: string | null): Found | null {
+  if (!key) return null
+  const legacy: Found[] = []
   for (const row of rows) {
-    if (row.id === id) return { row, parent: null }
-    const child = row.children.find((c) => c.id === id)
-    if (child) return { row: asRow(child), parent: row }
+    if (rowKey(row) === key) return { row, parent: null }
+    if (row.id === key) legacy.push({ row, parent: null })
+    for (const child of row.children) {
+      if (rowKey(child, row) === key) return { row: child, parent: row }
+      if (child.id === key) legacy.push({ row: child, parent: row })
+    }
   }
-  return null
+  // An old tab stored only an ID. Ambiguous history must reopen on the total.
+  return legacy.length === 1 ? legacy[0] : null
 }
 
 export interface DrillRow {
@@ -57,16 +66,6 @@ export function budgetSelector(row: DrillRow): Omit<BudgetTransactionsParams, 'b
   }
 }
 
-export function spendingRowNames(rows: ReportRowDto[] | undefined, t: (key: string) => string): Record<Id, string> {
-  const out: Record<Id, string> = {}
-  for (const r of rows ?? []) {
-    out[r.id] = rowDisplayName(r, t)
-    for (const c of r.children) out[c.id] = rowDisplayName(c, t)
-  }
-  return out
-}
-
-
 // The server names the no-classification bucket "Uncategorized" whatever the
 // grouping; the SPA renders the translated label that fits the grouping.
 export function rowDisplayName(row: { id: Id; name: string; kind: string }, t: (key: string) => string): string {
@@ -74,4 +73,13 @@ export function rowDisplayName(row: { id: Id; name: string; kind: string }, t: (
   if (row.kind === 'payee') return t('reports.spending.no_payee')
   if (row.kind === 'tag') return t('reports.spending.no_tag')
   return t('common.uncategorized')
+}
+
+export function spendingRowName(row: SpendingRowDto, t: (key: string) => string, budget?: BudgetMetaDto, viewerId?: string | null, rawRows?: ReportRowDto[]) {
+  const name = rowDisplayName(row, t)
+  if (!budget) return name
+  // Reports cached before Spending included ownership still carry the Plan's top-level rows.
+  const ownerId = row.ownerUserId ?? rawRows?.find((r) => r.id === row.id && r.kind === row.kind)?.ownerUserId
+  const owner = ownerId && ownerId !== viewerId && budget.access.find((a) => a.user.id === ownerId)?.user
+  return owner ? `${name} · ${owner.name}` : name
 }

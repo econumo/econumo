@@ -1,11 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureBudgets, fixtureUser } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { useUiStore } from '@/app/uiStore'
 import { defaultParams, useReportTabs } from './reportTabs'
-import { renderReports, reportHandlers, setViewport } from './reportsTestUtils'
+import { flowReport, renderReports, reportHandlers, setViewport } from './reportsTestUtils'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -61,11 +62,28 @@ it('the scope picker lists the budgets and My accounts; the chosen report inheri
   expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_OPEN_REPORT, { report: 'spending', scope: 'budget' })
 })
 
-it('a first visit starts in the default budget', async () => {
+it('a fresh list starts in My accounts even with a default budget', async () => {
   const user = { ...fixtureUser, options: fixtureUser.options.map((o) => (o.name === 'budget' ? { ...o, value: 'b2' } : o)) }
   server.use(...coreHandlers({ user }), ...reportHandlers())
   renderReports()
-  expect(await screen.findByRole('combobox', { name: 'Scope' })).toHaveTextContent(fixtureBudgets[1].name)
+  expect(await screen.findByRole('combobox', { name: 'Scope' })).toHaveTextContent('My accounts')
+})
+
+it('an ended budget card requests its last reporting year and labels the returned figures', async () => {
+  const budget = { ...fixtureBudgets[0], endedAt: '2022-06-01 00:00:00' }
+  const queries: URLSearchParams[] = []
+  useReportTabs.setState({ userId: 'u1', tabs: [{ id: 't1', kind: 'list', title: null, params: defaultParams(budget.id) }], activeId: 't1' })
+  server.use(...coreHandlers({ budgets: [budget] }), ...reportHandlers())
+  server.use(http.get('*/api/v1/report/get-flow-report', ({ request }) => {
+    queries.push(new URL(request.url).searchParams)
+    return HttpResponse.json({ success: true, message: '', data: { item: {
+      ...flowReport, spending: { ...flowReport.spending, from: '2022-01-01', to: '2022-06-01' },
+    } } })
+  }))
+  renderReports()
+  const card = await screen.findByRole('button', { name: /What do I spend money on/ })
+  expect(await within(card).findByText('spent in 2022')).toBeInTheDocument()
+  await waitFor(() => expect(queries.some((q) => q.get('from') === '2022-01-01' && q.get('budgetId') === budget.id)).toBe(true))
 })
 
 it('opening the page activates the first tab', async () => {

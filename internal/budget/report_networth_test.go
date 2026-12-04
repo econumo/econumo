@@ -42,6 +42,11 @@ type reportHarness struct {
 
 func newReportHarness(t *testing.T) *reportHarness {
 	t.Helper()
+	return newReportHarnessAt(t, time.Date(2026, 5, 17, 10, 0, 0, 0, time.UTC))
+}
+
+func newReportHarnessAt(t *testing.T, now time.Time) *reportHarness {
+	t.Helper()
 	tdb := dbtest.New(t)
 	txm, eng := tdb.TX, tdb.Engine
 	f := fixture.New(t, tdb)
@@ -56,7 +61,7 @@ func newReportHarness(t *testing.T) *reportHarness {
 	payeeRepo := payeerepo.NewRepo(eng, txm)
 	currencyLookup := currencyrepo.New(eng, txm)
 	rateProvider := currencyrepo.NewRateProvider(eng, txm, currencyLookup, fixture.USD)
-	clk := reportClock{t: time.Date(2026, 5, 17, 10, 0, 0, 0, time.UTC)}
+	clk := reportClock{t: now}
 	svc := appbudget.NewService(
 		budgetrepo.NewRepo(eng, txm), budgetrepo.NewReadRepo(eng, txm),
 		domcurrency.NewConvertor(rateProvider), rateProvider,

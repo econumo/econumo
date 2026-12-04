@@ -20,10 +20,10 @@ it('first visit has one list tab, active', () => {
   expect(activeId).toBe(tabs[0].id)
 })
 
-it('defaultParams: last 3 years by year, over time, expenses by category, bars', () => {
+it('defaultParams: last 3 years by year, over time, expenses by category, ranked breakdown', () => {
   expect(defaultParams('b1')).toEqual({
     budgetId: 'b1', period: 'last3y', step: 'year', mode: 'overTime', side: 'expense', groupBy: 'category',
-    selectedId: null, compare: null, view: 'bars',
+    selectedId: null, compare: null, spendingView: 'breakdown', view: 'bars',
   })
 })
 
@@ -47,7 +47,7 @@ it('choose turns a tab into a report', () => {
   store().ensureFor('u1')
   const id = store().tabs[0].id
   store().choose(id, 'spending')
-  expect(store().tabs[0].kind).toBe('spending')
+  expect(store().tabs[0]).toMatchObject({ kind: 'spending', params: { period: 'thisYear', step: 'month', autoStep: true } })
 })
 
 it('choosing Cash flow opens on this year, month by month, as its card quotes', () => {
@@ -188,7 +188,7 @@ it('replaces unknown enum values with the defaults', async () => {
 it('keeps valid stored values', async () => {
   const kept = {
     budgetId: null, period: 'custom', from: '2024-03-01', to: '2025-02-01', step: 'quarter', mode: 'compare',
-    side: 'income', groupBy: 'payee', selectedId: 'cat-1', compare: [2024, 2026], view: 'flow',
+    side: 'income', groupBy: 'payee', spendingView: 'trend', selectedId: 'cat-1', compare: [2024, 2026], view: 'flow',
   }
   expect(await storedParams(kept)).toEqual(kept)
 })
@@ -201,6 +201,8 @@ it.each([
   ['strings', ['2025', '2026']],
   ['in the wrong order', [2026, 2025]],
   ['one year twice', [2025, 2025]],
+  ['out of range', [-1, 2025]],
+  ['in the future', [2025, 9999]],
 ])('compare that is %s falls back to none', async (_, compare) => {
   expect((await storedParams({ compare })).compare).toBeNull()
 })

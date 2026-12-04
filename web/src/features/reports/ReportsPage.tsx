@@ -1,26 +1,24 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import type { FlowReportDto } from '@/api/dto/report'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { ChevronLeft } from 'lucide-react'
-import { UserOptions } from '@/api/dto/user'
 import { RouterPage } from '@/app/router-pages'
 import { Button } from '@/components/ui/button'
-import { useCategories, usePayees, useTags } from '@/features/classifications/queries'
-import { useUserData, userOption } from '@/features/user/queries'
+import { useUserData } from '@/features/user/queries'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { ReportList } from './ReportList'
 import { MAX_REPORT_TABS, REPORT_QUESTION, tabTitle, useReportTabs } from './reportTabs'
-import type { ReportKind, ReportTab } from './reportTabs'
+import type { ReportTab } from './reportTabs'
 import { TabBar } from './TabBar'
 import { flowReportQuery, useReportBudgets } from './queries'
-import { flowQueryArgs } from './reportPeriod'
+import { compareYearsOf, flowQueryArgs } from './reportPeriod'
 import { SpendingReport } from './SpendingReport'
 import { CashFlowReport } from './CashFlowReport'
 import { NetWorthReport } from './NetWorthReport'
-import { spendingRowNames } from './reportRows'
+import { findRow, spendingRowName } from './reportRows'
 
 function ReportBody({ tab }: { tab: ReportTab }) {
   const { t } = useTranslation()
@@ -30,7 +28,10 @@ function ReportBody({ tab }: { tab: ReportTab }) {
     return (
       <ReportList
         budgetId={tab.params.budgetId}
-        onScope={(budgetId) => setParams(tab.id, { budgetId, selectedId: null })}
+        onScope={(budgetId) => {
+          setParams(tab.id, { budgetId, selectedId: null })
+          trackEvent(METRICS.REPORTS_CHANGE_SCOPE, { scope: budgetId ? 'budget' : 'mine' })
+        }}
         onChoose={(kind) => {
           choose(tab.id, kind)
           trackEvent(METRICS.REPORTS_OPEN_REPORT, { report: kind, scope: tab.params.budgetId ? 'budget' : 'mine' })
@@ -65,9 +66,6 @@ export function ReportsPage() {
   const isCompact = useIsCompact()
   const { data: user } = useUserData()
   const { data: budgets } = useReportBudgets()
-  const { data: categories } = useCategories()
-  const { data: tags } = useTags()
-  const { data: payees } = usePayees()
   const store = useReportTabs()
   const userId = user?.id
   const ready = !!userId && store.userId === userId && store.tabs.length > 0
@@ -79,7 +77,7 @@ export function ReportsPage() {
   useEffect(() => {
     if (!user) return
     const { ensureFor, activate } = useReportTabs.getState()
-    ensureFor(user.id, userOption(user, UserOptions.BUDGET))
+    ensureFor(user.id)
     activate(useReportTabs.getState().tabs[0].id)
     // the page opens on the first tab once per visit, not on every user-data refetch
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -97,27 +95,25 @@ export function ReportsPage() {
   // report itself, so each spending tab's cached report is read, never fetched
   const spendingTabs = store.tabs.filter((tab) => tab.kind === 'spending' && tab.params.selectedId)
   const cached = useQueries({
-    queries: spendingTabs.map((tab) => ({ ...flowReportQuery(flowQueryArgs(tab.params)), enabled: false })),
+    queries: spendingTabs.map((tab) => ({ ...flowReportQuery(flowQueryArgs(tab.params, new Date(), budgets?.find((b) => b.id === tab.params.budgetId))), enabled: false })),
   })
-  const reportRows = cached.map((q, i) => {
-    const data = q.data as FlowReportDto | undefined
-    return spendingRowNames(data?.[spendingTabs[i].params.side], t)
-  })
-  const reportRowsKey = JSON.stringify(reportRows)
+  const selectedNames = new Map<string, string>()
+  for (const [i, tab] of spendingTabs.entries()) {
+    const report = cached[i].data as FlowReportDto | undefined
+    const found = findRow(report?.spending?.[tab.params.side].rows ?? [], tab.params.selectedId)
+    if (found) selectedNames.set(tab.id, spendingRowName(found.row, t, budgets?.find((b) => b.id === tab.params.budgetId), userId, report?.[tab.params.side]))
+  }
 
-  const names = useMemo(() => ({
-    report: {
-      list: t('reports.tabs.new'),
-      spending: t('reports.kind.spending'),
-      cashflow: t('reports.kind.cashflow'),
-      networth: t('reports.kind.networth'),
-    } satisfies Record<ReportKind, string>,
-    rows: {
-      ...Object.fromEntries([...(categories ?? []), ...(tags ?? []), ...(payees ?? [])].map((r) => [r.id, r.name])),
-      ...Object.assign({}, ...(JSON.parse(reportRowsKey) as Record<string, string>[])),
-    },
-    versus: (later: number, earlier: number) => t('reports.tabs.versus', { later, earlier }),
-  }), [t, categories, tags, payees, reportRowsKey])
+  const titleOf = (tab: ReportTab) => {
+    const budget = budgets?.find((b) => b.id === tab.params.budgetId)
+    const params = tab.params.mode === 'compare' ? { ...tab.params, compare: compareYearsOf(tab.params, new Date(), budget) } : tab.params
+    const name = selectedNames.get(tab.id)
+    return tabTitle({ ...tab, params }, {
+      report: { list: t('reports.tabs.new'), spending: t('reports.kind.spending'), cashflow: t('reports.kind.cashflow'), networth: t('reports.kind.networth') },
+      rows: params.selectedId && name ? { [params.selectedId]: name } : {},
+      versus: (later, earlier) => t('reports.tabs.versus', { later, earlier }),
+    })
+  }
 
   const active = store.tabs.find((tab) => tab.id === store.activeId) ?? store.tabs[0]
 
@@ -134,7 +130,7 @@ export function ReportsPage() {
       {ready && active ? (
         <>
           <TabBar
-            tabs={store.tabs.map((tab) => ({ id: tab.id, title: tabTitle(tab, names) }))}
+            tabs={store.tabs.map((tab) => ({ id: tab.id, title: titleOf(tab) }))}
             activeId={active.id}
             canAdd={store.tabs.length < MAX_REPORT_TABS}
             onActivate={store.activate}
@@ -157,7 +153,7 @@ export function ReportsPage() {
               trackEvent(METRICS.REPORTS_TAB_MOVE)
             }}
           />
-          <div role="tabpanel" aria-label={tabTitle(active, names)} className="w-full max-w-4xl">
+          <div role="tabpanel" aria-label={titleOf(active)} className="w-full max-w-4xl">
             <ReportBody key={active.id} tab={active} />
           </div>
         </>

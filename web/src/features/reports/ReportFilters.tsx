@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { GroupBy } from '@/api/dto/report'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { addMonths } from '@/features/budgets/planMath'
-import { calendarMonth } from './reportPeriod'
+import { lastReportingMonth } from './reportPeriod'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import type { Step } from './reportMath'
 import { periodFrom } from './reportPeriod'
@@ -16,7 +16,7 @@ const PERIODS: ReportParams['period'][] = ['thisYear', 'last12', 'last3y', 'all'
 const STEPS: Step[] = ['month', 'quarter', 'year']
 const GROUP_BYS: GroupBy[] = ['category', 'payee', 'tag']
 
-export const PILL = 'h-8 w-auto rounded-full px-3 max-md:data-[size=default]:h-9'
+export const PILL = 'h-8 w-auto gap-1 rounded-md border-0 bg-transparent px-2 text-sm max-md:text-sm max-md:px-1 shadow-none hover:bg-accent dark:bg-transparent'
 
 export function Segmented<T extends string>({ label, value, options, onChange }: {
   label: string
@@ -91,8 +91,9 @@ export function ScopePicker({ tab, onChange }: { tab: ReportTab; onChange?: () =
 const toMonthInput = (m: string | undefined) => (m ? m.slice(0, 7) : '')
 const fromMonthInput = (v: string) => (/^\d{4}-\d{2}$/.test(v) ? `${v}-01` : null)
 
-export function ReportFilters({ tab, showStep = true, showGroupBy = false, showPeriod = true, showScope = true, children }: {
+export function ReportFilters({ tab, showSide = false, showStep = true, showGroupBy = false, showPeriod = true, showScope = true, children }: {
   tab: ReportTab
+  showSide?: boolean
   showStep?: boolean
   /** false when the report shows the scope beside its headline instead */
   showScope?: boolean
@@ -105,21 +106,33 @@ export function ReportFilters({ tab, showStep = true, showGroupBy = false, showP
   const { data: budgets } = useReportBudgets()
   const setParams = (patch: Partial<ReportParams>) => useReportTabs.getState().setParams(tab.id, patch)
   const p = tab.params
-  const thisMonth = calendarMonth()
+  const thisMonth = lastReportingMonth(new Date(), budgets?.find((b) => b.id === p.budgetId))
   const known = p.budgetId === null || !budgets || budgets.some((b) => b.id === p.budgetId)
-  const customTo = p.to ?? thisMonth
+  const customTo = p.to && p.to < thisMonth ? p.to : thisMonth
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&>*]:shrink-0">
         {children}
+        {showSide && <Select value={p.side} onValueChange={(value) => {
+          const side = value as ReportParams['side']
+          setParams({ side, selectedId: null })
+          trackEvent(METRICS.REPORTS_CHANGE_SIDE, { side })
+        }}>
+          <SelectTrigger aria-label={t('reports.spending.side')} className={PILL}><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="expense">{t('reports.spending.side_expense')}</SelectItem>
+            <SelectItem value="income">{t('reports.spending.side_income')}</SelectItem>
+          </SelectContent>
+        </Select>}
         {showScope && (budgets ?? []).length > 0 ? (
         <Select
           value={known && p.budgetId ? p.budgetId : MINE}
           onValueChange={(v) => {
             const budgetId = v === MINE ? null : v
             // a selected row belongs to the scope it was picked in
-            setParams({ budgetId, selectedId: null })
+            // a custom range may fall outside the new scope's months (an ended budget)
+            setParams({ budgetId, selectedId: null, ...(p.period === 'custom' && { period: 'thisYear', from: undefined, to: undefined }) })
             trackEvent(METRICS.REPORTS_CHANGE_SCOPE, { scope: budgetId ? 'budget' : 'mine' })
           }}
         >
@@ -141,7 +154,7 @@ export function ReportFilters({ tab, showStep = true, showGroupBy = false, showP
               const period = v as ReportParams['period']
               if (period === 'custom') {
                 // the custom range opens on what was on screen
-                setParams({ period, from: periodFrom(p) ?? addMonths(thisMonth, -35), to: undefined })
+                setParams({ period, from: periodFrom(p, new Date(thisMonth + 'T12:00:00')) ?? addMonths(thisMonth, -35), to: undefined })
               } else {
                 setParams({ period })
               }
@@ -199,7 +212,10 @@ export function ReportFilters({ tab, showStep = true, showGroupBy = false, showP
               max={toMonthInput(customTo)}
               onChange={(e) => {
                 const from = fromMonthInput(e.target.value)
-                if (from && from <= customTo) setParams({ from })
+                if (from && from <= customTo) {
+                  setParams({ from })
+                  trackEvent(METRICS.REPORTS_CHANGE_PERIOD, { period: 'custom' })
+                }
               }}
             />
           </label>
@@ -213,7 +229,10 @@ export function ReportFilters({ tab, showStep = true, showGroupBy = false, showP
               max={toMonthInput(thisMonth)}
               onChange={(e) => {
                 const to = fromMonthInput(e.target.value)
-                if (to && (!p.from || to >= p.from) && to <= thisMonth) setParams({ to: to === thisMonth ? undefined : to })
+                if (to && (!p.from || to >= p.from) && to <= thisMonth) {
+                  setParams({ to: to === thisMonth ? undefined : to })
+                  trackEvent(METRICS.REPORTS_CHANGE_PERIOD, { period: 'custom' })
+                }
               }}
             />
           </label>

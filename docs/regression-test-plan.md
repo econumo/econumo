@@ -3568,6 +3568,22 @@ a second budget member account in USD, before running these.
 - [ ] Analytics: creating (converting from the budget), editing, deleting, marking paid off, reopening and
       opening the Past debts list each fire their event once; saving terms on a debt that was not set up
       fires the "finish setup" event once (and not the edit event).
+- [ ] Budget view with large numbers (a budget in IDR or IRR with plans and spending in
+      the billions), desktop at 1440px and ~1100px with the sidebar open: Budget, Spent
+      and Available never touch or overlap (Total and savings rows included); each column
+      is as wide as its widest amount and lines up on every line. When even that leaves
+      too little room for the names, the whole table shows whole amounts, then short ones
+      ("20.9B"); widening the window brings the exact amounts back.
+- [ ] 📱 The same budget on a phone (390px): no figure is cut at the card's edge; the
+      rows show whole amounts (or short ones) and the names keep a few letters; a folded
+      Savings or Income total larger than every row still lines up and never touches.
+      A row's sheet shows Budget, Spent and Available side by side, or one per line with
+      every digit when they do not fit side by side.
+- [ ] Plan grid with large numbers: a cell's small spent figure turns short ("20.9B",
+      then "21B") before it is cut, its exact amount in the tooltip; the plan figure never
+      shrinks; widening the window or dragging the name column narrower brings the exact
+      figure back. Spent figures and the totals rows show the currency's decimals only
+      (no "…54000001" float noise).
 
 ## 10. Budget lifecycle & list
 
@@ -3625,64 +3641,84 @@ tag, and a budget with a planned limit on one category.
       falls back to My accounts.
 - [ ] 📱 Phone: tabs are pills; long-press a pill (or Shift+click) opens the
       Rename / Duplicate / Close menu; the back arrow returns home.
-- [ ] Report list: the scope picker lists My accounts and every budget;
-      the three cards show this year's figures for that scope; picking a
-      card turns the tab into that report in the same scope.
-- [ ] Spending in My accounts counts transactions through the end of today: a
-      transaction dated later this month is left out of the current month (and
-      its projection) until its day comes, as on the Budget page.
-- [ ] **Spending, Over time**: stacked bars of the top five rows plus
-      "Everything else" (grey); a row keeps the same colour in the legend,
-      the table, a narrowed chart and Compare. Month / Quarter / Year and
-      the period presets (This year, Last 12 months, Last 3 years, All time,
-      Custom with From/To months) redraw the chart; Custom refuses a From
-      after To and a To in the future.
-- [ ] Projection: the bar holding the current month has a dashed outline
-      up to the projected full-period figure with the actual bar inside,
-      its label ends in "*", a footnote explains it, and the headline adds
-      "On pace for …". A first bar cut by the period start is never
-      projected.
-- [ ] Headline: the total of the selected period ("Spent in Jan – Oct 2026")
-      and its change against the equal-length period just before it ("vs
-      Mar – Dec 2025"); no change is shown when nothing precedes the period
-      or for All time. Change shows money and %, more spending in orange,
-      less in green (reversed for Income). In a budget that ended mid-period
-      (e.g. This year, budget ended in March) the headline covers the months
-      the report shows ("Spent in Q1 2026") and compares them with the
-      equal-length period before them ("vs Q4 2025").
-- [ ] Table: the last bucket against the one before it, headed with the
-      bucket names ("2025", "2026*"); a running quarter or year shows its
-      actual so far and is compared through its projection. In Month step
-      the table compares the last two complete months (on Oct 23: Aug vs
-      Sep); the running month shows only in the chart, dashed. With a single bucket, or
-      a previous bucket cut by the period start, only the last bucket is
-      shown. Amounts show the currency's cents in the headline, table and
-      tooltips; only axis ticks are rounded.
-- [ ] Dates follow the UI language (month names, order, quarter label):
-      switch to Russian or Chinese and check bucket labels and ranges.
-- [ ] Table narrowing: clicking a table row, a legend item or a bar
-      segment shows only that row (chip above the headline; tab title
-      becomes the row's name); clicking it again or the chip's × clears it.
-      An envelope row expands to its categories; a child row can be
-      selected too. "Show N more" reveals the rest.
-- [ ] Expenses / Income switch shows the other side and clears the
-      selection. Group by (Category / Payee / Tag) appears in My accounts
-      only; the no-payee / no-tag bucket reads "No payee" / "No tag".
-- [ ] **Compare years**: two year pickers (later vs earlier, default this
-      year vs last); paired monthly bars, earlier grey and later in colour;
-      for the current year both years are cut to the same months and the
-      footnote says so; totals in the headline and table match those months.
+- [ ] A first visit starts in My accounts, including for a user with a default
+      budget. Choose Family or My accounts on the list and open Spending. The
+      filter, groups and figures use that scope. An ended budget's Spending
+      card shows spending in its last reporting year and labels that year.
+- [ ] A new user with no transactions sees “No transactions yet” on both
+      report cards and inside Spending. The console stays clear on login and
+      opening Reports in light and dark mode. 📱
+- [ ] Spending counts transactions through today. A future-dated expense is
+      absent from both the actual and the My accounts drill until its day.
+- [ ] A new Spending tab opens on This year and Breakdown. The top five
+      groups and Everything else show a capped bar alongside a compact amount,
+      share and change cluster. Breakdown amounts and changes use whole units.
+      Expanding Everything else lists the remaining groups. Income increases
+      are green and expense increases are red. 📱
+- [ ] Select a partner’s Groceries in a shared budget. Its owner name appears
+      beside the category in Breakdown, Details, the selected chip, legend,
+      chart tooltip and generated tab title. The two totals match their own
+      Plan rows. Selecting a nested category preserves its parent. 📱
+- [ ] **Trend** stacks the top five groups and Everything else. A segment or
+      legend chip selects its group. Automatic steps are monthly through 36
+      months and quarterly beyond. A manual step survives period changes
+      and reopening the tab.
+- [ ] The headline and Details use the same comparison. This year uses the
+      same months last year. Other fixed ranges use the preceding equal-length
+      period. When the last month is open, both stop after the same number
+      of days in that budget month. The headline gives the signed whole-unit
+      change, percent in parentheses and one localized comparison range ending
+      at the earlier cutoff. A shifted budget uses its actual start day.
+      Later transactions are excluded from each drill. An incomplete baseline
+      shows a history note and dashes. An unchanged amount has a neutral dash,
+      activity from zero is marked New, and bases under one currency unit have
+      no percentage. Details retains currency precision. 📱
+- [ ] In Trend, a running month shows its actual with a dashed outline,
+      an asterisk and “To date” in the caption and tooltip. Paying rent on
+      the first never produces a monthly estimate, including offline. 📱
+- [ ] A running quarter or year can show a dashed estimate only after a full
+      reporting month ends. Future months use the average of the completed
+      months. An open month already above that average keeps its actual.
+      Check the estimate caption and tooltip, the first month of a quarter,
+      a clipped start and a budget ending before the bucket ends. The
+      headline and Details always show actuals. Previously cached day-scaled
+      estimates fall back to actuals. 📱
+- [ ] The period presets include This year, Last 12 months, Last 3 years,
+      All time and Custom. Range labels and chart ticks follow the UI
+      language. From cannot follow To and To cannot be in the future.
+- [ ] **Details** lists all groups and defaults to the largest absolute change
+      when a comparison exists. Sort either way by name, earlier or later
+      amount, change or monthly average. Only the active header shows its arrow
+      at rest and announces its direction. Hover and keyboard focus reveal an
+      inactive header’s arrow and Enter sorts it. Folder membership and expanded
+      children are preserved. At 390 px, amounts and changes remain visible. 📱
+- [ ] Select a row. Details switches to its chronological chart periods with
+      actual amount, change from the same months one year earlier, and a plan
+      at month step where available. Activate a period using touch or keyboard
+      to open its matching transactions. The chip’s × restores all groups. 📱
+- [ ] Switching Expenses / Income clears the selection. Category / Payee /
+      Tag grouping is available in My accounts. Unassigned payees and tags
+      have translated names. Budget scope uses the budget’s own rows.
+- [ ] **Compare years** pairs monthly bars, earlier grey and later in colour.
+      Set a custom range ending in August or open a budget that ended in
+      August in a past year. Compare uses matching months in both years,
+      including a custom start within the same year. The headline, both
+      table columns and either bar’s drill use those months. The unfinished
+      month is outlined and its tooltip says “To date”. Compare a nonadjacent
+      year and verify the detail periods still use the year immediately before. 📱
 - [ ] **Planned line**: in a budget scope, with one budget row selected and
       Month step, a dashed "Planned" line follows the row's plan with gaps
       in months without a plan; it is absent in My accounts, with no row
       selected, and in Quarter / Year step.
 - [ ] **Budget scope matches Plan**: for one budget row and month, the
-      Spending amount (Month step, row selected, table column) equals the
-      Plan page's actual for that row and month, rounded to whole units;
+      Spending amount in the monthly chart tooltip equals the
+      Plan actual for that row and month;
       months before the budget start are shown too.
 - [ ] **Drill-down**: with a row selected, "Show transactions" next to the
       row chip (reachable with Tab + Enter) opens its transactions for the
-      period shown; tapping a bar (Over time) or a
+      period shown. Its adjacent menu opens transactions for a single
+      bucket in either comparison year using the keyboard. Closing the dialog
+      returns focus to its trigger. Tapping a bar (Over time) or a
       month bar of either year (Compare) opens that row's transactions for
       the bar's months, newest first, grouped by day. Budget scope lists
       what the Budget page lists for the row (a partner's transactions
@@ -3820,14 +3856,28 @@ tag, and a budget with a planned limit on one category.
       carries a muted "Updated {date and time}" line under its filters; it
       goes away after the next successful load. Reports longer than 36
       months (e.g. All time over several years) are not kept for an offline
-      start, shorter ones are.
+      start, shorter ones are. Switching offline to an uncached Spending
+      period shows OfflineUnavailable. Returning to the cached period
+      restores its figures. 📱
 - [ ] All time over more than 20 years of history shows the last 240
       months instead of an error; a Custom range longer than 240 months is
       refused.
 - [ ] 📱 Net worth on a phone: the table's Now and Change show whole amounts
       (no cents, the currency kept, e.g. "+48,450 CA$") and never run into
       each other; Change equals Now minus Start as shown; the headline keeps
-      cents.
+      cents. With amounts too big even for that (a user in IRR with balances
+      in the billions) they show short, e.g. "371.4B IRR", the names keep
+      at least a few letters, and nothing overlaps or scrolls sideways.
+- [ ] Net worth on desktop with large numbers (a user whose currency is AMD,
+      IDR or IRR, balances in the billions), in a ~1100px window with the
+      sidebar open and at 768px: Start, Now and Change never overlap or
+      spill into the name; each column is as wide as its longest amount and
+      lines up across rows. When the exact amounts do not fit, the table
+      shows whole amounts, then short ones ("371.4B IRR"); hovering a
+      shortened amount shows the exact one. Widening the window brings the
+      exact amounts back, with no flicker. A change too small to show reads
+      "0.00" in grey, never a red "−0.00". In Russian the chart's value
+      axis shows whole labels ("450 млрд"), not a clipped "млрд".
 - [ ] 📱 At 390px the Net worth header fits, the chart fits the width and
       the list shows the name, Now and Change; light and dark theme keep the
       line, the fill and the change colours readable.

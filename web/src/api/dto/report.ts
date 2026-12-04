@@ -29,6 +29,7 @@ export interface ReportRowDto {
 }
 
 export interface FlowReportDto {
+  spending?: SpendingDto
   currencyId: Id
   months: string[]
   expense: ReportRowDto[]
@@ -53,4 +54,53 @@ export interface NetWorthReportDto {
   currencyId: Id
   months: string[]
   accounts: NetWorthAccountDto[]
+}
+
+export interface SpendingBucketDto {
+  yearChange?: string
+  yearPct?: number
+  first: string
+  last: string
+  total: string
+  previous: string
+  projected: string | null
+  planned: string | null
+}
+
+export interface SpendingRowDto {
+  ownerUserId?: Id
+  id: string
+  kind: string
+  name: string
+  icon: string
+  folderId?: string
+  folderName?: string
+  total: string
+  previous: string
+  change: string
+  pct: number | null
+  share: number
+  monthlyAvg: string
+  buckets: SpendingBucketDto[]
+  children: SpendingRowDto[]
+}
+
+export interface SpendingSideDto {
+  summary: SpendingRowDto
+  rows: SpendingRowDto[]
+  other: SpendingRowDto
+}
+
+export interface SpendingDto {
+  estimateMonths?: number
+  step?: 'month' | 'quarter' | 'year'
+  through?: string
+  previousThrough?: string
+  from: string
+  to: string
+  previousFrom: string
+  previousTo: string
+  comparable: boolean
+  expense: SpendingSideDto
+  income: SpendingSideDto
 }

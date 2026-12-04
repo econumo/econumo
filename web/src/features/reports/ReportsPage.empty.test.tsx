@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
 import { useReportTabs } from './reportTabs'
-import { renderReports, reportHandlers, setViewport } from './reportsTestUtils'
+import { renderReports, reportHandlers, setViewport, spendingSide } from './reportsTestUtils'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -24,7 +24,7 @@ it('a user with no transactions sees the empty state on every card, without erro
   server.use(
     ...coreHandlers({ budgets: [] }),
     ...reportHandlers(
-      { currencyId: 'cur-usd', months, expense: [], income: [], transfersIn: ['0', '0'], transfersOut: ['0', '0'], savings: [] },
+      { currencyId: 'cur-usd', months, expense: [], income: [], spending: { from: months[0], to: months[1], expense: spendingSide('0', []), income: spendingSide('0', []) }, transfersIn: ['0', '0'], transfersOut: ['0', '0'], savings: [] },
       { currencyId: 'cur-usd', months, accounts: [] },
     ),
   )

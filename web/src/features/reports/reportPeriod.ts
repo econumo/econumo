@@ -1,19 +1,24 @@
-import type { GroupBy } from '@/api/dto/report'
+import type { FlowParams } from '@/api/report'
+import type { BudgetMetaDto } from '@/api/dto/budget'
+import { currentPeriod } from '@/features/budgets/period'
 import type { Id } from '@/api/types'
 import { addMonths, monthDiff } from '@/features/budgets/planMath'
 import type { Bucket, Step } from './reportMath'
 import type { ReportParams } from './reportTabs'
 
-export interface FlowQueryArgs {
-  budgetId: Id | null
-  from?: string
-  to?: string
-  groupBy?: GroupBy
+type BudgetDates = Pick<BudgetMetaDto, 'endedAt' | 'periodStartDay'>
+
+export function lastReportingMonth(today: Date, budget?: BudgetDates) {
+  const current = currentPeriod(budget?.periodStartDay ?? 1, today)
+  const end = budget?.endedAt?.slice(0, 10)
+  return end && end < current ? end : current
 }
 
-export function compareYearsOf(p: ReportParams, today: Date = new Date()): [number, number] {
-  const y = today.getFullYear()
-  return p.compare ?? [y - 1, y]
+export function compareYearsOf(p: ReportParams, today = new Date(), budget?: BudgetDates): [number, number] {
+  const end = lastReportingMonth(today, budget)
+  const last = p.period === 'custom' && p.to && p.to < end ? p.to : end
+  const year = Number(last.slice(0, 4))
+  return p.compare && p.compare[1] <= year ? p.compare : [year - 1, year]
 }
 
 // reports run on calendar months, whatever day a budget's months start on
@@ -37,17 +42,22 @@ export function periodFrom(p: ReportParams, today: Date = new Date()): string | 
   }
 }
 
-// The server ends every window at the current month unless told otherwise, so
-// only a custom range sends `to`. Group-by is a my-accounts switch: the budget
-// scope always groups by the budget's own rows. Category is the server's
-// default and is left off so the report list's figures share the cache entry.
-export function flowQueryArgs(p: ReportParams, today: Date = new Date()): FlowQueryArgs {
+export function flowQueryArgs(p: ReportParams, today = new Date(), budget?: BudgetDates): FlowParams {
   const groupBy = p.budgetId === null && p.groupBy !== 'category' ? p.groupBy : undefined
+  const end = lastReportingMonth(today, budget)
+  const last = p.period === 'custom' && p.to && p.to < end ? p.to : end
+  const args: FlowParams = { budgetId: p.budgetId, groupBy, step: p.step }
   if (p.mode === 'compare') {
-    return { budgetId: p.budgetId, from: `${compareYearsOf(p, today)[0]}-01-01`, groupBy }
+    const [earlier, later] = compareYearsOf(p, today, budget)
+    const firstMonth = p.period === 'custom' && p.from?.slice(0, 4) === last.slice(0, 4) ? p.from.slice(5) : '01-01'
+    const lastMonth = later === Number(last.slice(0, 4)) || p.period === 'custom' ? last.slice(5) : '12-01'
+    return { ...args, step: 'month', from: `${later}-${firstMonth}`, to: `${later}-${lastMonth}`, compareYear: String(earlier) }
   }
-  const args: FlowQueryArgs = { budgetId: p.budgetId, from: periodFrom(p, today), groupBy }
-  if (p.period === 'custom' && p.to) args.to = p.to
+  const [y, m] = end.split('-').map(Number)
+  if (p.autoStep) args.step = p.period === 'all' || p.period === 'custom' ? 'auto' : 'month'
+  if (p.period === 'thisYear') args.compareYear = String(y - 1)
+  args.from = periodFrom(p, new Date(y, m - 1, 1))
+  if (p.period === 'custom' || budget?.endedAt || budget?.periodStartDay && budget.periodStartDay > 1) args.to = last
   return args
 }
 

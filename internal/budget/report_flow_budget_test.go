@@ -130,6 +130,43 @@ func TestFlowReport_Budget_MatchesPlan(t *testing.T) {
 		}
 	}
 
+	spending := h.report(t, model.GetFlowReportRequest{BudgetId: b, From: "2024-03-01", To: "2024-05-01", Step: "month"}).Spending
+	for _, side := range []struct {
+		report model.SpendingSide
+		raw    []model.ReportRow
+	}{{spending.Expense, r.Expense}, {spending.Income, r.Income}} {
+		for _, row := range side.report.Rows {
+			raw := rowByName(t, side.raw, row.Name)
+			for i, bucket := range row.Buckets {
+				plan := ""
+				if bucket.Planned != nil {
+					plan = *bucket.Planned
+				}
+				if !decEq(bucket.Total, raw.Amounts[i]) || !decEq(plan, raw.Planned[i]) {
+					t.Fatalf("spending row %s month %d: %+v, plan (%s,%s)", row.Name, i, bucket, raw.Amounts[i], raw.Planned[i])
+				}
+			}
+			if len(row.Children) != len(raw.Children) {
+				t.Fatalf("children of %s = %+v", row.Name, row.Children)
+			}
+			originalChildren := map[string]model.ReportChildRow{}
+			for _, original := range raw.Children {
+				originalChildren[original.Id] = original
+			}
+			for _, child := range row.Children {
+				original, ok := originalChildren[child.Id]
+				if !ok {
+					t.Fatalf("unexpected spending child %s/%s", row.Name, child.Id)
+				}
+				delete(originalChildren, child.Id)
+				for i, amount := range original.Amounts {
+					if !decEq(child.Buckets[i].Total, amount) {
+						t.Fatalf("spending child %s/%s month %d = %s, plan %s", row.Name, child.Name, i, child.Buckets[i].Total, amount)
+					}
+				}
+			}
+		}
+	}
 	env0 := rowByName(t, r.Expense, "Leisure")
 	if env0.Kind != "envelope" || len(env0.Children) != 2 {
 		t.Fatalf("envelope row = %+v", env0)
