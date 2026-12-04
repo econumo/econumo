@@ -1,11 +1,12 @@
 import type { ComponentType, KeyboardEvent, ReactNode } from 'react'
+import { useFitLevel } from '@/hooks/useFitLevel'
 
 /** The answer to the report's question: what it covers, the figure, and one line of context. */
-export function ReportHeadline({ label, caption, amount, title, amountClass = '', aside, context, top, scope, className = '' }: {
+export function ReportHeadline({ label, caption, amount, amountClass = '', aside, context, top, scope, className = '' }: {
   label: string
   caption: ReactNode
-  amount: ReactNode
-  title?: string
+  /** the figure: exact, whole and short renderings, the first that fits the width is shown */
+  amount: string | readonly string[]
   amountClass?: string
   /** beside the figure: what it is ("saved"), a rate, an average */
   aside?: ReactNode
@@ -16,14 +17,17 @@ export function ReportHeadline({ label, caption, amount, title, amountClass = ''
   scope?: ReactNode
   className?: string
 }) {
+  const levels = typeof amount === 'string' ? [amount] : amount
+  // a very large figure (IRR, IDR) on a phone steps down instead of running off the screen
+  const [level, fitRef] = useFitLevel(levels.length, 0, levels.join('|'))
   return (
     <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
       {scope ? <div className="flex justify-end sm:order-last">{scope}</div> : null}
       <section aria-label={label} className={`flex min-w-0 flex-col gap-0.5 ${className}`}>
         {top}
         <span className="text-sm text-muted-foreground">{caption}</span>
-        <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className={`text-3xl leading-tight tracking-tight tabular-nums sm:text-4xl ${amountClass}`} title={title}>{amount}</span>
+        <span ref={fitRef} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className={`text-3xl leading-tight tracking-tight whitespace-nowrap tabular-nums sm:text-4xl ${amountClass}`} title={level > 0 ? levels[0] : undefined}>{levels[level]}</span>
           {aside ? <span className="text-sm text-muted-foreground">{aside}</span> : null}
         </span>
         {context ? <div className="text-sm text-muted-foreground">{context}</div> : null}

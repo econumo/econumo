@@ -3654,6 +3654,16 @@ tag, and a budget with a planned limit on one category.
       any chart; axis labels read clearly in dark mode. Choosing any card
       from the list opens its report on This year, as the card quotes it. A
       custom period falls back to This year when the scope changes. 📱
+- [ ] **Long numbers, every report** (a user in IRR with amounts in the
+      billions, at 390px and in a ~1100px window): every table (Net worth,
+      Spending Details and a selected row's periods, Cash flow) shows exact
+      amounts while they fit, then whole ones, then short ones ("26.7B IRR"),
+      the whole table at one level; a phone starts at whole amounts; hovering
+      a shortened amount shows the exact one; at whole amounts a row's
+      Change / Saved is taken from the rounded figures, so it adds up.
+      Spending's Breakdown amounts turn short instead of wrapping, and each
+      headline figure steps down only when it would not fit on its line.
+      Nothing overlaps or runs off the screen. 📱
 - [ ] A first visit starts in My accounts, including for a user with a default
       budget. Choose Family or My accounts on the list and open Spending. The
       filter, groups and figures use that scope. An ended budget's Spending
@@ -3686,7 +3696,8 @@ tag, and a budget with a planned limit on one category.
       Later transactions are excluded from each drill. An incomplete baseline
       shows a history note and dashes. An unchanged amount has a neutral dash,
       activity from zero is marked New, and bases under one currency unit have
-      no percentage. Details retains currency precision. 📱
+      no percentage. Details shows exact amounts while they fit (see Long
+      numbers). 📱
 - [ ] In Trend, a running month shows its actual with a dashed outline,
       an asterisk and “To date” in the caption and tooltip. Paying rent on
       the first never produces a monthly estimate, including offline. 📱

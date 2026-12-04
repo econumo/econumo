@@ -249,6 +249,12 @@ it('uses actuals for cached quarterly data without a completed-month estimate', 
   expect(screen.queryByText(/dashed outline/)).toBeNull()
 })
 
+it('the step chips show the step the server picked for an automatic period', async () => {
+  openSpending({ step: 'month', autoStep: true, spendingView: 'trend' }, sample({ step: 'quarter' }))
+  await waitFor(() => expect(screen.getByRole('radio', { name: 'Quarter' })).toHaveAttribute('aria-checked', 'true'))
+  expect(screen.getByRole('radio', { name: 'Month' })).toHaveAttribute('aria-checked', 'false')
+})
+
 it('names a shared category in the breakdown, legend, tab and details', async () => {
   const partner = { ...groceries, id: 'partner-food', ownerUserId: 'sam' }
   openSpending({ budgetId: 'b1' }, sample({ expense: spendingSide('3000', [groceries, partner]) }))

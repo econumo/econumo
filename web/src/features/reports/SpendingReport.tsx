@@ -17,6 +17,7 @@ import { usePeriodLabels } from './usePeriodLabels'
 import { seriesColors } from './reportColors'
 import { findRow, spendingRowName, rowKey } from './reportRows'
 import { useMoney } from './reportFormat'
+import { useReportFit } from './useReportFit'
 import { Breakdown, SpendingTrend } from './SpendingCharts'
 import { Change } from './SpendingChange'
 import { SpendingTable, SpendingPeriods } from './SpendingTable'
@@ -59,6 +60,8 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
   const summary = found?.row ?? side?.summary
   const money = useMoney(report.data?.currencyId)
   const whole = useMoney(report.data?.currencyId, { whole: true })
+  // the Details amounts step down to whole, then short ones, when they do not fit
+  const fit = useReportFit(report.data?.currencyId, `${report.dataUpdatedAt}|${p.budgetId}|${p.side}|${p.groupBy}|${p.selectedId}|${p.mode}|${p.step}`)
   const labels = usePeriodLabels()
   const topColors = seriesColors(side?.rows.slice(0, 5).map((row) => row.id) ?? [])
   const colors: Record<string, string> = {}
@@ -148,7 +151,7 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
       scope={scope}
       top={selection}
       caption={t(p.side === 'expense' ? 'reports.spending.spent_in' : 'reports.spending.earned_in', { period: labels.range([data.from, data.to]) })}
-      amount={money(summary.total)}
+      amount={[money(summary.total), whole(summary.total), fit.compact(summary.total)]}
       aside={<>{t('reports.spending.col_avg')} <span className="tabular-nums text-foreground">{money(summary.monthlyAvg)}</span></>}
       context={comparisonPeriod ? <><Change row={summary} side={p.side} money={money} headline /> {t('reports.spending.vs', { period: comparisonPeriod })}</>
         : p.period !== 'all' || p.mode === 'compare' ? t('reports.spending.incomplete_history')
@@ -168,21 +171,21 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
             trackEvent(METRICS.REPORTS_SPENDING_VIEW, { view: value })
           }} />
         {view !== 'breakdown' && <div className="mt-2 flex min-h-6 items-center justify-end gap-1 text-xs text-muted-foreground">
-          {view === 'compare' ? <>{yearPicker(false)}{t('reports.spending.versus')}{yearPicker(true)}</> : <StepPicker tab={tab} />}
+          {view === 'compare' ? <>{yearPicker(false)}{t('reports.spending.versus')}{yearPicker(true)}</> : <StepPicker tab={tab} value={p.step} />}
         </div>}
         {unavailable ? <OfflineUnavailable /> : report.isPending || report.isPlaceholderData ? <div className="my-3 h-52 animate-pulse rounded-lg bg-econumo-card" />
           : !data || !side ? <p className="py-6 text-sm text-muted-foreground">{t('common.app.error')}</p>
           : !side.rows.length ? <p className="py-6 text-sm text-muted-foreground">{t('reports.insight.empty')}</p>
           : <div className="py-3">
-            {view === 'breakdown' ? <Breakdown key={`${p.budgetId}|${p.groupBy}|${p.side}`} side={side} colors={colors} amount={whole} nameOf={nameOf} direction={p.side} comparable={data.comparable} onSelect={select} />
+            {view === 'breakdown' ? <Breakdown key={`${p.budgetId}|${p.groupBy}|${p.side}`} side={side} colors={colors} amount={whole} compact={fit.compact} nameOf={nameOf} direction={p.side} comparable={data.comparable} onSelect={select} />
               : <>
                 <SpendingTrend data={data} side={side} found={found} colors={colors} params={p} money={money} nameOf={nameOf} onSelect={select} onDrillBucket={openBucket} />
               </>}
           </div>}
       </div>
     </div>
-    {data && side && !!side.rows.length && (found ? <SpendingPeriods row={found.row} params={p} name={nameOf(found.row)} money={money} onOpen={openBucket} />
-      : <SpendingTable key={`${p.budgetId}|${p.side}|${p.groupBy}`} data={data} params={p} colors={colors} nameOf={nameOf} money={money} onSelect={(key) => {
+    {data && side && !!side.rows.length && (found ? <SpendingPeriods row={found.row} params={p} name={nameOf(found.row)} fit={fit} onOpen={openBucket} />
+      : <SpendingTable key={`${p.budgetId}|${p.side}|${p.groupBy}`} data={data} params={p} colors={colors} nameOf={nameOf} fit={fit} onSelect={(key) => {
       select(key)
       if (card.current && card.current.getBoundingClientRect().top < 0) card.current.scrollIntoView({ block: 'start' })
     }} />)}

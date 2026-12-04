@@ -13,12 +13,13 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { moneyFormat } from '@/lib/money'
 import { cashFlow, netWorthInsight, netWorthSeries } from './reportMath'
 import { useFlowReport, useNetWorthReport, useReportBudgets } from './queries'
-import { REPORT_QUESTION } from './reportTabs'
+import { REPORT_QUESTION, defaultParams } from './reportTabs'
 import type { ReportKind } from './reportTabs'
 
 import { ReportSparkline } from './ReportSparkline'
 import { rowDisplayName } from './reportRows'
-import { lastReportingMonth } from './reportPeriod'
+import { flowQueryArgs, lastReportingMonth } from './reportPeriod'
+import type { BudgetMetaDto } from '@/api/dto/budget'
 
 const MINE = 'mine'
 
@@ -108,9 +109,10 @@ function SpendingCard({ budgetId, year, ready, onChoose }: { budgetId: Id | null
   )
 }
 
-function CashFlowCard({ budgetId, year, onChoose }: { budgetId: Id | null; year: number; onChoose: () => void }) {
+function CashFlowCard({ budgetId, budget, year, ready, onChoose }: { budgetId: Id | null; budget?: BudgetMetaDto; year: number; ready: boolean; onChoose: () => void }) {
   const { t } = useTranslation()
-  const report = useFlowReport({ budgetId, from: `${year}-01-01` })
+  // the request the report makes when the card opens it, so both quote the same months
+  const report = useFlowReport({ ...flowQueryArgs({ ...defaultParams(budgetId), period: 'thisYear', step: 'month' }, new Date(), budget), enabled: ready })
   const unavailable = useUnavailableOffline(report)
   const money = useMoney(report.data?.currencyId)
   const months = report.data ? cashFlow(report.data) : []
@@ -208,7 +210,7 @@ export function ReportList({ budgetId, onScope, onChoose }: {
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         <SpendingCard budgetId={known ? budgetId : null} ready={!budgetId || !!budgets || budgetsQuery.isError} year={Number(lastReportingMonth(new Date(), budgets?.find((b) => b.id === budgetId)).slice(0, 4))} onChoose={() => onChoose('spending')} />
-        <CashFlowCard budgetId={known ? budgetId : null} year={year} onChoose={() => onChoose('cashflow')} />
+        <CashFlowCard budgetId={known ? budgetId : null} budget={budgets?.find((b) => b.id === budgetId)} ready={!budgetId || !!budgets || budgetsQuery.isError} year={Number(lastReportingMonth(new Date(), budgets?.find((b) => b.id === budgetId)).slice(0, 4))} onChoose={() => onChoose('cashflow')} />
         <NetWorthCard budgetId={known ? budgetId : null} year={year} onChoose={() => onChoose('networth')} />
         {isFeedbackEnabled() ? (
           <Card

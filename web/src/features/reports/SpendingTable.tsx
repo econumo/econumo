@@ -8,21 +8,27 @@ import { ReportSparkline } from './ReportSparkline'
 import { SpendingIcon, SpendingLabel } from './SpendingCharts'
 import { rowKey } from './reportRows'
 import { Change } from './SpendingChange'
+import { DetailsHeading } from './ReportLayout'
 import { usePeriodLabels } from './usePeriodLabels'
 import type { ReportParams } from './reportTabs'
+import type { useReportFit } from './useReportFit'
 
 type Money = (value: string) => string
+type Fit = Pick<ReturnType<typeof useReportFit>, 'fit' | 'ref' | 'money' | 'exact'>
 
 type SortKey = 'name' | 'previous' | 'total' | 'change' | 'monthlyAvg'
 
-export function SpendingTable({ data, params, colors, nameOf, money, onSelect }: {
+export function SpendingTable({ data, params, colors, nameOf, fit, onSelect }: {
   data: SpendingDto
   params: ReportParams
   colors: Record<string, string>
   nameOf: (row: SpendingRowDto) => string
-  money: Money
+  fit: Fit
   onSelect: (key: string) => void
 }) {
+  const money: Money = fit.money
+  // a shortened amount keeps the exact one on hover
+  const exact = (v: string) => (fit.fit === 0 ? undefined : fit.exact(v))
   const { t, i18n } = useTranslation()
   const labels = usePeriodLabels()
   const [expanded, setExpanded] = useState(new Set<string>())
@@ -80,17 +86,18 @@ export function SpendingTable({ data, params, colors, nameOf, money, onSelect }:
           </div>
         </td>
         <td className="hidden w-20 px-3 lg:table-cell" style={{ color }}><ReportSparkline values={row.buckets.map((b) => b.total)} className="!h-4 opacity-80" /></td>
-        <td className={`${cell} hidden text-muted-foreground md:table-cell`}>{data.comparable ? money(row.previous) : '—'}</td>
-        <td className={cell}>{money(row.total)}</td>
+        <td className={`${cell} hidden text-muted-foreground md:table-cell`} data-fit title={data.comparable ? exact(row.previous) : undefined}>{data.comparable ? money(row.previous) : '—'}</td>
+        <td data-fit className={cell} title={exact(row.total)}>{money(row.total)}</td>
         <td className={`${cell} text-xs sm:text-sm`}>{data.comparable ? <Change row={row} money={money} side={params.side} /> : '—'}</td>
-        <td className={`${cell} hidden text-muted-foreground sm:table-cell`}>{money(row.monthlyAvg)}</td>
+        <td className={`${cell} hidden text-muted-foreground sm:table-cell`} data-fit title={exact(row.monthlyAvg)}>{money(row.monthlyAvg)}</td>
       </tr>
       {open && orderSiblings(row.children).map((child) => line(child, row))}
     </Fragment>
   }
   const header = 'px-2 pb-2 text-right align-bottom font-normal'
   return <section className="min-w-0">
-    <h3 className="mb-3 text-lg">{t('reports.spending.details')}</h3>
+    <DetailsHeading>{t('reports.spending.details')}</DetailsHeading>
+    <div ref={fit.ref} className={fit.fit === 2 ? 'overflow-x-auto' : ''}>
     <table className="w-full table-fixed text-sm tabular-nums sm:table-auto" aria-label={t('reports.spending.details')}>
       <thead className="border-b text-xs text-muted-foreground"><tr>
         {sortHeader('name', t('reports.spending.col_name'), 'px-1 pb-2 text-left align-bottom font-normal')}
@@ -110,13 +117,14 @@ export function SpendingTable({ data, params, colors, nameOf, money, onSelect }:
         {(!hasFolders || !expanded.has(id)) && members.map((row) => line(row))}
       </Fragment>)}</tbody>
     </table>
+    </div>
   </section>
 }
 
-export function SpendingPeriods({ row, params, money, name, onOpen }: {
+export function SpendingPeriods({ row, params, fit, name, onOpen }: {
   row: SpendingRowDto
   params: ReportParams
-  money: Money
+  fit: Fit
   name: string
   onOpen: (index: number, earlier: boolean, trigger: HTMLButtonElement | null) => void
 }) {
@@ -124,8 +132,11 @@ export function SpendingPeriods({ row, params, money, name, onOpen }: {
   const labels = usePeriodLabels()
   const plan = !!params.budgetId && (params.mode === 'compare' || params.step === 'month') && row.buckets.some((b) => b.planned != null)
   const heading = 'px-1 pb-2 text-right align-bottom font-normal sm:px-2'
+  const money: Money = fit.money
+  const exact = (v: string) => (fit.fit === 0 ? undefined : fit.exact(v))
   return <section className="min-w-0">
-    <h3 className="mb-3 text-lg">{t('reports.spending.details')} <span className="text-muted-foreground">· {name}</span></h3>
+    <DetailsHeading>{t('reports.spending.details')} <span className="text-muted-foreground">· {name}</span></DetailsHeading>
+    <div ref={fit.ref} className={fit.fit === 2 ? 'overflow-x-auto' : ''}>
     <table aria-label={name} className="w-full text-right text-sm tabular-nums">
       <thead className="border-b text-xs text-muted-foreground"><tr>
         <th className="pb-2 pl-1 text-left font-normal">{t('reports.filters.period')}</th>
@@ -137,11 +148,12 @@ export function SpendingPeriods({ row, params, money, name, onOpen }: {
         className="cursor-pointer border-b border-border/50 hover:bg-accent/50"
         onClick={(event) => onOpen(index, false, event.currentTarget.querySelector('button'))}>
         <td className="py-2.5 pl-1 text-left"><button type="button" className="text-left">{labels.range([bucket.first, bucket.last])}</button></td>
-        {plan && <td className="px-1 text-muted-foreground sm:px-2">{bucket.planned == null ? '—' : money(bucket.planned)}</td>}
-        <td className="px-1 sm:px-2">{money(bucket.total)}</td>
+        {plan && <td data-fit className="px-1 whitespace-nowrap text-muted-foreground sm:px-2" title={bucket.planned == null ? undefined : exact(bucket.planned)}>{bucket.planned == null ? '—' : money(bucket.planned)}</td>}
+        <td data-fit className="px-1 whitespace-nowrap sm:px-2" title={exact(bucket.total)}>{money(bucket.total)}</td>
         <td className="max-w-28 px-1 text-xs sm:max-w-none sm:px-2 sm:text-sm">{bucket.yearChange == null ? '—'
           : <Change row={{ change: bucket.yearChange, pct: bucket.yearPct, total: bucket.total }} side={params.side} money={money} />}</td>
       </tr>)}</tbody>
     </table>
+    </div>
   </section>
 }

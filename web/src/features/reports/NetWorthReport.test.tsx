@@ -279,6 +279,16 @@ it('dragging across the chart shows the change over the selected range', async (
   expect(screen.queryByRole('button', { name: 'Clear the selection' })).not.toBeInTheDocument()
   expect(screen.getByText('Drag across the chart to pick a period')).toBeInTheDocument()
   expect(cells(rowNamed('Total'))).toEqual(['Total', '3,100.00 $', '6,200.00 $', '+3,100.00 $'])
+  // a range dragged on one period does not come back after a switch away and back
+  await at(45)
+  fireEvent.mouseDown(surface, { clientX: 45, clientY: 100 })
+  await at(220)
+  fireEvent.mouseUp(surface, { clientX: 220, clientY: 100 })
+  await screen.findByRole('button', { name: 'Clear the selection' })
+  await pickPeriod('Last 12 months')
+  await pickPeriod('Last 3 years')
+  await screen.findByRole('table')
+  expect(screen.queryByRole('button', { name: 'Clear the selection' })).not.toBeInTheDocument()
 })
 
 it('budget scope: one row per person, partners first and me last; a partner opens to savings by name and one Everyday total', async () => {

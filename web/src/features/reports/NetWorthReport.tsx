@@ -14,15 +14,14 @@ import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import type { ChartConfig } from '@/components/ui/chart'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
 import { useUserData } from '@/features/user/queries'
-import { useIsPhone } from '@/hooks/useIsPhone'
 import { add, cmp, isNegative, isZero, round, sub } from '@/lib/decimal'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { netWorthGroupOf } from './reportMath'
 import { netWorthQueryArgs } from './reportPeriod'
 import { usePeriodLabels } from './usePeriodLabels'
 import { useNetWorthReport, useReportBudgets } from './queries'
-import { compactNumber, signedMoney, useCompactMoney, useMoney } from './reportFormat'
-import { useFitLevel } from '@/hooks/useFitLevel'
+import { compactNumber, signedMoney, useMoney } from './reportFormat'
+import { useReportFit } from './useReportFit'
 import { ReportUpdatedAt } from './ReportUpdatedAt'
 import { NAME_COL } from '@/features/budgets/monthLayout'
 import { addMonths } from '@/features/budgets/planMath'
@@ -44,15 +43,13 @@ const PERIOD_WORDS: Partial<Record<ReportParams['period'], string>> = {
 }
 const MINE = 'mine'
 // figure columns as wide as their longest amount, aligned across rows (each row a subgrid);
-// the name takes the rest down to a floor (it holds the account rows' indent), below which the amounts get shorter (FIT)
+// the name takes the rest down to a floor (it holds the account rows' indent), below which the amounts get shorter (useReportFit)
 const TABLE = 'grid gap-x-3 sm:gap-x-6'
 const COLS = 'grid-cols-[minmax(8.5rem,1fr)_repeat(2,max-content)] sm:grid-cols-[minmax(8rem,1fr)_repeat(3,max-content)]'
 // compact is the last step: the name gives up its floor before the table scrolls
 const COLS_COMPACT = 'grid-cols-[minmax(5.5rem,1fr)_repeat(2,max-content)] sm:grid-cols-[minmax(6rem,1fr)_repeat(3,max-content)]'
 const ROW = 'group/line col-span-full grid grid-cols-subgrid items-center pr-2.5 pl-2'
 const COL = 'flex justify-end text-right tabular-nums whitespace-nowrap sm:min-w-20'
-// the amounts as they are, in whole units, then compact ("371.4B")
-const FIT = 3
 const STROKE = 'var(--primary)'
 // calm, ordered by size: the biggest band gets the first colour
 const BANDS = ['#a78bfa', '#7dd3fc', '#6ee7b7', '#fcd34d', '#f9a8d4', '#cbd5e1']
@@ -84,9 +81,6 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
   const p = tab.params
   const report = useNetWorthReport(netWorthQueryArgs(p))
   const money = useMoney(report.data?.currencyId)
-  const isPhone = useIsPhone()
-  const wholeMoney = useMoney(report.data?.currencyId, { whole: true })
-  const compactMoney = useCompactMoney(report.data?.currencyId, i18n.language)
   const compact = useMemo(() => compactNumber(i18n.language), [i18n.language])
   const { data: user } = useUserData()
   const accountsQuery = useAccounts()
@@ -97,14 +91,16 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
   const [open, setOpen] = useState<Set<string>>(new Set())
   // a dragged range of months (a refetch can move their indices); `key` ignores it
   // on a tab whose scope or period just changed from elsewhere
-  const rangeKey = `${p.budgetId ?? MINE}|${p.period}`
+  const rangeKey = `${p.budgetId ?? MINE}|${p.period}|${p.from ?? ''}|${p.to ?? ''}`
   const [range, setRange] = useState<{ key: string; a: string; b: string } | null>(null)
+  // a range belongs to the period it was dragged on: changing the period drops it for good
+  if (range && range.key !== rangeKey) setRange(null)
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [drill, setDrill] = useState<AccountsDrill | null>(null)
   const scopePicker = <ScopePicker tab={tab} onChange={() => setRange(null)} />
   const controls = (
     <div className="flex flex-col gap-1">
-      <ReportFilters tab={tab} />
+      <ReportFilters tab={tab} calendar />
       <ReportUpdatedAt query={report} />
     </div>
   )
@@ -185,12 +181,9 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
       }
       return next
     })
-  // a phone starts at whole amounts; a window too narrow for the amounts (big numbers in
-  // a currency like IRR) steps down until the table fits its width, and scrolls past the last
-  // step. money('1') stands for the currency's symbol and decimals, which may load later
-  const [fit, fitRef] = useFitLevel(FIT, isPhone ? 1 : 0, `${i18n.language}|${money('1')}|${report.dataUpdatedAt}|${accountsQuery.dataUpdatedAt}|${foldersQuery.dataUpdatedAt}|${me}|${p.budgetId}|${lo}-${hi}|${[...open].join()}`,
-  )
-  const cellMoney = fit === 2 ? compactMoney : fit === 1 ? wholeMoney : money
+  // a window too narrow for the amounts (big numbers in a currency like IRR) steps down
+  // until the table fits its width, and scrolls past the last step
+  const { fit, ref: fitRef, money: cellMoney, whole: wholeMoney, compact: compactMoney } = useReportFit(report.data?.currencyId, `${report.dataUpdatedAt}|${accountsQuery.dataUpdatedAt}|${foldersQuery.dataUpdatedAt}|${me}|${p.budgetId}|${lo}-${hi}|${[...open].join()}`)
   // with compact amounts the names have the least room: a phone's account rows give up most of their indent
   const childIndent = fit === 2 ? 'pl-5 sm:pl-12' : 'pl-9 sm:pl-12'
   // Lines styled like the Budget/Plan rows: rounded hover, no rules between rows.
@@ -360,7 +353,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
         scope={scopePicker}
         // the months the figures cover, the whole window or the dragged range; the space holds the line while loading
         caption={drillRange ? labels.range([drillRange[0], drillRange[1]]) : '\u00a0'}
-        amount={data ? money(totalLine.now) : unavailable ? '\u00a0' : '…'}
+        amount={data ? [money(totalLine.now), wholeMoney(totalLine.now), compactMoney(totalLine.now)] : unavailable ? '\u00a0' : '…'}
         context={data && n > 1 ? (
           <>
             <span className={changeClass(signedMoney(totalLine.change, money))}>{signedMoney(totalLine.change, money)}</span>{' '}

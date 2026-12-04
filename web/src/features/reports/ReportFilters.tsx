@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { GroupBy } from '@/api/dto/report'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { addMonths } from '@/features/budgets/planMath'
-import { lastReportingMonth } from './reportPeriod'
+import { calendarMonth, lastReportingMonth } from './reportPeriod'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import type { Step } from './reportMath'
 import { periodFrom } from './reportPeriod'
@@ -45,7 +45,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
           aria-checked={value === o.value}
           tabIndex={i === index ? 0 : -1}
           onClick={() => value !== o.value && onChange(o.value)}
-          className={`rounded-md px-2 py-1 transition-colors ${value === o.value ? 'bg-primary/15 text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+          className={`rounded-md px-2 py-1 transition-colors ${value === o.value ? 'bg-primary/15 text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
         >
           {o.label}
         </button>
@@ -93,12 +93,16 @@ const toMonthInput = (m: string | undefined) => (m ? m.slice(0, 7) : '')
 const fromMonthInput = (v: string) => (/^\d{4}-\d{2}$/.test(v) ? `${v}-01` : null)
 
 /** Month, Quarter or Year: one control for every report, at the top right of what it steps. */
-export function StepPicker({ tab }: { tab: ReportTab }) {
+export function StepPicker({ tab, value = tab.params.step }: {
+  tab: ReportTab
+  /** the step on screen, when the report picked it itself (Spending's automatic step) */
+  value?: Step
+}) {
   const { t } = useTranslation()
   return (
     <Segmented
       label={t('reports.filters.step')}
-      value={tab.params.step}
+      value={value}
       options={STEPS.map((s) => ({ value: s, label: t(`reports.filters.step_${s}`) }))}
       onChange={(step) => {
         // a chosen step is kept over the one a period would pick
@@ -109,9 +113,11 @@ export function StepPicker({ tab }: { tab: ReportTab }) {
   )
 }
 
-export function ReportFilters({ tab, showSide = false, showGroupBy = false, showPeriod = true, children }: {
+export function ReportFilters({ tab, showSide = false, showGroupBy = false, showPeriod = true, calendar = false, children }: {
   tab: ReportTab
   showSide?: boolean
+  /** a Custom range in calendar months (balances), not the budget's own months */
+  calendar?: boolean
   /** controls of the report's own, last in the row */
   children?: ReactNode
   showGroupBy?: boolean
@@ -121,7 +127,7 @@ export function ReportFilters({ tab, showSide = false, showGroupBy = false, show
   const { data: budgets } = useReportBudgets()
   const setParams = (patch: Partial<ReportParams>) => useReportTabs.getState().setParams(tab.id, patch)
   const p = tab.params
-  const thisMonth = lastReportingMonth(new Date(), budgets?.find((b) => b.id === p.budgetId))
+  const thisMonth = calendar ? calendarMonth(new Date()) : lastReportingMonth(new Date(), budgets?.find((b) => b.id === p.budgetId))
   const customTo = p.to && p.to < thisMonth ? p.to : thisMonth
 
   return (

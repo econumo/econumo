@@ -6,9 +6,9 @@ import { Bar, CartesianGrid, ComposedChart, Line, Rectangle, ReferenceLine, XAxi
 import { ChartColumn, Waypoints } from 'lucide-react'
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import type { ChartConfig } from '@/components/ui/chart'
-import { calendarMonth } from './reportPeriod'
+import { currentPeriod } from '@/features/budgets/period'
 import { useIsMobile } from '@/hooks/useIsMobile'
-import { abs, add, cmp, div, isNegative, isZero, mul, sub } from '@/lib/decimal'
+import { abs, add, cmp, div, isNegative, isZero, mul, round, sub } from '@/lib/decimal'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { cashFlow, rollUp } from './reportMath'
 import type { Bucket } from './reportMath'
@@ -20,6 +20,7 @@ import type { MonthRange } from './reportPeriod'
 import { usePeriodLabels } from './usePeriodLabels'
 import { useFlowReport, useReportBudgets } from './queries'
 import { compactNumber, signedMoney, useMoney } from './reportFormat'
+import { useReportFit } from './useReportFit'
 import { TooltipBox } from './ReportTooltip'
 import type { TooltipEntry } from './ReportTooltip'
 import { SankeyFlow } from './SankeyFlow'
@@ -64,8 +65,10 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
   // offline, a period or scope with nothing cached: never the previous report's figures
   const unavailable = useUnavailableOffline(report)
   const money = useMoney(report.data?.currencyId)
-  const compact = useMemo(() => compactNumber(i18n.language), [i18n.language])
   const [showAll, setShowAll] = useState(false)
+  // the table's amounts step down to whole, then short ones, when they do not fit
+  const fit = useReportFit(report.data?.currencyId, `${report.dataUpdatedAt}|${p.budgetId}|${p.step}|${p.period}|${showAll}`)
+  const compact = useMemo(() => compactNumber(i18n.language), [i18n.language])
   const flowView = !isPhone && p.view === 'flow'
 
   const controls = (
@@ -96,6 +99,8 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
         <div className="flex justify-end">{scope}</div>
         {controls}
         {views}
+        {/* the step stays reachable, so an uncached step can be switched back to a cached one */}
+        {flowView ? null : <div className="flex min-h-6 items-center justify-end"><StepPicker tab={tab} /></div>}
         {unavailable ? (
           <OfflineUnavailable />
         ) : report.isPending ? (
@@ -127,7 +132,8 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
   }
 
   const dim = report.isPlaceholderData ? 'opacity-60 transition-opacity' : ''
-  const cur = calendarMonth(today)
+  // the open month is the budget's own (a start day after the 1st shifts it), as the request's window is
+  const cur = currentPeriod(budget?.periodStartDay ?? 1, today)
   const roll = (pick: (m: (typeof flow)[number]) => string) => rollUp(months, flow.map(pick), p.step, today)
   const incomeB = roll((m) => m.income)
   const spentB = roll((m) => m.spent)
@@ -176,7 +182,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
   }
   const newestFirst = [...buckets].reverse()
   const visible = showAll ? newestFirst : newestFirst.slice(0, TABLE_ROWS)
-  const num = 'py-2.5 pl-2 text-right tabular-nums'
+  const num = 'py-2.5 pl-2 text-right whitespace-nowrap tabular-nums'
   const transferCol = `hidden ${num} text-muted-foreground sm:table-cell`
 
   return (
@@ -186,7 +192,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
         className={dim}
         scope={scope}
         caption={labels.range(windowRange)}
-        amount={money(abs(saved))}
+        amount={[money(abs(saved)), fit.whole(abs(saved)), fit.compact(abs(saved))]}
         amountClass={overspent ? 'text-expense' : ''}
         aside={<>{t(overspent ? 'reports.cashflow.caption_overspent' : 'reports.cashflow.caption_saved')}{rate !== null ? ` · ${t('reports.list.saved_rate', { rate })}` : null}</>}
         context={transfersOnly ? t('reports.cashflow.only_transfers') : (
@@ -253,16 +259,15 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
               />
             </ComposedChart>
           </ChartContainer>
-          <ul aria-label={t('reports.spending.legend')} className="flex flex-wrap items-center gap-1.5 text-xs">
+          {/* plain keys: pills are what Spending's legend uses for chips that select */}
+          <ul aria-label={t('reports.spending.legend')} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             {([[INCOME, 'reports.cashflow.income'], [SPENDING, 'reports.cashflow.spending']] as const).map(([color, key]) => (
-              <li key={key}>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1">
-                  <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
-                  {t(key)}
-                </span>
+              <li key={key} className="flex items-center gap-1.5">
+                <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
+                {t(key)}
               </li>
             ))}
-            <li className="flex items-center gap-1 pl-1">
+            <li className="flex items-center gap-1">
               <span className="w-4 border-t-2 border-dashed border-foreground" />
               {t('reports.cashflow.net_saved')}
             </li>
@@ -274,6 +279,8 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
       <section className={`flex min-w-0 flex-col gap-1 ${dim}`}>
         {/* the diagram covers the whole period; there the step only sets the table's rows */}
         <DetailsHeading aside={flowView ? <StepPicker tab={tab} /> : undefined}>{t('reports.spending.details')}</DetailsHeading>
+        {flowView && running ? <p className="-mt-2 mb-1 text-xs text-muted-foreground">* {t('reports.spending.to_date')}</p> : null}
+        <div ref={fit.ref} className={fit.fit === 2 ? 'overflow-x-auto' : ''}>
         <table aria-label={t('reports.spending.details')} className="w-full table-fixed text-sm">
           <thead>
             <tr className="border-b text-xs text-muted-foreground">
@@ -293,19 +300,21 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
             {visible.map((b) => (
               <tr key={b.bucket.start} className="border-b border-border/50">
                 <td className="truncate py-2.5 pr-2 pl-1">{bucketName(b)}</td>
-                <td className={num}>{money(b.income)}</td>
-                <td className={num}>{money(b.spent)}</td>
-                <td className={`${num} ${savedClass(b.saved)}`}>{signedMoney(b.saved, money)}</td>
+                <td data-fit className={num} {...fit.cell(b.income)} />
+                <td data-fit className={num} {...fit.cell(b.spent)} />
+                {/* whole amounts: saved is taken from the rounded figures, so the row adds up */}
+                <td data-fit className={`${num} ${savedClass(b.saved)}`} {...fit.cell(fit.fit === 1 ? sub(round(b.income, 0), round(b.spent, 0)) : b.saved, true)} />
                 {showTransfers ? (
                   <>
-                    <td className={transferCol}>{money(b.transfersIn)}</td>
-                    <td className={transferCol}>{money(b.transfersOut)}</td>
+                    <td data-fit className={transferCol} {...fit.cell(b.transfersIn)} />
+                    <td data-fit className={transferCol} {...fit.cell(b.transfersOut)} />
                   </>
                 ) : null}
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
         {buckets.length > TABLE_ROWS ? (
           <button type="button" className="self-start px-1 py-1 text-sm text-muted-foreground hover:text-foreground" onClick={() => setShowAll((v) => !v)}>
             {showAll ? t('reports.spending.show_less') : t('reports.spending.show_more', { count: buckets.length - TABLE_ROWS })}
