@@ -9,7 +9,7 @@ import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { useFlowReport, useReportBudgets } from './queries'
 import { ReportFilters, PILL, ScopePicker, StepPicker } from './ReportFilters'
-import { ReportHeadline, ViewTabs } from './ReportLayout'
+import { ReportCard, ReportHeadline, ViewTabs } from './ReportLayout'
 import { ReportTransactionsDialog } from './ReportTransactionsDialog'
 import { ReportUpdatedAt } from './ReportUpdatedAt'
 import { compareYearsOf, flowQueryArgs, lastReportingMonth } from './reportPeriod'
@@ -146,6 +146,7 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
   </div>
   const scope = <ScopePicker tab={tab} />
   return <div className="flex min-w-0 flex-col gap-4">
+    <ReportCard>
     <div ref={card} className="scroll-mt-3">{data && summary && side && side.rows.length > 0 ? <ReportHeadline
       label={t('reports.spending.headline')}
       scope={scope}
@@ -173,7 +174,7 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
         {view !== 'breakdown' && <div className="mt-2 flex min-h-6 items-center justify-end gap-1 text-xs text-muted-foreground">
           {view === 'compare' ? <>{yearPicker(false)}{t('reports.spending.versus')}{yearPicker(true)}</> : <StepPicker tab={tab} value={p.step} />}
         </div>}
-        {unavailable ? <OfflineUnavailable /> : report.isPending || report.isPlaceholderData ? <div className="my-3 h-52 animate-pulse rounded-lg bg-econumo-card" />
+        {unavailable ? <OfflineUnavailable /> : report.isPending || report.isPlaceholderData ? <div className="my-3 h-52 animate-pulse rounded-lg bg-econumo-hover" />
           : !data || !side ? <p className="py-6 text-sm text-muted-foreground">{t('common.app.error')}</p>
           : !side.rows.length ? <p className="py-6 text-sm text-muted-foreground">{t('reports.insight.empty')}</p>
           : <div className="py-3">
@@ -184,6 +185,7 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
           </div>}
       </div>
     </div>
+    </ReportCard>
     {data && side && !!side.rows.length && (found ? <SpendingPeriods row={found.row} params={p} name={nameOf(found.row)} fit={fit} onOpen={openBucket} />
       : <SpendingTable key={`${p.budgetId}|${p.side}|${p.groupBy}`} data={data} params={p} colors={colors} nameOf={nameOf} fit={fit} onSelect={(key) => {
       select(key)

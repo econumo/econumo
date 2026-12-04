@@ -14,7 +14,7 @@ import { cashFlow, rollUp } from './reportMath'
 import type { Bucket } from './reportMath'
 import { ReportFilters, ScopePicker, StepPicker } from './ReportFilters'
 import { AXIS_TICK, GRID } from './chartTheme'
-import { DetailsHeading, ReportHeadline, ViewTabs } from './ReportLayout'
+import { DetailsHeading, ReportCard, ReportHeadline, ViewTabs } from './ReportLayout'
 import { flowQueryArgs, lastMonthOf } from './reportPeriod'
 import type { MonthRange } from './reportPeriod'
 import { usePeriodLabels } from './usePeriodLabels'
@@ -95,7 +95,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
 
   if (unavailable || report.isPending || (report.isError && !report.data)) {
     return (
-      <div className="flex flex-col gap-4">
+      <ReportCard>
         <div className="flex justify-end">{scope}</div>
         {controls}
         {views}
@@ -108,7 +108,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
         ) : (
           <p className="text-sm text-muted-foreground">{t('common.app.error')}</p>
         )}
-      </div>
+      </ReportCard>
     )
   }
 
@@ -122,12 +122,12 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
   const moved = flow.some((m) => !isZero(m.transfersIn) || !isZero(m.transfersOut)) || data.savings.some((r) => r.amounts.some((a) => !isZero(a)))
   if (months.length === 0 || (isZero(income) && isZero(spent) && !moved)) {
     return (
-      <div className="flex flex-col gap-4">
+      <ReportCard>
         <div className="flex justify-end">{scope}</div>
         {controls}
         {views}
         <p className="py-6 text-sm text-muted-foreground">{t('reports.insight.empty')}</p>
-      </div>
+      </ReportCard>
     )
   }
 
@@ -187,6 +187,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
 
   return (
     <div className="flex flex-col gap-4">
+      <ReportCard>
       <ReportHeadline
         label={t('reports.spending.headline')}
         className={dim}
@@ -276,6 +277,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
         </figure>
       )}
       </div>
+      </ReportCard>
       <section className={`flex min-w-0 flex-col gap-1 ${dim}`}>
         {/* the diagram covers the whole period; there the step only sets the table's rows */}
         <DetailsHeading aside={flowView ? <StepPicker tab={tab} /> : undefined}>{t('reports.spending.details')}</DetailsHeading>

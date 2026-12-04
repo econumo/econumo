@@ -29,7 +29,7 @@ import { ReportTransactionsDialog } from './ReportTransactionsDialog'
 import type { AccountsDrill } from './ReportTransactionsDialog'
 import { ReportFilters, ScopePicker } from './ReportFilters'
 import { AXIS_TICK, GRID } from './chartTheme'
-import { DetailsHeading, ReportHeadline } from './ReportLayout'
+import { DetailsHeading, ReportCard, ReportHeadline } from './ReportLayout'
 import { TooltipBox } from './ReportTooltip'
 import type { TooltipEntry } from './ReportTooltip'
 import type { ReportParams, ReportTab } from './reportTabs'
@@ -335,6 +335,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
     value: { label: t('reports.networth.total'), color: STROKE },
     ...Object.fromEntries(bands.map((b, bi) => [`b${bi}`, { label: b.name, color: colorOf(b.id) }])),
   }
+  const showTable = !unavailable && !report.isPending && !!data && shown.length > 0
   const hasNegative = total.some((v) => isNegative(v))
   const dim = report.isPlaceholderData ? 'opacity-60 transition-opacity' : ''
   const indexOf = (s: MouseHandlerDataParam) => {
@@ -346,7 +347,8 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
 
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
+      <ReportCard>
       <ReportHeadline
         label={t('reports.networth.headline')}
         className={dim}
@@ -475,7 +477,10 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
               <p className="hidden text-right text-xs text-muted-foreground [@media(hover:hover)]:block">{t('reports.networth.drag_hint')}</p>
             )}
           </figure>
-
+        </>
+      )}
+      </ReportCard>
+      {showTable ? (
           <section className="min-w-0">
           <DetailsHeading>{t('reports.spending.details')}</DetailsHeading>
           <div ref={fitRef} role="table" aria-label={t('reports.list.networth_q')} className={`-mx-2 ${TABLE} ${fit === 2 ? `overflow-x-auto ${COLS_COMPACT}` : COLS} ${dim}`}>
@@ -494,8 +499,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
             </div>
           </div>
           </section>
-        </>
-      )}
+      ) : null}
       {drill && drillRange ? (
         <ReportTransactionsDialog
           budgetId={p.budgetId}

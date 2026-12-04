@@ -3650,8 +3650,9 @@ tag, and a budget with a planned limit on one category.
       chart views as underlined tabs with icons (Spending: Breakdown / Trend /
       Compare years; Cash flow: Bars / Flow, desktop only); Month / Quarter /
       Year as small chips at the chart's top right (arrow keys move them, a
-      chosen step is kept); then "Details" over the table. No grey card around
-      any chart; axis labels read clearly in dark mode. Choosing any card
+      chosen step is kept). The headline, filters, views and chart sit in one
+      rounded card (Spending's look, light and dark); "Details" and its table
+      follow below it, outside the card. Axis labels read clearly in dark mode. Choosing any card
       from the list opens its report on This year, as the card quotes it. A
       custom period falls back to This year when the scope changes. 📱
 - [ ] **Long numbers, every report** (a user in IRR with amounts in the

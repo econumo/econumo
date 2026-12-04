@@ -71,6 +71,11 @@ export function ViewTabs<T extends string>({ label, value, options, onChange }: 
   )
 }
 
+/** The card holding a report's answer and its chart: headline, filters, views and the chart; the Details table sits below it. */
+export function ReportCard({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={`flex min-w-0 scroll-mt-3 flex-col gap-3 rounded-2xl bg-econumo-card p-4 sm:p-5 ${className}`}>{children}</div>
+}
+
 /** The heading over a report's table, with an optional control at its right (the table's step). */
 export function DetailsHeading({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
