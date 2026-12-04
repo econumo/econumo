@@ -356,7 +356,7 @@ export function FolderLine({
         data-fold=""
         aria-expanded={!folded}
         title={t(folded ? 'common.button.expand.label' : 'common.button.collapse.label')}
-        className="flex min-w-0 items-center gap-1.5 py-1 text-left"
+        className="flex min-w-[min(var(--name-floor,0px),100%)] items-center gap-1.5 py-1 text-left"
       >
         <Chevron aria-hidden="true" className="size-3.5 shrink-0" />
         <span className="truncate" title={name}>

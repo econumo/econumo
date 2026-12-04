@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 // more than a scrollbar: a wider table brings back the roomier levels, while the
 // width a scrollbar appearing or going away takes (from the steps themselves) does not
@@ -12,15 +12,28 @@ const GROW_PX = 24
  * down, so it never flips back and forth. Without layout (jsdom) everything
  * fits: `floor`.
  */
-export function useFitLevel(count: number, floor: number, contentKey: string): [number, (el: HTMLElement | null) => void] {
+export function useFitLevel(
+  count: number,
+  floor: number,
+  contentKey: string,
+  /** runs right before each check reads the element (sizing what the check measures) */
+  beforeCheck?: (el: HTMLElement) => void,
+): [number, (el: HTMLElement | null) => void] {
   const [el, setEl] = useState<HTMLElement | null>(null)
   // `width` is the element's width when the level was chosen; `tick` asks for a re-check
   const [pass, setPass] = useState({ key: '', width: 0, level: floor, tick: 0 })
   const key = `${contentKey}|${floor}`
   const level = pass.key === key ? pass.level : floor
 
+  // the latest callback, without it restarting the check
+  const before = useRef(beforeCheck)
+  useLayoutEffect(() => {
+    before.current = beforeCheck
+  })
+
   useLayoutEffect(() => {
     if (!el) return
+    before.current?.(el)
     if (pass.key !== key) setPass({ key, width: el.clientWidth, level: floor, tick: 0 })
     else if (level < count - 1 && el.scrollWidth > el.clientWidth + 1) setPass({ ...pass, width: el.clientWidth, level: level + 1 })
   }, [el, key, floor, count, pass, level])

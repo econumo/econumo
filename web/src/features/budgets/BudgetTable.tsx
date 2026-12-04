@@ -5,10 +5,9 @@ import { useTranslation } from 'react-i18next'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { EntityIcon } from '@/components/EntityIcon'
 import { cmp, isZero } from '@/lib/decimal'
-import { moneyFormat } from '@/lib/money'
+import { useCellMoney, useExactTitle } from './cellMoney'
 import { pluralPick } from '@/lib/plural'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import type { MoneyFormatOptions } from '@/lib/money'
 import type { BudgetChildElementDto, BudgetDto, BudgetElementDto, LabelSpendDto } from '@/api/dto/budget'
 import { UNCATEGORIZED_ID } from '@/api/dto/budget'
 import type { CurrencyDto } from '@/api/dto/currency'
@@ -94,23 +93,20 @@ interface BudgetTableProps extends ElementRowExtras {
   canPlanDebts?: boolean
 }
 
-const cellOpts = (currency: CurrencyDto | undefined): MoneyFormatOptions => ({
-  showCurrency: false,
-  useNativePrecision: false,
-  maxPrecision: currency?.fractionDigits ?? 2,
-})
-
 /* an expense row's Available: a green pill while money is left, red once it runs out */
 function AvailablePill({ available, currency }: { available: string; currency: CurrencyDto | undefined }) {
+  const fmt = useCellMoney()
+  const exactTitle = useExactTitle()
   return (
     <span
+      title={exactTitle(available, currency)}
       data-testid="available-pill"
       data-pill=""
       className={`inline-flex items-center rounded-full px-2 py-0.5 text-sm font-medium tabular-nums ${
         cmp(available, '0') >= 0 ? 'bg-income/10 text-income' : 'bg-expense/10 text-expense'
       }`}
     >
-      {moneyFormat(available, currency, cellOpts(currency))}
+      {fmt(available, currency)}
     </span>
   )
 }
@@ -139,12 +135,13 @@ export function InfoNote({ text, testId }: { text: string; testId: string }) {
 }
 
 /** what earlier months left, read-only, right before the budget: "530.00 + 700.00" */
-function CarryLeadIn({ carry, text, testId }: { carry: string; text: string; testId: string }) {
+function CarryLeadIn({ carry, text, testId, currency }: { carry: string; text: string; testId: string; currency: CurrencyDto | undefined }) {
   const { t } = useTranslation()
+  const exact = useExactTitle()(carry, currency)
   return (
     <span
       data-testid={testId}
-      title={t('budgets.page.budget.structure.carry_over_hint')}
+      title={`${exact ? `${exact}. ` : ''}${t('budgets.page.budget.structure.carry_over_hint')}`}
       className={`shrink-0 text-[13px] ${cmp(carry, '0') < 0 ? 'text-expense' : 'text-muted-foreground'}`}
     >
       {text}
@@ -192,13 +189,13 @@ function ElementRow({
   const carry = carryOver(element)
   // an envelope unfolds even while empty: its list is where a category is dropped
   const expandable = element.children.length > 0 || isEnvelopeType(element.type)
-  const opts = cellOpts(currency)
+  const fmt = useCellMoney()
   const showTransactionsTitle = t('budgets.page.budget.structure.element.action.show_transactions')
   const displayName = elementDisplayName(element.id, element.name, t)
   // categoryless spending can never be budgeted: those columns read as a dash
   const isUncategorized = element.id === UNCATEGORIZED_ID
   // the + adds the carry to this month's plan; with no plan there is nothing to add it to
-  const carryText = isUncategorized || isZero(carry) ? null : `${moneyFormat(carry, currency, opts)}${element.budgeted === '' ? '' : ' +'}`
+  const carryText = isUncategorized || isZero(carry) ? null : `${fmt(carry, currency)}${element.budgeted === '' ? '' : ' +'}`
   // red marks a problem only: this month spent more than its budget and what earlier
   // months left does not cover it
   const overspent = !isUncategorized && overBudget({ budgeted: element.budgeted, spent: element.spent, available }, future)
@@ -211,7 +208,7 @@ function ElementRow({
   const hint = sheetPlanHint({ kind: 'expense', element }, { month: periodOf(budget.filters.periodStart.slice(0, 10), startDay), startDay })
   const hintClass = planHintClass(hint)
   // no plan set reads as a dash; a plan of 0 shows its 0
-  const plannedText = element.budgeted === '' ? <PlanDash /> : moneyFormat(element.budgeted, currency, opts)
+  const plannedText = element.budgeted === '' ? <PlanDash /> : fmt(element.budgeted, currency)
 
   const spentCell = (target: BudgetTransactionsTarget, spent: string, danger: boolean) => {
     if (future) {
@@ -226,10 +223,10 @@ function ElementRow({
         className={`tabular-nums underline-offset-2 hover:text-foreground hover:underline ${color}`}
         onClick={() => extras.onSpentClick!(target)}
       >
-        {moneyFormat(spent, currency, opts)}
+        {fmt(spent, currency)}
       </button>
     ) : (
-      <span className={`tabular-nums ${color}`}>{moneyFormat(spent, currency, opts)}</span>
+      <span className={`tabular-nums ${color}`}>{fmt(spent, currency)}</span>
     )
   }
 
@@ -250,7 +247,7 @@ function ElementRow({
   const budgetCell = (() => {
     const cell = (
       <span {...{ [COMMENT_ANCHOR_ATTR]: '' }} className={`group/cell relative ${FIRST_COL} ${size}`} data-testid="cell-budgeted">
-        {carryText !== null ? <CarryLeadIn carry={carry} text={carryText} testId="cell-carry" /> : null}
+        {carryText !== null ? <CarryLeadIn carry={carry} text={carryText} testId="cell-carry" currency={currency} /> : null}
         <span className="shrink-0">
           {isUncategorized ? (
             <Dash />
@@ -398,7 +395,7 @@ function TagGroupRow({
   const toggleElement = useBudgetPeriodStore((s) => s.toggleElement)
   const { stats, currencyId } = tagGroupStats(elements, budget, makeBudgetExchange(budget, currencies))
   const currency = currencies.find((c) => c.id === currencyId)
-  const opts = cellOpts(currency)
+  const fmt = useCellMoney()
   const overspent = overBudget(stats, future)
   const Chevron = open ? ChevronDown : ChevronRight
   return (
@@ -427,14 +424,14 @@ function TagGroupRow({
         {/* a sum, not a row of its own: grey like a folder line, red only where the
             tags together overspent */}
         <span className={`${FIRST_COL} text-[15px] text-muted-foreground`} data-testid="tag-group-budgeted">
-          {!isZero(stats.carry) ? <CarryLeadIn carry={stats.carry} text={`${moneyFormat(stats.carry, currency, opts)} +`} testId="tag-group-carry" /> : null}
-          <span className="shrink-0">{moneyFormat(stats.budgeted, currency, opts)}</span>
+          {!isZero(stats.carry) ? <CarryLeadIn carry={stats.carry} text={`${fmt(stats.carry, currency)} +`} testId="tag-group-carry" currency={currency} /> : null}
+          <span className="shrink-0">{fmt(stats.budgeted, currency)}</span>
         </span>
         <span className={`${SECOND_COL} text-[15px] tabular-nums ${overspent ? 'text-expense' : 'text-muted-foreground'}`} data-testid="tag-group-spent">
-          {future ? <Dash /> : moneyFormat(stats.spent, currency, opts)}
+          {future ? <Dash /> : fmt(stats.spent, currency)}
         </span>
         <span className={`${THIRD_COL} text-[15px] tabular-nums ${overspent ? 'text-expense' : 'text-muted-foreground'}`} data-testid="tag-group-available">
-          {nothingToShow(stats) ? <Dash /> : moneyFormat(stats.available, currency, opts)}
+          {nothingToShow(stats) ? <Dash /> : fmt(stats.available, currency)}
         </span>
         {actionsColumn ? <ActionsSpacer /> : null}
       </div>
@@ -448,19 +445,18 @@ function TagGroupRow({
 function LabelRow({
   label,
   currency,
-  opts,
   future,
   onLabelClick,
   menu,
 }: {
   label: LabelSpendDto
   currency: CurrencyDto | undefined
-  opts: MoneyFormatOptions
   future: boolean
   onLabelClick?: (target: BudgetTransactionsTarget) => void
   menu?: MenuAction[]
 }) {
   const { t } = useTranslation()
+  const fmt = useCellMoney()
   const level = useRowLevel()
   const unfolded = useBudgetPeriodStore((s) => !!s.unfoldedElements[label.id])
   const toggleElement = useBudgetPeriodStore((s) => s.toggleElement)
@@ -481,10 +477,10 @@ function LabelRow({
         className="tabular-nums text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
         onClick={() => onLabelClick(target)}
       >
-        {moneyFormat(spent, currency, opts)}
+        {fmt(spent, currency)}
       </button>
     ) : (
-      <span className="tabular-nums text-muted-foreground">{moneyFormat(spent, currency, opts)}</span>
+      <span className="tabular-nums text-muted-foreground">{fmt(spent, currency)}</span>
     )
 
   const name = (
@@ -584,7 +580,6 @@ function LabelsFolder({
   const { t } = useTranslation()
   const open = useBudgetPeriodStore((s) => !!s.unfoldedElements[REPORTING_TAGS_FOLD_ID])
   const toggleElement = useBudgetPeriodStore((s) => s.toggleElement)
-  const opts = cellOpts(currency)
   const Chevron = open ? ChevronDown : ChevronRight
 
   return (
@@ -616,7 +611,7 @@ function LabelsFolder({
       ) : open ? (
         <ul>
           {labels.map((label) => (
-            <LabelRow key={label.id} label={label} currency={currency} opts={opts} future={future} onLabelClick={onLabelClick} menu={labelMenu?.(label)} />
+            <LabelRow key={label.id} label={label} currency={currency} future={future} onLabelClick={onLabelClick} menu={labelMenu?.(label)} />
           ))}
         </ul>
       ) : null}
@@ -626,13 +621,17 @@ function LabelsFolder({
 
 /** a folder's sums, in the row columns: muted, and red only where the folder as a
  *  whole overspent */
-function folderSums(stats: BucketStats, currency: CurrencyDto | undefined, future: boolean): [ReactNode, ReactNode, ReactNode] {
-  const opts = cellOpts(currency)
+function folderSums(
+  stats: BucketStats,
+  currency: CurrencyDto | undefined,
+  future: boolean,
+  fmt: (amount: string, currency: CurrencyDto | undefined) => string,
+): [ReactNode, ReactNode, ReactNode] {
   const danger = overBudget(stats, future)
   return [
-    moneyFormat(stats.budgeted, currency, opts),
-    future ? <Dash key="dash-452-1" /> : <span key="spent" className={danger ? 'text-expense' : ''}>{moneyFormat(stats.spent, currency, opts)}</span>,
-    nothingToShow(stats) ? <Dash key="dash-453-1" /> : <span key="available" className={danger ? 'text-expense' : ''}>{moneyFormat(stats.available, currency, opts)}</span>,
+    fmt(stats.budgeted, currency),
+    future ? <Dash key="dash-452-1" /> : <span key="spent" className={danger ? 'text-expense' : ''}>{fmt(stats.spent, currency)}</span>,
+    nothingToShow(stats) ? <Dash key="dash-453-1" /> : <span key="available" className={danger ? 'text-expense' : ''}>{fmt(stats.available, currency)}</span>,
   ]
 }
 
@@ -674,7 +673,7 @@ export function BudgetTable({
     { key: '__uncategorized__', foldKey: '__uncategorized__', name: t('common.uncategorized'), bucket: buckets.uncategorized, folderIndex: null },
     { key: '__archive__', foldKey: 'archived', name: t('budgets.page.budget.structure.in_archive'), bucket: buckets.archive, folderIndex: null },
   ]
-  const opts = cellOpts(budgetCurrency)
+  const fmt = useCellMoney()
 
   const elementRow = (element: BudgetElementDto, bucket: FolderBucket, rowExtras: ElementRowExtras, ownerHint?: string) => (
     <ElementRow
@@ -721,9 +720,9 @@ export function BudgetTable({
         label={t('budgets.page.plan.section.expenses')}
         headings={[t('budgets.page.budget.structure.tab.budgeted'), t('budgets.page.budget.structure.tab.spent'), t('budgets.page.budget.structure.tab.available')]}
         sums={[
-          moneyFormat(totals.budgeted, budgetCurrency, opts),
-          future ? <Dash key="dash-516-1" /> : moneyFormat(totals.spent, budgetCurrency, opts),
-          nothingToShow(totals) ? <Dash key="dash-517-1" /> : moneyFormat(totals.available, budgetCurrency, opts),
+          fmt(totals.budgeted, budgetCurrency),
+          future ? <Dash key="dash-516-1" /> : fmt(totals.spent, budgetCurrency),
+          nothingToShow(totals) ? <Dash key="dash-517-1" /> : fmt(totals.available, budgetCurrency),
         ]}
         actionsColumn={actionsColumn}
         menu={sectionMenu}
@@ -783,7 +782,7 @@ export function BudgetTable({
                     name={section.name}
                     folded={sectionFolded}
                     onToggle={() => toggleBudgetFold(section.foldKey)}
-                    sums={section.bucket.elements.length > 0 ? folderSums(section.bucket.stats, budgetCurrency, future) : null}
+                    sums={section.bucket.elements.length > 0 ? folderSums(section.bucket.stats, budgetCurrency, future, fmt) : null}
                     handle={!isReadOnlySection ? renderFolderHandle?.(section.bucket) : null}
                     actions={!isReadOnlySection ? renderFolderActions?.(section.bucket, section.folderIndex ?? -1, realFolders.length) : null}
                     actionsColumn={actionsColumn}
@@ -844,7 +843,9 @@ export function BudgetTotals({
   const { t } = useTranslation()
   const { data: currencies = [] } = useCurrencies()
   const budgetCurrency = currencies.find((c) => c.id === budget.meta.currencyId)
-  const opts = cellOpts(budgetCurrency)
+  const fmt = useCellMoney()
+  // the Total line has no sheet or list behind it: a shortened total keeps its exact amount on hover
+  const exactTitle = useExactTitle()
   const danger = overBudget(totals, future)
   return (
     <>
@@ -856,14 +857,16 @@ export function BudgetTotals({
             <span className="truncate">{t('budgets.page.budget.structure.total.name')}</span>
           </span>
           <span className={FIRST_COL}>
-            {!isZero(totals.carry) ? <CarryLeadIn carry={totals.carry} text={`${moneyFormat(totals.carry, budgetCurrency, opts)} +`} testId="totals-carry" /> : null}
-            <span className="shrink-0">{moneyFormat(totals.budgeted, budgetCurrency, opts)}</span>
+            {!isZero(totals.carry) ? <CarryLeadIn carry={totals.carry} text={`${fmt(totals.carry, budgetCurrency)} +`} testId="totals-carry" currency={budgetCurrency} /> : null}
+            <span className="shrink-0" title={exactTitle(totals.budgeted, budgetCurrency)}>
+              {fmt(totals.budgeted, budgetCurrency)}
+            </span>
           </span>
           <span className={`${SECOND_COL} ${danger ? 'text-expense' : 'text-muted-foreground'}`}>
-            {future ? <Dash /> : moneyFormat(totals.spent, budgetCurrency, opts)}
+            {future ? <Dash /> : <span title={exactTitle(totals.spent, budgetCurrency)}>{fmt(totals.spent, budgetCurrency)}</span>}
           </span>
           <span className={`${THIRD_COL} ${danger ? 'text-expense' : ''}`} data-testid="totals-available">
-            {nothingToShow(totals) ? <Dash /> : moneyFormat(totals.available, budgetCurrency, opts)}
+            {nothingToShow(totals) ? <Dash /> : <span title={exactTitle(totals.available, budgetCurrency)}>{fmt(totals.available, budgetCurrency)}</span>}
           </span>
           {actionsColumn ? <ActionsSpacer /> : null}
         </div>
@@ -878,15 +881,15 @@ export function BudgetTotals({
         <span className="text-[15px]">{t('budgets.page.budget.structure.total.name')}</span>
         <span className="flex items-baseline justify-between">
           <span className="text-[13px] text-muted-foreground">{t('budgets.page.budget.structure.tab.budgeted')}</span>
-          <span className="text-[15px] tabular-nums">{moneyFormat(totals.budgeted, budgetCurrency, opts)}</span>
+          <span className="text-[15px] tabular-nums">{fmt(totals.budgeted, budgetCurrency)}</span>
         </span>
         <span className="flex items-baseline justify-between">
           <span className="text-[13px] text-muted-foreground">{t('budgets.page.budget.structure.tab.spent')}</span>
-          <span className="text-[15px] tabular-nums text-muted-foreground">{moneyFormat(totals.spent, budgetCurrency, opts)}</span>
+          <span className="text-[15px] tabular-nums text-muted-foreground">{fmt(totals.spent, budgetCurrency)}</span>
         </span>
         <span className="flex items-baseline justify-between">
           <span className="text-[13px] text-muted-foreground">{t('budgets.page.budget.structure.tab.available')}</span>
-          <span className={`text-[15px] tabular-nums ${danger ? 'text-expense' : ''}`}>{moneyFormat(totals.available, budgetCurrency, opts)}</span>
+          <span className={`text-[15px] tabular-nums ${danger ? 'text-expense' : ''}`}>{fmt(totals.available, budgetCurrency)}</span>
         </span>
       </div>
     </>

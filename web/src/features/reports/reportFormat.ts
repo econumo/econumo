@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { Id } from '@/api/types'
 import { useCurrencies } from '@/features/currencies/queries'
 import { abs, cmp, isNegative, isZero, round } from '@/lib/decimal'
-import { moneyFormat } from '@/lib/money'
+import { compactAmount, moneyFormat } from '@/lib/money'
 
 // the minus sign signedMoney uses, so a balance and its change read alike
 const minus = (amount: string, format: (a: string) => string) => (isNegative(amount) ? `−${format(abs(amount))}` : format(amount))
@@ -33,8 +33,7 @@ export function useCompactMoney(currencyId: Id | undefined, lang: string) {
 }
 
 export function compactNumber(lang: string) {
-  const fmt = new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 1 })
-  return (v: number) => fmt.format(v)
+  return (v: number) => compactAmount(v, lang)
 }
 
 export function signedMoney(diff: string, money: (a: string) => string): string {

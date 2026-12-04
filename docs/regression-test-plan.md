@@ -3568,6 +3568,22 @@ a second budget member account in USD, before running these.
 - [ ] Analytics: creating (converting from the budget), editing, deleting, marking paid off, reopening and
       opening the Past debts list each fire their event once; saving terms on a debt that was not set up
       fires the "finish setup" event once (and not the edit event).
+- [ ] Budget view with large numbers (a budget in IDR or IRR with plans and spending in
+      the billions), desktop at 1440px and ~1100px with the sidebar open: Budget, Spent
+      and Available never touch or overlap (Total and savings rows included); each column
+      is as wide as its widest amount and lines up on every line. When even that leaves
+      too little room for the names, the whole table shows whole amounts, then short ones
+      ("20.9B"); widening the window brings the exact amounts back.
+- [ ] 📱 The same budget on a phone (390px): no figure is cut at the card's edge; the
+      rows show whole amounts (or short ones) and the names keep a few letters; a folded
+      Savings or Income total larger than every row still lines up and never touches.
+      A row's sheet shows Budget, Spent and Available side by side, or one per line with
+      every digit when they do not fit side by side.
+- [ ] Plan grid with large numbers: a cell's small spent figure turns short ("20.9B",
+      then "21B") before it is cut, its exact amount in the tooltip; the plan figure never
+      shrinks; widening the window or dragging the name column narrower brings the exact
+      figure back. Spent figures and the totals rows show the currency's decimals only
+      (no "…54000001" float noise).
 
 ## 10. Budget lifecycle & list
 

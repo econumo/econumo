@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { ResponsiveDialog } from '@/components/ResponsiveDialog'
 import { EntityIcon } from '@/components/EntityIcon'
 import { moneyFormat } from '@/lib/money'
+import { useFitLevel } from '@/hooks/useFitLevel'
 import { cmp, sub } from '@/lib/decimal'
 import type { BudgetCommentDto } from '@/api/dto/budget'
 import { BudgetElementType, isIncomeType, UNCATEGORIZED_ID } from '@/api/dto/budget'
@@ -79,6 +80,10 @@ export function ElementSheet({
 }: ElementSheetProps) {
   const { t, i18n } = useTranslation()
   const debtSummary = useDebtSummaryText({ lines: true })
+  // the figures share one line; too long for it, they stack, one label and amount per line,
+  // so the sheet keeps every digit the row had to shorten
+  const fitCell = target ? sheetCell(target, baseCurrencyId) : null
+  const [stacked, fitRef] = useFitLevel(2, 0, `${JSON.stringify(fitCell)}|${month}|${i18n.language}|${currencies.map((c) => `${c.id}:${c.fractionDigits}`).join()}`)
   if (!target) {
     return null
   }
@@ -175,9 +180,13 @@ export function ElementSheet({
       }
     >
       <div className="flex flex-col gap-4" data-testid="element-sheet">
-        <div className={`grid gap-2 ${figures.length === 1 ? 'grid-cols-1' : figures.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+        <div ref={fitRef} className={stacked ? 'flex flex-col gap-1' : 'flex gap-3'}>
           {figures.map((f) => (
-            <div key={f.key} className="flex flex-col items-center text-center" data-testid={`sheet-figure-${f.key}`}>
+            <div
+              key={f.key}
+              className={stacked ? 'flex items-baseline justify-between gap-3' : 'flex min-w-max flex-1 basis-0 flex-col items-center text-center'}
+              data-testid={`sheet-figure-${f.key}`}
+            >
               <span className="text-[13px] text-muted-foreground">{f.label}</span>
               <span className={`text-[17px] font-medium tabular-nums ${f.negative ? 'text-expense' : ''} ${f.className ?? ''}`}>{f.value}</span>
             </div>
