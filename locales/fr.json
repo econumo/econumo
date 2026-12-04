@@ -2197,9 +2197,6 @@
       "quarter": "T{quarter} {year}"
     },
     "networth": {
-      "period_1y": "1 an",
-      "period_3y": "3 ans",
-      "period_all": "Tout",
       "chart": "Graphique du patrimoine",
       "col_start": "Début",
       "col_now": "Maintenant",
@@ -2212,6 +2209,7 @@
       "period_1y_words": "sur la dernière année",
       "period_3y_words": "sur les 3 dernières années",
       "period_all_words": "depuis le début",
+      "period_thisYear_words": "cette année",
       "range_words": "depuis {from}",
       "clear_range": "Effacer la sélection",
       "show_transactions": "Voir les transactions de {name}",
@@ -2313,7 +2311,6 @@
       "to_savings": "Versé sur les comptes d’épargne",
       "stayed": "Resté sur les comptes courants",
       "other_income": "Autres revenus",
-      "running_note": "* {period} n’est pas encore terminé : les chiffres sont ceux à ce jour.",
       "flow_note": "Le flux couvre toute la période : d’où venaient les revenus et où ils sont allés.",
       "caption_saved": "épargné",
       "caption_overspent": "dépassement",

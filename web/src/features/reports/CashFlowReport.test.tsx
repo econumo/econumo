@@ -77,7 +77,7 @@ it('headline: saved and its share of income, with the income and spent totals', 
   await screen.findByRole('table')
   // 10 * 5000 earned, 10 * 4000 + 2000 spent
   expect(within(headline()).getByText('8,000.00 $')).toBeInTheDocument()
-  expect(within(headline()).getByText('saved')).toBeInTheDocument()
+  expect(within(headline()).getByText(/^saved · /)).toBeInTheDocument()
   expect(within(headline()).getByText(/16% of income/)).toBeInTheDocument()
   expect(plain(headline().textContent)).toContain('Jan – Oct 2026')
   expect(within(headline()).getByText('50,000.00 $')).toBeInTheDocument()
@@ -123,7 +123,8 @@ it('table: one row per bucket, newest first; a negative month shows a red saved'
   expect(saved.className).toContain('text-expense')
   const apr = rows.find((r) => r.textContent?.startsWith('Apr 2026'))!
   expect(within(apr).getByText('+1,000.00 $').className).toContain('text-income')
-  expect(screen.getByText(/Oct 2026 is not over yet/)).toBeInTheDocument()
+  // the unfinished month is named by the chart, as Spending does
+  expect(screen.getByText('* To date')).toBeInTheDocument()
 })
 
 it('table: transfer columns appear when money moved in or out', async () => {
@@ -156,7 +157,8 @@ it('phone: the Flow switch is not rendered and a stored Flow view shows the bars
 it('desktop: switching to Flow draws the Sankey and fires its metric', async () => {
   openCashFlow()
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('radio', { name: 'Flow' }))
+  await screen.findByRole('table')
+  await user.click(screen.getByRole('radio', { name: 'Flow' }))
   expect(params().view).toBe('flow')
   expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_CASHFLOW_VIEW, { view: 'flow' })
   const chart = await waitFor(flowChart)

@@ -135,10 +135,12 @@ function useLocalRows(enabled: boolean, row: AccountsDrill | DrillRow, from: str
         if (labelIds.length && !tx.labelIds?.some(id => labelIds.includes(id))) return false
         const month = tx.date.slice(0, 7)
         if (month < first || month > last) return false
+        // a balance counts nothing dated after today, so neither does its list
+        if (dayKey(tx.date) > today) return false
         // an account's own list: either side, whoever owns the account
         if (isAccountsDrill(row)) return ids.includes(tx.accountId) || (tx.accountRecipientId !== null && ids.includes(tx.accountRecipientId))
         // a report row: my own accounts' transactions of that row
-        if (dayKey(tx.date) > today || tx.type !== row.side || !owned.has(tx.accountId)) return false
+        if (tx.type !== row.side || !owned.has(tx.accountId)) return false
         switch (row.kind) {
           case 'category':
           case 'income_category':

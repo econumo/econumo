@@ -18,6 +18,8 @@ export function useFitLevel(
   contentKey: string,
   /** runs right before each check reads the element (sizing what the check measures) */
   beforeCheck?: (el: HTMLElement) => void,
+  /** whether the content does not fit; by default, whether it is wider than the element */
+  overflows: (el: HTMLElement) => boolean = (el) => el.scrollWidth > el.clientWidth + 1,
 ): [number, (el: HTMLElement | null) => void] {
   const [el, setEl] = useState<HTMLElement | null>(null)
   // `width` is the element's width when the level was chosen; `tick` asks for a re-check
@@ -27,15 +29,17 @@ export function useFitLevel(
 
   // the latest callback, without it restarting the check
   const before = useRef(beforeCheck)
+  const over = useRef(overflows)
   useLayoutEffect(() => {
     before.current = beforeCheck
+    over.current = overflows
   })
 
   useLayoutEffect(() => {
     if (!el) return
     before.current?.(el)
     if (pass.key !== key) setPass({ key, width: el.clientWidth, level: floor, tick: 0 })
-    else if (level < count - 1 && el.scrollWidth > el.clientWidth + 1) setPass({ ...pass, width: el.clientWidth, level: level + 1 })
+    else if (level < count - 1 && over.current(el)) setPass({ ...pass, width: el.clientWidth, level: level + 1 })
   }, [el, key, floor, count, pass, level])
 
   useLayoutEffect(() => {

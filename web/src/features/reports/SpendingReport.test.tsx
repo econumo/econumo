@@ -67,8 +67,9 @@ it('opens on ranked groups with shares and the same periods in the headline and 
   expect(rankedRow).toHaveTextContent('+500 $')
   expect(rankedRow).not.toHaveTextContent('.00')
   const summary = await headline()
-  expect(within(summary).getByText('2,000 $')).toHaveAttribute('title', '2,000.00 $')
-  expect(within(summary).getByText('−1 $')).toBeInTheDocument()
+  // the headline gives the exact figure, as every report's does
+  expect(within(summary).getByText('2,000.00 $')).toBeInTheDocument()
+  expect(within(summary).getByText('−1.04 $')).toBeInTheDocument()
   expect(within(summary).getByText('(-0.05%)')).toBeInTheDocument()
   const table = screen.getByRole('table')
   expect(within(table).getByRole('columnheader', { name: /Jan.*Oct 2026/ })).toBeInTheDocument()
@@ -97,7 +98,7 @@ it('switches to top-five Trend, labels projections and narrows from the legend',
   await user.click(within(legend).getByRole('button', { name: 'Groceries' }))
   expect(params().selectedId).toBe(rowKey(groceries))
   expect(await screen.findByRole('tab', { name: 'Groceries' })).toBeInTheDocument()
-  expect(within(await headline()).getByText('1,500 $')).toBeInTheDocument()
+  expect(within(await headline()).getByText('1,500.00 $')).toBeInTheDocument()
 })
 
 it('a ranked bar opens its trend and clearing it returns to Breakdown', async () => {
@@ -121,7 +122,7 @@ it('the category under a budget tag narrows and drills into the intersection', a
   await user.click(within(table).getByRole('button', { name: 'Show what Vacation is made of' }))
   await user.click(within(table).getAllByRole('button', { name: 'Groceries' })[1])
   expect(params().selectedId).toBe(rowKey(tag.children[0], tag))
-  expect(within(await headline()).getAllByText('22 $', { selector: '[title]' })[0]).toHaveAttribute('title', '22.15 $')
+  expect(within(await headline()).getAllByText('22.15 $')[0]).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Show transactions' }))
   expect(await screen.findByRole('dialog')).toBeInTheDocument()
   await waitFor(() => expect(asked.length).toBeGreaterThan(0))
@@ -249,6 +250,12 @@ it('uses actuals for cached quarterly data without a completed-month estimate', 
   expect(screen.queryByText(/dashed outline/)).toBeNull()
 })
 
+it('the step chips show the step the server picked for an automatic period', async () => {
+  openSpending({ step: 'month', autoStep: true, spendingView: 'trend' }, sample({ step: 'quarter' }))
+  await waitFor(() => expect(screen.getByRole('radio', { name: 'Quarter' })).toHaveAttribute('aria-checked', 'true'))
+  expect(screen.getByRole('radio', { name: 'Month' })).toHaveAttribute('aria-checked', 'false')
+})
+
 it('names a shared category in the breakdown, legend, tab and details', async () => {
   const partner = { ...groceries, id: 'partner-food', ownerUserId: 'sam' }
   openSpending({ budgetId: 'b1' }, sample({ expense: spendingSide('3000', [groceries, partner]) }))
@@ -286,9 +293,9 @@ it('keeps the range total in the headline and compares the two full years in Det
     expense: { ...spendingSide('1500', [row]), summary: row },
   }))
   const summary = await headline()
-  expect(summary).toHaveTextContent('1,500 $')
+  expect(summary).toHaveTextContent('1,500.00 $')
   expect(summary).toHaveTextContent('2025 vs 2024')
-  expect(summary).toHaveTextContent('+200 $')
+  expect(summary).toHaveTextContent('+200.00 $')
   const table = within(screen.getByRole('table'))
   expect(table.getByRole('columnheader', { name: '2025' })).toBeInTheDocument()
   expect(table.getByRole('columnheader', { name: '2024' })).toBeInTheDocument()

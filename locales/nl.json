@@ -2197,9 +2197,6 @@
       "quarter": "K{quarter} {year}"
     },
     "networth": {
-      "period_1y": "1 j",
-      "period_3y": "3 j",
-      "period_all": "Alles",
       "chart": "Vermogensgrafiek",
       "col_start": "Begin",
       "col_now": "Nu",
@@ -2212,6 +2209,7 @@
       "period_1y_words": "in het afgelopen jaar",
       "period_3y_words": "in de afgelopen 3 jaar",
       "period_all_words": "sinds het begin",
+      "period_thisYear_words": "dit jaar",
       "range_words": "sinds {from}",
       "clear_range": "Selectie wissen",
       "show_transactions": "Transacties van {name} tonen",
@@ -2313,7 +2311,6 @@
       "to_savings": "Naar spaarrekeningen",
       "stayed": "Op betaalrekeningen gebleven",
       "other_income": "Overige inkomsten",
-      "running_note": "* {period} is nog niet voorbij: de cijfers zijn tot nu toe.",
       "flow_note": "De stroom beslaat de hele periode: waar de inkomsten vandaan kwamen en waar ze heen gingen.",
       "caption_saved": "gespaard",
       "caption_overspent": "te veel uitgegeven",

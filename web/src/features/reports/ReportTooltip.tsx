@@ -6,12 +6,14 @@ export interface TooltipEntry {
   payload?: Record<string, unknown>
 }
 
-export function TooltipBox({ active, payload, series, money, extra }: {
+export function TooltipBox({ active, payload, series, money, extra, total }: {
   active?: boolean
   payload?: readonly TooltipEntry[]
   series: { id: Id; name: string; color: string }[]
   money: (a: string) => string
   extra?: (data: Record<string, unknown>) => { label: string; value: string }[]
+  /** a sum line under a rule */
+  total?: (data: Record<string, unknown>) => { label: string; value: string }
 }) {
   if (!active || !payload?.length) return null
   const data = payload[0].payload ?? {}
@@ -32,6 +34,12 @@ export function TooltipBox({ active, payload, series, money, extra }: {
           <span className="tabular-nums">{e.value}</span>
         </span>
       ))}
+      {total ? (
+        <span className="mt-0.5 flex items-center gap-2 border-t pt-1">
+          <span className="flex-1">{total(data).label}</span>
+          <span className="tabular-nums">{total(data).value}</span>
+        </span>
+      ) : null}
     </div>
   )
 }

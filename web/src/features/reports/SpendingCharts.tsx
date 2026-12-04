@@ -12,6 +12,9 @@ import { compactNumber, percent } from './reportFormat'
 import { OTHER_ID } from './reportColors'
 import { rowKey, rowDisplayName } from './reportRows'
 import type { Found } from './reportRows'
+import { AXIS_TICK, GRID } from './chartTheme'
+import { useFitLevel } from '@/hooks/useFitLevel'
+import { fitOverflows } from './useReportFit'
 import { TooltipBox } from './ReportTooltip'
 import type { TooltipEntry } from './ReportTooltip'
 import type { ReportParams } from './reportTabs'
@@ -33,18 +36,22 @@ export function SpendingLabel({ row, name }: { row: SpendingRowDto; name: string
   </span>
 }
 
-export function Breakdown({ side, colors, amount, nameOf, comparable, direction, onSelect }: {
+export function Breakdown({ side, colors, amount: whole, compact, nameOf, comparable, direction, onSelect }: {
   side: SpendingSideDto
   colors: Record<string, string>
   nameOf: (row: SpendingRowDto) => string
   comparable: boolean
+  /** whole units, then the short form when a row's amount does not fit its column */
   amount: (value: string) => string
+  compact: (value: string) => string
   direction: ReportParams['side']
   onSelect: (key: string) => void
 }) {
   const { t, i18n } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   const tail = side.rows.slice(5)
+  const [level, fitRef] = useFitLevel(2, 0, `${whole('1')}|${side.summary.total}|${side.rows.length}|${expanded}`, undefined, fitOverflows)
+  const amount = level === 1 ? compact : whole
   const line = (row: SpendingRowDto, other = false) => {
     const key = rowKey(row)
     const color = other ? CHART_OTHER : colors[key]
@@ -65,8 +72,8 @@ export function Breakdown({ side, colors, amount, nameOf, comparable, direction,
             <span className="block h-full rounded-full" style={{ width: `${Math.min(100, Math.abs(row.share))}%`, backgroundColor: color }} />
           </span>
         </span>
-        <span className="grid w-32 shrink-0 justify-items-end gap-1 text-right tabular-nums sm:w-36">
-          <span className="flex items-baseline gap-2 text-sm">{amount(row.total)}
+        <span data-fit className="grid w-32 shrink-0 justify-items-end gap-1 text-right tabular-nums sm:w-36">
+          <span className="flex items-baseline gap-2 text-sm whitespace-nowrap" title={level === 1 ? whole(row.total) : undefined}>{amount(row.total)}
             <span className="text-xs text-muted-foreground">{percent(row.share, i18n.language)}</span>
           </span>
           {comparable && <span className="text-xs"><Change row={row} side={direction} money={amount} /></span>}
@@ -74,7 +81,7 @@ export function Breakdown({ side, colors, amount, nameOf, comparable, direction,
       </button>
     </li>
   }
-  return <ol aria-label={t('reports.spending.breakdown')} className="max-w-3xl space-y-0.5">
+  return <ol ref={fitRef} aria-label={t('reports.spending.breakdown')} className="max-w-3xl space-y-0.5">
     {side.rows.slice(0, 5).map((row) => line(row))}
     {tail.length > 0 && line(side.other, true)}
     {expanded && tail.length > 0 && <li><ol className="ml-5 border-l pl-2">{tail.map((row) => line(row))}</ol></li>}
@@ -146,9 +153,9 @@ export function SpendingTrend({ data, side, found, colors, params, money, nameOf
   return <figure aria-label={t('reports.spending.chart')} className="space-y-2">
     <ChartContainer config={{}} className="aspect-auto h-48 w-full sm:h-60">
       <ComposedChart data={points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} stackOffset="sign" barCategoryGap={compare ? '14%' : '22%'} barGap={2}>
-        <CartesianGrid vertical={false} strokeDasharray="2 5" strokeOpacity={0.65} />
-        <XAxis dataKey="label" tick={{ fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} minTickGap={15} interval="preserveStartEnd" />
-        <YAxis width={41} tick={{ fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} tickCount={4} tickFormatter={compactNumber(i18n.language)} />
+        <CartesianGrid {...GRID} />
+        <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} minTickGap={15} interval="preserveStartEnd" />
+        <YAxis width={41} tick={AXIS_TICK} tickLine={false} axisLine={false} tickCount={4} tickFormatter={compactNumber(i18n.language)} />
         <ChartTooltip cursor={{ fill: 'var(--accent)', opacity: 0.4 }} content={(props) => (
           <TooltipBox {...(props as { active?: boolean; payload?: readonly TooltipEntry[] })} series={chartSeries} money={money} extra={(d) => [
             ...(!compare && series.length > 1 ? [{ label: t('reports.spending.total'), value: money(String(d.actual)) }] : []),

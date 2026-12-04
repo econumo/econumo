@@ -183,9 +183,7 @@ export const useReportTabs = create<ReportTabsState>()(
             ? t.params
             : kind === 'spending'
               ? { ...t.params, period: 'thisYear', step: 'month', autoStep: true }
-              : kind === 'cashflow'
-                ? { ...t.params, period: 'thisYear', step: 'month' }
-                : t.params,
+              : { ...t.params, period: 'thisYear', step: 'month' },
         })),
         rename: (id, title) => patchTab(id, (t) => ({ ...t, title: title.trim() || null })),
         close: (id) => {

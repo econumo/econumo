@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Sankey } from 'recharts'
 import type { LinkProps, NodeProps } from 'recharts/types/chart/Sankey'
+import type { BudgetMetaDto } from '@/api/dto/budget'
 import type { FlowReportDto } from '@/api/dto/report'
 import { ChartContainer } from '@/components/ui/chart'
 import { CHART_OTHER } from '@/components/ui/chartPalette'
@@ -9,7 +10,7 @@ import {
 } from './reportMath'
 import type { FlowNode } from './reportMath'
 import { seriesColors } from './reportColors'
-import { rowDisplayName } from './reportRows'
+import { ownedName, rowDisplayName } from './reportRows'
 
 const INCOME = 'var(--income)'
 // outside the categorical palette, so no expense row can share them
@@ -21,9 +22,12 @@ interface DrawnNode {
   color: string
 }
 
-export function SankeyFlow({ report, budget, money }: {
+export function SankeyFlow({ report, budget, budgetMeta, viewerId, money }: {
   report: FlowReportDto
   budget: boolean
+  /** names the owners of other members' rows */
+  budgetMeta: BudgetMetaDto | undefined
+  viewerId: string | null
   money: (amount: string) => string
 }) {
   const { t } = useTranslation()
@@ -46,7 +50,7 @@ export function SankeyFlow({ report, budget, money }: {
   const draw = (n: FlowNode): DrawnNode => {
     const s = special[n.id]
     if (s) return { name: s.name, amount: money(n.value), color: s.color }
-    const name = rowDisplayName({ id: n.id, name: n.name, kind: n.rowKind }, t)
+    const name = ownedName(rowDisplayName({ id: n.id, name: n.name, kind: n.rowKind }, t), n.ownerUserId, budgetMeta, viewerId)
     return {
       name: n.reversed && n.kind === 'expense' ? t('reports.cashflow.refunds', { name }) : name,
       amount: money(n.value),

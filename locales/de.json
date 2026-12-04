@@ -2197,9 +2197,6 @@
       "quarter": "Q{quarter} {year}"
     },
     "networth": {
-      "period_1y": "1 J.",
-      "period_3y": "3 J.",
-      "period_all": "Alle",
       "chart": "Vermögensdiagramm",
       "col_start": "Anfang",
       "col_now": "Jetzt",
@@ -2212,6 +2209,7 @@
       "period_1y_words": "im letzten Jahr",
       "period_3y_words": "in den letzten 3 Jahren",
       "period_all_words": "seit Beginn",
+      "period_thisYear_words": "in diesem Jahr",
       "range_words": "seit {from}",
       "clear_range": "Auswahl aufheben",
       "show_transactions": "Transaktionen von {name} anzeigen",
@@ -2313,7 +2311,6 @@
       "to_savings": "Auf Sparkonten übertragen",
       "stayed": "Auf Alltagskonten geblieben",
       "other_income": "Sonstige Einnahmen",
-      "running_note": "* {period} ist noch nicht vorbei: Die Zahlen sind der bisherige Stand.",
       "flow_note": "Der Fluss umfasst den ganzen Zeitraum: woher die Einnahmen kamen und wohin sie gingen.",
       "caption_saved": "gespart",
       "caption_overspent": "zu viel ausgegeben",

@@ -2197,9 +2197,6 @@
       "quarter": "{quarter} кв. {year}"
     },
     "networth": {
-      "period_1y": "1 г.",
-      "period_3y": "3 г.",
-      "period_all": "Всё",
       "chart": "График капитала",
       "col_start": "Начало",
       "col_now": "Сейчас",
@@ -2212,6 +2209,7 @@
       "period_1y_words": "за последний год",
       "period_3y_words": "за последние 3 года",
       "period_all_words": "с самого начала",
+      "period_thisYear_words": "в этом году",
       "range_words": "с {from}",
       "clear_range": "Сбросить выделение",
       "show_transactions": "Показать транзакции: {name}",
@@ -2313,7 +2311,6 @@
       "to_savings": "На сберегательные счета",
       "stayed": "Осталось на обычных счетах",
       "other_income": "Прочие доходы",
-      "running_note": "* Период {period} ещё не закончился: показаны суммы на сегодня.",
       "flow_note": "Поток охватывает весь период: откуда пришли доходы и куда ушли.",
       "caption_saved": "сбережено",
       "caption_overspent": "перерасход",
