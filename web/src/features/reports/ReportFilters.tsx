@@ -96,6 +96,8 @@ export function ScopePicker({ tab, onChange }: { tab: ReportTab; onChange?: () =
   )
 }
 
+const REPORT_MONTHS_MAX = 240
+
 function LabelFilter({ ids, onChange }: { ids: string[]; onChange: (ids: string[]) => void }) {
   const { t } = useTranslation()
   const { data: labels } = useLabels()
@@ -114,7 +116,7 @@ function LabelFilter({ ids, onChange }: { ids: string[]; onChange: (ids: string[
       actions={<Button type="button" className="w-full" onClick={close}>{t('common.button.ok.label')}</Button>}>
       {query => <>
         <CommandEmpty>{t('common.list.list_empty')}</CommandEmpty>
-        {rankByName((labels ?? []).filter(l => !l.isArchived || query.trim()), l => l.name, query).map(label => {
+        {rankByName((labels ?? []).filter(l => !l.isArchived || ids.includes(l.id) || query.trim()), l => l.name, query).map(label => {
           const checked = ids.includes(label.id)
           return <CommandItem key={label.id} value={label.id} aria-checked={checked} data-checked={checked}
             disabled={!checked && ids.length >= MAX_REPORT_LABELS}
@@ -146,6 +148,9 @@ export function ReportFilters({ tab, showSide = false, showStep = true, showGrou
   const thisMonth = lastReportingMonth(new Date(), budgets?.find((b) => b.id === p.budgetId))
   const known = p.budgetId === null || !budgets || budgets.some((b) => b.id === p.budgetId)
   const customTo = p.to && p.to < thisMonth ? p.to : thisMonth
+  // the report API refuses a range longer than 240 months
+  const earliestFrom = addMonths(customTo, -(REPORT_MONTHS_MAX - 1))
+  const latestTo = p.from && addMonths(p.from, REPORT_MONTHS_MAX - 1) < thisMonth ? addMonths(p.from, REPORT_MONTHS_MAX - 1) : thisMonth
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -250,10 +255,11 @@ export function ReportFilters({ tab, showSide = false, showStep = true, showGrou
               type="month"
               className="h-8 rounded-full border bg-transparent px-3"
               value={toMonthInput(p.from)}
+              min={toMonthInput(earliestFrom)}
               max={toMonthInput(customTo)}
               onChange={(e) => {
                 const from = fromMonthInput(e.target.value)
-                if (from && from <= customTo) {
+                if (from && from <= customTo && from >= earliestFrom) {
                   setParams({ from })
                   trackEvent(METRICS.REPORTS_CHANGE_PERIOD, { period: 'custom' })
                 }
@@ -267,10 +273,10 @@ export function ReportFilters({ tab, showSide = false, showStep = true, showGrou
               className="h-8 rounded-full border bg-transparent px-3"
               value={toMonthInput(customTo)}
               min={toMonthInput(p.from)}
-              max={toMonthInput(thisMonth)}
+              max={toMonthInput(latestTo)}
               onChange={(e) => {
                 const to = fromMonthInput(e.target.value)
-                if (to && (!p.from || to >= p.from) && to <= thisMonth) {
+                if (to && (!p.from || to >= p.from) && to <= latestTo) {
                   setParams({ to: to === thisMonth ? undefined : to })
                   trackEvent(METRICS.REPORTS_CHANGE_PERIOD, { period: 'custom' })
                 }
