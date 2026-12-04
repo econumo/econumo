@@ -2,7 +2,7 @@ import type { Id } from '../types'
 import type { AccountDto } from './account'
 import type { CreateTransactionDto, TransactionDto, TransactionType } from './transaction'
 
-export type RecurringSchedule = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly'
+export type RecurringSchedule = 'weekly' | 'biweekly' | 'monthly' | 'bimonthly' | 'quarterly' | 'yearly'
 
 export interface CreateRecurringDto {
   id: Id

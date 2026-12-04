@@ -1914,6 +1914,12 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       the top of the future block where the next occurrence now sits.
 - [ ] Month-end clamping (31st → Feb 28 → Mar 31) is long-horizon — covered by
       unit tests; in a manual run just note the next-date math looks right.
+- [ ] 📱 The Repeats picker offers "Every 2 months" between Monthly and Every
+      3 months. Making a transaction dated Aug 17 recurring with it pre-fills
+      the next payment as Oct 17; posting it moves the next payment two months
+      on, and the rule reads "Every 2 months" in Settings → Recurring and on
+      the account page row. A debt's Repeats picker offers "every 2 months"
+      too, with dues two months apart.
 - [ ] Edit and delete a rule; delete asks for confirmation; posted transactions
       survive rule deletion.
 - [ ] 📱 Editing a rule whose next payment is in another month, the date

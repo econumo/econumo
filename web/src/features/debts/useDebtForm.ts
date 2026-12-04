@@ -8,7 +8,7 @@ import type { CurrencyLike } from '@/lib/money'
 import { isNotEmpty } from '@/lib/validation'
 import { formatDate } from '@/lib/datetime'
 
-export const SCHEDULE_ORDER: DebtSchedule[] = ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly', 'none']
+export const SCHEDULE_ORDER: DebtSchedule[] = ['weekly', 'biweekly', 'monthly', 'bimonthly', 'quarterly', 'yearly', 'none']
 
 /** the loan has no regular payment: the payment may be 0 and the last payment date reads "Return by" */
 export const isNoFixed = (schedule: DebtSchedule): boolean => schedule === 'none'

@@ -32,6 +32,9 @@ func TestNextOccurrence(t *testing.T) {
 		{"monthly recovers after clamp", "2027-02-28 00:00:00", model.RecurringScheduleMonthly, 31, "2027-03-31 00:00:00"},
 		{"monthly 30 skips feb", "2027-01-30 00:00:00", model.RecurringScheduleMonthly, 30, "2027-02-28 00:00:00"},
 		{"monthly year rollover", "2026-12-15 00:00:00", model.RecurringScheduleMonthly, 15, "2027-01-15 00:00:00"},
+		{"bimonthly", "2026-07-14 00:00:00", model.RecurringScheduleBimonthly, 14, "2026-09-14 00:00:00"},
+		{"bimonthly clamp to feb", "2026-12-31 00:00:00", model.RecurringScheduleBimonthly, 31, "2027-02-28 00:00:00"},
+		{"bimonthly recovers after clamp", "2027-02-28 00:00:00", model.RecurringScheduleBimonthly, 31, "2027-04-30 00:00:00"},
 		{"quarterly", "2026-11-30 00:00:00", model.RecurringScheduleQuarterly, 30, "2027-02-28 00:00:00"},
 		{"yearly", "2028-02-29 00:00:00", model.RecurringScheduleYearly, 29, "2029-02-28 00:00:00"},
 		{"keeps time of day", "2026-07-14 09:30:00", model.RecurringScheduleWeekly, 14, "2026-07-21 09:30:00"},
@@ -47,7 +50,7 @@ func TestNextOccurrence(t *testing.T) {
 }
 
 func TestParseRecurringSchedule(t *testing.T) {
-	for _, alias := range []string{"weekly", "biweekly", "monthly", "quarterly", "yearly"} {
+	for _, alias := range []string{"weekly", "biweekly", "monthly", "bimonthly", "quarterly", "yearly"} {
 		s, ok := model.ParseRecurringSchedule(alias)
 		if !ok || string(s) != alias {
 			t.Fatalf("ParseRecurringSchedule(%q) = %q, %v", alias, s, ok)

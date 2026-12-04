@@ -17,7 +17,7 @@ advances the schedule by one interval.
 | Question | Decision |
 |---|---|
 | Future rows in the transaction list | Virtual projection from a separate template entity; nothing exists in `transactions` until posted; no balance/budget effect until posting |
-| Schedules supported | Preset intervals: `weekly`, `biweekly`, `monthly`, `quarterly`, `yearly` |
+| Schedules supported | Preset intervals: `weekly`, `biweekly`, `monthly`, `bimonthly`, `quarterly`, `yearly` |
 | Posting semantics | Advances next-payment by one interval **from the scheduled date** (not from today); a **skip** action advances without creating a transaction |
 | Occurrences shown | Exactly **one** virtual row per template (its next-payment date); an overdue template's row sits at its past date until posted or skipped |
 | Creation entry points | Both: "make recurring" from an existing transaction (prefills a template; source transaction untouched) AND from scratch on the recurring page |
@@ -58,7 +58,7 @@ plus scheduling:
 | `Amount` | source amount only — no recipient amount is stored |
 | `CategoryID *`, `PayeeID *`, `TagID *` | optional, as on transactions |
 | `Description` | |
-| `Schedule` | enum: `weekly` \| `biweekly` \| `monthly` \| `quarterly` \| `yearly` |
+| `Schedule` | enum: `weekly` \| `biweekly` \| `monthly` \| `bimonthly` \| `quarterly` \| `yearly` |
 | `NextPaymentAt` | datetime, frozen wire format `2006-01-02 15:04:05` |
 | `ScheduledDay` | 1–31, captured from the initial next-payment date; used by month-based schedules to clamp without drifting (monthly on the 31st → Feb 28 → **back to Mar 31**). Ignored by weekly/biweekly. |
 | `CreatedAt`, `UpdatedAt` | |
@@ -67,7 +67,7 @@ plus scheduling:
 
 Pure function `nextOccurrence(current, schedule, scheduledDay)`:
 - `weekly` / `biweekly`: add 7 / 14 days.
-- `monthly` / `quarterly` / `yearly`: add 1 / 3 / 12 months, then clamp the day
+- `monthly` / `bimonthly` / `quarterly` / `yearly`: add 1 / 2 / 3 / 12 months, then clamp the day
   to `min(scheduledDay, daysInMonth(target))`.
 - Always advances from the **scheduled** date — posting late never drifts the
   schedule.

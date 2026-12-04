@@ -77,10 +77,12 @@ describe('useRecurringForm', () => {
     expect(nextFromAnchor('2026-08-17 10:00:00', 'weekly')).toBe('2026-08-24 00:00:00')
     expect(nextFromAnchor('2026-08-17 10:00:00', 'biweekly')).toBe('2026-08-31 00:00:00')
     expect(nextFromAnchor('2026-08-17 10:00:00', 'monthly')).toBe('2026-09-17 00:00:00')
+    expect(nextFromAnchor('2026-08-17 10:00:00', 'bimonthly')).toBe('2026-10-17 00:00:00')
     expect(nextFromAnchor('2026-08-17 10:00:00', 'quarterly')).toBe('2026-11-17 00:00:00')
     expect(nextFromAnchor('2026-08-17 10:00:00', 'yearly')).toBe('2027-08-17 00:00:00')
     // month-end clamping, mirroring the backend's scheduled-day behaviour
     expect(nextFromAnchor('2026-01-31 00:00:00', 'monthly')).toBe('2026-02-28 00:00:00')
+    expect(nextFromAnchor('2026-12-31 00:00:00', 'bimonthly')).toBe('2027-02-28 00:00:00')
     expect(nextFromAnchor('2028-02-29 00:00:00', 'yearly')).toBe('2029-02-28 00:00:00')
     // a year-end weekly step crosses into January
     expect(nextFromAnchor('2026-12-28 00:00:00', 'weekly')).toBe('2027-01-04 00:00:00')

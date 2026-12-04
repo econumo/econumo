@@ -691,6 +691,7 @@
           "weekly": "todas as semanas",
           "biweekly": "de 2 em 2 semanas",
           "monthly": "todos os meses",
+          "bimonthly": "de 2 em 2 meses",
           "quarterly": "todos os trimestres",
           "yearly": "todos os anos",
           "none": "devolver até uma data"
@@ -854,6 +855,7 @@
       "weekly": "Semanalmente",
       "biweekly": "De 2 em 2 semanas",
       "monthly": "Mensalmente",
+      "bimonthly": "De 2 em 2 meses",
       "quarterly": "De 3 em 3 meses",
       "yearly": "Anualmente"
     },

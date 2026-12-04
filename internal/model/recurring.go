@@ -12,6 +12,7 @@ const (
 	RecurringScheduleWeekly    RecurringSchedule = "weekly"
 	RecurringScheduleBiweekly  RecurringSchedule = "biweekly"
 	RecurringScheduleMonthly   RecurringSchedule = "monthly"
+	RecurringScheduleBimonthly RecurringSchedule = "bimonthly"
 	RecurringScheduleQuarterly RecurringSchedule = "quarterly"
 	RecurringScheduleYearly    RecurringSchedule = "yearly"
 )
@@ -19,7 +20,7 @@ const (
 func ParseRecurringSchedule(s string) (RecurringSchedule, bool) {
 	switch RecurringSchedule(s) {
 	case RecurringScheduleWeekly, RecurringScheduleBiweekly, RecurringScheduleMonthly,
-		RecurringScheduleQuarterly, RecurringScheduleYearly:
+		RecurringScheduleBimonthly, RecurringScheduleQuarterly, RecurringScheduleYearly:
 		return RecurringSchedule(s), true
 	}
 	return "", false
@@ -36,13 +37,7 @@ func NextOccurrence(current time.Time, schedule RecurringSchedule, scheduledDay 
 	case RecurringScheduleBiweekly:
 		return current.AddDate(0, 0, 14)
 	}
-	months := 1
-	switch schedule {
-	case RecurringScheduleQuarterly:
-		months = 3
-	case RecurringScheduleYearly:
-		months = 12
-	}
+	months := scheduleMonths(schedule)
 	y, m, _ := current.Date()
 	hh, mi, ss := current.Clock()
 	first := time.Date(y, m+time.Month(months), 1, hh, mi, ss, 0, current.Location())

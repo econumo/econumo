@@ -691,6 +691,7 @@
           "weekly": "co tydzień",
           "biweekly": "co 2 tygodnie",
           "monthly": "co miesiąc",
+          "bimonthly": "co 2 miesiące",
           "quarterly": "co kwartał",
           "yearly": "co rok",
           "none": "zwrot do określonej daty"
@@ -854,6 +855,7 @@
       "weekly": "Co tydzień",
       "biweekly": "Co 2 tygodnie",
       "monthly": "Co miesiąc",
+      "bimonthly": "Co 2 miesiące",
       "quarterly": "Co 3 miesiące",
       "yearly": "Co rok"
     },

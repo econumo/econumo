@@ -41,6 +41,7 @@ const SCHEDULE_STEP: Record<RecurringSchedule, { days: number } | { months: numb
   weekly: { days: 7 },
   biweekly: { days: 14 },
   monthly: { months: 1 },
+  bimonthly: { months: 2 },
   quarterly: { months: 3 },
   yearly: { months: 12 },
 }
