@@ -23,6 +23,7 @@ type (
 	deletionRequestRow      = sqlitegen.UsersDeletionRequest
 	deletionRequestInsert   = sqlitegen.InsertUserDeletionRequestIfGenerationParams
 	deletionRequestConsume  = sqlitegen.ConsumeUserDeletionRequestParams
+	deletionRequestConfirm  = sqlitegen.ConfirmUserDeletionRequestParams
 	markForDeletionParams   = sqlitegen.MarkUserForDeletionParams
 	touchLastActiveParams   = sqlitegen.TouchUserLastActiveParams
 	activeConnectionParams  = sqlitegen.UserHasActiveConnectionParams
@@ -49,6 +50,7 @@ type deletionQuerier interface {
 	DeleteUserDeletionRequestsByUser(ctx context.Context, db backend.DBTX, userID string) error
 	InsertUserDeletionRequestIfGeneration(ctx context.Context, db backend.DBTX, p deletionRequestInsert) (int64, error)
 	ConsumeUserDeletionRequest(ctx context.Context, db backend.DBTX, p deletionRequestConsume) (int64, error)
+	ConfirmUserDeletionRequest(ctx context.Context, db backend.DBTX, p deletionRequestConfirm) (int64, error)
 	GetUserDeletionRequestByUser(ctx context.Context, db backend.DBTX, userID string) (deletionRequestRow, error)
 }
 
@@ -309,7 +311,7 @@ func (r *DeletionRequestRepo) GetByUser(ctx context.Context, userID vo.Id) (*mod
 		return nil, err
 	}
 	return &model.DeletionRequest{ID: id, UserID: uid, Email: row.Email, Code: row.Code,
-		CreatedAt: row.CreatedAt.UTC(), ExpiredAt: row.ExpiredAt.UTC()}, nil
+		CreatedAt: row.CreatedAt.UTC(), ExpiredAt: row.ExpiredAt.UTC(), ConfirmedAt: utcPtr(row.ConfirmedAt)}, nil
 }
 
 func (r *DeletionRequestRepo) Save(ctx context.Context, dr *model.DeletionRequest, generation int64) (int64, error) {
@@ -327,6 +329,11 @@ func (r *DeletionRequestRepo) Save(ctx context.Context, dr *model.DeletionReques
 
 func (r *DeletionRequestRepo) Consume(ctx context.Context, id, userID vo.Id) (int64, error) {
 	return r.q.ConsumeUserDeletionRequest(ctx, r.db(ctx), deletionRequestConsume{ID: id.String(), UserID: userID.String()})
+}
+
+func (r *DeletionRequestRepo) Confirm(ctx context.Context, id, userID vo.Id, now time.Time) (int64, error) {
+	at := sec(now)
+	return r.q.ConfirmUserDeletionRequest(ctx, r.db(ctx), deletionRequestConfirm{ConfirmedAt: &at, ID: id.String(), UserID: userID.String()})
 }
 
 func (r *DeletionRequestRepo) DeleteByUser(ctx context.Context, userID vo.Id) error {

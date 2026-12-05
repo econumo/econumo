@@ -21,6 +21,7 @@ CREATE TABLE users_deletion_requests (
     email TEXT NOT NULL,
     code TEXT NOT NULL,
     created_at DATETIME NOT NULL,
-    expired_at DATETIME NOT NULL
+    expired_at DATETIME NOT NULL,
+    confirmed_at DATETIME
 );
 CREATE UNIQUE INDEX UNIQ_users_deletion_requests_user ON users_deletion_requests (user_id);

@@ -110,7 +110,8 @@ func registeredRoutes(t *testing.T) map[string]bool {
 	// 151 -> 153 on 2026-12-04: user/request-user-deletion and
 	// user/confirm-user-deletion.
 	// 153 -> 154 on 2026-12-04: user/update-inactivity-period.
-	const minRoutes = 154
+	// 154 -> 155 on 2026-12-05: user/schedule-user-deletion.
+	const minRoutes = 155
 	if len(routes) < minRoutes {
 		t.Fatalf("route scan found only %d routes, want >= %d — a registration file moved outside handlerGlobs, or a route is no longer a literal \"METHOD /path\" string (see comment above)", len(routes), minRoutes)
 	}

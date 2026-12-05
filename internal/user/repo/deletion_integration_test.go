@@ -439,8 +439,26 @@ func TestDeletionRequestRepo(t *testing.T) {
 		t.Fatalf("GetByUser: %v", err)
 	}
 	if got.ID != req.ID || got.UserID != u.ID || got.Email != "stored" || got.Code != "code-hash" ||
-		!got.CreatedAt.Equal(now) || !got.ExpiredAt.Equal(now.Add(model.DeletionRequestTTL)) {
+		!got.CreatedAt.Equal(now) || !got.ExpiredAt.Equal(now.Add(model.DeletionRequestTTL)) || got.ConfirmedAt != nil {
 		t.Fatalf("round trip = %+v", got)
+	}
+
+	if n, err := r.Confirm(ctx, req.ID, vo.NewId(), now); err != nil || n != 0 {
+		t.Fatalf("Confirm for another user = %d, %v; want 0, nil", n, err)
+	}
+	confirmedAt := now.Add(90*time.Second + 400*time.Millisecond)
+	if n, err := r.Confirm(ctx, req.ID, u.ID, confirmedAt); err != nil || n != 1 {
+		t.Fatalf("Confirm = %d, %v; want 1, nil", n, err)
+	}
+	if n, err := r.Confirm(ctx, req.ID, u.ID, confirmedAt.Add(time.Minute)); err != nil || n != 0 {
+		t.Fatalf("second Confirm = %d, %v; want 0, nil (an unconfirmed row only)", n, err)
+	}
+	got, err = r.GetByUser(ctx, u.ID)
+	if err != nil {
+		t.Fatalf("GetByUser: %v", err)
+	}
+	if got.ConfirmedAt == nil || !got.ConfirmedAt.Equal(now.Add(90*time.Second)) || got.ConfirmedAt.Location() != time.UTC {
+		t.Fatalf("confirmed_at = %v, want the first stamp in whole seconds, UTC", got.ConfirmedAt)
 	}
 
 	if n, err := r.Consume(ctx, req.ID, u.ID); err != nil || n != 1 {

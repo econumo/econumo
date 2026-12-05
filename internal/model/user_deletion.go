@@ -128,17 +128,23 @@ func InactivityChoices(serverMonths int) []int {
 }
 
 // DeletionRequest is a pending self-service deletion code. Email is users.email
-// as stored when the code was sent.
+// as stored when the code was sent. ConfirmedAt is set once the code was
+// accepted; scheduling the deletion needs it.
 type DeletionRequest struct {
-	ID        vo.Id
-	UserID    vo.Id
-	Email     string
-	Code      string
-	CreatedAt time.Time
-	ExpiredAt time.Time
+	ID          vo.Id
+	UserID      vo.Id
+	Email       string
+	Code        string
+	CreatedAt   time.Time
+	ExpiredAt   time.Time
+	ConfirmedAt *time.Time
 }
 
 const DeletionRequestTTL = 10 * time.Minute
+
+// DeletionScheduleWindow is how long a confirmed code lets the user schedule
+// the deletion: long enough to download the transactions file first.
+const DeletionScheduleWindow = 15 * time.Minute
 
 func NewDeletionRequest(id, userID vo.Id, storedEmail, codeHash string, now time.Time) *DeletionRequest {
 	return &DeletionRequest{
@@ -152,6 +158,10 @@ func NewDeletionRequest(id, userID vo.Id, storedEmail, codeHash string, now time
 }
 
 func (r *DeletionRequest) IsExpired(now time.Time) bool { return now.After(r.ExpiredAt) }
+
+func (r *DeletionRequest) ScheduleWindowPassed(now time.Time) bool {
+	return r.ConfirmedAt != nil && now.After(r.ConfirmedAt.Add(DeletionScheduleWindow))
+}
 
 // EmailHash is lowercase hex SHA-256 of NormalizeEmail(address).
 func EmailHash(address string) string {

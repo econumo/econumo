@@ -13473,7 +13473,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Confirms the deletion with the emailed code and marks the user for deletion, which signs them out everywhere. Signing in again before the wipe cancels it. Returns an empty success envelope.",
+                "description": "Checks the emailed code and records the confirmation; nothing is deleted and no one is signed out. Repeating it with the same code while the code is valid succeeds again. Within 15 minutes of the first confirmation, schedule-user-deletion marks the user for deletion. Returns an empty success envelope.",
                 "consumes": [
                     "application/json"
                 ],
@@ -13483,7 +13483,7 @@ const docTemplate = `{
                 "tags": [
                     "User"
                 ],
-                "summary": "Confirm deleting the user's data",
+                "summary": "Confirm the code for deleting the user's data",
                 "parameters": [
                     {
                         "description": "Confirm user deletion request",
@@ -14682,6 +14682,61 @@ const docTemplate = `{
                                     "properties": {
                                         "data": {
                                             "$ref": "#/definitions/model.RevokeSessionResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/user/schedule-user-deletion": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Marks the user for deletion, which signs them out everywhere, once the emailed code was confirmed with confirm-user-deletion no more than 15 minutes earlier. Signing in again before the wipe cancels it. Takes no body. Returns an empty success envelope.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Schedule deleting the user's data",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.ScheduleUserDeletionResult"
                                         }
                                     }
                                 }
@@ -20815,6 +20870,9 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
+        },
+        "model.ScheduleUserDeletionResult": {
+            "type": "object"
         },
         "model.SessionItem": {
             "type": "object",

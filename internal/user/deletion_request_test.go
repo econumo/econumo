@@ -32,7 +32,9 @@ type selfDeleteEnv struct {
 	tokens   *userrepo.AccessTokenRepo
 	users    *userrepo.Repo
 	store    *userrepo.DeletionRepo
+	audit    *userrepo.AuditRepo
 	requests *userrepo.DeletionRequestRepo
+	pwReqs   *userrepo.PasswordRequestRepo
 }
 
 func newSelfDeleteEnv(t *testing.T) *selfDeleteEnv {
@@ -55,6 +57,7 @@ func newSelfDeleteEnvWrapped(t *testing.T, wrap func(appuser.Repository, *testCl
 		Window: time.Hour,
 	}, clk)
 	users := userrepo.NewRepo(db.Engine, db.TX)
+	pwReqs := userrepo.NewPasswordRequestRepo(db.Engine, db.TX)
 	var repo appuser.Repository = users
 	if wrap != nil {
 		repo = wrap(repo, clk)
@@ -63,7 +66,7 @@ func newSelfDeleteEnvWrapped(t *testing.T, wrap func(appuser.Repository, *testCl
 		tokens,
 		server.NewUserCurrencyLookup(currencyrepo.New(db.Engine, db.TX)),
 		server.NewUserBudgetAccess(db.Engine, db.TX),
-		userrepo.NewPasswordRequestRepo(db.Engine, db.TX), nil,
+		pwReqs, nil,
 		userrepo.NewEmailVerificationRepo(db.Engine, db.TX), nil,
 		userrepo.NewEmailChangeRequestRepo(db.Engine, db.TX), nil,
 		appuser.FixedAvatarPicker(appuser.DefaultAvatar), clk, limiter, false, 0, false)
@@ -71,9 +74,11 @@ func newSelfDeleteEnvWrapped(t *testing.T, wrap func(appuser.Repository, *testCl
 		svc: svc, clk: clk, tokens: tokens, users: users,
 		mail:     &passMailer{failTo: map[string]bool{}},
 		store:    userrepo.NewDeletionRepo(db.Engine, db.TX),
+		audit:    userrepo.NewAuditRepo(db.Engine, db.TX),
 		requests: userrepo.NewDeletionRequestRepo(db.Engine, db.TX),
+		pwReqs:   pwReqs,
 	}
-	svc.SetDeletion(e.store, userrepo.NewAuditRepo(db.Engine, db.TX), e.requests, appuser.DeletionConfig{InactiveMonths: 12, DeletionDays: 30})
+	svc.SetDeletion(e.store, e.audit, e.requests, appuser.DeletionConfig{InactiveMonths: 12, DeletionDays: 30})
 	svc.SetDeletionSender(mailer.NewDeletionSender(e.mail, "noreply@econumo.test", "", ""))
 	return e
 }
@@ -209,34 +214,229 @@ func TestRequestUserDeletion_Unwired(t *testing.T) {
 	if _, err := e.svc.ConfirmUserDeletion(context.Background(), uid, model.ConfirmUserDeletionRequest{Code: "123456"}); err == nil {
 		t.Fatal("ConfirmUserDeletion without the deletion stores must fail")
 	}
+	if _, err := e.svc.ScheduleUserDeletion(context.Background(), uid); err == nil {
+		t.Fatal("ScheduleUserDeletion without the deletion stores must fail")
+	}
 }
 
-func TestConfirmUserDeletion_Marks(t *testing.T) {
+func (e *selfDeleteEnv) confirm(t *testing.T, uid vo.Id) {
+	t.Helper()
+	if _, err := e.svc.ConfirmUserDeletion(context.Background(), uid, model.ConfirmUserDeletionRequest{Code: e.lastCode(t)}); err != nil {
+		t.Fatalf("ConfirmUserDeletion: %v", err)
+	}
+}
+
+func (e *selfDeleteEnv) markedAudits(t *testing.T) int {
+	t.Helper()
+	rows, err := e.audit.ListByEvent(context.Background(), model.AuditDeletionMarked, time.Time{}, "", 100)
+	if err != nil {
+		t.Fatalf("ListByEvent: %v", err)
+	}
+	return len(rows)
+}
+
+func (e *selfDeleteEnv) wantNoRequest(t *testing.T, uid vo.Id) {
+	t.Helper()
+	if _, err := e.requests.GetByUser(context.Background(), uid); err == nil {
+		t.Fatal("the deletion request must be gone")
+	} else if _, ok := errs.AsNotFound(err); !ok {
+		t.Fatalf("GetByUser: %v", err)
+	}
+}
+
+func (e *selfDeleteEnv) wantUnmarked(t *testing.T, uid vo.Id) {
+	t.Helper()
+	if st := e.marked(t, uid); st.MarkedAt != nil {
+		t.Fatalf("marked: %+v", st)
+	}
+	if n := e.markedAudits(t); n != 0 {
+		t.Fatalf("deletion_marked audit rows = %d, want 0", n)
+	}
+}
+
+func (e *selfDeleteEnv) schedule(uid vo.Id) error {
+	_, err := e.svc.ScheduleUserDeletion(context.Background(), uid)
+	return err
+}
+
+func TestConfirmUserDeletion_OnlyConfirms(t *testing.T) {
+	e := newSelfDeleteEnv(t)
+	ctx := context.Background()
+	uid := e.passwordUser(t)
+	exp := authT0.Add(appuser.SessionTTL)
+	seedToken(t, e.tokens, uid, model.TokenKindSession, "eco_ses_self-delete", &exp)
+	seedToken(t, e.tokens, uid, model.TokenKindPersonal, "eco_pat_self-delete", nil)
+	e.request(t, uid, selfDeletePassword)
+	code := e.lastCode(t)
+	e.clk.now = e.clk.now.Add(time.Minute)
+
+	if _, err := e.svc.ConfirmUserDeletion(ctx, uid, model.ConfirmUserDeletionRequest{Code: code}); err != nil {
+		t.Fatalf("ConfirmUserDeletion: %v", err)
+	}
+	r, err := e.requests.GetByUser(ctx, uid)
+	if err != nil {
+		t.Fatalf("the confirm must keep the request row: %v", err)
+	}
+	if r.ConfirmedAt == nil || !r.ConfirmedAt.Equal(e.clk.now) {
+		t.Fatalf("confirmed_at = %v, want %v", r.ConfirmedAt, e.clk.now)
+	}
+	e.wantUnmarked(t, uid)
+	for _, raw := range []string{"eco_ses_self-delete", "eco_pat_self-delete"} {
+		if _, err := e.svc.Authenticate(ctx, raw); err != nil {
+			t.Errorf("%s must still authenticate after a confirm: %v", raw, err)
+		}
+	}
+	if len(e.mail.msgs) != 1 {
+		t.Errorf("the confirm sent an email: %d messages", len(e.mail.msgs))
+	}
+
+	// Idempotent: the page may send it again; the first stamp stays.
+	first := *r.ConfirmedAt
+	e.clk.now = e.clk.now.Add(time.Minute)
+	if _, err := e.svc.ConfirmUserDeletion(ctx, uid, model.ConfirmUserDeletionRequest{Code: code}); err != nil {
+		t.Fatalf("second ConfirmUserDeletion: %v", err)
+	}
+	if r, err = e.requests.GetByUser(ctx, uid); err != nil || r.ConfirmedAt == nil || !r.ConfirmedAt.Equal(first) {
+		t.Fatalf("after a second confirm: %+v, %v; want confirmed_at %v", r, err, first)
+	}
+	wrong := "000000"
+	if code == wrong {
+		wrong = "111111"
+	}
+	_, err = e.svc.ConfirmUserDeletion(ctx, uid, model.ConfirmUserDeletionRequest{Code: wrong})
+	wantValidationCode(t, err, errs.CodeUserVerificationCodeInvalid)
+}
+
+func TestScheduleUserDeletion_Marks(t *testing.T) {
 	e := newSelfDeleteEnv(t)
 	ctx := context.Background()
 	uid := e.passwordUser(t)
 	exp := authT0.Add(appuser.SessionTTL)
 	seedToken(t, e.tokens, uid, model.TokenKindSession, "eco_ses_self-delete", &exp)
 	e.request(t, uid, selfDeletePassword)
-	code := e.lastCode(t)
+	e.confirm(t, uid)
+	e.clk.now = e.clk.now.Add(model.DeletionScheduleWindow)
 
-	if _, err := e.svc.ConfirmUserDeletion(ctx, uid, model.ConfirmUserDeletionRequest{Code: code}); err != nil {
-		t.Fatalf("ConfirmUserDeletion: %v", err)
+	if err := e.schedule(uid); err != nil {
+		t.Fatalf("ScheduleUserDeletion at the end of the window: %v", err)
 	}
 	st := e.marked(t, uid)
 	if st.MarkedAt == nil || st.Reason != model.DeletionReasonSelf {
 		t.Fatalf("state = %+v, want marked self_initiated", st)
 	}
+	if n := e.markedAudits(t); n != 1 {
+		t.Fatalf("deletion_marked audit rows = %d, want 1", n)
+	}
 	if _, err := e.svc.Authenticate(ctx, "eco_ses_self-delete"); !isUnauthorized(err) {
 		t.Errorf("the presenting session must stop authenticating, got %v", err)
 	}
-	if len(e.mail.msgs) != 1 {
-		t.Errorf("the confirm sent an email: %d messages", len(e.mail.msgs))
+	e.wantNoRequest(t, uid)
+
+	// A second schedule, from whatever session, finds no request.
+	wantValidationCode(t, e.schedule(uid), errs.CodeUserVerificationCodeInvalid)
+	if n := e.markedAudits(t); n != 1 {
+		t.Fatalf("a refused second schedule wrote an audit row: %d", n)
 	}
-	if _, err := e.requests.GetByUser(ctx, uid); err == nil {
-		t.Error("the request row must be consumed")
-	} else if _, ok := errs.AsNotFound(err); !ok {
-		t.Fatalf("GetByUser: %v", err)
+}
+
+func TestScheduleUserDeletion_Refusals(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("no request", func(t *testing.T) {
+		e := newSelfDeleteEnv(t)
+		uid := e.passwordUser(t)
+		wantValidationCode(t, e.schedule(uid), errs.CodeUserVerificationCodeInvalid)
+		e.wantUnmarked(t, uid)
+	})
+
+	t.Run("not confirmed", func(t *testing.T) {
+		e := newSelfDeleteEnv(t)
+		uid := e.passwordUser(t)
+		e.request(t, uid, selfDeletePassword)
+		wantValidationCode(t, e.schedule(uid), errs.CodeUserVerificationCodeInvalid)
+		e.wantUnmarked(t, uid)
+		if _, err := e.requests.GetByUser(ctx, uid); err != nil {
+			t.Fatalf("an unconfirmed request must stay usable: %v", err)
+		}
+	})
+
+	t.Run("confirmation too old", func(t *testing.T) {
+		e := newSelfDeleteEnv(t)
+		uid := e.passwordUser(t)
+		e.request(t, uid, selfDeletePassword)
+		e.confirm(t, uid)
+		e.clk.now = e.clk.now.Add(16 * time.Minute)
+		wantValidationCode(t, e.schedule(uid), errs.CodeUserVerificationCodeExpired)
+		e.wantUnmarked(t, uid)
+		e.wantNoRequest(t, uid)
+	})
+
+	t.Run("address changed after the confirm", func(t *testing.T) {
+		e := newSelfDeleteEnv(t)
+		uid := e.passwordUser(t)
+		e.request(t, uid, selfDeletePassword)
+		e.confirm(t, uid)
+		if err := e.users.SetEmail(ctx, uid, "moved-away@econumo.test"); err != nil {
+			t.Fatalf("SetEmail: %v", err)
+		}
+		wantValidationCode(t, e.schedule(uid), errs.CodeUserVerificationCodeInvalid)
+		e.wantUnmarked(t, uid)
+	})
+
+	t.Run("a new request clears the confirmation", func(t *testing.T) {
+		e := newSelfDeleteEnv(t)
+		uid := e.passwordUser(t)
+		e.request(t, uid, selfDeletePassword)
+		e.confirm(t, uid)
+		e.request(t, uid, selfDeletePassword)
+		r, err := e.requests.GetByUser(ctx, uid)
+		if err != nil || r.ConfirmedAt != nil {
+			t.Fatalf("after a new request: %+v, %v; want an unconfirmed row", r, err)
+		}
+		wantValidationCode(t, e.schedule(uid), errs.CodeUserVerificationCodeInvalid)
+		e.wantUnmarked(t, uid)
+		e.confirm(t, uid)
+		if err := e.schedule(uid); err != nil {
+			t.Fatalf("schedule after confirming the new code: %v", err)
+		}
+	})
+}
+
+// A confirmed request is still a grant issued under the current credential.
+func TestConfirmedDeletionRequest_DroppedWithTheCredential(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name string
+		run  func(t *testing.T, e *selfDeleteEnv, uid vo.Id)
+	}{
+		{"update-password", func(t *testing.T, e *selfDeleteEnv, uid vo.Id) {
+			exp := authT0.Add(appuser.SessionTTL)
+			presenting := seedToken(t, e.tokens, uid, model.TokenKindSession, "eco_ses_rotate", &exp)
+			if _, err := e.svc.UpdatePassword(ctx, uid, presenting, model.UpdatePasswordRequest{
+				OldPassword: selfDeletePassword, NewPassword: "rotated-secret",
+			}); err != nil {
+				t.Fatalf("UpdatePassword: %v", err)
+			}
+		}},
+		{"reset-password", func(t *testing.T, e *selfDeleteEnv, uid vo.Id) {
+			resetChangeEmailPassword(t, e.svc, e.pwReqs, uid, selfDeleteEmail, "reset-secret")
+		}},
+		{"admin change-email", func(t *testing.T, e *selfDeleteEnv, uid vo.Id) {
+			if err := e.svc.AdminChangeEmail(ctx, selfDeleteEmail, "moved-away@econumo.test"); err != nil {
+				t.Fatalf("AdminChangeEmail: %v", err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newSelfDeleteEnv(t)
+			uid := e.passwordUser(t)
+			e.request(t, uid, selfDeletePassword)
+			e.confirm(t, uid)
+			tc.run(t, e, uid)
+			e.wantNoRequest(t, uid)
+			wantValidationCode(t, e.schedule(uid), errs.CodeUserVerificationCodeInvalid)
+			e.wantUnmarked(t, uid)
+		})
 	}
 }
 
@@ -255,9 +455,10 @@ func TestConfirmUserDeletion_AddressChanged(t *testing.T) {
 
 	_, err := e.svc.ConfirmUserDeletion(ctx, uid, model.ConfirmUserDeletionRequest{Code: code})
 	wantValidationCode(t, err, errs.CodeUserVerificationCodeInvalid)
-	if st := e.marked(t, uid); st.MarkedAt != nil {
-		t.Fatalf("a code sent to the old address marked the user: %+v", st)
+	if r, err := e.requests.GetByUser(ctx, uid); err != nil || r.ConfirmedAt != nil {
+		t.Fatalf("a code sent to the old address confirmed the request: %+v, %v", r, err)
 	}
+	e.wantUnmarked(t, uid)
 }
 
 func TestConfirmUserDeletion_Refusals(t *testing.T) {
@@ -319,18 +520,19 @@ func TestConfirmUserDeletion_Refusals(t *testing.T) {
 	})
 }
 
-// expiringLock moves the clock past the code's expiry when the confirm takes
-// the user row lock: the confirm waited behind another writer meanwhile.
+// expiringLock moves the clock by `by` when the call takes the user row lock:
+// it waited behind another writer meanwhile.
 type expiringLock struct {
 	appuser.Repository
 	clk   *testClock
 	armed *bool
+	by    time.Duration
 }
 
 func (r expiringLock) LockRow(ctx context.Context, id vo.Id) error {
 	if *r.armed {
 		*r.armed = false
-		r.clk.now = r.clk.now.Add(model.DeletionRequestTTL + time.Second)
+		r.clk.now = r.clk.now.Add(r.by)
 	}
 	return r.Repository.LockRow(ctx, id)
 }
@@ -339,7 +541,7 @@ func TestConfirmUserDeletion_CodeExpiresWhileWaitingForTheLock(t *testing.T) {
 	ctx := context.Background()
 	armed := false
 	e := newSelfDeleteEnvWrapped(t, func(inner appuser.Repository, clk *testClock) appuser.Repository {
-		return expiringLock{Repository: inner, clk: clk, armed: &armed}
+		return expiringLock{Repository: inner, clk: clk, armed: &armed, by: model.DeletionRequestTTL + time.Second}
 	})
 	uid := e.passwordUser(t)
 	e.request(t, uid, selfDeletePassword)
@@ -363,6 +565,60 @@ func TestConfirmUserDeletion_CodeExpiresWhileWaitingForTheLock(t *testing.T) {
 	}
 	_, err = e.svc.ConfirmUserDeletion(ctx, uid, model.ConfirmUserDeletionRequest{Code: wrong})
 	wantTooMany(t, err)
+}
+
+// hookLock runs hook once, inside the transaction, when the call takes the
+// user row lock: another writer committed while the call waited for it.
+type hookLock struct {
+	appuser.Repository
+	hook *func(ctx context.Context)
+}
+
+func (r hookLock) LockRow(ctx context.Context, id vo.Id) error {
+	if h := *r.hook; h != nil {
+		*r.hook = nil
+		h(ctx)
+	}
+	return r.Repository.LockRow(ctx, id)
+}
+
+func TestConfirmUserDeletion_RequestDroppedWhileWaitingForTheLock(t *testing.T) {
+	ctx := context.Background()
+	var hook func(ctx context.Context)
+	e := newSelfDeleteEnvWrapped(t, func(inner appuser.Repository, _ *testClock) appuser.Repository {
+		return hookLock{Repository: inner, hook: &hook}
+	})
+	uid := e.passwordUser(t)
+	e.request(t, uid, selfDeletePassword)
+	code := e.lastCode(t)
+
+	hook = func(ctx context.Context) {
+		if err := e.requests.DeleteByUser(ctx, uid); err != nil {
+			t.Fatalf("DeleteByUser: %v", err)
+		}
+	}
+	_, err := e.svc.ConfirmUserDeletion(ctx, uid, model.ConfirmUserDeletionRequest{Code: code})
+	wantValidationCode(t, err, errs.CodeUserVerificationCodeInvalid)
+	// The hook's delete shares the refused transaction and rolls back with it.
+	if r, err := e.requests.GetByUser(ctx, uid); err != nil || r.ConfirmedAt != nil {
+		t.Fatalf("after the refusal: %+v, %v; want the row back, unconfirmed", r, err)
+	}
+}
+
+func TestScheduleUserDeletion_WindowEndsWhileWaitingForTheLock(t *testing.T) {
+	armed := false
+	e := newSelfDeleteEnvWrapped(t, func(inner appuser.Repository, clk *testClock) appuser.Repository {
+		return expiringLock{Repository: inner, clk: clk, armed: &armed, by: 2 * time.Minute}
+	})
+	uid := e.passwordUser(t)
+	e.request(t, uid, selfDeletePassword)
+	e.confirm(t, uid)
+	e.clk.now = e.clk.now.Add(model.DeletionScheduleWindow - time.Minute)
+
+	armed = true
+	wantValidationCode(t, e.schedule(uid), errs.CodeUserVerificationCodeExpired)
+	e.wantUnmarked(t, uid)
+	e.wantNoRequest(t, uid)
 }
 
 func TestAdminChangeEmail_DropsAnOutstandingDeletionRequest(t *testing.T) {

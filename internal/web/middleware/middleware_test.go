@@ -677,6 +677,15 @@ func TestReadonlyMayUpdateInactivityPeriod(t *testing.T) {
 	}
 }
 
+// Leaving is a right whatever the access level: the last step of the
+// Settings flow must not be a 402.
+func TestReadonlyMayScheduleUserDeletion(t *testing.T) {
+	rec, ran := authRequest(t, http.MethodPost, "/api/v1/user/schedule-user-deletion", readonlyStub())
+	if !ran || rec.Code == http.StatusPaymentRequired {
+		t.Fatalf("status = %d, ran = %v, want the handler to run", rec.Code, ran)
+	}
+}
+
 // Opting out of AI is a privacy choice, so a lapsed user can still make it.
 func TestReadonlyMayUpdateAI(t *testing.T) {
 	rec, ran := authRequest(t, http.MethodPost, "/api/v1/user/update-ai", readonlyStub())

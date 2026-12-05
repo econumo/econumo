@@ -80,6 +80,10 @@ func (deletionSqliteQuerier) ConsumeUserDeletionRequest(ctx context.Context, db 
 	return sqlitegen.New(db).ConsumeUserDeletionRequest(ctx, p)
 }
 
+func (deletionSqliteQuerier) ConfirmUserDeletionRequest(ctx context.Context, db backend.DBTX, p deletionRequestConfirm) (int64, error) {
+	return sqlitegen.New(db).ConfirmUserDeletionRequest(ctx, p)
+}
+
 func (deletionSqliteQuerier) GetUserDeletionRequestByUser(ctx context.Context, db backend.DBTX, userID string) (deletionRequestRow, error) {
 	return sqlitegen.New(db).GetUserDeletionRequestByUser(ctx, userID)
 }

@@ -130,9 +130,21 @@ an error for the CLI and impossible from the API (no session survives the mark).
   like other password checks), then emails a confirmation code with the email-change code
   machinery (hashing, expiry, attempt caps). A passwordless user (provider sign-in only) sends no
   password; the code alone confirms.
-- `POST /api/v1/user/confirm-user-deletion` `{code}`: validates the code and marks the user with
-  reason `self_initiated`. No email is sent.
-- Both are on the readonly allowlist.
+- `POST /api/v1/user/confirm-user-deletion` `{code}`: checks the code (rate limited; its expiry
+  and the address it was sent to are re-checked under the user row lock) and stamps the request
+  `confirmed_at`. It marks nobody and revokes nothing, so the page can refuse a wrong code before
+  the download step. Repeating it with the right code while the code is valid succeeds again
+  and keeps the first stamp. No email is sent.
+- `POST /api/v1/user/schedule-user-deletion` (no body): in one transaction under the user row
+  lock, requires a confirmed request whose confirmation is at most 15 minutes old
+  (`model.DeletionScheduleWindow`, clock read under the lock) on an account that still carries
+  the address the code was sent to, then deletes the request and marks the user with reason
+  `self_initiated`. No request or an unconfirmed one: "The confirmation code is not valid."; a
+  confirmation older than 15 minutes: "The code is expired", and the stale request is deleted.
+- A confirmed request is still a grant under the current credential: a password change, both
+  reclaim paths, an operator's email change and any mark drop it, and a new
+  `request-user-deletion` replaces it unconfirmed.
+- All three are on the readonly allowlist.
 - SPA: Settings danger zone, "Delete my data". The first step's box "What will be deleted":
   what gets deleted, that people the user shares with lose access to the shared accounts and
   budgets, and that they keep their own data, which includes transactions the user entered in

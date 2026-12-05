@@ -31,11 +31,9 @@ func (h *Handlers) RequestUserDeletion(w http.ResponseWriter, r *http.Request) {
 }
 
 // ConfirmUserDeletion handles POST /api/v1/user/confirm-user-deletion (auth).
-// The mark revokes every credential, the presenting session included, so this
-// is the session's last successful request.
 //
-// @Summary     Confirm deleting the user's data
-// @Description Confirms the deletion with the emailed code and marks the user for deletion, which signs them out everywhere. Signing in again before the wipe cancels it. Returns an empty success envelope.
+// @Summary     Confirm the code for deleting the user's data
+// @Description Checks the emailed code and records the confirmation; nothing is deleted and no one is signed out. Repeating it with the same code while the code is valid succeeds again. Within 15 minutes of the first confirmation, schedule-user-deletion marks the user for deletion. Returns an empty success envelope.
 // @Tags        User
 // @Accept      json
 // @Produce     json
@@ -50,5 +48,25 @@ func (h *Handlers) RequestUserDeletion(w http.ResponseWriter, r *http.Request) {
 func (h *Handlers) ConfirmUserDeletion(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.ConfirmUserDeletionRequest) (*model.ConfirmUserDeletionResult, error) {
 		return h.svc.ConfirmUserDeletion(ctx, userID, req)
+	})
+}
+
+// ScheduleUserDeletion handles POST /api/v1/user/schedule-user-deletion (auth).
+// The mark revokes every credential, the presenting session included, so this
+// is the session's last successful request.
+//
+// @Summary     Schedule deleting the user's data
+// @Description Marks the user for deletion, which signs them out everywhere, once the emailed code was confirmed with confirm-user-deletion no more than 15 minutes earlier. Signing in again before the wipe cancels it. Takes no body. Returns an empty success envelope.
+// @Tags        User
+// @Produce     json
+// @Success     200 {object} apidoc.JsonResponseOk{data=model.ScheduleUserDeletionResult}
+// @Failure     400 {object} apidoc.JsonResponseError
+// @Failure     401 {object} apidoc.JsonResponseUnauthorized
+// @Failure     500 {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/user/schedule-user-deletion [post]
+func (h *Handlers) ScheduleUserDeletion(w http.ResponseWriter, r *http.Request) {
+	endpoint.HandleNoBody(w, r, func(ctx context.Context, userID vo.Id) (*model.ScheduleUserDeletionResult, error) {
+		return h.svc.ScheduleUserDeletion(ctx, userID)
 	})
 }

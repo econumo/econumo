@@ -85,7 +85,7 @@ func TestMigration20261201Pgsql(t *testing.T) {
 			t.Errorf("%s.%s is %s(%d), want timestamp without time zone(0)", table, column, typ, precision)
 		}
 	}
-	if seen != 5 {
-		t.Fatalf("saw %d datetime columns, want 5", seen)
+	if seen != 6 {
+		t.Fatalf("saw %d datetime columns, want 6", seen)
 	}
 }

@@ -85,7 +85,11 @@ WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.credentials_generation 
 -- name: ConsumeUserDeletionRequest :execrows
 DELETE FROM users_deletion_requests WHERE id = ? AND user_id = ?;
 
+-- name: ConfirmUserDeletionRequest :execrows
+-- The first confirmation stands: a repeated confirm never extends the window.
+UPDATE users_deletion_requests SET confirmed_at = ? WHERE id = ? AND user_id = ? AND confirmed_at IS NULL;
+
 -- name: GetUserDeletionRequestByUser :one
-SELECT id, user_id, email, code, created_at, expired_at
+SELECT id, user_id, email, code, created_at, expired_at, confirmed_at
 FROM users_deletion_requests
 WHERE user_id = ?;

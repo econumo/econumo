@@ -91,8 +91,8 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // feature.
 // update-last-seen-version joins it: dismissing the "what's new" notice is
 // no paid feature either, and a 402 would leave it on screen for good.
-// request-user-deletion and confirm-user-deletion join because leaving is a
-// right whatever the access level. oauth/start-link,
+// request-user-deletion, confirm-user-deletion and schedule-user-deletion join
+// because leaving is a right whatever the access level. oauth/start-link,
 // oauth/complete-link and oauth/unlink-identity join for the same reason as
 // the email-change flow:
 // linking/unlinking a sign-in method is an account-security operation.
@@ -127,6 +127,7 @@ var ReadonlyAllowedPaths = map[string]bool{
 	"/api/v1/user/resend-email-change-code":    true,
 	"/api/v1/user/request-user-deletion":       true,
 	"/api/v1/user/confirm-user-deletion":       true,
+	"/api/v1/user/schedule-user-deletion":      true,
 	"/api/v1/user/update-analytics":            true,
 	"/api/v1/user/update-ai":                   true,
 	"/api/v1/user/update-inactivity-period":    true,

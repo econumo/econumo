@@ -43,6 +43,7 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator) router.Regist
 		mux.Handle("POST /api/v1/user/resend-email-change-code", auth(h.ResendEmailChangeCode))
 		mux.Handle("POST /api/v1/user/request-user-deletion", auth(h.RequestUserDeletion))
 		mux.Handle("POST /api/v1/user/confirm-user-deletion", auth(h.ConfirmUserDeletion))
+		mux.Handle("POST /api/v1/user/schedule-user-deletion", auth(h.ScheduleUserDeletion))
 		mux.Handle("POST /api/v1/user/create-billing-link", auth(h.CreateBillingLink))
 		mux.Handle("GET /api/v1/user/get-billing-access", auth(h.GetBillingAccess))
 		mux.Handle("POST /api/v1/user/update-report-period", auth(h.UpdateReportPeriod))

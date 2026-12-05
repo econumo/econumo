@@ -78,6 +78,12 @@ func checkUserDeletionSchema(t *testing.T, db *sql.DB, rebind func(string) strin
 
 	mustExec(`INSERT INTO users_deletion_requests (id, user_id, email, code, created_at, expired_at) VALUES (?, ?, 'after@x.test', 'c', `+ts+`, `+ts+`)`,
 		"00000000-0000-4000-8000-0000000000b1", after)
+	var unconfirmed bool
+	if err := db.QueryRowContext(ctx, rebind(`SELECT confirmed_at IS NULL FROM users_deletion_requests WHERE id = ?`), "00000000-0000-4000-8000-0000000000b1").
+		Scan(&unconfirmed); err != nil || !unconfirmed {
+		t.Fatalf("a new deletion request: confirmed_at IS NULL = %v, err %v; want true", unconfirmed, err)
+	}
+	mustExec(`UPDATE users_deletion_requests SET confirmed_at = `+ts+` WHERE id = ?`, "00000000-0000-4000-8000-0000000000b1")
 	if err := exec(`INSERT INTO users_deletion_requests (id, user_id, email, code, created_at, expired_at) VALUES (?, ?, 'after@x.test', 'c2', `+ts+`, `+ts+`)`,
 		"00000000-0000-4000-8000-0000000000b2", after); err == nil {
 		t.Fatal("a second deletion request for one user was accepted")

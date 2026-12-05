@@ -119,6 +119,10 @@ func (deletionPgsqlQuerier) ConsumeUserDeletionRequest(ctx context.Context, db b
 	return pgsqlgen.New(db).ConsumeUserDeletionRequest(ctx, pgsqlgen.ConsumeUserDeletionRequestParams(p))
 }
 
+func (deletionPgsqlQuerier) ConfirmUserDeletionRequest(ctx context.Context, db backend.DBTX, p deletionRequestConfirm) (int64, error) {
+	return pgsqlgen.New(db).ConfirmUserDeletionRequest(ctx, pgsqlgen.ConfirmUserDeletionRequestParams(p))
+}
+
 func (deletionPgsqlQuerier) GetUserDeletionRequestByUser(ctx context.Context, db backend.DBTX, userID string) (deletionRequestRow, error) {
 	row, err := pgsqlgen.New(db).GetUserDeletionRequestByUser(ctx, userID)
 	return deletionRequestRow(row), err

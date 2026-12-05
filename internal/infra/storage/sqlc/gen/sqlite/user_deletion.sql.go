@@ -10,6 +10,25 @@ import (
 	"time"
 )
 
+const confirmUserDeletionRequest = `-- name: ConfirmUserDeletionRequest :execrows
+UPDATE users_deletion_requests SET confirmed_at = ? WHERE id = ? AND user_id = ? AND confirmed_at IS NULL
+`
+
+type ConfirmUserDeletionRequestParams struct {
+	ConfirmedAt *time.Time
+	ID          string
+	UserID      string
+}
+
+// The first confirmation stands: a repeated confirm never extends the window.
+func (q *Queries) ConfirmUserDeletionRequest(ctx context.Context, arg ConfirmUserDeletionRequestParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, confirmUserDeletionRequest, arg.ConfirmedAt, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const consumeUserDeletionRequest = `-- name: ConsumeUserDeletionRequest :execrows
 DELETE FROM users_deletion_requests WHERE id = ? AND user_id = ?
 `
@@ -49,7 +68,7 @@ func (q *Queries) DeleteUserDeletionRequestsByUser(ctx context.Context, userID s
 }
 
 const getUserDeletionRequestByUser = `-- name: GetUserDeletionRequestByUser :one
-SELECT id, user_id, email, code, created_at, expired_at
+SELECT id, user_id, email, code, created_at, expired_at, confirmed_at
 FROM users_deletion_requests
 WHERE user_id = ?
 `
@@ -64,6 +83,7 @@ func (q *Queries) GetUserDeletionRequestByUser(ctx context.Context, userID strin
 		&i.Code,
 		&i.CreatedAt,
 		&i.ExpiredAt,
+		&i.ConfirmedAt,
 	)
 	return i, err
 }

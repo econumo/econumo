@@ -320,6 +320,9 @@ type DeletionRequests interface {
 	GetByUser(ctx context.Context, userID vo.Id) (*model.DeletionRequest, error)
 	// Save is fenced on the credentials generation like EmailChangeRequests.Save.
 	Save(ctx context.Context, r *model.DeletionRequest, generation int64) (int64, error)
+	// Confirm stamps confirmed_at on an unconfirmed row; 0 rows means the row
+	// is gone or was already confirmed.
+	Confirm(ctx context.Context, id, userID vo.Id, now time.Time) (int64, error)
 	Consume(ctx context.Context, id, userID vo.Id) (int64, error)
 	DeleteByUser(ctx context.Context, userID vo.Id) error
 }

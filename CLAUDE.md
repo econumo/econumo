@@ -391,8 +391,8 @@ global app and prints its secret once. CLI-created users never get a trial.
 - **Read-only access**: a `readonly` caller gets HTTP 402 on any `POST` outside the
   middleware's allowlist (account security actions, `update-analytics`, `update-ai`,
   `update-ai-suggestions`, `update-last-seen-version`, `update-inactivity-period`,
-  `request-user-deletion`/`confirm-user-deletion`, declining or approving a `read`
-  authorization). `GET` is never restricted.
+  `request-user-deletion`/`confirm-user-deletion`/`schedule-user-deletion`, declining or
+  approving a `read` authorization). `GET` is never restricted.
 - **`Idempotency-Key`** (`internal/web/middleware/idempotency.go`): the SPA sends a UUIDv7 on
   every `POST`. The server checks the table BEFORE the handler and records the key inside the
   request's own DB transaction. A replay answers HTTP 409 with `common.operation_locked` and
@@ -533,6 +533,9 @@ Specs: `2026-11-13-debts-on-elements-design.md` (the current model),
 - Mark, then wipe. A mark revokes every session, PAT and grant; a new sign-in cancels it. Marks come
   from Settings "Delete my data" (password + emailed code), the daily inactivity pass, or
   `user:mark-deleted`; `user:list-pending-deletion` lists them.
+- The Settings flow is three calls: `request-user-deletion` (password, emails a code),
+  `confirm-user-deletion` (checks the code, marks nothing), `schedule-user-deletion` (marks,
+  within 15 minutes of the confirm).
 - Household rule: a user connected to an active user is never marked inactive, and an
   inactive mark is released (also re-checked inside the wipe) once a connected user is active.
 - Inactivity period per user: the `inactivity_months` option, else `ECONUMO_INACTIVE_USER_MONTHS`

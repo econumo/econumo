@@ -65,8 +65,8 @@ func (s *Service) RequestUserDeletion(ctx context.Context, userID vo.Id, req mod
 	return &model.RequestUserDeletionResult{}, nil
 }
 
-// ConfirmUserDeletion checks the code and marks the user, which revokes every
-// credential, the presenting session included.
+// ConfirmUserDeletion checks the code and stamps the request as confirmed. It
+// marks nobody: ScheduleUserDeletion does, within DeletionScheduleWindow.
 func (s *Service) ConfirmUserDeletion(ctx context.Context, userID vo.Id, req model.ConfirmUserDeletionRequest) (*model.ConfirmUserDeletionResult, error) {
 	if s.deletionRequests == nil || s.deletion == nil {
 		return nil, errDeletionNotWired
@@ -117,14 +117,26 @@ func (s *Service) ConfirmUserDeletion(ctx context.Context, userID vo.Id, req mod
 		if r.IsExpired(s.clock.Now()) {
 			return expired
 		}
-		taken, cerr := s.deletionRequests.Consume(ctx, r.ID, userID)
+		stamped, cerr := s.deletionRequests.Confirm(ctx, r.ID, userID, s.clock.Now())
 		if cerr != nil {
 			return cerr
 		}
-		if taken != 1 {
+		if stamped == 1 {
+			return nil
+		}
+		// Nothing stamped: either a repeat of a confirm that landed, or the row
+		// read above was replaced or dropped in the meantime.
+		cur, rerr := s.deletionRequests.GetByUser(ctx, userID)
+		if rerr != nil {
+			if isNotFound(rerr) {
+				return invalid
+			}
+			return rerr
+		}
+		if cur.ID != r.ID || cur.ConfirmedAt == nil {
 			return invalid
 		}
-		return s.markForDeletion(ctx, userID, model.DeletionReasonSelf)
+		return nil
 	}); err != nil {
 		if errors.Is(err, invalid) || errors.Is(err, expired) {
 			attempt.keep()
@@ -134,4 +146,60 @@ func (s *Service) ConfirmUserDeletion(ctx context.Context, userID vo.Id, req mod
 	s.clearAttempt(RateScopeConfirmUserDeletion, key)
 	attempt.keep()
 	return &model.ConfirmUserDeletionResult{}, nil
+}
+
+// ScheduleUserDeletion marks the user once the code was confirmed, which
+// revokes every credential, the presenting session included.
+func (s *Service) ScheduleUserDeletion(ctx context.Context, userID vo.Id) (*model.ScheduleUserDeletionResult, error) {
+	if s.deletionRequests == nil || s.deletion == nil {
+		return nil, errDeletionNotWired
+	}
+	invalid := &errs.ValidationError{Msg: "The confirmation code is not valid.", MsgCode: errs.CodeUserVerificationCodeInvalid}
+	expired := &errs.ValidationError{Msg: "The code is expired", MsgCode: errs.CodeUserVerificationCodeExpired}
+	stale := false
+	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if lerr := s.repo.LockRow(ctx, userID); lerr != nil {
+			return lerr
+		}
+		r, gerr := s.deletionRequests.GetByUser(ctx, userID)
+		if gerr != nil {
+			if isNotFound(gerr) {
+				return invalid
+			}
+			return gerr
+		}
+		if r.ConfirmedAt == nil {
+			return invalid
+		}
+		// The clock is read under the lock: the call may have waited behind
+		// another writer of the row while the window ran out. The stale row is
+		// deleted by committing, so the refusal is returned after the commit.
+		if r.ScheduleWindowPassed(s.clock.Now()) {
+			stale = true
+			_, cerr := s.deletionRequests.Consume(ctx, r.ID, userID)
+			return cerr
+		}
+		u, uerr := s.repo.GetByID(ctx, userID)
+		if uerr != nil {
+			return uerr
+		}
+		// As in ConfirmUserDeletion: the code proved the mailbox it was sent to.
+		if u.Email != r.Email {
+			return invalid
+		}
+		taken, cerr := s.deletionRequests.Consume(ctx, r.ID, userID)
+		if cerr != nil {
+			return cerr
+		}
+		if taken != 1 {
+			return invalid
+		}
+		return s.markForDeletion(ctx, userID, model.DeletionReasonSelf)
+	}); err != nil {
+		return nil, err
+	}
+	if stale {
+		return nil, expired
+	}
+	return &model.ScheduleUserDeletionResult{}, nil
 }

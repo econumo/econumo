@@ -586,12 +586,13 @@ type UsersConnectionsInvite struct {
 }
 
 type UsersDeletionRequest struct {
-	ID        string
-	UserID    string
-	Email     string
-	Code      string
-	CreatedAt time.Time
-	ExpiredAt time.Time
+	ID          string
+	UserID      string
+	Email       string
+	Code        string
+	CreatedAt   time.Time
+	ExpiredAt   time.Time
+	ConfirmedAt *time.Time
 }
 
 type UsersEmailChangeRequest struct {

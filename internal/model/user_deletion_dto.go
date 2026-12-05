@@ -27,3 +27,5 @@ func (r ConfirmUserDeletionRequest) Validate() error {
 }
 
 type ConfirmUserDeletionResult struct{}
+
+type ScheduleUserDeletionResult struct{}

@@ -4399,6 +4399,20 @@ User C sees none of it.
       browser holds none of the account's data (dev tools: no `econumo.query-cache` in Local
       Storage, the `econumo` IndexedDB stores `accountTransactions` and `pendingWrites` are
       empty, no `econumo.deletionCleanupOwed` key).
+- [ ] API, `confirm-user-deletion` `{"code": …}` with the emailed code answers `{}` and deletes
+      nothing: `user:list-pending-deletion` does not list the user and every session and personal
+      token still works. Sending it again with the same code (within the code's 10 minutes)
+      answers `{}` again; a wrong code answers 400 "The confirmation code is not valid.".
+- [ ] API, `schedule-user-deletion` (empty body): before any confirm it answers 400 "The
+      confirmation code is not valid." and marks nobody; within 15 minutes of the confirm it
+      answers `{}`, the user is listed by `user:list-pending-deletion` and every session is
+      signed out; 16 minutes after the confirm it answers 400 "The code is expired", marks
+      nobody, and a new code has to be requested (the confirm with the old code is refused).
+      A read-only (trial-ended) account gets the same answers, never 402.
+- [ ] API, a confirmed code is dropped by a password change, a password reset or
+      `user:change-email`: `schedule-user-deletion` then answers 400 "The confirmation code is not
+      valid."; a new `request-user-deletion` after a confirm also needs the new code confirmed
+      before scheduling works.
 - [ ] `user:delete <email>` after the above: the partner's shared accounts and budgets are gone,
       transfers with them show as "Original transaction deleted: ..." on the same dates, and the
       partner's balances are unchanged.
