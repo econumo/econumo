@@ -196,6 +196,20 @@ func TestRepo_RekeyOntoExistingTransactionRowKeepsRecurringRow(t *testing.T) {
 	}
 }
 
+func TestRepo_RekeyWithoutRecurringRowKeepsTransactionRow(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	txID := vo.NewId()
+	existing := e.notification(model.NotificationActive, model.PaymentKindTransaction, txID, "")
+	mustNoErr(t, e.repo.Insert(ctx, existing))
+
+	mustNoErr(t, e.repo.Rekey(ctx, vo.NewId(), "2026-12-07", txID))
+
+	if _, err := e.repo.Get(ctx, existing.ID); err != nil {
+		t.Fatalf("transaction row deleted by a rekey that matched nothing: %v", err)
+	}
+}
+
 func TestRepo_ClaimOnlyOnce(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()

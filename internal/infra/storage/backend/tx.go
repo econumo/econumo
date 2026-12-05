@@ -31,6 +31,9 @@ func NewTxManager(db *sql.DB) *TxManager {
 // isPostgresDriver tells the engines apart by the driver's package, because
 // TxManager is built from a bare *sql.DB at every call site.
 func isPostgresDriver(db *sql.DB) bool {
+	if db == nil {
+		return false
+	}
 	t := reflect.TypeOf(db.Driver())
 	for t != nil && t.Kind() == reflect.Pointer {
 		t = t.Elem()
