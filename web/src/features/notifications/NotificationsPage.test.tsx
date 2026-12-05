@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -504,4 +504,50 @@ it('stops polling when the page unmounts', async () => {
     await vi.advanceTimersByTimeAsync(10_000)
   })
   expect(settingsReads).toBe(reads)
+})
+
+it('a saved rule keeps a newer Telegram state a poll stored meanwhile', async () => {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => { release = resolve })
+  server.use(
+    http.post('*/api/v1/notification/update-settings', async ({ request }) => {
+      const body = (await request.json()) as NotificationSettingsDto['lowBalance']
+      const answer = { ...current, lowBalance: body }
+      await held
+      return ok(answer)
+    }),
+  )
+  const user = userEvent.setup()
+  const queryClient = renderPage()
+  await user.click(await screen.findByRole('switch', { name: "Warn when an account can't cover a payment" }))
+  const pending = { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) }
+  act(() => {
+    queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => ({ ...prev!, telegram: { ...prev!.telegram, available: true, pending } }))
+  })
+  release()
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_SETTINGS_UPDATE))
+  const cached = queryClient.getQueryData<NotificationSettingsDto>(queryKeys.notificationSettings)!
+  expect(cached.lowBalance.enabled).toBe(false)
+  expect(cached.telegram.pending).toEqual(pending)
+})
+
+it('two quick changes each build on the one before', async () => {
+  const bodies: unknown[] = []
+  server.use(
+    http.post('*/api/v1/notification/update-settings', async ({ request }) => {
+      const body = (await request.json()) as NotificationSettingsDto['lowBalance']
+      bodies.push(body)
+      current = { ...current, lowBalance: body }
+      return ok(current)
+    }),
+  )
+  renderPage()
+  const toggle = await screen.findByRole('switch', { name: "Warn when an account can't cover a payment" })
+  const days = screen.getByRole('textbox', { name: 'Look ahead, days' })
+  fireEvent.change(days, { target: { value: '7' } })
+  // no await between them: the first save's optimistic write has not landed yet
+  fireEvent.keyDown(days, { key: 'Enter' })
+  fireEvent.click(toggle)
+  await waitFor(() => expect(bodies).toHaveLength(2))
+  expect(bodies).toEqual([{ enabled: true, days: 7, hour: 9 }, { enabled: false, days: 7, hour: 9 }])
 })

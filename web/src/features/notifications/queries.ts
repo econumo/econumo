@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Query } from '@tanstack/react-query'
+import type { Query, QueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import * as notificationApi from '@/api/notification'
 import type { Id } from '@/api/types'
@@ -31,6 +31,20 @@ export function useNotificationSettings(refetchInterval?: (query: SettingsQuery)
 
 const updateSettingsKey = ['updateNotificationSettings'] as const
 
+/**
+ * The newest low-balance triple: a save still in flight wins over the cache,
+ * whose optimistic write only lands after a tick, so two quick changes each
+ * build on the one before.
+ */
+export function latestLowBalance(queryClient: QueryClient): LowBalanceSettingsDto | undefined {
+  const pending = queryClient.getMutationCache()
+    .findAll({ mutationKey: updateSettingsKey, status: 'pending' })
+    .sort((a, b) => a.mutationId - b.mutationId)
+    .at(-1)
+  return (pending?.state.variables as LowBalanceSettingsDto | undefined)
+    ?? queryClient.getQueryData<NotificationSettingsDto>(queryKeys.notificationSettings)?.lowBalance
+}
+
 /** Takes the whole low-balance triple, so overlapping saves never send a stale field. */
 export function useUpdateNotificationSettings() {
   const queryClient = useQueryClient()
@@ -48,8 +62,9 @@ export function useUpdateNotificationSettings() {
       // the rule or its window decides which warnings exist
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       // a later save is still queued: its optimistic values must stay on screen
+      // only lowBalance: a poll may have stored a newer telegram state meanwhile
       if (queryClient.isMutating({ mutationKey: updateSettingsKey }) <= 1) {
-        queryClient.setQueryData(queryKeys.notificationSettings, server)
+        queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => (prev ? { ...prev, lowBalance: server.lowBalance } : server))
       }
     },
     onError: (err) => {

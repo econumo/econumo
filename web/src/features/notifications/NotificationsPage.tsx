@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -15,6 +16,7 @@ import {
   NOTIFY_DAYS_MIN,
   NOTIFY_HOUR_MAX,
   NOTIFY_HOUR_MIN,
+  latestLowBalance,
   lowBalanceInRange,
   useNotificationSettings,
   useUpdateNotificationSettings,
@@ -32,6 +34,7 @@ const hourOptions = Array.from({ length: NOTIFY_HOUR_MAX - NOTIFY_HOUR_MIN + 1 }
 export function NotificationsPage() {
   const { t } = useTranslation()
   const online = useOnline()
+  const queryClient = useQueryClient()
   const settingsQuery = useNotificationSettings()
   const offline = useUnavailableOffline(settingsQuery)
   const update = useUpdateNotificationSettings()
@@ -44,22 +47,25 @@ export function NotificationsPage() {
     if (savedDays !== undefined) setDaysText(String(savedDays))
   }, [savedDays])
 
+  // built from the newest values, not this render's: a quick second change must not undo the first
   const save = (change: Partial<LowBalanceSettingsDto>) => {
-    if (!lowBalance) return
-    const body = { ...lowBalance, ...change }
+    const latest = latestLowBalance(queryClient)
+    if (!latest) return
+    const body = { ...latest, ...change }
     if (!lowBalanceInRange(body)) return
     update.mutate(body)
   }
 
   const commitDays = () => {
-    if (!lowBalance) return
+    const latest = latestLowBalance(queryClient)
+    if (!latest) return
     const days = /^\d+$/.test(daysText.trim()) ? Number(daysText.trim()) : NaN
-    if (!lowBalanceInRange({ days, hour: lowBalance.hour })) {
+    if (!lowBalanceInRange({ days, hour: latest.hour })) {
       setDaysError(t('notifications.settings.days_range', { min: NOTIFY_DAYS_MIN, max: NOTIFY_DAYS_MAX }))
       return
     }
     setDaysError(null)
-    if (days !== lowBalance.days) save({ days })
+    if (days !== latest.days) save({ days })
   }
 
   return (
