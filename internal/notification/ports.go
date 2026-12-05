@@ -1,0 +1,55 @@
+package notification
+
+import (
+	"context"
+	"time"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+type UserFacts interface {
+	NotifySettings(ctx context.Context, userID vo.Id) (enabled bool, days, hour int, err error)
+	UpdateNotifySettings(ctx context.Context, userID vo.Id, enabled bool, days, hour int) error
+	// Location is the stored timezone, UTC when none is stored.
+	Location(ctx context.Context, userID vo.Id) (*time.Location, error)
+	Language(ctx context.Context, userID vo.Id) (string, error)
+	LockRow(ctx context.Context, userID vo.Id) error
+	Generation(ctx context.Context, userID vo.Id) (int64, error)
+	IsActive(ctx context.Context, userID vo.Id) (bool, error)
+	PresenterIsLiveSession(ctx context.Context, userID, tokenID vo.Id) (bool, error)
+	// UsersToReconcile lists the active users owning a non-deleted account.
+	UsersToReconcile(ctx context.Context) ([]vo.Id, error)
+}
+
+type AccountFacts interface {
+	// WatchedAccounts lists the user's owned, non-deleted accounts outside
+	// their hidden folders.
+	WatchedAccounts(ctx context.Context, userID vo.Id) ([]WatchedAccount, error)
+	OpeningBalance(ctx context.Context, accountID vo.Id, before time.Time) (vo.DecimalNumber, error)
+	AccountName(ctx context.Context, viewerID, accountID vo.Id) (name string, visible bool, err error)
+}
+
+type WatchedAccount struct {
+	ID         vo.Id
+	Name       string
+	CurrencyID vo.Id
+}
+
+// PaymentName and TemplateName follow the Inbox naming rule: payee, else
+// category, else description; a transfer is named after its recipient
+// account when the viewer sees it, else nil. Names are cut to 64 runes plus
+// an ellipsis.
+type TransactionFacts interface {
+	InWindow(ctx context.Context, accountID vo.Id, from, until time.Time) ([]RealTx, error)
+	PaymentName(ctx context.Context, viewerID, txID vo.Id) (*string, error)
+	StillDebits(ctx context.Context, txID, accountID vo.Id) (bool, error)
+}
+
+type RecurringFacts interface {
+	// OutgoingTemplates lists the active templates taking money from the
+	// account, whoever owns them.
+	OutgoingTemplates(ctx context.Context, accountID vo.Id) ([]*model.RecurringTransaction, error)
+	TemplateName(ctx context.Context, viewerID, templateID vo.Id) (*string, error)
+	TemplateStillDebits(ctx context.Context, templateID, accountID vo.Id, dueAtKey string) (bool, error)
+}

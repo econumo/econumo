@@ -64,6 +64,9 @@ import (
 	labelmcp "github.com/econumo/econumo/internal/label/mcp"
 	labelrepo "github.com/econumo/econumo/internal/label/repo"
 	"github.com/econumo/econumo/internal/model"
+	appnotification "github.com/econumo/econumo/internal/notification"
+	handlernotification "github.com/econumo/econumo/internal/notification/api"
+	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
 	appoauth "github.com/econumo/econumo/internal/oauth"
 	handleroauth "github.com/econumo/econumo/internal/oauth/api"
 	oauthrepo "github.com/econumo/econumo/internal/oauth/repo"
@@ -608,6 +611,15 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	debtSvc.SetElements(NewDebtElements(budgetSvc))
 	debtHandlers := handlerdebt.NewHandlers(debtSvc)
 
+	notificationSvc := appnotification.NewService(appnotification.Deps{
+		Repo:              notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
+		Telegram:          notificationrepo.NewTelegramRepo(cfg.DatabaseDriver, txm),
+		Users:             NewNotificationUsers(userSvc, userRepo),
+		Clock:             clk,
+		TelegramAvailable: cfg.TelegramBotToken != "",
+	})
+	notificationHandlers := handlernotification.NewHandlers(notificationSvc)
+
 	authn := NewReadScopeGate(NewTimezoneTrackingAuthenticator(userSvc, userSvc, idempotency.NewStore(cfg.DatabaseDriver, txm, clk)), authSrv.Enabled())
 
 	// Disabled means unrouted: with SimpleFIN off its credential and sync
@@ -632,6 +644,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		handlerbudget.RegisterAPI(budgetHandlers, authn),
 		handlerdebt.RegisterAPI(debtHandlers, authn),
 		handleronboarding.RegisterAPI(onboardingHandlers, authn),
+		handlernotification.RegisterAPI(notificationHandlers, authn),
 		handlerbudget.RegisterReportAPI(budgetHandlers, authn),
 		importsAPI,
 		handlersystem.RegisterAPI(systemHandlers, authn),

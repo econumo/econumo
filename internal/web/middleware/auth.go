@@ -99,7 +99,9 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // the app back with a refusal. authserver/approve-authorization joins so a
 // restricted owner can still approve a read-only app; the service
 // itself refuses every non-read approval for a restricted caller with the
-// same 402.
+// same 402. notification/update-settings joins too: readonly users keep
+// receiving low balance warnings, which change no data, so they keep control
+// over them.
 //
 // Exported so a guard test (internal/test/apiparity) can assert every path
 // here is still a real registered route, catching a route rename that would
@@ -132,6 +134,7 @@ var ReadonlyAllowedPaths = map[string]bool{
 	"/api/v1/authserver/revoke-connected-app":  true,
 	"/api/v1/authserver/decline-authorization": true,
 	"/api/v1/authserver/approve-authorization": true,
+	"/api/v1/notification/update-settings":     true,
 }
 
 // AuthWith builds the authentication middleware with optional configuration.
