@@ -123,8 +123,8 @@ internal/
 ```
 
 Features (19): `account`, `admin`, `authserver`, `budget`, `category`, `connection`,
-`currency`, `debt`, `imports`, `label`, `notification`, `oauth`, `onboarding`, `payee`, `recurring`, `system`,
-`tag`, `transaction`, `user`. `authserver` is Econumo as an OAuth SERVER for MCP clients;
+`currency`, `debt`, `imports`, `label`, `notification`, `oauth`, `onboarding`, `payee`,
+`recurring`, `system`, `tag`, `transaction`, `user`. `authserver` is Econumo as an OAuth SERVER for MCP clients;
 `oauth` is Econumo as a CLIENT of Google/Apple/OIDC. `imports` (not `import`, a keyword) keeps
 each provider in a subpackage (`applewallet`, `simplefin`) registered in
 `internal/server/server.go`. Reports are hosted by `budget` (`report_*.go`).

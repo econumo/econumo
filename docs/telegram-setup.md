@@ -26,15 +26,15 @@ Requirements:
 ## Connect your account
 
 1. Open Settings, Profile, Notifications.
-2. In the Telegram row choose Connect, then Open Telegram and press Start in the
-   bot's chat.
+2. In the Telegram row choose Connect Telegram, then Open Telegram and press
+   Start in the bot's chat.
 3. The bot sends a 6-digit code. Enter it in Settings; the row shows Connected.
 
 Cancel stops a pairing in progress. A pairing that expired or was replaced shows
-a notice, and five wrong codes drop it; start again with Connect. Only a signed-in
-session can link Telegram (a personal access token cannot). Disconnect removes
-the link. Resetting the password, `user:change-password` and `user:deactivate`
-disconnect Telegram too.
+a notice, and five wrong codes drop it; start again with Connect Telegram. Only a
+signed-in session can link Telegram (a personal access token cannot). Disconnect
+removes the link. Resetting the password, `user:change-password` and
+`user:deactivate` disconnect Telegram too.
 
 The Telegram row is shown when the server can connect now, or when a link is
 stored (a stored link can always be disconnected).

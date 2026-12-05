@@ -4445,6 +4445,8 @@ items need `ECONUMO_TELEGRAM_BOT_TOKEN` of a bot with no webhook (see
       and "send from" (05:00-21:00, default 09:00) with a note that the window
       ends at 22:00 owner time; the layout fits the phone without horizontal
       scrolling.
+- [ ] The Inbox row reads "Always on" and has no switch: warnings reach the
+      Inbox whether or not Telegram is connected.
 - [ ] Without a bot token and without a stored link the Telegram row is not
       shown; with a stored link it is shown with Disconnect even when the server
       cannot connect.
@@ -4457,6 +4459,10 @@ items need `ECONUMO_TELEGRAM_BOT_TOKEN` of a bot with no webhook (see
 - [ ] Disconnect removes the link; password reset, `user:change-password` and
       `user:deactivate` also disconnect it.
 - [ ] A bot with a webhook set makes linking unavailable (no Connect offered).
+- [ ] After `ECONUMO_TELEGRAM_BOT_TOKEN` changes to another bot, a stored link
+      shows "Reconnect needed" with the bot-changed hint, Connect Telegram and
+      Disconnect; no messages go to the old chat, and connecting again shows
+      Connected.
 - [ ] An owned account that cannot cover an unposted recurring payment (or a
       transaction entered in advance) due within the look-ahead window gets an
       Inbox "Low balance" warning after two checks at least 4 minutes apart,
