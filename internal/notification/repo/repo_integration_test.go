@@ -196,6 +196,58 @@ func TestRepo_RekeyOntoExistingTransactionRowKeepsRecurringRow(t *testing.T) {
 	}
 }
 
+// TestRepo_RekeyResolvesConflictsPerRecipient: every user with write access
+// holds their own rows for the same payment; each user's recurring row wins
+// over THAT user's transaction row only.
+func TestRepo_RekeyResolvesConflictsPerRecipient(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	member := vo.MustParseId(e.f.User(fixture.User{Email: "member@example.test"}))
+	other := vo.MustParseId(e.f.User(fixture.User{Email: "other@example.test"}))
+	template, txID := vo.NewId(), vo.NewId()
+	as := func(user vo.Id, n *model.Notification) *model.Notification {
+		n.UserID = user
+		mustNoErr(t, e.repo.Insert(ctx, n))
+		mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(n.ID, model.DeliverySent)))
+		return n
+	}
+	ownerRecurring := as(e.userID, e.notification(model.NotificationDismissed, model.PaymentKindRecurring, template, "2026-12-07"))
+	ownerTx := as(e.userID, e.notification(model.NotificationCandidate, model.PaymentKindTransaction, txID, ""))
+	memberRecurring := as(member, e.notification(model.NotificationActive, model.PaymentKindRecurring, template, "2026-12-07"))
+	otherTx := as(other, e.notification(model.NotificationActive, model.PaymentKindTransaction, txID, ""))
+
+	err := e.db.TX.WithTx(ctx, func(ctx context.Context) error {
+		return e.repo.Rekey(ctx, template, "2026-12-07", txID, t0)
+	})
+	mustNoErr(t, err)
+
+	for _, c := range []struct {
+		label string
+		n     *model.Notification
+		state model.NotificationState
+	}{
+		{"owner's recurring row", ownerRecurring, model.NotificationDismissed},
+		{"member's recurring row", memberRecurring, model.NotificationActive},
+		{"other's transaction row", otherTx, model.NotificationActive},
+	} {
+		got, err := e.repo.Get(ctx, c.n.ID)
+		if err != nil || got.PaymentKind != model.PaymentKindTransaction || got.PaymentID != txID || got.DueAtKey != "" ||
+			got.State != c.state || !got.UserID.Equal(c.n.UserID) {
+			t.Fatalf("%s after rekey: %+v, %v", c.label, got, err)
+		}
+		if status, _, ok := e.deliveryState(t, c.n.ID); !ok || status != string(model.DeliverySent) {
+			t.Fatalf("%s delivery after rekey: %q found=%v", c.label, status, ok)
+		}
+	}
+	var nf *errs.NotFoundError
+	if _, err := e.repo.Get(ctx, ownerTx.ID); !errors.As(err, &nf) {
+		t.Fatalf("owner's transaction row should be gone, got %v", err)
+	}
+	if _, _, ok := e.deliveryState(t, ownerTx.ID); ok {
+		t.Fatal("owner's transaction row delivery should be gone")
+	}
+}
+
 func TestRepo_RekeyWithoutRecurringRowKeepsTransactionRow(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
