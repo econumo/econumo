@@ -66,7 +66,7 @@ type querier interface {
 	GetUserIDByExactEmail(ctx context.Context, db backend.DBTX, email string) (string, error)
 	SetUserEmail(ctx context.Context, db backend.DBTX, p setEmailParams) error
 	ListUserIDs(ctx context.Context, db backend.DBTX) ([]string, error)
-	ListActiveUserIDsOwningAccounts(ctx context.Context, db backend.DBTX) ([]string, error)
+	ListActiveUserIDsWithWritableAccounts(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListUserIDsMissingOption(ctx context.Context, db backend.DBTX, name string) ([]string, error)
 	UpsertUser(ctx context.Context, db backend.DBTX, p userParams) error
 	LockUserRow(ctx context.Context, db backend.DBTX, id string) error
@@ -213,10 +213,10 @@ func (r *Repo) ListIDs(ctx context.Context) ([]vo.Id, error) {
 	return ids, nil
 }
 
-// ListActiveIDsOwningAccounts returns the active users that own at least one
-// live account.
-func (r *Repo) ListActiveIDsOwningAccounts(ctx context.Context) ([]vo.Id, error) {
-	raw, err := r.q.ListActiveUserIDsOwningAccounts(ctx, r.db(ctx))
+// ListActiveIDsWithWritableAccounts returns the active users that own a live
+// account or hold an accepted admin/user grant on one.
+func (r *Repo) ListActiveIDsWithWritableAccounts(ctx context.Context) ([]vo.Id, error) {
+	raw, err := r.q.ListActiveUserIDsWithWritableAccounts(ctx, r.db(ctx))
 	if err != nil {
 		return nil, err
 	}

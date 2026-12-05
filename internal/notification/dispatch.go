@@ -274,7 +274,7 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, bot telegram.Bo
 	}, nil
 }
 
-func (s *Service) messageFacts(ctx context.Context, n *model.Notification, view ownerView) (MessageFacts, error) {
+func (s *Service) messageFacts(ctx context.Context, n *model.Notification, view recipientView) (MessageFacts, error) {
 	account, _, err := s.accounts.AccountName(ctx, n.UserID, n.AccountID)
 	if err != nil {
 		return MessageFacts{}, err
@@ -305,7 +305,7 @@ func (s *Service) messageFacts(ctx context.Context, n *model.Notification, view 
 
 // nextWindowCheck is when a delivery outside the window is looked at again:
 // the next window start, or sooner.
-func nextWindowCheck(view ownerView, now time.Time) time.Time {
+func nextWindowCheck(view recipientView, now time.Time) time.Time {
 	local := now.In(view.loc)
 	start := time.Date(local.Year(), local.Month(), local.Day(), view.hour, 0, 0, 0, view.loc)
 	if !local.Before(start) {

@@ -96,7 +96,13 @@ SELECT id FROM users WHERE email = sqlc.arg(email);
 -- name: SetUserEmail :exec
 UPDATE users SET email = sqlc.arg(email) WHERE id = sqlc.arg(id);
 
--- name: ListActiveUserIDsOwningAccounts :many
+-- name: ListActiveUserIDsWithWritableAccounts :many
+-- Active users who own a live account or hold an accepted admin/user grant on
+-- one (the transaction feature's write-access rule): low balance recipients.
 SELECT u.id FROM users u
-WHERE u.is_active = true AND EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = u.id AND a.is_deleted = false)
+WHERE u.is_active = true AND (
+  EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = u.id AND a.is_deleted = false)
+  OR EXISTS (
+    SELECT 1 FROM accounts_access aa JOIN accounts a ON a.id = aa.account_id
+    WHERE aa.user_id = u.id AND aa.is_accepted = true AND aa.role IN (0, 1) AND a.is_deleted = false))
 ORDER BY u.id;

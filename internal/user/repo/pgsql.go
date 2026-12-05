@@ -48,8 +48,8 @@ func (pgsqlQuerier) SetUserEmail(ctx context.Context, db backend.DBTX, p setEmai
 	return pgsqlgen.New(db).SetUserEmail(ctx, pgsqlgen.SetUserEmailParams(p))
 }
 
-func (pgsqlQuerier) ListActiveUserIDsOwningAccounts(ctx context.Context, db backend.DBTX) ([]string, error) {
-	return pgsqlgen.New(db).ListActiveUserIDsOwningAccounts(ctx)
+func (pgsqlQuerier) ListActiveUserIDsWithWritableAccounts(ctx context.Context, db backend.DBTX) ([]string, error) {
+	return pgsqlgen.New(db).ListActiveUserIDsWithWritableAccounts(ctx)
 }
 
 func (pgsqlQuerier) ListUserIDs(ctx context.Context, db backend.DBTX) ([]string, error) {

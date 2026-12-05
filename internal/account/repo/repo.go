@@ -164,8 +164,8 @@ func (r *Repo) ListAvailable(ctx context.Context, userID vo.Id) ([]*model.Accoun
 	return out, nil
 }
 
-// ListWatched returns the user's own live accounts outside the user's hidden
-// folders.
+// ListWatched returns the live accounts the user may write to (owned, or an
+// accepted admin/user grant) outside the user's hidden folders.
 func (r *Repo) ListWatched(ctx context.Context, userID vo.Id) ([]*model.Account, error) {
 	rows, err := r.q.ListWatchedAccounts(ctx, r.db(ctx), userID.String())
 	if err != nil {

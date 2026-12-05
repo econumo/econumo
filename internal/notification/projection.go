@@ -9,7 +9,7 @@ import (
 )
 
 // ProjectionInput holds one watched account's inputs. Every time is already
-// in the owner's wall clock; Today is local midnight and the window is
+// in the warned user's wall clock; Today is local midnight and the window is
 // [Today, Until).
 type ProjectionInput struct {
 	Opening   vo.DecimalNumber

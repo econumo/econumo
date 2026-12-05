@@ -9705,7 +9705,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Returns the caller's active low balance warnings, ordered by payment date, then account name, then id. Amounts are decimal strings in the warned account's currency. nameKind is payment or transfer; name is the payee, else category, else description of a payment (empty when it has none), the recipient account of a transfer, or null for a transfer to an account the caller cannot see. A warning whose payment no longer takes money from an account the caller owns is left out.",
+                "description": "Returns the caller's active low balance warnings, ordered by payment date, then account name, then id. Amounts are decimal strings in the warned account's currency. nameKind is payment or transfer; name is the payee, else category, else description of a payment (empty when it has none), the recipient account of a transfer, or null for a transfer to an account the caller cannot see. A warning whose payment no longer takes money from an account the caller can write to (owner, or an accepted admin/user share) is left out.",
                 "produces": [
                     "application/json"
                 ],

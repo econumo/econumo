@@ -210,14 +210,20 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) error {
 	return err
 }
 
-const listActiveUserIDsOwningAccounts = `-- name: ListActiveUserIDsOwningAccounts :many
+const listActiveUserIDsWithWritableAccounts = `-- name: ListActiveUserIDsWithWritableAccounts :many
 SELECT u.id FROM users u
-WHERE u.is_active = 1 AND EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = u.id AND a.is_deleted = 0)
+WHERE u.is_active = 1 AND (
+  EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = u.id AND a.is_deleted = 0)
+  OR EXISTS (
+    SELECT 1 FROM accounts_access aa JOIN accounts a ON a.id = aa.account_id
+    WHERE aa.user_id = u.id AND aa.is_accepted = 1 AND aa.role IN (0, 1) AND a.is_deleted = 0))
 ORDER BY u.id
 `
 
-func (q *Queries) ListActiveUserIDsOwningAccounts(ctx context.Context) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listActiveUserIDsOwningAccounts)
+// Active users who own a live account or hold an accepted admin/user grant on
+// one (the transaction feature's write-access rule): low balance recipients.
+func (q *Queries) ListActiveUserIDsWithWritableAccounts(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveUserIDsWithWritableAccounts)
 	if err != nil {
 		return nil, err
 	}

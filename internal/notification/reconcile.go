@@ -34,8 +34,8 @@ type uncoveredOn struct {
 	u       Uncovered
 }
 
-// ownerView is one reconciliation's clock and rule for one user.
-type ownerView struct {
+// recipientView is one reconciliation's clock and rule for one warned user.
+type recipientView struct {
 	enabled bool
 	hour    int
 	loc     *time.Location
@@ -43,31 +43,32 @@ type ownerView struct {
 	until   time.Time
 }
 
-func (v ownerView) inWindow(now time.Time) bool {
+func (v recipientView) inWindow(now time.Time) bool {
 	h := now.In(v.loc).Hour()
 	return h >= v.hour && h < windowEndHour
 }
 
-// ownerDay returns today and the window end as calendar midnights in the
-// repo's wall clock (UTC-typed, like spent_at), from the owner's local date.
-func ownerDay(now time.Time, loc *time.Location, days int) (today, until time.Time) {
+// localDay returns today and the window end as calendar midnights in the
+// repo's wall clock (UTC-typed, like spent_at), from the user's local date.
+func localDay(now time.Time, loc *time.Location, days int) (today, until time.Time) {
 	y, m, d := now.In(loc).Date()
 	today = time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 	return today, today.AddDate(0, 0, days+1)
 }
 
-// ownerWallClock re-types a real instant (created_at) as the owner's local
-// wall clock, so "created before today" means an earlier owner-local date.
-func ownerWallClock(t time.Time, loc *time.Location) time.Time {
+// localWallClock re-types a real instant (created_at) as the user's local
+// wall clock, so "created before today" means an earlier user-local date.
+func localWallClock(t time.Time, loc *time.Location) time.Time {
 	w := t.In(loc)
 	return time.Date(w.Year(), w.Month(), w.Day(), w.Hour(), w.Minute(), w.Second(), w.Nanosecond(), time.UTC)
 }
 
-// UsersToReconcile lists the active users owning a live account plus every
-// user still holding candidate or active rows, so rows that became
-// ineligible get resolved too.
+// UsersToReconcile lists the active users who can write to a live account
+// (each is warned on their own) plus every user still holding candidate or
+// active rows, so rows that became ineligible (a share revoked or made
+// read-only, an account hidden) get resolved too.
 func (s *Service) UsersToReconcile(ctx context.Context) ([]vo.Id, error) {
-	owners, err := s.users.UsersToReconcile(ctx)
+	writers, err := s.users.UsersToReconcile(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -75,9 +76,9 @@ func (s *Service) UsersToReconcile(ctx context.Context) ([]vo.Id, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := slices.Clone(owners)
-	seen := make(map[string]bool, len(owners))
-	for _, id := range owners {
+	out := slices.Clone(writers)
+	seen := make(map[string]bool, len(writers))
+	for _, id := range writers {
 		seen[id.String()] = true
 	}
 	for _, id := range open {
@@ -93,7 +94,7 @@ func (s *Service) UsersToReconcile(ctx context.Context) ([]vo.Id, error) {
 // watched account, then applies the transitions in one write transaction
 // that starts with fence.
 func (s *Service) ReconcileUser(ctx context.Context, userID vo.Id, now time.Time, fence func(ctx context.Context) error) error {
-	var view ownerView
+	var view recipientView
 	var inputs []ProjectionInput
 	err := s.tx.WithReadSnapshot(ctx, func(ctx context.Context) error {
 		var rerr error
@@ -140,23 +141,23 @@ func (s *Service) ProjectAccount(ctx context.Context, userID vo.Id, accountID vo
 	return Project(inputs[0]), nil
 }
 
-// readInputs reads the rule, the owner's clock and, while the rule is on, one
+// readInputs reads the user's rule, clock and, while the rule is on, one
 // ProjectionInput per watched account (only the given one when set).
-func (s *Service) readInputs(ctx context.Context, userID vo.Id, now time.Time, only *vo.Id) (ownerView, []ProjectionInput, error) {
+func (s *Service) readInputs(ctx context.Context, userID vo.Id, now time.Time, only *vo.Id) (recipientView, []ProjectionInput, error) {
 	active, err := s.users.IsActive(ctx, userID)
 	if err != nil {
-		return ownerView{}, nil, err
+		return recipientView{}, nil, err
 	}
 	enabled, days, hour, err := s.users.NotifySettings(ctx, userID)
 	if err != nil {
-		return ownerView{}, nil, err
+		return recipientView{}, nil, err
 	}
 	loc, err := s.users.Location(ctx, userID)
 	if err != nil {
-		return ownerView{}, nil, err
+		return recipientView{}, nil, err
 	}
-	today, until := ownerDay(now, loc, days)
-	view := ownerView{enabled: enabled && active, hour: hour, loc: loc, today: today, until: until}
+	today, until := localDay(now, loc, days)
+	view := recipientView{enabled: enabled && active, hour: hour, loc: loc, today: today, until: until}
 	if !view.enabled {
 		return view, nil, nil
 	}
@@ -179,7 +180,7 @@ func (s *Service) readInputs(ctx context.Context, userID vo.Id, now time.Time, o
 	return view, inputs, nil
 }
 
-func (s *Service) readAccount(ctx context.Context, accountID vo.Id, view ownerView) (ProjectionInput, error) {
+func (s *Service) readAccount(ctx context.Context, accountID vo.Id, view recipientView) (ProjectionInput, error) {
 	opening, err := s.accounts.OpeningBalance(ctx, accountID, view.today)
 	if err != nil {
 		return ProjectionInput{}, err
@@ -189,7 +190,7 @@ func (s *Service) readAccount(ctx context.Context, accountID vo.Id, view ownerVi
 		return ProjectionInput{}, err
 	}
 	for i := range txs {
-		txs[i].CreatedAt = ownerWallClock(txs[i].CreatedAt, view.loc)
+		txs[i].CreatedAt = localWallClock(txs[i].CreatedAt, view.loc)
 	}
 	templates, err := s.recurring.OutgoingTemplates(ctx, accountID)
 	if err != nil {
@@ -212,7 +213,7 @@ const (
 
 // decide applies the reconciliation rules to n in place and says what to
 // write. found is the payment's current projection when it is uncovered.
-func decide(n *model.Notification, found uncoveredOn, uncovered bool, now time.Time, view ownerView) transition {
+func decide(n *model.Notification, found uncoveredOn, uncovered bool, now time.Time, view recipientView) transition {
 	switch n.State {
 	case model.NotificationCandidate:
 		if !uncovered {
@@ -267,7 +268,7 @@ func setFacts(n *model.Notification, found uncoveredOn, now time.Time) bool {
 // apply runs inside the fenced write transaction. Each row about to change is
 // locked and re-read first: Save rewrites every column, so a dismiss or a
 // posting rekey committed since the list must not be overwritten.
-func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view ownerView, found map[identity]uncoveredOn, order []identity) error {
+func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view recipientView, found map[identity]uncoveredOn, order []identity) error {
 	rows, err := s.repo.ListForUser(ctx, userID)
 	if err != nil {
 		return err

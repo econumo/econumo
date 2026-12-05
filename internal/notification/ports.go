@@ -18,13 +18,14 @@ type UserFacts interface {
 	Generation(ctx context.Context, userID vo.Id) (int64, error)
 	IsActive(ctx context.Context, userID vo.Id) (bool, error)
 	PresenterIsLiveSession(ctx context.Context, userID, tokenID vo.Id) (bool, error)
-	// UsersToReconcile lists the active users owning a non-deleted account.
+	// UsersToReconcile lists the active users who can write to a non-deleted
+	// account (owner, or an accepted admin/user grant).
 	UsersToReconcile(ctx context.Context) ([]vo.Id, error)
 }
 
 type AccountFacts interface {
-	// WatchedAccounts lists the user's owned, non-deleted accounts outside
-	// their hidden folders.
+	// WatchedAccounts lists the non-deleted accounts the user can write to
+	// (owner, or an accepted admin/user grant) outside their hidden folders.
 	WatchedAccounts(ctx context.Context, userID vo.Id) ([]WatchedAccount, error)
 	OpeningBalance(ctx context.Context, accountID vo.Id, before time.Time) (vo.DecimalNumber, error)
 	AccountName(ctx context.Context, viewerID, accountID vo.Id) (name string, visible bool, err error)

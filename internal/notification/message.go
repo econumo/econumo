@@ -21,14 +21,14 @@ const (
 var monthKeys = [12]string{"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"}
 
 // MessageFacts is what a low balance message says. For a transfer, Name is
-// the recipient account, empty when the owner cannot see it ("Transfer").
+// the recipient account, empty when the warned user cannot see it ("Transfer").
 type MessageFacts struct {
 	Account, Name  string
 	Transfer       bool
 	Amount, Needed vo.DecimalNumber
 	CurrencyCode   string
 	FractionDigits int
-	// Date is the payment date and Today the owner's local date, both as
+	// Date is the payment date and Today the warned user's local date, both as
 	// calendar midnights in the repo's wall clock.
 	Date, Today time.Time
 }

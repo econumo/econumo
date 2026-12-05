@@ -13,9 +13,10 @@ import (
 )
 
 // List returns the caller's active warnings. Each row is checked again
-// against live data (rule on, account still watched, payment still debiting
-// it and not yet past); a row that fails is left out here and resolved by the
-// next reconciliation.
+// against live data (rule on, account still watched: the caller can still
+// write to it and has not hidden it, payment still debiting it and not yet
+// past); a row that fails is left out here and resolved by the next
+// reconciliation.
 func (s *Service) List(ctx context.Context, userID vo.Id) (*model.GetNotificationListResult, error) {
 	items := []model.NotificationListItem{}
 	err := s.tx.WithReadSnapshot(ctx, func(ctx context.Context) error {
@@ -43,7 +44,7 @@ func (s *Service) listItems(ctx context.Context, userID vo.Id) ([]model.Notifica
 	if err != nil {
 		return items, err
 	}
-	today, until := ownerDay(s.clock.Now(), loc, days)
+	today, until := localDay(s.clock.Now(), loc, days)
 	watched, err := s.accounts.WatchedAccounts(ctx, userID)
 	if err != nil {
 		return items, err

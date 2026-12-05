@@ -20,7 +20,7 @@ type notificationUserRepo interface {
 	GetTimezone(ctx context.Context, id vo.Id) (string, error)
 	GetLanguage(ctx context.Context, id vo.Id) (string, error)
 	LockRow(ctx context.Context, userID vo.Id) error
-	ListActiveIDsOwningAccounts(ctx context.Context) ([]vo.Id, error)
+	ListActiveIDsWithWritableAccounts(ctx context.Context) ([]vo.Id, error)
 }
 
 // NotificationUsers adapts the user service (the locked settings write) and
@@ -90,5 +90,5 @@ func (n *NotificationUsers) PresenterIsLiveSession(ctx context.Context, userID, 
 }
 
 func (n *NotificationUsers) UsersToReconcile(ctx context.Context) ([]vo.Id, error) {
-	return n.repo.ListActiveIDsOwningAccounts(ctx)
+	return n.repo.ListActiveIDsWithWritableAccounts(ctx)
 }

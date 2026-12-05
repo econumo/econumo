@@ -10497,7 +10497,7 @@ paths:
         category, else description of a payment (empty when it has none), the recipient
         account of a transfer, or null for a transfer to an account the caller cannot
         see. A warning whose payment no longer takes money from an account the caller
-        owns is left out.
+        can write to (owner, or an accepted admin/user share) is left out.
       produces:
       - application/json
       responses:

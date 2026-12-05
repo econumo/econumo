@@ -407,7 +407,9 @@ type Querier interface {
 	ListAccountOptionsByUser(ctx context.Context, userID string) ([]AccountsOption, error)
 	// The same count for every AVAILABLE account (the balance query's set).
 	ListAccountTransactionsCountsForUser(ctx context.Context, userID string) ([]ListAccountTransactionsCountsForUserRow, error)
-	ListActiveUserIDsOwningAccounts(ctx context.Context) ([]string, error)
+	// Active users who own a live account or hold an accepted admin/user grant on
+	// one (the transaction feature's write-access rule): low balance recipients.
+	ListActiveUserIDsWithWritableAccounts(ctx context.Context) ([]string, error)
 	// created_at has one-second precision, so a page can end inside a second:
 	// the cursor is (since, after_user_id). The nil UUID sorts below every
 	// id, which makes the cursor a plain created_at >= since.
@@ -523,6 +525,9 @@ type Querier interface {
 	// engines even though postgresql's parser handles NOT EXISTS params fine).
 	ListUserIDsMissingOption(ctx context.Context, name string) ([]string, error)
 	ListUserIDsWithOpenNotifications(ctx context.Context) ([]string, error)
+	// The live accounts the user may write to (owned, or an accepted admin/user
+	// grant: the transaction feature's write-access rule) outside the user's
+	// hidden folders: the accounts low balance warnings watch for this user.
 	ListWatchedAccounts(ctx context.Context, userID string) ([]Account, error)
 	// Taken by a delete or merge after the debt budgets are locked and before the
 	// debts attached to the category are deleted or moved: FOR UPDATE conflicts
