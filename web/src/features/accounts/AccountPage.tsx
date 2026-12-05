@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { formatDate } from '@/lib/datetime'
 import { ChevronLeft, GripVertical, MoreVertical, Plus, Settings2 } from 'lucide-react'
@@ -104,9 +104,22 @@ export function AccountPage() {
   // a day asked for by the link that opened the page (an Inbox warning about a
   // post-dated payment), which the today anchor would leave above the fold
   const targetIndex = targetDate && search === '' ? entries.findIndex((e) => e.kind === 'separator' && e.day <= targetDate) : -1
-  // the first scroll happens once: aiming at a day must wait for the real
-  // transactions, not only the template rows that arrive with the recurring list
-  const historyReady = recurringList !== undefined && (!targetDate || queryClient.getQueryState(queryKeys.transactions)?.data !== undefined)
+  // the first scroll happens once: aiming at a day must wait for a sync made
+  // after the link was followed, since a still-fresh cache can predate the
+  // payment it points at
+  const targetKey = targetDate ? `${id}|${targetDate}` : null
+  const [syncedFor, setSyncedFor] = useState<string | null>(null)
+  useEffect(() => {
+    if (!targetKey) return
+    let live = true
+    void queryClient.refetchQueries({ queryKey: queryKeys.transactions, exact: true }).finally(() => {
+      if (live) setSyncedFor(targetKey)
+    })
+    return () => {
+      live = false
+    }
+  }, [targetKey, queryClient])
+  const historyReady = recurringList !== undefined && (!targetKey || syncedFor === targetKey)
 
   // The interval trailing a recurring row's title, as on the settings list. A
   // virtual row carries its template; a posted one resolves it by recurringId,

@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureAccounts, fixtureOwner, fixtureTransactions, fixtureUser } from '@/test/fixtures'
 import { useUiStore } from '@/app/uiStore'
+import { queryKeys } from '@/app/queryKeys'
 import { formatShortInstantDay } from '@/lib/datetime'
 import { AccountPage } from './AccountPage'
 import { TransactionDialog } from '@/features/transactions/TransactionDialog'
@@ -19,8 +20,9 @@ function mockViewport(compact: boolean) {
   }))
 }
 
-function renderPage(entry: string | { pathname: string; state: unknown } = '/account/a1') {
+function renderPage(entry: string | { pathname: string; state: unknown } = '/account/a1', seed?: (queryClient: QueryClient) => void) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  seed?.(queryClient)
   const router = createMemoryRouter(
     [
       {
@@ -732,6 +734,22 @@ it('opens on the day a link asks for instead of today', async () => {
   }
   server.use(...coreHandlers({ transactions: [future, ...fixtureTransactions] }))
   renderPage({ pathname: '/account/a1', state: { date: '2099-12-12' } })
+  await screen.findByTestId('tx-t-future')
+  expect(await within(screen.getByRole('banner')).findByRole('button', { name: 'Jump to month' })).toHaveTextContent('December 2099')
+})
+
+it('opens on the asked-for day even when the cached list predates the payment', async () => {
+  mockViewport(false)
+  const future = {
+    id: 't-future', author: fixtureOwner, type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '120.00', amountRecipient: '120.00', categoryId: 'cat-food', description: 'electricity',
+    payeeId: null, tagId: null, date: '2099-12-12 00:00:00', recurringId: null,
+  }
+  server.use(...coreHandlers({ transactions: [future, ...fixtureTransactions] }))
+  // a fresh cache from before the warned payment was added
+  renderPage({ pathname: '/account/a1', state: { date: '2099-12-12' } }, (queryClient) => {
+    queryClient.setQueryData(queryKeys.transactions, fixtureTransactions)
+  })
   await screen.findByTestId('tx-t-future')
   expect(await within(screen.getByRole('banner')).findByRole('button', { name: 'Jump to month' })).toHaveTextContent('December 2099')
 })
