@@ -4476,14 +4476,15 @@ items need `ECONUMO_TELEGRAM_BOT_TOKEN` of a bot with no webhook (see
 - [ ] A warning is not promoted to the Inbox or sent before the "send from" hour
       or after 22:00 in the user's time zone; one found outside the window waits
       for the next window.
-- [ ] Shared account: share an account with one user as "user" (can add
-      transactions) and with another as read-only. A payment the account cannot
-      cover warns the owner AND the write member, each in their own Inbox (and
-      Telegram, if connected) on their own "send from" hour and time zone; the
-      read-only member gets nothing. Dismissing it as one of them leaves the
-      other's warning; the member hiding the account in a hidden folder removes
-      only their own warning. Making the member read-only or revoking the share
-      removes their warning and no Telegram message goes to them.
+- [ ] Shared account: share an account with one user as "Manage transactions"
+      (or "Full control") and with another as "View only". A payment the
+      account cannot cover warns the owner AND the write member, each in their
+      own Inbox (and Telegram, if connected) on their own "send from" hour and
+      time zone; the "View only" member gets nothing. Dismissing it as one of
+      them leaves the other's warning; the member hiding the account in a
+      hidden folder removes only their own warning. Changing the member to
+      "View only" or revoking the share removes their warning and no Telegram
+      message goes to them.
 - [ ] Accounts the user can only read, deleted accounts and accounts in the
       user's hidden folders never produce a warning.
 - [ ] A readonly user can change these settings and still gets warnings.
