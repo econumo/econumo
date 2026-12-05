@@ -171,7 +171,7 @@ func (s *Service) ReadStatement(ctx context.Context, userID vo.Id, req model.Rea
 	switch kind {
 	case "pdf":
 		parts = append(parts, ai.Part{FileName: "statement.pdf", FileData: "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(req.Data)})
-		opts.PDFEngine = "mistral-ocr"
+		opts.PDFEngine = "native"
 	case "image":
 		parts = append(parts, ai.Part{ImageURL: "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(req.Data)})
 	default:

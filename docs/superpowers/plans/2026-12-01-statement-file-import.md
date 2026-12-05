@@ -25,7 +25,7 @@ Revised after a Codex (gpt-6.2-astra, xhigh) review of the first draft: redirect
 - Finish reasons: `stop` = full; `length` = keep rows closed before the cut, `complete: 0`; anything else or missing = `statement_unreadable`. Request sets `transforms: []` (no OpenRouter context compression).
 - Statement-bearing HTTP requests never follow redirects (Econumo → provider/gateway, gateway → OpenRouter).
 - Error codes: `transaction.statement_unavailable`, `transaction.statement_unsupported`, `transaction.statement_unreadable`; over the limit = frozen 429 envelope. In `errs.AllCodes` and all 11 `locales/*.json`.
-- PDF engine `mistral-ocr`. Provider call 90 s. Handler: read deadline now+60 s at entry; after the upload is read, write deadline now+100 s. SPA request timeout 180 s.
+- PDF engine `native` (was `mistral-ocr` until 2026-12-04; the model reads the PDF itself). Provider call 90 s. Handler: read deadline now+60 s at entry; after the upload is read, write deadline now+100 s. SPA request timeout 180 s.
 - Rate scope `import-statement`, limit 10, IP-exempt (like `RateScopeImportColumns`).
 - Metrics: `appTransactionImportStatementRead` (props `kind`, `complete`), `appTransactionImportStatementDeclined`.
 - Repo rules: comments only for the why; goldens via `UPDATE_GOLDEN=1`, never hand-edited; regression plan in the same PR; `make swagger` after the Swagger block; TypeScript checked with `pnpm -C web build` (bare `tsc --noEmit` checks nothing here, `make web-lint` is oxlint only).

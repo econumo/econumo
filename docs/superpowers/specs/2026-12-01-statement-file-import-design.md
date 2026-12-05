@@ -129,8 +129,10 @@ included, in the `transaction` feature next to `suggest_columns.go`.
   trusted from the client: PDF, JPEG, PNG, WebP, or UTF-8 text. Anything else:
   `transaction.statement_unsupported`.
 - PDF: sent as an OpenRouter `file` content part (`data:application/pdf;base64,…`) with the
-  `file-parser` plugin. Engine: `mistral-ocr` (handles both text and scanned PDFs, about
-  $2 per 1000 pages). Images: an `image_url` content part with a base64 data URL; this needs
+  `file-parser` plugin. Engine: `native` (revised 2026-12-04: the configured model reads
+  the PDF itself, scans included, billed as input tokens, so no third party such as an OCR
+  service sees the statement; set explicitly so OpenRouter never falls back to
+  `mistral-ocr` for a model without file input — such a model fails the read instead). Images: an `image_url` content part with a base64 data URL; this needs
   a vision-capable chat model. Text: sent as text.
 - The system prompt is a new Markdown file in `prompts/` (e.g. `prompts/read-statement.md`)
   and the reply schema lives next to the handler, like `importColumnsSchema`:

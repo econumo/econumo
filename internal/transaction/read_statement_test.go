@@ -164,7 +164,7 @@ func TestReadStatement_PDFParts(t *testing.T) {
 	if c.parts[1] != want {
 		t.Fatalf("file part = %+v", c.parts[1])
 	}
-	if c.opts.PDFEngine != "mistral-ocr" || c.opts.MaxTokens != 8000 {
+	if c.opts.PDFEngine != "native" || c.opts.MaxTokens != 8000 {
 		t.Fatalf("opts = %+v", c.opts)
 	}
 	if c.schema == nil || c.schema.Name != "statement_rows" {
