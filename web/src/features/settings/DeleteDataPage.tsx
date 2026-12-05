@@ -91,6 +91,7 @@ export function DeleteDataPage() {
   const [finishUnlocked, setFinishUnlocked] = useState(false)
   const [inactivityOpen, setInactivityOpen] = useState(false)
   const heartbeat = useRef<ReturnType<typeof setInterval> | null>(null)
+  const codeInput = useRef<HTMLInputElement>(null)
 
   const stopHeartbeat = useCallback(() => {
     if (heartbeat.current !== null) {
@@ -206,6 +207,11 @@ export function DeleteDataPage() {
     setPhase('request')
   }
 
+  const skipExport = () => {
+    setFinishUnlocked(true)
+    trackEvent(METRICS.USER_DELETE_DATA_SKIP_EXPORT)
+  }
+
   const submitSchedule = async () => {
     setScheduleError('')
     setScheduling(true)
@@ -277,6 +283,7 @@ export function DeleteDataPage() {
     >
       {phase === 'request' ? (
         <form
+          key="request"
           className="flex max-w-md flex-col gap-4 py-2"
           noValidate
           onSubmit={(e) => {
@@ -325,6 +332,7 @@ export function DeleteDataPage() {
         </form>
       ) : phase === 'code' ? (
         <form
+          key="code"
           className="flex max-w-md flex-col gap-4 py-2"
           noValidate
           onSubmit={(e) => {
@@ -338,6 +346,7 @@ export function DeleteDataPage() {
             <Label htmlFor="dd-code">{t('user.form.code.placeholder')}</Label>
             <Input
               id="dd-code"
+              ref={codeInput}
               autoFocus
               inputMode="numeric"
               autoComplete="one-time-code"
@@ -356,6 +365,7 @@ export function DeleteDataPage() {
         </form>
       ) : (
         <form
+          key="finish"
           className="flex max-w-md flex-col gap-4 py-2"
           noValidate
           onSubmit={(e) => {
@@ -386,7 +396,7 @@ export function DeleteDataPage() {
                 type="button"
                 variant="link"
                 className="h-auto self-start p-0 font-normal"
-                onClick={() => setFinishUnlocked(true)}
+                onClick={skipExport}
               >
                 {t('user.delete_data.confirm.export.skip')}
               </Button>
@@ -416,7 +426,17 @@ export function DeleteDataPage() {
         />
       ) : null}
 
-      <LoadingDialog open={requestDeletion.isPending} label={t('user.change_email.loading.label')} />
+      <LoadingDialog
+        open={requestDeletion.isPending}
+        label={t('user.change_email.loading.label')}
+        // the dialog would hand focus back to the request's submit button, gone with step 1
+        onCloseAutoFocus={(e) => {
+          if (codeInput.current) {
+            e.preventDefault()
+            codeInput.current.focus()
+          }
+        }}
+      />
     </SettingsShell>
   )
 }

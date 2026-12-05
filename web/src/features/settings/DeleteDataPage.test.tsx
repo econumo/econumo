@@ -587,6 +587,26 @@ describe('the code step', () => {
     expect(await screen.findByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
   })
 
+  it('focuses a fresh code field once the password step succeeds', async () => {
+    server.use(...coreHandlers(), ...stepHandlers())
+    const user = userEvent.setup()
+    renderPage()
+    const passwordInput = screen.getByLabelText('Password')
+    await goToCode(user)
+    const codeInput = screen.getByLabelText('Confirmation code')
+    expect(codeInput).toHaveAttribute('id', 'dd-code')
+    expect(codeInput).not.toBe(passwordInput)
+    expect(codeInput).toHaveFocus()
+  })
+
+  it('focuses the code field on the passwordless path too', async () => {
+    server.use(...coreHandlers(), ...stepHandlers())
+    const user = userEvent.setup()
+    renderPage({ ...fixtureUser, hasPassword: false })
+    await goToCode(user, false)
+    expect(screen.getByLabelText('Confirmation code')).toHaveFocus()
+  })
+
   it('is disabled offline', async () => {
     server.use(...coreHandlers(), ...stepHandlers())
     const user = userEvent.setup()
@@ -678,7 +698,9 @@ describe('the finish step', () => {
     expect(failed.compareDocumentPosition(skip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(skip).not.toHaveClass('text-destructive')
 
+    vi.mocked(trackEvent).mockClear()
     await user.click(skip)
+    expect(vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.USER_DELETE_DATA_SKIP_EXPORT)).toHaveLength(1)
     expect(scheduleButton()).toBeEnabled()
     expect(downloadButton()).toBeEnabled()
     expect(screen.queryByRole('button', { name: skipName })).not.toBeInTheDocument()
@@ -1437,6 +1459,7 @@ it('offline, every submit button is disabled', async () => {
   await screen.findByText('Your transactions were downloaded.')
   act(() => onlineManager.setOnline(false))
   expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeDisabled()
+  expect(download).toBeDisabled()
 })
 
 describe('the sign-in page after a deletion request', () => {

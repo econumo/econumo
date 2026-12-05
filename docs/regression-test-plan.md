@@ -4354,7 +4354,8 @@ User C sees none of it.
       daily pass; with the setting at 0 they stay until `user:delete`.
 - [ ] 📱 **Delete my data**: Profile → Delete my data → password → "Send confirmation code" →
       step 2 is headed "Enter the code", says "We sent a confirmation code to your email." and
-      has the code field and a "Continue" button in the ordinary (not red) style; the
+      has the code field, focused and ready to type (no tap needed; with or without a
+      password step), and a "Continue" button in the ordinary (not red) style; the
       inactivity row and "What will be deleted" are gone. The code from the email → Continue →
       step 3 is headed "Confirm deletion": the card "Download your data" says "Download a file
       with the transactions of your accounts. You can schedule the deletion once you have it."
