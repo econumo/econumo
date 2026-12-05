@@ -47,7 +47,8 @@ func (s *Service) telegramStatus(ctx context.Context, userID vo.Id) (model.Teleg
 		st.Connected = true
 		st.DisplayName = link.DisplayName
 		st.ConnectedAt = link.ConnectedAt.UTC().Format(datetime.Layout)
-		if bot, known := s.currentBot(); known && bot.ID != link.BotID {
+		// while checking (a 409 included) the bot is not settled, so neither is this
+		if bot, known := s.currentBot(); !st.Checking && known && bot.ID != link.BotID {
 			st.ReconnectNeeded = true
 		}
 	}

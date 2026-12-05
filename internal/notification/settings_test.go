@@ -173,8 +173,8 @@ func TestSettings_CheckingUntilTheBotIsKnown(t *testing.T) {
 
 	svc.SetPollConflictForTest(true)
 	got, _ = svc.GetSettings(ctx, settingsUser)
-	if !got.Telegram.Checking || got.Telegram.Available {
-		t.Fatalf("409 conflict: telegram = %+v, want checking and unavailable", got.Telegram)
+	if !got.Telegram.Checking || got.Telegram.Available || got.Telegram.ReconnectNeeded {
+		t.Fatalf("409 conflict: telegram = %+v, want checking, unavailable, reconnect not computed", got.Telegram)
 	}
 }
 
