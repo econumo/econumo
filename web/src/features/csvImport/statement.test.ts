@@ -41,6 +41,10 @@ describe('routeFile', () => {
     [file('export', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), 'xlsx'],
     [file('bank.xlsx', 'application/zip'), 'xlsx'],
     [file('bank.xlsx', 'application/octet-stream'), 'xlsx'],
+    [file('scan.xlsx', 'application/pdf'), 'statement'],
+    [file('photo.xlsx', 'image/jpeg'), 'statement'],
+    [file('notes.xlsx', 'text/plain'), 'statement'],
+    [file('bank.xlsx', 'application/vnd.ms-excel'), 'other'],
     [file('old.xls'), 'other'],
     [file('old.xls', 'application/vnd.ms-excel'), 'other'],
   ])('%#', (f, route) => {

@@ -24,9 +24,10 @@ export function routeFile(file: File): FileRoute {
   const type = file.type.toLowerCase()
   // some systems report a CSV as text/plain: its name wins
   if (name.endsWith('.csv') || type === 'text/csv') return 'csv'
-  // some systems report a workbook as a zip or a generic file: its name wins too
-  if (name.endsWith('.xlsx') || type === XLSX_TYPE) return 'xlsx'
+  if (type === XLSX_TYPE) return 'xlsx'
   if (type === 'application/pdf' || type === 'text/plain' || type.startsWith('image/')) return 'statement'
+  // some systems report a workbook as a zip or a generic file: then its name decides
+  if (name.endsWith('.xlsx') && (type === 'application/zip' || GENERIC_TYPES.has(type))) return 'xlsx'
   if (GENERIC_TYPES.has(type)) {
     if (name.endsWith('.pdf') || name.endsWith('.txt') || IMAGE_EXT.test(name)) return 'statement'
     return 'other'
