@@ -3024,6 +3024,12 @@
       "verification_code_expired": "Le code a expiré.",
       "email_unchanged": "Le nouvel e-mail est identique à votre e-mail actuel.",
       "password_login_disabled": "La connexion par mot de passe est désactivée"
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram n'est pas disponible pour le moment. Réessayez plus tard.",
+      "session_required": "Connectez Telegram depuis l'application Econumo sur laquelle vous êtes connecté.",
+      "pairing_not_found": "Cette demande de connexion a expiré. Connectez Telegram à nouveau.",
+      "pairing_code_invalid": "Le code est incorrect."
     }
   },
   "emails": {
@@ -3070,6 +3076,15 @@
       "heading": "Méthode de connexion supprimée",
       "body": "Votre compte {provider} vient d’être dissocié de votre compte Econumo et ne peut plus servir à vous connecter.",
       "note": "Si ce n’était pas vous, changez votre mot de passe et vérifiez les comptes associés dans les Paramètres."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "Votre code Econumo : {code}. Saisissez-le dans Econumo pour terminer la connexion.",
+      "expired": "Ce lien a expiré. Ouvrez Econumo pour en obtenir un nouveau.",
+      "connected": "Connecté à Econumo. Les notifications arriveront dans cette discussion.",
+      "help": "Ce bot envoie les notifications d'Econumo. Pour le connecter, ouvrez Econumo et allez dans Paramètres, Notifications. Envoyez /stop pour déconnecter cette discussion.",
+      "stopped": "Cette discussion est déconnectée. Econumo n'y enverra plus de notifications."
     }
   }
 }

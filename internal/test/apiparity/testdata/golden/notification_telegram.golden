@@ -1,0 +1,30 @@
+== err:create-telegram-link-unavailable POST /api/v1/notification/create-telegram-link [owner] -> 400
+{"success":false,"message":"Telegram is not available right now. Try again later.","code":400,"errors":{}}
+
+== err:confirm-telegram-link-blank POST /api/v1/notification/confirm-telegram-link [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"code":["This value should not be blank."],"pairingId":["This value should not be blank."]}}
+
+== err:confirm-telegram-link-unknown-pairing POST /api/v1/notification/confirm-telegram-link [owner] -> 400
+{"success":false,"message":"This connection request has expired. Connect Telegram again.","code":400,"errors":{}}
+
+== err:cancel-telegram-link-blank POST /api/v1/notification/cancel-telegram-link [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"pairingId":["This value should not be blank."]}}
+
+== cancel-telegram-link-none POST /api/v1/notification/cancel-telegram-link [owner] -> 200
+{"success":true,"message":"","data":{}}
+
+== disconnect-telegram-none POST /api/v1/notification/disconnect-telegram [owner] -> 200
+{"success":true,"message":"","data":{}}
+
+== err:create-telegram-link-readonly POST /api/v1/notification/create-telegram-link [readonly] -> 400
+{"success":false,"message":"Telegram is not available right now. Try again later.","code":400,"errors":{}}
+
+== err:confirm-telegram-link-readonly POST /api/v1/notification/confirm-telegram-link [readonly] -> 400
+{"success":false,"message":"This connection request has expired. Connect Telegram again.","code":400,"errors":{}}
+
+== cancel-telegram-link-readonly POST /api/v1/notification/cancel-telegram-link [readonly] -> 200
+{"success":true,"message":"","data":{}}
+
+== disconnect-telegram-readonly POST /api/v1/notification/disconnect-telegram [readonly] -> 200
+{"success":true,"message":"","data":{}}
+

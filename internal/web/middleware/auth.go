@@ -101,7 +101,8 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // itself refuses every non-read approval for a restricted caller with the
 // same 402. notification/update-settings joins too: readonly users keep
 // receiving low balance warnings, which change no data, so they keep control
-// over them.
+// over them, including connecting, confirming, cancelling and disconnecting
+// the Telegram chat they arrive in.
 //
 // Exported so a guard test (internal/test/apiparity) can assert every path
 // here is still a real registered route, catching a route rename that would
@@ -115,26 +116,30 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // allowlisting /mcp to restore reads would open every write tool at once.
 // Per-tool enforcement is what this would need first.
 var ReadonlyAllowedPaths = map[string]bool{
-	"/api/v1/user/logout-user":                 true,
-	"/api/v1/user/revoke-session":              true,
-	"/api/v1/user/revoke-other-sessions":       true,
-	"/api/v1/user/revoke-personal-token":       true,
-	"/api/v1/user/update-password":             true,
-	"/api/v1/user/create-billing-link":         true,
-	"/api/v1/user/request-email-change":        true,
-	"/api/v1/user/confirm-email-change":        true,
-	"/api/v1/user/resend-email-change-code":    true,
-	"/api/v1/user/update-analytics":            true,
-	"/api/v1/user/update-ai":                   true,
-	"/api/v1/user/update-ai-suggestions":       true,
-	"/api/v1/user/update-last-seen-version":    true,
-	"/api/v1/oauth/start-link":                 true,
-	"/api/v1/oauth/complete-link":              true,
-	"/api/v1/oauth/unlink-identity":            true,
-	"/api/v1/authserver/revoke-connected-app":  true,
-	"/api/v1/authserver/decline-authorization": true,
-	"/api/v1/authserver/approve-authorization": true,
-	"/api/v1/notification/update-settings":     true,
+	"/api/v1/user/logout-user":                   true,
+	"/api/v1/user/revoke-session":                true,
+	"/api/v1/user/revoke-other-sessions":         true,
+	"/api/v1/user/revoke-personal-token":         true,
+	"/api/v1/user/update-password":               true,
+	"/api/v1/user/create-billing-link":           true,
+	"/api/v1/user/request-email-change":          true,
+	"/api/v1/user/confirm-email-change":          true,
+	"/api/v1/user/resend-email-change-code":      true,
+	"/api/v1/user/update-analytics":              true,
+	"/api/v1/user/update-ai":                     true,
+	"/api/v1/user/update-ai-suggestions":         true,
+	"/api/v1/user/update-last-seen-version":      true,
+	"/api/v1/oauth/start-link":                   true,
+	"/api/v1/oauth/complete-link":                true,
+	"/api/v1/oauth/unlink-identity":              true,
+	"/api/v1/authserver/revoke-connected-app":    true,
+	"/api/v1/authserver/decline-authorization":   true,
+	"/api/v1/authserver/approve-authorization":   true,
+	"/api/v1/notification/update-settings":       true,
+	"/api/v1/notification/create-telegram-link":  true,
+	"/api/v1/notification/confirm-telegram-link": true,
+	"/api/v1/notification/cancel-telegram-link":  true,
+	"/api/v1/notification/disconnect-telegram":   true,
 }
 
 // AuthWith builds the authentication middleware with optional configuration.

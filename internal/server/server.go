@@ -59,6 +59,7 @@ import (
 	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/infra/ratelimit"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
+	"github.com/econumo/econumo/internal/infra/telegram"
 	applabel "github.com/econumo/econumo/internal/label"
 	handlerlabel "github.com/econumo/econumo/internal/label/api"
 	labelmcp "github.com/econumo/econumo/internal/label/mcp"
@@ -611,6 +612,10 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	debtSvc.SetElements(NewDebtElements(budgetSvc))
 	debtHandlers := handlerdebt.NewHandlers(debtSvc)
 
+	var telegramClient telegram.Client
+	if cfg.TelegramBotToken != "" {
+		telegramClient = telegram.New(cfg.TelegramBotToken, nil, "")
+	}
 	notificationSvc := appnotification.NewService(appnotification.Deps{
 		Repo:              notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
 		Telegram:          notificationrepo.NewTelegramRepo(cfg.DatabaseDriver, txm),
@@ -621,7 +626,9 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		Tx:                txm,
 		Clock:             clk,
 		TelegramAvailable: cfg.TelegramBotToken != "",
+		TelegramClient:    telegramClient,
 	})
+	userSvc.SetNotificationChannels(notificationSvc)
 	recurringSvc.SetPostedListener(NewRecurringPostedListener(notificationSvc))
 	notificationHandlers := handlernotification.NewHandlers(notificationSvc)
 

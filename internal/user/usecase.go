@@ -55,6 +55,7 @@ type Service struct {
 	identityEmails        IdentityEmailLister
 	aiSuggestions         AISuggestionClearer
 	mcpGrants             MCPGrantRevoker
+	notificationChannels  NotificationChannels
 	appVersion            string
 }
 
@@ -128,6 +129,8 @@ func (s *Service) SetOAuthReclaimer(r OAuthReclaimer) { s.oauthGrants = r }
 // SetMCPGrantRevoker installs the MCP OAuth server's grant revocation for the
 // reclaim and deactivation cascades, wired after construction like the above.
 func (s *Service) SetMCPGrantRevoker(r MCPGrantRevoker) { s.mcpGrants = r }
+
+func (s *Service) SetNotificationChannels(n NotificationChannels) { s.notificationChannels = n }
 
 // SetIdentityEmailLister installs the oauth feature's linked-address lookup for
 // the change-email notice, wired after construction like the two above.

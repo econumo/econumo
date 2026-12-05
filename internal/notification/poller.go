@@ -1,0 +1,214 @@
+package notification
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/econumo/econumo/internal/infra/telegram"
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+const (
+	pollTimeout = 30 * time.Second
+	// pollGrace keeps the request deadline past Telegram's own long-poll
+	// timeout, so an empty poll ends with an answer, not a cancelled request.
+	pollGrace = 10 * time.Second
+	// Telegram picks update ids at random after a week without updates, so
+	// an offset this old may skip the next real update.
+	staleOffset = 6 * 24 * time.Hour
+)
+
+// ErrBotUnknown: getMe has not answered yet, so there is no bot to poll for.
+var ErrBotUnknown = errors.New("telegram bot not known yet")
+
+// Poller long-polls the bot's updates. Run it only while holding the worker
+// lease: every write it makes runs in a transaction that first calls fence.
+type Poller struct {
+	s *Service
+}
+
+func NewPoller(s *Service) *Poller { return &Poller{s: s} }
+
+type botReply struct {
+	chatID int64
+	lang   string
+	key    string
+	params map[string]any
+}
+
+// RunOnce polls once and handles each update in its own fenced transaction
+// together with the new offset, so an update's effect and its confirmation
+// commit or roll back as one. Replies are sent after each commit.
+func (p *Poller) RunOnce(ctx context.Context, fence func(context.Context) error) error {
+	s := p.s
+	bot, ok := s.currentBot()
+	if !ok || s.client == nil {
+		return ErrBotUnknown
+	}
+	offset, updatedAt, err := s.telegram.Offset(ctx, bot.ID)
+	if err != nil {
+		return err
+	}
+	var from *int64
+	if !updatedAt.IsZero() {
+		if s.clock.Now().Sub(updatedAt) > staleOffset {
+			if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+				if err := fence(ctx); err != nil {
+					return err
+				}
+				return s.telegram.ClearOffset(ctx, bot.ID)
+			}); err != nil {
+				return err
+			}
+		} else {
+			from = &offset
+		}
+	}
+
+	pollCtx, cancel := context.WithTimeout(ctx, pollTimeout+pollGrace)
+	updates, err := s.client.GetUpdates(pollCtx, from, pollTimeout)
+	cancel()
+	if err != nil {
+		if errors.Is(err, telegram.ErrConflict) {
+			s.setPollConflict(true)
+		}
+		return err
+	}
+	s.setPollConflict(false)
+
+	for _, u := range updates {
+		var replies []botReply
+		if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+			replies = nil
+			if err := fence(ctx); err != nil {
+				return err
+			}
+			stored, at, err := s.telegram.Offset(ctx, bot.ID)
+			if err != nil {
+				return err
+			}
+			if !at.IsZero() && u.ID < stored {
+				return nil
+			}
+			if replies, err = s.handleUpdate(ctx, bot, u); err != nil {
+				return err
+			}
+			return s.telegram.SetOffset(ctx, bot.ID, u.ID+1, s.clock.Now())
+		}); err != nil {
+			return err
+		}
+		for _, r := range replies {
+			s.reply(ctx, r.chatID, r.lang, r.key, r.params)
+		}
+	}
+	return nil
+}
+
+func (s *Service) handleUpdate(ctx context.Context, bot telegram.Bot, u telegram.Update) ([]botReply, error) {
+	if u.ChatType != "private" || strings.TrimSpace(u.Text) == "" {
+		return nil, nil
+	}
+	cmd, arg := parseCommand(u.Text)
+	switch {
+	case cmd == "/start" && arg != "":
+		return s.startPairing(ctx, bot, u, arg)
+	case cmd == "/stop":
+		return s.stopChat(ctx, bot, u.ChatID)
+	}
+	lang, err := s.chatLanguage(ctx, bot, u.ChatID)
+	if err != nil {
+		return nil, err
+	}
+	return []botReply{{chatID: u.ChatID, lang: lang, key: "notifications.telegram.help"}}, nil
+}
+
+// startPairing consumes the deep-link code and asks the chat for a challenge
+// it can only answer in Econumo. The generation read here is not fenced: the
+// confirmation compares it again under the user row lock.
+func (s *Service) startPairing(ctx context.Context, bot telegram.Bot, u telegram.Update, code string) ([]botReply, error) {
+	now := s.clock.Now()
+	expired := []botReply{{chatID: u.ChatID, key: "notifications.telegram.expired"}}
+	userID, gen, ok, err := s.telegram.ConsumeCode(ctx, hashSecret(code), now)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return expired, nil
+	}
+	expired[0].lang = s.language(ctx, userID)
+	current, err := s.users.Generation(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	active, err := s.users.IsActive(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if current != gen || !active {
+		return expired, nil
+	}
+	challenge, err := randomChallenge()
+	if err != nil {
+		return nil, err
+	}
+	id := vo.NewId()
+	if err := s.telegram.PutPairing(ctx, model.TelegramPairing{
+		ID: id, UserID: userID, BotID: bot.ID, ChatID: u.ChatID,
+		DisplayName:   truncateRunes(u.FromName, displayNameRunes),
+		ChallengeHash: hashChallenge(id, challenge),
+		Generation:    gen,
+		ExpiresAt:     now.Add(pairingTTL),
+	}); err != nil {
+		return nil, err
+	}
+	return []botReply{{chatID: u.ChatID, lang: expired[0].lang, key: "notifications.telegram.challenge",
+		params: map[string]any{"code": challenge}}}, nil
+}
+
+func (s *Service) stopChat(ctx context.Context, bot telegram.Bot, chatID int64) ([]botReply, error) {
+	lang := ""
+	link, err := s.telegram.LinkByChat(ctx, bot.ID, chatID)
+	if err != nil {
+		return nil, err
+	}
+	if link != nil {
+		lang = s.language(ctx, link.UserID)
+		if err := s.repo.SkipPendingForLink(ctx, link.ID); err != nil {
+			return nil, err
+		}
+		if err := s.telegram.DeleteLink(ctx, link.ID); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.telegram.DeletePairingsForChat(ctx, bot.ID, chatID); err != nil {
+		return nil, err
+	}
+	return []botReply{{chatID: chatID, lang: lang, key: "notifications.telegram.stopped"}}, nil
+}
+
+func (s *Service) chatLanguage(ctx context.Context, bot telegram.Bot, chatID int64) (string, error) {
+	link, err := s.telegram.LinkByChat(ctx, bot.ID, chatID)
+	if err != nil || link == nil {
+		return "", err
+	}
+	return s.language(ctx, link.UserID), nil
+}
+
+// parseCommand splits "/start@bot payload" into "/start" and "payload".
+func parseCommand(text string) (cmd, arg string) {
+	fields := strings.Fields(text)
+	if len(fields) == 0 {
+		return "", ""
+	}
+	cmd = strings.ToLower(fields[0])
+	if i := strings.IndexByte(cmd, '@'); i >= 0 {
+		cmd = cmd[:i]
+	}
+	if len(fields) > 1 {
+		arg = fields[1]
+	}
+	return cmd, arg
+}

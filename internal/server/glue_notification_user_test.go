@@ -20,6 +20,12 @@ func (noSettings) NotifySettings(context.Context, vo.Id) (bool, int, int, error)
 
 func (noSettings) UpdateNotifySettings(context.Context, vo.Id, bool, int, int) error { return nil }
 
+// IsLiveSession answers true only for the token id equal to the user id, so
+// the test sees the adapter pass both ids through in order.
+func (noSettings) IsLiveSession(_ context.Context, userID, tokenID vo.Id) (bool, error) {
+	return userID.Equal(tokenID), nil
+}
+
 func TestNotificationUsers_Facts(t *testing.T) {
 	db := dbtest.New(t)
 	f := fixture.New(t, db)
@@ -49,6 +55,12 @@ func TestNotificationUsers_Facts(t *testing.T) {
 	}
 	if g1, err := facts.Generation(ctx, uid); err != nil || g1 != g0+1 {
 		t.Fatalf("generation %d -> %d, err = %v", g0, g1, err)
+	}
+	if live, err := facts.PresenterIsLiveSession(ctx, uid, uid); err != nil || !live {
+		t.Fatalf("live session: %v, err = %v", live, err)
+	}
+	if live, err := facts.PresenterIsLiveSession(ctx, uid, vo.NewId()); err != nil || live {
+		t.Fatalf("other token: %v, err = %v", live, err)
 	}
 	if ids, err := facts.UsersToReconcile(ctx); err != nil || len(ids) != 0 {
 		t.Fatalf("no accounts: ids = %v, err = %v", ids, err)

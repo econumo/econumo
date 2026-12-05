@@ -3024,6 +3024,12 @@
       "verification_code_expired": "Der Code ist abgelaufen",
       "email_unchanged": "Die neue E-Mail-Adresse ist mit Ihrer aktuellen identisch.",
       "password_login_disabled": "Die Anmeldung mit Passwort ist deaktiviert"
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram ist gerade nicht verfügbar. Versuchen Sie es später erneut.",
+      "session_required": "Verbinden Sie Telegram in der Econumo-App, in der Sie angemeldet sind.",
+      "pairing_not_found": "Diese Verbindungsanfrage ist abgelaufen. Verbinden Sie Telegram erneut.",
+      "pairing_code_invalid": "Der Code ist falsch."
     }
   },
   "emails": {
@@ -3070,6 +3076,15 @@
       "heading": "Anmeldemethode entfernt",
       "body": "Die Verknüpfung Ihres {provider}-Kontos mit Ihrem Econumo-Konto wurde soeben aufgehoben. Es kann nicht mehr zur Anmeldung verwendet werden.",
       "note": "Falls Sie das nicht waren, ändern Sie Ihr Passwort und prüfen Sie die verknüpften Konten in den Einstellungen."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "Ihr Econumo-Code: {code}. Geben Sie ihn in Econumo ein, um die Verbindung abzuschließen.",
+      "expired": "Dieser Link ist abgelaufen. Öffnen Sie Econumo, um einen neuen zu erhalten.",
+      "connected": "Mit Econumo verbunden. Benachrichtigungen kommen ab jetzt in diesem Chat an.",
+      "help": "Dieser Bot sendet Benachrichtigungen von Econumo. Um ihn zu verbinden, öffnen Sie Econumo und gehen Sie zu Einstellungen, Benachrichtigungen. Senden Sie /stop, um diesen Chat zu trennen.",
+      "stopped": "Dieser Chat ist getrennt. Econumo sendet hier keine Benachrichtigungen mehr."
     }
   }
 }

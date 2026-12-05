@@ -3024,6 +3024,12 @@
       "verification_code_expired": "The code is expired",
       "email_unchanged": "The new email is the same as your current email.",
       "password_login_disabled": "Password sign-in is disabled"
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram is not available right now. Try again later.",
+      "session_required": "Connect Telegram from the Econumo app you are signed in to.",
+      "pairing_not_found": "This connection request has expired. Connect Telegram again.",
+      "pairing_code_invalid": "The code is incorrect."
     }
   },
   "emails": {
@@ -3070,6 +3076,15 @@
       "heading": "Sign-in method removed",
       "body": "Your {provider} account was just unlinked from your Econumo account and can no longer be used to sign in.",
       "note": "If this wasn't you, change your password and review the linked accounts in Settings."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "Your Econumo code: {code}. Enter it in Econumo to finish connecting.",
+      "expired": "This link has expired. Open Econumo to get a new one.",
+      "connected": "Connected to Econumo. Notifications will arrive in this chat.",
+      "help": "This bot sends notifications from Econumo. To connect it, open Econumo and go to Settings, Notifications. Send /stop to disconnect this chat.",
+      "stopped": "This chat is disconnected. Econumo will no longer send notifications here."
     }
   }
 }

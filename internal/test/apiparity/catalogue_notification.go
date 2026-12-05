@@ -18,3 +18,28 @@ func init() {
 		}
 	}})
 }
+
+// notification_telegram: without a bot token connecting is unavailable, but
+// confirm, cancel and disconnect still answer (a stored link can always be
+// revoked); a readonly caller is allowed through on every route.
+func init() {
+	register(Scenario{Name: "notification_telegram", Calls: func() []Call {
+		const pairingID = "01900000-0000-7000-8000-00000000a001"
+		return []Call{
+			{Label: "err:create-telegram-link-unavailable", Method: "POST", Path: "/api/v1/notification/create-telegram-link", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:confirm-telegram-link-blank", Method: "POST", Path: "/api/v1/notification/confirm-telegram-link", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:confirm-telegram-link-unknown-pairing", Method: "POST", Path: "/api/v1/notification/confirm-telegram-link", Auth: "owner",
+				Body: map[string]any{"pairingId": pairingID, "code": "123456"}},
+			{Label: "err:cancel-telegram-link-blank", Method: "POST", Path: "/api/v1/notification/cancel-telegram-link", Auth: "owner", Body: map[string]any{}},
+			{Label: "cancel-telegram-link-none", Method: "POST", Path: "/api/v1/notification/cancel-telegram-link", Auth: "owner",
+				Body: map[string]any{"pairingId": pairingID}},
+			{Label: "disconnect-telegram-none", Method: "POST", Path: "/api/v1/notification/disconnect-telegram", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:create-telegram-link-readonly", Method: "POST", Path: "/api/v1/notification/create-telegram-link", Auth: "readonly", Body: map[string]any{}},
+			{Label: "err:confirm-telegram-link-readonly", Method: "POST", Path: "/api/v1/notification/confirm-telegram-link", Auth: "readonly",
+				Body: map[string]any{"pairingId": pairingID, "code": "123456"}},
+			{Label: "cancel-telegram-link-readonly", Method: "POST", Path: "/api/v1/notification/cancel-telegram-link", Auth: "readonly",
+				Body: map[string]any{"pairingId": pairingID}},
+			{Label: "disconnect-telegram-readonly", Method: "POST", Path: "/api/v1/notification/disconnect-telegram", Auth: "readonly", Body: map[string]any{}},
+		}
+	}})
+}

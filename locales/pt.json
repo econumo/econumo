@@ -3024,6 +3024,12 @@
       "verification_code_expired": "O código expirou.",
       "email_unchanged": "O novo email é igual ao atual.",
       "password_login_disabled": "O início de sessão com palavra-passe está desativado"
+    },
+    "notification": {
+      "telegram_unavailable": "O Telegram não está disponível de momento. Tente novamente mais tarde.",
+      "session_required": "Ligue o Telegram a partir da aplicação Econumo em que tem sessão iniciada.",
+      "pairing_not_found": "Este pedido de ligação expirou. Ligue o Telegram novamente.",
+      "pairing_code_invalid": "O código está incorreto."
     }
   },
   "emails": {
@@ -3070,6 +3076,15 @@
       "heading": "Método de início de sessão removido",
       "body": "A sua conta {provider} acabou de ser desassociada da sua conta Econumo e já não pode ser usada para iniciar sessão.",
       "note": "Se não foi você, altere a sua palavra-passe e verifique as contas associadas nas Definições."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "O seu código Econumo: {code}. Introduza-o no Econumo para concluir a ligação.",
+      "expired": "Este link expirou. Abra o Econumo para obter um novo.",
+      "connected": "Ligado ao Econumo. As notificações vão chegar a esta conversa.",
+      "help": "Este bot envia notificações do Econumo. Para o ligar, abra o Econumo e vá a Definições, Notificações. Envie /stop para desligar esta conversa.",
+      "stopped": "Esta conversa foi desligada. O Econumo deixará de enviar notificações para aqui."
     }
   }
 }

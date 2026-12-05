@@ -3024,6 +3024,12 @@
       "verification_code_expired": "De code is verlopen.",
       "email_unchanged": "Het nieuwe e-mailadres is hetzelfde als uw huidige e-mailadres.",
       "password_login_disabled": "Inloggen met een wachtwoord is uitgeschakeld"
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram is op dit moment niet beschikbaar. Probeer het later opnieuw.",
+      "session_required": "Koppel Telegram vanuit de Econumo-app waarin u bent ingelogd.",
+      "pairing_not_found": "Dit koppelverzoek is verlopen. Koppel Telegram opnieuw.",
+      "pairing_code_invalid": "De code is onjuist."
     }
   },
   "emails": {
@@ -3070,6 +3076,15 @@
       "heading": "Aanmeldmethode verwijderd",
       "body": "Uw {provider}-account is zojuist ontkoppeld van uw Econumo-account en kan niet meer worden gebruikt om in te loggen.",
       "note": "Als u dit niet was, wijzig dan uw wachtwoord en controleer de gekoppelde accounts in Instellingen."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "Uw Econumo-code: {code}. Voer deze in Econumo in om het koppelen af te ronden.",
+      "expired": "Deze link is verlopen. Open Econumo om een nieuwe te krijgen.",
+      "connected": "Gekoppeld aan Econumo. Meldingen komen voortaan in deze chat binnen.",
+      "help": "Deze bot verstuurt meldingen van Econumo. Open Econumo en ga naar Instellingen, Meldingen om hem te koppelen. Stuur /stop om deze chat te ontkoppelen.",
+      "stopped": "Deze chat is ontkoppeld. Econumo stuurt hier geen meldingen meer."
     }
   }
 }

@@ -45,6 +45,9 @@ func (s *Service) telegramStatus(ctx context.Context, userID vo.Id) (model.Teleg
 		st.Connected = true
 		st.DisplayName = link.DisplayName
 		st.ConnectedAt = link.ConnectedAt.UTC().Format(datetime.Layout)
+		if bot, known := s.currentBot(); known && bot.ID != link.BotID {
+			st.ReconnectNeeded = true
+		}
 	}
 	p, err := s.telegram.Pairing(ctx, userID)
 	if err != nil {

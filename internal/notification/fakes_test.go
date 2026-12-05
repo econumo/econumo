@@ -27,10 +27,32 @@ type fakeUsers struct {
 	locs     map[vo.Id]*time.Location
 	inactive map[vo.Id]bool
 	owners   []vo.Id
+	gens     map[vo.Id]int64
+	langs    map[vo.Id]string
+	// sessions maps a live session token id to its user.
+	sessions map[vo.Id]vo.Id
 }
 
 func newFakeUsers() *fakeUsers {
-	return &fakeUsers{settings: map[vo.Id]notifySettings{}, locs: map[vo.Id]*time.Location{}, inactive: map[vo.Id]bool{}}
+	return &fakeUsers{
+		settings: map[vo.Id]notifySettings{}, locs: map[vo.Id]*time.Location{}, inactive: map[vo.Id]bool{},
+		gens: map[vo.Id]int64{}, langs: map[vo.Id]string{}, sessions: map[vo.Id]vo.Id{},
+	}
+}
+
+func (f *fakeUsers) LockRow(context.Context, vo.Id) error { return nil }
+
+func (f *fakeUsers) Generation(_ context.Context, userID vo.Id) (int64, error) {
+	return f.gens[userID], nil
+}
+
+func (f *fakeUsers) Language(_ context.Context, userID vo.Id) (string, error) {
+	return f.langs[userID], nil
+}
+
+func (f *fakeUsers) PresenterIsLiveSession(_ context.Context, userID, tokenID vo.Id) (bool, error) {
+	owner, ok := f.sessions[tokenID]
+	return ok && owner.Equal(userID), nil
 }
 
 func (f *fakeUsers) Location(_ context.Context, userID vo.Id) (*time.Location, error) {

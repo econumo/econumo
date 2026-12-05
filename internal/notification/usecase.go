@@ -4,7 +4,9 @@ package notification
 
 import (
 	"context"
+	"sync"
 
+	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/shared/port"
 )
 
@@ -26,6 +28,8 @@ type Deps struct {
 	Clock        port.Clock
 	// TelegramAvailable is whether the server has a bot token configured.
 	TelegramAvailable bool
+	// TelegramClient is nil when no token is configured.
+	TelegramClient telegram.Client
 }
 
 type Service struct {
@@ -38,6 +42,17 @@ type Service struct {
 	tx                TxManager
 	clock             port.Clock
 	telegramAvailable bool
+	client            telegram.Client
+	bot               *botState
+}
+
+// botState is what getMe and getUpdates last reported. The worker writes it,
+// request handlers and the poller read it.
+type botState struct {
+	mu       sync.Mutex
+	bot      telegram.Bot
+	known    bool
+	conflict bool
 }
 
 func NewService(d Deps) *Service {
@@ -51,5 +66,36 @@ func NewService(d Deps) *Service {
 		tx:                d.Tx,
 		clock:             d.Clock,
 		telegramAvailable: d.TelegramAvailable,
+		client:            d.TelegramClient,
+		bot:               &botState{},
 	}
+}
+
+// SetBot records the bot getMe reported; until then connecting is unavailable.
+func (s *Service) SetBot(b telegram.Bot) {
+	s.bot.mu.Lock()
+	defer s.bot.mu.Unlock()
+	s.bot.bot, s.bot.known = b, true
+}
+
+func (s *Service) currentBot() (telegram.Bot, bool) {
+	s.bot.mu.Lock()
+	defer s.bot.mu.Unlock()
+	return s.bot.bot, s.bot.known
+}
+
+// setPollConflict records whether getUpdates answers 409: a webhook is set or
+// another process polls the same bot, so a new link could never be confirmed.
+func (s *Service) setPollConflict(on bool) {
+	s.bot.mu.Lock()
+	defer s.bot.mu.Unlock()
+	s.bot.conflict = on
+}
+
+// connectableBot is the bot new links are made with, when one can be.
+func (s *Service) connectableBot() (telegram.Bot, bool) {
+	s.bot.mu.Lock()
+	defer s.bot.mu.Unlock()
+	ok := s.telegramAvailable && s.client != nil && s.bot.known && !s.bot.conflict && s.bot.bot.Username != ""
+	return s.bot.bot, ok
 }

@@ -561,6 +561,11 @@ definitions:
           income and accountId selectors.
         type: string
     type: object
+  model.CancelTelegramLinkRequest:
+    properties:
+      pairingId:
+        type: string
+    type: object
   model.CategoryResult:
     properties:
       createdAt:
@@ -705,6 +710,13 @@ definitions:
         type: string
     type: object
   model.ConfirmEmailResult:
+    type: object
+  model.ConfirmTelegramLinkRequest:
+    properties:
+      code:
+        type: string
+      pairingId:
+        type: string
     type: object
   model.ConnectedAppResult:
     properties:
@@ -1125,6 +1137,13 @@ definitions:
     properties:
       item:
         $ref: '#/definitions/model.TagResult'
+    type: object
+  model.CreateTelegramLinkResult:
+    properties:
+      expiresAt:
+        type: string
+      url:
+        type: string
     type: object
   model.CreateTransactionRequest:
     properties:
@@ -10262,6 +10281,138 @@ paths:
       summary: Update a label
       tags:
       - Label
+  /api/v1/notification/cancel-telegram-link:
+    post:
+      consumes:
+      - application/json
+      description: Drops the caller's pending pairing when it is still the given one;
+        anything else is left as is.
+      parameters:
+      - description: Cancel Telegram link request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CancelTelegramLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseOk'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Cancel a Telegram link
+      tags:
+      - Notification
+  /api/v1/notification/confirm-telegram-link:
+    post:
+      consumes:
+      - application/json
+      description: Connects the chat of the caller's pending pairing once the code
+        the bot sent matches; five wrong codes drop the pairing. Session tokens only.
+      parameters:
+      - description: Confirm Telegram link request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.ConfirmTelegramLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseOk'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Confirm a Telegram link
+      tags:
+      - Notification
+  /api/v1/notification/create-telegram-link:
+    post:
+      description: Returns a t.me deep link, valid for 10 minutes, that starts connecting
+        the caller's Telegram chat; a new link replaces the previous one. Session
+        tokens only.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.CreateTelegramLinkResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Create a Telegram link
+      tags:
+      - Notification
+  /api/v1/notification/disconnect-telegram:
+    post:
+      description: Removes the caller's Telegram link and skips its unsent messages.
+        Works without a bot token, so a link can always be revoked.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseOk'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Disconnect Telegram
+      tags:
+      - Notification
   /api/v1/notification/get-settings:
     get:
       description: Returns the caller's low balance warning settings and the state

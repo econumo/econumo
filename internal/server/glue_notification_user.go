@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
@@ -13,6 +12,7 @@ import (
 type notificationUserSettings interface {
 	NotifySettings(ctx context.Context, userID vo.Id) (bool, int, int, error)
 	UpdateNotifySettings(ctx context.Context, userID vo.Id, enabled bool, days, hour int) error
+	IsLiveSession(ctx context.Context, userID, tokenID vo.Id) (bool, error)
 }
 
 type notificationUserRepo interface {
@@ -22,8 +22,6 @@ type notificationUserRepo interface {
 	LockRow(ctx context.Context, userID vo.Id) error
 	ListActiveIDsOwningAccounts(ctx context.Context) ([]vo.Id, error)
 }
-
-var errNotificationUserFactNotWired = errors.New("notification user fact not implemented yet")
 
 // NotificationUsers adapts the user service (the locked settings write) and
 // repository to notification.UserFacts.
@@ -87,10 +85,8 @@ func (n *NotificationUsers) IsActive(ctx context.Context, userID vo.Id) (bool, e
 	return u.IsActive, nil
 }
 
-// PresenterIsLiveSession is wired by the Telegram linking task, which needs
-// the check fenced inside its write.
-func (n *NotificationUsers) PresenterIsLiveSession(context.Context, vo.Id, vo.Id) (bool, error) {
-	return false, errNotificationUserFactNotWired
+func (n *NotificationUsers) PresenterIsLiveSession(ctx context.Context, userID, tokenID vo.Id) (bool, error) {
+	return n.settings.IsLiveSession(ctx, userID, tokenID)
 }
 
 func (n *NotificationUsers) UsersToReconcile(ctx context.Context) ([]vo.Id, error) {
