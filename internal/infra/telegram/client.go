@@ -6,9 +6,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptrace"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -16,9 +18,19 @@ import (
 )
 
 const (
-	defaultBaseURL   = "https://api.telegram.org"
-	maxResponseBytes = 1 << 20
+	defaultBaseURL = "https://api.telegram.org"
+	// updatesLimit keeps a batch of long messages under maxResponseBytes; a
+	// batch that still hits the cap is asked for again with a smaller limit.
+	updatesLimit = 20
 )
+
+// maxResponseBytes is a variable only so tests can lower it.
+var maxResponseBytes = 1 << 20
+
+// errTooLarge never leaves the package: a body over maxResponseBytes.
+var errTooLarge = errors.New("telegram: response over the size cap")
+
+var updateIDRe = regexp.MustCompile(`"update_id"\s*:\s*(\d+)`)
 
 type Client interface {
 	GetMe(ctx context.Context) (Bot, error)
@@ -72,29 +84,41 @@ type apiResponse struct {
 }
 
 func (c *client) call(ctx context.Context, method string, payload any) (json.RawMessage, error) {
+	res, _, err := c.callRaw(ctx, method, payload)
+	if errors.Is(err, errTooLarge) {
+		return nil, ErrUnknown
+	}
+	return res, err
+}
+
+// callRaw also returns the body read so far when it hit the size cap.
+func (c *client) callRaw(ctx context.Context, method string, payload any) (json.RawMessage, []byte, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return nil, ErrPermanent
+		return nil, nil, ErrPermanent
 	}
 	var written atomic.Bool
 	trace := &httptrace.ClientTrace{WroteRequest: func(httptrace.WroteRequestInfo) { written.Store(true) }}
 	req, err := http.NewRequestWithContext(httptrace.WithClientTrace(ctx, trace), http.MethodPost,
 		c.baseURL+"/bot"+c.token+"/"+method, bytes.NewReader(body))
 	if err != nil {
-		return nil, ErrPermanent
+		return nil, nil, ErrPermanent
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := c.http.Do(req)
 	if err != nil {
 		if !written.Load() {
-			return nil, ErrTemporary
+			return nil, nil, ErrTemporary
 		}
-		return nil, ErrUnknown
+		return nil, nil, ErrUnknown
 	}
 	defer resp.Body.Close()
 
-	raw, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	raw, readErr := io.ReadAll(io.LimitReader(resp.Body, int64(maxResponseBytes)+1))
+	if readErr == nil && len(raw) > maxResponseBytes && resp.StatusCode == http.StatusOK {
+		return nil, raw[:maxResponseBytes], errTooLarge
+	}
 	var parsed apiResponse
 	parseOK := readErr == nil && json.Unmarshal(raw, &parsed) == nil
 
@@ -105,23 +129,23 @@ func (c *client) call(ctx context.Context, method string, payload any) (json.Raw
 	switch {
 	case status == http.StatusOK:
 		if !parseOK || !parsed.OK {
-			return nil, ErrUnknown
+			return nil, nil, ErrUnknown
 		}
-		return parsed.Result, nil
+		return parsed.Result, nil, nil
 	case status == http.StatusForbidden:
-		return nil, ErrBlocked
+		return nil, nil, ErrBlocked
 	case status == http.StatusConflict:
-		return nil, ErrConflict
+		return nil, nil, ErrConflict
 	case status == http.StatusTooManyRequests:
 		after := 0
 		if parseOK {
 			after = parsed.Parameters.RetryAfter
 		}
-		return nil, &RetryAfterError{After: time.Duration(after) * time.Second}
+		return nil, nil, &RetryAfterError{After: time.Duration(after) * time.Second}
 	case status == http.StatusRequestTimeout, status >= 500, status < 400:
-		return nil, ErrUnknown
+		return nil, nil, ErrUnknown
 	default:
-		return nil, ErrPermanent
+		return nil, nil, ErrPermanent
 	}
 }
 
@@ -141,39 +165,70 @@ func (c *client) GetMe(ctx context.Context) (Bot, error) {
 }
 
 func (c *client) GetUpdates(ctx context.Context, offset *int64, timeout time.Duration) ([]Update, error) {
-	payload := map[string]any{
-		"timeout":         int(timeout / time.Second),
-		"allowed_updates": []string{"message"},
+	for limit := updatesLimit; ; limit /= 2 {
+		payload := map[string]any{
+			"timeout":         int(timeout / time.Second),
+			"limit":           limit,
+			"allowed_updates": []string{"message"},
+		}
+		if offset != nil {
+			payload["offset"] = *offset
+		}
+		res, prefix, err := c.callRaw(ctx, "getUpdates", payload)
+		if errors.Is(err, errTooLarge) {
+			if limit > 1 {
+				continue
+			}
+			// One update alone over the cap would come back on every poll:
+			// hand back only its id so the caller moves the offset past it.
+			if m := updateIDRe.FindSubmatch(prefix); m != nil {
+				if id, perr := strconv.ParseInt(string(m[1]), 10, 64); perr == nil {
+					return []Update{{ID: id}}, nil
+				}
+			}
+			return nil, ErrUnknown
+		}
+		if err != nil {
+			return nil, err
+		}
+		return parseUpdates(res)
 	}
-	if offset != nil {
-		payload["offset"] = *offset
-	}
-	res, err := c.call(ctx, "getUpdates", payload)
-	if err != nil {
-		return nil, err
-	}
-	var raw []struct {
-		UpdateID int64 `json:"update_id"`
-		Message  *struct {
-			Text string `json:"text"`
-			Chat struct {
-				ID   int64  `json:"id"`
-				Type string `json:"type"`
-			} `json:"chat"`
-			From *struct {
-				FirstName string `json:"first_name"`
-				LastName  string `json:"last_name"`
-				Username  string `json:"username"`
-			} `json:"from"`
-		} `json:"message"`
-	}
-	if json.Unmarshal(res, &raw) != nil {
+}
+
+type rawMessage struct {
+	Text string `json:"text"`
+	Chat struct {
+		ID   int64  `json:"id"`
+		Type string `json:"type"`
+	} `json:"chat"`
+	From *struct {
+		FirstName string `json:"first_name"`
+		LastName  string `json:"last_name"`
+		Username  string `json:"username"`
+	} `json:"from"`
+}
+
+// parseUpdates decodes each update on its own: one an older client cannot
+// read keeps its id, so it is confirmed instead of blocking the batch.
+func parseUpdates(res json.RawMessage) ([]Update, error) {
+	var items []json.RawMessage
+	if json.Unmarshal(res, &items) != nil {
 		return nil, ErrUnknown
 	}
-	out := make([]Update, 0, len(raw))
-	for _, r := range raw {
-		u := Update{ID: r.UpdateID}
-		if m := r.Message; m != nil {
+	out := make([]Update, 0, len(items))
+	for _, item := range items {
+		var head struct {
+			UpdateID *int64 `json:"update_id"`
+		}
+		if json.Unmarshal(item, &head) != nil || head.UpdateID == nil {
+			continue
+		}
+		u := Update{ID: *head.UpdateID}
+		var body struct {
+			Message *rawMessage `json:"message"`
+		}
+		if json.Unmarshal(item, &body) == nil && body.Message != nil {
+			m := body.Message
 			u.ChatID, u.ChatType, u.Text = m.Chat.ID, m.Chat.Type, m.Text
 			if m.From != nil {
 				u.FromName = strings.TrimSpace(m.From.FirstName + " " + m.From.LastName)

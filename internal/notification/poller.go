@@ -3,6 +3,7 @@ package notification
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -19,6 +20,9 @@ const (
 	// Telegram picks update ids at random after a week without updates, so
 	// an offset this old may skip the next real update.
 	staleOffset = 6 * 24 * time.Hour
+	// maxUpdateAttempts: an update whose handling failed this many times in a
+	// row is confirmed without effect, so it cannot block every later one.
+	maxUpdateAttempts = 3
 )
 
 // ErrBotUnknown: getMe has not answered yet, so there is no bot to poll for.
@@ -28,6 +32,9 @@ var ErrBotUnknown = errors.New("telegram bot not known yet")
 // lease: every write it makes runs in a transaction that first calls fence.
 type Poller struct {
 	s *Service
+	// failedID and failures count consecutive handling failures of one update.
+	failedID int64
+	failures int
 }
 
 func NewPoller(s *Service) *Poller { return &Poller{s: s} }
@@ -81,8 +88,11 @@ func (p *Poller) RunOnce(ctx context.Context, fence func(context.Context) error)
 
 	for _, u := range updates {
 		var replies []botReply
+		skip := p.failedID == u.ID && p.failures >= maxUpdateAttempts
+		handleFailed := false
 		if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 			replies = nil
+			handleFailed = false
 			if err := fence(ctx); err != nil {
 				return err
 			}
@@ -93,18 +103,37 @@ func (p *Poller) RunOnce(ctx context.Context, fence func(context.Context) error)
 			if !at.IsZero() && u.ID < stored {
 				return nil
 			}
-			if replies, err = s.handleUpdate(ctx, bot, u); err != nil {
-				return err
+			if !skip {
+				if replies, err = s.handleUpdate(ctx, bot, u); err != nil {
+					handleFailed = true
+					return err
+				}
 			}
 			return s.telegram.SetOffset(ctx, bot.ID, u.ID+1, s.clock.Now())
 		}); err != nil {
+			if handleFailed && ctx.Err() == nil && !errors.Is(err, ErrLeaseLost) {
+				p.countFailure(u.ID)
+			}
 			return err
+		}
+		if skip {
+			slog.Warn("telegram update skipped after repeated failures", "update_id", u.ID)
+		}
+		if p.failedID == u.ID {
+			p.failedID, p.failures = 0, 0
 		}
 		for _, r := range replies {
 			s.reply(ctx, r.chatID, r.lang, r.key, r.params)
 		}
 	}
 	return nil
+}
+
+func (p *Poller) countFailure(id int64) {
+	if p.failedID != id {
+		p.failedID, p.failures = id, 0
+	}
+	p.failures++
 }
 
 func (s *Service) handleUpdate(ctx context.Context, bot telegram.Bot, u telegram.Update) ([]botReply, error) {

@@ -31,6 +31,9 @@ type fakeUsers struct {
 	langs    map[vo.Id]string
 	// sessions maps a live session token id to its user.
 	sessions map[vo.Id]vo.Id
+	genErr   error
+	// onLock runs inside LockRow, standing in for time spent waiting on it.
+	onLock func()
 }
 
 func newFakeUsers() *fakeUsers {
@@ -40,9 +43,17 @@ func newFakeUsers() *fakeUsers {
 	}
 }
 
-func (f *fakeUsers) LockRow(context.Context, vo.Id) error { return nil }
+func (f *fakeUsers) LockRow(context.Context, vo.Id) error {
+	if f.onLock != nil {
+		f.onLock()
+	}
+	return nil
+}
 
 func (f *fakeUsers) Generation(_ context.Context, userID vo.Id) (int64, error) {
+	if f.genErr != nil {
+		return 0, f.genErr
+	}
 	return f.gens[userID], nil
 }
 

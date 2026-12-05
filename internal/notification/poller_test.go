@@ -305,3 +305,47 @@ func TestPoller_EffectAndOffsetAtomic(t *testing.T) {
 		t.Fatalf("offset = %d", off)
 	}
 }
+
+// An update whose handling keeps failing is confirmed without effect after a
+// few tries, so it cannot hold back the updates behind it.
+func TestPoller_SkipsAnUpdateThatKeepsFailing(t *testing.T) {
+	e := newTgEnv(t)
+	ctx := context.Background()
+	code := e.createCode(t, e.alice, e.aliceSes)
+	stuck := e.update(aliceChat, "private", "/start "+code)
+	next := e.update(bobChat, "private", "hello")
+	e.client.QueueUpdates(stuck, next)
+	boom := errors.New("boom")
+	e.users.genErr = boom
+
+	for i := range 2 {
+		if err := e.poller.RunOnce(ctx, e.fence); !errors.Is(err, boom) {
+			t.Fatalf("run %d: err = %v", i, err)
+		}
+	}
+	// a lost lease is not a failure of the update
+	for range 3 {
+		lost := func(context.Context) error { return notification.ErrLeaseLost }
+		if err := e.poller.RunOnce(ctx, lost); !errors.Is(err, notification.ErrLeaseLost) {
+			t.Fatalf("err = %v", err)
+		}
+	}
+	if err := e.poller.RunOnce(ctx, e.fence); !errors.Is(err, boom) {
+		t.Fatalf("third failure: err = %v", err)
+	}
+	if off, at := e.offset(t); !at.IsZero() {
+		t.Fatalf("offset moved before the skip: %d", off)
+	}
+
+	e.run(t)
+	if p, _ := e.tg.Pairing(ctx, e.alice); p != nil {
+		t.Fatal("the skipped update took effect")
+	}
+	sent := e.client.Sent()
+	if len(sent) != 1 || sent[0].ChatID != bobChat {
+		t.Fatalf("sent = %+v", sent)
+	}
+	if off, _ := e.offset(t); off != next.ID+1 {
+		t.Fatalf("offset = %d, want %d", off, next.ID+1)
+	}
+}

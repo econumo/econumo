@@ -282,3 +282,78 @@ func TestFake(t *testing.T) {
 		t.Fatalf("%v", u)
 	}
 }
+
+func lowerCap(t *testing.T, n int) {
+	t.Helper()
+	old := maxResponseBytes
+	maxResponseBytes = n
+	t.Cleanup(func() { maxResponseBytes = old })
+}
+
+func longUpdate(id int) string {
+	return fmt.Sprintf(`{"update_id":%d,"message":{"text":%q,"chat":{"id":%d,"type":"private"}}}`, id, strings.Repeat("x", 400), id)
+}
+
+func TestClient_GetUpdatesSendsLimitAndHalvesItOverTheCap(t *testing.T) {
+	lowerCap(t, 2000)
+	var limits []float64
+	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		var got map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		limit, _ := got["limit"].(float64)
+		limits = append(limits, limit)
+		items := make([]string, int(limit))
+		for i := range items {
+			items[i] = longUpdate(100 + i)
+		}
+		_, _ = io.WriteString(w, `{"ok":true,"result":[`+strings.Join(items, ",")+`]}`)
+	})
+	ups, err := c.GetUpdates(context.Background(), nil, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(limits) != "[20 10 5 2]" {
+		t.Fatalf("limits = %v", limits)
+	}
+	if len(ups) != 2 || ups[0].ID != 100 || ups[1].ID != 101 || ups[0].ChatID != 100 {
+		t.Fatalf("updates = %+v", ups)
+	}
+}
+
+func TestClient_GetUpdatesSingleUpdateOverTheCapKeepsItsID(t *testing.T) {
+	lowerCap(t, 200)
+	calls := 0
+	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		_, _ = io.WriteString(w, `{"ok":true,"result":[`+longUpdate(77)+`]}`)
+	})
+	ups, err := c.GetUpdates(context.Background(), nil, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 5 || len(ups) != 1 || ups[0] != (Update{ID: 77}) {
+		t.Fatalf("calls %d, updates %+v", calls, ups)
+	}
+}
+
+func TestClient_OtherMethodsOverTheCapAreUnknown(t *testing.T) {
+	lowerCap(t, 50)
+	c := serve(t, reply(200, `{"ok":true,"result":{"id":1,"username":"`+strings.Repeat("b", 100)+`"}}`))
+	if _, err := c.GetMe(context.Background()); !errors.Is(err, ErrUnknown) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestClient_UnreadableUpdateKeepsItsID(t *testing.T) {
+	c := serve(t, reply(200, `{"ok":true,"result":[
+	 {"update_id":10,"message":{"text":"hi","chat":{"id":"not-a-number","type":"private"}}},
+	 {"no_id":true},
+	 {"update_id":11,"message":{"text":"ok","chat":{"id":5,"type":"private"}}}]}`))
+	ups, err := c.GetUpdates(context.Background(), nil, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ups) != 2 || ups[0] != (Update{ID: 10}) || ups[1].ID != 11 || ups[1].ChatID != 5 {
+		t.Fatalf("updates = %+v", ups)
+	}
+}

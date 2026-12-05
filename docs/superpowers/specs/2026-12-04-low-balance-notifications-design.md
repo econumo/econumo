@@ -323,6 +323,11 @@ cover the last included day at 23:59 local and a DST change.
   stored offset older than 6 days (`offset_updated_at`) is first CLEARED in a
   fenced transaction, then the poll omits `offset` (every earlier update was
   already confirmed), and the first committed update sets the new offset.
+- A poll asks for at most 20 updates. A response over the 1 MiB read cap is
+  asked for again with half the limit, down to 1; a single update still over
+  the cap, or one the client cannot read, is returned with its id only, so it
+  is confirmed without effect. An update whose handling fails 3 times in a row
+  (a lost lease does not count) is confirmed without effect and logged.
 - `/stop` removes the link of THAT bot id and chat (if any) and deletes
   pending pairings for that bot and chat. Other messages get a short help
   reply. Non-private chats are ignored.
