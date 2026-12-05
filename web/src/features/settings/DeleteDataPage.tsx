@@ -335,7 +335,11 @@ export function DeleteDataPage() {
             {hasConnections ? (
               <p>
                 {t('user.delete_data.sharing.information')}{' '}
-                <Link to={RouterPage.SETTINGS_CONNECTIONS} className="text-econumo-link underline underline-offset-2">
+                <Link
+                  to={RouterPage.SETTINGS_CONNECTIONS}
+                  className="text-econumo-link underline underline-offset-2"
+                  onClick={() => trackEvent(METRICS.USER_DELETE_DATA_OPEN_SHARING)}
+                >
                   {t('user.delete_data.sharing.action', { page: t('connections.pages.settings.menu_item') })}
                 </Link>
               </p>

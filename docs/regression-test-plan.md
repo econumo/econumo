@@ -3963,6 +3963,11 @@ User C sees none of it.
       after repeated bad codes (429 toast).
 - [ ] Delete the connection (confirm) → shared grants are revoked on both
       sides.
+- [ ] 📱 A read-only account (trial ended, or `user:set-access <email> readonly`) removes a
+      connection from Settings → Shared access → ⋮ → Delete → confirm: it succeeds (no
+      read-only toast), the connection is gone on both sides and the grants are revoked.
+      "Generate invite code" and accepting an invite are still refused with the read-only
+      toast.
 - [ ] Three users: A and B are both members of C's budget. A removes the connection with B: B stays a member of C's budget with their categories and plans.
 - [ ] 📱 A connected user is marked for deletion (user:mark-deleted): the
       partner's Inbox shows "<name>'s data is scheduled for deletion..." under
@@ -4413,9 +4418,12 @@ User C sees none of it.
       than 10 minutes after it, revoke this session from the Sessions list on another device
       (do not sign out here: a deliberate sign-out always clears local data) and open any page
       in this browser: it lands on the sign-in page saying the session expired
-      (`/login?reason=expired`), and after signing in again the cached data and the changes
-      waiting to be sent are still there. Sending a new code from the first step drops that
-      state at once.
+      (`/login?reason=expired`). On that page, before signing in, check in dev tools that the
+      data is still in the browser: the `econumo` IndexedDB database still has rows in
+      `accountTransactions` and `pendingWrites`. (Signing in clears the persisted query cache
+      even for the same user, so checking after sign-in proves nothing.) Then sign in as the
+      same user: the waiting changes are sent. Sending a new code from the first step drops
+      that state at once.
 - [ ] Delete my data, final tap rate-limited (429): with ECONUMO_RATE_LIMIT_IP=1, reach
       "Confirm deletion", then from the same IP send an authenticated `schedule-user-deletion`
       (this session's bearer token) with a well-formed but WRONG code, e.g. `{"code":"000000"}`

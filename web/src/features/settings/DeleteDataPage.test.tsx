@@ -70,6 +70,7 @@ function renderPage(
     [
       { path: '/settings/profile/delete-data', element: <DeleteDataPage /> },
       { path: '/settings/profile', element: <div>Profile page</div> },
+      { path: '/settings/connections', element: <div>Connections page</div> },
     ],
     { initialEntries: ['/settings/profile/delete-data'] },
   )
@@ -295,6 +296,16 @@ describe('the sharing note', () => {
     expect(box.lastElementChild).toBe(text.closest('p'))
     const link = within(box).getByRole('link', { name: linkName })
     expect(link).toHaveAttribute('href', '/settings/connections')
+  })
+
+  it('following the link is tracked once and opens the sharing settings', async () => {
+    server.use(...coreHandlers({ connections: fixtureConnections }))
+    vi.mocked(trackEvent).mockClear()
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('link', { name: linkName }))
+    expect(await screen.findByText('Connections page')).toBeInTheDocument()
+    expect(vi.mocked(trackEvent).mock.calls.filter(([key]) => key === METRICS.USER_DELETE_DATA_OPEN_SHARING)).toHaveLength(1)
   })
 
   it('is absent without connections', async () => {
