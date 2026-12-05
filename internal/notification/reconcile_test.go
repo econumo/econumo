@@ -580,3 +580,25 @@ func TestService_UsersToReconcile(t *testing.T) {
 		t.Fatalf("users = %v", got)
 	}
 }
+
+func TestReconcile_WindowAcrossDSTChange(t *testing.T) {
+	h := newHarness(t, "America/Vancouver")
+	h.addTx(model.TransactionTypeIncome, "50", date(2026, 10, 1), date(2026, 10, 1))
+	last := h.addTx(model.TransactionTypeExpense, "80", date(2026, 11, 3), date(2026, 10, 1))
+	h.addTx(model.TransactionTypeExpense, "500", date(2026, 11, 4), date(2026, 10, 1))
+
+	// Clocks go back on Nov 1; the window still ends after the third day.
+	h.reconcile(h.at(2026, 10, 31, 23, 59))
+	if w := h.facts.windows; len(w) != 1 || !w[0][0].Equal(date(2026, 10, 31)) || !w[0][1].Equal(date(2026, 11, 4)) {
+		t.Fatalf("window = %v, want [2026-10-31, 2026-11-04)", w)
+	}
+	n := h.state(model.NotificationCandidate)
+	if !n.PaymentID.Equal(last) {
+		t.Fatalf("row = %+v", n)
+	}
+
+	h.reconcile(h.at(2026, 11, 1, 23, 30))
+	if w := h.facts.windows[1]; !w[0].Equal(date(2026, 11, 1)) || !w[1].Equal(date(2026, 11, 5)) {
+		t.Fatalf("window after the change = %v, want [2026-11-01, 2026-11-05)", w)
+	}
+}
