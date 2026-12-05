@@ -478,14 +478,43 @@ describe('the code step', () => {
     expect(flagWhenSent).toBeNull()
     expect(markerWhenSent).toBeNull()
     const confirmCall = post.mock.calls.find(([url]) => String(url).includes('confirm-user-deletion'))
-    expect((confirmCall?.[2] as { timeout?: number } | undefined)?.timeout).toBeUndefined()
+    // a check that never answers must not leave Continue disabled for good
+    expect((confirmCall?.[2] as { timeout?: number } | undefined)?.timeout).toBe(30_000)
     expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
     expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
     expect(localStorage.getItem('token')).toBe('tok')
     expect(signOutGate.calls).toBe(0)
     expect(assign).not.toHaveBeenCalled()
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.USER_DELETE_DATA)
+    expect(vi.mocked(trackEvent).mock.calls.filter(([key]) => key === METRICS.USER_DELETE_DATA_CONFIRM_CODE)).toHaveLength(1)
     expect(screen.queryByLabelText('Confirmation code')).not.toBeInTheDocument()
+  })
+
+  it('a check that times out shows the no-response message, keeps the code and enables Continue', async () => {
+    server.use(...stepHandlers(), ...coreHandlers())
+    const post = api.post.bind(api)
+    let confirmConfig: unknown
+    vi.spyOn(api, 'post').mockImplementation((url, data, config) => {
+      if (String(url).includes('confirm-user-deletion')) {
+        confirmConfig = config
+        return Promise.reject(new AxiosError('timeout of 30000ms exceeded', AxiosError.ECONNABORTED))
+      }
+      return post(url, data, config)
+    })
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await goToCode(user)
+    await user.type(screen.getByLabelText('Confirmation code'), '482913')
+    await user.click(continueButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+    expect(confirmConfig).toMatchObject({ timeout: 30_000 })
+    await waitFor(() => expect(continueButton()).toBeEnabled())
+    expect(screen.getByLabelText('Confirmation code')).toHaveValue('482913')
+    expect(screen.queryByRole('heading', { name: 'Confirm deletion' })).not.toBeInTheDocument()
+    expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+    expect(assign).not.toHaveBeenCalled()
   })
 
   it('a wrong code shows the server message as an alert and stays on the step', async () => {
@@ -498,11 +527,13 @@ describe('the code step', () => {
     )
     setToken('tok', 'u1')
     const user = userEvent.setup()
+    vi.mocked(trackEvent).mockClear()
     renderPage()
     await goToCode(user)
     await user.type(screen.getByLabelText('Confirmation code'), '999999')
     await user.click(continueButton())
     expect(await screen.findByRole('alert')).toHaveTextContent('The confirmation code is not valid.')
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.USER_DELETE_DATA_CONFIRM_CODE)
     expect(screen.getByLabelText('Confirmation code')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Confirm deletion' })).not.toBeInTheDocument()
     expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
@@ -741,7 +772,7 @@ describe('the finish step', () => {
     await user.click(await screen.findByRole('button', { name: skipName }))
     await user.click(scheduleButton())
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
-    expect(body).toEqual({})
+    expect(body).toEqual({ code: '482913' })
     expect(downloads).toEqual([])
   })
 })
@@ -1012,7 +1043,7 @@ describe('the schedule request', () => {
     await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
   }
 
-  it('POSTs an empty body, clears the local data and goes to the sign-in page', async () => {
+  it('POSTs the confirmed code, clears the local data and goes to the sign-in page', async () => {
     let body: unknown
     let flagWhenSent: string | null = null
     let markerWhenSent: string | null = null
@@ -1033,7 +1064,7 @@ describe('the schedule request', () => {
     await schedule(user)
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
-    expect(body).toEqual({})
+    expect(body).toEqual({ code: '482913' })
     expect(Number(flagWhenSent)).toBeGreaterThan(0)
     expect(Number(markerWhenSent)).toBeGreaterThan(0)
     expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_DELETE_DATA)
@@ -1073,7 +1104,7 @@ describe('the schedule request', () => {
     renderPage()
     await schedule(user)
     expect(await screen.findByRole('alert')).toHaveTextContent('The code is expired')
-    expect(screen.getByLabelText('Password')).toBeInTheDocument()
+    expect(screen.getByLabelText('Password')).toHaveValue('')
     expect(screen.getByRole('heading', { name: 'What will be deleted' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Send confirmation code' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Schedule deletion' })).not.toBeInTheDocument()
@@ -1262,6 +1293,99 @@ describe('the schedule request', () => {
       expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
       await siblingUnauthorizedRunsCleanup()
     })
+  })
+
+  it('the password and its error are gone once the code is sent, so a restart asks afresh', async () => {
+    let requests = 0
+    server.use(...finishHandlers())
+    server.use(
+      http.post('*/api/v1/user/request-user-deletion', () => {
+        requests++
+        return requests === 1
+          ? HttpResponse.json({ success: false, message: 'Invalid', code: 400, errors: { password: ['Wrong password'] } }, { status: 400 })
+          : okEnvelope()
+      }),
+      http.post('*/api/v1/user/schedule-user-deletion', () =>
+        HttpResponse.json({ success: false, message: 'The code is expired', code: 400, errors: {} }, { status: 400 })),
+    )
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await user.type(screen.getByLabelText('Password'), 'nope')
+    await user.click(screen.getByRole('button', { name: 'Send confirmation code' }))
+    expect(await screen.findByText('Wrong password')).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Password'))
+    await schedule(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('The code is expired')
+    expect(screen.getByLabelText('Password')).toHaveValue('')
+    expect(screen.getByLabelText('Password')).not.toHaveAttribute('aria-invalid')
+    expect(screen.queryByText('Wrong password')).not.toBeInTheDocument()
+  })
+
+  it('after a restart the final request carries the newly confirmed code', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      ...finishHandlers(),
+      http.post('*/api/v1/user/schedule-user-deletion', async ({ request }) => {
+        bodies.push(await request.json())
+        return bodies.length === 1
+          ? HttpResponse.json({ success: false, message: 'The code is expired', code: 400, errors: {} }, { status: 400 })
+          : okEnvelope()
+      }),
+    )
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await schedule(user)
+    await screen.findByRole('alert')
+    await goToCode(user)
+    await user.type(screen.getByLabelText('Confirmation code'), '135790')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    const download = await screen.findByRole('button', { name: 'Download my transactions' })
+    await waitFor(() => expect(download).toBeEnabled())
+    await user.click(download)
+    await screen.findByText('Your transactions were downloaded.')
+    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(bodies).toEqual([{ code: '482913' }, { code: '135790' }])
+  })
+
+  // The unanswered attempt may have landed and marked the user; the second tap
+  // then finds the request consumed. Only the next 401 can tell.
+  it('a refusal after an attempt that got no response keeps the flag; the next 401 finishes the clean-up', async () => {
+    setToken('tok', 'u1')
+    await loadPendingWrites('u1')
+    await mutate((ops) => settleRefused(
+      addChange(ops, { kind: 'limit', budgetId: 'b', elementId: 'e', period: '2026-11-01', amount: '1' }, { key: 'k', seq: 1 }), 'k', 'refused'))
+    let attempts = 0
+    server.use(
+      ...finishHandlers(),
+      http.post('*/api/v1/user/schedule-user-deletion', () => {
+        attempts++
+        return attempts === 1
+          ? HttpResponse.error()
+          : HttpResponse.json({ success: false, message: 'The confirmation code is not valid.', code: 400, errors: {} }, { status: 400 })
+      }),
+      http.get('*/api/v1/secure', () =>
+        HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 })),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await schedule(user)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The confirmation code is not valid.')
+    expect(screen.getByLabelText('Password')).toBeInTheDocument()
+    expect(attempts).toBe(2)
+    expect(Number(localStorage.getItem(CLEANUP_KEY))).toBeGreaterThan(0)
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+    expect(assign).not.toHaveBeenCalled()
+
+    await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(localStorage.getItem('token')).toBeNull()
+    expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    await waitFor(() => expect(getOps()).toHaveLength(0))
   })
 
   it('a 502 keeps the flag and the finish step: the mark may have committed behind the proxy', async () => {

@@ -20,6 +20,7 @@ export const METRICS = {
   USER_CHANGE_EMAIL: 'appUserChangeEmail',
   USER_DELETE_DATA: 'appUserDeleteData',
   USER_DELETE_DATA_SKIP_EXPORT: 'appUserDeleteDataSkipExport',
+  USER_DELETE_DATA_CONFIRM_CODE: 'appUserDeleteDataConfirmCode',
   USER_UPDATE_CURRENCY: 'appUserUpdateCurrency',
   USER_UPDATE_ANALYTICS: 'appUserUpdateAnalytics',
   USER_ANALYTICS_SETTINGS_OPEN: 'appUserAnalyticsSettingsOpen',

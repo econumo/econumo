@@ -4377,10 +4377,15 @@ User C sees none of it.
       An empty or malformed code, and an empty password on the first step, also mark the field
       as invalid with the error as its description. Entering the right code then moves on;
       this browser is still signed in after step 2 (other pages still load).
+- [ ] 📱 Delete my data, step 2 with no answer: block `confirm-user-deletion` so it never answers
+      (or stop a proxy that holds connections) and press Continue: within 30 seconds the page
+      shows "Something went wrong. Please try again.", Continue is enabled again and the code is
+      still in the field; unblock and press Continue: it moves on to "Confirm deletion".
 - [ ] Delete my data, the code's 15 minutes: reach "Confirm deletion", wait 16 minutes after
       pressing Continue, download and press Schedule deletion: the page returns to the first
-      step with "The code is expired" and asks for the password again; nothing is marked, and
-      the new code's steps start over (the download is needed again).
+      step with "The code is expired" and asks for the password again in an empty field (typing
+      does not append to the earlier password, and no earlier password error shows); nothing is
+      marked, and the new code's steps start over (the download is needed again).
 - [ ] Delete my data, session revoked meanwhile: reach "Confirm deletion", download, revoke
       this session from the Sessions list on another device, then press Schedule deletion:
       the sign-in page says the session expired (not that the data will be deleted), signing
@@ -4389,8 +4394,11 @@ User C sees none of it.
 - [ ] Delete my data with the final tap answered 502 (a proxy in front, server stopped right
       after the request): the page shows the error and stays on "Confirm deletion"; any later
       refused request within 10 minutes signs this browser out to "Your data will be deleted…"
-      (the mark may have committed). A refusal (400) drops that state: a later expired session
-      reads as expired.
+      (the mark may have committed). A refusal (400) on a first tap drops that state: a later
+      expired session reads as expired. After a tap that got no answer (dev tools: throttle to
+      offline after the request leaves, or block it), a second tap refused with 400 returns to
+      the first step with the message but keeps that state: if the first tap did mark the
+      account, the next refused request signs this browser out to "Your data will be deleted…".
 - [ ] 📱 Delete my data, "Confirm deletion": with the download failing (block
       `export-transaction-list` or `get-account-list` in the browser's dev tools), the card
       says the download failed, "Schedule deletion" stays disabled and a quieter "Continue

@@ -39,6 +39,8 @@ const EXPORT_TIMEOUT_MS = 5 * 60_000
 const ACCOUNT_LIST_TIMEOUT_MS = 30_000
 // A hung schedule request would keep the in-flight marker set, muting every other 401.
 const SCHEDULE_TIMEOUT_MS = 60_000
+// A check that never answers would keep Continue disabled; repeating it is safe.
+const CONFIRM_TIMEOUT_MS = 30_000
 // The in-flight stamp is a heartbeat: it stays live only while refreshed.
 const IN_FLIGHT_HEARTBEAT_MS = 2_000
 
@@ -82,6 +84,8 @@ export function DeleteDataPage() {
   const [passwordError, setPasswordError] = useState<string | undefined>()
   const [requestError, setRequestError] = useState('')
   const [code, setCode] = useState('')
+  // the final request presents the code again
+  const [confirmedCode, setConfirmedCode] = useState('')
   const [codeError, setCodeError] = useState<string | null>(null)
   const [codeRequestError, setCodeRequestError] = useState('')
   const [scheduleError, setScheduleError] = useState('')
@@ -163,7 +167,12 @@ export function DeleteDataPage() {
     requestDeletion.mutate(
       { password: askPassword ? password : '' },
       {
-        onSuccess: () => setPhase('code'),
+        onSuccess: () => {
+          // nothing later needs it, and a restart must ask for it afresh
+          setPassword('')
+          setPasswordError(undefined)
+          setPhase('code')
+        },
         onError: (err) => {
           const fieldError = apiFieldErrors(err, 'password')?.[0]
           setPasswordError(fieldError)
@@ -186,9 +195,12 @@ export function DeleteDataPage() {
     }
     setCodeError(null)
     confirmDeletion.mutate(
-      { code: trimmed },
+      { code: trimmed, timeout: CONFIRM_TIMEOUT_MS },
       {
-        onSuccess: () => setPhase('finish'),
+        onSuccess: () => {
+          setConfirmedCode(trimmed)
+          setPhase('finish')
+        },
         onError: (err) => setCodeRequestError(apiErrorMessage(err)),
       },
     )
@@ -198,6 +210,7 @@ export function DeleteDataPage() {
   // code, so the later steps start over from the first one.
   const restartAfterRefusal = (message: string) => {
     setCode('')
+    setConfirmedCode('')
     setCodeError(null)
     setCodeRequestError('')
     setScheduleError('')
@@ -225,7 +238,7 @@ export function DeleteDataPage() {
     markInFlight()
     let scheduled = false
     try {
-      await scheduleDeletion.mutateAsync({ timeout: SCHEDULE_TIMEOUT_MS })
+      await scheduleDeletion.mutateAsync({ code: confirmedCode, timeout: SCHEDULE_TIMEOUT_MS })
       scheduled = true
     } catch (err) {
       if (isAxiosError(err) && err.response?.status === 401) {
@@ -238,12 +251,17 @@ export function DeleteDataPage() {
         expireSession()
         return
       }
-      // Only a definite refusal clears the flag: without a response, or with a
-      // 5xx (a proxy's 502/504 can arrive after the commit), the mark may exist.
+      // Only a definite refusal of a first attempt clears the flag: without a
+      // response, or with a 5xx (a proxy's 502/504 can arrive after the commit),
+      // the mark may exist. After an attempt that got no response, a refusal
+      // can be that attempt's own consumed request, so the flag stays and the
+      // next 401 finishes the clean-up.
       const status = isAxiosError(err) ? err.response?.status : undefined
       setScheduling(false)
       if (status !== undefined && status >= 400 && status < 500) {
-        clearCleanupFlag()
+        if (!earlierAttemptPending) {
+          clearCleanupFlag()
+        }
         restartAfterRefusal(apiErrorMessage(err))
         return
       }

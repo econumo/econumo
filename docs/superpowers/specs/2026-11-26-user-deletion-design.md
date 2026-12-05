@@ -159,15 +159,19 @@ an error for the CLI and impossible from the API (no session survives the mark).
   subscription: billing handles it on its side (decided by the product owner after the final
   reviews). Four steps (product owner, 2026-12-05): (1) the password (skipped without one) ->
   (2) "Enter the code": the emailed code and "Continue", an ordinary request to
-  `confirm-user-deletion`; a wrong code is refused here -> (3) "Confirm deletion": the card
+  `confirm-user-deletion` that gives up after 30 seconds (a repeat is safe: the confirm is
+  idempotent), showing the page's no-response message with the code kept in the field; a
+  wrong code is refused here. The password is cleared as soon as step 1 succeeds, so a later
+  return to step 1 asks for it in an empty field -> (3) "Confirm deletion": the card
   "Download your data" offers "Download my transactions"; only a tap downloads the CSV export
   of the transactions in the accounts the user OWNS (existing
   `GET /api/v1/transaction/export-transaction-list`), nothing downloads by itself -> (4) the
   red "Schedule deletion", under the sentence that signing in within the period cancels the
   deletion, locked until the download succeeded, there was nothing to export, or the person
   chose "Continue without the file" (offered only after a failed download); once unlocked it
-  stays unlocked. It calls `schedule-user-deletion`; a refusal (no confirmed code, or its 15
-  minutes passed) returns to step 1 with the server's message, to ask for a new code ->
+  stays unlocked. It calls `schedule-user-deletion` with the code confirmed at step 2; a
+  refusal (no confirmed code, or its 15 minutes passed) returns to step 1 with the server's
+  message, to ask for a new code ->
   local sign-out at once (the
   session is already revoked; a closed tab must not leave cached data behind) -> the sign-in
   page showing "Your data will be deleted in N days. Sign in before then to keep it." with N
@@ -184,7 +188,10 @@ an error for the CLI and impossible from the API (no session survives the mark).
   counts as a failed download), then the CSV. Refused changes do not block. If the tab dies between the server's commit
   and the response, a flag set before the request makes the next refused request finish the
   local clean-up. The flag is a timestamp and counts for ten minutes, so an ordinary expired
-  session later on is never mistaken for a deletion; a sign-in removes it. All of this belongs
+  session later on is never mistaken for a deletion; a sign-in removes it. A refusal (4xx
+  other than 401) removes it only when no earlier attempt was pending: after an attempt that
+  got no response, the refusal can be that attempt's own consumed request (it marked the
+  user), so the flag stays and the next 401 finishes the clean-up. All of this belongs
   to the schedule request (the code check is an ordinary request). While it is in flight, a
   401 on any other request, in any tab, does nothing (its outcome decides): the marker is a
   heartbeat in local storage, refreshed every 2 seconds while the request is in flight (and,
