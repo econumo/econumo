@@ -148,13 +148,20 @@ an error for the CLI and impossible from the API (no session survives the mark).
 - SPA: Settings danger zone, "Delete my data". The first step's box "What will be deleted":
   what gets deleted, that people the user shares with lose access to the shared accounts and
   budgets, and that they keep their own data, which includes transactions the user entered in
-  their accounts and the descriptions of transfers with them. The code step ("Confirm
-  deletion") says, right above its button "Schedule deletion", that signing in within the
-  period cancels it. Nothing is said about a subscription: billing handles
-  it on its side (decided by the product owner after the final reviews). Steps: password -> code -> on the code step, above the
-  code field, the card "Download your data first" offers "Download my transactions"; only a
-  tap downloads the CSV export of the transactions in the accounts the user OWNS (existing
-  `GET /api/v1/transaction/export-transaction-list`), and nothing downloads by itself -> confirm -> local sign-out at once (the
+  their accounts and the descriptions of transfers with them. Nothing is said about a
+  subscription: billing handles it on its side (decided by the product owner after the final
+  reviews). Four steps (product owner, 2026-12-05): (1) the password (skipped without one) ->
+  (2) "Enter the code": the emailed code and "Continue", an ordinary request to
+  `confirm-user-deletion`; a wrong code is refused here -> (3) "Confirm deletion": the card
+  "Download your data" offers "Download my transactions"; only a tap downloads the CSV export
+  of the transactions in the accounts the user OWNS (existing
+  `GET /api/v1/transaction/export-transaction-list`), nothing downloads by itself -> (4) the
+  red "Schedule deletion", under the sentence that signing in within the period cancels the
+  deletion, locked until the download succeeded, there was nothing to export, or the person
+  chose "Continue without the file" (offered only after a failed download); once unlocked it
+  stays unlocked. It calls `schedule-user-deletion`; a refusal (no confirmed code, or its 15
+  minutes passed) returns to step 1 with the server's message, to ask for a new code ->
+  local sign-out at once (the
   session is already revoked; a closed tab must not leave cached data behind) -> the sign-in
   page showing "Your data will be deleted in N days. Sign in before then to keep it." with N
   from `ECONUMO_USER_DELETION_DAYS` (served to the SPA as `USER_DELETION_DAYS` in the runtime
@@ -162,34 +169,36 @@ an error for the CLI and impossible from the API (no session survives the mark).
   request. Sign in before then to keep it." A page pointed at another server (custom API
   host) does not know that server's period and says only "Your data is scheduled for
   deletion. Sign in to keep it."
-  Confirm is refused while the stored offline queue is still loading or changes made offline
-  are still waiting to be sent (sign-out drops them, and the CSV holds server rows only), and
-  while a download is running (the sign-out would cut it off); it never waits for a download
-  to have been attempted. The download button is disabled under the same queue conditions,
+  "Schedule deletion" is also refused while the stored offline queue is still loading or
+  changes made offline are still waiting to be sent (sign-out drops them, and the CSV holds
+  server rows only), and while a download is running (the sign-out would cut it off). The
+  download button is disabled under the same queue conditions,
   offline and while running; a tap fetches the account list fresh (a failed account list
   counts as a failed download), then the CSV. Refused changes do not block. If the tab dies between the server's commit
   and the response, a flag set before the request makes the next refused request finish the
   local clean-up. The flag is a timestamp and counts for ten minutes, so an ordinary expired
-  session later on is never mistaken for a deletion; a sign-in removes it. While the confirm is
-  in flight, a 401 on any other request, in any tab, does nothing (the confirm's outcome
-  decides): the marker is a heartbeat in local storage, refreshed every 2 seconds while the
-  confirm is in flight (and, on success, until the page's own clean-up finished) and live for
-  10 seconds, so a tab that died mid-confirm stops muting 401s within seconds.
+  session later on is never mistaken for a deletion; a sign-in removes it. All of this belongs
+  to the schedule request (the code check is an ordinary request). While it is in flight, a
+  401 on any other request, in any tab, does nothing (its outcome decides): the marker is a
+  heartbeat in local storage, refreshed every 2 seconds while the request is in flight (and,
+  on success, until the page's own clean-up finished) and live for 10 seconds, so a tab that
+  died mid-request stops muting 401s within seconds; the request gives up after 60 seconds.
   Once the deletion is believed committed, a second key records the local clean-up as owed
   until the sign-out finished; the next start of the app finishes the clean-up before
   rendering, so a tab closed midway leaves nothing behind. A sign-in drops the key: from then
   on the stores hold a live session's data, which a later start must not clear. Only a
   definite refusal (a 4xx other than 401) removes the flag, while a 5xx is treated like no
-  response, since a proxy's 502/504 can arrive after the mark committed. The confirm's own
-  401 is read by the page: when a flag from an earlier attempt that got no response was
+  response, since a proxy's 502/504 can arrive after the mark committed. The schedule
+  request's own 401 is read by the page (a schedule that committed but lost its response is
+  answered 401 on a retry): when a flag from an earlier attempt that got no response was
   already pending, it finishes the clean-up; otherwise the session was revoked before this
   attempt and it is an ordinary expired session (nothing is wiped, the offline queue stays).
-  Offline-disabled via `useOnline`. Analytics event on confirm.
-- The CSV download failing does not block deletion, but the UI says so; the same button tries
-  again (which reloads the account list first).
+  Offline-disabled via `useOnline`. Analytics event on a successful schedule.
+- A failed CSV download says so; the same button tries again (which reloads the account list
+  first), and "Continue without the file" lets the person schedule without it.
 - The existing export lists live accounts only (`ListExportAccountsForUser` skips deleted
-  ones). The card says so in plain words: "Before you enter the code, you can download a file
-  with the transactions of your current accounts. Accounts you deleted earlier are not in it."
+  ones). The card no longer says so (product owner, 2026-12-05): "Download a file with the
+  transactions of your accounts. You can schedule the deletion once you have it."
 
 ### 2. Inactivity
 

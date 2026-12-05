@@ -1356,18 +1356,23 @@
         "password": { "label": "Wachtwoord" },
         "submit": { "label": "Bevestigingscode verzenden" }
       },
+      "code": {
+        "header": "Voer de code in",
+        "action": "Doorgaan"
+      },
       "confirm": {
         "header": "Verwijdering bevestigen",
         "information": "We hebben een bevestigingscode naar uw e-mailadres gestuurd.",
         "pending_writes": "Sommige van uw wijzigingen zijn nog niet verzonden. Wacht tot ze verzonden zijn voordat u uw gegevens verwijdert.",
         "action": "Verwijdering inplannen",
         "export": {
-          "title": "Download eerst uw gegevens",
-          "information": "Voordat u de code invoert, kunt u een bestand downloaden met de transacties van uw huidige rekeningen. Rekeningen die u eerder hebt verwijderd, staan er niet in.",
+          "title": "Download uw gegevens",
+          "information": "Download een bestand met de transacties van uw rekeningen. Zodra u het hebt, kunt u de verwijdering inplannen.",
           "action": "Mijn transacties downloaden",
           "done": "Uw transacties zijn gedownload.",
           "failed": "Het downloaden van uw transacties is mislukt.",
-          "none": "U hebt geen eigen rekeningen om te exporteren."
+          "none": "U hebt geen eigen rekeningen om te exporteren.",
+          "skip": "Doorgaan zonder het bestand"
         }
       }
     },

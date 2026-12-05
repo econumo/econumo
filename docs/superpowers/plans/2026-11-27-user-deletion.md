@@ -1195,6 +1195,15 @@ under "Per-user inactivity period".
   the CSV), the same button tries again after a failure, and "Schedule deletion" waits only
   for a running download. Step 3 above and the `export.done`/`export.retry` copy of Task 21
   describe the first, automatic version.
+- **Task 27 (2026-12-05, after Task 26 split the backend):** the page has four steps. "Enter
+  the code" checks the code alone (`confirm-user-deletion`, an ordinary request; a wrong code
+  is refused there); "Confirm deletion" holds the card "Download your data" and "Schedule
+  deletion", which is locked until a download succeeded, there was nothing to export, or
+  "Continue without the file" was chosen after a failure. The flag, the in-flight heartbeat,
+  the 60-second timeout, the owned 401 and the owed clean-up moved from the confirm to
+  `schedule-user-deletion`, and so did the `USER_DELETE_DATA` event; a refused schedule
+  returns to the first step. The Task 25 note's "waits only for a running download" no longer
+  holds.
 
 Decided while building, not by the product owner:
 
@@ -1228,6 +1237,6 @@ Decided against or left for later while the plan was reviewed; none blocks the t
 - **Verification and reset codes are not bound to an address** (the deletion code is). An operator's email change (`user:change-email`) now deletes every outstanding verification, reset, email-change and deletion code in the same transaction, so a code delivered to the old mailbox can no longer prove the new one (or consume its lifetime re-grant).
 - **User row locks inside one wipe are taken in three ascending passes (connected users for an inactive mark, budget members whose pointer is cleared, grantees of owned apps), not one.** A concurrent `DeleteApp` whose grantees overlap can deadlock with a wipe on PostgreSQL; one side is aborted and nothing is lost.
 - **A code issued during an operator's email change.** `user:change-email` deletes the codes already stored; a verification or reset code whose issuance read the old address in the same milliseconds is saved after that sweep and is not fenced.
-- **Delete my data with browser storage that does not answer.** A stored offline queue whose read timed out counts as settled, so the confirm is not blocked for good; changes it held are missing from the CSV and dropped by the sign-out. If the local clean-up itself fails after a confirmed deletion, the page stays on the code step without the redirect; the session is already gone, so a reload lands on sign-in. The clean-up is owed until it finished (`econumo.deletionCleanupOwed`), so the next start of the app finishes it before anything renders. A sign-in drops the owed state, so after a failed resume followed by a sign-in the old account's unsent changes can stay on disk under the old owner's id.
-- **A 401 during an interrupted confirm is read as the deletion.** After a confirm that got no answer (or a 5xx), a 401 within ten minutes clears this browser and shows the deletion notice, though the mark may not have committed.
+- **Delete my data with browser storage that does not answer.** A stored offline queue whose read timed out counts as settled, so "Schedule deletion" is not blocked for good; changes it held are missing from the CSV and dropped by the sign-out. If the local clean-up itself fails after a scheduled deletion, the page stays on the last step without the redirect; the session is already gone, so a reload lands on sign-in. The clean-up is owed until it finished (`econumo.deletionCleanupOwed`), so the next start of the app finishes it before anything renders. A sign-in drops the owed state, so after a failed resume followed by a sign-in the old account's unsent changes can stay on disk under the old owner's id.
+- **A 401 during an interrupted schedule request is read as the deletion.** After a `schedule-user-deletion` that got no answer (or a 5xx), a 401 within ten minutes clears this browser and shows the deletion notice, though the mark may not have committed.
 - **The lock order is proven by Task 14's two-connection tests, not on paper.** If one of them deadlocks or hangs, the stop rule applies.

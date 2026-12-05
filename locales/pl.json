@@ -1356,18 +1356,23 @@
         "password": { "label": "Hasło" },
         "submit": { "label": "Wyślij kod potwierdzający" }
       },
+      "code": {
+        "header": "Wpisz kod",
+        "action": "Dalej"
+      },
       "confirm": {
         "header": "Potwierdź usunięcie",
         "information": "Wysłaliśmy kod potwierdzający na Twój adres e-mail.",
         "pending_writes": "Niektóre Twoje zmiany wciąż czekają na wysłanie. Poczekaj, aż zostaną wysłane, zanim usuniesz dane.",
         "action": "Zaplanuj usunięcie",
         "export": {
-          "title": "Najpierw pobierz swoje dane",
-          "information": "Zanim wpiszesz kod, możesz pobrać plik z transakcjami z Twoich obecnych kont. Kont usuniętych wcześniej w nim nie ma.",
+          "title": "Pobierz swoje dane",
+          "information": "Pobierz plik z transakcjami z Twoich kont. Gdy go pobierzesz, możesz zaplanować usunięcie.",
           "action": "Pobierz moje transakcje",
           "done": "Twoje transakcje zostały pobrane.",
           "failed": "Nie udało się pobrać Twoich transakcji.",
-          "none": "Nie masz własnych kont do wyeksportowania."
+          "none": "Nie masz własnych kont do wyeksportowania.",
+          "skip": "Kontynuuj bez pliku"
         }
       }
     },

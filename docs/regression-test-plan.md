@@ -4352,48 +4352,62 @@ User C sees none of it.
 - [ ] A read-only account (trial ended) can still change the period from that dialog.
 - [ ] ECONUMO_USER_DELETION_DAYS=1: a user marked 2 days ago is gone after the
       daily pass; with the setting at 0 they stay until `user:delete`.
-- [ ] 📱 **Delete my data**: Profile → Delete my data → password → code from the email →
-      the code step is headed "Confirm deletion" and shows "Signing in again before your data is
-      deleted cancels the deletion." right above the button. Nothing downloads by itself: the
-      card "Download your data first", right under "We sent a confirmation code to your
-      email." and above the code field, explains the file and offers "Download my
-      transactions"; tapping it saves the CSV of your own accounts and says "Your transactions
-      were downloaded." (a second tap downloads it again) → Schedule deletion → the sign-in
-      page says in how
-      many days the data will be deleted (the server's ECONUMO_USER_DELETION_DAYS, "in 1 day"
-      for 1).
+- [ ] 📱 **Delete my data**: Profile → Delete my data → password → "Send confirmation code" →
+      step 2 is headed "Enter the code", says "We sent a confirmation code to your email." and
+      has the code field and a "Continue" button in the ordinary (not red) style; the
+      inactivity row and "What will be deleted" are gone. The code from the email → Continue →
+      step 3 is headed "Confirm deletion": the card "Download your data" says "Download a file
+      with the transactions of your accounts. You can schedule the deletion once you have it."
+      (nothing about accounts deleted earlier) and offers "Download my transactions"; nothing
+      downloads by itself. "Schedule deletion" is disabled until the file is saved; tapping
+      the download saves the CSV of your own accounts, says "Your transactions were
+      downloaded." (a second tap downloads it again) and enables "Schedule deletion", which
+      sits right under "Signing in again before your data is deleted cancels the deletion." →
+      Schedule deletion → the sign-in page says in how many days the data will be deleted (the
+      server's ECONUMO_USER_DELETION_DAYS, "in 1 day" for 1).
       Every other device is signed out; signing in again cancels the deletion and nothing is lost.
 - [ ] Delete my data with ECONUMO_USER_DELETION_DAYS=0 (the default): the sign-in page says the
       data will be deleted after a manual review of the request, with no number of days.
 - [ ] Delete my data on a page pointed at another server ("Use a custom server" on sign-in):
       the sign-in page says the data is scheduled for deletion, with no timing at all.
 - [ ] Delete my data, passwordless account (provider sign-in only): no password is asked.
-- [ ] Delete my data: a wrong code is refused; the page stays on the code step and a screen
-      reader announces the error. An empty or malformed code, and an empty password on the
-      first step, also mark the field as invalid with the error as its description.
-- [ ] Delete my data, session revoked meanwhile: reach the code step, revoke this session
-      from the Sessions list on another device, then enter the code
-      and press Schedule deletion: the sign-in page says the session expired (not that the data
-      will be deleted), signing in again shows the account unmarked, and changes refused
-      earlier are still listed under "Not saved" in the Inbox.
-- [ ] Delete my data with the confirm answered 502 (a proxy in front, server stopped right
-      after the request): the page shows the error and stays; any later refused request within
-      10 minutes signs this browser out to "Your data will be deleted…" (the mark may have
-      committed). A wrong code (400) drops that state: a later expired session reads as expired.
-- [ ] 📱 Delete my data, code step: "Schedule deletion" is enabled without any download (typing
-      the code and pressing it schedules the deletion, no file saved). While a download runs,
-      "Download my transactions" shows a spinner and both buttons are disabled; once it ends
-      both enable. While changes made offline are waiting to be sent, both buttons are
-      disabled and the page says why; once they are sent both enable. Offline, both are
-      disabled. After "Schedule deletion" is pressed, "Download my transactions" is disabled
-      too. Changes listed under "Not saved" do not block them.
-- [ ] Delete my data with the account list failing to load (block
-      `get-account-list` in the browser's dev tools) and "Download my transactions" pressed:
-      the card says the download failed, the button and "Schedule deletion" are enabled;
-      unblocking and pressing "Download my transactions" again saves the CSV.
+- [ ] 📱 Delete my data: a wrong code is refused at step 2 ("The confirmation code is not
+      valid."); the page stays on "Enter the code" and a screen reader announces the error.
+      An empty or malformed code, and an empty password on the first step, also mark the field
+      as invalid with the error as its description. Entering the right code then moves on;
+      this browser is still signed in after step 2 (other pages still load).
+- [ ] Delete my data, the code's 15 minutes: reach "Confirm deletion", wait 16 minutes after
+      pressing Continue, download and press Schedule deletion: the page returns to the first
+      step with "The code is expired" and asks for the password again; nothing is marked, and
+      the new code's steps start over (the download is needed again).
+- [ ] Delete my data, session revoked meanwhile: reach "Confirm deletion", download, revoke
+      this session from the Sessions list on another device, then press Schedule deletion:
+      the sign-in page says the session expired (not that the data will be deleted), signing
+      in again shows the account unmarked, and changes refused earlier are still listed under
+      "Not saved" in the Inbox.
+- [ ] Delete my data with the final tap answered 502 (a proxy in front, server stopped right
+      after the request): the page shows the error and stays on "Confirm deletion"; any later
+      refused request within 10 minutes signs this browser out to "Your data will be deleted…"
+      (the mark may have committed). A refusal (400) drops that state: a later expired session
+      reads as expired.
+- [ ] 📱 Delete my data, "Confirm deletion": with the download failing (block
+      `export-transaction-list` or `get-account-list` in the browser's dev tools), the card
+      says the download failed, "Schedule deletion" stays disabled and a quieter "Continue
+      without the file" appears under that line; tapping it enables "Schedule deletion" (which
+      then schedules with no file saved) and the download button still works. Without a
+      failure, and after a successful download, "Continue without the file" is not shown; a
+      download that fails after one succeeded leaves "Schedule deletion" enabled. A user
+      that owns no account sees "You have no accounts of your own to export." and "Schedule
+      deletion" enabled.
+- [ ] 📱 Delete my data, "Confirm deletion": while a download runs, "Download my transactions"
+      shows a spinner and both buttons are disabled. While changes made offline are waiting to
+      be sent, both buttons are disabled and the page says why; once they are sent the
+      download enables. Offline, "Continue" on step 2 and both buttons on step 3 are disabled.
+      After "Schedule deletion" is pressed, "Download my transactions" is disabled too.
+      Changes listed under "Not saved" do not block them.
 - [ ] Delete my data, tab closed at once: press Schedule deletion and close the tab right away,
       before the sign-in page appears; open the app again: it starts on sign-in, or, if the tab
-      closed before the confirm's response arrived, its first refused request once the closed
+      closed before that request's response arrived, its first refused request once the closed
       tab's in-flight stamp has expired (at most 10 seconds; reload if nothing happens) lands on
       the sign-in page saying the data is scheduled for deletion; either way this
       browser holds none of the account's data (dev tools: no `econumo.query-cache` in Local

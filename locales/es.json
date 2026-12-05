@@ -1356,18 +1356,23 @@
         "password": { "label": "Contraseña" },
         "submit": { "label": "Enviar el código de confirmación" }
       },
+      "code": {
+        "header": "Introduce el código",
+        "action": "Continuar"
+      },
       "confirm": {
         "header": "Confirmar la eliminación",
         "information": "Hemos enviado un código de confirmación a tu correo electrónico.",
         "pending_writes": "Algunos de tus cambios aún están pendientes de envío. Espera a que se envíen antes de eliminar tus datos.",
         "action": "Programar la eliminación",
         "export": {
-          "title": "Primero descarga tus datos",
-          "information": "Antes de introducir el código, puedes descargar un archivo con las transacciones de tus cuentas actuales. Las cuentas que eliminaste antes no están incluidas.",
+          "title": "Descarga tus datos",
+          "information": "Descarga un archivo con las transacciones de tus cuentas. Cuando lo tengas, podrás programar la eliminación.",
           "action": "Descargar mis transacciones",
           "done": "Se han descargado tus transacciones.",
           "failed": "No se pudieron descargar tus transacciones.",
-          "none": "No tienes cuentas propias que exportar."
+          "none": "No tienes cuentas propias que exportar.",
+          "skip": "Continuar sin el archivo"
         }
       }
     },

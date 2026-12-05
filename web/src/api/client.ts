@@ -14,15 +14,15 @@ import { resetAnalyticsIdentity } from '@/lib/analytics'
 export const api = axios.create()
 
 export { DELETION_CLEANUP_KEY }
-// A deletion code lives 10 minutes, so a mark cannot commit later than that
-// after its confirm was sent.
+// The mark commits while the server handles the schedule request; a flag older
+// than this belongs to an attempt long settled, not to this 401.
 const DELETION_CLEANUP_WINDOW_MS = 10 * 60_000
 
 let deletionCleanup: Promise<void> | null = null
 
-// While a confirm is in flight its own outcome decides what a revoked session
-// means, so a 401 on another request, in this tab or another, must not
-// pre-empt it. Stored so every tab sees it; a tab closed mid-confirm stops
+// While a schedule request is in flight its own outcome decides what a revoked
+// session means, so a 401 on another request, in this tab or another, must not
+// pre-empt it. Stored so every tab sees it; a tab closed mid-request stops
 // refreshing it, so a reopened app finishes the clean-up on its first 401
 // within seconds.
 export function setDeletionConfirmInFlight(inFlight: boolean): void {
@@ -89,7 +89,7 @@ export async function resumeDeletionCleanup(): Promise<void> {
   }
 }
 
-// True when a deletion confirm was sent recently enough that this 401 can be
+// True when a deletion schedule was sent recently enough that this 401 can be
 // its committed mark; an older flag is dropped so an ordinary expiry months
 // later is not mistaken for a deletion.
 export function deletionConfirmPending(): boolean {
@@ -175,13 +175,13 @@ api.interceptors.response.use(
     // owns the cleanup (removeToken/clearPersistedQueryCache) and the exit itself either way.
     // get-identity-list is a best-effort analytics probe fired without awaiting: it must
     // never be the request that logs someone out, whatever races it.
-    // confirm-user-deletion's 401 is read by DeleteDataPage, which alone knows
+    // schedule-user-deletion's 401 is read by DeleteDataPage, which alone knows
     // whether an earlier attempt of its own may have committed the mark.
     const ownsIts401 = url.includes('/api/v1/user/login-user') || url.includes('/api/v1/oauth/exchange-handoff')
       || url.includes('/api/v1/user/logout-user') || url.includes('/api/v1/oauth/get-identity-list')
-      || url.includes('/api/v1/user/confirm-user-deletion')
+      || url.includes('/api/v1/user/schedule-user-deletion')
     if (status === 401 && !ownsIts401 && deletionConfirmInFlight()) {
-      // left to DeleteDataPage, which settles it when its confirm returns
+      // left to DeleteDataPage, which settles it when its schedule request returns
     } else if (status === 401 && !ownsIts401 && deletionConfirmPending()) {
       finishDeletionCleanup()
     } else if (status === 401 && !ownsIts401) {

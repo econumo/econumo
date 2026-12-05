@@ -5,9 +5,9 @@ const TOKEN_KEY = 'token'
 // checked against it: the clear at sign-in may not have reached a stalled
 // IndexedDB, so the store cannot vouch for the session by itself.
 const SESSION_USER_KEY = 'sessionUserId'
-// Set by a deletion confirm before it is sent (see api/client).
+// Set by a deletion schedule request before it is sent (see api/client).
 export const DELETION_CLEANUP_KEY = 'econumo.deletionCleanup'
-// A heartbeat of a deletion confirm still awaiting its response, in any tab:
+// A heartbeat of a deletion schedule request still awaiting its response, in any tab:
 // the page refreshes it every 2 s, so a stamp older than the live window was
 // left by a tab that died. Background tabs throttle timers to about once a
 // second, well inside the window.
@@ -61,7 +61,7 @@ function startAppLockSession(userId: string | undefined): void {
 
 export function setToken(token: string, userId?: string): void {
   startAppLockSession(userId)
-  // A fresh session is not the one a lost deletion confirm revoked: a later
+  // A fresh session is not the one a lost deletion schedule revoked: a later
   // 401 must read as an ordinary expiry, not as that deletion.
   localStorage.removeItem(DELETION_CLEANUP_KEY)
   // A clean-up still owed after a failed resume must not sign this session out

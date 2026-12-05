@@ -99,12 +99,34 @@ function exportHandler(log: ExportLog, status = 200) {
   })
 }
 
+// the first two steps answered: the code is emailed, and accepted
+function stepHandlers() {
+  return [
+    http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()),
+    http.post('*/api/v1/user/confirm-user-deletion', () => okEnvelope()),
+  ]
+}
+
 async function goToCode(user: ReturnType<typeof userEvent.setup>, withPassword = true) {
   if (withPassword) {
     await user.type(screen.getByLabelText('Password'), 'secret123')
   }
   await user.click(screen.getByRole('button', { name: 'Send confirmation code' }))
   await screen.findByLabelText('Confirmation code')
+}
+
+// vi.waitFor polls on the real timers, so this also works where setInterval is faked
+async function goToFinish(user: ReturnType<typeof userEvent.setup>, { unlock = true } = {}) {
+  await goToCode(user)
+  await user.type(screen.getByLabelText('Confirmation code'), '482913')
+  await user.click(screen.getByRole('button', { name: 'Continue' }))
+  await vi.waitFor(() => expect(screen.getByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument())
+  if (unlock) {
+    const download = screen.getByRole('button', { name: 'Download my transactions' })
+    await vi.waitFor(() => expect(download).toBeEnabled())
+    await user.click(download)
+    await vi.waitFor(() => expect(screen.getByText('Your transactions were downloaded.')).toBeInTheDocument())
+  }
 }
 
 beforeEach(() => {
@@ -164,15 +186,20 @@ describe('the request phase', () => {
 
     await goToCode(user)
     expect(body).toEqual({ password: 'secret123' })
-    expect(screen.getByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
-    expect(screen.getByText('We sent a confirmation code to your email.')).toBeInTheDocument()
-    const cancel = screen.getByText('Signing in again before your data is deleted cancels the deletion.')
-    const action = screen.getByRole('button', { name: 'Schedule deletion' })
-    expect(cancel.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(cancel.nextElementSibling).toBe(action)
+    const heading = screen.getByRole('heading', { name: 'Enter the code' })
+    expect(heading.nextElementSibling).toHaveTextContent('We sent a confirmation code to your email.')
+    expect(screen.queryByRole('heading', { name: 'Confirm deletion' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'What will be deleted' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Schedule deletion' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Download my transactions' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/cancels the deletion/)).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    const action = screen.getByRole('button', { name: 'Continue' })
+    expect(action).toHaveAttribute('type', 'submit')
+    expect(action).toHaveClass('bg-primary')
+    expect(action).not.toHaveClass('text-destructive')
+    expect(log.calls).toEqual([])
 
-    await waitFor(() => expect(action).toBeEnabled())
     await user.type(screen.getByLabelText('Confirmation code'), '12')
     await user.click(action)
     const code = screen.getByLabelText('Confirmation code')
@@ -420,6 +447,283 @@ describe('the inactivity period', () => {
   })
 })
 
+describe('the code step', () => {
+  const continueButton = () => screen.getByRole('button', { name: 'Continue' })
+
+  it('sends exactly the code as an ordinary request and opens the finish step', async () => {
+    let body: unknown
+    let flagWhenSent: string | null = 'unset'
+    let markerWhenSent: string | null = 'unset'
+    server.use(...stepHandlers())
+    server.use(
+      ...coreHandlers(),
+      exportHandler({ calls: [] }),
+      http.post('*/api/v1/user/confirm-user-deletion', async ({ request }) => {
+        body = await request.json()
+        flagWhenSent = localStorage.getItem(CLEANUP_KEY)
+        markerWhenSent = localStorage.getItem(IN_FLIGHT_KEY)
+        return okEnvelope()
+      }),
+    )
+    vi.mocked(trackEvent).mockClear()
+    const post = vi.spyOn(api, 'post')
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await goToCode(user)
+    await user.type(screen.getByLabelText('Confirmation code'), '482913')
+    await user.click(continueButton())
+    expect(await screen.findByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
+    expect(body).toEqual({ code: '482913' })
+    expect(flagWhenSent).toBeNull()
+    expect(markerWhenSent).toBeNull()
+    const confirmCall = post.mock.calls.find(([url]) => String(url).includes('confirm-user-deletion'))
+    expect((confirmCall?.[2] as { timeout?: number } | undefined)?.timeout).toBeUndefined()
+    expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+    expect(localStorage.getItem('token')).toBe('tok')
+    expect(signOutGate.calls).toBe(0)
+    expect(assign).not.toHaveBeenCalled()
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.USER_DELETE_DATA)
+    expect(screen.queryByLabelText('Confirmation code')).not.toBeInTheDocument()
+  })
+
+  it('a wrong code shows the server message as an alert and stays on the step', async () => {
+    server.use(...stepHandlers())
+    server.use(
+      ...coreHandlers(),
+      http.post('*/api/v1/user/confirm-user-deletion', () =>
+        HttpResponse.json({ success: false, message: 'The confirmation code is not valid.', code: 400, errors: {} }, { status: 400 }),
+      ),
+    )
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await goToCode(user)
+    await user.type(screen.getByLabelText('Confirmation code'), '999999')
+    await user.click(continueButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('The confirmation code is not valid.')
+    expect(screen.getByLabelText('Confirmation code')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Confirm deletion' })).not.toBeInTheDocument()
+    expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    expect(localStorage.getItem('token')).toBe('tok')
+    expect(assign).not.toHaveBeenCalled()
+    await waitFor(() => expect(continueButton()).toBeEnabled())
+  })
+
+  it('a second tap after a lost response sends a fresh key and opens the finish step', async () => {
+    const keys: (string | null)[] = []
+    server.use(...stepHandlers())
+    server.use(
+      ...coreHandlers(),
+      http.post('*/api/v1/user/confirm-user-deletion', ({ request }) => {
+        keys.push(request.headers.get('Idempotency-Key'))
+        return keys.length === 1 ? HttpResponse.error() : okEnvelope()
+      }),
+    )
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await goToCode(user)
+    await user.type(screen.getByLabelText('Confirmation code'), '482913')
+    await user.click(continueButton())
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await waitFor(() => expect(continueButton()).toBeEnabled())
+    expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    await user.click(continueButton())
+    expect(await screen.findByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
+    expect(keys).toHaveLength(2)
+    expect(keys[0]).toBeTruthy()
+    expect(keys[1]).toBeTruthy()
+    expect(keys[1]).not.toBe(keys[0])
+  })
+
+  it('a 401 is an ordinary expired session: nothing is wiped', async () => {
+    setToken('tok', 'u1')
+    await loadPendingWrites('u1')
+    await mutate((ops) => settleRefused(
+      addChange(ops, { kind: 'limit', budgetId: 'b', elementId: 'e', period: '2026-11-01', amount: '1' }, { key: 'k', seq: 1 }), 'k', 'refused'))
+    localStorage.setItem('econumo.query-cache', '{"stale":"finances"}')
+    server.use(...stepHandlers())
+    server.use(
+      ...coreHandlers(),
+      http.post('*/api/v1/user/confirm-user-deletion', () =>
+        HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await goToCode(user)
+    await user.type(screen.getByLabelText('Confirmation code'), '482913')
+    await user.click(continueButton())
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=expired'))
+    expect(assign).not.toHaveBeenCalledWith('/login?reason=deletion-scheduled')
+    expect(localStorage.getItem('token')).toBeNull()
+    expect(localStorage.getItem('econumo.query-cache')).toBe('{"stale":"finances"}')
+    expect(signOutGate.calls).toBe(0)
+    expect(getOps()).toHaveLength(1)
+  })
+
+  it('is disabled while the code is being checked', async () => {
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(...stepHandlers())
+    server.use(
+      ...coreHandlers(),
+      http.post('*/api/v1/user/confirm-user-deletion', async () => {
+        await held
+        return okEnvelope()
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await goToCode(user)
+    await user.type(screen.getByLabelText('Confirmation code'), '482913')
+    await user.click(continueButton())
+    await waitFor(() => expect(continueButton()).toBeDisabled())
+    release()
+    expect(await screen.findByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
+  })
+
+  it('is disabled offline', async () => {
+    server.use(...coreHandlers(), ...stepHandlers())
+    const user = userEvent.setup()
+    renderPage()
+    await goToCode(user)
+    expect(continueButton()).toBeEnabled()
+    act(() => onlineManager.setOnline(false))
+    expect(continueButton()).toBeDisabled()
+  })
+})
+
+describe('the finish step', () => {
+  const downloadButton = () => screen.getByRole('button', { name: 'Download my transactions' })
+  const scheduleButton = () => screen.getByRole('button', { name: 'Schedule deletion' })
+  const skipName = 'Continue without the file'
+
+  it('lays out the card, the sentence and the locked final button', async () => {
+    server.use(...coreHandlers({ user: { ...fixtureUser, inactivityMonths: 12, inactivityChoices: [6, 12] } }), exportHandler({ calls: [] }), ...stepHandlers())
+    const user = userEvent.setup()
+    renderPage({ ...fixtureUser, inactivityMonths: 12, inactivityChoices: [6, 12] })
+    await goToFinish(user, { unlock: false })
+    const heading = screen.getByRole('heading', { name: 'Confirm deletion' })
+    const title = screen.getByRole('heading', { name: 'Download your data' })
+    const card = title.parentElement!
+    expect(heading.nextElementSibling).toBe(card)
+    expect(card).toHaveClass('bg-econumo-card')
+    expect(card.firstElementChild).toBe(title)
+    expect(within(card).getByText('Download a file with the transactions of your accounts. You can schedule the deletion once you have it.')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Download my transactions' })).toBe(downloadButton())
+    expect(screen.queryByText(/deleted earlier/)).not.toBeInTheDocument()
+    expect(screen.queryByText('We sent a confirmation code to your email.')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Confirmation code')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'What will be deleted' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Automatic deletion after inactivity/ })).not.toBeInTheDocument()
+    const cancel = screen.getByText('Signing in again before your data is deleted cancels the deletion.')
+    expect(cancel.nextElementSibling).toBe(scheduleButton())
+    expect(scheduleButton()).toHaveAttribute('type', 'submit')
+    expect(scheduleButton()).toHaveClass('text-destructive')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('the final button is locked when the step opens, with no skip control', async () => {
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...stepHandlers())
+    const user = userEvent.setup()
+    renderPage()
+    await goToFinish(user, { unlock: false })
+    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    expect(scheduleButton()).toBeDisabled()
+    expect(screen.queryByRole('button', { name: skipName })).not.toBeInTheDocument()
+  })
+
+  it('a successful download unlocks it; no skip control', async () => {
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...stepHandlers())
+    const user = userEvent.setup()
+    renderPage()
+    await goToFinish(user)
+    expect(scheduleButton()).toBeEnabled()
+    expect(screen.queryByRole('button', { name: skipName })).not.toBeInTheDocument()
+  })
+
+  it('"nothing to export" unlocks it', async () => {
+    server.use(
+      ...coreHandlers({ accounts: [{ ...fixtureAccounts[0], id: 'a-shared', name: 'Partner wallet', owner: partner }] }),
+      exportHandler({ calls: [] }),
+      ...stepHandlers(),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await goToFinish(user, { unlock: false })
+    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    await user.click(downloadButton())
+    expect(await screen.findByText('You have no accounts of your own to export.')).toBeInTheDocument()
+    expect(scheduleButton()).toBeEnabled()
+    expect(screen.queryByRole('button', { name: skipName })).not.toBeInTheDocument()
+  })
+
+  it('after a failed download it stays locked until "Continue without the file"', async () => {
+    const log: ExportLog = { calls: [] }
+    server.use(...coreHandlers(), exportHandler(log, 500), ...stepHandlers())
+    const user = userEvent.setup()
+    renderPage()
+    await goToFinish(user, { unlock: false })
+    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    await user.click(downloadButton())
+    const failed = await screen.findByText('The download of your transactions failed.')
+    expect(scheduleButton()).toBeDisabled()
+    const skip = screen.getByRole('button', { name: skipName })
+    expect(skip).toHaveAttribute('type', 'button')
+    expect(failed.compareDocumentPosition(skip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(skip).not.toHaveClass('text-destructive')
+
+    await user.click(skip)
+    expect(scheduleButton()).toBeEnabled()
+    expect(downloadButton()).toBeEnabled()
+    expect(screen.queryByRole('button', { name: skipName })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('stays unlocked when a download fails after one succeeded', async () => {
+    const log: ExportLog = { calls: [] }
+    server.use(...coreHandlers(), exportHandler(log), ...stepHandlers())
+    const user = userEvent.setup()
+    renderPage()
+    await goToFinish(user)
+    server.use(exportHandler(log, 500))
+    await user.click(downloadButton())
+    expect(await screen.findByText('The download of your transactions failed.')).toBeInTheDocument()
+    expect(scheduleButton()).toBeEnabled()
+    expect(screen.queryByRole('button', { name: skipName })).not.toBeInTheDocument()
+  })
+
+  it('schedules after "Continue without the file", with no file saved', async () => {
+    let body: unknown
+    server.use(
+      ...coreHandlers(),
+      exportHandler({ calls: [] }, 500),
+      ...stepHandlers(),
+      http.post('*/api/v1/user/schedule-user-deletion', async ({ request }) => {
+        body = await request.json()
+        return okEnvelope()
+      }),
+    )
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await goToFinish(user, { unlock: false })
+    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    await user.click(downloadButton())
+    await user.click(await screen.findByRole('button', { name: skipName }))
+    await user.click(scheduleButton())
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(body).toEqual({})
+    expect(downloads).toEqual([])
+  })
+})
+
 describe('the download', () => {
   const downloadName = 'Download my transactions'
   const downloadButton = () => screen.getByRole('button', { name: downloadName })
@@ -439,13 +743,13 @@ describe('the download', () => {
     })
   }
 
-  it('starts nothing when the code step opens', async () => {
+  it('starts nothing when the finish step opens', async () => {
     const log: ExportLog = { calls: [] }
     const accounts = { calls: 0 }
-    server.use(countedAccountList(accounts), ...coreHandlers(), exportHandler(log), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    server.use(countedAccountList(accounts), ...coreHandlers(), exportHandler(log), ...stepHandlers())
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
+    await goToFinish(user, { unlock: false })
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(accounts.calls).toBe(0)
     expect(log.calls).toEqual([])
@@ -453,25 +757,15 @@ describe('the download', () => {
     expect(screen.queryByText(/Your transactions were downloaded/)).not.toBeInTheDocument()
   })
 
-  it('is a card before the code field; a tap downloads the user\'s own accounts with the timeouts, and again on a second tap', async () => {
+  it('a tap downloads the user\'s own accounts with the timeouts, and again on a second tap', async () => {
     const log: ExportLog = { calls: [] }
     const withShared = [...fixtureAccounts, { ...fixtureAccounts[0], id: 'a-shared', name: 'Partner wallet', owner: partner }]
-    server.use(...coreHandlers({ accounts: withShared }), exportHandler(log), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    server.use(...coreHandlers({ accounts: withShared }), exportHandler(log), ...stepHandlers())
     const get = vi.spyOn(api, 'get')
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
-    const title = screen.getByRole('heading', { name: 'Download your data first' })
-    const card = title.parentElement!
-    expect(card).toHaveClass('bg-econumo-card')
-    expect(card.firstElementChild).toBe(title)
-    const explanation = within(card).getByText('Before you enter the code, you can download a file with the transactions of your current accounts. Accounts you deleted earlier are not in it.')
-    expect(within(card).getByRole('button', { name: downloadName })).toBe(downloadButton())
-    const codeInput = screen.getByLabelText('Confirmation code')
-    for (const el of [title, explanation, downloadButton()]) {
-      expect(el.compareDocumentPosition(codeInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    }
-    expect(screen.getByText('We sent a confirmation code to your email.').nextElementSibling).toBe(card)
+    await goToFinish(user, { unlock: false })
+    const card = screen.getByRole('heading', { name: 'Download your data' }).parentElement!
     expect(screen.queryByRole('button', { name: 'Try the download again' })).not.toBeInTheDocument()
 
     await waitFor(() => expect(downloadButton()).toBeEnabled())
@@ -493,14 +787,11 @@ describe('the download', () => {
   it('exports the freshly fetched account list, not the cached one', async () => {
     const log: ExportLog = { calls: [] }
     const fresh = [...fixtureAccounts, { ...fixtureAccounts[0], id: 'a-new', name: 'Made on another device' }]
-    server.use(...coreHandlers({ accounts: fresh }), exportHandler(log), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    server.use(...coreHandlers({ accounts: fresh }), exportHandler(log), ...stepHandlers())
     const user = userEvent.setup()
     const { queryClient } = renderPage()
     queryClient.setQueryData(queryKeys.accounts, fixtureAccounts)
-    await goToCode(user)
-    await waitFor(() => expect(downloadButton()).toBeEnabled())
-    await user.click(downloadButton())
-    expect(await screen.findByText('Your transactions were downloaded.')).toBeInTheDocument()
+    await goToFinish(user)
     expect(log.calls).toHaveLength(1)
     expect(log.calls[0].split(',').sort()).toEqual(['a-hidden', 'a-new', 'a1', 'a2', 'a3'])
   })
@@ -510,11 +801,11 @@ describe('the download', () => {
     server.use(
       ...coreHandlers({ accounts: [{ ...fixtureAccounts[0], id: 'a-shared', name: 'Partner wallet', owner: partner }] }),
       exportHandler(log),
-      http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()),
+      ...stepHandlers(),
     )
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
+    await goToFinish(user, { unlock: false })
     await waitFor(() => expect(downloadButton()).toBeEnabled())
     await user.click(downloadButton())
     expect(await screen.findByText('You have no accounts of your own to export.')).toBeInTheDocument()
@@ -525,15 +816,15 @@ describe('the download', () => {
     const log: ExportLog = { calls: [] }
     const accounts = { calls: 0 }
     let mode: 'ok' | 'network' = 'network'
-    server.use(countedAccountList(accounts, () => mode), ...coreHandlers(), exportHandler(log), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    server.use(countedAccountList(accounts, () => mode), ...coreHandlers(), exportHandler(log), ...stepHandlers())
     const user = userEvent.setup()
     renderPage(fixtureUser, createAppQueryClient())
-    await goToCode(user)
+    await goToFinish(user, { unlock: false })
     await waitFor(() => expect(downloadButton()).toBeEnabled())
     await user.click(downloadButton())
     expect(await screen.findByText('The download of your transactions failed.')).toBeInTheDocument()
     expect(downloadButton()).toBeEnabled()
-    expect(scheduleButton()).toBeEnabled()
+    expect(scheduleButton()).toBeDisabled()
     expect(log.calls).toEqual([])
 
     mode = 'ok'
@@ -542,15 +833,16 @@ describe('the download', () => {
     expect(screen.queryByText('The download of your transactions failed.')).not.toBeInTheDocument()
     expect(accounts.calls).toBe(2)
     expect(log.calls).toEqual(['a1,a2,a3,a-hidden'])
+    expect(scheduleButton()).toBeEnabled()
   })
 
   it('a failed account list over cached accounts is a failed download', async () => {
     const log: ExportLog = { calls: [] }
-    server.use(countedAccountList({ calls: 0 }, () => '500'), ...coreHandlers(), exportHandler(log), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    server.use(countedAccountList({ calls: 0 }, () => '500'), ...coreHandlers(), exportHandler(log), ...stepHandlers())
     const user = userEvent.setup()
     const { queryClient } = renderPage()
     queryClient.setQueryData(queryKeys.accounts, fixtureAccounts)
-    await goToCode(user)
+    await goToFinish(user, { unlock: false })
     await waitFor(() => expect(downloadButton()).toBeEnabled())
     await user.click(downloadButton())
     expect(await screen.findByText('The download of your transactions failed.')).toBeInTheDocument()
@@ -559,20 +851,21 @@ describe('the download', () => {
 
   it('a failed file request shows the failure and the button works again', async () => {
     const log: ExportLog = { calls: [] }
-    server.use(...coreHandlers(), exportHandler(log, 500), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    server.use(...coreHandlers(), exportHandler(log, 500), ...stepHandlers())
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
+    await goToFinish(user, { unlock: false })
     await waitFor(() => expect(downloadButton()).toBeEnabled())
     await user.click(downloadButton())
     expect(await screen.findByText('The download of your transactions failed.')).toBeInTheDocument()
     expect(downloadButton()).toBeEnabled()
-    expect(scheduleButton()).toBeEnabled()
+    expect(scheduleButton()).toBeDisabled()
 
     server.use(exportHandler(log))
     await user.click(downloadButton())
     expect(await screen.findByText('Your transactions were downloaded.')).toBeInTheDocument()
     expect(log.calls).toHaveLength(2)
+    expect(scheduleButton()).toBeEnabled()
   })
 
   it('disables both buttons while a download runs', async () => {
@@ -580,41 +873,45 @@ describe('the download', () => {
     const exportReady = new Promise<void>((resolve) => {
       releaseExport = resolve
     })
+    let held = false
     server.use(
       ...coreHandlers(),
       http.get('*/api/v1/transaction/export-transaction-list', async () => {
-        await exportReady
+        if (held) {
+          await exportReady
+        }
         return new HttpResponse('transaction_id\n', { headers: { 'Content-Type': 'text/csv; charset=UTF-8' } })
       }),
-      http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()),
+      ...stepHandlers(),
     )
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
-    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    await goToFinish(user)
+    held = true
     await user.click(downloadButton())
     await waitFor(() => expect(downloadButton()).toBeDisabled())
     expect(downloadButton()).toHaveAttribute('aria-busy', 'true')
     expect(scheduleButton()).toBeDisabled()
     releaseExport()
-    expect(await screen.findByText('Your transactions were downloaded.')).toBeInTheDocument()
-    expect(downloadButton()).toBeEnabled()
+    await waitFor(() => expect(downloadButton()).toBeEnabled())
     expect(downloadButton()).not.toHaveAttribute('aria-busy')
     expect(scheduleButton()).toBeEnabled()
   })
 
   it('is disabled while the stored queue is loading', async () => {
     queueOverride.settled = false
-    server.use(...coreHandlers(), exportHandler({ calls: [] }), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...stepHandlers())
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
+    await goToFinish(user, { unlock: false })
     expect(downloadButton()).toBeDisabled()
     expect(scheduleButton()).toBeDisabled()
     queueOverride.settled = undefined
     act(() => onlineManager.setOnline(false))
     act(() => onlineManager.setOnline(true))
     await waitFor(() => expect(downloadButton()).toBeEnabled())
+    await user.click(downloadButton())
+    expect(await screen.findByText('Your transactions were downloaded.')).toBeInTheDocument()
     expect(scheduleButton()).toBeEnabled()
   })
 
@@ -622,21 +919,21 @@ describe('the download', () => {
     setToken('tok', 'u1')
     await loadPendingWrites('u1')
     await mutate((ops) => addChange(ops, { kind: 'limit', budgetId: 'b', elementId: 'e', period: '2026-11-01', amount: '1' }, { key: 'k', seq: 1 }))
-    server.use(...coreHandlers(), exportHandler({ calls: [] }), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...stepHandlers())
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
+    await goToFinish(user, { unlock: false })
     expect(screen.getByText(/Some of your changes are still waiting to be sent/)).toBeInTheDocument()
     expect(downloadButton()).toBeDisabled()
     expect(scheduleButton()).toBeDisabled()
   })
 
   it('is disabled offline', async () => {
-    server.use(...coreHandlers(), exportHandler({ calls: [] }), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...stepHandlers())
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
-    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    await goToFinish(user)
+    expect(scheduleButton()).toBeEnabled()
     act(() => onlineManager.setOnline(false))
     expect(downloadButton()).toBeDisabled()
     expect(scheduleButton()).toBeDisabled()
@@ -645,10 +942,10 @@ describe('the download', () => {
   it('tracks a successful download only', async () => {
     vi.mocked(trackEvent).mockClear()
     const log: ExportLog = { calls: [] }
-    server.use(...coreHandlers(), exportHandler(log, 500), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+    server.use(...coreHandlers(), exportHandler(log, 500), ...stepHandlers())
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
+    await goToFinish(user, { unlock: false })
     await waitFor(() => expect(downloadButton()).toBeEnabled())
     await user.click(downloadButton())
     expect(await screen.findByText('The download of your transactions failed.')).toBeInTheDocument()
@@ -661,86 +958,63 @@ describe('the download', () => {
     expect(vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.TRANSACTION_EXPORT)).toHaveLength(1)
   })
 
-  it('a tap does not submit the code form', async () => {
-    let confirms = 0
+  it('a tap does not submit the schedule form', async () => {
+    let schedules = 0
     server.use(
       ...coreHandlers(),
       exportHandler({ calls: [] }),
-      http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()),
-      http.post('*/api/v1/user/confirm-user-deletion', () => {
-        confirms++
+      ...stepHandlers(),
+      http.post('*/api/v1/user/schedule-user-deletion', () => {
+        schedules++
         return okEnvelope()
       }),
     )
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
-    await user.type(screen.getByLabelText('Confirmation code'), '482913')
-    await waitFor(() => expect(downloadButton()).toBeEnabled())
+    await goToFinish(user)
     await user.click(downloadButton())
-    expect(await screen.findByText('Your transactions were downloaded.')).toBeInTheDocument()
-    expect(confirms).toBe(0)
+    await waitFor(() => expect(downloads).toHaveLength(2))
+    expect(schedules).toBe(0)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(assign).not.toHaveBeenCalled()
   })
-
-  it('deleting without a download is allowed', async () => {
-    const log: ExportLog = { calls: [] }
-    let body: unknown
-    server.use(
-      ...coreHandlers(),
-      exportHandler(log),
-      http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()),
-      http.post('*/api/v1/user/confirm-user-deletion', async ({ request }) => {
-        body = await request.json()
-        return okEnvelope()
-      }),
-    )
-    setToken('tok', 'u1')
-    const user = userEvent.setup()
-    renderPage()
-    await goToCode(user)
-    await waitFor(() => expect(scheduleButton()).toBeEnabled())
-    await user.type(screen.getByLabelText('Confirmation code'), '482913')
-    await user.click(scheduleButton())
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
-    expect(body).toEqual({ code: '482913' })
-    expect(log.calls).toEqual([])
-    expect(downloads).toEqual([])
-  })
 })
 
-describe('the confirm', () => {
-  function codePhaseHandlers() {
-    return [...coreHandlers(), exportHandler({ calls: [] }), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope())]
+describe('the schedule request', () => {
+  function finishHandlers() {
+    return [...coreHandlers(), exportHandler({ calls: [] }), ...stepHandlers()]
   }
 
-  it('POSTs the code, clears the local data and goes to the sign-in page', async () => {
+  async function schedule(user: ReturnType<typeof userEvent.setup>) {
+    await goToFinish(user)
+    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+  }
+
+  it('POSTs an empty body, clears the local data and goes to the sign-in page', async () => {
     let body: unknown
     let flagWhenSent: string | null = null
     let markerWhenSent: string | null = null
     server.use(
-      ...codePhaseHandlers(),
-      http.post('*/api/v1/user/confirm-user-deletion', async ({ request }) => {
+      ...finishHandlers(),
+      http.post('*/api/v1/user/schedule-user-deletion', async ({ request }) => {
         body = await request.json()
         flagWhenSent = localStorage.getItem(CLEANUP_KEY)
         markerWhenSent = localStorage.getItem(IN_FLIGHT_KEY)
         return okEnvelope()
       }),
     )
+    vi.mocked(trackEvent).mockClear()
     setToken('tok', 'u1')
     localStorage.setItem('econumo.query-cache', '{"stale":"finances"}')
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
-    await user.type(screen.getByLabelText('Confirmation code'), '482913')
-    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+    await schedule(user)
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
-    expect(body).toEqual({ code: '482913' })
+    expect(body).toEqual({})
     expect(Number(flagWhenSent)).toBeGreaterThan(0)
     expect(Number(markerWhenSent)).toBeGreaterThan(0)
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_DELETE_DATA)
     expect(signOutGate.owedAtStart).toHaveLength(1)
     expect(Number(signOutGate.owedAtStart[0])).toBeGreaterThan(0)
     expect(localStorage.getItem('token')).toBeNull()
@@ -750,16 +1024,13 @@ describe('the confirm', () => {
     expect(localStorage.getItem(OWED_KEY)).toBeNull()
   })
 
-  it('a failed local sign-out after the confirm leaves the clean-up owed to the next start', async () => {
+  it('a failed local sign-out after the schedule leaves the clean-up owed to the next start', async () => {
     signOutGate.fail = true
-    server.use(...codePhaseHandlers(), http.post('*/api/v1/user/confirm-user-deletion', () => okEnvelope()))
+    server.use(...finishHandlers(), http.post('*/api/v1/user/schedule-user-deletion', () => okEnvelope()))
     setToken('tok', 'u1')
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
-    await user.type(screen.getByLabelText('Confirmation code'), '482913')
-    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+    await schedule(user)
     await waitFor(() => expect(signOutGate.calls).toBe(1))
     await waitFor(() => expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull())
     expect(Number(localStorage.getItem(OWED_KEY))).toBeGreaterThan(0)
@@ -767,60 +1038,63 @@ describe('the confirm', () => {
     expect(assign).not.toHaveBeenCalled()
   })
 
-  it('a refused code shows the server message, stays on the code phase and drops the flag', async () => {
+  it('a refusal returns to the first step with the server message and drops the flag', async () => {
     server.use(
-      ...codePhaseHandlers(),
-      http.post('*/api/v1/user/confirm-user-deletion', () =>
-        HttpResponse.json({ success: false, message: 'The confirmation code is not valid.', code: 400, errors: {} }, { status: 400 }),
+      ...finishHandlers(),
+      http.post('*/api/v1/user/schedule-user-deletion', () =>
+        HttpResponse.json({ success: false, message: 'The code is expired', code: 400, errors: {} }, { status: 400 }),
       ),
     )
+    vi.mocked(trackEvent).mockClear()
     setToken('tok', 'u1')
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
-    await user.type(screen.getByLabelText('Confirmation code'), '999999')
-    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
-    expect(await screen.findByText('The confirmation code is not valid.')).toBeInTheDocument()
-    expect(screen.getByRole('alert')).toHaveTextContent('The confirmation code is not valid.')
-    expect(screen.getByLabelText('Confirmation code')).toBeInTheDocument()
+    await schedule(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('The code is expired')
+    expect(screen.getByLabelText('Password')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'What will be deleted' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send confirmation code' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Schedule deletion' })).not.toBeInTheDocument()
     expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
     expect(localStorage.getItem('token')).toBe('tok')
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.USER_DELETE_DATA)
     expect(assign).not.toHaveBeenCalled()
-  })
 
-  it('is disabled while a change waits to be sent', async () => {
-    setToken('tok', 'u1')
-    await loadPendingWrites('u1')
-    await mutate((ops) => addChange(ops, { kind: 'limit', budgetId: 'b', elementId: 'e', period: '2026-11-01', amount: '1' }, { key: 'k', seq: 1 }))
-    server.use(...codePhaseHandlers())
-    const user = userEvent.setup()
-    renderPage()
+    // a new code starts the later steps afresh: the code field is empty, the final button locked again
     await goToCode(user)
-    expect(screen.getByText(/Some of your changes are still waiting to be sent/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Confirmation code')).toHaveValue('')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('Confirmation code'), '482913')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByRole('heading', { name: 'Confirm deletion' })
+    expect(screen.queryByText('Your transactions were downloaded.')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeDisabled()
   })
 
-  it('is enabled with the queue empty', async () => {
+  it('is disabled when a change starts waiting to be sent after the download', async () => {
     setToken('tok', 'u1')
     await loadPendingWrites('u1')
-    server.use(...codePhaseHandlers())
+    server.use(...finishHandlers())
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
+    await goToFinish(user)
     expect(screen.queryByText(/Some of your changes are still waiting to be sent/)).not.toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
+    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled()
+    await act(() => mutate((ops) => addChange(ops, { kind: 'limit', budgetId: 'b', elementId: 'e', period: '2026-11-01', amount: '1' }, { key: 'k', seq: 1 })))
+    expect(await screen.findByText(/Some of your changes are still waiting to be sent/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeDisabled()
   })
 
-  it('a refused change does not block Confirm', async () => {
+  it('a refused change does not block it', async () => {
     setToken('tok', 'u1')
     await loadPendingWrites('u1')
     await mutate((ops) => settleRefused(
       addChange(ops, { kind: 'limit', budgetId: 'b', elementId: 'e', period: '2026-11-01', amount: '1' }, { key: 'k', seq: 1 }), 'k', 'refused'))
-    server.use(...codePhaseHandlers())
+    server.use(...finishHandlers())
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
+    await goToFinish(user)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
   })
 
@@ -831,17 +1105,14 @@ describe('the confirm', () => {
       addChange(ops, { kind: 'limit', budgetId: 'b', elementId: 'e', period: '2026-11-01', amount: '1' }, { key: 'k', seq: 1 }), 'k', 'refused'))
     localStorage.setItem('econumo.query-cache', '{"stale":"finances"}')
     server.use(
-      ...codePhaseHandlers(),
-      http.post('*/api/v1/user/confirm-user-deletion', () =>
+      ...finishHandlers(),
+      http.post('*/api/v1/user/schedule-user-deletion', () =>
         HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 }),
       ),
     )
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
-    await user.type(screen.getByLabelText('Confirmation code'), '482913')
-    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+    await schedule(user)
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=expired'))
     expect(assign).not.toHaveBeenCalledWith('/login?reason=deletion-scheduled')
@@ -851,21 +1122,21 @@ describe('the confirm', () => {
     expect(getOps()).toHaveLength(1)
   })
 
-  it('a 401 on another request while the confirm is in flight wipes nothing; the confirm decides', async () => {
+  it('a 401 on another request while the schedule is in flight wipes nothing; the schedule decides', async () => {
     setToken('tok', 'u1')
     await loadPendingWrites('u1')
     await mutate((ops) => settleRefused(
       addChange(ops, { kind: 'limit', budgetId: 'b', elementId: 'e', period: '2026-11-01', amount: '1' }, { key: 'k', seq: 1 }), 'k', 'refused'))
-    let releaseConfirm: () => void = () => {}
-    const confirmHeld = new Promise<void>((resolve) => {
-      releaseConfirm = resolve
+    let releaseSchedule: () => void = () => {}
+    const scheduleHeld = new Promise<void>((resolve) => {
+      releaseSchedule = resolve
     })
-    let confirmArrived = false
+    let scheduleArrived = false
     server.use(
-      ...codePhaseHandlers(),
-      http.post('*/api/v1/user/confirm-user-deletion', async () => {
-        confirmArrived = true
-        await confirmHeld
+      ...finishHandlers(),
+      http.post('*/api/v1/user/schedule-user-deletion', async () => {
+        scheduleArrived = true
+        await scheduleHeld
         return HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 })
       }),
       http.get('*/api/v1/secure', () =>
@@ -874,12 +1145,9 @@ describe('the confirm', () => {
     )
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
-    await user.type(screen.getByLabelText('Confirmation code'), '482913')
-    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
-    await waitFor(() => expect(confirmArrived).toBe(true))
-    // a download started now would be cut off by the sign-out that follows the confirm
+    await schedule(user)
+    await waitFor(() => expect(scheduleArrived).toBe(true))
+    // a download started now would be cut off by the sign-out that follows the schedule
     expect(screen.getByRole('button', { name: 'Download my transactions' })).toBeDisabled()
 
     await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
@@ -887,14 +1155,14 @@ describe('the confirm', () => {
     expect(assign).not.toHaveBeenCalled()
     expect(getOps()).toHaveLength(1)
 
-    releaseConfirm()
+    releaseSchedule()
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=expired'))
     expect(assign).not.toHaveBeenCalledWith('/login?reason=deletion-scheduled')
     expect(getOps()).toHaveLength(1)
   })
 
-  describe('the in-flight marker is cleared once the confirm settles', () => {
-    // a 401 elsewhere with a fresh flag finishes the clean-up only when no confirm is in flight
+  describe('the in-flight marker is cleared once the schedule settles', () => {
+    // a 401 elsewhere with a fresh flag finishes the clean-up only when no schedule is in flight
     async function siblingUnauthorizedRunsCleanup() {
       server.use(http.get('*/api/v1/secure', () =>
         HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 })))
@@ -904,15 +1172,12 @@ describe('the confirm', () => {
       await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
     }
 
-    async function confirmWith(response: () => Response) {
-      server.use(...codePhaseHandlers(), http.post('*/api/v1/user/confirm-user-deletion', response))
+    async function scheduleWith(response: () => Response) {
+      server.use(...finishHandlers(), http.post('*/api/v1/user/schedule-user-deletion', response))
       setToken('tok', 'u1')
       const user = userEvent.setup()
       renderPage()
-      await goToCode(user)
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
-      await user.type(screen.getByLabelText('Confirmation code'), '482913')
-      await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+      await schedule(user)
     }
 
     it('after a success, only once the page finished its own clean-up', async () => {
@@ -922,7 +1187,7 @@ describe('the confirm', () => {
       })
       server.use(http.get('*/api/v1/secure', () =>
         HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 })))
-      await confirmWith(() => okEnvelope())
+      await scheduleWith(() => okEnvelope())
       await waitFor(() => expect(signOutGate.calls).toBe(1))
       expect(localStorage.getItem(IN_FLIGHT_KEY)).not.toBeNull()
       expect(localStorage.getItem(OWED_KEY)).not.toBeNull()
@@ -941,27 +1206,28 @@ describe('the confirm', () => {
       await siblingUnauthorizedRunsCleanup()
     })
 
-    it('after a timed-out confirm, which keeps the flag', async () => {
+    it('after a timed-out schedule, which keeps the flag', async () => {
       const post = api.post.bind(api)
-      let confirmConfig: unknown
+      let scheduleConfig: unknown
       vi.spyOn(api, 'post').mockImplementation((url, data, config) => {
-        if (String(url).includes('confirm-user-deletion')) {
-          confirmConfig = config
+        if (String(url).includes('schedule-user-deletion')) {
+          scheduleConfig = config
           return Promise.reject(new AxiosError('timeout of 60000ms exceeded', AxiosError.ECONNABORTED))
         }
         return post(url, data, config)
       })
-      await confirmWith(() => okEnvelope())
+      await scheduleWith(() => okEnvelope())
       expect(await screen.findByText(/timeout|Something went wrong|try again/i)).toBeInTheDocument()
-      expect(confirmConfig).toMatchObject({ timeout: 60_000 })
+      expect(scheduleConfig).toMatchObject({ timeout: 60_000 })
+      expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled()
       expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
       expect(Number(localStorage.getItem(CLEANUP_KEY))).toBeGreaterThan(0)
       expect(assign).not.toHaveBeenCalled()
       await siblingUnauthorizedRunsCleanup()
     })
 
-    it('after a refused code', async () => {
-      await confirmWith(() =>
+    it('after a refusal', async () => {
+      await scheduleWith(() =>
         HttpResponse.json({ success: false, message: 'The confirmation code is not valid.', code: 400, errors: {} }, { status: 400 }))
       expect(await screen.findByText('The confirmation code is not valid.')).toBeInTheDocument()
       expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
@@ -969,27 +1235,28 @@ describe('the confirm', () => {
     })
 
     it('after a network error', async () => {
-      await confirmWith(() => HttpResponse.error())
+      await scheduleWith(() => HttpResponse.error())
       await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
       expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
       await siblingUnauthorizedRunsCleanup()
     })
   })
 
-  it('a 502 keeps the flag: the mark may have committed behind the proxy', async () => {
+  it('a 502 keeps the flag and the finish step: the mark may have committed behind the proxy', async () => {
     server.use(
-      ...codePhaseHandlers(),
-      http.post('*/api/v1/user/confirm-user-deletion', () =>
+      ...finishHandlers(),
+      http.post('*/api/v1/user/schedule-user-deletion', () =>
         HttpResponse.json({ success: false, message: 'Bad gateway', code: 0, exceptionType: 'x' }, { status: 502 })),
     )
     setToken('tok', 'u1')
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
+    await schedule(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bad gateway')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
-    await user.type(screen.getByLabelText('Confirmation code'), '482913')
-    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
+    expect(screen.getByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
+    const cancel = screen.getByText('Signing in again before your data is deleted cancels the deletion.')
+    expect(cancel.nextElementSibling).toBe(screen.getByRole('button', { name: 'Schedule deletion' }))
     expect(Number(localStorage.getItem(CLEANUP_KEY))).toBeGreaterThan(0)
     expect(assign).not.toHaveBeenCalled()
   })
@@ -1000,10 +1267,12 @@ describe('the confirm', () => {
     await mutate((ops) => settleRefused(
       addChange(ops, { kind: 'limit', budgetId: 'b', elementId: 'e', period: '2026-11-01', amount: '1' }, { key: 'k', seq: 1 }), 'k', 'refused'))
     let attempts = 0
+    const keys: (string | null)[] = []
     server.use(
-      ...codePhaseHandlers(),
-      http.post('*/api/v1/user/confirm-user-deletion', () => {
+      ...finishHandlers(),
+      http.post('*/api/v1/user/schedule-user-deletion', ({ request }) => {
         attempts++
+        keys.push(request.headers.get('Idempotency-Key'))
         if (attempts === 1) {
           return HttpResponse.error()
         }
@@ -1012,10 +1281,7 @@ describe('the confirm', () => {
     )
     const user = userEvent.setup()
     renderPage()
-    await goToCode(user)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
-    await user.type(screen.getByLabelText('Confirmation code'), '482913')
-    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+    await schedule(user)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
     expect(Number(localStorage.getItem(CLEANUP_KEY))).toBeGreaterThan(0)
     expect(assign).not.toHaveBeenCalled()
@@ -1023,6 +1289,7 @@ describe('the confirm', () => {
     await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
     expect(attempts).toBe(2)
+    expect(keys[1]).not.toBe(keys[0])
     expect(localStorage.getItem('token')).toBeNull()
     expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
     await waitFor(() => expect(getOps()).toHaveLength(0))
@@ -1039,16 +1306,15 @@ describe('the in-flight heartbeat', () => {
     vi.useRealTimers()
   })
 
-  const handlers = () => [...coreHandlers(), exportHandler({ calls: [] }), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope())]
+  const handlers = () => [...coreHandlers(), exportHandler({ calls: [] }), ...stepHandlers()]
 
-  async function startConfirm(response: () => Response | Promise<Response>) {
-    server.use(...handlers(), http.post('*/api/v1/user/confirm-user-deletion', response))
+  async function startSchedule(response: () => Response | Promise<Response>) {
+    server.use(...handlers(), http.post('*/api/v1/user/schedule-user-deletion', response))
     setToken('tok', 'u1')
     const user = userEvent.setup()
     const page = renderPage()
-    await goToCode(user)
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
-    await user.type(screen.getByLabelText('Confirmation code'), '482913')
+    await goToFinish(user)
+    expect(vi.getTimerCount()).toBe(0)
     await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
     return page
   }
@@ -1061,10 +1327,31 @@ describe('the in-flight heartbeat', () => {
     return { gate, release }
   }
 
-  it('refreshes the stamp every 2 seconds while the confirm is held, then stops on success', async () => {
+  it('does not beat while the code is checked', async () => {
     const { gate, release } = held()
     let arrived = false
-    await startConfirm(async () => {
+    server.use(...handlers())
+    server.use(http.post('*/api/v1/user/confirm-user-deletion', async () => {
+      arrived = true
+      await gate
+      return okEnvelope()
+    }))
+    const user = userEvent.setup()
+    renderPage()
+    await goToCode(user)
+    await user.type(screen.getByLabelText('Confirmation code'), '482913')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await vi.waitFor(() => expect(arrived).toBe(true))
+    expect(vi.getTimerCount()).toBe(0)
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+    release()
+    await vi.waitFor(() => expect(screen.getByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument())
+  })
+
+  it('refreshes the stamp every 2 seconds while the schedule is held, then stops on success', async () => {
+    const { gate, release } = held()
+    let arrived = false
+    await startSchedule(async () => {
       arrived = true
       await gate
       return okEnvelope()
@@ -1081,8 +1368,8 @@ describe('the in-flight heartbeat', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('stops after a refused code', async () => {
-    await startConfirm(() =>
+  it('stops after a refusal', async () => {
+    await startSchedule(() =>
       HttpResponse.json({ success: false, message: 'The confirmation code is not valid.', code: 400, errors: {} }, { status: 400 }))
     expect(await screen.findByText('The confirmation code is not valid.')).toBeInTheDocument()
     expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
@@ -1090,30 +1377,30 @@ describe('the in-flight heartbeat', () => {
   })
 
   it('stops after a network error', async () => {
-    await startConfirm(() => HttpResponse.error())
+    await startSchedule(() => HttpResponse.error())
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
     expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('stops after a timed-out confirm', async () => {
+  it('stops after a timed-out schedule', async () => {
     const post = api.post.bind(api)
     vi.spyOn(api, 'post').mockImplementation((url, data, config) => {
-      if (String(url).includes('confirm-user-deletion')) {
+      if (String(url).includes('schedule-user-deletion')) {
         return Promise.reject(new AxiosError('timeout of 60000ms exceeded', AxiosError.ECONNABORTED))
       }
       return post(url, data, config)
     })
-    await startConfirm(() => okEnvelope())
+    await startSchedule(() => okEnvelope())
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
     expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('stops when the page unmounts mid-confirm', async () => {
+  it('stops when the page unmounts mid-schedule', async () => {
     const { gate, release } = held()
     let arrived = false
-    const page = await startConfirm(async () => {
+    const page = await startSchedule(async () => {
       arrived = true
       await gate
       return HttpResponse.json({ success: false, message: 'The confirmation code is not valid.', code: 400, errors: {} }, { status: 400 })
@@ -1130,14 +1417,24 @@ describe('the in-flight heartbeat', () => {
   })
 })
 
-it('offline, both submit buttons are disabled', async () => {
-  server.use(...coreHandlers(), exportHandler({ calls: [] }), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+it('offline, every submit button is disabled', async () => {
+  server.use(...coreHandlers(), exportHandler({ calls: [] }), ...stepHandlers())
   const user = userEvent.setup()
   renderPage()
   act(() => onlineManager.setOnline(false))
   expect(screen.getByRole('button', { name: 'Send confirmation code' })).toBeDisabled()
   act(() => onlineManager.setOnline(true))
   await goToCode(user)
+  act(() => onlineManager.setOnline(false))
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+  act(() => onlineManager.setOnline(true))
+  await user.type(screen.getByLabelText('Confirmation code'), '482913')
+  await user.click(screen.getByRole('button', { name: 'Continue' }))
+  await screen.findByRole('heading', { name: 'Confirm deletion' })
+  const download = screen.getByRole('button', { name: 'Download my transactions' })
+  await waitFor(() => expect(download).toBeEnabled())
+  await user.click(download)
+  await screen.findByText('Your transactions were downloaded.')
   act(() => onlineManager.setOnline(false))
   expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeDisabled()
 })

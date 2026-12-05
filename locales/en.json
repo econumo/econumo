@@ -1356,18 +1356,23 @@
         "password": { "label": "Password" },
         "submit": { "label": "Send confirmation code" }
       },
+      "code": {
+        "header": "Enter the code",
+        "action": "Continue"
+      },
       "confirm": {
         "header": "Confirm deletion",
         "information": "We sent a confirmation code to your email.",
         "pending_writes": "Some of your changes are still waiting to be sent. Wait until they are sent before you delete your data.",
         "action": "Schedule deletion",
         "export": {
-          "title": "Download your data first",
-          "information": "Before you enter the code, you can download a file with the transactions of your current accounts. Accounts you deleted earlier are not in it.",
+          "title": "Download your data",
+          "information": "Download a file with the transactions of your accounts. You can schedule the deletion once you have it.",
           "action": "Download my transactions",
           "done": "Your transactions were downloaded.",
           "failed": "The download of your transactions failed.",
-          "none": "You have no accounts of your own to export."
+          "none": "You have no accounts of your own to export.",
+          "skip": "Continue without the file"
         }
       }
     },

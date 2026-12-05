@@ -24,21 +24,21 @@ import i18n from '@/app/i18n'
 import { signOutLocally } from '@/features/auth/localSignOut'
 import { usePasswordLoginAvailable } from '@/features/auth/oauthQueries'
 import { useStoredQueueSettled, useWaitingCount } from '@/features/pendingWrites/hooks'
-import { useConfirmUserDeletion, useRequestUserDeletion, useUserData } from '@/features/user/queries'
+import { useConfirmUserDeletion, useRequestUserDeletion, useScheduleUserDeletion, useUserData } from '@/features/user/queries'
 import { InactivityDialog } from './InactivityDialog'
 import { SettingsShell } from './SettingsShell'
 
 type ExportState = 'idle' | 'running' | 'done' | 'failed' | 'none'
 
 // generous: a large export is slow, but a stalled one must end as failed
-// rather than keep Confirm disabled
+// rather than keep the final button disabled
 const EXPORT_TIMEOUT_MS = 5 * 60_000
 // The export's account list is its own request, outside the app's retry policy
 // (which retries an unreachable backend forever): any failure must end as a
 // failed export the user can try again, never as a download that runs for good.
 const ACCOUNT_LIST_TIMEOUT_MS = 30_000
-// A hung confirm would keep the in-flight marker set, muting every other 401.
-const CONFIRM_TIMEOUT_MS = 60_000
+// A hung schedule request would keep the in-flight marker set, muting every other 401.
+const SCHEDULE_TIMEOUT_MS = 60_000
 // The in-flight stamp is a heartbeat: it stays live only while refreshed.
 const IN_FLIGHT_HEARTBEAT_MS = 2_000
 
@@ -70,21 +70,25 @@ export function DeleteDataPage() {
   const passwordLogin = usePasswordLoginAvailable()
   const askPassword = user?.hasPassword !== false && passwordLogin
   // 0 means nothing until the stored queue is in memory; a store that gave up
-  // counts as settled so Confirm cannot stay disabled for good
+  // counts as settled so the final button cannot stay disabled for good
   const queueSettled = useStoredQueueSettled()
   const waiting = useWaitingCount()
   const requestDeletion = useRequestUserDeletion()
   const confirmDeletion = useConfirmUserDeletion()
+  const scheduleDeletion = useScheduleUserDeletion()
 
-  const [phase, setPhase] = useState<'request' | 'confirm'>('request')
+  const [phase, setPhase] = useState<'request' | 'code' | 'finish'>('request')
   const [password, setPassword] = useState('')
   const [passwordError, setPasswordError] = useState<string | undefined>()
   const [requestError, setRequestError] = useState('')
   const [code, setCode] = useState('')
   const [codeError, setCodeError] = useState<string | null>(null)
-  const [confirmError, setConfirmError] = useState('')
-  const [confirming, setConfirming] = useState(false)
+  const [codeRequestError, setCodeRequestError] = useState('')
+  const [scheduleError, setScheduleError] = useState('')
+  const [scheduling, setScheduling] = useState(false)
   const [exportState, setExportState] = useState<ExportState>('idle')
+  // latched: a later failed download must not lock out someone who already has the file
+  const [finishUnlocked, setFinishUnlocked] = useState(false)
   const [inactivityOpen, setInactivityOpen] = useState(false)
   const heartbeat = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -106,17 +110,18 @@ export function DeleteDataPage() {
     setDeletionConfirmInFlight(false)
   }
 
-  // An unmounted page stops beating; the confirm still settles and removes the stamp.
+  // An unmounted page stops beating; the schedule request still settles and removes the stamp.
   useEffect(() => stopHeartbeat, [stopHeartbeat])
 
   const userId = user?.id
   // the CSV must hold every change, so it waits for the queue to be known and empty;
-  // a download started while the deletion is being confirmed would be cut off by the sign-out
-  const exportReady = queueSettled && waiting === 0 && !!userId && online && exportState !== 'running' && !confirming
+  // a download started while the deletion is being scheduled would be cut off by the sign-out
+  const exportReady = queueSettled && waiting === 0 && !!userId && online && exportState !== 'running' && !scheduling
 
   const download = useCallback(async (ids: Id[]) => {
     if (ids.length === 0) {
       setExportState('none')
+      setFinishUnlocked(true)
       return
     }
     setExportState('running')
@@ -125,6 +130,7 @@ export function DeleteDataPage() {
       downloadBlob(blob, `transactions-${localDateStamp()}.csv`)
       trackEvent(METRICS.TRANSACTION_EXPORT)
       setExportState('done')
+      setFinishUnlocked(true)
     } catch {
       setExportState('failed')
     }
@@ -156,7 +162,7 @@ export function DeleteDataPage() {
     requestDeletion.mutate(
       { password: askPassword ? password : '' },
       {
-        onSuccess: () => setPhase('confirm'),
+        onSuccess: () => setPhase('code'),
         onError: (err) => {
           const fieldError = apiFieldErrors(err, 'password')?.[0]
           setPasswordError(fieldError)
@@ -166,8 +172,8 @@ export function DeleteDataPage() {
     )
   }
 
-  const submitConfirm = async () => {
-    setConfirmError('')
+  const submitCode = () => {
+    setCodeRequestError('')
     const trimmed = code.trim()
     if (!isNotEmpty(trimmed)) {
       setCodeError(t('user.form.code.validation.required_field'))
@@ -178,7 +184,31 @@ export function DeleteDataPage() {
       return
     }
     setCodeError(null)
-    setConfirming(true)
+    confirmDeletion.mutate(
+      { code: trimmed },
+      {
+        onSuccess: () => setPhase('finish'),
+        onError: (err) => setCodeRequestError(apiErrorMessage(err)),
+      },
+    )
+  }
+
+  // A refused schedule (no confirmed code, or its 15 minutes passed) needs a new
+  // code, so the later steps start over from the first one.
+  const restartAfterRefusal = (message: string) => {
+    setCode('')
+    setCodeError(null)
+    setCodeRequestError('')
+    setScheduleError('')
+    setExportState('idle')
+    setFinishUnlocked(false)
+    setRequestError(message)
+    setPhase('request')
+  }
+
+  const submitSchedule = async () => {
+    setScheduleError('')
+    setScheduling(true)
     // Read from storage before this attempt writes it: a flag left by an earlier
     // attempt that got no response survives a reload, and means that attempt's
     // mark may have committed.
@@ -187,10 +217,10 @@ export function DeleteDataPage() {
     // response, the next 401 still clears what this browser holds.
     setCleanupFlag()
     markInFlight()
-    let confirmed = false
+    let scheduled = false
     try {
-      await confirmDeletion.mutateAsync({ code: trimmed, timeout: CONFIRM_TIMEOUT_MS })
-      confirmed = true
+      await scheduleDeletion.mutateAsync({ timeout: SCHEDULE_TIMEOUT_MS })
+      scheduled = true
     } catch (err) {
       if (isAxiosError(err) && err.response?.status === 401) {
         if (earlierAttemptPending) {
@@ -205,16 +235,18 @@ export function DeleteDataPage() {
       // Only a definite refusal clears the flag: without a response, or with a
       // 5xx (a proxy's 502/504 can arrive after the commit), the mark may exist.
       const status = isAxiosError(err) ? err.response?.status : undefined
+      setScheduling(false)
       if (status !== undefined && status >= 400 && status < 500) {
         clearCleanupFlag()
+        restartAfterRefusal(apiErrorMessage(err))
+        return
       }
-      setConfirmError(apiErrorMessage(err))
-      setConfirming(false)
+      setScheduleError(apiErrorMessage(err))
       return
     } finally {
       // on success the marker stays until this page's own clean-up is done,
       // so a sibling 401 cannot start a second one meanwhile
-      if (!confirmed) {
+      if (!scheduled) {
         clearInFlight()
       }
     }
@@ -291,17 +323,47 @@ export function DeleteDataPage() {
             {t('user.delete_data.form.submit.label')}
           </Button>
         </form>
+      ) : phase === 'code' ? (
+        <form
+          className="flex max-w-md flex-col gap-4 py-2"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            submitCode()
+          }}
+        >
+          <h2 className="text-sm font-medium">{t('user.delete_data.code.header')}</h2>
+          <p className="text-sm text-muted-foreground">{t('user.delete_data.confirm.information')}</p>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="dd-code">{t('user.form.code.placeholder')}</Label>
+            <Input
+              id="dd-code"
+              autoFocus
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              aria-invalid={codeError ? true : undefined}
+              aria-describedby={codeError ? 'dd-code-error' : undefined}
+            />
+            {codeError ? <p id="dd-code-error" role="alert" className="text-sm text-destructive">{codeError}</p> : null}
+          </div>
+          {codeRequestError ? <p role="alert" className="text-sm text-destructive">{codeRequestError}</p> : null}
+          <Button type="submit" className="h-10 w-full font-normal lg:w-auto lg:min-w-44 lg:self-start" disabled={confirmDeletion.isPending || !online}>
+            {t('user.delete_data.code.action')}
+          </Button>
+        </form>
       ) : (
         <form
           className="flex max-w-md flex-col gap-4 py-2"
           noValidate
           onSubmit={(e) => {
             e.preventDefault()
-            void submitConfirm()
+            void submitSchedule()
           }}
         >
           <h2 className="text-sm font-medium">{t('user.delete_data.confirm.header')}</h2>
-          <p className="text-sm text-muted-foreground">{t('user.delete_data.confirm.information')}</p>
           <div className="flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-3 text-sm">
             <h3 className="font-medium">{t('user.delete_data.confirm.export.title')}</h3>
             <p className="text-muted-foreground">{t('user.delete_data.confirm.export.information')}</p>
@@ -319,31 +381,26 @@ export function DeleteDataPage() {
             {exportState === 'done' ? <p className="text-muted-foreground">{t('user.delete_data.confirm.export.done')}</p> : null}
             {exportState === 'none' ? <p className="text-muted-foreground">{t('user.delete_data.confirm.export.none')}</p> : null}
             {exportState === 'failed' ? <p className="text-destructive">{t('user.delete_data.confirm.export.failed')}</p> : null}
+            {exportState === 'failed' && !finishUnlocked ? (
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto self-start p-0 font-normal"
+                onClick={() => setFinishUnlocked(true)}
+              >
+                {t('user.delete_data.confirm.export.skip')}
+              </Button>
+            ) : null}
           </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="dd-code">{t('user.form.code.placeholder')}</Label>
-            <Input
-              id="dd-code"
-              autoFocus
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              aria-invalid={codeError ? true : undefined}
-              aria-describedby={codeError ? 'dd-code-error' : undefined}
-            />
-            {codeError ? <p id="dd-code-error" role="alert" className="text-sm text-destructive">{codeError}</p> : null}
-          </div>
-          {confirmError ? <p role="alert" className="text-sm text-destructive">{confirmError}</p> : null}
           {waiting > 0 ? <p className="text-sm text-destructive">{t('user.delete_data.confirm.pending_writes')}</p> : null}
+          {scheduleError ? <p role="alert" className="text-sm text-destructive">{scheduleError}</p> : null}
           <p className="text-sm text-muted-foreground">{t('user.delete_data.explain.cancel')}</p>
           <Button
             type="submit"
             variant="destructive"
             className="h-10 w-full font-normal lg:w-auto lg:min-w-44 lg:self-start"
-            // a running download would be cut off by the sign-out; none is required
-            disabled={confirming || !online || !queueSettled || waiting > 0 || exportState === 'running'}
+            // a running download would be cut off by the sign-out
+            disabled={!finishUnlocked || scheduling || !online || !queueSettled || waiting > 0 || exportState === 'running'}
           >
             {t('user.delete_data.confirm.action')}
           </Button>

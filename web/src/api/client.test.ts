@@ -146,6 +146,50 @@ it('does NOT intercept a 401 from logout-user — LogoutPage owns its own cleanu
   expect(getToken()).toBe('expired-tok')
 })
 
+it('does NOT intercept a 401 from schedule-user-deletion: DeleteDataPage decides what it means', async () => {
+  const assign = vi.fn()
+  Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true })
+  const { setRouter } = await import('@/app/routerRef')
+  const navigate = vi.fn(async () => {})
+  setRouter({ navigate } as unknown as Parameters<typeof setRouter>[0])
+  try {
+    server.use(
+      http.post('*/api/v1/user/schedule-user-deletion', () =>
+        HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 }),
+      ),
+    )
+    setToken('tok', 'u1')
+    localStorage.setItem('econumo.deletionCleanup', String(Date.now()))
+    await expect(api.post(apiUrl('/api/v1/user/schedule-user-deletion'), {})).rejects.toThrow()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(signOutOverride.calls).toBe(0)
+    expect(assign).not.toHaveBeenCalled()
+    expect(navigate).not.toHaveBeenCalled()
+    expect(getToken()).toBe('tok')
+  } finally {
+    setRouter(null)
+  }
+})
+
+it('a 401 from confirm-user-deletion is an ordinary expired session', async () => {
+  const { setRouter } = await import('@/app/routerRef')
+  const navigate = vi.fn(async () => {})
+  setRouter({ navigate } as unknown as Parameters<typeof setRouter>[0])
+  try {
+    server.use(
+      http.post('*/api/v1/user/confirm-user-deletion', () =>
+        HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 }),
+      ),
+    )
+    setToken('tok', 'u1')
+    await expect(api.post(apiUrl('/api/v1/user/confirm-user-deletion'), { code: '482913' })).rejects.toThrow()
+    expect(navigate).toHaveBeenCalledWith('/login?reason=expired')
+    expect(getToken()).toBeNull()
+  } finally {
+    setRouter(null)
+  }
+})
+
 it('on 402 fires the metric, toasts once by id, and invalidates the user query', async () => {
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
   server.use(
@@ -183,7 +227,7 @@ it('on 401 navigates via the registered router instead of a page load', async ()
   setRouter(null)
 })
 
-describe('an interrupted deletion confirm', () => {
+describe('an interrupted deletion schedule request', () => {
   const CLEANUP_KEY = 'econumo.deletionCleanup'
   const IN_FLIGHT_KEY = 'econumo.deletionConfirmInFlight'
   const OWED_KEY = 'econumo.deletionCleanupOwed'
@@ -199,7 +243,7 @@ describe('an interrupted deletion confirm', () => {
     Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true })
   })
 
-  it('a 401 within 10 minutes of the confirm clears the local data and says the deletion is scheduled', async () => {
+  it('a 401 within 10 minutes of the schedule request clears the local data and says the deletion is scheduled', async () => {
     unauthorized()
     setToken('tok', 'u1')
     localStorage.setItem('econumo.query-cache', '{"stale":"finances"}')
@@ -230,7 +274,7 @@ describe('an interrupted deletion confirm', () => {
     }
   })
 
-  it('while the confirm is in flight, a 401 on another request does nothing; once it settles the flag decides', async () => {
+  it('while the schedule request is in flight, a 401 on another request does nothing; once it settles the flag decides', async () => {
     const { setRouter } = await import('@/app/routerRef')
     const navigate = vi.fn(async () => {})
     setRouter({ navigate } as unknown as Parameters<typeof setRouter>[0])
@@ -255,7 +299,7 @@ describe('an interrupted deletion confirm', () => {
     }
   })
 
-  it('a confirm in flight in another tab mutes a 401 here: no clean-up, no expiry', async () => {
+  it('a schedule request in flight in another tab mutes a 401 here: no clean-up, no expiry', async () => {
     const { setRouter } = await import('@/app/routerRef')
     const navigate = vi.fn(async () => {})
     setRouter({ navigate } as unknown as Parameters<typeof setRouter>[0])

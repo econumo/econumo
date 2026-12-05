@@ -164,7 +164,14 @@ export function useRequestUserDeletion() {
 export function useConfirmUserDeletion() {
   return useMutation({
     meta: { handlesOwnErrors: true },
-    mutationFn: ({ code, timeout }: { code: string; timeout?: number }) => userApi.confirmUserDeletion(code, { timeout }),
+    mutationFn: ({ code }: { code: string }) => userApi.confirmUserDeletion(code),
+  })
+}
+
+export function useScheduleUserDeletion() {
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: ({ timeout }: { timeout?: number }) => userApi.scheduleUserDeletion({ timeout }),
     onSuccess: () => trackEvent(METRICS.USER_DELETE_DATA),
   })
 }
