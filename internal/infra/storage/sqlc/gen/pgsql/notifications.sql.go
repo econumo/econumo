@@ -383,18 +383,19 @@ func (q *Queries) InsertNotificationDelivery(ctx context.Context, arg InsertNoti
 const listDueNotificationDeliveries = `-- name: ListDueNotificationDeliveries :many
 SELECT notification_id, destination_id, provider, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
 FROM notification_deliveries
-WHERE status = 'pending' AND next_attempt_at <= $1
+WHERE provider = $1 AND status = 'pending' AND next_attempt_at <= $2
 ORDER BY next_attempt_at, notification_id, destination_id
-LIMIT $2
+LIMIT $3
 `
 
 type ListDueNotificationDeliveriesParams struct {
+	Provider      string
 	NextAttemptAt time.Time
 	Limit         int32
 }
 
 func (q *Queries) ListDueNotificationDeliveries(ctx context.Context, arg ListDueNotificationDeliveriesParams) ([]NotificationDelivery, error) {
-	rows, err := q.db.QueryContext(ctx, listDueNotificationDeliveries, arg.NextAttemptAt, arg.Limit)
+	rows, err := q.db.QueryContext(ctx, listDueNotificationDeliveries, arg.Provider, arg.NextAttemptAt, arg.Limit)
 	if err != nil {
 		return nil, err
 	}

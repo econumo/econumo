@@ -288,8 +288,9 @@ func (r *Repo) FinishDelivery(ctx context.Context, d model.Delivery) error {
 	return nil
 }
 
-func (r *Repo) DueDeliveries(ctx context.Context, now time.Time, limit int) ([]model.Delivery, error) {
+func (r *Repo) DueDeliveries(ctx context.Context, provider string, now time.Time, limit int) ([]model.Delivery, error) {
 	rows, err := r.q.ListDueNotificationDeliveries(ctx, r.db(ctx), sqlitegen.ListDueNotificationDeliveriesParams{
+		Provider:      provider,
 		NextAttemptAt: now,
 		Limit:         int64(limit),
 	})

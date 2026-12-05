@@ -93,7 +93,7 @@ ORDER BY destination_id;
 -- name: ListDueNotificationDeliveries :many
 SELECT notification_id, destination_id, provider, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
 FROM notification_deliveries
-WHERE status = 'pending' AND next_attempt_at <= ?
+WHERE provider = ? AND status = 'pending' AND next_attempt_at <= ?
 ORDER BY next_attempt_at, notification_id, destination_id
 LIMIT ?;
 

@@ -99,7 +99,7 @@ func (pgsqlQuerier) FinishNotificationDelivery(ctx context.Context, db backend.D
 }
 
 func (pgsqlQuerier) ListDueNotificationDeliveries(ctx context.Context, db backend.DBTX, p sqlitegen.ListDueNotificationDeliveriesParams) ([]sqlitegen.NotificationDelivery, error) {
-	rows, err := pgsqlgen.New(db).ListDueNotificationDeliveries(ctx, pgsqlgen.ListDueNotificationDeliveriesParams{NextAttemptAt: p.NextAttemptAt, Limit: int32(p.Limit)})
+	rows, err := pgsqlgen.New(db).ListDueNotificationDeliveries(ctx, pgsqlgen.ListDueNotificationDeliveriesParams{Provider: p.Provider, NextAttemptAt: p.NextAttemptAt, Limit: int32(p.Limit)})
 	if err != nil {
 		return nil, err
 	}

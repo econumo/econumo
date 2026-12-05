@@ -93,9 +93,9 @@ ORDER BY destination_id;
 -- name: ListDueNotificationDeliveries :many
 SELECT notification_id, destination_id, provider, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
 FROM notification_deliveries
-WHERE status = 'pending' AND next_attempt_at <= $1
+WHERE provider = $1 AND status = 'pending' AND next_attempt_at <= $2
 ORDER BY next_attempt_at, notification_id, destination_id
-LIMIT $2;
+LIMIT $3;
 
 -- name: ClaimNotificationDelivery :execrows
 UPDATE notification_deliveries

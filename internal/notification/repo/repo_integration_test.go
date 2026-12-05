@@ -270,7 +270,7 @@ func TestRepo_ClaimOnlyOnce(t *testing.T) {
 	d := e.delivery(n.ID, model.DeliveryPending)
 	mustNoErr(t, e.repo.InsertDelivery(ctx, d))
 
-	due, err := e.repo.DueDeliveries(ctx, t0, 10)
+	due, err := e.repo.DueDeliveries(ctx, model.ProviderTelegram, t0, 10)
 	mustNoErr(t, err)
 	if len(due) != 1 || due[0].NotificationID != n.ID {
 		t.Fatalf("due deliveries: %+v", due)
@@ -287,8 +287,31 @@ func TestRepo_ClaimOnlyOnce(t *testing.T) {
 	if status, claim, _ := e.deliveryState(t, n.ID); status != string(model.DeliverySending) || claim != "claim-a" {
 		t.Fatalf("after claim: %q %q", status, claim)
 	}
-	if due, _ := e.repo.DueDeliveries(ctx, t0, 10); len(due) != 0 {
+	if due, _ := e.repo.DueDeliveries(ctx, model.ProviderTelegram, t0, 10); len(due) != 0 {
 		t.Fatalf("a claimed delivery is still due: %+v", due)
+	}
+}
+
+// Deliveries for another provider never fill the batch ahead of the active
+// provider's.
+func TestRepo_DueDeliveriesOnlyForTheProvider(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	for range 3 {
+		n := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
+		mustNoErr(t, e.repo.Insert(ctx, n))
+		d := e.delivery(n.ID, model.DeliveryPending)
+		d.Provider, d.NextAttemptAt = "webpush", t0.Add(-time.Hour)
+		mustNoErr(t, e.repo.InsertDelivery(ctx, d))
+	}
+	n := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
+	mustNoErr(t, e.repo.Insert(ctx, n))
+	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(n.ID, model.DeliveryPending)))
+
+	due, err := e.repo.DueDeliveries(ctx, model.ProviderTelegram, t0, 2)
+	mustNoErr(t, err)
+	if len(due) != 1 || due[0].NotificationID != n.ID {
+		t.Fatalf("due deliveries: %+v", due)
 	}
 }
 

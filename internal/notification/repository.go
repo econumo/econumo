@@ -27,7 +27,9 @@ type Repository interface {
 	Deliveries(ctx context.Context, notificationID vo.Id) ([]model.Delivery, error)
 	ClaimDelivery(ctx context.Context, notificationID, destinationID vo.Id, claimID string, now, until time.Time) (bool, error)
 	FinishDelivery(ctx context.Context, d model.Delivery) error
-	DueDeliveries(ctx context.Context, now time.Time, limit int) ([]model.Delivery, error)
+	// DueDeliveries lists only the given provider's deliveries, so another
+	// provider's rows never fill the batch.
+	DueDeliveries(ctx context.Context, provider string, now time.Time, limit int) ([]model.Delivery, error)
 	ExpireClaims(ctx context.Context, now time.Time) error
 	SkipPendingForDestination(ctx context.Context, destinationID vo.Id) error
 }

@@ -71,16 +71,13 @@ func (s *Service) DispatchOnce(ctx context.Context, now time.Time, fence func(co
 	if err != nil {
 		return err
 	}
-	due, err := s.repo.DueDeliveries(ctx, now, dispatchBatch)
+	due, err := s.repo.DueDeliveries(ctx, sender.Provider(), now, dispatchBatch)
 	if err != nil {
 		return err
 	}
 	for _, d := range due {
 		if err := ctx.Err(); err != nil {
 			return err
-		}
-		if d.Provider != sender.Provider() {
-			continue
 		}
 		stop, err := s.dispatchOne(ctx, sender, instance, d, s.timeNow(now), fence)
 		if errors.Is(err, ErrLeaseLost) || ctx.Err() != nil {
