@@ -27,8 +27,6 @@ COPY icons/ /build/icons/
 # ECONUMO_COMMIT is the source revision (the build has no .git to read it from).
 ARG ECONUMO_VERSION=""
 ARG ECONUMO_COMMIT=""
-# "on" only from the release workflow: a self-built image sends no analytics.
-ARG ECONUMO_ANALYTICS_BUILD=""
 RUN ECONUMO_VERSION="${ECONUMO_VERSION:-dev}" ECONUMO_COMMIT="${ECONUMO_COMMIT}" pnpm run build
 
 # --- 2. Go build (CGO off -> fully static binary) ---
@@ -53,6 +51,8 @@ COPY --from=frontend /build/web/dist ./web/dist
 ARG TARGETOS TARGETARCH
 ARG ECONUMO_VERSION=""
 ARG ECONUMO_COMMIT=""
+# "on" only from the release workflow: a self-built image sends no analytics.
+ARG ECONUMO_ANALYTICS_BUILD=""
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
     -ldflags="-s -w -X github.com/econumo/econumo/internal/version.Version=${ECONUMO_VERSION:-dev} -X github.com/econumo/econumo/internal/version.Commit=${ECONUMO_COMMIT} -X github.com/econumo/econumo/internal/version.Analytics=${ECONUMO_ANALYTICS_BUILD}" \
     -o /app/econumo ./cmd/econumo
