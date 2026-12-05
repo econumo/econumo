@@ -138,34 +138,6 @@ func (n *NotificationTransactions) PaymentName(ctx context.Context, viewerID, tx
 	return n.names.name(ctx, viewerID, t.Type, t.AccountRecipID, t.PayeeID, t.CategoryID, t.Description)
 }
 
-// StillDebits says whether the transaction still exists and still takes
-// money out of the account.
-func (n *NotificationTransactions) StillDebits(ctx context.Context, txID, accountID vo.Id) (bool, error) {
-	t, err := n.repo.GetByID(ctx, txID)
-	var nf *errs.NotFoundError
-	if errors.As(err, &nf) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return debitsAccount(t.Type, t.AccountID, t.AccountRecipID, accountID), nil
-}
-
-func debitsAccount(typ model.TransactionType, from vo.Id, recipient *vo.Id, accountID vo.Id) bool {
-	if !from.Equal(accountID) {
-		return false
-	}
-	switch {
-	case typ == model.TransactionTypeExpense:
-		return true
-	case typ.IsTransfer():
-		// A NULL recipient is a hard-deleted account: the money still left.
-		return recipient == nil || !recipient.Equal(accountID)
-	}
-	return false
-}
-
 type notificationRecurringRepo interface {
 	ListByAccountIDs(ctx context.Context, accountIDs []vo.Id) ([]*model.RecurringTransaction, error)
 	GetByID(ctx context.Context, id vo.Id) (*model.RecurringTransaction, error)
@@ -232,33 +204,6 @@ func (n *NotificationRecurring) TemplateName(ctx context.Context, viewerID, temp
 		return appnotification.PaymentLabel{}, err
 	}
 	return n.names.name(ctx, viewerID, t.Type, t.AccountRecipID, t.PayeeID, t.CategoryID, t.Description)
-}
-
-// TemplateStillDebits says whether the template still takes money out of the
-// account and still has an occurrence due on dueAtKey (not yet posted or
-// skipped).
-func (n *NotificationRecurring) TemplateStillDebits(ctx context.Context, templateID, accountID vo.Id, dueAtKey string) (bool, error) {
-	t, err := n.repo.GetByID(ctx, templateID)
-	var nf *errs.NotFoundError
-	if errors.As(err, &nf) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	if !debitsAccount(t.Type, t.AccountID, t.AccountRecipID, accountID) {
-		return false, nil
-	}
-	due, err := time.Parse(time.DateOnly, dueAtKey)
-	if err != nil {
-		return false, nil
-	}
-	for _, o := range model.ProjectOccurrences(t, due, due.AddDate(0, 0, 1)) {
-		if o.DueAt.Format(time.DateOnly) == dueAtKey {
-			return true, nil
-		}
-	}
-	return false, nil
 }
 
 type notificationNameRepo[T any] interface {

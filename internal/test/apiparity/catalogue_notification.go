@@ -109,12 +109,19 @@ const (
 )
 
 // seedWarnings stands in for the reconciler: an active warning on the owner's
-// Txn1 (an expense from Cash) and one belonging to the guest.
+// Txn1 (an expense from Cash) and one belonging to the guest. The list
+// projects the account again, so Txn1 is made a real uncovered payment:
+// entered two days ago, dated tomorrow, larger than the balance.
 func seedWarnings(t *testing.T, h *Harness) {
 	t.Helper()
 	repo := notificationrepo.NewRepo(h.db.Engine, h.db.TX)
 	day := ClockTime.UTC().Truncate(24*time.Hour).AddDate(0, 0, 1)
 	activated := ClockTime.Add(-time.Hour)
+	if _, err := h.db.Raw.ExecContext(context.Background(),
+		h.db.Rebind(`UPDATE transactions SET amount = ?, spent_at = ?, created_at = ? WHERE id = ?`),
+		"1012.50000000", day.Format(time.DateTime), ClockTime.Add(-48*time.Hour).Format(time.DateTime), Txn1); err != nil {
+		t.Fatal(err)
+	}
 	for _, w := range []struct{ id, user, account, payment string }{
 		{parityOwnerWarningID, OwnerID, OwnerAccount, Txn1},
 		{parityGuestWarningID, GuestID, SharedAccount, Txn2},
@@ -133,7 +140,8 @@ func seedWarnings(t *testing.T, h *Harness) {
 }
 
 // notification_list: the owner's active warning is listed with its account,
-// currency and payee name, amounts at the currency's precision; another
+// currency and payee name, and the amounts the projection finds now (not the
+// stored ones) at the currency's precision; another
 // user's warning cannot be dismissed; a dismissal is final and repeatable;
 // a readonly caller reaches dismiss (not found here, never 402).
 func init() {

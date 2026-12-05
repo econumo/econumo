@@ -4459,6 +4459,11 @@ items need `ECONUMO_TELEGRAM_BOT_TOKEN` of a bot with no webhook (see
 - [ ] Disconnect removes the link; password reset, `user:change-password` and
       `user:deactivate` also disconnect it.
 - [ ] A bot with a webhook set makes linking unavailable (no Connect offered).
+- [ ] With the Settings page open while the server restarts (or right after
+      the bot token changes), the Telegram row updates by itself within about
+      10 seconds once the server reaches the bot: Connect appears, or a link
+      made with the old bot changes to "Reconnect needed", with no reload or
+      window switch.
 - [ ] After `ECONUMO_TELEGRAM_BOT_TOKEN` changes to another bot, a stored link
       shows "Reconnect needed" with the bot-changed hint, Connect Telegram and
       Disconnect; no messages go to the old chat, and connecting again shows
@@ -4472,7 +4477,13 @@ items need `ECONUMO_TELEGRAM_BOT_TOKEN` of a bot with no webhook (see
 - [ ] With Telegram connected, the warning arrives as one message and is not
       sent again on later checks; posting the recurring payment does not send it
       again.
-- [ ] Topping up the account resolves the warning (it leaves the Inbox).
+- [ ] Topping up the account resolves the warning: it leaves the Inbox as soon
+      as the Inbox refetches (reopen it), without waiting for the next check.
+      Moving the payment to a date after the look-ahead window does the same;
+      editing its amount or moving it to another day within the window shows
+      the new date, amount and needed amount right away.
+- [ ] A recurring transfer whose recipient account was deleted never shows a
+      warning.
 - [ ] A warning is not promoted to the Inbox or sent before the "send from" hour
       or after 22:00 in the user's time zone; one found outside the window waits
       for the next window.
@@ -4484,7 +4495,8 @@ items need `ECONUMO_TELEGRAM_BOT_TOKEN` of a bot with no webhook (see
       them leaves the other's warning; the member hiding the account in a
       hidden folder removes only their own warning. Changing the member to
       "View only" or revoking the share removes their warning and no Telegram
-      message goes to them.
+      message goes to them. A member who leaves the shared account (Decline in
+      account settings) no longer sees its warnings in the Inbox.
 - [ ] Accounts the user can only read, deleted accounts and accounts in the
       user's hidden folders never produce a warning.
 - [ ] A readonly user can change these settings and still gets warnings.

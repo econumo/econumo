@@ -12,11 +12,12 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-// List returns the caller's active warnings. Each row is checked again
-// against live data (rule on, account still watched: the caller can still
-// write to it and has not hidden it, payment still debiting it and not yet
-// past); a row that fails is left out here and resolved by the next
-// reconciliation.
+// List returns the caller's active warnings. Each account with rows is
+// projected again from the same read snapshot (rule on, account still
+// watched: the caller can still write to it and has not hidden it); a row
+// whose payment is no longer uncovered there is left out, and the others
+// carry the fresh date, amount and needed amount. Nothing is written: the
+// next reconciliation resolves what was left out.
 func (s *Service) List(ctx context.Context, userID vo.Id) (*model.GetNotificationListResult, error) {
 	items := []model.NotificationListItem{}
 	err := s.tx.WithReadSnapshot(ctx, func(ctx context.Context) error {
@@ -45,6 +46,7 @@ func (s *Service) listItems(ctx context.Context, userID vo.Id) ([]model.Notifica
 		return items, err
 	}
 	today, until := localDay(s.clock.Now(), loc, days)
+	view := recipientView{enabled: true, loc: loc, today: today, until: until}
 	watched, err := s.accounts.WatchedAccounts(ctx, userID)
 	if err != nil {
 		return items, err
@@ -54,6 +56,7 @@ func (s *Service) listItems(ctx context.Context, userID vo.Id) ([]model.Notifica
 		accounts[a.ID] = a
 	}
 
+	projected := map[vo.Id]map[identity]Uncovered{}
 	type listed struct {
 		item model.NotificationListItem
 		date time.Time
@@ -61,19 +64,30 @@ func (s *Service) listItems(ctx context.Context, userID vo.Id) ([]model.Notifica
 	var out []listed
 	for _, n := range rows {
 		account, ok := accounts[n.AccountID]
-		if !ok || n.PaymentDate == nil || n.Amount == nil || n.Needed == nil {
+		if !ok {
 			continue
 		}
-		if n.PaymentDate.Before(today) || !n.PaymentDate.Before(until) {
+		uncovered, done := projected[n.AccountID]
+		if !done {
+			in, err := s.readAccount(ctx, n.AccountID, view)
+			if err != nil {
+				return items, err
+			}
+			uncovered = map[identity]Uncovered{}
+			for _, u := range Project(in) {
+				uncovered[identity{kind: u.Kind, id: u.ID, dueAtKey: u.DueAtKey}] = u
+			}
+			projected[n.AccountID] = uncovered
+		}
+		u, ok := uncovered[identityOf(n)]
+		if !ok {
 			continue
 		}
-		item, ok, err := s.listItem(ctx, n, account)
+		item, err := s.listItem(ctx, n, account, u)
 		if err != nil {
 			return items, err
 		}
-		if ok {
-			out = append(out, listed{item: item, date: *n.PaymentDate})
-		}
+		out = append(out, listed{item: item, date: u.Date})
 	}
 	slices.SortFunc(out, func(a, b listed) int {
 		return cmp.Or(a.date.Compare(b.date), cmp.Compare(a.item.AccountName, b.item.AccountName), cmp.Compare(a.item.Id, b.item.Id))
@@ -84,25 +98,20 @@ func (s *Service) listItems(ctx context.Context, userID vo.Id) ([]model.Notifica
 	return items, nil
 }
 
-func (s *Service) listItem(ctx context.Context, n *model.Notification, account WatchedAccount) (model.NotificationListItem, bool, error) {
-	var debits bool
+func (s *Service) listItem(ctx context.Context, n *model.Notification, account WatchedAccount, u Uncovered) (model.NotificationListItem, error) {
 	var label PaymentLabel
 	var err error
 	if n.PaymentKind == model.PaymentKindRecurring {
-		if debits, err = s.recurring.TemplateStillDebits(ctx, n.PaymentID, n.AccountID, n.DueAtKey); err == nil && debits {
-			label, err = s.recurring.TemplateName(ctx, n.UserID, n.PaymentID)
-		}
+		label, err = s.recurring.TemplateName(ctx, n.UserID, n.PaymentID)
 	} else {
-		if debits, err = s.transactions.StillDebits(ctx, n.PaymentID, n.AccountID); err == nil && debits {
-			label, err = s.transactions.PaymentName(ctx, n.UserID, n.PaymentID)
-		}
+		label, err = s.transactions.PaymentName(ctx, n.UserID, n.PaymentID)
 	}
-	if err != nil || !debits {
-		return model.NotificationListItem{}, false, err
+	if err != nil {
+		return model.NotificationListItem{}, err
 	}
 	_, digits, err := s.accounts.Currency(ctx, n.AccountID)
 	if err != nil {
-		return model.NotificationListItem{}, false, err
+		return model.NotificationListItem{}, err
 	}
 	return model.NotificationListItem{
 		Id:          n.ID.String(),
@@ -112,12 +121,12 @@ func (s *Service) listItem(ctx context.Context, n *model.Notification, account W
 		CurrencyId:  account.CurrencyID.String(),
 		PaymentKind: string(n.PaymentKind),
 		PaymentId:   n.PaymentID.String(),
-		PaymentDate: n.PaymentDate.Format(time.DateOnly),
+		PaymentDate: u.Date.Format(time.DateOnly),
 		NameKind:    string(label.Kind),
 		Name:        label.Name,
-		Amount:      formatMoney(*n.Amount, "", digits),
-		Needed:      formatMoney(*n.Needed, "", digits),
-	}, true, nil
+		Amount:      formatMoney(u.Amount, "", digits),
+		Needed:      formatMoney(u.Needed, "", digits),
+	}, nil
 }
 
 func notificationNotFound() error {

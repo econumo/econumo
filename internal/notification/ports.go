@@ -58,7 +58,6 @@ type PaymentLabel struct {
 type TransactionFacts interface {
 	InWindow(ctx context.Context, accountID vo.Id, from, until time.Time) ([]RealTx, error)
 	PaymentName(ctx context.Context, viewerID, txID vo.Id) (PaymentLabel, error)
-	StillDebits(ctx context.Context, txID, accountID vo.Id) (bool, error)
 }
 
 type RecurringFacts interface {
@@ -66,5 +65,4 @@ type RecurringFacts interface {
 	// account, whoever owns them.
 	OutgoingTemplates(ctx context.Context, accountID vo.Id) ([]*model.RecurringTransaction, error)
 	TemplateName(ctx context.Context, viewerID, templateID vo.Id) (PaymentLabel, error)
-	TemplateStillDebits(ctx context.Context, templateID, accountID vo.Id, dueAtKey string) (bool, error)
 }

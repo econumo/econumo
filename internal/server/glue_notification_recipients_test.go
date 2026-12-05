@@ -381,3 +381,47 @@ func describeRows(rows []*model.Notification) []string {
 	}
 	return out
 }
+
+// TestNotificationList_OmitsTransferTemplateToDeletedAccount: a recurring
+// transfer whose recipient was soft-deleted can be neither posted nor
+// removed, so the projection drops it; the list must not show its warning
+// either, and must not touch the row.
+func TestNotificationList_OmitsTransferTemplateToDeletedAccount(t *testing.T) {
+	e := newRecipientsEnv(t, false)
+	ctx := context.Background()
+	savings := e.f.Account(fixture.Account{UserID: e.owner, Name: "Savings"})
+	created := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	recipient := vo.MustParseId(savings)
+	tpl := model.NewRecurringTransaction(model.RecurringNewState{
+		ID: vo.NewId(), UserID: vo.MustParseId(e.owner), Type: model.TransactionTypeTransfer, AccountID: vo.MustParseId(e.joint),
+		AccountRecipID: &recipient, Amount: "60", Schedule: model.RecurringScheduleMonthly,
+		NextPaymentAt: storedDay(2026, 12, 6), ScheduledDay: 6, CreatedAt: created, UpdatedAt: created,
+	})
+	if err := recurringrepo.NewRepo(e.db.Engine, e.db.TX).Save(ctx, tpl); err != nil {
+		t.Fatal(err)
+	}
+	e.promote(t)
+	e.clock.t = e.at(10, 6)
+	listed := func() []string {
+		var out []string
+		for _, it := range e.list(t, e.owner) {
+			out = append(out, it.PaymentId)
+		}
+		return out
+	}
+	if got := listed(); !slices.Contains(got, tpl.ID.String()) {
+		t.Fatalf("listed payments = %v, want the transfer template", got)
+	}
+
+	if _, err := e.db.Raw.Exec(e.db.Rebind("UPDATE accounts SET is_deleted = TRUE WHERE id = ?"), savings); err != nil {
+		t.Fatal(err)
+	}
+	if got := listed(); slices.Contains(got, tpl.ID.String()) || !slices.Contains(got, e.pay) {
+		t.Fatalf("listed payments = %v, want the real payment only", got)
+	}
+	for _, n := range e.rows(t, e.owner) {
+		if n.PaymentID.Equal(tpl.ID) && n.State != model.NotificationActive {
+			t.Fatalf("listing changed the template's row: %s", n.State)
+		}
+	}
+}

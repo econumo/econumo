@@ -274,20 +274,6 @@ func TestNotificationFacts_Names(t *testing.T) {
 		}
 	}
 
-	expense := cases[0].id
-	if ok, err := txs.StillDebits(ctx, expense, vo.MustParseId(acct)); err != nil || !ok {
-		t.Fatalf("StillDebits own expense = %v, %v", ok, err)
-	}
-	if ok, _ := txs.StillDebits(ctx, expense, vo.MustParseId(seen)); ok {
-		t.Fatal("StillDebits on another account")
-	}
-	income := tx(fixture.Transaction{Type: 1})
-	if ok, _ := txs.StillDebits(ctx, income, vo.MustParseId(acct)); ok {
-		t.Fatal("StillDebits for income")
-	}
-	if ok, err := txs.StillDebits(ctx, vo.NewId(), vo.MustParseId(acct)); err != nil || ok {
-		t.Fatalf("StillDebits unknown = %v, %v", ok, err)
-	}
 	// A hard-deleted recipient leaves the transfer's recipient NULL; the
 	// projection and the balance still count it out of the source.
 	orphaned := tx(fixture.Transaction{Type: 2, AccountRecipientID: seen, AmountRecipient: "10"})
@@ -297,9 +283,6 @@ func TestNotificationFacts_Names(t *testing.T) {
 	if rows, err := txs.InWindow(ctx, vo.MustParseId(acct), storedDay(2026, 12, 6), storedDay(2026, 12, 7)); err != nil ||
 		!slices.ContainsFunc(rows, func(r appnotification.RealTx) bool { return r.ID == orphaned && r.RecipientID == nil }) {
 		t.Fatalf("window rows = %+v, %v; want the transfer with no recipient", rows, err)
-	}
-	if ok, err := txs.StillDebits(ctx, orphaned, vo.MustParseId(acct)); err != nil || !ok {
-		t.Fatalf("StillDebits transfer to a deleted account = %v, %v", ok, err)
 	}
 
 	rec := recurringrepo.NewRepo(db.Engine, db.TX)
@@ -316,14 +299,6 @@ func TestNotificationFacts_Names(t *testing.T) {
 	templates := server.NewNotificationRecurring(rec, accountsRepo, names)
 	if got, err := templates.TemplateName(ctx, viewer, tpl.ID); err != nil || got.Kind != appnotification.NameKindPayment || got.Name == nil || *got.Name != "Landlord" {
 		t.Fatalf("TemplateName = %+v, %v", got, err)
-	}
-	for key, want := range map[string]bool{"2026-12-06": true, "2027-01-06": true, "2026-12-07": false, "bad": false} {
-		if ok, err := templates.TemplateStillDebits(ctx, tpl.ID, vo.MustParseId(acct), key); err != nil || ok != want {
-			t.Errorf("TemplateStillDebits(%s) = %v, %v; want %v", key, ok, err, want)
-		}
-	}
-	if ok, _ := templates.TemplateStillDebits(ctx, tpl.ID, vo.MustParseId(seen), "2026-12-06"); ok {
-		t.Error("TemplateStillDebits on another account")
 	}
 }
 

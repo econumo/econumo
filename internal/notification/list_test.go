@@ -2,6 +2,7 @@ package notification_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -12,31 +13,22 @@ import (
 	"github.com/econumo/econumo/internal/test/fixture"
 )
 
-// listFacts answers the list's re-validation from memory: a payment debits
-// its account unless it was moved away, and each account has its own
-// currency precision.
+// listFacts adds per-account currency precision to the in-memory facts the
+// list projects from.
 type listFacts struct {
 	*namingFacts
 	digits map[vo.Id]int
-	moved  map[vo.Id]bool
 }
 
 func (l *listFacts) Currency(_ context.Context, accountID vo.Id) (string, int, error) {
 	return "", l.digits[accountID], nil
 }
 
-func (l *listFacts) StillDebits(_ context.Context, txID, _ vo.Id) (bool, error) {
-	return !l.moved[txID], nil
-}
-
-func (l *listFacts) TemplateStillDebits(_ context.Context, templateID, _ vo.Id, _ string) (bool, error) {
-	return !l.moved[templateID], nil
-}
-
 type listEnv struct {
 	*harness
 	facts *listFacts
 	now   time.Time
+	keys  int
 }
 
 func newListEnv(t *testing.T) *listEnv {
@@ -47,7 +39,6 @@ func newListEnv(t *testing.T) *listEnv {
 		facts: &listFacts{
 			namingFacts: &namingFacts{fakeFacts: h.facts, labels: map[vo.Id]notification.PaymentLabel{}},
 			digits:      map[vo.Id]int{h.account: 2},
-			moved:       map[vo.Id]bool{},
 		},
 		now: h.at(2026, 12, 5, 10, 0),
 	}
@@ -58,6 +49,9 @@ func newListEnv(t *testing.T) *listEnv {
 	return e
 }
 
+// seed stores a row with the given (possibly stale) needed amount. An active
+// row is backed by its payment, entered in advance: a real expense ordered
+// after the ones seeded before it, or a monthly template due on paymentDate.
 func (e *listEnv) seed(user, account vo.Id, state model.NotificationState, kind model.PaymentKind, paymentDate time.Time, amount, needed string) *model.Notification {
 	e.t.Helper()
 	a, nd := vo.NewDecimal(amount), vo.NewDecimal(needed)
@@ -73,7 +67,32 @@ func (e *listEnv) seed(user, account vo.Id, state model.NotificationState, kind 
 	if err := e.repo.Insert(e.ctx, n); err != nil {
 		e.t.Fatal(err)
 	}
+	if state != model.NotificationActive {
+		return n
+	}
+	if kind == model.PaymentKindRecurring {
+		e.harness.facts.templates[account] = append(e.harness.facts.templates[account], &model.RecurringTransaction{
+			ID: n.PaymentID, UserID: user, Type: model.TransactionTypeExpense, AccountID: account, Amount: amount,
+			Schedule: model.RecurringScheduleMonthly, NextPaymentAt: paymentDate, ScheduledDay: int16(paymentDate.Day()),
+		})
+		return n
+	}
+	e.keys++
+	e.harness.facts.txs = append(e.harness.facts.txs, notification.RealTx{
+		ID: n.PaymentID, Type: model.TransactionTypeExpense, AccountID: account, Amount: a,
+		SpentAt: paymentDate, CreatedAt: date(2026, 12, 1), SortKey: fmt.Sprintf("a%03d", e.keys),
+	})
 	return n
+}
+
+func (e *listEnv) payment(id vo.Id) *notification.RealTx {
+	for i := range e.harness.facts.txs {
+		if e.harness.facts.txs[i].ID.Equal(id) {
+			return &e.harness.facts.txs[i]
+		}
+	}
+	e.t.Fatalf("no payment %s", id)
+	return nil
 }
 
 func (e *listEnv) newUser() vo.Id {
@@ -135,11 +154,13 @@ func TestList_OrderAndFields(t *testing.T) {
 	if first.Kind != "low_balance" || first.PaymentKind != "recurring" || first.PaymentId != early.PaymentID.String() || first.PaymentDate != "2026-12-06" {
 		t.Fatalf("payment fields = %+v", first)
 	}
-	if first.Amount != "40.00" || first.Needed != "10.00" || first.NameKind != "payment" || first.Name == nil || *first.Name != "Rent" {
+	if first.Amount != "40.00" || first.Needed != "40.00" || first.NameKind != "payment" || first.Name == nil || *first.Name != "Rent" {
 		t.Fatalf("amounts/name = %+v", first)
 	}
 	third := items[2]
-	if third.CurrencyId != fixture.USD || third.Amount != "120.50" || third.Needed != "70.12" {
+	// The active row dated Dec 4 is already past: its payment is in the
+	// opening balance (-10).
+	if third.CurrencyId != fixture.USD || third.Amount != "120.50" || third.Needed != "130.50" {
 		t.Fatalf("usd row = %+v", third)
 	}
 	if third.Name == nil || *third.Name != "" || third.NameKind != "payment" {
@@ -150,26 +171,60 @@ func TestList_OrderAndFields(t *testing.T) {
 func TestList_PrecisionFollowsTheAccountCurrency(t *testing.T) {
 	e := newListEnv(t)
 	e.facts.digits[e.account] = 0
-	e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 6), "1200.4", "699.6")
+	e.addTx(model.TransactionTypeIncome, "500.8", date(2026, 12, 1), date(2026, 12, 1))
+	e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 6), "1200.4", "1")
 	items := e.list()
 	if len(items) != 1 || items[0].Amount != "1200" || items[0].Needed != "700" {
 		t.Fatalf("items = %+v", items)
 	}
 }
 
-func TestList_OmitsMovedPayment(t *testing.T) {
+func TestList_OmitsPaymentsNoLongerUncovered(t *testing.T) {
 	e := newListEnv(t)
-	moved := e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 6), "120", "70")
-	movedTemplate := e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindRecurring, date(2026, 12, 6), "120", "70")
+	deleted := e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 6), "120", "70")
+	skipped := e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindRecurring, date(2026, 12, 6), "120", "70")
+	redated := e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 6), "120", "70")
 	kept := e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 6), "120", "70")
-	e.facts.moved[moved.PaymentID] = true
-	e.facts.moved[movedTemplate.PaymentID] = true
+	e.removeTx(deleted.PaymentID)
+	e.harness.facts.templates[e.account] = nil
+	e.payment(redated.PaymentID).SpentAt = date(2026, 12, 20)
 
 	if got := ids(e.list()); len(got) != 1 || got[0] != kept.ID.String() {
 		t.Fatalf("items = %v, want only %s", got, kept.ID)
 	}
-	if n := e.state(kept.ID); n != model.NotificationActive {
+	if n := e.state(skipped.ID); n != model.NotificationActive {
 		t.Fatalf("listing changed a row: %s", n)
+	}
+}
+
+func TestList_TopUpHidesTheWarning(t *testing.T) {
+	e := newListEnv(t)
+	e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 6), "120", "70")
+	if items := e.list(); len(items) != 1 {
+		t.Fatalf("items = %+v, want the warning", items)
+	}
+	e.addTx(model.TransactionTypeIncome, "200", date(2026, 12, 5), date(2026, 12, 5))
+	if items := e.list(); len(items) != 0 {
+		t.Fatalf("items = %+v, want none after the top-up", items)
+	}
+}
+
+// The stored row is only as fresh as the last reconciliation; the list shows
+// what the projection says now.
+func TestList_UsesTheFreshProjection(t *testing.T) {
+	e := newListEnv(t)
+	n := e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 6), "120", "70")
+	e.addTx(model.TransactionTypeIncome, "100", date(2026, 12, 5), date(2026, 12, 5))
+	p := e.payment(n.PaymentID)
+	p.SpentAt, p.Amount = date(2026, 12, 8), vo.NewDecimal("130")
+
+	items := e.list()
+	if len(items) != 1 || items[0].PaymentDate != "2026-12-08" || items[0].Amount != "130.00" || items[0].Needed != "30.00" {
+		t.Fatalf("items = %+v, want Dec 8, 130.00, needing 30.00", items)
+	}
+	stored, err := e.repo.Get(e.ctx, n.ID)
+	if err != nil || stored.Needed.String() != "70" || !stored.PaymentDate.Equal(date(2026, 12, 6)) {
+		t.Fatalf("listing wrote the row: %+v, %v", stored, err)
 	}
 }
 

@@ -467,10 +467,14 @@ Telegram client are injected; tests use fakes.
   paymentDate ("Y-m-d"), name, amount, needed}`; `amount` and `needed` are
   decimal strings in the WARNED ACCOUNT's currency (`currencyId`), `name` is
   resolved through the caller's authorized view (hidden recipient ->
-  `null`, the SPA shows "Transfer"). The read re-validates each row: the live
-  transaction (or template occurrence) must still exist and still take money
-  from the warned account, which the caller can still write to; otherwise the whole
-  item is omitted (the next reconciliation resolves it). The Inbox Retry action refetches this
+  `null`, the SPA shows "Transfer"). The read re-validates each row: from one
+  read snapshot it re-projects each watched account that has active rows
+  (once per account), and an item is listed only while its identity is still
+  uncovered there, with the fresh date, amount and needed amount; a top-up, a
+  redate out of the window, a deleted or skipped payment, a transfer template
+  whose recipient was deleted, or an account the caller can no longer write
+  to omits the whole item at once (the next reconciliation resolves the row;
+  the list writes nothing). The Inbox Retry action refetches this
   query too.
 - `POST /api/v1/notification/dismiss-notification`: `{id}`, scoped to the
   caller.
