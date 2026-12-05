@@ -1352,6 +1352,10 @@
         "shared_kept": "Mantêm os seus próprios dados. As transações que introduziu nas contas delas ficam, e as transferências com as suas contas passam a ser correções que mantêm a descrição.",
         "cancel": "Iniciar sessão novamente antes de os seus dados serem eliminados cancela a eliminação."
       },
+      "sharing": {
+        "information": "As pessoas com quem partilha continuam a ver as contas e os orçamentos que partilhou até os seus dados serem eliminados. Para deixar de partilhar mais cedo, remova manualmente a ligação antes de continuar.",
+        "action": "Abrir {page}"
+      },
       "form": {
         "password": { "label": "Palavra-passe" },
         "submit": { "label": "Enviar código de confirmação" }

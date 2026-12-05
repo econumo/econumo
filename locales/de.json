@@ -1352,6 +1352,10 @@
         "shared_kept": "Diese Personen behalten ihre eigenen Daten. Transaktionen, die Sie in ihren Konten erfasst haben, bleiben erhalten, und Überweisungen mit Ihren Konten werden zu Korrekturen mit unveränderter Beschreibung.",
         "cancel": "Wenn Sie sich vor dem Löschen Ihrer Daten erneut anmelden, wird die Löschung abgebrochen."
       },
+      "sharing": {
+        "information": "Personen, mit denen Sie teilen, sehen die geteilten Konten und Budgets weiterhin, bis Ihre Daten gelöscht sind. Wenn Sie das Teilen früher beenden möchten, löschen Sie die Verbindung selbst, bevor Sie fortfahren.",
+        "action": "{page} öffnen"
+      },
       "form": {
         "password": { "label": "Passwort" },
         "submit": { "label": "Bestätigungscode senden" }

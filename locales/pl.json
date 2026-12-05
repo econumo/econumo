@@ -1352,6 +1352,10 @@
         "shared_kept": "Zachowują własne dane. Transakcje wprowadzone przez Ciebie na ich kontach pozostają, a przelewy z Twoimi kontami stają się korektami z zachowanym opisem.",
         "cancel": "Ponowne zalogowanie się przed usunięciem danych anuluje usunięcie."
       },
+      "sharing": {
+        "information": "Osoby, którym udostępniasz dane, nadal widzą udostępnione im konta i budżety, dopóki Twoje dane nie zostaną usunięte. Aby wcześniej przestać udostępniać, usuń połączenie samodzielnie, zanim przejdziesz dalej.",
+        "action": "Otwórz: {page}"
+      },
       "form": {
         "password": { "label": "Hasło" },
         "submit": { "label": "Wyślij kod potwierdzający" }

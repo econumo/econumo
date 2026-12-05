@@ -1352,6 +1352,10 @@
         "shared_kept": "Elles conservent leurs propres données. Les transactions que vous avez saisies dans leurs comptes restent, et les virements avec vos comptes deviennent des corrections qui gardent la description.",
         "cancel": "Si vous vous reconnectez avant la suppression de vos données, celle-ci est annulée."
       },
+      "sharing": {
+        "information": "Les personnes avec qui vous partagez continuent de voir les comptes et budgets que vous avez partagés jusqu’à la suppression de vos données. Pour arrêter de partager plus tôt, supprimez vous-même la connexion avant de continuer.",
+        "action": "Ouvrir {page}"
+      },
       "form": {
         "password": { "label": "Mot de passe" },
         "submit": { "label": "Envoyer le code de confirmation" }

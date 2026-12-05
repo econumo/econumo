@@ -159,7 +159,10 @@ an error for the CLI and impossible from the API (no session survives the mark).
 - SPA: Settings danger zone, "Delete my data". The first step's box "What will be deleted":
   what gets deleted, that people the user shares with lose access to the shared accounts and
   budgets, and that they keep their own data, which includes transactions the user entered in
-  their accounts and the descriptions of transfers with them. Nothing is said about a
+  their accounts and the descriptions of transfers with them. For someone with at least one
+  connection the box ends with a note that sharing stays until the data is deleted, with a link
+  to Settings → Shared access to remove a connection sooner (product owner, 2026-12-05:
+  requesting the deletion disconnects no one). Nothing is said about a
   subscription: billing handles it on its side (decided by the product owner after the final
   reviews). Four steps (product owner, 2026-12-05): (1) the password (skipped without one) ->
   (2) "Enter the code": the emailed code and "Continue", an ordinary request to

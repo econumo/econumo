@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { AxiosError } from 'axios'
 import { createAppQueryClient } from '@/lib/appQueryClient'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureAccounts, fixtureUser } from '@/test/fixtures'
+import { coreHandlers, fixtureAccounts, fixtureConnections, fixtureUser } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
 import { setToken } from '@/lib/storage'
 import { api, apiUrl } from '@/api/client'
@@ -279,6 +279,70 @@ describe('the request phase', () => {
     renderPage()
     expect(screen.queryByText(/subscription/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open billing' })).not.toBeInTheDocument()
+  })
+})
+
+describe('the sharing note', () => {
+  const note = /keep seeing the accounts and budgets you shared until your data is deleted/
+  const linkName = 'Open Shared access'
+
+  it('with a connection, ends the box with the note and a link to the sharing settings', async () => {
+    server.use(...coreHandlers({ connections: fixtureConnections }))
+    renderPage()
+    const box = screen.getByRole('heading', { name: 'What will be deleted' }).parentElement!
+    const text = await within(box).findByText(note)
+    expect(text).toHaveTextContent('To stop sharing sooner, remove the connection yourself before you continue.')
+    expect(box.lastElementChild).toBe(text.closest('p'))
+    const link = within(box).getByRole('link', { name: linkName })
+    expect(link).toHaveAttribute('href', '/settings/connections')
+  })
+
+  it('is absent without connections', async () => {
+    let asked = false
+    server.use(...coreHandlers())
+    server.use(http.get('*/api/v1/connection/get-connection-list', () => {
+      asked = true
+      return HttpResponse.json({ success: true, message: '', data: { items: [] } })
+    }))
+    renderPage()
+    await waitFor(() => expect(asked).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: linkName })).not.toBeInTheDocument()
+  })
+
+  it('is absent while the connections are loading, and when they failed', async () => {
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(...coreHandlers())
+    server.use(http.get('*/api/v1/connection/get-connection-list', async () => {
+      await held
+      return HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'x' }, { status: 500 })
+    }))
+    const { queryClient } = renderPage()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
+    release()
+    await waitFor(() => expect(queryClient.getQueryState(['connections'])?.status).toBe('error'))
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
+  })
+
+  it('is not shown on the code and finish steps', async () => {
+    server.use(...coreHandlers({ connections: fixtureConnections }), exportHandler({ calls: [] }), ...stepHandlers())
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText(note)
+    await goToCode(user)
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: linkName })).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('Confirmation code'), '482913')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByRole('heading', { name: 'Confirm deletion' })
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: linkName })).not.toBeInTheDocument()
   })
 })
 

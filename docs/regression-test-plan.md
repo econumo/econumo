@@ -4367,6 +4367,13 @@ User C sees none of it.
       Schedule deletion → the sign-in page says in how many days the data will be deleted (the
       server's ECONUMO_USER_DELETION_DAYS, "in 1 day" for 1).
       Every other device is signed out; signing in again cancels the deletion and nothing is lost.
+- [ ] 📱 Delete my data, sharing note: with at least one connection, the first step's "What will
+      be deleted" box ends with "People you share with keep seeing the accounts and budgets you
+      shared until your data is deleted. To stop sharing sooner, remove the connection yourself
+      before you continue." and an "Open Shared access" link that opens Settings → Shared
+      access; the note is not on the code or "Confirm deletion" steps. Without any connection
+      the note is absent. After scheduling, the connected person still sees the shared accounts
+      and budgets, and their Inbox shows the notice that this user is scheduled for deletion.
 - [ ] Delete my data with ECONUMO_USER_DELETION_DAYS=0 (the default): the sign-in page says the
       data will be deleted after a manual review of the request, with no number of days.
 - [ ] Delete my data on a page pointed at another server ("Use a custom server" on sign-in):

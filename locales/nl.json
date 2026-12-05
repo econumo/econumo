@@ -1352,6 +1352,10 @@
         "shared_kept": "Zij behouden hun eigen gegevens. Transacties die u op hun rekeningen hebt ingevoerd, blijven staan, en overboekingen met uw rekeningen worden correcties die de omschrijving behouden.",
         "cancel": "Als u opnieuw inlogt voordat uw gegevens zijn verwijderd, wordt de verwijdering geannuleerd."
       },
+      "sharing": {
+        "information": "Mensen met wie u deelt, blijven de gedeelde rekeningen en budgetten zien totdat uw gegevens zijn verwijderd. Wilt u eerder stoppen met delen, verwijder de verbinding dan zelf voordat u verdergaat.",
+        "action": "{page} openen"
+      },
       "form": {
         "password": { "label": "Wachtwoord" },
         "submit": { "label": "Bevestigingscode verzenden" }

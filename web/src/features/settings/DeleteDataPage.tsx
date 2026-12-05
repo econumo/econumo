@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Loader2 } from 'lucide-react'
 import { isAxiosError } from 'axios'
+import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -23,6 +24,7 @@ import { RouterPage } from '@/app/router-pages'
 import i18n from '@/app/i18n'
 import { signOutLocally } from '@/features/auth/localSignOut'
 import { usePasswordLoginAvailable } from '@/features/auth/oauthQueries'
+import { useConnections } from '@/features/connections/queries'
 import { useStoredQueueSettled, useWaitingCount } from '@/features/pendingWrites/hooks'
 import { useConfirmUserDeletion, useRequestUserDeletion, useScheduleUserDeletion, useUserData } from '@/features/user/queries'
 import { InactivityDialog } from './InactivityDialog'
@@ -70,6 +72,9 @@ export function DeleteDataPage() {
   const requestDeletion = useRequestUserDeletion()
   const confirmDeletion = useConfirmUserDeletion()
   const scheduleDeletion = useScheduleUserDeletion()
+  // Requesting the deletion keeps every connection until the wipe; while the list
+  // is loading or failed, nothing is said.
+  const hasConnections = (useConnections().data?.length ?? 0) > 0
 
   const [phase, setPhase] = useState<'request' | 'code' | 'finish'>('request')
   const [password, setPassword] = useState('')
@@ -327,6 +332,14 @@ export function DeleteDataPage() {
             <p>{t('user.delete_data.explain.what')}</p>
             <p>{t('user.delete_data.explain.shared_access')}</p>
             <p>{t('user.delete_data.explain.shared_kept')}</p>
+            {hasConnections ? (
+              <p>
+                {t('user.delete_data.sharing.information')}{' '}
+                <Link to={RouterPage.SETTINGS_CONNECTIONS} className="text-econumo-link underline underline-offset-2">
+                  {t('user.delete_data.sharing.action', { page: t('connections.pages.settings.menu_item') })}
+                </Link>
+              </p>
+            ) : null}
           </div>
           {askPassword ? (
             <div className="flex flex-col gap-2">

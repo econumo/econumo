@@ -1352,6 +1352,10 @@
         "shared_kept": "Mantengono i propri dati. Le transazioni che hai inserito nei loro conti restano e i trasferimenti con i tuoi conti diventano correzioni che mantengono la descrizione.",
         "cancel": "Se accedi di nuovo prima che i tuoi dati vengano eliminati, l'eliminazione viene annullata."
       },
+      "sharing": {
+        "information": "Le persone con cui condividi continuano a vedere i conti e i budget che hai condiviso finché i tuoi dati non vengono eliminati. Per smettere di condividere prima, elimina personalmente il collegamento prima di continuare.",
+        "action": "Apri {page}"
+      },
       "form": {
         "password": { "label": "Password" },
         "submit": { "label": "Invia il codice di conferma" }

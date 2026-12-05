@@ -1352,6 +1352,10 @@
         "shared_kept": "They keep their own data. Transactions you entered in their accounts stay, and transfers with your accounts become corrections that keep the description.",
         "cancel": "Signing in again before your data is deleted cancels the deletion."
       },
+      "sharing": {
+        "information": "People you share with keep seeing the accounts and budgets you shared until your data is deleted. To stop sharing sooner, remove the connection yourself before you continue.",
+        "action": "Open {page}"
+      },
       "form": {
         "password": { "label": "Password" },
         "submit": { "label": "Send confirmation code" }
