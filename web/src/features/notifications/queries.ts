@@ -1,0 +1,100 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Query } from '@tanstack/react-query'
+import * as notificationApi from '@/api/notification'
+import type { Id } from '@/api/types'
+import type { LowBalanceSettingsDto, NotificationSettingsDto } from '@/api/dto/notification'
+import { queryKeys } from '@/app/queryKeys'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import { toastWriteError } from '@/lib/apiError'
+
+export const NOTIFY_DAYS_MIN = 1
+export const NOTIFY_DAYS_MAX = 14
+export const NOTIFY_HOUR_MIN = 5
+export const NOTIFY_HOUR_MAX = 21
+
+export function lowBalanceInRange({ days, hour }: Pick<LowBalanceSettingsDto, 'days' | 'hour'>): boolean {
+  return Number.isInteger(days) && days >= NOTIFY_DAYS_MIN && days <= NOTIFY_DAYS_MAX
+    && Number.isInteger(hour) && hour >= NOTIFY_HOUR_MIN && hour <= NOTIFY_HOUR_MAX
+}
+
+type SettingsQuery = Query<NotificationSettingsDto, Error, NotificationSettingsDto, readonly unknown[]>
+
+export function useNotificationSettings(refetchInterval?: (query: SettingsQuery) => number | false) {
+  return useQuery({
+    queryKey: queryKeys.notificationSettings,
+    queryFn: notificationApi.getNotificationSettings,
+    refetchInterval,
+  })
+}
+
+const updateSettingsKey = ['updateNotificationSettings'] as const
+
+/** Takes the whole low-balance triple, so overlapping saves never send a stale field. */
+export function useUpdateNotificationSettings() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: updateSettingsKey,
+    scope: { id: 'notification-update-settings' },
+    meta: { handlesOwnErrors: true },
+    mutationFn: (body: LowBalanceSettingsDto) => notificationApi.updateNotificationSettings(body),
+    onMutate: async (body) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.notificationSettings })
+      queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => (prev ? { ...prev, lowBalance: body } : prev))
+    },
+    onSuccess: (server) => {
+      trackEvent(METRICS.NOTIFICATION_SETTINGS_UPDATE)
+      // a later save is still queued: its optimistic values must stay on screen
+      if (queryClient.isMutating({ mutationKey: updateSettingsKey }) <= 1) {
+        queryClient.setQueryData(queryKeys.notificationSettings, server)
+      }
+    },
+    onError: (err) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notificationSettings })
+      toastWriteError(err)
+    },
+  })
+}
+
+export function useCreateTelegramLink() {
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: () => notificationApi.createTelegramLink(),
+    onError: toastWriteError,
+  })
+}
+
+export function useConfirmTelegramLink() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: ({ pairingId, code }: { pairingId: Id; code: string }) => notificationApi.confirmTelegramLink(pairingId, code),
+    onSuccess: () => {
+      trackEvent(METRICS.TELEGRAM_CONNECT)
+    },
+    // five wrong codes delete the pairing: the page must learn that too
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.notificationSettings }),
+  })
+}
+
+export function useCancelTelegramLink() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: (pairingId: Id) => notificationApi.cancelTelegramLink(pairingId),
+    onError: toastWriteError,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.notificationSettings }),
+  })
+}
+
+export function useDisconnectTelegram() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: () => notificationApi.disconnectTelegram(),
+    onSuccess: () => {
+      trackEvent(METRICS.TELEGRAM_DISCONNECT)
+    },
+    onError: toastWriteError,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.notificationSettings }),
+  })
+}

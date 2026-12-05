@@ -3110,6 +3110,33 @@
         "nov": "nov",
         "dec": "dic"
       }
+    },
+    "settings": {
+      "menu_item": "Notificaciones",
+      "title": "Notificaciones",
+      "about": "Econumo te avisa cuando una cuenta no tendrá suficiente dinero para un pago próximo. Los avisos aparecen en la bandeja de entrada y, si lo conectas, en Telegram.",
+      "channels": "Canales",
+      "inbox": "Bandeja de entrada",
+      "always_on": "Siempre activado",
+      "telegram": "Telegram",
+      "telegram_connect": "Conectar Telegram",
+      "telegram_open": "Abrir Telegram",
+      "telegram_waiting": "Abre Telegram y pulsa Iniciar. El bot te enviará un código para introducirlo aquí.",
+      "telegram_code_prompt": "Introduce el código que Telegram envió a {name}",
+      "telegram_code_label": "Código",
+      "telegram_confirm": "Confirmar",
+      "telegram_connected": "Conectado",
+      "telegram_reconnect_needed": "Hay que volver a conectar",
+      "telegram_reconnect_hint": "El bot de Telegram ha cambiado. Vuelve a conectar Telegram para seguir recibiendo notificaciones allí.",
+      "telegram_disconnect": "Desconectar",
+      "telegram_disconnect_question": "¿Desconectar Telegram? Econumo dejará de enviar notificaciones a este chat.",
+      "low_balance": "Saldo bajo",
+      "low_balance_enabled": "Avisar cuando una cuenta no pueda cubrir un pago",
+      "look_ahead": "Antelación, días",
+      "look_ahead_hint": "De {min} a {max}",
+      "days_range": "Introduce un número de {min} a {max}",
+      "send_from": "Enviar notificaciones desde",
+      "send_from_hint": "Los mensajes de Telegram llegan desde esta hora hasta las 22:00 en tu zona horaria."
     }
   }
 }

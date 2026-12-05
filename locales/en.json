@@ -3110,6 +3110,33 @@
         "nov": "Nov",
         "dec": "Dec"
       }
+    },
+    "settings": {
+      "menu_item": "Notifications",
+      "title": "Notifications",
+      "about": "Econumo warns you when an account won't have enough money for an upcoming payment. Warnings appear in the Inbox and, once connected, in Telegram.",
+      "channels": "Channels",
+      "inbox": "Inbox",
+      "always_on": "Always on",
+      "telegram": "Telegram",
+      "telegram_connect": "Connect Telegram",
+      "telegram_open": "Open Telegram",
+      "telegram_waiting": "Open Telegram and press Start. The bot will send you a code to enter here.",
+      "telegram_code_prompt": "Enter the code Telegram sent to {name}",
+      "telegram_code_label": "Code",
+      "telegram_confirm": "Confirm",
+      "telegram_connected": "Connected",
+      "telegram_reconnect_needed": "Reconnect needed",
+      "telegram_reconnect_hint": "The Telegram bot has changed. Connect Telegram again to keep getting notifications there.",
+      "telegram_disconnect": "Disconnect",
+      "telegram_disconnect_question": "Disconnect Telegram? Econumo will stop sending notifications to this chat.",
+      "low_balance": "Low balance",
+      "low_balance_enabled": "Warn when an account can't cover a payment",
+      "look_ahead": "Look ahead, days",
+      "look_ahead_hint": "From {min} to {max}",
+      "days_range": "Enter a number from {min} to {max}",
+      "send_from": "Send notifications from",
+      "send_from_hint": "Telegram messages arrive from this time until 22:00 in your time zone."
     }
   }
 }

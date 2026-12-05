@@ -3110,6 +3110,33 @@
         "nov": "ноября",
         "dec": "декабря"
       }
+    },
+    "settings": {
+      "menu_item": "Уведомления",
+      "title": "Уведомления",
+      "about": "Econumo предупредит, если на счёте не хватит денег на предстоящий платёж. Предупреждения появляются во Входящих и, после подключения, в Telegram.",
+      "channels": "Каналы",
+      "inbox": "Входящие",
+      "always_on": "Всегда включены",
+      "telegram": "Telegram",
+      "telegram_connect": "Подключить Telegram",
+      "telegram_open": "Открыть Telegram",
+      "telegram_waiting": "Откройте Telegram и нажмите «Запустить». Бот пришлёт код, который нужно ввести здесь.",
+      "telegram_code_prompt": "Введите код, который Telegram отправил в чат {name}",
+      "telegram_code_label": "Код",
+      "telegram_confirm": "Подтвердить",
+      "telegram_connected": "Подключено",
+      "telegram_reconnect_needed": "Нужно переподключить",
+      "telegram_reconnect_hint": "Бот Telegram сменился. Подключите Telegram заново, чтобы и дальше получать там уведомления.",
+      "telegram_disconnect": "Отключить",
+      "telegram_disconnect_question": "Отключить Telegram? Econumo перестанет присылать уведомления в этот чат.",
+      "low_balance": "Низкий остаток",
+      "low_balance_enabled": "Предупреждать, если на счёте не хватит денег на платёж",
+      "look_ahead": "Смотреть вперёд, дней",
+      "look_ahead_hint": "От {min} до {max}",
+      "days_range": "Введите число от {min} до {max}",
+      "send_from": "Присылать уведомления с",
+      "send_from_hint": "Сообщения в Telegram приходят с этого времени до 22:00 по вашему часовому поясу."
     }
   }
 }

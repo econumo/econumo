@@ -3110,6 +3110,33 @@
         "nov": "11月",
         "dec": "12月"
       }
+    },
+    "settings": {
+      "menu_item": "通知",
+      "title": "通知",
+      "about": "当某个账户的钱不足以支付即将到来的付款时，Econumo 会提醒你。提醒会显示在收件箱中，连接后也会发送到 Telegram。",
+      "channels": "渠道",
+      "inbox": "收件箱",
+      "always_on": "始终开启",
+      "telegram": "Telegram",
+      "telegram_connect": "连接 Telegram",
+      "telegram_open": "打开 Telegram",
+      "telegram_waiting": "打开 Telegram 并点击“开始”。机器人会发送一个验证码，请在此处输入。",
+      "telegram_code_prompt": "输入 Telegram 发送给 {name} 的验证码",
+      "telegram_code_label": "验证码",
+      "telegram_confirm": "确认",
+      "telegram_connected": "已连接",
+      "telegram_reconnect_needed": "需要重新连接",
+      "telegram_reconnect_hint": "Telegram 机器人已更换。请重新连接 Telegram，以继续在那里接收通知。",
+      "telegram_disconnect": "断开连接",
+      "telegram_disconnect_question": "断开 Telegram？Econumo 将不再向此聊天发送通知。",
+      "low_balance": "余额不足",
+      "low_balance_enabled": "账户无法支付某笔付款时提醒",
+      "look_ahead": "提前天数",
+      "look_ahead_hint": "{min} 到 {max}",
+      "days_range": "请输入 {min} 到 {max} 之间的数字",
+      "send_from": "通知发送开始时间",
+      "send_from_hint": "Telegram 消息在你所在时区的这个时间到 22:00 之间发送。"
     }
   }
 }

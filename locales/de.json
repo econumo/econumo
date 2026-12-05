@@ -3110,6 +3110,33 @@
         "nov": "Nov",
         "dec": "Dez"
       }
+    },
+    "settings": {
+      "menu_item": "Benachrichtigungen",
+      "title": "Benachrichtigungen",
+      "about": "Econumo warnt Sie, wenn auf einem Konto nicht genug Geld für eine anstehende Zahlung sein wird. Warnungen erscheinen im Posteingang und, sobald verbunden, in Telegram.",
+      "channels": "Kanäle",
+      "inbox": "Posteingang",
+      "always_on": "Immer an",
+      "telegram": "Telegram",
+      "telegram_connect": "Telegram verbinden",
+      "telegram_open": "Telegram öffnen",
+      "telegram_waiting": "Öffnen Sie Telegram und tippen Sie auf Start. Der Bot sendet Ihnen einen Code, den Sie hier eingeben.",
+      "telegram_code_prompt": "Geben Sie den Code ein, den Telegram an {name} gesendet hat",
+      "telegram_code_label": "Code",
+      "telegram_confirm": "Bestätigen",
+      "telegram_connected": "Verbunden",
+      "telegram_reconnect_needed": "Erneute Verbindung nötig",
+      "telegram_reconnect_hint": "Der Telegram-Bot hat sich geändert. Verbinden Sie Telegram erneut, um dort weiter Benachrichtigungen zu erhalten.",
+      "telegram_disconnect": "Trennen",
+      "telegram_disconnect_question": "Telegram trennen? Econumo sendet dann keine Benachrichtigungen mehr an diesen Chat.",
+      "low_balance": "Niedriger Kontostand",
+      "low_balance_enabled": "Warnen, wenn ein Konto eine Zahlung nicht decken kann",
+      "look_ahead": "Vorausschau, Tage",
+      "look_ahead_hint": "Von {min} bis {max}",
+      "days_range": "Geben Sie eine Zahl von {min} bis {max} ein",
+      "send_from": "Benachrichtigungen senden ab",
+      "send_from_hint": "Telegram-Nachrichten kommen ab dieser Uhrzeit bis 22:00 in Ihrer Zeitzone."
     }
   }
 }

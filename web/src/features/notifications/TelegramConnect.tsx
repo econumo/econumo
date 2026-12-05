@@ -1,0 +1,179 @@
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { isAxiosError } from 'axios'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { useOnline } from '@/hooks/useOnline'
+import { apiErrorMessage } from '@/lib/apiError'
+import type { TelegramPendingLinkDto } from '@/api/dto/notification'
+import { useCancelTelegramLink, useConfirmTelegramLink, useCreateTelegramLink, useDisconnectTelegram, useNotificationSettings } from './queries'
+
+const POLL_MS = 2_000
+// the link's code lives 10 minutes on the server
+const WAIT_MS = 10 * 60_000
+const CODE_LENGTH = 6
+
+const rowClass = 'flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-3.5'
+
+function CodeEntry({ pending }: { pending: TelegramPendingLinkDto }) {
+  const { t } = useTranslation()
+  const online = useOnline()
+  const confirm = useConfirmTelegramLink()
+  const cancel = useCancelTelegramLink()
+  const [code, setCode] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const busy = confirm.isPending || cancel.isPending
+
+  const submit = () => {
+    if (code.length !== CODE_LENGTH || !online || busy) return
+    setError(null)
+    confirm.mutate(
+      { pairingId: pending.id, code },
+      {
+        onError: (err) => {
+          const status = isAxiosError(err) ? err.response?.status : undefined
+          if (status !== 401 && status !== 402) setError(apiErrorMessage(err))
+        },
+      },
+    )
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-2"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit()
+      }}
+    >
+      <label htmlFor="telegram-code" className="text-sm">
+        {t('notifications.settings.telegram_code_prompt', { name: pending.displayName })}
+      </label>
+      <Input
+        id="telegram-code"
+        aria-label={t('notifications.settings.telegram_code_label')}
+        className="max-w-40 tracking-widest"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        maxLength={CODE_LENGTH}
+        value={code}
+        disabled={!online}
+        aria-invalid={error ? true : undefined}
+        onChange={(e) => {
+          setCode(e.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH))
+          setError(null)
+        }}
+      />
+      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={!online || busy || code.length !== CODE_LENGTH}>
+          {t('notifications.settings.telegram_confirm')}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" disabled={!online || busy} onClick={() => cancel.mutate(pending.id)}>
+          {t('common.button.cancel.label')}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+export function TelegramConnect() {
+  const { t } = useTranslation()
+  const online = useOnline()
+  const [link, setLink] = useState<{ url: string; until: number } | null>(null)
+  const { data } = useNotificationSettings((query) => {
+    const telegram = query.state.data?.telegram
+    const waiting = link !== null && Date.now() < link.until && !telegram?.pending && !telegram?.connected
+    return waiting ? POLL_MS : false
+  })
+  const createLink = useCreateTelegramLink()
+  const disconnect = useDisconnectTelegram()
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false)
+
+  useEffect(() => {
+    if (!link) return
+    const timer = window.setTimeout(() => setLink(null), Math.max(0, link.until - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [link])
+
+  const telegram = data?.telegram
+  // a pairing or a link replaces the wait: the deep link was used (or another device finished)
+  useEffect(() => {
+    if (telegram?.pending || telegram?.connected) setLink(null)
+  }, [telegram?.pending, telegram?.connected])
+
+  if (!telegram) return null
+  const stored = telegram.connected || telegram.reconnectNeeded
+  if (!telegram.available && !stored && !telegram.pending) return null
+
+  const connect = () => {
+    createLink.mutate(undefined, {
+      onSuccess: ({ url }) => setLink({ url, until: Date.now() + WAIT_MS }),
+    })
+  }
+
+  let status: string | null = null
+  if (telegram.connected) status = t('notifications.settings.telegram_connected')
+  else if (telegram.reconnectNeeded) status = t('notifications.settings.telegram_reconnect_needed')
+
+  const canConnect = telegram.available && !telegram.connected && !telegram.pending
+
+  return (
+    <div className={rowClass}>
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-sm">{t('notifications.settings.telegram')}</span>
+          {status ? <span className="text-xs text-muted-foreground">{status}</span> : null}
+          {stored && telegram.displayName ? <span className="truncate text-xs text-muted-foreground">{telegram.displayName}</span> : null}
+        </div>
+        {stored ? (
+          <Button type="button" size="sm" variant="ghost" className="shrink-0 text-econumo-link" disabled={!online || disconnect.isPending} onClick={() => setConfirmDisconnect(true)}>
+            {t('notifications.settings.telegram_disconnect')}
+          </Button>
+        ) : null}
+      </div>
+
+      {telegram.reconnectNeeded && !telegram.pending ? (
+        <p className="text-xs text-muted-foreground">{t('notifications.settings.telegram_reconnect_hint')}</p>
+      ) : null}
+
+      {telegram.pending ? <CodeEntry key={telegram.pending.id} pending={telegram.pending} /> : null}
+
+      {canConnect && link ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs text-muted-foreground">{t('notifications.settings.telegram_waiting')}</p>
+          {/* A link the person taps, not window.open after the request: a scripted open after an
+              await is blocked as a popup, and in an iOS home-screen app only a real tap hands
+              t.me over to the Telegram app. */}
+          <Button asChild size="sm" className="self-start">
+            <a href={link.url} target="_blank" rel="noopener noreferrer">
+              {t('notifications.settings.telegram_open')}
+            </a>
+          </Button>
+        </div>
+      ) : null}
+
+      {canConnect && !link ? (
+        <Button type="button" size="sm" className="self-start" disabled={!online || createLink.isPending} onClick={connect}>
+          {t('notifications.settings.telegram_connect')}
+        </Button>
+      ) : null}
+
+      <ConfirmDialog
+        open={confirmDisconnect}
+        onClose={() => setConfirmDisconnect(false)}
+        onConfirm={() => {
+          setConfirmDisconnect(false)
+          setLink(null)
+          disconnect.mutate()
+        }}
+        question={t('notifications.settings.telegram_disconnect_question')}
+        confirmLabel={t('notifications.settings.telegram_disconnect')}
+        cancelLabel={t('common.button.cancel.label')}
+        destructive
+      />
+    </div>
+  )
+}

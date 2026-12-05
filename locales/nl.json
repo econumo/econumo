@@ -3110,6 +3110,33 @@
         "nov": "nov",
         "dec": "dec"
       }
+    },
+    "settings": {
+      "menu_item": "Meldingen",
+      "title": "Meldingen",
+      "about": "Econumo waarschuwt u wanneer een rekening niet genoeg geld heeft voor een komende betaling. Waarschuwingen verschijnen in Postvak IN en, na het koppelen, in Telegram.",
+      "channels": "Kanalen",
+      "inbox": "Postvak IN",
+      "always_on": "Altijd aan",
+      "telegram": "Telegram",
+      "telegram_connect": "Telegram koppelen",
+      "telegram_open": "Telegram openen",
+      "telegram_waiting": "Open Telegram en tik op Start. De bot stuurt u een code die u hier invoert.",
+      "telegram_code_prompt": "Voer de code in die Telegram naar {name} heeft gestuurd",
+      "telegram_code_label": "Code",
+      "telegram_confirm": "Bevestigen",
+      "telegram_connected": "Gekoppeld",
+      "telegram_reconnect_needed": "Opnieuw koppelen nodig",
+      "telegram_reconnect_hint": "De Telegram-bot is gewijzigd. Koppel Telegram opnieuw om daar meldingen te blijven ontvangen.",
+      "telegram_disconnect": "Ontkoppelen",
+      "telegram_disconnect_question": "Telegram ontkoppelen? Econumo stuurt dan geen meldingen meer naar deze chat.",
+      "low_balance": "Laag saldo",
+      "low_balance_enabled": "Waarschuwen als een rekening een betaling niet kan dekken",
+      "look_ahead": "Vooruitkijken, dagen",
+      "look_ahead_hint": "Van {min} tot {max}",
+      "days_range": "Voer een getal van {min} tot {max} in",
+      "send_from": "Meldingen versturen vanaf",
+      "send_from_hint": "Telegram-berichten komen vanaf dit tijdstip tot 22:00 in uw tijdzone."
     }
   }
 }

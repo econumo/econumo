@@ -3110,6 +3110,33 @@
         "nov": "lis",
         "dec": "gru"
       }
+    },
+    "settings": {
+      "menu_item": "Powiadomienia",
+      "title": "Powiadomienia",
+      "about": "Econumo ostrzega, gdy na koncie zabraknie pieniędzy na nadchodzącą płatność. Ostrzeżenia pojawiają się w skrzynce odbiorczej, a po połączeniu także w Telegramie.",
+      "channels": "Kanały",
+      "inbox": "Skrzynka odbiorcza",
+      "always_on": "Zawsze włączona",
+      "telegram": "Telegram",
+      "telegram_connect": "Połącz z Telegramem",
+      "telegram_open": "Otwórz Telegram",
+      "telegram_waiting": "Otwórz Telegram i naciśnij Start. Bot wyśle Ci kod, który wpiszesz tutaj.",
+      "telegram_code_prompt": "Wpisz kod, który Telegram wysłał do {name}",
+      "telegram_code_label": "Kod",
+      "telegram_confirm": "Potwierdź",
+      "telegram_connected": "Połączono",
+      "telegram_reconnect_needed": "Wymagane ponowne połączenie",
+      "telegram_reconnect_hint": "Bot Telegrama się zmienił. Połącz Telegram ponownie, aby dalej otrzymywać tam powiadomienia.",
+      "telegram_disconnect": "Rozłącz",
+      "telegram_disconnect_question": "Rozłączyć Telegram? Econumo przestanie wysyłać powiadomienia na ten czat.",
+      "low_balance": "Niskie saldo",
+      "low_balance_enabled": "Ostrzegaj, gdy konto nie pokryje płatności",
+      "look_ahead": "Wyprzedzenie, dni",
+      "look_ahead_hint": "Od {min} do {max}",
+      "days_range": "Wpisz liczbę od {min} do {max}",
+      "send_from": "Wysyłaj powiadomienia od",
+      "send_from_hint": "Wiadomości w Telegramie przychodzą od tej godziny do 22:00 w Twojej strefie czasowej."
     }
   }
 }

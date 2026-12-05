@@ -459,7 +459,14 @@ describe('App lock row', () => {
     const links = screen.getAllByRole('link').map((l) => l.getAttribute('href'))
     const at = links.indexOf('/settings/profile/app-lock')
     expect(links[at - 1]).toBe('/settings/profile/sessions')
-    expect(links[at + 1]).toBe('/settings/profile/tokens')
+    expect(links[at + 1]).toBe('/settings/profile/notifications')
+    expect(links[at + 2]).toBe('/settings/profile/tokens')
+  })
+
+  it('is followed by the Notifications row', async () => {
+    signIn('u1')
+    renderPage()
+    expect(await screen.findByRole('link', { name: 'Notifications' })).toHaveAttribute('href', '/settings/profile/notifications')
   })
 
   it('reads On for the signed-in user’s lock', async () => {
