@@ -112,6 +112,9 @@ export function AccountPage() {
   useEffect(() => {
     if (!targetKey) return
     let live = true
+    // the sync compares stored revisions with the account list's, so that list
+    // must be reread too, not taken from a still-fresh cache
+    void queryClient.invalidateQueries({ queryKey: queryKeys.accounts, exact: true, refetchType: 'none' })
     void queryClient.refetchQueries({ queryKey: queryKeys.transactions, exact: true }).finally(() => {
       if (live) setSyncedFor(targetKey)
     })
