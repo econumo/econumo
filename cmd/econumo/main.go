@@ -141,7 +141,7 @@ func loadDotEnv() {
 		return // no .env present — nothing to load
 	}
 	if err := godotenv.Load(envFile); err != nil {
-		slog.Warn("failed to load .env", "err", err)
+		slog.Warn("failed to load .env", "err_type", fmt.Sprintf("%T", err))
 		return
 	}
 	slog.Info("loaded .env", "file", envFile)

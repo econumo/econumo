@@ -1218,3 +1218,42 @@ func TestLoad_Affiliates(t *testing.T) {
 		}
 	}
 }
+
+func TestLoad_TelegramToken(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.TelegramBotToken != "" {
+		t.Fatalf("TelegramBotToken default = %q, want empty", c.TelegramBotToken)
+	}
+	t.Setenv("ECONUMO_TELEGRAM_BOT_TOKEN", "123:abc-_X")
+	c, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.TelegramBotToken != "123:abc-_X" {
+		t.Fatalf("TelegramBotToken = %q", c.TelegramBotToken)
+	}
+	t.Setenv("ECONUMO_TELEGRAM_BOT_TOKEN", "abc")
+	_, err = Load()
+	if err == nil {
+		t.Fatal("malformed token accepted")
+	}
+	if strings.Contains(err.Error(), "abc") {
+		t.Fatalf("error leaks the value: %v", err)
+	}
+}
+
+func TestLoad_AppURLErrorIsValueFree(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	t.Setenv("ECONUMO_URL", "ftp://user:SENTINELSECRET@x")
+	_, err := Load()
+	if err == nil {
+		t.Fatal("ftp URL accepted")
+	}
+	if strings.Contains(err.Error(), "SENTINELSECRET") {
+		t.Fatalf("error leaks the value: %v", err)
+	}
+}
