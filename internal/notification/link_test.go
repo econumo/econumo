@@ -352,3 +352,30 @@ func TestCleanDisplayName_DropsControlAndFormatCharacters(t *testing.T) {
 		t.Fatalf("cleaned = %q, want %q", got, "Alice Bob")
 	}
 }
+
+// The clock is read once the user row lock is held: a request that waited on
+// it gets a full-length code, and a pairing that expired meanwhile is refused.
+func TestLink_ClockReadAfterTheUserLock(t *testing.T) {
+	e := newTgEnv(t)
+	ctx := context.Background()
+	wait := 3 * time.Minute
+	e.users.onLock = func() { e.clock.t = e.clock.t.Add(wait); e.users.onLock = nil }
+	res, err := e.svc.CreateTelegramLink(ctx, e.alice, e.aliceSes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := tgNow.Add(wait + 10*time.Minute).Format("2006-01-02 15:04:05"); res.ExpiresAt != want {
+		t.Fatalf("expiresAt = %s, want %s", res.ExpiresAt, want)
+	}
+	e.advance(t, 0)
+
+	p, challenge := e.pair(t, e.alice, e.aliceSes, aliceChat)
+	until := p.ExpiresAt.Sub(e.clock.t)
+	e.users.onLock = func() { e.clock.t = e.clock.t.Add(until); e.users.onLock = nil }
+	_, err = e.svc.ConfirmTelegramLink(ctx, e.alice, e.aliceSes,
+		model.ConfirmTelegramLinkRequest{PairingId: p.ID.String(), Code: challenge})
+	requireCode(t, err, errs.CodeNotificationPairingNotFound)
+	if got, _ := e.tg.Pairing(ctx, e.alice); got != nil {
+		t.Fatal("a pairing that expired while waiting for the lock survived")
+	}
+}

@@ -61,12 +61,14 @@ func (s *Service) CreateTelegramLink(ctx context.Context, userID, tokenID vo.Id)
 	if err != nil {
 		return nil, err
 	}
-	expiresAt := s.clock.Now().Add(linkCodeTTL)
+	var expiresAt time.Time
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		gen, err := s.lockedSessionGeneration(ctx, userID, tokenID)
 		if err != nil {
 			return err
 		}
+		// after the lock: time spent waiting on it must not shorten the code
+		expiresAt = s.clock.Now().Add(linkCodeTTL)
 		return s.telegram.PutCode(ctx, userID, hashSecret(code), gen, expiresAt)
 	}); err != nil {
 		return nil, err
@@ -89,14 +91,16 @@ func (s *Service) ConfirmTelegramLink(ctx context.Context, userID, tokenID vo.Id
 		return nil, pairingNotFound()
 	}
 	code := strings.Join(strings.Fields(req.Code), "")
-	now := s.clock.Now()
 	var refused error
 	var linked *model.TelegramLink
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		refused, linked = nil, nil
 		gen, err := s.lockedSessionGeneration(ctx, userID, tokenID)
 		if err != nil {
 			return err
 		}
+		// after the lock: a pairing that expired while waiting is refused
+		now := s.clock.Now()
 		p, err := s.telegram.Pairing(ctx, userID)
 		if err != nil {
 			return err
