@@ -21118,7 +21118,12 @@ const docTemplate = `{
             }
         },
         "model.RequestUserDeletionResult": {
-            "type": "object"
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                }
+            }
         },
         "model.ResendEmailChangeCodeResult": {
             "type": "object"

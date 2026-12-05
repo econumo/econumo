@@ -35,17 +35,7 @@ func (s *Service) Wipe(ctx context.Context, userID vo.Id, selectedMark *time.Tim
 	}
 	var outcome WipeOutcome
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		if err := s.deletion.LockWipes(ctx); err != nil {
-			return err
-		}
-		if err := s.wiper.LockBudgets(ctx, userID); err != nil {
-			return err
-		}
-		// FOR UPDATE, not LockRow: a request that authenticated before the mark
-		// could otherwise still insert a row authored by the user into a
-		// partner's account after Erase scanned it, and the cascade would
-		// delete it with no correction.
-		if err := s.deletion.LockRowForWipe(ctx, userID); err != nil {
+		if err := s.lockForWipe(ctx, userID); err != nil {
 			return err
 		}
 		st, err := s.deletion.GetState(ctx, userID)
@@ -70,34 +60,7 @@ func (s *Service) Wipe(ctx context.Context, userID vo.Id, selectedMark *time.Tim
 				return nil
 			}
 		}
-		u, err := s.repo.GetByID(ctx, userID)
-		if err != nil {
-			return err
-		}
-		email, err := s.encode.Decode(u.Email)
-		if err != nil {
-			return err
-		}
-		lifetime := u.AccessLevel == model.AccessLevelFull && u.AccessUntil == nil
-		if err := s.wiper.Erase(ctx, userID); err != nil {
-			return err
-		}
-		n, err := s.deletion.DeleteUser(ctx, userID)
-		if err != nil {
-			return err
-		}
-		if n != 1 {
-			return fmt.Errorf("wipe: deleted %d user rows, want 1", n)
-		}
-		var hash *string
-		if lifetime {
-			h := model.EmailHash(email)
-			hash = &h
-		}
-		// Read last: wipes are serialized by LockWipes, so deleted rows become
-		// visible in created_at order as long as the clock does not go back.
-		now := s.clock.Now()
-		if err := s.insertAudit(ctx, userID, model.AuditDeleted, deletedAuditDetails{Reason: st.Reason, LifetimeAccess: lifetime}, hash, now); err != nil {
+		if err := s.eraseMarked(ctx, userID, st.Reason); err != nil {
 			return err
 		}
 		outcome = WipeDone
@@ -107,6 +70,54 @@ func (s *Service) Wipe(ctx context.Context, userID vo.Id, selectedMark *time.Tim
 		return "", err
 	}
 	return outcome, nil
+}
+
+// lockForWipe takes the wipe's locks in their order; first in the transaction.
+func (s *Service) lockForWipe(ctx context.Context, userID vo.Id) error {
+	if err := s.deletion.LockWipes(ctx); err != nil {
+		return err
+	}
+	if err := s.wiper.LockBudgets(ctx, userID); err != nil {
+		return err
+	}
+	// FOR UPDATE, not LockRow: a request that authenticated before the mark
+	// could otherwise still insert a row authored by the user into a
+	// partner's account after Erase scanned it, and the cascade would
+	// delete it with no correction.
+	return s.deletion.LockRowForWipe(ctx, userID)
+}
+
+// eraseMarked deletes a user whose mark was established under lockForWipe's
+// locks, and records the deletion with the mark's reason.
+func (s *Service) eraseMarked(ctx context.Context, userID vo.Id, reason model.DeletionReason) error {
+	u, err := s.repo.GetByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	email, err := s.encode.Decode(u.Email)
+	if err != nil {
+		return err
+	}
+	lifetime := u.AccessLevel == model.AccessLevelFull && u.AccessUntil == nil
+	if err := s.wiper.Erase(ctx, userID); err != nil {
+		return err
+	}
+	n, err := s.deletion.DeleteUser(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return fmt.Errorf("wipe: deleted %d user rows, want 1", n)
+	}
+	var hash *string
+	if lifetime {
+		h := model.EmailHash(email)
+		hash = &h
+	}
+	// Read last: wipes are serialized by LockWipes, so deleted rows become
+	// visible in created_at order as long as the clock does not go back.
+	now := s.clock.Now()
+	return s.insertAudit(ctx, userID, model.AuditDeleted, deletedAuditDetails{Reason: reason, LifetimeAccess: lifetime}, hash, now)
 }
 
 // AdminDelete is user:delete: wipes a marked user now, whatever the mark's age.

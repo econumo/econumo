@@ -120,6 +120,31 @@ func TestApplyDesktopMode_ForcesAutoConnectAndNoRegistration(t *testing.T) {
 	}
 }
 
+func TestLoad_DesktopForcesDeletionSettingsOverEnvironment(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	t.Setenv("ECONUMO_MODE", "desktop")
+	t.Setenv("ECONUMO_INACTIVE_USER_MONTHS", "12")
+	t.Setenv("ECONUMO_USER_DELETION_DAYS", "30")
+	t.Setenv("ECONUMO_INACTIVE_USER_EXCLUDE", "kept@example.test")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.InactiveUserMonths != 0 || c.UserDeletionDays != 0 || len(c.InactiveUserExclude) != 0 {
+		t.Fatalf("InactiveUserMonths=%d UserDeletionDays=%d InactiveUserExclude=%v", c.InactiveUserMonths, c.UserDeletionDays, c.InactiveUserExclude)
+	}
+}
+
+func TestApplyDesktopMode_ForcesNoAutomaticDeletion(t *testing.T) {
+	c := Config{DatabaseDriver: "sqlite", InactiveUserMonths: 12, UserDeletionDays: 30, InactiveUserExclude: []string{"kept@example.test"}}
+	if err := ApplyDesktopMode(&c); err != nil {
+		t.Fatal(err)
+	}
+	if c.InactiveUserMonths != 0 || c.UserDeletionDays != 0 || len(c.InactiveUserExclude) != 0 {
+		t.Fatalf("InactiveUserMonths=%d UserDeletionDays=%d InactiveUserExclude=%v", c.InactiveUserMonths, c.UserDeletionDays, c.InactiveUserExclude)
+	}
+}
+
 func TestLoad_AutoConnectDefaultsOffAndParsesStrictly(t *testing.T) {
 	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
 	t.Setenv("PORT", "8181")

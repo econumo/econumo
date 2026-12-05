@@ -676,5 +676,5 @@ func DeletionConfig(cfg config.Config) appuser.DeletionConfig {
 	for _, email := range cfg.InactiveUserExclude {
 		exclude[email] = true
 	}
-	return appuser.DeletionConfig{InactiveMonths: cfg.InactiveUserMonths, DeletionDays: cfg.UserDeletionDays, Exclude: exclude}
+	return appuser.DeletionConfig{InactiveMonths: cfg.InactiveUserMonths, DeletionDays: cfg.UserDeletionDays, Exclude: exclude, Desktop: cfg.Desktop()}
 }

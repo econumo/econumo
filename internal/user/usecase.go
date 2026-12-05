@@ -156,6 +156,9 @@ type DeletionConfig struct {
 	InactiveMonths int
 	DeletionDays   int
 	Exclude        map[string]bool // model.NormalizeEmail-ed addresses
+	// Desktop: no email, the request is stored confirmed and its code returned,
+	// and the schedule marks and wipes in one transaction.
+	Desktop bool
 }
 
 // SetDeletion installs the deletion stores. Until it is called the passive

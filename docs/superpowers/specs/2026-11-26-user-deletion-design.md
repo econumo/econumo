@@ -681,6 +681,33 @@ the email) and continues, a failed wipe logs an ERROR (see "When a wipe fails").
 `user:purge-deleted` runs the release and the wipe step by hand, with the same age rule: at 0
 the release still runs and only the wipe is skipped.
 
+## Desktop app
+
+The desktop app (spec `2026-12-02-desktop-profiles-design.md`) sends no email and has no
+operator, so its "Delete my data" deletes at once (product owner's decision, 2026-12-05):
+
+- `config.ApplyDesktopMode` forces `ECONUMO_INACTIVE_USER_MONTHS=0`,
+  `ECONUMO_USER_DELETION_DAYS=0` and an empty exclusion list: no inactivity marks (they need an
+  emailed notice), and nothing waits for a timed wipe. The daily job runs and finds nothing.
+- `request-user-deletion` checks the password only when the profile has one, sends no email,
+  stores the request already confirmed (`confirmed_at` read under the row lock) and returns
+  `{"code"}`. On a server the field is never filled and the response stays `{}`.
+- `schedule-user-deletion` keeps every check, refusal and counter of the server flow, but takes
+  the wipe's locks (`LockWipes`, the budget rows, `LockRowForWipe`) and, after the mark (its
+  `deletion_marked` audit row included), runs the wipe's tail (`eraseMarked`, shared with
+  `Wipe`) in the same transaction. A failure rolls everything back: no mark, the confirmed
+  request and the session stay, and the call may be repeated. The household rule does not
+  apply (it is for inactivity marks).
+- The request's `Idempotency-Key` row is written by the first top-level transaction of the
+  request after its work, which would be after `Erase` deleted the user's keys. An empty
+  transaction before the wipe records it while the user exists; the wipe's step 8 then
+  deletes it.
+- `confirm-user-deletion` is unused on desktop. `user:mark-deleted` / `user:delete` keep
+  working on a desktop database, and opening a marked profile cancels its mark like a sign-in.
+- The page skips the code step when the response carries a code, keeps the required download,
+  says the data is deleted right away, and lands on the profile screen with
+  "Your data was deleted.".
+
 ## Rules this change must follow
 
 Regression plan items, a `METRICS` key, `useOnline`, i18n parity in 11 catalogues (UI, the

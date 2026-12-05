@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/econumo/econumo/internal/model"
@@ -15,8 +16,11 @@ var errDeletionNotWired = errors.New("user deletion is not wired")
 // RequestUserDeletion emails a code that confirms the deletion. The password
 // is checked only where one can be used to sign in: a passwordless user, or
 // any user on a server with password sign-in disabled, has only the mailbox.
+// In desktop mode nothing is emailed: the request is stored confirmed and the
+// code is returned to the caller that passed the password check.
 func (s *Service) RequestUserDeletion(ctx context.Context, userID vo.Id, req model.RequestUserDeletionRequest) (*model.RequestUserDeletionResult, error) {
-	if s.deletionRequests == nil || s.deletionSender == nil {
+	desktop := s.deletionCfg.Desktop
+	if s.deletionRequests == nil || (s.deletionSender == nil && !desktop) {
 		return nil, errDeletionNotWired
 	}
 	if err := s.countAttempt(ctx, RateScopeRequestUserDeletion, userID.String()); err != nil {
@@ -70,9 +74,22 @@ func (s *Service) RequestUserDeletion(ctx context.Context, userID vo.Id, req mod
 		if rows != 1 {
 			return errs.NewUnauthorized("Invalid access token")
 		}
+		if !desktop {
+			return nil
+		}
+		stamped, cerr := s.deletionRequests.Confirm(ctx, r.ID, u.ID, s.clock.Now())
+		if cerr != nil {
+			return cerr
+		}
+		if stamped != 1 {
+			return fmt.Errorf("confirm deletion request: stamped %d rows, want 1", stamped)
+		}
 		return nil
 	}); err != nil {
 		return nil, err
+	}
+	if desktop {
+		return &model.RequestUserDeletionResult{Code: code}, nil
 	}
 	if err := s.deletionSender.SendDeletionCode(ctx, strings.TrimSpace(to), u.Name, code); err != nil {
 		return nil, err
@@ -168,9 +185,15 @@ func (s *Service) ConfirmUserDeletion(ctx context.Context, userID vo.Id, req mod
 // presented again so that another credential of the same user cannot finish a
 // deletion it never saw the code for; its guesses share the confirm's counter.
 // Only the schedule window applies here, not the code's own expiry.
+// In desktop mode the mark is followed by the wipe in the same transaction,
+// under the wipe's locks, so a failure leaves the user unmarked.
 func (s *Service) ScheduleUserDeletion(ctx context.Context, userID vo.Id, req model.ScheduleUserDeletionRequest) (*model.ScheduleUserDeletionResult, error) {
 	if s.deletionRequests == nil || s.deletion == nil {
 		return nil, errDeletionNotWired
+	}
+	desktop := s.deletionCfg.Desktop
+	if desktop && (s.wiper == nil || s.audit == nil) {
+		return nil, errors.New("wipe is not wired")
 	}
 	key := userID.String()
 	// The shared wrong-code count refuses first, so a user over it spends no
@@ -185,9 +208,22 @@ func (s *Service) ScheduleUserDeletion(ctx context.Context, userID vo.Id, req mo
 	}
 	invalid := &errs.ValidationError{Msg: "The confirmation code is not valid.", MsgCode: errs.CodeUserVerificationCodeInvalid}
 	expired := &errs.ValidationError{Msg: "The code is expired", MsgCode: errs.CodeUserVerificationCodeExpired}
+	if desktop {
+		// The request's Idempotency-Key is recorded by the first top-level
+		// transaction, after its work: were that the wipe, the key row would be
+		// written naming the user after Erase deleted the user's keys. This empty
+		// one records it while the user exists; the wipe then deletes it.
+		if err := s.tx.WithTx(ctx, func(context.Context) error { return nil }); err != nil {
+			return nil, err
+		}
+	}
 	stale := false
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		if lerr := s.repo.LockRow(ctx, userID); lerr != nil {
+		if desktop {
+			if lerr := s.lockForWipe(ctx, userID); lerr != nil {
+				return lerr
+			}
+		} else if lerr := s.repo.LockRow(ctx, userID); lerr != nil {
 			return lerr
 		}
 		r, gerr := s.deletionRequests.GetByUser(ctx, userID)
@@ -227,7 +263,13 @@ func (s *Service) ScheduleUserDeletion(ctx context.Context, userID vo.Id, req mo
 		if taken != 1 {
 			return invalid
 		}
-		return s.markForDeletion(ctx, userID, model.DeletionReasonSelf)
+		if merr := s.markForDeletion(ctx, userID, model.DeletionReasonSelf); merr != nil {
+			return merr
+		}
+		if !desktop {
+			return nil
+		}
+		return s.eraseMarked(ctx, userID, model.DeletionReasonSelf)
 	}); err != nil {
 		if errors.Is(err, invalid) {
 			attempt.keep()

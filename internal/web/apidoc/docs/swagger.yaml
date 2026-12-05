@@ -3379,6 +3379,9 @@ definitions:
         type: string
     type: object
   model.RequestUserDeletionResult:
+    properties:
+      code:
+        type: string
     type: object
   model.ResendEmailChangeCodeResult:
     type: object

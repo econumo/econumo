@@ -12,7 +12,12 @@ type RequestUserDeletionRequest struct {
 	Password string `json:"password"`
 }
 
-type RequestUserDeletionResult struct{}
+// RequestUserDeletionResult carries the code only in desktop mode, where no
+// email is sent: it is the proof the final call presents, held by the client
+// that passed the password check.
+type RequestUserDeletionResult struct {
+	Code string `json:"code,omitempty"`
+}
 
 type ConfirmUserDeletionRequest struct {
 	Code string `json:"code"`
