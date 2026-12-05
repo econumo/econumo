@@ -120,8 +120,9 @@ cover the last included day at 23:59 local and a DST change.
      `+amount_recipient` (the stored recipient leg) on its recipient account; a
      transfer between two legs of the same account nets both legs;
    - unposted recurring occurrences that take money OUT of this account
-     (expense templates, transfer templates whose source is this account; any
-     owner), from `model.ProjectOccurrences(template, today, today + N + 1)`,
+     (expense templates, transfer templates whose source is this account and
+     whose recipient is another account; a same-account transfer template has
+     a zero delta and is ignored; any owner), from `model.ProjectOccurrences(template, today, today + N + 1)`,
      which already handles end dates, month-end clamping and collapsing an
      overdue backlog to its first occurrence;
    - scheduled (unposted) recurring income and incoming transfer templates are
@@ -132,7 +133,12 @@ cover the last included day at 23:59 local and a DST change.
    `DueAt`, then template id. (Deterministic; credits first because money that
    arrives the same day is usually there before the debit.)
 4. Walk the events with a running balance. A **payment** is an event with a
-   strictly negative delta. A payment is **uncovered** when the running balance
+   strictly negative delta that is either a template occurrence (not overdue)
+   or a real transaction ENTERED IN ADVANCE: dated after today, or dated today
+   but created (owner tz) before today. Money spent today and entered today
+   (a coffee, an account's opening-balance correction, which is dated at
+   creation) reduces the running balance but is history, not an upcoming
+   payment, and never gets a warning. A payment is **uncovered** when the running balance
    after it is below zero. Its **needed** amount is `-running balance` after it
    (uncapped: what must be moved in to cover this payment and everything before
    it). Acceptance example: opening 60, same day real debits 70 then 20 in sort
@@ -140,8 +146,11 @@ cover the last included day at 23:59 local and a DST change.
 5. **Overdue template occurrences** (`IsOverdue`, filed today) reduce the
    running balance as day-`today` template debits but never create or reopen a
    warning of their own: the Inbox "Due" section already asks about them.
-6. A real debit dated today stays a payment all of today (a direct debit can
-   land in the evening); from tomorrow it is history.
+6. A real debit entered in advance and dated today stays a payment all of
+   today (a direct debit can land in the evening); from tomorrow it is
+   history. Accepted gap: a debit entered after the window closes and dated
+   tomorrow is first seen tomorrow, when it already counts as entered in
+   advance (created before its date), so it is still warned about.
 
 ### Warning identity
 
@@ -161,31 +170,44 @@ cover the last included day at 23:59 local and a DST change.
 
 ### Reconciliation
 
-- One worker goroutine (started only by `serve`) ticks every 5 minutes and
-  reconciles users one at a time: users with the rule on and at least one
-  owned account, plus users holding active or candidate rows (so ineligible
-  rows get resolved too).
-- Each user's reconciliation reads its inputs in ONE database transaction
-  that gives a consistent snapshot (SQLite: a single read transaction;
-  PostgreSQL: `REPEATABLE READ` for that transaction), and writes the row
-  changes and delivery rows in a second, short write transaction that first
-  re-reads the rows it changes (row version check), so an older overlapping
-  tick cannot reopen what a newer one resolved.
-- **Confirmation:** a newly uncovered payment first becomes a `candidate`. It
-  becomes an active warning (shown in the Inbox, deliveries created) only if a
-  later reconciliation, at least 4 minutes after, still finds it uncovered.
-  This absorbs half-entered state (an expense entered before the matching
-  transfer in) and any transient read.
+- **One worker per database.** The notification worker (reconciler,
+  dispatcher and Telegram poller) runs only while it holds the single
+  `notification_worker_lease` row (owner = random id per process, expiry
+  2 minutes, renewed every 30 s). Every write the worker makes (row changes,
+  delivery claims and outcomes, poller offsets and update effects) happens in a
+  transaction that first checks, with a conditional update, that this process
+  still owns an unexpired lease (a fencing token: the lease row carries a
+  generation that increments on takeover and is compared). A process that lost
+  the lease stops all three loops and retries acquiring every 30 s. This is
+  what makes a deploy overlap safe; there is no further per-row versioning.
+- Every 5 minutes the reconciler processes users one at a time: users with
+  the rule on and at least one owned account, plus users holding candidate or
+  active rows (so ineligible rows get resolved too). It reads a user's inputs
+  in ONE transaction that gives a consistent snapshot (SQLite: one read
+  transaction; PostgreSQL: `REPEATABLE READ`), then writes the outcome in a
+  short fenced write transaction. API writes (dismiss, posting rekey) and the
+  worker serialize on the notification row (`SELECT ... FOR UPDATE` on
+  PostgreSQL; SQLite's single writer).
+- **Confirmation:** a newly uncovered payment is stored as a `candidate` at
+  any hour, with `first_seen_at`. A candidate found covered again is deleted
+  (so `first_seen_at` restarts next time). A candidate is promoted to an active
+  warning (shown in the Inbox, deliveries created, `activated_at` set) by a
+  reconciliation inside the user's window that still finds it uncovered and
+  runs at least 4 minutes after `first_seen_at`. This absorbs half-entered
+  state (an expense entered before the matching transfer in).
 - Active row still uncovered: amount, date and needed updated. No longer
   uncovered (top-up, deleted, skipped, completed, ineligible, past date):
   resolved; no "all good" message. Uncovered again later (same identity):
-  reopened, needed updated, shown again; Telegram is not sent again if it was
-  already sent or its outcome is unknown. If it resolved before its first send
-  and reopens, its pending delivery is kept (still sent once).
+  reopened (at any hour, it is already known), needed updated, shown again;
+  Telegram is not sent again if it was already sent, failed or unknown. A
+  delivery still `pending` while its row is resolved is PARKED (the dispatcher
+  only sends for active rows) and is sent if the row reopens within its
+  lifetime; its 24-hour lifetime counts from the FIRST `activated_at`.
 - A dismissed row is never shown or reopened again.
 - A row resolves when its payment date is before `today`.
-- Rows are created only inside the user's notification window (below);
-  reconciliation of existing rows (resolve, update) runs at any hour.
+- Promotion happens only inside the user's notification window (below);
+  candidates and the reconciliation of existing rows (resolve, update,
+  reopen) run at any hour.
 
 ### Timing
 
@@ -194,9 +216,10 @@ cover the last included day at 23:59 local and a DST change.
   they are promoted to active warnings only inside the window. Every send is
   rechecked against the window immediately before the network call.
 - A pending delivery outside the window waits for the next window.
-- A delivery is skipped (never sent) when its row is resolved or dismissed
-  at send time, its payment date has passed, its link was replaced or
-  removed, or 24 hours have passed since the warning became active.
+- A delivery is skipped (never sent) when its row is dismissed, its payment
+  date has passed, its link was replaced or removed, or 24 hours have passed
+  since the row's first activation. While the row is resolved it is parked
+  (see Reconciliation).
 
 ### Channels
 
@@ -216,6 +239,9 @@ cover the last included day at 23:59 local and a DST change.
   from the parsed `ECONUMO_URL` scheme+host+path only (no userinfo, query or
   fragment), omitted when `ECONUMO_URL` is unset. Names follow the same rules
   as the Inbox (owner's authorized view; hidden recipient -> "Transfer").
+  Every variable text (account, payee, category, description) is cut to 64
+  characters with an ellipsis, so a message stays far below Telegram's 4096
+  characters; amount, date and needed amount are never shortened.
 
 ### Telegram bot
 
@@ -241,24 +267,41 @@ cover the last included day at 23:59 local and a DST change.
    (a new one replaces the old). The deep link is never logged.
 2. The user presses Start. The poller, on a private `/start <code>`,
    atomically consumes the code (exists, unexpired, generation matches, user
-   active) and creates a PENDING pairing `(user, chat id, Telegram display
-   name, bot id)`, valid 10 minutes. The bot replies "Return to Econumo and
-   confirm" (user's language). Invalid/expired code: "This link has expired,
-   open Econumo to get a new one".
-3. The Settings page, polling `get-settings`, shows "Connect Telegram account
-   <display name>?" with Confirm / Cancel. `confirm-telegram-link`
-   (authenticated, user row lock, generation check) turns the pairing into the
-   link; if that chat was linked to another user, that link is removed (its
-   pending deliveries are skipped). The bot then says "Connected to Econumo".
-   Nothing is ever sent to a chat that has not been confirmed.
+   active) and creates a PENDING pairing with an immutable `id`, `(user, chat
+   id, Telegram display name, bot id)`, a random 6-digit challenge (stored
+   hashed), valid 10 minutes; it replaces any earlier pairing of that user. The
+   bot replies with the challenge: "Your Econumo code: 123456. Enter it in
+   Econumo to finish connecting." Invalid/expired code: "This link has expired,
+   open Econumo to get a new one". These replies answer a message the person
+   just sent, so they ignore the notification window and carry no financial
+   data.
+3. The Settings page, polling `get-settings`, shows "Enter the code Telegram
+   sent to <display name>" with a code field, Confirm and Cancel.
+   `confirm-telegram-link {pairingId, code}` (authenticated session, user row
+   lock, generation check, the exact pairing id, unexpired, challenge matches;
+   5 wrong codes delete the pairing) turns the pairing into the link; if that
+   chat was linked to another user, that link is removed (its pending
+   deliveries are skipped). `cancel-telegram-link {pairingId}` deletes only
+   that pairing. The bot then says "Connected to Econumo". Nothing about money
+   is ever sent to a chat that has not been confirmed.
+4. **Session only.** `create-telegram-link` and `confirm-telegram-link` require
+   the caller's token to be a `session` (not a PAT or OAuth token) and, under
+   the user row lock, re-check that this token is still a live session of the
+   user (the PAT-creation precedent in `internal/user/pat.go`), so a request
+   that waited behind a password reclaim fails.
 
 #### Polling
 
-- Long poll `getUpdates` (timeout 30 s). Each update's effect and the new
-  offset (stored per bot id) commit in ONE transaction; only then is the next
-  offset requested. Polling is guarded by a lease row per bot id (renewed each
-  poll, 2 minute expiry) so an overlapping deploy has one poller.
-- `/stop` removes the chat's link (if any). Other messages get a short help
+- Long poll `getUpdates` (timeout 30 s), only while holding the worker lease.
+  Each update's effect and the new offset (stored per bot id) commit in ONE
+  fenced transaction, which also skips any update whose id is below the stored
+  offset (already processed by someone else); only then is the next offset
+  requested.
+- Telegram picks update ids at random after a week without updates, so a
+  stored offset older than 6 days (`offset_updated_at`) is not sent: the first
+  call omits `offset` (every earlier update was already confirmed).
+- `/stop` removes the link of THAT bot id and chat (if any) and deletes
+  pending pairings for that bot and chat. Other messages get a short help
   reply. Non-private chats are ignored.
 
 #### Disconnect and credential events
@@ -266,6 +309,14 @@ cover the last included day at 23:59 local and a DST change.
 - Settings `disconnect-telegram`, `/stop`, or a `blocked` (403) result: the
   link row is deleted and its pending deliveries skipped. A 403 applies only
   to the link id the failed delivery was bound to.
+- Send boundary: the dispatcher's claim transaction checks the link row and
+  sets the delivery to `sending`; disconnect, reclaim and reassignment delete
+  the link and skip non-`sending` deliveries in their own transaction. So no
+  send STARTS after a disconnect commits; a request already claimed (at most
+  one per chat, seconds) may still complete. This is the contract.
+- A stored link stays visible with Disconnect in Settings even when the bot
+  token is removed or the bot is unavailable, so a connection can always be
+  revoked.
 - `reclaimCredentials` (reset-password, `user:change-password`) and
   `user:deactivate` delete the user's link, codes and pending pairings and skip
   pending deliveries, inside their own transaction, through a port wired in
@@ -302,15 +353,17 @@ Migration (both engines, one version above every released one):
   `display_name`, `connected_at`.
 - `telegram_link_codes`: `code_hash` PK, `user_id` unique,
   `credentials_generation`, `expires_at`.
-- `telegram_pairings`: `user_id` PK, `bot_id`, `chat_id`, `display_name`,
-  `credentials_generation`, `expires_at`.
-- `telegram_bot_state`: `bot_id` PK, `update_offset`, `lease_owner`,
-  `lease_until`.
+- `telegram_pairings`: `id` PK, `user_id` unique, `bot_id`, `chat_id`,
+  `display_name`, `challenge_hash`, `attempts`, `credentials_generation`,
+  `expires_at`.
+- `telegram_bot_state`: `bot_id` PK, `update_offset`, `offset_updated_at`.
+- `notification_worker_lease`: single row, `owner`, `generation`,
+  `expires_at`.
 - `notifications`: `id`, `user_id`, `kind` (`low_balance`), `state`
   (`candidate|active|resolved|dismissed`), `account_id`, `payment_kind`
   (`transaction|recurring`), `payment_id`, `due_at` (recurring identity date;
   NULL for transactions), `payment_date`, `amount`, `needed`, `first_seen_at`,
-  `activated_at`, `updated_at`, `resolved_at`, `version`. Unique
+  `activated_at`, `updated_at`, `resolved_at`. Unique
   `(user_id, payment_kind, payment_id, due_at)` (with a NULL-safe expression
   or a sentinel date for transactions; builder's call). `kind` lets later
   kinds (reminders) share the table.
@@ -320,28 +373,39 @@ Migration (both engines, one version above every released one):
   `(notification_id, channel)`. Created when the row becomes active, for
   channels linked at that moment, bound to that `link_id`.
 
-Purge notifications (and deliveries) 90 days after `payment_date`; candidates
-older than a day are deleted.
+Retention: 90 days after `payment_date`, a row's financial and display facts
+(`amount`, `needed`, `payment_date`) are cleared and its deliveries deleted,
+but the identity row (keys, state, whether a message was sent or its outcome
+unknown) is KEPT while the template or transaction it names exists, so a late
+post or a redated transaction never warns twice and a dismissal stays final.
+Identity rows whose payment no longer exists are deleted. Candidates older
+than a day are deleted.
 
 ## Delivery
 
 - Polls due deliveries every 5 s. Each delivery is claimed individually right
   before its send: a conditional update `pending (due) -> sending` setting
-  `claim_id` and `claim_until = now + 2 min`; only the claimer sends. Before the network call it re-checks: row
-  active, delivery's `link_id` still the user's current link, inside the
-  window.
+  `claim_id` and `claim_until = now + 2 min`; only the claimer sends. In the
+  claim transaction it re-checks: row active, delivery's `link_id` still the
+  user's current link, inside the window, and, by RE-PROJECTING that one
+  account from a fresh snapshot, that the payment still exists, still belongs
+  to the warned account, and is still uncovered (a top-up or a moved payment
+  between promotion and send resolves the row instead of sending). The
+  needed amount in the message comes from this fresh projection.
 - Outcomes:
   - confirmed `200`: `sent` (status write fenced by `claim_id`; if that write
     fails it is retried in memory, never re-sent);
   - `permanent` (4xx other than 403/408/429): `failed`;
   - `blocked` (403): `failed`, link removed (only if it is still that
     `link_id`);
-  - `temporary` (connection refused before the request was written, 5xx,
-    408, 429 honouring `retry_after`): back to `pending` with backoff 1 m,
-    5 m, 15 m, then hourly;
-  - `unknown` (timeout or connection loss after the request was written, or a
-    process that died holding a claim): `unknown`, never re-sent
-    automatically.
+  - `temporary` (failures known to precede transmission: DNS failure,
+    connection refused, TLS handshake failure; and 429, honouring the
+    `retry_after` the sanitized error carries): back to `pending` with backoff
+    1 m, 5 m, 15 m, then hourly;
+  - `unknown` (any 5xx including 502/504, 408, a timeout, or connection loss
+    after the request was written, or a process that died holding a claim):
+    `unknown`, never re-sent automatically.
+- Each send has a 15 s deadline.
 - A `sending` row whose claim expired becomes `unknown` (the process may have
   sent it), not `pending`.
 - `Sender` interface: `Channel() string`, `Send(ctx, recipient, Message)
@@ -361,15 +425,20 @@ Telegram client are injected; tests use fakes.
 
 - `GET  /api/v1/notification/get-settings`: `{lowBalance: {enabled, days,
   hour}, telegram: {available, connected, displayName, connectedAt,
-  reconnectNeeded, pending: {displayName, expiresAt} | null}}`.
+  reconnectNeeded, pending: {id, displayName, expiresAt} | null}}`.
 - `POST /api/v1/notification/update-settings`: `{enabled, days, hour}`.
 - `POST /api/v1/notification/create-telegram-link`: `{url, expiresAt}`.
-- `POST /api/v1/notification/confirm-telegram-link`
-- `POST /api/v1/notification/cancel-telegram-link`
+- `POST /api/v1/notification/confirm-telegram-link`: `{pairingId, code}`.
+- `POST /api/v1/notification/cancel-telegram-link`: `{pairingId}`.
 - `POST /api/v1/notification/disconnect-telegram`
 - `GET  /api/v1/notification/get-notification-list`: the caller's active
-  rows, ordered by `payment_date`, then account name, then id; names resolved
-  through the caller's authorized view.
+  rows, ordered by `payment_date`, then account name, then id. Item:
+  `{id, kind, accountId, accountName, currencyId, paymentKind, paymentId,
+  paymentDate ("Y-m-d"), name, amount, needed}`; `amount` and `needed` are
+  decimal strings in the WARNED ACCOUNT's currency (`currencyId`), `name` is
+  resolved through the caller's authorized view (hidden recipient ->
+  `null`, the SPA shows "Transfer"). The Inbox Retry action refetches this
+  query too.
 - `POST /api/v1/notification/dismiss-notification`: `{id}`, scoped to the
   caller.
 
@@ -391,10 +460,13 @@ normalized by a narrowly scoped rule.
   creating the bot with BotFather.
 - Logging: user/notification/account ids and `err_type` only; never chat ids,
   display names, tokens, codes, deep links, amounts or account names.
+- Config: the existing `ECONUMO_URL` validation error quotes the raw value
+  (`internal/config/config.go`); change it to a value-free message, and make the
+  new token validation value-free too. The sentinel-secret test covers a
+  malformed credential-bearing `ECONUMO_URL`.
 
 ## Left to the builder
 
 - Exact message wording per language; Inbox row layout within the existing
   Inbox style.
-- Whether the reconciler and the dispatcher share one goroutine.
 - How the unique key handles the NULL `due_at`.
