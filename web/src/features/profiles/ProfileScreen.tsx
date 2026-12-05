@@ -215,7 +215,7 @@ function ProfileScreenContent() {
           </Alert>
         ) : null}
         {dataDeleted ? (
-          <Alert variant="destructive">
+          <Alert>
             <AlertDescription>{t('profiles.notice.data_deleted')}</AlertDescription>
           </Alert>
         ) : null}

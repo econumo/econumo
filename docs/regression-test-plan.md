@@ -5217,17 +5217,28 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       other users), no "Automatic deletion after inactivity" row, the
       Password field and a "Continue" button. A wrong password shows
       "Password is not correct" and stays; the right one goes straight to
-      "Confirm deletion" with no code step and no email.
+      "Confirm deletion" with no code step and no email. While the request runs,
+      the loading dialog does not say "Sending confirmation code…".
 - [ ] Delete my data, user without a password: no Password field; "Continue"
       goes straight to "Confirm deletion".
-- [ ] "Confirm deletion" keeps the required download: "Delete my data" (red)
-      stays disabled until "Download my transactions" succeeded or, after a
-      failed download, "Continue without the file" was clicked. Above the
-      button: "Your data is deleted right away and cannot be restored."
+- [ ] "Confirm deletion" keeps the required download: the card reads "You can
+      delete your data once you have it.", and "Delete my data" (red) stays
+      disabled until "Download my transactions" succeeded or, after a failed
+      download, "Continue without the file" was clicked. Above the button:
+      "Your data is deleted right away and cannot be restored."
+- [ ] If the final "Delete my data" fails with a server error, the step stays
+      with the message, the download and the unlocked button; nothing was
+      deleted, the app keeps working, and a second click deletes.
+- [ ] A personal token of a desktop user cannot request the deletion
+      (`request-user-deletion` answers 403 "Invalid credentials." and no code);
+      the window's own session can.
 - [ ] Clicking "Delete my data" deletes at once: the window lands on "Who is
-      using Econumo?" with the notice "Your data was deleted.", the deleted
-      user is no longer listed (also after a restart), and
-      `user:list-pending-deletion` does not show it.
+      using Econumo?" with the neutral (not red) notice "Your data was deleted.",
+      the deleted user is no longer listed (also after a restart), and
+      `user:list-pending-deletion` does not show it. Deleting from an ordinary
+      browser tab on the app's address (no desktop key) lands on the sign-in
+      page with the same "Your data was deleted." instead of the server's
+      "scheduled for deletion" text.
 - [ ] Another user who shared an account with the deleted one keeps their own
       accounts and transactions; a transfer between the two became a
       correction on the remaining user's account that keeps the description.

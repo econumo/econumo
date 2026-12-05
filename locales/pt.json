@@ -1373,6 +1373,7 @@
         "export": {
           "title": "Transfira os seus dados",
           "information": "Transfira um ficheiro com as transações das suas contas. Quando o tiver, pode agendar a eliminação.",
+          "desktop_information": "Transfira um ficheiro com as transações das suas contas. Quando o tiver, pode eliminar os seus dados.",
           "action": "Transferir o ficheiro das minhas transações",
           "done": "O ficheiro com as suas transações foi transferido.",
           "failed": "Não foi possível transferir o ficheiro com as suas transações.",

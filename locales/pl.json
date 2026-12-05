@@ -1373,6 +1373,7 @@
         "export": {
           "title": "Pobierz swoje dane",
           "information": "Pobierz plik z transakcjami z Twoich kont. Gdy go pobierzesz, możesz zaplanować usunięcie.",
+          "desktop_information": "Pobierz plik z transakcjami z Twoich kont. Gdy go pobierzesz, możesz usunąć swoje dane.",
           "action": "Pobierz moje transakcje",
           "done": "Twoje transakcje zostały pobrane.",
           "failed": "Nie udało się pobrać Twoich transakcji.",

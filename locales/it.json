@@ -1373,6 +1373,7 @@
         "export": {
           "title": "Scarica i tuoi dati",
           "information": "Scarica un file con le transazioni dei tuoi conti. Quando lo avrai, potrai programmare l'eliminazione.",
+          "desktop_information": "Scarica un file con le transazioni dei tuoi conti. Quando lo avrai, potrai eliminare i tuoi dati.",
           "action": "Scarica le mie transazioni",
           "done": "Le tue transazioni sono state scaricate.",
           "failed": "Il download delle tue transazioni non è riuscito.",

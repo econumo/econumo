@@ -1373,6 +1373,7 @@
         "export": {
           "title": "Download uw gegevens",
           "information": "Download een bestand met de transacties van uw rekeningen. Zodra u het hebt, kunt u de verwijdering inplannen.",
+          "desktop_information": "Download een bestand met de transacties van uw rekeningen. Zodra u het hebt, kunt u uw gegevens verwijderen.",
           "action": "Mijn transacties downloaden",
           "done": "Uw transacties zijn gedownload.",
           "failed": "Het downloaden van uw transacties is mislukt.",

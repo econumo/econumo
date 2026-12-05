@@ -268,6 +268,16 @@ export function DeleteDataPage() {
       // 401 within it finishes the clean-up.
       const status = isAxiosError(err) ? err.response?.status : undefined
       setScheduling(false)
+      // On desktop the mark and the wipe are one transaction, so a 5xx
+      // response means it rolled back: nothing happened, as with a refusal,
+      // but the confirmed code is still usable, so the step stays.
+      if (desktop && status !== undefined && status >= 500) {
+        if (ownStamp !== null) {
+          replaceDeletionCleanupIf(ownStamp, earlierFlag)
+        }
+        setScheduleError(apiErrorMessage(err))
+        return
+      }
       if (status !== undefined && status >= 400 && status < 500) {
         // another tab may have removed or replaced this tap's stamp meanwhile
         if (ownStamp !== null) {
@@ -422,7 +432,9 @@ export function DeleteDataPage() {
           <h2 className="text-sm font-medium">{t('user.delete_data.confirm.header')}</h2>
           <div className="flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-3 text-sm">
             <h3 className="font-medium">{t('user.delete_data.confirm.export.title')}</h3>
-            <p className="text-muted-foreground">{t('user.delete_data.confirm.export.information')}</p>
+            <p className="text-muted-foreground">
+              {desktop ? t('user.delete_data.confirm.export.desktop_information') : t('user.delete_data.confirm.export.information')}
+            </p>
             <Button
               type="button"
               variant="outline"
@@ -476,7 +488,8 @@ export function DeleteDataPage() {
 
       <LoadingDialog
         open={requestDeletion.isPending}
-        label={t('user.change_email.loading.label')}
+        // nothing is emailed on desktop
+        label={desktop ? t('common.loader.label') : t('user.change_email.loading.label')}
         // the dialog would hand focus back to the request's submit button, gone with step 1
         onCloseAutoFocus={(e) => {
           if (codeInput.current) {

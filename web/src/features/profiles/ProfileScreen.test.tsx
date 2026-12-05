@@ -639,7 +639,8 @@ it('says the data was deleted after a deletion, and nothing of it for other reas
   renderAt('/profiles?reason=deletion-scheduled')
   const notice = await screen.findByText('Your data was deleted.')
   expect(screen.getByRole('alert')).toContainElement(notice)
-  expect(screen.getByRole('alert')).toHaveClass('text-destructive')
+  // a deletion the user asked for is information, not an error
+  expect(screen.getByRole('alert')).not.toHaveClass('text-destructive')
   expect(screen.queryByText('Your session has expired. Please sign in again.')).not.toBeInTheDocument()
 })
 

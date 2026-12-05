@@ -1373,6 +1373,7 @@
         "export": {
           "title": "Download your data",
           "information": "Download a file with the transactions of your accounts. You can schedule the deletion once you have it.",
+          "desktop_information": "Download a file with the transactions of your accounts. You can delete your data once you have it.",
           "action": "Download my transactions",
           "done": "Your transactions were downloaded.",
           "failed": "The download of your transactions failed.",

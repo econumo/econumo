@@ -118,11 +118,14 @@ export function LoginPage() {
         {deletionScheduled ? (
           <Alert>
             <AlertDescription>
-              {deletionDays === null
-                ? t('auth.login.deletion_scheduled_unknown')
-                : deletionDays > 0
-                  ? pluralPick(t('auth.login.deletion_scheduled'), deletionDays, i18n.language)
-                  : t('auth.login.deletion_scheduled_manual')}
+              {/* a desktop window without its key lands here; the data is already gone */}
+              {config.isDesktop()
+                ? t('profiles.notice.data_deleted')
+                : deletionDays === null
+                  ? t('auth.login.deletion_scheduled_unknown')
+                  : deletionDays > 0
+                    ? pluralPick(t('auth.login.deletion_scheduled'), deletionDays, i18n.language)
+                    : t('auth.login.deletion_scheduled_manual')}
             </AlertDescription>
           </Alert>
         ) : null}

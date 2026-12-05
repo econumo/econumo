@@ -1373,6 +1373,7 @@
         "export": {
           "title": "Laden Sie Ihre Daten herunter",
           "information": "Laden Sie eine Datei mit den Transaktionen Ihrer Konten herunter. Sobald Sie sie haben, können Sie die Löschung vormerken.",
+          "desktop_information": "Laden Sie eine Datei mit den Transaktionen Ihrer Konten herunter. Sobald Sie sie haben, können Sie Ihre Daten löschen.",
           "action": "Meine Transaktionen herunterladen",
           "done": "Ihre Transaktionen wurden heruntergeladen.",
           "failed": "Der Download Ihrer Transaktionen ist fehlgeschlagen.",

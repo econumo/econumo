@@ -1921,6 +1921,13 @@ describe('the sign-in page after a deletion request', () => {
     expect(screen.queryByText(/in 0 days/)).not.toBeInTheDocument()
   })
 
+  it('in the desktop app says the data was deleted', async () => {
+    window.econumoConfig = { APP_MODE: 'desktop', USER_DELETION_DAYS: 30 }
+    renderSignIn()
+    expect(await screen.findByText('Your data was deleted.')).toBeInTheDocument()
+    expect(screen.queryByText(/to keep it/)).not.toBeInTheDocument()
+  })
+
   it('promises nothing about timing when the page talks to another server', async () => {
     window.econumoConfig = { ALLOW_CUSTOM_API: true, USER_DELETION_DAYS: 30 }
     selfHosted(true)
@@ -2111,6 +2118,101 @@ describe('in the desktop app', () => {
     await user.click(deleteButton())
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
     expect(log.schedules).toEqual([{ code: DESKTOP_CODE }, { code: DESKTOP_CODE }])
+  })
+
+  it('the loading dialog of step 1 shows the generic loading label, not the email text', async () => {
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), http.post('*/api/v1/user/request-user-deletion', async () => {
+      await held
+      return HttpResponse.json({ success: true, message: '', data: { code: DESKTOP_CODE } })
+    }))
+    const user = userEvent.setup()
+    renderPage()
+    await user.type(screen.getByLabelText('Password'), 'secret123')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByRole('status', { name: 'loading' })).toBeInTheDocument()
+    expect(screen.queryByText('Sending confirmation code…')).not.toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Sending confirmation code…' })).not.toBeInTheDocument()
+    release()
+    await screen.findByRole('heading', { name: 'Confirm deletion' })
+  })
+
+  it('the download card says the data can be deleted once the file is there', async () => {
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...desktopHandlers(newLog()))
+    const user = userEvent.setup()
+    renderPage()
+    await continueToFinish(user)
+    const card = screen.getByRole('heading', { name: 'Download your data' }).parentElement!
+    expect(within(card).getByText('Download a file with the transactions of your accounts. You can delete your data once you have it.')).toBeInTheDocument()
+    expect(screen.queryByText(/You can schedule the deletion once you have it/)).not.toBeInTheDocument()
+  })
+
+  it('a 500 drops this tap\'s clean-up flag, keeps the code, the download and the unlock', async () => {
+    const log = newLog()
+    let fail = true
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...desktopHandlers(log, () => (fail ? 500 : 200)))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await continueToFinish(user)
+    await unlockByDownload(user)
+    await user.click(deleteButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('Internal error')
+    await waitFor(() => expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull())
+    expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
+    expect(screen.getByText('Your transactions were downloaded.')).toBeInTheDocument()
+    expect(deleteButton()).toBeEnabled()
+
+    fail = false
+    await user.click(deleteButton())
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(log.schedules).toEqual([{ code: DESKTOP_CODE }, { code: DESKTOP_CODE }])
+  })
+
+  it('a 500 after a tap that got no response writes that tap\'s flag back', async () => {
+    let attempts = 0
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...desktopHandlers(newLog()))
+    // a later use() comes first
+    server.use(http.post('*/api/v1/user/schedule-user-deletion', () => {
+        attempts++
+        return attempts === 1
+          ? HttpResponse.error()
+          : HttpResponse.json({ success: false, message: 'Internal error', code: 0, exceptionType: 'x' }, { status: 500 })
+      }))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await continueToFinish(user)
+    await unlockByDownload(user)
+    await user.click(deleteButton())
+    await waitFor(() => expect(deleteButton()).toBeEnabled())
+    const first = localStorage.getItem(CLEANUP_KEY)
+    expect(Number(first)).toBeGreaterThan(0)
+    vi.spyOn(Date, 'now').mockReturnValue(Number(first) + 5_000)
+    await user.click(deleteButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('Internal error')
+    await waitFor(() => expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull())
+    expect(attempts).toBe(2)
+    expect(localStorage.getItem(CLEANUP_KEY)).toBe(first)
+  })
+
+  it('no response keeps the clean-up flag, as on a server', async () => {
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...desktopHandlers(newLog()))
+    server.use(http.post('*/api/v1/user/schedule-user-deletion', () => HttpResponse.error()))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await continueToFinish(user)
+    await unlockByDownload(user)
+    await user.click(deleteButton())
+    await waitFor(() => expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull())
+    await waitFor(() => expect(deleteButton()).toBeEnabled())
+    expect(Number(localStorage.getItem(CLEANUP_KEY))).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
   })
 })
 

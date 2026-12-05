@@ -1373,6 +1373,7 @@
         "export": {
           "title": "Téléchargez vos données",
           "information": "Téléchargez un fichier contenant les transactions de vos comptes. Une fois que vous l’avez, vous pouvez programmer la suppression.",
+          "desktop_information": "Téléchargez un fichier contenant les transactions de vos comptes. Une fois que vous l’avez, vous pouvez supprimer vos données.",
           "action": "Télécharger mes transactions",
           "done": "Vos transactions ont été téléchargées.",
           "failed": "Le téléchargement de vos transactions a échoué.",
