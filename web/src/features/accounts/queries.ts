@@ -198,6 +198,8 @@ export function useLeaveSharedAccount() {
     onSuccess: (_result, id) => {
       // a transfer with one of my own accounts stays listed there, as on the server
       dropAccount(queryClient, id)
+      // only users with write access are warned
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.ACCOUNT_DECLINE_ACCESS)
     },
   })
@@ -336,6 +338,8 @@ export function useGrantAccountAccess() {
     mutationFn: (form: { accountId: Id; userId: Id; role: AccountRole }) => accountApi.grantAccess(form),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+      // the role decides who is warned
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.CONNECTION_UPDATE_ACCOUNT_ACCESS)
     },
   })
@@ -358,6 +362,7 @@ export function useAcceptAccountAccess() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.payees })
       void queryClient.invalidateQueries({ queryKey: queryKeys.currencies })
       void queryClient.invalidateQueries({ queryKey: queryKeys.currencyRates })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.CONNECTION_ACCEPT_ACCOUNT_ACCESS)
     },
   })
@@ -382,6 +387,7 @@ export function useRevokeAccountAccess() {
     mutationFn: (form: { accountId: Id; userId: Id }) => accountApi.revokeAccess(form),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.CONNECTION_REVOKE_ACCOUNT_ACCESS)
     },
   })
