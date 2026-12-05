@@ -4474,7 +4474,8 @@ items need `ECONUMO_TELEGRAM_BOT_TOKEN` of a bot with no webhook (see
       above Due, counted in the Inbox badge, with the needed amount in red.
 - [ ] 📱 Tapping the warning opens the account on the payment's day (or the
       recurring editor for a recurring payment, also when tapped right after
-      the Inbox opens on a slow connection); Dismiss removes it.
+      the Inbox opens on a slow connection or when the recurring payment was
+      created on another device a minute ago); Dismiss removes it.
 - [ ] With Telegram connected, the warning arrives as one message and is not
       sent again on later checks; posting the recurring payment does not send it
       again.

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
@@ -24,7 +25,8 @@ export function LowBalanceSection({ items }: { items: NotificationDto[] }) {
   const navigate = useNavigate()
   const online = useOnline()
   const { data: currencies } = useCurrencies()
-  const { data: recurringList, isLoading: recurringLoading } = useRecurring()
+  const { data: recurringList, isLoading: recurringLoading, refetch: refetchRecurring } = useRecurring()
+  const [rereading, setRereading] = useState<string | null>(null)
   const openRecurringModal = useUiStore((s) => s.openRecurringModal)
   const dismiss = useDismissNotification()
 
@@ -41,9 +43,18 @@ export function LowBalanceSection({ items }: { items: NotificationDto[] }) {
     return new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short' }).format(parseDateTime(day))
   }
 
-  const open = (n: NotificationDto) => {
+  const open = async (n: NotificationDto) => {
     if (n.paymentKind === 'recurring') {
-      const recurring = recurringList?.find((rt) => rt.id === n.paymentId)
+      let recurring = recurringList?.find((rt) => rt.id === n.paymentId)
+      if (!recurring) {
+        // the list is cached for minutes: a template made on another device may be missing
+        setRereading(n.id)
+        try {
+          recurring = (await refetchRecurring()).data?.find((rt) => rt.id === n.paymentId)
+        } finally {
+          setRereading(null)
+        }
+      }
       if (recurring) {
         openRecurringModal({ recurring })
         return
@@ -58,14 +69,14 @@ export function LowBalanceSection({ items }: { items: NotificationDto[] }) {
       {items.map((n) => {
         const currency = currencies?.find((c) => c.id === n.currencyId)
         // until the list answers a recurring row cannot tell its editor from the account page
-        const waiting = n.paymentKind === 'recurring' && recurringLoading
+        const waiting = n.paymentKind === 'recurring' && (recurringLoading || rereading === n.id)
         return (
           <div key={n.id} data-testid={`low-balance-${n.id}`} className="flex items-stretch rounded-lg bg-econumo-card">
             <button
               type="button"
               className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg px-3 py-2 text-left hover:bg-econumo-hover disabled:cursor-default"
               disabled={waiting}
-              onClick={() => open(n)}
+              onClick={() => { void open(n) }}
             >
               <span className="flex items-baseline gap-2">
                 <span className="min-w-0 flex-1 truncate">{paymentName(n)}</span>

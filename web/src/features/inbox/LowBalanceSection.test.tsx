@@ -203,3 +203,27 @@ it('a recurring warning still opens the account when the recurring list fails', 
   await user.click(open)
   expect(await screen.findByTestId('account-page')).toHaveTextContent('/account/a1 {"date":"2099-12-12"}')
 })
+
+it('a recurring warning whose template the cached list lacks reads the list again', async () => {
+  const template = {
+    id: 'r9', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '120.00', categoryId: 'cat-food', payeeId: null, tagId: null, labelIds: [], description: 'Electricity',
+    schedule: 'monthly', nextPaymentAt: '2099-12-12 00:00:00',
+  }
+  let reads = 0
+  server.use(...coreHandlers({ notifications: [warning({ paymentKind: 'recurring', paymentId: 'r9', paymentDate: '2099-12-12' })] }))
+  // made on another device after this one cached its list
+  server.use(http.get('*/api/v1/recurring/get-recurring-transaction-list', () => {
+    reads++
+    return HttpResponse.json({ success: true, message: '', data: { items: reads === 1 ? [] : [template] } })
+  }))
+  renderInbox()
+  const user = userEvent.setup()
+  const row = await screen.findByTestId('low-balance-n1')
+  const open = within(row).getByText('Electricity').closest('button')!
+  await waitFor(() => expect(open).toBeEnabled())
+  await user.click(open)
+  await waitFor(() => expect(useUiStore.getState().recurringModal).toEqual({ recurring: expect.objectContaining({ id: 'r9' }) }))
+  expect(reads).toBe(2)
+  expect(screen.queryByTestId('account-page')).toBeNull()
+})
