@@ -6,34 +6,40 @@ import { Input } from '@/components/ui/input'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
+import { parseUtcDateTime } from '@/lib/datetime'
 import type { TelegramPendingLinkDto } from '@/api/dto/notification'
 import { useCancelTelegramLink, useConfirmTelegramLink, useCreateTelegramLink, useDisconnectTelegram, useNotificationSettings } from './queries'
 
 const POLL_MS = 2_000
+// a shown pairing can still be replaced (Start pressed again) or deleted (/stop)
+const PENDING_POLL_MS = 5_000
 // the link's code lives 10 minutes on the server
 const WAIT_MS = 10 * 60_000
 const CODE_LENGTH = 6
 
 const rowClass = 'flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-3.5'
 
-function CodeEntry({ pending }: { pending: TelegramPendingLinkDto }) {
+function CodeEntry({ pending, error, onError }: {
+  pending: TelegramPendingLinkDto
+  error: string | null
+  onError: (message: string | null) => void
+}) {
   const { t } = useTranslation()
   const online = useOnline()
   const confirm = useConfirmTelegramLink()
   const cancel = useCancelTelegramLink()
   const [code, setCode] = useState('')
-  const [error, setError] = useState<string | null>(null)
   const busy = confirm.isPending || cancel.isPending
 
   const submit = () => {
     if (code.length !== CODE_LENGTH || !online || busy) return
-    setError(null)
+    onError(null)
     confirm.mutate(
       { pairingId: pending.id, code },
       {
         onError: (err) => {
           const status = isAxiosError(err) ? err.response?.status : undefined
-          if (status !== 401 && status !== 402) setError(apiErrorMessage(err))
+          if (status !== 401 && status !== 402) onError(apiErrorMessage(err))
         },
       },
     )
@@ -63,7 +69,7 @@ function CodeEntry({ pending }: { pending: TelegramPendingLinkDto }) {
         aria-invalid={error ? true : undefined}
         onChange={(e) => {
           setCode(e.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH))
-          setError(null)
+          onError(null)
         }}
       />
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
@@ -83,10 +89,14 @@ export function TelegramConnect() {
   const { t } = useTranslation()
   const online = useOnline()
   const [link, setLink] = useState<{ url: string; until: number } | null>(null)
+  const [expiredPairingId, setExpiredPairingId] = useState<string | null>(null)
+  // kept here, not in CodeEntry: a failed confirm can delete the pairing, which unmounts the entry
+  const [failure, setFailure] = useState<{ pairingId: string; message: string } | null>(null)
   const { data } = useNotificationSettings((query) => {
     const telegram = query.state.data?.telegram
-    const waiting = link !== null && Date.now() < link.until && !telegram?.pending && !telegram?.connected
-    return waiting ? POLL_MS : false
+    if (telegram?.connected) return false
+    if (telegram?.pending) return telegram.pending.id === expiredPairingId ? false : PENDING_POLL_MS
+    return link !== null && Date.now() < link.until ? POLL_MS : false
   })
   const createLink = useCreateTelegramLink()
   const disconnect = useDisconnectTelegram()
@@ -104,11 +114,25 @@ export function TelegramConnect() {
     if (telegram?.pending || telegram?.connected) setLink(null)
   }, [telegram?.pending, telegram?.connected])
 
+  const pendingId = telegram?.pending?.id
+  const pendingExpiresAt = telegram?.pending?.expiresAt
+  useEffect(() => {
+    if (!pendingId || !pendingExpiresAt) return
+    const timer = window.setTimeout(() => {
+      setExpiredPairingId(pendingId)
+      setFailure({ pairingId: pendingId, message: t('errors.notification.pairing_not_found') })
+    }, Math.max(0, parseUtcDateTime(pendingExpiresAt).getTime() - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [pendingId, pendingExpiresAt, t])
+
   if (!telegram) return null
+  const pending = telegram.pending && telegram.pending.id !== expiredPairingId ? telegram.pending : null
   const stored = telegram.connected || telegram.reconnectNeeded
-  if (!telegram.available && !stored && !telegram.pending) return null
+  if (!telegram.available && !stored && !pending && !failure) return null
+  const notice = failure && !pending && !telegram.connected ? failure.message : null
 
   const connect = () => {
+    setFailure(null)
     createLink.mutate(undefined, {
       onSuccess: ({ url }) => setLink({ url, until: Date.now() + WAIT_MS }),
     })
@@ -118,7 +142,7 @@ export function TelegramConnect() {
   if (telegram.connected) status = t('notifications.settings.telegram_connected')
   else if (telegram.reconnectNeeded) status = t('notifications.settings.telegram_reconnect_needed')
 
-  const canConnect = telegram.available && !telegram.connected && !telegram.pending
+  const canConnect = telegram.available && !telegram.connected && !pending
 
   return (
     <div className={rowClass}>
@@ -135,11 +159,20 @@ export function TelegramConnect() {
         ) : null}
       </div>
 
-      {telegram.reconnectNeeded && !telegram.pending ? (
+      {telegram.reconnectNeeded && !pending ? (
         <p className="text-xs text-muted-foreground">{t('notifications.settings.telegram_reconnect_hint')}</p>
       ) : null}
 
-      {telegram.pending ? <CodeEntry key={telegram.pending.id} pending={telegram.pending} /> : null}
+      {pending ? (
+        <CodeEntry
+          key={pending.id}
+          pending={pending}
+          error={failure?.pairingId === pending.id ? failure.message : null}
+          onError={(message) => setFailure(message === null ? null : { pairingId: pending.id, message })}
+        />
+      ) : null}
+
+      {notice ? <p className="text-sm text-destructive">{notice}</p> : null}
 
       {canConnect && link ? (
         <div className="flex flex-col gap-2">

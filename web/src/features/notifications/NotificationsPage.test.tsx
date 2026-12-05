@@ -41,12 +41,16 @@ function mockViewport() {
 }
 
 function renderPage() {
+  renderPageWithUnmount()
+}
+
+function renderPageWithUnmount() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const router = createMemoryRouter(
     [{ path: '/settings/profile/notifications', element: <NotificationsPage /> }],
     { initialEntries: ['/settings/profile/notifications'] },
   )
-  render(
+  return render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
@@ -123,7 +127,7 @@ it('connect opens the deep link and shows code entry when pending appears', asyn
   expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'))
 
   const readsBefore = settingsReads
-  current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: '2026-12-05 10:10:00' } })
+  current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) } })
   await act(async () => {
     await vi.advanceTimersByTimeAsync(2_100)
   })
@@ -132,12 +136,16 @@ it('connect opens the deep link and shows code entry when pending appears', asyn
   expect(screen.getByRole('textbox', { name: 'Code' })).toHaveAttribute('autocomplete', 'one-time-code')
   expect(screen.queryByRole('link', { name: 'Open Telegram' })).not.toBeInTheDocument()
 
-  // with the pairing shown, polling stops
+  // with the pairing shown, polling slows from 2 s to 5 s
   const readsAtPending = settingsReads
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(6_000)
+    await vi.advanceTimersByTimeAsync(4_000)
   })
   expect(settingsReads).toBe(readsAtPending)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_500)
+  })
+  expect(settingsReads).toBeGreaterThan(readsAtPending)
 })
 
 it('stops polling ten minutes after the link was created', async () => {
@@ -166,7 +174,7 @@ it('stops polling ten minutes after the link was created', async () => {
 })
 
 it('confirm sends pairingId and code and fires appTelegramConnected', async () => {
-  current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: '2026-12-05 10:10:00' } })
+  current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) } })
   const bodies: unknown[] = []
   server.use(
     http.post('*/api/v1/notification/confirm-telegram-link', async ({ request }) => {
@@ -202,7 +210,7 @@ it('confirm sends pairingId and code and fires appTelegramConnected', async () =
 })
 
 it('cancel sends the pairing id', async () => {
-  current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: '2026-12-05 10:10:00' } })
+  current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) } })
   let body: unknown
   server.use(
     http.post('*/api/v1/notification/cancel-telegram-link', async ({ request }) => {
@@ -292,7 +300,7 @@ it('controls disabled offline', async () => {
 })
 
 it('code entry is disabled offline', async () => {
-  current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: '2026-12-05 10:10:00' } })
+  current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) } })
   renderPage()
   await screen.findByRole('textbox', { name: 'Code' })
   act(() => onlineManager.setOnline(false))
@@ -300,4 +308,95 @@ it('code entry is disabled offline', async () => {
   expect(screen.getByRole('textbox', { name: 'Code' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+})
+
+function utcIn(ms: number): string {
+  return new Date(Date.now() + ms).toISOString().slice(0, 19).replace('T', ' ')
+}
+
+it('an expired pairing on confirm leaves the server notice above Connect', async () => {
+  current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) } })
+  const expired = 'This connection request has expired. Connect Telegram again.'
+  server.use(
+    http.post('*/api/v1/notification/confirm-telegram-link', () => {
+      current = settings({ available: true })
+      return HttpResponse.json({ success: false, message: expired, code: 400, errors: {} }, { status: 400 })
+    }),
+  )
+  const user = userEvent.setup()
+  renderPage()
+  await user.type(await screen.findByRole('textbox', { name: 'Code' }), '123456')
+  await user.click(screen.getByRole('button', { name: 'Confirm' }))
+  expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: 'Code' })).not.toBeInTheDocument()
+  expect(screen.getByText(expired)).toBeInTheDocument()
+
+  server.use(
+    http.post('*/api/v1/notification/create-telegram-link', () => ok({ url: 'https://t.me/b?start=y', expiresAt: utcIn(600_000) })),
+  )
+  await user.click(screen.getByRole('button', { name: 'Connect Telegram' }))
+  await screen.findByRole('link', { name: 'Open Telegram' })
+  expect(screen.queryByText(expired)).not.toBeInTheDocument()
+})
+
+it('drops an expired pairing back to Connect at its expiry time', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  onTestFinished(() => { vi.useRealTimers() })
+  current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(30_000) } })
+  renderPage()
+  await screen.findByRole('textbox', { name: 'Code' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(31_000)
+  })
+  expect(screen.queryByRole('textbox', { name: 'Code' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
+  expect(screen.getByText('This connection request has expired. Connect Telegram again.')).toBeInTheDocument()
+  const reads = settingsReads
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(11_000)
+  })
+  expect(settingsReads).toBe(reads)
+})
+
+it('a replaced pairing updates the bound pairing id', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  onTestFinished(() => { vi.useRealTimers() })
+  current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) } })
+  let body: unknown
+  server.use(
+    http.post('*/api/v1/notification/confirm-telegram-link', async ({ request }) => {
+      body = await request.json()
+      return ok({})
+    }),
+  )
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  renderPage()
+  await screen.findByText('Enter the code Telegram sent to Dmitry')
+  current = settings({ available: true, pending: { id: 'pairing-2', displayName: 'Family chat', expiresAt: utcIn(600_000) } })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_100)
+  })
+  expect(await screen.findByText('Enter the code Telegram sent to Family chat')).toBeInTheDocument()
+  await user.type(screen.getByRole('textbox', { name: 'Code' }), '654321')
+  await user.click(screen.getByRole('button', { name: 'Confirm' }))
+  await waitFor(() => expect(body).toEqual({ pairingId: 'pairing-2', code: '654321' }))
+})
+
+it('stops polling when the page unmounts', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  onTestFinished(() => { vi.useRealTimers() })
+  current = settings({ available: true })
+  server.use(
+    http.post('*/api/v1/notification/create-telegram-link', () => ok({ url: 'https://t.me/b?start=x', expiresAt: utcIn(600_000) })),
+  )
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  const { unmount } = renderPageWithUnmount()
+  await user.click(await screen.findByRole('button', { name: 'Connect Telegram' }))
+  await screen.findByRole('link', { name: 'Open Telegram' })
+  unmount()
+  const reads = settingsReads
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_000)
+  })
+  expect(settingsReads).toBe(reads)
 })
