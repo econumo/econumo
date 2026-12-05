@@ -166,6 +166,30 @@ func TestClient_TransportClassification(t *testing.T) {
 	}
 }
 
+func TestClient_RedirectNotFollowed(t *testing.T) {
+	var hits int
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits++ }))
+	t.Cleanup(other.Close)
+	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	})
+	if err := c.SendMessage(context.Background(), 5, "hi"); !errors.Is(err, ErrUnknown) {
+		t.Fatalf("got %v", err)
+	}
+	if hits != 0 {
+		t.Fatal("redirect followed")
+	}
+}
+
+func TestClient_PreWriteErrorsAreTemporary(t *testing.T) {
+	c := New(sentinelToken, &http.Client{Transport: &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
+		return nil, &net.OpError{Op: "dial", Err: errors.New("network is unreachable")}
+	}}}, "http://x.invalid")
+	if err := c.SendMessage(context.Background(), 5, "hi"); !errors.Is(err, ErrTemporary) {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestClient_GetUpdatesOmitsOffsetWhenNil(t *testing.T) {
 	var got map[string]any
 	c := serve(t, func(w http.ResponseWriter, r *http.Request) {

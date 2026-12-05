@@ -93,7 +93,12 @@ func (f *Fake) GetMe(context.Context) (Bot, error) {
 func (f *Fake) GetUpdates(_ context.Context, offset *int64, _ time.Duration) ([]Update, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.offsets = append(f.offsets, offset)
+	var stored *int64
+	if offset != nil {
+		v := *offset
+		stored = &v
+	}
+	f.offsets = append(f.offsets, stored)
 	if err := pop(&f.updErrs); err != nil {
 		return nil, err
 	}

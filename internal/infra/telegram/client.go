@@ -5,17 +5,13 @@ package telegram
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
-	"errors"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptrace"
 	"strconv"
 	"strings"
-	"syscall"
+	"sync/atomic"
 	"time"
 )
 
@@ -55,6 +51,10 @@ func New(token string, httpClient *http.Client, baseURL string) Client {
 	if httpClient == nil {
 		httpClient = &http.Client{}
 	}
+	// A redirect would replay the token-bearing path to another host.
+	noRedirect := *httpClient
+	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	httpClient = &noRedirect
 	if baseURL == "" {
 		baseURL = defaultBaseURL
 	}
@@ -76,8 +76,8 @@ func (c *client) call(ctx context.Context, method string, payload any) (json.Raw
 	if err != nil {
 		return nil, ErrPermanent
 	}
-	written := false
-	trace := &httptrace.ClientTrace{WroteRequest: func(httptrace.WroteRequestInfo) { written = true }}
+	var written atomic.Bool
+	trace := &httptrace.ClientTrace{WroteRequest: func(httptrace.WroteRequestInfo) { written.Store(true) }}
 	req, err := http.NewRequestWithContext(httptrace.WithClientTrace(ctx, trace), http.MethodPost,
 		c.baseURL+"/bot"+c.token+"/"+method, bytes.NewReader(body))
 	if err != nil {
@@ -87,7 +87,7 @@ func (c *client) call(ctx context.Context, method string, payload any) (json.Raw
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		if !written && failedBeforeTransmission(err) {
+		if !written.Load() {
 			return nil, ErrTemporary
 		}
 		return nil, ErrUnknown
@@ -123,27 +123,6 @@ func (c *client) call(ctx context.Context, method string, payload any) (json.Raw
 	default:
 		return nil, ErrPermanent
 	}
-}
-
-// failedBeforeTransmission recognizes the errors that can only occur before
-// any request bytes reach the peer.
-func failedBeforeTransmission(err error) bool {
-	var dns *net.DNSError
-	if errors.As(err, &dns) {
-		return true
-	}
-	var opErr *net.OpError
-	if errors.As(err, &opErr) && opErr.Op == "dial" && errors.Is(err, syscall.ECONNREFUSED) {
-		return true
-	}
-	var rec tls.RecordHeaderError
-	var unknownAuth x509.UnknownAuthorityError
-	var hostname x509.HostnameError
-	var certInvalid x509.CertificateInvalidError
-	var alert tls.AlertError
-	var verify *tls.CertificateVerificationError
-	return errors.As(err, &rec) || errors.As(err, &unknownAuth) || errors.As(err, &hostname) ||
-		errors.As(err, &certInvalid) || errors.As(err, &alert) || errors.As(err, &verify)
 }
 
 func (c *client) GetMe(ctx context.Context) (Bot, error) {
