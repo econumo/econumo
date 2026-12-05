@@ -35,3 +35,10 @@ func (s *Service) BotKnownForTest() bool {
 var CleanDisplayNameForTest = cleanDisplayName
 
 func (s *Service) SetPollConflictForTest(on bool) { s.setPollConflict(on) }
+
+// UseSenderForTest makes snd the installation's only sender, so a test can
+// stand in a provider whose users hold several destinations.
+func (s *Service) UseSenderForTest(snd Sender) {
+	s.senders = map[string]Sender{snd.Provider(): snd}
+	s.provider = snd.Provider()
+}

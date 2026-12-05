@@ -349,3 +349,42 @@ func TestPoller_SkipsAnUpdateThatKeepsFailing(t *testing.T) {
 		t.Fatalf("offset = %d, want %d", off, next.ID+1)
 	}
 }
+
+// Each bot keeps its own update cursor: switching to another bot and back
+// resumes the first bot where it stopped and never hands it the other's.
+func TestPoller_CursorPerBotAcrossASwitch(t *testing.T) {
+	e := newTgEnv(t)
+	ctx := context.Background()
+	first := e.update(aliceChat, "private", "hello")
+	e.client.QueueUpdates(first)
+	e.run(t)
+	e.run(t) // drops the confirmed update from the fake
+	if off, _ := e.offset(t); off != first.ID+1 {
+		t.Fatalf("bot A offset = %d, want %d", off, first.ID+1)
+	}
+
+	other := telegram.Bot{ID: tgBot.ID + 1, Username: "other_bot"}
+	e.svc.SetBot(other)
+	e.client.SetBot(other)
+	b := telegram.Update{ID: 9000, ChatID: bobChat, ChatType: "private", FromName: "B", Text: "hello"}
+	e.client.QueueUpdates(b)
+	e.run(t)
+	offs := e.client.Offsets()
+	if last := offs[len(offs)-1]; last != nil {
+		t.Fatalf("bot B polled with bot A's offset %d", *last)
+	}
+	if off, _, _ := e.tg.Offset(ctx, other.ID); off != b.ID+1 {
+		t.Fatalf("bot B offset = %d, want %d", off, b.ID+1)
+	}
+	if off, _ := e.offset(t); off != first.ID+1 {
+		t.Fatalf("bot A offset moved to %d while bot B polled", off)
+	}
+
+	e.svc.SetBot(tgBot)
+	e.client.SetBot(tgBot)
+	e.run(t)
+	offs = e.client.Offsets()
+	if last := offs[len(offs)-1]; last == nil || *last != first.ID+1 {
+		t.Fatalf("bot A resumed with offset %v, want %d", last, first.ID+1)
+	}
+}

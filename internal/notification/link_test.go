@@ -379,3 +379,22 @@ func TestLink_ClockReadAfterTheUserLock(t *testing.T) {
 		t.Fatal("a pairing that expired while waiting for the lock survived")
 	}
 }
+
+// A new Connect replaces only the earlier deep link: a challenge the bot
+// already sent stays usable.
+func TestCreateLink_KeepsAChallengeAlreadyShown(t *testing.T) {
+	e := newTgEnv(t)
+	ctx := context.Background()
+	p, challenge := e.pair(t, e.alice, e.aliceSes, aliceChat)
+	e.createCode(t, e.alice, e.aliceSes)
+	if got, _ := e.tg.Pairing(ctx, e.alice); got == nil || !got.ID.Equal(p.ID) {
+		t.Fatalf("a new Connect replaced the challenge: %+v", got)
+	}
+	if _, err := e.svc.ConfirmTelegramLink(ctx, e.alice, e.aliceSes,
+		model.ConfirmTelegramLinkRequest{PairingId: p.ID.String(), Code: challenge}); err != nil {
+		t.Fatalf("the earlier challenge was refused: %v", err)
+	}
+	if l, _ := e.tg.Link(ctx, e.alice); l == nil || l.ChatID != aliceChat {
+		t.Fatalf("link = %+v", l)
+	}
+}
