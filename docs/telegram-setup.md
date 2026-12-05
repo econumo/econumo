@@ -4,6 +4,11 @@ Econumo can send low balance warnings (an account that cannot cover an upcoming
 payment) to a Telegram chat, in addition to the Inbox. Telegram is optional:
 without it the warnings still appear in the Inbox.
 
+An installation uses one external channel, chosen by the operator; users never
+pick between channels. Telegram is that channel when
+`ECONUMO_TELEGRAM_BOT_TOKEN` is set. The hosted cloud (app.econumo.com) does not
+use Telegram: it will use web push, and until then its users get the Inbox only.
+
 ## Set up the bot
 
 1. In Telegram, open [@BotFather](https://t.me/BotFather) and send `/newbot`.
@@ -46,3 +51,8 @@ to look ahead (1-14, default 3) and the hour to send from (05:00-21:00, default
 09:00; the window ends at 22:00 in your time zone). Each warning is sent at most
 once; posting the recurring payment does not send it again, and a top-up resolves
 the warning.
+
+Every user who can add transactions to the account is warned: the owner and each
+member of a shared account whose share is not read-only. Each of them gets their
+own warning and message, on their own settings and time zone; read-only members
+and anyone who hid the account in a hidden folder are not told.

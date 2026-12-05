@@ -4443,8 +4443,8 @@ items need `ECONUMO_TELEGRAM_BOT_TOKEN` of a bot with no webhook (see
 - [ ] 📱 The page lists Inbox (always on), a Telegram row, the "Warn when an
       account can't cover a payment" toggle, "look ahead" (1-14 days, default 3)
       and "send from" (05:00-21:00, default 09:00) with a note that the window
-      ends at 22:00 owner time; the layout fits the phone without horizontal
-      scrolling.
+      ends at 22:00 in the user's time zone; the layout fits the phone without
+      horizontal scrolling.
 - [ ] The Inbox row reads "Always on" and has no switch: warnings reach the
       Inbox whether or not Telegram is connected.
 - [ ] Without a bot token and without a stored link the Telegram row is not
@@ -4463,7 +4463,7 @@ items need `ECONUMO_TELEGRAM_BOT_TOKEN` of a bot with no webhook (see
       shows "Reconnect needed" with the bot-changed hint, Connect Telegram and
       Disconnect; no messages go to the old chat, and connecting again shows
       Connected.
-- [ ] An owned account that cannot cover an unposted recurring payment (or a
+- [ ] An account the user can write to that cannot cover an unposted recurring payment (or a
       transaction entered in advance) due within the look-ahead window gets an
       Inbox "Low balance" warning after two checks at least 4 minutes apart,
       above Due, counted in the Inbox badge, with the needed amount in red.
@@ -4474,9 +4474,17 @@ items need `ECONUMO_TELEGRAM_BOT_TOKEN` of a bot with no webhook (see
       again.
 - [ ] Topping up the account resolves the warning (it leaves the Inbox).
 - [ ] A warning is not promoted to the Inbox or sent before the "send from" hour
-      or after 22:00 owner time; one found outside the window waits for the next
-      window.
-- [ ] Accounts the user does not own, deleted accounts and accounts in the
+      or after 22:00 in the user's time zone; one found outside the window waits
+      for the next window.
+- [ ] Shared account: share an account with one user as "user" (can add
+      transactions) and with another as read-only. A payment the account cannot
+      cover warns the owner AND the write member, each in their own Inbox (and
+      Telegram, if connected) on their own "send from" hour and time zone; the
+      read-only member gets nothing. Dismissing it as one of them leaves the
+      other's warning; the member hiding the account in a hidden folder removes
+      only their own warning. Making the member read-only or revoking the share
+      removes their warning and no Telegram message goes to them.
+- [ ] Accounts the user can only read, deleted accounts and accounts in the
       user's hidden folders never produce a warning.
 - [ ] A readonly user can change these settings and still gets warnings.
 - [ ] Turning the toggle off stops new warnings and Telegram messages.
