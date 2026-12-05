@@ -1,0 +1,377 @@
+// Package repo implements the notification feature's repositories and the
+// worker lease.
+package repo
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/econumo/econumo/internal/infra/storage/backend"
+	sqlitegen "github.com/econumo/econumo/internal/infra/storage/sqlc/gen/sqlite"
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/notification"
+	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+const (
+	retention     = 90 * 24 * time.Hour
+	candidateLife = 24 * time.Hour
+)
+
+type querier interface {
+	InsertNotification(ctx context.Context, db backend.DBTX, p sqlitegen.InsertNotificationParams) error
+	GetNotification(ctx context.Context, db backend.DBTX, v string) (sqlitegen.Notification, error)
+	ListNotificationsByUser(ctx context.Context, db backend.DBTX, v string) ([]sqlitegen.Notification, error)
+	ListNotificationsByUserStates(ctx context.Context, db backend.DBTX, p sqlitegen.ListNotificationsByUserStatesParams) ([]sqlitegen.Notification, error)
+	UpdateNotification(ctx context.Context, db backend.DBTX, p sqlitegen.UpdateNotificationParams) (int64, error)
+	LockNotificationRow(ctx context.Context, db backend.DBTX, v string) error
+	DeleteNotificationRekeyConflict(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationRekeyConflictParams) error
+	RekeyNotification(ctx context.Context, db backend.DBTX, p sqlitegen.RekeyNotificationParams) (int64, error)
+	DeleteStaleNotificationCandidates(ctx context.Context, db backend.DBTX, v time.Time) error
+	DeleteOrphanNotifications(ctx context.Context, db backend.DBTX) error
+	DeleteExpiredNotificationDeliveries(ctx context.Context, db backend.DBTX, v *time.Time) error
+	ClearExpiredNotificationFacts(ctx context.Context, db backend.DBTX, p sqlitegen.ClearExpiredNotificationFactsParams) error
+	InsertNotificationDelivery(ctx context.Context, db backend.DBTX, p sqlitegen.InsertNotificationDeliveryParams) error
+	ClaimNotificationDelivery(ctx context.Context, db backend.DBTX, p sqlitegen.ClaimNotificationDeliveryParams) (int64, error)
+	FinishNotificationDelivery(ctx context.Context, db backend.DBTX, p sqlitegen.FinishNotificationDeliveryParams) (int64, error)
+	ListDueNotificationDeliveries(ctx context.Context, db backend.DBTX, p sqlitegen.ListDueNotificationDeliveriesParams) ([]sqlitegen.NotificationDelivery, error)
+	ExpireNotificationClaims(ctx context.Context, db backend.DBTX, v *time.Time) error
+	SkipPendingDeliveriesForLink(ctx context.Context, db backend.DBTX, v string) error
+	AcquireNotificationLease(ctx context.Context, db backend.DBTX, p sqlitegen.AcquireNotificationLeaseParams) (int64, error)
+	RenewNotificationLease(ctx context.Context, db backend.DBTX, p sqlitegen.RenewNotificationLeaseParams) (int64, error)
+	FenceNotificationLease(ctx context.Context, db backend.DBTX, p sqlitegen.FenceNotificationLeaseParams) (int64, error)
+	GetTelegramLinkByUser(ctx context.Context, db backend.DBTX, v string) (sqlitegen.TelegramLink, error)
+	GetTelegramLinkByChat(ctx context.Context, db backend.DBTX, p sqlitegen.GetTelegramLinkByChatParams) (sqlitegen.TelegramLink, error)
+	InsertTelegramLink(ctx context.Context, db backend.DBTX, p sqlitegen.InsertTelegramLinkParams) error
+	DeleteTelegramLinkByUser(ctx context.Context, db backend.DBTX, v string) error
+	DeleteTelegramLinkByChat(ctx context.Context, db backend.DBTX, v int64) error
+	DeleteTelegramLink(ctx context.Context, db backend.DBTX, v string) error
+	PutTelegramLinkCode(ctx context.Context, db backend.DBTX, p sqlitegen.PutTelegramLinkCodeParams) error
+	ConsumeTelegramLinkCode(ctx context.Context, db backend.DBTX, p sqlitegen.ConsumeTelegramLinkCodeParams) (sqlitegen.ConsumeTelegramLinkCodeRow, error)
+	DeleteTelegramLinkCodeByUser(ctx context.Context, db backend.DBTX, v string) error
+	DeleteExpiredTelegramLinkCodes(ctx context.Context, db backend.DBTX, v time.Time) error
+	PutTelegramPairing(ctx context.Context, db backend.DBTX, p sqlitegen.PutTelegramPairingParams) error
+	GetTelegramPairingByUser(ctx context.Context, db backend.DBTX, v string) (sqlitegen.TelegramPairing, error)
+	DeleteTelegramPairing(ctx context.Context, db backend.DBTX, v string) error
+	DeleteTelegramPairingsForChat(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteTelegramPairingsForChatParams) error
+	DeleteTelegramPairingByUser(ctx context.Context, db backend.DBTX, v string) error
+	BumpTelegramPairingAttempts(ctx context.Context, db backend.DBTX, v string) (int16, error)
+	DeleteExpiredTelegramPairings(ctx context.Context, db backend.DBTX, v time.Time) error
+	GetTelegramBotState(ctx context.Context, db backend.DBTX, v int64) (sqlitegen.TelegramBotState, error)
+	PutTelegramBotState(ctx context.Context, db backend.DBTX, p sqlitegen.PutTelegramBotStateParams) error
+	DeleteTelegramBotState(ctx context.Context, db backend.DBTX, v int64) error
+}
+
+func querierFor(driver string) querier {
+	switch driver {
+	case "sqlite":
+		return sqliteQuerier{}
+	case "postgresql":
+		return pgsqlQuerier{}
+	default:
+		panic("notificationrepo: unknown database driver " + driver)
+	}
+}
+
+type Repo struct {
+	tx *backend.TxManager
+	q  querier
+}
+
+var _ notification.Repository = (*Repo)(nil)
+
+func NewRepo(driver string, tx *backend.TxManager) *Repo {
+	return &Repo{tx: tx, q: querierFor(driver)}
+}
+
+func (r *Repo) db(ctx context.Context) backend.DBTX { return r.tx.Querier(ctx) }
+
+func (r *Repo) ListForUser(ctx context.Context, userID vo.Id, states ...model.NotificationState) ([]*model.Notification, error) {
+	var rows []sqlitegen.Notification
+	var err error
+	if len(states) == 0 {
+		rows, err = r.q.ListNotificationsByUser(ctx, r.db(ctx), userID.String())
+	} else {
+		raw, merr := json.Marshal(states)
+		if merr != nil {
+			return nil, merr
+		}
+		rows, err = r.q.ListNotificationsByUserStates(ctx, r.db(ctx), sqlitegen.ListNotificationsByUserStatesParams{
+			UserID: userID.String(),
+			States: string(raw),
+		})
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*model.Notification, 0, len(rows))
+	for _, row := range rows {
+		n, herr := hydrateNotification(row)
+		if herr != nil {
+			return nil, herr
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+func (r *Repo) Get(ctx context.Context, id vo.Id) (*model.Notification, error) {
+	row, err := r.q.GetNotification(ctx, r.db(ctx), id.String())
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, errs.NewNotFound("Notification not found")
+		}
+		return nil, err
+	}
+	return hydrateNotification(row)
+}
+
+func (r *Repo) Insert(ctx context.Context, n *model.Notification) error {
+	return r.q.InsertNotification(ctx, r.db(ctx), sqlitegen.InsertNotificationParams{
+		ID:          n.ID.String(),
+		UserID:      n.UserID.String(),
+		Kind:        string(n.Kind),
+		State:       string(n.State),
+		AccountID:   n.AccountID.String(),
+		PaymentKind: string(n.PaymentKind),
+		PaymentID:   n.PaymentID.String(),
+		DueAtKey:    n.DueAtKey,
+		PaymentDate: n.PaymentDate,
+		Amount:      decimalText(n.Amount),
+		Needed:      decimalText(n.Needed),
+		FirstSeenAt: n.FirstSeenAt,
+		ActivatedAt: n.ActivatedAt,
+		ResolvedAt:  n.ResolvedAt,
+		UpdatedAt:   n.UpdatedAt,
+	})
+}
+
+func (r *Repo) Save(ctx context.Context, n *model.Notification) error {
+	affected, err := r.q.UpdateNotification(ctx, r.db(ctx), sqlitegen.UpdateNotificationParams{
+		Kind:        string(n.Kind),
+		State:       string(n.State),
+		AccountID:   n.AccountID.String(),
+		PaymentKind: string(n.PaymentKind),
+		PaymentID:   n.PaymentID.String(),
+		DueAtKey:    n.DueAtKey,
+		PaymentDate: n.PaymentDate,
+		Amount:      decimalText(n.Amount),
+		Needed:      decimalText(n.Needed),
+		FirstSeenAt: n.FirstSeenAt,
+		ActivatedAt: n.ActivatedAt,
+		ResolvedAt:  n.ResolvedAt,
+		UpdatedAt:   n.UpdatedAt,
+		ID:          n.ID.String(),
+	})
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return errs.NewNotFound("Notification not found")
+	}
+	return nil
+}
+
+func (r *Repo) LockRow(ctx context.Context, id vo.Id) error {
+	return r.q.LockNotificationRow(ctx, r.db(ctx), id.String())
+}
+
+func (r *Repo) Rekey(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id) error {
+	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := r.q.DeleteNotificationRekeyConflict(ctx, r.db(ctx), sqlitegen.DeleteNotificationRekeyConflictParams{
+			PaymentID:   txID.String(),
+			PaymentID_2: templateID.String(),
+			DueAtKey:    dueAtKey,
+		}); err != nil {
+			return err
+		}
+		_, err := r.q.RekeyNotification(ctx, r.db(ctx), sqlitegen.RekeyNotificationParams{
+			PaymentID:   txID.String(),
+			UpdatedAt:   time.Now().UTC().Truncate(time.Second),
+			PaymentID_2: templateID.String(),
+			DueAtKey:    dueAtKey,
+		})
+		return err
+	})
+}
+
+func (r *Repo) Purge(ctx context.Context, now time.Time) error {
+	cutoff := now.Add(-retention)
+	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		db := r.db(ctx)
+		if err := r.q.DeleteStaleNotificationCandidates(ctx, db, now.Add(-candidateLife)); err != nil {
+			return err
+		}
+		if err := r.q.DeleteOrphanNotifications(ctx, db); err != nil {
+			return err
+		}
+		if err := r.q.DeleteExpiredNotificationDeliveries(ctx, db, &cutoff); err != nil {
+			return err
+		}
+		if err := r.q.ClearExpiredNotificationFacts(ctx, db, sqlitegen.ClearExpiredNotificationFactsParams{
+			UpdatedAt:   now,
+			PaymentDate: &cutoff,
+		}); err != nil {
+			return err
+		}
+		if err := r.q.DeleteExpiredTelegramLinkCodes(ctx, db, now); err != nil {
+			return err
+		}
+		return r.q.DeleteExpiredTelegramPairings(ctx, db, now)
+	})
+}
+
+func (r *Repo) InsertDelivery(ctx context.Context, d model.Delivery) error {
+	return r.q.InsertNotificationDelivery(ctx, r.db(ctx), sqlitegen.InsertNotificationDeliveryParams{
+		NotificationID: d.NotificationID.String(),
+		Channel:        d.Channel,
+		LinkID:         d.LinkID.String(),
+		Status:         string(d.Status),
+		Attempts:       int16(d.Attempts),
+		NextAttemptAt:  d.NextAttemptAt,
+		ClaimID:        d.ClaimID,
+		ClaimUntil:     d.ClaimUntil,
+		ErrorKind:      d.ErrorKind,
+		SentAt:         d.SentAt,
+	})
+}
+
+func (r *Repo) ClaimDelivery(ctx context.Context, notificationID vo.Id, channel, claimID string, now, until time.Time) (bool, error) {
+	affected, err := r.q.ClaimNotificationDelivery(ctx, r.db(ctx), sqlitegen.ClaimNotificationDeliveryParams{
+		ClaimID:        claimID,
+		ClaimUntil:     &until,
+		NotificationID: notificationID.String(),
+		Channel:        channel,
+		NextAttemptAt:  now,
+	})
+	if err != nil {
+		return false, err
+	}
+	return affected == 1, nil
+}
+
+func (r *Repo) FinishDelivery(ctx context.Context, d model.Delivery) error {
+	affected, err := r.q.FinishNotificationDelivery(ctx, r.db(ctx), sqlitegen.FinishNotificationDeliveryParams{
+		Status:         string(d.Status),
+		Attempts:       int16(d.Attempts),
+		NextAttemptAt:  d.NextAttemptAt,
+		ErrorKind:      d.ErrorKind,
+		SentAt:         d.SentAt,
+		NotificationID: d.NotificationID.String(),
+		Channel:        d.Channel,
+		ClaimID:        d.ClaimID,
+	})
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return notification.ErrClaimLost
+	}
+	return nil
+}
+
+func (r *Repo) DueDeliveries(ctx context.Context, now time.Time, limit int) ([]model.Delivery, error) {
+	rows, err := r.q.ListDueNotificationDeliveries(ctx, r.db(ctx), sqlitegen.ListDueNotificationDeliveriesParams{
+		NextAttemptAt: now,
+		Limit:         int64(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.Delivery, 0, len(rows))
+	for _, row := range rows {
+		d, herr := hydrateDelivery(row)
+		if herr != nil {
+			return nil, herr
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+func (r *Repo) ExpireClaims(ctx context.Context, now time.Time) error {
+	return r.q.ExpireNotificationClaims(ctx, r.db(ctx), &now)
+}
+
+func (r *Repo) SkipPendingForLink(ctx context.Context, linkID vo.Id) error {
+	return r.q.SkipPendingDeliveriesForLink(ctx, r.db(ctx), linkID.String())
+}
+
+func decimalText(d *vo.DecimalNumber) *string {
+	if d == nil {
+		return nil
+	}
+	s := d.String()
+	return &s
+}
+
+func decimalPtr(s *string) *vo.DecimalNumber {
+	if s == nil {
+		return nil
+	}
+	d := vo.NewDecimal(*s)
+	return &d
+}
+
+func hydrateNotification(row sqlitegen.Notification) (*model.Notification, error) {
+	id, err := vo.ParseId(row.ID)
+	if err != nil {
+		return nil, err
+	}
+	userID, err := vo.ParseId(row.UserID)
+	if err != nil {
+		return nil, err
+	}
+	accountID, err := vo.ParseId(row.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	paymentID, err := vo.ParseId(row.PaymentID)
+	if err != nil {
+		return nil, err
+	}
+	return &model.Notification{
+		ID:          id,
+		UserID:      userID,
+		AccountID:   accountID,
+		Kind:        model.NotificationKind(row.Kind),
+		State:       model.NotificationState(row.State),
+		PaymentKind: model.PaymentKind(row.PaymentKind),
+		PaymentID:   paymentID,
+		DueAtKey:    row.DueAtKey,
+		PaymentDate: row.PaymentDate,
+		Amount:      decimalPtr(row.Amount),
+		Needed:      decimalPtr(row.Needed),
+		FirstSeenAt: row.FirstSeenAt,
+		ActivatedAt: row.ActivatedAt,
+		ResolvedAt:  row.ResolvedAt,
+		UpdatedAt:   row.UpdatedAt,
+	}, nil
+}
+
+func hydrateDelivery(row sqlitegen.NotificationDelivery) (model.Delivery, error) {
+	nid, err := vo.ParseId(row.NotificationID)
+	if err != nil {
+		return model.Delivery{}, err
+	}
+	linkID, err := vo.ParseId(row.LinkID)
+	if err != nil {
+		return model.Delivery{}, err
+	}
+	return model.Delivery{
+		NotificationID: nid,
+		Channel:        row.Channel,
+		LinkID:         linkID,
+		Status:         model.DeliveryStatus(row.Status),
+		Attempts:       int(row.Attempts),
+		NextAttemptAt:  row.NextAttemptAt,
+		ClaimID:        row.ClaimID,
+		ClaimUntil:     row.ClaimUntil,
+		ErrorKind:      row.ErrorKind,
+		SentAt:         row.SentAt,
+	}, nil
+}

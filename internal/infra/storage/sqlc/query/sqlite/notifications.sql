@@ -35,6 +35,13 @@ UPDATE notifications
 SET payment_kind = 'transaction', payment_id = ?, due_at_key = '', updated_at = ?
 WHERE payment_kind = 'recurring' AND payment_id = ? AND due_at_key = ?;
 
+-- name: DeleteNotificationRekeyConflict :exec
+-- A row already keyed by the transaction yields to the recurring row being
+-- rekeyed onto it: the recurring row carries the delivery and dismissal history.
+DELETE FROM notifications
+WHERE notifications.payment_kind = 'transaction' AND notifications.payment_id = ? AND notifications.due_at_key = ''
+  AND EXISTS (SELECT 1 FROM notifications r WHERE r.user_id = notifications.user_id AND r.payment_kind = 'recurring' AND r.payment_id = ? AND r.due_at_key = ?);
+
 -- name: DeleteStaleNotificationCandidates :exec
 DELETE FROM notifications WHERE state = 'candidate' AND first_seen_at < ?;
 

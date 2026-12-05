@@ -91,6 +91,25 @@ func (q *Queries) DeleteExpiredNotificationDeliveries(ctx context.Context, payme
 	return err
 }
 
+const deleteNotificationRekeyConflict = `-- name: DeleteNotificationRekeyConflict :exec
+DELETE FROM notifications
+WHERE notifications.payment_kind = 'transaction' AND notifications.payment_id = ? AND notifications.due_at_key = ''
+  AND EXISTS (SELECT 1 FROM notifications r WHERE r.user_id = notifications.user_id AND r.payment_kind = 'recurring' AND r.payment_id = ? AND r.due_at_key = ?)
+`
+
+type DeleteNotificationRekeyConflictParams struct {
+	PaymentID   string
+	PaymentID_2 string
+	DueAtKey    string
+}
+
+// A row already keyed by the transaction yields to the recurring row being
+// rekeyed onto it: the recurring row carries the delivery and dismissal history.
+func (q *Queries) DeleteNotificationRekeyConflict(ctx context.Context, arg DeleteNotificationRekeyConflictParams) error {
+	_, err := q.db.ExecContext(ctx, deleteNotificationRekeyConflict, arg.PaymentID, arg.PaymentID_2, arg.DueAtKey)
+	return err
+}
+
 const deleteOrphanNotifications = `-- name: DeleteOrphanNotifications :exec
 DELETE FROM notifications
 WHERE (payment_kind = 'transaction' AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = notifications.payment_id))

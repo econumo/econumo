@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 )
@@ -18,11 +20,22 @@ import (
 // service's own WithTx then nests as a SAVEPOINT/RELEASE so the outer rollback
 // cleanly undoes everything between tests with no reseed.
 type TxManager struct {
-	db *sql.DB
+	db       *sql.DB
+	postgres bool
 }
 
 func NewTxManager(db *sql.DB) *TxManager {
-	return &TxManager{db: db}
+	return &TxManager{db: db, postgres: isPostgresDriver(db)}
+}
+
+// isPostgresDriver tells the engines apart by the driver's package, because
+// TxManager is built from a bare *sql.DB at every call site.
+func isPostgresDriver(db *sql.DB) bool {
+	t := reflect.TypeOf(db.Driver())
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t != nil && strings.HasPrefix(t.PkgPath(), "github.com/jackc/pgx")
 }
 
 // DB returns the underlying *sql.DB. Intended for wiring (migrations, health
@@ -308,4 +321,24 @@ func (m *TxManager) nested(ctx context.Context, st *txState, fn func(ctx context
 	// same counter and produces fresh savepoint names.
 	err = fn(ctx)
 	return err
+}
+
+// WithReadSnapshot runs fn in a read-only transaction whose reads all see one
+// snapshot: REPEATABLE READ on PostgreSQL; on SQLite a plain transaction,
+// where WAL pins the snapshot at the first read. fn must not write, and no
+// commit hooks run. Inside an existing transaction fn simply joins it.
+func (m *TxManager) WithReadSnapshot(ctx context.Context, fn func(ctx context.Context) error) error {
+	if _, ok := dbtxFromCtx(ctx); ok {
+		return fn(ctx)
+	}
+	var opts *sql.TxOptions
+	if m.postgres {
+		opts = &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
+	}
+	tx, err := m.db.BeginTx(ctx, opts)
+	if err != nil {
+		return fmt.Errorf("begin read snapshot: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	return fn(ctxWithDBTX(ctx, &txState{tx: tx}))
 }
