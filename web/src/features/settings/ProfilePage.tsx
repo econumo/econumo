@@ -342,6 +342,19 @@ export function ProfilePage() {
         ) : null}
       </div>
 
+      <p className="px-1 pb-1 pt-4 text-xs font-medium uppercase text-muted-foreground">
+        {t('user.page.settings.profile.groups.danger')}
+      </p>
+      <div className="flex max-w-md flex-col gap-2">
+        <Link
+          to={RouterPage.SETTINGS_DELETE_DATA}
+          className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3.5 text-sm text-destructive hover:bg-destructive/10"
+        >
+          {t('user.delete_data.menu_item')}
+          <ChevronRight className="size-4" />
+        </Link>
+      </div>
+
 
       <LanguageDialog open={languageOpen} onClose={() => setLanguageOpen(false)} />
       <ThemeDialog open={themeOpen} onClose={() => setThemeOpen(false)} />

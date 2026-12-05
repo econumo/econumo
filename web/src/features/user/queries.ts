@@ -6,6 +6,7 @@ import type { CurrentUserDto } from '@/api/dto/user'
 import type { Id } from '@/api/types'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { readDeletionCleanup, replaceDeletionCleanupIf } from '@/api/client'
 import { rememberAnalyticsPreference } from '@/lib/analyticsPreference'
 import { getBillingUrl } from '@/lib/config'
 import { accessDaysLeft, deriveAccessState, isFutureUtc, isRenewing } from '@/lib/access'
@@ -154,6 +155,39 @@ export function useConfirmEmailChange() {
   })
 }
 
+export function useRequestUserDeletion() {
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: ({ password }: { password: string }) => userApi.requestUserDeletion(password),
+    // Here rather than in the page, so it also runs once the page is gone.
+    onMutate: () => ({ cleanupFlag: readDeletionCleanup() }),
+    // This session answered, so no earlier final request marked the account (a
+    // mark revokes it), and the new request row refuses a late one. A newer
+    // stamp belongs to a later final request and stays.
+    onSuccess: (_data, _vars, sent) => {
+      if (sent?.cleanupFlag != null) {
+        replaceDeletionCleanupIf(sent.cleanupFlag, null)
+      }
+    },
+  })
+}
+
+export function useConfirmUserDeletion() {
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: ({ code, timeout }: { code: string; timeout?: number }) => userApi.confirmUserDeletion(code, { timeout }),
+    onSuccess: () => trackEvent(METRICS.USER_DELETE_DATA_CONFIRM_CODE),
+  })
+}
+
+export function useScheduleUserDeletion() {
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: ({ code, timeout }: { code: string; timeout?: number }) => userApi.scheduleUserDeletion(code, { timeout }),
+    onSuccess: () => trackEvent(METRICS.USER_DELETE_DATA),
+  })
+}
+
 export function useResendEmailChangeCode() {
   return useMutation({
     meta: { handlesOwnErrors: true },
@@ -227,6 +261,17 @@ export function useUpdateAi() {
       // the server drops an opted-out user's open suggestions on the next read
       void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
       trackEvent(METRICS.USER_UPDATE_AI, { enabled })
+    },
+  })
+}
+
+export function useUpdateInactivityPeriod() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (months: number) => userApi.updateInactivityPeriod(months),
+    onSuccess: (user, months) => {
+      queryClient.setQueryData(queryKeys.user, user)
+      trackEvent(METRICS.USER_UPDATE_INACTIVITY_PERIOD, { months })
     },
   })
 }

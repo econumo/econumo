@@ -1,7 +1,9 @@
 import axios, { type AxiosRequestConfig } from 'axios'
 import { v7 as uuidv7 } from 'uuid'
 import { toast } from 'sonner'
-import { getToken, removeToken } from '@/lib/storage'
+import {
+  DELETION_CLEANUP_KEY, DELETION_CLEANUP_OWED_KEY, DELETION_CONFIRM_IN_FLIGHT_KEY, DELETION_CONFIRM_IN_FLIGHT_LIVE_MS, getToken, removeToken,
+} from '@/lib/storage'
 import { backendHost, locale } from '@/lib/config'
 import i18n from '@/app/i18n'
 import { queryClient } from '@/app/queryClient'
@@ -10,6 +12,169 @@ import { navigateTo } from '@/app/routerRef'
 import { resetAnalyticsIdentity } from '@/lib/analytics'
 
 export const api = axios.create()
+
+export { DELETION_CLEANUP_KEY }
+// The mark commits while the server handles the schedule request; a flag older
+// than this belongs to an attempt long settled, not to this 401.
+const DELETION_CLEANUP_WINDOW_MS = 10 * 60_000
+
+let deletionCleanup: Promise<void> | null = null
+
+// While a schedule request is in flight its own outcome decides what a revoked
+// session means, so a 401 on another request, in this tab or another, must not
+// pre-empt it. Stored so every tab sees it; a tab closed mid-request stops
+// refreshing it, so a reopened app finishes the clean-up on its first 401
+// within seconds.
+export function setDeletionConfirmInFlight(inFlight: boolean): void {
+  try {
+    if (inFlight) {
+      localStorage.setItem(DELETION_CONFIRM_IN_FLIGHT_KEY, String(Date.now()))
+    } else {
+      localStorage.removeItem(DELETION_CONFIRM_IN_FLIGHT_KEY)
+    }
+  } catch {
+    // without storage no tab can be told to wait; the 401 is handled as usual
+  }
+}
+
+function deletionConfirmInFlight(): boolean {
+  try {
+    const raw = localStorage.getItem(DELETION_CONFIRM_IN_FLIGHT_KEY)
+    if (raw === null) {
+      return false
+    }
+    const beatAt = Number(raw)
+    const age = Date.now() - beatAt
+    // a stamp in the future (a clock set back) would otherwise mute 401s until the clock caught up
+    if (Number.isFinite(beatAt) && beatAt > 0 && age >= 0 && age < DELETION_CONFIRM_IN_FLIGHT_LIVE_MS) {
+      return true
+    }
+    localStorage.removeItem(DELETION_CONFIRM_IN_FLIGHT_KEY)
+  } catch {
+    // storage unavailable: no marker can have been written either
+  }
+  return false
+}
+
+export function markDeletionCleanupOwed(): void {
+  try {
+    localStorage.setItem(DELETION_CLEANUP_OWED_KEY, String(Date.now()))
+  } catch {
+    // without storage nothing can be resumed at the next start
+  }
+}
+
+export function clearDeletionCleanupOwed(): void {
+  try {
+    localStorage.removeItem(DELETION_CLEANUP_OWED_KEY)
+  } catch {
+    // nothing stored
+  }
+}
+
+// Runs before the app renders: a deletion whose local sign-out was cut short
+// (the tab closed between removing the token and clearing the caches) leaves
+// no session behind, so no 401 would ever finish it. Never throws: the app
+// must start either way, and the key stays for the next start.
+export async function resumeDeletionCleanup(): Promise<void> {
+  try {
+    if (localStorage.getItem(DELETION_CLEANUP_OWED_KEY) === null) {
+      return
+    }
+    const { signOutLocally } = await import('@/features/auth/localSignOut')
+    await signOutLocally()
+    localStorage.removeItem(DELETION_CLEANUP_OWED_KEY)
+  } catch {
+    // tried again at the next start
+  }
+}
+
+// The flag is stamped by a schedule request and may be changed by another tab
+// meanwhile (a sign-in, a new code request), so a change is made only while
+// storage still holds the value its caller owns.
+export function stampDeletionCleanup(): string | null {
+  const stamp = String(Date.now())
+  try {
+    localStorage.setItem(DELETION_CLEANUP_KEY, stamp)
+    return stamp
+  } catch {
+    // without storage the interceptor cannot finish an interrupted clean-up
+    return null
+  }
+}
+
+export function readDeletionCleanup(): string | null {
+  try {
+    return localStorage.getItem(DELETION_CLEANUP_KEY)
+  } catch {
+    return null
+  }
+}
+
+// Replaces the flag with next (null removes it) only while it still holds expected.
+export function replaceDeletionCleanupIf(expected: string, next: string | null): void {
+  try {
+    if (localStorage.getItem(DELETION_CLEANUP_KEY) !== expected) {
+      return
+    }
+    if (next === null) {
+      localStorage.removeItem(DELETION_CLEANUP_KEY)
+    } else {
+      localStorage.setItem(DELETION_CLEANUP_KEY, next)
+    }
+  } catch {
+    // nothing stored
+  }
+}
+
+// True when a deletion schedule was sent recently enough that this 401 can be
+// its committed mark; an older flag is dropped so an ordinary expiry months
+// later is not mistaken for a deletion.
+export function deletionConfirmPending(): boolean {
+  try {
+    const raw = localStorage.getItem(DELETION_CLEANUP_KEY)
+    if (raw === null) {
+      return false
+    }
+    const sentAt = Number(raw)
+    if (Number.isFinite(sentAt) && sentAt > 0 && Date.now() - sentAt < DELETION_CLEANUP_WINDOW_MS) {
+      return true
+    }
+    localStorage.removeItem(DELETION_CLEANUP_KEY)
+  } catch {
+    // storage unavailable: no flag can have been written either
+  }
+  return false
+}
+
+export function finishDeletionCleanup(): void {
+  deletionCleanup ??= (async () => {
+    markDeletionCleanupOwed()
+    try {
+      // loaded on demand: the sign-out reaches modules that import this client
+      const { signOutLocally } = await import('@/features/auth/localSignOut')
+      await signOutLocally()
+      localStorage.removeItem(DELETION_CLEANUP_OWED_KEY)
+      localStorage.removeItem(DELETION_CLEANUP_KEY)
+    } catch {
+      // the flag stays for a later 401 to try again
+    }
+    window.location.assign('/login?reason=deletion-scheduled')
+  })().finally(() => {
+    deletionCleanup = null
+  })
+}
+
+// What any request answered 401 does for an ordinary expired session; the
+// offline queue stays for the same user's next sign-in.
+export function expireSession(): void {
+  removeToken()
+  // No page reload happens here (client-side navigation only), so the
+  // analytics module state would otherwise survive and misattribute the
+  // next person's login/register events on a shared browser.
+  resetAnalyticsIdentity()
+  navigateTo('/login?reason=expired')
+}
 
 export interface WriteOptions {
   /** The same key on every attempt: the queue's retries must read as one operation. */
@@ -50,17 +215,19 @@ api.interceptors.response.use(
     // a bad desktop key, which the profile screen reports itself.
     // get-identity-list is a best-effort analytics probe fired without awaiting: it must
     // never be the request that logs someone out, whatever races it.
+    // schedule-user-deletion's 401 is read by DeleteDataPage, which alone knows
+    // whether an earlier attempt of its own may have committed the mark.
     const ownsIts401 = url.includes('/api/v1/user/login-user') || url.includes('/api/v1/oauth/exchange-handoff')
       || url.includes('/api/v1/user/logout-user') || url.includes('/api/v1/oauth/get-identity-list')
       || url.includes('/api/v1/desktop/get-profile-list') || url.includes('/api/v1/desktop/open-profile')
       || url.includes('/api/v1/desktop/create-profile')
-    if (status === 401 && !ownsIts401) {
-      removeToken()
-      // No page reload happens here (client-side navigation only), so the
-      // analytics module state would otherwise survive and misattribute the
-      // next person's login/register events on a shared browser.
-      resetAnalyticsIdentity()
-      navigateTo('/login?reason=expired')
+      || url.includes('/api/v1/user/schedule-user-deletion')
+    if (status === 401 && !ownsIts401 && deletionConfirmInFlight()) {
+      // left to DeleteDataPage, which settles it when its schedule request returns
+    } else if (status === 401 && !ownsIts401 && deletionConfirmPending()) {
+      finishDeletionCleanup()
+    } else if (status === 401 && !ownsIts401) {
+      expireSession()
     }
     if (status === 402) {
       // The 402 envelope message is deliberately product-neutral and carries

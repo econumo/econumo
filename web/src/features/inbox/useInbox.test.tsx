@@ -220,6 +220,26 @@ it('is not loaded until the recurring list resolves', async () => {
   expect(result.current.isLoaded).toBe(false)
 })
 
+it('is not loaded until the connection list resolves', async () => {
+  const wrapper = makeWrapper()
+  server.use(...coreHandlers())
+  server.use(http.get('*/api/v1/connection/get-connection-list', () => new Promise(() => {})))
+  const { result } = renderHook(() => useInbox(), { wrapper })
+  await new Promise((r) => setTimeout(r, 50))
+  expect(result.current.isLoaded).toBe(false)
+})
+
+it('a failed connection list settles like the other lists: loaded, no notice', async () => {
+  const wrapper = makeWrapper()
+  server.use(...coreHandlers())
+  server.use(http.get('*/api/v1/connection/get-connection-list', () =>
+    HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'x' }, { status: 500 })))
+  const { result } = renderHook(() => useInbox(), { wrapper })
+  await waitFor(() => expect(result.current.isLoaded).toBe(true))
+  expect(result.current.markedConnections).toEqual([])
+  expect(result.current.importsError).toBe(false)
+})
+
 it('counts refused changes made on this device, and not the ones still waiting', async () => {
   const wrapper = makeWrapper()
   server.use(...coreHandlers())
@@ -380,6 +400,18 @@ it('offline, a readonly user\'s never-loaded suggestion list does not raise the 
   } finally {
     act(() => onlineManager.setOnline(true))
   }
+})
+
+it('lists connections marked for deletion without counting them', async () => {
+  const wrapper = makeWrapper()
+  const conn = (id: string, deletionMarkedAt: string) => ({
+    user: { id, avatar: 'pets:sky', name: id }, accessLevel: 'full', accessUntil: '', createdAt: '', sharedAccounts: [], deletionMarkedAt,
+  })
+  server.use(...coreHandlers({ connections: [conn('u2', '2026-11-20 09:30:15'), conn('u3', '')] }))
+  const { result } = renderHook(() => useInbox(), { wrapper })
+  await waitFor(() => expect(result.current.isLoaded).toBe(true))
+  await waitFor(() => expect(result.current.markedConnections.map((c) => c.user.id)).toEqual(['u2']))
+  expect(result.current.count).toBe(0)
 })
 
 const ruleSg = { id: 'sg1', matchField: 'external_payee', matchText: 'X', type: 'expense', categoryId: 'cat-food', payeeId: '', transactions: [] }

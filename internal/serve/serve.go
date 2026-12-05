@@ -1,6 +1,6 @@
 // Package serve is the boot path shared by `econumo serve` and the desktop
-// app: warnings, backend selection, migrations, server.Build, listeners and
-// graceful shutdown.
+// app: warnings, backend selection, migrations, server.BuildWithServices,
+// listeners, the daily deletion job and graceful shutdown.
 package serve
 
 import (
@@ -15,11 +15,13 @@ import (
 
 	"github.com/econumo/econumo/internal/cli"
 	"github.com/econumo/econumo/internal/config"
+	"github.com/econumo/econumo/internal/infra/clock"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/infra/storage/migrate"
 	"github.com/econumo/econumo/internal/oauth"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/system"
+	"github.com/econumo/econumo/internal/user"
 	"github.com/econumo/econumo/internal/web/middleware"
 )
 
@@ -98,12 +100,14 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	slog.Info("migrations applied", "backend", be.Name())
 
 	updates := system.NewService(cfg.CheckUpdates, system.DefaultFeedURL)
-	handler, adminHandler, rateUpdater, err := server.Build(cfg, db, server.Seams{Updates: updates, OAuthProviders: oauthProviders})
+	built, err := server.BuildWithServices(cfg, db, server.Seams{Updates: updates, OAuthProviders: oauthProviders})
 	if err != nil {
 		return err
 	}
+	handler, adminHandler := built.API, built.Admin
 	updates.StartPolling(ctx)
-	rateUpdater.StartPolling(ctx)
+	built.Rates.StartPolling(ctx)
+	user.NewDeletionJob(built.Users, clock.New()).StartPolling(ctx)
 
 	// newServer applies the shared timeouts: a slow or stalled request body must
 	// not hold a connection/goroutine indefinitely, and WriteTimeout also bounds

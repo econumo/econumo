@@ -295,7 +295,7 @@ the quick-start subset. Non-obvious points:
 - `ECONUMO_TRIAL`: trial days for self-registered users (`0` = permanent full access); after
   it they are `readonly` (HTTP 402 on writes).
 - `ECONUMO_ADMIN_PORT` + `ECONUMO_ADMIN_TOKEN`: a second, private listener for the payment
-  portal (`/admin/set-access`, `/admin/user-context`, `/admin/affiliate-users`), never on the public mux. The token
+  portal (`/admin/set-access`, `/admin/user-context`, `/admin/affiliate-users`, `/admin/deleted-users`), never on the public mux. The token
   (random, at least 32 chars) is also the HMAC key for billing links (`ECONUMO_BILLING_URL`),
   `econumo://` AI gateway tokens and the `econumo-access:v1` bearer of the server's
   `get-access` call to billing (`GET /api/v1/user/get-billing-access`, cached per user).
@@ -303,6 +303,9 @@ the quick-start subset. Non-obvious points:
   program whose cookie holds a valid code is copied into the write-once, server-only user
   options `affiliate` (program) and `affiliate_code`, only when `ECONUMO_BILLING_URL` is also
   set; billing reads them on the admin listener (`/admin/affiliate-users?since=…`, optional `program=…`).
+- `ECONUMO_INACTIVE_USER_MONTHS` (mark idle users, 30-day months, `0` = never; also the
+  default of the per-user period), `ECONUMO_USER_DELETION_DAYS`
+  (wipe this long after the mark, `0` = only `user:delete`), `ECONUMO_INACTIVE_USER_EXCLUDE`.
 - Provider slots `ECONUMO_OAUTH_GOOGLE_*`, `ECONUMO_OAUTH_APPLE_*`, `ECONUMO_OIDC_*` are each
   all-or-nothing. Apple's key is a file path (`_PRIVATE_KEY_FILE`).
   `ECONUMO_OIDC_TRUST_EMAIL` treats the custom issuer's email as verified. See
@@ -373,7 +376,7 @@ DEBUG transport line. Enrich the operation line with `reqctx.AddLogAttr(ctx, key
 `internal/cli` (in the image: `docker exec <container> /app/econumo user:create …`):
 
 ```
-user:create|change-email|change-password|activate|deactivate|verify-email|set-access|show
+user:create|change-email|change-password|activate|deactivate|verify-email|set-access|show|mark-deleted|list-pending-deletion|delete|purge-deleted
 currency:update-rates|show-rate-gaps|backfill-rates|add
 connection:connect-all      # link every active verified user to every other (what ECONUMO_AUTO_CONNECT does for new users)
 token:purge [days]
@@ -401,8 +404,9 @@ global app and prints its secret once. CLI-created users never get a trial.
   before the body or bearer.
 - **Read-only access**: a `readonly` caller gets HTTP 402 on any `POST` outside the
   middleware's allowlist (account security actions, `update-analytics`, `update-ai`,
-  `update-ai-suggestions`, `update-last-seen-version`, declining or approving a `read` authorization). `GET` is never
-  restricted.
+  `update-ai-suggestions`, `update-last-seen-version`, `update-inactivity-period`,
+  `request-user-deletion`/`confirm-user-deletion`/`schedule-user-deletion`,
+  `delete-connection`, declining or approving a `read` authorization). `GET` is never restricted.
 - **`Idempotency-Key`** (`internal/web/middleware/idempotency.go`): the SPA sends a UUIDv7 on
   every `POST`. The server checks the table BEFORE the handler and records the key inside the
   request's own DB transaction. A replay answers HTTP 409 with `common.operation_locked` and
@@ -537,6 +541,28 @@ Specs: `2026-11-13-debts-on-elements-design.md` (the current model),
   `DebtUsage` port (`Prepare`/`Release`/`Reassign`).
 - SPA: reached from the element's row menu; the only way in is `DebtReviewScreen` (tabs
   Overview, Balance, Settings, Danger zone).
+
+### User deletion (`internal/user/deletion_*.go`, spec `2026-11-26-user-deletion-design.md`)
+
+- Mark, then wipe. A mark revokes every session, PAT and grant; a new sign-in cancels it. Marks come
+  from Settings "Delete my data" (password + emailed code), the daily inactivity pass, or
+  `user:mark-deleted`; `user:list-pending-deletion` lists them.
+- The Settings flow is three calls: `request-user-deletion` (password, emails a code),
+  `confirm-user-deletion` (checks the code, marks nothing), `schedule-user-deletion` (the code
+  again; marks, within 15 minutes of the confirm).
+- Household rule: a user connected to an active user is never marked inactive, and an
+  inactive mark is released (also re-checked inside the wipe) once a connected user is active.
+- Inactivity period per user: the `inactivity_months` option, else `ECONUMO_INACTIVE_USER_MONTHS`
+  (`model.InactivityMonths`). Choices are half, equal, double the setting
+  (`model.InactivityChoices`, `update-inactivity-period`); a stored value outside them stays
+  valid (lifetime accounts were seeded 36). Partners are measured against the candidate's period.
+- The wipe (daily after `ECONUMO_USER_DELETION_DAYS`, or `user:delete`) is one transaction:
+  the global wipe lock, the budget rows in id order, the user row, then the owned accounts.
+  Every cross-feature step is a method on the owning feature, sequenced in
+  `internal/server/glue_user_wipe.go`; partners keep their rows (transfers become corrections).
+- `users_audit` (mark, cancel, deleted, lifetime re-grant) outlives the user row; billing reads
+  deletions on `/admin/deleted-users`. `internal/test/wipeguard`: every foreign key to `users`
+  cascades, and a user column without one is on its handled list.
 
 ### Transaction import (`internal/imports`)
 

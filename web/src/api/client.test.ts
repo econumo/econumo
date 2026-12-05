@@ -1,18 +1,33 @@
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
 import { server } from '@/test/msw'
-import { api, apiUrl } from './client'
+import { api, apiUrl, resumeDeletionCleanup, setDeletionConfirmInFlight } from './client'
 import { setToken, getToken } from '@/lib/storage'
 import { queryClient } from '@/app/queryClient'
 import * as analyticsModule from '@/lib/analytics'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
+// replaces the local sign-out when set, for the clean-up's own ordering
+const signOutOverride = vi.hoisted(() => ({ impl: null as null | (() => Promise<void>), calls: 0 }))
+vi.mock('@/features/auth/localSignOut', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/features/auth/localSignOut')>()
+  return {
+    ...real,
+    signOutLocally: async (...args: Parameters<typeof real.signOutLocally>) => {
+      signOutOverride.calls++
+      return signOutOverride.impl ? signOutOverride.impl() : real.signOutLocally(...args)
+    },
+  }
+})
+
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 beforeEach(() => {
   localStorage.clear()
   window.econumoConfig = {}
+  signOutOverride.impl = null
+  signOutOverride.calls = 0
 })
 
 it('sends the standard headers on every request', async () => {
@@ -131,6 +146,50 @@ it('does NOT intercept a 401 from logout-user — LogoutPage owns its own cleanu
   expect(getToken()).toBe('expired-tok')
 })
 
+it('does NOT intercept a 401 from schedule-user-deletion: DeleteDataPage decides what it means', async () => {
+  const assign = vi.fn()
+  Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true })
+  const { setRouter } = await import('@/app/routerRef')
+  const navigate = vi.fn(async () => {})
+  setRouter({ navigate } as unknown as Parameters<typeof setRouter>[0])
+  try {
+    server.use(
+      http.post('*/api/v1/user/schedule-user-deletion', () =>
+        HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 }),
+      ),
+    )
+    setToken('tok', 'u1')
+    localStorage.setItem('econumo.deletionCleanup', String(Date.now()))
+    await expect(api.post(apiUrl('/api/v1/user/schedule-user-deletion'), {})).rejects.toThrow()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(signOutOverride.calls).toBe(0)
+    expect(assign).not.toHaveBeenCalled()
+    expect(navigate).not.toHaveBeenCalled()
+    expect(getToken()).toBe('tok')
+  } finally {
+    setRouter(null)
+  }
+})
+
+it('a 401 from confirm-user-deletion is an ordinary expired session', async () => {
+  const { setRouter } = await import('@/app/routerRef')
+  const navigate = vi.fn(async () => {})
+  setRouter({ navigate } as unknown as Parameters<typeof setRouter>[0])
+  try {
+    server.use(
+      http.post('*/api/v1/user/confirm-user-deletion', () =>
+        HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 }),
+      ),
+    )
+    setToken('tok', 'u1')
+    await expect(api.post(apiUrl('/api/v1/user/confirm-user-deletion'), { code: '482913' })).rejects.toThrow()
+    expect(navigate).toHaveBeenCalledWith('/login?reason=expired')
+    expect(getToken()).toBeNull()
+  } finally {
+    setRouter(null)
+  }
+})
+
 it('on 402 fires the metric, toasts once by id, and invalidates the user query', async () => {
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
   server.use(
@@ -166,6 +225,200 @@ it('on 401 navigates via the registered router instead of a page load', async ()
   expect(navigate).toHaveBeenCalledWith('/login?reason=expired')
   expect(assign).not.toHaveBeenCalled()
   setRouter(null)
+})
+
+describe('an interrupted deletion schedule request', () => {
+  const CLEANUP_KEY = 'econumo.deletionCleanup'
+  const IN_FLIGHT_KEY = 'econumo.deletionConfirmInFlight'
+  const OWED_KEY = 'econumo.deletionCleanupOwed'
+  const unauthorized = () =>
+    server.use(
+      http.get('*/api/v1/secure', () =>
+        HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 }),
+      ),
+    )
+  let assign: ReturnType<typeof vi.fn>
+  beforeEach(() => {
+    assign = vi.fn()
+    Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true })
+  })
+
+  it('a 401 within 10 minutes of the schedule request clears the local data and says the deletion is scheduled', async () => {
+    unauthorized()
+    setToken('tok', 'u1')
+    localStorage.setItem('econumo.query-cache', '{"stale":"finances"}')
+    localStorage.setItem(CLEANUP_KEY, String(Date.now() - 60_000))
+    await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(getToken()).toBeNull()
+    expect(localStorage.getItem('econumo.query-cache')).toBeNull()
+    expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+  })
+
+  it('a 401 later than 10 minutes drops the flag and is an ordinary expired session', async () => {
+    const { setRouter } = await import('@/app/routerRef')
+    const navigate = vi.fn(async () => {})
+    setRouter({ navigate } as unknown as Parameters<typeof setRouter>[0])
+    try {
+      unauthorized()
+      setToken('tok', 'u1')
+      localStorage.setItem('econumo.query-cache', '{"stale":"finances"}')
+      localStorage.setItem(CLEANUP_KEY, String(Date.now() - 11 * 60_000))
+      await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+      expect(navigate).toHaveBeenCalledWith('/login?reason=expired')
+      expect(assign).not.toHaveBeenCalled()
+      expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+      expect(localStorage.getItem('econumo.query-cache')).toBe('{"stale":"finances"}')
+    } finally {
+      setRouter(null)
+    }
+  })
+
+  it('while the schedule request is in flight, a 401 on another request does nothing; once it settles the flag decides', async () => {
+    const { setRouter } = await import('@/app/routerRef')
+    const navigate = vi.fn(async () => {})
+    setRouter({ navigate } as unknown as Parameters<typeof setRouter>[0])
+    try {
+      unauthorized()
+      setToken('tok', 'u1')
+      localStorage.setItem(CLEANUP_KEY, String(Date.now()))
+      setDeletionConfirmInFlight(true)
+      await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(assign).not.toHaveBeenCalled()
+      expect(navigate).not.toHaveBeenCalled()
+      expect(getToken()).toBe('tok')
+      expect(localStorage.getItem(CLEANUP_KEY)).not.toBeNull()
+
+      setDeletionConfirmInFlight(false)
+      await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+      await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    } finally {
+      setDeletionConfirmInFlight(false)
+      setRouter(null)
+    }
+  })
+
+  it('a schedule request in flight in another tab mutes a 401 here: no clean-up, no expiry', async () => {
+    const { setRouter } = await import('@/app/routerRef')
+    const navigate = vi.fn(async () => {})
+    setRouter({ navigate } as unknown as Parameters<typeof setRouter>[0])
+    try {
+      unauthorized()
+      setToken('tok', 'u1')
+      localStorage.setItem('econumo.query-cache', '{"stale":"finances"}')
+      localStorage.setItem(CLEANUP_KEY, String(Date.now()))
+      // written as the other tab's page would, not through this module
+      localStorage.setItem(IN_FLIGHT_KEY, String(Date.now() - 3_000))
+      await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(assign).not.toHaveBeenCalled()
+      expect(navigate).not.toHaveBeenCalled()
+      expect(getToken()).toBe('tok')
+      expect(localStorage.getItem('econumo.query-cache')).toBe('{"stale":"finances"}')
+      expect(localStorage.getItem(CLEANUP_KEY)).not.toBeNull()
+      expect(localStorage.getItem(IN_FLIGHT_KEY)).not.toBeNull()
+    } finally {
+      setRouter(null)
+    }
+  })
+
+  it('a marker older than 10 seconds is a dead tab\'s: it is dropped and the clean-up runs', async () => {
+    unauthorized()
+    setToken('tok', 'u1')
+    localStorage.setItem('econumo.query-cache', '{"stale":"finances"}')
+    localStorage.setItem(CLEANUP_KEY, String(Date.now() - 90_000))
+    localStorage.setItem(IN_FLIGHT_KEY, String(Date.now() - 11_000))
+    await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+    expect(getToken()).toBeNull()
+    expect(localStorage.getItem('econumo.query-cache')).toBeNull()
+  })
+
+  it('a marker dated in the future (a clock set back) is dropped and ignored', async () => {
+    unauthorized()
+    setToken('tok', 'u1')
+    localStorage.setItem('econumo.query-cache', '{"stale":"finances"}')
+    localStorage.setItem(CLEANUP_KEY, String(Date.now() - 60_000))
+    localStorage.setItem(IN_FLIGHT_KEY, String(Date.now() + 60_000))
+    await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+    expect(getToken()).toBeNull()
+  })
+
+  it('the clean-up owes itself to the next start until the local sign-out resolved', async () => {
+    let ownedDuringSignOut: string | null = null
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    signOutOverride.impl = async () => {
+      ownedDuringSignOut = localStorage.getItem(OWED_KEY)
+      await held
+    }
+    unauthorized()
+    setToken('tok', 'u1')
+    localStorage.setItem(CLEANUP_KEY, String(Date.now()))
+    await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+    await vi.waitFor(() => expect(signOutOverride.calls).toBe(1))
+    expect(ownedDuringSignOut).not.toBeNull()
+    expect(localStorage.getItem(OWED_KEY)).not.toBeNull()
+    release()
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(localStorage.getItem(OWED_KEY)).toBeNull()
+  })
+
+  it('a failed local sign-out leaves the clean-up owed', async () => {
+    signOutOverride.impl = () => Promise.reject(new Error('storage gone'))
+    unauthorized()
+    setToken('tok', 'u1')
+    localStorage.setItem(CLEANUP_KEY, String(Date.now()))
+    await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(localStorage.getItem(OWED_KEY)).not.toBeNull()
+  })
+
+  it('a successful response to another request leaves the flag alone', async () => {
+    server.use(http.get('*/api/v1/ping', () => HttpResponse.json({ success: true, message: '', data: {} })))
+    const stamp = String(Date.now())
+    localStorage.setItem(CLEANUP_KEY, stamp)
+    await api.get(apiUrl('/api/v1/ping'))
+    expect(localStorage.getItem(CLEANUP_KEY)).toBe(stamp)
+  })
+})
+
+describe('a clean-up owed from an earlier visit', () => {
+  const OWED_KEY = 'econumo.deletionCleanupOwed'
+
+  it('is finished at start: the local data goes and the key with it', async () => {
+    setToken('tok', 'u1')
+    localStorage.setItem('econumo.query-cache', '{"stale":"finances"}')
+    localStorage.setItem(OWED_KEY, String(Date.now()))
+    await resumeDeletionCleanup()
+    expect(signOutOverride.calls).toBe(1)
+    expect(getToken()).toBeNull()
+    expect(localStorage.getItem('econumo.query-cache')).toBeNull()
+    expect(localStorage.getItem(OWED_KEY)).toBeNull()
+  })
+
+  it('does nothing when nothing is owed', async () => {
+    setToken('tok', 'u1')
+    localStorage.setItem('econumo.query-cache', '{"stale":"finances"}')
+    await resumeDeletionCleanup()
+    expect(signOutOverride.calls).toBe(0)
+    expect(getToken()).toBe('tok')
+    expect(localStorage.getItem('econumo.query-cache')).toBe('{"stale":"finances"}')
+  })
+
+  it('keeps the key when the sign-out fails, and does not throw', async () => {
+    signOutOverride.impl = () => Promise.reject(new Error('storage gone'))
+    localStorage.setItem(OWED_KEY, String(Date.now()))
+    await expect(resumeDeletionCleanup()).resolves.toBeUndefined()
+    expect(signOutOverride.calls).toBe(1)
+    expect(localStorage.getItem(OWED_KEY)).not.toBeNull()
+  })
 })
 
 it('a 401 from open-profile reaches the caller without clearing the token or navigating', async () => {

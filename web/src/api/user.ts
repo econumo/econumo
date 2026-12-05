@@ -59,6 +59,18 @@ export async function confirmEmailChange(code: string): Promise<CurrentUserDto> 
   return response.data.data
 }
 
+export async function requestUserDeletion(password: string): Promise<void> {
+  await api.post(apiUrl('/api/v1/user/request-user-deletion'), { password })
+}
+
+export async function confirmUserDeletion(code: string, opts?: { timeout?: number }): Promise<void> {
+  await api.post(apiUrl('/api/v1/user/confirm-user-deletion'), { code }, { timeout: opts?.timeout })
+}
+
+export async function scheduleUserDeletion(code: string, opts?: { timeout?: number }): Promise<void> {
+  await api.post(apiUrl('/api/v1/user/schedule-user-deletion'), { code }, { timeout: opts?.timeout })
+}
+
 // Returns the seconds to wait before another code may be requested, same
 // Retry-After contract as resendVerificationCode.
 export async function resendEmailChangeCode(): Promise<number> {
@@ -79,6 +91,11 @@ export async function updateAnalytics(enabled: boolean): Promise<CurrentUserDto>
 
 export async function updateAi(enabled: boolean): Promise<CurrentUserDto> {
   const response = await api.post<CurrentUserResponseDto>(apiUrl('/api/v1/user/update-ai'), { enabled })
+  return response.data.data.user
+}
+
+export async function updateInactivityPeriod(months: number): Promise<CurrentUserDto> {
+  const response = await api.post<CurrentUserResponseDto>(apiUrl('/api/v1/user/update-inactivity-period'), { months })
   return response.data.data.user
 }
 

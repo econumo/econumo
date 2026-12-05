@@ -1,11 +1,13 @@
 import { isAxiosError } from 'axios'
 import type { AccountDto } from '@/api/dto/account'
+import type { ConnectionDto } from '@/api/dto/connection'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import type { ImportFailedEventDto, ImportQueuedEventDto, ImportSourceDto, ImportSuggestionDto } from '@/api/dto/imports'
 import type { RecurringDto } from '@/api/dto/recurring'
 import type { Id } from '@/api/types'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
 import { usePendingInvites, type PendingInvite } from '@/features/connections/pendingInvites'
+import { useConnections } from '@/features/connections/queries'
 import { canWriteToAccount } from '@/features/connections/shared'
 import { useImportQueue, useImportSources, useImportSuggestions } from '@/features/imports/queries'
 import { useActiveRecurring } from '@/features/recurring/queries'
@@ -21,6 +23,8 @@ export interface Inbox {
   /** templates due today or earlier on an account I can post to, oldest first */
   dueRecurring: RecurringDto[]
   invites: PendingInvite[]
+  /** connected users marked for deletion; never counted: nothing to act on, and it can stay for weeks */
+  markedConnections: ConnectionDto[]
   syncProblems: ImportSourceDto[]
   failed: ImportFailedEventDto[]
   queued: ImportQueuedEventDto[]
@@ -29,7 +33,7 @@ export interface Inbox {
   suggestions: ImportSuggestionDto[]
   /** failedWrites + dueRecurring + invites + syncProblems + failed + queued + suggestions; skipped is never counted */
   count: number
-  /** the changes stored on this device, the import queue, sources AND recurring have each resolved (success or error) at least once (no "All caught up" flash) */
+  /** the changes stored on this device, the import queue, sources, recurring AND connections have each resolved (success or error) at least once (no "All caught up" flash) */
   isLoaded: boolean
   /** the import queue, the source list or a suggestion list request failed; any of those sections may be showing stale/partial data */
   importsError: boolean
@@ -57,6 +61,11 @@ export function isDueRecurring(rt: RecurringDto, accounts: AccountDto[] | undefi
   return !!account && canWriteToAccount(account, meId)
 }
 
+// truthiness, not !== '': a list cached from (or served by) a build without the field must not mark everyone
+export function isMarkedForDeletion(connection: ConnectionDto): boolean {
+  return !!connection.deletionMarkedAt
+}
+
 function isNotFound(query: { isError: boolean; error: unknown }): boolean {
   return query.isError && isAxiosError(query.error) && query.error.response?.status === 404
 }
@@ -69,6 +78,8 @@ export function useInbox(): Inbox {
   const failedWrites = useFailedWrites()
   const storedQueueSettled = useStoredQueueSettled()
   const { invites } = usePendingInvites()
+  const connections = useConnections()
+  const markedConnections = (connections.data ?? []).filter(isMarkedForDeletion)
   const queue = useImportQueue()
   const sources = useImportSources()
   const suggestionList = useImportSuggestions()
@@ -100,6 +111,7 @@ export function useInbox(): Inbox {
     failedWrites,
     dueRecurring,
     invites,
+    markedConnections,
     syncProblems,
     failed,
     queued,
@@ -112,6 +124,7 @@ export function useInbox(): Inbox {
       (noRuleSuggestions || suggestionList.data !== undefined || suggestionList.isError) &&
       (sources.data !== undefined || sources.isError) &&
       (recurring.data !== undefined || recurring.isError) &&
+      (connections.data !== undefined || connections.isError) &&
       foldersKnown,
     importsError: !importsOffline && (queue.isError || sources.isError || suggestionsError),
     importsOffline,

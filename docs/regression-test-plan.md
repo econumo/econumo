@@ -239,6 +239,10 @@ navigation (single-pane vs sidebar).
       different origin: the password form is shown again (the provider buttons
       are not), since the serving instance's setting says nothing about that
       backend.
+- [ ] A deleted account that had full access with no end date: registering
+      again with the same email and confirming the address gives full access
+      with no end date again; a second new account on that address later does
+      not.
 
 ## 3. Onboarding (fresh user)
 
@@ -2369,6 +2373,12 @@ and on tablet/phone only with a hardware keyboard.
       categories;
       transactions of member categories aggregate under the envelope; edit
       membership; delete envelope returns categories to top level.
+- [ ] Envelope in a shared budget whose currency is the owner's custom
+      currency: the partner (a member with the `user` role) creates an envelope
+      keeping the dialog's default currency (the budget's) and it is saved in
+      that currency; editing another envelope to the budget's currency also
+      saves. Picking the owner's custom currency for an envelope is refused
+      only when it is not the budget's currency.
 - [ ] Tag on a transaction: spending counts toward the **tag** element, not the
       category (tagged-spend accounting rule).
 - [ ] 📱 **Plan grid header and window** (desktop and tablet): there is
@@ -3953,6 +3963,19 @@ User C sees none of it.
       after repeated bad codes (429 toast).
 - [ ] Delete the connection (confirm) → shared grants are revoked on both
       sides.
+- [ ] 📱 A read-only account (trial ended, or `user:set-access <email> readonly`) removes a
+      connection from Settings → Shared access → ⋮ → Delete → confirm: it succeeds (no
+      read-only toast), the connection is gone on both sides and the grants are revoked.
+      "Generate invite code" and accepting an invite are still refused with the read-only
+      toast.
+- [ ] Three users: A and B are both members of C's budget. A removes the connection with B: B stays a member of C's budget with their categories and plans.
+- [ ] 📱 A connected user is marked for deletion (user:mark-deleted): the
+      partner's Inbox shows "<name>'s data is scheduled for deletion..." under
+      Sharing without changing the Inbox badge count; it disappears when that
+      user signs in.
+- [ ] Same setup, with `get-connection-list` throttled in the browser's dev tools: opening
+      the Inbox never shows "All caught up" before the "<name>'s data is scheduled for
+      deletion..." notice appears.
 - [ ] With `ECONUMO_AUTO_CONNECT=true` (separate boot): a new sign-up, a user
       created by a first provider sign-in and one made with `user:create` each
       appear at once in every existing active user's Settings → Shared access
@@ -4311,6 +4334,174 @@ User C sees none of it.
 - [ ] App lock pattern with a keyboard or screen reader: Tab reaches each dot
       ("Dot 1" ... "Dot 9"); Enter or Space picks it (a single tap does the
       same), Clear and Done appear, and Done submits once 4 dots are picked.
+- [ ] Inactivity (ECONUMO_INACTIVE_USER_MONTHS=1 on a test server, a user idle for
+      32+ days): after the daily pass the user gets ONE email, is signed out
+      everywhere, and `user:list-pending-deletion` lists them with reason
+      `inactive`.
+- [ ] The same with a connected user who signed in today: the idle user is NOT
+      marked.
+- [ ] Two connected users both marked inactive; one signs in: after the next
+      daily pass the other is no longer in `user:list-pending-deletion`.
+- [ ] Per-user period (ECONUMO_INACTIVE_USER_MONTHS=2): a user who chose 4 months
+      (`update-inactivity-period` `{"months": 4}`) and is idle 70 days is NOT marked by
+      the daily pass; idle 125 days they are, and the email says 120 days. A user without
+      a choice idle 70 days is marked and the email says 60 days.
+- [ ] `update-inactivity-period` with a value outside the user's `inactivityChoices`, or any
+      value while ECONUMO_INACTIVE_USER_MONTHS=0, answers 400 "This value is not valid." on
+      `months`; get-user-data then shows `inactivityMonths` 0 and `inactivityChoices` [].
+- [ ] Upgrading a server with lifetime accounts (full access, no end date): each gets the
+      `inactivity_months` option 36 once (`migration:seed-lifetime-inactivity`, also runnable by
+      hand, a second run seeds 0); trial and read-only accounts get nothing.
+- [ ] 📱 Settings → Profile ends with a "Danger zone" group whose only row is "Delete my data";
+      the Profile page has no "Automatic deletion after inactivity" row.
+- [ ] 📱 With ECONUMO_INACTIVE_USER_MONTHS=12, Settings → Profile → Delete my data starts with
+      the row "Automatic deletion after inactivity" reading "12 months" for an account that never
+      chose; below it the box "What will be deleted" (what goes, that people you share with
+      lose access, that they keep their own data; nothing about signing in) and the password.
+      The row's dialog is titled "Automatic deletion after inactivity", says "We'll email you
+      before deleting your inactive account. Signing in before deletion keeps your data. Your
+      account is also kept while someone you share with keeps using Econumo." and
+      lists "6 months", "12 months" and "24 months" in sentence case, 12 checked; tapping 6
+      saves it, closes the dialog, the row reads "6 months" at once and still does after a
+      reload, and the page stays on its first step; tapping the checked entry closes without
+      a request; offline every entry is greyed out and nothing is saved. The row is gone on
+      the code step.
+- [ ] 📱 With ECONUMO_INACTIVE_USER_MONTHS=0 the row is absent: Delete my data starts with
+      the box "What will be deleted".
+- [ ] An account that had lifetime access at the upgrade shows 36 months on the row; its
+      dialog lists 6, 12, 24 and 36 (checked, last); tapping 36 changes nothing; after
+      choosing one of the three, 36 is no longer listed.
+- [ ] A read-only account (trial ended) can still change the period from that dialog.
+- [ ] ECONUMO_USER_DELETION_DAYS=1: a user marked 2 days ago is gone after the
+      daily pass; with the setting at 0 they stay until `user:delete`.
+- [ ] 📱 **Delete my data**: Profile → Delete my data → password → "Send confirmation code" →
+      step 2 is headed "Enter the code", says "We sent a confirmation code to your email." and
+      has the code field, focused and ready to type (no tap needed; with or without a
+      password step), and a "Continue" button in the ordinary (not red) style; the
+      inactivity row and "What will be deleted" are gone. The code from the email → Continue →
+      step 3 is headed "Confirm deletion": the card "Download your data" says "Download a file
+      with the transactions of your accounts. You can schedule the deletion once you have it."
+      (nothing about accounts deleted earlier) and offers "Download my transactions"; nothing
+      downloads by itself. "Schedule deletion" is disabled until the file is saved; tapping
+      the download saves the CSV of your own accounts, says "Your transactions were
+      downloaded." (a second tap downloads it again) and enables "Schedule deletion", which
+      sits right under "Signing in again before your data is deleted cancels the deletion." →
+      Schedule deletion → the sign-in page says in how many days the data will be deleted (the
+      server's ECONUMO_USER_DELETION_DAYS, "in 1 day" for 1).
+      Every other device is signed out; signing in again cancels the deletion and nothing is lost.
+- [ ] 📱 Delete my data, sharing note: with at least one connection, the first step's "What will
+      be deleted" box ends with "People you share with keep seeing the accounts and budgets you
+      shared until your data is deleted. To stop sharing sooner, remove the connection yourself
+      before you continue." and an "Open Shared access" link that opens Settings → Shared
+      access; the note is not on the code or "Confirm deletion" steps. Without any connection
+      the note is absent. After scheduling, the connected person still sees the shared accounts
+      and budgets, and their Inbox shows the notice that this user is scheduled for deletion.
+- [ ] Delete my data with ECONUMO_USER_DELETION_DAYS=0 (the default): the sign-in page says the
+      data will be deleted after a manual review of the request, with no number of days.
+- [ ] Delete my data on a page pointed at another server ("Use a custom server" on sign-in):
+      the sign-in page says the data is scheduled for deletion, with no timing at all.
+- [ ] Delete my data, passwordless account (provider sign-in only): no password is asked.
+- [ ] 📱 Delete my data: a wrong code is refused at step 2 ("The confirmation code is not
+      valid."); the page stays on "Enter the code" and a screen reader announces the error.
+      An empty or malformed code, and an empty password on the first step, also mark the field
+      as invalid with the error as its description. Entering the right code then moves on;
+      this browser is still signed in after step 2 (other pages still load).
+- [ ] 📱 Delete my data, step 2 with no answer: make `confirm-user-deletion` hang rather than
+      fail (a dev-tools throttling profile with a latency above 30 seconds, or a proxy that
+      holds the connection open; blocking the request fails it at once and does not test
+      this) and press Continue: Continue stays disabled, then about 30 seconds after the tap
+      the page shows "Something went wrong. Please try again.", Continue is enabled again and
+      the code is still in the field; restore the network and press Continue: it moves on to
+      "Confirm deletion".
+- [ ] Delete my data, the code's 15 minutes: reach "Confirm deletion", wait 16 minutes after
+      pressing Continue, download and press Schedule deletion: the page returns to the first
+      step with "The code is expired" and asks for the password again in an empty field (typing
+      does not append to the earlier password, and no earlier password error shows); nothing is
+      marked, and the new code's steps start over (the download is needed again).
+- [ ] Delete my data, session revoked meanwhile: reach "Confirm deletion", download, revoke
+      this session from the Sessions list on another device, then press Schedule deletion:
+      the sign-in page says the session expired (not that the data will be deleted), signing
+      in again shows the account unmarked, and changes refused earlier are still listed under
+      "Not saved" in the Inbox.
+- [ ] Delete my data with the final tap answered 502 (a proxy in front, server stopped right
+      after the request): the page shows the error and stays on "Confirm deletion"; any later
+      refused request within 10 minutes signs this browser out to "Your data will be deleted…"
+      (the mark may have committed). A refusal (400) on a first tap drops that state: a later
+      expired session reads as expired. After a tap that got no answer (dev tools: throttle to
+      offline after the request leaves, or block it), a second tap refused with 400 returns to
+      the first step with the message but keeps that state: if the first tap did mark the
+      account, the next refused request signs this browser out to "Your data will be deleted…".
+      That state still ends 10 minutes after the unanswered tap, not after the later one: more
+      than 10 minutes after it, revoke this session from the Sessions list on another device
+      (do not sign out here: a deliberate sign-out always clears local data) and open any page
+      in this browser: it lands on the sign-in page saying the session expired
+      (`/login?reason=expired`). On that page, before signing in, check in dev tools that the
+      data is still in the browser: the `econumo` IndexedDB database still has rows in
+      `accountTransactions` and `pendingWrites`. (Signing in clears the persisted query cache
+      even for the same user, so checking after sign-in proves nothing.) Then sign in as the
+      same user: the waiting changes are sent. Sending a new code from the first step drops
+      that state at once.
+- [ ] Delete my data, final tap rate-limited (429): with ECONUMO_RATE_LIMIT_IP=1, reach
+      "Confirm deletion", then from the same IP send an authenticated `schedule-user-deletion`
+      (this session's bearer token) with a well-formed but WRONG code, e.g. `{"code":"000000"}`
+      (it answers 400; an unauthenticated or blank-code request is refused before the limiter,
+      and the right code would schedule the deletion), and within the minute tap Schedule
+      deletion in the page, which answers 429: the page stays on
+      "Confirm deletion" with "Too many attempts. Try again later.", the download line and the
+      enabled "Schedule deletion" stay, and a tap a minute later, still within the 15 minutes,
+      schedules with the same code (no new code needed).
+- [ ] 📱 Delete my data, "Confirm deletion": with the download failing (block
+      `export-transaction-list` or `get-account-list` in the browser's dev tools), the card
+      says the download failed, "Schedule deletion" stays disabled and a quieter "Continue
+      without the file" appears under that line; tapping it enables "Schedule deletion" (which
+      then schedules with no file saved) and the download button still works. Without a
+      failure, and after a successful download, "Continue without the file" is not shown; a
+      download that fails after one succeeded leaves "Schedule deletion" enabled. A user
+      that owns no account sees "You have no accounts of your own to export." and "Schedule
+      deletion" enabled.
+- [ ] 📱 Delete my data, "Confirm deletion": while a download runs, "Download my transactions"
+      shows a spinner and both buttons are disabled. While changes made offline are waiting to
+      be sent, both buttons are disabled and the page says why; once they are sent the
+      download enables. Offline, "Continue" on step 2 and both buttons on step 3 are disabled.
+      After "Schedule deletion" is pressed, "Download my transactions" is disabled too.
+      Changes listed under "Not saved" do not block them.
+- [ ] Delete my data, tab closed at once: press Schedule deletion and close the tab right away,
+      before the sign-in page appears; open the app again: it starts on sign-in, or, if the tab
+      closed before that request's response arrived, its first refused request once the closed
+      tab's in-flight stamp has expired (at most 10 seconds; reload if nothing happens) lands on
+      the sign-in page saying the data is scheduled for deletion; either way this
+      browser holds none of the account's data (dev tools: no `econumo.query-cache` in Local
+      Storage, the `econumo` IndexedDB stores `accountTransactions` and `pendingWrites` are
+      empty, no `econumo.deletionCleanupOwed` key).
+- [ ] API, `confirm-user-deletion` `{"code": …}` with the emailed code answers `{}` and deletes
+      nothing: `user:list-pending-deletion` does not list the user and every session and personal
+      token still works. Sending it again with the same code (within the code's 10 minutes)
+      answers `{}` again; a wrong code answers 400 "The confirmation code is not valid.".
+- [ ] API, `schedule-user-deletion` `{"code": …}` with the emailed code: before any confirm it
+      answers 400 "The confirmation code is not valid." and marks nobody; within 15 minutes of
+      the confirm it answers `{}`, the user is listed by `user:list-pending-deletion` and every
+      session is signed out, also when the code's own 10 minutes have passed (confirm at minute
+      9, schedule at minute 20); 16 minutes after the confirm it answers 400 "The code is
+      expired", marks nobody, and a new code has to be requested (the confirm with the old code
+      is refused). A blank code answers 400 "Form validation error" with "This value should not
+      be blank." under `code`. A read-only (trial-ended) account gets the same answers, never
+      402.
+- [ ] API, `schedule-user-deletion` with a wrong code after a confirm: 400 "The confirmation code
+      is not valid.", nobody marked; the same call with the right code then answers `{}`. Wrong
+      codes on schedule and on `confirm-user-deletion` add up: after five wrong codes in total
+      across the two, both answer 429 "Too many attempts. Try again later." even with the right
+      code.
+- [ ] API, schedule from a second session without the code: confirm the code with one session,
+      then call `schedule-user-deletion` from another session (or a personal token) of the same
+      user with `{}` or a guessed code: 400, nobody marked, the first session can still
+      schedule with the code.
+- [ ] API, a confirmed code is dropped by a password change, a password reset or
+      `user:change-email`: `schedule-user-deletion` then answers 400 "The confirmation code is not
+      valid."; a new `request-user-deletion` after a confirm also needs the new code confirmed
+      before scheduling works.
+- [ ] `user:delete <email>` after the above: the partner's shared accounts and budgets are gone,
+      transfers with them show as "Original transaction deleted: ..." on the same dates, and the
+      partner's balances are unchanged.
 
 ## 12a. Connected apps (MCP OAuth)
 
@@ -4450,6 +4641,7 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       their next tool call still works.
 - [ ] `user:deactivate` for the account makes every connected app's next call
       fail.
+- [ ] `user:deactivate <email>` on the server: an MCP client connected as that user can no longer refresh its access.
 
 ## 13. Cross-cutting & platform
 
