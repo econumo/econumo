@@ -405,14 +405,14 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 Categories and Accounts render usably on a phone, tablet and desktop
       width (each account row stays on one line; no horizontal scroll;
       Save and continue and Skip reachable).
-- [ ] Import step: "Choose a CSV file" (a dashed, accent-tinted area) opens
+- [ ] Import step: "Choose a CSV or Excel file" (a dashed, accent-tinted area) opens
       the "Import transactions" wizard (§5, CSV import); under it sit "Skip" on the left and "I don't
       have one" on the right, both skipping the step (there is no separate
       Import button). On a desktop the area also reads "or
-      drop it here": dragging a file over it highlights it, dropping a .csv
+      drop it here": dragging a file over it highlights it, dropping a .csv or .xlsx
       opens the wizard with that file already read (on its Account step, or on
-      Check for an Econumo export), and dropping another kind of file opens nothing and shows "Only CSV
-      files can be imported here."; a successful import sends one
+      Check for an Econumo export), and dropping another kind of file (an old .xls too) opens nothing and shows "Only CSV
+      and Excel (.xlsx) files can be imported here."; a successful import sends one
       `onboarding/finish-import` (it creates the budget when the user has
       none), ticks Import only and opens Categories: Categories and Accounts
       stay open as review steps of what the import brought in (they are not
@@ -1061,7 +1061,7 @@ navigation (single-pane vs sidebar).
       undone by "Don't skip"). Changing a step so that the row reads on its
       own drops the typed value.
 - [ ] A file with an unclosed quote (`Date,Amount\n2026-01-02,"-5`) says "This
-      file couldn't be read as a spreadsheet (CSV)" and stays on Your file.
+      file couldn't be read as a spreadsheet (CSV or Excel)" and stays on Your file.
 - [ ] Lost responses (block the response, not the request, with the browser's
       dev tools): "Try the rest again" after a chunk's response was lost imports
       none of its rows twice; the result dialog counts that chunk's rows as
@@ -1194,6 +1194,21 @@ navigation (single-pane vs sidebar).
       header repeated further down stay the header. An import the server refuses as a whole
       (e.g. the chosen account was unshared meanwhile) shows "Import failed"
       with every row counted as failed, never "Import complete".
+- [ ] 📱 Excel file (Settings → Data → Import and Getting started, AI off and
+      on): Your file reads "A CSV or Excel (.xlsx) file, up to 10 MB" and the
+      picker offers .xlsx files. A bank's .xlsx export (a date column formatted
+      as a date, e.g. `dd.mm.yyyy` or the default short date, amounts with
+      cents, a description) lands on the Account step like the same CSV: the
+      steps list the dates as dates (`2026-01-02`, never a number like
+      `46024`) and Check shows every amount exactly as the sheet stores it
+      (no rounding, no lost cents); with a second sheet only the first sheet's
+      rows come in. With AI on only the column guess is asked (no "Read this
+      statement with AI?"). A sheet with no header row keeps its first row as
+      a transaction, as for a CSV; empty rows and empty columns on the right
+      are left out. An old .xls, a password-protected .xlsx or a renamed
+      non-workbook says "This file couldn't be read as a spreadsheet (CSV or
+      Excel)". Offline (dev tools → Network → Offline) an .xlsx still reads
+      and reaches Check.
 - [ ] Non-UTF-8 file: a cp1251 statement (`Дата;Сумма;Описание`, saved in
       Windows-1251) shows readable Cyrillic headers and descriptions on every
       step and imports them readable, with the UI and the browser in English
@@ -3840,8 +3855,8 @@ User C sees none of it.
       guess for the next file.
 - [ ] **Statement import** (AI on with `ECONUMO_AI_DSN` on `openrouter://`
       or `econumo://` with a chat model, "Use AI features" and "Analyze import
-      files" on): the wizard's Your file step lists "CSV, PDF, a photo of a
-      statement or a text file" and accepts .pdf, .txt and images besides .csv.
+      files" on): the wizard's Your file step lists "CSV, Excel, PDF, a photo of a
+      statement or a text file" and accepts .pdf, .txt and images besides .csv and .xlsx.
   - [ ] Text PDF: choosing it first shows "Read this statement with AI?"
         (the AI sees the whole file; Econumo saves nothing until Import) with
         Cancel and "Read with AI" and sends nothing yet (Network: no
