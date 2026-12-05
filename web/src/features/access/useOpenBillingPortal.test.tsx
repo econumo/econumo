@@ -65,7 +65,7 @@ it('hands the analytics user and group to the portal in the link fragment', asyn
       HttpResponse.json({ success: true, message: '', data: { url: 'https://pay.example.test/?t=abc' } }),
     ),
   )
-  window.econumoConfig = { INSTANCE_ID: 'a3f19c02b7d4' }
+  window.econumoConfig = { INSTANCE_ID: 'a3f19c02b7d4', PRODUCT_ANALYTICS: true }
   serveUser()
   const tab = mockTab()
   const result = await renderWithUser()

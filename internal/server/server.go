@@ -714,6 +714,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		SPAVersion:         version.Version,
 		SPAVersionLabel:    cfg.Version,
 		SPAVersionRef:      version.Ref(),
+		SPAAnalytics:       version.AnalyticsEnabled(),
 		InstanceID:         instanceID,
 	}), adminHandler, rateUpdater, nil
 }
