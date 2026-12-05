@@ -5,9 +5,9 @@ import (
 	"strings"
 )
 
-// The Windows shell's link rules, the same as the macOS shell's (isAppURL,
-// isWebURL in shell_darwin.m), kept here as plain functions so they are tested
-// on every platform.
+// The Windows shell's link rules (the macOS shell's are isAppURL and isWebURL
+// in shell_darwin.m), kept here as plain functions so they are tested on every
+// platform.
 
 // isWebURL reports whether raw is an http(s) URL, the only kind handed to the
 // default browser.
@@ -30,9 +30,20 @@ func isAppURL(raw, appPort string) bool {
 	return (host == "127.0.0.1" || host == "localhost") && u.Port() == appPort
 }
 
-// opensExternally decides a top-level navigation: a web page that is not the
-// app goes to the default browser. Everything else (the app, blob: downloads,
-// about:blank) stays in the window.
-func opensExternally(raw, appPort string) bool {
-	return isWebURL(raw) && !isAppURL(raw, appPort)
+// keepsInWindow decides a top-level navigation, failing closed: only the app
+// itself, a blob: URL the app created (a CSV export) and about:blank stay in
+// the window. Anything else, an unparseable URL included, is cancelled; of
+// those, only web URLs are then handed to the default browser.
+func keepsInWindow(raw, appPort string) bool {
+	if raw == "about:blank" {
+		return true
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(u.Scheme, "blob") {
+		return strings.HasPrefix(strings.ToLower(u.Opaque), "http:") && isAppURL(u.Opaque, appPort)
+	}
+	return strings.EqualFold(u.Scheme, "http") && isAppURL(raw, appPort)
 }

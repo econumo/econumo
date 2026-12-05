@@ -267,10 +267,7 @@ func (navHandler) Release() uintptr                    { return 1 }
 
 func (navHandler) NavigationStarting(_ *webview2.ICoreWebView2, args *webview2.ICoreWebView2NavigationStartingEventArgs) uintptr {
 	uri, err := args.GetUri()
-	if err != nil {
-		return 0
-	}
-	if opensExternally(uri, shell.appPort) {
+	if err != nil || !keepsInWindow(uri, shell.appPort) {
 		_ = args.PutCancel(true)
 		openExternally(uri)
 	}

@@ -67,11 +67,11 @@ Implements the same two functions as the Mac shell, `runWindow(url, onQuit)` and
   1280x800 centered, resizable) hosting a WebView2 controller sized to the client area.
 - WebView2 environment with the user data folder set explicitly to `<data>\WebView2` (the
   default, beside the exe, is not writable after install and would lose the saved login).
-- Navigation: a URL on the app's own origin (`http://127.0.0.1:<port>`) loads in place;
-  anything else is cancelled and handed to the default browser (`ShellExecute`), only for
-  `http`, `https` and `mailto`. `NewWindowRequested` (`target=_blank`, `window.open`) is
-  marked handled: external URLs go to the browser, app URLs load in the main window. Same
-  rules as the Mac shell.
+- Navigation fails closed: only the app's own origin (`http://127.0.0.1:<port>` or
+  `localhost`), a `blob:` URL of that origin (a CSV export) and `about:blank` load in the
+  window. Everything else is cancelled; of that, only `http`/`https` URLs go to the default
+  browser (`ShellExecute`). `NewWindowRequested` (`target=_blank`, `window.open`) is marked
+  handled and its URL goes to the browser, even an app URL, as in the Mac shell.
 - WebView2 supplies copy/paste, the context menu, the file picker and downloads (saved to
   the user's Downloads folder with Edge's download bubble). Dev tools are off unless the
   build sets an inspectable flag (like `ECONUMO_DESKTOP_INSPECTABLE` on Mac).
