@@ -28,7 +28,7 @@ help:
 	@echo "  make desktop-run      - Build the SPA and run the desktop app unbundled (cgo, Mac only)"
 	@echo "  make desktop-mac      - Build the universal, ad-hoc signed dist/desktop/Econumo.app"
 	@echo "  make desktop-mac-dmg  - Sign (Developer ID), notarize, staple dist/desktop/Econumo-<version>.dmg (desktop-mac-dist is an alias)"
-	@echo "                         Both need DESKTOP_NOTARY_PROFILE, or DESKTOP_APPLE_ID + DESKTOP_APP_PASSWORD exported (docs/desktop.md)"
+	@echo "                         Needs SIGN_IDENTITY plus NOTARY_PROFILE, or ASC_KEY_ID + ASC_ISSUER_ID, or APPLE_ID + APP_SPECIFIC_PASSWORD + TEAM_ID (docs/desktop.md)"
 	@echo ""
 	@echo "Suite & stack:"
 	@echo "  make test         - ALL tests: Go smoke + sqlite-vs-pgsql regression + release upgrades + frontend"
@@ -107,15 +107,23 @@ DESKTOP_ICON    := web/public/icons/android-chrome-512x512.png
 # 13.0 is the Go toolchain's own macOS floor (cmd/link/internal/ld/macho.go).
 DESKTOP_CGO     := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0
 DESKTOP_DMG      = dist/desktop/Econumo-$(DESKTOP_VERSION).dmg
-# The signing identity and team come from the environment, like the notarization
-# credentials below: no personal Developer ID lives in the repo.
-DESKTOP_SIGN_READY = @if [ -z "$(DESKTOP_SIGN_IDENTITY)" ]; then echo "$@: export DESKTOP_SIGN_IDENTITY (the full name shown by: security find-identity -v -p codesigning); see docs/desktop.md"; exit 1; fi; if [ -z "$(DESKTOP_NOTARY_PROFILE)" ] && [ -z "$(DESKTOP_TEAM_ID)" ]; then echo "$@: export DESKTOP_TEAM_ID (or use DESKTOP_NOTARY_PROFILE); see docs/desktop.md"; exit 1; fi
-DESKTOP_SIGN_APP = codesign --force --options runtime --timestamp --entitlements deploy/desktop/macos/Econumo.entitlements --sign "$(DESKTOP_SIGN_IDENTITY)" "$(DESKTOP_APP)"
-# Notarization credentials never live in the repo: a keychain profile, or the
-# Apple ID and an app-specific password exported in the environment. Both stay
-# shell variables ($$), so neither make's echo nor make -n prints their values.
-DESKTOP_NOTARY_READY = @if [ -z "$(DESKTOP_NOTARY_PROFILE)" ] && { [ -z "$$DESKTOP_APPLE_ID" ] || [ -z "$$DESKTOP_APP_PASSWORD" ]; }; then echo "$@: set DESKTOP_NOTARY_PROFILE (made once with xcrun notarytool store-credentials), or export DESKTOP_APPLE_ID and DESKTOP_APP_PASSWORD (an app-specific password from appleid.apple.com); see docs/desktop.md"; exit 1; fi
-DESKTOP_NOTARIZE = xcrun notarytool submit "$(1)" --wait $(if $(DESKTOP_NOTARY_PROFILE),--keychain-profile "$(DESKTOP_NOTARY_PROFILE)",--apple-id "$$DESKTOP_APPLE_ID" --password "$$DESKTOP_APP_PASSWORD" --team-id "$(DESKTOP_TEAM_ID)")
+# Signing and notarization read only the environment (the maintainer's shell, or
+# CI secrets with the same names): SIGN_IDENTITY, then the first notarization
+# route that is set: NOTARY_PROFILE (a notarytool keychain profile), an App Store
+# Connect API key (ASC_KEY_ID + ASC_ISSUER_ID; the .p8 at ASC_KEY_PATH, default
+# ~/.appstoreconnect/private_keys/AuthKey_<id>.p8), or APPLE_ID +
+# APP_SPECIFIC_PASSWORD + TEAM_ID. All stay shell variables ($$), so neither
+# make's echo nor make -n prints their values.
+DESKTOP_SIGN_READY = @if [ -z "$$SIGN_IDENTITY" ]; then echo "$@: export SIGN_IDENTITY (the full name shown by: security find-identity -v -p codesigning); see docs/desktop.md"; exit 1; fi
+DESKTOP_SIGN_APP = codesign --force --options runtime --timestamp --entitlements deploy/desktop/macos/Econumo.entitlements --sign "$$SIGN_IDENTITY" "$(DESKTOP_APP)"
+DESKTOP_ASC_KEY = $${ASC_KEY_PATH:-$$HOME/.appstoreconnect/private_keys/AuthKey_$$ASC_KEY_ID.p8}
+DESKTOP_NOTARY_READY = @if [ -n "$$NOTARY_PROFILE" ]; then :; \
+	elif [ -n "$$ASC_KEY_ID" ] && [ -n "$$ASC_ISSUER_ID" ]; then test -f "$(DESKTOP_ASC_KEY)" || { echo "$@: App Store Connect key file not found; set ASC_KEY_PATH to the AuthKey_*.p8"; exit 1; }; \
+	elif [ -n "$$APPLE_ID" ] && [ -n "$$APP_SPECIFIC_PASSWORD" ] && [ -n "$$TEAM_ID" ]; then :; \
+	else echo "$@: export NOTARY_PROFILE, or ASC_KEY_ID + ASC_ISSUER_ID (+ ASC_KEY_PATH), or APPLE_ID + APP_SPECIFIC_PASSWORD + TEAM_ID; see docs/desktop.md"; exit 1; fi
+DESKTOP_NOTARIZE = if [ -n "$$NOTARY_PROFILE" ]; then xcrun notarytool submit "$(1)" --wait --keychain-profile "$$NOTARY_PROFILE"; \
+	elif [ -n "$$ASC_KEY_ID" ] && [ -n "$$ASC_ISSUER_ID" ]; then xcrun notarytool submit "$(1)" --wait --key "$(DESKTOP_ASC_KEY)" --key-id "$$ASC_KEY_ID" --issuer "$$ASC_ISSUER_ID"; \
+	else xcrun notarytool submit "$(1)" --wait --apple-id "$$APPLE_ID" --password "$$APP_SPECIFIC_PASSWORD" --team-id "$$TEAM_ID"; fi
 DESKTOP_ON_MAC   = @test "$$(uname -s)" = Darwin || { echo "$@: macOS only (cgo with Cocoa/WebKit, lipo, codesign); see docs/desktop.md"; exit 1; }
 DESKTOP_WEB      = cd web && pnpm install --frozen-lockfile && ECONUMO_VERSION=$(DESKTOP_VERSION) ECONUMO_COMMIT=$(COMMIT) pnpm run build
 
@@ -160,7 +168,7 @@ desktop-mac-dmg:
 	@# file it should have written (not its exit status, non-zero also when only
 	@# its own signing failed) decides whether hdiutil builds the dmg instead.
 	if command -v create-dmg >/dev/null 2>&1 && create-dmg --help 2>&1 | grep -q -- --no-version-in-filename; then \
-		create-dmg "$(DESKTOP_APP)" dist/desktop --overwrite --no-version-in-filename --identity="$(DESKTOP_SIGN_IDENTITY)" || true; \
+		create-dmg "$(DESKTOP_APP)" dist/desktop --overwrite --no-version-in-filename --identity="$$SIGN_IDENTITY" || true; \
 	fi; \
 	if [ -f dist/desktop/Econumo.dmg ]; then \
 		mv dist/desktop/Econumo.dmg "$(DESKTOP_DMG)"; \
@@ -171,7 +179,7 @@ desktop-mac-dmg:
 		hdiutil create -volname Econumo -srcfolder dist/desktop/dmg -format UDZO -ov "$(DESKTOP_DMG)" && \
 		rm -r dist/desktop/dmg; \
 	fi
-	codesign --force --timestamp --sign "$(DESKTOP_SIGN_IDENTITY)" "$(DESKTOP_DMG)"
+	codesign --force --timestamp --sign "$$SIGN_IDENTITY" "$(DESKTOP_DMG)"
 	$(call DESKTOP_NOTARIZE,$(DESKTOP_DMG))
 	xcrun stapler staple "$(DESKTOP_DMG)"
 	xcrun stapler staple "$(DESKTOP_APP)"

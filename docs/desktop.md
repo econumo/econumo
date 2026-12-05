@@ -59,45 +59,42 @@ You only need this to give the app to other Macs. A locally built app runs witho
 A dmg built earlier stays in `dist/desktop/` when the app is rebuilt: rebuilding removes only
 `Econumo.app`.
 
-| Variable | Default | Use |
-| --- | --- | --- |
-| `DESKTOP_SIGN_IDENTITY` | (unset, required) | The signing certificate's full name, e.g. `Developer ID Application: <name> (<team id>)`. |
-| `DESKTOP_TEAM_ID` | (unset; required without a profile) | The team for `notarytool --apple-id`. |
-| `DESKTOP_NOTARY_PROFILE` | (unset) | A keychain profile made with `xcrun notarytool store-credentials`. When set, it is used and the next two are not needed. |
-| `DESKTOP_APPLE_ID` | (unset) | The Apple ID that notarizes. |
-| `DESKTOP_APP_PASSWORD` | (unset) | An app-specific password for that Apple ID, made at appleid.apple.com (Sign-In and Security, App-Specific Passwords). |
+Everything comes from environment variables: nothing personal is in the repo, and a CI job
+can set the same names from its secrets.
 
-Notarization credentials are never in the repo. Without a profile, export both
-`DESKTOP_APPLE_ID` and `DESKTOP_APP_PASSWORD` in the shell rather than passing them as
-`make` arguments; the recipe hands the password to `notarytool` as a shell variable, so
-make's output (and `make -n`) never shows it. With neither a profile nor both variables,
-the target stops before building.
+| Variable | Needed | Use |
+| --- | --- | --- |
+| `SIGN_IDENTITY` | always | The signing certificate's full name, `Developer ID Application: <name> (<team id>)`. |
+| `NOTARY_PROFILE` | route 1 | A keychain profile made once with `xcrun notarytool store-credentials`. |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID` | route 2 | An App Store Connect API key (Users and Access, Integrations, Team Keys). Best for CI. |
+| `ASC_KEY_PATH` | route 2, optional | The key's `.p8` file; default `~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8`. |
+| `APPLE_ID`, `APP_SPECIFIC_PASSWORD`, `TEAM_ID` | route 3 | The Apple ID, an app-specific password for it (appleid.apple.com, Sign-In and Security), and the team id. |
+
+The first notarization route that is fully set is used, in the order above. Export the
+variables in your shell rather than passing them as `make` arguments: the recipe reads
+them as shell variables, so make's output (and `make -n`) never shows their values. Without
+`SIGN_IDENTITY`, or without any complete route, the target stops before building.
 
 One-time setup:
 
 1. Install a "Developer ID Application" certificate in your login keychain (Xcode,
    Settings, Accounts, Manage Certificates). `security find-identity -v -p codesigning` shows
-   its full name; export it as `DESKTOP_SIGN_IDENTITY`, and its team id as `DESKTOP_TEAM_ID`.
-2. Either store a keychain profile once:
+   its full name for `SIGN_IDENTITY`.
+2. Pick a notarization route: an App Store Connect API key (download the `.p8` once and put
+   it at the default path or point `ASC_KEY_PATH` at it), a keychain profile
+   (`xcrun notarytool store-credentials econumo --apple-id <apple-id> --team-id <team-id>`,
+   then `NOTARY_PROFILE=econumo`), or the Apple ID trio.
 
-   ```bash
-   xcrun notarytool store-credentials econumo --apple-id <apple-id> --team-id <team-id>
-   ```
-
-   or export the Apple ID and an app-specific password in the shell that runs make.
-
-Then run one of:
+Then:
 
 ```bash
-make desktop-mac-dmg DESKTOP_NOTARY_PROFILE=econumo
-
-export DESKTOP_APPLE_ID=<apple-id> DESKTOP_APP_PASSWORD=<app-specific-password>
 make desktop-mac-dmg
 ```
 
 The app is signed with the hardened runtime and `deploy/desktop/macos/Econumo.entitlements`.
-If notarization is refused, `xcrun notarytool log <submission-id> --keychain-profile econumo`
-(or `--apple-id`, `--password` and `--team-id` instead of the profile) shows why.
+If notarization is refused, `xcrun notarytool log <submission-id>` with the same credentials
+(`--keychain-profile`, `--key`/`--key-id`/`--issuer`, or `--apple-id`/`--password`/`--team-id`)
+shows why.
 
 ### Entitlements
 
@@ -206,8 +203,8 @@ downloads or file picking cannot work in the web view, stop and report it.
 6. `lsof -iTCP -sTCP:LISTEN | grep Econumo` shows `127.0.0.1` only.
 7. Running `dist/desktop/Econumo.app/Contents/MacOS/Econumo` from Terminal while the app
    runs prints "already running".
-8. `make desktop-mac-dmg` (with `DESKTOP_NOTARY_PROFILE`, or `DESKTOP_APPLE_ID` and
-   `DESKTOP_APP_PASSWORD` exported) ends with its `spctl` check passing;
+8. `make desktop-mac-dmg` (with `SIGN_IDENTITY` and one notarization route exported) ends
+   with its `spctl` check passing;
    `spctl -a -vv dist/desktop/Econumo.app` says "Notarized Developer ID"; the app dragged
    out of the dmg on another Mac (or offline) opens without a Gatekeeper prompt
    beyond the first-open one. With the npm `create-dmg` installed, the make output shows
