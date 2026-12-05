@@ -107,9 +107,9 @@ DESKTOP_ICON    := web/public/icons/android-chrome-512x512.png
 # 13.0 is the Go toolchain's own macOS floor (cmd/link/internal/ld/macho.go).
 DESKTOP_CGO     := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0
 DESKTOP_DMG      = dist/desktop/Econumo-$(DESKTOP_VERSION).dmg
-# The maintainer's public Developer ID; override both for another one.
-DESKTOP_SIGN_IDENTITY ?= Developer ID Application: Dmitry Kuznetsov (P9839674AJ)
-DESKTOP_TEAM_ID       ?= P9839674AJ
+# The signing identity and team come from the environment, like the notarization
+# credentials below: no personal Developer ID lives in the repo.
+DESKTOP_SIGN_READY = @if [ -z "$(DESKTOP_SIGN_IDENTITY)" ]; then echo "$@: export DESKTOP_SIGN_IDENTITY (the full name shown by: security find-identity -v -p codesigning); see docs/desktop.md"; exit 1; fi; if [ -z "$(DESKTOP_NOTARY_PROFILE)" ] && [ -z "$(DESKTOP_TEAM_ID)" ]; then echo "$@: export DESKTOP_TEAM_ID (or use DESKTOP_NOTARY_PROFILE); see docs/desktop.md"; exit 1; fi
 DESKTOP_SIGN_APP = codesign --force --options runtime --timestamp --entitlements deploy/desktop/macos/Econumo.entitlements --sign "$(DESKTOP_SIGN_IDENTITY)" "$(DESKTOP_APP)"
 # Notarization credentials never live in the repo: a keychain profile, or the
 # Apple ID and an app-specific password exported in the environment. Both stay
@@ -150,6 +150,7 @@ desktop-mac:
 
 desktop-mac-dmg:
 	$(DESKTOP_ON_MAC)
+	$(DESKTOP_SIGN_READY)
 	$(DESKTOP_NOTARY_READY)
 	$(MAKE) desktop-mac DESKTOP_VERSION=$(DESKTOP_VERSION)
 	$(DESKTOP_SIGN_APP)

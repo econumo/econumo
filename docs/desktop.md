@@ -61,8 +61,8 @@ A dmg built earlier stays in `dist/desktop/` when the app is rebuilt: rebuilding
 
 | Variable | Default | Use |
 | --- | --- | --- |
-| `DESKTOP_SIGN_IDENTITY` | `Developer ID Application: Dmitry Kuznetsov (P9839674AJ)` | The signing certificate's full name. |
-| `DESKTOP_TEAM_ID` | `P9839674AJ` | The team for `notarytool --apple-id`. |
+| `DESKTOP_SIGN_IDENTITY` | (unset, required) | The signing certificate's full name, e.g. `Developer ID Application: <name> (<team id>)`. |
+| `DESKTOP_TEAM_ID` | (unset; required without a profile) | The team for `notarytool --apple-id`. |
 | `DESKTOP_NOTARY_PROFILE` | (unset) | A keychain profile made with `xcrun notarytool store-credentials`. When set, it is used and the next two are not needed. |
 | `DESKTOP_APPLE_ID` | (unset) | The Apple ID that notarizes. |
 | `DESKTOP_APP_PASSWORD` | (unset) | An app-specific password for that Apple ID, made at appleid.apple.com (Sign-In and Security, App-Specific Passwords). |
@@ -77,7 +77,7 @@ One-time setup:
 
 1. Install a "Developer ID Application" certificate in your login keychain (Xcode,
    Settings, Accounts, Manage Certificates). `security find-identity -v -p codesigning` shows
-   its full name; set `DESKTOP_SIGN_IDENTITY` and `DESKTOP_TEAM_ID` if it is not the default.
+   its full name; export it as `DESKTOP_SIGN_IDENTITY`, and its team id as `DESKTOP_TEAM_ID`.
 2. Either store a keychain profile once:
 
    ```bash
