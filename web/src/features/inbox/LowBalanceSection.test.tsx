@@ -227,3 +227,22 @@ it('a recurring warning whose template the cached list lacks reads the list agai
   expect(reads).toBe(2)
   expect(screen.queryByTestId('account-page')).toBeNull()
 })
+
+it('offline, a recurring warning missing from the cached list opens the account at once', async () => {
+  let reads = 0
+  server.use(...coreHandlers({ notifications: [warning({ paymentKind: 'recurring', paymentId: 'r9', paymentDate: '2099-12-12' })] }))
+  server.use(http.get('*/api/v1/recurring/get-recurring-transaction-list', () => {
+    reads++
+    return HttpResponse.json({ success: true, message: '', data: { items: [] } })
+  }))
+  renderInbox()
+  const user = userEvent.setup()
+  const row = await screen.findByTestId('low-balance-n1')
+  const open = within(row).getByText('Electricity').closest('button')!
+  await waitFor(() => expect(open).toBeEnabled())
+  onlineManager.setOnline(false)
+  onTestFinished(() => onlineManager.setOnline(true))
+  await user.click(open)
+  expect(await screen.findByTestId('account-page')).toHaveTextContent('/account/a1 {"date":"2099-12-12"}')
+  expect(reads).toBe(1)
+})

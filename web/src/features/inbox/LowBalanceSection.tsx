@@ -46,8 +46,9 @@ export function LowBalanceSection({ items }: { items: NotificationDto[] }) {
   const open = async (n: NotificationDto) => {
     if (n.paymentKind === 'recurring') {
       let recurring = recurringList?.find((rt) => rt.id === n.paymentId)
-      if (!recurring) {
-        // the list is cached for minutes: a template made on another device may be missing
+      // the list is cached for minutes: a template made on another device may be missing; offline
+      // a refetch would pause until the connection is back, so the account page opens instead
+      if (!recurring && online) {
         setRereading(n.id)
         try {
           recurring = (await refetchRecurring()).data?.find((rt) => rt.id === n.paymentId)
