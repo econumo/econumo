@@ -160,7 +160,8 @@ func debitsAccount(typ model.TransactionType, from vo.Id, recipient *vo.Id, acco
 	case typ == model.TransactionTypeExpense:
 		return true
 	case typ.IsTransfer():
-		return recipient != nil && !recipient.Equal(accountID)
+		// A NULL recipient is a hard-deleted account: the money still left.
+		return recipient == nil || !recipient.Equal(accountID)
 	}
 	return false
 }

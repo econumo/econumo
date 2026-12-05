@@ -288,6 +288,19 @@ func TestNotificationFacts_Names(t *testing.T) {
 	if ok, err := txs.StillDebits(ctx, vo.NewId(), vo.MustParseId(acct)); err != nil || ok {
 		t.Fatalf("StillDebits unknown = %v, %v", ok, err)
 	}
+	// A hard-deleted recipient leaves the transfer's recipient NULL; the
+	// projection and the balance still count it out of the source.
+	orphaned := tx(fixture.Transaction{Type: 2, AccountRecipientID: seen, AmountRecipient: "10"})
+	if _, err := db.Raw.ExecContext(ctx, db.Rebind("UPDATE transactions SET account_recipient_id = NULL WHERE id = ?"), orphaned.String()); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := txs.InWindow(ctx, vo.MustParseId(acct), storedDay(2026, 12, 6), storedDay(2026, 12, 7)); err != nil ||
+		!slices.ContainsFunc(rows, func(r appnotification.RealTx) bool { return r.ID == orphaned && r.RecipientID == nil }) {
+		t.Fatalf("window rows = %+v, %v; want the transfer with no recipient", rows, err)
+	}
+	if ok, err := txs.StillDebits(ctx, orphaned, vo.MustParseId(acct)); err != nil || !ok {
+		t.Fatalf("StillDebits transfer to a deleted account = %v, %v", ok, err)
+	}
 
 	rec := recurringrepo.NewRepo(db.Engine, db.TX)
 	p := vo.MustParseId(payee)
