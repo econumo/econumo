@@ -365,6 +365,7 @@ type Querier interface {
 	ListAccountOptionsByUser(ctx context.Context, userID string) ([]AccountsOption, error)
 	// The same count for every AVAILABLE account (the balance query's set).
 	ListAccountTransactionsCountsForUser(ctx context.Context, userID string) ([]ListAccountTransactionsCountsForUserRow, error)
+	ListActiveUserIDs(ctx context.Context) ([]string, error)
 	// created_at has one-second precision, so a page can end inside a second:
 	// the cursor is (since, after_user_id). The nil UUID sorts below every
 	// id, which makes the cursor a plain created_at >= since.
@@ -389,6 +390,9 @@ type Querier interface {
 	// ids is a JSON array of category ids (see the sqlite variant).
 	ListCategoriesByIDs(ctx context.Context, ids string) ([]Category, error)
 	ListCategoriesByOwner(ctx context.Context, userID string) ([]Category, error)
+	// Auto-connect candidates: an unverified address is connected only once it
+	// is verified.
+	ListConnectableUserIDs(ctx context.Context) ([]string, error)
 	ListConnectedUserIDs(ctx context.Context, userID string) ([]string, error)
 	// Write-side queries for the currency module: the CLI admin commands
 	// (app:add-currency) and the rate loader

@@ -9,6 +9,7 @@ export const queryKeys = {
   currencies: ['currencies'] as const,
   currencyRates: ['currencyRates'] as const,
   user: ['user'] as const,
+  desktopProfiles: ['desktopProfiles'] as const,
   connections: ['connections'] as const,
   billingAccess: ['billingAccess'] as const,
   budget: ['budget'] as const,

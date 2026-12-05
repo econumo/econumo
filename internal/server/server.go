@@ -43,6 +43,7 @@ import (
 	appdebt "github.com/econumo/econumo/internal/debt"
 	handlerdebt "github.com/econumo/econumo/internal/debt/api"
 	debtrepo "github.com/econumo/econumo/internal/debt/repo"
+	handlerdesktop "github.com/econumo/econumo/internal/desktop/api"
 	appimports "github.com/econumo/econumo/internal/imports"
 	handlerimports "github.com/econumo/econumo/internal/imports/api"
 	"github.com/econumo/econumo/internal/imports/applewallet"
@@ -234,6 +235,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		appuser.RateScopeConfirmEmail:       cfg.RateLimitConfirmEmail,
 		appuser.RateScopeRequestEmailChange: cfg.RateLimitRequestEmailChange,
 		appuser.RateScopeConfirmEmailChange: cfg.RateLimitConfirmEmailChange,
+		appuser.RateScopeOpenProfile:        cfg.RateLimitLogin,
 		appconnection.RateScopeAcceptInvite: cfg.RateLimitAccept,
 		appimports.RateScopeIngest:          cfg.RateLimitIngest,
 		appimports.RateScopeClaimSetupToken: cfg.RateLimitClaimSetupToken,
@@ -296,6 +298,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 			appuser.RateScopeReset + appuser.EmailCeilingScopeSuffix:        true,
 			appuser.RateScopeConfirmEmail + appuser.EmailCeilingScopeSuffix: true,
 			appuser.RateScopeConfirmEmailChange:                             true,
+			appuser.RateScopeOpenProfile:                                    true,
 			appconnection.RateScopeAcceptInvite:                             true,
 		},
 		IPExempt: limiterIPExempt,
@@ -308,6 +311,9 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	)
 	if cfg.PasswordLoginDisabled {
 		userSvc.DisablePasswordLogin()
+	}
+	if cfg.AutoConnect {
+		userSvc.EnableAutoConnect(NewUserAutoConnector(cfg.DatabaseDriver, txm))
 	}
 	userReadSvc := appuser.NewReadService(userReadRepo, encodeSvc, clk)
 	billingSvc := appuser.NewBillingService(cfg.BillingURL, handoff.NewSigner(cfg.AdminToken), clk)
@@ -561,7 +567,11 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if cfg.SimpleFINDisabled {
 		importsSvc.DisableProvider(model.ImportProviderSimpleFIN)
 	}
-	importsSvc.RegisterParser(model.ImportProviderAppleWallet, applewallet.Parser{})
+	if cfg.AppleWalletDisabled {
+		importsSvc.DisableProvider(model.ImportProviderAppleWallet)
+	} else {
+		importsSvc.RegisterParser(model.ImportProviderAppleWallet, applewallet.Parser{})
+	}
 	importsSvc.RegisterParser(model.ImportProviderSimpleFIN, simplefin.Parser{})
 	if seams.ImportProviders == nil {
 		importsSvc.RegisterProvider(model.ImportProviderSimpleFIN, simplefin.New(simplefin.Options{AllowPrivateHosts: cfg.ImportAllowPrivateHosts}))
@@ -613,8 +623,16 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	// Disabled means unrouted: with SimpleFIN off its credential and sync
 	// routes 404.
 	importsAPI := handlerimports.RegisterAPI(importsHandlers, authn, handlerimports.Providers{
-		SimpleFIN: !cfg.SimpleFINDisabled,
+		SimpleFIN:   !cfg.SimpleFINDisabled,
+		AppleWallet: !cfg.AppleWalletDisabled,
 	})
+
+	// Desktop mode only: on a server the whole /api/v1/desktop/ prefix is
+	// unrouted, whatever key is configured.
+	var desktopAPI router.RegisterAPI
+	if cfg.Desktop() {
+		desktopAPI = handlerdesktop.RegisterAPI(handlerdesktop.NewHandlers(userSvc), authn, cfg.DesktopKey)
+	}
 
 	registerAPI := router.Compose(
 		handleruser.RegisterAPI(userHandlers, authn),
@@ -635,6 +653,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		handlerbudget.RegisterReportAPI(budgetHandlers, authn),
 		importsAPI,
 		handlersystem.RegisterAPI(systemHandlers, authn),
+		desktopAPI,
 		apidoc.RegisterAPI(),
 	)
 

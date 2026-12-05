@@ -4,7 +4,7 @@ import { analyticsAllowed } from './analyticsPreference'
 import { authMethods } from './analyticsAuthMethods'
 import { profileAttributes } from './analyticsProfile'
 import { storedThemePreference } from './theme'
-import { getInstanceId, getVersion, locale } from './config'
+import { getInstanceId, getVersion, isDesktop, locale } from './config'
 import { hasToken } from './storage'
 
 // Collector event names derive from these via analyticsEventName(), so a
@@ -14,6 +14,10 @@ export const METRICS = {
   USER_LOGIN: 'appUserLogin',
   USER_LOGOUT: 'appUserLogout',
   USER_REGISTRATION: 'appUserRegistration',
+  PROFILE_CREATE: 'appProfileCreate',
+  PROFILE_OPEN: 'appProfileOpen',
+  PASSWORD_SET: 'appPasswordSet',
+  PASSWORD_REMOVE: 'appPasswordRemove',
   USER_UPDATE_NAME: 'appUserUpdateName',
   USER_UPDATE_AVATAR: 'appUserUpdateAvatar',
   USER_UPDATE_PASSWORD: 'appUserUpdatePassword',
@@ -43,6 +47,7 @@ export const METRICS = {
   ONBOARDING_STEP_SKIP: 'appOnboardingStepSkip',
   ICON_SUGGESTION_APPLIED: 'appIconSuggestionApplied',
   ONBOARDING_CONNECT_OPEN: 'appOnboardingConnectOpen',
+  DESKTOP_AI_TOKEN_CREATE: 'appDesktopAiTokenCreate',
   USER_UPDATE_DEFAULT_BUDGET: 'appUserUpdateDefaultBudget',
   USER_UPDATE_LANGUAGE: 'appUserUpdateLanguage',
   USER_REMIND_PASSWORD: 'appUserRemindPassword',
@@ -363,6 +368,7 @@ export function trackEvent(metric: Metric, eventData: Record<string, unknown> = 
   setAnalyticsContext({
     $app_version: getVersion(),
     $platform: 'web',
+    app_mode: isDesktop() ? 'desktop' : 'server',
     $host: analyticsHost(),
     $app_locale: locale(),
     deployment: deploymentKind(),

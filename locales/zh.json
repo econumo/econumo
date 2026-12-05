@@ -2848,6 +2848,77 @@
       "done": "完成"
     }
   },
+  "desktop": {
+    "ai_connect": {
+      "text": "在这台电脑上将 Claude Desktop、Claude Code 或其他 AI 应用连接到 Econumo。创建令牌，并将现成的设置粘贴到应用中。",
+      "create": "创建令牌",
+      "failed": "无法创建令牌。请重试。",
+      "token_once": "请立即复制令牌:它只显示一次。",
+      "token_label": "令牌",
+      "claude_desktop": "Claude Desktop:将以下内容添加到其配置文件",
+      "claude_desktop_hint": "在 Claude Desktop 中打开“设置”、“开发者”、“编辑配置”,添加此代码块并重启应用。",
+      "claude_code": "Claude Code:运行此命令",
+      "other_url": "其他应用:地址",
+      "other_header": "其他应用:请求头",
+      "revoke_link": "在“个人令牌”中撤销令牌",
+      "copy": "复制",
+      "copied": "已复制"
+    }
+  },
+  "profiles": {
+    "choose_title": "谁在使用 Econumo？",
+    "add": "添加用户",
+    "loading": "正在加载用户…",
+    "load_failed": "无法加载用户。",
+    "retry": "重试",
+    "too_many": "尝试次数过多，请稍后再试。",
+    "too_many_in": "尝试次数过多，请在 {minutes} 分钟后重试。",
+    "open_failed": "无法以 {name} 的身份登录。请重试。",
+    "tile": {
+      "open": "以 {name} 的身份登录",
+      "open_locked": "以 {name} 的身份登录，需要密码",
+      "opening": "正在登录…"
+    },
+    "create": {
+      "first_title": "创建用户",
+      "add_title": "添加用户",
+      "email_help": "此地址仅在您以后迁移到服务器时用作身份标识。Econumo 从不向其发送邮件。",
+      "password_label": "密码（可选）",
+      "password_help": "如果忘记密码，只能通过“终端”重置。",
+      "action": "创建用户",
+      "pending": "正在创建用户…",
+      "failed": "无法创建用户。请重试。"
+    },
+    "password": {
+      "title": "以 {name} 的身份登录",
+      "action": "登录",
+      "pending": "正在登录…",
+      "required": "请输入密码。",
+      "wrong": "密码错误，请重试。"
+    },
+    "set_password": {
+      "title": "设置密码",
+      "action": "设置密码",
+      "pending": "正在设置密码…",
+      "done": "密码已设置。",
+      "failed": "无法设置您的密码，请重试。"
+    },
+    "remove_password": {
+      "title": "移除密码？",
+      "body": "使用这台电脑的任何人都可以一键以您的身份登录。",
+      "action": "移除密码",
+      "pending": "正在移除密码…",
+      "done": "密码已移除。",
+      "wrong": "当前密码错误，请重试。",
+      "failed": "无法移除您的密码，请重试。"
+    },
+    "password_form": {
+      "current_required": "请输入当前密码。",
+      "new_required": "请输入新密码。",
+      "confirm_required": "请确认新密码。",
+      "mismatch": "两次输入的密码不一致。"
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "此值不能为空。",

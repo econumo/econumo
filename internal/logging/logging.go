@@ -12,6 +12,7 @@
 package logging
 
 import (
+	"io"
 	"log/slog"
 	"os"
 	"strings"
@@ -37,10 +38,16 @@ func ParseLevel(s string) slog.Level {
 // default slog text handler on stderr, and returns args with the recognized
 // verbosity/quiet flags removed (so a command sees only its own arguments).
 func Setup(baseline string, args []string) []string {
+	return SetupTo(os.Stderr, baseline, args)
+}
+
+// SetupTo is Setup writing to w instead of stderr, for a process with no
+// terminal (the desktop app logs to a file).
+func SetupTo(w io.Writer, baseline string, args []string) []string {
 	level, quiet, rest := resolveVerbosity(args)
 	lvl, addSource := effectiveLevel(ParseLevel(baseline), level, quiet)
 	opts := &slog.HandlerOptions{Level: lvl, AddSource: addSource}
-	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, opts)))
+	slog.SetDefault(slog.New(slog.NewTextHandler(w, opts)))
 	return rest
 }
 

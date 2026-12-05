@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { Navigate, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { RouterPage } from '@/app/router-pages'
 import { InfoBox } from '@/components/InfoBox'
@@ -9,6 +9,7 @@ import { OptionSelect } from '@/components/OptionSelect'
 import { Switch } from '@/components/ui/switch'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { useUserData } from '@/features/user/queries'
+import { isDesktop } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getSessionUserId } from '@/lib/storage'
 import {
@@ -29,6 +30,10 @@ import { SecretDialog, type SecretFlow } from './SecretDialog'
 const rowClass = 'flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5'
 
 export function AppLockPage() {
+  return isDesktop() ? <Navigate to={RouterPage.HOME} replace /> : <AppLockSettings />
+}
+
+function AppLockSettings() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { data: user } = useUserData()

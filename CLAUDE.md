@@ -122,10 +122,12 @@ internal/
   cli/ config/ logging/ version/ test/
 ```
 
-Features (18): `account`, `admin`, `authserver`, `budget`, `category`, `connection`,
-`currency`, `debt`, `imports`, `label`, `oauth`, `onboarding`, `payee`, `recurring`, `system`,
-`tag`, `transaction`, `user`. `authserver` is Econumo as an OAuth SERVER for MCP clients;
-`oauth` is Econumo as a CLIENT of Google/Apple/OIDC. `imports` (not `import`, a keyword) keeps
+Features (19): `account`, `admin`, `authserver`, `budget`, `category`, `connection`,
+`currency`, `debt`, `desktop`, `imports`, `label`, `oauth`, `onboarding`, `payee`, `recurring`,
+`system`, `tag`, `transaction`, `user`. `desktop` holds the `/api/v1/desktop` routes, the
+per-launch key check and thin handlers; credential use cases stay in `user`. `authserver` is
+Econumo as an OAuth SERVER for MCP clients; `oauth` is Econumo as a CLIENT of
+Google/Apple/OIDC. `imports` (not `import`, a keyword) keeps
 each provider in a subpackage (`applewallet`, `simplefin`) registered in
 `internal/server/server.go`. Reports are hosted by `budget` (`report_*.go`).
 
@@ -213,7 +215,8 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   nothing user-specific.
 - **App lock** (`web/src/features/appLock`, spec `2026-11-11-app-lock-design.md`): a per-device
   PIN or pattern, frontend only, never sent to the server, no biometrics. The gate is in
-  `RequireAuth`, which renders `LockScreen` instead of its outlet.
+  `RequireAuth`, which renders `LockScreen` instead of its outlet. Hidden in desktop mode:
+  no Settings row, its route goes home, and a stored lock is ignored.
 - **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, spec
   `2026-11-01-onboarding-day-0-design.md`): steps `import`, `categories`, `accounts`, `plan`,
   then client-side `home_screen` and `connect`. The client is thin: each of
@@ -282,6 +285,13 @@ the quick-start subset. Non-obvious points:
   the issuer of the MCP OAuth server.
 - `ECONUMO_PASSWORD_LOGIN=false` refuses every password flow with
   `user.password_login_disabled` and requires at least one provider slot.
+- `ECONUMO_AUTO_CONNECT` (default off): every new user (sign-up, provider sign-in,
+  `user:create`) is connected, in its creating transaction, to every active user with a
+  verified email. A sign-up still behind `ECONUMO_EMAIL_VERIFICATION` is connected only
+  when its email is verified (confirm-email, reset-password, `user:verify-email`), in that
+  transaction. Each transaction sees only committed users, so on PostgreSQL two
+  overlapping sign-ups or verifications can miss each other; `connection:connect-all`
+  connects existing users and repairs such pairs.
 - `ECONUMO_TRIAL`: trial days for self-registered users (`0` = permanent full access); after
   it they are `readonly` (HTTP 402 on writes).
 - `ECONUMO_ADMIN_PORT` + `ECONUMO_ADMIN_TOKEN`: a second, private listener for the payment
@@ -365,6 +375,7 @@ DEBUG transport line. Enrich the operation line with `reqctx.AddLogAttr(ctx, key
 ```
 user:create|change-email|change-password|activate|deactivate|verify-email|set-access|show
 currency:update-rates|show-rate-gaps|backfill-rates|add
+connection:connect-all      # link every active verified user to every other (what ECONUMO_AUTO_CONNECT does for new users)
 token:purge [days]
 data:remove-salt            # decrypt legacy salted emails; run with the old salt still set
 data:import-sqlite [--force] <sqlite-path>   # copy a SQLite database into PostgreSQL
@@ -385,6 +396,9 @@ global app and prints its secret once. CLI-created users never get a trial.
 - **Auth**: `Authorization: Bearer <token>`. Public routes: login, register, remind-password,
   reset-password, confirm-email, resend-verification-code, `/api/doc`, `/api/doc.json`, and
   the six public `oauth` routes.
+- **Desktop routes**: `/api/v1/desktop/*` is mounted only in desktop mode, behind
+  `X-Econumo-Desktop-Key` (a per-launch key passed to the window in the URL fragment), checked
+  before the body or bearer.
 - **Read-only access**: a `readonly` caller gets HTTP 402 on any `POST` outside the
   middleware's allowlist (account security actions, `update-analytics`, `update-ai`,
   `update-ai-suggestions`, `update-last-seen-version`, declining or approving a `read` authorization). `GET` is never
@@ -626,3 +640,11 @@ and `internal/transaction/suggest_columns.go`.
   `deployment/docker/Dockerfile`.
 - Self-hosting: root `docker-compose.yml` + `.env.example`; Docker-free:
   `docs/run-without-docker.md` (`make release-binaries` builds the same artifacts).
+- **Desktop app** (spec `2026-12-01-desktop-app-design.md`, guide `docs/desktop.md`):
+  `cmd/desktop` runs the server on `127.0.0.1` in desktop mode inside a Cocoa/WebKit shell
+  (`shell_darwin.{go,m}`, the only cgo in the repo; other platforms build a stub). Built by
+  hand on a Mac with `make desktop-mac` / `desktop-mac-dmg`, or by the manual
+  `desktop-mac.yml` workflow (signing/notarization only from env vars and secrets); never
+  attached to releases or R2. Desktop mode (`config.ApplyDesktopMode`) forces, among others,
+  `AllowRegistration=false` and `AutoConnect=true`; users are profiles on one computer (spec
+  `2026-12-02-desktop-profiles-design.md`).

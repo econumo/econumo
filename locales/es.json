@@ -2848,6 +2848,77 @@
       "done": "Listo"
     }
   },
+  "desktop": {
+    "ai_connect": {
+      "text": "Conecta Claude Desktop, Claude Code u otra aplicación de IA con Econumo en este ordenador. Crea un token y pega la configuración lista en la aplicación.",
+      "create": "Crear un token",
+      "failed": "No se pudo crear el token. Inténtalo de nuevo.",
+      "token_once": "Copia el token ahora: solo se muestra una vez.",
+      "token_label": "Token",
+      "claude_desktop": "Claude Desktop: añade esto a su archivo de configuración",
+      "claude_desktop_hint": "En Claude Desktop abre Ajustes, Desarrollador, Editar configuración, añade este bloque y reinicia la aplicación.",
+      "claude_code": "Claude Code: ejecuta este comando",
+      "other_url": "Otras aplicaciones: dirección",
+      "other_header": "Otras aplicaciones: encabezado",
+      "revoke_link": "Revocar tokens en Tokens personales",
+      "copy": "Copiar",
+      "copied": "Copiado"
+    }
+  },
+  "profiles": {
+    "choose_title": "¿Quién usa Econumo?",
+    "add": "Añadir usuario",
+    "loading": "Cargando usuarios…",
+    "load_failed": "No se pudieron cargar los usuarios.",
+    "retry": "Reintentar",
+    "too_many": "Demasiados intentos. Inténtalo más tarde.",
+    "too_many_in": "Demasiados intentos. Inténtalo de nuevo en {minutes} min.",
+    "open_failed": "No se pudo iniciar sesión como {name}. Inténtalo de nuevo.",
+    "tile": {
+      "open": "Iniciar sesión como {name}",
+      "open_locked": "Iniciar sesión como {name}, contraseña obligatoria",
+      "opening": "Iniciando sesión…"
+    },
+    "create": {
+      "first_title": "Crea un usuario",
+      "add_title": "Añadir usuario",
+      "email_help": "Esta dirección solo te identifica si más adelante te pasas a un servidor. Econumo nunca le envía correos.",
+      "password_label": "Contraseña (opcional)",
+      "password_help": "Si olvidas la contraseña, solo podrás restablecerla desde Terminal.",
+      "action": "Crear usuario",
+      "pending": "Creando usuario…",
+      "failed": "No se pudo crear el usuario. Inténtalo de nuevo."
+    },
+    "password": {
+      "title": "Iniciar sesión como {name}",
+      "action": "Iniciar sesión",
+      "pending": "Iniciando sesión…",
+      "required": "Introduce tu contraseña.",
+      "wrong": "Contraseña incorrecta. Inténtalo de nuevo."
+    },
+    "set_password": {
+      "title": "Establecer una contraseña",
+      "action": "Establecer contraseña",
+      "pending": "Estableciendo la contraseña…",
+      "done": "Contraseña establecida.",
+      "failed": "No se pudo establecer tu contraseña. Inténtalo de nuevo."
+    },
+    "remove_password": {
+      "title": "¿Quitar la contraseña?",
+      "body": "Cualquiera que use este ordenador podrá iniciar sesión como tú con un clic.",
+      "action": "Quitar contraseña",
+      "pending": "Quitando la contraseña…",
+      "done": "Contraseña quitada.",
+      "wrong": "La contraseña actual es incorrecta. Inténtalo de nuevo.",
+      "failed": "No se pudo quitar tu contraseña. Inténtalo de nuevo."
+    },
+    "password_form": {
+      "current_required": "Introduce tu contraseña actual.",
+      "new_required": "Introduce una contraseña nueva.",
+      "confirm_required": "Confirma tu contraseña nueva.",
+      "mismatch": "Las contraseñas no coinciden."
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "Este valor no debe estar vacío.",

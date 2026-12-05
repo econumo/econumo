@@ -3953,6 +3953,23 @@ User C sees none of it.
       after repeated bad codes (429 toast).
 - [ ] Delete the connection (confirm) → shared grants are revoked on both
       sides.
+- [ ] With `ECONUMO_AUTO_CONNECT=true` (separate boot): a new sign-up, a user
+      created by a first provider sign-in and one made with `user:create` each
+      appear at once in every existing active user's Settings → Shared access
+      list and in their account/budget share pickers, and see those users in
+      theirs; a deactivated user is not connected. With it unset or `false`, a
+      new user starts with no connections, as before.
+- [ ] With `ECONUMO_AUTO_CONNECT=true` and `ECONUMO_EMAIL_VERIFICATION=true`:
+      a new sign-up does not appear in any existing user's Shared access list
+      (nor they in its) until it enters the emailed code; right after
+      confirming, it is connected to every active verified user. A second
+      sign-up that has not confirmed yet is not connected to anyone, and
+      `connection:connect-all` leaves it out too.
+- [ ] `connection:connect-all` on a server with unconnected active users prints
+      "Connected N new pair(s)" (N = the pairs that were missing) and every
+      active user then lists every other one; deactivated users and users who
+      have not verified their email are left out.
+      A second run prints "Connected 0 new pair(s)".
 
 **Account sharing**
 - [ ] A shares an account with B (`guest`, then upgrade to `user`, `admin`):
@@ -4888,6 +4905,127 @@ A dedicated pass on Mobile (375×812) and Tablet (768×1024):
       and in-place cell editing are desktop-only, as expected).
 - [ ] Toolbar buttons collapse labels to icons without overflow; no horizontal
       page scrolling anywhere.
+
+---
+
+## 14a. Desktop app (macOS shell)
+
+Run in the desktop app (`APP_MODE` is `desktop`); a server install must be unchanged.
+
+- [ ] No service worker is registered in the desktop app; a server install
+      still registers it in production builds.
+- [ ] The app never shows the offline notice or the no-connection icon, and
+      writes stay enabled when the machine has no network.
+- [ ] The install banner and the Settings "Install the app" prompts do not
+      appear.
+- [ ] The app window opens on the user list, never on Sign in / Sign up:
+      visiting `/login` or `/register` there lands on it, and so does a
+      signed-out visit to any app page.
+- [ ] First run (no users): "Create a user" with Name, Email (helper:
+      only an identity for a later move to a server, no email is sent) and
+      "Password (optional)" (helper: a forgotten password is reset only from
+      Terminal), shown in the card itself with no dialog, no Cancel and no
+      user list. "Create user" with the password
+      left empty opens the app as the new user at once; the next launch shows
+      its row without a lock. With a password of fewer than 8 characters the
+      form refuses it; a taken email shows the server's "User already exists".
+- [ ] With users: "Who is using Econumo?" lists the active users one under
+      another (a row each: a round avatar, the name, a lock icon on a user
+      with a password, a chevron), oldest first, with a quiet full-width
+      "Add user" (a plain +, no circle) below a divider under the list, on
+      wide and narrow windows alike. The logo, heading and rows hang from a
+      fixed top position (on a wide window): opening a row, a wrong password
+      or another message grows the card downward and never moves them. In dark
+      mode the card stands out from a darker page.
+- [ ] With a row or Add user focused, Up and Down move focus between the rows
+      and Add user (stopping at the ends); in the password field they move
+      the cursor as usual.
+- [ ] Add user opens an "Add user" dialog over the list (the list stays
+      visible behind it) with the same Name, Email, Password (optional)
+      fields and helpers, and "Cancel" and "Create user" in the dialog's
+      action row, the cursor in Name (a window narrower than 640px shows it as
+      a bottom sheet instead, with the actions pinned to its bottom and no
+      field focused on arrival). Enter in a field submits like "Create user".
+      Tab stays inside the dialog. Cancel, Escape, the close button and a
+      click outside each close it without creating anything, with focus back
+      on Add user; reopening it shows empty fields. Creating a user
+      there opens the app as the new user at once; a taken email shows
+      "User already exists" inside the dialog.
+- [ ] Clicking a user without a password signs in with one click (it shows
+      "Signing in…" and a spinner in place of its chevron, the row at full
+      strength while the others are disabled).
+- [ ] Clicking a locked user expands its row in place (the row under the
+      pointer does not move): the row becomes one light purple surface with a
+      purple border, its chevron turns down, and the other rows and Add user
+      stay as they were (no fading). Under the name a
+      full-width field reading "Password", already focused, with a show/hide
+      eye and a yellow arrow square at its right end inside the field (named
+      "Sign in" for a screen reader), also in a 390px-wide window. Tab goes
+      from the field to the eye (with a visible focus ring) and on to the
+      arrow. Enter signs in like the arrow; while signing in the arrow spins
+      and cannot be pressed again. The arrow or Enter with the field empty
+      shows "Enter your password." and sends nothing. A wrong password shows
+      "Incorrect password. Try again." under the field, with one red outline
+      around the field and its arrow (also in dark mode), and clears it; the
+      right one opens the app. Escape, or clicking the row again, collapses
+      it with focus on the row; clicking another locked user collapses the
+      first and expands that one. After
+      too many wrong passwords: "Too many attempts. Try again in N min."
+      under the field, and the row refuses to send until then, also after
+      collapsing and reopening it; other users still open.
+- [ ] `http://127.0.0.1:<port>` opened in an ordinary browser tab (no desktop
+      key) shows the email + password sign-in instead of the user list,
+      and `/profiles` there goes to it.
+- [ ] That sign-in page has no "Forgot password?" button.
+- [ ] Settings -> Personal settings has no "Change email" row.
+- [ ] Settings and Settings -> Personal settings read "Log out", with the
+      same "Log out" confirm dialog as a server; confirming lands on "Who is
+      using Econumo?" (not Sign in), and no data of the user that was left
+      shows on the way.
+- [ ] A user without a password shows a "Set a password" row (and no Change
+      or Remove password). It opens a dialog with New password, Confirm new
+      password and the Terminal helper; empty fields say "Enter a new password."
+      / "Confirm your new password.", a short one says the password needs at
+      least 8 characters, different ones say "The passwords don't match.".
+      "Set password" saves, says "Password set.", the rows become "Change
+      password" and "Remove password", and the user's tile on the chooser
+      gets a lock icon and asks for the password.
+- [ ] A user with a password shows "Change password" and "Remove password".
+      Remove password asks for the current password ("Enter your current
+      password." when empty; a wrong one says "Incorrect current password. Try
+      again." and clears the field) and warns that anyone on this computer can
+      then sign in as the user with one click. Removing says "Password
+      removed.", focus lands on the new "Set a password" row, and the chooser
+      tile signs in with one click.
+- [ ] Settings has no App lock row, visiting `/settings/profile/app-lock` lands
+      on the home page, and the app never shows the lock screen, even after
+      leaving the window or restarting, and even with a lock turned on by an
+      earlier build.
+- [ ] Settings has no "Shared access" row, and visiting
+      `/settings/connections` lands on the home page. Sharing an account or a
+      budget still offers every other user.
+- [ ] In an ordinary browser tab on the app's address (no desktop key),
+      Settings keeps "Log out" (it lands on the email sign-in) and shows no Set
+      a password or Remove password row.
+- [ ] Settings -> Data has no Apple Wallet row and the Getting started Connect
+      step does not offer Apple Wallet, even on a Mac.
+- [ ] Settings -> Personal settings -> Connected apps and the Getting started
+      Connect step offer "Create a token": it shows the token once, the Claude
+      Desktop config, the Claude Code command and the URL + header, each with a
+      Copy button; the new token is listed in Settings -> Personal tokens, where
+      it can be revoked. Under `econumo serve` with `ECONUMO_MODE=desktop` (no
+      app executable) the Claude Desktop config is left out; the rest stays.
+- [ ] With the app quit, Claude Desktop's next Econumo tool call answers
+      "Econumo is not running. Open the Econumo app and try again."; after the
+      app is reopened (even on a new port) the next call works without
+      restarting Claude Desktop. While the app is still starting (before its
+      window appears) a call answers the same "not running" message.
+- [ ] Analytics events carry `app_mode` `desktop` there and `server` on a
+      server install.
+- [ ] When a newer release is published, the desktop app shows the same
+      "Econumo <version> is out" sidebar notice and Settings row as a server;
+      clicking it opens the release notes on econumo.com in the default
+      browser, not inside the app window.
 
 ---
 

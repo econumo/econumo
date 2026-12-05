@@ -140,10 +140,11 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, userID, currentTokenID
 		if rows != 1 {
 			return invalid
 		}
+		wasVerified := u.EmailVerified
 		u.UpdateEmail(encrypted, now)
 		u.MarkEmailVerified(now)
 		updated = u
-		return nil
+		return s.connectNewlyVerified(ctx, wasVerified, u)
 	}); err != nil {
 		return empty, err
 	}
