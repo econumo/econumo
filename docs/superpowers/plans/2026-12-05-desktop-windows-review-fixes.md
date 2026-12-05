@@ -23,7 +23,7 @@
 - A CLI command typed in cmd.exe / PowerShell with no redirection prints its output and a prompt can read input.
 - A failure while wiring WebView2 (including a failed environment, which `edge` would otherwise wait on forever) shows the user a message box, stops the server and exits non-zero, never an unguarded window or a hang.
 - WebView2 out-parameters (`get_Uri`, the event token) are written to memory the Go runtime cannot move or free during the call.
-- A double-click on the Start-menu entry while the first copy is still migrating exits 0 silently and the first copy's window comes forward once it exists.
+- A double-click on the Start-menu entry while the first copy is still migrating exits 0 silently, with a best-effort focus of the first copy's window within 10 s.
 - Closing the window while WebView2 is still starting ends the process cleanly (server stopped, exit code as for a normal close), with no hang.
 
 ---
