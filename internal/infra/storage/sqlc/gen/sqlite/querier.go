@@ -105,12 +105,15 @@ type Querier interface {
 	// A row already keyed by the transaction yields to the recurring row being
 	// rekeyed onto it: the recurring row carries the delivery and dismissal history.
 	DeleteNotificationRekeyConflict(ctx context.Context, arg DeleteNotificationRekeyConflictParams) error
+	// Deliveries go before their notification, the dispatcher's lock order.
+	DeleteNotificationRekeyConflictDeliveries(ctx context.Context, arg DeleteNotificationRekeyConflictDeliveriesParams) error
 	DeleteOAuthClient(ctx context.Context, id string) (int64, error)
 	DeleteOAuthHandoff(ctx context.Context, codeHash string) (int64, error)
 	DeleteOAuthHandoffsByUser(ctx context.Context, userID string) (int64, error)
 	DeleteOAuthHandoffsByUserProvider(ctx context.Context, arg DeleteOAuthHandoffsByUserProviderParams) (int64, error)
 	DeleteOAuthState(ctx context.Context, stateHash string) (int64, error)
 	DeleteOAuthStatesByLinkUser(ctx context.Context, linkUserID *string) (int64, error)
+	DeleteOrphanNotificationDeliveries(ctx context.Context) error
 	DeleteOrphanNotifications(ctx context.Context) error
 	// Transactions referencing this payee have payee_id set to NULL via the ON
 	// DELETE SET NULL FK, matching the PHP delete behaviour.

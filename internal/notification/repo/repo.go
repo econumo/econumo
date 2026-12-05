@@ -29,9 +29,11 @@ type querier interface {
 	ListNotificationsByUserStates(ctx context.Context, db backend.DBTX, p sqlitegen.ListNotificationsByUserStatesParams) ([]sqlitegen.Notification, error)
 	UpdateNotification(ctx context.Context, db backend.DBTX, p sqlitegen.UpdateNotificationParams) (int64, error)
 	LockNotificationRow(ctx context.Context, db backend.DBTX, v string) error
+	DeleteNotificationRekeyConflictDeliveries(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationRekeyConflictDeliveriesParams) error
 	DeleteNotificationRekeyConflict(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationRekeyConflictParams) error
 	RekeyNotification(ctx context.Context, db backend.DBTX, p sqlitegen.RekeyNotificationParams) (int64, error)
 	DeleteStaleNotificationCandidates(ctx context.Context, db backend.DBTX, v time.Time) error
+	DeleteOrphanNotificationDeliveries(ctx context.Context, db backend.DBTX) error
 	DeleteOrphanNotifications(ctx context.Context, db backend.DBTX) error
 	DeleteExpiredNotificationDeliveries(ctx context.Context, db backend.DBTX, v *time.Time) error
 	ClearExpiredNotificationFacts(ctx context.Context, db backend.DBTX, p sqlitegen.ClearExpiredNotificationFactsParams) error
@@ -186,6 +188,13 @@ func (r *Repo) LockRow(ctx context.Context, id vo.Id) error {
 
 func (r *Repo) Rekey(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id, now time.Time) error {
 	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := r.q.DeleteNotificationRekeyConflictDeliveries(ctx, r.db(ctx), sqlitegen.DeleteNotificationRekeyConflictDeliveriesParams{
+			PaymentID:   txID.String(),
+			PaymentID_2: templateID.String(),
+			DueAtKey:    dueAtKey,
+		}); err != nil {
+			return err
+		}
 		if err := r.q.DeleteNotificationRekeyConflict(ctx, r.db(ctx), sqlitegen.DeleteNotificationRekeyConflictParams{
 			PaymentID:   txID.String(),
 			PaymentID_2: templateID.String(),
@@ -208,6 +217,11 @@ func (r *Repo) Purge(ctx context.Context, now time.Time) error {
 	return r.tx.WithTx(ctx, func(ctx context.Context) error {
 		db := r.db(ctx)
 		if err := r.q.DeleteStaleNotificationCandidates(ctx, db, now.Add(-candidateLife)); err != nil {
+			return err
+		}
+		// Deliveries before their notifications, the dispatcher's lock order:
+		// the cascade alone would lock the notification first and deadlock.
+		if err := r.q.DeleteOrphanNotificationDeliveries(ctx, db); err != nil {
 			return err
 		}
 		if err := r.q.DeleteOrphanNotifications(ctx, db); err != nil {

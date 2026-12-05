@@ -122,6 +122,39 @@ func (q *Queries) DeleteNotificationRekeyConflict(ctx context.Context, arg Delet
 	return err
 }
 
+const deleteNotificationRekeyConflictDeliveries = `-- name: DeleteNotificationRekeyConflictDeliveries :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (
+  SELECT n.id FROM notifications n
+  WHERE n.payment_kind = 'transaction' AND n.payment_id = ? AND n.due_at_key = ''
+    AND EXISTS (SELECT 1 FROM notifications r WHERE r.user_id = n.user_id AND r.payment_kind = 'recurring' AND r.payment_id = ? AND r.due_at_key = ?))
+`
+
+type DeleteNotificationRekeyConflictDeliveriesParams struct {
+	PaymentID   string
+	PaymentID_2 string
+	DueAtKey    string
+}
+
+// Deliveries go before their notification, the dispatcher's lock order.
+func (q *Queries) DeleteNotificationRekeyConflictDeliveries(ctx context.Context, arg DeleteNotificationRekeyConflictDeliveriesParams) error {
+	_, err := q.db.ExecContext(ctx, deleteNotificationRekeyConflictDeliveries, arg.PaymentID, arg.PaymentID_2, arg.DueAtKey)
+	return err
+}
+
+const deleteOrphanNotificationDeliveries = `-- name: DeleteOrphanNotificationDeliveries :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (
+  SELECT n.id FROM notifications n
+  WHERE (n.payment_kind = 'transaction' AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = n.payment_id))
+     OR (n.payment_kind = 'recurring' AND NOT EXISTS (SELECT 1 FROM recurring_transactions r WHERE r.id = n.payment_id)))
+`
+
+func (q *Queries) DeleteOrphanNotificationDeliveries(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteOrphanNotificationDeliveries)
+	return err
+}
+
 const deleteOrphanNotifications = `-- name: DeleteOrphanNotifications :exec
 DELETE FROM notifications
 WHERE (payment_kind = 'transaction' AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = notifications.payment_id))

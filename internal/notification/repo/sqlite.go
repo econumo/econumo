@@ -36,6 +36,14 @@ func (sqliteQuerier) LockNotificationRow(ctx context.Context, db backend.DBTX, v
 	return sqlitegen.New(db).LockNotificationRow(ctx, v)
 }
 
+func (sqliteQuerier) DeleteNotificationRekeyConflictDeliveries(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationRekeyConflictDeliveriesParams) error {
+	return sqlitegen.New(db).DeleteNotificationRekeyConflictDeliveries(ctx, p)
+}
+
+func (sqliteQuerier) DeleteOrphanNotificationDeliveries(ctx context.Context, db backend.DBTX) error {
+	return sqlitegen.New(db).DeleteOrphanNotificationDeliveries(ctx)
+}
+
 func (sqliteQuerier) DeleteNotificationRekeyConflict(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationRekeyConflictParams) error {
 	return sqlitegen.New(db).DeleteNotificationRekeyConflict(ctx, p)
 }

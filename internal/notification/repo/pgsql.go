@@ -54,6 +54,14 @@ func (pgsqlQuerier) LockNotificationRow(ctx context.Context, db backend.DBTX, v 
 	return pgsqlgen.New(db).LockNotificationRow(ctx, v)
 }
 
+func (pgsqlQuerier) DeleteNotificationRekeyConflictDeliveries(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationRekeyConflictDeliveriesParams) error {
+	return pgsqlgen.New(db).DeleteNotificationRekeyConflictDeliveries(ctx, pgsqlgen.DeleteNotificationRekeyConflictDeliveriesParams(p))
+}
+
+func (pgsqlQuerier) DeleteOrphanNotificationDeliveries(ctx context.Context, db backend.DBTX) error {
+	return pgsqlgen.New(db).DeleteOrphanNotificationDeliveries(ctx)
+}
+
 func (pgsqlQuerier) DeleteNotificationRekeyConflict(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationRekeyConflictParams) error {
 	return pgsqlgen.New(db).DeleteNotificationRekeyConflict(ctx, pgsqlgen.DeleteNotificationRekeyConflictParams(p))
 }
