@@ -333,6 +333,9 @@
     "import_csv": {
       "menu_item": "CSV importeren"
     },
+    "import_file": {
+      "menu_item": "Bestand importeren"
+    },
     "export_csv": {
       "menu_item": "CSV exporteren",
       "error": "Exporteren van transacties is mislukt"
@@ -432,10 +435,12 @@
         "error": {
           "too_big": "Dit bestand is groter dan 10 MB",
           "empty": "Dit bestand is leeg",
-          "unreadable": "Dit bestand kon niet als spreadsheet (CSV) worden gelezen"
+          "unreadable": "Dit bestand kon niet als spreadsheet (CSV) worden gelezen",
+          "unsupported": "Dit bestand kan niet worden gelezen. Kies een pdf, een foto (JPEG, PNG of WebP), een tekstbestand of een csv."
         },
         "none": "Nog geen bestand",
-        "reading": "Uw bestand wordt gelezen…"
+        "reading": "Uw bestand wordt gelezen…",
+        "hint_statement": "CSV, PDF, een foto van een afschrift of een tekstbestand"
       },
       "account": {
         "skipped": "{count} regel heeft geen rekeningnaam en wordt overgeslagen | {count} regels hebben geen rekeningnaam en worden overgeslagen",
@@ -631,7 +636,18 @@
       "change": "Wijzigen",
       "done": "Klaar",
       "names_more": "en nog {count}",
-      "status_left_out": "Weggelaten (gedeelde rekening)"
+      "status_left_out": "Weggelaten (gedeelde rekening)",
+      "statement": {
+        "title": "Dit afschrift met AI lezen?",
+        "body": "Econumo kan dit bestand niet rechtstreeks lezen. Het kan het naar de AI-dienst sturen die op deze server is ingesteld, die er een lijst transacties van maakt die u kunt controleren. De AI ziet het hele bestand, inclusief bedragen, datums, omschrijvingen en alle namen of rekeningnummers die erin staan. Econumo slaat niets op totdat u op Importeren drukt.",
+        "confirm": "Met AI lezen",
+        "cancel": "Annuleren",
+        "incomplete": "Dit afschrift was te lang om volledig te lezen. Alleen de eerste transactie is gelezen; importeer de rest vanuit een korter bestand. | Dit afschrift was te lang om volledig te lezen. Alleen de eerste {count} transacties zijn gelezen; importeer de rest vanuit een korter bestand.",
+        "currency_mismatch": "Dit afschrift is in {statement}; de rekening is in {account}. Bedragen worden ongewijzigd geïmporteerd.",
+        "column_date": "Datum",
+        "column_description": "Omschrijving",
+        "column_amount": "Bedrag"
+      }
     },
     "import_result": {
       "success_title": "Import voltooid",
@@ -1523,11 +1539,11 @@
             "info_icon_type": "het type van een categorie: inkomsten of uitgave",
             "info_icon_currency": "de valuta van een rekening",
             "import_files_label": "Importbestanden analyseren",
-            "import_files_info": "Herkent de kolommen van een bestand dat u importeert (datum, bedrag, begunstigde enzovoort), zodat u ze niet met de hand hoeft te koppelen. Ook het lezen van pdf-afschriften zal deze schakelaar gebruiken.",
+            "import_files_info": "Herkent de kolommen van een bestand dat u importeert (datum, bedrag, begunstigde enzovoort), zodat u ze niet met de hand hoeft te koppelen. Hiermee kunt u ook een pdf-, foto- of tekstafschrift door AI laten lezen; per bestand wordt het u gevraagd.",
             "info_import_files_row": "de eerste regel van het bestand: de kolomnamen of, als het die niet heeft, de tekstcellen van de eerste transactie",
             "info_import_files_types": "wat voor waarden elke kolom bevat (datums, getallen, tekst of niets) en of de getallen negatieve bevatten",
             "info_language": "uw taal",
-            "info_import_files_never": "Nooit verstuurd: de andere regels van het bestand, bedragen, saldi, uw naam of e-mailadres.",
+            "info_import_files_never": "Het herkennen van kolommen verstuurt nooit de andere regels van het bestand, bedragen, saldi, uw naam of e-mailadres. Een afschrift dat u door AI laat lezen, wordt volledig verstuurd, pas nadat u het bevestigt.",
             "suggest_fill_info_new_payee": "Als de handelaar een bekend merk is waarvoor u nog geen begunstigde hebt, wordt er een nieuwe begunstigde aangemaakt.",
             "suggest_rules_info_new_payee": "Een voorgestelde regel kan een nieuwe begunstigde voorstellen voor een bekend merk; die wordt pas aangemaakt wanneer u de regel opslaat."
           }
@@ -1710,7 +1726,8 @@
       "choose": "Kies een CSV-bestand",
       "no_file": "Ik heb er geen",
       "drop_here": "of sleep het hierheen",
-      "not_csv": "Hier kunnen alleen CSV-bestanden worden geïmporteerd."
+      "not_csv": "Hier kunnen alleen CSV-bestanden worden geïmporteerd.",
+      "hint_statement": "Een PDF, een foto van een afschrift of een tekstbestand kan ook: de AI leest het zodra u akkoord gaat."
     },
     "install_step": {
       "heading": "Econumo altijd binnen handbereik",
@@ -3005,7 +3022,10 @@
       "account_deleted": "Deze rekening is verwijderd.",
       "category_type_mismatch": "Het categorietype moet overeenkomen met het transactietype.",
       "day_changed": "Deze dag is intussen gewijzigd. Vernieuw en probeer het opnieuw.",
-      "cannot_move": "Deze transactie kan niet naar een andere dag worden verplaatst."
+      "cannot_move": "Deze transactie kan niet naar een andere dag worden verplaatst.",
+      "statement_unavailable": "Afschriften lezen met AI is niet beschikbaar.",
+      "statement_unreadable": "Het afschrift kon niet worden gelezen. Probeer een ander bestand of voer de transacties op een andere manier in.",
+      "statement_unsupported": "Dit bestandstype wordt niet ondersteund. Gebruik een pdf, een afbeelding (JPEG, PNG, WebP) of een tekstbestand."
     },
     "recurring": {
       "completed": "Deze terugkerende transactie is beëindigd.",

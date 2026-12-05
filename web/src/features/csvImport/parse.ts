@@ -207,7 +207,7 @@ function legacyEncoding(bytes: Uint8Array): 'windows-1251' | 'windows-1252' {
   return CYRILLIC_LANGUAGES.some((l) => language.startsWith(l)) ? 'windows-1251' : 'windows-1252'
 }
 
-function decodeBytes(bytes: Uint8Array): string {
+export function decodeBytes(bytes: Uint8Array): string {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {

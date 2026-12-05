@@ -333,6 +333,9 @@
     "import_csv": {
       "menu_item": "导入 CSV"
     },
+    "import_file": {
+      "menu_item": "导入文件"
+    },
     "export_csv": {
       "menu_item": "导出 CSV",
       "error": "导出交易失败"
@@ -432,10 +435,12 @@
         "error": {
           "too_big": "此文件超过 10 MB",
           "empty": "此文件是空的",
-          "unreadable": "无法将此文件读取为表格（CSV）"
+          "unreadable": "无法将此文件读取为表格（CSV）",
+          "unsupported": "无法读取此文件。请选择 PDF、照片（JPEG、PNG 或 WebP）、文本文件或 CSV。"
         },
         "none": "还没有文件",
-        "reading": "正在读取文件…"
+        "reading": "正在读取文件…",
+        "hint_statement": "CSV、PDF、对账单照片或文本文件"
       },
       "account": {
         "skipped": "{count} 行没有账户名称，将被跳过",
@@ -631,7 +636,18 @@
       "change": "更改",
       "done": "完成",
       "names_more": "还有 {count} 个",
-      "status_left_out": "略过（共享账户）"
+      "status_left_out": "略过（共享账户）",
+      "statement": {
+        "title": "用 AI 读取这份对账单吗？",
+        "body": "Econumo 无法直接读取此文件。它可以把文件发送到此服务器上配置的 AI 服务，由其转换为交易列表供你核对。AI 会看到整个文件，包括金额、日期、说明以及其中的任何姓名或账号。在你点击导入之前，Econumo 不会保存任何内容。",
+        "confirm": "用 AI 读取",
+        "cancel": "取消",
+        "incomplete": "这份对账单太长，无法完整读取。只读取了前 {count} 笔交易；请用较短的文件导入其余部分。",
+        "currency_mismatch": "这份对账单的币种是 {statement}，账户的币种是 {account}。金额将按原样导入。",
+        "column_date": "日期",
+        "column_description": "说明",
+        "column_amount": "金额"
+      }
     },
     "import_result": {
       "success_title": "导入完成",
@@ -1523,11 +1539,11 @@
             "info_icon_type": "分类的类型：收入或支出",
             "info_icon_currency": "账户的货币",
             "import_files_label": "分析导入文件",
-            "import_files_info": "识别您导入的文件中的各列（日期、金额、收款人等），这样您就不必手动对应。将来读取 PDF 对账单也会使用此开关。",
+            "import_files_info": "识别您导入的文件中的各列（日期、金额、收款人等），这样您就不必手动对应。它还能让 AI 读取 PDF、照片或文本形式的对账单；每个文件都会先征求您的同意。",
             "info_import_files_row": "文件的第一行：列名；若文件没有列名，则为第一笔交易中的文本单元格",
             "info_import_files_types": "每列包含哪类值（日期、数字、文本或为空），以及其中的数字是否包含负数",
             "info_language": "您的语言",
-            "info_import_files_never": "绝不发送：文件的其他行、金额、余额、您的姓名或电子邮箱。",
+            "info_import_files_never": "识别各列绝不会发送文件的其他行、金额、余额、您的姓名或电子邮箱。您选择用 AI 读取的对账单会完整发送，且仅在您确认之后。",
             "suggest_fill_info_new_payee": "如果商户是您尚未建立收款人的知名品牌，会创建一个新的收款人。",
             "suggest_rules_info_new_payee": "建议的规则可以为知名品牌提议一个新的收款人；只有在您保存规则时才会创建。"
           }
@@ -1710,7 +1726,8 @@
       "choose": "选择 CSV 文件",
       "no_file": "我没有",
       "drop_here": "或拖放到这里",
-      "not_csv": "这里只能导入 CSV 文件。"
+      "not_csv": "这里只能导入 CSV 文件。",
+      "hint_statement": "也可以用 PDF、对账单照片或文本文件：经您同意后由 AI 读取。"
     },
     "install_step": {
       "heading": "让 Econumo 触手可及",
@@ -3005,7 +3022,10 @@
       "account_deleted": "该账户已删除。",
       "category_type_mismatch": "类别类型必须与交易类型一致。",
       "day_changed": "这一天的记录已被更改。请刷新后重试。",
-      "cannot_move": "此交易无法移到其他日期。"
+      "cannot_move": "此交易无法移到其他日期。",
+      "statement_unavailable": "无法使用 AI 读取对账单。",
+      "statement_unreadable": "无法读取该对账单。请尝试其他文件，或用其他方式录入交易。",
+      "statement_unsupported": "不支持此文件类型。请使用 PDF、图片（JPEG、PNG、WebP）或文本文件。"
     },
     "recurring": {
       "completed": "这笔定期交易已结束。",

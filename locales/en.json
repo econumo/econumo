@@ -333,6 +333,9 @@
     "import_csv": {
       "menu_item": "Import CSV"
     },
+    "import_file": {
+      "menu_item": "Import file"
+    },
     "export_csv": {
       "menu_item": "Export CSV",
       "error": "Failed to export transactions"
@@ -432,10 +435,12 @@
         "error": {
           "too_big": "This file is larger than 10 MB",
           "empty": "This file is empty",
-          "unreadable": "This file couldn't be read as a spreadsheet (CSV)"
+          "unreadable": "This file couldn't be read as a spreadsheet (CSV)",
+          "unsupported": "This file can't be read. Choose a PDF, a photo (JPEG, PNG or WebP), a text file or a CSV."
         },
         "none": "No file yet",
-        "reading": "Reading your file…"
+        "reading": "Reading your file…",
+        "hint_statement": "CSV, PDF, a photo of a statement or a text file"
       },
       "account": {
         "skipped": "{count} row has no account name and will be skipped | {count} rows have no account name and will be skipped",
@@ -631,7 +636,18 @@
       "change": "Change",
       "done": "Done",
       "names_more": "and {count} more",
-      "status_left_out": "Left out (shared account)"
+      "status_left_out": "Left out (shared account)",
+      "statement": {
+        "title": "Read this statement with AI?",
+        "body": "Econumo can't read this file directly. It can send it to the AI service set up on this server, which turns it into a list of transactions for you to check. The AI will see the whole file, including amounts, dates, descriptions and any names or account numbers on it. Econumo saves nothing until you press Import.",
+        "confirm": "Read with AI",
+        "cancel": "Cancel",
+        "incomplete": "This statement was too long to read in full. Only the first transaction was read; import the rest from a shorter file. | This statement was too long to read in full. Only the first {count} transactions were read; import the rest from a shorter file.",
+        "currency_mismatch": "This statement is in {statement}; the account is in {account}. Amounts are imported as they are.",
+        "column_date": "Date",
+        "column_description": "Description",
+        "column_amount": "Amount"
+      }
     },
     "import_result": {
       "success_title": "Import complete",
@@ -1523,11 +1539,11 @@
             "info_icon_type": "a category's type: income or expense",
             "info_icon_currency": "an account's currency",
             "import_files_label": "Analyze import files",
-            "import_files_info": "Recognizes the columns of a file you import (date, amount, payee and so on), so you don't have to match them by hand. Reading PDF statements will use this switch too.",
+            "import_files_info": "Recognizes the columns of a file you import (date, amount, payee and so on), so you don't have to match them by hand. It also lets you read a PDF, photo or text statement with AI; you are asked for each file.",
             "info_import_files_row": "the file's first row: its column names, or the text cells of the first transaction when the file has none",
             "info_import_files_types": "what kind of values each column holds (dates, numbers, text or nothing) and whether its numbers include negative ones",
             "info_language": "your language",
-            "info_import_files_never": "Never sent: the other rows of the file, amounts, balances, your name or email.",
+            "info_import_files_never": "Choosing columns never sends the file's other rows, amounts, balances, your name or email. A statement you choose to read with AI is sent in full, only after you confirm.",
             "suggest_fill_info_new_payee": "If the merchant is a well-known brand you don't have a payee for yet, a new payee is created.",
             "suggest_rules_info_new_payee": "A suggested rule can propose a new payee for a well-known brand; it's created only when you save the rule."
           }
@@ -1710,7 +1726,8 @@
       "choose": "Choose a CSV file",
       "no_file": "I don't have one",
       "drop_here": "or drop it here",
-      "not_csv": "Only CSV files can be imported here."
+      "not_csv": "Only CSV files can be imported here.",
+      "hint_statement": "A PDF, a photo of a statement or a text file works too: AI reads it once you agree."
     },
     "install_step": {
       "heading": "Keep Econumo one tap away",
@@ -3005,7 +3022,10 @@
       "account_deleted": "This account has been deleted",
       "category_type_mismatch": "The category type must match the transaction type.",
       "day_changed": "This day changed meanwhile. Refresh and try again.",
-      "cannot_move": "This transaction can't be moved to another day."
+      "cannot_move": "This transaction can't be moved to another day.",
+      "statement_unavailable": "Reading statements with AI is not available.",
+      "statement_unreadable": "The statement could not be read. Try another file or enter the transactions another way.",
+      "statement_unsupported": "This file type is not supported. Use a PDF, an image (JPEG, PNG, WebP) or a text file."
     },
     "recurring": {
       "completed": "This recurring transaction has ended.",

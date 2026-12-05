@@ -333,6 +333,9 @@
     "import_csv": {
       "menu_item": "Importar CSV"
     },
+    "import_file": {
+      "menu_item": "Importar archivo"
+    },
     "export_csv": {
       "menu_item": "Exportar CSV",
       "error": "No se pudieron exportar las transacciones"
@@ -432,10 +435,12 @@
         "error": {
           "too_big": "Este archivo supera los 10 MB",
           "empty": "Este archivo está vacío",
-          "unreadable": "Este archivo no se pudo leer como hoja de cálculo (CSV)"
+          "unreadable": "Este archivo no se pudo leer como hoja de cálculo (CSV)",
+          "unsupported": "No se puede leer este archivo. Elige un PDF, una foto (JPEG, PNG o WebP), un archivo de texto o un CSV."
         },
         "none": "Aún no hay archivo",
-        "reading": "Leyendo tu archivo…"
+        "reading": "Leyendo tu archivo…",
+        "hint_statement": "CSV, PDF, una foto de un extracto o un archivo de texto"
       },
       "account": {
         "skipped": "{count} fila no tiene nombre de cuenta y se omitirá | {count} filas no tienen nombre de cuenta y se omitirán",
@@ -631,7 +636,18 @@
       "change": "Cambiar",
       "done": "Listo",
       "names_more": "y {count} más",
-      "status_left_out": "Se omite (cuenta compartida)"
+      "status_left_out": "Se omite (cuenta compartida)",
+      "statement": {
+        "title": "¿Leer este extracto con IA?",
+        "body": "Econumo no puede leer este archivo directamente. Puede enviarlo al servicio de IA configurado en este servidor, que lo convierte en una lista de transacciones para que las revises. La IA verá todo el archivo, incluidos importes, fechas, descripciones y los nombres o números de cuenta que aparezcan. Econumo no guarda nada hasta que pulses Importar.",
+        "confirm": "Leer con IA",
+        "cancel": "Cancelar",
+        "incomplete": "Este extracto era demasiado largo para leerlo entero. Solo se leyó la primera transacción; importa el resto desde un archivo más corto. | Este extracto era demasiado largo para leerlo entero. Solo se leyeron las primeras {count} transacciones; importa el resto desde un archivo más corto.",
+        "currency_mismatch": "Este extracto está en {statement}; la cuenta está en {account}. Los importes se importan tal cual.",
+        "column_date": "Fecha",
+        "column_description": "Descripción",
+        "column_amount": "Importe"
+      }
     },
     "import_result": {
       "success_title": "Importación completada",
@@ -1523,11 +1539,11 @@
             "info_icon_type": "el tipo de una categoría: ingreso o gasto",
             "info_icon_currency": "la moneda de una cuenta",
             "import_files_label": "Analizar archivos importados",
-            "import_files_info": "Reconoce las columnas de un archivo que importas (fecha, importe, beneficiario, etc.), para que no tengas que asignarlas a mano. La lectura de extractos en PDF también usará este interruptor.",
+            "import_files_info": "Reconoce las columnas de un archivo que importas (fecha, importe, beneficiario, etc.), para que no tengas que asignarlas a mano. También te permite leer con IA un extracto en PDF, foto o texto; se te pregunta por cada archivo.",
             "info_import_files_row": "la primera fila del archivo: los nombres de sus columnas o, si no los tiene, las celdas de texto de la primera transacción",
             "info_import_files_types": "qué tipo de valores contiene cada columna (fechas, números, texto o nada) y si sus números incluyen negativos",
             "info_language": "tu idioma",
-            "info_import_files_never": "Nunca se envían: las demás filas del archivo, importes, saldos, tu nombre ni tu correo electrónico.",
+            "info_import_files_never": "Reconocer las columnas nunca envía las demás filas del archivo, importes, saldos, tu nombre ni tu correo electrónico. Un extracto que eliges leer con IA se envía completo, solo después de que lo confirmes.",
             "suggest_fill_info_new_payee": "Si el comercio es una marca conocida para la que aún no tienes beneficiario, se crea uno nuevo.",
             "suggest_rules_info_new_payee": "Una regla sugerida puede proponer un nuevo beneficiario para una marca conocida; solo se crea cuando guardas la regla."
           }
@@ -1710,7 +1726,8 @@
       "choose": "Elegir un archivo CSV",
       "no_file": "No tengo ninguno",
       "drop_here": "o suéltalo aquí",
-      "not_csv": "Aquí solo se pueden importar archivos CSV."
+      "not_csv": "Aquí solo se pueden importar archivos CSV.",
+      "hint_statement": "También sirve un PDF, una foto de un extracto o un archivo de texto: la IA lo lee cuando des tu permiso."
     },
     "install_step": {
       "heading": "Econumo a un toque",
@@ -3005,7 +3022,10 @@
       "account_deleted": "Esta cuenta ha sido eliminada.",
       "category_type_mismatch": "El tipo de categoría debe coincidir con el tipo de transacción.",
       "day_changed": "Este día cambió mientras tanto. Actualiza e inténtalo de nuevo.",
-      "cannot_move": "Esta transacción no se puede mover a otro día."
+      "cannot_move": "Esta transacción no se puede mover a otro día.",
+      "statement_unavailable": "La lectura de extractos con IA no está disponible.",
+      "statement_unreadable": "No se pudo leer el extracto. Prueba con otro archivo o introduce las transacciones de otra forma.",
+      "statement_unsupported": "Este tipo de archivo no es compatible. Usa un PDF, una imagen (JPEG, PNG, WebP) o un archivo de texto."
     },
     "recurring": {
       "completed": "Esta transacción recurrente ha finalizado.",

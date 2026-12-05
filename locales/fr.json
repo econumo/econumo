@@ -333,6 +333,9 @@
     "import_csv": {
       "menu_item": "Importer un CSV"
     },
+    "import_file": {
+      "menu_item": "Importer un fichier"
+    },
     "export_csv": {
       "menu_item": "Exporter en CSV",
       "error": "Échec de l’export des transactions"
@@ -432,10 +435,12 @@
         "error": {
           "too_big": "Ce fichier dépasse 10 Mo",
           "empty": "Ce fichier est vide",
-          "unreadable": "Ce fichier n’a pas pu être lu comme un tableur (CSV)"
+          "unreadable": "Ce fichier n’a pas pu être lu comme un tableur (CSV)",
+          "unsupported": "Ce fichier ne peut pas être lu. Choisissez un PDF, une photo (JPEG, PNG ou WebP), un fichier texte ou un CSV."
         },
         "none": "Pas encore de fichier",
-        "reading": "Lecture de votre fichier…"
+        "reading": "Lecture de votre fichier…",
+        "hint_statement": "CSV, PDF, une photo de relevé ou un fichier texte"
       },
       "account": {
         "skipped": "{count} ligne n’a pas de nom de compte et sera ignorée | {count} lignes n’ont pas de nom de compte et seront ignorées",
@@ -631,7 +636,18 @@
       "change": "Modifier",
       "done": "Terminé",
       "names_more": "et {count} de plus",
-      "status_left_out": "Ignoré (compte partagé)"
+      "status_left_out": "Ignoré (compte partagé)",
+      "statement": {
+        "title": "Lire ce relevé avec l’IA ?",
+        "body": "Econumo ne peut pas lire ce fichier directement. Il peut l’envoyer au service d’IA configuré sur ce serveur, qui le transforme en une liste de transactions à vérifier. L’IA verra l’intégralité du fichier, y compris les montants, les dates, les descriptions ainsi que les noms ou numéros de compte qui y figurent. Econumo n’enregistre rien tant que vous n’appuyez pas sur Importer.",
+        "confirm": "Lire avec l’IA",
+        "cancel": "Annuler",
+        "incomplete": "Ce relevé était trop long pour être lu en entier. Seule la première transaction a été lue ; importez le reste à partir d’un fichier plus court. | Ce relevé était trop long pour être lu en entier. Seules les {count} premières transactions ont été lues ; importez le reste à partir d’un fichier plus court.",
+        "currency_mismatch": "Ce relevé est en {statement} ; le compte est en {account}. Les montants sont importés tels quels.",
+        "column_date": "Date",
+        "column_description": "Description",
+        "column_amount": "Montant"
+      }
     },
     "import_result": {
       "success_title": "Import terminé",
@@ -1523,11 +1539,11 @@
             "info_icon_type": "le type d’une catégorie : revenu ou dépense",
             "info_icon_currency": "la devise d’un compte",
             "import_files_label": "Analyser les fichiers importés",
-            "import_files_info": "Reconnaît les colonnes d’un fichier que vous importez (date, montant, bénéficiaire, etc.), pour que vous n’ayez pas à les associer à la main. La lecture des relevés PDF utilisera aussi ce bouton.",
+            "import_files_info": "Reconnaît les colonnes d’un fichier que vous importez (date, montant, bénéficiaire, etc.), pour que vous n’ayez pas à les associer à la main. Il permet aussi de faire lire par l’IA un relevé en PDF, en photo ou en texte ; la question est posée pour chaque fichier.",
             "info_import_files_row": "la première ligne du fichier : ses noms de colonnes ou, s’il n’en a pas, les cellules de texte de la première transaction",
             "info_import_files_types": "le type de valeurs de chaque colonne (dates, nombres, texte ou rien) et si ses nombres comportent des valeurs négatives",
             "info_language": "votre langue",
-            "info_import_files_never": "Jamais envoyés : les autres lignes du fichier, montants, soldes, votre nom ou votre e-mail.",
+            "info_import_files_never": "La reconnaissance des colonnes n’envoie jamais les autres lignes du fichier, montants, soldes, votre nom ni votre e-mail. Un relevé que vous choisissez de faire lire par l’IA est envoyé en entier, seulement après votre confirmation.",
             "suggest_fill_info_new_payee": "Si le commerçant est une marque connue pour laquelle vous n’avez pas encore de bénéficiaire, un nouveau bénéficiaire est créé.",
             "suggest_rules_info_new_payee": "Une règle suggérée peut proposer un nouveau bénéficiaire pour une marque connue ; il n’est créé que lorsque vous enregistrez la règle."
           }
@@ -1710,7 +1726,8 @@
       "choose": "Choisir un fichier CSV",
       "no_file": "Je n'en ai pas",
       "drop_here": "ou déposez-le ici",
-      "not_csv": "Seuls les fichiers CSV peuvent être importés ici."
+      "not_csv": "Seuls les fichiers CSV peuvent être importés ici.",
+      "hint_statement": "Un PDF, une photo de relevé ou un fichier texte conviennent aussi : l’IA le lit une fois que vous avez donné votre accord."
     },
     "install_step": {
       "heading": "Econumo à portée de main",
@@ -3005,7 +3022,10 @@
       "account_deleted": "Ce compte a été supprimé.",
       "category_type_mismatch": "Le type de catégorie doit correspondre au type de transaction.",
       "day_changed": "Cette journée a été modifiée entre-temps. Actualisez et réessayez.",
-      "cannot_move": "Cette transaction ne peut pas être déplacée vers un autre jour."
+      "cannot_move": "Cette transaction ne peut pas être déplacée vers un autre jour.",
+      "statement_unavailable": "La lecture des relevés par l'IA n'est pas disponible.",
+      "statement_unreadable": "Le relevé n'a pas pu être lu. Essayez un autre fichier ou saisissez les transactions autrement.",
+      "statement_unsupported": "Ce type de fichier n'est pas pris en charge. Utilisez un PDF, une image (JPEG, PNG, WebP) ou un fichier texte."
     },
     "recurring": {
       "completed": "Cette transaction récurrente est terminée.",

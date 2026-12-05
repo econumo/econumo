@@ -236,10 +236,11 @@ func New(deps Deps) http.Handler {
 	}
 	overrides := map[string]any{
 		// Whether an AI provider is configured for the client integration.
-		"AI_ENABLED":           deps.Cfg.AIEnabled,
-		"AI_DECISIONS_ENABLED": deps.Cfg.AIDecisionsEnabled,
-		"ALLOW_REGISTRATION":   deps.Cfg.AllowRegistration,
-		"PASSWORD_LOGIN":       !deps.Cfg.PasswordLoginDisabled,
+		"AI_ENABLED":            deps.Cfg.AIEnabled,
+		"AI_DECISIONS_ENABLED":  deps.Cfg.AIDecisionsEnabled,
+		"AI_STATEMENTS_ENABLED": deps.Cfg.AIStatementsEnabled,
+		"ALLOW_REGISTRATION":    deps.Cfg.AllowRegistration,
+		"PASSWORD_LOGIN":        !deps.Cfg.PasswordLoginDisabled,
 		// The SPA posts feedback straight to the econumo.com collector, so a
 		// self-hosting admin can hide the form.
 		"FEEDBACK": !deps.Cfg.FeedbackDisabled,

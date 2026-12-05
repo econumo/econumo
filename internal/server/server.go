@@ -147,6 +147,8 @@ type Seams struct {
 	ImportsJobRunner func(func())
 	// TransactionCompleter replaces the AI provider the CSV column guesser asks.
 	TransactionCompleter apptransaction.Completer
+	// TransactionStatementReader replaces the AI provider that reads statement files.
+	TransactionStatementReader apptransaction.StatementCompleter
 }
 
 // OnboardingService returns the onboarding service wired exactly as serve wires
@@ -250,7 +252,8 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		// One icon review per CSV import, apart from the savings job's allowance.
 		apponboarding.RateScopeIcons: 20,
 		// The CSV import wizard asks once per parsed file.
-		apptransaction.RateScopeImportColumns: 20,
+		apptransaction.RateScopeImportColumns:   20,
+		apptransaction.RateScopeImportStatement: 10,
 		// No per-key cap: the caller of start-login/start-link is anonymous
 		// until the provider answers. The per-IP per-minute cap applies.
 		appoauth.RateScopeOAuthStart: 0,
@@ -261,13 +264,14 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	limiterIPExempt := map[string]bool{
 		// One user's own limit could fill the cap for a household behind one IP, and
 		// their effects stay inside the caller's account.
-		appimports.RateScopeIngest:            true,
-		appimports.RateScopePreviewRule:       true,
-		appimports.RateScopeSuggest:           true,
-		apponboarding.RateScopeClassify:       true,
-		apponboarding.RateScopeIcons:          true,
-		apponboarding.RateScopeSuggestIcon:    true,
-		apptransaction.RateScopeImportColumns: true,
+		appimports.RateScopeIngest:              true,
+		appimports.RateScopePreviewRule:         true,
+		appimports.RateScopeSuggest:             true,
+		apponboarding.RateScopeClassify:         true,
+		apponboarding.RateScopeIcons:            true,
+		apponboarding.RateScopeSuggestIcon:      true,
+		apptransaction.RateScopeImportColumns:   true,
+		apptransaction.RateScopeImportStatement: true,
 	}
 	// Ceilings per email address across all client IPs, above the per-address-and-IP
 	// limits. Reset and confirm-email take a 6-digit code, so their guess budget stays
@@ -538,6 +542,11 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		transactionSvc.SetColumnAdvisor(seams.TransactionCompleter, NewTransactionAIFacts(userRepo, clk), authLimiter)
 	} else if cfg.AIEnabled {
 		transactionSvc.SetColumnAdvisor(aiClient, NewTransactionAIFacts(userRepo, clk), authLimiter)
+	}
+	if seams.TransactionStatementReader != nil {
+		transactionSvc.SetStatementReader(seams.TransactionStatementReader, NewTransactionAIFacts(userRepo, clk), authLimiter)
+	} else if cfg.AIStatementsEnabled {
+		transactionSvc.SetStatementReader(aiClient, NewTransactionAIFacts(userRepo, clk), authLimiter)
 	}
 	transactionHandlers := handlertransaction.NewHandlers(transactionSvc)
 

@@ -955,6 +955,29 @@ func TestLoad_AIDSN(t *testing.T) {
 	}
 }
 
+func TestConfig_AIStatementsEnabled(t *testing.T) {
+	for dsn, want := range map[string]bool{
+		"openrouter://k@openrouter.ai?model=m":          true,
+		"econumo://billing.econumo.com?model=m":         true,
+		"openai://k@api.openai.com?model=m":             false,
+		"anthropic://k@api.anthropic.com?model=m":       false,
+		"openrouter://k@openrouter.ai?decision_model=d": false,
+		"": false,
+	} {
+		t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+		t.Setenv("ECONUMO_ADMIN_PORT", "9090")
+		t.Setenv("ECONUMO_ADMIN_TOKEN", "0123456789abcdef0123456789abcdef")
+		t.Setenv("ECONUMO_AI_DSN", dsn)
+		c, err := Load()
+		if err != nil {
+			t.Fatalf("%q: %v", dsn, err)
+		}
+		if c.AIStatementsEnabled != want {
+			t.Errorf("%q: AIStatementsEnabled = %v, want %v", dsn, c.AIStatementsEnabled, want)
+		}
+	}
+}
+
 func TestLoad_AIFlags(t *testing.T) {
 	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
 	t.Setenv("ECONUMO_AI_DSN", "openrouter://k@openrouter.ai?decision_model=d")

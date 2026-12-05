@@ -7,6 +7,7 @@ import { RouterPage } from '@/app/router-pages'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { ExportCsvDialog } from '@/features/transactions/ExportCsvDialog'
 import { ImportWizard, type RetryFailedChunks } from '@/features/csvImport/ImportWizard'
+import { useStatementsOffered } from '@/features/csvImport/useStatementsOffered'
 import type { ImportResult } from '@/features/csvImport/upload'
 import { ImportResultDialog } from '@/features/transactions/ImportResultDialog'
 import { apiErrorMessage } from '@/lib/apiError'
@@ -86,6 +87,7 @@ function TransactionImportRows() {
 export function ImportsDataPage() {
   const { t } = useTranslation()
   const online = useOnline()
+  const statementsOffered = useStatementsOffered()
   const [exportOpen, setExportOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [importResult, setImportResult] = useState<ImportResult | null>(null)
@@ -97,7 +99,7 @@ export function ImportsDataPage() {
       backTo={RouterPage.SETTINGS}
     >
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
-        <ActionRow label={t('settings.import_csv.menu_item')} onClick={() => setImportOpen(true)} disabled={!online} />
+        <ActionRow label={t(statementsOffered ? 'settings.import_file.menu_item' : 'settings.import_csv.menu_item')} onClick={() => setImportOpen(true)} disabled={!online} />
         <ActionRow label={t('settings.export_csv.menu_item')} onClick={() => setExportOpen(true)} disabled={!online} />
         <TransactionImportRows />
       </div>
