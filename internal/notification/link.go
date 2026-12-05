@@ -281,7 +281,7 @@ func hashChallenge(pairingID vo.Id, code string) string {
 func cleanDisplayName(s string, n int) string {
 	r := make([]rune, 0, len(s))
 	for _, c := range s {
-		if unicode.IsControl(c) || c == utf8.RuneError {
+		if unicode.IsControl(c) || unicode.Is(unicode.Cf, c) || c == utf8.RuneError {
 			continue
 		}
 		r = append(r, c)

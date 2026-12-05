@@ -345,3 +345,10 @@ func TestSettings_ReconnectNeededForAnotherBot(t *testing.T) {
 		t.Fatalf("settings = %+v, err %v", st.Telegram, err)
 	}
 }
+
+func TestCleanDisplayName_DropsControlAndFormatCharacters(t *testing.T) {
+	got := notification.CleanDisplayNameForTest(" Ali‮ce​\x07 ⁦Bob⁩ ", 64)
+	if got != "Alice Bob" {
+		t.Fatalf("cleaned = %q, want %q", got, "Alice Bob")
+	}
+}

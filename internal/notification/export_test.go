@@ -31,3 +31,5 @@ func (s *Service) BotKnownForTest() bool {
 	_, ok := s.currentBot()
 	return ok
 }
+
+var CleanDisplayNameForTest = cleanDisplayName
