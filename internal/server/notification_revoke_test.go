@@ -18,8 +18,8 @@ func TestReclaim_RevokesTelegram(t *testing.T) {
 	if err := h.db.Raw.QueryRow(`SELECT id FROM users`).Scan(&uid); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.db.Raw.Exec(h.db.Rebind(`INSERT INTO telegram_links (id, user_id, bot_id, chat_id, display_name, connected_at)
-		VALUES (?, ?, 777, 1001, 'Chat', '2026-12-01 00:00:00')`), vo.NewId().String(), uid); err != nil {
+	if _, err := h.db.Raw.Exec(h.db.Rebind(`INSERT INTO notification_destinations (id, user_id, provider, address, sender_instance_id, display_name, connected_at)
+		VALUES (?, ?, 'telegram', '1001', '777', 'Chat', '2026-12-01 00:00:00')`), vo.NewId().String(), uid); err != nil {
 		t.Fatal(err)
 	}
 	if got, body := h.post("/api/v1/user/remind-password", map[string]string{"username": email}); got != http.StatusOK {
@@ -35,7 +35,7 @@ func TestReclaim_RevokesTelegram(t *testing.T) {
 		t.Fatalf("reset = %d: %s", got, body)
 	}
 	var n int
-	if err := h.db.Raw.QueryRow(h.db.Rebind(`SELECT COUNT(*) FROM telegram_links WHERE user_id = ?`), uid).Scan(&n); err != nil {
+	if err := h.db.Raw.QueryRow(h.db.Rebind(`SELECT COUNT(*) FROM notification_destinations WHERE user_id = ?`), uid).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n != 0 {

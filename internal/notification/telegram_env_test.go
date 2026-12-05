@@ -43,7 +43,7 @@ type tgEnv struct {
 	users    *fakeUsers
 	client   *telegram.Fake
 	repo     *notificationrepo.Repo
-	tg       *notificationrepo.TelegramRepo
+	tg       tgStore
 	lease    *notificationrepo.Lease
 	clock    *movingClock
 	alice    vo.Id
@@ -63,7 +63,7 @@ func newTgEnv(t *testing.T) *tgEnv {
 		users:  newFakeUsers(),
 		client: telegram.NewFake(tgBot),
 		repo:   notificationrepo.NewRepo(db.Engine, db.TX),
-		tg:     notificationrepo.NewTelegramRepo(db.Engine, db.TX),
+		tg:     newTgStore(notificationrepo.NewDestinationRepo(db.Engine, db.TX)),
 		lease:  notificationrepo.NewLease(db.Engine, db.TX),
 		clock:  &movingClock{tgNow},
 		alice:  vo.MustParseId(f.User(fixture.User{Email: "alice@example.test"})),
@@ -74,7 +74,7 @@ func newTgEnv(t *testing.T) *tgEnv {
 	e.users.sessions[e.aliceSes] = e.alice
 	e.users.sessions[e.bobSes] = e.bob
 	e.svc = notification.NewService(notification.Deps{
-		Repo: e.repo, Telegram: e.tg, Users: e.users, Tx: db.TX, Clock: e.clock,
+		Repo: e.repo, Destinations: e.tg.r, Users: e.users, Tx: db.TX, Clock: e.clock,
 		TelegramAvailable: true, TelegramClient: e.client,
 		Background: func(f func()) { f() },
 	})
@@ -137,7 +137,7 @@ var challengeRe = regexp.MustCompile(`\b\d{6}\b`)
 
 // pair walks a user through the deep link and /start, returning the pending
 // pairing and the challenge the bot sent.
-func (e *tgEnv) pair(t *testing.T, userID, tokenID vo.Id, chatID int64) (*model.TelegramPairing, string) {
+func (e *tgEnv) pair(t *testing.T, userID, tokenID vo.Id, chatID int64) (*tgPairing, string) {
 	t.Helper()
 	code := e.createCode(t, userID, tokenID)
 	before := len(e.client.Sent())
@@ -158,7 +158,7 @@ func (e *tgEnv) pair(t *testing.T, userID, tokenID vo.Id, chatID int64) (*model.
 	return p, challenge
 }
 
-func (e *tgEnv) connect(t *testing.T, userID, tokenID vo.Id, chatID int64) *model.TelegramLink {
+func (e *tgEnv) connect(t *testing.T, userID, tokenID vo.Id, chatID int64) *tgLink {
 	t.Helper()
 	p, challenge := e.pair(t, userID, tokenID, chatID)
 	if _, err := e.svc.ConfirmTelegramLink(context.Background(), userID, tokenID,
@@ -190,7 +190,7 @@ func (e *tgEnv) pendingDelivery(t *testing.T, userID, linkID vo.Id) vo.Id {
 		t.Fatal(err)
 	}
 	if err := e.repo.InsertDelivery(ctx, model.Delivery{
-		NotificationID: n.ID, Channel: model.ChannelTelegram, LinkID: linkID,
+		NotificationID: n.ID, Provider: model.ProviderTelegram, DestinationID: linkID,
 		Status: model.DeliveryPending, NextAttemptAt: tgNow,
 	}); err != nil {
 		t.Fatal(err)

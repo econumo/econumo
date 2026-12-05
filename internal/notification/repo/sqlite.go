@@ -100,8 +100,8 @@ func (sqliteQuerier) ListNotificationDeliveries(ctx context.Context, db backend.
 	return sqlitegen.New(db).ListNotificationDeliveries(ctx, v)
 }
 
-func (sqliteQuerier) SkipPendingDeliveriesForLink(ctx context.Context, db backend.DBTX, v string) error {
-	return sqlitegen.New(db).SkipPendingDeliveriesForLink(ctx, v)
+func (sqliteQuerier) SkipPendingDeliveriesForDestination(ctx context.Context, db backend.DBTX, v string) error {
+	return sqlitegen.New(db).SkipPendingDeliveriesForDestination(ctx, v)
 }
 
 func (sqliteQuerier) AcquireNotificationLease(ctx context.Context, db backend.DBTX, p sqlitegen.AcquireNotificationLeaseParams) (int64, error) {
@@ -116,86 +116,82 @@ func (sqliteQuerier) FenceNotificationLease(ctx context.Context, db backend.DBTX
 	return sqlitegen.New(db).FenceNotificationLease(ctx, p)
 }
 
-func (sqliteQuerier) GetTelegramLinkByUser(ctx context.Context, db backend.DBTX, v string) (sqlitegen.TelegramLink, error) {
-	return sqlitegen.New(db).GetTelegramLinkByUser(ctx, v)
+func (sqliteQuerier) ListNotificationDestinationsByUser(ctx context.Context, db backend.DBTX, p sqlitegen.ListNotificationDestinationsByUserParams) ([]sqlitegen.NotificationDestination, error) {
+	return sqlitegen.New(db).ListNotificationDestinationsByUser(ctx, p)
 }
 
-func (sqliteQuerier) GetTelegramLinkByChat(ctx context.Context, db backend.DBTX, p sqlitegen.GetTelegramLinkByChatParams) (sqlitegen.TelegramLink, error) {
-	return sqlitegen.New(db).GetTelegramLinkByChat(ctx, p)
+func (sqliteQuerier) GetNotificationDestination(ctx context.Context, db backend.DBTX, v string) (sqlitegen.NotificationDestination, error) {
+	return sqlitegen.New(db).GetNotificationDestination(ctx, v)
 }
 
-func (sqliteQuerier) InsertTelegramLink(ctx context.Context, db backend.DBTX, p sqlitegen.InsertTelegramLinkParams) error {
-	return sqlitegen.New(db).InsertTelegramLink(ctx, p)
+func (sqliteQuerier) GetNotificationDestinationByAddress(ctx context.Context, db backend.DBTX, p sqlitegen.GetNotificationDestinationByAddressParams) (sqlitegen.NotificationDestination, error) {
+	return sqlitegen.New(db).GetNotificationDestinationByAddress(ctx, p)
 }
 
-func (sqliteQuerier) DeleteTelegramLinkByUser(ctx context.Context, db backend.DBTX, v string) error {
-	return sqlitegen.New(db).DeleteTelegramLinkByUser(ctx, v)
+func (sqliteQuerier) ListNotificationDestinationIDsByAddress(ctx context.Context, db backend.DBTX, p sqlitegen.ListNotificationDestinationIDsByAddressParams) ([]string, error) {
+	return sqlitegen.New(db).ListNotificationDestinationIDsByAddress(ctx, p)
 }
 
-func (sqliteQuerier) DeleteTelegramLinkByChat(ctx context.Context, db backend.DBTX, v int64) error {
-	return sqlitegen.New(db).DeleteTelegramLinkByChat(ctx, v)
+func (sqliteQuerier) InsertNotificationDestination(ctx context.Context, db backend.DBTX, p sqlitegen.InsertNotificationDestinationParams) error {
+	return sqlitegen.New(db).InsertNotificationDestination(ctx, p)
 }
 
-func (sqliteQuerier) DeleteTelegramLink(ctx context.Context, db backend.DBTX, v string) error {
-	return sqlitegen.New(db).DeleteTelegramLink(ctx, v)
+func (sqliteQuerier) DeleteNotificationDestination(ctx context.Context, db backend.DBTX, v string) error {
+	return sqlitegen.New(db).DeleteNotificationDestination(ctx, v)
 }
 
-func (sqliteQuerier) PutTelegramLinkCode(ctx context.Context, db backend.DBTX, p sqlitegen.PutTelegramLinkCodeParams) error {
-	return sqlitegen.New(db).PutTelegramLinkCode(ctx, p)
+func (sqliteQuerier) DeleteNotificationDestinationsByUser(ctx context.Context, db backend.DBTX, v string) error {
+	return sqlitegen.New(db).DeleteNotificationDestinationsByUser(ctx, v)
 }
 
-func (sqliteQuerier) ConsumeTelegramLinkCode(ctx context.Context, db backend.DBTX, p sqlitegen.ConsumeTelegramLinkCodeParams) (sqlitegen.ConsumeTelegramLinkCodeRow, error) {
-	return sqlitegen.New(db).ConsumeTelegramLinkCode(ctx, p)
+func (sqliteQuerier) DeleteNotificationVerificationByStage(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationVerificationByStageParams) error {
+	return sqlitegen.New(db).DeleteNotificationVerificationByStage(ctx, p)
 }
 
-func (sqliteQuerier) DeleteTelegramLinkCodeByUser(ctx context.Context, db backend.DBTX, v string) error {
-	return sqlitegen.New(db).DeleteTelegramLinkCodeByUser(ctx, v)
+func (sqliteQuerier) InsertNotificationVerification(ctx context.Context, db backend.DBTX, p sqlitegen.InsertNotificationVerificationParams) error {
+	return sqlitegen.New(db).InsertNotificationVerification(ctx, p)
 }
 
-func (sqliteQuerier) DeleteExpiredTelegramLinkCodes(ctx context.Context, db backend.DBTX, v time.Time) error {
-	return sqlitegen.New(db).DeleteExpiredTelegramLinkCodes(ctx, v)
+func (sqliteQuerier) GetNotificationVerificationByStage(ctx context.Context, db backend.DBTX, p sqlitegen.GetNotificationVerificationByStageParams) (sqlitegen.NotificationVerification, error) {
+	return sqlitegen.New(db).GetNotificationVerificationByStage(ctx, p)
 }
 
-func (sqliteQuerier) PutTelegramPairing(ctx context.Context, db backend.DBTX, p sqlitegen.PutTelegramPairingParams) error {
-	return sqlitegen.New(db).PutTelegramPairing(ctx, p)
+func (sqliteQuerier) ConsumeNotificationToken(ctx context.Context, db backend.DBTX, p sqlitegen.ConsumeNotificationTokenParams) (sqlitegen.ConsumeNotificationTokenRow, error) {
+	return sqlitegen.New(db).ConsumeNotificationToken(ctx, p)
 }
 
-func (sqliteQuerier) GetTelegramPairingByUser(ctx context.Context, db backend.DBTX, v string) (sqlitegen.TelegramPairing, error) {
-	return sqlitegen.New(db).GetTelegramPairingByUser(ctx, v)
+func (sqliteQuerier) DeleteNotificationVerification(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationVerificationParams) error {
+	return sqlitegen.New(db).DeleteNotificationVerification(ctx, p)
 }
 
-func (sqliteQuerier) DeleteTelegramPairing(ctx context.Context, db backend.DBTX, v string) error {
-	return sqlitegen.New(db).DeleteTelegramPairing(ctx, v)
+func (sqliteQuerier) BumpNotificationChallengeAttempts(ctx context.Context, db backend.DBTX, p sqlitegen.BumpNotificationChallengeAttemptsParams) (int16, error) {
+	return sqlitegen.New(db).BumpNotificationChallengeAttempts(ctx, p)
 }
 
-func (sqliteQuerier) DeleteTelegramPairingsForChat(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteTelegramPairingsForChatParams) error {
-	return sqlitegen.New(db).DeleteTelegramPairingsForChat(ctx, p)
+func (sqliteQuerier) DeleteNotificationChallengesForAddress(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationChallengesForAddressParams) error {
+	return sqlitegen.New(db).DeleteNotificationChallengesForAddress(ctx, p)
 }
 
-func (sqliteQuerier) DeleteTelegramPairingByUser(ctx context.Context, db backend.DBTX, v string) error {
-	return sqlitegen.New(db).DeleteTelegramPairingByUser(ctx, v)
+func (sqliteQuerier) DeleteNotificationVerificationsByUser(ctx context.Context, db backend.DBTX, v string) error {
+	return sqlitegen.New(db).DeleteNotificationVerificationsByUser(ctx, v)
 }
 
-func (sqliteQuerier) BumpTelegramPairingAttempts(ctx context.Context, db backend.DBTX, v string) (int16, error) {
-	return sqlitegen.New(db).BumpTelegramPairingAttempts(ctx, v)
+func (sqliteQuerier) DeleteExpiredNotificationVerifications(ctx context.Context, db backend.DBTX, v time.Time) error {
+	return sqlitegen.New(db).DeleteExpiredNotificationVerifications(ctx, v)
 }
 
-func (sqliteQuerier) DeleteExpiredTelegramPairings(ctx context.Context, db backend.DBTX, v time.Time) error {
-	return sqlitegen.New(db).DeleteExpiredTelegramPairings(ctx, v)
+func (sqliteQuerier) GetNotificationCursor(ctx context.Context, db backend.DBTX, p sqlitegen.GetNotificationCursorParams) (sqlitegen.NotificationCursor, error) {
+	return sqlitegen.New(db).GetNotificationCursor(ctx, p)
 }
 
-func (sqliteQuerier) GetTelegramBotState(ctx context.Context, db backend.DBTX, v int64) (sqlitegen.TelegramBotState, error) {
-	return sqlitegen.New(db).GetTelegramBotState(ctx, v)
+func (sqliteQuerier) PutNotificationCursor(ctx context.Context, db backend.DBTX, p sqlitegen.PutNotificationCursorParams) error {
+	return sqlitegen.New(db).PutNotificationCursor(ctx, p)
 }
 
-func (sqliteQuerier) PutTelegramBotState(ctx context.Context, db backend.DBTX, p sqlitegen.PutTelegramBotStateParams) error {
-	return sqlitegen.New(db).PutTelegramBotState(ctx, p)
+func (sqliteQuerier) DeleteNotificationCursor(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationCursorParams) error {
+	return sqlitegen.New(db).DeleteNotificationCursor(ctx, p)
 }
 
-func (sqliteQuerier) DeleteTelegramBotState(ctx context.Context, db backend.DBTX, v int64) error {
-	return sqlitegen.New(db).DeleteTelegramBotState(ctx, v)
-}
-
-func (sqliteQuerier) ListTelegramLinkIDsByUserOrChat(ctx context.Context, db backend.DBTX, p sqlitegen.ListTelegramLinkIDsByUserOrChatParams) ([]string, error) {
-	return sqlitegen.New(db).ListTelegramLinkIDsByUserOrChat(ctx, p)
+func (sqliteQuerier) SkipPendingDeliveriesForUserDestinations(ctx context.Context, db backend.DBTX, v string) error {
+	return sqlitegen.New(db).SkipPendingDeliveriesForUserDestinations(ctx, v)
 }

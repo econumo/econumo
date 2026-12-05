@@ -68,7 +68,7 @@ func TestRepo_Deliveries(t *testing.T) {
 
 	got, err := e.repo.Deliveries(ctx, n.ID)
 	mustNoErr(t, err)
-	if len(got) != 1 || got[0].Channel != model.ChannelTelegram || got[0].LinkID != d.LinkID || got[0].Status != model.DeliveryPending {
+	if len(got) != 1 || got[0].Provider != model.ProviderTelegram || got[0].DestinationID != d.DestinationID || got[0].Status != model.DeliveryPending {
 		t.Fatalf("deliveries = %+v", got)
 	}
 	none, err := e.repo.Deliveries(ctx, vo.NewId())

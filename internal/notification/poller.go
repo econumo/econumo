@@ -55,7 +55,8 @@ func (p *Poller) RunOnce(ctx context.Context, fence func(context.Context) error)
 	if !ok || s.client == nil {
 		return ErrBotUnknown
 	}
-	offset, updatedAt, err := s.telegram.Offset(ctx, bot.ID)
+	instance := telegramInstance(bot.ID)
+	offset, updatedAt, err := s.destinations.Cursor(ctx, model.ProviderTelegram, instance)
 	if err != nil {
 		return err
 	}
@@ -66,7 +67,7 @@ func (p *Poller) RunOnce(ctx context.Context, fence func(context.Context) error)
 				if err := fence(ctx); err != nil {
 					return err
 				}
-				return s.telegram.ClearOffset(ctx, bot.ID)
+				return s.destinations.ClearCursor(ctx, model.ProviderTelegram, instance)
 			}); err != nil {
 				return err
 			}
@@ -96,7 +97,7 @@ func (p *Poller) RunOnce(ctx context.Context, fence func(context.Context) error)
 			if err := fence(ctx); err != nil {
 				return err
 			}
-			stored, at, err := s.telegram.Offset(ctx, bot.ID)
+			stored, at, err := s.destinations.Cursor(ctx, model.ProviderTelegram, instance)
 			if err != nil {
 				return err
 			}
@@ -109,7 +110,7 @@ func (p *Poller) RunOnce(ctx context.Context, fence func(context.Context) error)
 					return err
 				}
 			}
-			return s.telegram.SetOffset(ctx, bot.ID, u.ID+1, s.clock.Now())
+			return s.destinations.SetCursor(ctx, model.ProviderTelegram, instance, u.ID+1, s.clock.Now())
 		}); err != nil {
 			if handleFailed && ctx.Err() == nil && !errors.Is(err, ErrLeaseLost) {
 				p.countFailure(u.ID)
@@ -160,7 +161,7 @@ func (s *Service) handleUpdate(ctx context.Context, bot telegram.Bot, u telegram
 func (s *Service) startPairing(ctx context.Context, bot telegram.Bot, u telegram.Update, code string) ([]botReply, error) {
 	now := s.clock.Now()
 	expired := []botReply{{chatID: u.ChatID, key: "notifications.telegram.expired"}}
-	userID, gen, ok, err := s.telegram.ConsumeCode(ctx, hashSecret(code), now)
+	userID, gen, ok, err := s.destinations.ConsumeToken(ctx, model.ProviderTelegram, hashSecret(code), now)
 	if err != nil {
 		return nil, err
 	}
@@ -184,12 +185,13 @@ func (s *Service) startPairing(ctx context.Context, bot telegram.Bot, u telegram
 		return nil, err
 	}
 	id := vo.NewId()
-	if err := s.telegram.PutPairing(ctx, model.TelegramPairing{
-		ID: id, UserID: userID, BotID: bot.ID, ChatID: u.ChatID,
-		DisplayName:   cleanDisplayName(u.FromName, displayNameRunes),
-		ChallengeHash: hashChallenge(id, challenge),
-		Generation:    gen,
-		ExpiresAt:     now.Add(pairingTTL),
+	if err := s.destinations.PutVerification(ctx, model.Verification{
+		ID: id, UserID: userID, Provider: model.ProviderTelegram, Stage: model.VerificationChallenge,
+		Address: telegramAddress(u.ChatID), SenderInstanceID: telegramInstance(bot.ID),
+		DisplayName: cleanDisplayName(u.FromName, displayNameRunes),
+		SecretHash:  hashChallenge(id, challenge),
+		Generation:  gen,
+		ExpiresAt:   now.Add(pairingTTL),
 	}); err != nil {
 		return nil, err
 	}
@@ -197,33 +199,33 @@ func (s *Service) startPairing(ctx context.Context, bot telegram.Bot, u telegram
 		params: map[string]any{"code": challenge}}}, nil
 }
 
+// stopChat removes this bot's destination for the chat and every challenge
+// waiting for it, whoever asked for them.
 func (s *Service) stopChat(ctx context.Context, bot telegram.Bot, chatID int64) ([]botReply, error) {
 	lang := ""
-	link, err := s.telegram.LinkByChat(ctx, bot.ID, chatID)
+	instance, address := telegramInstance(bot.ID), telegramAddress(chatID)
+	d, err := s.destinations.DestinationByAddress(ctx, model.ProviderTelegram, instance, address)
 	if err != nil {
 		return nil, err
 	}
-	if link != nil {
-		lang = s.language(ctx, link.UserID)
-		if err := s.repo.SkipPendingForLink(ctx, link.ID); err != nil {
-			return nil, err
-		}
-		if err := s.telegram.DeleteLink(ctx, link.ID); err != nil {
+	if d != nil {
+		lang = s.language(ctx, d.UserID)
+		if err := s.destinations.RemoveDestination(ctx, d.ID); err != nil {
 			return nil, err
 		}
 	}
-	if err := s.telegram.DeletePairingsForChat(ctx, bot.ID, chatID); err != nil {
+	if err := s.destinations.DeleteChallengesForAddress(ctx, model.ProviderTelegram, instance, address); err != nil {
 		return nil, err
 	}
 	return []botReply{{chatID: chatID, lang: lang, key: "notifications.telegram.stopped"}}, nil
 }
 
 func (s *Service) chatLanguage(ctx context.Context, bot telegram.Bot, chatID int64) (string, error) {
-	link, err := s.telegram.LinkByChat(ctx, bot.ID, chatID)
-	if err != nil || link == nil {
+	d, err := s.destinations.DestinationByAddress(ctx, model.ProviderTelegram, telegramInstance(bot.ID), telegramAddress(chatID))
+	if err != nil || d == nil {
 		return "", err
 	}
-	return s.language(ctx, link.UserID), nil
+	return s.language(ctx, d.UserID), nil
 }
 
 // parseCommand splits "/start@bot payload" into "/start" and "payload".

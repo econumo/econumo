@@ -117,10 +117,10 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 	// user:change-password and user:deactivate revoke the Telegram link too,
 	// with or without a bot token configured.
 	userSvc.SetNotificationChannels(appnotification.NewService(appnotification.Deps{
-		Repo:     notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
-		Telegram: notificationrepo.NewTelegramRepo(cfg.DatabaseDriver, txm),
-		Tx:       txm,
-		Clock:    clk,
+		Repo:         notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
+		Destinations: notificationrepo.NewDestinationRepo(cfg.DatabaseDriver, txm),
+		Tx:           txm,
+		Clock:        clk,
 	}))
 	userSvc.SetAppVersion(version.Version)
 

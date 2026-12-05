@@ -19,7 +19,7 @@ var (
 
 func newSettingsService(available bool) (*notification.Service, *fakeUsers, *fakeTelegram) {
 	users, tg := newFakeUsers(), newFakeTelegram()
-	d := notification.Deps{Telegram: tg, Users: users, Clock: fixedClock{settingsNow}, TelegramAvailable: available}
+	d := notification.Deps{Destinations: tg, Users: users, Clock: fixedClock{settingsNow}, TelegramAvailable: available}
 	if available {
 		d.TelegramClient = telegram.NewFake(tgBot)
 	}
@@ -90,7 +90,7 @@ func TestSettings_AvailableOnlyWhenConnectable(t *testing.T) {
 	users, tg := newFakeUsers(), newFakeTelegram()
 	client := telegram.NewFake(tgBot)
 	svc := notification.NewService(notification.Deps{
-		Telegram: tg, Users: users, Clock: fixedClock{settingsNow}, TelegramAvailable: true, TelegramClient: client,
+		Destinations: tg, Users: users, Clock: fixedClock{settingsNow}, TelegramAvailable: true, TelegramClient: client,
 	})
 	if got, err := svc.GetSettings(ctx, settingsUser); err != nil || got.Telegram.Available {
 		t.Fatalf("bot not known yet: %+v, err %v", got.Telegram, err)
@@ -120,12 +120,12 @@ func TestSettings_TelegramUnavailableWithoutToken(t *testing.T) {
 func TestSettings_TelegramLinkAndPending(t *testing.T) {
 	svc, _, tg := newSettingsService(false)
 	ctx := context.Background()
-	tg.links[settingsUser] = &model.TelegramLink{
+	tg.links[settingsUser] = &tgLink{
 		ID: vo.MustParseId("01900000-0000-7000-8000-0000000000d1"), UserID: settingsUser,
 		DisplayName: "@me", ConnectedAt: time.Date(2026, 12, 1, 8, 30, 0, 0, time.FixedZone("x", 3600)),
 	}
 	pairingID := vo.MustParseId("01900000-0000-7000-8000-0000000000d2")
-	tg.pairings[settingsUser] = &model.TelegramPairing{
+	tg.pairings[settingsUser] = &tgPairing{
 		ID: pairingID, UserID: settingsUser, DisplayName: "@other", ExpiresAt: settingsNow.Add(5 * time.Minute),
 	}
 	got, err := svc.GetSettings(ctx, settingsUser)
@@ -153,9 +153,9 @@ func TestSettings_TelegramLinkAndPending(t *testing.T) {
 func TestSettings_CheckingUntilTheBotIsKnown(t *testing.T) {
 	ctx := context.Background()
 	users, tg := newFakeUsers(), newFakeTelegram()
-	svc := notification.NewService(notification.Deps{Telegram: tg, Users: users, Clock: fixedClock{settingsNow},
+	svc := notification.NewService(notification.Deps{Destinations: tg, Users: users, Clock: fixedClock{settingsNow},
 		TelegramAvailable: true, TelegramClient: telegram.NewFake(tgBot)})
-	tg.links[settingsUser] = &model.TelegramLink{ID: vo.NewId(), UserID: settingsUser, BotID: tgBot.ID + 1, ChatID: 1, DisplayName: "me", ConnectedAt: settingsNow}
+	tg.links[settingsUser] = &tgLink{ID: vo.NewId(), UserID: settingsUser, BotID: tgBot.ID + 1, ChatID: 1, DisplayName: "me", ConnectedAt: settingsNow}
 
 	got, err := svc.GetSettings(ctx, settingsUser)
 	if err != nil {

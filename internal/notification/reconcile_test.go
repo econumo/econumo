@@ -76,7 +76,7 @@ type harness struct {
 	db      *dbtest.DB
 	f       *fixture.Builder
 	repo    *notificationrepo.Repo
-	tg      *notificationrepo.TelegramRepo
+	tg      tgStore
 	users   *fakeUsers
 	facts   *fakeFacts
 	svc     *notification.Service
@@ -98,7 +98,7 @@ func newHarness(t *testing.T, zone string) *harness {
 	h := &harness{
 		t: t, ctx: context.Background(), db: db, f: f,
 		repo:  notificationrepo.NewRepo(db.Engine, db.TX),
-		tg:    notificationrepo.NewTelegramRepo(db.Engine, db.TX),
+		tg:    newTgStore(notificationrepo.NewDestinationRepo(db.Engine, db.TX)),
 		users: newFakeUsers(),
 		facts: &fakeFacts{
 			watched:   map[vo.Id][]notification.WatchedAccount{user: {{ID: account, Name: "Checking", CurrencyID: vo.MustParseId(fixture.USD)}}},
@@ -108,7 +108,7 @@ func newHarness(t *testing.T, zone string) *harness {
 	}
 	h.users.locs[user] = loc
 	h.svc = notification.NewService(notification.Deps{
-		Repo: h.repo, Telegram: h.tg, Users: h.users, Clock: fixedClock{}, TelegramAvailable: true,
+		Repo: h.repo, Destinations: h.tg.r, Users: h.users, Clock: fixedClock{}, TelegramAvailable: true,
 		Tx: db.TX, Accounts: h.facts, Transactions: h.facts, Recurring: h.facts,
 	})
 	return h
@@ -135,8 +135,8 @@ func (h *harness) removeTx(id vo.Id) {
 	h.facts.txs = slices.DeleteFunc(h.facts.txs, func(r notification.RealTx) bool { return r.ID.Equal(id) })
 }
 
-func (h *harness) link() model.TelegramLink {
-	l := model.TelegramLink{ID: vo.NewId(), UserID: h.user, BotID: testBotID, ChatID: 1001, DisplayName: "me", ConnectedAt: date(2026, 12, 1)}
+func (h *harness) link() tgLink {
+	l := tgLink{ID: vo.NewId(), UserID: h.user, BotID: testBotID, ChatID: 1001, DisplayName: "me", ConnectedAt: date(2026, 12, 1)}
 	if err := h.tg.SaveLink(h.ctx, l); err != nil {
 		h.t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestReconcile_CandidateThenPromote(t *testing.T) {
 		t.Fatalf("activated_at = %v", n.ActivatedAt)
 	}
 	ds := h.deliveries(n.ID)
-	if len(ds) != 1 || ds[0].Channel != model.ChannelTelegram || ds[0].Status != model.DeliveryPending || !ds[0].LinkID.Equal(link.ID) {
+	if len(ds) != 1 || ds[0].Provider != model.ProviderTelegram || ds[0].Status != model.DeliveryPending || !ds[0].DestinationID.Equal(link.ID) {
 		t.Fatalf("deliveries = %+v", ds)
 	}
 }
@@ -254,7 +254,7 @@ func TestReconcile_PromoteBindsLinkOfAnyBot(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := h.promote()
-	if ds := h.deliveries(n.ID); len(ds) != 1 || !ds[0].LinkID.Equal(l.ID) || ds[0].Status != model.DeliveryPending {
+	if ds := h.deliveries(n.ID); len(ds) != 1 || !ds[0].DestinationID.Equal(l.ID) || ds[0].Status != model.DeliveryPending {
 		t.Fatalf("deliveries = %+v", ds)
 	}
 }
@@ -293,12 +293,16 @@ func TestReconcile_CoveredCandidateDeleted(t *testing.T) {
 
 func (h *harness) markSent(id vo.Id, now time.Time) {
 	h.t.Helper()
-	ok, err := h.repo.ClaimDelivery(h.ctx, id, model.ChannelTelegram, "claim-1", now, now.Add(2*time.Minute))
+	ds := h.deliveries(id)
+	if len(ds) != 1 {
+		h.t.Fatalf("deliveries = %+v", ds)
+	}
+	ok, err := h.repo.ClaimDelivery(h.ctx, id, ds[0].DestinationID, "claim-1", now, now.Add(2*time.Minute))
 	if err != nil || !ok {
 		h.t.Fatalf("claim: ok=%v err=%v", ok, err)
 	}
 	if err := h.repo.FinishDelivery(h.ctx, model.Delivery{
-		NotificationID: id, Channel: model.ChannelTelegram, ClaimID: "claim-1",
+		NotificationID: id, DestinationID: ds[0].DestinationID, Provider: model.ProviderTelegram, ClaimID: "claim-1",
 		Status: model.DeliverySent, NextAttemptAt: now, SentAt: &now,
 	}); err != nil {
 		h.t.Fatal(err)

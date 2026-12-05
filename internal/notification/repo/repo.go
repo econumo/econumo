@@ -42,34 +42,33 @@ type querier interface {
 	FinishNotificationDelivery(ctx context.Context, db backend.DBTX, p sqlitegen.FinishNotificationDeliveryParams) (int64, error)
 	ListDueNotificationDeliveries(ctx context.Context, db backend.DBTX, p sqlitegen.ListDueNotificationDeliveriesParams) ([]sqlitegen.NotificationDelivery, error)
 	ExpireNotificationClaims(ctx context.Context, db backend.DBTX, v *time.Time) error
-	SkipPendingDeliveriesForLink(ctx context.Context, db backend.DBTX, v string) error
+	SkipPendingDeliveriesForDestination(ctx context.Context, db backend.DBTX, v string) error
 	DeleteNotificationCandidate(ctx context.Context, db backend.DBTX, v string) (int64, error)
 	ListUserIDsWithOpenNotifications(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListNotificationDeliveries(ctx context.Context, db backend.DBTX, v string) ([]sqlitegen.NotificationDelivery, error)
 	AcquireNotificationLease(ctx context.Context, db backend.DBTX, p sqlitegen.AcquireNotificationLeaseParams) (int64, error)
 	RenewNotificationLease(ctx context.Context, db backend.DBTX, p sqlitegen.RenewNotificationLeaseParams) (int64, error)
 	FenceNotificationLease(ctx context.Context, db backend.DBTX, p sqlitegen.FenceNotificationLeaseParams) (int64, error)
-	GetTelegramLinkByUser(ctx context.Context, db backend.DBTX, v string) (sqlitegen.TelegramLink, error)
-	GetTelegramLinkByChat(ctx context.Context, db backend.DBTX, p sqlitegen.GetTelegramLinkByChatParams) (sqlitegen.TelegramLink, error)
-	ListTelegramLinkIDsByUserOrChat(ctx context.Context, db backend.DBTX, p sqlitegen.ListTelegramLinkIDsByUserOrChatParams) ([]string, error)
-	InsertTelegramLink(ctx context.Context, db backend.DBTX, p sqlitegen.InsertTelegramLinkParams) error
-	DeleteTelegramLinkByUser(ctx context.Context, db backend.DBTX, v string) error
-	DeleteTelegramLinkByChat(ctx context.Context, db backend.DBTX, v int64) error
-	DeleteTelegramLink(ctx context.Context, db backend.DBTX, v string) error
-	PutTelegramLinkCode(ctx context.Context, db backend.DBTX, p sqlitegen.PutTelegramLinkCodeParams) error
-	ConsumeTelegramLinkCode(ctx context.Context, db backend.DBTX, p sqlitegen.ConsumeTelegramLinkCodeParams) (sqlitegen.ConsumeTelegramLinkCodeRow, error)
-	DeleteTelegramLinkCodeByUser(ctx context.Context, db backend.DBTX, v string) error
-	DeleteExpiredTelegramLinkCodes(ctx context.Context, db backend.DBTX, v time.Time) error
-	PutTelegramPairing(ctx context.Context, db backend.DBTX, p sqlitegen.PutTelegramPairingParams) error
-	GetTelegramPairingByUser(ctx context.Context, db backend.DBTX, v string) (sqlitegen.TelegramPairing, error)
-	DeleteTelegramPairing(ctx context.Context, db backend.DBTX, v string) error
-	DeleteTelegramPairingsForChat(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteTelegramPairingsForChatParams) error
-	DeleteTelegramPairingByUser(ctx context.Context, db backend.DBTX, v string) error
-	BumpTelegramPairingAttempts(ctx context.Context, db backend.DBTX, v string) (int16, error)
-	DeleteExpiredTelegramPairings(ctx context.Context, db backend.DBTX, v time.Time) error
-	GetTelegramBotState(ctx context.Context, db backend.DBTX, v int64) (sqlitegen.TelegramBotState, error)
-	PutTelegramBotState(ctx context.Context, db backend.DBTX, p sqlitegen.PutTelegramBotStateParams) error
-	DeleteTelegramBotState(ctx context.Context, db backend.DBTX, v int64) error
+	ListNotificationDestinationsByUser(ctx context.Context, db backend.DBTX, p sqlitegen.ListNotificationDestinationsByUserParams) ([]sqlitegen.NotificationDestination, error)
+	GetNotificationDestination(ctx context.Context, db backend.DBTX, v string) (sqlitegen.NotificationDestination, error)
+	GetNotificationDestinationByAddress(ctx context.Context, db backend.DBTX, p sqlitegen.GetNotificationDestinationByAddressParams) (sqlitegen.NotificationDestination, error)
+	ListNotificationDestinationIDsByAddress(ctx context.Context, db backend.DBTX, p sqlitegen.ListNotificationDestinationIDsByAddressParams) ([]string, error)
+	InsertNotificationDestination(ctx context.Context, db backend.DBTX, p sqlitegen.InsertNotificationDestinationParams) error
+	DeleteNotificationDestination(ctx context.Context, db backend.DBTX, v string) error
+	DeleteNotificationDestinationsByUser(ctx context.Context, db backend.DBTX, v string) error
+	DeleteNotificationVerificationByStage(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationVerificationByStageParams) error
+	InsertNotificationVerification(ctx context.Context, db backend.DBTX, p sqlitegen.InsertNotificationVerificationParams) error
+	GetNotificationVerificationByStage(ctx context.Context, db backend.DBTX, p sqlitegen.GetNotificationVerificationByStageParams) (sqlitegen.NotificationVerification, error)
+	ConsumeNotificationToken(ctx context.Context, db backend.DBTX, p sqlitegen.ConsumeNotificationTokenParams) (sqlitegen.ConsumeNotificationTokenRow, error)
+	DeleteNotificationVerification(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationVerificationParams) error
+	BumpNotificationChallengeAttempts(ctx context.Context, db backend.DBTX, p sqlitegen.BumpNotificationChallengeAttemptsParams) (int16, error)
+	DeleteNotificationChallengesForAddress(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationChallengesForAddressParams) error
+	DeleteNotificationVerificationsByUser(ctx context.Context, db backend.DBTX, v string) error
+	DeleteExpiredNotificationVerifications(ctx context.Context, db backend.DBTX, v time.Time) error
+	GetNotificationCursor(ctx context.Context, db backend.DBTX, p sqlitegen.GetNotificationCursorParams) (sqlitegen.NotificationCursor, error)
+	PutNotificationCursor(ctx context.Context, db backend.DBTX, p sqlitegen.PutNotificationCursorParams) error
+	DeleteNotificationCursor(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationCursorParams) error
+	SkipPendingDeliveriesForUserDestinations(ctx context.Context, db backend.DBTX, v string) error
 }
 
 func querierFor(driver string) querier {
@@ -236,18 +235,15 @@ func (r *Repo) Purge(ctx context.Context, now time.Time) error {
 		}); err != nil {
 			return err
 		}
-		if err := r.q.DeleteExpiredTelegramLinkCodes(ctx, db, now); err != nil {
-			return err
-		}
-		return r.q.DeleteExpiredTelegramPairings(ctx, db, now)
+		return r.q.DeleteExpiredNotificationVerifications(ctx, db, now)
 	})
 }
 
 func (r *Repo) InsertDelivery(ctx context.Context, d model.Delivery) error {
 	return r.q.InsertNotificationDelivery(ctx, r.db(ctx), sqlitegen.InsertNotificationDeliveryParams{
 		NotificationID: d.NotificationID.String(),
-		Channel:        d.Channel,
-		LinkID:         d.LinkID.String(),
+		DestinationID:  d.DestinationID.String(),
+		Provider:       d.Provider,
 		Status:         string(d.Status),
 		Attempts:       int16(d.Attempts),
 		NextAttemptAt:  d.NextAttemptAt,
@@ -258,12 +254,12 @@ func (r *Repo) InsertDelivery(ctx context.Context, d model.Delivery) error {
 	})
 }
 
-func (r *Repo) ClaimDelivery(ctx context.Context, notificationID vo.Id, channel, claimID string, now, until time.Time) (bool, error) {
+func (r *Repo) ClaimDelivery(ctx context.Context, notificationID, destinationID vo.Id, claimID string, now, until time.Time) (bool, error) {
 	affected, err := r.q.ClaimNotificationDelivery(ctx, r.db(ctx), sqlitegen.ClaimNotificationDeliveryParams{
 		ClaimID:        claimID,
 		ClaimUntil:     &until,
 		NotificationID: notificationID.String(),
-		Channel:        channel,
+		DestinationID:  destinationID.String(),
 		NextAttemptAt:  now,
 	})
 	if err != nil {
@@ -280,7 +276,7 @@ func (r *Repo) FinishDelivery(ctx context.Context, d model.Delivery) error {
 		ErrorKind:      d.ErrorKind,
 		SentAt:         d.SentAt,
 		NotificationID: d.NotificationID.String(),
-		Channel:        d.Channel,
+		DestinationID:  d.DestinationID.String(),
 		ClaimID:        d.ClaimID,
 	})
 	if err != nil {
@@ -315,8 +311,8 @@ func (r *Repo) ExpireClaims(ctx context.Context, now time.Time) error {
 	return r.q.ExpireNotificationClaims(ctx, r.db(ctx), &now)
 }
 
-func (r *Repo) SkipPendingForLink(ctx context.Context, linkID vo.Id) error {
-	return r.q.SkipPendingDeliveriesForLink(ctx, r.db(ctx), linkID.String())
+func (r *Repo) SkipPendingForDestination(ctx context.Context, destinationID vo.Id) error {
+	return r.q.SkipPendingDeliveriesForDestination(ctx, r.db(ctx), destinationID.String())
 }
 
 // DeleteCandidate removes the row only while it is still a candidate.
@@ -414,14 +410,14 @@ func hydrateDelivery(row sqlitegen.NotificationDelivery) (model.Delivery, error)
 	if err != nil {
 		return model.Delivery{}, err
 	}
-	linkID, err := vo.ParseId(row.LinkID)
+	destinationID, err := vo.ParseId(row.DestinationID)
 	if err != nil {
 		return model.Delivery{}, err
 	}
 	return model.Delivery{
 		NotificationID: nid,
-		Channel:        row.Channel,
-		LinkID:         linkID,
+		DestinationID:  destinationID,
+		Provider:       row.Provider,
 		Status:         model.DeliveryStatus(row.Status),
 		Attempts:       int(row.Attempts),
 		NextAttemptAt:  row.NextAttemptAt,

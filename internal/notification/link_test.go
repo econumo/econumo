@@ -38,14 +38,14 @@ func TestCreateLink_UnavailableWithoutBot(t *testing.T) {
 	ctx := context.Background()
 	e := newTgEnv(t)
 	noBot := notification.NewService(notification.Deps{
-		Repo: e.repo, Telegram: e.tg, Users: e.users, Tx: e.db.TX, Clock: e.clock,
+		Repo: e.repo, Destinations: e.tg.r, Users: e.users, Tx: e.db.TX, Clock: e.clock,
 		TelegramAvailable: true, TelegramClient: e.client,
 	})
 	_, err := noBot.CreateTelegramLink(ctx, e.alice, e.aliceSes)
 	requireCode(t, err, errs.CodeNotificationTelegramUnavailable)
 
 	noToken := notification.NewService(notification.Deps{
-		Repo: e.repo, Telegram: e.tg, Users: e.users, Tx: e.db.TX, Clock: e.clock,
+		Repo: e.repo, Destinations: e.tg.r, Users: e.users, Tx: e.db.TX, Clock: e.clock,
 	})
 	noToken.SetBot(tgBot)
 	_, err = noToken.CreateTelegramLink(ctx, e.alice, e.aliceSes)
@@ -282,7 +282,7 @@ func TestDisconnect_WorksWithoutToken(t *testing.T) {
 	warning := e.pendingDelivery(t, e.alice, l.ID)
 
 	tokenless := notification.NewService(notification.Deps{
-		Repo: e.repo, Telegram: e.tg, Users: e.users, Tx: e.db.TX, Clock: e.clock,
+		Repo: e.repo, Destinations: e.tg.r, Users: e.users, Tx: e.db.TX, Clock: e.clock,
 	})
 	st, err := tokenless.GetSettings(ctx, e.alice)
 	if err != nil || st.Telegram.Available || !st.Telegram.Connected {

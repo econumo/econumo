@@ -39,13 +39,15 @@ func (f *fakeUsers) UpdateNotifySettings(_ context.Context, _ vo.Id, enabled boo
 	return nil
 }
 
-type fakeTelegram struct {
-	appnotification.TelegramRepository
+type fakeDestinations struct {
+	appnotification.DestinationRepository
 }
 
-func (fakeTelegram) Link(context.Context, vo.Id) (*model.TelegramLink, error) { return nil, nil }
+func (fakeDestinations) Destinations(context.Context, vo.Id, string) ([]model.Destination, error) {
+	return nil, nil
+}
 
-func (fakeTelegram) Pairing(context.Context, vo.Id) (*model.TelegramPairing, error) {
+func (fakeDestinations) Verification(context.Context, vo.Id, string, model.VerificationStage) (*model.Verification, error) {
 	return nil, nil
 }
 
@@ -53,7 +55,7 @@ func newServer(t *testing.T, level model.AccessLevel, available bool) (*httptest
 	t.Helper()
 	users := &fakeUsers{enabled: true, days: model.NotifyDaysDef, hour: model.NotifyHourDef}
 	svc := appnotification.NewService(appnotification.Deps{
-		Telegram: fakeTelegram{}, Users: users, Clock: fixedClock{time.Now()}, TelegramAvailable: available,
+		Destinations: fakeDestinations{}, Users: users, Clock: fixedClock{time.Now()}, TelegramAvailable: available,
 	})
 	h := router.New(router.Deps{
 		Cfg:         config.Config{CORSAllowedOrigins: []string{"*"}},

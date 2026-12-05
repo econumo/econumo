@@ -409,10 +409,17 @@ type Notification struct {
 	UpdatedAt   time.Time
 }
 
+type NotificationCursor struct {
+	Provider         string
+	SenderInstanceID string
+	UpdateOffset     int64
+	OffsetUpdatedAt  time.Time
+}
+
 type NotificationDelivery struct {
 	NotificationID string
-	Channel        string
-	LinkID         string
+	DestinationID  string
+	Provider       string
 	Status         string
 	Attempts       int16
 	NextAttemptAt  time.Time
@@ -420,6 +427,31 @@ type NotificationDelivery struct {
 	ClaimUntil     *time.Time
 	ErrorKind      string
 	SentAt         *time.Time
+}
+
+type NotificationDestination struct {
+	ID               string
+	UserID           string
+	Provider         string
+	Address          string
+	SenderInstanceID string
+	DisplayName      string
+	Data             string
+	ConnectedAt      time.Time
+}
+
+type NotificationVerification struct {
+	ID                    string
+	UserID                string
+	Provider              string
+	Stage                 string
+	SecretHash            string
+	Address               string
+	SenderInstanceID      string
+	DisplayName           string
+	Attempts              int16
+	CredentialsGeneration int64
+	ExpiresAt             time.Time
 }
 
 type NotificationWorkerLease struct {
@@ -552,40 +584,6 @@ type Tag struct {
 	UpdatedAt  time.Time
 	SortKey    string
 	Icon       string
-}
-
-type TelegramBotState struct {
-	BotID           int64
-	UpdateOffset    int64
-	OffsetUpdatedAt time.Time
-}
-
-type TelegramLink struct {
-	ID          string
-	UserID      string
-	BotID       int64
-	ChatID      int64
-	DisplayName string
-	ConnectedAt time.Time
-}
-
-type TelegramLinkCode struct {
-	CodeHash              string
-	UserID                string
-	CredentialsGeneration int64
-	ExpiresAt             time.Time
-}
-
-type TelegramPairing struct {
-	ID                    string
-	UserID                string
-	BotID                 int64
-	ChatID                int64
-	DisplayName           string
-	ChallengeHash         string
-	Attempts              int16
-	CredentialsGeneration int64
-	ExpiresAt             time.Time
 }
 
 type Transaction struct {

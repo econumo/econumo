@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -64,8 +65,8 @@ func TestNotificationDispatch_ProjectsFromOneSnapshot(t *testing.T) {
 		AccountRecipientID: savings, AmountRecipient: "80",
 	})
 	bot := telegram.Bot{ID: 7, Username: "econumo_test_bot"}
-	tg := notificationrepo.NewTelegramRepo(e.db.Engine, e.db.TX)
-	if err := tg.SaveLink(ctx, model.TelegramLink{ID: vo.NewId(), UserID: user, BotID: bot.ID, ChatID: 501, DisplayName: "me", ConnectedAt: storedDay(2026, 12, 1)}); err != nil {
+	tg := notificationrepo.NewDestinationRepo(e.db.Engine, e.db.TX)
+	if err := tg.ConnectDestination(ctx, model.Destination{ID: vo.NewId(), UserID: user, Provider: model.ProviderTelegram, SenderInstanceID: strconv.FormatInt(bot.ID, 10), Address: strconv.FormatInt(501, 10), DisplayName: "me", ConnectedAt: storedDay(2026, 12, 1)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	e.reconcile(t, 10, 0)
@@ -102,7 +103,7 @@ func TestNotificationDispatch_ProjectsFromOneSnapshot(t *testing.T) {
 	}
 	client := telegram.NewFake(bot)
 	svc := appnotification.NewService(appnotification.Deps{
-		Repo: e.repo, Telegram: tg,
+		Repo: e.repo, Destinations: tg,
 		Users:        server.NewNotificationUsers(noSettings{}, userrepo.NewRepo(e.db.Engine, e.db.TX)),
 		Accounts:     server.NewNotificationAccounts(accounts, visible, currencyrepo.New(e.db.Engine, e.db.TX)),
 		Transactions: txs,

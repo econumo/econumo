@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -79,7 +80,7 @@ func newRecipientsEnv(t *testing.T, links bool) recipientsEnv {
 
 	users := userrepo.NewRepo(db.Engine, db.TX)
 	loc, _ := time.LoadLocation("America/Vancouver")
-	tg := notificationrepo.NewTelegramRepo(db.Engine, db.TX)
+	tg := notificationrepo.NewDestinationRepo(db.Engine, db.TX)
 	for i, u := range []string{owner, writer, reader} {
 		if err := users.UpdateTimezone(ctx, vo.MustParseId(u), "America/Vancouver"); err != nil {
 			t.Fatal(err)
@@ -87,8 +88,8 @@ func newRecipientsEnv(t *testing.T, links bool) recipientsEnv {
 		if !links {
 			continue
 		}
-		if err := tg.SaveLink(ctx, model.TelegramLink{ID: vo.NewId(), UserID: vo.MustParseId(u), BotID: recipientsBot.ID,
-			ChatID: int64(601 + i), DisplayName: "chat", ConnectedAt: storedDay(2026, 12, 1)}); err != nil {
+		if err := tg.ConnectDestination(ctx, model.Destination{ID: vo.NewId(), UserID: vo.MustParseId(u), Provider: model.ProviderTelegram, SenderInstanceID: strconv.FormatInt(recipientsBot.ID, 10),
+			Address: strconv.FormatInt(int64(601+i), 10), DisplayName: "chat", ConnectedAt: storedDay(2026, 12, 1)}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -101,7 +102,7 @@ func newRecipientsEnv(t *testing.T, links bool) recipientsEnv {
 	clock := &settableClock{}
 	hours := map[string]int{}
 	svc := appnotification.NewService(appnotification.Deps{
-		Repo: repo, Telegram: tg,
+		Repo: repo, Destinations: tg,
 		Users:        server.NewNotificationUsers(perUserSettings{hours: hours}, users),
 		Accounts:     server.NewNotificationAccounts(accounts, visible, currencyrepo.New(db.Engine, db.TX)),
 		Transactions: server.NewNotificationTransactions(transactionrepo.NewRepo(db.Engine, db.TX), names),

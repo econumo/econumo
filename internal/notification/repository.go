@@ -25,31 +25,40 @@ type Repository interface {
 	Purge(ctx context.Context, now time.Time) error
 	InsertDelivery(ctx context.Context, d model.Delivery) error
 	Deliveries(ctx context.Context, notificationID vo.Id) ([]model.Delivery, error)
-	ClaimDelivery(ctx context.Context, notificationID vo.Id, channel, claimID string, now, until time.Time) (bool, error)
+	ClaimDelivery(ctx context.Context, notificationID, destinationID vo.Id, claimID string, now, until time.Time) (bool, error)
 	FinishDelivery(ctx context.Context, d model.Delivery) error
 	DueDeliveries(ctx context.Context, now time.Time, limit int) ([]model.Delivery, error)
 	ExpireClaims(ctx context.Context, now time.Time) error
-	SkipPendingForLink(ctx context.Context, linkID vo.Id) error
+	SkipPendingForDestination(ctx context.Context, destinationID vo.Id) error
 }
 
-type TelegramRepository interface {
-	Link(ctx context.Context, userID vo.Id) (*model.TelegramLink, error)
-	LinkByChat(ctx context.Context, botID, chatID int64) (*model.TelegramLink, error)
-	// SaveLink replaces the user's link and any link of the chat (whatever its
-	// bot), skipping the pending deliveries of every link it removes.
-	SaveLink(ctx context.Context, l model.TelegramLink) error
-	DeleteLink(ctx context.Context, id vo.Id) error
-	PutCode(ctx context.Context, userID vo.Id, codeHash string, generation int64, expiresAt time.Time) error
-	ConsumeCode(ctx context.Context, codeHash string, now time.Time) (userID vo.Id, generation int64, ok bool, err error)
-	PutPairing(ctx context.Context, p model.TelegramPairing) error
-	Pairing(ctx context.Context, userID vo.Id) (*model.TelegramPairing, error)
-	DeletePairing(ctx context.Context, id vo.Id) error
-	DeletePairingsForChat(ctx context.Context, botID, chatID int64) error
-	BumpPairingAttempts(ctx context.Context, id vo.Id) (int, error)
-	Offset(ctx context.Context, botID int64) (offset int64, updatedAt time.Time, err error)
-	SetOffset(ctx context.Context, botID int64, offset int64, now time.Time) error
-	ClearOffset(ctx context.Context, botID int64) error
-	DeleteAllForUser(ctx context.Context, userID vo.Id) error
+// DestinationRepository stores verified destinations, the verifications that
+// lead to them and each sender instance's update cursor. Every method that
+// removes a destination first skips its pending deliveries.
+type DestinationRepository interface {
+	Destinations(ctx context.Context, userID vo.Id, provider string) ([]model.Destination, error)
+	// Destination answers nil when the id is gone.
+	Destination(ctx context.Context, id vo.Id) (*model.Destination, error)
+	DestinationByAddress(ctx context.Context, provider, senderInstanceID, address string) (*model.Destination, error)
+	// ConnectDestination removes the displaced destinations and every
+	// destination of the same provider and address (whatever its sender
+	// instance or user), then inserts d, all in one transaction.
+	ConnectDestination(ctx context.Context, d model.Destination, displaced []vo.Id) error
+	RemoveDestination(ctx context.Context, id vo.Id) error
+	// PutVerification replaces the user's verification of the same provider
+	// and stage only.
+	PutVerification(ctx context.Context, v model.Verification) error
+	Verification(ctx context.Context, userID vo.Id, provider string, stage model.VerificationStage) (*model.Verification, error)
+	ConsumeToken(ctx context.Context, provider, secretHash string, now time.Time) (userID vo.Id, generation int64, ok bool, err error)
+	DeleteVerification(ctx context.Context, v model.Verification) error
+	BumpChallengeAttempts(ctx context.Context, v model.Verification) (int, error)
+	DeleteChallengesForAddress(ctx context.Context, provider, senderInstanceID, address string) error
+	Cursor(ctx context.Context, provider, senderInstanceID string) (offset int64, updatedAt time.Time, err error)
+	SetCursor(ctx context.Context, provider, senderInstanceID string, offset int64, now time.Time) error
+	ClearCursor(ctx context.Context, provider, senderInstanceID string) error
+	// RevokeUser skips the pending deliveries of all the user's destinations
+	// and deletes those destinations and every verification of the user.
+	RevokeUser(ctx context.Context, userID vo.Id) error
 }
 
 type Lease interface {

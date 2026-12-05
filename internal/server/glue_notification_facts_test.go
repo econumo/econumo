@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -132,7 +133,7 @@ func newReconcileEnv(t *testing.T) reconcileEnv {
 	loc, _ := time.LoadLocation("America/Vancouver")
 	repo := notificationrepo.NewRepo(db.Engine, db.TX)
 	svc := appnotification.NewService(appnotification.Deps{
-		Repo: repo, Telegram: notificationrepo.NewTelegramRepo(db.Engine, db.TX),
+		Repo: repo, Destinations: notificationrepo.NewDestinationRepo(db.Engine, db.TX),
 		Users:        server.NewNotificationUsers(noSettings{}, users),
 		Accounts:     server.NewNotificationAccounts(accountrepo.NewRepo(db.Engine, db.TX), visibleAccounts{}, currencyrepo.New(db.Engine, db.TX)),
 		Transactions: server.NewNotificationTransactions(transactionrepo.NewRepo(db.Engine, db.TX), nil),
@@ -322,8 +323,8 @@ func TestNotificationFacts_DispatchOverRealStorage(t *testing.T) {
 		AccountRecipientID: savings, AmountRecipient: "80",
 	})
 	bot := telegram.Bot{ID: 7, Username: "econumo_test_bot"}
-	tg := notificationrepo.NewTelegramRepo(e.db.Engine, e.db.TX)
-	if err := tg.SaveLink(ctx, model.TelegramLink{ID: vo.NewId(), UserID: user, BotID: bot.ID, ChatID: 501, DisplayName: "me", ConnectedAt: storedDay(2026, 12, 1)}); err != nil {
+	tg := notificationrepo.NewDestinationRepo(e.db.Engine, e.db.TX)
+	if err := tg.ConnectDestination(ctx, model.Destination{ID: vo.NewId(), UserID: user, Provider: model.ProviderTelegram, SenderInstanceID: strconv.FormatInt(bot.ID, 10), Address: strconv.FormatInt(501, 10), DisplayName: "me", ConnectedAt: storedDay(2026, 12, 1)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	e.reconcile(t, 10, 0)
@@ -337,7 +338,7 @@ func TestNotificationFacts_DispatchOverRealStorage(t *testing.T) {
 	names := server.NewNotificationNames(payeerepo.NewRepo(e.db.Engine, e.db.TX), categoryrepo.NewRepo(e.db.Engine, e.db.TX), accounts, visible)
 	client := telegram.NewFake(bot)
 	svc := appnotification.NewService(appnotification.Deps{
-		Repo: e.repo, Telegram: tg,
+		Repo: e.repo, Destinations: tg,
 		Users:        server.NewNotificationUsers(noSettings{}, userrepo.NewRepo(e.db.Engine, e.db.TX)),
 		Accounts:     server.NewNotificationAccounts(accounts, visible, currencyrepo.New(e.db.Engine, e.db.TX)),
 		Transactions: server.NewNotificationTransactions(transactionrepo.NewRepo(e.db.Engine, e.db.TX), names),

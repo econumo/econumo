@@ -173,9 +173,9 @@ func newWorkerEnvWithClock(t *testing.T, conflictBackoff time.Duration, clock po
 		lease:  &fakeLease{},
 	}
 	e.svc = notification.NewService(notification.Deps{
-		Repo:     notificationrepo.NewRepo(db.Engine, db.TX),
-		Telegram: notificationrepo.NewTelegramRepo(db.Engine, db.TX),
-		Users:    newFakeUsers(), Tx: db.TX, Clock: fixedClock{tgNow},
+		Repo:         notificationrepo.NewRepo(db.Engine, db.TX),
+		Destinations: notificationrepo.NewDestinationRepo(db.Engine, db.TX),
+		Users:        newFakeUsers(), Tx: db.TX, Clock: fixedClock{tgNow},
 		TelegramAvailable: true, TelegramClient: e.client,
 	})
 	e.worker = notification.NewWorker(e.svc, e.lease, notification.NewPoller(e.svc), clock, "w1")

@@ -20,7 +20,7 @@ type TxManager interface {
 
 type Deps struct {
 	Repo         Repository
-	Telegram     TelegramRepository
+	Destinations DestinationRepository
 	Users        UserFacts
 	Accounts     AccountFacts
 	Transactions TransactionFacts
@@ -39,7 +39,7 @@ type Deps struct {
 
 type Service struct {
 	repo              Repository
-	telegram          TelegramRepository
+	destinations      DestinationRepository
 	users             UserFacts
 	accounts          AccountFacts
 	transactions      TransactionFacts
@@ -51,8 +51,11 @@ type Service struct {
 	bot               *botState
 	background        func(func())
 	senders           map[string]Sender
-	inboxURL          string
-	unrecorded        *unrecordedOutcomes
+	// provider is the installation's delivery provider: warnings get one
+	// delivery per destination of it.
+	provider   string
+	inboxURL   string
+	unrecorded *unrecordedOutcomes
 }
 
 // botState is what getMe and getUpdates last reported. The worker writes it,
@@ -67,7 +70,7 @@ type botState struct {
 func NewService(d Deps) *Service {
 	s := &Service{
 		repo:              d.Repo,
-		telegram:          d.Telegram,
+		destinations:      d.Destinations,
 		users:             d.Users,
 		accounts:          d.Accounts,
 		transactions:      d.Transactions,
@@ -79,11 +82,12 @@ func NewService(d Deps) *Service {
 		bot:               &botState{},
 		background:        d.Background,
 		senders:           map[string]Sender{},
+		provider:          model.ProviderTelegram,
 		inboxURL:          InboxURL(d.AppURL),
 		unrecorded:        &unrecordedOutcomes{},
 	}
 	if d.TelegramClient != nil {
-		s.senders[model.ChannelTelegram] = NewTelegramSender(d.TelegramClient)
+		s.senders[model.ProviderTelegram] = newTelegramSender(d.TelegramClient, s.currentBot)
 	}
 	if s.background == nil {
 		s.background = func(f func()) { go f() }

@@ -69,7 +69,11 @@ func (s *Service) CreateTelegramLink(ctx context.Context, userID, tokenID vo.Id)
 		}
 		// after the lock: time spent waiting on it must not shorten the code
 		expiresAt = s.clock.Now().Add(linkCodeTTL)
-		return s.telegram.PutCode(ctx, userID, hashSecret(code), gen, expiresAt)
+		// replaces only an earlier token: a challenge already shown stays usable
+		return s.destinations.PutVerification(ctx, model.Verification{
+			ID: vo.NewId(), UserID: userID, Provider: model.ProviderTelegram, Stage: model.VerificationToken,
+			SecretHash: hashSecret(code), Generation: gen, ExpiresAt: expiresAt,
+		})
 	}); err != nil {
 		return nil, err
 	}
@@ -79,9 +83,10 @@ func (s *Service) CreateTelegramLink(ctx context.Context, userID, tokenID vo.Id)
 	}, nil
 }
 
-// ConfirmTelegramLink turns the user's pending pairing into the link once the
-// challenge the bot sent matches. A wrong code is counted (and the fifth one
-// drops the pairing) in a committed transaction, so retries cannot reset it.
+// ConfirmTelegramLink turns the user's pending challenge into a destination
+// once the code the bot sent matches. A wrong code is counted (and the fifth
+// one drops the challenge) in a committed transaction, so retries cannot
+// reset it.
 func (s *Service) ConfirmTelegramLink(ctx context.Context, userID, tokenID vo.Id, req model.ConfirmTelegramLinkRequest) (*struct{}, error) {
 	if err := req.Validate(); err != nil {
 		return nil, err
@@ -92,16 +97,16 @@ func (s *Service) ConfirmTelegramLink(ctx context.Context, userID, tokenID vo.Id
 	}
 	code := strings.Join(strings.Fields(req.Code), "")
 	var refused error
-	var linked *model.TelegramLink
+	var linked *model.Destination
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		refused, linked = nil, nil
 		gen, err := s.lockedSessionGeneration(ctx, userID, tokenID)
 		if err != nil {
 			return err
 		}
-		// after the lock: a pairing that expired while waiting is refused
+		// after the lock: a challenge that expired while waiting is refused
 		now := s.clock.Now()
-		p, err := s.telegram.Pairing(ctx, userID)
+		p, err := s.destinations.Verification(ctx, userID, model.ProviderTelegram, model.VerificationChallenge)
 		if err != nil {
 			return err
 		}
@@ -111,44 +116,58 @@ func (s *Service) ConfirmTelegramLink(ctx context.Context, userID, tokenID vo.Id
 		}
 		if !now.Before(p.ExpiresAt) || p.Generation != gen {
 			refused = pairingNotFound()
-			return s.telegram.DeletePairing(ctx, p.ID)
+			return s.destinations.DeleteVerification(ctx, *p)
 		}
-		if subtle.ConstantTimeCompare([]byte(hashChallenge(p.ID, code)), []byte(p.ChallengeHash)) != 1 {
+		if subtle.ConstantTimeCompare([]byte(hashChallenge(p.ID, code)), []byte(p.SecretHash)) != 1 {
 			refused = pairingCodeInvalid()
-			tries, err := s.telegram.BumpPairingAttempts(ctx, p.ID)
+			tries, err := s.destinations.BumpChallengeAttempts(ctx, *p)
 			if err != nil {
 				return err
 			}
 			if tries >= maxPairingTries {
-				return s.telegram.DeletePairing(ctx, p.ID)
+				return s.destinations.DeleteVerification(ctx, *p)
 			}
 			return nil
 		}
-		l := model.TelegramLink{
-			ID: vo.NewId(), UserID: userID, BotID: p.BotID, ChatID: p.ChatID,
-			DisplayName: p.DisplayName, ConnectedAt: now,
+		var displaced []vo.Id
+		if singleDestinationProviders[p.Provider] {
+			current, err := s.destinations.Destinations(ctx, userID, p.Provider)
+			if err != nil {
+				return err
+			}
+			for _, d := range current {
+				displaced = append(displaced, d.ID)
+			}
 		}
-		if err := s.telegram.SaveLink(ctx, l); err != nil {
+		d := model.Destination{
+			ID: vo.NewId(), UserID: userID, Provider: p.Provider, Address: p.Address,
+			SenderInstanceID: p.SenderInstanceID, DisplayName: p.DisplayName, ConnectedAt: now,
+		}
+		if err := s.destinations.ConnectDestination(ctx, d, displaced); err != nil {
 			return err
 		}
-		linked = &l
-		return s.telegram.DeletePairing(ctx, p.ID)
+		linked = &d
+		return s.destinations.DeleteVerification(ctx, *p)
 	}); err != nil {
 		return nil, err
 	}
 	if refused != nil {
 		return nil, refused
 	}
+	chatID, err := parseTelegramAddress(linked.Address)
+	if err != nil {
+		return &struct{}{}, nil
+	}
 	lang := s.language(ctx, userID)
 	// The response does not wait on Telegram, and the reply outlives a client
 	// that disconnects right after the confirmation.
 	replyCtx := context.WithoutCancel(ctx)
-	s.background(func() { s.reply(replyCtx, linked.ChatID, lang, "notifications.telegram.connected", nil) })
+	s.background(func() { s.reply(replyCtx, chatID, lang, "notifications.telegram.connected", nil) })
 	return &struct{}{}, nil
 }
 
-// CancelTelegramLink drops the pairing only while it is still the one the
-// caller saw; an expired or replaced pairing leaves nothing to cancel.
+// CancelTelegramLink drops the challenge only while it is still the one the
+// caller saw; an expired or replaced challenge leaves nothing to cancel.
 func (s *Service) CancelTelegramLink(ctx context.Context, userID vo.Id, req model.CancelTelegramLinkRequest) (*struct{}, error) {
 	if err := req.Validate(); err != nil {
 		return nil, err
@@ -161,32 +180,34 @@ func (s *Service) CancelTelegramLink(ctx context.Context, userID vo.Id, req mode
 		if err := s.users.LockRow(ctx, userID); err != nil {
 			return err
 		}
-		p, err := s.telegram.Pairing(ctx, userID)
+		p, err := s.destinations.Verification(ctx, userID, model.ProviderTelegram, model.VerificationChallenge)
 		if err != nil || p == nil || !p.ID.Equal(pairingID) {
 			return err
 		}
-		return s.telegram.DeletePairing(ctx, p.ID)
+		return s.destinations.DeleteVerification(ctx, *p)
 	}); err != nil {
 		return nil, err
 	}
 	return &struct{}{}, nil
 }
 
-// DisconnectTelegram works without a bot token, so a stored link can always
-// be revoked.
+// DisconnectTelegram works without a bot token, so a stored destination can
+// always be revoked.
 func (s *Service) DisconnectTelegram(ctx context.Context, userID vo.Id) (*struct{}, error) {
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if err := s.users.LockRow(ctx, userID); err != nil {
 			return err
 		}
-		link, err := s.telegram.Link(ctx, userID)
-		if err != nil || link == nil {
+		dests, err := s.destinations.Destinations(ctx, userID, model.ProviderTelegram)
+		if err != nil {
 			return err
 		}
-		if err := s.repo.SkipPendingForLink(ctx, link.ID); err != nil {
-			return err
+		for _, d := range dests {
+			if err := s.destinations.RemoveDestination(ctx, d.ID); err != nil {
+				return err
+			}
 		}
-		return s.telegram.DeleteLink(ctx, link.ID)
+		return nil
 	}); err != nil {
 		return nil, err
 	}
@@ -273,7 +294,7 @@ func hashSecret(secret string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// hashChallenge salts the six digits with the pairing id, so a stored hash
+// hashChallenge salts the six digits with the verification id, so a stored hash
 // is not one lookup in a million-entry table.
 func hashChallenge(pairingID vo.Id, code string) string {
 	return hashSecret(pairingID.String() + ":" + code)

@@ -327,16 +327,22 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 	return nil
 }
 
-// createDeliveries binds a delivery to each channel linked at promotion,
-// whatever bot the link was made with: the dispatcher checks the bot at claim
+// createDeliveries binds a delivery to each destination of the
+// installation's provider the user holds at promotion, whatever sender
+// instance it was verified with: the dispatcher checks the instance at claim
 // time, so a bot still unknown at startup never drops a warning.
 func (s *Service) createDeliveries(ctx context.Context, n *model.Notification, now time.Time) error {
-	link, err := s.telegram.Link(ctx, n.UserID)
-	if err != nil || link == nil {
+	dests, err := s.destinations.Destinations(ctx, n.UserID, s.provider)
+	if err != nil {
 		return err
 	}
-	return s.repo.InsertDelivery(ctx, model.Delivery{
-		NotificationID: n.ID, Channel: model.ChannelTelegram, LinkID: link.ID,
-		Status: model.DeliveryPending, NextAttemptAt: now,
-	})
+	for _, d := range dests {
+		if err := s.repo.InsertDelivery(ctx, model.Delivery{
+			NotificationID: n.ID, DestinationID: d.ID, Provider: d.Provider,
+			Status: model.DeliveryPending, NextAttemptAt: now,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

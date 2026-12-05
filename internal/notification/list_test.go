@@ -43,7 +43,7 @@ func newListEnv(t *testing.T) *listEnv {
 		now: h.at(2026, 12, 5, 10, 0),
 	}
 	h.svc = notification.NewService(notification.Deps{
-		Repo: h.repo, Telegram: h.tg, Users: h.users, Clock: fixedClock{e.now}, TelegramAvailable: true,
+		Repo: h.repo, Destinations: h.tg.r, Users: h.users, Clock: fixedClock{e.now}, TelegramAvailable: true,
 		Tx: h.db.TX, Accounts: e.facts, Transactions: e.facts, Recurring: e.facts,
 	})
 	return e
@@ -328,7 +328,7 @@ func TestDismiss_LeavesDeliveriesToTheDispatcher(t *testing.T) {
 	n := e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 6), "120", "70")
 	link := e.link()
 	if err := e.repo.InsertDelivery(e.ctx, model.Delivery{
-		NotificationID: n.ID, Channel: model.ChannelTelegram, LinkID: link.ID, Status: model.DeliveryPending, NextAttemptAt: e.now,
+		NotificationID: n.ID, Provider: model.ProviderTelegram, DestinationID: link.ID, Status: model.DeliveryPending, NextAttemptAt: e.now,
 	}); err != nil {
 		t.Fatal(err)
 	}

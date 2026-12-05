@@ -93,24 +93,37 @@ func (f *fakeUsers) UpdateNotifySettings(_ context.Context, userID vo.Id, enable
 	return nil
 }
 
+// fakeTelegram serves the Telegram destination and challenge of each user
+// from maps; methods a test does not need panic through the embedded nil
+// interface.
 type fakeTelegram struct {
-	notification.TelegramRepository
-	links    map[vo.Id]*model.TelegramLink
-	pairings map[vo.Id]*model.TelegramPairing
+	notification.DestinationRepository
+	links    map[vo.Id]*tgLink
+	pairings map[vo.Id]*tgPairing
 }
 
 func newFakeTelegram() *fakeTelegram {
-	return &fakeTelegram{links: map[vo.Id]*model.TelegramLink{}, pairings: map[vo.Id]*model.TelegramPairing{}}
+	return &fakeTelegram{links: map[vo.Id]*tgLink{}, pairings: map[vo.Id]*tgPairing{}}
 }
 
-func (f *fakeTelegram) Link(_ context.Context, userID vo.Id) (*model.TelegramLink, error) {
-	return f.links[userID], nil
+func (f *fakeTelegram) Destinations(_ context.Context, userID vo.Id, provider string) ([]model.Destination, error) {
+	l := f.links[userID]
+	if l == nil || provider != model.ProviderTelegram {
+		return nil, nil
+	}
+	return []model.Destination{{ID: l.ID, UserID: l.UserID, Provider: provider, Address: str(l.ChatID),
+		SenderInstanceID: str(l.BotID), DisplayName: l.DisplayName, ConnectedAt: l.ConnectedAt}}, nil
 }
 
-func (f *fakeTelegram) Pairing(_ context.Context, userID vo.Id) (*model.TelegramPairing, error) {
-	return f.pairings[userID], nil
+func (f *fakeTelegram) Verification(_ context.Context, userID vo.Id, provider string, stage model.VerificationStage) (*model.Verification, error) {
+	p := f.pairings[userID]
+	if p == nil || provider != model.ProviderTelegram || stage != model.VerificationChallenge {
+		return nil, nil
+	}
+	return &model.Verification{ID: p.ID, UserID: p.UserID, Provider: provider, Stage: stage, Address: str(p.ChatID),
+		SenderInstanceID: str(p.BotID), DisplayName: p.DisplayName, Attempts: p.Attempts, Generation: p.Generation, ExpiresAt: p.ExpiresAt}, nil
 }
 
-func (f *fakeTelegram) Offset(context.Context, int64) (int64, time.Time, error) {
+func (f *fakeTelegram) Cursor(context.Context, string, string) (int64, time.Time, error) {
 	return 0, time.Time{}, nil
 }

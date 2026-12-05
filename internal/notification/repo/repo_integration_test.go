@@ -22,7 +22,7 @@ type env struct {
 	db      *dbtest.DB
 	f       *fixture.Builder
 	repo    *notificationrepo.Repo
-	tg      *notificationrepo.TelegramRepo
+	dest    *notificationrepo.DestinationRepo
 	lease   *notificationrepo.Lease
 	userID  vo.Id
 	account vo.Id
@@ -37,7 +37,7 @@ func newEnv(t *testing.T) env {
 	return env{
 		db: db, f: f,
 		repo:    notificationrepo.NewRepo(db.Engine, db.TX),
-		tg:      notificationrepo.NewTelegramRepo(db.Engine, db.TX),
+		dest:    notificationrepo.NewDestinationRepo(db.Engine, db.TX),
 		lease:   notificationrepo.NewLease(db.Engine, db.TX),
 		userID:  vo.MustParseId(user),
 		account: vo.MustParseId(account),
@@ -63,7 +63,7 @@ func (e env) transaction(t *testing.T) vo.Id {
 }
 
 func (e env) delivery(nid vo.Id, status model.DeliveryStatus) model.Delivery {
-	return model.Delivery{NotificationID: nid, Channel: model.ChannelTelegram, LinkID: vo.NewId(), Status: status, NextAttemptAt: t0}
+	return model.Delivery{NotificationID: nid, DestinationID: vo.NewId(), Provider: model.ProviderTelegram, Status: status, NextAttemptAt: t0}
 }
 
 func (e env) deliveryState(t *testing.T, nid vo.Id) (status, claimID string, found bool) {
@@ -267,7 +267,8 @@ func TestRepo_ClaimOnlyOnce(t *testing.T) {
 	ctx := context.Background()
 	n := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
 	mustNoErr(t, e.repo.Insert(ctx, n))
-	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(n.ID, model.DeliveryPending)))
+	d := e.delivery(n.ID, model.DeliveryPending)
+	mustNoErr(t, e.repo.InsertDelivery(ctx, d))
 
 	due, err := e.repo.DueDeliveries(ctx, t0, 10)
 	mustNoErr(t, err)
@@ -276,9 +277,9 @@ func TestRepo_ClaimOnlyOnce(t *testing.T) {
 	}
 
 	until := t0.Add(2 * time.Minute)
-	first, err := e.repo.ClaimDelivery(ctx, n.ID, model.ChannelTelegram, "claim-a", t0, until)
+	first, err := e.repo.ClaimDelivery(ctx, n.ID, d.DestinationID, "claim-a", t0, until)
 	mustNoErr(t, err)
-	second, err := e.repo.ClaimDelivery(ctx, n.ID, model.ChannelTelegram, "claim-b", t0, until)
+	second, err := e.repo.ClaimDelivery(ctx, n.ID, d.DestinationID, "claim-b", t0, until)
 	mustNoErr(t, err)
 	if !first || second {
 		t.Fatalf("claims: first=%v second=%v, want true/false", first, second)
@@ -296,8 +297,9 @@ func TestRepo_ExpiredClaimBecomesUnknown(t *testing.T) {
 	ctx := context.Background()
 	n := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
 	mustNoErr(t, e.repo.Insert(ctx, n))
-	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(n.ID, model.DeliveryPending)))
-	ok, err := e.repo.ClaimDelivery(ctx, n.ID, model.ChannelTelegram, "claim-a", t0, t0.Add(2*time.Minute))
+	d := e.delivery(n.ID, model.DeliveryPending)
+	mustNoErr(t, e.repo.InsertDelivery(ctx, d))
+	ok, err := e.repo.ClaimDelivery(ctx, n.ID, d.DestinationID, "claim-a", t0, t0.Add(2*time.Minute))
 	mustNoErr(t, err)
 	if !ok {
 		t.Fatal("claim failed")
@@ -313,7 +315,7 @@ func TestRepo_ExpiredClaimBecomesUnknown(t *testing.T) {
 	}
 
 	sentAt := t0.Add(3 * time.Minute)
-	foreign := model.Delivery{NotificationID: n.ID, Channel: model.ChannelTelegram, Status: model.DeliverySent, Attempts: 1, NextAttemptAt: sentAt, ClaimID: "claim-b", SentAt: &sentAt}
+	foreign := model.Delivery{NotificationID: n.ID, DestinationID: d.DestinationID, Provider: model.ProviderTelegram, Status: model.DeliverySent, Attempts: 1, NextAttemptAt: sentAt, ClaimID: "claim-b", SentAt: &sentAt}
 	if err := e.repo.FinishDelivery(ctx, foreign); !errors.Is(err, notification.ErrClaimLost) {
 		t.Fatalf("finish with a foreign claim: %v, want ErrClaimLost", err)
 	}
@@ -324,14 +326,14 @@ func TestRepo_ExpiredClaimBecomesUnknown(t *testing.T) {
 	}
 }
 
-func TestRepo_SkipPendingForLink(t *testing.T) {
+func TestRepo_SkipPendingForDestination(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	n := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
 	mustNoErr(t, e.repo.Insert(ctx, n))
 	d := e.delivery(n.ID, model.DeliveryPending)
 	mustNoErr(t, e.repo.InsertDelivery(ctx, d))
-	mustNoErr(t, e.repo.SkipPendingForLink(ctx, d.LinkID))
+	mustNoErr(t, e.repo.SkipPendingForDestination(ctx, d.DestinationID))
 	if status, _, _ := e.deliveryState(t, n.ID); status != string(model.DeliverySkipped) {
 		t.Fatalf("status %q, want skipped", status)
 	}
@@ -434,117 +436,4 @@ func TestLease_FenceAfterTakeover(t *testing.T) {
 	mustNoErr(t, e.db.TX.WithTx(ctx, func(ctx context.Context) error {
 		return e.lease.Fence(ctx, "b", genB, takeover)
 	}))
-}
-
-func TestTelegram_LinkReplacesChatOwner(t *testing.T) {
-	e := newEnv(t)
-	ctx := context.Background()
-	userB := vo.MustParseId(e.f.User(fixture.User{Email: "second@example.test"}))
-
-	linkA := model.TelegramLink{ID: vo.NewId(), UserID: e.userID, BotID: 1, ChatID: 7, DisplayName: "a", ConnectedAt: t0}
-	mustNoErr(t, e.tg.SaveLink(ctx, linkA))
-	got, err := e.tg.Link(ctx, e.userID)
-	mustNoErr(t, err)
-	if got == nil || got.ChatID != 7 {
-		t.Fatalf("link A: %+v", got)
-	}
-
-	linkB := model.TelegramLink{ID: vo.NewId(), UserID: userB, BotID: 1, ChatID: 7, DisplayName: "b", ConnectedAt: t0}
-	mustNoErr(t, e.tg.SaveLink(ctx, linkB))
-	if got, err := e.tg.Link(ctx, e.userID); err != nil || got != nil {
-		t.Fatalf("user A still linked: %+v %v", got, err)
-	}
-	byChat, err := e.tg.LinkByChat(ctx, 1, 7)
-	mustNoErr(t, err)
-	if byChat == nil || byChat.UserID != userB {
-		t.Fatalf("chat 7 owner: %+v", byChat)
-	}
-
-	relink := model.TelegramLink{ID: vo.NewId(), UserID: userB, BotID: 1, ChatID: 8, DisplayName: "b", ConnectedAt: t0}
-	mustNoErr(t, e.tg.SaveLink(ctx, relink))
-	if got, _ := e.tg.LinkByChat(ctx, 1, 7); got != nil {
-		t.Fatalf("user B's old chat still linked: %+v", got)
-	}
-	mustNoErr(t, e.tg.DeleteLink(ctx, relink.ID))
-	if got, _ := e.tg.Link(ctx, userB); got != nil {
-		t.Fatalf("deleted link still there: %+v", got)
-	}
-}
-
-func TestTelegram_ConsumeCodeOnce(t *testing.T) {
-	e := newEnv(t)
-	ctx := context.Background()
-	mustNoErr(t, e.tg.PutCode(ctx, e.userID, "hash-1", 4, t0.Add(10*time.Minute)))
-
-	if _, _, ok, err := e.tg.ConsumeCode(ctx, "hash-1", t0.Add(11*time.Minute)); err != nil || ok {
-		t.Fatalf("expired code consumed: ok=%v err=%v", ok, err)
-	}
-	userID, gen, ok, err := e.tg.ConsumeCode(ctx, "hash-1", t0.Add(time.Minute))
-	mustNoErr(t, err)
-	if !ok || userID != e.userID || gen != 4 {
-		t.Fatalf("consume: ok=%v user=%v gen=%d", ok, userID, gen)
-	}
-	if _, _, ok, err := e.tg.ConsumeCode(ctx, "hash-1", t0.Add(time.Minute)); err != nil || ok {
-		t.Fatalf("second consume: ok=%v err=%v", ok, err)
-	}
-}
-
-func TestTelegram_PairingAndOffset(t *testing.T) {
-	e := newEnv(t)
-	ctx := context.Background()
-
-	if p, err := e.tg.Pairing(ctx, e.userID); err != nil || p != nil {
-		t.Fatalf("no pairing yet: %+v %v", p, err)
-	}
-	p := model.TelegramPairing{ID: vo.NewId(), UserID: e.userID, BotID: 1, ChatID: 7, DisplayName: "a", ChallengeHash: "h", Generation: 2, ExpiresAt: t0.Add(10 * time.Minute)}
-	mustNoErr(t, e.tg.PutPairing(ctx, p))
-	n, err := e.tg.BumpPairingAttempts(ctx, p.ID)
-	mustNoErr(t, err)
-	if n != 1 {
-		t.Fatalf("attempts %d, want 1", n)
-	}
-	got, err := e.tg.Pairing(ctx, e.userID)
-	mustNoErr(t, err)
-	if got == nil || got.Attempts != 1 || got.Generation != 2 || got.ChatID != 7 {
-		t.Fatalf("pairing: %+v", got)
-	}
-	mustNoErr(t, e.tg.DeletePairingsForChat(ctx, 1, 7))
-	if got, _ := e.tg.Pairing(ctx, e.userID); got != nil {
-		t.Fatalf("pairing survived chat delete: %+v", got)
-	}
-
-	if off, at, err := e.tg.Offset(ctx, 1); err != nil || off != 0 || !at.IsZero() {
-		t.Fatalf("empty offset: %d %v %v", off, at, err)
-	}
-	mustNoErr(t, e.tg.SetOffset(ctx, 1, 42, t0))
-	mustNoErr(t, e.tg.SetOffset(ctx, 1, 43, t0.Add(time.Minute)))
-	off, at, err := e.tg.Offset(ctx, 1)
-	mustNoErr(t, err)
-	if off != 43 || !at.Equal(t0.Add(time.Minute)) {
-		t.Fatalf("offset: %d %v", off, at)
-	}
-	mustNoErr(t, e.tg.ClearOffset(ctx, 1))
-	if off, _, _ := e.tg.Offset(ctx, 1); off != 0 {
-		t.Fatalf("offset after clear: %d", off)
-	}
-}
-
-func TestTelegram_DeleteAllForUser(t *testing.T) {
-	e := newEnv(t)
-	ctx := context.Background()
-	mustNoErr(t, e.tg.SaveLink(ctx, model.TelegramLink{ID: vo.NewId(), UserID: e.userID, BotID: 1, ChatID: 7, DisplayName: "a", ConnectedAt: t0}))
-	mustNoErr(t, e.tg.PutCode(ctx, e.userID, "hash-1", 1, t0.Add(10*time.Minute)))
-	mustNoErr(t, e.tg.PutPairing(ctx, model.TelegramPairing{ID: vo.NewId(), UserID: e.userID, BotID: 1, ChatID: 9, ChallengeHash: "h", ExpiresAt: t0.Add(10 * time.Minute)}))
-
-	mustNoErr(t, e.tg.DeleteAllForUser(ctx, e.userID))
-
-	if l, _ := e.tg.Link(ctx, e.userID); l != nil {
-		t.Fatal("link survived")
-	}
-	if _, _, ok, _ := e.tg.ConsumeCode(ctx, "hash-1", t0); ok {
-		t.Fatal("code survived")
-	}
-	if p, _ := e.tg.Pairing(ctx, e.userID); p != nil {
-		t.Fatal("pairing survived")
-	}
 }

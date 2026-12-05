@@ -95,7 +95,7 @@ func newDispatchEnv(t *testing.T) *dispatchEnv {
 		failFence: map[int]error{},
 	}
 	h.svc = notification.NewService(notification.Deps{
-		Repo: h.repo, Telegram: h.tg, Users: h.users, Clock: e.clock, TelegramAvailable: true,
+		Repo: h.repo, Destinations: h.tg.r, Users: h.users, Clock: e.clock, TelegramAvailable: true,
 		Tx: h.db.TX, Accounts: e.names, Transactions: e.names, Recurring: e.names,
 		TelegramClient: e.client, AppURL: "https://user:secret@econumo.example/app?x=1",
 	})
@@ -137,7 +137,7 @@ func (e *dispatchEnv) get(id vo.Id) *model.Notification {
 
 // promoted returns an active warning for a 120 rent on Dec 7 against 50,
 // promoted at 10:05 local on Dec 5 with a pending Telegram delivery.
-func (e *dispatchEnv) promoted() (*model.Notification, vo.Id, model.TelegramLink) {
+func (e *dispatchEnv) promoted() (*model.Notification, vo.Id, tgLink) {
 	e.t.Helper()
 	rent := e.shortOfRent()
 	link := e.link()
@@ -317,7 +317,7 @@ func TestDispatch_BlockedRemovesThatLinkOnly(t *testing.T) {
 	e.reconcile(e.at(2026, 12, 5, 10, 0))
 	e.reconcile(e.at(2026, 12, 5, 10, 5))
 	bob := vo.MustParseId(e.f.User(fixture.User{Email: "bob@example.test"}))
-	bobLink := model.TelegramLink{ID: vo.NewId(), UserID: bob, BotID: testBotID, ChatID: 2002, DisplayName: "bob", ConnectedAt: date(2026, 12, 1)}
+	bobLink := tgLink{ID: vo.NewId(), UserID: bob, BotID: testBotID, ChatID: 2002, DisplayName: "bob", ConnectedAt: date(2026, 12, 1)}
 	if err := e.tg.SaveLink(e.ctx, bobLink); err != nil {
 		t.Fatal(err)
 	}
@@ -395,7 +395,7 @@ func TestDispatch_LinkReplacedSkips(t *testing.T) {
 	t.Run("another bot", func(t *testing.T) {
 		e := newDispatchEnv(t)
 		e.shortOfRent()
-		l := model.TelegramLink{ID: vo.NewId(), UserID: e.user, BotID: testBotID + 1, ChatID: 1001, DisplayName: "me", ConnectedAt: date(2026, 12, 1)}
+		l := tgLink{ID: vo.NewId(), UserID: e.user, BotID: testBotID + 1, ChatID: 1001, DisplayName: "me", ConnectedAt: date(2026, 12, 1)}
 		if err := e.tg.SaveLink(e.ctx, l); err != nil {
 			t.Fatal(err)
 		}
@@ -485,13 +485,13 @@ func TestDispatch_WaitsForTheBot(t *testing.T) {
 	e := newDispatchEnv(t)
 	n, _, _ := e.promoted()
 	e.svc = notification.NewService(notification.Deps{
-		Repo: e.repo, Telegram: e.tg, Users: e.users, Clock: fixedClock{}, TelegramAvailable: true,
+		Repo: e.repo, Destinations: e.tg.r, Users: e.users, Clock: fixedClock{}, TelegramAvailable: true,
 		Tx: e.db.TX, Accounts: e.names, Transactions: e.names, Recurring: e.names, TelegramClient: e.client,
 	})
 	if err := e.svc.DispatchOnce(e.ctx, e.at(2026, 12, 5, 10, 6), e.fence); !errors.Is(err, notification.ErrBotUnknown) {
 		t.Fatalf("err = %v, want ErrBotUnknown", err)
 	}
-	noToken := notification.NewService(notification.Deps{Repo: e.repo, Telegram: e.tg, Users: e.users, Tx: e.db.TX})
+	noToken := notification.NewService(notification.Deps{Repo: e.repo, Destinations: e.tg.r, Users: e.users, Tx: e.db.TX})
 	if err := noToken.DispatchOnce(e.ctx, e.at(2026, 12, 5, 10, 6), e.fence); err != nil {
 		t.Fatalf("no token: %v", err)
 	}

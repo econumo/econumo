@@ -1,53 +1,56 @@
 -- Low balance notifications. due_at_key is the recurring template's due date
 -- (Y-m-d), or '' for a transaction, so the identity key never holds a NULL.
-CREATE TABLE telegram_links
+-- Destinations, verifications and cursors are provider-neutral: a destination
+-- is one verified address (a Telegram chat today); deleting one keeps its
+-- delivery history, whose pending rows are skipped instead.
+CREATE TABLE notification_destinations
 (
-    id             UUID     NOT NULL
-    , user_id      UUID     NOT NULL
-    , bot_id       BIGINT   NOT NULL
-    , chat_id      BIGINT   NOT NULL
-    , display_name TEXT     NOT NULL
-    , connected_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL
+    id                   UUID     NOT NULL
+    , user_id            UUID     NOT NULL
+    , provider           TEXT     NOT NULL
+    , address            TEXT     NOT NULL
+    , sender_instance_id TEXT     NOT NULL DEFAULT ''
+    , display_name       TEXT     NOT NULL DEFAULT ''
+    , data               TEXT     NOT NULL DEFAULT '{}'
+    , connected_at       TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL
     , PRIMARY KEY (id)
     , FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    , CHECK (provider <> '')
+    , CHECK (address <> '')
 );
-CREATE UNIQUE INDEX telegram_links_user_uniq ON telegram_links (user_id);
-CREATE UNIQUE INDEX telegram_links_chat_uniq ON telegram_links (chat_id);
+CREATE UNIQUE INDEX notification_destinations_address_uniq ON notification_destinations (provider, address);
+CREATE INDEX notification_destinations_user_idx ON notification_destinations (user_id, provider);
 
-CREATE TABLE telegram_link_codes
-(
-    code_hash                TEXT     NOT NULL
-    , user_id                UUID     NOT NULL
-    , credentials_generation BIGINT   NOT NULL
-    , expires_at             TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL
-    , PRIMARY KEY (code_hash)
-    , FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
-);
-CREATE UNIQUE INDEX telegram_link_codes_user_uniq ON telegram_link_codes (user_id);
-
-CREATE TABLE telegram_pairings
+CREATE TABLE notification_verifications
 (
     id                       UUID     NOT NULL
     , user_id                UUID     NOT NULL
-    , bot_id                 BIGINT   NOT NULL
-    , chat_id                BIGINT   NOT NULL
-    , display_name           TEXT     NOT NULL
-    , challenge_hash         TEXT     NOT NULL
+    , provider               TEXT     NOT NULL
+    , stage                  TEXT     NOT NULL
+    , secret_hash            TEXT     NOT NULL
+    , address                TEXT     NOT NULL DEFAULT ''
+    , sender_instance_id     TEXT     NOT NULL DEFAULT ''
+    , display_name           TEXT     NOT NULL DEFAULT ''
     , attempts               SMALLINT NOT NULL DEFAULT 0
     , credentials_generation BIGINT   NOT NULL
     , expires_at             TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL
     , PRIMARY KEY (id)
     , FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    , CHECK (provider <> '')
+    , CHECK (stage IN ('token', 'challenge'))
+    , CHECK (stage <> 'challenge' OR address <> '')
 );
-CREATE UNIQUE INDEX telegram_pairings_user_uniq ON telegram_pairings (user_id);
-CREATE INDEX telegram_pairings_chat_idx ON telegram_pairings (bot_id, chat_id);
+CREATE UNIQUE INDEX notification_verifications_secret_uniq ON notification_verifications (secret_hash);
+CREATE UNIQUE INDEX notification_verifications_user_stage_uniq ON notification_verifications (user_id, provider, stage);
+CREATE INDEX notification_verifications_address_idx ON notification_verifications (provider, sender_instance_id, address);
 
-CREATE TABLE telegram_bot_state
+CREATE TABLE notification_cursors
 (
-    bot_id              BIGINT   NOT NULL
-    , update_offset     BIGINT   NOT NULL
-    , offset_updated_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL
-    , PRIMARY KEY (bot_id)
+    provider             TEXT     NOT NULL
+    , sender_instance_id TEXT     NOT NULL
+    , update_offset      BIGINT   NOT NULL
+    , offset_updated_at  TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL
+    , PRIMARY KEY (provider, sender_instance_id)
 );
 
 CREATE TABLE notification_worker_lease
@@ -81,6 +84,7 @@ CREATE TABLE notifications
     , PRIMARY KEY (id)
     , FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
     , FOREIGN KEY (account_id) REFERENCES accounts (id) ON DELETE CASCADE
+    , CHECK (state IN ('candidate', 'active', 'resolved', 'dismissed'))
 );
 CREATE UNIQUE INDEX notifications_identity_uniq ON notifications (user_id, payment_kind, payment_id, due_at_key);
 CREATE INDEX notifications_user_state_idx ON notifications (user_id, state);
@@ -89,8 +93,8 @@ CREATE INDEX notifications_payment_idx ON notifications (payment_kind, payment_i
 CREATE TABLE notification_deliveries
 (
     notification_id   UUID     NOT NULL
-    , channel         TEXT     NOT NULL
-    , link_id         UUID     NOT NULL
+    , destination_id  UUID     NOT NULL
+    , provider        TEXT     NOT NULL
     , status          TEXT     NOT NULL
     , attempts        SMALLINT NOT NULL DEFAULT 0
     , next_attempt_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL
@@ -98,8 +102,9 @@ CREATE TABLE notification_deliveries
     , claim_until     TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL
     , error_kind      TEXT     NOT NULL DEFAULT ''
     , sent_at         TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL
-    , PRIMARY KEY (notification_id, channel)
+    , PRIMARY KEY (notification_id, destination_id)
     , FOREIGN KEY (notification_id) REFERENCES notifications (id) ON DELETE CASCADE
+    , CHECK (status IN ('pending', 'sending', 'sent', 'unknown', 'failed', 'skipped'))
 );
 CREATE INDEX notification_deliveries_due_idx ON notification_deliveries (status, next_attempt_at);
-CREATE INDEX notification_deliveries_link_idx ON notification_deliveries (link_id);
+CREATE INDEX notification_deliveries_destination_idx ON notification_deliveries (destination_id);

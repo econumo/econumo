@@ -51,11 +51,11 @@ type sendJob struct {
 // send in a transaction that starts with fence and re-checks the warning
 // against a projection read just before, at the clock's current time.
 func (s *Service) DispatchOnce(ctx context.Context, now time.Time, fence func(context.Context) error) error {
-	sender := s.senders[model.ChannelTelegram]
+	sender := s.senders[s.provider]
 	if sender == nil {
 		return nil
 	}
-	bot, known := s.currentBot()
+	instance, known := sender.SenderInstance()
 	if !known {
 		return ErrBotUnknown
 	}
@@ -79,10 +79,10 @@ func (s *Service) DispatchOnce(ctx context.Context, now time.Time, fence func(co
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if d.Channel != sender.Channel() {
+		if d.Provider != sender.Provider() {
 			continue
 		}
-		stop, err := s.dispatchOne(ctx, sender, bot, d, s.timeNow(now), fence)
+		stop, err := s.dispatchOne(ctx, sender, instance, d, s.timeNow(now), fence)
 		if errors.Is(err, ErrLeaseLost) || ctx.Err() != nil {
 			return err
 		}
@@ -108,7 +108,7 @@ func (s *Service) timeNow(fallback time.Time) time.Time {
 // dispatchOne claims, sends and records one delivery at now. stop is true
 // after a result that says the next send would fail too (rate limit,
 // network or a send that timed out).
-func (s *Service) dispatchOne(ctx context.Context, sender Sender, bot telegram.Bot, d model.Delivery, now time.Time, fence func(context.Context) error) (stop bool, err error) {
+func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance string, d model.Delivery, now time.Time, fence func(context.Context) error) (stop bool, err error) {
 	claimID := vo.NewId().String()
 	var job *sendJob
 	snap, err := s.readDispatchSnapshot(ctx, d.NotificationID, now)
@@ -117,12 +117,12 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, bot telegram.B
 			if err := fence(ctx); err != nil {
 				return err
 			}
-			ok, err := s.repo.ClaimDelivery(ctx, d.NotificationID, d.Channel, claimID, now, now.Add(claimDuration))
+			ok, err := s.repo.ClaimDelivery(ctx, d.NotificationID, d.DestinationID, claimID, now, now.Add(claimDuration))
 			if err != nil || !ok {
 				return err
 			}
 			d.ClaimID = claimID
-			job, err = s.prepare(ctx, d, bot, now, snap)
+			job, err = s.prepare(ctx, d, instance, now, snap)
 			return err
 		})
 	}
@@ -184,7 +184,7 @@ func (s *Service) deferFailing(ctx context.Context, d model.Delivery, now time.T
 		if err := fence(ctx); err != nil {
 			return err
 		}
-		ok, err := s.repo.ClaimDelivery(ctx, d.NotificationID, d.Channel, claimID, now, now.Add(claimDuration))
+		ok, err := s.repo.ClaimDelivery(ctx, d.NotificationID, d.DestinationID, claimID, now, now.Add(claimDuration))
 		if err != nil || !ok {
 			return err
 		}
@@ -234,9 +234,9 @@ func (s *Service) readDispatchSnapshot(ctx context.Context, id vo.Id, now time.T
 
 // prepare runs inside the claim transaction. It settles a delivery that must
 // not be sent now and returns nil, or returns the message to send. The
-// projection comes from snap; the row, its link and the window are checked
-// here, under the row lock.
-func (s *Service) prepare(ctx context.Context, d model.Delivery, bot telegram.Bot, now time.Time, snap *dispatchSnapshot) (*sendJob, error) {
+// projection comes from snap; the row, its destination and the window are
+// checked here, under the row lock.
+func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string, now time.Time, snap *dispatchSnapshot) (*sendJob, error) {
 	settle := func(status model.DeliveryStatus, next time.Time, errorKind string) (*sendJob, error) {
 		d.Status, d.NextAttemptAt = status, next
 		if errorKind != "" {
@@ -264,12 +264,14 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, bot telegram.Bo
 	if n.ActivatedAt == nil || !now.Before(n.ActivatedAt.Add(deliveryLifetime)) {
 		return skip("expired")
 	}
-	link, err := s.telegram.Link(ctx, n.UserID)
+	// the exact destination the delivery was bound to, never the user's
+	// current one: a reconnect makes a new destination
+	dest, err := s.destinations.Destination(ctx, d.DestinationID)
 	if err != nil {
 		return nil, err
 	}
-	if link == nil || !link.ID.Equal(d.LinkID) || link.BotID != bot.ID {
-		return skip("link")
+	if dest == nil || !dest.UserID.Equal(n.UserID) || dest.Provider != d.Provider || dest.SenderInstanceID != instance {
+		return skip("destination")
 	}
 	// A rekey or a move committed after the snapshot: project again next time
 	// rather than judge this row by another payment or account.
@@ -310,8 +312,11 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, bot telegram.Bo
 	}
 	text := RenderLowBalance(s.language(ctx, n.UserID), facts, s.inboxURL)
 	return &sendJob{
-		d:   d,
-		r:   Recipient{UserID: n.UserID, LinkID: link.ID, ChatID: link.ChatID},
+		d: d,
+		r: Recipient{
+			UserID: n.UserID, DestinationID: dest.ID, Provider: dest.Provider,
+			Address: dest.Address, SenderInstanceID: dest.SenderInstanceID,
+		},
 		msg: Message{Text: text},
 	}, nil
 }
@@ -360,8 +365,8 @@ func nextWindowCheck(view recipientView, now time.Time) time.Time {
 }
 
 // recordOutcome writes a send result fenced by the delivery's claim. A 403
-// removes the link the delivery was bound to, only while it is still the
-// user's link.
+// removes only the destination the delivery was bound to, if it still
+// exists.
 func (s *Service) recordOutcome(ctx context.Context, o outcome, fence func(context.Context) error) error {
 	return s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if err := fence(ctx); err != nil {
@@ -376,14 +381,11 @@ func (s *Service) recordOutcome(ctx context.Context, o outcome, fence func(conte
 		if !o.blocked {
 			return nil
 		}
-		link, err := s.telegram.Link(ctx, o.userID)
-		if err != nil || link == nil || !link.ID.Equal(o.d.LinkID) {
+		dest, err := s.destinations.Destination(ctx, o.d.DestinationID)
+		if err != nil || dest == nil || !dest.UserID.Equal(o.userID) {
 			return err
 		}
-		if err := s.repo.SkipPendingForLink(ctx, link.ID); err != nil {
-			return err
-		}
-		return s.telegram.DeleteLink(ctx, link.ID)
+		return s.destinations.RemoveDestination(ctx, dest.ID)
 	})
 }
 

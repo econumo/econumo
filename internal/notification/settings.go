@@ -33,26 +33,27 @@ func (s *Service) UpdateSettings(ctx context.Context, userID vo.Id, req model.Up
 	return s.GetSettings(ctx, userID)
 }
 
-// telegramStatus reports a stored link even when the server has no token, so
-// the user can still disconnect it. Available is whether connecting would
-// work right now, the same check create-telegram-link makes.
+// telegramStatus reports a stored destination even when the server has no
+// token, so the user can still disconnect it. Available is whether connecting
+// would work right now, the same check create-telegram-link makes.
 func (s *Service) telegramStatus(ctx context.Context, userID vo.Id) (model.TelegramStatus, error) {
 	_, connectable := s.connectableBot()
 	st := model.TelegramStatus{Available: connectable, Checking: s.botChecking()}
-	link, err := s.telegram.Link(ctx, userID)
+	dests, err := s.destinations.Destinations(ctx, userID, model.ProviderTelegram)
 	if err != nil {
 		return st, err
 	}
-	if link != nil {
+	if len(dests) > 0 {
+		d := dests[0]
 		st.Connected = true
-		st.DisplayName = link.DisplayName
-		st.ConnectedAt = link.ConnectedAt.UTC().Format(datetime.Layout)
+		st.DisplayName = d.DisplayName
+		st.ConnectedAt = d.ConnectedAt.UTC().Format(datetime.Layout)
 		// while checking (a 409 included) the bot is not settled, so neither is this
-		if bot, known := s.currentBot(); !st.Checking && known && bot.ID != link.BotID {
+		if bot, known := s.currentBot(); !st.Checking && known && telegramInstance(bot.ID) != d.SenderInstanceID {
 			st.ReconnectNeeded = true
 		}
 	}
-	p, err := s.telegram.Pairing(ctx, userID)
+	p, err := s.destinations.Verification(ctx, userID, model.ProviderTelegram, model.VerificationChallenge)
 	if err != nil {
 		return st, err
 	}

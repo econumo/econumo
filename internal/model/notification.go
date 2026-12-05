@@ -38,13 +38,14 @@ const (
 )
 
 const (
-	NotifyDaysMin   = 1
-	NotifyDaysMax   = 14
-	NotifyDaysDef   = 3
-	NotifyHourMin   = 5
-	NotifyHourMax   = 21
-	NotifyHourDef   = 9
-	ChannelTelegram = "telegram"
+	NotifyDaysMin = 1
+	NotifyDaysMax = 14
+	NotifyDaysDef = 3
+	NotifyHourMin = 5
+	NotifyHourMax = 21
+	NotifyHourDef = 9
+
+	ProviderTelegram = "telegram"
 )
 
 // Notification is one warning identity. DueAtKey is the recurring template's
@@ -66,10 +67,12 @@ type Notification struct {
 	UpdatedAt             time.Time
 }
 
+// Delivery is one warning's message to one destination. Its history outlives
+// the destination: removing a destination skips its pending deliveries.
 type Delivery struct {
 	NotificationID vo.Id
-	Channel        string
-	LinkID         vo.Id
+	DestinationID  vo.Id
+	Provider       string
 	Status         DeliveryStatus
 	Attempts       int
 	NextAttemptAt  time.Time
@@ -79,20 +82,45 @@ type Delivery struct {
 	SentAt         *time.Time
 }
 
-type TelegramLink struct {
-	ID, UserID  vo.Id
-	BotID       int64
-	ChatID      int64
-	DisplayName string
-	ConnectedAt time.Time
+// Destination is one verified address a provider delivers to: a Telegram
+// chat id, later an email address, a phone or a push endpoint. A reconnect
+// makes a new ID. SenderInstanceID is the sending identity it was verified
+// with (Telegram: the bot id), "" for a provider without one.
+type Destination struct {
+	ID, UserID       vo.Id
+	Provider         string
+	Address          string
+	SenderInstanceID string
+	DisplayName      string
+	Data             DestinationData
+	ConnectedAt      time.Time
 }
 
-type TelegramPairing struct {
-	ID, UserID    vo.Id
-	BotID, ChatID int64
-	DisplayName   string
-	ChallengeHash string
-	Attempts      int
-	Generation    int64
-	ExpiresAt     time.Time
+// DestinationData holds a provider's extras for one destination. Telegram
+// has none; it is stored as a JSON object and decoded strictly.
+type DestinationData struct{}
+
+type VerificationStage string
+
+const (
+	// VerificationToken waits for the deep link to be opened.
+	VerificationToken VerificationStage = "token"
+	// VerificationChallenge waits for the user to type the code into Econumo.
+	VerificationChallenge VerificationStage = "challenge"
+)
+
+// Verification is a link attempt in progress. A user holds at most one per
+// provider and stage. SecretHash is the token's hash at stage token and the
+// challenge salted with ID at stage challenge.
+type Verification struct {
+	ID, UserID       vo.Id
+	Provider         string
+	Stage            VerificationStage
+	SecretHash       string
+	Address          string
+	SenderInstanceID string
+	DisplayName      string
+	Attempts         int
+	Generation       int64
+	ExpiresAt        time.Time
 }

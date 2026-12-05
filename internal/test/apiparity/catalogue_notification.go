@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"strconv"
 	"testing"
 	"time"
 
@@ -71,10 +72,10 @@ func seedOwnerPairing(t *testing.T, h *Harness) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256([]byte(parityPairingID + ":" + parityChallenge))
-	if _, err := h.db.Raw.ExecContext(ctx, h.db.Rebind(`INSERT INTO telegram_pairings
-		(id, user_id, bot_id, chat_id, display_name, challenge_hash, attempts, credentials_generation, expires_at)
-		VALUES (?, ?, ?, 5001, 'Parity Chat', ?, 0, ?, ?)`),
-		parityPairingID, OwnerID, ParityBot.ID, hex.EncodeToString(sum[:]), gen, ClockTime.Add(10*time.Minute)); err != nil {
+	if _, err := h.db.Raw.ExecContext(ctx, h.db.Rebind(`INSERT INTO notification_verifications
+		(id, user_id, provider, stage, secret_hash, address, sender_instance_id, display_name, attempts, credentials_generation, expires_at)
+		VALUES (?, ?, 'telegram', 'challenge', ?, '5001', ?, 'Parity Chat', 0, ?, ?)`),
+		parityPairingID, OwnerID, hex.EncodeToString(sum[:]), strconv.FormatInt(ParityBot.ID, 10), gen, ClockTime.Add(10*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 }

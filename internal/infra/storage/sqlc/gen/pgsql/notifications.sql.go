@@ -39,14 +39,14 @@ func (q *Queries) AcquireNotificationLease(ctx context.Context, arg AcquireNotif
 const claimNotificationDelivery = `-- name: ClaimNotificationDelivery :execrows
 UPDATE notification_deliveries
 SET status = 'sending', claim_id = $1, claim_until = $2
-WHERE notification_id = $3 AND channel = $4 AND status = 'pending' AND next_attempt_at <= $5
+WHERE notification_id = $3 AND destination_id = $4 AND status = 'pending' AND next_attempt_at <= $5
 `
 
 type ClaimNotificationDeliveryParams struct {
 	ClaimID        string
 	ClaimUntil     *time.Time
 	NotificationID string
-	Channel        string
+	DestinationID  string
 	NextAttemptAt  time.Time
 }
 
@@ -55,7 +55,7 @@ func (q *Queries) ClaimNotificationDelivery(ctx context.Context, arg ClaimNotifi
 		arg.ClaimID,
 		arg.ClaimUntil,
 		arg.NotificationID,
-		arg.Channel,
+		arg.DestinationID,
 		arg.NextAttemptAt,
 	)
 	if err != nil {
@@ -212,7 +212,7 @@ func (q *Queries) FenceNotificationLease(ctx context.Context, arg FenceNotificat
 const finishNotificationDelivery = `-- name: FinishNotificationDelivery :execrows
 UPDATE notification_deliveries
 SET status = $1, attempts = $2, next_attempt_at = $3, claim_until = NULL, error_kind = $4, sent_at = $5
-WHERE notification_id = $6 AND channel = $7 AND claim_id = $8 AND status IN ('sending', 'unknown')
+WHERE notification_id = $6 AND destination_id = $7 AND claim_id = $8 AND status IN ('sending', 'unknown')
 `
 
 type FinishNotificationDeliveryParams struct {
@@ -222,7 +222,7 @@ type FinishNotificationDeliveryParams struct {
 	ErrorKind      string
 	SentAt         *time.Time
 	NotificationID string
-	Channel        string
+	DestinationID  string
 	ClaimID        string
 }
 
@@ -235,7 +235,7 @@ func (q *Queries) FinishNotificationDelivery(ctx context.Context, arg FinishNoti
 		arg.ErrorKind,
 		arg.SentAt,
 		arg.NotificationID,
-		arg.Channel,
+		arg.DestinationID,
 		arg.ClaimID,
 	)
 	if err != nil {
@@ -274,23 +274,23 @@ func (q *Queries) GetNotification(ctx context.Context, id string) (Notification,
 }
 
 const getNotificationDelivery = `-- name: GetNotificationDelivery :one
-SELECT notification_id, channel, link_id, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
+SELECT notification_id, destination_id, provider, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
 FROM notification_deliveries
-WHERE notification_id = $1 AND channel = $2
+WHERE notification_id = $1 AND destination_id = $2
 `
 
 type GetNotificationDeliveryParams struct {
 	NotificationID string
-	Channel        string
+	DestinationID  string
 }
 
 func (q *Queries) GetNotificationDelivery(ctx context.Context, arg GetNotificationDeliveryParams) (NotificationDelivery, error) {
-	row := q.db.QueryRowContext(ctx, getNotificationDelivery, arg.NotificationID, arg.Channel)
+	row := q.db.QueryRowContext(ctx, getNotificationDelivery, arg.NotificationID, arg.DestinationID)
 	var i NotificationDelivery
 	err := row.Scan(
 		&i.NotificationID,
-		&i.Channel,
-		&i.LinkID,
+		&i.DestinationID,
+		&i.Provider,
 		&i.Status,
 		&i.Attempts,
 		&i.NextAttemptAt,
@@ -347,14 +347,14 @@ func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotification
 }
 
 const insertNotificationDelivery = `-- name: InsertNotificationDelivery :exec
-INSERT INTO notification_deliveries (notification_id, channel, link_id, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at)
+INSERT INTO notification_deliveries (notification_id, destination_id, provider, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type InsertNotificationDeliveryParams struct {
 	NotificationID string
-	Channel        string
-	LinkID         string
+	DestinationID  string
+	Provider       string
 	Status         string
 	Attempts       int16
 	NextAttemptAt  time.Time
@@ -367,8 +367,8 @@ type InsertNotificationDeliveryParams struct {
 func (q *Queries) InsertNotificationDelivery(ctx context.Context, arg InsertNotificationDeliveryParams) error {
 	_, err := q.db.ExecContext(ctx, insertNotificationDelivery,
 		arg.NotificationID,
-		arg.Channel,
-		arg.LinkID,
+		arg.DestinationID,
+		arg.Provider,
 		arg.Status,
 		arg.Attempts,
 		arg.NextAttemptAt,
@@ -381,10 +381,10 @@ func (q *Queries) InsertNotificationDelivery(ctx context.Context, arg InsertNoti
 }
 
 const listDueNotificationDeliveries = `-- name: ListDueNotificationDeliveries :many
-SELECT notification_id, channel, link_id, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
+SELECT notification_id, destination_id, provider, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
 FROM notification_deliveries
 WHERE status = 'pending' AND next_attempt_at <= $1
-ORDER BY next_attempt_at, notification_id
+ORDER BY next_attempt_at, notification_id, destination_id
 LIMIT $2
 `
 
@@ -404,8 +404,8 @@ func (q *Queries) ListDueNotificationDeliveries(ctx context.Context, arg ListDue
 		var i NotificationDelivery
 		if err := rows.Scan(
 			&i.NotificationID,
-			&i.Channel,
-			&i.LinkID,
+			&i.DestinationID,
+			&i.Provider,
 			&i.Status,
 			&i.Attempts,
 			&i.NextAttemptAt,
@@ -428,10 +428,10 @@ func (q *Queries) ListDueNotificationDeliveries(ctx context.Context, arg ListDue
 }
 
 const listNotificationDeliveries = `-- name: ListNotificationDeliveries :many
-SELECT notification_id, channel, link_id, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
+SELECT notification_id, destination_id, provider, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
 FROM notification_deliveries
 WHERE notification_id = $1
-ORDER BY channel
+ORDER BY destination_id
 `
 
 func (q *Queries) ListNotificationDeliveries(ctx context.Context, notificationID string) ([]NotificationDelivery, error) {
@@ -445,8 +445,8 @@ func (q *Queries) ListNotificationDeliveries(ctx context.Context, notificationID
 		var i NotificationDelivery
 		if err := rows.Scan(
 			&i.NotificationID,
-			&i.Channel,
-			&i.LinkID,
+			&i.DestinationID,
+			&i.Provider,
 			&i.Status,
 			&i.Attempts,
 			&i.NextAttemptAt,
@@ -656,12 +656,22 @@ func (q *Queries) RenewNotificationLease(ctx context.Context, arg RenewNotificat
 	return result.RowsAffected()
 }
 
-const skipPendingDeliveriesForLink = `-- name: SkipPendingDeliveriesForLink :exec
-UPDATE notification_deliveries SET status = 'skipped' WHERE link_id = $1 AND status = 'pending'
+const skipPendingDeliveriesForDestination = `-- name: SkipPendingDeliveriesForDestination :exec
+UPDATE notification_deliveries SET status = 'skipped' WHERE destination_id = $1 AND status = 'pending'
 `
 
-func (q *Queries) SkipPendingDeliveriesForLink(ctx context.Context, linkID string) error {
-	_, err := q.db.ExecContext(ctx, skipPendingDeliveriesForLink, linkID)
+func (q *Queries) SkipPendingDeliveriesForDestination(ctx context.Context, destinationID string) error {
+	_, err := q.db.ExecContext(ctx, skipPendingDeliveriesForDestination, destinationID)
+	return err
+}
+
+const skipPendingDeliveriesForUserDestinations = `-- name: SkipPendingDeliveriesForUserDestinations :exec
+UPDATE notification_deliveries SET status = 'skipped'
+WHERE status = 'pending' AND destination_id IN (SELECT d.id FROM notification_destinations d WHERE d.user_id = $1)
+`
+
+func (q *Queries) SkipPendingDeliveriesForUserDestinations(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, skipPendingDeliveriesForUserDestinations, userID)
 	return err
 }
 

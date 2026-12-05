@@ -76,37 +76,37 @@ SET amount = NULL, needed = NULL, payment_date = NULL, updated_at = $1
 WHERE payment_date IS NOT NULL AND payment_date < $2;
 
 -- name: InsertNotificationDelivery :exec
-INSERT INTO notification_deliveries (notification_id, channel, link_id, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at)
+INSERT INTO notification_deliveries (notification_id, destination_id, provider, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
 -- name: GetNotificationDelivery :one
-SELECT notification_id, channel, link_id, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
+SELECT notification_id, destination_id, provider, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
 FROM notification_deliveries
-WHERE notification_id = $1 AND channel = $2;
+WHERE notification_id = $1 AND destination_id = $2;
 
 -- name: ListNotificationDeliveries :many
-SELECT notification_id, channel, link_id, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
+SELECT notification_id, destination_id, provider, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
 FROM notification_deliveries
 WHERE notification_id = $1
-ORDER BY channel;
+ORDER BY destination_id;
 
 -- name: ListDueNotificationDeliveries :many
-SELECT notification_id, channel, link_id, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
+SELECT notification_id, destination_id, provider, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
 FROM notification_deliveries
 WHERE status = 'pending' AND next_attempt_at <= $1
-ORDER BY next_attempt_at, notification_id
+ORDER BY next_attempt_at, notification_id, destination_id
 LIMIT $2;
 
 -- name: ClaimNotificationDelivery :execrows
 UPDATE notification_deliveries
 SET status = 'sending', claim_id = $1, claim_until = $2
-WHERE notification_id = $3 AND channel = $4 AND status = 'pending' AND next_attempt_at <= $5;
+WHERE notification_id = $3 AND destination_id = $4 AND status = 'pending' AND next_attempt_at <= $5;
 
 -- name: FinishNotificationDelivery :execrows
 -- Fenced by claim_id: a delivery re-claimed after an expiry is not touched.
 UPDATE notification_deliveries
 SET status = $1, attempts = $2, next_attempt_at = $3, claim_until = NULL, error_kind = $4, sent_at = $5
-WHERE notification_id = $6 AND channel = $7 AND claim_id = $8 AND status IN ('sending', 'unknown');
+WHERE notification_id = $6 AND destination_id = $7 AND claim_id = $8 AND status IN ('sending', 'unknown');
 
 -- name: ExpireNotificationClaims :exec
 -- The process that held the claim may have sent the message.
@@ -114,8 +114,12 @@ UPDATE notification_deliveries
 SET status = 'unknown', claim_until = NULL, error_kind = 'claim_expired'
 WHERE status = 'sending' AND claim_until < $1;
 
--- name: SkipPendingDeliveriesForLink :exec
-UPDATE notification_deliveries SET status = 'skipped' WHERE link_id = $1 AND status = 'pending';
+-- name: SkipPendingDeliveriesForDestination :exec
+UPDATE notification_deliveries SET status = 'skipped' WHERE destination_id = $1 AND status = 'pending';
+
+-- name: SkipPendingDeliveriesForUserDestinations :exec
+UPDATE notification_deliveries SET status = 'skipped'
+WHERE status = 'pending' AND destination_id IN (SELECT d.id FROM notification_destinations d WHERE d.user_id = $1);
 
 -- name: AcquireNotificationLease :one
 UPDATE notification_worker_lease

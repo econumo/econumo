@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"github.com/econumo/econumo/internal/infra/auth"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	_ "modernc.org/sqlite" // register the pure-Go sqlite driver for tests
@@ -487,16 +488,16 @@ func TestUserReclaimAndDeactivateRevokeTelegram(t *testing.T) {
 	links := func(email string) int {
 		t.Helper()
 		var n int
-		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM telegram_links l JOIN users u ON u.id = l.user_id
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM notification_destinations l JOIN users u ON u.id = l.user_id
 			WHERE u.email = ?`, email).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
 	}
 	for i, email := range []string{"reclaimed@example.test", "deactivated@example.test"} {
-		if _, err := db.ExecContext(ctx, `INSERT INTO telegram_links (id, user_id, bot_id, chat_id, display_name, connected_at)
-			SELECT ?, id, 777, ?, 'Chat', '2026-12-01 00:00:00' FROM users WHERE email = ?`,
-			vo.NewId().String(), 1001+i, email); err != nil {
+		if _, err := db.ExecContext(ctx, `INSERT INTO notification_destinations (id, user_id, provider, address, sender_instance_id, display_name, connected_at)
+			SELECT ?, id, 'telegram', ?, '777', 'Chat', '2026-12-01 00:00:00' FROM users WHERE email = ?`,
+			vo.NewId().String(), strconv.Itoa(1001+i), email); err != nil {
 			t.Fatal(err)
 		}
 		if links(email) != 1 {
