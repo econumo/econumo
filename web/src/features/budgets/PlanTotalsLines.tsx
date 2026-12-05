@@ -13,7 +13,9 @@ interface MonthColumns {
   currency: CurrencyDto | undefined
 }
 
-const formatter = (currency: CurrencyDto | undefined) => (v: string) => moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false })
+// sums: rounded to the currency like the Budget view's (a float SUM can carry noise past it)
+const formatter = (currency: CurrencyDto | undefined) => (v: string) =>
+  moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false, maxPrecision: currency?.fractionDigits ?? 2 })
 
 function PlanTotalRow(props: Parameters<typeof TotalLine>[0]) {
   return (

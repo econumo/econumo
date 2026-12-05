@@ -691,6 +691,7 @@
           "weekly": "every week",
           "biweekly": "every 2 weeks",
           "monthly": "every month",
+          "bimonthly": "every 2 months",
           "quarterly": "every quarter",
           "yearly": "every year",
           "none": "return by a date"
@@ -854,6 +855,7 @@
       "weekly": "Weekly",
       "biweekly": "Every 2 weeks",
       "monthly": "Monthly",
+      "bimonthly": "Every 2 months",
       "quarterly": "Every 3 months",
       "yearly": "Yearly"
     },
@@ -2167,10 +2169,13 @@
       "rename": "Rename",
       "duplicate": "Duplicate",
       "name_label": "Tab name",
-      "limit": "Up to {count} tabs"
+      "limit": "Up to {count} tabs",
+      "versus": "{later} vs {earlier}"
     },
     "kind": {
-      "networth": "Net worth"
+      "networth": "Net worth",
+      "spending": "Spending",
+      "cashflow": "Cash flow"
     },
     "list": {
       "choose": "Choose a report",
@@ -2182,15 +2187,18 @@
       "networth_caption": "today",
       "networth_up": "Up {amount} this year",
       "networth_down": "Down {amount} this year",
-      "networth_flat": "No change this year"
+      "networth_flat": "No change this year",
+      "spending_q": "What do I spend money on, and how is it changing?",
+      "cashflow_q": "Do I earn more than I spend?",
+      "spent_caption": "spent in {year}",
+      "saved_caption": "saved in {year}",
+      "overspent_caption": "overspent in {year}",
+      "saved_rate": "{rate}% of income"
     },
     "period": {
       "quarter": "Q{quarter} {year}"
     },
     "networth": {
-      "period_1y": "1y",
-      "period_3y": "3y",
-      "period_all": "All",
       "chart": "Net worth chart",
       "col_start": "Start",
       "col_now": "Now",
@@ -2203,6 +2211,7 @@
       "period_1y_words": "in the last year",
       "period_3y_words": "in the last 3 years",
       "period_all_words": "since the start",
+      "period_thisYear_words": "this year",
       "range_words": "since {from}",
       "clear_range": "Clear the selection",
       "show_transactions": "Show the transactions of {name}",
@@ -2214,9 +2223,109 @@
       "total": "Total"
     },
     "insight": {
-      "empty": "No transactions yet"
+      "empty": "No transactions yet",
+      "spending_top": "{name} is the largest: {amount}, {share}% of the total",
+      "networth_up": "Up {amount} over the period",
+      "networth_down": "Down {amount} over the period",
+      "networth_flat": "No change over the period"
     },
-    "updated_at": "Updated {time}"
+    "updated_at": "Updated {time}",
+    "filters": {
+      "period": "Period",
+      "period_thisYear": "This year",
+      "period_last12": "Last 12 months",
+      "period_last3y": "Last 3 years",
+      "period_all": "All time",
+      "period_custom": "Custom",
+      "from": "From",
+      "to": "To",
+      "step": "Step",
+      "step_month": "Month",
+      "step_quarter": "Quarter",
+      "step_year": "Year",
+      "group_by": "Group by",
+      "group_category": "Category",
+      "group_payee": "Payee",
+      "group_tag": "Tag"
+    },
+    "spending": {
+      "headline": "Summary",
+      "show_transactions": "Show transactions",
+      "transaction_period": "Choose transaction period",
+      "mode": "View",
+      "mode_overTime": "Over time",
+      "mode_compare": "Compare years",
+      "side": "Type",
+      "side_expense": "Expenses",
+      "side_income": "Income",
+      "spent_in": "Spent in {period}",
+      "earned_in": "Earned in {period}",
+      "vs": "vs {period}",
+      "new_activity": "New",
+      "other": "Everything else",
+      "no_payee": "No payee",
+      "no_tag": "No tag",
+      "total": "Total",
+      "projected": "Estimate",
+      "label_plan_note": "Plans apply to the whole budget row.",
+      "planned": "Planned",
+      "legend": "Legend",
+      "chart": "Chart",
+      "show_all": "Show all rows",
+      "later_year": "Later year",
+      "earlier_year": "Earlier year",
+      "versus": "vs",
+      "col_name": "Name",
+      "col_change": "Change",
+      "col_avg": "Monthly avg",
+      "expand": "Show what {name} is made of",
+      "collapse": "Hide what {name} is made of",
+      "show_more": "Show {count} more",
+      "show_less": "Show less",
+      "projected_note": "* The dashed outline estimates {period} from completed months.",
+      "compare_note": "Both years cover {period} only, so they compare like for like.",
+      "hint_select": "Tap a row or a bar to chart only that row.",
+      "hint_drill": "Tap a bar to see its transactions.",
+      "breakdown": "Breakdown",
+      "trend": "Trend",
+      "details": "Details",
+      "earlier": "Earlier period",
+      "annual_change": "Year-over-year change",
+      "to_date": "To date",
+      "incomplete_history": "There isn’t enough earlier history to compare this period."
+    },
+    "cashflow": {
+      "view": "View",
+      "view_bars": "Bars",
+      "view_flow": "Flow",
+      "col_period": "Period",
+      "income": "Income",
+      "available": "Available",
+      "spent": "Spent",
+      "saved": "Saved",
+      "spending": "Spending",
+      "net_saved": "Net saved",
+      "transfers_in": "Transferred in",
+      "transfers_out": "Transferred out",
+      "chart": "Cash flow chart",
+      "flow_chart": "Money flow",
+      "from_balance": "From balance",
+      "to_savings": "Moved to savings accounts",
+      "stayed": "Stayed in everyday accounts",
+      "other_income": "Other income",
+      "flow_note": "Flow covers the whole period: where the income came from and where it went.",
+      "caption_saved": "saved",
+      "caption_overspent": "overspent",
+      "only_transfers": "Only transfers in this period",
+      "so_far": "{period} so far",
+      "remaining": "Remaining after transfers",
+      "refunds": "{name} refunds",
+      "other_refunds": "Other refunds"
+    },
+    "drill": {
+      "unsupported": "These transactions can't be listed here. Open the Budget page to see them.",
+      "deleted_accounts": "Transactions of deleted accounts are counted in the report but not listed here."
+    }
   },
   "classifications": {
     "common": {

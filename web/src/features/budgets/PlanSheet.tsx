@@ -1125,7 +1125,8 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
   const savingsLive = savingsRows.filter(isDraggableRow)
   const savingsDeleted = savingsRows.filter((r) => !isDraggableRow(r))
 
-  const fmtBudget = (v: string) => moneyFormat(v, planCurrency, { showCurrency: false, useNativePrecision: false })
+  // section and folder sums: rounded to the currency (a float SUM can carry noise past it)
+  const fmtBudget = (v: string) => moneyFormat(v, planCurrency, { showCurrency: false, useNativePrecision: false, maxPrecision: planCurrency?.fractionDigits ?? 2 })
   const sumCells = (sums: GroupSums | undefined, balance = false): ReactNode[] =>
     visibleMonths.map((m, i) => (
       <SumCell key={m} index={i} sum={sums && monthIndex(m) >= 0 ? sums[i] : null} month={m} ctx={ctx} fmt={fmtBudget} balance={balance} emptyDash={!balance && monthIndex(m) >= 0} />

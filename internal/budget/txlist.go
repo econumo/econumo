@@ -2,6 +2,7 @@ package budget
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -41,6 +42,17 @@ import (
 // else.
 // Requires read access.
 func (s *Service) GetTransactionList(ctx context.Context, userID vo.Id, req model.BudgetTransactionListRequest) (*model.GetBudgetTransactionListResult, error) {
+	var reportLabel string
+	if req.ReportRow && optIDSet(req.LabelId) {
+		id, err := vo.ParseId(strings.TrimSpace(*req.LabelId))
+		if err != nil {
+			return nil, invalidChoice("labelId")
+		}
+		reportLabel = id.String()
+		// In a report, labelId narrows the ordinary Plan row selector. The
+		// budget label folder instead selects all expenses carrying the label.
+		req.LabelId = nil
+	}
 	if req.Transfers && (req.Uncategorized || optIDSet(req.CategoryId) || optIDSet(req.TagId) || optIDSet(req.EnvelopeId) || optIDSet(req.LabelId)) {
 		return nil, &errs.ValidationError{Msg: "Validation failed", MsgCode: errs.CodeBudgetTransactionFilterRequired}
 	}
@@ -93,6 +105,16 @@ func (s *Service) GetTransactionList(ctx context.Context, userID vo.Id, req mode
 	if err != nil {
 		return nil, err
 	}
+	if reportLabel != "" {
+		visible, err := s.visibleReportLabels(ctx, userID, reportLabel)
+		if err != nil {
+			return nil, err
+		}
+		// A deleted label must contribute no transactions to a multi-label union.
+		if len(visible) == 0 {
+			return &model.GetBudgetTransactionListResult{Items: []model.BudgetTransactionResult{}, Upcoming: []model.BudgetUpcomingResult{}}, nil
+		}
+	}
 	rows, err := query(s.read)
 	if err != nil {
 		return nil, err
@@ -100,6 +122,13 @@ func (s *Service) GetTransactionList(ctx context.Context, userID vo.Id, req mode
 	res, err := s.assembleTxList(ctx, f, rows)
 	if err != nil {
 		return nil, err
+	}
+	if req.ReportRow {
+		tomorrow := localTomorrow(ctx, s.clock.Now()).Format(datetime.DateLayout)
+		res.Items = slices.DeleteFunc(res.Items, func(item model.BudgetTransactionResult) bool {
+			return item.SpentAt >= tomorrow || (reportLabel != "" && !slices.Contains(item.LabelIds, reportLabel))
+		})
+		return res, nil
 	}
 	if !upcomingShown(ctx, f.periodEnd, s.clock.Now(), f.startDay) {
 		return res, nil

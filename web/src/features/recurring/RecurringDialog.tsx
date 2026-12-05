@@ -43,7 +43,7 @@ import { useRecurringForm, buildRecurringPayload } from './useRecurringForm'
 import { useFormErrors } from '@/hooks/useFormErrors'
 
 const TYPE_ORDER: TransactionType[] = ['income', 'transfer', 'expense']
-const SCHEDULE_ORDER: RecurringSchedule[] = ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly']
+const SCHEDULE_ORDER: RecurringSchedule[] = ['weekly', 'biweekly', 'monthly', 'bimonthly', 'quarterly', 'yearly']
 
 function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone: () => void }) {
   const { t } = useTranslation()

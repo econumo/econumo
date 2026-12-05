@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -9,6 +9,7 @@ import { moneyFormat, normalizeNumber } from '@/lib/money'
 import type { CurrencyDto } from '@/api/dto/currency'
 import { limitAmountFromInput } from './limitAmount'
 import { PlanDash } from './monthLines'
+import { CellFitContext, useCellMoney } from './cellMoney'
 import type { PlanHint } from './planHint'
 import { planHintClass } from './planHint'
 import { UpcomingPaymentsPanel, type UpcomingQuery } from './UpcomingPaymentsPanel'
@@ -29,6 +30,9 @@ interface LimitEditorProps {
 // Desktop inline budget-cell editor (Vue's q-popup-edit).
 export function LimitEditor({ id, name, value: currentValue, currency, onCommit, hint = null, upcoming = null, note = null }: LimitEditorProps) {
   const { t } = useTranslation()
+  // the table's fit level: exact keeps the plan as entered, the narrower levels shorten it with the rest
+  const fit = useContext(CellFitContext)
+  const cell = useCellMoney()
   const [open, setOpen] = useState(false)
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -62,7 +66,7 @@ export function LimitEditor({ id, name, value: currentValue, currency, onCommit,
           className={`w-full min-w-12 text-right underline-offset-2 hover:underline ${planHintClass(hint)}`}
           aria-label={`limit ${name}`}
         >
-          {currentValue === '' ? <PlanDash /> : moneyFormat(currentValue, currency, { showCurrency: false, useNativePrecision: false })}
+          {currentValue === '' ? <PlanDash /> : fit === 0 ? moneyFormat(currentValue, currency, { showCurrency: false, useNativePrecision: false }) : cell(currentValue, currency)}
         </button>
       </PopoverTrigger>
       <PopoverContent

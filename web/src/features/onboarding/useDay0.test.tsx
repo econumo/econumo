@@ -111,7 +111,7 @@ describe('useDay0', () => {
     const { result } = await ready()
     await act(() => result.current.saveCategories(cats, undefined, ['food', 'rent']))
     expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_CATEGORY_REMOVED, { category: 'rent' })
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_CATEGORIES_COMPLETE, { renamed: '', custom: 1, offered: 2, archived: 0, restored: 0 })
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_CATEGORIES_COMPLETE, { renamed: '', custom: 1, offered: 2, archived: 0, restored: 0, iconChanged: 0 })
     expect(calledTimes(METRICS.ONBOARDING_CATEGORIES_COMPLETE)).toBe(1)
     expect(calledTimes(METRICS.ONBOARDING_CATEGORY_REMOVED)).toBe(1)
   })
@@ -207,7 +207,7 @@ describe('useDay0', () => {
     expect(draft.rows).toHaveLength(3)
     expect(draft.mainCurrencyId).toBe('cur-usd')
     expect(draft.budgetId).toBe('b-onb')
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_ACCOUNTS_COMPLETE, { accounts: 2, currencies: 4, hidden: 0, shown: 0, currencyChanged: 0, balanceChanged: 0 })
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_ACCOUNTS_COMPLETE, { accounts: 2, currencies: 4, hidden: 0, shown: 0, currencyChanged: 0, balanceChanged: 0, iconChanged: 0 })
     expect(calledTimes(METRICS.ONBOARDING_ACCOUNTS_COMPLETE)).toBe(1)
   })
 
@@ -272,6 +272,26 @@ describe('useDay0', () => {
     expect(srv.calls[1].body.unhide).toBeUndefined()
     expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_CATEGORIES_COMPLETE, expect.objectContaining({ archived: 2, restored: 1 }))
     expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_ACCOUNTS_COMPLETE, expect.objectContaining({ hidden: 1, shown: 0 }))
+  })
+
+  it('sends the icons picked for existing categories and accounts, keeps the picks only until the save lands', async () => {
+    const { result } = await ready('import')
+    srv.failNext.categories = 'lost'
+    const review = { archive: [], restore: [], icons: [{ id: 'cat-1', icon: 'savings' }] }
+    await act(() => expect(result.current.saveCategories([], undefined, [], review)).rejects.toBeDefined())
+    expect(loadDraft('u1')!.categoryIcons).toEqual({ 'cat-1': 'savings' })
+    await act(() => result.current.saveCategories([], undefined, [], review))
+    expect(loadDraft('u1')!.categoryIcons).toBeUndefined()
+    srv.failNext.accounts = 'lost'
+    const accountReview = { hide: [], unhide: [], icons: [{ id: 'a1', icon: 'payments' }] }
+    await act(() => expect(result.current.saveAccounts([], [], 'cur-usd', accountReview)).rejects.toBeDefined())
+    expect(loadDraft('u1')!.accountIcons).toEqual({ a1: 'payments' })
+    await act(() => result.current.saveAccounts([], [], 'cur-usd', accountReview))
+    expect(loadDraft('u1')!.accountIcons).toBeUndefined()
+    expect(srv.calls.find((c) => c.path === 'save-categories')!.body).toMatchObject({ icons: [{ id: 'cat-1', icon: 'savings' }] })
+    expect(srv.calls.at(-1)!.body).toMatchObject({ icons: [{ id: 'a1', icon: 'payments' }] })
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_CATEGORIES_COMPLETE, expect.objectContaining({ iconChanged: 1 }))
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_ACCOUNTS_COMPLETE, expect.objectContaining({ iconChanged: 1 }))
   })
 
   it('ready waits for the accounts query', async () => {

@@ -691,6 +691,7 @@
           "weekly": "щотижня",
           "biweekly": "раз на 2 тижні",
           "monthly": "щомісяця",
+          "bimonthly": "раз на 2 місяці",
           "quarterly": "щокварталу",
           "yearly": "щороку",
           "none": "повернути до певної дати"
@@ -854,6 +855,7 @@
       "weekly": "Щотижня",
       "biweekly": "Раз на 2 тижні",
       "monthly": "Щомісяця",
+      "bimonthly": "Раз на 2 місяці",
       "quarterly": "Раз на 3 місяці",
       "yearly": "Щороку"
     },
@@ -2167,10 +2169,13 @@
       "rename": "Перейменувати",
       "duplicate": "Дублювати",
       "name_label": "Назва вкладки",
-      "limit": "Не більше {count} вкладок"
+      "limit": "Не більше {count} вкладок",
+      "versus": "{later} і {earlier}"
     },
     "kind": {
-      "networth": "Капітал"
+      "networth": "Капітал",
+      "spending": "Витрати",
+      "cashflow": "Грошовий потік"
     },
     "list": {
       "choose": "Оберіть звіт",
@@ -2182,15 +2187,18 @@
       "networth_caption": "сьогодні",
       "networth_up": "Зростання на {amount} цього року",
       "networth_down": "Зниження на {amount} цього року",
-      "networth_flat": "Без змін цього року"
+      "networth_flat": "Без змін цього року",
+      "spending_q": "На що я витрачаю гроші і як це змінюється?",
+      "cashflow_q": "Чи заробляю я більше, ніж витрачаю?",
+      "spent_caption": "витрачено у {year}",
+      "saved_caption": "заощаджено у {year}",
+      "overspent_caption": "перевитрата у {year}",
+      "saved_rate": "{rate}% доходу"
     },
     "period": {
       "quarter": "{quarter} кв. {year}"
     },
     "networth": {
-      "period_1y": "1 р.",
-      "period_3y": "3 р.",
-      "period_all": "Усе",
       "chart": "Графік капіталу",
       "col_start": "Початок",
       "col_now": "Зараз",
@@ -2203,6 +2211,7 @@
       "period_1y_words": "за останній рік",
       "period_3y_words": "за останні 3 роки",
       "period_all_words": "з самого початку",
+      "period_thisYear_words": "цього року",
       "range_words": "з {from}",
       "clear_range": "Скинути виділення",
       "show_transactions": "Показати транзакції: {name}",
@@ -2214,9 +2223,109 @@
       "total": "Разом"
     },
     "insight": {
-      "empty": "Поки немає операцій"
+      "empty": "Поки немає операцій",
+      "spending_top": "Найбільше — {name}: {amount}, {share}% від загальної суми",
+      "networth_up": "Зростання на {amount} за період",
+      "networth_down": "Зниження на {amount} за період",
+      "networth_flat": "Без змін за період"
     },
-    "updated_at": "Оновлено {time}"
+    "updated_at": "Оновлено {time}",
+    "filters": {
+      "period": "Період",
+      "period_thisYear": "Цей рік",
+      "period_last12": "Останні 12 місяців",
+      "period_last3y": "Останні 3 роки",
+      "period_all": "За весь час",
+      "period_custom": "Свій період",
+      "from": "З",
+      "to": "По",
+      "step": "Крок",
+      "step_month": "Місяць",
+      "step_quarter": "Квартал",
+      "step_year": "Рік",
+      "group_by": "Групувати за",
+      "group_category": "Категорія",
+      "group_payee": "Отримувач",
+      "group_tag": "Тег"
+    },
+    "spending": {
+      "headline": "Підсумок",
+      "show_transactions": "Показати операції",
+      "transaction_period": "Вибрати період операцій",
+      "mode": "Вигляд",
+      "mode_overTime": "Динаміка",
+      "mode_compare": "Порівняти роки",
+      "side": "Тип",
+      "side_expense": "Витрати",
+      "side_income": "Доходи",
+      "spent_in": "Витрачено: {period}",
+      "earned_in": "Отримано: {period}",
+      "vs": "проти {period}",
+      "new_activity": "Уперше",
+      "other": "Усе інше",
+      "no_payee": "Без отримувача",
+      "no_tag": "Без тегу",
+      "total": "Разом",
+      "projected": "Оцінка",
+      "label_plan_note": "Планові суми стосуються всього рядка бюджету.",
+      "planned": "План",
+      "legend": "Легенда",
+      "chart": "Графік",
+      "show_all": "Показати всі рядки",
+      "later_year": "Пізніший рік",
+      "earlier_year": "Раніший рік",
+      "versus": "проти",
+      "col_name": "Назва",
+      "col_change": "Зміна",
+      "col_avg": "У середньому за місяць",
+      "expand": "Показати, з чого складається {name}",
+      "collapse": "Сховати, з чого складається {name}",
+      "show_more": "Ще {count}",
+      "show_less": "Згорнути",
+      "projected_note": "* Пунктиром показано оцінку за {period} за даними завершених місяців.",
+      "compare_note": "Обидва роки взято лише за {period}, щоб порівняння було чесним.",
+      "hint_select": "Торкніться рядка або стовпця, щоб показати лише цей рядок.",
+      "hint_drill": "Торкніться стовпця, щоб побачити його операції.",
+      "breakdown": "Структура",
+      "trend": "Динаміка",
+      "details": "Подробиці",
+      "earlier": "Попередній період",
+      "annual_change": "Зміна за рік",
+      "to_date": "На сьогодні",
+      "incomplete_history": "Для порівняння цього періоду бракує даних за попередні місяці."
+    },
+    "cashflow": {
+      "view": "Вигляд",
+      "view_bars": "Стовпці",
+      "view_flow": "Потік",
+      "col_period": "Період",
+      "income": "Доходи",
+      "available": "Доступно",
+      "spent": "Витрачено",
+      "saved": "Заощаджено",
+      "spending": "Витрати",
+      "net_saved": "Чисті заощадження",
+      "transfers_in": "Переказано на рахунки",
+      "transfers_out": "Переказано з рахунків",
+      "chart": "Графік грошового потоку",
+      "flow_chart": "Рух грошей",
+      "from_balance": "Із залишку",
+      "to_savings": "На ощадні рахунки",
+      "stayed": "Залишилося на звичайних рахунках",
+      "other_income": "Інші доходи",
+      "flow_note": "Потік охоплює весь період: звідки надійшли доходи і куди пішли.",
+      "caption_saved": "заощаджено",
+      "caption_overspent": "перевитрата",
+      "only_transfers": "У цьому періоді лише перекази",
+      "so_far": "{period}, на сьогодні",
+      "remaining": "Залишилося після переказів",
+      "refunds": "Повернення: {name}",
+      "other_refunds": "Інші повернення"
+    },
+    "drill": {
+      "unsupported": "Ці операції не можна показати тут. Відкрийте сторінку Бюджету, щоб їх побачити.",
+      "deleted_accounts": "Операції видалених рахунків враховано у звіті, але тут вони не показані."
+    }
   },
   "classifications": {
     "common": {
