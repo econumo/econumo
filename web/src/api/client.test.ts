@@ -420,3 +420,20 @@ describe('a clean-up owed from an earlier visit', () => {
     expect(localStorage.getItem(OWED_KEY)).not.toBeNull()
   })
 })
+
+it('a 401 from open-profile reaches the caller without clearing the token or navigating', async () => {
+  const assign = vi.fn()
+  Object.defineProperty(window, 'location', {
+    value: { ...window.location, assign },
+    writable: true,
+  })
+  server.use(
+    http.post('*/api/v1/desktop/open-profile', () =>
+      HttpResponse.json({ success: false, message: 'Invalid credentials.', code: 0, errors: {} }, { status: 401 }),
+    ),
+  )
+  setToken('keep-me')
+  await expect(api.post(apiUrl('/api/v1/desktop/open-profile'), {})).rejects.toThrow()
+  expect(assign).not.toHaveBeenCalled()
+  expect(getToken()).toBe('keep-me')
+})

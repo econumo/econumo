@@ -1,6 +1,8 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { rememberPostLoginRedirect } from '@/features/authserver/postLoginRedirect'
 import { getToken } from '@/lib/storage'
+import { hasDesktopProfiles } from '@/lib/desktopKey'
+import { RouterPage } from '@/app/router-pages'
 import { LockScreen } from '@/features/appLock/LockScreen'
 import { useAppLock } from '@/features/appLock/lockStore'
 
@@ -14,7 +16,7 @@ export function RequireAuth() {
     // An app's authorization request must survive the sign-in; the helper
     // accepts only the consent route and ignores every other path.
     rememberPostLoginRedirect(location.pathname + location.search)
-    return <Navigate to="/login" replace />
+    return <Navigate to={hasDesktopProfiles() ? RouterPage.PROFILES : RouterPage.LOGIN} replace />
   }
   // Replaces the app rather than covering it, so no financial data stays in
   // the DOM and no dialog focus trap fights the PIN pad.

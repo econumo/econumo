@@ -2899,6 +2899,77 @@
       "done": "Done"
     }
   },
+  "desktop": {
+    "ai_connect": {
+      "text": "Connect Claude Desktop, Claude Code or another AI app to Econumo on this computer. Create a token and paste the ready settings into the app.",
+      "create": "Create a token",
+      "failed": "The token could not be created. Try again.",
+      "token_once": "Copy the token now: it is shown only once.",
+      "token_label": "Token",
+      "claude_desktop": "Claude Desktop: add this to its configuration file",
+      "claude_desktop_hint": "In Claude Desktop open Settings, Developer, Edit Config, add this block and restart the app.",
+      "claude_code": "Claude Code: run this command",
+      "other_url": "Other apps: address",
+      "other_header": "Other apps: header",
+      "revoke_link": "Revoke tokens in Personal tokens",
+      "copy": "Copy",
+      "copied": "Copied"
+    }
+  },
+  "profiles": {
+    "choose_title": "Who is using Econumo?",
+    "add": "Add user",
+    "loading": "Loading users…",
+    "load_failed": "Couldn't load users.",
+    "retry": "Try again",
+    "too_many": "Too many attempts. Try again later.",
+    "too_many_in": "Too many attempts. Try again in {minutes} min.",
+    "open_failed": "Couldn't sign in as {name}. Try again.",
+    "tile": {
+      "open": "Sign in as {name}",
+      "open_locked": "Sign in as {name}, password required",
+      "opening": "Signing in…"
+    },
+    "create": {
+      "first_title": "Create a user",
+      "add_title": "Add user",
+      "email_help": "This address only identifies you if you later move to a server. Econumo never sends email to it.",
+      "password_label": "Password (optional)",
+      "password_help": "If you forget your password, you can only reset it from Terminal.",
+      "action": "Create user",
+      "pending": "Creating user…",
+      "failed": "Couldn't create the user. Try again."
+    },
+    "password": {
+      "title": "Sign in as {name}",
+      "action": "Sign in",
+      "pending": "Signing in…",
+      "required": "Enter your password.",
+      "wrong": "Incorrect password. Try again."
+    },
+    "set_password": {
+      "title": "Set a password",
+      "action": "Set password",
+      "pending": "Setting password…",
+      "done": "Password set.",
+      "failed": "Couldn't set your password. Try again."
+    },
+    "remove_password": {
+      "title": "Remove password?",
+      "body": "Anyone using this computer will be able to sign in as you with one click.",
+      "action": "Remove password",
+      "pending": "Removing password…",
+      "done": "Password removed.",
+      "wrong": "Incorrect current password. Try again.",
+      "failed": "Couldn't remove your password. Try again."
+    },
+    "password_form": {
+      "current_required": "Enter your current password.",
+      "new_required": "Enter a new password.",
+      "confirm_required": "Confirm your new password.",
+      "mismatch": "The passwords don't match."
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "This value should not be blank.",

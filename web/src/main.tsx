@@ -13,7 +13,9 @@ import { registerServiceWorker } from '@/lib/serviceWorker'
 import { listenForInstallPrompt } from '@/features/install/installPrompt'
 import { initAppLock } from '@/features/appLock/lockStore'
 import { resumeDeletionCleanup } from '@/api/client'
+import { captureDesktopKey } from '@/lib/desktopKey'
 
+captureDesktopKey()
 registerServiceWorker()
 listenForInstallPrompt()
 

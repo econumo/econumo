@@ -29,6 +29,7 @@ package router
 import (
 	"io/fs"
 	"net/http"
+	"strings"
 
 	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/web/middleware"
@@ -234,6 +235,12 @@ func New(deps Deps) http.Handler {
 	if deps.SPAVersionLabel != "" {
 		versionLabel = deps.SPAVersionLabel
 	}
+	appMode, desktopMCPURL, desktopExecutable := "server", "", ""
+	if deps.Cfg.Desktop() {
+		appMode = "desktop"
+		desktopMCPURL = "http://127.0.0.1:" + strings.TrimPrefix(deps.Cfg.Port, ":") + "/mcp"
+		desktopExecutable = deps.Cfg.DesktopExecutable
+	}
 	overrides := map[string]any{
 		// Whether an AI provider is configured for the client integration.
 		"AI_ENABLED":           deps.Cfg.AIEnabled,
@@ -246,6 +253,13 @@ func New(deps Deps) http.Handler {
 		// The SPA hides SimpleFIN while it is off; the server does not mount
 		// its routes.
 		"IMPORT_SIMPLEFIN": !deps.Cfg.SimpleFINDisabled,
+		// Desktop mode has no network address an iPhone could post to.
+		"IMPORT_APPLE_WALLET": !deps.Cfg.AppleWalletDisabled,
+		"APP_MODE":            appMode,
+		// The desktop app's own loopback MCP endpoint (the OAuth server's
+		// MCP_URL stays empty there) and the binary path MCP clients launch.
+		"DESKTOP_MCP_URL":    desktopMCPURL,
+		"DESKTOP_EXECUTABLE": desktopExecutable,
 		// Present even when empty: the backend decides whether create-billing-link
 		// works, so an empty value must switch the SPA's billing UI off rather than
 		// leave a stale default pointing at a portal the server will not mint for.

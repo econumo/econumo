@@ -108,9 +108,15 @@ type Repository interface {
 	// Save/UpsertUser so profile mutations cannot clobber it.
 	UpdateLanguage(ctx context.Context, id vo.Id, language string) error
 
-	// ListIDs returns all user ids (for the optional connect-users flow on
-	// registration).
+	// ListIDs includes deactivated accounts.
 	ListIDs(ctx context.Context) ([]vo.Id, error)
+
+	// Oldest first: the order of the desktop profile chooser.
+	ListActiveUserIDs(ctx context.Context) ([]vo.Id, error)
+
+	// Active users with a verified email, oldest first: the auto-connect
+	// candidates.
+	ListConnectableUserIDs(ctx context.Context) ([]vo.Id, error)
 
 	// ListUserIDsMissingOption returns every user id with no row for the given
 	// option name; it exists for the analytics-preference backfill.

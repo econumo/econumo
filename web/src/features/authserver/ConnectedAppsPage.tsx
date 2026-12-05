@@ -10,7 +10,8 @@ import { InfoBox } from '@/components/InfoBox'
 import { RouterPage } from '@/app/router-pages'
 import { useOnline } from '@/hooks/useOnline'
 import type { ConnectedAppDto } from '@/api/dto/authserver'
-import { mcpUrl } from '@/lib/config'
+import { DesktopAiConnect } from '@/features/desktop/DesktopAiConnect'
+import { isDesktop, mcpUrl } from '@/lib/config'
 import { copyText } from '@/lib/clipboard'
 import { formatDate } from '@/lib/datetime'
 import { parseUtcDateTime, relativeTime } from '@/features/settings/securityFormat'
@@ -18,6 +19,28 @@ import { SettingsShell } from '@/features/settings/SettingsShell'
 import { useConnectedApps, useRevokeConnectedApp } from './queries'
 
 export function ConnectedAppsPage() {
+  return isDesktop() ? <DesktopConnectedAppsPage /> : <ServerConnectedAppsPage />
+}
+
+function DesktopConnectedAppsPage() {
+  const { t } = useTranslation()
+  return (
+    <SettingsShell
+      title={t('authserver.apps.title')}
+      backTo={RouterPage.SETTINGS_PROFILE}
+      crumbs={[
+        { label: t('settings.page.header_desktop'), to: RouterPage.SETTINGS },
+        { label: t('user.page.settings.profile.menu_item'), to: RouterPage.SETTINGS_PROFILE },
+      ]}
+    >
+      <div className="max-w-md py-2">
+        <DesktopAiConnect />
+      </div>
+    </SettingsShell>
+  )
+}
+
+function ServerConnectedAppsPage() {
   const { t, i18n } = useTranslation()
   const appsQuery = useConnectedApps()
   const { data: apps } = appsQuery

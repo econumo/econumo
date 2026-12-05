@@ -10,6 +10,9 @@ const OFFLINE_EXEMPT: Record<string, string> = {
   'src/features/auth/VerifyEmailDialog.tsx': 'signed-out flow',
   'src/features/auth/OAuthCallbackPage.tsx': 'signed-out flow, runs on a redirect from the provider',
   'src/features/auth/ProviderButtons.tsx': 'signed-out flow',
+  'src/features/profiles/CreateProfileForm.tsx': 'signed-out flow; the desktop server is on loopback, reachable without a network',
+  'src/features/profiles/ProfileScreen.tsx': 'signed-out flow; the desktop server is on loopback, reachable without a network',
+  'src/features/profiles/ProfilePasswordForm.tsx': 'signed-out flow; the desktop server is on loopback, reachable without a network',
   'src/features/whatsNew/WhatsNewNotice.tsx': 'dismissal is best effort and fires no visible write control',
 }
 

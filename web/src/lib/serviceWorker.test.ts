@@ -1,4 +1,4 @@
-import { refreshServiceWorkerCache, rememberRunningConfig } from './serviceWorker'
+import { refreshServiceWorkerCache, registerServiceWorker, rememberRunningConfig } from './serviceWorker'
 
 function stubWorker(answer: boolean) {
   const postMessage = vi.fn((_msg: unknown, [port]: MessagePort[]) => {
@@ -76,4 +76,18 @@ describe('rememberRunningConfig', () => {
     open.mockRejectedValueOnce(new Error('quota'))
     await expect(rememberRunningConfig()).resolves.toBeUndefined()
   })
+})
+
+it('does not register the service worker in desktop mode', async () => {
+  const register = vi.fn().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { register } })
+  window.econumoConfig = { APP_MODE: 'desktop' }
+  try {
+    registerServiceWorker()
+    window.dispatchEvent(new Event('load'))
+    await Promise.resolve()
+    expect(register).not.toHaveBeenCalled()
+  } finally {
+    window.econumoConfig = {}
+  }
 })

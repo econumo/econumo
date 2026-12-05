@@ -2899,6 +2899,77 @@
       "done": "Gotowe"
     }
   },
+  "desktop": {
+    "ai_connect": {
+      "text": "Połącz Claude Desktop, Claude Code lub inną aplikację AI z Econumo na tym komputerze. Utwórz token i wklej gotowe ustawienia do aplikacji.",
+      "create": "Utwórz token",
+      "failed": "Nie udało się utworzyć tokenu. Spróbuj ponownie.",
+      "token_once": "Skopiuj token teraz: jest widoczny tylko raz.",
+      "token_label": "Token",
+      "claude_desktop": "Claude Desktop: dodaj to do pliku konfiguracji",
+      "claude_desktop_hint": "W Claude Desktop otwórz Ustawienia, Programista, Edytuj konfigurację, dodaj ten blok i uruchom aplikację ponownie.",
+      "claude_code": "Claude Code: uruchom to polecenie",
+      "other_url": "Inne aplikacje: adres",
+      "other_header": "Inne aplikacje: nagłówek",
+      "revoke_link": "Unieważnij tokeny w Tokenach osobistych",
+      "copy": "Kopiuj",
+      "copied": "Skopiowano"
+    }
+  },
+  "profiles": {
+    "choose_title": "Kto korzysta z Econumo?",
+    "add": "Dodaj użytkownika",
+    "loading": "Wczytywanie użytkowników…",
+    "load_failed": "Nie udało się wczytać użytkowników.",
+    "retry": "Spróbuj ponownie",
+    "too_many": "Zbyt wiele prób. Spróbuj ponownie później.",
+    "too_many_in": "Zbyt wiele prób. Spróbuj ponownie za {minutes} min.",
+    "open_failed": "Nie udało się zalogować jako {name}. Spróbuj ponownie.",
+    "tile": {
+      "open": "Zaloguj się jako {name}",
+      "open_locked": "Zaloguj się jako {name}, wymagane hasło",
+      "opening": "Logowanie…"
+    },
+    "create": {
+      "first_title": "Utwórz użytkownika",
+      "add_title": "Dodaj użytkownika",
+      "email_help": "Ten adres identyfikuje Cię tylko wtedy, gdy później przeniesiesz się na serwer. Econumo nigdy nie wysyła na niego wiadomości.",
+      "password_label": "Hasło (opcjonalne)",
+      "password_help": "Jeśli zapomnisz hasła, zresetujesz je tylko w Terminalu.",
+      "action": "Utwórz użytkownika",
+      "pending": "Tworzenie użytkownika…",
+      "failed": "Nie udało się utworzyć użytkownika. Spróbuj ponownie."
+    },
+    "password": {
+      "title": "Zaloguj się jako {name}",
+      "action": "Zaloguj się",
+      "pending": "Logowanie…",
+      "required": "Wpisz hasło.",
+      "wrong": "Nieprawidłowe hasło. Spróbuj ponownie."
+    },
+    "set_password": {
+      "title": "Ustaw hasło",
+      "action": "Ustaw hasło",
+      "pending": "Ustawianie hasła…",
+      "done": "Hasło ustawione.",
+      "failed": "Nie udało się ustawić hasła. Spróbuj ponownie."
+    },
+    "remove_password": {
+      "title": "Usunąć hasło?",
+      "body": "Każdy, kto korzysta z tego komputera, zaloguje się jako Ty jednym kliknięciem.",
+      "action": "Usuń hasło",
+      "pending": "Usuwanie hasła…",
+      "done": "Hasło usunięte.",
+      "wrong": "Nieprawidłowe obecne hasło. Spróbuj ponownie.",
+      "failed": "Nie udało się usunąć hasła. Spróbuj ponownie."
+    },
+    "password_form": {
+      "current_required": "Wpisz obecne hasło.",
+      "new_required": "Wpisz nowe hasło.",
+      "confirm_required": "Potwierdź nowe hasło.",
+      "mismatch": "Hasła nie są takie same."
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "Ta wartość nie powinna być pusta.",

@@ -3,6 +3,7 @@ import { useLocation } from 'react-router'
 import { logout } from '@/api/user'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { hasToken } from '@/lib/storage'
+import { hasDesktopProfiles } from '@/lib/desktopKey'
 import { RouterPage } from '@/app/router-pages'
 import { signOutLocally } from './localSignOut'
 
@@ -18,6 +19,8 @@ export function LogoutPage() {
   // The same user signing back in after "Set a password" keeps the app lock;
   // "Forgot PIN" and too many wrong PINs keep the queue but reset the lock.
   const keepAppLock = keepQueue && signOutState?.resetAppLock !== true
+  // The desktop app ends every sign-out on the profile chooser.
+  const profiles = hasDesktopProfiles()
 
   useEffect(() => {
     if (started.current) {
@@ -45,10 +48,10 @@ export function LogoutPage() {
       } else {
         await signOutLocally(opts)
       }
-      window.location.assign(RouterPage.LOGIN)
+      window.location.assign(profiles ? RouterPage.PROFILES : RouterPage.LOGIN)
     }
     void run()
-  }, [keepQueue, keepAppLock])
+  }, [keepQueue, keepAppLock, profiles])
 
   return null
 }

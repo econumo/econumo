@@ -469,6 +469,16 @@ describe('App lock row', () => {
     expect(await screen.findByRole('link', { name: /App lock/ })).toHaveTextContent('On')
   })
 
+  it('is not offered in desktop mode, even with a lock stored by an earlier build', async () => {
+    window.econumoConfig = { APP_MODE: 'desktop' }
+    signIn('u1')
+    writeConfig(testConfig())
+    renderPage()
+    expect(await screen.findByRole('link', { name: 'API tokens' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /App lock/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('App lock')).not.toBeInTheDocument()
+  })
+
 })
 
 describe('Danger zone', () => {
@@ -880,4 +890,89 @@ it('the AI info buttons work offline and the switches still save', async () => {
 
   await waitFor(() => expect(body).toEqual({ suggestRules: true, suggestFill: false, suggestIcons: true, importFiles: true }))
   await waitFor(() => expect(fill).not.toBeChecked())
+})
+
+it('hides Change email and the recovery entry in desktop mode', async () => {
+  window.econumoConfig = { APP_MODE: 'desktop' }
+  server.use(...coreHandlers({ user: { ...fixtureUser, hasPassword: false } }))
+  renderPage()
+  expect(await screen.findByText('Sign-in methods')).toBeInTheDocument()
+  expect(screen.queryByText('Change email')).not.toBeInTheDocument()
+  expect(screen.queryByText('Set a password')).not.toBeInTheDocument()
+})
+
+describe('desktop profile controls', () => {
+  beforeEach(() => {
+    window.econumoConfig = { APP_MODE: 'desktop' }
+    sessionStorage.setItem('econumo.desktopKey', 'key-1')
+    signIn('u1')
+  })
+
+  afterEach(() => {
+    sessionStorage.clear()
+  })
+
+  it('keeps the normal "Log out" control and dialog', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    expect(screen.queryByRole('button', { name: 'Switch user' })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Log out' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Log out' })
+    expect(within(dialog).getByText('Are you sure you want to log out?')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Stay' })).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Log out' }))
+    expect(await screen.findByText('LOGOUT ROUTE')).toBeInTheDocument()
+  })
+
+  it('a passwordless profile can set a password and has no other password row', async () => {
+    server.use(...coreHandlers({ user: { ...fixtureUser, hasPassword: false } }))
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Set a password' }))
+    expect(await screen.findByRole('dialog', { name: 'Set a password' })).toBeInTheDocument()
+    expect(screen.queryByText('Change password')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remove password' })).not.toBeInTheDocument()
+  })
+
+  it('a profile with a password can change or remove it', async () => {
+    server.use(...coreHandlers({ user: { ...fixtureUser, hasPassword: true } }))
+    renderPage()
+    expect(await screen.findByRole('link', { name: 'Change password' })).toHaveAttribute('href', '/settings/profile/change-password')
+    expect(screen.getByRole('button', { name: 'Remove password' })).toBeInTheDocument()
+    expect(screen.queryByText('Set a password')).not.toBeInTheDocument()
+  })
+
+  it('removing the password turns the profile passwordless', async () => {
+    let hasPassword = true
+    server.use(...coreHandlers({ user: { ...fixtureUser, hasPassword: true } }))
+    server.use(
+      http.get('*/api/v1/user/get-user-data', () =>
+        HttpResponse.json({ success: true, message: '', data: { user: { ...fixtureUser, hasPassword } } })),
+      http.post('*/api/v1/desktop/remove-password', () => {
+        hasPassword = false
+        return HttpResponse.json({ success: true, message: '', data: {} })
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Remove password' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Remove password?' })
+    await user.type(within(dialog).getByLabelText('Current password'), 'secret-123')
+    await user.click(within(dialog).getByRole('button', { name: 'Remove password' }))
+
+    const setRow = await screen.findByRole('button', { name: 'Set a password' })
+    await waitFor(() => expect(setRow).toHaveFocus())
+    expect(screen.queryByText('Change password')).not.toBeInTheDocument()
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.PASSWORD_REMOVE)
+  })
+
+  it('without the desktop key keeps "Log out" and offers no desktop password rows', async () => {
+    sessionStorage.clear()
+    server.use(...coreHandlers({ user: { ...fixtureUser, hasPassword: true } }))
+    renderPage()
+    expect(await screen.findByText('Log out')).toBeInTheDocument()
+    expect(screen.queryByText('Switch user')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remove password' })).not.toBeInTheDocument()
+    expect(screen.getByText('Change password')).toBeInTheDocument()
+  })
 })

@@ -2899,6 +2899,77 @@
       "done": "Fatto"
     }
   },
+  "desktop": {
+    "ai_connect": {
+      "text": "Collega Claude Desktop, Claude Code o un'altra app di IA a Econumo su questo computer. Crea un token e incolla le impostazioni pronte nell'app.",
+      "create": "Crea un token",
+      "failed": "Impossibile creare il token. Riprova.",
+      "token_once": "Copia subito il token: viene mostrato una sola volta.",
+      "token_label": "Token",
+      "claude_desktop": "Claude Desktop: aggiungi questo al suo file di configurazione",
+      "claude_desktop_hint": "In Claude Desktop apri Impostazioni, Sviluppatore, Modifica configurazione, aggiungi questo blocco e riavvia l'app.",
+      "claude_code": "Claude Code: esegui questo comando",
+      "other_url": "Altre app: indirizzo",
+      "other_header": "Altre app: intestazione",
+      "revoke_link": "Revoca i token in Token personali",
+      "copy": "Copia",
+      "copied": "Copiato"
+    }
+  },
+  "profiles": {
+    "choose_title": "Chi sta usando Econumo?",
+    "add": "Aggiungi utente",
+    "loading": "Caricamento degli utenti…",
+    "load_failed": "Impossibile caricare gli utenti.",
+    "retry": "Riprova",
+    "too_many": "Troppi tentativi. Riprova più tardi.",
+    "too_many_in": "Troppi tentativi. Riprova tra {minutes} min.",
+    "open_failed": "Impossibile accedere come {name}. Riprova.",
+    "tile": {
+      "open": "Accedi come {name}",
+      "open_locked": "Accedi come {name}, password richiesta",
+      "opening": "Accesso in corso…"
+    },
+    "create": {
+      "first_title": "Crea un utente",
+      "add_title": "Aggiungi utente",
+      "email_help": "Questo indirizzo ti identifica solo se in futuro passi a un server. Econumo non invia mai email a questo indirizzo.",
+      "password_label": "Password (facoltativa)",
+      "password_help": "Se dimentichi la password, potrai reimpostarla solo dal Terminale.",
+      "action": "Crea utente",
+      "pending": "Creazione dell’utente…",
+      "failed": "Impossibile creare l’utente. Riprova."
+    },
+    "password": {
+      "title": "Accedi come {name}",
+      "action": "Accedi",
+      "pending": "Accesso in corso…",
+      "required": "Inserisci la password.",
+      "wrong": "Password errata. Riprova."
+    },
+    "set_password": {
+      "title": "Imposta una password",
+      "action": "Imposta password",
+      "pending": "Impostazione della password…",
+      "done": "Password impostata.",
+      "failed": "Impossibile impostare la password. Riprova."
+    },
+    "remove_password": {
+      "title": "Rimuovere la password?",
+      "body": "Chiunque usi questo computer potrà accedere come te con un clic.",
+      "action": "Rimuovi password",
+      "pending": "Rimozione della password…",
+      "done": "Password rimossa.",
+      "wrong": "Password attuale errata. Riprova.",
+      "failed": "Impossibile rimuovere la password. Riprova."
+    },
+    "password_form": {
+      "current_required": "Inserisci la password attuale.",
+      "new_required": "Inserisci una nuova password.",
+      "confirm_required": "Conferma la nuova password.",
+      "mismatch": "Le password non corrispondono."
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "Questo valore non deve essere vuoto.",

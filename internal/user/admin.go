@@ -179,11 +179,15 @@ func (s *Service) AdminVerifyEmail(ctx context.Context, email string) error {
 		if _, rerr := s.regrantLifetime(ctx, u, plain, now); rerr != nil {
 			return rerr
 		}
+		wasVerified := u.EmailVerified
 		u.MarkEmailVerified(now)
 		if err := s.repo.Save(ctx, u); err != nil {
 			return err
 		}
-		return s.emailVerifications.DeleteByUser(ctx, u.ID)
+		if err := s.emailVerifications.DeleteByUser(ctx, u.ID); err != nil {
+			return err
+		}
+		return s.connectNewlyVerified(ctx, wasVerified, u)
 	})
 	return err
 }

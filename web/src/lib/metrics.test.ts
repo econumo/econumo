@@ -306,3 +306,13 @@ describe('auth method flags', () => {
     expect(authMethods()).toBeNull()
   })
 })
+
+describe('app_mode', () => {
+  it.each([[{ APP_MODE: 'desktop' as const }, 'desktop'], [{}, 'server']])('tags analytics with app_mode %#', (cfg, mode) => {
+    window.econumoConfig = cfg
+    const contextSpy = vi.spyOn(analyticsModule, 'setAnalyticsContext')
+    trackEvent(METRICS.TRANSACTION_CREATE)
+    expect(contextSpy).toHaveBeenLastCalledWith(expect.objectContaining({ app_mode: mode, $platform: 'web' }))
+    window.econumoConfig = {}
+  })
+})

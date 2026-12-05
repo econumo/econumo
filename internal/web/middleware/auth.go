@@ -105,7 +105,9 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // same 402. connection/delete-connection joins too: removing a connection
 // only takes access away, and someone leaving must be able to stop sharing
 // first (the Delete my data page tells them to). Invites and grants add
-// access and stay paid.
+// access and stay paid. desktop/set-password and desktop/remove-password join
+// as the profile's own credential operations, like update-password: a
+// database copied from a server may hold a lapsed trial.
 //
 // Exported so a guard test (internal/test/apiparity) can assert every path
 // here is still a real registered route, catching a route rename that would
@@ -136,6 +138,8 @@ var ReadonlyAllowedPaths = map[string]bool{
 	"/api/v1/user/update-inactivity-period":    true,
 	"/api/v1/user/update-ai-suggestions":       true,
 	"/api/v1/user/update-last-seen-version":    true,
+	"/api/v1/desktop/set-password":             true,
+	"/api/v1/desktop/remove-password":          true,
 	"/api/v1/oauth/start-link":                 true,
 	"/api/v1/oauth/complete-link":              true,
 	"/api/v1/oauth/unlink-identity":            true,
