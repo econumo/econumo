@@ -279,16 +279,6 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 		return wait(now)
 	}
 	view := snap.view
-	if n.PaymentDate == nil || n.PaymentDate.Before(view.today) {
-		return skip("past")
-	}
-	if n.State != model.NotificationActive {
-		return wait(now.Add(parkRecheck))
-	}
-	if !view.inWindow(now) {
-		return wait(nextWindowCheck(view, now))
-	}
-
 	var found uncoveredOn
 	uncovered := false
 	for _, u := range snap.uncovered {
@@ -296,6 +286,21 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 			found, uncovered = uncoveredOn{account: n.AccountID, u: u}, true
 			break
 		}
+	}
+	// The stored date can be stale: a payment redated from the past into the
+	// future since the last reconciliation is judged by the fresh occurrence.
+	date := n.PaymentDate
+	if uncovered {
+		date = &found.u.Date
+	}
+	if date == nil || date.Before(view.today) {
+		return skip("past")
+	}
+	if n.State != model.NotificationActive {
+		return wait(now.Add(parkRecheck))
+	}
+	if !view.inWindow(now) {
+		return wait(nextWindowCheck(view, now))
 	}
 	if decide(n, found, uncovered, now, view) == save {
 		if err := s.repo.Save(ctx, n); err != nil {

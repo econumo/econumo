@@ -435,6 +435,31 @@ func TestDispatch_PastPaymentDateSkips(t *testing.T) {
 	}
 }
 
+// A payment redated from yesterday into the future between ticks is judged by
+// the fresh projection, not the stored past date.
+func TestDispatch_RedatedIntoTheFutureSends(t *testing.T) {
+	e := newDispatchEnv(t)
+	tx := e.addTx(model.TransactionTypeExpense, "10", date(2026, 12, 5), date(2026, 12, 1))
+	e.link()
+	e.reconcile(e.at(2026, 12, 5, 21, 30))
+	n := e.only()
+	e.reconcile(e.at(2026, 12, 5, 21, 35))
+	e.state(model.NotificationActive)
+	for i := range e.facts.txs {
+		if e.facts.txs[i].ID.Equal(tx) {
+			e.facts.txs[i].SpentAt = date(2026, 12, 7)
+		}
+	}
+
+	e.dispatch(e.at(2026, 12, 6, 9, 0))
+	if d := e.delivery(n.ID); e.client.attempts() != 1 || d.Status != model.DeliverySent {
+		t.Fatalf("attempts=%d delivery=%+v", e.client.attempts(), d)
+	}
+	if got := e.get(n.ID); got.PaymentDate == nil || !got.PaymentDate.Equal(date(2026, 12, 7)) {
+		t.Fatalf("stored payment date = %v, want Dec 7", got.PaymentDate)
+	}
+}
+
 func TestDispatch_DismissedSkips(t *testing.T) {
 	e := newDispatchEnv(t)
 	n, _, _ := e.promoted()
