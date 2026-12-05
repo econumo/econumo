@@ -76,8 +76,13 @@ func (s *Service) UsersToReconcile(ctx context.Context) ([]vo.Id, error) {
 		return nil, err
 	}
 	out := slices.Clone(owners)
+	seen := make(map[string]bool, len(owners))
+	for _, id := range owners {
+		seen[id.String()] = true
+	}
 	for _, id := range open {
-		if !slices.ContainsFunc(out, id.Equal) {
+		if !seen[id.String()] {
+			seen[id.String()] = true
 			out = append(out, id)
 		}
 	}
