@@ -13,14 +13,14 @@ import (
 func rentFacts() notification.MessageFacts {
 	return notification.MessageFacts{
 		Account: "Checking", Name: "Rent",
-		Amount: vo.NewDecimal("120.5"), Needed: vo.NewDecimal("70"), CurrencyCode: "EUR",
+		Amount: vo.NewDecimal("120.5"), Needed: vo.NewDecimal("69.999999"), CurrencyCode: "EUR", FractionDigits: 2,
 		Date: date(2026, 12, 7), Today: date(2026, 12, 5),
 	}
 }
 
 func TestMessage_RendersFacts(t *testing.T) {
 	got := notification.RenderLowBalance("en", rentFacts(), "https://econumo.example/inbox")
-	for _, want := range []string{"Checking", "Rent", "120.50 EUR", "70 EUR", "on Dec 7", "https://econumo.example/inbox"} {
+	for _, want := range []string{"Checking", "Rent", "120.50 EUR", "70.00 EUR", "on Dec 7", "https://econumo.example/inbox"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("message %q lacks %q", got, want)
 		}
@@ -51,7 +51,7 @@ func TestMessage_TruncatesNamesKeepsAmounts(t *testing.T) {
 	if strings.Contains(got, strings.Repeat("a", 65)) {
 		t.Errorf("account not cut: %q", got)
 	}
-	for _, want := range []string{"120.50 EUR", "70 EUR", "on Dec 7", "/inbox"} {
+	for _, want := range []string{"120.50 EUR", "70.00 EUR", "on Dec 7", "/inbox"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("message lacks %q", want)
 		}
@@ -67,7 +67,7 @@ func TestMessage_DropsLinkWhenTooLong(t *testing.T) {
 	if strings.Contains(got, "https://") {
 		t.Errorf("link kept in a message over the limit (%d runes)", utf8.RuneCountInString(got))
 	}
-	if !strings.Contains(got, "70 EUR") {
+	if !strings.Contains(got, "70.00 EUR") {
 		t.Errorf("message lost its facts: %q", got)
 	}
 }
@@ -99,7 +99,14 @@ func TestMessage_HiddenRecipientSaysTransfer(t *testing.T) {
 	if got := notification.RenderLowBalance("de", f, ""); !strings.Contains(got, "Überweisung: 120.50 EUR") {
 		t.Errorf("de = %q", got)
 	}
-	f.Transfer = false
+	f.Name = "Savings"
+	if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, "Transfer to Savings: 120.50 EUR") {
+		t.Errorf("visible transfer = %q", got)
+	}
+	if got := notification.RenderLowBalance("de", f, ""); !strings.Contains(got, "Überweisung auf Savings: 120.50 EUR") {
+		t.Errorf("de visible transfer = %q", got)
+	}
+	f.Name, f.Transfer = "", false
 	if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, "Payment: 120.50 EUR") {
 		t.Errorf("unnamed payment = %q", got)
 	}
@@ -127,9 +134,21 @@ func TestMessage_EveryLanguageAndMonthReadsCleanly(t *testing.T) {
 			if strings.Contains(got, "..") || strings.Contains(got, "{") || strings.Contains(got, "notifications.") {
 				t.Errorf("%s %s: %q", lang, m, got)
 			}
-			if !strings.Contains(got, "20") || !strings.Contains(got, "120.50 EUR") || !strings.Contains(got, "70 EUR") {
+			if !strings.Contains(got, "20") || !strings.Contains(got, "120.50 EUR") || !strings.Contains(got, "70.00 EUR") {
 				t.Errorf("%s %s lacks its facts: %q", lang, m, got)
 			}
 		}
+	}
+}
+
+func TestMessage_RoundsToTheCurrencyPrecision(t *testing.T) {
+	f := rentFacts()
+	f.Amount, f.Needed, f.CurrencyCode, f.FractionDigits = vo.NewDecimal("1200.4"), vo.NewDecimal("0.30000000004"), "JPY", 0
+	if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, "1200 JPY") || !strings.Contains(got, "Add 0 JPY") {
+		t.Errorf("JPY = %q", got)
+	}
+	f.Amount, f.Needed, f.CurrencyCode, f.FractionDigits = vo.NewDecimal("5"), vo.NewDecimal("0.1234"), "BHD", 3
+	if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, "5.000 BHD") || !strings.Contains(got, "0.123 BHD") {
+		t.Errorf("BHD = %q", got)
 	}
 }

@@ -28,7 +28,8 @@ type AccountFacts interface {
 	WatchedAccounts(ctx context.Context, userID vo.Id) ([]WatchedAccount, error)
 	OpeningBalance(ctx context.Context, accountID vo.Id, before time.Time) (vo.DecimalNumber, error)
 	AccountName(ctx context.Context, viewerID, accountID vo.Id) (name string, visible bool, err error)
-	CurrencyCode(ctx context.Context, accountID vo.Id) (string, error)
+	// Currency is the account currency's code and decimal places.
+	Currency(ctx context.Context, accountID vo.Id) (code string, fractionDigits int, err error)
 }
 
 type WatchedAccount struct {
@@ -37,13 +38,25 @@ type WatchedAccount struct {
 	CurrencyID vo.Id
 }
 
-// PaymentName and TemplateName follow the Inbox naming rule: payee, else
-// category, else description; a transfer is named after its recipient
-// account when the viewer sees it, else nil. Names are cut to 64 runes plus
-// an ellipsis.
+type NameKind string
+
+const (
+	NameKindPayment  NameKind = "payment"
+	NameKindTransfer NameKind = "transfer"
+)
+
+// PaymentLabel names a payment the way the Inbox does. A payment is named by
+// its payee, else category, else description (Name may be empty). A transfer
+// carries its recipient account's name when the viewer sees that account,
+// else a nil Name ("Transfer"). Names are cut to 64 runes plus an ellipsis.
+type PaymentLabel struct {
+	Kind NameKind
+	Name *string
+}
+
 type TransactionFacts interface {
 	InWindow(ctx context.Context, accountID vo.Id, from, until time.Time) ([]RealTx, error)
-	PaymentName(ctx context.Context, viewerID, txID vo.Id) (*string, error)
+	PaymentName(ctx context.Context, viewerID, txID vo.Id) (PaymentLabel, error)
 	StillDebits(ctx context.Context, txID, accountID vo.Id) (bool, error)
 }
 
@@ -51,6 +64,6 @@ type RecurringFacts interface {
 	// OutgoingTemplates lists the active templates taking money from the
 	// account, whoever owns them.
 	OutgoingTemplates(ctx context.Context, accountID vo.Id) ([]*model.RecurringTransaction, error)
-	TemplateName(ctx context.Context, viewerID, templateID vo.Id) (*string, error)
+	TemplateName(ctx context.Context, viewerID, templateID vo.Id) (PaymentLabel, error)
 	TemplateStillDebits(ctx context.Context, templateID, accountID vo.Id, dueAtKey string) (bool, error)
 }

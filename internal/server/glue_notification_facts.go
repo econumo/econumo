@@ -77,16 +77,16 @@ func (n *NotificationAccounts) AccountName(ctx context.Context, viewerID, accoun
 	return appnotification.CleanName(a.Name), slices.ContainsFunc(ids, accountID.Equal), nil
 }
 
-func (n *NotificationAccounts) CurrencyCode(ctx context.Context, accountID vo.Id) (string, error) {
+func (n *NotificationAccounts) Currency(ctx context.Context, accountID vo.Id) (string, int, error) {
 	a, err := n.repo.GetByID(ctx, accountID)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	c, err := n.currencies.GetByID(ctx, a.CurrencyID.String())
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
-	return c.Code, nil
+	return c.Code, c.FractionDigits, nil
 }
 
 type notificationTransactionRepo interface {
@@ -130,10 +130,10 @@ func (n *NotificationTransactions) InWindow(ctx context.Context, accountID vo.Id
 	return out, nil
 }
 
-func (n *NotificationTransactions) PaymentName(ctx context.Context, viewerID, txID vo.Id) (*string, error) {
+func (n *NotificationTransactions) PaymentName(ctx context.Context, viewerID, txID vo.Id) (appnotification.PaymentLabel, error) {
 	t, err := n.repo.GetByID(ctx, txID)
 	if err != nil {
-		return nil, err
+		return appnotification.PaymentLabel{}, err
 	}
 	return n.names.name(ctx, viewerID, t.Type, t.AccountRecipID, t.PayeeID, t.CategoryID, t.Description)
 }
@@ -225,10 +225,10 @@ func (n *NotificationRecurring) OutgoingTemplates(ctx context.Context, accountID
 	return out, nil
 }
 
-func (n *NotificationRecurring) TemplateName(ctx context.Context, viewerID, templateID vo.Id) (*string, error) {
+func (n *NotificationRecurring) TemplateName(ctx context.Context, viewerID, templateID vo.Id) (appnotification.PaymentLabel, error) {
 	t, err := n.repo.GetByID(ctx, templateID)
 	if err != nil {
-		return nil, err
+		return appnotification.PaymentLabel{}, err
 	}
 	return n.names.name(ctx, viewerID, t.Type, t.AccountRecipID, t.PayeeID, t.CategoryID, t.Description)
 }
@@ -264,10 +264,9 @@ type notificationNameRepo[T any] interface {
 	GetByID(ctx context.Context, id vo.Id) (T, error)
 }
 
-// NotificationNames names a payment the way the Inbox does: payee, else
-// category, else description. A transfer is named after its recipient
-// account when the viewer may open it, else nil. Names are cleaned and cut
-// to 64 runes.
+// NotificationNames builds a PaymentLabel: payee, else category, else
+// description; a transfer carries its recipient account's name when the
+// viewer may open it. Names are cleaned and cut to 64 runes.
 type NotificationNames struct {
 	payees     notificationNameRepo[*model.Payee]
 	categories notificationNameRepo[*model.Category]
@@ -279,22 +278,25 @@ func NewNotificationNames(payees notificationNameRepo[*model.Payee], categories 
 	return &NotificationNames{payees: payees, categories: categories, accounts: accounts, visible: visible}
 }
 
-func (n *NotificationNames) name(ctx context.Context, viewerID vo.Id, typ model.TransactionType, recipient, payee, category *vo.Id, description string) (*string, error) {
+func (n *NotificationNames) name(ctx context.Context, viewerID vo.Id, typ model.TransactionType, recipient, payee, category *vo.Id, description string) (appnotification.PaymentLabel, error) {
 	if typ.IsTransfer() {
+		label := appnotification.PaymentLabel{Kind: appnotification.NameKindTransfer}
 		if recipient == nil {
-			return nil, nil
+			return label, nil
 		}
 		ids, err := n.visible.VisibleAccountIDs(ctx, viewerID)
 		if err != nil || !slices.ContainsFunc(ids, recipient.Equal) {
-			return nil, err
+			return label, err
 		}
 		a, err := n.accounts.GetByID(ctx, *recipient)
 		if err != nil {
-			return nil, err
+			return appnotification.PaymentLabel{}, err
 		}
 		name := appnotification.CleanName(a.Name)
-		return &name, nil
+		label.Name = &name
+		return label, nil
 	}
+	label := appnotification.PaymentLabel{Kind: appnotification.NameKindPayment}
 	candidates := []func() (string, error){
 		func() (string, error) {
 			return lookupName(ctx, n.payees, payee, func(p *model.Payee) string { return p.Name })
@@ -307,14 +309,16 @@ func (n *NotificationNames) name(ctx context.Context, viewerID vo.Id, typ model.
 	for _, c := range candidates {
 		raw, err := c()
 		if err != nil {
-			return nil, err
+			return appnotification.PaymentLabel{}, err
 		}
 		if name := appnotification.CleanName(raw); name != "" {
-			return &name, nil
+			label.Name = &name
+			return label, nil
 		}
 	}
 	empty := ""
-	return &empty, nil
+	label.Name = &empty
+	return label, nil
 }
 
 // lookupName answers "" for an unset or deleted reference, so the next

@@ -47,9 +47,9 @@ type sendJob struct {
 	msg Message
 }
 
-// DispatchOnce sends the due deliveries, each claimed right before its send
-// in a transaction that starts with fence and re-checks the warning against
-// a fresh projection.
+// DispatchOnce sends the deliveries due at now, each claimed right before its
+// send in a transaction that starts with fence and re-checks the warning
+// against a fresh projection at the clock's current time.
 func (s *Service) DispatchOnce(ctx context.Context, now time.Time, fence func(context.Context) error) error {
 	sender := s.senders[model.ChannelTelegram]
 	if sender == nil {
@@ -82,13 +82,12 @@ func (s *Service) DispatchOnce(ctx context.Context, now time.Time, fence func(co
 		if d.Channel != sender.Channel() {
 			continue
 		}
-		stop, err := s.dispatchOne(ctx, sender, bot, d, now, fence)
+		stop, err := s.dispatchOne(ctx, sender, bot, d, s.timeNow(now), fence)
 		if errors.Is(err, ErrLeaseLost) || ctx.Err() != nil {
 			return err
 		}
 		if err != nil {
 			slog.Warn("notification delivery failed", "notification_id", d.NotificationID.String(), "err_type", dispatchErrType(err))
-			continue
 		}
 		if stop {
 			break
@@ -97,9 +96,18 @@ func (s *Service) DispatchOnce(ctx context.Context, now time.Time, fence func(co
 	return nil
 }
 
-// dispatchOne claims, sends and records one delivery. stop is true after a
-// result that says the next send would fail too (rate limit, network) or
-// took long enough to make the batch's clock stale.
+// timeNow is the clock's current time; a batch takes long enough (one send
+// can take 15 s) that the window, lifetime and claim are judged per delivery.
+func (s *Service) timeNow(fallback time.Time) time.Time {
+	if s.clock == nil {
+		return fallback
+	}
+	return s.clock.Now()
+}
+
+// dispatchOne claims, sends and records one delivery at now. stop is true
+// after a result that says the next send would fail too (rate limit,
+// network or a send that timed out).
 func (s *Service) dispatchOne(ctx context.Context, sender Sender, bot telegram.Bot, d model.Delivery, now time.Time, fence func(context.Context) error) (stop bool, err error) {
 	claimID := vo.NewId().String()
 	var job *sendJob
@@ -115,6 +123,11 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, bot telegram.B
 		job, err = s.prepare(ctx, d, bot, now)
 		return err
 	})
+	if err != nil && !errors.Is(err, ErrLeaseLost) && ctx.Err() == nil {
+		if derr := s.deferFailing(ctx, d, now, fence); derr != nil {
+			return false, errors.Join(err, derr)
+		}
+	}
 	if err != nil || job == nil {
 		return false, err
 	}
@@ -122,6 +135,7 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, bot telegram.B
 	sendCtx, cancel := context.WithTimeout(ctx, sendTimeout)
 	sendErr := sender.Send(sendCtx, job.r, job.msg)
 	cancel()
+	now = s.timeNow(now)
 
 	o := outcome{d: job.d, userID: job.r.UserID}
 	o.d.Attempts++
@@ -156,6 +170,26 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, bot telegram.B
 		return stop, err
 	}
 	return stop, nil
+}
+
+// deferFailing moves a delivery whose checks failed (the claim transaction
+// rolled back) to a later attempt, so a row that keeps failing cannot hold
+// the head of the due list.
+func (s *Service) deferFailing(ctx context.Context, d model.Delivery, now time.Time, fence func(context.Context) error) error {
+	claimID := vo.NewId().String()
+	return s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := fence(ctx); err != nil {
+			return err
+		}
+		ok, err := s.repo.ClaimDelivery(ctx, d.NotificationID, d.Channel, claimID, now, now.Add(claimDuration))
+		if err != nil || !ok {
+			return err
+		}
+		d.ClaimID, d.Status, d.ErrorKind = claimID, model.DeliveryPending, "prepare"
+		d.Attempts++
+		d.NextAttemptAt = now.Add(sendBackoff[min(d.Attempts, len(sendBackoff))-1])
+		return s.repo.FinishDelivery(ctx, d)
+	})
 }
 
 // prepare runs inside the claim transaction. It settles a delivery that must
@@ -245,26 +279,26 @@ func (s *Service) messageFacts(ctx context.Context, n *model.Notification, view 
 	if err != nil {
 		return MessageFacts{}, err
 	}
-	code, err := s.accounts.CurrencyCode(ctx, n.AccountID)
+	code, digits, err := s.accounts.Currency(ctx, n.AccountID)
 	if err != nil {
 		return MessageFacts{}, err
 	}
-	var name *string
+	var label PaymentLabel
 	if n.PaymentKind == model.PaymentKindRecurring {
-		name, err = s.recurring.TemplateName(ctx, n.UserID, n.PaymentID)
+		label, err = s.recurring.TemplateName(ctx, n.UserID, n.PaymentID)
 	} else {
-		name, err = s.transactions.PaymentName(ctx, n.UserID, n.PaymentID)
+		label, err = s.transactions.PaymentName(ctx, n.UserID, n.PaymentID)
 	}
 	if err != nil {
 		return MessageFacts{}, err
 	}
 	f := MessageFacts{
-		Account: account, Transfer: name == nil,
-		Amount: *n.Amount, Needed: *n.Needed, CurrencyCode: code,
+		Account: account, Transfer: label.Kind == NameKindTransfer,
+		Amount: *n.Amount, Needed: *n.Needed, CurrencyCode: code, FractionDigits: digits,
 		Date: *n.PaymentDate, Today: view.today,
 	}
-	if name != nil {
-		f.Name = *name
+	if label.Name != nil {
+		f.Name = *label.Name
 	}
 	return f, nil
 }

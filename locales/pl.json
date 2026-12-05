@@ -3089,6 +3089,7 @@
     "lowBalance": {
       "message": "Niskie saldo na koncie {account} wkrótce.\n{name}: {amount}, termin: {date}.\nDodaj {needed}, aby pokryć tę płatność.",
       "transfer": "Przelew",
+      "transferTo": "Przelew na {account}",
       "payment": "Płatność",
       "openInbox": "Otwórz skrzynkę: {url}",
       "today": "dziś",

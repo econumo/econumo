@@ -3089,6 +3089,7 @@
     "lowBalance": {
       "message": "Laag saldo op komst op {account}.\n{name}: {amount}, te betalen {date}.\nStort {needed} om dit te dekken.",
       "transfer": "Overboeking",
+      "transferTo": "Overboeking naar {account}",
       "payment": "Betaling",
       "openInbox": "Open de inbox: {url}",
       "today": "vandaag",

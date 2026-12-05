@@ -3089,6 +3089,7 @@
     "lowBalance": {
       "message": "Solde insuffisant à venir sur {account}.\n{name} : {amount}, prévu {date}.\nAjoutez {needed} pour le couvrir.",
       "transfer": "Virement",
+      "transferTo": "Virement vers {account}",
       "payment": "Paiement",
       "openInbox": "Ouvrir la boîte de réception : {url}",
       "today": "aujourd’hui",

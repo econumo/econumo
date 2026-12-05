@@ -3089,6 +3089,7 @@
     "lowBalance": {
       "message": "Saldo bajo previsto en {account}.\n{name}: {amount}, vence {date}.\nAñade {needed} para cubrirlo.",
       "transfer": "Transferencia",
+      "transferTo": "Transferencia a {account}",
       "payment": "Pago",
       "openInbox": "Abrir la bandeja de entrada: {url}",
       "today": "hoy",

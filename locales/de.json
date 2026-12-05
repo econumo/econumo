@@ -3089,6 +3089,7 @@
     "lowBalance": {
       "message": "Niedriger Kontostand auf {account} absehbar.\n{name}: {amount}, fällig {date}.\nZahlen Sie {needed} ein, um die Zahlung zu decken.",
       "transfer": "Überweisung",
+      "transferTo": "Überweisung auf {account}",
       "payment": "Zahlung",
       "openInbox": "Posteingang öffnen: {url}",
       "today": "heute",

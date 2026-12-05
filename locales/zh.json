@@ -3089,6 +3089,7 @@
     "lowBalance": {
       "message": "{account} 的余额即将不足。\n{name}：{amount}，{date}到期。\n请您存入 {needed} 以支付这笔款项。",
       "transfer": "转账",
+      "transferTo": "转账至 {account}",
       "payment": "付款",
       "openInbox": "打开收件箱：{url}",
       "today": "今天",

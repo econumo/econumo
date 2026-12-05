@@ -3089,6 +3089,7 @@
     "lowBalance": {
       "message": "Скоро не хватит денег на счёте {account}.\n{name}: {amount}, срок: {date}.\nПополните счёт на {needed}, чтобы покрыть платёж.",
       "transfer": "Перевод",
+      "transferTo": "Перевод на {account}",
       "payment": "Платёж",
       "openInbox": "Открыть входящие: {url}",
       "today": "сегодня",

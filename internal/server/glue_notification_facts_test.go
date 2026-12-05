@@ -242,8 +242,8 @@ func TestNotificationFacts_Names(t *testing.T) {
 	if _, vis, _ := accounts.AccountName(ctx, viewer, vo.MustParseId(hidden)); vis {
 		t.Fatal("hidden account reported visible")
 	}
-	if code, err := accounts.CurrencyCode(ctx, vo.MustParseId(acct)); err != nil || code != "EUR" {
-		t.Fatalf("CurrencyCode = %q, %v", code, err)
+	if code, digits, err := accounts.Currency(ctx, vo.MustParseId(acct)); err != nil || code != "EUR" || digits != 2 {
+		t.Fatalf("Currency = %q, %d, %v", code, digits, err)
 	}
 
 	tx := func(ft fixture.Transaction) vo.Id {
@@ -254,22 +254,23 @@ func TestNotificationFacts_Names(t *testing.T) {
 	cases := []struct {
 		label string
 		id    vo.Id
+		kind  appnotification.NameKind
 		want  *string
 	}{
-		{"payee first", tx(fixture.Transaction{PayeeID: payee, CategoryID: category, Description: "memo"}), ptr("Landlord")},
-		{"then category", tx(fixture.Transaction{CategoryID: category, Description: "memo"}), ptr("Housing")},
-		{"then description, cut", tx(fixture.Transaction{Description: long}), ptr(strings.Repeat("d", 64) + "…")},
-		{"nothing", tx(fixture.Transaction{}), ptr("")},
-		{"visible recipient", tx(fixture.Transaction{Type: 2, AccountRecipientID: seen, AmountRecipient: "10"}), ptr("Savings")},
-		{"hidden recipient", tx(fixture.Transaction{Type: 2, AccountRecipientID: hidden, AmountRecipient: "10"}), nil},
+		{"payee first", tx(fixture.Transaction{PayeeID: payee, CategoryID: category, Description: "memo"}), appnotification.NameKindPayment, ptr("Landlord")},
+		{"then category", tx(fixture.Transaction{CategoryID: category, Description: "memo"}), appnotification.NameKindPayment, ptr("Housing")},
+		{"then description, cut", tx(fixture.Transaction{Description: long}), appnotification.NameKindPayment, ptr(strings.Repeat("d", 64) + "…")},
+		{"nothing", tx(fixture.Transaction{}), appnotification.NameKindPayment, ptr("")},
+		{"visible recipient", tx(fixture.Transaction{Type: 2, AccountRecipientID: seen, AmountRecipient: "10"}), appnotification.NameKindTransfer, ptr("Savings")},
+		{"hidden recipient", tx(fixture.Transaction{Type: 2, AccountRecipientID: hidden, AmountRecipient: "10"}), appnotification.NameKindTransfer, nil},
 	}
 	for _, c := range cases {
 		got, err := txs.PaymentName(ctx, viewer, c.id)
 		if err != nil {
 			t.Fatalf("%s: %v", c.label, err)
 		}
-		if (got == nil) != (c.want == nil) || (got != nil && *got != *c.want) {
-			t.Errorf("%s: name = %v, want %v", c.label, deref(got), deref(c.want))
+		if got.Kind != c.kind || (got.Name == nil) != (c.want == nil) || (got.Name != nil && *got.Name != *c.want) {
+			t.Errorf("%s: label = %s %v, want %s %v", c.label, got.Kind, deref(got.Name), c.kind, deref(c.want))
 		}
 	}
 
@@ -300,8 +301,8 @@ func TestNotificationFacts_Names(t *testing.T) {
 		t.Fatal(err)
 	}
 	templates := server.NewNotificationRecurring(rec, accountsRepo, names)
-	if got, err := templates.TemplateName(ctx, viewer, tpl.ID); err != nil || got == nil || *got != "Landlord" {
-		t.Fatalf("TemplateName = %v, %v", deref(got), err)
+	if got, err := templates.TemplateName(ctx, viewer, tpl.ID); err != nil || got.Kind != appnotification.NameKindPayment || got.Name == nil || *got.Name != "Landlord" {
+		t.Fatalf("TemplateName = %+v, %v", got, err)
 	}
 	for key, want := range map[string]bool{"2026-12-06": true, "2027-01-06": true, "2026-12-07": false, "bad": false} {
 		if ok, err := templates.TemplateStillDebits(ctx, tpl.ID, vo.MustParseId(acct), key); err != nil || ok != want {
@@ -363,7 +364,7 @@ func TestNotificationFacts_DispatchOverRealStorage(t *testing.T) {
 	if len(sent) != 1 || sent[0].ChatID != 501 {
 		t.Fatalf("sent = %+v", sent)
 	}
-	for _, want := range []string{"Checking", "Savings: 80 USD", "on Dec 7", "Add 30 USD"} {
+	for _, want := range []string{"Checking", "Transfer to Savings: 80.00 USD", "on Dec 7", "Add 30.00 USD"} {
 		if !strings.Contains(sent[0].Text, want) {
 			t.Errorf("message %q lacks %q", sent[0].Text, want)
 		}

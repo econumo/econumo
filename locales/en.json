@@ -3089,6 +3089,7 @@
     "lowBalance": {
       "message": "Low balance ahead on {account}.\n{name}: {amount}, due {date}.\nAdd {needed} to cover it.",
       "transfer": "Transfer",
+      "transferTo": "Transfer to {account}",
       "payment": "Payment",
       "openInbox": "Open the Inbox: {url}",
       "today": "today",

@@ -18,24 +18,33 @@ import (
 // namingFacts adds the display facts the dispatcher reads to fakeFacts.
 type namingFacts struct {
 	*fakeFacts
-	names map[vo.Id]*string
+	labels map[vo.Id]notification.PaymentLabel
+	// currencyErrs fail the next Currency calls, one each.
+	currencyErrs []error
 }
 
 func (n *namingFacts) AccountName(context.Context, vo.Id, vo.Id) (string, bool, error) {
 	return "Checking", true, nil
 }
 
-func (n *namingFacts) CurrencyCode(context.Context, vo.Id) (string, error) { return "USD", nil }
+func (n *namingFacts) Currency(context.Context, vo.Id) (string, int, error) {
+	if len(n.currencyErrs) > 0 {
+		err := n.currencyErrs[0]
+		n.currencyErrs = n.currencyErrs[1:]
+		return "", 0, err
+	}
+	return "USD", 2, nil
+}
 
-func (n *namingFacts) PaymentName(_ context.Context, _, id vo.Id) (*string, error) {
-	if v, ok := n.names[id]; ok {
+func (n *namingFacts) PaymentName(_ context.Context, _, id vo.Id) (notification.PaymentLabel, error) {
+	if v, ok := n.labels[id]; ok {
 		return v, nil
 	}
 	rent := "Rent"
-	return &rent, nil
+	return notification.PaymentLabel{Kind: notification.NameKindPayment, Name: &rent}, nil
 }
 
-func (n *namingFacts) TemplateName(ctx context.Context, viewer, id vo.Id) (*string, error) {
+func (n *namingFacts) TemplateName(ctx context.Context, viewer, id vo.Id) (notification.PaymentLabel, error) {
 	return n.PaymentName(ctx, viewer, id)
 }
 
@@ -43,14 +52,19 @@ func (n *namingFacts) TemplateName(ctx context.Context, viewer, id vo.Id) (*stri
 // that succeed.
 type countingClient struct {
 	*telegram.Fake
-	mu    sync.Mutex
-	calls int
+	mu     sync.Mutex
+	calls  int
+	onSend func()
 }
 
 func (c *countingClient) SendMessage(ctx context.Context, chatID int64, text string) error {
 	c.mu.Lock()
 	c.calls++
+	hook := c.onSend
 	c.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	return c.Fake.SendMessage(ctx, chatID, text)
 }
 
@@ -64,6 +78,7 @@ type dispatchEnv struct {
 	*harness
 	client *countingClient
 	names  *namingFacts
+	clock  *movingClock
 	fences int
 	// failFence makes the numbered fence call (1-based) fail.
 	failFence map[int]error
@@ -75,11 +90,12 @@ func newDispatchEnv(t *testing.T) *dispatchEnv {
 	e := &dispatchEnv{
 		harness:   h,
 		client:    &countingClient{Fake: telegram.NewFake(telegram.Bot{ID: testBotID, Username: "econumo_test_bot"})},
-		names:     &namingFacts{fakeFacts: h.facts, names: map[vo.Id]*string{}},
+		names:     &namingFacts{fakeFacts: h.facts, labels: map[vo.Id]notification.PaymentLabel{}},
+		clock:     &movingClock{},
 		failFence: map[int]error{},
 	}
 	h.svc = notification.NewService(notification.Deps{
-		Repo: h.repo, Telegram: h.tg, Users: h.users, Clock: fixedClock{}, TelegramAvailable: true,
+		Repo: h.repo, Telegram: h.tg, Users: h.users, Clock: e.clock, TelegramAvailable: true,
 		Tx: h.db.TX, Accounts: e.names, Transactions: e.names, Recurring: e.names,
 		TelegramClient: e.client, AppURL: "https://user:secret@econumo.example/app?x=1",
 	})
@@ -92,8 +108,10 @@ func (e *dispatchEnv) fence(context.Context) error {
 	return e.failFence[e.fences]
 }
 
+// dispatch runs one poll at now; the clock reads now until a test moves it.
 func (e *dispatchEnv) dispatch(now time.Time) {
 	e.t.Helper()
+	e.clock.t = now
 	if err := e.svc.DispatchOnce(e.ctx, now, e.fence); err != nil {
 		e.t.Fatalf("DispatchOnce at %s: %v", now, err)
 	}
@@ -139,7 +157,7 @@ func TestDispatch_SendsOnceAndMarksSent(t *testing.T) {
 	if len(sent) != 1 || sent[0].ChatID != link.ChatID {
 		t.Fatalf("sent = %+v", sent)
 	}
-	for _, want := range []string{"Checking", "Rent: 120 USD", "on Dec 7", "Add 70 USD", "https://econumo.example/app/inbox"} {
+	for _, want := range []string{"Checking", "Rent: 120.00 USD", "on Dec 7", "Add 70.00 USD", "https://econumo.example/app/inbox"} {
 		if !strings.Contains(sent[0].Text, want) {
 			t.Errorf("message %q lacks %q", sent[0].Text, want)
 		}
@@ -165,7 +183,7 @@ func TestDispatch_UsesTheFreshNeededAmount(t *testing.T) {
 	e.addTx(model.TransactionTypeIncome, "20", date(2026, 12, 2), date(2026, 12, 2))
 
 	e.dispatch(e.at(2026, 12, 5, 10, 6))
-	if sent := e.client.Sent(); len(sent) != 1 || !strings.Contains(sent[0].Text, "Add 50 USD") {
+	if sent := e.client.Sent(); len(sent) != 1 || !strings.Contains(sent[0].Text, "Add 50.00 USD") {
 		t.Fatalf("sent = %+v", sent)
 	}
 	if got := e.get(n.ID); got.Needed.String() != "50" {
@@ -454,6 +472,7 @@ func TestDispatch_LeaseLostStops(t *testing.T) {
 	e := newDispatchEnv(t)
 	n, _, _ := e.promoted()
 	e.failFence[2] = notification.ErrLeaseLost
+	e.clock.t = e.at(2026, 12, 5, 10, 6)
 	if err := e.svc.DispatchOnce(e.ctx, e.at(2026, 12, 5, 10, 6), e.fence); !errors.Is(err, notification.ErrLeaseLost) {
 		t.Fatalf("err = %v, want ErrLeaseLost", err)
 	}
@@ -484,9 +503,84 @@ func TestDispatch_WaitsForTheBot(t *testing.T) {
 func TestDispatch_HiddenTransferNamedTransfer(t *testing.T) {
 	e := newDispatchEnv(t)
 	n, rent, _ := e.promoted()
-	e.names.names[rent] = nil
+	e.names.labels[rent] = notification.PaymentLabel{Kind: notification.NameKindTransfer}
 	e.dispatch(e.at(2026, 12, 5, 10, 6))
-	if sent := e.client.Sent(); len(sent) != 1 || !strings.Contains(sent[0].Text, "Transfer: 120 USD") {
+	if sent := e.client.Sent(); len(sent) != 1 || !strings.Contains(sent[0].Text, "Transfer: 120.00 USD") {
 		t.Fatalf("sent = %+v (row %s)", sent, n.ID)
+	}
+}
+
+func TestDispatch_VisibleTransferNamesRecipient(t *testing.T) {
+	e := newDispatchEnv(t)
+	_, rent, _ := e.promoted()
+	savings := "Savings"
+	e.names.labels[rent] = notification.PaymentLabel{Kind: notification.NameKindTransfer, Name: &savings}
+	e.dispatch(e.at(2026, 12, 5, 10, 6))
+	if sent := e.client.Sent(); len(sent) != 1 || !strings.Contains(sent[0].Text, "Transfer to Savings: 120.00 USD") {
+		t.Fatalf("sent = %+v", sent)
+	}
+}
+
+func TestDispatch_WindowJudgedPerDelivery(t *testing.T) {
+	e := newDispatchEnv(t)
+	e.shortOfRent()
+	e.addTx(model.TransactionTypeExpense, "10", date(2026, 12, 8), date(2026, 12, 1))
+	e.link()
+	e.reconcile(e.at(2026, 12, 5, 10, 0))
+	e.reconcile(e.at(2026, 12, 5, 10, 5))
+	// The first send takes the batch past 22:00.
+	e.client.onSend = func() { e.clock.t = e.at(2026, 12, 5, 22, 0) }
+
+	e.dispatch(e.at(2026, 12, 5, 21, 59))
+	if e.client.attempts() != 1 {
+		t.Fatalf("send attempts = %d, want 1", e.client.attempts())
+	}
+	statuses := map[model.DeliveryStatus]int{}
+	for _, n := range e.rows() {
+		d := e.delivery(n.ID)
+		statuses[d.Status]++
+		if d.Status == model.DeliveryPending && !d.NextAttemptAt.Equal(e.at(2026, 12, 5, 23, 0)) {
+			t.Errorf("waiting delivery next = %v", d.NextAttemptAt.In(e.loc))
+		}
+	}
+	if statuses[model.DeliverySent] != 1 || statuses[model.DeliveryPending] != 1 {
+		t.Fatalf("statuses = %v", statuses)
+	}
+}
+
+func TestDispatch_FailingChecksDeferTheDelivery(t *testing.T) {
+	e := newDispatchEnv(t)
+	n, _, _ := e.promoted()
+	e.names.currencyErrs = []error{errors.New("currency lookup failed")}
+
+	e.dispatch(e.at(2026, 12, 5, 10, 6))
+	d := e.delivery(n.ID)
+	if e.client.attempts() != 0 || d.Status != model.DeliveryPending || d.ErrorKind != "prepare" ||
+		d.Attempts != 1 || !d.NextAttemptAt.Equal(e.at(2026, 12, 5, 10, 7)) {
+		t.Fatalf("attempts=%d delivery=%+v", e.client.attempts(), d)
+	}
+	e.dispatch(e.at(2026, 12, 5, 10, 7))
+	if d := e.delivery(n.ID); e.client.attempts() != 1 || d.Status != model.DeliverySent {
+		t.Fatalf("attempts=%d delivery=%+v", e.client.attempts(), d)
+	}
+}
+
+func TestDispatch_LateSentWriteAfterClaimExpiry(t *testing.T) {
+	e := newDispatchEnv(t)
+	n, _, _ := e.promoted()
+	// Fence calls: 1 expire, 2 claim, 3 outcome (fails); next poll: 4 retry
+	// (fails), 5 expire; next poll: 6 retry.
+	e.failFence[3] = errors.New("database gone")
+	e.failFence[4] = errors.New("database still gone")
+
+	e.dispatch(e.at(2026, 12, 5, 10, 6))
+	e.dispatch(e.at(2026, 12, 5, 10, 20))
+	if d := e.delivery(n.ID); d.Status != model.DeliveryUnknown {
+		t.Fatalf("delivery after the claim expired = %+v, want unknown", d)
+	}
+	e.dispatch(e.at(2026, 12, 5, 10, 21))
+	d := e.delivery(n.ID)
+	if e.client.attempts() != 1 || d.Status != model.DeliverySent || d.SentAt == nil {
+		t.Fatalf("attempts=%d delivery=%+v", e.client.attempts(), d)
 	}
 }

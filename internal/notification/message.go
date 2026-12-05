@@ -20,14 +20,14 @@ const (
 
 var monthKeys = [12]string{"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"}
 
-// MessageFacts is what a low balance message says. Name is the payment's
-// display name; Transfer marks a transfer to an account the owner cannot see,
-// which is named only as "Transfer".
+// MessageFacts is what a low balance message says. For a transfer, Name is
+// the recipient account, empty when the owner cannot see it ("Transfer").
 type MessageFacts struct {
 	Account, Name  string
 	Transfer       bool
 	Amount, Needed vo.DecimalNumber
 	CurrencyCode   string
+	FractionDigits int
 	// Date is the payment date and Today the owner's local date, both as
 	// calendar midnights in the repo's wall clock.
 	Date, Today time.Time
@@ -75,6 +75,8 @@ func InboxURL(appURL string) string {
 func RenderLowBalance(lang string, f MessageFacts, inboxURL string) string {
 	name := CleanName(f.Name)
 	switch {
+	case f.Transfer && name != "":
+		name = i18n.T(lang, "notifications.lowBalance.transferTo", map[string]any{"account": name})
 	case f.Transfer:
 		name = i18n.T(lang, "notifications.lowBalance.transfer", nil)
 	case name == "":
@@ -83,9 +85,9 @@ func RenderLowBalance(lang string, f MessageFacts, inboxURL string) string {
 	text := i18n.T(lang, "notifications.lowBalance.message", map[string]any{
 		"account": CleanName(f.Account),
 		"name":    name,
-		"amount":  formatMoney(f.Amount, f.CurrencyCode),
+		"amount":  formatMoney(f.Amount, f.CurrencyCode, f.FractionDigits),
 		"date":    formatDay(lang, f.Date, f.Today),
-		"needed":  formatMoney(f.Needed, f.CurrencyCode),
+		"needed":  formatMoney(f.Needed, f.CurrencyCode, f.FractionDigits),
 	})
 	if inboxURL == "" {
 		return text
@@ -97,12 +99,17 @@ func RenderLowBalance(lang string, f MessageFacts, inboxURL string) string {
 	return withLink
 }
 
-// formatMoney shows whole amounts without decimals and others with at least
-// two, in the account's currency.
-func formatMoney(d vo.DecimalNumber, code string) string {
-	s := d.String()
-	if i := strings.IndexByte(s, '.'); i >= 0 && len(s)-i-1 < 2 {
-		s += strings.Repeat("0", 2-(len(s)-i-1))
+// formatMoney rounds to the currency's decimal places, so float noise from
+// summed balances never shows, and always prints that many.
+func formatMoney(d vo.DecimalNumber, code string, digits int) string {
+	digits = max(digits, 0)
+	s := d.Round(digits).String()
+	if digits > 0 {
+		i := strings.IndexByte(s, '.')
+		if i < 0 {
+			s, i = s+".", len(s)
+		}
+		s += strings.Repeat("0", max(digits-(len(s)-i-1), 0))
 	}
 	if code == "" {
 		return s
