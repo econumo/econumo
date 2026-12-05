@@ -15,8 +15,6 @@ const POLL_MS = 2_000
 const PENDING_POLL_MS = 5_000
 // the server is still reaching the bot (restart, new token, 409): Connect and Reconnect needed are not settled
 const CHECKING_POLL_MS = 10_000
-// the link's code lives 10 minutes on the server
-const WAIT_MS = 10 * 60_000
 const CODE_LENGTH = 6
 
 const rowClass = 'flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-3.5'
@@ -155,7 +153,8 @@ export function TelegramConnect() {
   const connect = () => {
     setFailure(null)
     createLink.mutate(undefined, {
-      onSuccess: ({ url }) => setLink({ url, until: Date.now() + WAIT_MS }),
+      // the server's expiry, so a slow response does not outlive the code
+      onSuccess: ({ url, expiresAt }) => setLink({ url, until: parseUtcDateTime(expiresAt).getTime() }),
     })
   }
 

@@ -163,7 +163,7 @@ it('connect opens the deep link and shows code entry when pending appears', asyn
   current = settings({ available: true })
   const url = 'https://t.me/econumo_bot?start=abc'
   server.use(
-    http.post('*/api/v1/notification/create-telegram-link', () => ok({ url, expiresAt: '2026-12-05 10:10:00' })),
+    http.post('*/api/v1/notification/create-telegram-link', () => ok({ url, expiresAt: utcIn(600_000) })),
   )
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   renderPage()
@@ -200,7 +200,7 @@ it('stops polling ten minutes after the link was created', async () => {
   onTestFinished(() => { vi.useRealTimers() })
   current = settings({ available: true })
   server.use(
-    http.post('*/api/v1/notification/create-telegram-link', () => ok({ url: 'https://t.me/b?start=x', expiresAt: '2026-12-05 10:10:00' })),
+    http.post('*/api/v1/notification/create-telegram-link', () => ok({ url: 'https://t.me/b?start=x', expiresAt: utcIn(600_000) })),
   )
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   renderPage()
@@ -550,4 +550,26 @@ it('two quick changes each build on the one before', async () => {
   fireEvent.click(toggle)
   await waitFor(() => expect(bodies).toHaveLength(2))
   expect(bodies).toEqual([{ enabled: true, days: 7, hour: 9 }, { enabled: false, days: 7, hour: 9 }])
+})
+
+it('the deep link is offered until the expiry the server gave it', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  onTestFinished(() => { vi.useRealTimers() })
+  current = settings({ available: true })
+  server.use(
+    http.post('*/api/v1/notification/create-telegram-link', () => ok({ url: 'https://t.me/b?start=s', expiresAt: utcIn(3 * 60_000) })),
+  )
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: 'Connect Telegram' }))
+  await screen.findByRole('link', { name: 'Open Telegram' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(150_000)
+  })
+  expect(screen.getByRole('link', { name: 'Open Telegram' })).toBeInTheDocument()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(40_000)
+  })
+  expect(screen.queryByRole('link', { name: 'Open Telegram' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
 })
