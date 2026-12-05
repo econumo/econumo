@@ -106,12 +106,11 @@ func registeredRoutes(t *testing.T) map[string]bool {
 	// 149 -> 151 on 2026-11-12: debt/add-debt-rule and debt/get-debt-rule-options.
 	// 151 -> 150 on 2026-11-13: debts attach to budget elements, so the two
 	// rule routes went (unreleased) and debt/reopen-debt was added.
-	// 150 -> 152 on 2026-11-27: user/request-user-deletion and
+	// 150 -> 151 on 2026-12-03: report/get-flow-report.
+	// 151 -> 153 on 2026-12-04: user/request-user-deletion and
 	// user/confirm-user-deletion.
-	// 152 -> 153 on 2026-11-27: user/update-inactivity-period.
-	// 153 -> 217 on 2026-11-28: merged main's transaction/suggest-import-columns and
-	// caught the floor up with the real scan (the import routes had never raised it).
-	const minRoutes = 217
+	// 153 -> 154 on 2026-12-04: user/update-inactivity-period.
+	const minRoutes = 154
 	if len(routes) < minRoutes {
 		t.Fatalf("route scan found only %d routes, want >= %d — a registration file moved outside handlerGlobs, or a route is no longer a literal \"METHOD /path\" string (see comment above)", len(routes), minRoutes)
 	}

@@ -425,6 +425,9 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	if seams.OnboardingScheduler != nil {
 		onboardingSvc.SetScheduler(seams.OnboardingScheduler)
 	}
+	if seams.captureOnboarding != nil {
+		seams.captureOnboarding(onboardingSvc)
+	}
 	onboardingHandlers := handleronboarding.NewHandlers(onboardingSvc)
 	createdIcons := NewCreatedIcons(txm, onboardingSvc)
 	categorySvc.SetCreatedIcons(createdIcons)
@@ -445,6 +448,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	// The budget's transaction rows join category/payee/tag only; reporting
 	// labels are many-per-transaction and come from this batch lookup. Wired
 	// here because transactionRepo is built after the budget service.
+	budgetSvc.SetReportLabels(labelReadRepo)
 	budgetSvc.SetTransactionLabels(transactionRepo)
 
 	txExportLookup := transactionrepo.NewExportLookup(transactionRepo, NewTransactionCategoryNameLookup(categoryRepo), NewTransactionTagNameLookup(tagRepo), NewTransactionPayeeNameLookup(payeeRepo), NewTransactionLabelNameLookup(labelRepo))

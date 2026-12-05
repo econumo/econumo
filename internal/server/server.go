@@ -28,8 +28,9 @@ import (
 // wires production defaults (real clock, random avatar picker); tests override
 // them so responses stay byte-stable (golden files, engine comparison).
 type Seams struct {
-	Clock   port.Clock
-	Avatars appuser.AvatarPicker
+	captureOnboarding func(*apponboarding.Service)
+	Clock             port.Clock
+	Avatars           appuser.AvatarPicker
 	// Updates is the release-check service. serve constructs an enabled one and
 	// starts its poller; nil (every test and CLI path) wires a disabled service
 	// that never polls, keeping responses deterministic and hermetic.
@@ -71,6 +72,17 @@ type Seams struct {
 	ImportsJobRunner func(func())
 	// TransactionCompleter replaces the AI provider the CSV column guesser asks.
 	TransactionCompleter apptransaction.Completer
+}
+
+// OnboardingService returns the onboarding service wired exactly as serve wires
+// it, for CLI commands that run its AI jobs. Build's handlers, rate updater and
+// pollers are discarded and never started.
+func OnboardingService(cfg config.Config, db *sql.DB) (*apponboarding.Service, error) {
+	var svc *apponboarding.Service
+	if _, _, _, err := Build(cfg, db, Seams{captureOnboarding: func(s *apponboarding.Service) { svc = s }}); err != nil {
+		return nil, err
+	}
+	return svc, nil
 }
 
 // BuildAPI wires every resource module over the given (already opened+migrated)

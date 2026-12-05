@@ -691,6 +691,7 @@
           "weekly": "cada semana",
           "biweekly": "cada 2 semanas",
           "monthly": "cada mes",
+          "bimonthly": "cada 2 meses",
           "quarterly": "cada trimestre",
           "yearly": "cada año",
           "none": "devolver hasta una fecha"
@@ -854,6 +855,7 @@
       "weekly": "Cada semana",
       "biweekly": "Cada 2 semanas",
       "monthly": "Cada mes",
+      "bimonthly": "Cada 2 meses",
       "quarterly": "Cada 3 meses",
       "yearly": "Cada año"
     },
@@ -2209,10 +2211,13 @@
       "rename": "Renombrar",
       "duplicate": "Duplicar",
       "name_label": "Nombre de la pestaña",
-      "limit": "Hasta {count} pestañas"
+      "limit": "Hasta {count} pestañas",
+      "versus": "{later} vs. {earlier}"
     },
     "kind": {
-      "networth": "Patrimonio neto"
+      "networth": "Patrimonio neto",
+      "spending": "Gastos",
+      "cashflow": "Flujo de caja"
     },
     "list": {
       "choose": "Elige un informe",
@@ -2224,15 +2229,18 @@
       "networth_caption": "hoy",
       "networth_up": "Sube {amount} este año",
       "networth_down": "Baja {amount} este año",
-      "networth_flat": "Sin cambios este año"
+      "networth_flat": "Sin cambios este año",
+      "spending_q": "¿En qué gasto el dinero y cómo está cambiando?",
+      "cashflow_q": "¿Gano más de lo que gasto?",
+      "spent_caption": "gastado en {year}",
+      "saved_caption": "ahorrado en {year}",
+      "overspent_caption": "gastado de más en {year}",
+      "saved_rate": "{rate} % de los ingresos"
     },
     "period": {
       "quarter": "T{quarter} {year}"
     },
     "networth": {
-      "period_1y": "1 a",
-      "period_3y": "3 a",
-      "period_all": "Todo",
       "chart": "Gráfico de patrimonio",
       "col_start": "Inicio",
       "col_now": "Ahora",
@@ -2245,6 +2253,7 @@
       "period_1y_words": "en el último año",
       "period_3y_words": "en los últimos 3 años",
       "period_all_words": "desde el inicio",
+      "period_thisYear_words": "este año",
       "range_words": "desde {from}",
       "clear_range": "Quitar la selección",
       "show_transactions": "Ver las transacciones de {name}",
@@ -2256,9 +2265,109 @@
       "total": "Total"
     },
     "insight": {
-      "empty": "Aún no hay transacciones"
+      "empty": "Aún no hay transacciones",
+      "spending_top": "{name} es lo mayor: {amount}, el {share} % del total",
+      "networth_up": "Sube {amount} en el periodo",
+      "networth_down": "Baja {amount} en el periodo",
+      "networth_flat": "Sin cambios en el periodo"
     },
-    "updated_at": "Actualizado {time}"
+    "updated_at": "Actualizado {time}",
+    "filters": {
+      "period": "Periodo",
+      "period_thisYear": "Este año",
+      "period_last12": "Últimos 12 meses",
+      "period_last3y": "Últimos 3 años",
+      "period_all": "Todo",
+      "period_custom": "Personalizado",
+      "from": "Desde",
+      "to": "Hasta",
+      "step": "Paso",
+      "step_month": "Mes",
+      "step_quarter": "Trimestre",
+      "step_year": "Año",
+      "group_by": "Agrupar por",
+      "group_category": "Categoría",
+      "group_payee": "Beneficiario",
+      "group_tag": "Etiqueta"
+    },
+    "spending": {
+      "headline": "Resumen",
+      "show_transactions": "Ver transacciones",
+      "transaction_period": "Elegir el periodo de las transacciones",
+      "mode": "Vista",
+      "mode_overTime": "En el tiempo",
+      "mode_compare": "Comparar años",
+      "side": "Tipo",
+      "side_expense": "Gastos",
+      "side_income": "Ingresos",
+      "spent_in": "Gastado en {period}",
+      "earned_in": "Ingresado en {period}",
+      "vs": "frente a {period}",
+      "new_activity": "Nuevo",
+      "other": "Todo lo demás",
+      "no_payee": "Sin beneficiario",
+      "no_tag": "Sin etiqueta",
+      "total": "Total",
+      "projected": "Estimación",
+      "label_plan_note": "Los importes previstos se aplican a toda la fila del presupuesto.",
+      "planned": "Planificado",
+      "legend": "Leyenda",
+      "chart": "Gráfico",
+      "show_all": "Mostrar todas las filas",
+      "later_year": "Año posterior",
+      "earlier_year": "Año anterior",
+      "versus": "frente a",
+      "col_name": "Nombre",
+      "col_change": "Cambio",
+      "col_avg": "Media mensual",
+      "expand": "Mostrar de qué se compone {name}",
+      "collapse": "Ocultar de qué se compone {name}",
+      "show_more": "Mostrar {count} más",
+      "show_less": "Mostrar menos",
+      "projected_note": "* El contorno discontinuo muestra la estimación de {period} a partir de los meses completos.",
+      "compare_note": "Ambos años abarcan solo {period}, para comparar en igualdad de condiciones.",
+      "hint_select": "Toca una fila o una barra para ver solo esa fila en el gráfico.",
+      "hint_drill": "Toca una barra para ver sus transacciones.",
+      "breakdown": "Desglose",
+      "trend": "Tendencia",
+      "details": "Detalle",
+      "earlier": "Período anterior",
+      "annual_change": "Variación interanual",
+      "to_date": "Hasta la fecha",
+      "incomplete_history": "No hay suficiente historial anterior para comparar este período."
+    },
+    "cashflow": {
+      "view": "Vista",
+      "view_bars": "Barras",
+      "view_flow": "Flujo",
+      "col_period": "Periodo",
+      "income": "Ingresos",
+      "available": "Disponible",
+      "spent": "Gastado",
+      "saved": "Ahorrado",
+      "spending": "Gastos",
+      "net_saved": "Ahorro neto",
+      "transfers_in": "Transferido a la entrada",
+      "transfers_out": "Transferido a la salida",
+      "chart": "Gráfico de flujo de caja",
+      "flow_chart": "Flujo de dinero",
+      "from_balance": "Del saldo",
+      "to_savings": "Movido a cuentas de ahorro",
+      "stayed": "Quedó en cuentas diarias",
+      "other_income": "Otros ingresos",
+      "flow_note": "El flujo abarca todo el periodo: de dónde vinieron los ingresos y a dónde fueron.",
+      "caption_saved": "ahorrado",
+      "caption_overspent": "gastado de más",
+      "only_transfers": "Solo transferencias en este periodo",
+      "so_far": "{period}, hasta ahora",
+      "remaining": "Queda tras las transferencias",
+      "refunds": "Reembolsos: {name}",
+      "other_refunds": "Otros reembolsos"
+    },
+    "drill": {
+      "unsupported": "Estas transacciones no se pueden listar aquí. Abre la página de Presupuesto para verlas.",
+      "deleted_accounts": "Las transacciones de cuentas eliminadas se cuentan en el informe, pero no se muestran aquí."
+    }
   },
   "classifications": {
     "common": {
