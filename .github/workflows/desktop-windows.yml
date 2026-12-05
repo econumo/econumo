@@ -117,10 +117,10 @@ jobs:
           $health = Invoke-WebRequest "http://127.0.0.1:$port/health" -UseBasicParsing
           Write-Host "health: $($health.StatusCode) $($health.Content)"
           if ($health.StatusCode -ne 200) { throw "health check failed" }
-          if (-not (Test-Path "$data\WebView2")) { Write-Host "::warning::no WebView2 profile folder in the data folder yet" }
-
           # Let the window and the page render before the screenshot.
           Start-Sleep -Seconds 20
+          Get-ChildItem $data | Format-Table Name, Length -AutoSize | Out-String | Write-Host
+          if (-not (Test-Path "$data\WebView2\EBWebView")) { throw "the WebView2 profile is not in the data folder" }
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
