@@ -330,9 +330,6 @@
     "language": {
       "menu_item": "语言"
     },
-    "import_csv": {
-      "menu_item": "导入 CSV"
-    },
     "import_file": {
       "menu_item": "导入文件"
     },
@@ -436,7 +433,7 @@
           "too_big": "此文件超过 10 MB",
           "empty": "此文件是空的",
           "unreadable": "无法将此文件读取为表格（CSV 或 Excel）",
-          "unsupported": "无法读取此文件。请选择 PDF、照片（JPEG、PNG 或 WebP）、文本文件或 CSV。"
+          "unsupported": "无法读取此文件。请选择 PDF、照片（JPEG、PNG 或 WebP）、文本文件、CSV 或 Excel 文件。"
         },
         "none": "还没有文件",
         "reading": "正在读取文件…",

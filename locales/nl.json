@@ -330,9 +330,6 @@
     "language": {
       "menu_item": "Taal"
     },
-    "import_csv": {
-      "menu_item": "CSV importeren"
-    },
     "import_file": {
       "menu_item": "Bestand importeren"
     },
@@ -436,7 +433,7 @@
           "too_big": "Dit bestand is groter dan 10 MB",
           "empty": "Dit bestand is leeg",
           "unreadable": "Dit bestand kon niet als spreadsheet (CSV of Excel) worden gelezen",
-          "unsupported": "Dit bestand kan niet worden gelezen. Kies een pdf, een foto (JPEG, PNG of WebP), een tekstbestand of een csv."
+          "unsupported": "Dit bestand kan niet worden gelezen. Kies een pdf, een foto (JPEG, PNG of WebP), een tekstbestand, een csv of een Excel-bestand."
         },
         "none": "Nog geen bestand",
         "reading": "Uw bestand wordt gelezen…",

@@ -1200,15 +1200,16 @@ navigation (single-pane vs sidebar).
       as a date, e.g. `dd.mm.yyyy` or the default short date, amounts with
       cents, a description) lands on the Account step like the same CSV: the
       steps list the dates as dates (`2026-01-02`, never a number like
-      `46024`) and Check shows every amount exactly as the sheet stores it
-      (no rounding, no lost cents); with a second sheet only the first sheet's
+      `46024`), a time-only column as text (`14:30`), and Check shows every
+      amount as the sheet shows it (a computed `59.97` never as
+      `59.970000000000006`, no lost cents); with a second sheet only the first sheet's
       rows come in. With AI on only the column guess is asked (no "Read this
       statement with AI?"). A sheet with no header row keeps its first row as
       a transaction, as for a CSV; empty rows and empty columns on the right
       are left out. An old .xls, a password-protected .xlsx or a renamed
       non-workbook says "This file couldn't be read as a spreadsheet (CSV or
-      Excel)". Offline (dev tools → Network → Offline) an .xlsx still reads
-      and reaches Check.
+      Excel)". With the wizard already open, going offline (dev tools →
+      Network → Offline) an .xlsx still reads and reaches Check.
 - [ ] Non-UTF-8 file: a cp1251 statement (`Дата;Сумма;Описание`, saved in
       Windows-1251) shows readable Cyrillic headers and descriptions on every
       step and imports them readable, with the UI and the browser in English
@@ -1259,7 +1260,7 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       `IMPORT_APPLE_WALLET` key.
 
 - [ ] Settings → Data group has two rows 📱: "Import & export" (only the CSV
-      import/export rows; Import CSV opens the import wizard) and "Apple Wallet" (its own page;
+      import/export rows; "Import file" opens the import wizard, with AI on or off) and "Apple Wallet" (its own page;
       back returns to Settings), followed by "Clear cache and reload" as the
       group's last row on the Settings page itself (not inside Import & export).
 - [ ] Before connecting 📱: the Apple Wallet page explains the feature, lists
@@ -4395,7 +4396,7 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       header (below the action button on desktop), readable in light and dark mode, on: Settings,
       Personal settings and each of its pages (Change password, Change email, Sessions, API
       tokens, Connected apps, Sign-in methods), Accounts, Shared access, Budgets & Plans,
-      Recurring transactions, Categories, Tags & labels, Payees, Currencies, Import & export (Import CSV
+      Recurring transactions, Categories, Tags & labels, Payees, Currencies, Import & export (Import file
       and Export CSV both disabled), Apple Wallet and its history, SimpleFIN and its history and
       runs, Import rules, Getting started, the OAuth consent page, and inside the account and
       recurring dialogs. It is NOT on Home, an account page, Budget, Plan, the Inbox or Reports.

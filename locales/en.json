@@ -330,9 +330,6 @@
     "language": {
       "menu_item": "Language"
     },
-    "import_csv": {
-      "menu_item": "Import CSV"
-    },
     "import_file": {
       "menu_item": "Import file"
     },
@@ -436,7 +433,7 @@
           "too_big": "This file is larger than 10 MB",
           "empty": "This file is empty",
           "unreadable": "This file couldn't be read as a spreadsheet (CSV or Excel)",
-          "unsupported": "This file can't be read. Choose a PDF, a photo (JPEG, PNG or WebP), a text file or a CSV."
+          "unsupported": "This file can't be read. Choose a PDF, a photo (JPEG, PNG or WebP), a text file, a CSV or an Excel file."
         },
         "none": "No file yet",
         "reading": "Reading your file…",
