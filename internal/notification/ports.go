@@ -1,0 +1,68 @@
+package notification
+
+import (
+	"context"
+	"time"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+type UserFacts interface {
+	NotifySettings(ctx context.Context, userID vo.Id) (enabled bool, days, hour int, err error)
+	UpdateNotifySettings(ctx context.Context, userID vo.Id, enabled bool, days, hour int) error
+	// Location is the stored timezone, UTC when none is stored.
+	Location(ctx context.Context, userID vo.Id) (*time.Location, error)
+	Language(ctx context.Context, userID vo.Id) (string, error)
+	LockRow(ctx context.Context, userID vo.Id) error
+	Generation(ctx context.Context, userID vo.Id) (int64, error)
+	IsActive(ctx context.Context, userID vo.Id) (bool, error)
+	PresenterIsLiveSession(ctx context.Context, userID, tokenID vo.Id) (bool, error)
+	// UsersToReconcile lists the active users who can write to a non-deleted
+	// account (owner, or an accepted admin/user grant).
+	UsersToReconcile(ctx context.Context) ([]vo.Id, error)
+}
+
+type AccountFacts interface {
+	// WatchedAccounts lists the non-deleted accounts the user can write to
+	// (owner, or an accepted admin/user grant) outside their hidden folders.
+	WatchedAccounts(ctx context.Context, userID vo.Id) ([]WatchedAccount, error)
+	OpeningBalance(ctx context.Context, accountID vo.Id, before time.Time) (vo.DecimalNumber, error)
+	AccountName(ctx context.Context, viewerID, accountID vo.Id) (name string, visible bool, err error)
+	// Currency is the account currency's code and decimal places.
+	Currency(ctx context.Context, accountID vo.Id) (code string, fractionDigits int, err error)
+}
+
+type WatchedAccount struct {
+	ID         vo.Id
+	Name       string
+	CurrencyID vo.Id
+}
+
+type NameKind string
+
+const (
+	NameKindPayment  NameKind = "payment"
+	NameKindTransfer NameKind = "transfer"
+)
+
+// PaymentLabel names a payment the way the Inbox does. A payment is named by
+// its payee, else category, else description (Name may be empty). A transfer
+// carries its recipient account's name when the viewer sees that account,
+// else a nil Name ("Transfer"). Names are cut to 64 runes plus an ellipsis.
+type PaymentLabel struct {
+	Kind NameKind
+	Name *string
+}
+
+type TransactionFacts interface {
+	InWindow(ctx context.Context, accountID vo.Id, from, until time.Time) ([]RealTx, error)
+	PaymentName(ctx context.Context, viewerID, txID vo.Id) (PaymentLabel, error)
+}
+
+type RecurringFacts interface {
+	// OutgoingTemplates lists the active templates taking money from the
+	// account, whoever owns them.
+	OutgoingTemplates(ctx context.Context, accountID vo.Id) ([]*model.RecurringTransaction, error)
+	TemplateName(ctx context.Context, viewerID, templateID vo.Id) (PaymentLabel, error)
+}

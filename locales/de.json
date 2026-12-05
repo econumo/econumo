@@ -895,6 +895,7 @@
       "reason_unknown": "Der Server hat diese Änderung abgelehnt."
     },
     "sections": {
+      "low_balance": "Niedriger Kontostand",
       "due": "Geplante Transaktionen",
       "sharing": "Freigaben",
       "sync": "Synchronisierungsprobleme",
@@ -903,6 +904,11 @@
       "failed_writes": "Nicht gespeichert",
       "skipped": "Übersprungen ({count})",
       "suggested_rules": "Vorgeschlagene Regeln"
+    },
+    "low_balance": {
+      "tomorrow": "Morgen",
+      "needed": "Zahlen Sie {amount} ein, um die Zahlung zu decken",
+      "dismiss": "Verwerfen"
     },
     "due": {
       "overdue": "Überfällig · {date}",
@@ -3024,6 +3030,13 @@
       "verification_code_expired": "Der Code ist abgelaufen",
       "email_unchanged": "Die neue E-Mail-Adresse ist mit Ihrer aktuellen identisch.",
       "password_login_disabled": "Die Anmeldung mit Passwort ist deaktiviert"
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram ist gerade nicht verfügbar. Versuchen Sie es später erneut.",
+      "session_required": "Verbinden Sie Telegram in der Econumo-App, in der Sie angemeldet sind.",
+      "pairing_not_found": "Diese Verbindungsanfrage ist abgelaufen. Verbinden Sie Telegram erneut.",
+      "pairing_code_invalid": "Der Code ist falsch.",
+      "not_found": "Diese Benachrichtigung existiert nicht mehr."
     }
   },
   "emails": {
@@ -3070,6 +3083,66 @@
       "heading": "Anmeldemethode entfernt",
       "body": "Die Verknüpfung Ihres {provider}-Kontos mit Ihrem Econumo-Konto wurde soeben aufgehoben. Es kann nicht mehr zur Anmeldung verwendet werden.",
       "note": "Falls Sie das nicht waren, ändern Sie Ihr Passwort und prüfen Sie die verknüpften Konten in den Einstellungen."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "Ihr Econumo-Code: {code}. Geben Sie ihn in Econumo ein, um die Verbindung abzuschließen.",
+      "expired": "Dieser Link ist abgelaufen. Öffnen Sie Econumo, um einen neuen zu erhalten.",
+      "connected": "Mit Econumo verbunden. Benachrichtigungen kommen ab jetzt in diesem Chat an.",
+      "help": "Dieser Bot sendet Benachrichtigungen von Econumo. Um ihn zu verbinden, öffnen Sie Econumo und gehen Sie zu Einstellungen, Benachrichtigungen. Senden Sie /stop, um diesen Chat zu trennen.",
+      "stopped": "Dieser Chat ist getrennt. Econumo sendet hier keine Benachrichtigungen mehr."
+    },
+    "lowBalance": {
+      "message": "Niedriger Kontostand auf {account} absehbar.\n{name}: {amount}, fällig {date}.\nZahlen Sie {needed} ein, um die Zahlung zu decken.",
+      "transfer": "Überweisung",
+      "transferTo": "Überweisung auf {account}",
+      "payment": "Zahlung",
+      "openInbox": "Posteingang öffnen: {url}",
+      "today": "heute",
+      "tomorrow": "morgen",
+      "date": "am {day}. {month}",
+      "months": {
+        "jan": "Jan",
+        "feb": "Feb",
+        "mar": "März",
+        "apr": "Apr",
+        "may": "Mai",
+        "jun": "Juni",
+        "jul": "Juli",
+        "aug": "Aug",
+        "sep": "Sep",
+        "oct": "Okt",
+        "nov": "Nov",
+        "dec": "Dez"
+      }
+    },
+    "settings": {
+      "menu_item": "Benachrichtigungen",
+      "title": "Benachrichtigungen",
+      "about": "Econumo warnt Sie, wenn auf einem Konto nicht genug Geld für eine anstehende Zahlung sein wird. Warnungen erscheinen im Posteingang und, sobald verbunden, in Telegram.",
+      "channels": "Kanäle",
+      "inbox": "Posteingang",
+      "always_on": "Immer an",
+      "telegram": "Telegram",
+      "telegram_connect": "Telegram verbinden",
+      "telegram_open": "Telegram öffnen",
+      "telegram_waiting": "Öffnen Sie Telegram und tippen Sie auf Start. Der Bot sendet Ihnen einen Code, den Sie hier eingeben.",
+      "telegram_code_prompt": "Geben Sie den Code ein, den Telegram an {name} gesendet hat",
+      "telegram_code_label": "Code",
+      "telegram_confirm": "Bestätigen",
+      "telegram_connected": "Verbunden",
+      "telegram_reconnect_needed": "Erneute Verbindung nötig",
+      "telegram_reconnect_hint": "Der Telegram-Bot hat sich geändert. Verbinden Sie Telegram erneut, um dort weiter Benachrichtigungen zu erhalten.",
+      "telegram_disconnect": "Trennen",
+      "telegram_disconnect_question": "Telegram trennen? Econumo sendet dann keine Benachrichtigungen mehr an diesen Chat.",
+      "low_balance": "Niedriger Kontostand",
+      "low_balance_enabled": "Warnen, wenn ein Konto eine Zahlung nicht decken kann",
+      "look_ahead": "Vorausschau, Tage",
+      "look_ahead_hint": "Von {min} bis {max}",
+      "days_range": "Geben Sie eine Zahl von {min} bis {max} ein",
+      "send_from": "Benachrichtigungen senden ab",
+      "send_from_hint": "Telegram-Nachrichten kommen ab dieser Uhrzeit bis 22:00 in Ihrer Zeitzone."
     }
   }
 }

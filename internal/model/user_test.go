@@ -513,3 +513,47 @@ func TestUserAISuggestionsDefaultOn(t *testing.T) {
 		t.Fatalf("options = %+v", u.Options)
 	}
 }
+
+func TestUser_NotifySettings_DefaultsWhenAbsent(t *testing.T) {
+	u := &User{}
+	enabled, days, hour := u.NotifySettings()
+	if !enabled || days != 3 || hour != 9 {
+		t.Fatalf("got %v %d %d, want true 3 9", enabled, days, hour)
+	}
+}
+
+func TestUser_NotifySettings_InvalidFieldFallsBackAlone(t *testing.T) {
+	str := func(s string) *string { return &s }
+	u := &User{Options: []UserOption{
+		{Name: OptionNotifyLowBalance, Value: str("0")},
+		{Name: OptionNotifyDays, Value: str("15")},
+		{Name: OptionNotifyHour, Value: str("7")},
+	}}
+	enabled, days, hour := u.NotifySettings()
+	if enabled || days != 3 || hour != 7 {
+		t.Fatalf("got %v %d %d, want false 3 7", enabled, days, hour)
+	}
+	u.Options[1].Value = str("x")
+	u.Options[2].Value = str("4")
+	if _, days, hour = u.NotifySettings(); days != 3 || hour != 9 {
+		t.Fatalf("got %d %d, want 3 9", days, hour)
+	}
+}
+
+func TestUser_SetNotifySettings_AppendsThenUpdates(t *testing.T) {
+	u := &User{}
+	u.SetNotifySettings(false, 14, 21, seqIDs(t,
+		"00000000-0000-0000-0000-000000000001",
+		"00000000-0000-0000-0000-000000000002",
+		"00000000-0000-0000-0000-000000000003"), tu0)
+	if len(u.Options) != 3 {
+		t.Fatalf("options = %d, want 3", len(u.Options))
+	}
+	if enabled, days, hour := u.NotifySettings(); enabled || days != 14 || hour != 21 {
+		t.Fatalf("got %v %d %d", enabled, days, hour)
+	}
+	u.SetNotifySettings(true, 1, 5, func() vo.Id { t.Fatal("no new row expected"); return vo.Id{} }, tu1)
+	if enabled, days, hour := u.NotifySettings(); !enabled || days != 1 || hour != 5 {
+		t.Fatalf("got %v %d %d", enabled, days, hour)
+	}
+}

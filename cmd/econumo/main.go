@@ -141,7 +141,7 @@ func loadDotEnv() {
 		return // no .env present — nothing to load
 	}
 	if err := godotenv.Load(envFile); err != nil {
-		slog.Warn("failed to load .env", "err", err)
+		slog.Warn("failed to load .env", "err_type", fmt.Sprintf("%T", err))
 		return
 	}
 	slog.Info("loaded .env", "file", envFile)
@@ -234,12 +234,13 @@ func run(serveArgs []string) error {
 	slog.Info("migrations applied", "backend", be.Name())
 
 	updates := system.NewService(cfg.CheckUpdates, system.DefaultFeedURL)
-	handler, adminHandler, rateUpdater, err := server.Build(cfg, db, server.Seams{Updates: updates, OAuthProviders: oauthProviders})
+	handler, adminHandler, workers, err := server.Build(cfg, db, server.Seams{Updates: updates, OAuthProviders: oauthProviders})
 	if err != nil {
 		return err
 	}
 	updates.StartPolling(ctx)
-	rateUpdater.StartPolling(ctx)
+	workers.Rates.StartPolling(ctx)
+	workers.Notifications.Start(ctx)
 
 	// newServer applies the shared timeouts: a slow or stalled request body must
 	// not hold a connection/goroutine indefinitely, and WriteTimeout also bounds

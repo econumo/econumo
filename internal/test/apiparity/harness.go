@@ -31,6 +31,7 @@ import (
 	appimports "github.com/econumo/econumo/internal/imports"
 	"github.com/econumo/econumo/internal/infra/mailer"
 	"github.com/econumo/econumo/internal/infra/oidc/oidctest"
+	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -96,8 +97,12 @@ func (h *Harness) ObserveRequest(t *testing.T, phase, label string) {
 
 // NewHarness builds the full production API over the given (already-migrated)
 // engine DB, seeds the shared fixture, and returns a harness with a live server.
-func NewHarness(t *testing.T, db *dbtest.DB) *Harness {
+func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 	t.Helper()
+	var hc harnessConfig
+	for _, o := range opts {
+		o(&hc)
+	}
 
 	// The SAME instant is used on both engines so created-row timestamps match.
 	clk := fixedClock{t: ClockTime}
@@ -157,7 +162,7 @@ func NewHarness(t *testing.T, db *dbtest.DB) *Harness {
 	Seed(t, db)
 
 	rec := &recordingMailer{}
-	handler := server.BuildAPI(cfg, db.Raw, server.Seams{
+	seams := server.Seams{
 		Clock:           clk,
 		Avatars:         appuser.FixedAvatarPicker(appuser.DefaultAvatar),
 		Mailer:          rec,
@@ -167,7 +172,13 @@ func NewHarness(t *testing.T, db *dbtest.DB) *Harness {
 		OAuthHTTPClient: &http.Client{Transport: fakeIDP.Transport(), Timeout: 10 * time.Second},
 		// get-billing-access reaches the stub portal, never the network.
 		BillingHTTPClient: &http.Client{Transport: billingAccessStub{key: cfg.AdminToken}},
-	})
+	}
+	if hc.telegram {
+		bot := ParityBot
+		seams.Telegram = telegram.NewFake(bot)
+		seams.TelegramBot = &bot
+	}
+	handler := server.BuildAPI(cfg, db.Raw, seams)
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 
@@ -179,6 +190,18 @@ func NewHarness(t *testing.T, db *dbtest.DB) *Harness {
 
 	return &Harness{srv: srv, client: client, engine: db.Engine, clock: clk, db: db, mail: rec, minted: map[string]string{}}
 }
+
+// ParityBot is the bot a WithTelegram harness reports as known.
+var ParityBot = telegram.Bot{ID: 4242, Username: "econumo_parity_bot"}
+
+type harnessConfig struct{ telegram bool }
+
+// HarnessOption adjusts what NewHarness builds for one scenario.
+type HarnessOption func(*harnessConfig)
+
+// WithTelegram gives the server a fake Telegram client and a known bot, so
+// connecting a chat is available. Without it the harness has no bot at all.
+func WithTelegram() HarnessOption { return func(c *harnessConfig) { c.telegram = true } }
 
 // Engine reports which engine ("sqlite" | "postgresql") this harness runs over.
 func (h *Harness) Engine() string { return h.engine }
@@ -324,6 +347,9 @@ func (h *Harness) Replay(t *testing.T, calls []Call) ([]int, [][]byte) {
 				t.Fatalf("[%s] PathID is empty: the call that captures it failed or its response changed shape", c.Label)
 			}
 			path += *c.PathID
+		}
+		if c.Setup != nil {
+			c.Setup(t, h)
 		}
 		statuses[i], bodies[i] = h.do(t, c.Method, path, tok, c.Body, c.Form, c.RawBody, c.ContentType)
 		if c.CaptureIDInto != nil {

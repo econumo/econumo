@@ -895,6 +895,7 @@
       "reason_unknown": "Serwer odrzucił tę zmianę."
     },
     "sections": {
+      "low_balance": "Niskie saldo",
       "due": "Zaplanowane transakcje",
       "sharing": "Udostępnianie",
       "sync": "Problemy z synchronizacją",
@@ -903,6 +904,11 @@
       "failed_writes": "Niezapisane",
       "skipped": "Pominięte ({count})",
       "suggested_rules": "Sugerowane reguły"
+    },
+    "low_balance": {
+      "tomorrow": "Jutro",
+      "needed": "Dodaj {amount}, aby pokryć tę płatność",
+      "dismiss": "Odrzuć"
     },
     "due": {
       "overdue": "Zaległe · {date}",
@@ -3024,6 +3030,13 @@
       "verification_code_expired": "Kod wygasł.",
       "email_unchanged": "Nowy adres e-mail jest taki sam jak obecny.",
       "password_login_disabled": "Logowanie hasłem jest wyłączone"
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram jest teraz niedostępny. Spróbuj ponownie później.",
+      "session_required": "Połącz Telegram z aplikacji Econumo, w której jesteś zalogowany.",
+      "pairing_not_found": "Ta prośba o połączenie wygasła. Połącz Telegram ponownie.",
+      "pairing_code_invalid": "Kod jest nieprawidłowy.",
+      "not_found": "To powiadomienie już nie istnieje."
     }
   },
   "emails": {
@@ -3070,6 +3083,66 @@
       "heading": "Usunięto metodę logowania",
       "body": "Twoje konto {provider} zostało właśnie odłączone od konta Econumo i nie może już służyć do logowania.",
       "note": "Jeśli to nie Ty, zmień hasło i sprawdź powiązane konta w Ustawieniach."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "Twój kod Econumo: {code}. Wpisz go w Econumo, aby dokończyć łączenie.",
+      "expired": "Ten link wygasł. Otwórz Econumo, aby uzyskać nowy.",
+      "connected": "Połączono z Econumo. Powiadomienia będą przychodzić na ten czat.",
+      "help": "Ten bot wysyła powiadomienia z Econumo. Aby go połączyć, otwórz Econumo i przejdź do Ustawienia, Powiadomienia. Wyślij /stop, aby odłączyć ten czat.",
+      "stopped": "Ten czat został odłączony. Econumo nie będzie już wysyłać tu powiadomień."
+    },
+    "lowBalance": {
+      "message": "Niskie saldo na koncie {account} wkrótce.\n{name}: {amount}, termin: {date}.\nDodaj {needed}, aby pokryć tę płatność.",
+      "transfer": "Przelew",
+      "transferTo": "Przelew na {account}",
+      "payment": "Płatność",
+      "openInbox": "Otwórz skrzynkę: {url}",
+      "today": "dziś",
+      "tomorrow": "jutro",
+      "date": "{day} {month}",
+      "months": {
+        "jan": "sty",
+        "feb": "lut",
+        "mar": "mar",
+        "apr": "kwi",
+        "may": "maj",
+        "jun": "cze",
+        "jul": "lip",
+        "aug": "sie",
+        "sep": "wrz",
+        "oct": "paź",
+        "nov": "lis",
+        "dec": "gru"
+      }
+    },
+    "settings": {
+      "menu_item": "Powiadomienia",
+      "title": "Powiadomienia",
+      "about": "Econumo ostrzega, gdy na koncie zabraknie pieniędzy na nadchodzącą płatność. Ostrzeżenia pojawiają się w skrzynce odbiorczej, a po połączeniu także w Telegramie.",
+      "channels": "Kanały",
+      "inbox": "Skrzynka odbiorcza",
+      "always_on": "Zawsze włączona",
+      "telegram": "Telegram",
+      "telegram_connect": "Połącz z Telegramem",
+      "telegram_open": "Otwórz Telegram",
+      "telegram_waiting": "Otwórz Telegram i naciśnij Start. Bot wyśle Ci kod, który wpiszesz tutaj.",
+      "telegram_code_prompt": "Wpisz kod, który Telegram wysłał do {name}",
+      "telegram_code_label": "Kod",
+      "telegram_confirm": "Potwierdź",
+      "telegram_connected": "Połączono",
+      "telegram_reconnect_needed": "Wymagane ponowne połączenie",
+      "telegram_reconnect_hint": "Bot Telegrama się zmienił. Połącz Telegram ponownie, aby dalej otrzymywać tam powiadomienia.",
+      "telegram_disconnect": "Rozłącz",
+      "telegram_disconnect_question": "Rozłączyć Telegram? Econumo przestanie wysyłać powiadomienia na ten czat.",
+      "low_balance": "Niskie saldo",
+      "low_balance_enabled": "Ostrzegaj, gdy konto nie pokryje płatności",
+      "look_ahead": "Wyprzedzenie, dni",
+      "look_ahead_hint": "Od {min} do {max}",
+      "days_range": "Wpisz liczbę od {min} do {max}",
+      "send_from": "Wysyłaj powiadomienia od",
+      "send_from_hint": "Wiadomości w Telegramie przychodzą od tej godziny do 22:00 w Twojej strefie czasowej."
     }
   }
 }

@@ -114,7 +114,7 @@ internal/
     api/                 HTTP handlers + routes.go (RegisterAPI)
     mcp/                 MCP tools (ten features)
   infra/                 storage (sqlc, migrations), operation, idempotency, auth, clock, ai,
-                         mailer, i18n, ratelimit, oidc, instance, txrevision, txorder, handoff
+                         mailer, i18n, ratelimit, oidc, instance, txrevision, txorder, handoff, telegram
   web/                   HTTP edge infra: middleware, router, httpx (envelope), endpoint, spa,
                          apidoc, mcp
   server/                composition root: server.BuildAPI wires every feature (binary AND
@@ -122,9 +122,9 @@ internal/
   cli/ config/ logging/ version/ test/
 ```
 
-Features (18): `account`, `admin`, `authserver`, `budget`, `category`, `connection`,
-`currency`, `debt`, `imports`, `label`, `oauth`, `onboarding`, `payee`, `recurring`, `system`,
-`tag`, `transaction`, `user`. `authserver` is Econumo as an OAuth SERVER for MCP clients;
+Features (19): `account`, `admin`, `authserver`, `budget`, `category`, `connection`,
+`currency`, `debt`, `imports`, `label`, `notification`, `oauth`, `onboarding`, `payee`,
+`recurring`, `system`, `tag`, `transaction`, `user`. `authserver` is Econumo as an OAuth SERVER for MCP clients;
 `oauth` is Econumo as a CLIENT of Google/Apple/OIDC. `imports` (not `import`, a keyword) keeps
 each provider in a subpackage (`applewallet`, `simplefin`) registered in
 `internal/server/server.go`. Reports are hosted by `budget` (`report_*.go`).
@@ -297,6 +297,9 @@ the quick-start subset. Non-obvious points:
   all-or-nothing. Apple's key is a file path (`_PRIVATE_KEY_FILE`).
   `ECONUMO_OIDC_TRUST_EMAIL` treats the custom issuer's email as verified. See
   `docs/oidc-setup.md`.
+- `ECONUMO_TELEGRAM_BOT_TOKEN`: the bot for low balance notifications; unset = no Telegram.
+  Polling only (a bot with a webhook answers 409 and linking becomes unavailable), private
+  chats only; one worker per database under a 2-minute lease. Guide `docs/telegram-setup.md`.
 - `MAILER_DSN`: empty = console transport (stdout); `resend://<key>`, `smtp://` (STARTTLS
   required), `smtps://`. Parse errors never echo the DSN.
 - `ECONUMO_AI_DSN`: `openrouter://<key>@host` or `econumo://`
@@ -523,6 +526,21 @@ Specs: `2026-11-13-debts-on-elements-design.md` (the current model),
   `DebtUsage` port (`Prepare`/`Release`/`Reassign`).
 - SPA: reached from the element's row menu; the only way in is `DebtReviewScreen` (tabs
   Overview, Balance, Settings, Danger zone).
+
+### Low balance notifications (`internal/notification`, `internal/infra/telegram`)
+
+Spec `2026-12-04-low-balance-notifications-design.md`. Warns every user with WRITE access
+(the owner, or an accepted admin/user share: the transactions' write rule; read-only members
+are never told) when an account (not deleted, not in THAT user's hidden folders) cannot cover
+an upcoming payment (unposted recurring payments and transactions entered in advance). Each
+recipient has their own row, rule, hour, timezone, dismissal and message; a share revoked or
+made read-only resolves that member's rows. A warning needs two checks at least 4 minutes
+apart; it lands in the Inbox "Low balance" section and, when linked, as at most one Telegram
+message (an ambiguous send is never retried). One external channel per installation, chosen
+by the operator (Telegram via `ECONUMO_TELEGRAM_BOT_TOKEN`; the cloud will use web push, not
+Telegram); the Inbox is always on. Telegram linking is a 6-digit code and
+needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it. Readonly
+users keep these settings and warnings.
 
 ### Transaction import (`internal/imports`)
 

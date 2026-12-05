@@ -1,0 +1,27 @@
+== get-settings-available GET /api/v1/notification/get-settings [owner] -> 200
+{"success":true,"message":"","data":{"lowBalance":{"enabled":true,"days":3,"hour":9},"telegram":{"available":true,"connected":false,"displayName":"","connectedAt":"","reconnectNeeded":false,"checking":false,"pending":null}}}
+
+== create-telegram-link POST /api/v1/notification/create-telegram-link [owner] -> 200
+{"success":true,"message":"","data":{"url":"https://t.me/econumo_parity_bot?start=<start-code>","expiresAt":"<datetime>"}}
+
+== get-settings-pending GET /api/v1/notification/get-settings [owner] -> 200
+{"success":true,"message":"","data":{"lowBalance":{"enabled":true,"days":3,"hour":9},"telegram":{"available":true,"connected":false,"displayName":"","connectedAt":"","reconnectNeeded":false,"checking":false,"pending":{"id":"40000000-0000-4000-8000-00000000a001","displayName":"Parity Chat","expiresAt":"<datetime>"}}}}
+
+== err:confirm-telegram-link-wrong-code POST /api/v1/notification/confirm-telegram-link [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"code":["The code is incorrect."]}}
+
+== confirm-telegram-link POST /api/v1/notification/confirm-telegram-link [owner] -> 200
+{"success":true,"message":"","data":{}}
+
+== get-settings-connected GET /api/v1/notification/get-settings [owner] -> 200
+{"success":true,"message":"","data":{"lowBalance":{"enabled":true,"days":3,"hour":9},"telegram":{"available":true,"connected":true,"displayName":"Parity Chat","connectedAt":"<datetime>","reconnectNeeded":false,"checking":false,"pending":null}}}
+
+== err:confirm-telegram-link-spent POST /api/v1/notification/confirm-telegram-link [owner] -> 400
+{"success":false,"message":"This connection request has expired. Connect Telegram again.","code":400,"errors":{}}
+
+== disconnect-telegram POST /api/v1/notification/disconnect-telegram [owner] -> 200
+{"success":true,"message":"","data":{}}
+
+== get-settings-disconnected GET /api/v1/notification/get-settings [owner] -> 200
+{"success":true,"message":"","data":{"lowBalance":{"enabled":true,"days":3,"hour":9},"telegram":{"available":true,"connected":false,"displayName":"","connectedAt":"","reconnectNeeded":false,"checking":false,"pending":null}}}
+

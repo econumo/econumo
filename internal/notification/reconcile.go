@@ -1,0 +1,342 @@
+package notification
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+const (
+	// A candidate must survive this long before it is shown or sent, so a
+	// half-entered change (an expense before its matching transfer in) never
+	// warns.
+	candidateConfirmation = 4 * time.Minute
+	windowEndHour         = 22
+)
+
+type identity struct {
+	kind     model.PaymentKind
+	id       vo.Id
+	dueAtKey string
+}
+
+func identityOf(n *model.Notification) identity {
+	return identity{kind: n.PaymentKind, id: n.PaymentID, dueAtKey: n.DueAtKey}
+}
+
+type uncoveredOn struct {
+	account vo.Id
+	u       Uncovered
+}
+
+// recipientView is one reconciliation's clock and rule for one warned user.
+type recipientView struct {
+	enabled bool
+	hour    int
+	loc     *time.Location
+	today   time.Time
+	until   time.Time
+}
+
+func (v recipientView) inWindow(now time.Time) bool {
+	h := now.In(v.loc).Hour()
+	return h >= v.hour && h < windowEndHour
+}
+
+// localDay returns today and the window end as calendar midnights in the
+// repo's wall clock (UTC-typed, like spent_at), from the user's local date.
+func localDay(now time.Time, loc *time.Location, days int) (today, until time.Time) {
+	y, m, d := now.In(loc).Date()
+	today = time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	return today, today.AddDate(0, 0, days+1)
+}
+
+// localWallClock re-types a real instant (created_at) as the user's local
+// wall clock, so "created before today" means an earlier user-local date.
+func localWallClock(t time.Time, loc *time.Location) time.Time {
+	w := t.In(loc)
+	return time.Date(w.Year(), w.Month(), w.Day(), w.Hour(), w.Minute(), w.Second(), w.Nanosecond(), time.UTC)
+}
+
+// UsersToReconcile lists the active users who can write to a live account
+// (each is warned on their own) plus every user still holding candidate or
+// active rows, so rows that became ineligible (a share revoked or made
+// read-only, an account hidden) get resolved too.
+func (s *Service) UsersToReconcile(ctx context.Context) ([]vo.Id, error) {
+	writers, err := s.users.UsersToReconcile(ctx)
+	if err != nil {
+		return nil, err
+	}
+	open, err := s.repo.UsersWithOpenRows(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := slices.Clone(writers)
+	seen := make(map[string]bool, len(writers))
+	for _, id := range writers {
+		seen[id.String()] = true
+	}
+	for _, id := range open {
+		if !seen[id.String()] {
+			seen[id.String()] = true
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+// ReconcileUser reads the user's inputs in one snapshot, projects every
+// watched account, then applies the transitions in one write transaction
+// that starts with fence.
+func (s *Service) ReconcileUser(ctx context.Context, userID vo.Id, now time.Time, fence func(ctx context.Context) error) error {
+	var view recipientView
+	var inputs []ProjectionInput
+	err := s.tx.WithReadSnapshot(ctx, func(ctx context.Context) error {
+		var rerr error
+		view, inputs, rerr = s.readInputs(ctx, userID, now, nil)
+		return rerr
+	})
+	if err != nil {
+		return err
+	}
+
+	found := map[identity]uncoveredOn{}
+	var order []identity
+	for _, in := range inputs {
+		for _, u := range Project(in) {
+			key := identity{kind: u.Kind, id: u.ID, dueAtKey: u.DueAtKey}
+			if _, dup := found[key]; dup {
+				continue
+			}
+			found[key] = uncoveredOn{account: in.AccountID, u: u}
+			order = append(order, key)
+		}
+	}
+
+	return s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := fence(ctx); err != nil {
+			return err
+		}
+		return s.apply(ctx, userID, now, view, found, order)
+	})
+}
+
+// ProjectAccount re-projects one account from a fresh read. It answers
+// nothing when the rule is off or the account is no longer watched.
+func (s *Service) ProjectAccount(ctx context.Context, userID vo.Id, accountID vo.Id, now time.Time) ([]Uncovered, error) {
+	var inputs []ProjectionInput
+	err := s.tx.WithReadSnapshot(ctx, func(ctx context.Context) error {
+		var rerr error
+		_, inputs, rerr = s.readInputs(ctx, userID, now, &accountID)
+		return rerr
+	})
+	if err != nil || len(inputs) == 0 {
+		return nil, err
+	}
+	return Project(inputs[0]), nil
+}
+
+// readInputs reads the user's rule, clock and, while the rule is on, one
+// ProjectionInput per watched account (only the given one when set).
+func (s *Service) readInputs(ctx context.Context, userID vo.Id, now time.Time, only *vo.Id) (recipientView, []ProjectionInput, error) {
+	active, err := s.users.IsActive(ctx, userID)
+	if err != nil {
+		return recipientView{}, nil, err
+	}
+	enabled, days, hour, err := s.users.NotifySettings(ctx, userID)
+	if err != nil {
+		return recipientView{}, nil, err
+	}
+	loc, err := s.users.Location(ctx, userID)
+	if err != nil {
+		return recipientView{}, nil, err
+	}
+	today, until := localDay(now, loc, days)
+	view := recipientView{enabled: enabled && active, hour: hour, loc: loc, today: today, until: until}
+	if !view.enabled {
+		return view, nil, nil
+	}
+
+	watched, err := s.accounts.WatchedAccounts(ctx, userID)
+	if err != nil {
+		return view, nil, err
+	}
+	var inputs []ProjectionInput
+	for _, a := range watched {
+		if only != nil && !a.ID.Equal(*only) {
+			continue
+		}
+		in, err := s.readAccount(ctx, a.ID, view)
+		if err != nil {
+			return view, nil, err
+		}
+		inputs = append(inputs, in)
+	}
+	return view, inputs, nil
+}
+
+func (s *Service) readAccount(ctx context.Context, accountID vo.Id, view recipientView) (ProjectionInput, error) {
+	opening, err := s.accounts.OpeningBalance(ctx, accountID, view.today)
+	if err != nil {
+		return ProjectionInput{}, err
+	}
+	txs, err := s.transactions.InWindow(ctx, accountID, view.today, view.until)
+	if err != nil {
+		return ProjectionInput{}, err
+	}
+	for i := range txs {
+		txs[i].CreatedAt = localWallClock(txs[i].CreatedAt, view.loc)
+	}
+	templates, err := s.recurring.OutgoingTemplates(ctx, accountID)
+	if err != nil {
+		return ProjectionInput{}, err
+	}
+	return ProjectionInput{
+		Opening: opening, Today: view.today, Until: view.until,
+		Real: txs, Templates: templates, AccountID: accountID,
+	}, nil
+}
+
+type transition int
+
+const (
+	keep transition = iota
+	save
+	promote
+	deleteCandidate
+)
+
+// decide applies the reconciliation rules to n in place and says what to
+// write. found is the payment's current projection when it is uncovered.
+func decide(n *model.Notification, found uncoveredOn, uncovered bool, now time.Time, view recipientView) transition {
+	switch n.State {
+	case model.NotificationCandidate:
+		if !uncovered {
+			return deleteCandidate
+		}
+		changed := setFacts(n, found, now)
+		if view.inWindow(now) && now.Sub(n.FirstSeenAt) >= candidateConfirmation {
+			n.State = model.NotificationActive
+			if n.ActivatedAt == nil {
+				activated := now
+				n.ActivatedAt = &activated
+			}
+			n.UpdatedAt = now
+			return promote
+		}
+		if changed {
+			return save
+		}
+	case model.NotificationActive:
+		if !uncovered {
+			resolved := now
+			n.State, n.ResolvedAt, n.UpdatedAt = model.NotificationResolved, &resolved, now
+			return save
+		}
+		if setFacts(n, found, now) {
+			return save
+		}
+	case model.NotificationResolved:
+		if uncovered {
+			setFacts(n, found, now)
+			n.State, n.ResolvedAt, n.UpdatedAt = model.NotificationActive, nil, now
+			return save
+		}
+	}
+	return keep
+}
+
+func setFacts(n *model.Notification, found uncoveredOn, now time.Time) bool {
+	u := found.u
+	same := n.AccountID.Equal(found.account) &&
+		n.PaymentDate != nil && n.PaymentDate.Equal(u.Date) &&
+		n.Amount != nil && n.Amount.Equals(u.Amount) &&
+		n.Needed != nil && n.Needed.Equals(u.Needed)
+	if same {
+		return false
+	}
+	date, amount, needed := u.Date, u.Amount, u.Needed
+	n.AccountID, n.PaymentDate, n.Amount, n.Needed, n.UpdatedAt = found.account, &date, &amount, &needed, now
+	return true
+}
+
+// apply runs inside the fenced write transaction. Each row about to change is
+// locked and re-read first: Save rewrites every column, so a dismiss or a
+// posting rekey committed since the list must not be overwritten.
+func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view recipientView, found map[identity]uncoveredOn, order []identity) error {
+	rows, err := s.repo.ListForUser(ctx, userID)
+	if err != nil {
+		return err
+	}
+	seen := map[identity]bool{}
+	for _, listed := range rows {
+		seen[identityOf(listed)] = true
+		f, ok := found[identityOf(listed)]
+		if decide(listed, f, ok, now, view) == keep {
+			continue
+		}
+		if err := s.repo.LockRow(ctx, listed.ID); err != nil {
+			return err
+		}
+		n, err := s.repo.Get(ctx, listed.ID)
+		var nf *errs.NotFoundError
+		if errors.As(err, &nf) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		seen[identityOf(n)] = true
+		f, ok = found[identityOf(n)]
+		switch decide(n, f, ok, now, view) {
+		case deleteCandidate:
+			err = s.repo.DeleteCandidate(ctx, n.ID)
+		case save:
+			err = s.repo.Save(ctx, n)
+		case promote:
+			if err = s.repo.Save(ctx, n); err == nil {
+				err = s.createDeliveries(ctx, n, now)
+			}
+		}
+		if err != nil {
+			return err
+		}
+	}
+
+	for _, key := range order {
+		if seen[key] {
+			continue
+		}
+		f := found[key]
+		date, amount, needed := f.u.Date, f.u.Amount, f.u.Needed
+		if err := s.repo.Insert(ctx, &model.Notification{
+			ID: vo.NewId(), UserID: userID, AccountID: f.account,
+			Kind: model.NotificationKindLowBalance, State: model.NotificationCandidate,
+			PaymentKind: key.kind, PaymentID: key.id, DueAtKey: key.dueAtKey,
+			PaymentDate: &date, Amount: &amount, Needed: &needed,
+			FirstSeenAt: now, UpdatedAt: now,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// createDeliveries binds a delivery to each channel linked at promotion,
+// whatever bot the link was made with: the dispatcher checks the bot at claim
+// time, so a bot still unknown at startup never drops a warning.
+func (s *Service) createDeliveries(ctx context.Context, n *model.Notification, now time.Time) error {
+	link, err := s.telegram.Link(ctx, n.UserID)
+	if err != nil || link == nil {
+		return err
+	}
+	return s.repo.InsertDelivery(ctx, model.Delivery{
+		NotificationID: n.ID, Channel: model.ChannelTelegram, LinkID: link.ID,
+		Status: model.DeliveryPending, NextAttemptAt: now,
+	})
+}

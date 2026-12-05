@@ -895,6 +895,7 @@
       "reason_unknown": "Сервер не прийняв цю зміну."
     },
     "sections": {
+      "low_balance": "Не вистачить коштів",
       "due": "Заплановані транзакції",
       "sharing": "Спільний доступ",
       "sync": "Проблеми синхронізації",
@@ -903,6 +904,11 @@
       "failed_writes": "Не збережено",
       "skipped": "Пропущено ({count})",
       "suggested_rules": "Запропоновані правила"
+    },
+    "low_balance": {
+      "tomorrow": "Завтра",
+      "needed": "Поповніть рахунок на {amount}",
+      "dismiss": "Приховати"
     },
     "due": {
       "overdue": "Прострочено · {date}",
@@ -3024,6 +3030,13 @@
       "verification_code_expired": "Термін дії коду минув.",
       "email_unchanged": "Новий email збігається з поточним.",
       "password_login_disabled": "Вхід за паролем вимкнено"
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram зараз недоступний. Спробуйте пізніше.",
+      "session_required": "Підключіть Telegram із застосунку Econumo, у якому ви ввійшли в акаунт.",
+      "pairing_not_found": "Термін дії запиту на підключення минув. Підключіть Telegram знову.",
+      "pairing_code_invalid": "Неправильний код.",
+      "not_found": "Це сповіщення більше не існує."
     }
   },
   "emails": {
@@ -3070,6 +3083,66 @@
       "heading": "Спосіб входу видалено",
       "body": "Акаунт {provider} щойно від’єднано від вашого облікового запису Econumo, і його більше не можна використовувати для входу.",
       "note": "Якщо це були не ви, змініть пароль і перевірте прив’язані акаунти в налаштуваннях."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "Ваш код Econumo: {code}. Введіть його в Econumo, щоб завершити підключення.",
+      "expired": "Термін дії посилання минув. Відкрийте Econumo, щоб отримати нове.",
+      "connected": "Econumo підключено. Сповіщення надходитимуть у цей чат.",
+      "help": "Цей бот надсилає сповіщення з Econumo. Щоб підключити його, відкрийте Econumo і перейдіть у Налаштування, Сповіщення. Надішліть /stop, щоб відключити цей чат.",
+      "stopped": "Цей чат відключено. Econumo більше не надсилатиме сюди сповіщення."
+    },
+    "lowBalance": {
+      "message": "Незабаром забракне коштів на рахунку {account}.\n{name}: {amount}, термін: {date}.\nПоповніть рахунок на {needed}, щоб покрити платіж.",
+      "transfer": "Переказ",
+      "transferTo": "Переказ на {account}",
+      "payment": "Платіж",
+      "openInbox": "Відкрити вхідні: {url}",
+      "today": "сьогодні",
+      "tomorrow": "завтра",
+      "date": "{day} {month}",
+      "months": {
+        "jan": "січня",
+        "feb": "лютого",
+        "mar": "березня",
+        "apr": "квітня",
+        "may": "травня",
+        "jun": "червня",
+        "jul": "липня",
+        "aug": "серпня",
+        "sep": "вересня",
+        "oct": "жовтня",
+        "nov": "листопада",
+        "dec": "грудня"
+      }
+    },
+    "settings": {
+      "menu_item": "Сповіщення",
+      "title": "Сповіщення",
+      "about": "Econumo попередить, якщо на рахунку забракне грошей на майбутній платіж. Попередження з'являються у Вхідних і, після підключення, у Telegram.",
+      "channels": "Канали",
+      "inbox": "Вхідні",
+      "always_on": "Завжди увімкнено",
+      "telegram": "Telegram",
+      "telegram_connect": "Підключити Telegram",
+      "telegram_open": "Відкрити Telegram",
+      "telegram_waiting": "Відкрийте Telegram і натисніть «Почати». Бот надішле код, який треба ввести тут.",
+      "telegram_code_prompt": "Введіть код, який Telegram надіслав у чат {name}",
+      "telegram_code_label": "Код",
+      "telegram_confirm": "Підтвердити",
+      "telegram_connected": "Підключено",
+      "telegram_reconnect_needed": "Потрібно перепідключити",
+      "telegram_reconnect_hint": "Бот Telegram змінився. Підключіть Telegram знову, щоб і далі отримувати там сповіщення.",
+      "telegram_disconnect": "Відключити",
+      "telegram_disconnect_question": "Відключити Telegram? Econumo більше не надсилатиме сповіщення в цей чат.",
+      "low_balance": "Низький залишок",
+      "low_balance_enabled": "Попереджати, якщо на рахунку забракне грошей на платіж",
+      "look_ahead": "Дивитися наперед, днів",
+      "look_ahead_hint": "Від {min} до {max}",
+      "days_range": "Введіть число від {min} до {max}",
+      "send_from": "Надсилати сповіщення з",
+      "send_from_hint": "Повідомлення в Telegram надходять з цього часу до 22:00 за вашим часовим поясом."
     }
   }
 }

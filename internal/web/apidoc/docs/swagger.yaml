@@ -561,6 +561,11 @@ definitions:
           income and accountId selectors.
         type: string
     type: object
+  model.CancelTelegramLinkRequest:
+    properties:
+      pairingId:
+        type: string
+    type: object
   model.CategoryResult:
     properties:
       createdAt:
@@ -705,6 +710,13 @@ definitions:
         type: string
     type: object
   model.ConfirmEmailResult:
+    type: object
+  model.ConfirmTelegramLinkRequest:
+    properties:
+      code:
+        type: string
+      pairingId:
+        type: string
     type: object
   model.ConnectedAppResult:
     properties:
@@ -1125,6 +1137,13 @@ definitions:
     properties:
       item:
         $ref: '#/definitions/model.TagResult'
+    type: object
+  model.CreateTelegramLinkResult:
+    properties:
+      expiresAt:
+        type: string
+      url:
+        type: string
     type: object
   model.CreateTransactionRequest:
     properties:
@@ -1602,6 +1621,11 @@ definitions:
       id:
         type: string
     type: object
+  model.DismissNotificationRequest:
+    properties:
+      id:
+        type: string
+    type: object
   model.ElementDebtResult:
     properties:
       baseOverpaymentLeft:
@@ -1901,6 +1925,13 @@ definitions:
     properties:
       item:
         $ref: '#/definitions/model.NetWorthReportResult'
+    type: object
+  model.GetNotificationListResult:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/model.NotificationListItem'
+        type: array
     type: object
   model.GetOptionListResult:
     properties:
@@ -2356,6 +2387,15 @@ definitions:
       result:
         type: string
     type: object
+  model.LowBalanceSettings:
+    properties:
+      days:
+        type: integer
+      enabled:
+        type: boolean
+      hour:
+        type: integer
+    type: object
   model.MarkDebtPaidOffRequest:
     properties:
       date:
@@ -2603,6 +2643,40 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  model.NotificationListItem:
+    properties:
+      accountId:
+        type: string
+      accountName:
+        type: string
+      amount:
+        type: string
+      currencyId:
+        type: string
+      id:
+        type: string
+      kind:
+        type: string
+      name:
+        type: string
+      nameKind:
+        type: string
+      needed:
+        type: string
+      paymentDate:
+        type: string
+      paymentId:
+        type: string
+      paymentKind:
+        type: string
+    type: object
+  model.NotificationSettings:
+    properties:
+      lowBalance:
+        $ref: '#/definitions/model.LowBalanceSettings'
+      telegram:
+        $ref: '#/definitions/model.TelegramStatus'
     type: object
   model.OnboardingAccountBalance:
     properties:
@@ -3746,6 +3820,36 @@ definitions:
       updatedAt:
         type: string
     type: object
+  model.TelegramPendingLink:
+    properties:
+      displayName:
+        type: string
+      expiresAt:
+        type: string
+      id:
+        type: string
+    type: object
+  model.TelegramStatus:
+    properties:
+      available:
+        type: boolean
+      checking:
+        description: |-
+          Checking: a bot token is configured but the server has not reached the
+          bot yet (or getUpdates answers 409), so Available and ReconnectNeeded
+          are not settled; the client asks again shortly.
+        type: boolean
+      connected:
+        type: boolean
+      connectedAt:
+        type: string
+      displayName:
+        type: string
+      pending:
+        $ref: '#/definitions/model.TelegramPendingLink'
+      reconnectNeeded:
+        type: boolean
+    type: object
   model.TransactionImportLinkResult:
     properties:
       appliedCategoryId:
@@ -4244,6 +4348,15 @@ definitions:
     properties:
       user:
         $ref: '#/definitions/model.CurrentUserResult'
+    type: object
+  model.UpdateNotificationSettingsRequest:
+    properties:
+      days:
+        type: integer
+      enabled:
+        type: boolean
+      hour:
+        type: integer
     type: object
   model.UpdateOnboardingRequest:
     properties:
@@ -10213,6 +10326,283 @@ paths:
       summary: Update a label
       tags:
       - Label
+  /api/v1/notification/cancel-telegram-link:
+    post:
+      consumes:
+      - application/json
+      description: Drops the caller's pending pairing when it is still the given one;
+        anything else is left as is.
+      parameters:
+      - description: Cancel Telegram link request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CancelTelegramLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseOk'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Cancel a Telegram link
+      tags:
+      - Notification
+  /api/v1/notification/confirm-telegram-link:
+    post:
+      consumes:
+      - application/json
+      description: Connects the chat of the caller's pending pairing once the code
+        the bot sent matches; five wrong codes drop the pairing. Session tokens only.
+      parameters:
+      - description: Confirm Telegram link request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.ConfirmTelegramLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseOk'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Confirm a Telegram link
+      tags:
+      - Notification
+  /api/v1/notification/create-telegram-link:
+    post:
+      description: Returns a t.me deep link, valid for 10 minutes, that starts connecting
+        the caller's Telegram chat; a new link replaces the previous one. Session
+        tokens only.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.CreateTelegramLinkResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Create a Telegram link
+      tags:
+      - Notification
+  /api/v1/notification/disconnect-telegram:
+    post:
+      description: Removes the caller's Telegram link and skips its unsent messages.
+        Works without a bot token, so a link can always be revoked.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseOk'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Disconnect Telegram
+      tags:
+      - Notification
+  /api/v1/notification/dismiss-notification:
+    post:
+      consumes:
+      - application/json
+      description: Hides one of the caller's warnings for good; it is never shown
+        or sent again. Dismissing an already dismissed warning succeeds.
+      parameters:
+      - description: Dismiss notification request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.DismissNotificationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseOk'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Dismiss a notification
+      tags:
+      - Notification
+  /api/v1/notification/get-notification-list:
+    get:
+      description: Returns the caller's active low balance warnings, ordered by payment
+        date, then account name, then id. Amounts are decimal strings in the warned
+        account's currency. nameKind is payment or transfer; name is the payee, else
+        category, else description of a payment (empty when it has none), the recipient
+        account of a transfer, or null for a transfer to an account the caller cannot
+        see. A warning whose payment no longer takes money from an account the caller
+        can write to (owner, or an accepted admin/user share) is left out.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.GetNotificationListResult'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: List notifications
+      tags:
+      - Notification
+  /api/v1/notification/get-settings:
+    get:
+      description: 'Returns the caller''s low balance warning settings and the state
+        of their Telegram connection (available is whether connecting works right
+        now: a bot token is configured, the bot is known and no other consumer holds
+        its updates; a stored link is reported either way).'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.NotificationSettings'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Get notification settings
+      tags:
+      - Notification
+  /api/v1/notification/update-settings:
+    post:
+      consumes:
+      - application/json
+      description: Turns the low balance warning on or off and sets its look-ahead
+        (1-14 days) and the hour notifications may start (5-21, in the caller's timezone);
+        returns the refreshed settings.
+      parameters:
+      - description: Update notification settings request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateNotificationSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.NotificationSettings'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Update notification settings
+      tags:
+      - Notification
   /api/v1/oauth/callback-apple:
     post:
       consumes:

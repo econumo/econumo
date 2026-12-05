@@ -23,11 +23,15 @@ type Service struct {
 	tx        port.TxRunner
 	ops       port.OperationGuard
 	clock     port.Clock
+	posted    PostedListener
 }
 
 func NewService(repo Repository, accounts AccountResolver, grants AccountGrants, available AvailableAccounts, creator TransactionCreator, labels LabelOwnership, cats CategoryLister, tx port.TxRunner, ops port.OperationGuard, clock port.Clock) *Service {
 	return &Service{repo: repo, accounts: accounts, grants: grants, available: available, creator: creator, labels: labels, cats: cats, tx: tx, ops: ops, clock: clock}
 }
+
+// SetPostedListener wires the feature told about each post inside its transaction.
+func (s *Service) SetPostedListener(l PostedListener) { s.posted = l }
 
 // checkCategoryKind refuses a category of the other kind (an income category
 // on an expense template or the reverse), the rule a posted transaction is

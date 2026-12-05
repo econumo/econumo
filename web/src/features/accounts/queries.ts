@@ -107,6 +107,7 @@ export function useAccountItemEffects() {
       noteOwnWrite([result.item], [result.item.id])
     }
     queryClient.setQueryData<AccountDto[]>(queryKeys.accounts, (prev) => upsert(prev, result.item))
+    void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
     if (result.transaction) {
       if (patch) {
         // stored under the new revision, so it must match the list's row exactly
@@ -180,6 +181,7 @@ export function useDeleteAccount() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
       void queryClient.invalidateQueries({ queryKey: queryKeys.budgetPlan })
       void queryClient.invalidateQueries({ queryKey: queryKeys.transactions })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.ACCOUNT_DELETE)
     },
   })
@@ -196,6 +198,8 @@ export function useLeaveSharedAccount() {
     onSuccess: (_result, id) => {
       // a transfer with one of my own accounts stays listed there, as on the server
       dropAccount(queryClient, id)
+      // only users with write access are warned
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.ACCOUNT_DECLINE_ACCESS)
     },
   })
@@ -230,6 +234,8 @@ export function useMoveAccount() {
     },
     onSuccess: (items) => {
       queryClient.setQueryData(queryKeys.accounts, items)
+      // an account in a hidden folder is not watched
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.ACCOUNT_ORDER_LIST)
     },
   })
@@ -286,6 +292,7 @@ export function useReplaceFolder() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.folders })
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.ACCOUNT_FOLDER_REPLACE)
     },
   })
@@ -311,6 +318,7 @@ function useSetFolderVisibility(mutationFn: (id: string) => Promise<void>, isVis
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.folders })
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(isVisible ? METRICS.ACCOUNT_FOLDER_SHOW : METRICS.ACCOUNT_FOLDER_HIDE)
     },
   })
@@ -330,6 +338,8 @@ export function useGrantAccountAccess() {
     mutationFn: (form: { accountId: Id; userId: Id; role: AccountRole }) => accountApi.grantAccess(form),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+      // the role decides who is warned
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.CONNECTION_UPDATE_ACCOUNT_ACCESS)
     },
   })
@@ -352,6 +362,7 @@ export function useAcceptAccountAccess() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.payees })
       void queryClient.invalidateQueries({ queryKey: queryKeys.currencies })
       void queryClient.invalidateQueries({ queryKey: queryKeys.currencyRates })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.CONNECTION_ACCEPT_ACCOUNT_ACCESS)
     },
   })
@@ -376,6 +387,7 @@ export function useRevokeAccountAccess() {
     mutationFn: (form: { accountId: Id; userId: Id }) => accountApi.revokeAccess(form),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.CONNECTION_REVOKE_ACCOUNT_ACCESS)
     },
   })

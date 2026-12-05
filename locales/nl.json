@@ -895,6 +895,7 @@
       "reason_unknown": "De server heeft deze wijziging geweigerd."
     },
     "sections": {
+      "low_balance": "Laag saldo",
       "due": "Geplande transacties",
       "sharing": "Gedeeld",
       "sync": "Synchronisatieproblemen",
@@ -903,6 +904,11 @@
       "failed_writes": "Niet opgeslagen",
       "skipped": "Overgeslagen ({count})",
       "suggested_rules": "Voorgestelde regels"
+    },
+    "low_balance": {
+      "tomorrow": "Morgen",
+      "needed": "Stort {amount} om dit te dekken",
+      "dismiss": "Negeren"
     },
     "due": {
       "overdue": "Achterstallig · {date}",
@@ -3024,6 +3030,13 @@
       "verification_code_expired": "De code is verlopen.",
       "email_unchanged": "Het nieuwe e-mailadres is hetzelfde als uw huidige e-mailadres.",
       "password_login_disabled": "Inloggen met een wachtwoord is uitgeschakeld"
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram is op dit moment niet beschikbaar. Probeer het later opnieuw.",
+      "session_required": "Koppel Telegram vanuit de Econumo-app waarin u bent ingelogd.",
+      "pairing_not_found": "Dit koppelverzoek is verlopen. Koppel Telegram opnieuw.",
+      "pairing_code_invalid": "De code is onjuist.",
+      "not_found": "Deze melding bestaat niet meer."
     }
   },
   "emails": {
@@ -3070,6 +3083,66 @@
       "heading": "Aanmeldmethode verwijderd",
       "body": "Uw {provider}-account is zojuist ontkoppeld van uw Econumo-account en kan niet meer worden gebruikt om in te loggen.",
       "note": "Als u dit niet was, wijzig dan uw wachtwoord en controleer de gekoppelde accounts in Instellingen."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "Uw Econumo-code: {code}. Voer deze in Econumo in om het koppelen af te ronden.",
+      "expired": "Deze link is verlopen. Open Econumo om een nieuwe te krijgen.",
+      "connected": "Gekoppeld aan Econumo. Meldingen komen voortaan in deze chat binnen.",
+      "help": "Deze bot verstuurt meldingen van Econumo. Open Econumo en ga naar Instellingen, Meldingen om hem te koppelen. Stuur /stop om deze chat te ontkoppelen.",
+      "stopped": "Deze chat is ontkoppeld. Econumo stuurt hier geen meldingen meer."
+    },
+    "lowBalance": {
+      "message": "Laag saldo op komst op {account}.\n{name}: {amount}, te betalen {date}.\nStort {needed} om dit te dekken.",
+      "transfer": "Overboeking",
+      "transferTo": "Overboeking naar {account}",
+      "payment": "Betaling",
+      "openInbox": "Open de inbox: {url}",
+      "today": "vandaag",
+      "tomorrow": "morgen",
+      "date": "op {day} {month}",
+      "months": {
+        "jan": "jan",
+        "feb": "feb",
+        "mar": "mrt",
+        "apr": "apr",
+        "may": "mei",
+        "jun": "jun",
+        "jul": "jul",
+        "aug": "aug",
+        "sep": "sep",
+        "oct": "okt",
+        "nov": "nov",
+        "dec": "dec"
+      }
+    },
+    "settings": {
+      "menu_item": "Meldingen",
+      "title": "Meldingen",
+      "about": "Econumo waarschuwt u wanneer een rekening niet genoeg geld heeft voor een komende betaling. Waarschuwingen verschijnen in Postvak IN en, na het koppelen, in Telegram.",
+      "channels": "Kanalen",
+      "inbox": "Postvak IN",
+      "always_on": "Altijd aan",
+      "telegram": "Telegram",
+      "telegram_connect": "Telegram koppelen",
+      "telegram_open": "Telegram openen",
+      "telegram_waiting": "Open Telegram en tik op Start. De bot stuurt u een code die u hier invoert.",
+      "telegram_code_prompt": "Voer de code in die Telegram naar {name} heeft gestuurd",
+      "telegram_code_label": "Code",
+      "telegram_confirm": "Bevestigen",
+      "telegram_connected": "Gekoppeld",
+      "telegram_reconnect_needed": "Opnieuw koppelen nodig",
+      "telegram_reconnect_hint": "De Telegram-bot is gewijzigd. Koppel Telegram opnieuw om daar meldingen te blijven ontvangen.",
+      "telegram_disconnect": "Ontkoppelen",
+      "telegram_disconnect_question": "Telegram ontkoppelen? Econumo stuurt dan geen meldingen meer naar deze chat.",
+      "low_balance": "Laag saldo",
+      "low_balance_enabled": "Waarschuwen als een rekening een betaling niet kan dekken",
+      "look_ahead": "Vooruitkijken, dagen",
+      "look_ahead_hint": "Van {min} tot {max}",
+      "days_range": "Voer een getal van {min} tot {max} in",
+      "send_from": "Meldingen versturen vanaf",
+      "send_from_hint": "Telegram-berichten komen vanaf dit tijdstip tot 22:00 in uw tijdzone."
     }
   }
 }

@@ -4434,6 +4434,75 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 - [ ] `user:deactivate` for the account makes every connected app's next call
       fail.
 
+## 12b. Notifications (low balance)
+
+Settings → Profile → Notifications (`/settings/profile/notifications`). Telegram
+items need `ECONUMO_TELEGRAM_BOT_TOKEN` of a bot with no webhook (see
+`docs/telegram-setup.md`).
+
+- [ ] 📱 The page lists Inbox (always on), a Telegram row, the "Warn when an
+      account can't cover a payment" toggle, "look ahead" (1-14 days, default 3)
+      and "send from" (05:00-21:00, default 09:00) with a note that the window
+      ends at 22:00 in the user's time zone; the layout fits the phone without
+      horizontal scrolling.
+- [ ] The Inbox row reads "Always on" and has no switch: warnings reach the
+      Inbox whether or not Telegram is connected.
+- [ ] Without a bot token and without a stored link the Telegram row is not
+      shown; with a stored link it is shown with Disconnect even when the server
+      cannot connect.
+- [ ] Connect shows an "Open Telegram" link; tapping it opens the bot, Start
+      makes the bot send a 6-digit code, entering it in Settings shows Connected.
+- [ ] Cancel during pairing returns to the Connect state.
+- [ ] A pairing that expired or was replaced (Connect again elsewhere) shows a
+      notice and the user can start over; 5 wrong codes drop the pairing.
+- [ ] A personal access token cannot link Telegram; a session can.
+- [ ] Disconnect removes the link; password reset, `user:change-password` and
+      `user:deactivate` also disconnect it.
+- [ ] A bot with a webhook set makes linking unavailable (no Connect offered).
+- [ ] With the Settings page open while the server restarts (or right after
+      the bot token changes), the Telegram row updates by itself within about
+      10 seconds once the server reaches the bot: Connect appears, or a link
+      made with the old bot changes to "Reconnect needed", with no reload or
+      window switch.
+- [ ] After `ECONUMO_TELEGRAM_BOT_TOKEN` changes to another bot, a stored link
+      shows "Reconnect needed" with the bot-changed hint, Connect Telegram and
+      Disconnect; no messages go to the old chat, and connecting again shows
+      Connected.
+- [ ] An account the user can write to that cannot cover an unposted recurring payment (or a
+      transaction entered in advance) due within the look-ahead window gets an
+      Inbox "Low balance" warning after two checks at least 4 minutes apart,
+      above Due, counted in the Inbox badge, with the needed amount in red.
+- [ ] 📱 Tapping the warning opens the account on the payment's day (or the
+      recurring editor for a recurring payment, also when tapped right after
+      the Inbox opens on a slow connection); Dismiss removes it.
+- [ ] With Telegram connected, the warning arrives as one message and is not
+      sent again on later checks; posting the recurring payment does not send it
+      again.
+- [ ] Topping up the account resolves the warning: it leaves the Inbox as soon
+      as the Inbox refetches (reopen it), without waiting for the next check.
+      Moving the payment to a date after the look-ahead window does the same;
+      editing its amount or moving it to another day within the window shows
+      the new date, amount and needed amount right away.
+- [ ] A recurring transfer whose recipient account was deleted never shows a
+      warning.
+- [ ] A warning is not promoted to the Inbox or sent before the "send from" hour
+      or after 22:00 in the user's time zone; one found outside the window waits
+      for the next window.
+- [ ] Shared account: share an account with one user as "Manage transactions"
+      (or "Full control") and with another as "View only". A payment the
+      account cannot cover warns the owner AND the write member, each in their
+      own Inbox (and Telegram, if connected) on their own "send from" hour and
+      time zone; the "View only" member gets nothing. Dismissing it as one of
+      them leaves the other's warning; the member hiding the account in a
+      hidden folder removes only their own warning. Changing the member to
+      "View only" or revoking the share removes their warning and no Telegram
+      message goes to them. A member who leaves the shared account (Decline in
+      account settings) no longer sees its warnings in the Inbox.
+- [ ] Accounts the user can only read, deleted accounts and accounts in the
+      user's hidden folders never produce a warning.
+- [ ] A readonly user can change these settings and still gets warnings.
+- [ ] Turning the toggle off stops new warnings and Telegram messages.
+
 ## 13. Cross-cutting & platform
 
 - [ ] Dark theme: text inputs, selects, textareas and the amount/plan fields

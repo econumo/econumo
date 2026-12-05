@@ -1,0 +1,172 @@
+package notification
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+// List returns the caller's active warnings. Each account with rows is
+// projected again from the same read snapshot (rule on, account still
+// watched: the caller can still write to it and has not hidden it); a row
+// whose payment is no longer uncovered there is left out, and the others
+// carry the fresh date, amount and needed amount. Nothing is written: the
+// next reconciliation resolves what was left out.
+func (s *Service) List(ctx context.Context, userID vo.Id) (*model.GetNotificationListResult, error) {
+	items := []model.NotificationListItem{}
+	err := s.tx.WithReadSnapshot(ctx, func(ctx context.Context) error {
+		var rerr error
+		items, rerr = s.listItems(ctx, userID)
+		return rerr
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &model.GetNotificationListResult{Items: items}, nil
+}
+
+func (s *Service) listItems(ctx context.Context, userID vo.Id) ([]model.NotificationListItem, error) {
+	items := []model.NotificationListItem{}
+	rows, err := s.repo.ListForUser(ctx, userID, model.NotificationActive)
+	if err != nil || len(rows) == 0 {
+		return items, err
+	}
+	enabled, days, _, err := s.users.NotifySettings(ctx, userID)
+	if err != nil || !enabled {
+		return items, err
+	}
+	loc, err := s.users.Location(ctx, userID)
+	if err != nil {
+		return items, err
+	}
+	today, until := localDay(s.clock.Now(), loc, days)
+	view := recipientView{enabled: true, loc: loc, today: today, until: until}
+	watched, err := s.accounts.WatchedAccounts(ctx, userID)
+	if err != nil {
+		return items, err
+	}
+	accounts := make(map[vo.Id]WatchedAccount, len(watched))
+	for _, a := range watched {
+		accounts[a.ID] = a
+	}
+
+	projected := map[vo.Id]map[identity]Uncovered{}
+	type listed struct {
+		item model.NotificationListItem
+		date time.Time
+	}
+	var out []listed
+	for _, n := range rows {
+		account, ok := accounts[n.AccountID]
+		if !ok {
+			continue
+		}
+		uncovered, done := projected[n.AccountID]
+		if !done {
+			in, err := s.readAccount(ctx, n.AccountID, view)
+			if err != nil {
+				return items, err
+			}
+			uncovered = map[identity]Uncovered{}
+			for _, u := range Project(in) {
+				uncovered[identity{kind: u.Kind, id: u.ID, dueAtKey: u.DueAtKey}] = u
+			}
+			projected[n.AccountID] = uncovered
+		}
+		u, ok := uncovered[identityOf(n)]
+		if !ok {
+			continue
+		}
+		item, err := s.listItem(ctx, n, account, u)
+		if err != nil {
+			return items, err
+		}
+		out = append(out, listed{item: item, date: u.Date})
+	}
+	slices.SortFunc(out, func(a, b listed) int {
+		return cmp.Or(a.date.Compare(b.date), cmp.Compare(a.item.AccountName, b.item.AccountName), cmp.Compare(a.item.Id, b.item.Id))
+	})
+	for _, l := range out {
+		items = append(items, l.item)
+	}
+	return items, nil
+}
+
+func (s *Service) listItem(ctx context.Context, n *model.Notification, account WatchedAccount, u Uncovered) (model.NotificationListItem, error) {
+	var label PaymentLabel
+	var err error
+	if n.PaymentKind == model.PaymentKindRecurring {
+		label, err = s.recurring.TemplateName(ctx, n.UserID, n.PaymentID)
+	} else {
+		label, err = s.transactions.PaymentName(ctx, n.UserID, n.PaymentID)
+	}
+	if err != nil {
+		return model.NotificationListItem{}, err
+	}
+	_, digits, err := s.accounts.Currency(ctx, n.AccountID)
+	if err != nil {
+		return model.NotificationListItem{}, err
+	}
+	return model.NotificationListItem{
+		Id:          n.ID.String(),
+		Kind:        string(n.Kind),
+		AccountId:   account.ID.String(),
+		AccountName: CleanName(account.Name),
+		CurrencyId:  account.CurrencyID.String(),
+		PaymentKind: string(n.PaymentKind),
+		PaymentId:   n.PaymentID.String(),
+		PaymentDate: u.Date.Format(time.DateOnly),
+		NameKind:    string(label.Kind),
+		Name:        label.Name,
+		Amount:      formatMoney(u.Amount, "", digits),
+		Needed:      formatMoney(u.Needed, "", digits),
+	}, nil
+}
+
+func notificationNotFound() error {
+	return &errs.ValidationError{Msg: "This notification no longer exists.", MsgCode: errs.CodeNotificationNotFound}
+}
+
+// Dismiss hides one of the caller's warnings for good. Only the notification
+// row is locked and written: the dispatcher locks a delivery before its
+// notification, so touching deliveries here would invert that order. A pending
+// delivery of a dismissed row is skipped by the dispatcher's claim check. A
+// candidate was never shown, so it reads as not found.
+func (s *Service) Dismiss(ctx context.Context, userID vo.Id, req model.DismissNotificationRequest) (*struct{}, error) {
+	id, err := vo.ParseId(req.Id)
+	if err != nil {
+		return nil, notificationNotFound()
+	}
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.repo.LockRow(ctx, id); err != nil {
+			return err
+		}
+		n, err := s.repo.Get(ctx, id)
+		var nf *errs.NotFoundError
+		if errors.As(err, &nf) {
+			return notificationNotFound()
+		}
+		if err != nil {
+			return err
+		}
+		if !n.UserID.Equal(userID) || n.State == model.NotificationCandidate {
+			return notificationNotFound()
+		}
+		if n.State == model.NotificationDismissed {
+			return nil
+		}
+		n.State = model.NotificationDismissed
+		n.UpdatedAt = s.clock.Now().UTC().Truncate(time.Second)
+		return s.repo.Save(ctx, n)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &struct{}{}, nil
+}

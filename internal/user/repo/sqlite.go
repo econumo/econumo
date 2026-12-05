@@ -39,6 +39,10 @@ func (sqliteQuerier) SetUserEmail(ctx context.Context, db backend.DBTX, p setEma
 	return sqlitegen.New(db).SetUserEmail(ctx, p)
 }
 
+func (sqliteQuerier) ListActiveUserIDsWithWritableAccounts(ctx context.Context, db backend.DBTX) ([]string, error) {
+	return sqlitegen.New(db).ListActiveUserIDsWithWritableAccounts(ctx)
+}
+
 func (sqliteQuerier) ListUserIDs(ctx context.Context, db backend.DBTX) ([]string, error) {
 	return sqlitegen.New(db).ListUserIDs(ctx)
 }

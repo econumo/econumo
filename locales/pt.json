@@ -895,6 +895,7 @@
       "reason_unknown": "O servidor recusou esta alteração."
     },
     "sections": {
+      "low_balance": "Saldo baixo",
       "due": "Transações agendadas",
       "sharing": "Partilhas",
       "sync": "Problemas de sincronização",
@@ -903,6 +904,11 @@
       "failed_writes": "Não guardado",
       "skipped": "Ignorados ({count})",
       "suggested_rules": "Regras sugeridas"
+    },
+    "low_balance": {
+      "tomorrow": "Amanhã",
+      "needed": "Adicione {amount} para o cobrir",
+      "dismiss": "Ignorar"
     },
     "due": {
       "overdue": "Em atraso · {date}",
@@ -3024,6 +3030,13 @@
       "verification_code_expired": "O código expirou.",
       "email_unchanged": "O novo email é igual ao atual.",
       "password_login_disabled": "O início de sessão com palavra-passe está desativado"
+    },
+    "notification": {
+      "telegram_unavailable": "O Telegram não está disponível de momento. Tente novamente mais tarde.",
+      "session_required": "Ligue o Telegram a partir da aplicação Econumo em que tem sessão iniciada.",
+      "pairing_not_found": "Este pedido de ligação expirou. Ligue o Telegram novamente.",
+      "pairing_code_invalid": "O código está incorreto.",
+      "not_found": "Esta notificação já não existe."
     }
   },
   "emails": {
@@ -3070,6 +3083,66 @@
       "heading": "Método de início de sessão removido",
       "body": "A sua conta {provider} acabou de ser desassociada da sua conta Econumo e já não pode ser usada para iniciar sessão.",
       "note": "Se não foi você, altere a sua palavra-passe e verifique as contas associadas nas Definições."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "O seu código Econumo: {code}. Introduza-o no Econumo para concluir a ligação.",
+      "expired": "Este link expirou. Abra o Econumo para obter um novo.",
+      "connected": "Ligado ao Econumo. As notificações vão chegar a esta conversa.",
+      "help": "Este bot envia notificações do Econumo. Para o ligar, abra o Econumo e vá a Definições, Notificações. Envie /stop para desligar esta conversa.",
+      "stopped": "Esta conversa foi desligada. O Econumo deixará de enviar notificações para aqui."
+    },
+    "lowBalance": {
+      "message": "Saldo baixo previsto em {account}.\n{name}: {amount}, com vencimento {date}.\nAdicione {needed} para o cobrir.",
+      "transfer": "Transferência",
+      "transferTo": "Transferência para {account}",
+      "payment": "Pagamento",
+      "openInbox": "Abrir a caixa de entrada: {url}",
+      "today": "hoje",
+      "tomorrow": "amanhã",
+      "date": "a {day} de {month}",
+      "months": {
+        "jan": "janeiro",
+        "feb": "fevereiro",
+        "mar": "março",
+        "apr": "abril",
+        "may": "maio",
+        "jun": "junho",
+        "jul": "julho",
+        "aug": "agosto",
+        "sep": "setembro",
+        "oct": "outubro",
+        "nov": "novembro",
+        "dec": "dezembro"
+      }
+    },
+    "settings": {
+      "menu_item": "Notificações",
+      "title": "Notificações",
+      "about": "O Econumo avisa quando uma conta não vai ter dinheiro suficiente para um pagamento próximo. Os avisos aparecem na caixa de entrada e, depois de ligar, no Telegram.",
+      "channels": "Canais",
+      "inbox": "Caixa de entrada",
+      "always_on": "Sempre ativo",
+      "telegram": "Telegram",
+      "telegram_connect": "Ligar ao Telegram",
+      "telegram_open": "Abrir o Telegram",
+      "telegram_waiting": "Abra o Telegram e toque em Iniciar. O bot vai enviar-lhe um código para introduzir aqui.",
+      "telegram_code_prompt": "Introduza o código que o Telegram enviou para {name}",
+      "telegram_code_label": "Código",
+      "telegram_confirm": "Confirmar",
+      "telegram_connected": "Ligado",
+      "telegram_reconnect_needed": "É preciso voltar a ligar",
+      "telegram_reconnect_hint": "O bot do Telegram mudou. Volte a ligar o Telegram para continuar a receber notificações lá.",
+      "telegram_disconnect": "Desligar",
+      "telegram_disconnect_question": "Desligar o Telegram? O Econumo deixará de enviar notificações para este chat.",
+      "low_balance": "Saldo baixo",
+      "low_balance_enabled": "Avisar quando uma conta não cobrir um pagamento",
+      "look_ahead": "Antecedência, dias",
+      "look_ahead_hint": "De {min} a {max}",
+      "days_range": "Introduza um número de {min} a {max}",
+      "send_from": "Enviar notificações a partir das",
+      "send_from_hint": "As mensagens do Telegram chegam desta hora até às 22:00 no seu fuso horário."
     }
   }
 }

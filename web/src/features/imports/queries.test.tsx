@@ -514,6 +514,8 @@ it('useApplyImportRule posts the scope and invalidates the ledger caches', async
   expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.budget })
   // a recategorized row can become, or stop being, a debt payment
   expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.debts })
+  // the low-balance warnings read the same ledger
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.notifications })
   // an apply rewrites applied_* on the rows it touched; that cache holds them
   // for ten minutes and the post-edit rule prompt compares against it
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['transactionImports'] })
@@ -528,5 +530,7 @@ it('useRetryImportEvent refreshes the ledger caches, debts included', async () =
   await act(() => result.current.mutateAsync('e1'))
   expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.budget })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.debts })
+  // the low-balance warnings read the same ledger
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.notifications })
 })
 

@@ -72,6 +72,8 @@ type Config struct {
 	Affiliates []model.AffiliateCookie // ECONUMO_AFFILIATES: program:cookie pairs, in priority order; captured on new accounts only together with BillingURL
 	AppURL     string                  // ECONUMO_URL: this instance's public URL; when set, appended as a link to every email
 
+	TelegramBotToken string // ECONUMO_TELEGRAM_BOT_TOKEN: empty = Telegram notifications off
+
 	// OAuth / OIDC provider slots (see docs/superpowers/specs/2026-09-07-oauth-login-design.md §3).
 	// A slot is enabled when every required variable is set; a partial slot fails at boot.
 	OAuthGoogleClientID     string   // ECONUMO_OAUTH_GOOGLE_CLIENT_ID
@@ -367,11 +369,18 @@ func Load() (Config, error) {
 	if v := os.Getenv("ECONUMO_URL"); v != "" {
 		u, err := url.Parse(v)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return Config{}, fmt.Errorf("ECONUMO_URL: not an absolute http(s) URL: %q", v)
+			return Config{}, errors.New("ECONUMO_URL: not an absolute http(s) URL")
 		}
 		// Unlike ECONUMO_BILLING_URL this carries no signed token, so plain http
 		// stays allowed for LAN self-hosters.
 		c.AppURL = v
+	}
+
+	if v := os.Getenv("ECONUMO_TELEGRAM_BOT_TOKEN"); v != "" {
+		if !telegramTokenRe.MatchString(v) {
+			return Config{}, errors.New("ECONUMO_TELEGRAM_BOT_TOKEN: malformed (expected <digits>:<token> as issued by BotFather)")
+		}
+		c.TelegramBotToken = v
 	}
 
 	if err := loadOAuth(&c); err != nil {
@@ -487,6 +496,7 @@ func parseProxyRange(v string) (netip.Prefix, error) {
 
 var (
 	clientIPHeaderRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+	telegramTokenRe  = regexp.MustCompile(`^[0-9]+:[A-Za-z0-9_-]+$`)
 )
 
 // loadOAuth reads the three provider slots. A slot is all-or-nothing: the

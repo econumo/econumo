@@ -41,6 +41,11 @@ const (
 	// OptionLastSeenVersion is the newest release whose "what's new" notice the
 	// user has seen (a vX.Y.Z string); absent for users predating it.
 	OptionLastSeenVersion = "last_seen_version"
+	// The low-balance warning settings, written together; absent or out of
+	// range reads as the default (on, NotifyDaysDef, NotifyHourDef).
+	OptionNotifyLowBalance = "notify_low_balance"
+	OptionNotifyDays       = "notify_days"
+	OptionNotifyHour       = "notify_hour"
 
 	DefaultCurrency     = "USD"
 	DefaultReportPeriod = "monthly"
@@ -359,6 +364,42 @@ func (u *User) SetAISuggestions(rules, fill, icons, importFiles bool, newID func
 	u.setBoolOption(OptionAISuggestFill, fill, newID, now)
 	u.setBoolOption(OptionAISuggestIcons, icons, newID, now)
 	u.setBoolOption(OptionAIImportFiles, importFiles, newID, now)
+}
+
+// NotifySettings returns the low-balance warning settings. Each field falls
+// back to its default on its own, so one bad value does not reset the others.
+func (u *User) NotifySettings() (enabled bool, days, hour int) {
+	return u.optionOnByDefault(OptionNotifyLowBalance),
+		u.intOptionInRange(OptionNotifyDays, NotifyDaysMin, NotifyDaysMax, NotifyDaysDef),
+		u.intOptionInRange(OptionNotifyHour, NotifyHourMin, NotifyHourMax, NotifyHourDef)
+}
+
+func (u *User) intOptionInRange(name string, lo, hi, def int) int {
+	o := u.Option(name)
+	if o == nil || o.Value == nil {
+		return def
+	}
+	n, err := strconv.Atoi(*o.Value)
+	if err != nil || n < lo || n > hi {
+		return def
+	}
+	return n
+}
+
+// SetNotifySettings writes the low-balance warning settings, appending the
+// option rows that are absent.
+func (u *User) SetNotifySettings(enabled bool, days, hour int, newID func() vo.Id, now time.Time) {
+	u.setBoolOption(OptionNotifyLowBalance, enabled, newID, now)
+	u.setStringOption(OptionNotifyDays, strconv.Itoa(days), newID, now)
+	u.setStringOption(OptionNotifyHour, strconv.Itoa(hour), newID, now)
+}
+
+func (u *User) setStringOption(name, v string, newID func() vo.Id, now time.Time) {
+	if o := u.Option(name); o != nil {
+		o.setValue(&v, now)
+		return
+	}
+	u.Options = append(u.Options, NewUserOption(newID(), name, &v, now))
 }
 
 func (u *User) setBoolOption(name string, on bool, newID func() vo.Id, now time.Time) {

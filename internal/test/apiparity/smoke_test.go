@@ -19,7 +19,7 @@ func TestSmoke_Catalogue(t *testing.T) {
 	for _, sc := range Catalogue() {
 		sc := sc
 		t.Run(sc.Name, func(t *testing.T) {
-			h := NewHarness(t, dbtest.NewSQLite(t))
+			h := NewHarness(t, dbtest.NewSQLite(t), sc.HarnessOptions()...)
 			calls := sc.Calls()
 			statuses, bodies := h.Replay(t, calls)
 
