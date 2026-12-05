@@ -93,3 +93,8 @@ SELECT id FROM users WHERE email = sqlc.arg(email);
 
 -- name: SetUserEmail :exec
 UPDATE users SET email = sqlc.arg(email) WHERE id = sqlc.arg(id);
+
+-- name: ListActiveUserIDsOwningAccounts :many
+SELECT u.id FROM users u
+WHERE u.is_active = 1 AND EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = u.id AND a.is_deleted = 0)
+ORDER BY u.id;

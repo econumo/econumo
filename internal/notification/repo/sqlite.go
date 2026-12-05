@@ -80,6 +80,18 @@ func (sqliteQuerier) ExpireNotificationClaims(ctx context.Context, db backend.DB
 	return sqlitegen.New(db).ExpireNotificationClaims(ctx, v)
 }
 
+func (sqliteQuerier) DeleteNotificationCandidate(ctx context.Context, db backend.DBTX, v string) (int64, error) {
+	return sqlitegen.New(db).DeleteNotificationCandidate(ctx, v)
+}
+
+func (sqliteQuerier) ListUserIDsWithOpenNotifications(ctx context.Context, db backend.DBTX) ([]string, error) {
+	return sqlitegen.New(db).ListUserIDsWithOpenNotifications(ctx)
+}
+
+func (sqliteQuerier) ListNotificationDeliveries(ctx context.Context, db backend.DBTX, v string) ([]sqlitegen.NotificationDelivery, error) {
+	return sqlitegen.New(db).ListNotificationDeliveries(ctx, v)
+}
+
 func (sqliteQuerier) SkipPendingDeliveriesForLink(ctx context.Context, db backend.DBTX, v string) error {
 	return sqlitegen.New(db).SkipPendingDeliveriesForLink(ctx, v)
 }

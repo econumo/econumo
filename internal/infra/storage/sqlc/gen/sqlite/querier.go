@@ -101,6 +101,7 @@ type Querier interface {
 	// transactions_labels rows for this label are removed by ON DELETE CASCADE;
 	// unlike tags there is no SET NULL, because the link is a join table.
 	DeleteLabel(ctx context.Context, id string) error
+	DeleteNotificationCandidate(ctx context.Context, id string) (int64, error)
 	// A row already keyed by the transaction yields to the recurring row being
 	// rekeyed onto it: the recurring row carries the delivery and dismissal history.
 	DeleteNotificationRekeyConflict(ctx context.Context, arg DeleteNotificationRekeyConflictParams) error
@@ -522,6 +523,7 @@ type Querier interface {
 	// The same count for every AVAILABLE account (the balance query's set).
 	// Args: user_id (own), user_id (shared).
 	ListAccountTransactionsCountsForUser(ctx context.Context, arg ListAccountTransactionsCountsForUserParams) ([]ListAccountTransactionsCountsForUserRow, error)
+	ListActiveUserIDsOwningAccounts(ctx context.Context) ([]string, error)
 	// created_at has one-second precision, so a page can end inside a second:
 	// the cursor is (since, after_user_id). The nil UUID sorts below every
 	// id, which makes the cursor a plain created_at >= since.
@@ -676,6 +678,10 @@ type Querier interface {
 	// generated function signature while leaving it in the SQL text), so the join
 	// form is used to keep the parameter visible to codegen.
 	ListUserIDsMissingOption(ctx context.Context, name string) ([]string, error)
+	ListUserIDsWithOpenNotifications(ctx context.Context) ([]string, error)
+	// The owner's live accounts outside the owner's hidden folders: the accounts
+	// low balance warnings watch.
+	ListWatchedAccounts(ctx context.Context, userID string) ([]Account, error)
 	LockImportSuggestion(ctx context.Context, id string) (int64, error)
 	LockNotificationRow(ctx context.Context, id string) error
 	// A no-op UPDATE so the operator transaction takes the write lock before it

@@ -16,10 +16,15 @@ type Repository interface {
 	Get(ctx context.Context, id vo.Id) (*model.Notification, error)
 	Insert(ctx context.Context, n *model.Notification) error
 	Save(ctx context.Context, n *model.Notification) error
+	// DeleteCandidate removes the row only while it is still a candidate.
+	DeleteCandidate(ctx context.Context, id vo.Id) error
+	// UsersWithOpenRows lists the users holding candidate or active rows.
+	UsersWithOpenRows(ctx context.Context) ([]vo.Id, error)
 	LockRow(ctx context.Context, id vo.Id) error
 	Rekey(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id) error
 	Purge(ctx context.Context, now time.Time) error
 	InsertDelivery(ctx context.Context, d model.Delivery) error
+	Deliveries(ctx context.Context, notificationID vo.Id) ([]model.Delivery, error)
 	ClaimDelivery(ctx context.Context, notificationID vo.Id, channel, claimID string, now, until time.Time) (bool, error)
 	FinishDelivery(ctx context.Context, d model.Delivery) error
 	DueDeliveries(ctx context.Context, now time.Time, limit int) ([]model.Delivery, error)

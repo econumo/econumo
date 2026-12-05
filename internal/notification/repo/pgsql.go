@@ -106,6 +106,26 @@ func (pgsqlQuerier) ExpireNotificationClaims(ctx context.Context, db backend.DBT
 	return pgsqlgen.New(db).ExpireNotificationClaims(ctx, v)
 }
 
+func (pgsqlQuerier) DeleteNotificationCandidate(ctx context.Context, db backend.DBTX, v string) (int64, error) {
+	return pgsqlgen.New(db).DeleteNotificationCandidate(ctx, v)
+}
+
+func (pgsqlQuerier) ListUserIDsWithOpenNotifications(ctx context.Context, db backend.DBTX) ([]string, error) {
+	return pgsqlgen.New(db).ListUserIDsWithOpenNotifications(ctx)
+}
+
+func (pgsqlQuerier) ListNotificationDeliveries(ctx context.Context, db backend.DBTX, v string) ([]sqlitegen.NotificationDelivery, error) {
+	rows, err := pgsqlgen.New(db).ListNotificationDeliveries(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]sqlitegen.NotificationDelivery, len(rows))
+	for i, x := range rows {
+		out[i] = sqlitegen.NotificationDelivery(x)
+	}
+	return out, nil
+}
+
 func (pgsqlQuerier) SkipPendingDeliveriesForLink(ctx context.Context, db backend.DBTX, v string) error {
 	return pgsqlgen.New(db).SkipPendingDeliveriesForLink(ctx, v)
 }

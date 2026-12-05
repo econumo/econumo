@@ -41,6 +41,9 @@ type querier interface {
 	ListDueNotificationDeliveries(ctx context.Context, db backend.DBTX, p sqlitegen.ListDueNotificationDeliveriesParams) ([]sqlitegen.NotificationDelivery, error)
 	ExpireNotificationClaims(ctx context.Context, db backend.DBTX, v *time.Time) error
 	SkipPendingDeliveriesForLink(ctx context.Context, db backend.DBTX, v string) error
+	DeleteNotificationCandidate(ctx context.Context, db backend.DBTX, v string) (int64, error)
+	ListUserIDsWithOpenNotifications(ctx context.Context, db backend.DBTX) ([]string, error)
+	ListNotificationDeliveries(ctx context.Context, db backend.DBTX, v string) ([]sqlitegen.NotificationDelivery, error)
 	AcquireNotificationLease(ctx context.Context, db backend.DBTX, p sqlitegen.AcquireNotificationLeaseParams) (int64, error)
 	RenewNotificationLease(ctx context.Context, db backend.DBTX, p sqlitegen.RenewNotificationLeaseParams) (int64, error)
 	FenceNotificationLease(ctx context.Context, db backend.DBTX, p sqlitegen.FenceNotificationLeaseParams) (int64, error)
@@ -299,6 +302,44 @@ func (r *Repo) ExpireClaims(ctx context.Context, now time.Time) error {
 
 func (r *Repo) SkipPendingForLink(ctx context.Context, linkID vo.Id) error {
 	return r.q.SkipPendingDeliveriesForLink(ctx, r.db(ctx), linkID.String())
+}
+
+// DeleteCandidate removes the row only while it is still a candidate.
+func (r *Repo) DeleteCandidate(ctx context.Context, id vo.Id) error {
+	_, err := r.q.DeleteNotificationCandidate(ctx, r.db(ctx), id.String())
+	return err
+}
+
+func (r *Repo) UsersWithOpenRows(ctx context.Context) ([]vo.Id, error) {
+	raw, err := r.q.ListUserIDsWithOpenNotifications(ctx, r.db(ctx))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]vo.Id, 0, len(raw))
+	for _, s := range raw {
+		id, perr := vo.ParseId(s)
+		if perr != nil {
+			return nil, perr
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+func (r *Repo) Deliveries(ctx context.Context, notificationID vo.Id) ([]model.Delivery, error) {
+	rows, err := r.q.ListNotificationDeliveries(ctx, r.db(ctx), notificationID.String())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.Delivery, 0, len(rows))
+	for _, row := range rows {
+		d, herr := hydrateDelivery(row)
+		if herr != nil {
+			return nil, herr
+		}
+		out = append(out, d)
+	}
+	return out, nil
 }
 
 func decimalText(d *vo.DecimalNumber) *string {

@@ -91,6 +91,18 @@ func (q *Queries) DeleteExpiredNotificationDeliveries(ctx context.Context, payme
 	return err
 }
 
+const deleteNotificationCandidate = `-- name: DeleteNotificationCandidate :execrows
+DELETE FROM notifications WHERE id = $1 AND state = 'candidate'
+`
+
+func (q *Queries) DeleteNotificationCandidate(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteNotificationCandidate, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteNotificationRekeyConflict = `-- name: DeleteNotificationRekeyConflict :exec
 DELETE FROM notifications
 WHERE notifications.payment_kind = 'transaction' AND notifications.payment_id = $1 AND notifications.due_at_key = ''
@@ -511,6 +523,33 @@ func (q *Queries) ListNotificationsByUserStates(ctx context.Context, arg ListNot
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserIDsWithOpenNotifications = `-- name: ListUserIDsWithOpenNotifications :many
+SELECT DISTINCT user_id FROM notifications WHERE state IN ('candidate', 'active') ORDER BY user_id
+`
+
+func (q *Queries) ListUserIDsWithOpenNotifications(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listUserIDsWithOpenNotifications)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

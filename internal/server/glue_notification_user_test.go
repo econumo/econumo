@@ -50,7 +50,11 @@ func TestNotificationUsers_Facts(t *testing.T) {
 	if g1, err := facts.Generation(ctx, uid); err != nil || g1 != g0+1 {
 		t.Fatalf("generation %d -> %d, err = %v", g0, g1, err)
 	}
-	if _, err := facts.UsersToReconcile(ctx); err == nil {
-		t.Fatal("UsersToReconcile must fail until it is wired")
+	if ids, err := facts.UsersToReconcile(ctx); err != nil || len(ids) != 0 {
+		t.Fatalf("no accounts: ids = %v, err = %v", ids, err)
+	}
+	f.Account(fixture.Account{UserID: uid.String()})
+	if ids, err := facts.UsersToReconcile(ctx); err != nil || len(ids) != 1 || !ids[0].Equal(uid) {
+		t.Fatalf("owner: ids = %v, err = %v", ids, err)
 	}
 }

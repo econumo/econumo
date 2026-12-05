@@ -235,6 +235,50 @@ func (q *Queries) ListDeletedAccounts(ctx context.Context) ([]Account, error) {
 	return items, nil
 }
 
+const listWatchedAccounts = `-- name: ListWatchedAccounts :many
+SELECT a.id, a.currency_id, a.user_id, a.name, a.type, a.icon, a.is_deleted, a.created_at, a.updated_at, a.transactions_revision
+FROM accounts a
+WHERE a.user_id = $1 AND a.is_deleted = false
+  AND NOT EXISTS (
+    SELECT 1 FROM accounts_folders af JOIN folders f ON f.id = af.folder_id
+    WHERE af.account_id = a.id AND f.user_id = $1 AND f.is_visible = false)
+ORDER BY a.created_at, a.id
+`
+
+func (q *Queries) ListWatchedAccounts(ctx context.Context, userID string) ([]Account, error) {
+	rows, err := q.db.QueryContext(ctx, listWatchedAccounts, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Account{}
+	for rows.Next() {
+		var i Account
+		if err := rows.Scan(
+			&i.ID,
+			&i.CurrencyID,
+			&i.UserID,
+			&i.Name,
+			&i.Type,
+			&i.Icon,
+			&i.IsDeleted,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TransactionsRevision,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const replaceAccountIcon = `-- name: ReplaceAccountIcon :execrows
 UPDATE accounts SET icon = $1, updated_at = $2
 WHERE id = $3 AND user_id = $4 AND icon = $5 AND is_deleted = FALSE

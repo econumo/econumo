@@ -210,6 +210,35 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) error {
 	return err
 }
 
+const listActiveUserIDsOwningAccounts = `-- name: ListActiveUserIDsOwningAccounts :many
+SELECT u.id FROM users u
+WHERE u.is_active = 1 AND EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = u.id AND a.is_deleted = 0)
+ORDER BY u.id
+`
+
+func (q *Queries) ListActiveUserIDsOwningAccounts(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveUserIDsOwningAccounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserEmailsOldestFirst = `-- name: ListUserEmailsOldestFirst :many
 SELECT id, email FROM users ORDER BY created_at, id
 `

@@ -20,6 +20,7 @@ type notificationUserRepo interface {
 	GetTimezone(ctx context.Context, id vo.Id) (string, error)
 	GetLanguage(ctx context.Context, id vo.Id) (string, error)
 	LockRow(ctx context.Context, userID vo.Id) error
+	ListActiveIDsOwningAccounts(ctx context.Context) ([]vo.Id, error)
 }
 
 var errNotificationUserFactNotWired = errors.New("notification user fact not implemented yet")
@@ -92,7 +93,6 @@ func (n *NotificationUsers) PresenterIsLiveSession(context.Context, vo.Id, vo.Id
 	return false, errNotificationUserFactNotWired
 }
 
-// UsersToReconcile is wired by the reconciliation task, which adds its query.
-func (n *NotificationUsers) UsersToReconcile(context.Context) ([]vo.Id, error) {
-	return nil, errNotificationUserFactNotWired
+func (n *NotificationUsers) UsersToReconcile(ctx context.Context) ([]vo.Id, error) {
+	return n.repo.ListActiveIDsOwningAccounts(ctx)
 }

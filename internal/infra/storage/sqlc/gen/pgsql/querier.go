@@ -93,6 +93,7 @@ type Querier interface {
 	DeleteImportSuggestionLink(ctx context.Context, arg DeleteImportSuggestionLinkParams) error
 	DeleteImportTransactionLink(ctx context.Context, id string) error
 	DeleteLabel(ctx context.Context, id string) error
+	DeleteNotificationCandidate(ctx context.Context, id string) (int64, error)
 	// A row already keyed by the transaction yields to the recurring row being
 	// rekeyed onto it: the recurring row carries the delivery and dismissal history.
 	DeleteNotificationRekeyConflict(ctx context.Context, arg DeleteNotificationRekeyConflictParams) error
@@ -403,6 +404,7 @@ type Querier interface {
 	ListAccountOptionsByUser(ctx context.Context, userID string) ([]AccountsOption, error)
 	// The same count for every AVAILABLE account (the balance query's set).
 	ListAccountTransactionsCountsForUser(ctx context.Context, userID string) ([]ListAccountTransactionsCountsForUserRow, error)
+	ListActiveUserIDsOwningAccounts(ctx context.Context) ([]string, error)
 	// created_at has one-second precision, so a page can end inside a second:
 	// the cursor is (since, after_user_id). The nil UUID sorts below every
 	// id, which makes the cursor a plain created_at >= since.
@@ -516,6 +518,8 @@ type Querier interface {
 	// Same LEFT JOIN + IS NULL shape as the sqlite variant (kept identical across
 	// engines even though postgresql's parser handles NOT EXISTS params fine).
 	ListUserIDsMissingOption(ctx context.Context, name string) ([]string, error)
+	ListUserIDsWithOpenNotifications(ctx context.Context) ([]string, error)
+	ListWatchedAccounts(ctx context.Context, userID string) ([]Account, error)
 	// Taken by a delete or merge after the debt budgets are locked and before the
 	// debts attached to the category are deleted or moved: FOR UPDATE conflicts
 	// with the FOR KEY SHARE a debt create takes on the row, so the delete or

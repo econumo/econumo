@@ -615,6 +615,10 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		Repo:              notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
 		Telegram:          notificationrepo.NewTelegramRepo(cfg.DatabaseDriver, txm),
 		Users:             NewNotificationUsers(userSvc, userRepo),
+		Accounts:          NewNotificationAccounts(accountRepo),
+		Transactions:      NewNotificationTransactions(transactionRepo),
+		Recurring:         NewNotificationRecurring(recurringRepo),
+		Tx:                txm,
 		Clock:             clk,
 		TelegramAvailable: cfg.TelegramBotToken != "",
 	})

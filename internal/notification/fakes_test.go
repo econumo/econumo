@@ -24,9 +24,27 @@ type fakeUsers struct {
 	notification.UserFacts
 	settings map[vo.Id]notifySettings
 	updates  int
+	locs     map[vo.Id]*time.Location
+	inactive map[vo.Id]bool
+	owners   []vo.Id
 }
 
-func newFakeUsers() *fakeUsers { return &fakeUsers{settings: map[vo.Id]notifySettings{}} }
+func newFakeUsers() *fakeUsers {
+	return &fakeUsers{settings: map[vo.Id]notifySettings{}, locs: map[vo.Id]*time.Location{}, inactive: map[vo.Id]bool{}}
+}
+
+func (f *fakeUsers) Location(_ context.Context, userID vo.Id) (*time.Location, error) {
+	if l, ok := f.locs[userID]; ok {
+		return l, nil
+	}
+	return time.UTC, nil
+}
+
+func (f *fakeUsers) IsActive(_ context.Context, userID vo.Id) (bool, error) {
+	return !f.inactive[userID], nil
+}
+
+func (f *fakeUsers) UsersToReconcile(context.Context) ([]vo.Id, error) { return f.owners, nil }
 
 func (f *fakeUsers) NotifySettings(_ context.Context, userID vo.Id) (bool, int, int, error) {
 	s, ok := f.settings[userID]

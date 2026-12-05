@@ -119,3 +119,9 @@ WHERE id = 1 AND owner = $2 AND generation = $3 AND expires_at > $4;
 UPDATE notification_worker_lease
 SET expires_at = expires_at
 WHERE id = 1 AND owner = $1 AND generation = $2 AND expires_at > $3;
+
+-- name: DeleteNotificationCandidate :execrows
+DELETE FROM notifications WHERE id = $1 AND state = 'candidate';
+
+-- name: ListUserIDsWithOpenNotifications :many
+SELECT DISTINCT user_id FROM notifications WHERE state IN ('candidate', 'active') ORDER BY user_id;

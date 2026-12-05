@@ -127,6 +127,18 @@ func (pgsqlBalance) ListAccountBalancesForUser(ctx context.Context, db backend.D
 	return out, nil
 }
 
+func (pgsqlQuerier) ListWatchedAccounts(ctx context.Context, db backend.DBTX, userID string) ([]accountRow, error) {
+	rows, err := pgsqlgen.New(db).ListWatchedAccounts(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]accountRow, len(rows))
+	for i, a := range rows {
+		out[i] = accountRow(a)
+	}
+	return out, nil
+}
+
 func (pgsqlQuerier) ListAccountIDsByOwner(ctx context.Context, db backend.DBTX, userID string) ([]string, error) {
 	return pgsqlgen.New(db).ListAccountIDsByOwner(ctx, userID)
 }
