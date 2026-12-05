@@ -4402,11 +4402,19 @@ User C sees none of it.
       offline after the request leaves, or block it), a second tap refused with 400 returns to
       the first step with the message but keeps that state: if the first tap did mark the
       account, the next refused request signs this browser out to "Your data will be deleted…".
-      That state still ends 10 minutes after the unanswered tap, not after the later one: an
-      ordinary sign-out or expired session more than 10 minutes after it reads as expired and
-      keeps this browser's data. Sending a new code from the first step drops it at once.
-- [ ] Delete my data, final tap rate-limited (429; with ECONUMO_RATE_LIMIT_IP=1, call
-      `schedule-user-deletion` once by hand from the same address, then tap): the page stays on
+      That state still ends 10 minutes after the unanswered tap, not after the later one: more
+      than 10 minutes after it, revoke this session from the Sessions list on another device
+      (do not sign out here: a deliberate sign-out always clears local data) and open any page
+      in this browser: it lands on the sign-in page saying the session expired
+      (`/login?reason=expired`), and after signing in again the cached data and the changes
+      waiting to be sent are still there. Sending a new code from the first step drops that
+      state at once.
+- [ ] Delete my data, final tap rate-limited (429): with ECONUMO_RATE_LIMIT_IP=1, reach
+      "Confirm deletion", then from the same IP send an authenticated `schedule-user-deletion`
+      (this session's bearer token) with a well-formed but WRONG code, e.g. `{"code":"000000"}`
+      (it answers 400; an unauthenticated or blank-code request is refused before the limiter,
+      and the right code would schedule the deletion), and within the minute tap Schedule
+      deletion in the page, which answers 429: the page stays on
       "Confirm deletion" with "Too many attempts. Try again later.", the download line and the
       enabled "Schedule deletion" stay, and a tap a minute later, still within the 15 minutes,
       schedules with the same code (no new code needed).

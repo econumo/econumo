@@ -6,6 +6,7 @@ import type { CurrentUserDto } from '@/api/dto/user'
 import type { Id } from '@/api/types'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { readDeletionCleanup, replaceDeletionCleanupIf } from '@/api/client'
 import { rememberAnalyticsPreference } from '@/lib/analyticsPreference'
 import { getBillingUrl } from '@/lib/config'
 import { accessDaysLeft, deriveAccessState, isFutureUtc, isRenewing } from '@/lib/access'
@@ -158,6 +159,16 @@ export function useRequestUserDeletion() {
   return useMutation({
     meta: { handlesOwnErrors: true },
     mutationFn: ({ password }: { password: string }) => userApi.requestUserDeletion(password),
+    // Here rather than in the page, so it also runs once the page is gone.
+    onMutate: () => ({ cleanupFlag: readDeletionCleanup() }),
+    // This session answered, so no earlier final request marked the account (a
+    // mark revokes it), and the new request row refuses a late one. A newer
+    // stamp belongs to a later final request and stays.
+    onSuccess: (_data, _vars, sent) => {
+      if (sent?.cleanupFlag != null) {
+        replaceDeletionCleanupIf(sent.cleanupFlag, null)
+      }
+    },
   })
 }
 

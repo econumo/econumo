@@ -14,7 +14,7 @@ import { pluralPick } from '@/lib/plural'
 import { isNotEmpty, isValidRecoveryCode } from '@/lib/validation'
 import {
   DELETION_CLEANUP_KEY, clearDeletionCleanupOwed, deletionConfirmPending, expireSession, finishDeletionCleanup,
-  markDeletionCleanupOwed, setDeletionConfirmInFlight,
+  markDeletionCleanupOwed, readDeletionCleanup, replaceDeletionCleanupIf, setDeletionConfirmInFlight, stampDeletionCleanup,
 } from '@/api/client'
 import { getAccountListWithin } from '@/api/account'
 import { exportTransactionList } from '@/api/transaction'
@@ -44,35 +44,11 @@ const CONFIRM_TIMEOUT_MS = 30_000
 // The in-flight stamp is a heartbeat: it stays live only while refreshed.
 const IN_FLIGHT_HEARTBEAT_MS = 2_000
 
-function setCleanupFlag(): void {
-  try {
-    localStorage.setItem(DELETION_CLEANUP_KEY, String(Date.now()))
-  } catch {
-    // without storage the interceptor cannot finish an interrupted clean-up
-  }
-}
-
 function clearCleanupFlag(): void {
   try {
     localStorage.removeItem(DELETION_CLEANUP_KEY)
   } catch {
     // nothing stored
-  }
-}
-
-function readCleanupFlag(): string | null {
-  try {
-    return localStorage.getItem(DELETION_CLEANUP_KEY)
-  } catch {
-    return null
-  }
-}
-
-function restoreCleanupFlag(raw: string): void {
-  try {
-    localStorage.setItem(DELETION_CLEANUP_KEY, raw)
-  } catch {
-    // without storage the interceptor cannot finish an interrupted clean-up
   }
 }
 
@@ -187,9 +163,6 @@ export function DeleteDataPage() {
           // nothing later needs it, and a restart must ask for it afresh
           setPassword('')
           setPasswordError(undefined)
-          // This session answered, so no earlier final request marked the account
-          // (a mark revokes it), and the new request row refuses a late one.
-          clearCleanupFlag()
           setPhase('code')
         },
         onError: (err) => {
@@ -251,10 +224,10 @@ export function DeleteDataPage() {
     // attempt that got no response survives a reload, and means that attempt's
     // mark may have committed.
     const earlierAttemptPending = deletionConfirmPending()
-    const earlierFlag = earlierAttemptPending ? readCleanupFlag() : null
+    const earlierFlag = earlierAttemptPending ? readDeletionCleanup() : null
     // Set before sending: if this tab dies between the server's commit and the
     // response, the next 401 still clears what this browser holds.
-    setCleanupFlag()
+    const ownStamp = stampDeletionCleanup()
     markInFlight()
     let scheduled = false
     try {
@@ -280,10 +253,9 @@ export function DeleteDataPage() {
       const status = isAxiosError(err) ? err.response?.status : undefined
       setScheduling(false)
       if (status !== undefined && status >= 400 && status < 500) {
-        if (earlierFlag !== null) {
-          restoreCleanupFlag(earlierFlag)
-        } else {
-          clearCleanupFlag()
+        // another tab may have removed or replaced this tap's stamp meanwhile
+        if (ownStamp !== null) {
+          replaceDeletionCleanupIf(ownStamp, earlierFlag)
         }
         // a limit refused the tap before the confirmation was read: it is still usable
         if (status === 429) {

@@ -89,6 +89,44 @@ export async function resumeDeletionCleanup(): Promise<void> {
   }
 }
 
+// The flag is stamped by a schedule request and may be changed by another tab
+// meanwhile (a sign-in, a new code request), so a change is made only while
+// storage still holds the value its caller owns.
+export function stampDeletionCleanup(): string | null {
+  const stamp = String(Date.now())
+  try {
+    localStorage.setItem(DELETION_CLEANUP_KEY, stamp)
+    return stamp
+  } catch {
+    // without storage the interceptor cannot finish an interrupted clean-up
+    return null
+  }
+}
+
+export function readDeletionCleanup(): string | null {
+  try {
+    return localStorage.getItem(DELETION_CLEANUP_KEY)
+  } catch {
+    return null
+  }
+}
+
+// Replaces the flag with next (null removes it) only while it still holds expected.
+export function replaceDeletionCleanupIf(expected: string, next: string | null): void {
+  try {
+    if (localStorage.getItem(DELETION_CLEANUP_KEY) !== expected) {
+      return
+    }
+    if (next === null) {
+      localStorage.removeItem(DELETION_CLEANUP_KEY)
+    } else {
+      localStorage.setItem(DELETION_CLEANUP_KEY, next)
+    }
+  } catch {
+    // nothing stored
+  }
+}
+
 // True when a deletion schedule was sent recently enough that this 401 can be
 // its committed mark; an older flag is dropped so an ordinary expiry months
 // later is not mistaken for a deletion.

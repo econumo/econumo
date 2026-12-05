@@ -200,7 +200,11 @@ an error for the CLI and impossible from the API (no session survives the mark).
   user), so the flag goes back to that attempt's time (its 10 minutes are not extended by later
   taps) and a 401 within them finishes the clean-up. A successful `request-user-deletion`
   removes the flag: this session answered, so no earlier final request marked the account, and
-  the new request row refuses a late arrival of the old one. All of this belongs
+  the new request row refuses a late arrival of the old one. The flag is only changed while
+  storage still holds the value the changer owns (the stamp this tap wrote; the value seen when
+  the code request was sent), since another tab may have removed or re-stamped it; the code
+  request's removal runs in the mutation hook, so it happens even if the page unmounted. All of
+  this belongs
   to the schedule request (the code check is an ordinary request). While it is in flight, a
   401 on any other request, in any tab, does nothing (its outcome decides): the marker is a
   heartbeat in local storage, refreshed every 2 seconds while the request is in flight (and,

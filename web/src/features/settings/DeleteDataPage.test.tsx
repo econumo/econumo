@@ -1461,6 +1461,130 @@ describe('the schedule request', () => {
     })
   })
 
+  // The clean-up flag is changed only by the tab that owns the value it changes.
+  describe('the flag is compared before it is changed', () => {
+    const T0 = Date.UTC(2026, 11, 5, 10, 0, 0)
+    let now = T0
+
+    beforeEach(() => {
+      now = T0
+      vi.spyOn(Date, 'now').mockImplementation(() => now)
+    })
+
+    // tap 1 at T0 gets no response; tap 2 at T0+1min gets `second`, after `during` ran
+    async function unansweredThen(user: ReturnType<typeof userEvent.setup>, second: () => Response, during: () => void = () => {}) {
+      let attempts = 0
+      server.use(
+        ...finishHandlers(),
+        http.post('*/api/v1/user/schedule-user-deletion', () => {
+          attempts++
+          if (attempts === 1) {
+            return HttpResponse.error()
+          }
+          during()
+          return second()
+        }),
+      )
+      setToken('tok', 'u1')
+      renderPage()
+      await schedule(user)
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
+      expect(localStorage.getItem(CLEANUP_KEY)).toBe(String(T0))
+      now = T0 + 60_000
+      await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+    }
+
+    const refused = () =>
+      HttpResponse.json({ success: false, message: 'The confirmation code is not valid.', code: 400, errors: {} }, { status: 400 })
+
+    it('a refusal leaves the flag absent when another tab removed it meanwhile', async () => {
+      const user = userEvent.setup()
+      await unansweredThen(user, refused, () => localStorage.removeItem(CLEANUP_KEY))
+      expect(await screen.findByRole('alert')).toHaveTextContent('The confirmation code is not valid.')
+      expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    })
+
+    it('a refusal keeps a stamp another tab wrote meanwhile', async () => {
+      const user = userEvent.setup()
+      const other = String(T0 + 30_000)
+      await unansweredThen(user, refused, () => localStorage.setItem(CLEANUP_KEY, other))
+      expect(await screen.findByRole('alert')).toHaveTextContent('The confirmation code is not valid.')
+      expect(localStorage.getItem(CLEANUP_KEY)).toBe(other)
+    })
+
+    it('a refused first tap keeps a stamp another tab wrote meanwhile', async () => {
+      const other = String(T0 + 30_000)
+      server.use(
+        ...finishHandlers(),
+        http.post('*/api/v1/user/schedule-user-deletion', () => {
+          localStorage.setItem(CLEANUP_KEY, other)
+          return refused()
+        }),
+      )
+      setToken('tok', 'u1')
+      const user = userEvent.setup()
+      renderPage()
+      await schedule(user)
+      expect(await screen.findByRole('alert')).toHaveTextContent('The confirmation code is not valid.')
+      expect(localStorage.getItem(CLEANUP_KEY)).toBe(other)
+    })
+
+    it('a 429 after an unanswered tap restores that tap\'s stamp and stays on the finish step', async () => {
+      const user = userEvent.setup()
+      await unansweredThen(user, () =>
+        HttpResponse.json({ success: false, message: 'Too many attempts. Try again later.', code: 429, errors: {} }, { status: 429 }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts. Try again later.')
+      expect(screen.getByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
+      expect(localStorage.getItem(CLEANUP_KEY)).toBe(String(T0))
+    })
+
+    it('a code request removes the flag it saw when sent, not a newer stamp', async () => {
+      const X = String(T0 - 60_000)
+      const Y = String(T0 + 1)
+      localStorage.setItem(CLEANUP_KEY, X)
+      server.use(...coreHandlers(), http.post('*/api/v1/user/request-user-deletion', () => {
+        localStorage.setItem(CLEANUP_KEY, Y)
+        return okEnvelope()
+      }))
+      const user = userEvent.setup()
+      renderPage()
+      await goToCode(user)
+      expect(localStorage.getItem(CLEANUP_KEY)).toBe(Y)
+    })
+
+    it('a code request removes the flag it saw when sent while it is unchanged', async () => {
+      localStorage.setItem(CLEANUP_KEY, String(T0 - 60_000))
+      server.use(...coreHandlers(), http.post('*/api/v1/user/request-user-deletion', () => okEnvelope()))
+      const user = userEvent.setup()
+      renderPage()
+      await goToCode(user)
+      expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    })
+
+    it('a code request answered after the page unmounted still removes the flag it saw', async () => {
+      localStorage.setItem(CLEANUP_KEY, String(T0 - 60_000))
+      let release: () => void = () => {}
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      let arrived = false
+      server.use(...coreHandlers(), http.post('*/api/v1/user/request-user-deletion', async () => {
+        arrived = true
+        await held
+        return okEnvelope()
+      }))
+      const user = userEvent.setup()
+      const { unmount, queryClient } = renderPage()
+      await user.type(screen.getByLabelText('Password'), 'secret123')
+      await user.click(screen.getByRole('button', { name: 'Send confirmation code' }))
+      await waitFor(() => expect(arrived).toBe(true))
+      unmount()
+      release()
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+      await waitFor(() => expect(localStorage.getItem(CLEANUP_KEY)).toBeNull())
+    })
+  })
+
   // the server can refuse on its attempt limits before it reads the confirmed request
   it('a 429 stays on the finish step; a second tap sends the same code', async () => {
     const bodies: unknown[] = []
