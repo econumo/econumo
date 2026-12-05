@@ -199,6 +199,29 @@ func TestRequestUserDeletion_RefusedForAMarkedUser(t *testing.T) {
 	}
 }
 
+// goneState reads the user's row as already wiped, as when an operator's wipe
+// committed between the caller's authentication and the row lock.
+type goneState struct{ appuser.DeletionStore }
+
+func (goneState) GetState(context.Context, vo.Id) (model.DeletionState, error) {
+	return model.DeletionState{}, errs.NewNotFound("User not found")
+}
+
+func TestRequestUserDeletion_UserWipedMeanwhile(t *testing.T) {
+	e := newSelfDeleteEnv(t)
+	uid := e.passwordUser(t)
+	e.svc.SetDeletion(goneState{e.store}, e.audit, e.requests, appuser.DeletionConfig{InactiveMonths: 12, DeletionDays: 30})
+
+	_, err := e.svc.RequestUserDeletion(context.Background(), uid, model.RequestUserDeletionRequest{Password: selfDeletePassword})
+	if !isUnauthorized(err) {
+		t.Fatalf("want the fence's Unauthorized, got %v", err)
+	}
+	e.wantNoRequest(t, uid)
+	if len(e.mail.msgs) != 0 {
+		t.Fatalf("a wiped user was sent %d emails", len(e.mail.msgs))
+	}
+}
+
 // A mark drops the request rows, so a code emailed before it confirms nothing.
 func TestConfirmUserDeletion_AfterAMark(t *testing.T) {
 	e := newSelfDeleteEnv(t)

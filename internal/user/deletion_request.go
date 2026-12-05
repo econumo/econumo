@@ -47,10 +47,13 @@ func (s *Service) RequestUserDeletion(ctx context.Context, userID vo.Id, req mod
 		}
 		// A handler that authenticated before a mark committed can read the
 		// user after it, past the generation fence; the mark revoked this
-		// caller, so the answer is the fence's.
+		// caller, so the answer is the fence's. So is a row wiped meanwhile.
 		if s.deletion != nil {
 			st, gerr := s.deletion.GetState(ctx, u.ID)
 			if gerr != nil {
+				if isNotFound(gerr) {
+					return errs.NewUnauthorized("Invalid access token")
+				}
 				return gerr
 			}
 			if st.MarkedAt != nil {

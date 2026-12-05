@@ -686,6 +686,19 @@ func TestReadonlyMayScheduleUserDeletion(t *testing.T) {
 	}
 }
 
+// Removing a connection only takes access away, and someone leaving must be
+// able to stop sharing first; adding people stays a paid write.
+func TestReadonlyMayDeleteConnectionButNotInvite(t *testing.T) {
+	rec, ran := authRequest(t, http.MethodPost, "/api/v1/connection/delete-connection", readonlyStub())
+	if !ran || rec.Code == http.StatusPaymentRequired {
+		t.Fatalf("delete-connection: status = %d, ran = %v, want the handler to run", rec.Code, ran)
+	}
+	rec, ran = authRequest(t, http.MethodPost, "/api/v1/connection/generate-invite", readonlyStub())
+	if ran || rec.Code != http.StatusPaymentRequired {
+		t.Fatalf("generate-invite: status = %d, ran = %v, want 402", rec.Code, ran)
+	}
+}
+
 // Opting out of AI is a privacy choice, so a lapsed user can still make it.
 func TestReadonlyMayUpdateAI(t *testing.T) {
 	rec, ran := authRequest(t, http.MethodPost, "/api/v1/user/update-ai", readonlyStub())
