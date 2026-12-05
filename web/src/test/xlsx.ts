@@ -1,4 +1,5 @@
 // Builds small .xlsx workbooks in tests, so no binary fixture is committed.
+import { XLSX_TYPE } from '@/features/csvImport/xlsx'
 
 export interface ZipInput {
   name: string
@@ -194,8 +195,6 @@ export async function xlsxBytes(input: WorkbookInput): Promise<Uint8Array<ArrayB
   }
   return zipBytes(parts)
 }
-
-export const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 export async function xlsxFile(input: WorkbookInput, name = 'statement.xlsx', type = XLSX_TYPE): Promise<File> {
   return new File([await xlsxBytes(input)], name, { type })

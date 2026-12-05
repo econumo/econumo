@@ -430,17 +430,17 @@
         "choose": "Scegli un file",
         "choose_another": "Scegli un altro file",
         "drop_here": "oppure trascinalo qui",
-        "hint": "Un file di foglio di calcolo (CSV), fino a 10 MB",
+        "hint": "Un file CSV o Excel (.xlsx), fino a 10 MB",
         "ai_notice": "Per riconoscere le colonne, Econumo invia all’IA la prima riga del file.",
         "error": {
           "too_big": "Questo file supera i 10 MB",
           "empty": "Questo file è vuoto",
-          "unreadable": "Questo file non può essere letto come foglio di calcolo (CSV)",
+          "unreadable": "Questo file non può essere letto come foglio di calcolo (CSV o Excel)",
           "unsupported": "Questo file non può essere letto. Scegli un PDF, una foto (JPEG, PNG o WebP), un file di testo o un CSV."
         },
         "none": "Ancora nessun file",
         "reading": "Lettura del file…",
-        "hint_statement": "CSV, PDF, una foto di un estratto conto o un file di testo"
+        "hint_statement": "CSV, Excel, PDF, una foto di un estratto conto o un file di testo"
       },
       "account": {
         "skipped": "{count} riga non ha il nome del conto e verrà saltata | {count} righe non hanno il nome del conto e verranno saltate",
@@ -1720,11 +1720,11 @@
     },
     "import_step": {
       "heading": "Porta la tua cronologia",
-      "text": "Hai un export CSV della tua banca o di un'altra app? Crea conti, categorie e transazioni in un colpo solo.",
-      "choose": "Scegli un file CSV",
+      "text": "Hai un export CSV o Excel della tua banca o di un'altra app? Crea conti, categorie e transazioni in un colpo solo.",
+      "choose": "Scegli un file CSV o Excel",
       "no_file": "Non ne ho uno",
       "drop_here": "oppure trascinalo qui",
-      "not_csv": "Qui si possono importare solo file CSV.",
+      "not_csv": "Qui si possono importare solo file CSV ed Excel (.xlsx).",
       "hint_statement": "Va bene anche un PDF, una foto di un estratto conto o un file di testo: l’IA lo legge dopo il tuo consenso."
     },
     "install_step": {

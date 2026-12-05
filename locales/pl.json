@@ -430,17 +430,17 @@
         "choose": "Wybierz plik",
         "choose_another": "Wybierz inny plik",
         "drop_here": "lub upuść go tutaj",
-        "hint": "Plik arkusza kalkulacyjnego (CSV), do 10 MB",
+        "hint": "Plik CSV lub Excel (.xlsx), do 10 MB",
         "ai_notice": "Aby rozpoznać kolumny, Econumo wysyła pierwszy wiersz pliku do AI.",
         "error": {
           "too_big": "Ten plik jest większy niż 10 MB",
           "empty": "Ten plik jest pusty",
-          "unreadable": "Nie udało się odczytać tego pliku jako arkusza kalkulacyjnego (CSV)",
+          "unreadable": "Nie udało się odczytać tego pliku jako arkusza kalkulacyjnego (CSV lub Excel)",
           "unsupported": "Nie można odczytać tego pliku. Wybierz plik PDF, zdjęcie (JPEG, PNG lub WebP), plik tekstowy lub CSV."
         },
         "none": "Brak pliku",
         "reading": "Czytanie pliku…",
-        "hint_statement": "CSV, PDF, zdjęcie wyciągu lub plik tekstowy"
+        "hint_statement": "CSV, Excel, PDF, zdjęcie wyciągu lub plik tekstowy"
       },
       "account": {
         "skipped": "{count} wiersz nie ma nazwy konta i zostanie pominięty | {count} wiersze nie mają nazwy konta i zostaną pominięte | {count} wierszy nie ma nazwy konta i zostanie pominiętych",
@@ -1720,11 +1720,11 @@
     },
     "import_step": {
       "heading": "Przenieś swoją historię",
-      "text": "Masz eksport CSV z banku lub innej aplikacji? Utworzy konta, kategorie i transakcje za jednym razem.",
-      "choose": "Wybierz plik CSV",
+      "text": "Masz eksport CSV lub Excel z banku lub innej aplikacji? Utworzy konta, kategorie i transakcje za jednym razem.",
+      "choose": "Wybierz plik CSV lub Excel",
       "no_file": "Nie mam",
       "drop_here": "lub upuść go tutaj",
-      "not_csv": "Tutaj można importować tylko pliki CSV.",
+      "not_csv": "Tutaj można importować tylko pliki CSV i Excel (.xlsx).",
       "hint_statement": "Może to być też PDF, zdjęcie wyciągu lub plik tekstowy: AI odczyta go po wyrażeniu zgody."
     },
     "install_step": {

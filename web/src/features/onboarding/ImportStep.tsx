@@ -57,7 +57,7 @@ export function ImportStep({ onDone, onSkip, onImportResult }: StepBodyProps) {
     const file = e.dataTransfer.files[0]
     if (!file) return
     const route = routeFile(file)
-    if (route !== 'csv' && !(route === 'statement' && statementsOffered)) {
+    if (route !== 'csv' && route !== 'xlsx' && !(route === 'statement' && statementsOffered)) {
       setNotCsv(true)
       return
     }

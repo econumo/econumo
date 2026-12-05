@@ -430,17 +430,17 @@
         "choose": "Escolher um ficheiro",
         "choose_another": "Escolher outro ficheiro",
         "drop_here": "ou largue-o aqui",
-        "hint": "Um ficheiro de folha de cálculo (CSV), até 10 MB",
+        "hint": "Um ficheiro CSV ou Excel (.xlsx), até 10 MB",
         "ai_notice": "Para reconhecer as colunas, o Econumo envia a primeira linha do ficheiro à IA.",
         "error": {
           "too_big": "Este ficheiro tem mais de 10 MB",
           "empty": "Este ficheiro está vazio",
-          "unreadable": "Não foi possível ler este ficheiro como folha de cálculo (CSV)",
+          "unreadable": "Não foi possível ler este ficheiro como folha de cálculo (CSV ou Excel)",
           "unsupported": "Não é possível ler este ficheiro. Escolha um PDF, uma fotografia (JPEG, PNG ou WebP), um ficheiro de texto ou um CSV."
         },
         "none": "Ainda sem ficheiro",
         "reading": "A ler o seu ficheiro…",
-        "hint_statement": "CSV, PDF, uma fotografia de um extrato ou um ficheiro de texto"
+        "hint_statement": "CSV, Excel, PDF, uma fotografia de um extrato ou um ficheiro de texto"
       },
       "account": {
         "skipped": "{count} linha não tem nome de conta e será ignorada | {count} linhas não têm nome de conta e serão ignoradas",
@@ -1720,11 +1720,11 @@
     },
     "import_step": {
       "heading": "Traga o seu histórico",
-      "text": "Tem uma exportação CSV do seu banco ou de outra app? Ela cria contas, categorias e transações de uma só vez.",
-      "choose": "Escolher um ficheiro CSV",
+      "text": "Tem uma exportação CSV ou Excel do seu banco ou de outra app? Ela cria contas, categorias e transações de uma só vez.",
+      "choose": "Escolher um ficheiro CSV ou Excel",
       "no_file": "Não tenho",
       "drop_here": "ou largue-o aqui",
-      "not_csv": "Aqui só é possível importar ficheiros CSV.",
+      "not_csv": "Aqui só é possível importar ficheiros CSV e Excel (.xlsx).",
       "hint_statement": "Também serve um PDF, uma fotografia de um extrato ou um ficheiro de texto: a IA lê-o depois de dar o seu consentimento."
     },
     "install_step": {

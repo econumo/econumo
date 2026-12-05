@@ -430,17 +430,17 @@
         "choose": "Choose a file",
         "choose_another": "Choose another file",
         "drop_here": "or drop it here",
-        "hint": "A spreadsheet file (CSV), up to 10 MB",
+        "hint": "A CSV or Excel (.xlsx) file, up to 10 MB",
         "ai_notice": "To recognize the columns, Econumo sends the file's first row to AI.",
         "error": {
           "too_big": "This file is larger than 10 MB",
           "empty": "This file is empty",
-          "unreadable": "This file couldn't be read as a spreadsheet (CSV)",
+          "unreadable": "This file couldn't be read as a spreadsheet (CSV or Excel)",
           "unsupported": "This file can't be read. Choose a PDF, a photo (JPEG, PNG or WebP), a text file or a CSV."
         },
         "none": "No file yet",
         "reading": "Reading your file…",
-        "hint_statement": "CSV, PDF, a photo of a statement or a text file"
+        "hint_statement": "CSV, Excel, PDF, a photo of a statement or a text file"
       },
       "account": {
         "skipped": "{count} row has no account name and will be skipped | {count} rows have no account name and will be skipped",
@@ -1720,11 +1720,11 @@
     },
     "import_step": {
       "heading": "Bring in your history",
-      "text": "Have a CSV export from your bank or another app? It creates accounts, categories and transactions in one go.",
-      "choose": "Choose a CSV file",
+      "text": "Have a CSV or Excel export from your bank or another app? It creates accounts, categories and transactions in one go.",
+      "choose": "Choose a CSV or Excel file",
       "no_file": "I don't have one",
       "drop_here": "or drop it here",
-      "not_csv": "Only CSV files can be imported here.",
+      "not_csv": "Only CSV and Excel (.xlsx) files can be imported here.",
       "hint_statement": "A PDF, a photo of a statement or a text file works too: AI reads it once you agree."
     },
     "install_step": {

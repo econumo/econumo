@@ -21,7 +21,8 @@ import { profileColumns, type ColumnProfile } from './columns'
 import { withAccountCurrencies } from './fileCurrency'
 import { applyAiGuess, initialAnswers, isEconumoExport, redetectFormats } from './guess'
 import { readCsvFile, type ParsedFile } from './parse'
-import { prepareStatementUpload, readsAsTable, routeFile, STATEMENT_ACCEPT, statementAnswers, statementKind, statementToParsed, type StatementInfo } from './statement'
+import { readXlsxFile } from './xlsx'
+import { prepareStatementUpload, readsAsTable, routeFile, STATEMENT_ACCEPT, TABLE_ACCEPT, statementAnswers, statementKind, statementToParsed, type StatementInfo } from './statement'
 import { StatementConsent } from './StatementConsent'
 import { useStatementRead } from './useStatementRead'
 import { useStatementsOffered } from './useStatementsOffered'
@@ -166,7 +167,20 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     // picking the file again is how the user tries again after the accounts failed to load
     if (accountsQuery.isError) void accountsQuery.refetch()
     const token = readToken.current
-    const kind = routeFile(picked) === 'statement' ? statementKind(picked) : null
+    const route = routeFile(picked)
+    // a workbook is read here, AI or not, online or not, and goes on exactly like a CSV
+    if (route === 'xlsx') {
+      const parsed = await readXlsxFile(picked)
+      if (token !== readToken.current) return
+      if ('error' in parsed) {
+        setFileError(parsed.error)
+        return
+      }
+      setLoaded({ file: parsed, fileName: picked.name, profiles: profileColumns(parsed) })
+      trackEvent(METRICS.TRANSACTION_IMPORT_XLSX_READ)
+      return
+    }
+    const kind = route === 'statement' ? statementKind(picked) : null
     const offerStatement = async (readKind: StatementInfo['kind']) => {
       const prepared = await prepareStatementUpload(picked)
       if (token !== readToken.current) return
@@ -548,7 +562,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
             error={fileError}
             serverError={statement.error}
             aiNotice={online && !isExport && statement.pending === null && !loaded?.statement && isAiEnabled() && userAiImportFilesActive(user)}
-            accept={statementsOffered ? STATEMENT_ACCEPT : undefined}
+            accept={statementsOffered ? STATEMENT_ACCEPT : TABLE_ACCEPT}
             statements={statementsOffered}
             onCancelReading={statement.reading ? reset : undefined}
             onFile={(f) => void handleFile(f)}

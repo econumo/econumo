@@ -1,14 +1,15 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { delay, http, HttpResponse } from 'msw'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { readMultipart, server } from '@/test/msw'
 import { coreHandlers, fixtureAccounts, fixtureEur, fixtureUsd, fixtureUser } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { queryKeys } from '@/app/queryKeys'
 import { finishImportStep } from '@/features/onboarding/finishImport'
 import { ImportWizard } from './ImportWizard'
-import { STATEMENT_ACCEPT } from './statement'
+import { xlsxFile } from '@/test/xlsx'
+import { STATEMENT_ACCEPT, TABLE_ACCEPT } from './statement'
 
 vi.mock('@/features/onboarding/finishImport', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/onboarding/finishImport')>()
@@ -885,6 +886,75 @@ it('a visible folder made by an attempt whose answer was lost is not made again'
   expect(made[0]).toMatchObject({ folderId: 'f-new' })
 })
 
+describe('Excel workbooks', () => {
+  const BANK_SHEET = {
+    xfs: [0, 14],
+    columnStyles: { 0: 1 },
+    rows: [
+      ['Booking date', 'Amount', 'Details'],
+      [46024, -5.5, 'Coffee'],
+      [46025, 100, 'Salary'],
+    ],
+  }
+
+  it('a workbook lands on the Account step like a CSV, read on the device, and is counted', async () => {
+    renderWizard({ initialFile: await xlsxFile(BANK_SHEET, 'bank.xlsx') })
+    expect(await screen.findByRole('heading', { name: 'Which account are these transactions from?' })).toBeInTheDocument()
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_XLSX_READ)
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_STATEMENT_READ, expect.anything())
+  })
+
+  it('with AI on, a workbook takes the CSV path: the column guess is asked, never a statement read', async () => {
+    window.econumoConfig = { AI_ENABLED: true, AI_STATEMENTS_ENABLED: true }
+    const calls = { read: 0, columns: 0 }
+    let sent = ''
+    server.use(
+      http.get('*/api/v1/transaction/suggest-import-columns', ({ request }) => {
+        calls.columns++
+        sent = new URL(request.url).searchParams.get('columns') ?? ''
+        return HttpResponse.json({ success: true, message: '', data: { roles: BANK_ROLES } })
+      }),
+      http.post('*/api/v1/transaction/read-statement', () => {
+        calls.read++
+        return HttpResponse.json({ success: false, message: '', code: 400, errors: {} }, { status: 400 })
+      }),
+    )
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    client.setQueryData(queryKeys.user, fixtureUser)
+    renderWizard({ client, initialFile: await xlsxFile(BANK_SHEET, 'bank.xlsx') })
+    await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_AI_GUESS))
+    expect(screen.queryByRole('dialog', { name: 'Read this statement with AI?' })).not.toBeInTheDocument()
+    expect(calls).toEqual({ read: 0, columns: 1 })
+    // the date column is sent as a date, its serial number never
+    const columns = JSON.parse(sent) as { name: string; type: string }[]
+    expect(columns.map((c) => c.name)).toEqual(['Booking date', 'Amount', 'Details'])
+    expect(columns[0].type).toBe('date')
+  })
+
+  it('reads a workbook offline', async () => {
+    renderWizard()
+    const input = await screen.findByLabelText('Choose a file')
+    act(() => onlineManager.setOnline(false))
+    onTestFinished(() => act(() => onlineManager.setOnline(true)))
+    await userEvent.setup().upload(input, await xlsxFile(BANK_SHEET, 'bank.xlsx'))
+    expect(await screen.findByRole('heading', { name: 'Which account are these transactions from?' })).toBeInTheDocument()
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_XLSX_READ)
+  })
+
+  it('a broken workbook says it could not be read and is not counted', async () => {
+    renderWizard({ initialFile: new File(['not a zip'], 'bank.xlsx') })
+    expect(await screen.findByRole('alert')).toHaveTextContent("This file couldn't be read as a spreadsheet (CSV or Excel)")
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_XLSX_READ)
+  })
+
+  it('an old .xls is not read', async () => {
+    const xls = new File([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0, 0, 0])], 'old.xls', { type: 'application/vnd.ms-excel' })
+    renderWizard({ initialFile: xls })
+    expect(await screen.findByRole('alert')).toHaveTextContent("This file couldn't be read as a spreadsheet (CSV or Excel)")
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_XLSX_READ)
+  })
+})
+
 describe('statement files', () => {
   const STATEMENT = {
     rows: [['2026-01-02', 'Coffee', '-5.50'], ['2026-01-03', 'Salary', '100.00']] as [string, string, string][],
@@ -1131,7 +1201,7 @@ describe('statement files', () => {
       return HttpResponse.json({})
     }))
     renderWizard({ initialFile: pdf() })
-    expect(await screen.findByRole('alert')).toHaveTextContent("This file couldn't be read as a spreadsheet (CSV)")
+    expect(await screen.findByRole('alert')).toHaveTextContent("This file couldn't be read as a spreadsheet (CSV or Excel)")
     expect(screen.queryByRole('dialog', { name: 'Read this statement with AI?' })).not.toBeInTheDocument()
     expect(calls.read).toBe(0)
   })
@@ -1154,13 +1224,13 @@ describe('statement files', () => {
         <ImportWizard open onClose={() => {}} onComplete={vi.fn()} />
       </QueryClientProvider>,
     )
-    expect(await screen.findByLabelText('Choose a file')).toHaveAttribute('accept', '.csv,text/csv')
-    expect(screen.getByText('A spreadsheet file (CSV), up to 10 MB')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Choose a file')).toHaveAttribute('accept', TABLE_ACCEPT)
+    expect(screen.getByText('A CSV or Excel (.xlsx) file, up to 10 MB')).toBeInTheDocument()
     unmount()
     withStatements()
     renderWizard()
     await waitFor(() => expect(screen.getByLabelText('Choose a file')).toHaveAttribute('accept', STATEMENT_ACCEPT))
-    expect(screen.getByText('CSV, PDF, a photo of a statement or a text file')).toBeInTheDocument()
+    expect(screen.getByText('CSV, Excel, PDF, a photo of a statement or a text file')).toBeInTheDocument()
   })
 
   it('a new account for a USD statement is made in USD, whatever the user’s own currency', async () => {

@@ -430,17 +430,17 @@
         "choose": "Choisir un fichier",
         "choose_another": "Choisir un autre fichier",
         "drop_here": "ou déposez-le ici",
-        "hint": "Un fichier tableur (CSV), jusqu’à 10 Mo",
+        "hint": "Un fichier CSV ou Excel (.xlsx), jusqu’à 10 Mo",
         "ai_notice": "Pour reconnaître les colonnes, Econumo envoie la première ligne du fichier à l’IA.",
         "error": {
           "too_big": "Ce fichier dépasse 10 Mo",
           "empty": "Ce fichier est vide",
-          "unreadable": "Ce fichier n’a pas pu être lu comme un tableur (CSV)",
+          "unreadable": "Ce fichier n’a pas pu être lu comme un tableur (CSV ou Excel)",
           "unsupported": "Ce fichier ne peut pas être lu. Choisissez un PDF, une photo (JPEG, PNG ou WebP), un fichier texte ou un CSV."
         },
         "none": "Pas encore de fichier",
         "reading": "Lecture de votre fichier…",
-        "hint_statement": "CSV, PDF, une photo de relevé ou un fichier texte"
+        "hint_statement": "CSV, Excel, PDF, une photo de relevé ou un fichier texte"
       },
       "account": {
         "skipped": "{count} ligne n’a pas de nom de compte et sera ignorée | {count} lignes n’ont pas de nom de compte et seront ignorées",
@@ -1720,11 +1720,11 @@
     },
     "import_step": {
       "heading": "Importez votre historique",
-      "text": "Vous avez un export CSV de votre banque ou d'une autre appli ? Il crée comptes, catégories et transactions en une seule fois.",
-      "choose": "Choisir un fichier CSV",
+      "text": "Vous avez un export CSV ou Excel de votre banque ou d'une autre appli ? Il crée comptes, catégories et transactions en une seule fois.",
+      "choose": "Choisir un fichier CSV ou Excel",
       "no_file": "Je n'en ai pas",
       "drop_here": "ou déposez-le ici",
-      "not_csv": "Seuls les fichiers CSV peuvent être importés ici.",
+      "not_csv": "Seuls les fichiers CSV et Excel (.xlsx) peuvent être importés ici.",
       "hint_statement": "Un PDF, une photo de relevé ou un fichier texte conviennent aussi : l’IA le lit une fois que vous avez donné votre accord."
     },
     "install_step": {

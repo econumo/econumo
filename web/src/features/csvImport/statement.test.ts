@@ -37,6 +37,12 @@ describe('routeFile', () => {
     [file('bank.csv', 'text/plain'), 'csv'],
     [file('photo.txt', 'image/png'), 'statement'],
     [file('a.pdf', 'application/octet-stream'), 'statement'],
+    [file('Bank.XLSX'), 'xlsx'],
+    [file('export', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), 'xlsx'],
+    [file('bank.xlsx', 'application/zip'), 'xlsx'],
+    [file('bank.xlsx', 'application/octet-stream'), 'xlsx'],
+    [file('old.xls'), 'other'],
+    [file('old.xls', 'application/vnd.ms-excel'), 'other'],
   ])('%#', (f, route) => {
     expect(routeFile(f)).toBe(route)
   })
