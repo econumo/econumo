@@ -1,0 +1,114 @@
+-- name: InsertNotification :exec
+INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: GetNotification :one
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
+FROM notifications
+WHERE id = ?;
+
+-- name: ListNotificationsByUser :many
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
+FROM notifications
+WHERE user_id = ?
+ORDER BY first_seen_at, id;
+
+-- name: ListNotificationsByUserStates :many
+-- states is a JSON array of state names.
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
+FROM notifications
+WHERE user_id = ? AND state IN (SELECT value FROM json_each(sqlc.arg(states)))
+ORDER BY first_seen_at, id;
+
+-- name: UpdateNotification :execrows
+UPDATE notifications
+SET kind = ?, state = ?, account_id = ?, payment_kind = ?, payment_id = ?, due_at_key = ?, payment_date = ?, amount = ?, needed = ?, first_seen_at = ?, activated_at = ?, resolved_at = ?, updated_at = ?
+WHERE id = ?;
+
+-- name: LockNotificationRow :exec
+SELECT id FROM notifications WHERE id = ?;
+
+-- name: RekeyNotification :execrows
+-- A posted recurring template becomes a transaction: the row keeps its state
+-- and deliveries and only changes identity.
+UPDATE notifications
+SET payment_kind = 'transaction', payment_id = ?, due_at_key = ''
+WHERE payment_kind = 'recurring' AND payment_id = ? AND due_at_key = ?;
+
+-- name: DeleteStaleNotificationCandidates :exec
+DELETE FROM notifications WHERE state = 'candidate' AND first_seen_at < ?;
+
+-- name: DeleteOrphanNotifications :exec
+DELETE FROM notifications
+WHERE (payment_kind = 'transaction' AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = notifications.payment_id))
+   OR (payment_kind = 'recurring' AND NOT EXISTS (SELECT 1 FROM recurring_transactions r WHERE r.id = notifications.payment_id));
+
+-- name: DeleteExpiredNotificationDeliveries :exec
+-- Run before ClearExpiredNotificationFacts: it selects by payment_date.
+DELETE FROM notification_deliveries
+WHERE notification_id IN (SELECT id FROM notifications WHERE payment_date IS NOT NULL AND payment_date < ?);
+
+-- name: ClearExpiredNotificationFacts :exec
+UPDATE notifications
+SET amount = NULL, needed = NULL, payment_date = NULL, updated_at = ?
+WHERE payment_date IS NOT NULL AND payment_date < ?;
+
+-- name: InsertNotificationDelivery :exec
+INSERT INTO notification_deliveries (notification_id, channel, link_id, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: GetNotificationDelivery :one
+SELECT notification_id, channel, link_id, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
+FROM notification_deliveries
+WHERE notification_id = ? AND channel = ?;
+
+-- name: ListNotificationDeliveries :many
+SELECT notification_id, channel, link_id, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
+FROM notification_deliveries
+WHERE notification_id = ?
+ORDER BY channel;
+
+-- name: ListDueNotificationDeliveries :many
+SELECT notification_id, channel, link_id, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
+FROM notification_deliveries
+WHERE status = 'pending' AND next_attempt_at <= ?
+ORDER BY next_attempt_at, notification_id
+LIMIT ?;
+
+-- name: ClaimNotificationDelivery :execrows
+UPDATE notification_deliveries
+SET status = 'sending', claim_id = ?, claim_until = ?
+WHERE notification_id = ? AND channel = ? AND status = 'pending' AND next_attempt_at <= ?;
+
+-- name: FinishNotificationDelivery :execrows
+-- Fenced by claim_id: a delivery re-claimed after an expiry is not touched.
+UPDATE notification_deliveries
+SET status = ?, attempts = ?, next_attempt_at = ?, claim_until = NULL, error_kind = ?, sent_at = ?
+WHERE notification_id = ? AND channel = ? AND claim_id = ?;
+
+-- name: ExpireNotificationClaims :exec
+-- The process that held the claim may have sent the message.
+UPDATE notification_deliveries
+SET status = 'unknown', claim_until = NULL, error_kind = 'claim_expired'
+WHERE status = 'sending' AND claim_until < ?;
+
+-- name: SkipPendingDeliveriesForLink :exec
+UPDATE notification_deliveries SET status = 'skipped' WHERE link_id = ? AND status = 'pending';
+
+-- name: AcquireNotificationLease :one
+UPDATE notification_worker_lease
+SET owner = ?, generation = generation + 1, expires_at = ?
+WHERE id = 1 AND (expires_at <= ? OR owner = ?)
+RETURNING generation;
+
+-- name: RenewNotificationLease :execrows
+UPDATE notification_worker_lease
+SET expires_at = ?
+WHERE id = 1 AND owner = ? AND generation = ? AND expires_at > ?;
+
+-- name: FenceNotificationLease :execrows
+-- A write that takes the row lock held until COMMIT: a takeover cannot slip in
+-- between the check and the caller's writes.
+UPDATE notification_worker_lease
+SET expires_at = expires_at
+WHERE id = 1 AND owner = ? AND generation = ? AND expires_at > ?;

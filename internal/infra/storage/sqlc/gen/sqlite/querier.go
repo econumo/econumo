@@ -11,11 +11,15 @@ import (
 
 type Querier interface {
 	AccountOwnerID(ctx context.Context, id string) (string, error)
+	AcquireNotificationLease(ctx context.Context, arg AcquireNotificationLeaseParams) (int64, error)
 	AddAccountToFolder(ctx context.Context, arg AddAccountToFolderParams) error
 	AddBudgetAccount(ctx context.Context, arg AddBudgetAccountParams) error
 	AddEnvelopeCategory(ctx context.Context, arg AddEnvelopeCategoryParams) error
+	BumpTelegramPairingAttempts(ctx context.Context, id string) (int16, error)
 	BumpUserCredentialsGeneration(ctx context.Context, id string) (int64, error)
+	ClaimNotificationDelivery(ctx context.Context, arg ClaimNotificationDeliveryParams) (int64, error)
 	ClaimOAuthClient(ctx context.Context, arg ClaimOAuthClientParams) (int64, error)
+	ClearExpiredNotificationFacts(ctx context.Context, arg ClearExpiredNotificationFactsParams) error
 	// A hand edit that changed the transaction: nobody but the user
 	// classified it any more.
 	ClearImportTransactionLinksAssignedBy(ctx context.Context, transactionID *string) error
@@ -25,6 +29,7 @@ type Querier interface {
 	// Single use: the DELETE is the read, so two concurrent exchanges of one code
 	// cannot both get a row.
 	ConsumeOAuthCode(ctx context.Context, codeHash string) (OauthAuthorizationCode, error)
+	ConsumeTelegramLinkCode(ctx context.Context, arg ConsumeTelegramLinkCodeParams) (ConsumeTelegramLinkCodeRow, error)
 	// The confirm path's evidence and its consumption are the same row: taking it
 	// row-counted is how a confirmation learns that the reclaim (or a concurrent
 	// confirm) already took the grant.
@@ -73,8 +78,12 @@ type Querier interface {
 	DeleteDebt(ctx context.Context, id string) error
 	DeleteDebtRateChange(ctx context.Context, arg DeleteDebtRateChangeParams) (int64, error)
 	DeleteDebtSnapshot(ctx context.Context, id string) error
+	// Run before ClearExpiredNotificationFacts: it selects by payment_date.
+	DeleteExpiredNotificationDeliveries(ctx context.Context, paymentDate *time.Time) error
 	DeleteExpiredOAuthHandoffs(ctx context.Context, expiresAt time.Time) (int64, error)
 	DeleteExpiredOAuthStates(ctx context.Context, expiresAt time.Time) (int64, error)
+	DeleteExpiredTelegramLinkCodes(ctx context.Context, expiresAt time.Time) error
+	DeleteExpiredTelegramPairings(ctx context.Context, expiresAt time.Time) error
 	DeleteFolder(ctx context.Context, id string) error
 	DeleteHiddenCurrency(ctx context.Context, arg DeleteHiddenCurrencyParams) error
 	DeleteIdempotencyKey(ctx context.Context, arg DeleteIdempotencyKeyParams) error
@@ -98,6 +107,7 @@ type Querier interface {
 	DeleteOAuthHandoffsByUserProvider(ctx context.Context, arg DeleteOAuthHandoffsByUserProviderParams) (int64, error)
 	DeleteOAuthState(ctx context.Context, stateHash string) (int64, error)
 	DeleteOAuthStatesByLinkUser(ctx context.Context, linkUserID *string) (int64, error)
+	DeleteOrphanNotifications(ctx context.Context) error
 	// Transactions referencing this payee have payee_id set to NULL via the ON
 	// DELETE SET NULL FK, matching the PHP delete behaviour.
 	DeletePayee(ctx context.Context, id string) error
@@ -107,9 +117,18 @@ type Querier interface {
 	// idempotent and never duplicates a pair.
 	DeleteRecurringLabels(ctx context.Context, recurringTransactionID string) error
 	DeleteRecurringTransaction(ctx context.Context, id string) error
+	DeleteStaleNotificationCandidates(ctx context.Context, firstSeenAt time.Time) error
 	// Transactions referencing this tag have tag_id set to NULL via the ON DELETE
 	// SET NULL FK, matching the PHP delete behaviour.
 	DeleteTag(ctx context.Context, id string) error
+	DeleteTelegramBotState(ctx context.Context, botID int64) error
+	DeleteTelegramLink(ctx context.Context, id string) error
+	DeleteTelegramLinkByChat(ctx context.Context, chatID int64) error
+	DeleteTelegramLinkByUser(ctx context.Context, userID string) error
+	DeleteTelegramLinkCodeByUser(ctx context.Context, userID string) error
+	DeleteTelegramPairing(ctx context.Context, id string) error
+	DeleteTelegramPairingByUser(ctx context.Context, userID string) error
+	DeleteTelegramPairingsForChat(ctx context.Context, arg DeleteTelegramPairingsForChatParams) error
 	DeleteTransaction(ctx context.Context, id string) error
 	// Link rows between a transaction and its reporting labels. Writes are
 	// delete-then-insert inside the caller's transaction, so a re-save is
@@ -131,6 +150,13 @@ type Querier interface {
 	// engine date-format differences.
 	DeleteUserPasswordRequestsByUser(ctx context.Context, userID string) error
 	ExistsUserByEmail(ctx context.Context, arg ExistsUserByEmailParams) (int64, error)
+	// The process that held the claim may have sent the message.
+	ExpireNotificationClaims(ctx context.Context, claimUntil *time.Time) error
+	// A write that takes the row lock held until COMMIT: a takeover cannot slip in
+	// between the check and the caller's writes.
+	FenceNotificationLease(ctx context.Context, arg FenceNotificationLeaseParams) (int64, error)
+	// Fenced by claim_id: a delivery re-claimed after an expiry is not touched.
+	FinishNotificationDelivery(ctx context.Context, arg FinishNotificationDeliveryParams) (int64, error)
 	// Joins users for access_level/access_until so per-request auth can report
 	// the caller's effective access level in the same round trip. This does NOT
 	// reuse the is_active shortcut (see GetAccessTokenByHash's Go caller): a
@@ -302,6 +328,8 @@ type Querier interface {
 	// Per currency with stored rates: its latest rate before a date, else its first.
 	// Fills a period's gaps, since rate histories start and stop at different dates.
 	GetNearestCurrencyRates(ctx context.Context, arg GetNearestCurrencyRatesParams) ([]GetNearestCurrencyRatesRow, error)
+	GetNotification(ctx context.Context, id string) (Notification, error)
+	GetNotificationDelivery(ctx context.Context, arg GetNotificationDeliveryParams) (NotificationDelivery, error)
 	GetOAuthClient(ctx context.Context, id string) (OauthClient, error)
 	GetOAuthCode(ctx context.Context, codeHash string) (OauthAuthorizationCode, error)
 	GetOAuthGrant(ctx context.Context, id string) (OauthGrant, error)
@@ -338,6 +366,10 @@ type Querier interface {
 	// (self + DISTINCT owners of accounts granted via accounts_access), ordered by
 	// position. The user id is repeated positionally -> two-field Params struct.
 	GetTagListView(ctx context.Context, arg GetTagListViewParams) ([]Tag, error)
+	GetTelegramBotState(ctx context.Context, botID int64) (TelegramBotState, error)
+	GetTelegramLinkByChat(ctx context.Context, arg GetTelegramLinkByChatParams) (TelegramLink, error)
+	GetTelegramLinkByUser(ctx context.Context, userID string) (TelegramLink, error)
+	GetTelegramPairingByUser(ctx context.Context, userID string) (TelegramPairing, error)
 	// Write + read queries for the transaction module (SQLite). A transaction
 	// belongs to a user + account, has a type (0 expense, 1 income, 2 transfer),
 	// an amount, an optional recipient account + amount (transfers), and optional
@@ -439,6 +471,8 @@ type Querier interface {
 	InsertImportSuggestion(ctx context.Context, arg InsertImportSuggestionParams) error
 	InsertImportSuggestionLink(ctx context.Context, arg InsertImportSuggestionLinkParams) error
 	InsertImportTransactionLink(ctx context.Context, arg InsertImportTransactionLinkParams) error
+	InsertNotification(ctx context.Context, arg InsertNotificationParams) error
+	InsertNotificationDelivery(ctx context.Context, arg InsertNotificationDeliveryParams) error
 	// Same generation fence as InsertAccessTokenIfGeneration, for tokens minted
 	// by the MCP OAuth server; grant_id lets a grant revoke drop them all.
 	InsertOAuthAccessTokenIfGeneration(ctx context.Context, arg InsertOAuthAccessTokenIfGenerationParams) (int64, error)
@@ -456,6 +490,7 @@ type Querier interface {
 	// (GetOperationId) so a duplicate create is rejected.
 	InsertOperationId(ctx context.Context, arg InsertOperationIdParams) error
 	InsertRecurringLabel(ctx context.Context, arg InsertRecurringLabelParams) error
+	InsertTelegramLink(ctx context.Context, arg InsertTelegramLinkParams) error
 	InsertTransactionLabel(ctx context.Context, arg InsertTransactionLabelParams) error
 	InsertUser(ctx context.Context, arg InsertUserParams) error
 	InsertUserCurrency(ctx context.Context, arg InsertUserCurrencyParams) error
@@ -551,6 +586,7 @@ type Querier interface {
 	ListCurrencyCodes(ctx context.Context) ([]ListCurrencyCodesRow, error)
 	ListDebtsByBudget(ctx context.Context, budgetID string) ([]Debt, error)
 	ListDeletedAccounts(ctx context.Context) ([]Account, error)
+	ListDueNotificationDeliveries(ctx context.Context, arg ListDueNotificationDeliveriesParams) ([]NotificationDelivery, error)
 	ListEnvelopeCategoryIDs(ctx context.Context, budgetEnvelopeID string) ([]string, error)
 	// Read-side query for the transaction CSV export (SQLite). Returns the user's
 	// accessible accounts (own + shared via accounts_access, not deleted) with their
@@ -590,6 +626,10 @@ type Querier interface {
 	// The owner's labels ordered by sort key; used by move-label (load, place the
 	// moved row, save it) and as the basis for the returned list.
 	ListLabelsByOwner(ctx context.Context, userID string) ([]Label, error)
+	ListNotificationDeliveries(ctx context.Context, notificationID string) ([]NotificationDelivery, error)
+	ListNotificationsByUser(ctx context.Context, userID string) ([]Notification, error)
+	// states is a JSON array of state names.
+	ListNotificationsByUserStates(ctx context.Context, userID string) ([]Notification, error)
 	ListOAuthClientGrants(ctx context.Context, clientID string) ([]OauthGrant, error)
 	ListOAuthClients(ctx context.Context) ([]OauthClient, error)
 	ListOpenImportSuggestionLinksByUser(ctx context.Context, userID string) ([]ImportSuggestionLink, error)
@@ -634,6 +674,7 @@ type Querier interface {
 	// form is used to keep the parameter visible to codegen.
 	ListUserIDsMissingOption(ctx context.Context, name string) ([]string, error)
 	LockImportSuggestion(ctx context.Context, id string) (int64, error)
+	LockNotificationRow(ctx context.Context, id string) error
 	// A no-op UPDATE so the operator transaction takes the write lock before it
 	// reads: a read first would leave it holding SHARED while a token exchange
 	// holds RESERVED, and neither could commit (database is locked).
@@ -658,6 +699,9 @@ type Querier interface {
 	PurgeExpiredOAuthCodes(ctx context.Context, expiresAt time.Time) error
 	PurgeIdempotencyKeys(ctx context.Context, createdAt time.Time) error
 	PurgeUnusedOAuthClients(ctx context.Context, createdAt time.Time) (int64, error)
+	PutTelegramBotState(ctx context.Context, arg PutTelegramBotStateParams) error
+	PutTelegramLinkCode(ctx context.Context, arg PutTelegramLinkCodeParams) error
+	PutTelegramPairing(ctx context.Context, arg PutTelegramPairingParams) error
 	// The operation_requests_ids idempotency queries moved to operations.sql (shared
 	// across modules that take a client-supplied operation id).
 	// The recurring half of ReassignCategoryTransactions. Its absence is what made
@@ -681,11 +725,15 @@ type Querier interface {
 	// collides on the (transaction_id, label_id) primary key. The source rows
 	// themselves cascade away when the label is deleted.
 	ReassignTransactionLabels(ctx context.Context, arg ReassignTransactionLabelsParams) error
+	// A posted recurring template becomes a transaction: the row keeps its state
+	// and deliveries and only changes identity.
+	RekeyNotification(ctx context.Context, arg RekeyNotificationParams) (int64, error)
 	RemoveAccountFromAllFolders(ctx context.Context, accountID string) error
 	RemoveAccountFromFolder(ctx context.Context, arg RemoveAccountFromFolderParams) error
 	RemoveBudgetAccount(ctx context.Context, arg RemoveBudgetAccountParams) error
 	RemoveBudgetAccountsOwnedBy(ctx context.Context, arg RemoveBudgetAccountsOwnedByParams) error
 	RemoveEnvelopeCategory(ctx context.Context, arg RemoveEnvelopeCategoryParams) error
+	RenewNotificationLease(ctx context.Context, arg RenewNotificationLeaseParams) (int64, error)
 	// A compare-and-set on the icon of a live account: one whose icon changed since
 	// it was read, or that was deleted, is left alone and nothing is written.
 	ReplaceAccountIcon(ctx context.Context, arg ReplaceAccountIconParams) (int64, error)
@@ -725,6 +773,7 @@ type Querier interface {
 	SetUserEmail(ctx context.Context, arg SetUserEmailParams) error
 	ShareLockOAuthClient(ctx context.Context, id string) (string, error)
 	ShowGlobalCurrencies(ctx context.Context, userID string) error
+	SkipPendingDeliveriesForLink(ctx context.Context, linkID string) error
 	// Currencies are never removed: accounts.currency_id and transactions.account_id
 	// both cascade, so a DELETE would destroy account and transaction history.
 	SoftDeleteCurrency(ctx context.Context, id string) error
@@ -748,6 +797,7 @@ type Querier interface {
 	UpdateImportRun(ctx context.Context, arg UpdateImportRunParams) error
 	UpdateImportSource(ctx context.Context, arg UpdateImportSourceParams) error
 	UpdateImportTransactionLink(ctx context.Context, arg UpdateImportTransactionLinkParams) error
+	UpdateNotification(ctx context.Context, arg UpdateNotificationParams) (int64, error)
 	// The confirm-email-change path writes ONLY the email columns, under the
 	// generation it read after taking the user row's lock, so a stale aggregate can
 	// never be saved over an account a reset has just reclaimed.

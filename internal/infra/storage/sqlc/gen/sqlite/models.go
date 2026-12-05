@@ -391,6 +391,44 @@ type MessengerMessage struct {
 	DeliveredAt *time.Time
 }
 
+type Notification struct {
+	ID          string
+	UserID      string
+	Kind        string
+	State       string
+	AccountID   string
+	PaymentKind string
+	PaymentID   string
+	DueAtKey    string
+	PaymentDate *time.Time
+	Amount      *string
+	Needed      *string
+	FirstSeenAt time.Time
+	ActivatedAt *time.Time
+	ResolvedAt  *time.Time
+	UpdatedAt   time.Time
+}
+
+type NotificationDelivery struct {
+	NotificationID string
+	Channel        string
+	LinkID         string
+	Status         string
+	Attempts       int16
+	NextAttemptAt  time.Time
+	ClaimID        string
+	ClaimUntil     *time.Time
+	ErrorKind      string
+	SentAt         *time.Time
+}
+
+type NotificationWorkerLease struct {
+	ID         int16
+	Owner      string
+	Generation int64
+	ExpiresAt  time.Time
+}
+
 type OauthAuthorizationCode struct {
 	CodeHash              string
 	ClientID              string
@@ -514,6 +552,40 @@ type Tag struct {
 	UpdatedAt  time.Time
 	SortKey    string
 	Icon       string
+}
+
+type TelegramBotState struct {
+	BotID           int64
+	UpdateOffset    int64
+	OffsetUpdatedAt time.Time
+}
+
+type TelegramLink struct {
+	ID          string
+	UserID      string
+	BotID       int64
+	ChatID      int64
+	DisplayName string
+	ConnectedAt time.Time
+}
+
+type TelegramLinkCode struct {
+	CodeHash              string
+	UserID                string
+	CredentialsGeneration int64
+	ExpiresAt             time.Time
+}
+
+type TelegramPairing struct {
+	ID                    string
+	UserID                string
+	BotID                 int64
+	ChatID                int64
+	DisplayName           string
+	ChallengeHash         string
+	Attempts              int16
+	CredentialsGeneration int64
+	ExpiresAt             time.Time
 }
 
 type Transaction struct {
