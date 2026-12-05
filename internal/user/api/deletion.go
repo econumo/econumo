@@ -21,7 +21,7 @@ import (
 // @Success     200     {object} apidoc.JsonResponseOk{data=model.RequestUserDeletionResult}
 // @Failure     400     {object} apidoc.JsonResponseError
 // @Failure     401     {object} apidoc.JsonResponseUnauthorized
-// @Failure     403     {object} apidoc.JsonResponseError
+// @Failure     403     {object} apidoc.JsonResponseError "Desktop mode only: a full-scope token that is not the caller's own session (a personal or OAuth token). The body is the 403 envelope, with errors as an empty array. Scope-restricted tokens are refused earlier with 401."
 // @Failure     429     {object} apidoc.JsonResponseError
 // @Failure     500     {object} apidoc.JsonResponseException
 // @Security    Bearer
@@ -59,7 +59,7 @@ func (h *Handlers) ConfirmUserDeletion(w http.ResponseWriter, r *http.Request) {
 // is the session's last successful request.
 //
 // @Summary     Schedule deleting the user's data
-// @Description Marks the user for deletion, which signs them out everywhere, once the emailed code was confirmed with confirm-user-deletion no more than 15 minutes earlier. Takes the same emailed code again; wrong codes count toward the same attempt limit as confirm-user-deletion. Signing in again before the wipe cancels it. Returns an empty success envelope.
+// @Description Marks the user for deletion, which signs them out everywhere, once the emailed code was confirmed with confirm-user-deletion no more than 15 minutes earlier. Takes the same emailed code again; wrong codes count toward the same attempt limit as confirm-user-deletion. Signing in again before the wipe cancels it. Returns an empty success envelope. In desktop mode it marks AND deletes the user's data at once, in one transaction, with no grace period and no undo (the code comes from request-user-deletion; there is no confirm step); a failure changes nothing.
 // @Tags        User
 // @Accept      json
 // @Produce     json

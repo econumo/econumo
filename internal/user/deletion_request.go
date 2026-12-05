@@ -235,15 +235,6 @@ func (s *Service) ScheduleUserDeletion(ctx context.Context, userID vo.Id, req mo
 	}
 	invalid := &errs.ValidationError{Msg: "The confirmation code is not valid.", MsgCode: errs.CodeUserVerificationCodeInvalid}
 	expired := &errs.ValidationError{Msg: "The code is expired", MsgCode: errs.CodeUserVerificationCodeExpired}
-	if desktop {
-		// The request's Idempotency-Key is recorded by the first top-level
-		// transaction, after its work: were that the wipe, the key row would be
-		// written naming the user after Erase deleted the user's keys. This empty
-		// one records it while the user exists; the wipe then deletes it.
-		if err := s.tx.WithTx(ctx, func(context.Context) error { return nil }); err != nil {
-			return nil, err
-		}
-	}
 	stale := false
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if desktop {

@@ -14654,7 +14654,7 @@ const docTemplate = `{
                         }
                     },
                     "403": {
-                        "description": "Forbidden",
+                        "description": "Desktop mode only: a full-scope token that is not the caller's own session (a personal or OAuth token). The body is the 403 envelope, with errors as an empty array. Scope-restricted tokens are refused earlier with 401.",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseError"
                         }
@@ -15057,7 +15057,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Marks the user for deletion, which signs them out everywhere, once the emailed code was confirmed with confirm-user-deletion no more than 15 minutes earlier. Takes the same emailed code again; wrong codes count toward the same attempt limit as confirm-user-deletion. Signing in again before the wipe cancels it. Returns an empty success envelope.",
+                "description": "Marks the user for deletion, which signs them out everywhere, once the emailed code was confirmed with confirm-user-deletion no more than 15 minutes earlier. Takes the same emailed code again; wrong codes count toward the same attempt limit as confirm-user-deletion. Signing in again before the wipe cancels it. Returns an empty success envelope. In desktop mode it marks AND deletes the user's data at once, in one transaction, with no grace period and no undo (the code comes from request-user-deletion; there is no confirm step); a failure changes nothing.",
                 "consumes": [
                     "application/json"
                 ],

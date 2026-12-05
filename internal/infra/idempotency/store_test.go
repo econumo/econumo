@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/idempotency"
+	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
 )
@@ -154,5 +155,45 @@ func TestDeleteByUser(t *testing.T) {
 	}
 	if _, found, err := s.Find(ctx, kept, "a"); err != nil || !found {
 		t.Errorf("other user's key: found=%v err=%v", found, err)
+	}
+}
+
+// A wipe that runs inside a keyed request: the request's commit hook inserts
+// the key after the wipe's work, so DeleteByUser must remove it again right
+// before COMMIT, or a row naming the deleted user would outlive it.
+func TestDeleteByUserAlsoRemovesTheRequestsKeyAtCommit(t *testing.T) {
+	s, db, _ := newStore(t)
+	user, other := vo.NewId(), vo.NewId()
+	ctx := backend.WithCommitHook(context.Background(), func(txCtx context.Context) error {
+		if err := s.Insert(txCtx, user, "request-key", ""); err != nil {
+			return err
+		}
+		return s.Insert(txCtx, other, "other-key", "")
+	})
+	if err := db.TX.WithTx(ctx, func(ctx context.Context) error { return s.DeleteByUser(ctx, user) }); err != nil {
+		t.Fatalf("WithTx: %v", err)
+	}
+	if !backend.CommitHookDone(ctx) {
+		t.Fatal("the commit hook did not run")
+	}
+	if _, found, err := s.Find(context.Background(), user, "request-key"); err != nil || found {
+		t.Fatalf("the request's key for the deleted user: found=%v err=%v", found, err)
+	}
+	if _, found, err := s.Find(context.Background(), other, "other-key"); err != nil || !found {
+		t.Fatalf("another user's key: found=%v err=%v", found, err)
+	}
+}
+
+func TestDeleteByUserOutsideATransaction(t *testing.T) {
+	s, _, _ := newStore(t)
+	user := vo.NewId()
+	if err := s.Insert(context.Background(), user, "k", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteByUser(context.Background(), user); err != nil {
+		t.Fatalf("DeleteByUser: %v", err)
+	}
+	if _, found, err := s.Find(context.Background(), user, "k"); err != nil || found {
+		t.Fatalf("found=%v err=%v", found, err)
 	}
 }

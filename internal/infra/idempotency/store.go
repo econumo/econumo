@@ -93,8 +93,19 @@ func (s *Store) Delete(ctx context.Context, userID vo.Id, key string) error {
 }
 
 func (s *Store) DeleteByUser(ctx context.Context, userID vo.Id) error {
-	return s.q.DeleteByUser(ctx, s.tx.Querier(ctx), userID.String())
+	if err := s.q.DeleteByUser(ctx, s.tx.Querier(ctx), userID.String()); err != nil {
+		return err
+	}
+	// The wipe of a user can run inside that user's own keyed request, whose
+	// commit hook inserts the key after this point; deleting again right
+	// before COMMIT leaves no row naming the deleted user.
+	s.tx.BeforeCommit(ctx, deleteByUserKey{userID.String()}, func(ctx context.Context) error {
+		return s.q.DeleteByUser(ctx, s.tx.Querier(ctx), userID.String())
+	})
+	return nil
 }
+
+type deleteByUserKey struct{ userID string }
 
 // MaybePurge drops rows older than ninety days, at most once every ten minutes
 // per process. Best-effort: a failure is logged and never reaches the request.

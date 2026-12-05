@@ -18,6 +18,11 @@ import (
 // as the SPA sends on every POST.
 func keyedCall(t *testing.T, ts *httptest.Server, method, path, bearer, body string) (int, []byte) {
 	t.Helper()
+	return callWithKey(t, ts, method, path, bearer, body, uuid.Must(uuid.NewV7()).String())
+}
+
+func callWithKey(t *testing.T, ts *httptest.Server, method, path, bearer, body, key string) (int, []byte) {
+	t.Helper()
 	var rd io.Reader
 	if body != "" {
 		rd = strings.NewReader(body)
@@ -28,7 +33,7 @@ func keyedCall(t *testing.T, ts *httptest.Server, method, path, bearer, body str
 	}
 	req.Header.Set("Authorization", "Bearer "+bearer)
 	if method == http.MethodPost {
-		req.Header.Set("Idempotency-Key", uuid.Must(uuid.NewV7()).String())
+		req.Header.Set("Idempotency-Key", key)
 	}
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
@@ -205,4 +210,35 @@ func TestDesktopDeletion_RefusedForAPersonalToken(t *testing.T) {
 		t.Fatalf("a refused request stored %d rows", n)
 	}
 	requestDesktopDeletion(t, ts, session, "")
+}
+
+// The wipe runs in the request's first transaction, which also records its
+// key: a refused schedule must leave the key unused, so the same key with the
+// right code deletes (not a 409 replay), and the success leaves no key behind.
+func TestDesktopDeletion_ARefusedScheduleReleasesItsKey(t *testing.T) {
+	ts, db := desktopServerDB(t, true)
+	token, id := createDesktopProfile(t, ts, `{"name":"Fay","email":"fay@example.test"}`)
+	code := requestDesktopDeletion(t, ts, token, "")
+	wrong := "000000"
+	if code == wrong {
+		wrong = "111111"
+	}
+	key := uuid.Must(uuid.NewV7()).String()
+	status, raw := callWithKey(t, ts, http.MethodPost, "/api/v1/user/schedule-user-deletion", token, `{"code":"`+wrong+`"}`, key)
+	if status != http.StatusBadRequest {
+		t.Fatalf("wrong code = %d %s, want 400", status, raw)
+	}
+	if n := countRows(t, db, `SELECT COUNT(*) FROM idempotency_keys WHERE idempotency_key = ?`, key); n != 0 {
+		t.Fatalf("a refused schedule kept its key (%d rows)", n)
+	}
+	status, raw = callWithKey(t, ts, http.MethodPost, "/api/v1/user/schedule-user-deletion", token, `{"code":"`+code+`"}`, key)
+	if status != http.StatusOK {
+		t.Fatalf("right code with the same key = %d %s, want 200", status, raw)
+	}
+	if n := countRows(t, db, `SELECT COUNT(*) FROM users WHERE id = ?`, id); n != 0 {
+		t.Fatal("the user row survived")
+	}
+	if n := countRows(t, db, `SELECT COUNT(*) FROM idempotency_keys WHERE user_id = ?`, id); n != 0 {
+		t.Fatalf("%d idempotency keys name the wiped user", n)
+	}
 }

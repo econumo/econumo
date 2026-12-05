@@ -225,6 +225,9 @@ func TestScheduleUserDeletion_DesktopWipeFailureRollsBackTheMark(t *testing.T) {
 	}
 	e.wantUnmarked(t, uid)
 	e.wantUserKept(t, uid)
+	if n := len(e.auditEvents(t, model.AuditDeletionMarked)); n != 0 {
+		t.Fatalf("deletion_marked audit rows = %d, want 0", n)
+	}
 	if n := len(e.auditEvents(t, model.AuditDeleted)); n != 0 {
 		t.Fatalf("deleted audit rows = %d, want 0", n)
 	}
