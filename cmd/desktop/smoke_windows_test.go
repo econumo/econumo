@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unsafe"
@@ -18,10 +19,9 @@ import (
 const versionPrefix = "econumo desktop "
 
 var (
-	kernel32Smoke                   = windows.NewLazySystemDLL("kernel32.dll")
-	procAllocConsole                = kernel32Smoke.NewProc("AllocConsole")
-	procFreeConsole                 = kernel32Smoke.NewProc("FreeConsole")
-	procReadConsoleOutputCharacterW = kernel32Smoke.NewProc("ReadConsoleOutputCharacterW")
+	procAllocConsole                = kernel32.NewProc("AllocConsole")
+	procFreeConsole                 = kernel32.NewProc("FreeConsole")
+	procReadConsoleOutputCharacterW = kernel32.NewProc("ReadConsoleOutputCharacterW")
 )
 
 // smokeExe gates the smoke tests: they drive the installed Econumo.exe and run
@@ -63,10 +63,12 @@ func TestSmoke_CLIPrintsInARealConsole(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		closeFile := sync.OnceFunc(func() { windows.CloseHandle(file) })
+		t.Cleanup(closeFile)
 		before := strings.Count(screenText(t, out), versionPrefix)
 		si := windows.StartupInfo{Flags: windows.STARTF_USESTDHANDLES, StdOutput: file}
 		code := runToExit(t, exe, &si, true)
-		windows.CloseHandle(file)
+		closeFile()
 		got, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)

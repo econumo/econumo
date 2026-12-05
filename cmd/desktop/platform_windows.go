@@ -24,7 +24,10 @@ func isAddrInUse(err error) bool {
 	return errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, windows.WSAEADDRINUSE)
 }
 
-var procAttachConsole = windows.NewLazySystemDLL("kernel32.dll").NewProc("AttachConsole")
+var (
+	kernel32          = windows.NewLazySystemDLL("kernel32.dll")
+	procAttachConsole = kernel32.NewProc("AttachConsole")
+)
 
 // ATTACH_PARENT_PROCESS is (DWORD)-1.
 const attachParentProcess = ^uintptr(0)
@@ -118,7 +121,9 @@ func usableHandle(h windows.Handle) bool {
 	return t != windows.FILE_TYPE_UNKNOWN
 }
 
+// isConsoleHandle asks for the console mode rather than FILE_TYPE_CHAR, which
+// NUL shares: `> NUL` must stay redirected.
 func isConsoleHandle(h windows.Handle) bool {
-	t, _ := windows.GetFileType(h)
-	return t == windows.FILE_TYPE_CHAR
+	var mode uint32
+	return windows.GetConsoleMode(h, &mode) == nil
 }

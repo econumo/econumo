@@ -70,6 +70,20 @@ func TestUsableHandle(t *testing.T) {
 		t.Error("a regular file is not a console")
 	}
 
+	null, err := windows.CreateFile(windows.StringToUTF16Ptr("NUL"),
+		windows.GENERIC_WRITE, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE,
+		nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(null)
+	if !usableHandle(null) {
+		t.Error("NUL is usable")
+	}
+	if isConsoleHandle(null) {
+		t.Error("NUL is not a console")
+	}
+
 	console, err := windows.CreateFile(windows.StringToUTF16Ptr("CONOUT$"),
 		windows.GENERIC_READ|windows.GENERIC_WRITE, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE,
 		nil, windows.OPEN_EXISTING, 0, 0)
