@@ -35,7 +35,7 @@ func TestAcquireLockWithin_ZeroTriesOnce(t *testing.T) {
 	if _, err := acquireLockWithin(dir, 0); !errors.Is(err, errAlreadyRunning) {
 		t.Fatalf("got %v", err)
 	}
-	if waited := time.Since(start); waited >= lockInterval {
+	if waited := time.Since(start); waited >= lockWait/2 {
 		t.Fatalf("a zero wait retried for %v", waited)
 	}
 	release()
