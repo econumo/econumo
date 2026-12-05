@@ -76,11 +76,20 @@ jobs:
   smoke:
     needs: build
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: pwsh
     steps:
+      # Before the download: checkout cleans the workspace.
+      - uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
       - uses: actions/download-artifact@v7
         with:
           name: econumo-windows-installer
@@ -97,6 +106,16 @@ jobs:
           if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Econumo.lnk")) { throw "no Start menu shortcut" }
           $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Econumo'
           Get-ItemProperty $key | Select-Object DisplayName, DisplayVersion, InstallLocation | Format-List
+
+      - name: CLI in a real console, second launch while starting
+        env:
+          CGO_ENABLED: "0"
+          GOTOOLCHAIN: local
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:ECONUMO_SMOKE_EXE = "$env:LOCALAPPDATA\Programs\Econumo\Econumo.exe"
+          go test -count=1 -v -run '^TestSmoke_' ./cmd/desktop
+          if ($LASTEXITCODE -ne 0) { throw "the smoke tests failed" }
 
       - name: Launch, check, screenshot, quit
         run: |

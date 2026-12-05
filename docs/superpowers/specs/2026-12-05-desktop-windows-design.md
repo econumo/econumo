@@ -98,11 +98,16 @@ Implements the same two functions as the Mac shell, `runWindow(url, onQuit)` and
   works on Windows.
 - **The `listening` file**: rename-over and remove can fail on Windows while the relay has
   the file open for an instant; both retry briefly instead of failing.
-- **GUI subsystem**: linked with `-H windowsgui` so no console window opens. The `mcp` relay
-  is unaffected (Claude Desktop gives it pipes). For CLI commands and `version`/`help`, the
-  process attaches to the parent console when there is one, so output shows in a terminal.
-- **Signals**: Windows sends no SIGTERM; quit comes from the window messages above. Ctrl+C
-  in a terminal-launched app still stops it through `os.Interrupt`.
+- **GUI subsystem**: linked with `-H windowsgui` so no console window opens, and a GUI
+  program started from a terminal gets no std handles. For CLI commands, `mcp` and
+  `version`/`help`, the process notes which of stdin/stdout/stderr it was given usable
+  (non-NULL, a known file type); if all three are, it changes nothing (the relay's pipes from
+  Claude Desktop, mixed redirection). Otherwise it attaches to the parent console and points
+  each stream it lacked (and any console stream whose handle the attach replaced) at that
+  console, so output shows in the terminal.
+- **Signals**: Windows sends no SIGTERM; quit comes from the window messages above. A GUI
+  app started from cmd gives the prompt back at once and is quit by closing its window; the
+  `os.Interrupt` handler is only there for `go run`.
 - **Exe resources**: icon (from `web/public/icons/android-chrome-512x512.png`, the same
   source as the Mac icon), version info and the manifest (PerMonitorV2 DPI, common controls
   v6), compiled at build time into a `.syso` with `go-winres` (a build tool run through
@@ -133,9 +138,13 @@ Implements the same two functions as the Mac shell, `runWindow(url, onQuit)` and
   validation as the Mac workflow):
   1. `build` on `ubuntu-latest`: Node, pnpm, Go, `apt-get install nsis`,
      `make desktop-windows`, upload `econumo-windows-installer` (30 days).
-  2. `smoke` on `windows-latest`: `go test ./cmd/desktop/...` on Windows, then install the
-     artifact silently (`/S`), launch it, wait for the `listening` file, `GET /health`,
-     save a screenshot artifact, close the window, check the `listening` file is gone.
+  2. `smoke` on `windows-latest`: install the artifact silently (`/S`), then, with the app
+     not running, `go test -run '^TestSmoke_' ./cmd/desktop` with `ECONUMO_SMOKE_EXE` set to
+     the installed exe (`version` in a real console prints there, and into a file under
+     mixed redirection; a second launch while the lock is held and no window exists exits 0
+     silently). Then launch it, wait for the `listening` file, `GET /health`, save a
+     screenshot artifact, launch it again (exits at once), check the CLI and the MCP relay
+     over pipes, close the window, check the `listening` file is gone, uninstall.
 
 ### Testing
 
@@ -143,7 +152,9 @@ Implements the same two functions as the Mac shell, `runWindow(url, onQuit)` and
   bind conflict, the `listening` file write/remove while open, `dataDir` on Windows, the URL
   rules (app origin vs external, allowed schemes) as a pure function shared by the
   navigation handlers.
-- The smoke job above proves the window renders and the server answers.
+- The smoke job above proves the window renders and the server answers. Its Go smoke
+  tests (`smoke_windows_test.go`) skip unless `ECONUMO_SMOKE_EXE` is set, so the unit job
+  runs them as no-ops. The unit job runs under bash so a `go vet` failure fails it.
 - The maintainer has no Windows PC (2026-12-05). Hands-on checks run in a Windows 11 VM on
   the homelab (`dockurr/windows` with KVM, viewer on `http://homelab:8006`, the installer
   handed over through its shared folder), driven through the viewer: install, sign in,

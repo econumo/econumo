@@ -189,16 +189,20 @@ the data folder.
   a message and Microsoft's download page instead of a window.
 - The CLI: `"%LOCALAPPDATA%\Programs\Econumo\Econumo.exe" help`. The exe attaches to the
   terminal it was started from, so command output prints there (the prompt may come back
-  before the output does). The Claude Desktop settings in "Connect an AI app" carry this path.
+  before the output does); redirected output (`> file`, pipes) is left alone. The Claude
+  Desktop settings in "Connect an AI app" carry this path.
 
 ### Building in CI
 
 `.github/workflows/desktop-windows.yml` ("Desktop (Windows installer)") runs only when started
 by hand, with the same optional version input as the Mac workflow. It builds the installer on
 Linux (artifact `econumo-windows-installer`, 30 days), then on a Windows runner installs it
-silently, launches it, checks `/health`, takes a screenshot, launches it a second time (that
-copy must exit at once), closes the window (the app must quit with 0 and remove `listening`)
-and uninstalls it (the data must stay). The screenshot and logs are the
+silently, runs the Go smoke tests against the installed exe (`TestSmoke_*` in `cmd/desktop`:
+`version` prints in a real console and into a redirected file; a second launch while the
+first holds the lock without a window exits 0 silently), launches it, checks `/health`, takes
+a screenshot, launches it a second time (that copy must exit at once), checks the CLI and the
+MCP relay over pipes, closes the window (the app must quit with 0 and remove `listening`) and
+uninstalls it (the data must stay). The screenshot and logs are the
 `econumo-windows-smoke` artifact. The optional `WINDOWS_SIGN_CMD` secret signs the build.
 `go-tests.yml` also runs `cmd/desktop`'s tests on Windows on every push that touches it.
 

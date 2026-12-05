@@ -51,6 +51,8 @@ jobs:
                   go-version-file: go.mod
                   cache-dependency-path: go.sum
             - name: Vet and test cmd/desktop
+              # bash -e, not pwsh: pwsh would let a go vet failure pass.
+              shell: bash
               run: |
                   go vet ./cmd/desktop/... ./deploy/desktop/...
                   go test -count=1 ./cmd/desktop/... ./deploy/desktop/...

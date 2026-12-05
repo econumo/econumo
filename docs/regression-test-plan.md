@@ -5049,8 +5049,9 @@ Every item applies to both shells unless marked Windows; the Windows-only ones a
       it and retry; after closing it the upgrade completes and the data is
       kept. Uninstalling removes the program, shortcuts and the Installed apps
       entry, says where the data stays, and leaves `%LOCALAPPDATA%\Econumo`.
-- [ ] Windows: `Econumo.exe help` in a terminal prints the usage there; the
-      Claude Desktop config in "Connect an AI app" names
+- [ ] Windows: `Econumo.exe help` in a cmd window prints the usage there,
+      while `Econumo.exe version > v.txt` puts the version in `v.txt` and
+      nothing on screen; the Claude Desktop config in "Connect an AI app" names
       `C:\\Users\\...\\Econumo.exe` with escaped backslashes and works.
 
 ---
