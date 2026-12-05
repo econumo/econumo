@@ -391,7 +391,7 @@ describe('suggestion refresh after a sync', () => {
     vi.advanceTimersByTime(14_999)
     expect(spy).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
-    const keys = [queryKeys.importSuggestions, queryKeys.payees, queryKeys.transactions, queryKeys.accounts, queryKeys.budget, queryKeys.budgetPlan, queryKeys.debts, queryKeys.budgetTransactions]
+    const keys = [queryKeys.importSuggestions, queryKeys.payees, queryKeys.transactions, queryKeys.accounts, queryKeys.budget, queryKeys.budgetPlan, queryKeys.debts, queryKeys.budgetTransactions, queryKeys.notifications]
     expect(spy.mock.calls).toEqual(keys.map((queryKey) => [{ queryKey }]))
     vi.advanceTimersByTime(45_000)
     expect(spy).toHaveBeenCalledTimes(keys.length * 2)

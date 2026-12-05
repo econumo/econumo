@@ -9,9 +9,9 @@ export const SUGGESTION_REFRESH_DELAYS_MS = [15_000, 60_000]
 let suggestionRefresh: ReturnType<typeof setTimeout>[] = []
 
 // What an import writes on the ledger. The accounts list carries the revisions that make the
-// transaction sync download the changed accounts.
+// transaction sync download the changed accounts; the low balance warnings follow the balances.
 export function invalidateLedgerViews(queryClient: QueryClient): void {
-  for (const queryKey of [queryKeys.transactions, queryKeys.accounts, queryKeys.budget, queryKeys.budgetPlan, queryKeys.debts, queryKeys.budgetTransactions]) {
+  for (const queryKey of [queryKeys.transactions, queryKeys.accounts, queryKeys.budget, queryKeys.budgetPlan, queryKeys.debts, queryKeys.budgetTransactions, queryKeys.notifications]) {
     void queryClient.invalidateQueries({ queryKey })
   }
 }
