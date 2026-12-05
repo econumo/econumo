@@ -3029,7 +3029,8 @@
       "telegram_unavailable": "Telegram сейчас недоступен. Попробуйте позже.",
       "session_required": "Подключите Telegram из приложения Econumo, в котором вы вошли в аккаунт.",
       "pairing_not_found": "Срок действия запроса на подключение истёк. Подключите Telegram заново.",
-      "pairing_code_invalid": "Неверный код."
+      "pairing_code_invalid": "Неверный код.",
+      "not_found": "Это уведомление больше не существует."
     }
   },
   "emails": {

@@ -6,6 +6,10 @@ import (
 	"encoding/hex"
 	"testing"
 	"time"
+
+	"github.com/econumo/econumo/internal/model"
+	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
+	"github.com/econumo/econumo/internal/shared/vo"
 )
 
 // notification_settings: defaults, an update read back, an out-of-range
@@ -95,6 +99,58 @@ func init() {
 				Body: map[string]any{"pairingId": parityPairingID, "code": parityChallenge}},
 			{Label: "disconnect-telegram", Method: "POST", Path: "/api/v1/notification/disconnect-telegram", Auth: "owner", Body: map[string]any{}},
 			{Label: "get-settings-disconnected", Method: "GET", Path: "/api/v1/notification/get-settings", Auth: "owner", Body: map[string]any{}},
+		}
+	}})
+}
+
+const (
+	parityOwnerWarningID = "40000000-0000-4000-8000-00000000b001"
+	parityGuestWarningID = "40000000-0000-4000-8000-00000000b002"
+)
+
+// seedWarnings stands in for the reconciler: an active warning on the owner's
+// Txn1 (an expense from Cash) and one belonging to the guest.
+func seedWarnings(t *testing.T, h *Harness) {
+	t.Helper()
+	repo := notificationrepo.NewRepo(h.db.Engine, h.db.TX)
+	day := ClockTime.UTC().Truncate(24*time.Hour).AddDate(0, 0, 1)
+	activated := ClockTime.Add(-time.Hour)
+	for _, w := range []struct{ id, user, account, payment string }{
+		{parityOwnerWarningID, OwnerID, OwnerAccount, Txn1},
+		{parityGuestWarningID, GuestID, SharedAccount, Txn2},
+	} {
+		amount, needed := vo.NewDecimal("12.5"), vo.NewDecimal("2.345")
+		if err := repo.Insert(context.Background(), &model.Notification{
+			ID: vo.MustParseId(w.id), UserID: vo.MustParseId(w.user), AccountID: vo.MustParseId(w.account),
+			Kind: model.NotificationKindLowBalance, State: model.NotificationActive,
+			PaymentKind: model.PaymentKindTransaction, PaymentID: vo.MustParseId(w.payment),
+			PaymentDate: &day, Amount: &amount, Needed: &needed,
+			FirstSeenAt: activated.Add(-5 * time.Minute), ActivatedAt: &activated, UpdatedAt: activated,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// notification_list: the owner's active warning is listed with its account,
+// currency and payee name, amounts at the currency's precision; another
+// user's warning cannot be dismissed; a dismissal is final and repeatable;
+// a readonly caller reaches dismiss (not found here, never 402).
+func init() {
+	register(Scenario{Name: "notification_list", Calls: func() []Call {
+		return []Call{
+			{Label: "get-notification-list", Method: "GET", Path: "/api/v1/notification/get-notification-list", Auth: "owner", Body: map[string]any{},
+				Setup: seedWarnings},
+			{Label: "err:dismiss-notification-blank", Method: "POST", Path: "/api/v1/notification/dismiss-notification", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:dismiss-notification-foreign", Method: "POST", Path: "/api/v1/notification/dismiss-notification", Auth: "owner",
+				Body: map[string]any{"id": parityGuestWarningID}},
+			{Label: "dismiss-notification", Method: "POST", Path: "/api/v1/notification/dismiss-notification", Auth: "owner",
+				Body: map[string]any{"id": parityOwnerWarningID}},
+			{Label: "dismiss-notification-again", Method: "POST", Path: "/api/v1/notification/dismiss-notification", Auth: "owner",
+				Body: map[string]any{"id": parityOwnerWarningID}},
+			{Label: "get-notification-list-after-dismiss", Method: "GET", Path: "/api/v1/notification/get-notification-list", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:dismiss-notification-readonly-unknown", Method: "POST", Path: "/api/v1/notification/dismiss-notification", Auth: "readonly",
+				Body: map[string]any{"id": parityOwnerWarningID}},
 		}
 	}})
 }

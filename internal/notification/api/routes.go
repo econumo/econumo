@@ -18,5 +18,7 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator) router.Regist
 		mux.Handle("POST /api/v1/notification/confirm-telegram-link", auth(h.ConfirmTelegramLink))
 		mux.Handle("POST /api/v1/notification/cancel-telegram-link", auth(h.CancelTelegramLink))
 		mux.Handle("POST /api/v1/notification/disconnect-telegram", auth(h.DisconnectTelegram))
+		mux.Handle("GET /api/v1/notification/get-notification-list", auth(h.GetNotificationList))
+		mux.Handle("POST /api/v1/notification/dismiss-notification", auth(h.DismissNotification))
 	}
 }

@@ -3029,7 +3029,8 @@
       "telegram_unavailable": "Telegram ist gerade nicht verfügbar. Versuchen Sie es später erneut.",
       "session_required": "Verbinden Sie Telegram in der Econumo-App, in der Sie angemeldet sind.",
       "pairing_not_found": "Diese Verbindungsanfrage ist abgelaufen. Verbinden Sie Telegram erneut.",
-      "pairing_code_invalid": "Der Code ist falsch."
+      "pairing_code_invalid": "Der Code ist falsch.",
+      "not_found": "Diese Benachrichtigung existiert nicht mehr."
     }
   },
   "emails": {

@@ -102,7 +102,7 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // same 402. notification/update-settings joins too: readonly users keep
 // receiving low balance warnings, which change no data, so they keep control
 // over them, including connecting, confirming, cancelling and disconnecting
-// the Telegram chat they arrive in.
+// the Telegram chat they arrive in, and dismissing a warning.
 //
 // Exported so a guard test (internal/test/apiparity) can assert every path
 // here is still a real registered route, catching a route rename that would
@@ -140,6 +140,7 @@ var ReadonlyAllowedPaths = map[string]bool{
 	"/api/v1/notification/confirm-telegram-link": true,
 	"/api/v1/notification/cancel-telegram-link":  true,
 	"/api/v1/notification/disconnect-telegram":   true,
+	"/api/v1/notification/dismiss-notification":  true,
 }
 
 // AuthWith builds the authentication middleware with optional configuration.

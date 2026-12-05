@@ -94,6 +94,7 @@ type NotificationListItem struct {
 	PaymentKind string  `json:"paymentKind"`
 	PaymentId   string  `json:"paymentId"`
 	PaymentDate string  `json:"paymentDate"`
+	NameKind    string  `json:"nameKind"`
 	Name        *string `json:"name"`
 	Amount      string  `json:"amount"`
 	Needed      string  `json:"needed"`

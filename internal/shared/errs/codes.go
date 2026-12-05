@@ -170,6 +170,7 @@ const (
 	CodeNotificationSessionRequired     = "notification.session_required"
 	CodeNotificationPairingNotFound     = "notification.pairing_not_found"
 	CodeNotificationPairingCodeInvalid  = "notification.pairing_code_invalid"
+	CodeNotificationNotFound            = "notification.not_found"
 )
 
 var AllCodes = []string{
@@ -334,4 +335,5 @@ var AllCodes = []string{
 	CodeNotificationSessionRequired,
 	CodeNotificationPairingNotFound,
 	CodeNotificationPairingCodeInvalid,
+	CodeNotificationNotFound,
 }
