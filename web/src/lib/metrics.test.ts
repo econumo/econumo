@@ -8,6 +8,7 @@ import {
   scrubbedPage,
   trackEvent,
   setAnalyticsAccessState,
+  billingAnalyticsFragment,
 } from './metrics'
 import { capture, capturePageView } from './analytics'
 import * as analyticsModule from './analytics'
@@ -28,7 +29,7 @@ beforeEach(() => {
   localStorage.clear()
   // The collector receives authenticated sessions only.
   setToken('eco_ses_test')
-  window.econumoConfig = {}
+  window.econumoConfig = { PRODUCT_ANALYTICS: true }
   window.history.replaceState({}, '', '/')
 })
 
@@ -74,6 +75,21 @@ it('sends nothing when opted out', () => {
 
   expect(capture).not.toHaveBeenCalled()
   expect(capturePageView).not.toHaveBeenCalled()
+})
+
+it('sends nothing from a build not stamped for analytics', () => {
+  for (const cfg of [{}, { PRODUCT_ANALYTICS: false }]) {
+    window.econumoConfig = cfg
+    trackEvent(METRICS.ACCOUNT_CREATE)
+    trackEvent(METRICS.PAGE_VIEW)
+    expect(billingAnalyticsFragment('01980e2c-1111-7000-8000-123456789abc', '1')).toBe('')
+  }
+  expect(capture).not.toHaveBeenCalled()
+  expect(capturePageView).not.toHaveBeenCalled()
+})
+
+it('hands billing the fragment from an analytics build', () => {
+  expect(billingAnalyticsFragment('01980e2c-1111-7000-8000-123456789abc', '1')).toMatch(/^a=/)
 })
 
 it('leaves no dataLayer behind', () => {
@@ -309,7 +325,7 @@ describe('auth method flags', () => {
 
 describe('app_mode', () => {
   it.each([[{ APP_MODE: 'desktop' as const }, 'desktop'], [{}, 'server']])('tags analytics with app_mode %#', (cfg, mode) => {
-    window.econumoConfig = cfg
+    window.econumoConfig = { ...cfg, PRODUCT_ANALYTICS: true }
     const contextSpy = vi.spyOn(analyticsModule, 'setAnalyticsContext')
     trackEvent(METRICS.TRANSACTION_CREATE)
     expect(contextSpy).toHaveBeenLastCalledWith(expect.objectContaining({ app_mode: mode, $platform: 'web' }))

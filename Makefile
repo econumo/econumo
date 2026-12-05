@@ -80,7 +80,10 @@ go-build: swagger
 # defaults to dev for local verification of the artifact shape.
 VERSION ?= dev
 COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null)
-RELEASE_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT)
+# ANALYTICS=on stamps the product-analytics switch (internal/version): only
+# ship-dist sets it, so a plain release-binaries build sends no analytics.
+ANALYTICS ?=
+RELEASE_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT) -X github.com/econumo/econumo/internal/version.Analytics=$(ANALYTICS)
 
 release-binaries: swagger
 	cd web && pnpm install --frozen-lockfile && ECONUMO_VERSION=$(VERSION) ECONUMO_COMMIT=$(COMMIT) pnpm run build
@@ -415,6 +418,8 @@ SHIP_BINARIES  := econumo-linux-amd64 econumo-linux-arm64
 SHIP_VERSION_FLAG  = $(if $(filter-out dev,$(VERSION)),--version $(VERSION))
 SHIP_CHANNELS_FLAG = $(if $(strip $(CHANNELS)),--channels $(strip $(CHANNELS)))
 
+# What ship publishes is an official build: it sends product analytics.
+ship-dist: ANALYTICS = on
 ship-dist: $(if $(SHIP_SKIP_BUILD),,release-binaries)
 	$(if $(SHIP_SKIP_BUILD),,rm -rf "$(SHIP_DIST)")
 	mkdir -p "$(SHIP_DIST)"

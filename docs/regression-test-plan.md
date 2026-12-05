@@ -4124,6 +4124,14 @@ User C sees none of it.
       "ingest" token (created via "Configure on this iPhone" or the API) is
       rejected with 401 on every non-import route and accepted on
       `import/ingest-apple-wallet-event`.
+- [ ] Analytics come only from official builds (the `edge`/`dev`/`latest` ship
+      channels and the release image): `/econumo-config.js` carries
+      `"PRODUCT_ANALYTICS":true` there, and the analytics checks below run on
+      such a build. A local build (`go run`, `make go-build`,
+      `make release-binaries`, a self-built image, the desktop app) serves
+      `"PRODUCT_ANALYTICS":false` and, signed in with analytics on in Settings,
+      loads no `twillingate.js` and sends nothing to `t.econumo.com` (DevTools →
+      Network); a billing link from such a build carries no `#a=` fragment.
 - [ ] Analytics reach the collector for signed-in sessions only (DevTools →
       Network, filter `t.econumo.com`): the login/register pages load neither
       `twillingate.js` nor send any request; after login the SDK script loads
