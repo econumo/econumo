@@ -3095,18 +3095,18 @@
       "tomorrow": "morgen",
       "date": "am {day}. {month}",
       "months": {
-        "jan": "Jan.",
-        "feb": "Feb.",
+        "jan": "Jan",
+        "feb": "Feb",
         "mar": "März",
-        "apr": "Apr.",
+        "apr": "Apr",
         "may": "Mai",
         "jun": "Juni",
         "jul": "Juli",
-        "aug": "Aug.",
-        "sep": "Sept.",
-        "oct": "Okt.",
-        "nov": "Nov.",
-        "dec": "Dez."
+        "aug": "Aug",
+        "sep": "Sep",
+        "oct": "Okt",
+        "nov": "Nov",
+        "dec": "Dez"
       }
     }
   }

@@ -3,6 +3,7 @@ package notification_test
 import (
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/econumo/econumo/internal/notification"
@@ -34,7 +35,7 @@ func TestMessage_RendersFacts(t *testing.T) {
 		t.Errorf("tomorrow message = %q", got)
 	}
 	f.Date = date(2026, 12, 7)
-	if got := notification.RenderLowBalance("ru", f, ""); !strings.Contains(got, "7 дек.") {
+	if got := notification.RenderLowBalance("ru", f, ""); !strings.Contains(got, "7 декабря.") {
 		t.Errorf("ru date = %q", got)
 	}
 }
@@ -114,5 +115,21 @@ func TestCleanName_DropsFormatCharactersAndIsIdempotent(t *testing.T) {
 	}
 	if twice := notification.CleanName(once); twice != once {
 		t.Errorf("second pass changed %q to %q", once, twice)
+	}
+}
+
+func TestMessage_EveryLanguageAndMonthReadsCleanly(t *testing.T) {
+	for _, lang := range []string{"de", "en", "es", "fr", "it", "nl", "pl", "pt", "ru", "uk", "zh"} {
+		for m := time.January; m <= time.December; m++ {
+			f := rentFacts()
+			f.Today, f.Date = date(2026, m, 1), date(2026, m, 20)
+			got := notification.RenderLowBalance(lang, f, "https://econumo.example/inbox")
+			if strings.Contains(got, "..") || strings.Contains(got, "{") || strings.Contains(got, "notifications.") {
+				t.Errorf("%s %s: %q", lang, m, got)
+			}
+			if !strings.Contains(got, "20") || !strings.Contains(got, "120.50 EUR") || !strings.Contains(got, "70 EUR") {
+				t.Errorf("%s %s lacks its facts: %q", lang, m, got)
+			}
+		}
 	}
 }

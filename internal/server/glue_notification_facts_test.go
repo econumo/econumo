@@ -10,6 +10,7 @@ import (
 	accountrepo "github.com/econumo/econumo/internal/account/repo"
 	categoryrepo "github.com/econumo/econumo/internal/category/repo"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
+	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/model"
 	appnotification "github.com/econumo/econumo/internal/notification"
 	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
@@ -317,4 +318,58 @@ func deref(s *string) string {
 		return "<nil>"
 	}
 	return *s
+}
+
+// TestNotificationFacts_DispatchOverRealStorage sends one warning through the
+// production adapters, which run inside the dispatcher's claim transaction.
+func TestNotificationFacts_DispatchOverRealStorage(t *testing.T) {
+	e := newReconcileEnv(t)
+	ctx := context.Background()
+	user := vo.MustParseId(e.user)
+	savings := e.f.Account(fixture.Account{UserID: e.user, Name: "Savings"})
+	e.f.Transaction(fixture.Transaction{UserID: e.user, AccountID: e.acct, Type: 1, Amount: "50", SpentAt: "2026-12-01 09:00:00"})
+	e.f.At(time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC)).Transaction(fixture.Transaction{
+		UserID: e.user, AccountID: e.acct, Type: 2, Amount: "80", SpentAt: "2026-12-07 00:00:00",
+		AccountRecipientID: savings, AmountRecipient: "80",
+	})
+	bot := telegram.Bot{ID: 7, Username: "econumo_test_bot"}
+	tg := notificationrepo.NewTelegramRepo(e.db.Engine, e.db.TX)
+	if err := tg.SaveLink(ctx, model.TelegramLink{ID: vo.NewId(), UserID: user, BotID: bot.ID, ChatID: 501, DisplayName: "me", ConnectedAt: storedDay(2026, 12, 1)}); err != nil {
+		t.Fatal(err)
+	}
+	e.reconcile(t, 10, 0)
+	rows := e.reconcile(t, 10, 5)
+	if len(rows) != 1 || rows[0].State != model.NotificationActive {
+		t.Fatalf("rows = %+v", rows)
+	}
+
+	accounts := accountrepo.NewRepo(e.db.Engine, e.db.TX)
+	visible := visibleAccounts{e.acct: true, savings: true}
+	names := server.NewNotificationNames(payeerepo.NewRepo(e.db.Engine, e.db.TX), categoryrepo.NewRepo(e.db.Engine, e.db.TX), accounts, visible)
+	client := telegram.NewFake(bot)
+	svc := appnotification.NewService(appnotification.Deps{
+		Repo: e.repo, Telegram: tg,
+		Users:        server.NewNotificationUsers(noSettings{}, userrepo.NewRepo(e.db.Engine, e.db.TX)),
+		Accounts:     server.NewNotificationAccounts(accounts, visible, currencyrepo.New(e.db.Engine, e.db.TX)),
+		Transactions: server.NewNotificationTransactions(transactionrepo.NewRepo(e.db.Engine, e.db.TX), names),
+		Recurring:    server.NewNotificationRecurring(recurringrepo.NewRepo(e.db.Engine, e.db.TX), accounts, names),
+		Tx:           e.db.TX, TelegramAvailable: true, TelegramClient: client,
+	})
+	svc.SetBot(bot)
+	if err := svc.DispatchOnce(ctx, time.Date(2026, 12, 5, 10, 6, 0, 0, e.loc), e.fence); err != nil {
+		t.Fatal(err)
+	}
+	sent := client.Sent()
+	if len(sent) != 1 || sent[0].ChatID != 501 {
+		t.Fatalf("sent = %+v", sent)
+	}
+	for _, want := range []string{"Checking", "Savings: 80 USD", "on Dec 7", "Add 30 USD"} {
+		if !strings.Contains(sent[0].Text, want) {
+			t.Errorf("message %q lacks %q", sent[0].Text, want)
+		}
+	}
+	ds, err := e.repo.Deliveries(ctx, rows[0].ID)
+	if err != nil || len(ds) != 1 || ds[0].Status != model.DeliverySent {
+		t.Fatalf("deliveries = %+v, %v", ds, err)
+	}
 }
