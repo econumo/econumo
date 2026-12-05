@@ -240,7 +240,15 @@ func run(serveArgs []string) error {
 	}
 	updates.StartPolling(ctx)
 	workers.Rates.StartPolling(ctx)
-	workers.Notifications.Start(ctx)
+
+	sigCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	// The notification worker writes, sends and long-polls: it stops with the
+	// signal (or a listener failure) and is awaited before the deferred DB
+	// close, so a shutdown never renews a lease or sends on a closing pool.
+	workerCtx, stopWorker := context.WithCancel(sigCtx)
+	defer stopWorker()
+	notificationsDone := workers.Notifications.Start(workerCtx)
 
 	// newServer applies the shared timeouts: a slow or stalled request body must
 	// not hold a connection/goroutine indefinitely, and WriteTimeout also bounds
@@ -266,9 +274,6 @@ func run(serveArgs []string) error {
 		servers = append(servers, adminSrv)
 		slog.Info("admin listener enabled", "addr", adminSrv.Addr)
 	}
-
-	sigCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	errCh := make(chan error, len(servers))
 	for _, s := range servers {
@@ -307,8 +312,14 @@ func run(serveArgs []string) error {
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	stopWorker()
 	for _, s := range servers {
 		_ = s.Shutdown(shutdownCtx)
+	}
+	select {
+	case <-notificationsDone:
+	case <-shutdownCtx.Done():
+		slog.Warn("notification worker did not stop before the shutdown deadline")
 	}
 	return runErr
 }

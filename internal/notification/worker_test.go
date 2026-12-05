@@ -208,6 +208,30 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	}
 }
 
+func TestWorker_StartStopsOnCancel(t *testing.T) {
+	e := newWorkerEnv(t, time.Minute)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := e.worker.Start(ctx)
+	eventually(t, "the first poll", func() bool { _, p := e.client.calls(); return p >= 1 })
+	eventually(t, "a dispatch fence", func() bool { _, f := e.lease.counts(); return f >= 1 })
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("worker still running after its context was cancelled")
+	}
+	_, fences := e.lease.counts()
+	_, polls := e.client.calls()
+	time.Sleep(50 * time.Millisecond)
+	if _, f := e.lease.counts(); f != fences {
+		t.Fatalf("worker still writing after stop: fences %d -> %d", fences, f)
+	}
+	if _, p := e.client.calls(); p != polls {
+		t.Fatalf("worker still polling after stop: polls %d -> %d", polls, p)
+	}
+}
+
 func TestWorker_StopsOnLeaseLoss(t *testing.T) {
 	e := newWorkerEnv(t, time.Minute)
 	e.run(t)

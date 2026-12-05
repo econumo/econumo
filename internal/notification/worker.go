@@ -61,7 +61,17 @@ func NewWorker(svc *Service, lease Lease, poller *Poller, clock port.Clock, owne
 
 func (w *Worker) PollsTelegram() bool { return w.poller != nil }
 
-func (w *Worker) Start(ctx context.Context) { go w.Run(ctx) }
+// Start runs the worker in the background; the returned channel closes once
+// every loop has stopped after ctx is done, so the caller can close the
+// database only after that.
+func (w *Worker) Start(ctx context.Context) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		w.Run(ctx)
+	}()
+	return done
+}
 
 // Run blocks until ctx is done. getMe runs whether or not this process holds
 // the lease: request handlers of every process need the bot to offer linking.
