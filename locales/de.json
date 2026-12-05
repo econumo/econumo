@@ -1354,7 +1354,7 @@
       },
       "sharing": {
         "information": "Personen, mit denen Sie teilen, sehen die geteilten Konten und Budgets weiterhin, bis Ihre Daten gelöscht sind. Wenn Sie das Teilen früher beenden möchten, löschen Sie die Verbindung selbst, bevor Sie fortfahren.",
-        "action": "{page} öffnen"
+        "action": "„{page}“ öffnen"
       },
       "form": {
         "password": { "label": "Passwort" },

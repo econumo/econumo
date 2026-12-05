@@ -1354,7 +1354,7 @@
       },
       "sharing": {
         "information": "As pessoas com quem partilha continuam a ver as contas e os orçamentos que partilhou até os seus dados serem eliminados. Para deixar de partilhar mais cedo, remova manualmente a ligação antes de continuar.",
-        "action": "Abrir {page}"
+        "action": "Abrir «{page}»"
       },
       "form": {
         "password": { "label": "Palavra-passe" },

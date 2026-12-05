@@ -1354,7 +1354,7 @@
       },
       "sharing": {
         "information": "Les personnes avec qui vous partagez continuent de voir les comptes et budgets que vous avez partagés jusqu’à la suppression de vos données. Pour arrêter de partager plus tôt, supprimez vous-même la connexion avant de continuer.",
-        "action": "Ouvrir {page}"
+        "action": "Ouvrir « {page} »"
       },
       "form": {
         "password": { "label": "Mot de passe" },
