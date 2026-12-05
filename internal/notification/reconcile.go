@@ -321,18 +321,12 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view o
 	return nil
 }
 
-// createDeliveries binds a delivery to each channel linked at promotion.
-// A link made with another bot than the configured one is inactive.
+// createDeliveries binds a delivery to each channel linked at promotion,
+// whatever bot the link was made with: the dispatcher checks the bot at claim
+// time, so a bot still unknown at startup never drops a warning.
 func (s *Service) createDeliveries(ctx context.Context, n *model.Notification, now time.Time) error {
-	if !s.telegramAvailable || s.telegramBotID == nil {
-		return nil
-	}
-	botID, known := s.telegramBotID()
-	if !known {
-		return nil
-	}
 	link, err := s.telegram.Link(ctx, n.UserID)
-	if err != nil || link == nil || link.BotID != botID {
+	if err != nil || link == nil {
 		return err
 	}
 	return s.repo.InsertDelivery(ctx, model.Delivery{

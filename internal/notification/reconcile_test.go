@@ -110,7 +110,6 @@ func newHarness(t *testing.T, zone string) *harness {
 	h.svc = notification.NewService(notification.Deps{
 		Repo: h.repo, Telegram: h.tg, Users: h.users, Clock: fixedClock{}, TelegramAvailable: true,
 		Tx: db.TX, Accounts: h.facts, Transactions: h.facts, Recurring: h.facts,
-		TelegramBotID: func() (int64, bool) { return testBotID, true },
 	})
 	return h
 }
@@ -235,28 +234,29 @@ func TestReconcile_CandidateThenPromote(t *testing.T) {
 	}
 }
 
-func TestReconcile_PromoteWithoutActiveLinkCreatesNoDelivery(t *testing.T) {
-	t.Run("no link", func(t *testing.T) {
-		h := newHarness(t, "America/Vancouver")
-		h.shortOfRent()
-		n := h.promote()
-		if ds := h.deliveries(n.ID); len(ds) != 0 {
-			t.Fatalf("deliveries = %+v", ds)
-		}
-	})
-	t.Run("link made with another bot", func(t *testing.T) {
-		h := newHarness(t, "America/Vancouver")
-		h.shortOfRent()
-		l := h.link()
-		l.BotID = testBotID + 1
-		if err := h.tg.SaveLink(h.ctx, l); err != nil {
-			t.Fatal(err)
-		}
-		n := h.promote()
-		if ds := h.deliveries(n.ID); len(ds) != 0 {
-			t.Fatalf("deliveries = %+v", ds)
-		}
-	})
+func TestReconcile_PromoteWithoutLinkCreatesNoDelivery(t *testing.T) {
+	h := newHarness(t, "America/Vancouver")
+	h.shortOfRent()
+	n := h.promote()
+	if ds := h.deliveries(n.ID); len(ds) != 0 {
+		t.Fatalf("deliveries = %+v", ds)
+	}
+}
+
+// The dispatcher decides about the bot at claim time; promotion binds the
+// delivery to whatever link exists.
+func TestReconcile_PromoteBindsLinkOfAnyBot(t *testing.T) {
+	h := newHarness(t, "America/Vancouver")
+	h.shortOfRent()
+	l := h.link()
+	l.BotID = testBotID + 1
+	if err := h.tg.SaveLink(h.ctx, l); err != nil {
+		t.Fatal(err)
+	}
+	n := h.promote()
+	if ds := h.deliveries(n.ID); len(ds) != 1 || !ds[0].LinkID.Equal(l.ID) || ds[0].Status != model.DeliveryPending {
+		t.Fatalf("deliveries = %+v", ds)
+	}
 }
 
 func TestReconcile_NoPromotionOutsideWindow(t *testing.T) {

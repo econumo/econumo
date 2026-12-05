@@ -26,9 +26,6 @@ type Deps struct {
 	Clock        port.Clock
 	// TelegramAvailable is whether the server has a bot token configured.
 	TelegramAvailable bool
-	// TelegramBotID reports the configured bot's id once getMe has answered;
-	// nil or not yet known means no Telegram delivery is created.
-	TelegramBotID func() (int64, bool)
 }
 
 type Service struct {
@@ -41,7 +38,6 @@ type Service struct {
 	tx                TxManager
 	clock             port.Clock
 	telegramAvailable bool
-	telegramBotID     func() (int64, bool)
 }
 
 func NewService(d Deps) *Service {
@@ -55,6 +51,5 @@ func NewService(d Deps) *Service {
 		tx:                d.Tx,
 		clock:             d.Clock,
 		telegramAvailable: d.TelegramAvailable,
-		telegramBotID:     d.TelegramBotID,
 	}
 }

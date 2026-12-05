@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -76,14 +77,28 @@ func TestNotificationFacts_Adapters(t *testing.T) {
 		CreatedAt: created, UpdatedAt: created,
 	})
 	done.CompletedAt = &created
-	for _, rt := range []*model.RecurringTransaction{open, done} {
+	gone := f.Account(fixture.Account{UserID: user, Name: "Closed", Deleted: true})
+	newTransfer := func(recipient string) *model.RecurringTransaction {
+		r := vo.MustParseId(recipient)
+		return model.NewRecurringTransaction(model.RecurringNewState{
+			ID: vo.NewId(), UserID: vo.MustParseId(user), Type: model.TransactionTypeTransfer, AccountID: vo.MustParseId(acct),
+			AccountRecipID: &r, Amount: "10", Schedule: model.RecurringScheduleMonthly, NextPaymentAt: storedDay(2026, 12, 6), ScheduledDay: 6,
+			CreatedAt: created, UpdatedAt: created,
+		})
+	}
+	toLive, toDeleted := newTransfer(other), newTransfer(gone)
+	for _, rt := range []*model.RecurringTransaction{open, done, toLive, toDeleted} {
 		if err := rec.Save(ctx, rt); err != nil {
 			t.Fatal(err)
 		}
 	}
-	templates, err := server.NewNotificationRecurring(rec).OutgoingTemplates(ctx, vo.MustParseId(acct))
-	if err != nil || len(templates) != 1 || !templates[0].ID.Equal(open.ID) {
-		t.Fatalf("templates = %+v, err = %v", templates, err)
+	templates, err := server.NewNotificationRecurring(rec, accountrepo.NewRepo(db.Engine, db.TX)).OutgoingTemplates(ctx, vo.MustParseId(acct))
+	var ids []vo.Id
+	for _, tpl := range templates {
+		ids = append(ids, tpl.ID)
+	}
+	if err != nil || len(ids) != 2 || !slices.ContainsFunc(ids, open.ID.Equal) || !slices.ContainsFunc(ids, toLive.ID.Equal) {
+		t.Fatalf("templates = %v, want the open expense and the transfer to a live account; err = %v", ids, err)
 	}
 }
 
@@ -116,7 +131,7 @@ func newReconcileEnv(t *testing.T) reconcileEnv {
 		Users:        server.NewNotificationUsers(noSettings{}, users),
 		Accounts:     server.NewNotificationAccounts(accountrepo.NewRepo(db.Engine, db.TX)),
 		Transactions: server.NewNotificationTransactions(transactionrepo.NewRepo(db.Engine, db.TX)),
-		Recurring:    server.NewNotificationRecurring(recurringrepo.NewRepo(db.Engine, db.TX)),
+		Recurring:    server.NewNotificationRecurring(recurringrepo.NewRepo(db.Engine, db.TX), accountrepo.NewRepo(db.Engine, db.TX)),
 		Tx:           db.TX,
 	})
 	return reconcileEnv{db: db, f: f, svc: svc, repo: repo, user: user, acct: acct, loc: loc,

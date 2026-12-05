@@ -7,6 +7,7 @@ import (
 
 	"github.com/econumo/econumo/internal/model"
 	appnotification "github.com/econumo/econumo/internal/notification"
+	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -102,26 +103,56 @@ type notificationRecurringRepo interface {
 	ListByAccountIDs(ctx context.Context, accountIDs []vo.Id) ([]*model.RecurringTransaction, error)
 }
 
-type NotificationRecurring struct{ repo notificationRecurringRepo }
+type notificationAccountLookup interface {
+	GetByID(ctx context.Context, id vo.Id) (*model.Account, error)
+}
+
+type NotificationRecurring struct {
+	repo     notificationRecurringRepo
+	accounts notificationAccountLookup
+}
 
 var _ appnotification.RecurringFacts = (*NotificationRecurring)(nil)
 
-func NewNotificationRecurring(repo notificationRecurringRepo) *NotificationRecurring {
-	return &NotificationRecurring{repo: repo}
+func NewNotificationRecurring(repo notificationRecurringRepo, accounts notificationAccountLookup) *NotificationRecurring {
+	return &NotificationRecurring{repo: repo, accounts: accounts}
 }
 
 // OutgoingTemplates lists the account's uncompleted templates, whoever owns
-// them; the projection keeps only those taking money out.
+// them; the projection keeps only those taking money out. A transfer to a
+// deleted account is left out, as in the budget's upcoming money: it can be
+// neither posted nor removed, so nothing could clear its warning.
 func (n *NotificationRecurring) OutgoingTemplates(ctx context.Context, accountID vo.Id) ([]*model.RecurringTransaction, error) {
 	templates, err := n.repo.ListByAccountIDs(ctx, []vo.Id{accountID})
 	if err != nil {
 		return nil, err
 	}
+	deleted := map[vo.Id]bool{}
 	out := make([]*model.RecurringTransaction, 0, len(templates))
 	for _, t := range templates {
-		if !t.IsCompleted() {
-			out = append(out, t)
+		if t.IsCompleted() {
+			continue
 		}
+		if t.Type.IsTransfer() && t.AccountRecipID != nil {
+			gone, seen := deleted[*t.AccountRecipID]
+			if !seen {
+				recipient, err := n.accounts.GetByID(ctx, *t.AccountRecipID)
+				var nf *errs.NotFoundError
+				switch {
+				case errors.As(err, &nf):
+					gone = true
+				case err != nil:
+					return nil, err
+				default:
+					gone = recipient.IsDeleted
+				}
+				deleted[*t.AccountRecipID] = gone
+			}
+			if gone {
+				continue
+			}
+		}
+		out = append(out, t)
 	}
 	return out, nil
 }
