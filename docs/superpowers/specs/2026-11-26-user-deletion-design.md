@@ -689,9 +689,13 @@ operator, so its "Delete my data" deletes at once (product owner's decision, 202
 - `config.ApplyDesktopMode` forces `ECONUMO_INACTIVE_USER_MONTHS=0`,
   `ECONUMO_USER_DELETION_DAYS=0` and an empty exclusion list: no inactivity marks (they need an
   emailed notice), and nothing waits for a timed wipe. The daily job runs and finds nothing.
-- `request-user-deletion` checks the password only when the profile has one, sends no email,
-  stores the request already confirmed (`confirmed_at` read under the row lock) and returns
-  `{"code"}`. On a server the field is never filled and the response stays `{}`.
+- `request-user-deletion` answers only the user's own session (kind `session`): a personal or
+  OAuth token gets a 403 (`auth.invalid_credentials`) and no code, because the code is the proof
+  for an immediate wipe and a passwordless profile has no other gate. It checks the password
+  only when the profile has one, sends no email, stores the request already confirmed
+  (`confirmed_at` read under the row lock) and returns `{"code"}`. On a server any full-scope
+  credential may call it as before (the emailed code is the gate), the field is never filled
+  and the response stays `{}`.
 - `schedule-user-deletion` keeps every check, refusal and counter of the server flow, but takes
   the wipe's locks (`LockWipes`, the budget rows, `LockRowForWipe`) and, after the mark (its
   `deletion_marked` audit row included), runs the wipe's tail (`eraseMarked`, shared with
@@ -706,7 +710,10 @@ operator, so its "Delete my data" deletes at once (product owner's decision, 202
   working on a desktop database, and opening a marked profile cancels its mark like a sign-in.
 - The page skips the code step when the response carries a code, keeps the required download,
   says the data is deleted right away, and lands on the profile screen with
-  "Your data was deleted.".
+  "Your data was deleted." (the sign-in page shows the same notice in a desktop-mode browser
+  tab without the desktop key). A 5xx response to the final request means the transaction
+  rolled back, so on desktop it clears the tap's clean-up flag like a refusal and keeps the
+  step; no response at all keeps the flag, as on a server.
 
 ## Rules this change must follow
 

@@ -4,12 +4,16 @@ import (
 	"strings"
 
 	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/vo"
 )
 
 // RequestUserDeletionRequest has no Validate: a passwordless user, or anyone
 // on a server with password sign-in disabled, sends an empty password.
 type RequestUserDeletionRequest struct {
 	Password string `json:"password"`
+	// TokenID is the presenting token's row id, set by the handler, never
+	// decoded: desktop mode answers only a session.
+	TokenID vo.Id `json:"-"`
 }
 
 // RequestUserDeletionResult carries the code only in desktop mode, where no

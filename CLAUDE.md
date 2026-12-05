@@ -551,7 +551,8 @@ Specs: `2026-11-13-debts-on-elements-design.md` (the current model),
   `confirm-user-deletion` (checks the code, marks nothing), `schedule-user-deletion` (the code
   again; marks, within 15 minutes of the confirm).
 - Desktop mode (`DeletionConfig.Desktop`): password only if the profile has one, no email and no
-  code step (`request-user-deletion` stores the request confirmed and returns its code), and
+  code step (`request-user-deletion`, for the user's own session only, stores the request
+  confirmed and returns its code), and
   `schedule-user-deletion` marks AND wipes in one transaction under the wipe's locks; inactivity
   and timed deletion are forced off.
 - Household rule: a user connected to an active user is never marked inactive, and an

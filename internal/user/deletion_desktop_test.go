@@ -27,9 +27,18 @@ func newDesktopDeleteEnv(t *testing.T) *selfDeleteEnv {
 	return e
 }
 
+// presentedToken seeds a token of the kind and returns its row id, as the
+// handler hands it over from the authenticated request.
+func (e *selfDeleteEnv) presentedToken(t *testing.T, uid vo.Id, kind string) vo.Id {
+	t.Helper()
+	exp := authT0.Add(appuser.SessionTTL)
+	return seedToken(t, e.tokens, uid, kind, "eco_"+kind+"_"+vo.NewId().String(), &exp)
+}
+
 func (e *selfDeleteEnv) desktopRequest(t *testing.T, uid vo.Id, password string) string {
 	t.Helper()
-	res, err := e.svc.RequestUserDeletion(context.Background(), uid, model.RequestUserDeletionRequest{Password: password})
+	res, err := e.svc.RequestUserDeletion(context.Background(), uid, model.RequestUserDeletionRequest{
+		Password: password, TokenID: e.presentedToken(t, uid, model.TokenKindSession)})
 	if err != nil {
 		t.Fatalf("RequestUserDeletion: %v", err)
 	}
@@ -55,7 +64,8 @@ func TestRequestUserDeletion_DesktopReturnsAConfirmedCode(t *testing.T) {
 		e := newDesktopDeleteEnv(t)
 		uid := e.passwordUser(t)
 
-		_, err := e.svc.RequestUserDeletion(ctx, uid, model.RequestUserDeletionRequest{Password: "wrong-password"})
+		_, err := e.svc.RequestUserDeletion(ctx, uid, model.RequestUserDeletionRequest{
+			Password: "wrong-password", TokenID: e.presentedToken(t, uid, model.TokenKindSession)})
 		wantValidationCode(t, err, errs.CodeUserPasswordIncorrect)
 		e.wantNoRequest(t, uid)
 
@@ -242,4 +252,66 @@ func TestScheduleUserDeletion_DesktopUnwiredWipe(t *testing.T) {
 	}
 	e.wantUnmarked(t, uid)
 	e.wantUserKept(t, uid)
+}
+
+func wantCredentialRefused(t *testing.T, err error) {
+	t.Helper()
+	var ad *errs.AccessDeniedError
+	if !errors.As(err, &ad) || ad.Code != errs.CodeInvalidCredentials {
+		t.Fatalf("want AccessDeniedError %s, got %v", errs.CodeInvalidCredentials, err)
+	}
+}
+
+// On desktop the answer is the proof for an immediate wipe, so only the
+// window's own session may receive it.
+func TestRequestUserDeletion_DesktopOnlyForASession(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name  string
+		token func(e *selfDeleteEnv, uid vo.Id) vo.Id
+	}{
+		{"a personal token", func(e *selfDeleteEnv, uid vo.Id) vo.Id { return e.presentedToken(t, uid, model.TokenKindPersonal) }},
+		{"an OAuth token", func(e *selfDeleteEnv, uid vo.Id) vo.Id { return e.presentedToken(t, uid, model.TokenKindOAuth) }},
+		{"no token", func(*selfDeleteEnv, vo.Id) vo.Id { return vo.Id{} }},
+		{"another user's session", func(e *selfDeleteEnv, _ vo.Id) vo.Id {
+			other, err := e.svc.ProvisionExternalUser(ctx, "Other", "other@econumo.test")
+			if err != nil {
+				t.Fatalf("ProvisionExternalUser: %v", err)
+			}
+			return e.presentedToken(t, other.ID, model.TokenKindSession)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newDesktopDeleteEnv(t)
+			u, err := e.svc.ProvisionExternalUser(ctx, "No Password", "no-password@econumo.test")
+			if err != nil {
+				t.Fatalf("ProvisionExternalUser: %v", err)
+			}
+			res, err := e.svc.RequestUserDeletion(ctx, u.ID, model.RequestUserDeletionRequest{TokenID: tc.token(e, u.ID)})
+			wantCredentialRefused(t, err)
+			if res != nil {
+				t.Fatalf("refused request returned %+v", res)
+			}
+			e.wantNoRequest(t, u.ID)
+		})
+	}
+
+	t.Run("a session", func(t *testing.T) {
+		e := newDesktopDeleteEnv(t)
+		uid := e.passwordUser(t)
+		e.desktopRequest(t, uid, selfDeletePassword)
+	})
+}
+
+func TestRequestUserDeletion_ServerModeAcceptsAPersonalToken(t *testing.T) {
+	e := newSelfDeleteEnv(t)
+	uid := e.passwordUser(t)
+	res, err := e.svc.RequestUserDeletion(context.Background(), uid, model.RequestUserDeletionRequest{
+		Password: selfDeletePassword, TokenID: e.presentedToken(t, uid, model.TokenKindPersonal)})
+	if err != nil {
+		t.Fatalf("RequestUserDeletion: %v", err)
+	}
+	if res.Code != "" || len(e.mail.msgs) != 1 {
+		t.Fatalf("result %+v, emails %d; want no code and one email", res, len(e.mail.msgs))
+	}
 }

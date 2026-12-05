@@ -23,6 +23,11 @@ func (s *Service) RequestUserDeletion(ctx context.Context, userID vo.Id, req mod
 	if s.deletionRequests == nil || (s.deletionSender == nil && !desktop) {
 		return nil, errDeletionNotWired
 	}
+	if desktop {
+		if err := s.requireOwnSession(ctx, userID, req.TokenID); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.countAttempt(ctx, RateScopeRequestUserDeletion, userID.String()); err != nil {
 		return nil, err
 	}
@@ -95,6 +100,28 @@ func (s *Service) RequestUserDeletion(ctx context.Context, userID vo.Id, req mod
 		return nil, err
 	}
 	return &model.RequestUserDeletionResult{}, nil
+}
+
+// requireOwnSession refuses any credential but the user's own session. On
+// desktop the deletion request answers with the proof for an immediate wipe,
+// and a passwordless profile has no other gate, so a personal or OAuth token
+// handed to another program must not obtain it.
+func (s *Service) requireOwnSession(ctx context.Context, userID, tokenID vo.Id) error {
+	refused := &errs.AccessDeniedError{Msg: "Invalid credentials.", Code: errs.CodeInvalidCredentials}
+	if tokenID.IsZero() {
+		return refused
+	}
+	tok, err := s.tokens.GetByID(ctx, tokenID)
+	if err != nil {
+		if isNotFound(err) {
+			return refused
+		}
+		return err
+	}
+	if tok.Kind != model.TokenKindSession || !tok.UserID.Equal(userID) {
+		return refused
+	}
+	return nil
 }
 
 // ConfirmUserDeletion checks the code and stamps the request as confirmed. It

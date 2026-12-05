@@ -180,3 +180,29 @@ func TestDesktopDeletion_PasswordlessProfile(t *testing.T) {
 		t.Fatal("Carol's user row survived")
 	}
 }
+
+func TestDesktopDeletion_RefusedForAPersonalToken(t *testing.T) {
+	ts, db := desktopServerDB(t, true)
+	session, id := createDesktopProfile(t, ts, `{"name":"Erin","email":"erin@example.test"}`)
+	status, raw := keyedCall(t, ts, http.MethodPost, "/api/v1/user/create-personal-token", session, `{"name":"MCP","scope":"full","expiresAt":""}`)
+	if status != http.StatusOK {
+		t.Fatalf("create-personal-token = %d %s", status, raw)
+	}
+	var created struct {
+		Data struct {
+			Token string `json:"token"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &created); err != nil || created.Data.Token == "" {
+		t.Fatalf("create-personal-token = %s (%v)", raw, err)
+	}
+
+	status, raw = keyedCall(t, ts, http.MethodPost, "/api/v1/user/request-user-deletion", created.Data.Token, `{"password":""}`)
+	if status != http.StatusForbidden || strings.Contains(string(raw), `"code":"`) {
+		t.Fatalf("request-user-deletion with a personal token = %d %s, want 403 and no code", status, raw)
+	}
+	if n := countRows(t, db, `SELECT COUNT(*) FROM users_deletion_requests WHERE user_id = ?`, id); n != 0 {
+		t.Fatalf("a refused request stored %d rows", n)
+	}
+	requestDesktopDeletion(t, ts, session, "")
+}
