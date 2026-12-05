@@ -5,13 +5,16 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
 import { xlsxFile } from '@/test/xlsx'
+import { queryKeys } from '@/app/queryKeys'
 import { ImportStep } from './ImportStep'
 
 const CSV = 'Account,Date,Amount\nCash,2026-01-02,-5.5\n'
 
+let queryClient: QueryClient
+
 function renderStep(onSkip = vi.fn().mockResolvedValue(undefined)) {
   server.use(...coreHandlers())
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={queryClient}>
       <ImportStep onDone={vi.fn()} onSkip={onSkip} />
@@ -97,10 +100,9 @@ it('a dropped PDF opens the import dialog when statements are offered', async ()
   window.econumoConfig = { AI_ENABLED: true, AI_STATEMENTS_ENABLED: true }
   const zone = renderStep()
   // statements are offered once the user's settings have loaded
-  await waitFor(() => {
-    fireEvent.drop(zone, files(new File(['%PDF-1.4'], 'march.pdf', { type: 'application/pdf' })))
-    expect(screen.getByRole('dialog', { name: 'Read this statement with AI?' })).toBeInTheDocument()
-  })
+  await waitFor(() => expect(queryClient.getQueryData(queryKeys.user)).toBeDefined())
+  fireEvent.drop(zone, files(new File(['%PDF-1.4'], 'march.pdf', { type: 'application/pdf' })))
+  expect(await screen.findByRole('dialog', { name: 'Read this statement with AI?' })).toBeInTheDocument()
   expect(screen.queryByText('Only CSV and Excel (.xlsx) files can be imported here.')).not.toBeInTheDocument()
 })
 
