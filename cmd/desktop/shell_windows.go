@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unsafe"
 
 	"github.com/wailsapp/go-webview2/pkg/edge"
@@ -27,6 +28,9 @@ const (
 	windowMinWidth  = 400
 	windowMinHeight = 500
 	webView2URL     = "https://developer.microsoft.com/microsoft-edge/webview2/"
+
+	focusRetryEvery = 100 * time.Millisecond
+	focusWaitFor    = 10 * time.Second
 )
 
 // CW_USEDEFAULT, typed so it passes through the int32 bounds.
@@ -131,6 +135,12 @@ var shell struct {
 	onQuit    func()
 	quitOnce  sync.Once
 	stopEarly atomic.Bool
+	// embedding is true while edge.Embed pumps its own message loop: a WM_QUIT
+	// then would end that loop before the controller exists and edge would
+	// dereference a nil webview, so a close is only recorded in closeRequested.
+	embedding      atomic.Bool
+	closeRequested atomic.Bool
+	fatalStarted   atomic.Bool
 }
 
 func runWindow(appURL string, onQuit func()) error {
@@ -154,11 +164,15 @@ func runWindow(appURL string, onQuit func()) error {
 	if err != nil {
 		return err
 	}
+	shell.embedding.Store(true)
 	hwnd, err := createWindow()
 	if err != nil {
 		return err
 	}
 	shell.hwnd.Store(uintptr(hwnd))
+	if shell.stopEarly.Load() {
+		_, _, _ = procPostMessageW.Call(uintptr(hwnd), wmClose, 0, 0)
+	}
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt)
@@ -171,20 +185,30 @@ func runWindow(appURL string, onQuit func()) error {
 
 	c := edge.NewChromium()
 	c.DataPath = filepath.Join(dir, "WebView2")
-	c.SetErrorCallback(func(err error) { slog.Error("webview2 failed", "err", err) })
+	c.SetErrorCallback(fatal)
 	shell.chromium = c
-	if !c.Embed(uintptr(hwnd)) {
-		return errors.New("webview2 could not be embedded")
+	embedded := c.Embed(uintptr(hwnd))
+	shell.embedding.Store(false)
+	closed := shell.closeRequested.Load()
+	if !embedded && !closed {
+		fatal(errors.New("webview2 could not be embedded"))
 	}
-	shell.ready = true
-	if err := configureWebView(c); err != nil {
-		slog.Error("webview2 settings failed", "err", err)
+	shell.ready = !closed
+	err = startPage(func() bool { return closed },
+		func() error { return guardNavigation(c) },
+		func() error { return applyDevToolsSetting(c) },
+		func() {
+			applyOptionalSettings(c)
+			c.Resize()
+			c.Navigate(appURL)
+			c.Focus()
+		})
+	if err != nil {
+		fatal(err)
 	}
-	c.Resize()
-	c.Navigate(appURL)
-	c.Focus()
-	if shell.stopEarly.Load() {
-		stopWindow()
+	if closed {
+		quitApp()
+		_, _, _ = procDestroyWindow.Call(uintptr(hwnd))
 	}
 
 	var m msg
@@ -201,14 +225,15 @@ func runWindow(appURL string, onQuit func()) error {
 }
 
 // stopWindow may be called from any goroutine (the server crash path, a
-// signal); the window thread does the actual close.
+// signal); the window thread does the actual close. stopEarly is stored
+// before the HWND is read and runWindow checks it after storing the HWND, so
+// a call racing window creation is seen by one side or both (a second
+// WM_CLOSE is harmless).
 func stopWindow() {
-	hwnd := shell.hwnd.Load()
-	if hwnd == 0 {
-		shell.stopEarly.Store(true)
-		return
+	shell.stopEarly.Store(true)
+	if hwnd := shell.hwnd.Load(); hwnd != 0 {
+		_, _, _ = procPostMessageW.Call(hwnd, wmClose, 0, 0)
 	}
-	_, _, _ = procPostMessageW.Call(hwnd, wmClose, 0, 0)
 }
 
 func quitApp() {
@@ -219,42 +244,77 @@ func quitApp() {
 	})
 }
 
-func configureWebView(c *edge.Chromium) error {
+// fatal is the one exit for a window that cannot be shown or can no longer
+// enforce its link rules, and the edge error callback (edge would otherwise
+// hang on a failed environment or os.Exit without stopping the server). The
+// guard is an atomic flag, not a sync.Once: MessageBoxW pumps messages, and a
+// WebView2 callback calling fatal again from there would deadlock on a Once.
+func fatal(err error) {
+	if !shell.fatalStarted.CompareAndSwap(false, true) {
+		return
+	}
+	slog.Error("window failed", "err", err)
+	if hwnd := shell.hwnd.Load(); hwnd != 0 {
+		_, _, _ = procShowWindow.Call(hwnd, swHide)
+	}
+	quitApp()
+	messageBox("Econumo could not open its window and will close.\n\n" + err.Error())
+	os.Exit(1)
+}
+
+// guardNavigation registers the link rules. The page is never loaded without
+// both handlers in place.
+func guardNavigation(c *edge.Chromium) error {
+	ctl := c.GetController()
+	if ctl == nil {
+		return errors.New("webview2 controller missing")
+	}
+	wv, err := ctl.GetCoreWebView2()
+	if err != nil {
+		return err
+	}
+	if wv == nil {
+		return errors.New("webview2 core missing")
+	}
+	core := uintptr(unsafe.Pointer(wv))
+	if err := comAddHandler(core, slotAddNavigationStarting, newComHandler(iidNavigationStartingHandler, navigationStarting)); err != nil {
+		return err
+	}
+	return comAddHandler(core, slotAddNewWindowRequested, newComHandler(iidNewWindowRequestedHandler, newWindowRequested))
+}
+
+func applyDevToolsSetting(c *edge.Chromium) error {
 	settings, err := c.GetSettings()
 	if err != nil {
 		return err
 	}
-	if err := settings.PutAreDevToolsEnabled(webViewInspectable); err != nil {
-		return err
+	return settings.PutAreDevToolsEnabled(webViewInspectable)
+}
+
+func applyOptionalSettings(c *edge.Chromium) {
+	if settings, err := c.GetSettings(); err != nil {
+		slog.Warn("webview2 settings unavailable", "err", err)
+	} else if err := settings.PutIsStatusBarEnabled(false); err != nil {
+		slog.Warn("webview2 status bar setting failed", "err", err)
 	}
-	if err := settings.PutIsStatusBarEnabled(false); err != nil {
-		return err
-	}
+	// edge turns detection off for its raw-pixel bounds; with it on, the page
+	// re-rasterizes when the window moves to a monitor with another scale.
 	if ctl := c.GetController(); ctl != nil {
-		// edge turns detection off for its raw-pixel bounds; with it on, the page
-		// re-rasterizes when the window moves to a monitor with another scale.
 		if ctl3 := ctl.GetICoreWebView2Controller3(); ctl3 != nil {
-			_ = ctl3.PutShouldDetectMonitorScaleChanges(true)
-		}
-		wv, err := ctl.GetCoreWebView2()
-		if err != nil {
-			return err
-		}
-		core := uintptr(unsafe.Pointer(wv))
-		if err := comAddHandler(core, slotAddNavigationStarting, newComHandler(navigationStarting)); err != nil {
-			return err
-		}
-		if err := comAddHandler(core, slotAddNewWindowRequested, newComHandler(newWindowRequested)); err != nil {
-			return err
+			if err := ctl3.PutShouldDetectMonitorScaleChanges(true); err != nil {
+				slog.Warn("webview2 monitor scale setting failed", "err", err)
+			}
 		}
 	}
-	return nil
 }
 
 func navigationStarting(_, args uintptr) uintptr {
 	uri, err := comGetURI(args, slotNavStartingGetURI)
 	if err != nil || !keepsInWindow(uri, shell.appPort) {
-		comPutBool(args, slotNavStartingPutCancel, true)
+		if err := comPutBool(args, slotNavStartingPutCancel, true); err != nil {
+			fatal(fmt.Errorf("cancel navigation: %w", err))
+			return 0
+		}
 		openExternally(uri)
 	}
 	return 0
@@ -264,7 +324,10 @@ func navigationStarting(_, args uintptr) uintptr {
 // default browser, as the macOS shell does, even one pointing at the app.
 func newWindowRequested(_, args uintptr) uintptr {
 	uri, err := comGetURI(args, slotNewWindowGetURI)
-	comPutBool(args, slotNewWindowPutHandled, true)
+	if err := comPutBool(args, slotNewWindowPutHandled, true); err != nil {
+		fatal(fmt.Errorf("handle new window: %w", err))
+		return 0
+	}
 	if err == nil {
 		openExternally(uri)
 	}
@@ -378,6 +441,10 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	case wmClose:
 		// Hidden first so the close feels instant while the server drains.
 		_, _, _ = procShowWindow.Call(hwnd, swHide)
+		if !closeAction(shell.embedding.Load()) {
+			shell.closeRequested.Store(true)
+			return 0
+		}
 		if shell.chromium != nil {
 			shell.chromium.ShuttingDown()
 		}
@@ -400,18 +467,25 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	return r
 }
 
-// focusRunningWindow brings the running copy forward (a second launch from
-// the Start menu); the caller then exits.
+// focusRunningWindow handles a second launch (from the Start menu): it brings
+// the running copy forward and always reports true, so the caller exits 0
+// silently. The first copy may still be starting and not have its window yet,
+// so it looks for up to focusWaitFor. Windows may refuse the foreground.
 func focusRunningWindow() bool {
-	hwnd, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(utf16(windowClass))), 0)
-	if hwnd == 0 {
-		return false
+	deadline := time.Now().Add(focusWaitFor)
+	for {
+		if hwnd, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(utf16(windowClass))), 0); hwnd != 0 {
+			if iconic, _, _ := procIsIconic.Call(hwnd); iconic != 0 {
+				_, _, _ = procShowWindow.Call(hwnd, swRestore)
+			}
+			_, _, _ = procSetForegroundWindow.Call(hwnd)
+			return true
+		}
+		if time.Now().After(deadline) {
+			return true
+		}
+		time.Sleep(focusRetryEvery)
 	}
-	if iconic, _, _ := procIsIconic.Call(hwnd); iconic != 0 {
-		_, _, _ = procShowWindow.Call(hwnd, swRestore)
-	}
-	_, _, _ = procSetForegroundWindow.Call(hwnd)
-	return true
 }
 
 // lParamPointer reads a message's lParam as the pointer Windows put there.

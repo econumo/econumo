@@ -90,8 +90,10 @@ Implements the same two functions as the Mac shell, `runWindow(url, onQuit)` and
 - **Single instance** (`lock_windows.go`): `LockFileEx` on `econumo.lock`, exclusive for the
   app, a non-blocking shared probe for the relay's `appRunning`, with the same 1 s retry as
   `lock_unix.go`. The no-op `lock_other.go` stays only for platforms we don't ship.
-- **Second launch**: when the lock is held, find the `EconumoWindow` window, restore it,
-  bring it to the front, and exit 0 silently.
+- **Second launch**: when the lock is held, exit 0 silently after a best-effort focus of
+  the running window within 10 s: look for the `EconumoWindow` window every 100 ms (the
+  first copy may still be starting), restore it and bring it to the front when it appears
+  (Windows may refuse the foreground), and exit 0 whether or not it appeared.
 - **Port in use**: `portTaken` also recognises `WSAEADDRINUSE`, so the saved-port fallback
   works on Windows.
 - **The `listening` file**: rename-over and remove can fail on Windows while the relay has
@@ -162,6 +164,6 @@ Implements the same two functions as the Mac shell, `runWindow(url, onQuit)` and
 - Uninstall keeps the data folder.
 - Downloads use WebView2's built-in download bubble and the Downloads folder (no custom
   save dialog).
-- A second launch exits 0 after bringing the window forward.
+- A second launch exits 0 silently, with a best-effort focus of the running window within 10 s.
 - Signing hook is a single generic `WINDOWS_SIGN_CMD`, so any signer (Azure Trusted Signing
   via jsign, signtool with a .pfx) fits later.
