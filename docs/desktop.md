@@ -181,7 +181,12 @@ the data folder.
   browser profile (sign-in, cached data).
 - Closing the window quits the app (there is no Dock); signing out of Windows or shutting
   down quits it cleanly too. AI apps can reach Econumo only while it is open.
-- Opening Econumo while it runs brings the running window forward.
+- Opening Econumo while it runs brings the running window forward. While the first copy is
+  still starting (backup, migrations), the second launch quits silently and the window comes
+  forward once it appears (best effort, within 10 s).
+- If the window itself can't be set up (WebView2 fails to start, or the link rules can't be
+  installed), Econumo stops its server, shows "Econumo could not open its window and will
+  close." and exits; the reason is in `logs\econumo.log`.
 - Copy and paste, the right-click menu, the file picker and downloads (to the Downloads
   folder, with Edge's download bubble) come from WebView2. External links and new tabs open
   in the default browser, as on the Mac.

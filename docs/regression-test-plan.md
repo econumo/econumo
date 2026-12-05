@@ -5044,7 +5044,8 @@ Every item applies to both shells unless marked Windows; the Windows-only ones a
       window stays on the app.
 - [ ] Windows: closing the window quits Econumo (no process left, the
       `listening` file gone); starting it again from the Start menu while it
-      runs brings the open window forward instead of a second copy.
+      runs brings the open window forward instead of a second copy, and
+      a launch while the first copy is still starting quits silently.
 - [ ] Windows: running a newer installer while Econumo is open asks to close
       it and retry; after closing it the upgrade completes and the data is
       kept. Uninstalling removes the program, shortcuts and the Installed apps
