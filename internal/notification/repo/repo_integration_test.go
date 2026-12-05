@@ -154,7 +154,7 @@ func TestRepo_RekeyKeepsState(t *testing.T) {
 	mustNoErr(t, e.repo.Insert(ctx, n))
 	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(n.ID, model.DeliverySent)))
 
-	mustNoErr(t, e.repo.Rekey(ctx, template, "2026-12-07", txID))
+	mustNoErr(t, e.repo.Rekey(ctx, template, "2026-12-07", txID, t0))
 
 	got, err := e.repo.Get(ctx, n.ID)
 	mustNoErr(t, err)
@@ -164,7 +164,7 @@ func TestRepo_RekeyKeepsState(t *testing.T) {
 	if status, _, ok := e.deliveryState(t, n.ID); !ok || status != string(model.DeliverySent) {
 		t.Fatalf("delivery after rekey: %q found=%v", status, ok)
 	}
-	mustNoErr(t, e.repo.Rekey(ctx, vo.NewId(), "2026-12-07", vo.NewId()))
+	mustNoErr(t, e.repo.Rekey(ctx, vo.NewId(), "2026-12-07", vo.NewId(), t0))
 }
 
 func TestRepo_RekeyOntoExistingTransactionRowKeepsRecurringRow(t *testing.T) {
@@ -178,7 +178,7 @@ func TestRepo_RekeyOntoExistingTransactionRowKeepsRecurringRow(t *testing.T) {
 	mustNoErr(t, e.repo.Insert(ctx, conflicting))
 
 	err := e.db.TX.WithTx(ctx, func(ctx context.Context) error {
-		return e.repo.Rekey(ctx, template, "2026-12-07", txID)
+		return e.repo.Rekey(ctx, template, "2026-12-07", txID, t0)
 	})
 	mustNoErr(t, err)
 
@@ -203,7 +203,7 @@ func TestRepo_RekeyWithoutRecurringRowKeepsTransactionRow(t *testing.T) {
 	existing := e.notification(model.NotificationActive, model.PaymentKindTransaction, txID, "")
 	mustNoErr(t, e.repo.Insert(ctx, existing))
 
-	mustNoErr(t, e.repo.Rekey(ctx, vo.NewId(), "2026-12-07", txID))
+	mustNoErr(t, e.repo.Rekey(ctx, vo.NewId(), "2026-12-07", txID, t0))
 
 	if _, err := e.repo.Get(ctx, existing.ID); err != nil {
 		t.Fatalf("transaction row deleted by a rekey that matched nothing: %v", err)

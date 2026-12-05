@@ -622,6 +622,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		Clock:             clk,
 		TelegramAvailable: cfg.TelegramBotToken != "",
 	})
+	recurringSvc.SetPostedListener(NewRecurringPostedListener(notificationSvc))
 	notificationHandlers := handlernotification.NewHandlers(notificationSvc)
 
 	authn := NewReadScopeGate(NewTimezoneTrackingAuthenticator(userSvc, userSvc, idempotency.NewStore(cfg.DatabaseDriver, txm, clk)), authSrv.Enabled())

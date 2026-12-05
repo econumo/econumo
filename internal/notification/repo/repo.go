@@ -183,7 +183,7 @@ func (r *Repo) LockRow(ctx context.Context, id vo.Id) error {
 	return r.q.LockNotificationRow(ctx, r.db(ctx), id.String())
 }
 
-func (r *Repo) Rekey(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id) error {
+func (r *Repo) Rekey(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id, now time.Time) error {
 	return r.tx.WithTx(ctx, func(ctx context.Context) error {
 		if err := r.q.DeleteNotificationRekeyConflict(ctx, r.db(ctx), sqlitegen.DeleteNotificationRekeyConflictParams{
 			PaymentID:   txID.String(),
@@ -194,7 +194,7 @@ func (r *Repo) Rekey(ctx context.Context, templateID vo.Id, dueAtKey string, txI
 		}
 		_, err := r.q.RekeyNotification(ctx, r.db(ctx), sqlitegen.RekeyNotificationParams{
 			PaymentID:   txID.String(),
-			UpdatedAt:   time.Now().UTC().Truncate(time.Second),
+			UpdatedAt:   now.UTC().Truncate(time.Second),
 			PaymentID_2: templateID.String(),
 			DueAtKey:    dueAtKey,
 		})

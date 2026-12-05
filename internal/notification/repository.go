@@ -21,7 +21,7 @@ type Repository interface {
 	// UsersWithOpenRows lists the users holding candidate or active rows.
 	UsersWithOpenRows(ctx context.Context) ([]vo.Id, error)
 	LockRow(ctx context.Context, id vo.Id) error
-	Rekey(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id) error
+	Rekey(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id, now time.Time) error
 	Purge(ctx context.Context, now time.Time) error
 	InsertDelivery(ctx context.Context, d model.Delivery) error
 	Deliveries(ctx context.Context, notificationID vo.Id) ([]model.Delivery, error)
