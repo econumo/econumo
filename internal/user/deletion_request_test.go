@@ -176,6 +176,44 @@ func TestRequestUserDeletion_PasswordUser(t *testing.T) {
 	}
 }
 
+// A handler that authenticated just before a mark committed may read the user
+// after it, with the bumped generation that passes the save's fence: the
+// request must still be refused, or the page would read the success as proof
+// that nothing was marked.
+func TestRequestUserDeletion_RefusedForAMarkedUser(t *testing.T) {
+	e := newSelfDeleteEnv(t)
+	ctx := context.Background()
+	uid := e.passwordUser(t)
+	if err := e.svc.AdminMarkDeleted(ctx, selfDeleteEmail); err != nil {
+		t.Fatalf("AdminMarkDeleted: %v", err)
+	}
+	sent := len(e.mail.msgs)
+
+	_, err := e.svc.RequestUserDeletion(ctx, uid, model.RequestUserDeletionRequest{Password: selfDeletePassword})
+	if !isUnauthorized(err) {
+		t.Fatalf("want the fence's Unauthorized, got %v", err)
+	}
+	e.wantNoRequest(t, uid)
+	if len(e.mail.msgs) != sent {
+		t.Fatalf("a marked user was sent %d code emails", len(e.mail.msgs)-sent)
+	}
+}
+
+// A mark drops the request rows, so a code emailed before it confirms nothing.
+func TestConfirmUserDeletion_AfterAMark(t *testing.T) {
+	e := newSelfDeleteEnv(t)
+	ctx := context.Background()
+	uid := e.passwordUser(t)
+	e.request(t, uid, selfDeletePassword)
+	code := e.lastCode(t)
+	if err := e.svc.AdminMarkDeleted(ctx, selfDeleteEmail); err != nil {
+		t.Fatalf("AdminMarkDeleted: %v", err)
+	}
+	_, err := e.svc.ConfirmUserDeletion(ctx, uid, model.ConfirmUserDeletionRequest{Code: code})
+	wantValidationCode(t, err, errs.CodeUserVerificationCodeInvalid)
+	e.wantNoRequest(t, uid)
+}
+
 func TestRequestUserDeletion_Passwordless(t *testing.T) {
 	e := newSelfDeleteEnv(t)
 	u, err := e.svc.ProvisionExternalUser(context.Background(), "No Password", "no-password@econumo.test")

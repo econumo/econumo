@@ -45,6 +45,18 @@ func (s *Service) RequestUserDeletion(ctx context.Context, userID vo.Id, req mod
 		if lerr := s.repo.LockRow(ctx, u.ID); lerr != nil {
 			return lerr
 		}
+		// A handler that authenticated before a mark committed can read the
+		// user after it, past the generation fence; the mark revoked this
+		// caller, so the answer is the fence's.
+		if s.deletion != nil {
+			st, gerr := s.deletion.GetState(ctx, u.ID)
+			if gerr != nil {
+				return gerr
+			}
+			if st.MarkedAt != nil {
+				return errs.NewUnauthorized("Invalid access token")
+			}
+		}
 		if derr := s.deletionRequests.DeleteByUser(ctx, u.ID); derr != nil {
 			return derr
 		}

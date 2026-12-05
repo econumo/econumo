@@ -129,7 +129,9 @@ an error for the CLI and impossible from the API (no session survives the mark).
 - `POST /api/v1/user/request-user-deletion` `{password}`: verifies the password (rate limited
   like other password checks), then emails a confirmation code with the email-change code
   machinery (hashing, expiry, attempt caps). A passwordless user (provider sign-in only) sends no
-  password; the code alone confirms.
+  password; the code alone confirms. Under the user row lock it refuses a user who is already
+  marked with the credentials fence's 401 "Invalid access token" (no row, no email): a handler
+  that authenticated just before a mark can read the user after it, past the fence.
 - `POST /api/v1/user/confirm-user-deletion` `{code}`: checks the code (rate limited; its expiry
   and the address it was sent to are re-checked under the user row lock) and stamps the request
   `confirmed_at`. It marks nobody and revokes nothing, so the page can refuse a wrong code before
