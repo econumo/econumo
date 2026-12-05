@@ -22,6 +22,9 @@ const (
 	// minPollGap only matters when getUpdates answers early; a normal long
 	// poll already takes its 30 s.
 	minPollGap = time.Second
+	// getMeTimeout bounds one getMe: the client has no timeout of its own, so a
+	// stalled connection would otherwise keep linking unavailable for good.
+	getMeTimeout = 15 * time.Second
 )
 
 var workerBackoff = []time.Duration{5 * time.Second, 30 * time.Second, time.Minute, 5 * time.Minute}
@@ -39,6 +42,9 @@ type Worker struct {
 	renewEvery, acquireEvery                    time.Duration
 	conflictBackoff, botUnknownWait, minPollGap time.Duration
 	backoff                                     []time.Duration
+	getMeTimeout, leaseDuration                 time.Duration
+	// pollSleep is the poll loop's wait, replaced in tests.
+	pollSleep func(context.Context, time.Duration) bool
 }
 
 // NewWorker starts nothing; poller is nil when no bot token is configured.
@@ -48,7 +54,8 @@ func NewWorker(svc *Service, lease Lease, poller *Poller, clock port.Clock, owne
 		reconcileEvery: reconcileEvery, purgeEvery: purgeEvery, dispatchEvery: dispatchEvery,
 		renewEvery: renewEvery, acquireEvery: acquireEvery,
 		conflictBackoff: conflictBackoff, botUnknownWait: botUnknownWait, minPollGap: minPollGap,
-		backoff: workerBackoff,
+		backoff: workerBackoff, getMeTimeout: getMeTimeout, leaseDuration: LeaseDuration,
+		pollSleep: sleep,
 	}
 }
 
@@ -93,6 +100,7 @@ func (w *Worker) hold(ctx context.Context, generation int64) {
 		wg.Go(func() { w.pollLoop(hctx, fence, lost) })
 	}
 
+	lastRenewed := w.clock.Now()
 	t := time.NewTicker(w.renewEvery)
 	defer t.Stop()
 	for {
@@ -101,14 +109,23 @@ func (w *Worker) hold(ctx context.Context, generation int64) {
 			wg.Wait()
 			return
 		case <-t.C:
-			ok, err := w.lease.Renew(hctx, w.owner, generation, w.clock.Now())
+			now := w.clock.Now()
+			ok, err := w.lease.Renew(hctx, w.owner, generation, now)
 			switch {
 			case err != nil:
-				// The fence still guards every write; the lease expires on its own.
-				if hctx.Err() == nil {
-					slog.Warn("notification worker lease renew failed", "err_type", workerErrType(err))
+				if hctx.Err() != nil {
+					continue
 				}
-			case !ok:
+				slog.Warn("notification worker lease renew failed", "err_type", workerErrType(err))
+				// Past the lease's own expiry another process may hold it, and
+				// a process cut off from the database must stop long-polling.
+				if now.Sub(lastRenewed) >= w.leaseDuration {
+					slog.Info("notification worker lease lost")
+					lost()
+				}
+			case ok:
+				lastRenewed = now
+			default:
 				slog.Info("notification worker lease lost")
 				lost()
 			}
@@ -180,6 +197,9 @@ func (w *Worker) dispatchLoop(ctx context.Context, fence func(context.Context) e
 }
 
 func (w *Worker) pollLoop(ctx context.Context, fence func(context.Context) error, lost func()) {
+	// Only a polling process can see a 409; once it stops, the flag would
+	// otherwise keep linking unavailable on a process that no longer polls.
+	defer w.svc.setPollConflict(false)
 	failures := 0
 	inConflict := false
 	for ctx.Err() == nil {
@@ -210,7 +230,7 @@ func (w *Worker) pollLoop(ctx context.Context, fence func(context.Context) error
 			slog.Warn("telegram poll failed", "err_type", workerErrType(err))
 			wait = w.nextBackoff(&failures)
 		}
-		if wait > 0 && !sleep(ctx, wait) {
+		if wait > 0 && !w.pollSleep(ctx, wait) {
 			return
 		}
 	}
@@ -220,7 +240,9 @@ func (w *Worker) pollLoop(ctx context.Context, fence func(context.Context) error
 func (w *Worker) discoverBot(ctx context.Context) {
 	failures := 0
 	for ctx.Err() == nil {
-		bot, err := w.svc.client.GetMe(ctx)
+		callCtx, cancel := context.WithTimeout(ctx, w.getMeTimeout)
+		bot, err := w.svc.client.GetMe(callCtx)
+		cancel()
 		if err == nil {
 			w.svc.SetBot(bot)
 			return

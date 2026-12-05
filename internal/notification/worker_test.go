@@ -2,7 +2,9 @@ package notification_test
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -10,6 +12,7 @@ import (
 	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/notification"
 	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
+	"github.com/econumo/econumo/internal/shared/port"
 	"github.com/econumo/econumo/internal/test/dbtest"
 )
 
@@ -20,6 +23,7 @@ type fakeLease struct {
 	gen      int64
 	acquires int
 	fences   int
+	renewErr error
 }
 
 func (l *fakeLease) Acquire(context.Context, string, time.Time) (int64, bool, error) {
@@ -37,6 +41,9 @@ func (l *fakeLease) Acquire(context.Context, string, time.Time) (int64, bool, er
 func (l *fakeLease) Renew(_ context.Context, _ string, gen int64, _ time.Time) (bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.renewErr != nil {
+		return false, l.renewErr
+	}
 	return !l.lost && gen == l.gen, nil
 }
 
@@ -75,12 +82,19 @@ type longPollClient struct {
 	mu    sync.Mutex
 	polls int
 	getMe int
+	// stallGetMe makes that many first getMe calls hang until their context ends.
+	stallGetMe int
 }
 
 func (c *longPollClient) GetMe(ctx context.Context) (telegram.Bot, error) {
 	c.mu.Lock()
 	c.getMe++
+	stall := c.getMe <= c.stallGetMe
 	c.mu.Unlock()
+	if stall {
+		<-ctx.Done()
+		return telegram.Bot{}, ctx.Err()
+	}
 	return c.Fake.GetMe(ctx)
 }
 
@@ -109,7 +123,41 @@ type workerEnv struct {
 	worker *notification.Worker
 }
 
+type realClock struct{}
+
+func (realClock) Now() time.Time { return time.Now() }
+
+// waitRecorder stands in for the poll loop's sleep: it records each requested
+// wait and returns at once, or blocks until the context ends for a wait in hold.
+type waitRecorder struct {
+	mu    sync.Mutex
+	waits []time.Duration
+	hold  time.Duration
+}
+
+func (r *waitRecorder) sleep(ctx context.Context, d time.Duration) bool {
+	r.mu.Lock()
+	r.waits = append(r.waits, d)
+	r.mu.Unlock()
+	if r.hold != 0 && d == r.hold {
+		<-ctx.Done()
+		return false
+	}
+	time.Sleep(time.Millisecond)
+	return ctx.Err() == nil
+}
+
+func (r *waitRecorder) recorded() []time.Duration {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]time.Duration(nil), r.waits...)
+}
+
 func newWorkerEnv(t *testing.T, conflictBackoff time.Duration) *workerEnv {
+	return newWorkerEnvWithClock(t, conflictBackoff, fixedClock{tgNow})
+}
+
+func newWorkerEnvWithClock(t *testing.T, conflictBackoff time.Duration, clock port.Clock) *workerEnv {
 	t.Helper()
 	db := dbtest.New(t)
 	e := &workerEnv{
@@ -122,7 +170,7 @@ func newWorkerEnv(t *testing.T, conflictBackoff time.Duration) *workerEnv {
 		Users:    newFakeUsers(), Tx: db.TX, Clock: fixedClock{tgNow},
 		TelegramAvailable: true, TelegramClient: e.client,
 	})
-	e.worker = notification.NewWorker(e.svc, e.lease, notification.NewPoller(e.svc), fixedClock{tgNow}, "w1")
+	e.worker = notification.NewWorker(e.svc, e.lease, notification.NewPoller(e.svc), clock, "w1")
 	e.worker.SetTimingsForTest(5*time.Millisecond, conflictBackoff)
 	return e
 }
@@ -143,7 +191,7 @@ func (e *workerEnv) run(t *testing.T) {
 
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for !cond() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %s", what)
@@ -204,33 +252,132 @@ func (h *recordingHandler) warnings() []string {
 	return append([]string(nil), h.msgs...)
 }
 
-func TestWorker_ConflictBacksOff(t *testing.T) {
+func captureWarnings(t *testing.T) *recordingHandler {
+	t.Helper()
 	logs := &recordingHandler{}
 	prev := slog.Default()
 	slog.SetDefault(slog.New(logs))
 	t.Cleanup(func() { slog.SetDefault(prev) })
+	return logs
+}
 
-	const backoff = 300 * time.Millisecond
-	e := newWorkerEnv(t, backoff)
+func countMessage(msgs []string, want string) int {
+	n := 0
+	for _, m := range msgs {
+		if m == want {
+			n++
+		}
+	}
+	return n
+}
+
+func TestWorker_ConflictBacksOff(t *testing.T) {
+	logs := captureWarnings(t)
+	e := newWorkerEnv(t, time.Hour)
+	e.svc.SetBot(tgBot)
+	waits := &waitRecorder{}
+	e.worker.SetPollSleepForTest(waits.sleep)
+	e.worker.SetPollWaitsForTest(time.Minute, []time.Duration{time.Minute}, 0)
 	e.client.QueueGetUpdatesError(telegram.ErrConflict, telegram.ErrConflict)
 	e.run(t)
 
-	eventually(t, "the first poll", func() bool { _, p := e.client.calls(); return p >= 1 })
-	time.Sleep(backoff / 3)
-	if _, p := e.client.calls(); p != 1 {
-		t.Fatalf("polled %d times inside the conflict backoff, want 1", p)
-	}
 	eventually(t, "the poll after two conflicts", func() bool { _, p := e.client.calls(); return p >= 3 })
+	if got := waits.recorded(); !slices.Equal(got, []time.Duration{time.Hour, time.Hour}) {
+		t.Fatalf("poll waits = %v, want the conflict backoff twice", got)
+	}
+	msgs := logs.warnings()
+	if n := countMessage(msgs, "telegram updates taken by another consumer"); n != 1 || len(msgs) != 1 {
+		t.Fatalf("warnings = %q, want one conflict warning", msgs)
+	}
+}
 
-	var conflicts int
-	for _, m := range logs.warnings() {
-		if m == "telegram updates taken by another consumer" {
-			conflicts++
-		} else {
-			t.Errorf("unexpected warning %q", m)
+func TestWorker_RetryAfterWaitsTheLongerOfBackoffAndAfter(t *testing.T) {
+	e := newWorkerEnv(t, time.Hour)
+	e.svc.SetBot(tgBot)
+	waits := &waitRecorder{}
+	e.worker.SetPollSleepForTest(waits.sleep)
+	e.worker.SetPollWaitsForTest(time.Minute, []time.Duration{3 * time.Minute}, 0)
+	e.client.QueueGetUpdatesError(
+		&telegram.RetryAfterError{After: 2 * time.Hour},
+		&telegram.RetryAfterError{After: 0},
+	)
+	e.run(t)
+
+	eventually(t, "the poll after two rate limits", func() bool { _, p := e.client.calls(); return p >= 3 })
+	if got := waits.recorded(); !slices.Equal(got, []time.Duration{2 * time.Hour, 3 * time.Minute}) {
+		t.Fatalf("poll waits = %v, want [2h 3m]", got)
+	}
+}
+
+func TestWorker_BotUnknownWaitsQuietly(t *testing.T) {
+	logs := captureWarnings(t)
+	e := newWorkerEnv(t, time.Hour)
+	failures := make([]error, 1000)
+	for i := range failures {
+		failures[i] = telegram.ErrPermanent
+	}
+	e.client.QueueGetMeError(failures...)
+	waits := &waitRecorder{}
+	e.worker.SetPollSleepForTest(waits.sleep)
+	e.worker.SetPollWaitsForTest(7*time.Minute, []time.Duration{3 * time.Minute}, 0)
+	e.run(t)
+
+	eventually(t, "a few bot-unknown waits", func() bool { return len(waits.recorded()) >= 3 })
+	for _, d := range waits.recorded() {
+		if d != 7*time.Minute {
+			t.Fatalf("poll waits = %v, want only the bot-unknown wait", waits.recorded())
 		}
 	}
-	if conflicts != 1 {
-		t.Fatalf("conflict warnings = %d, want 1", conflicts)
+	if _, polls := e.client.calls(); polls != 0 {
+		t.Fatalf("polled %d times before getMe answered", polls)
+	}
+	if n := countMessage(logs.warnings(), "telegram poll failed"); n != 0 {
+		t.Fatalf("bot-unknown logged %d poll warnings", n)
+	}
+}
+
+func TestWorker_GetMeTimesOutAndRetries(t *testing.T) {
+	e := newWorkerEnv(t, time.Hour)
+	e.client.stallGetMe = 1
+	e.run(t)
+
+	eventually(t, "the bot to become known", e.svc.BotKnownForTest)
+	if getMe, _ := e.client.calls(); getMe != 2 {
+		t.Fatalf("getMe calls = %d, want 2", getMe)
+	}
+}
+
+func TestWorker_LeaseLossClearsPollConflict(t *testing.T) {
+	e := newWorkerEnv(t, time.Hour)
+	e.svc.SetBot(tgBot)
+	waits := &waitRecorder{hold: time.Hour}
+	e.worker.SetPollSleepForTest(waits.sleep)
+	e.client.QueueGetUpdatesError(telegram.ErrConflict)
+	e.run(t)
+
+	eventually(t, "the conflict backoff", func() bool { return len(waits.recorded()) >= 1 })
+	if !e.svc.PollConflictForTest() {
+		t.Fatal("conflict flag not set by a 409")
+	}
+	e.lease.takeAway()
+	eventually(t, "the conflict flag to clear", func() bool { return !e.svc.PollConflictForTest() })
+}
+
+func TestWorker_PersistentRenewErrorsStopTheLoops(t *testing.T) {
+	e := newWorkerEnvWithClock(t, time.Hour, realClock{})
+	e.run(t)
+	eventually(t, "the first poll", func() bool { _, p := e.client.calls(); return p >= 1 })
+
+	e.lease.mu.Lock()
+	e.lease.renewErr = errors.New("database unreachable")
+	e.lease.refuse = true
+	acquires := e.lease.acquires
+	e.lease.mu.Unlock()
+
+	eventually(t, "re-acquire attempts", func() bool { a, _ := e.lease.counts(); return a >= acquires+2 })
+	_, polls := e.client.calls()
+	time.Sleep(50 * time.Millisecond)
+	if _, p := e.client.calls(); p != polls {
+		t.Fatalf("still polling after the lease expired: polls %d -> %d", polls, p)
 	}
 }

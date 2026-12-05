@@ -1,6 +1,9 @@
 package notification
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // SetTimingsForTest shortens every interval so tests run in milliseconds.
 func (w *Worker) SetTimingsForTest(d time.Duration, conflict time.Duration) {
@@ -9,4 +12,22 @@ func (w *Worker) SetTimingsForTest(d time.Duration, conflict time.Duration) {
 	w.botUnknownWait, w.minPollGap = d, d
 	w.conflictBackoff = conflict
 	w.backoff = []time.Duration{d}
+	w.getMeTimeout, w.leaseDuration = 10*d, 10*d
+}
+
+func (w *Worker) SetPollWaitsForTest(botUnknown time.Duration, backoff []time.Duration, minGap time.Duration) {
+	w.botUnknownWait, w.backoff, w.minPollGap = botUnknown, backoff, minGap
+}
+
+func (w *Worker) SetPollSleepForTest(f func(context.Context, time.Duration) bool) { w.pollSleep = f }
+
+func (s *Service) PollConflictForTest() bool {
+	s.bot.mu.Lock()
+	defer s.bot.mu.Unlock()
+	return s.bot.conflict
+}
+
+func (s *Service) BotKnownForTest() bool {
+	_, ok := s.currentBot()
+	return ok
 }
