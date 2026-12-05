@@ -6,9 +6,6 @@ name: Desktop (Windows installer)
 # publishes nothing; releases and R2 are untouched. Builds are unsigned unless
 # the WINDOWS_SIGN_CMD secret is set (see docs/desktop.md).
 on:
-  # TEMP: lets the branch run this before the workflow exists on main; removed before merge.
-  push:
-    branches: ["feature/desktop-windows"]
   workflow_dispatch:
     inputs:
       version:
