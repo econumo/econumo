@@ -81,6 +81,7 @@ import (
 	handlerrecurring "github.com/econumo/econumo/internal/recurring/api"
 	recurringrepo "github.com/econumo/econumo/internal/recurring/repo"
 	"github.com/econumo/econumo/internal/shared/port"
+	"github.com/econumo/econumo/internal/shared/vo"
 	appsystem "github.com/econumo/econumo/internal/system"
 	handlersystem "github.com/econumo/econumo/internal/system/api"
 	apptag "github.com/econumo/econumo/internal/tag"
@@ -158,6 +159,11 @@ type Seams struct {
 	TelegramBot *telegram.Bot
 }
 
+type Workers struct {
+	Rates         *appcurrency.RateUpdater
+	Notifications *appnotification.Worker
+}
+
 // OnboardingService returns the onboarding service wired exactly as serve wires
 // it, for CLI commands that run its AI jobs. Build's handlers, rate updater and
 // pollers are discarded and never started.
@@ -187,9 +193,10 @@ func BuildAPI(cfg config.Config, db *sql.DB, seams Seams) http.Handler {
 // Build wires the service graph once and returns both edges: the public API
 // handler and the private admin handler. They share one set of services rather
 // than each opening its own, and serve decides whether to listen on the admin
-// one (see cfg.AdminPort/AdminToken). The third return is the in-process
-// currency-rate updater; serve starts its poller, BuildAPI and tests discard it.
-func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handler, *appcurrency.RateUpdater, error) {
+// one (see cfg.AdminPort/AdminToken). The third return holds the background
+// workers; serve starts them, BuildAPI and tests discard them, so Build itself
+// never starts anything.
+func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handler, Workers, error) {
 	clk := seams.Clock
 	if clk == nil {
 		clk = clock.New()
@@ -217,7 +224,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	// runtime as lookup errors.
 	baseID, err := currencyLookup.GetIDByCode(context.Background(), cfg.CurrencyBase)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("ECONUMO_CURRENCY_BASE=%q does not match any global currency; add it first with currency:add", cfg.CurrencyBase)
+		return nil, nil, Workers{}, fmt.Errorf("ECONUMO_CURRENCY_BASE=%q does not match any global currency; add it first with currency:add", cfg.CurrencyBase)
 	}
 	base := model.BaseCurrency{ID: baseID, Code: cfg.CurrencyBase}
 
@@ -322,7 +329,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	billingSvc := appuser.NewBillingService(cfg.BillingURL, handoff.NewSigner(cfg.AdminToken), clk)
 	billingAccessSvc, err := newBillingAccessService(cfg, userRepo, connectionrepo.NewRepo(cfg.DatabaseDriver, txm), clk, seams.BillingHTTPClient)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, Workers{}, err
 	}
 	userHandlers := handleruser.NewHandlers(userSvc, userReadSvc, clk, billingSvc, billingAccessSvc)
 
@@ -330,7 +337,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if oauthProviders == nil {
 		oauthProviders, err = appoauth.ProvidersFromConfig(cfg, seams.OAuthHTTPClient)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, Workers{}, err
 		}
 	}
 	oauthSvc := appoauth.NewService(oauthProviders, NewOAuthUsers(userSvc),
@@ -641,6 +648,12 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	userSvc.SetNotificationChannels(notificationSvc)
 	recurringSvc.SetPostedListener(NewRecurringPostedListener(notificationSvc))
 	notificationHandlers := handlernotification.NewHandlers(notificationSvc)
+	var notificationPoller *appnotification.Poller
+	if telegramClient != nil {
+		notificationPoller = appnotification.NewPoller(notificationSvc)
+	}
+	notificationWorker := appnotification.NewWorker(notificationSvc,
+		notificationrepo.NewLease(cfg.DatabaseDriver, txm), notificationPoller, clk, vo.NewId().String())
 
 	authn := NewReadScopeGate(NewTimezoneTrackingAuthenticator(userSvc, userSvc, idempotency.NewStore(cfg.DatabaseDriver, txm, clk)), authSrv.Enabled())
 
@@ -731,7 +744,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		SPAVersionLabel:    cfg.Version,
 		SPAVersionRef:      version.Ref(),
 		InstanceID:         instanceID,
-	}), adminHandler, rateUpdater, nil
+	}), adminHandler, Workers{Rates: rateUpdater, Notifications: notificationWorker}, nil
 }
 
 type pinger struct{ db *sql.DB }
