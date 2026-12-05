@@ -2,8 +2,9 @@
 
 `Econumo.app` is the Econumo server running on a loopback port, shown in a native window.
 It is built from `cmd/desktop`; the design is
-`docs/superpowers/specs/2026-12-01-desktop-app-design.md`. Desktop builds are made by hand on
-a Mac. They are not attached to releases, not published to R2 and not built by any workflow.
+`docs/superpowers/specs/2026-12-01-desktop-app-design.md`. Desktop builds are made on a Mac,
+by hand or by the manual **Desktop (macOS dmg)** workflow (see "Building in CI"). They are not
+attached to releases and not published to R2.
 
 ## Building
 
@@ -114,6 +115,26 @@ without one, add only that entitlement and record it here with the reason.
 `NSAppTransportSecurity` → `NSAllowsLocalNetworking` is a guard so the web view may load the
 plain-http `http://127.0.0.1:<port>` page. It is not yet known whether that page loads
 without it.
+
+## Building in CI
+
+`.github/workflows/desktop-mac.yml` ("Desktop (macOS dmg)") runs only when started by hand:
+GitHub, Actions, Desktop (macOS dmg), Run workflow, pick the branch, optionally a version
+(`vX.Y.Z`; empty means the highest published release). On a macOS runner it imports the
+certificate into a throwaway keychain, writes the App Store Connect key to a temp file and
+runs the same `make desktop-mac-dmg`. The dmg is attached to the run as the
+`econumo-macos-dmg` artifact for 30 days.
+
+Repository secrets (Settings, Secrets and variables, Actions):
+
+| Secret | Value |
+| --- | --- |
+| `SIGN_IDENTITY` | The certificate's full name, as for a local build. |
+| `MACOS_CERTIFICATE_P12` | The Developer ID Application certificate with its private key, exported as `.p12` and base64-encoded. |
+| `MACOS_CERTIFICATE_PASSWORD` | The password chosen when exporting that `.p12`. |
+| `ASC_KEY_ID` | The App Store Connect API key id. |
+| `ASC_ISSUER_ID` | The App Store Connect issuer id. |
+| `ASC_KEY_P8` | The full text of the key's `AuthKey_<id>.p8` file. |
 
 ## The data folder
 
