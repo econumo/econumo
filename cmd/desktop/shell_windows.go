@@ -254,10 +254,10 @@ func fatal(err error) {
 		return
 	}
 	slog.Error("window failed", "err", err)
+	quitApp()
 	if hwnd := shell.hwnd.Load(); hwnd != 0 {
 		_, _, _ = procShowWindow.Call(hwnd, swHide)
 	}
-	quitApp()
 	messageBox("Econumo could not open its window and will close.\n\n" + err.Error())
 	os.Exit(1)
 }

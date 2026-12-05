@@ -94,7 +94,7 @@ func TestComHandler_QueryInterface(t *testing.T) {
 	}
 }
 
-func TestComGetURI_ReadsAndFreesTheString(t *testing.T) {
+func TestComGetURI_ReadsTheString(t *testing.T) {
 	ok := newFakeCOM(t, map[int]uintptr{slotNavStartingGetURI: getURIOK})
 	got, err := comGetURI(ok, slotNavStartingGetURI)
 	if err != nil || got != fakeURI {
