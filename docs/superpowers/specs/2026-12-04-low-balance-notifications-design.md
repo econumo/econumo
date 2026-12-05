@@ -127,11 +127,14 @@ cover the last included day at 23:59 local and a DST change.
      overdue backlog to its first occurrence;
    - scheduled (unposted) recurring income and incoming transfer templates are
      NOT added: deliberately conservative.
-3. **Day order:** days ascending. Within a day: all credits first; then real
-   debits in the account's own transaction order (oldest sort key first, i.e.
-   the order the account list shows bottom-up); then template debits by
-   `DueAt`, then template id. (Deterministic; credits first because money that
-   arrives the same day is usually there before the debit.)
+3. **Day order:** days ascending. Within a day: all credits first; then
+   debits that are NOT payments (history: spent and entered today, overdue
+   template occurrences); then real payments in the account's own transaction
+   order (oldest sort key first, i.e. the order the account list shows
+   bottom-up); then template payments by `DueAt`, then template id.
+   (Deterministic; money already gone today is applied before testing today's
+   upcoming payments, so a coffee recorded this morning cannot hide an evening
+   direct debit entered yesterday.)
 4. Walk the events with a running balance. A **payment** is an event with a
    strictly negative delta that is either a template occurrence (not overdue)
    or a real transaction ENTERED IN ADVANCE: dated after today, or dated today
@@ -144,8 +147,11 @@ cover the last included day at 23:59 local and a DST change.
    it). Acceptance example: opening 60, same day real debits 70 then 20 in sort
    order: the 70 is uncovered (needs 10), the 20 is uncovered (needs 30).
 5. **Overdue template occurrences** (`IsOverdue`, filed today) reduce the
-   running balance as day-`today` template debits but never create or reopen a
+   running balance as day-`today` history debits but never create or reopen a
    warning of their own: the Inbox "Due" section already asks about them.
+   Accepted limitation: account balance corrections carry no marker; one dated
+   at creation counts as history, but if a browser in a timezone ahead of the
+   owner's stored one dates it tomorrow it can be warned about once.
 6. A real debit entered in advance and dated today stays a payment all of
    today (a direct debit can land in the evening); from tomorrow it is
    history. Accepted gap: a debit entered after the window closes and dated
@@ -241,7 +247,9 @@ cover the last included day at 23:59 local and a DST change.
   as the Inbox (owner's authorized view; hidden recipient -> "Transfer").
   Every variable text (account, payee, category, description) is cut to 64
   characters with an ellipsis, so a message stays far below Telegram's 4096
-  characters; amount, date and needed amount are never shortened.
+  characters; amount, date and needed amount are never shortened. If the
+  rendered message would still exceed 4096 characters, the Inbox link is
+  dropped.
 
 ### Telegram bot
 
@@ -298,8 +306,9 @@ cover the last included day at 23:59 local and a DST change.
   offset (already processed by someone else); only then is the next offset
   requested.
 - Telegram picks update ids at random after a week without updates, so a
-  stored offset older than 6 days (`offset_updated_at`) is not sent: the first
-  call omits `offset` (every earlier update was already confirmed).
+  stored offset older than 6 days (`offset_updated_at`) is first CLEARED in a
+  fenced transaction, then the poll omits `offset` (every earlier update was
+  already confirmed), and the first committed update sets the new offset.
 - `/stop` removes the link of THAT bot id and chat (if any) and deletes
   pending pairings for that bot and chat. Other messages get a short help
   reply. Non-private chats are ignored.
@@ -332,7 +341,8 @@ Settings -> Profile -> Notifications
   Channels
     Inbox                                   always on
     Telegram   Connected  [Disconnect]      (or [Connect Telegram])
-               (row hidden when the server has no bot token)
+               (row hidden when the server has no bot token AND the user
+                has no stored link; a stored link always keeps Disconnect)
 
   Low balance
     Warn when an account can't cover a payment   [on]
@@ -437,7 +447,10 @@ Telegram client are injected; tests use fakes.
   paymentDate ("Y-m-d"), name, amount, needed}`; `amount` and `needed` are
   decimal strings in the WARNED ACCOUNT's currency (`currencyId`), `name` is
   resolved through the caller's authorized view (hidden recipient ->
-  `null`, the SPA shows "Transfer"). The Inbox Retry action refetches this
+  `null`, the SPA shows "Transfer"). The read re-validates each row: the live
+  transaction (or template occurrence) must still exist and still take money
+  from the warned account, which the caller still owns; otherwise the whole
+  item is omitted (the next reconciliation resolves it). The Inbox Retry action refetches this
   query too.
 - `POST /api/v1/notification/dismiss-notification`: `{id}`, scoped to the
   caller.
@@ -463,7 +476,10 @@ normalized by a narrowly scoped rule.
 - Config: the existing `ECONUMO_URL` validation error quotes the raw value
   (`internal/config/config.go`); change it to a value-free message, and make the
   new token validation value-free too. The sentinel-secret test covers a
-  malformed credential-bearing `ECONUMO_URL`.
+  malformed credential-bearing `ECONUMO_URL`. The `.env` loader's parse
+  warning (`cmd/econumo/main.go`, `loadDotEnv`) logs the parser error, which
+  can quote a value (an unterminated quote on the token line); make it
+  value-free and cover it in the same test.
 
 ## Left to the builder
 
