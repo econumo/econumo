@@ -232,6 +232,8 @@ export function useMoveAccount() {
     },
     onSuccess: (items) => {
       queryClient.setQueryData(queryKeys.accounts, items)
+      // an account in a hidden folder is not watched
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.ACCOUNT_ORDER_LIST)
     },
   })
@@ -288,6 +290,7 @@ export function useReplaceFolder() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.folders })
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.ACCOUNT_FOLDER_REPLACE)
     },
   })
@@ -313,6 +316,7 @@ function useSetFolderVisibility(mutationFn: (id: string) => Promise<void>, isVis
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.folders })
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(isVisible ? METRICS.ACCOUNT_FOLDER_SHOW : METRICS.ACCOUNT_FOLDER_HIDE)
     },
   })
