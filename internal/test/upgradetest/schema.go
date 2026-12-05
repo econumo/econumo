@@ -85,7 +85,11 @@ func (e sqliteEngine) newDatabase(_ context.Context, label string) (string, erro
 }
 
 func (sqliteEngine) open(ctx context.Context, url string) (*sql.DB, error) {
-	return sqlite.New().Open(ctx, url)
+	// The server under test keeps running: its notification worker writes
+	// right after boot, so this second process must wait for its locks.
+	b := sqlite.New()
+	b.SetBusyTimeout(10_000)
+	return b.Open(ctx, url)
 }
 
 var spaces = regexp.MustCompile(`\s+`)
