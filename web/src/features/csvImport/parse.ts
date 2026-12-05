@@ -16,7 +16,7 @@ export const MAX_FILE_SIZE = 10485760
 const DELIMITERS: CsvDelimiter[] = [',', ';', '\t', '|']
 const SNIFF_LINES = 20
 
-interface RawRecord {
+export interface RawRecord {
   cells: string[]
   raw: string
   line: number
@@ -155,16 +155,18 @@ function parse(text: string): { file: ParsedFile; unterminated: boolean } {
   const clean = text.replace(/^\uFEFF/, '')
   const delimiter = sniffDelimiter(clean)
   const { records, unterminated } = splitRecords(clean, delimiter)
-  if (records.length === 0) {
-    return { file: { header: [], rows: [], delimiter, rawLines: [], rowLines: [] }, unterminated }
-  }
+  return { file: parsedFromRecords(records, delimiter), unterminated }
+}
+
+export function parsedFromRecords(records: RawRecord[], delimiter: CsvDelimiter): ParsedFile {
+  if (records.length === 0) return { header: [], rows: [], delimiter, rawLines: [], rowLines: [] }
   const withHeader = fileOf(uniqueNames(records[0].cells), records.slice(1), delimiter)
   // a file with no header row: its first row is a transaction, kept as one under nameless columns
   // (never shown by name: the steps show such a column by its values)
   if (firstRowIsData(profileColumns(withHeader))) {
-    return { file: fileOf(uniqueNames(records[0].cells.map(() => '')), records, delimiter), unterminated }
+    return fileOf(uniqueNames(records[0].cells.map(() => '')), records, delimiter)
   }
-  return { file: withHeader, unterminated }
+  return withHeader
 }
 
 function fileOf(header: string[], records: RawRecord[], delimiter: CsvDelimiter): ParsedFile {
