@@ -595,3 +595,80 @@ func TestOnboarding_OptOutAfterSchedulingSendsNothing(t *testing.T) {
 		t.Fatalf("decisions = %d", e.dec.calls())
 	}
 }
+
+func TestSaveCategories_ChangesTheIconsOfExistingCategories(t *testing.T) {
+	e := newOnbEnv(t, stepNow)
+	food := e.f.Category(fixture.Category{UserID: e.user, Name: "Food", Type: 0, Icon: "home"})
+	gone := e.f.Category(fixture.Category{UserID: e.user, Name: "Gone", Type: 0, Icon: "home", Archived: true})
+	other := e.f.User(fixture.User{Name: "Other", Email: "other@onboarding.test"})
+	theirs := e.f.Category(fixture.Category{UserID: other, Name: "Theirs", Type: 0, Icon: "home"})
+	icon := func(id string) string { return e.str(`SELECT icon FROM categories WHERE id = ?`, id) }
+	for name, icons := range map[string][]map[string]string{
+		"foreign":   {{"id": food, "icon": "restaurant"}, {"id": theirs, "icon": "restaurant"}},
+		"unknown":   {{"id": fixture.NewID(), "icon": "restaurant"}},
+		"not uuid":  {{"id": "x", "icon": "restaurant"}},
+		"blank":     {{"id": food, "icon": " "}},
+		"duplicate": {{"id": food, "icon": "restaurant"}, {"id": food, "icon": "savings"}},
+	} {
+		status, data := e.post("/api/v1/onboarding/save-categories", map[string]any{"id": fixture.NewID(), "icons": icons})
+		errsMap, _ := data["errors"].(map[string]any)
+		if status != 400 || len(errsMap) == 0 {
+			t.Fatalf("%s: %d %v", name, status, data)
+		}
+	}
+	if icon(food) != "home" || icon(theirs) != "home" || e.onboarding() != "started" {
+		t.Fatal("a refused call changed an icon")
+	}
+	op := fixture.NewID()
+	body := map[string]any{"id": op, "icons": []map[string]string{
+		{"id": strings.ToUpper(food), "icon": "restaurant"}, {"id": gone, "icon": "savings"},
+	}}
+	if status, data := e.post("/api/v1/onboarding/save-categories", body); status != 200 {
+		t.Fatalf("status %d: %v", status, data)
+	}
+	if icon(food) != "restaurant" || icon(gone) != "savings" || e.onboarding() != "categories" {
+		t.Fatalf("food %q, gone %q, onboarding %q", icon(food), icon(gone), e.onboarding())
+	}
+	// a replay writes nothing, even over an icon changed since
+	e.db.Raw.Exec(e.db.Rebind(`UPDATE categories SET icon = 'home' WHERE id = ?`), food)
+	if status, data := e.post("/api/v1/onboarding/save-categories", body); status != 200 || icon(food) != "home" {
+		t.Fatalf("replay %d: %v, food %q", status, data, icon(food))
+	}
+}
+
+func TestSaveAccounts_ChangesTheIconsOfExistingAccounts(t *testing.T) {
+	e := newOnbEnv(t, stepNow)
+	card, cash := seedImported(e)
+	other := e.f.User(fixture.User{Name: "Other", Email: "other@onboarding.test"})
+	theirs := e.f.Account(fixture.Account{UserID: other, Name: "Theirs"})
+	icon := func(id string) string { return e.str(`SELECT icon FROM accounts WHERE id = ?`, id) }
+	before := icon(card)
+	for name, icons := range map[string][]map[string]string{
+		"foreign":   {{"id": theirs, "icon": "credit_card"}},
+		"blank":     {{"id": card, "icon": ""}},
+		"duplicate": {{"id": card, "icon": "credit_card"}, {"id": card, "icon": "payments"}},
+	} {
+		status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{"id": fixture.NewID(), "mainCurrencyId": e.eur, "icons": icons})
+		errsMap, _ := data["errors"].(map[string]any)
+		if status != 400 || len(errsMap) == 0 {
+			t.Fatalf("%s: %d %v", name, status, data)
+		}
+	}
+	if icon(card) != before || icon(theirs) != "wallet" {
+		t.Fatal("a refused call changed an icon")
+	}
+	// the icon goes with a currency and balance change of the same account, which
+	// resends the account's own icon through update-account
+	status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{
+		"id": fixture.NewID(), "mainCurrencyId": e.eur,
+		"currencies": []map[string]string{{"accountId": card, "currencyId": e.eur}},
+		"balances":   []map[string]string{{"accountId": card, "balance": "100"}},
+		"icons":      []map[string]string{{"id": card, "icon": "credit_card"}, {"id": cash, "icon": "payments"}},
+	})
+	if status != 200 {
+		t.Fatalf("status %d: %v", status, data)
+	}
+	if icon(card) != "credit_card" || icon(cash) != "payments" || e.accountCurrency(card) != e.eur {
+		t.Fatalf("card %q, cash %q, currency %s", icon(card), icon(cash), e.accountCurrency(card))
+	}
+}

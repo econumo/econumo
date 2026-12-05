@@ -98,6 +98,20 @@ func TestDueDatesBetween_ExtendsPastLast(t *testing.T) {
 	}
 }
 
+func TestDueDatesBetween_Bimonthly(t *testing.T) {
+	last := ymd(2026, time.April, 30)
+	got := DueDatesBetween(RecurringScheduleBimonthly, last, ymd(2025, time.November, 1), ymd(2026, time.September, 1))
+	want := []time.Time{ymd(2025, time.December, 30), ymd(2026, time.February, 28), ymd(2026, time.April, 30), ymd(2026, time.June, 30), ymd(2026, time.August, 30)}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if !got[i].Equal(want[i]) {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+}
+
 func TestDueDatesBetween_Weekly(t *testing.T) {
 	last := ymd(2026, time.March, 20)
 	got := DueDatesBetween(RecurringScheduleWeekly, last, ymd(2026, time.March, 1), ymd(2026, time.March, 31))

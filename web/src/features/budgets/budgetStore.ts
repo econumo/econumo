@@ -43,7 +43,7 @@ function addMonthsToPeriod(period: string, delta: number): string {
 }
 
 interface BudgetPeriodState {
-  /** the view last opened, so the main menu's link returns to it */
+  /** the view last opened, so the main menu's link and `/` return to it; the Plan until one is opened */
   lastMode: BudgetMode
   setLastMode: (mode: BudgetMode) => void
   selectedDate: string
@@ -103,7 +103,7 @@ function toggleKey<K extends string>(map: Record<K, true>, key: K): Record<K, tr
 export const useBudgetPeriodStore = create<BudgetPeriodState>()(
   persist(
     (set, get) => ({
-      lastMode: 'budget',
+      lastMode: 'plan',
       setLastMode: (mode) => set({ lastMode: mode }),
       selectedDate: firstOfCurrentMonth(),
       setPeriod: (date) => {

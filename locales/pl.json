@@ -691,6 +691,7 @@
           "weekly": "co tydzień",
           "biweekly": "co 2 tygodnie",
           "monthly": "co miesiąc",
+          "bimonthly": "co 2 miesiące",
           "quarterly": "co kwartał",
           "yearly": "co rok",
           "none": "zwrot do określonej daty"
@@ -854,6 +855,7 @@
       "weekly": "Co tydzień",
       "biweekly": "Co 2 tygodnie",
       "monthly": "Co miesiąc",
+      "bimonthly": "Co 2 miesiące",
       "quarterly": "Co 3 miesiące",
       "yearly": "Co rok"
     },
@@ -2167,10 +2169,13 @@
       "rename": "Zmień nazwę",
       "duplicate": "Duplikuj",
       "name_label": "Nazwa karty",
-      "limit": "Maksymalnie {count} kart"
+      "limit": "Maksymalnie {count} kart",
+      "versus": "{later} vs {earlier}"
     },
     "kind": {
-      "networth": "Wartość netto"
+      "networth": "Wartość netto",
+      "spending": "Wydatki",
+      "cashflow": "Przepływy"
     },
     "list": {
       "choose": "Wybierz raport",
@@ -2182,15 +2187,18 @@
       "networth_caption": "dziś",
       "networth_up": "Wzrost o {amount} w tym roku",
       "networth_down": "Spadek o {amount} w tym roku",
-      "networth_flat": "Bez zmian w tym roku"
+      "networth_flat": "Bez zmian w tym roku",
+      "spending_q": "Na co wydaję pieniądze i jak to się zmienia?",
+      "cashflow_q": "Czy zarabiam więcej, niż wydaję?",
+      "spent_caption": "wydano w {year}",
+      "saved_caption": "zaoszczędzono w {year}",
+      "overspent_caption": "wydano za dużo w {year}",
+      "saved_rate": "{rate}% dochodu"
     },
     "period": {
       "quarter": "{quarter} kw. {year}"
     },
     "networth": {
-      "period_1y": "1 r.",
-      "period_3y": "3 l.",
-      "period_all": "Wszystko",
       "chart": "Wykres majątku",
       "col_start": "Początek",
       "col_now": "Teraz",
@@ -2203,6 +2211,7 @@
       "period_1y_words": "w ostatnim roku",
       "period_3y_words": "w ostatnich 3 latach",
       "period_all_words": "od początku",
+      "period_thisYear_words": "w tym roku",
       "range_words": "od {from}",
       "clear_range": "Wyczyść zaznaczenie",
       "show_transactions": "Pokaż transakcje: {name}",
@@ -2214,9 +2223,109 @@
       "total": "Razem"
     },
     "insight": {
-      "empty": "Brak transakcji"
+      "empty": "Brak transakcji",
+      "spending_top": "Najwięcej: {name}, {amount}, {share}% całości",
+      "networth_up": "Wzrost o {amount} w okresie",
+      "networth_down": "Spadek o {amount} w okresie",
+      "networth_flat": "Bez zmian w okresie"
     },
-    "updated_at": "Zaktualizowano {time}"
+    "updated_at": "Zaktualizowano {time}",
+    "filters": {
+      "period": "Okres",
+      "period_thisYear": "Ten rok",
+      "period_last12": "Ostatnie 12 miesięcy",
+      "period_last3y": "Ostatnie 3 lata",
+      "period_all": "Cały okres",
+      "period_custom": "Własny",
+      "from": "Od",
+      "to": "Do",
+      "step": "Krok",
+      "step_month": "Miesiąc",
+      "step_quarter": "Kwartał",
+      "step_year": "Rok",
+      "group_by": "Grupuj według",
+      "group_category": "Kategoria",
+      "group_payee": "Odbiorca",
+      "group_tag": "Tag"
+    },
+    "spending": {
+      "headline": "Podsumowanie",
+      "show_transactions": "Pokaż transakcje",
+      "transaction_period": "Wybierz okres transakcji",
+      "mode": "Widok",
+      "mode_overTime": "W czasie",
+      "mode_compare": "Porównaj lata",
+      "side": "Rodzaj",
+      "side_expense": "Wydatki",
+      "side_income": "Przychody",
+      "spent_in": "Wydano: {period}",
+      "earned_in": "Zarobiono: {period}",
+      "vs": "wobec {period}",
+      "new_activity": "Nowe",
+      "other": "Wszystko inne",
+      "no_payee": "Bez odbiorcy",
+      "no_tag": "Bez tagu",
+      "total": "Razem",
+      "projected": "Szacunek",
+      "label_plan_note": "Planowane kwoty dotyczą całego wiersza budżetu.",
+      "planned": "Plan",
+      "legend": "Legenda",
+      "chart": "Wykres",
+      "show_all": "Pokaż wszystkie wiersze",
+      "later_year": "Późniejszy rok",
+      "earlier_year": "Wcześniejszy rok",
+      "versus": "vs",
+      "col_name": "Nazwa",
+      "col_change": "Zmiana",
+      "col_avg": "Średnio miesięcznie",
+      "expand": "Pokaż, z czego składa się {name}",
+      "collapse": "Ukryj, z czego składa się {name}",
+      "show_more": "Pokaż jeszcze {count}",
+      "show_less": "Pokaż mniej",
+      "projected_note": "* Przerywany obrys pokazuje szacunek dla okresu {period} na podstawie zakończonych miesięcy.",
+      "compare_note": "Oba lata obejmują tylko {period}, więc porównanie jest uczciwe.",
+      "hint_select": "Dotknij wiersza lub słupka, aby pokazać tylko ten wiersz.",
+      "hint_drill": "Dotknij słupka, aby zobaczyć jego transakcje.",
+      "breakdown": "Podział",
+      "trend": "Trend",
+      "details": "Szczegóły",
+      "earlier": "Wcześniejszy okres",
+      "annual_change": "Zmiana rok do roku",
+      "to_date": "Do dziś",
+      "incomplete_history": "Brakuje wcześniejszych danych do porównania tego okresu."
+    },
+    "cashflow": {
+      "view": "Widok",
+      "view_bars": "Słupki",
+      "view_flow": "Przepływ",
+      "col_period": "Okres",
+      "income": "Przychody",
+      "available": "Dostępne",
+      "spent": "Wydano",
+      "saved": "Zaoszczędzono",
+      "spending": "Wydatki",
+      "net_saved": "Oszczędności netto",
+      "transfers_in": "Przelewy przychodzące",
+      "transfers_out": "Przelewy wychodzące",
+      "chart": "Wykres przepływów pieniężnych",
+      "flow_chart": "Przepływ pieniędzy",
+      "from_balance": "Z salda",
+      "to_savings": "Przeniesione na konta oszczędnościowe",
+      "stayed": "Zostało na kontach codziennych",
+      "other_income": "Inne przychody",
+      "flow_note": "Przepływ obejmuje cały okres: skąd pochodziły przychody i dokąd trafiły.",
+      "caption_saved": "zaoszczędzono",
+      "caption_overspent": "wydano za dużo",
+      "only_transfers": "W tym okresie tylko przelewy",
+      "so_far": "{period}, dotychczas",
+      "remaining": "Zostało po przelewach",
+      "refunds": "Zwroty: {name}",
+      "other_refunds": "Inne zwroty"
+    },
+    "drill": {
+      "unsupported": "Tych transakcji nie można tu wyświetlić. Otwórz stronę Budżetu, aby je zobaczyć.",
+      "deleted_accounts": "Transakcje usuniętych kont są uwzględnione w raporcie, ale nie są tu wyświetlane."
+    }
   },
   "classifications": {
     "common": {

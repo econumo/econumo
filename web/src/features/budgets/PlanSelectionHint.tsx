@@ -25,7 +25,8 @@ export function PlanSelectionHint({
 }) {
   const { t, i18n } = useTranslation()
   const ref = useRef<HTMLDivElement | null>(null)
-  const fmt = (v: string) => moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false })
+  // a sum of cells: rounded to the currency (a float SUM can carry noise past it)
+  const fmt = (v: string) => moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false, maxPrecision: currency?.fractionDigits ?? 2 })
 
   // Placed by measuring rather than by layout: the selection can be any set of cells
   // across rows and folders, so only their rendered boxes say where it ends.

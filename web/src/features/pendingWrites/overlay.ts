@@ -291,6 +291,9 @@ function inPeriod(date: string, params: BudgetTransactionsParams, meta: BudgetLi
 // boundary, which categories an envelope holds or have an income row of their own.
 function matchesSelector(p: CreateTransactionDto, params: BudgetTransactionsParams): boolean {
   const { accountId, transfers, income, categoryId, tagId, envelopeId, uncategorized, labelId } = params
+  if (params.reportRow && labelId) {
+    return p.labelIds.includes(labelId) && matchesSelector(p, { ...params, labelId: undefined })
+  }
   if (accountId) {
     return p.accountId === accountId || (p.type === 'transfer' && p.accountRecipientId === accountId)
   }
