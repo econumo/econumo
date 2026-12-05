@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Query } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import * as notificationApi from '@/api/notification'
 import type { Id } from '@/api/types'
-import type { LowBalanceSettingsDto, NotificationSettingsDto } from '@/api/dto/notification'
+import type { LowBalanceSettingsDto, NotificationDto, NotificationSettingsDto } from '@/api/dto/notification'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { toastWriteError } from '@/lib/apiError'
+import { retryPolicy } from '@/lib/appQueryClient'
 
 export const NOTIFY_DAYS_MIN = 1
 export const NOTIFY_DAYS_MAX = 14
@@ -96,5 +98,35 @@ export function useDisconnectTelegram() {
     },
     onError: toastWriteError,
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.notificationSettings }),
+  })
+}
+
+// A 404 is an older server without the route: asking again cannot help.
+function notificationListRetry(failureCount: number, error: unknown): boolean {
+  return !(isAxiosError(error) && error.response?.status === 404) && retryPolicy(failureCount, error)
+}
+
+export function useNotificationList() {
+  return useQuery({
+    queryKey: queryKeys.notifications,
+    queryFn: notificationApi.getNotificationList,
+    refetchOnWindowFocus: true,
+    // paused while the app is in the background (refetchIntervalInBackground is off)
+    refetchInterval: 60_000,
+    retry: notificationListRetry,
+  })
+}
+
+export function useDismissNotification() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: (id: Id) => notificationApi.dismissNotification(id),
+    onSuccess: (_res, id) => {
+      trackEvent(METRICS.NOTIFICATION_DISMISS)
+      queryClient.setQueryData<NotificationDto[]>(queryKeys.notifications, (prev) => prev?.filter((n) => n.id !== id))
+    },
+    onError: toastWriteError,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
   })
 }

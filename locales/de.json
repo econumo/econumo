@@ -895,6 +895,7 @@
       "reason_unknown": "Der Server hat diese Änderung abgelehnt."
     },
     "sections": {
+      "low_balance": "Niedriger Kontostand",
       "due": "Geplante Transaktionen",
       "sharing": "Freigaben",
       "sync": "Synchronisierungsprobleme",
@@ -903,6 +904,11 @@
       "failed_writes": "Nicht gespeichert",
       "skipped": "Übersprungen ({count})",
       "suggested_rules": "Vorgeschlagene Regeln"
+    },
+    "low_balance": {
+      "tomorrow": "Morgen",
+      "needed": "Zahlen Sie {amount} ein, um die Zahlung zu decken",
+      "dismiss": "Verwerfen"
     },
     "due": {
       "overdue": "Überfällig · {date}",

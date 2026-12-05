@@ -36,7 +36,7 @@ export function useActiveRecurring() {
 }
 
 // every template change moves the upcoming money the budget and plan figures
-// include, and the budget transaction list's upcoming rows
+// include, the budget transaction list's upcoming rows and the low balance warnings
 function useInvalidateBudgetUpcoming() {
   const queryClient = useQueryClient()
   return () => {
@@ -44,6 +44,7 @@ function useInvalidateBudgetUpcoming() {
     void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
     void queryClient.invalidateQueries({ queryKey: queryKeys.budgetPlan })
     void queryClient.invalidateQueries({ queryKey: queryKeys.budgetTransactions })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
   }
 }
 

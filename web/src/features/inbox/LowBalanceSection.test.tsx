@@ -1,0 +1,166 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/msw'
+import { coreHandlers } from '@/test/fixtures'
+import { queryKeys } from '@/app/queryKeys'
+import { useUiStore } from '@/app/uiStore'
+import { formatDate, formatDateTime } from '@/lib/datetime'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import { InboxPage } from './InboxPage'
+
+vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
+vi.mock('@/lib/metrics', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/metrics')>()
+  return { ...actual, trackEvent: vi.fn() }
+})
+
+const day = (offset: number) => {
+  const d = new Date()
+  d.setDate(d.getDate() + offset)
+  return d
+}
+
+const warning = (over: Record<string, unknown> = {}) => ({
+  id: 'n1', kind: 'low_balance', accountId: 'a1', accountName: 'Cash', currencyId: 'cur-eur',
+  paymentKind: 'transaction', paymentId: 't-future', paymentDate: formatDate(day(1)),
+  nameKind: 'payment', name: 'Electricity', amount: '120.00', needed: '40.00', ...over,
+})
+
+function AccountProbe() {
+  const location = useLocation()
+  return <div data-testid="account-page">{`${location.pathname} ${JSON.stringify(location.state)}`}</div>
+}
+
+function renderInbox() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const router = createMemoryRouter(
+    [{ path: '/inbox', element: <InboxPage /> }, { path: '/account/:id', element: <AccountProbe /> }],
+    { initialEntries: ['/inbox'] },
+  )
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return queryClient
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  window.econumoConfig = {}
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }))
+  vi.mocked(trackEvent).mockClear()
+  useUiStore.setState({ recurringModal: null })
+})
+
+it('section renders before Due with needed in red', async () => {
+  const overdue = day(-5)
+  overdue.setHours(9, 0, 0, 0)
+  server.use(...coreHandlers({
+    notifications: [warning()],
+    recurring: [{
+      id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
+      amount: '9.99', categoryId: 'cat-food', payeeId: null, tagId: null, labelIds: [], description: 'Streaming',
+      schedule: 'monthly', nextPaymentAt: formatDateTime(overdue),
+    }],
+  }))
+  renderInbox()
+  const row = await screen.findByTestId('low-balance-n1')
+  await screen.findByTestId('due-r1')
+  const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+  expect(headings).toEqual(['Low balance', 'Scheduled transactions'])
+  expect(row).toHaveTextContent('Electricity')
+  expect(row).toHaveTextContent('Cash')
+  expect(row).toHaveTextContent('Tomorrow')
+  // the account's own currency, never converted
+  await waitFor(() => expect(row).toHaveTextContent('120.00 €'))
+  const needed = within(row).getByText('Add 40.00 € to cover it')
+  expect(needed.className).toContain('text-destructive')
+  expect(screen.queryByRole('button', { name: 'Post' })).toBeNull()
+})
+
+it('names today, a later date, a blank payment and a visible transfer recipient', async () => {
+  server.use(...coreHandlers({
+    notifications: [
+      warning({ id: 'n-today', paymentDate: formatDate(day(0)), name: '' }),
+      warning({ id: 'n-later', paymentDate: '2099-12-12', nameKind: 'transfer', name: 'Savings' }),
+    ],
+  }))
+  renderInbox()
+  const today = await screen.findByTestId('low-balance-n-today')
+  expect(today).toHaveTextContent('Payment')
+  expect(today).toHaveTextContent('Today')
+  const later = screen.getByTestId('low-balance-n-later')
+  expect(later).toHaveTextContent('Transfer to Savings')
+  expect(later).toHaveTextContent('Dec 12')
+})
+
+it('null name shows Transfer', async () => {
+  server.use(...coreHandlers({ notifications: [warning({ nameKind: 'transfer', name: null })] }))
+  renderInbox()
+  const row = await screen.findByTestId('low-balance-n1')
+  expect(within(row).getByText('Transfer')).toBeInTheDocument()
+})
+
+it('dismiss calls the endpoint and fires appNotificationDismissed', async () => {
+  let dismissed: unknown = null
+  let list = [warning()]
+  server.use(...coreHandlers())
+  server.use(
+    http.get('*/api/v1/notification/get-notification-list', () => HttpResponse.json({ success: true, message: '', data: { items: list } })),
+    http.post('*/api/v1/notification/dismiss-notification', async ({ request }) => {
+      dismissed = await request.json()
+      list = []
+      return HttpResponse.json({ success: true, message: '', data: {} })
+    }),
+  )
+  renderInbox()
+  const user = userEvent.setup()
+  const row = await screen.findByTestId('low-balance-n1')
+  await user.click(within(row).getByRole('button', { name: 'Dismiss' }))
+  await waitFor(() => expect(dismissed).toEqual({ id: 'n1' }))
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_DISMISS)
+  await waitFor(() => expect(screen.queryByTestId('low-balance-n1')).toBeNull())
+  expect(await screen.findByText('All caught up')).toBeInTheDocument()
+})
+
+it('dismiss is disabled offline', async () => {
+  server.use(...coreHandlers({ notifications: [warning()] }))
+  renderInbox()
+  const row = await screen.findByTestId('low-balance-n1')
+  onlineManager.setOnline(false)
+  onTestFinished(() => onlineManager.setOnline(true))
+  await waitFor(() => expect(within(row).getByRole('button', { name: 'Dismiss' })).toBeDisabled())
+})
+
+it('a real transaction opens the account page aimed at its date', async () => {
+  server.use(...coreHandlers({ notifications: [warning({ paymentDate: '2099-12-12' })] }))
+  renderInbox()
+  const user = userEvent.setup()
+  await user.click(await screen.findByText('Electricity'))
+  expect(await screen.findByTestId('account-page')).toHaveTextContent('/account/a1 {"date":"2099-12-12"}')
+})
+
+it('a recurring occurrence opens the recurring editor', async () => {
+  const template = {
+    id: 'r9', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '120.00', categoryId: 'cat-food', payeeId: null, tagId: null, labelIds: [], description: 'Electricity',
+    schedule: 'monthly', nextPaymentAt: '2099-12-12 00:00:00',
+  }
+  server.use(...coreHandlers({
+    recurring: [template],
+    notifications: [warning({ paymentKind: 'recurring', paymentId: 'r9', paymentDate: '2099-12-12' })],
+  }))
+  const queryClient = renderInbox()
+  const user = userEvent.setup()
+  await screen.findByTestId('low-balance-n1')
+  await waitFor(() => expect(queryClient.getQueryData(queryKeys.recurring)).toBeDefined())
+  await user.click(screen.getByText('Electricity'))
+  await waitFor(() => expect(useUiStore.getState().recurringModal).toEqual({ recurring: expect.objectContaining({ id: 'r9' }) }))
+  expect(screen.queryByTestId('account-page')).toBeNull()
+})

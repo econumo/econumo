@@ -895,6 +895,7 @@
       "reason_unknown": "Serwer odrzucił tę zmianę."
     },
     "sections": {
+      "low_balance": "Niskie saldo",
       "due": "Zaplanowane transakcje",
       "sharing": "Udostępnianie",
       "sync": "Problemy z synchronizacją",
@@ -903,6 +904,11 @@
       "failed_writes": "Niezapisane",
       "skipped": "Pominięte ({count})",
       "suggested_rules": "Sugerowane reguły"
+    },
+    "low_balance": {
+      "tomorrow": "Jutro",
+      "needed": "Dodaj {amount}, aby pokryć tę płatność",
+      "dismiss": "Odrzuć"
     },
     "due": {
       "overdue": "Zaległe · {date}",

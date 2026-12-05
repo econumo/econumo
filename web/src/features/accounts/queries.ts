@@ -107,6 +107,7 @@ export function useAccountItemEffects() {
       noteOwnWrite([result.item], [result.item.id])
     }
     queryClient.setQueryData<AccountDto[]>(queryKeys.accounts, (prev) => upsert(prev, result.item))
+    void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
     if (result.transaction) {
       if (patch) {
         // stored under the new revision, so it must match the list's row exactly
@@ -180,6 +181,7 @@ export function useDeleteAccount() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
       void queryClient.invalidateQueries({ queryKey: queryKeys.budgetPlan })
       void queryClient.invalidateQueries({ queryKey: queryKeys.transactions })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.ACCOUNT_DELETE)
     },
   })

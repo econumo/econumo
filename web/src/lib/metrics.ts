@@ -28,6 +28,7 @@ export const METRICS = {
   NOTIFICATION_SETTINGS_UPDATE: 'appNotificationSettingsUpdated',
   TELEGRAM_CONNECT: 'appTelegramConnected',
   TELEGRAM_DISCONNECT: 'appTelegramDisconnected',
+  NOTIFICATION_DISMISS: 'appNotificationDismissed',
   CURRENCY_CREATE: 'appCurrencyCreate',
   CURRENCY_UPDATE: 'appCurrencyUpdate',
   CURRENCY_DELETE: 'appCurrencyDelete',

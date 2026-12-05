@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureAccounts, fixtureOwner, fixtureUser } from '@/test/fixtures'
+import { coreHandlers, fixtureAccounts, fixtureOwner, fixtureTransactions, fixtureUser } from '@/test/fixtures'
 import { useUiStore } from '@/app/uiStore'
 import { formatShortInstantDay } from '@/lib/datetime'
 import { AccountPage } from './AccountPage'
@@ -19,7 +19,7 @@ function mockViewport(compact: boolean) {
   }))
 }
 
-function renderPage() {
+function renderPage(entry: string | { pathname: string; state: unknown } = '/account/a1') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const router = createMemoryRouter(
     [
@@ -34,7 +34,7 @@ function renderPage() {
       },
       { path: '/', element: <div>HOME</div> },
     ],
-    { initialEntries: ['/account/a1'] },
+    { initialEntries: [entry] },
   )
   render(
     <QueryClientProvider client={queryClient}>
@@ -721,4 +721,17 @@ describe('drag to reorder', () => {
     await user.click(await screen.findByTestId('tx-t1'))
     expect(await screen.findByRole('dialog', { name: 'Transaction details' })).toBeInTheDocument()
   })
+})
+
+it('opens on the day a link asks for instead of today', async () => {
+  mockViewport(false)
+  const future = {
+    id: 't-future', author: fixtureOwner, type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '120.00', amountRecipient: '120.00', categoryId: 'cat-food', description: 'electricity',
+    payeeId: null, tagId: null, date: '2099-12-12 00:00:00', recurringId: null,
+  }
+  server.use(...coreHandlers({ transactions: [future, ...fixtureTransactions] }))
+  renderPage({ pathname: '/account/a1', state: { date: '2099-12-12' } })
+  await screen.findByTestId('tx-t-future')
+  expect(await within(screen.getByRole('banner')).findByRole('button', { name: 'Jump to month' })).toHaveTextContent('December 2099')
 })
