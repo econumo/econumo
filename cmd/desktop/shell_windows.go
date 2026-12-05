@@ -15,7 +15,6 @@ import (
 	"unsafe"
 
 	"github.com/wailsapp/go-webview2/pkg/edge"
-	"github.com/wailsapp/go-webview2/pkg/webview2"
 	"github.com/wailsapp/go-webview2/webviewloader"
 	"golang.org/x/sys/windows"
 )
@@ -125,16 +124,13 @@ type minMaxInfo struct {
 // shell is the one window of the process; the Win32 window procedure is a
 // plain callback, so it reaches the state through this variable.
 var shell struct {
-	hwnd     atomic.Uintptr
-	chromium *edge.Chromium
-	ready    bool
-	appPort  string
-	onQuit   func()
-	quitOnce sync.Once
-	// The COM event handlers must outlive every call into WebView2.
-	navStarting *webview2.ICoreWebView2NavigationStartingEventHandler
-	newWindow   *webview2.ICoreWebView2NewWindowRequestedEventHandler
-	stopEarly   atomic.Bool
+	hwnd      atomic.Uintptr
+	chromium  *edge.Chromium
+	ready     bool
+	appPort   string
+	onQuit    func()
+	quitOnce  sync.Once
+	stopEarly atomic.Bool
 }
 
 func runWindow(appURL string, onQuit func()) error {
@@ -244,41 +240,31 @@ func configureWebView(c *edge.Chromium) error {
 		if err != nil {
 			return err
 		}
-		// edge and webview2 bind the same COM object; only webview2 has the
-		// navigation events.
-		core := (*webview2.ICoreWebView2)(unsafe.Pointer(wv))
-		shell.navStarting = webview2.NewICoreWebView2NavigationStartingEventHandler(navHandler{})
-		if _, err := core.AddNavigationStarting(shell.navStarting); err != nil {
+		core := uintptr(unsafe.Pointer(wv))
+		if err := comAddHandler(core, slotAddNavigationStarting, newComHandler(navigationStarting)); err != nil {
 			return err
 		}
-		shell.newWindow = webview2.NewICoreWebView2NewWindowRequestedEventHandler(navHandler{})
-		if _, err := core.AddNewWindowRequested(shell.newWindow); err != nil {
+		if err := comAddHandler(core, slotAddNewWindowRequested, newComHandler(newWindowRequested)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-type navHandler struct{}
-
-func (navHandler) QueryInterface(_, _ uintptr) uintptr { return 0 }
-func (navHandler) AddRef() uintptr                     { return 1 }
-func (navHandler) Release() uintptr                    { return 1 }
-
-func (navHandler) NavigationStarting(_ *webview2.ICoreWebView2, args *webview2.ICoreWebView2NavigationStartingEventArgs) uintptr {
-	uri, err := args.GetUri()
+func navigationStarting(_, args uintptr) uintptr {
+	uri, err := comGetURI(args, slotNavStartingGetURI)
 	if err != nil || !keepsInWindow(uri, shell.appPort) {
-		_ = args.PutCancel(true)
+		comPutBool(args, slotNavStartingPutCancel, true)
 		openExternally(uri)
 	}
 	return 0
 }
 
-// NewWindowRequested sends every new tab (target=_blank, window.open) to the
+// newWindowRequested sends every new tab (target=_blank, window.open) to the
 // default browser, as the macOS shell does, even one pointing at the app.
-func (navHandler) NewWindowRequested(_ *webview2.ICoreWebView2, args *webview2.ICoreWebView2NewWindowRequestedEventArgs) uintptr {
-	uri, err := args.GetUri()
-	_ = args.PutHandled(true)
+func newWindowRequested(_, args uintptr) uintptr {
+	uri, err := comGetURI(args, slotNewWindowGetURI)
+	comPutBool(args, slotNewWindowPutHandled, true)
 	if err == nil {
 		openExternally(uri)
 	}
