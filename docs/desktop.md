@@ -171,7 +171,8 @@ read only from the environment and never printed.
 `%LOCALAPPDATA%\Programs\Econumo`, adds a Start menu shortcut (a desktop shortcut is a
 checkbox on the last page) and registers an uninstaller under "Installed apps". Installing a
 newer build over an older one replaces the exe; if Econumo is running, it asks you to close
-it and retry. `/S` installs silently. Uninstalling removes the program and shortcuts and keeps
+Econumo and quit any AI app that uses it (such as Claude Desktop, which keeps `Econumo.exe mcp`
+running after the window is closed), then retry. `/S` installs silently. Uninstalling removes the program and shortcuts and keeps
 the data folder.
 
 ### How it differs from the Mac app
@@ -183,9 +184,10 @@ the data folder.
   down quits it cleanly too. AI apps can reach Econumo only while it is open.
 - Opening Econumo while it runs brings the running window forward. While the first copy is
   still starting (backup, migrations), the second launch quits silently and the window comes
-  forward once it appears (best effort, within 10 s).
-- If the window itself can't be set up (WebView2 fails to start, or the link rules can't be
-  installed), Econumo stops its server, shows "Econumo could not open its window and will
+  forward once it appears (best effort, within 10 s). A launch while the previous copy is
+  still closing (its window already gone) waits for it to quit and opens normally.
+- If the window itself can't be set up (the window can't be created, WebView2 fails to start,
+  or the link rules can't be installed), Econumo stops its server, shows "Econumo could not open its window and will
   close." and exits; the reason is in `logs\econumo.log`.
 - Copy and paste, the right-click menu, the file picker and downloads (to the Downloads
   folder, with Edge's download bubble) come from WebView2. External links and new tabs open

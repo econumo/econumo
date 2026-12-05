@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestAcquireLock_SecondHolderFails(t *testing.T) {
@@ -18,6 +19,27 @@ func TestAcquireLock_SecondHolderFails(t *testing.T) {
 	}
 	release()
 	release2, err := acquireLock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release2()
+}
+
+func TestAcquireLockWithin_ZeroTriesOnce(t *testing.T) {
+	dir := t.TempDir()
+	release, err := acquireLock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if _, err := acquireLockWithin(dir, 0); !errors.Is(err, errAlreadyRunning) {
+		t.Fatalf("got %v", err)
+	}
+	if waited := time.Since(start); waited >= lockInterval {
+		t.Fatalf("a zero wait retried for %v", waited)
+	}
+	release()
+	release2, err := acquireLockWithin(dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

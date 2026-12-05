@@ -83,11 +83,15 @@ func runApp() int {
 		return 1
 	}
 	release, err := acquireLock(dir)
+	if errors.Is(err, errAlreadyRunning) {
+		// A nil release with no error: the running copy was handled and this
+		// launch ends silently.
+		if release, err = secondLaunch(dir); err == nil && release == nil {
+			return 0
+		}
+	}
 	if err != nil {
 		if errors.Is(err, errAlreadyRunning) {
-			if focusRunningWindow() {
-				return 0
-			}
 			fmt.Fprintln(os.Stderr, "Econumo is already running")
 		} else {
 			fmt.Fprintln(os.Stderr, err)

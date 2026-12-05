@@ -90,10 +90,11 @@ Implements the same two functions as the Mac shell, `runWindow(url, onQuit)` and
 - **Single instance** (`lock_windows.go`): `LockFileEx` on `econumo.lock`, exclusive for the
   app, a non-blocking shared probe for the relay's `appRunning`, with the same 1 s retry as
   `lock_unix.go`. The no-op `lock_other.go` stays only for platforms we don't ship.
-- **Second launch**: when the lock is held, exit 0 silently after a best-effort focus of
-  the running window within 10 s: look for the `EconumoWindow` window every 100 ms (the
-  first copy may still be starting), restore it and bring it to the front when it appears
-  (Windows may refuse the foreground), and exit 0 whether or not it appeared.
+- **Second launch**: when the lock is held, wait up to 10 s, checking every 100 ms: a
+  VISIBLE `EconumoWindow` window is restored and brought to the front (Windows may refuse
+  the foreground) and the launch exits 0 silently; if the lock frees up meanwhile (the old
+  copy hid its window and was quitting), the launch starts normally; at the deadline (the
+  first copy is still starting) it exits 0 silently.
 - **Port in use**: `portTaken` also recognises `WSAEADDRINUSE`, so the saved-port fallback
   works on Windows.
 - **The `listening` file**: rename-over and remove can fail on Windows while the relay has
@@ -119,7 +120,9 @@ Implements the same two functions as the Mac shell, `runWindow(url, onQuit)` and
   shortcut, optional desktop shortcut, "Launch Econumo" on the finish page, an uninstaller
   registered under `HKCU\...\Uninstall\Econumo` with the icon, version and publisher.
 - Upgrade: running a newer installer over an install replaces the exe. If Econumo is
-  running (the exe can't be replaced), the installer asks the user to close it and retry.
+  running (the exe can't be replaced), the installer asks the user to close it and quit any
+  AI app that uses it (such as Claude Desktop, which keeps `Econumo.exe mcp` running), then
+  retry.
 - Uninstall removes the program and shortcuts and keeps the data folder (the user's
   budgets); the uninstall page says where the data stays.
 - Version info needs a numeric `X.Y.Z.0`: `vX.Y.Z` loses its `v`; a dev build is `0.0.0.0`.
@@ -175,6 +178,7 @@ Implements the same two functions as the Mac shell, `runWindow(url, onQuit)` and
 - Uninstall keeps the data folder.
 - Downloads use WebView2's built-in download bubble and the Downloads folder (no custom
   save dialog).
-- A second launch exits 0 silently, with a best-effort focus of the running window within 10 s.
+- A second launch exits 0 silently, with a best-effort focus of the running window within
+  10 s; a launch while the previous copy is quitting starts normally once it has quit.
 - Signing hook is a single generic `WINDOWS_SIGN_CMD`, so any signer (Azure Trusted Signing
   via jsign, signtool with a .pfx) fits later.

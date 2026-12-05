@@ -5045,10 +5045,15 @@ Every item applies to both shells unless marked Windows; the Windows-only ones a
 - [ ] Windows: closing the window quits Econumo (no process left, the
       `listening` file gone); starting it again from the Start menu while it
       runs brings the open window forward instead of a second copy, and
-      a launch while the first copy is still starting quits silently.
+      a launch while the first copy is still starting quits silently;
+      starting it again right after closing the window (while the closing
+      copy is still stopping its server) opens a new window once that copy
+      has quit, rather than doing nothing.
 - [ ] Windows: running a newer installer while Econumo is open asks to close
-      it and retry; after closing it the upgrade completes and the data is
-      kept. Uninstalling removes the program, shortcuts and the Installed apps
+      Econumo and quit any AI app that uses it (such as Claude Desktop), then
+      retry; with the window closed but Claude Desktop still running, Retry
+      keeps asking until Claude Desktop is quit; after that the upgrade
+      completes and the data is kept. Uninstalling removes the program, shortcuts and the Installed apps
       entry, says where the data stays, and leaves `%LOCALAPPDATA%\Econumo`.
 - [ ] Windows: `Econumo.exe help` in a cmd window prints the usage there,
       while `Econumo.exe version > v.txt` puts the version in `v.txt` and

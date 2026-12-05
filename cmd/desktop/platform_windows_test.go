@@ -25,6 +25,18 @@ func TestStreamsToRebind(t *testing.T) {
 	}
 }
 
+func TestConsoleAttached(t *testing.T) {
+	if !consoleAttached(1, windows.ERROR_SUCCESS) {
+		t.Error("a successful attach is attached")
+	}
+	if !consoleAttached(0, windows.ERROR_ACCESS_DENIED) {
+		t.Error("a process that already has a console is attached")
+	}
+	if consoleAttached(0, windows.ERROR_INVALID_HANDLE) {
+		t.Error("a parent without a console is not attached")
+	}
+}
+
 func TestConsoleChanged(t *testing.T) {
 	if !consoleChanged(true, 0x40, 0x44) {
 		t.Error("a console handle the attach replaced must be rebound")

@@ -54,7 +54,10 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !insertmacro MUI_LANGUAGE "English"
 
 ; A running Econumo.exe can't be opened for writing; ask the user to close it.
-; In a silent run the answer is Cancel, so the run fails instead of hanging.
+; That includes the MCP relay (Econumo.exe mcp), which an AI app such as Claude
+; Desktop starts and keeps alive after the window is closed, so the message
+; names it. In a silent run the answer is Cancel, so the run fails instead of
+; hanging.
 !macro WaitForAppClosed
   ${If} ${FileExists} "$INSTDIR\${APP}.exe"
     ${Do}
@@ -64,7 +67,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
         FileClose $0
         ${Break}
       ${EndIf}
-      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${APP} is running. Close it, then click Retry." /SD IDCANCEL IDRETRY +2
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${APP} is running. Close ${APP} and quit any AI app that uses it (such as Claude Desktop), then click Retry." /SD IDCANCEL IDRETRY +2
       Abort
     ${Loop}
   ${EndIf}

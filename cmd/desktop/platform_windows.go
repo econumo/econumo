@@ -74,7 +74,7 @@ func attachConsole() {
 	if rebind == ([3]bool{}) {
 		return
 	}
-	if r, _, _ := procAttachConsole.Call(attachParentProcess); r == 0 {
+	if r, _, err := procAttachConsole.Call(attachParentProcess); !consoleAttached(r, err) {
 		return
 	}
 	files := [3]**os.File{&os.Stdin, &os.Stdout, &os.Stderr}
@@ -99,6 +99,12 @@ func attachConsole() {
 		}
 		*files[i] = f
 	}
+}
+
+// consoleAttached reads AttachConsole's result. ERROR_ACCESS_DENIED means the
+// process already has a console, which the missing streams can still use.
+func consoleAttached(r uintptr, err error) bool {
+	return r != 0 || errors.Is(err, windows.ERROR_ACCESS_DENIED)
 }
 
 // streamsToRebind picks, in stdin/stdout/stderr order, the streams that need

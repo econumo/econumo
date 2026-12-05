@@ -21,12 +21,15 @@ const (
 
 // acquireLock retries for lockWait because the MCP relay's appRunning probe
 // holds a shared lock for an instant, and a launch that hit it must not exit.
-func acquireLock(dir string) (func(), error) {
+func acquireLock(dir string) (func(), error) { return acquireLockWithin(dir, lockWait) }
+
+// acquireLockWithin tries once when wait is 0.
+func acquireLockWithin(dir string, wait time.Duration) (func(), error) {
 	f, err := os.OpenFile(filepath.Join(dir, "econumo.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
-	deadline := time.Now().Add(lockWait)
+	deadline := time.Now().Add(wait)
 	for {
 		err = tryLock(f, true)
 		if err == nil {
@@ -36,7 +39,7 @@ func acquireLock(dir string) (func(), error) {
 			_ = f.Close()
 			return nil, err
 		}
-		if time.Now().After(deadline) {
+		if !time.Now().Before(deadline) {
 			_ = f.Close()
 			return nil, errAlreadyRunning
 		}

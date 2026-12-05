@@ -29,8 +29,7 @@ const (
 	windowMinHeight = 500
 	webView2URL     = "https://developer.microsoft.com/microsoft-edge/webview2/"
 
-	focusRetryEvery = 100 * time.Millisecond
-	focusWaitFor    = 10 * time.Second
+	windowFailedText = "Econumo could not open its window and will close.\n\n"
 )
 
 // CW_USEDEFAULT, typed so it passes through the int32 bounds.
@@ -79,6 +78,8 @@ var (
 	procPostMessageW                  = user32.NewProc("PostMessageW")
 	procPostQuitMessage               = user32.NewProc("PostQuitMessage")
 	procFindWindowW                   = user32.NewProc("FindWindowW")
+	procFindWindowExW                 = user32.NewProc("FindWindowExW")
+	procIsWindowVisible               = user32.NewProc("IsWindowVisible")
 	procIsIconic                      = user32.NewProc("IsIconic")
 	procSetForegroundWindow           = user32.NewProc("SetForegroundWindow")
 	procSetWindowPos                  = user32.NewProc("SetWindowPos")
@@ -162,12 +163,12 @@ func runWindow(appURL string, onQuit func()) error {
 
 	dir, err := dataDir()
 	if err != nil {
-		return err
+		return windowFailed(err)
 	}
 	shell.embedding.Store(true)
 	hwnd, err := createWindow()
 	if err != nil {
-		return err
+		return windowFailed(err)
 	}
 	shell.hwnd.Store(uintptr(hwnd))
 	if shell.stopEarly.Load() {
@@ -258,8 +259,17 @@ func fatal(err error) {
 	if hwnd := shell.hwnd.Load(); hwnd != 0 {
 		_, _, _ = procShowWindow.Call(hwnd, swHide)
 	}
-	messageBox("Econumo could not open its window and will close.\n\n" + err.Error())
+	messageBox(windowFailedText + err.Error())
 	os.Exit(1)
+}
+
+// windowFailed tells the user about a window that could not be created and
+// returns the error for runApp to log and exit 1; unlike fatal it leaves the
+// exit to runApp. The server stops before the box, as in fatal.
+func windowFailed(err error) error {
+	quitApp()
+	messageBox(windowFailedText + err.Error())
+	return err
 }
 
 // guardNavigation registers the link rules. The page is never loaded without
@@ -467,24 +477,34 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	return r
 }
 
-// focusRunningWindow handles a second launch (from the Start menu): it brings
-// the running copy forward and always reports true, so the caller exits 0
-// silently. The first copy may still be starting and not have its window yet,
-// so it looks for up to focusWaitFor. Windows may refuse the foreground.
-func focusRunningWindow() bool {
-	deadline := time.Now().Add(focusWaitFor)
-	for {
-		if hwnd, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(utf16(windowClass))), 0); hwnd != 0 {
+// secondLaunch handles a launch (from the Start menu) while another copy
+// holds the lock: see waitForRunningCopy. Windows may refuse the foreground.
+func secondLaunch(dir string) (func(), error) {
+	var hwnd uintptr
+	return waitForRunningCopy(
+		func() bool { hwnd = visibleAppWindow(); return hwnd != 0 },
+		func() {
 			if iconic, _, _ := procIsIconic.Call(hwnd); iconic != 0 {
 				_, _, _ = procShowWindow.Call(hwnd, swRestore)
 			}
 			_, _, _ = procSetForegroundWindow.Call(hwnd)
-			return true
+		},
+		func() (func(), error) { return acquireLockWithin(dir, 0) },
+		time.Now, time.Sleep, secondLaunchWait, secondLaunchEvery)
+}
+
+// visibleAppWindow skips the hidden window of a copy that is quitting, which
+// may come before a running copy's in the window list.
+func visibleAppWindow() uintptr {
+	var hwnd uintptr
+	for {
+		hwnd, _, _ = procFindWindowExW.Call(0, hwnd, uintptr(unsafe.Pointer(utf16(windowClass))), 0)
+		if hwnd == 0 {
+			return 0
 		}
-		if time.Now().After(deadline) {
-			return true
+		if visible, _, _ := procIsWindowVisible.Call(hwnd); visible != 0 {
+			return hwnd
 		}
-		time.Sleep(focusRetryEvery)
 	}
 }
 
