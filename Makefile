@@ -1,4 +1,4 @@
-.PHONY: help web-install web-run web-test web-bundle web-lint go-build go-run go-test test-cover go-lint test test-engines test-repo-pgsql test-upgrade pg-ensure docker-up docker-down publish-dev swagger swagger-check ai-eval release-binaries ship-dist ship-publish desktop-run desktop-mac desktop-mac-dmg desktop-mac-dist
+.PHONY: desktop-windows help web-install web-run web-test web-bundle web-lint go-build go-run go-test test-cover go-lint test test-engines test-repo-pgsql test-upgrade pg-ensure docker-up docker-down publish-dev swagger swagger-check ai-eval release-binaries ship-dist ship-publish desktop-run desktop-mac desktop-mac-dmg desktop-mac-dist
 
 # Default target
 .DEFAULT_GOAL := help
@@ -28,6 +28,7 @@ help:
 	@echo "  make desktop-run      - Build the SPA and run the desktop app unbundled (cgo, Mac only)"
 	@echo "  make desktop-mac      - Build the universal, ad-hoc signed dist/desktop/Econumo.app"
 	@echo "  make desktop-mac-dmg  - Sign (Developer ID), notarize, staple dist/desktop/Econumo-<version>.dmg (desktop-mac-dist is an alias)"
+	@echo "  make desktop-windows  - Build dist/desktop/windows/Econumo.exe and dist/desktop/Econumo-Setup-<version>.exe (pure Go + makensis, any OS)"
 	@echo "                         Needs SIGN_IDENTITY plus NOTARY_PROFILE, or ASC_KEY_ID + ASC_ISSUER_ID, or APPLE_ID + APP_SPECIFIC_PASSWORD + TEAM_ID (docs/desktop.md)"
 	@echo ""
 	@echo "Suite & stack:"
@@ -89,9 +90,10 @@ release-binaries: swagger
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$(RELEASE_LDFLAGS)" -o release-out/econumo-linux-arm64 ./cmd/econumo
 	cd release-out && sha256sum econumo-linux-amd64 econumo-linux-arm64 > SHA256SUMS
 
-# The desktop app (cmd/desktop, docs/desktop.md) needs cgo for its Cocoa/WebKit
-# shell, so it builds only on a Mac with the Xcode command line tools; nothing
-# here runs in CI or is published. Its version is stamped like an edge build:
+# The desktop app (cmd/desktop, docs/desktop.md): the macOS build needs cgo for
+# its Cocoa/WebKit shell, so it builds only on a Mac with the Xcode command line
+# tools; the Windows build is pure Go plus makensis and builds anywhere. Nothing
+# here is published (the manual desktop-*.yml workflows keep run artifacts). Its version is stamped like an edge build:
 # the highest published release (needs gh), the commit as VERSION_REF. gh is
 # asked once, and only when a desktop target is a goal (macOS ships make 3.81).
 ifneq ($(filter desktop-%,$(MAKECMDGOALS)),)
@@ -187,6 +189,34 @@ desktop-mac-dmg:
 	@echo "Built $(DESKTOP_DMG) (signed, notarized, stapled)"
 
 desktop-mac-dist: desktop-mac-dmg
+
+# Windows: Econumo.exe (GUI subsystem, icon, DPI manifest and version info from
+# a go-winres .syso generated here, never committed), then the per-user NSIS
+# installer. WINDOWS_SIGN_CMD, when set, signs both: it is run with the file
+# path appended and read only as a shell variable, so make never prints it.
+DESKTOP_WIN_DIR      := dist/desktop/windows
+DESKTOP_WIN_EXE      := $(DESKTOP_WIN_DIR)/Econumo.exe
+DESKTOP_WIN_SYSO     := cmd/desktop/rsrc_windows_amd64.syso
+DESKTOP_WIN_SETUP     = dist/desktop/Econumo-Setup-$(DESKTOP_VERSION).exe
+DESKTOP_WIN_VERSION4  = $(DESKTOP_BUNDLE_VERSION).0
+GO_WINRES_VERSION    := v0.3.3
+DESKTOP_WIN_SIGN      = if [ -n "$$WINDOWS_SIGN_CMD" ]; then sh -c "$$WINDOWS_SIGN_CMD \"\$$1\"" sign "$(1)" || exit 1; fi
+
+desktop-windows:
+	@command -v makensis >/dev/null || { echo "$@: needs makensis (apt install nsis, or brew install makensis); see docs/desktop.md"; exit 1; }
+	$(DESKTOP_WEB)
+	rm -rf "$(DESKTOP_WIN_DIR)" && mkdir -p "$(DESKTOP_WIN_DIR)"
+	go run github.com/tc-hib/go-winres@$(GO_WINRES_VERSION) make --in deploy/desktop/windows/winres.json --out cmd/desktop/rsrc --arch amd64 \
+		--product-version $(DESKTOP_WIN_VERSION4) --file-version $(DESKTOP_WIN_VERSION4)
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$(DESKTOP_LDFLAGS) -H windowsgui" -o "$(DESKTOP_WIN_EXE)" ./cmd/desktop; \
+		status=$$?; rm -f "$(DESKTOP_WIN_SYSO)"; exit $$status
+	@$(call DESKTOP_WIN_SIGN,$(DESKTOP_WIN_EXE))
+	go run ./deploy/desktop/windows/mkico "$(DESKTOP_ICON)" "$(DESKTOP_WIN_DIR)/Econumo.ico" "$(DESKTOP_WIN_DIR)/sidebar.bmp"
+	makensis -V2 -DVERSION="$(DESKTOP_VERSION)" -DVERSION4="$(DESKTOP_WIN_VERSION4)" \
+		-DEXE="$(CURDIR)/$(DESKTOP_WIN_EXE)" -DICON="$(CURDIR)/$(DESKTOP_WIN_DIR)/Econumo.ico" -DSIDEBAR="$(CURDIR)/$(DESKTOP_WIN_DIR)/sidebar.bmp" \
+		-DOUTFILE="$(CURDIR)/$(DESKTOP_WIN_SETUP)" deploy/desktop/windows/econumo.nsi
+	@$(call DESKTOP_WIN_SIGN,$(DESKTOP_WIN_SETUP))
+	@echo "Built $(DESKTOP_WIN_SETUP) ($(DESKTOP_VERSION)$$([ -n "$$WINDOWS_SIGN_CMD" ] && echo ", signed" || echo ", unsigned"))"
 
 # Run the server locally without Docker. All configuration (PORT, DATABASE_URL, …)
 # comes from ./.env, which the binary auto-loads — copy .env.example to .env first.
