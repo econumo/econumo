@@ -38,7 +38,7 @@ func (s *Service) UpdateSettings(ctx context.Context, userID vo.Id, req model.Up
 // work right now, the same check create-telegram-link makes.
 func (s *Service) telegramStatus(ctx context.Context, userID vo.Id) (model.TelegramStatus, error) {
 	_, connectable := s.connectableBot()
-	st := model.TelegramStatus{Available: connectable}
+	st := model.TelegramStatus{Available: connectable, Checking: s.botChecking()}
 	link, err := s.telegram.Link(ctx, userID)
 	if err != nil {
 		return st, err

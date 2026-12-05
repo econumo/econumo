@@ -112,6 +112,14 @@ func (s *Service) setPollConflict(on bool) {
 	s.bot.conflict = on
 }
 
+// botChecking is whether a configured bot is not reachable yet: getMe has
+// not answered, or getUpdates answers 409.
+func (s *Service) botChecking() bool {
+	s.bot.mu.Lock()
+	defer s.bot.mu.Unlock()
+	return s.telegramAvailable && s.client != nil && (!s.bot.known || s.bot.conflict)
+}
+
 // connectableBot is the bot new links are made with, when one can be.
 func (s *Service) connectableBot() (telegram.Bot, bool) {
 	s.bot.mu.Lock()

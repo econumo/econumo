@@ -3833,6 +3833,12 @@ definitions:
     properties:
       available:
         type: boolean
+      checking:
+        description: |-
+          Checking: a bot token is configured but the server has not reached the
+          bot yet (or getUpdates answers 409), so Available and ReconnectNeeded
+          are not settled; the client asks again shortly.
+        type: boolean
       connected:
         type: boolean
       connectedAt:

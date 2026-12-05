@@ -455,7 +455,11 @@ Telegram client are injected; tests use fakes.
 
 - `GET  /api/v1/notification/get-settings`: `{lowBalance: {enabled, days,
   hour}, telegram: {available, connected, displayName, connectedAt,
-  reconnectNeeded, pending: {id, displayName, expiresAt} | null}}`.
+  reconnectNeeded, checking, pending: {id, displayName, expiresAt} | null}}`.
+  `checking` is true while a token is configured but the bot is not known yet
+  (`getMe` has not answered) or `getUpdates` answers 409: `available` is then
+  false and `reconnectNeeded` is not computed, so the SPA polls every 10 s
+  until `checking` clears.
 - `POST /api/v1/notification/update-settings`: `{enabled, days, hour}`.
 - `POST /api/v1/notification/create-telegram-link`: `{url, expiresAt}`.
 - `POST /api/v1/notification/confirm-telegram-link`: `{pairingId, code}`.

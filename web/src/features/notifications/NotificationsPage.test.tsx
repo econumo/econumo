@@ -21,6 +21,7 @@ const noTelegram: TelegramStatusDto = {
   displayName: '',
   connectedAt: '',
   reconnectNeeded: false,
+  checking: false,
   pending: null,
 }
 
@@ -117,6 +118,43 @@ it('shows Reconnect needed with both Connect and Disconnect for a link of anothe
   expect(screen.getByRole('button', { name: 'Disconnect' })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Connect Telegram' }))
   expect(await screen.findByRole('link', { name: 'Open Telegram' })).toBeInTheDocument()
+})
+
+it('keeps asking while the server is still reaching the bot, then shows Connect', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  onTestFinished(() => { vi.useRealTimers() })
+  current = settings({ checking: true })
+  renderPage()
+  expect(await screen.findByRole('switch', { name: "Warn when an account can't cover a payment" })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Connect Telegram' })).not.toBeInTheDocument()
+
+  const readsBefore = settingsReads
+  current = settings({ available: true })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_100)
+  })
+  expect(settingsReads).toBe(readsBefore + 1)
+  expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
+
+  // settled: no more polling
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(30_000)
+  })
+  expect(settingsReads).toBe(readsBefore + 1)
+})
+
+it('a link shown as connected while checking turns into Reconnect needed once the bot is known', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  onTestFinished(() => { vi.useRealTimers() })
+  current = settings({ checking: true, connected: true, displayName: 'Dmitry' })
+  renderPage()
+  expect(await screen.findByText('Dmitry')).toBeInTheDocument()
+
+  current = settings({ available: true, connected: true, reconnectNeeded: true, displayName: 'Dmitry' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_100)
+  })
+  expect(await screen.findByText('Reconnect needed')).toBeInTheDocument()
 })
 
 it('connect opens the deep link and shows code entry when pending appears', async () => {

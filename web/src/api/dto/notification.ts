@@ -18,6 +18,8 @@ export interface TelegramStatusDto {
   displayName: string
   connectedAt: string
   reconnectNeeded: boolean
+  /** the server has not reached the bot yet: available and reconnectNeeded are not settled */
+  checking: boolean
   pending: TelegramPendingLinkDto | null
 }
 

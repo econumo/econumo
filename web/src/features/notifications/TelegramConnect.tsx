@@ -13,6 +13,8 @@ import { useCancelTelegramLink, useConfirmTelegramLink, useCreateTelegramLink, u
 const POLL_MS = 2_000
 // a shown pairing can still be replaced (Start pressed again) or deleted (/stop)
 const PENDING_POLL_MS = 5_000
+// the server is still reaching the bot (restart, new token, 409): Connect and Reconnect needed are not settled
+const CHECKING_POLL_MS = 10_000
 // the link's code lives 10 minutes on the server
 const WAIT_MS = 10 * 60_000
 const CODE_LENGTH = 6
@@ -108,10 +110,12 @@ export function TelegramConnect() {
   const [failure, setFailure] = useState<{ pairingId: string; message: string } | null>(null)
   const { data } = useNotificationSettings((query) => {
     const telegram = query.state.data?.telegram
-    if (telegram && isActive(telegram)) return false
+    // a link shown as active while checking may turn out to be another bot's
+    const idle = telegram?.checking ? CHECKING_POLL_MS : false
+    if (telegram && isActive(telegram)) return idle
     // an expired pairing still cached must not stop the wait for a new one
     if (telegram?.pending && telegram.pending.id !== expiredPairingId) return PENDING_POLL_MS
-    return link !== null && Date.now() < link.until ? POLL_MS : false
+    return link !== null && Date.now() < link.until ? POLL_MS : idle
   })
   const createLink = useCreateTelegramLink()
   const disconnect = useDisconnectTelegram()

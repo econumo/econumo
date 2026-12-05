@@ -17,12 +17,16 @@ type TelegramPendingLink struct {
 }
 
 type TelegramStatus struct {
-	Available       bool                 `json:"available"`
-	Connected       bool                 `json:"connected"`
-	DisplayName     string               `json:"displayName"`
-	ConnectedAt     string               `json:"connectedAt"`
-	ReconnectNeeded bool                 `json:"reconnectNeeded"`
-	Pending         *TelegramPendingLink `json:"pending"`
+	Available       bool   `json:"available"`
+	Connected       bool   `json:"connected"`
+	DisplayName     string `json:"displayName"`
+	ConnectedAt     string `json:"connectedAt"`
+	ReconnectNeeded bool   `json:"reconnectNeeded"`
+	// Checking: a bot token is configured but the server has not reached the
+	// bot yet (or getUpdates answers 409), so Available and ReconnectNeeded
+	// are not settled; the client asks again shortly.
+	Checking bool                 `json:"checking"`
+	Pending  *TelegramPendingLink `json:"pending"`
 }
 
 type NotificationSettings struct {

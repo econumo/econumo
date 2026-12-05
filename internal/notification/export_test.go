@@ -33,3 +33,5 @@ func (s *Service) BotKnownForTest() bool {
 }
 
 var CleanDisplayNameForTest = cleanDisplayName
+
+func (s *Service) SetPollConflictForTest(on bool) { s.setPollConflict(on) }

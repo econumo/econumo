@@ -146,3 +146,45 @@ func TestSettings_TelegramLinkAndPending(t *testing.T) {
 		t.Fatalf("expired pairing shown: %+v, err %v", got.Telegram.Pending, err)
 	}
 }
+
+// Until getMe answers (after a restart or a token change), and while
+// getUpdates answers 409, the server cannot say whether connecting works or
+// a stored link is still current: checking tells the page to keep asking.
+func TestSettings_CheckingUntilTheBotIsKnown(t *testing.T) {
+	ctx := context.Background()
+	users, tg := newFakeUsers(), newFakeTelegram()
+	svc := notification.NewService(notification.Deps{Telegram: tg, Users: users, Clock: fixedClock{settingsNow},
+		TelegramAvailable: true, TelegramClient: telegram.NewFake(tgBot)})
+	tg.links[settingsUser] = &model.TelegramLink{ID: vo.NewId(), UserID: settingsUser, BotID: tgBot.ID + 1, ChatID: 1, DisplayName: "me", ConnectedAt: settingsNow}
+
+	got, err := svc.GetSettings(ctx, settingsUser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Telegram.Checking || got.Telegram.Available || got.Telegram.ReconnectNeeded || !got.Telegram.Connected {
+		t.Fatalf("bot unknown: telegram = %+v, want checking with the link shown", got.Telegram)
+	}
+
+	svc.SetBot(tgBot)
+	got, _ = svc.GetSettings(ctx, settingsUser)
+	if got.Telegram.Checking || !got.Telegram.Available || !got.Telegram.ReconnectNeeded {
+		t.Fatalf("bot known: telegram = %+v, want available, reconnect needed, not checking", got.Telegram)
+	}
+
+	svc.SetPollConflictForTest(true)
+	got, _ = svc.GetSettings(ctx, settingsUser)
+	if !got.Telegram.Checking || got.Telegram.Available {
+		t.Fatalf("409 conflict: telegram = %+v, want checking and unavailable", got.Telegram)
+	}
+}
+
+func TestSettings_NotCheckingWithoutAToken(t *testing.T) {
+	svc, _, _ := newSettingsService(false)
+	got, err := svc.GetSettings(context.Background(), settingsUser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Telegram.Checking || got.Telegram.Available {
+		t.Fatalf("telegram = %+v, want neither checking nor available", got.Telegram)
+	}
+}
