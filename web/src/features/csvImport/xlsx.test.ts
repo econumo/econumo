@@ -224,13 +224,37 @@ describe('readXlsxFile', () => {
     expect(await read({ sheetData: gaps }, { maxCells: 19 })).toEqual({ error: 'too_many_cells' })
   })
 
-  it('one stray cell far to the right widens only the header, never refusing the sheet', async () => {
-    const rows = Array.from({ length: 70 }, (_, i) => `<row r="${i + 2}"><c r="A${i + 2}" t="inlineStr"><is><t>2026-11-01</t></is></c><c r="B${i + 2}"><v>${i}</v></c></row>`).join('')
-    const sheet = '<row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c><c r="B1" t="inlineStr"><is><t>Amount</t></is></c></row>' + rows + '<row r="90"><c r="XFD90"><v>1</v></c></row>'
-    const file = await parsed({ sheetData: sheet })
-    expect(file.header).toHaveLength(16384)
-    expect(file.rows[0]).toEqual(['2026-11-01', '0'])
-    expect(file.rows).toHaveLength(71)
+  it('drops one stray value far to the right: the table keeps its own columns, no error', async () => {
+    const head = '<row r="1">' + ['Date', 'Payee', 'Memo', 'Amount'].map((t, i) => `<c r="${'ABCD'[i]}1" t="inlineStr"><is><t>${t}</t></is></c>`).join('') + '</row>'
+    const body = Array.from({ length: 80 }, (_, i) => {
+      const r = i + 2
+      const stray = r === 70 ? '<c r="XFD70"><v>1</v></c>' : ''
+      return `<row r="${r}"><c r="A${r}" t="inlineStr"><is><t>2026-11-01</t></is></c><c r="B${r}" t="inlineStr"><is><t>Shop</t></is></c><c r="C${r}" t="inlineStr"><is><t>x</t></is></c><c r="D${r}"><v>${i}</v></c>${stray}</row>`
+    }).join('')
+    const file = await parsed({ sheetData: head + body + '<row r="90"><c r="XFD90"><v>1</v></c></row>' })
+    expect(file.header).toEqual(['Date', 'Payee', 'Memo', 'Amount'])
+    expect(file.rows).toHaveLength(80)
+    expect(file.rows.every((row) => row.length === 4)).toBe(true)
+    expect(file.rows[68]).toEqual(['2026-11-01', 'Shop', 'x', '68'])
+  })
+
+  it('keeps a column most data rows fill even when its header cell is empty', async () => {
+    const file = await parsed({
+      rows: [
+        ['Date', 'Amount', null],
+        ['2026-11-01', 1, 'Coffee'],
+        ['2026-11-02', 2, 'Tea'],
+        ['2026-11-03', 3, null],
+      ],
+    })
+    expect(file.header).toEqual(['Date', 'Amount', 'Column 3'])
+    expect(file.rows[0]).toEqual(['2026-11-01', '1', 'Coffee'])
+  })
+
+  it('a sheet with one data row keeps every cell', async () => {
+    const file = await parsed({ rows: [['Date', 'Amount'], ['2026-11-01', 1, 'note']] })
+    expect(file.header).toEqual(['Date', 'Amount', 'Column 3'])
+    expect(file.rows).toEqual([['2026-11-01', '1', 'note']])
   })
 
   it('answers too_many_cells past the text budget, also from one long shared string repeated', async () => {

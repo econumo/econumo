@@ -45,7 +45,7 @@ the file to the AI path — rejected, Excel needs no AI and would exclude AI-off
   name (case-insensitive, as OPC part names are), inflate with the browser's
   `DecompressionStream('deflate-raw')` (stored entries copied). Caps: 10 MiB input
   (`MAX_FILE_SIZE`, → `too_big`); 64 MiB total inflated, 1,000,000 grid cells (each row
-  counted up to its last filled cell, the header up to the widest row) and 32 Mi characters
+  counted up to its last filled cell) and 32 Mi characters
   of cell text → `too_many_cells`, its own message ("This spreadsheet is too large to
   import…"). Encrypted or malformed → `unreadable`.
 - **Finding the sheet:** `xl/workbook.xml`'s `<sheet>` entries in order, each through its
@@ -73,8 +73,10 @@ the file to the AI path — rejected, Excel needs no AI and would exclude AI-off
   drops a computed amount's float noise (`59.970000000000006` → `59.97`) exactly as the sheet
   shows it, while the display format (e.g. two decimals) is not applied, so amounts are never
   rounded to it.
-- **Rows:** XML parsed with `DOMParser`. Fully empty rows are dropped; each row ends at its
-  last filled cell (the header is padded to the widest row); the first non-empty row is the
+- **Rows:** XML parsed with `DOMParser`. Fully empty rows are dropped; the table's width is the
+  last column the header fills or at least 2 data rows (or 5% of them, if more) fill, so a
+  stray value far to the right is dropped; a sheet with fewer than two data rows keeps every
+  cell. Each row ends at its last filled cell within that width, the header is padded to it; the first non-empty row is the
   header (the wizard's existing headerless-file logic still applies). `rawLines[i]` is the
   row as one CSV record (like `statementToParsed`), `rowLines[i]` the sheet row number.
 - **Routing:** `routeFile` gains `'xlsx'`: the spreadsheetml MIME

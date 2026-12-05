@@ -364,12 +364,29 @@ function sheetRecords(sheet: Document, ctx: SheetContext): RawRecord[] {
     if (gridCells > maxCells) throw new TooMany()
   }
   if (kept.length === 0) return []
-  // the header names every column a row reaches
-  const headerWidth = Math.max(...kept.map((k) => k.width))
-  if (gridCells - kept[0].width + headerWidth > maxCells) throw new TooMany()
-  return kept.map(({ line, width, cells }, i) => {
-    const row = new Array<string>(i === 0 ? headerWidth : width).fill('')
-    for (const [col, value] of cells) if (col < width) row[col] = value
-    return { cells: row, raw: row.map(serializeCell).join(','), line }
+  const width = tableWidth(kept)
+  const records: RawRecord[] = []
+  kept.forEach(({ line, width: own, cells }, i) => {
+    const row = new Array<string>(i === 0 ? width : Math.min(own, width)).fill('')
+    for (const [col, value] of cells) if (col < row.length) row[col] = value
+    // a row that held only a dropped stray value is an empty row now
+    if (row.some((cell) => cell.trim() !== '')) records.push({ cells: row, raw: row.map(serializeCell).join(','), line })
   })
+  return records
+}
+
+// The table reaches the last column the header fills or enough data rows fill (2, or 5% of
+// them): a stray value far to the right is dropped instead of opening thousands of columns.
+// A sheet with fewer than two data rows keeps every cell.
+function tableWidth(kept: { width: number; cells: [number, string][] }[]): number {
+  const data = kept.slice(1)
+  if (data.length < 2) return Math.max(...kept.map((k) => k.width))
+  const needed = Math.max(2, Math.ceil(data.length * 0.05))
+  const filled = new Map<number, number>()
+  for (const row of data) {
+    for (const [col, value] of row.cells) if (value.trim() !== '') filled.set(col, (filled.get(col) ?? 0) + 1)
+  }
+  let width = kept[0].width
+  for (const [col, count] of filled) if (count >= needed) width = Math.max(width, col + 1)
+  return width
 }
