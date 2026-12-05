@@ -26,7 +26,8 @@ import (
 	_ "github.com/econumo/econumo/internal/infra/storage/sqlite"
 )
 
-// Cocoa requires the window loop on the process's first thread.
+// Cocoa requires the window loop on the process's first thread; a Win32
+// window's messages are delivered only to the thread that created it.
 func init() { runtime.LockOSThread() }
 
 func main() {
@@ -34,6 +35,7 @@ func main() {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-psn_") {
 		os.Exit(runApp())
 	}
+	attachConsole()
 	switch args[0] {
 	case "mcp":
 		os.Exit(runMCP())
@@ -83,6 +85,9 @@ func runApp() int {
 	release, err := acquireLock(dir)
 	if err != nil {
 		if errors.Is(err, errAlreadyRunning) {
+			if focusRunningWindow() {
+				return 0
+			}
 			fmt.Fprintln(os.Stderr, "Econumo is already running")
 		} else {
 			fmt.Fprintln(os.Stderr, err)

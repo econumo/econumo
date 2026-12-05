@@ -1,6 +1,6 @@
 # Econumo desktop app on Windows
 
-Status: draft, 2026-12-05.
+Status: approved, 2026-12-05.
 
 ## Intent
 
@@ -142,9 +142,11 @@ Implements the same two functions as the Mac shell, `runWindow(url, onQuit)` and
   rules (app origin vs external, allowed schemes) as a pure function shared by the
   navigation handlers.
 - The smoke job above proves the window renders and the server answers.
-- The maintainer tests the installer on a real Windows PC (install, sign in, create a user,
-  a CSV export download, an external link, Connect an AI app with Claude Desktop, quit,
-  second launch, upgrade over an install, uninstall).
+- The maintainer has no Windows PC (2026-12-05). Hands-on checks run in a Windows 11 VM on
+  the homelab (`dockurr/windows` with KVM, viewer on `http://homelab:8006`, the installer
+  handed over through its shared folder), driven through the viewer: install, sign in,
+  create a user, a CSV export download, an external link, quit, second launch, upgrade over
+  an install, uninstall. The VM is test tooling, not part of the repo.
 
 ### Docs
 
