@@ -629,7 +629,7 @@ type Querier interface {
 	ListNotificationDeliveries(ctx context.Context, notificationID string) ([]NotificationDelivery, error)
 	ListNotificationsByUser(ctx context.Context, userID string) ([]Notification, error)
 	// states is a JSON array of state names.
-	ListNotificationsByUserStates(ctx context.Context, userID string) ([]Notification, error)
+	ListNotificationsByUserStates(ctx context.Context, arg ListNotificationsByUserStatesParams) ([]Notification, error)
 	ListOAuthClientGrants(ctx context.Context, clientID string) ([]OauthGrant, error)
 	ListOAuthClients(ctx context.Context) ([]OauthClient, error)
 	ListOpenImportSuggestionLinksByUser(ctx context.Context, userID string) ([]ImportSuggestionLink, error)

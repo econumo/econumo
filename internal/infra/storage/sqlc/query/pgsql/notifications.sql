@@ -17,7 +17,7 @@ ORDER BY first_seen_at, id;
 -- states is a JSON array of state names.
 SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
 FROM notifications
-WHERE user_id = $1 AND state IN (SELECT jsonb_array_elements_text(CAST(sqlc.arg(states)::text AS jsonb)))
+WHERE user_id = sqlc.arg(user_id) AND state IN (SELECT jsonb_array_elements_text(CAST(sqlc.arg(states)::text AS jsonb)))
 ORDER BY first_seen_at, id;
 
 -- name: UpdateNotification :execrows
@@ -32,8 +32,8 @@ SELECT id FROM notifications WHERE id = $1 FOR UPDATE;
 -- A posted recurring template becomes a transaction: the row keeps its state
 -- and deliveries and only changes identity.
 UPDATE notifications
-SET payment_kind = 'transaction', payment_id = $1, due_at_key = ''
-WHERE payment_kind = 'recurring' AND payment_id = $2 AND due_at_key = $3;
+SET payment_kind = 'transaction', payment_id = $1, due_at_key = '', updated_at = $2
+WHERE payment_kind = 'recurring' AND payment_id = $3 AND due_at_key = $4;
 
 -- name: DeleteStaleNotificationCandidates :exec
 DELETE FROM notifications WHERE state = 'candidate' AND first_seen_at < $1;
@@ -84,7 +84,7 @@ WHERE notification_id = $3 AND channel = $4 AND status = 'pending' AND next_atte
 -- Fenced by claim_id: a delivery re-claimed after an expiry is not touched.
 UPDATE notification_deliveries
 SET status = $1, attempts = $2, next_attempt_at = $3, claim_until = NULL, error_kind = $4, sent_at = $5
-WHERE notification_id = $6 AND channel = $7 AND claim_id = $8;
+WHERE notification_id = $6 AND channel = $7 AND claim_id = $8 AND status IN ('sending', 'unknown');
 
 -- name: ExpireNotificationClaims :exec
 -- The process that held the claim may have sent the message.

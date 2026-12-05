@@ -148,7 +148,7 @@ func (q *Queries) FenceNotificationLease(ctx context.Context, arg FenceNotificat
 const finishNotificationDelivery = `-- name: FinishNotificationDelivery :execrows
 UPDATE notification_deliveries
 SET status = $1, attempts = $2, next_attempt_at = $3, claim_until = NULL, error_kind = $4, sent_at = $5
-WHERE notification_id = $6 AND channel = $7 AND claim_id = $8
+WHERE notification_id = $6 AND channel = $7 AND claim_id = $8 AND status IN ('sending', 'unknown')
 `
 
 type FinishNotificationDeliveryParams struct {
@@ -513,12 +513,13 @@ func (q *Queries) LockNotificationRow(ctx context.Context, id string) error {
 
 const rekeyNotification = `-- name: RekeyNotification :execrows
 UPDATE notifications
-SET payment_kind = 'transaction', payment_id = $1, due_at_key = ''
-WHERE payment_kind = 'recurring' AND payment_id = $2 AND due_at_key = $3
+SET payment_kind = 'transaction', payment_id = $1, due_at_key = '', updated_at = $2
+WHERE payment_kind = 'recurring' AND payment_id = $3 AND due_at_key = $4
 `
 
 type RekeyNotificationParams struct {
 	PaymentID   string
+	UpdatedAt   time.Time
 	PaymentID_2 string
 	DueAtKey    string
 }
@@ -526,7 +527,12 @@ type RekeyNotificationParams struct {
 // A posted recurring template becomes a transaction: the row keeps its state
 // and deliveries and only changes identity.
 func (q *Queries) RekeyNotification(ctx context.Context, arg RekeyNotificationParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, rekeyNotification, arg.PaymentID, arg.PaymentID_2, arg.DueAtKey)
+	result, err := q.db.ExecContext(ctx, rekeyNotification,
+		arg.PaymentID,
+		arg.UpdatedAt,
+		arg.PaymentID_2,
+		arg.DueAtKey,
+	)
 	if err != nil {
 		return 0, err
 	}

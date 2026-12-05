@@ -148,7 +148,7 @@ func (q *Queries) FenceNotificationLease(ctx context.Context, arg FenceNotificat
 const finishNotificationDelivery = `-- name: FinishNotificationDelivery :execrows
 UPDATE notification_deliveries
 SET status = ?, attempts = ?, next_attempt_at = ?, claim_until = NULL, error_kind = ?, sent_at = ?
-WHERE notification_id = ? AND channel = ? AND claim_id = ?
+WHERE notification_id = ? AND channel = ? AND claim_id = ? AND status IN ('sending', 'unknown')
 `
 
 type FinishNotificationDeliveryParams struct {
@@ -453,13 +453,18 @@ func (q *Queries) ListNotificationsByUser(ctx context.Context, userID string) ([
 const listNotificationsByUserStates = `-- name: ListNotificationsByUserStates :many
 SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
 FROM notifications
-WHERE user_id = ? AND state IN (SELECT value FROM json_each(sqlc.arg(states)))
+WHERE user_id = ?1 AND state IN (SELECT j.value FROM (SELECT CAST(?2 AS TEXT) AS s) w, json_each(w.s) j)
 ORDER BY first_seen_at, id
 `
 
+type ListNotificationsByUserStatesParams struct {
+	UserID string
+	States string
+}
+
 // states is a JSON array of state names.
-func (q *Queries) ListNotificationsByUserStates(ctx context.Context, userID string) ([]Notification, error) {
-	rows, err := q.db.QueryContext(ctx, listNotificationsByUserStates, userID)
+func (q *Queries) ListNotificationsByUserStates(ctx context.Context, arg ListNotificationsByUserStatesParams) ([]Notification, error) {
+	rows, err := q.db.QueryContext(ctx, listNotificationsByUserStates, arg.UserID, arg.States)
 	if err != nil {
 		return nil, err
 	}
@@ -508,12 +513,13 @@ func (q *Queries) LockNotificationRow(ctx context.Context, id string) error {
 
 const rekeyNotification = `-- name: RekeyNotification :execrows
 UPDATE notifications
-SET payment_kind = 'transaction', payment_id = ?, due_at_key = ''
+SET payment_kind = 'transaction', payment_id = ?, due_at_key = '', updated_at = ?
 WHERE payment_kind = 'recurring' AND payment_id = ? AND due_at_key = ?
 `
 
 type RekeyNotificationParams struct {
 	PaymentID   string
+	UpdatedAt   time.Time
 	PaymentID_2 string
 	DueAtKey    string
 }
@@ -521,7 +527,12 @@ type RekeyNotificationParams struct {
 // A posted recurring template becomes a transaction: the row keeps its state
 // and deliveries and only changes identity.
 func (q *Queries) RekeyNotification(ctx context.Context, arg RekeyNotificationParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, rekeyNotification, arg.PaymentID, arg.PaymentID_2, arg.DueAtKey)
+	result, err := q.db.ExecContext(ctx, rekeyNotification,
+		arg.PaymentID,
+		arg.UpdatedAt,
+		arg.PaymentID_2,
+		arg.DueAtKey,
+	)
 	if err != nil {
 		return 0, err
 	}

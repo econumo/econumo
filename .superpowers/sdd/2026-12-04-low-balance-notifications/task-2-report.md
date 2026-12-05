@@ -11,3 +11,10 @@ Notes for Task 4:
 - telegram_links: unique(user_id) and unique(chat_id) as in spec; GetTelegramLinkByChat filters bot_id+chat_id.
 - Telegram link ids/payment ids are UUID on pgsql, TEXT on sqlite.
 Tests: go build ./..., go vet model, go test ./internal/infra/storage/... ./internal/test/dbtest/... ./internal/test/archtest ./internal/model pass on sqlite; storage migrations/dbtest/pgsql pass with DBTEST_ENGINE=pgsql against postgres:17 (docker, port 55433, since stopped).
+
+## Fix report
+- ListNotificationsByUserStates now uses sqlc.arg(user_id)/sqlc.arg(states) with the tags.sql json_each pattern (sqlite) in both engines; both generate identical ListNotificationsByUserStatesParams{UserID, States}.
+- Compared all method signatures of gen/sqlite vs gen/pgsql for notifications.sql.go and telegram.sql.go: identical; no sqlc.arg left in generated SQL.
+- FinishNotificationDelivery also requires status IN ('sending','unknown'); RekeyNotification sets updated_at (new 2nd param).
+- Added internal/infra/storage/sqlc/notifications_smoke_test.go (list by states + lease acquire, per engine).
+- Ran: go test -count=1 ./internal/infra/storage/... on sqlite; smoke test + storage packages with DBTEST_ENGINE=pgsql on postgres:17 docker: all pass.
