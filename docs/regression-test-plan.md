@@ -5048,7 +5048,7 @@ Every item applies to both shells unless marked Windows; the Windows-only ones a
       a launch while the first copy is still starting quits silently;
       starting it again right after closing the window (while the closing
       copy is still stopping its server) opens a new window once that copy
-      has quit, rather than doing nothing.
+      has quit (within about 10 s), rather than doing nothing.
 - [ ] Windows: running a newer installer while Econumo is open asks to close
       Econumo and quit any AI app that uses it (such as Claude Desktop), then
       retry; with the window closed but Claude Desktop still running, Retry

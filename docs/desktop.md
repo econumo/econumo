@@ -185,7 +185,7 @@ the data folder.
 - Opening Econumo while it runs brings the running window forward. While the first copy is
   still starting (backup, migrations), the second launch quits silently and the window comes
   forward once it appears (best effort, within 10 s). A launch while the previous copy is
-  still closing (its window already gone) waits for it to quit and opens normally.
+  still closing (its window already gone) waits for it to quit (up to about 10 s) and opens normally.
 - If the window itself can't be set up (the window can't be created, WebView2 fails to start,
   or the link rules can't be installed), Econumo stops its server, shows "Econumo could not open its window and will
   close." and exits; the reason is in `logs\econumo.log`.
