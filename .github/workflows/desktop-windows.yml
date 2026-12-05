@@ -104,10 +104,12 @@ jobs:
           $exe = "$env:LOCALAPPDATA\Programs\Econumo\Econumo.exe"
           $data = "$env:LOCALAPPDATA\Econumo"
           $listening = "$data\listening"
-          $app = Start-Process $exe -PassThru
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          # A panic goes to stderr, which a GUI program otherwise loses.
+          $app = Start-Process $exe -PassThru -RedirectStandardOutput smoke\stdout.txt -RedirectStandardError smoke\stderr.txt
           $deadline = (Get-Date).AddSeconds(120)
           while (-not (Test-Path $listening)) {
-            if ($app.HasExited) { throw "Econumo exited early with $($app.ExitCode)" }
+            if ($app.HasExited) { Get-Content smoke\stderr.txt -ErrorAction SilentlyContinue | Select-Object -Last 60; throw "Econumo exited early with $($app.ExitCode)" }
             if ((Get-Date) -gt $deadline) { throw "no listening file after 120 s" }
             Start-Sleep -Milliseconds 500
           }
