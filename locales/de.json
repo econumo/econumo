@@ -2865,6 +2865,60 @@
       "copied": "Kopiert"
     }
   },
+  "profiles": {
+    "choose_title": "Wer nutzt Econumo?",
+    "add": "Benutzer hinzufügen",
+    "loading": "Benutzer werden geladen…",
+    "load_failed": "Die Benutzer konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "too_many": "Zu viele Versuche. Versuchen Sie es später erneut.",
+    "too_many_in": "Zu viele Versuche. Versuchen Sie es in {minutes} Min. erneut.",
+    "open_failed": "Die Anmeldung als {name} ist fehlgeschlagen. Versuchen Sie es erneut.",
+    "tile": {
+      "open": "Als {name} anmelden",
+      "open_locked": "Als {name} anmelden, Passwort erforderlich",
+      "opening": "Anmeldung läuft…"
+    },
+    "create": {
+      "first_title": "Benutzer erstellen",
+      "add_title": "Benutzer hinzufügen",
+      "email_help": "Diese Adresse dient nur als Ihre Kennung, falls Sie später auf einen Server umziehen. Econumo sendet nie E-Mails an sie.",
+      "password_label": "Passwort (optional)",
+      "password_help": "Wenn Sie Ihr Passwort vergessen, können Sie es nur im Terminal zurücksetzen.",
+      "action": "Benutzer erstellen",
+      "pending": "Benutzer wird erstellt…",
+      "failed": "Der Benutzer konnte nicht erstellt werden. Versuchen Sie es erneut."
+    },
+    "password": {
+      "title": "Als {name} anmelden",
+      "action": "Anmelden",
+      "pending": "Anmeldung läuft…",
+      "required": "Geben Sie Ihr Passwort ein.",
+      "wrong": "Falsches Passwort. Versuchen Sie es erneut."
+    },
+    "set_password": {
+      "title": "Passwort festlegen",
+      "action": "Passwort festlegen",
+      "pending": "Passwort wird festgelegt…",
+      "done": "Passwort festgelegt.",
+      "failed": "Ihr Passwort konnte nicht festgelegt werden. Versuchen Sie es erneut."
+    },
+    "remove_password": {
+      "title": "Passwort entfernen?",
+      "body": "Jeder, der diesen Computer nutzt, kann sich mit einem Klick als Sie anmelden.",
+      "action": "Passwort entfernen",
+      "pending": "Passwort wird entfernt…",
+      "done": "Passwort entfernt.",
+      "wrong": "Falsches aktuelles Passwort. Versuchen Sie es erneut.",
+      "failed": "Ihr Passwort konnte nicht entfernt werden. Versuchen Sie es erneut."
+    },
+    "password_form": {
+      "current_required": "Geben Sie Ihr aktuelles Passwort ein.",
+      "new_required": "Geben Sie ein neues Passwort ein.",
+      "confirm_required": "Bestätigen Sie Ihr neues Passwort.",
+      "mismatch": "Die Passwörter stimmen nicht überein."
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "Dieser Wert darf nicht leer sein.",

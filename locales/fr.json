@@ -2865,6 +2865,60 @@
       "copied": "Copié"
     }
   },
+  "profiles": {
+    "choose_title": "Qui utilise Econumo ?",
+    "add": "Ajouter un utilisateur",
+    "loading": "Chargement des utilisateurs…",
+    "load_failed": "Impossible de charger les utilisateurs.",
+    "retry": "Réessayer",
+    "too_many": "Trop de tentatives. Réessayez plus tard.",
+    "too_many_in": "Trop de tentatives. Réessayez dans {minutes} min.",
+    "open_failed": "Impossible de se connecter en tant que {name}. Réessayez.",
+    "tile": {
+      "open": "Se connecter en tant que {name}",
+      "open_locked": "Se connecter en tant que {name}, mot de passe requis",
+      "opening": "Connexion…"
+    },
+    "create": {
+      "first_title": "Créer un utilisateur",
+      "add_title": "Ajouter un utilisateur",
+      "email_help": "Cette adresse sert uniquement à vous identifier si vous passez plus tard à un serveur. Econumo ne lui envoie jamais d’e-mail.",
+      "password_label": "Mot de passe (facultatif)",
+      "password_help": "Si vous oubliez votre mot de passe, vous ne pourrez le réinitialiser que depuis le Terminal.",
+      "action": "Créer l’utilisateur",
+      "pending": "Création de l’utilisateur…",
+      "failed": "Impossible de créer l’utilisateur. Réessayez."
+    },
+    "password": {
+      "title": "Se connecter en tant que {name}",
+      "action": "Se connecter",
+      "pending": "Connexion…",
+      "required": "Saisissez votre mot de passe.",
+      "wrong": "Mot de passe incorrect. Réessayez."
+    },
+    "set_password": {
+      "title": "Définir un mot de passe",
+      "action": "Définir le mot de passe",
+      "pending": "Définition du mot de passe…",
+      "done": "Mot de passe défini.",
+      "failed": "Impossible de définir votre mot de passe. Réessayez."
+    },
+    "remove_password": {
+      "title": "Supprimer le mot de passe ?",
+      "body": "Toute personne utilisant cet ordinateur pourra se connecter en tant que vous en un clic.",
+      "action": "Supprimer le mot de passe",
+      "pending": "Suppression du mot de passe…",
+      "done": "Mot de passe supprimé.",
+      "wrong": "Mot de passe actuel incorrect. Réessayez.",
+      "failed": "Impossible de supprimer votre mot de passe. Réessayez."
+    },
+    "password_form": {
+      "current_required": "Saisissez votre mot de passe actuel.",
+      "new_required": "Saisissez un nouveau mot de passe.",
+      "confirm_required": "Confirmez votre nouveau mot de passe.",
+      "mismatch": "Les mots de passe ne correspondent pas."
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "Cette valeur ne doit pas être vide.",

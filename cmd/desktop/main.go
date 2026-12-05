@@ -111,11 +111,17 @@ func runApp() int {
 	if changed {
 		slog.Info("chose a new port", "port", port)
 	}
+	key, err := newDesktopKey()
+	if err != nil {
+		slog.Error("desktop key failed", "err", err)
+		return 1
+	}
 	cfg, err := desktopConfig(dir, port)
 	if err != nil {
 		slog.Error("configuration failed", "err", err)
 		return 1
 	}
+	cfg.DesktopKey = key
 	if err := backupDatabase(context.Background(), filepath.Join(dir, "econumo.sqlite"), dir, time.Now(), backupsKept, cfg.SQLiteBusyTimeout); err != nil {
 		slog.Error("database backup failed", "err", err)
 	}
@@ -131,6 +137,7 @@ func runApp() int {
 			slog.Error("configuration failed", "err", err)
 			return 1
 		}
+		cfg.DesktopKey = key
 		srv, err = startServer(cfg, dir)
 	}
 	if err != nil {
@@ -158,7 +165,7 @@ func runApp() int {
 			os.Exit(1)
 		}
 	}
-	if err := runWindow("http://127.0.0.1:"+port+"/", quit); err != nil {
+	if err := runWindow(windowURL(port, key), quit); err != nil {
 		slog.Error("window failed", "err", err)
 		quit()
 		return 1

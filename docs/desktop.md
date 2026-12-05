@@ -145,6 +145,36 @@ into `/Applications` over the old one. The data folder is untouched; the next la
 backup and runs the database migrations. There is no downgrade: an older build may refuse a
 database a newer one has migrated (restore a file from `backups/` for that).
 
+## Users
+
+Each person using the computer is a user of the app's own database. The window opens on
+"Who is using Econumo?" (the first launch asks to create a user instead). The design is
+`docs/superpowers/specs/2026-12-02-desktop-profiles-design.md`.
+
+- **Passwords are optional.** A user without one signs in with a click. Settings ->
+  Personal settings offers "Set a password" for it, and "Change password" and "Remove
+  password" (which asks for the current one) for a user that has one. Clicking a user with a
+  password opens a password field in its row of the list; "Add user" opens the create form
+  in a dialog over the list.
+- **Log out.** Settings reads "Log out", as on a server. It ends the session and returns
+  to the user list. Quitting without logging out reopens the same
+  user at the next launch.
+- **No app lock.** The desktop app has no PIN or pattern lock: Settings does not offer
+  it, and a lock turned on by an earlier build is ignored.
+- **Every user is connected to every other** (`ECONUMO_AUTO_CONNECT`, always on here), so
+  sharing an account or a budget offers the other users directly. There is no Shared access
+  page and no invite code. Users that existed before (a database copied from a server) are
+  connected with `connection:connect-all`. It skips users whose email was never verified
+  (possible on a server with `ECONUMO_EMAIL_VERIFICATION`); run
+  `Econumo user:verify-email <email>` for each of them first.
+- The user list needs the window's per-launch key. The same address opened in an ordinary
+  browser shows the email + password sign-in instead, which works only for users with a
+  password.
+
+A forgotten password is reset from Terminal (below) with
+`user:change-password <email> <new-password>`, using the email given when the user was
+created. It signs that user out everywhere.
+
 ## CLI and recovery
 
 The app's binary is also the CLI. It runs the usual management commands against the same
@@ -207,3 +237,6 @@ Also check these. They could not be checked when the shell was written:
 - That `sips` can resize the palette (8-bit colormap) PNG icon, and that `iconutil`
   accepts an iconset without the 1024 px image.
 - If the server stops unexpectedly, the app quits. The reason is in `logs/econumo.log`.
+- After the page's web process crashes, or after a forced reload, the window still shows the
+  profiles (the desktop key in sessionStorage survives). If it falls back to the email
+  sign-in instead, note it.

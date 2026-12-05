@@ -65,8 +65,10 @@ func (s *Service) createUser(ctx context.Context, name, email, password string, 
 // default, resolved default currency, the self-service trial, and the
 // verification gate. build constructs the bare aggregate for the caller's
 // scheme. A duplicate email -> a validation error ("User already exists").
-// New users are never auto-connected to existing users; connections are
-// created only by accepting an invite.
+// New users are connected to the existing active users only when auto-connect
+// is enabled; otherwise connections are created only by accepting an invite.
+// A sign-up that still has to verify its email is connected only once it does
+// (connectNewlyVerified): until then the address is unproven.
 func (s *Service) persistNewUser(ctx context.Context, name, email string,
 	build func(id vo.Id, encryptedEmail, avatar string, now time.Time) *model.User,
 	selfService, requireVerification bool,
@@ -111,8 +113,50 @@ func (s *Service) persistNewUser(ctx context.Context, name, email string,
 	if requireVerification {
 		u.RequireEmailVerification()
 	}
-	if err := s.tx.WithTx(ctx, func(ctx context.Context) error { return s.repo.Save(ctx, u) }); err != nil {
+	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.repo.Save(ctx, u); err != nil {
+			return err
+		}
+		if !u.EmailVerified {
+			return nil
+		}
+		return s.connectToActiveUsers(ctx, u.ID)
+	}); err != nil {
 		return nil, err
 	}
 	return u, nil
+}
+
+// connectToActiveUsers runs inside the transaction that creates the user or
+// verifies its email, so a failure leaves neither that write nor a partial set
+// of connections. It sees only committed users: on PostgreSQL two of these
+// transactions running at once can each miss the other, and
+// connection:connect-all repairs the pair.
+func (s *Service) connectToActiveUsers(ctx context.Context, id vo.Id) error {
+	if s.autoConnect == nil {
+		return nil
+	}
+	others, err := s.repo.ListConnectableUserIDs(ctx)
+	if err != nil {
+		return err
+	}
+	for _, other := range others {
+		if other == id {
+			continue
+		}
+		if err := s.autoConnect.ConnectUsers(ctx, id, other); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// connectNewlyVerified gives a user whose email has just been verified the
+// auto-connect its sign-up skipped. wasVerified is the flag read before the
+// write, so a user who was already verified is never connected again.
+func (s *Service) connectNewlyVerified(ctx context.Context, wasVerified bool, u *model.User) error {
+	if wasVerified || !u.EmailVerified || !u.IsActive {
+		return nil
+	}
+	return s.connectToActiveUsers(ctx, u.ID)
 }

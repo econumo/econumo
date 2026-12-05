@@ -33,13 +33,20 @@ func repoRoot(t *testing.T) string {
 func routeSourceLines(t *testing.T) map[string]string {
 	t.Helper()
 	handlerGlobs := []string{"internal/*/api/routes.go"}
-	// internal/admin registers the PRIVATE admin listener, served by a separate
-	// http.Server and mounted on no public mux — so it has no parity scenario
-	// and no golden, and scanning it would demand both. Excluded explicitly
-	// rather than by naming the file outside the glob, so the reason survives
-	// the next refactor. TestAdminRoutesAreNotOnThePublicMux asserts the
-	// separation actually holds.
-	const excluded = "internal/admin/api/routes.go"
+	// Excluded explicitly rather than by naming the files outside the glob, so
+	// each reason survives the next refactor.
+	excluded := map[string]bool{
+		// The PRIVATE admin listener, served by a separate http.Server and
+		// mounted on no public mux — so it has no parity scenario and no golden,
+		// and scanning it would demand both. TestAdminRoutesAreNotOnThePublicMux
+		// asserts the separation actually holds.
+		"internal/admin/api/routes.go": true,
+		// Mounted only in desktop mode (cfg.Desktop()), which the parity harness
+		// never runs, so server goldens stay unchanged. Covered by
+		// internal/server/desktop_profiles_test.go instead, including that a
+		// server does not route them.
+		"internal/desktop/api/routes.go": true,
+	}
 	routes := map[string]string{}
 	for _, g := range handlerGlobs {
 		files, err := filepath.Glob(filepath.Join(repoRoot(t), g))
@@ -47,7 +54,7 @@ func routeSourceLines(t *testing.T) map[string]string {
 			t.Fatal(err)
 		}
 		for _, f := range files {
-			if rel, rerr := filepath.Rel(repoRoot(t), f); rerr == nil && filepath.ToSlash(rel) == excluded {
+			if rel, rerr := filepath.Rel(repoRoot(t), f); rerr == nil && excluded[filepath.ToSlash(rel)] {
 				continue
 			}
 			src, err := os.ReadFile(f)

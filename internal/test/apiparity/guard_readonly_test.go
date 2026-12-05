@@ -18,6 +18,20 @@ import (
 // its own unit tests would stay green while production 402s the request).
 func TestGuard_ReadonlyAllowedPathsAreRealRoutes(t *testing.T) {
 	routes := registeredRoutes(t)
+	// Desktop routes are excluded from the parity scan (they are mounted only in
+	// desktop mode) but their paths may still be on the readonly allowlist.
+	desktopSrc, err := os.ReadFile(filepath.Join(repoRoot(t), "internal", "desktop", "api", "routes.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(desktopSrc), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "//") {
+			continue
+		}
+		if m := routePatternRe.FindStringSubmatch(line); m != nil {
+			routes[m[1]] = true
+		}
+	}
 	for path := range middleware.ReadonlyAllowedPaths {
 		if !routes["POST "+path] {
 			t.Errorf("readonlyAllowedPaths has %q, but no registered POST route matches it — the route was likely renamed", path)

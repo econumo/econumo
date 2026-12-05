@@ -41,6 +41,38 @@ it('redirects to /login when there is no token', () => {
   expect(router.state.location.search).toBe('')
 })
 
+describe('in the desktop app', () => {
+  afterEach(() => {
+    window.econumoConfig = {}
+    sessionStorage.clear()
+  })
+
+  function renderDesktopAt(path: string) {
+    const router = createMemoryRouter(
+      [
+        { path: '/login', element: <div>LOGIN PAGE</div> },
+        { path: '/profiles', element: <div>PROFILE SCREEN</div> },
+        { element: <RequireAuth />, children: [{ path: '/', element: <div>SECRET</div> }] },
+      ],
+      { initialEntries: [path] },
+    )
+    render(<RouterProvider router={router} />)
+  }
+
+  it('sends a signed-out window with the desktop key to the profile screen', () => {
+    window.econumoConfig = { APP_MODE: 'desktop' }
+    sessionStorage.setItem('econumo.desktopKey', 'k')
+    renderDesktopAt('/')
+    expect(screen.getByText('PROFILE SCREEN')).toBeInTheDocument()
+  })
+
+  it('sends a browser tab without the key to the sign-in page', () => {
+    window.econumoConfig = { APP_MODE: 'desktop' }
+    renderDesktopAt('/')
+    expect(screen.getByText('LOGIN PAGE')).toBeInTheDocument()
+  })
+})
+
 it('remembers a consent URL for after sign-in, and nothing else', () => {
   sessionStorage.clear()
   const consent = '/oauth/authorize?client_id=a&state=b'
@@ -71,6 +103,7 @@ describe('the app lock', () => {
 
   afterEach(() => {
     resetAppLockForTests()
+    window.econumoConfig = {}
   })
 
   function renderLocked() {
@@ -100,6 +133,25 @@ describe('the app lock', () => {
     initAppLock()
     renderLocked()
     expect(screen.getByText('SECRET')).toBeInTheDocument()
+  })
+
+  it('never locks the desktop app, even with a lock stored by an earlier build', () => {
+    window.econumoConfig = { APP_MODE: 'desktop' }
+    signIn('u1')
+    writeConfig(testConfig({ userId: 'u1', lockAfterMs: 0 }))
+    initAppLock()
+    renderLocked()
+    expect(screen.getByText('SECRET')).toBeInTheDocument()
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(screen.getByText('SECRET')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Enter PIN' })).not.toBeInTheDocument()
   })
 
   it('shows the page again once unlocked', () => {
