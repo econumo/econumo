@@ -158,14 +158,16 @@ func (s *Service) ScheduleUserDeletion(ctx context.Context, userID vo.Id, req mo
 		return nil, errDeletionNotWired
 	}
 	key := userID.String()
-	if err := s.allowAttempt(ctx, RateScopeConfirmUserDeletion, key); err != nil {
-		return nil, err
-	}
+	// The shared wrong-code count refuses first, so a user over it spends no
+	// IP allowance; the IP cap is this endpoint's own.
 	attempt, err := s.reserveAttempt(RateScopeConfirmUserDeletion, key)
 	if err != nil {
 		return nil, err
 	}
 	defer attempt.giveBack()
+	if err := s.allowAttempt(ctx, RateScopeScheduleUserDeletion, key); err != nil {
+		return nil, err
+	}
 	invalid := &errs.ValidationError{Msg: "The confirmation code is not valid.", MsgCode: errs.CodeUserVerificationCodeInvalid}
 	expired := &errs.ValidationError{Msg: "The code is expired", MsgCode: errs.CodeUserVerificationCodeExpired}
 	stale := false

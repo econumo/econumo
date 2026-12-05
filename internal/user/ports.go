@@ -98,6 +98,9 @@ const (
 
 	RateScopeRequestUserDeletion = "request-user-deletion"
 	RateScopeConfirmUserDeletion = "confirm-user-deletion"
+	// RateScopeScheduleUserDeletion carries only the per-IP cap, which is per
+	// endpoint; its wrong codes count under RateScopeConfirmUserDeletion.
+	RateScopeScheduleUserDeletion = "schedule-user-deletion"
 )
 
 // OAuthReclaimer is the oauth feature's side of an account reclaim. Completing

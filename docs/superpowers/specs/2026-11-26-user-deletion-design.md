@@ -147,7 +147,9 @@ an error for the CLI and impossible from the API (no session survives the mark).
   unconfirmed one or a wrong code: "The confirmation code is not valid."; a confirmation older
   than 15 minutes: "The code is expired", and the stale request is deleted. Refused guesses
   count in the confirm's attempt counter (same scope and key), so the two routes together
-  allow no more guesses than the confirm alone; a success clears it.
+  allow no more guesses than the confirm alone; a success clears it. The per-IP backstop
+  (`ECONUMO_RATE_LIMIT_IP`, per endpoint) is counted under its own scope
+  `schedule-user-deletion`, so a confirm never spends the schedule call's allowance.
 - A confirmed request is still a grant under the current credential: a password change, both
   reclaim paths, an operator's email change and any mark drop it, and a new
   `request-user-deletion` replaces it unconfirmed.

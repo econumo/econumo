@@ -14,6 +14,7 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
 	appuser "github.com/econumo/econumo/internal/user"
@@ -46,6 +47,12 @@ func newSelfDeleteEnv(t *testing.T) *selfDeleteEnv {
 // test can act inside one of its calls.
 func newSelfDeleteEnvWrapped(t *testing.T, wrap func(appuser.Repository, *testClock) appuser.Repository) *selfDeleteEnv {
 	t.Helper()
+	return newSelfDeleteEnvIP(t, wrap, 0)
+}
+
+// newSelfDeleteEnvIP also sets the limiter's per-client-IP cap per minute.
+func newSelfDeleteEnvIP(t *testing.T, wrap func(appuser.Repository, *testClock) appuser.Repository, ipCap int) *selfDeleteEnv {
+	t.Helper()
 	db := dbtest.New(t)
 	clk := &testClock{now: authT0}
 	tokens := userrepo.NewAccessTokenRepo(db.Engine, db.TX)
@@ -55,6 +62,7 @@ func newSelfDeleteEnvWrapped(t *testing.T, wrap func(appuser.Repository, *testCl
 			appuser.RateScopeConfirmUserDeletion: 5,
 		},
 		Window: time.Hour,
+		IP:     ipCap,
 	}, clk)
 	users := userrepo.NewRepo(db.Engine, db.TX)
 	pwReqs := userrepo.NewPasswordRequestRepo(db.Engine, db.TX)
@@ -478,6 +486,45 @@ func TestScheduleUserDeletion_SuccessClearsTheCounter(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		_, err := e.svc.ConfirmUserDeletion(ctx, uid, model.ConfirmUserDeletionRequest{Code: "123456"})
 		wantValidationCode(t, err, errs.CodeUserVerificationCodeInvalid)
+	}
+}
+
+// ECONUMO_RATE_LIMIT_IP is per endpoint: the confirm must not spend the
+// schedule call's allowance from the same address.
+func TestScheduleUserDeletion_OwnPerIPAllowance(t *testing.T) {
+	e := newSelfDeleteEnvIP(t, nil, 1)
+	ctx := reqctx.WithClientIP(context.Background(), "203.0.113.7")
+	uid := e.passwordUser(t)
+	e.request(t, uid, selfDeletePassword)
+	code := e.lastCode(t)
+	if _, err := e.svc.ConfirmUserDeletion(ctx, uid, model.ConfirmUserDeletionRequest{Code: code}); err != nil {
+		t.Fatalf("ConfirmUserDeletion: %v", err)
+	}
+	if _, err := e.svc.ScheduleUserDeletion(ctx, uid, model.ScheduleUserDeletionRequest{Code: code}); err != nil {
+		t.Fatalf("schedule from the confirm's address: %v", err)
+	}
+	if st := e.marked(t, uid); st.MarkedAt == nil {
+		t.Fatalf("not marked: %+v", st)
+	}
+}
+
+func TestScheduleUserDeletion_PerIPCap(t *testing.T) {
+	e := newSelfDeleteEnvIP(t, nil, 1)
+	ctx := reqctx.WithClientIP(context.Background(), "203.0.113.7")
+	uid := e.passwordUser(t)
+	e.request(t, uid, selfDeletePassword)
+	e.confirm(t, uid)
+	code := e.lastCode(t)
+
+	_, err := e.svc.ScheduleUserDeletion(ctx, uid, model.ScheduleUserDeletionRequest{Code: wrongCodeFor(code)})
+	wantValidationCode(t, err, errs.CodeUserVerificationCodeInvalid)
+	_, err = e.svc.ScheduleUserDeletion(ctx, uid, model.ScheduleUserDeletionRequest{Code: code})
+	wantTooMany(t, err)
+	e.wantUnmarked(t, uid)
+
+	e.clk.now = e.clk.now.Add(time.Minute)
+	if _, err := e.svc.ScheduleUserDeletion(ctx, uid, model.ScheduleUserDeletionRequest{Code: code}); err != nil {
+		t.Fatalf("schedule a minute later: %v", err)
 	}
 }
 

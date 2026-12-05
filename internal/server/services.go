@@ -166,11 +166,14 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		appuser.RateScopeConfirmEmailChange:  cfg.RateLimitConfirmEmailChange,
 		appuser.RateScopeRequestUserDeletion: cfg.RateLimitRequestUserDeletion,
 		appuser.RateScopeConfirmUserDeletion: cfg.RateLimitConfirmUserDeletion,
-		appconnection.RateScopeAcceptInvite:  cfg.RateLimitAccept,
-		appimports.RateScopeIngest:           cfg.RateLimitIngest,
-		appimports.RateScopeClaimSetupToken:  cfg.RateLimitClaimSetupToken,
-		appimports.RateScopeSync:             cfg.RateLimitSync,
-		appimports.RateScopePreviewRule:      cfg.RateLimitPreviewRule,
+		// No per-key cap: its wrong codes count under the confirm scope. Only the
+		// per-IP per-minute cap applies.
+		appuser.RateScopeScheduleUserDeletion: 0,
+		appconnection.RateScopeAcceptInvite:   cfg.RateLimitAccept,
+		appimports.RateScopeIngest:            cfg.RateLimitIngest,
+		appimports.RateScopeClaimSetupToken:   cfg.RateLimitClaimSetupToken,
+		appimports.RateScopeSync:              cfg.RateLimitSync,
+		appimports.RateScopePreviewRule:       cfg.RateLimitPreviewRule,
 		// A background AI round trip per import batch; the job is skipped over the cap.
 		appimports.RateScopeSuggest: 30,
 		// Each onboarding classification is a paid AI round trip; Day 0 needs a handful.
