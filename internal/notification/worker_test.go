@@ -24,6 +24,9 @@ type fakeLease struct {
 	acquires int
 	fences   int
 	renewErr error
+	// hangRenew makes Renew block until its context ends, like a stalled
+	// database call.
+	hangRenew bool
 }
 
 func (l *fakeLease) Acquire(context.Context, string, time.Time) (int64, bool, error) {
@@ -38,8 +41,13 @@ func (l *fakeLease) Acquire(context.Context, string, time.Time) (int64, bool, er
 	return l.gen, true, nil
 }
 
-func (l *fakeLease) Renew(_ context.Context, _ string, gen int64, _ time.Time) (bool, error) {
+func (l *fakeLease) Renew(ctx context.Context, _ string, gen int64, _ time.Time) (bool, error) {
 	l.mu.Lock()
+	if l.hangRenew {
+		l.mu.Unlock()
+		<-ctx.Done()
+		return false, ctx.Err()
+	}
 	defer l.mu.Unlock()
 	if l.renewErr != nil {
 		return false, l.renewErr
@@ -379,5 +387,24 @@ func TestWorker_PersistentRenewErrorsStopTheLoops(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if _, p := e.client.calls(); p != polls {
 		t.Fatalf("still polling after the lease expired: polls %d -> %d", polls, p)
+	}
+}
+
+func TestWorker_HungRenewsStopTheLoops(t *testing.T) {
+	e := newWorkerEnvWithClock(t, time.Hour, realClock{})
+	e.run(t)
+	eventually(t, "the first poll", func() bool { _, p := e.client.calls(); return p >= 1 })
+
+	e.lease.mu.Lock()
+	e.lease.hangRenew = true
+	e.lease.refuse = true
+	acquires := e.lease.acquires
+	e.lease.mu.Unlock()
+
+	eventually(t, "re-acquire attempts", func() bool { a, _ := e.lease.counts(); return a >= acquires+2 })
+	_, polls := e.client.calls()
+	time.Sleep(50 * time.Millisecond)
+	if _, p := e.client.calls(); p != polls {
+		t.Fatalf("still polling after renews hung past the lease: polls %d -> %d", polls, p)
 	}
 }

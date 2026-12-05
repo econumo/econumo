@@ -110,7 +110,10 @@ func (w *Worker) hold(ctx context.Context, generation int64) {
 			return
 		case <-t.C:
 			now := w.clock.Now()
-			ok, err := w.lease.Renew(hctx, w.owner, generation, now)
+			// A hung renew must count toward the lease-loss rule like a failed one.
+			rctx, cancel := context.WithTimeout(hctx, w.renewEvery)
+			ok, err := w.lease.Renew(rctx, w.owner, generation, now)
+			cancel()
 			switch {
 			case err != nil:
 				if hctx.Err() != nil {
