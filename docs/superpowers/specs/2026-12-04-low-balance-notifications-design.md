@@ -378,14 +378,45 @@ Migration (both engines, one version above every released one):
 - Settings: user options `notify_low_balance` (absent = on), `notify_days`
   (absent = 3), `notify_hour` (absent = 9), written together through the user
   feature's locked mutation (`LockRow` then save), validated together.
-- `telegram_links`: `id` PK, `user_id` unique, `bot_id`, `chat_id` unique,
-  `display_name`, `connected_at`.
-- `telegram_link_codes`: `code_hash` PK, `user_id` unique,
-  `credentials_generation`, `expires_at`.
-- `telegram_pairings`: `id` PK, `user_id` unique, `bot_id`, `chat_id`,
-  `display_name`, `challenge_hash`, `attempts`, `credentials_generation`,
-  `expires_at`.
-- `telegram_bot_state`: `bot_id` PK, `update_offset`, `offset_updated_at`.
+- Provider-neutral destination tables (decided 2026-12-05, reviewed with
+  Codex): nothing in the schema is Telegram-shaped; Telegram today, email,
+  WhatsApp and web push later use the same three tables.
+  - `notification_destinations`: one VERIFIED destination. `id` (immutable;
+    a reconnect creates a new id), `user_id`, `provider` (`telegram`, later
+    `email`, `whatsapp`, `webpush`), `address` (NOT NULL: Telegram chat id as
+    text, later an email address, phone, push endpoint), `sender_instance_id`
+    (TEXT, NOT NULL, '' when the provider has none; Telegram: the bot's numeric
+    id from getMe), `display_name`, `data` (TEXT holding JSON validated by a
+    typed Go encoder; provider extras such as push keys; '{}' for Telegram),
+    `connected_at`. Unique `(provider, address)`. Whether a user may hold one or
+    several destinations of a provider is the provider adapter's policy,
+    enforced under the user row lock: Telegram (and later email/WhatsApp) =
+    one per user; web push = one per browser subscription.
+  - `notification_verifications`: link attempts in progress. `id` (immutable,
+    the pairing id the SPA confirms), `user_id`, `provider`, `stage`
+    (`token` = the deep-link code waiting for /start; `challenge` = the code the
+    user must type into Econumo), `secret_hash` (sha256, unique), `address`,
+    `sender_instance_id`, `display_name` (NULL/'' at stage token),
+    `attempts`, `credentials_generation`, `expires_at`. At most one row per
+    `(user_id, provider, stage)` (partial unique index or upsert by those
+    keys), so a new Connect replaces only the earlier token and a challenge
+    already shown stays usable, exactly as today. Email will start directly at
+    stage `challenge` bound to the submitted address.
+  - `notification_cursors`: `(provider, sender_instance_id)` PK,
+    `update_offset`, `offset_updated_at`. Per bot, so switching bots and back
+    never reuses another bot's offset.
+  Rules carried over unchanged: /stop deletes the active destination for
+  (provider, sender_instance_id, address) and skips its pending deliveries,
+  and deletes every challenge for that sender instance and address, in the same
+  fenced update transaction. Confirm, in one transaction under the user row
+  lock: consume the exact challenge (caller, provider, id, stage, unexpired,
+  generation, constant-time compare, wrong guesses committed, 5th deletes),
+  find the displaced destinations (the user's previous one for a
+  single-destination provider; any destination with the same provider and
+  address, across sender instances and users), skip their pending deliveries,
+  delete them, then insert the new destination; a unique conflict rolls the
+  whole confirm back. Reclaim/deactivate skip pending deliveries of all the
+  user's destinations and delete all their destinations and verifications.
 - `notification_worker_lease`: single row, `owner`, `generation`,
   `expires_at`.
 - `notifications`: `id`, `user_id`, `kind` (`low_balance`), `state`
@@ -396,11 +427,16 @@ Migration (both engines, one version above every released one):
   `(user_id, payment_kind, payment_id, due_at)` (with a NULL-safe expression
   or a sentinel date for transactions; builder's call). `kind` lets later
   kinds (reminders) share the table.
-- `notification_deliveries`: `notification_id`, `channel`, `link_id`,
+- `notification_deliveries`: `notification_id`, `destination_id`, `provider`,
   `status` (`pending|sending|sent|unknown|failed|skipped`), `attempts`,
   `next_attempt_at`, `claim_id`, `claim_until`, `error_kind`, `sent_at`. PK
-  `(notification_id, channel)`. Created when the row becomes active, for
-  channels linked at that moment, bound to that `link_id`.
+  `(notification_id, destination_id)`. Created when the row first becomes
+  active: one per verified destination of the installation's provider that
+  the user holds at that moment (several for web push devices). The claim
+  re-checks that exact destination id still exists for that user, provider and
+  current sender instance; a late 403 removes only that destination. Deleting
+  a destination keeps its delivery history (no cascade delete; skipped
+  instead).
 
 Retention: 90 days after `payment_date`, a row's financial and display facts
 (`amount`, `needed`, `payment_date`) are cleared and its deliveries deleted,
@@ -415,8 +451,8 @@ than a day are deleted.
 - Polls due deliveries every 5 s. Each delivery is claimed individually right
   before its send: a conditional update `pending (due) -> sending` setting
   `claim_id` and `claim_until = now + 2 min`; only the claimer sends. In the
-  claim transaction it re-checks: row active, delivery's `link_id` still the
-  user's current link, inside the window, and, by RE-PROJECTING that one
+  claim transaction it re-checks: row active, delivery's `destination_id` still the
+  user's destination for the current sender instance, inside the window, and, by RE-PROJECTING that one
   account from a fresh snapshot, that the payment still exists, still belongs
   to the warned account, and is still uncovered (a top-up or a moved payment
   between promotion and send resolves the row instead of sending). The
@@ -432,7 +468,7 @@ than a day are deleted.
     fails it is retried in memory, never re-sent);
   - `permanent` (4xx other than 403/408/429): `failed`;
   - `blocked` (403): `failed`, link removed (only if it is still that
-    `link_id`);
+    `destination_id`);
   - `temporary` (failures known to precede transmission: DNS failure,
     connection refused, TLS handshake failure; and 429, honouring the
     `retry_after` the sanitized error carries): back to `pending` with backoff
