@@ -527,6 +527,8 @@ type Querier interface {
 	ListAccountTransactionsCountsForUser(ctx context.Context, arg ListAccountTransactionsCountsForUserParams) ([]ListAccountTransactionsCountsForUserRow, error)
 	// Active users who own a live account or hold an accepted admin/user grant on
 	// one (the transaction feature's write-access rule): low balance recipients.
+	// A user who turned the warnings off is left out; their open rows still
+	// resolve through the notification feature's own list.
 	ListActiveUserIDsWithWritableAccounts(ctx context.Context) ([]string, error)
 	// created_at has one-second precision, so a page can end inside a second:
 	// the cursor is (since, after_user_id). The nil UUID sorts below every

@@ -214,7 +214,8 @@ func (r *Repo) ListIDs(ctx context.Context) ([]vo.Id, error) {
 }
 
 // ListActiveIDsWithWritableAccounts returns the active users that own a live
-// account or hold an accepted admin/user grant on one.
+// account or hold an accepted admin/user grant on one, except those whose
+// notify_low_balance option is off.
 func (r *Repo) ListActiveIDsWithWritableAccounts(ctx context.Context) ([]vo.Id, error) {
 	raw, err := r.q.ListActiveUserIDsWithWritableAccounts(ctx, r.db(ctx))
 	if err != nil {

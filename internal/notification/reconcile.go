@@ -63,8 +63,8 @@ func localWallClock(t time.Time, loc *time.Location) time.Time {
 	return time.Date(w.Year(), w.Month(), w.Day(), w.Hour(), w.Minute(), w.Second(), w.Nanosecond(), time.UTC)
 }
 
-// UsersToReconcile lists the active users who can write to a live account
-// (each is warned on their own) plus every user still holding candidate or
+// UsersToReconcile lists the active users who can write to a live account and
+// keep warnings on (each is warned on their own) plus every user still holding candidate or
 // active rows, so rows that became ineligible (a share revoked or made
 // read-only, an account hidden) get resolved too.
 func (s *Service) UsersToReconcile(ctx context.Context) ([]vo.Id, error) {

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/fixture"
 )
@@ -30,12 +31,20 @@ func TestUserRepo_ListActiveIDsWithWritableAccounts(t *testing.T) {
 	f.AccountAccess(shared, guest, 2)
 	f.AccountAccessPending(shared, pending, 0)
 	f.AccountAccess(gone, deletedShare, 0)
+	optedOut := f.User(fixture.User{ID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"})
+	optedIn := f.User(fixture.User{ID: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"})
+	f.Account(fixture.Account{UserID: optedOut})
+	f.Account(fixture.Account{UserID: optedIn})
+	off, on := "0", "1"
+	f.Option(optedOut, model.OptionNotifyLowBalance, &off)
+	f.Option(optedIn, model.OptionNotifyLowBalance, &on)
+	f.Option(userA, "analytics", &off)
 
 	got, err := repo.ListActiveIDsWithWritableAccounts(context.Background())
 	if err != nil {
 		t.Fatalf("ListActiveIDsWithWritableAccounts: %v", err)
 	}
-	want := []vo.Id{vo.MustParseId(userA), vo.MustParseId(userC), vo.MustParseId(writer)}
+	want := []vo.Id{vo.MustParseId(userA), vo.MustParseId(userC), vo.MustParseId(writer), vo.MustParseId(optedIn)}
 	if !slices.Equal(got, want) {
 		t.Fatalf("ids = %v, want %v", got, want)
 	}

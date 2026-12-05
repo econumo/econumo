@@ -19,7 +19,8 @@ type UserFacts interface {
 	IsActive(ctx context.Context, userID vo.Id) (bool, error)
 	PresenterIsLiveSession(ctx context.Context, userID, tokenID vo.Id) (bool, error)
 	// UsersToReconcile lists the active users who can write to a non-deleted
-	// account (owner, or an accepted admin/user grant).
+	// account (owner, or an accepted admin/user grant) and have not turned
+	// low balance warnings off.
 	UsersToReconcile(ctx context.Context) ([]vo.Id, error)
 }
 
