@@ -7,7 +7,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { parseUtcDateTime } from '@/lib/datetime'
-import type { TelegramPendingLinkDto } from '@/api/dto/notification'
+import type { TelegramPendingLinkDto, TelegramStatusDto } from '@/api/dto/notification'
 import { useCancelTelegramLink, useConfirmTelegramLink, useCreateTelegramLink, useDisconnectTelegram, useNotificationSettings } from './queries'
 
 const POLL_MS = 2_000
@@ -77,12 +77,26 @@ function CodeEntry({ pending, error, onError }: {
         <Button type="submit" size="sm" disabled={!online || busy || code.length !== CODE_LENGTH}>
           {t('notifications.settings.telegram_confirm')}
         </Button>
-        <Button type="button" size="sm" variant="ghost" disabled={!online || busy} onClick={() => cancel.mutate(pending.id)}>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={!online || busy}
+          onClick={() => {
+            onError(null)
+            cancel.mutate(pending.id)
+          }}
+        >
           {t('common.button.cancel.label')}
         </Button>
       </div>
     </form>
   )
+}
+
+// the server keeps connected on a link of another bot and adds reconnectNeeded
+function isActive(telegram: TelegramStatusDto): boolean {
+  return telegram.connected && !telegram.reconnectNeeded
 }
 
 export function TelegramConnect() {
@@ -94,8 +108,9 @@ export function TelegramConnect() {
   const [failure, setFailure] = useState<{ pairingId: string; message: string } | null>(null)
   const { data } = useNotificationSettings((query) => {
     const telegram = query.state.data?.telegram
-    if (telegram?.connected) return false
-    if (telegram?.pending) return telegram.pending.id === expiredPairingId ? false : PENDING_POLL_MS
+    if (telegram && isActive(telegram)) return false
+    // an expired pairing still cached must not stop the wait for a new one
+    if (telegram?.pending && telegram.pending.id !== expiredPairingId) return PENDING_POLL_MS
     return link !== null && Date.now() < link.until ? POLL_MS : false
   })
   const createLink = useCreateTelegramLink()
@@ -109,13 +124,15 @@ export function TelegramConnect() {
   }, [link])
 
   const telegram = data?.telegram
-  // a pairing or a link replaces the wait: the deep link was used (or another device finished)
-  useEffect(() => {
-    if (telegram?.pending || telegram?.connected) setLink(null)
-  }, [telegram?.pending, telegram?.connected])
-
+  const active = telegram ? isActive(telegram) : false
   const pendingId = telegram?.pending?.id
   const pendingExpiresAt = telegram?.pending?.expiresAt
+  const livePendingId = pendingId && pendingId !== expiredPairingId ? pendingId : null
+  // a pairing or a link replaces the wait: the deep link was used (or another device finished)
+  useEffect(() => {
+    if (livePendingId || active) setLink(null)
+  }, [livePendingId, active])
+
   useEffect(() => {
     if (!pendingId || !pendingExpiresAt) return
     const timer = window.setTimeout(() => {
@@ -129,7 +146,7 @@ export function TelegramConnect() {
   const pending = telegram.pending && telegram.pending.id !== expiredPairingId ? telegram.pending : null
   const stored = telegram.connected || telegram.reconnectNeeded
   if (!telegram.available && !stored && !pending && !failure) return null
-  const notice = failure && !pending && !telegram.connected ? failure.message : null
+  const notice = failure && !pending && !active ? failure.message : null
 
   const connect = () => {
     setFailure(null)
@@ -139,10 +156,10 @@ export function TelegramConnect() {
   }
 
   let status: string | null = null
-  if (telegram.connected) status = t('notifications.settings.telegram_connected')
-  else if (telegram.reconnectNeeded) status = t('notifications.settings.telegram_reconnect_needed')
+  if (telegram.reconnectNeeded) status = t('notifications.settings.telegram_reconnect_needed')
+  else if (telegram.connected) status = t('notifications.settings.telegram_connected')
 
-  const canConnect = telegram.available && !telegram.connected && !pending
+  const canConnect = telegram.available && !active && !pending
 
   return (
     <div className={rowClass}>

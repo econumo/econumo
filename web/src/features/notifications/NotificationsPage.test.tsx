@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import type { NotificationSettingsDto, TelegramStatusDto } from '@/api/dto/notification'
+import { queryKeys } from '@/app/queryKeys'
 import { lowBalanceInRange } from './queries'
 import { NotificationsPage } from './NotificationsPage'
 
@@ -41,7 +42,7 @@ function mockViewport() {
 }
 
 function renderPage() {
-  renderPageWithUnmount()
+  return renderPageWithUnmount().queryClient
 }
 
 function renderPageWithUnmount() {
@@ -50,11 +51,12 @@ function renderPageWithUnmount() {
     [{ path: '/settings/profile/notifications', element: <NotificationsPage /> }],
     { initialEntries: ['/settings/profile/notifications'] },
   )
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
+  return { ...view, queryClient }
 }
 
 beforeEach(() => {
@@ -103,11 +105,18 @@ it('shows Disconnect for a stored link when unavailable', async () => {
 })
 
 it('shows Reconnect needed with both Connect and Disconnect for a link of another bot', async () => {
-  current = settings({ available: true, reconnectNeeded: true, displayName: 'Dmitry' })
+  // the server keeps connected on such a link and adds reconnectNeeded
+  current = settings({ available: true, connected: true, reconnectNeeded: true, displayName: 'Dmitry' })
+  server.use(
+    http.post('*/api/v1/notification/create-telegram-link', () => ok({ url: 'https://t.me/b?start=r', expiresAt: utcIn(600_000) })),
+  )
+  const user = userEvent.setup()
   renderPage()
   expect(await screen.findByText('Reconnect needed')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
+  expect(screen.queryByText('Connected')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Disconnect' })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Connect Telegram' }))
+  expect(await screen.findByRole('link', { name: 'Open Telegram' })).toBeInTheDocument()
 })
 
 it('connect opens the deep link and shows code entry when pending appears', async () => {
@@ -356,6 +365,64 @@ it('drops an expired pairing back to Connect at its expiry time', async () => {
     await vi.advanceTimersByTimeAsync(11_000)
   })
   expect(settingsReads).toBe(reads)
+})
+
+it('Connect after a locally expired pairing waits for the new pairing', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  onTestFinished(() => { vi.useRealTimers() })
+  // the server has not dropped the old pairing yet when it expires on screen
+  current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(30_000) } })
+  server.use(
+    http.post('*/api/v1/notification/create-telegram-link', () => ok({ url: 'https://t.me/b?start=z', expiresAt: utcIn(600_000) })),
+  )
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  renderPage()
+  await screen.findByRole('textbox', { name: 'Code' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(31_000)
+  })
+  await user.click(screen.getByRole('button', { name: 'Connect Telegram' }))
+  await screen.findByRole('link', { name: 'Open Telegram' })
+
+  current = settings({ available: true, pending: { id: 'pairing-2', displayName: 'Family chat', expiresAt: utcIn(600_000) } })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2_100)
+  })
+  expect(await screen.findByText('Enter the code Telegram sent to Family chat')).toBeInTheDocument()
+})
+
+it('Cancel clears a wrong-code notice', async () => {
+  current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) } })
+  server.use(
+    http.post('*/api/v1/notification/confirm-telegram-link', () =>
+      HttpResponse.json({ success: false, message: 'Form validation error', code: 400, errors: { code: ['The code is incorrect.'] } }, { status: 400 })),
+    http.post('*/api/v1/notification/cancel-telegram-link', () => {
+      current = settings({ available: true })
+      return ok({})
+    }),
+  )
+  const user = userEvent.setup()
+  renderPage()
+  await user.type(await screen.findByRole('textbox', { name: 'Code' }), '000000')
+  await user.click(screen.getByRole('button', { name: 'Confirm' }))
+  expect(await screen.findByText('The code is incorrect.')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
+  expect(screen.queryByText('The code is incorrect.')).not.toBeInTheDocument()
+})
+
+it('a saved rule refetches the low-balance warnings', async () => {
+  server.use(
+    http.post('*/api/v1/notification/update-settings', async ({ request }) => {
+      current = { ...current, lowBalance: (await request.json()) as NotificationSettingsDto['lowBalance'] }
+      return ok(current)
+    }),
+  )
+  const user = userEvent.setup()
+  const queryClient = renderPage()
+  queryClient.setQueryData(queryKeys.notifications, [])
+  await user.click(await screen.findByRole('switch', { name: "Warn when an account can't cover a payment" }))
+  await waitFor(() => expect(queryClient.getQueryState(queryKeys.notifications)!.isInvalidated).toBe(true))
 })
 
 it('a replaced pairing updates the bound pairing id', async () => {

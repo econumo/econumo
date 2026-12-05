@@ -45,6 +45,8 @@ export function useUpdateNotificationSettings() {
     },
     onSuccess: (server) => {
       trackEvent(METRICS.NOTIFICATION_SETTINGS_UPDATE)
+      // the rule or its window decides which warnings exist
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       // a later save is still queued: its optimistic values must stay on screen
       if (queryClient.isMutating({ mutationKey: updateSettingsKey }) <= 1) {
         queryClient.setQueryData(queryKeys.notificationSettings, server)
@@ -58,9 +60,14 @@ export function useUpdateNotificationSettings() {
 }
 
 export function useCreateTelegramLink() {
+  const queryClient = useQueryClient()
   return useMutation({
     meta: { handlesOwnErrors: true },
     mutationFn: () => notificationApi.createTelegramLink(),
+    // restarts the settings polling a locally expired pairing stopped
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notificationSettings })
+    },
     onError: toastWriteError,
   })
 }
