@@ -534,8 +534,8 @@ Specs: `2026-11-13-debts-on-elements-design.md` (the current model),
   from Settings "Delete my data" (password + emailed code), the daily inactivity pass, or
   `user:mark-deleted`; `user:list-pending-deletion` lists them.
 - The Settings flow is three calls: `request-user-deletion` (password, emails a code),
-  `confirm-user-deletion` (checks the code, marks nothing), `schedule-user-deletion` (marks,
-  within 15 minutes of the confirm).
+  `confirm-user-deletion` (checks the code, marks nothing), `schedule-user-deletion` (the code
+  again; marks, within 15 minutes of the confirm).
 - Household rule: a user connected to an active user is never marked inactive, and an
   inactive mark is released (also re-checked inside the wipe) once a connected user is active.
 - Inactivity period per user: the `inactivity_months` option, else `ECONUMO_INACTIVE_USER_MONTHS`

@@ -15,7 +15,7 @@ func init() {
 			{Label: "err:confirm-user-deletion-blank-code", Method: "POST", Path: "/api/v1/user/confirm-user-deletion", Auth: "owner",
 				Body: map[string]any{"code": " "}},
 			{Label: "err:schedule-user-deletion-not-confirmed", Method: "POST", Path: "/api/v1/user/schedule-user-deletion", Auth: "owner",
-				Body: map[string]any{}},
+				Body: map[string]any{"code": "123456"}},
 			// On the readonly allowlist: leaving is never a paid feature.
 			{Label: "readonly:request-user-deletion", Method: "POST", Path: "/api/v1/user/request-user-deletion", Auth: "readonly",
 				Body: map[string]any{"password": SeedPassword}},

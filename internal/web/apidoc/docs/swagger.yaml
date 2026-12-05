@@ -3451,6 +3451,11 @@ definitions:
           yet posted, measured like Spent.
         type: string
     type: object
+  model.ScheduleUserDeletionRequest:
+    properties:
+      code:
+        type: string
+    type: object
   model.ScheduleUserDeletionResult:
     type: object
   model.SessionItem:
@@ -13576,10 +13581,20 @@ paths:
       - User
   /api/v1/user/schedule-user-deletion:
     post:
+      consumes:
+      - application/json
       description: Marks the user for deletion, which signs them out everywhere, once
         the emailed code was confirmed with confirm-user-deletion no more than 15
-        minutes earlier. Signing in again before the wipe cancels it. Takes no body.
-        Returns an empty success envelope.
+        minutes earlier. Takes the same emailed code again; wrong codes count toward
+        the same attempt limit as confirm-user-deletion. Signing in again before the
+        wipe cancels it. Returns an empty success envelope.
+      parameters:
+      - description: Schedule user deletion request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.ScheduleUserDeletionRequest'
       produces:
       - application/json
       responses:
@@ -13600,6 +13615,10 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
         "500":
           description: Internal Server Error
           schema:

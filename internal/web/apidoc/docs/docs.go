@@ -14716,7 +14716,10 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Marks the user for deletion, which signs them out everywhere, once the emailed code was confirmed with confirm-user-deletion no more than 15 minutes earlier. Signing in again before the wipe cancels it. Takes no body. Returns an empty success envelope.",
+                "description": "Marks the user for deletion, which signs them out everywhere, once the emailed code was confirmed with confirm-user-deletion no more than 15 minutes earlier. Takes the same emailed code again; wrong codes count toward the same attempt limit as confirm-user-deletion. Signing in again before the wipe cancels it. Returns an empty success envelope.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -14724,6 +14727,17 @@ const docTemplate = `{
                     "User"
                 ],
                 "summary": "Schedule deleting the user's data",
+                "parameters": [
+                    {
+                        "description": "Schedule user deletion request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.ScheduleUserDeletionRequest"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -14753,6 +14767,12 @@ const docTemplate = `{
                         "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
                         }
                     },
                     "500": {
@@ -20867,6 +20887,14 @@ const docTemplate = `{
                 },
                 "upcoming": {
                     "description": "Upcoming is the period's projected recurring change of the account not\nyet posted, measured like Spent.",
+                    "type": "string"
+                }
+            }
+        },
+        "model.ScheduleUserDeletionRequest": {
+            "type": "object",
+            "properties": {
+                "code": {
                     "type": "string"
                 }
             }

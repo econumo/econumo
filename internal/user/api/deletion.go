@@ -56,17 +56,20 @@ func (h *Handlers) ConfirmUserDeletion(w http.ResponseWriter, r *http.Request) {
 // is the session's last successful request.
 //
 // @Summary     Schedule deleting the user's data
-// @Description Marks the user for deletion, which signs them out everywhere, once the emailed code was confirmed with confirm-user-deletion no more than 15 minutes earlier. Signing in again before the wipe cancels it. Takes no body. Returns an empty success envelope.
+// @Description Marks the user for deletion, which signs them out everywhere, once the emailed code was confirmed with confirm-user-deletion no more than 15 minutes earlier. Takes the same emailed code again; wrong codes count toward the same attempt limit as confirm-user-deletion. Signing in again before the wipe cancels it. Returns an empty success envelope.
 // @Tags        User
+// @Accept      json
 // @Produce     json
-// @Success     200 {object} apidoc.JsonResponseOk{data=model.ScheduleUserDeletionResult}
-// @Failure     400 {object} apidoc.JsonResponseError
-// @Failure     401 {object} apidoc.JsonResponseUnauthorized
-// @Failure     500 {object} apidoc.JsonResponseException
+// @Param       request body     model.ScheduleUserDeletionRequest true "Schedule user deletion request"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.ScheduleUserDeletionResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     429     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
 // @Security    Bearer
 // @Router      /api/v1/user/schedule-user-deletion [post]
 func (h *Handlers) ScheduleUserDeletion(w http.ResponseWriter, r *http.Request) {
-	endpoint.HandleNoBody(w, r, func(ctx context.Context, userID vo.Id) (*model.ScheduleUserDeletionResult, error) {
-		return h.svc.ScheduleUserDeletion(ctx, userID)
+	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.ScheduleUserDeletionRequest) (*model.ScheduleUserDeletionResult, error) {
+		return h.svc.ScheduleUserDeletion(ctx, userID, req)
 	})
 }

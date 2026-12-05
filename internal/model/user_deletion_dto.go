@@ -28,4 +28,14 @@ func (r ConfirmUserDeletionRequest) Validate() error {
 
 type ConfirmUserDeletionResult struct{}
 
+// ScheduleUserDeletionRequest carries the emailed code again, so another
+// credential of the same user cannot finish a deletion it never saw the code for.
+type ScheduleUserDeletionRequest struct {
+	Code string `json:"code"`
+}
+
+func (r ScheduleUserDeletionRequest) Validate() error {
+	return ConfirmUserDeletionRequest(r).Validate()
+}
+
 type ScheduleUserDeletionResult struct{}

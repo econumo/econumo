@@ -214,7 +214,7 @@ func TestRequestUserDeletion_Unwired(t *testing.T) {
 	if _, err := e.svc.ConfirmUserDeletion(context.Background(), uid, model.ConfirmUserDeletionRequest{Code: "123456"}); err == nil {
 		t.Fatal("ConfirmUserDeletion without the deletion stores must fail")
 	}
-	if _, err := e.svc.ScheduleUserDeletion(context.Background(), uid); err == nil {
+	if _, err := e.svc.ScheduleUserDeletion(context.Background(), uid, model.ScheduleUserDeletionRequest{Code: "123456"}); err == nil {
 		t.Fatal("ScheduleUserDeletion without the deletion stores must fail")
 	}
 }
@@ -254,9 +254,16 @@ func (e *selfDeleteEnv) wantUnmarked(t *testing.T, uid vo.Id) {
 	}
 }
 
-func (e *selfDeleteEnv) schedule(uid vo.Id) error {
-	_, err := e.svc.ScheduleUserDeletion(context.Background(), uid)
+func (e *selfDeleteEnv) schedule(uid vo.Id, code string) error {
+	_, err := e.svc.ScheduleUserDeletion(context.Background(), uid, model.ScheduleUserDeletionRequest{Code: code})
 	return err
+}
+
+func wrongCodeFor(code string) string {
+	if code == "000000" {
+		return "111111"
+	}
+	return "000000"
 }
 
 func TestConfirmUserDeletion_OnlyConfirms(t *testing.T) {
@@ -317,7 +324,7 @@ func TestScheduleUserDeletion_Marks(t *testing.T) {
 	e.confirm(t, uid)
 	e.clk.now = e.clk.now.Add(model.DeletionScheduleWindow)
 
-	if err := e.schedule(uid); err != nil {
+	if err := e.schedule(uid, e.lastCode(t)); err != nil {
 		t.Fatalf("ScheduleUserDeletion at the end of the window: %v", err)
 	}
 	st := e.marked(t, uid)
@@ -333,7 +340,7 @@ func TestScheduleUserDeletion_Marks(t *testing.T) {
 	e.wantNoRequest(t, uid)
 
 	// A second schedule, from whatever session, finds no request.
-	wantValidationCode(t, e.schedule(uid), errs.CodeUserVerificationCodeInvalid)
+	wantValidationCode(t, e.schedule(uid, e.lastCode(t)), errs.CodeUserVerificationCodeInvalid)
 	if n := e.markedAudits(t); n != 1 {
 		t.Fatalf("a refused second schedule wrote an audit row: %d", n)
 	}
@@ -345,7 +352,7 @@ func TestScheduleUserDeletion_Refusals(t *testing.T) {
 	t.Run("no request", func(t *testing.T) {
 		e := newSelfDeleteEnv(t)
 		uid := e.passwordUser(t)
-		wantValidationCode(t, e.schedule(uid), errs.CodeUserVerificationCodeInvalid)
+		wantValidationCode(t, e.schedule(uid, "123456"), errs.CodeUserVerificationCodeInvalid)
 		e.wantUnmarked(t, uid)
 	})
 
@@ -353,7 +360,7 @@ func TestScheduleUserDeletion_Refusals(t *testing.T) {
 		e := newSelfDeleteEnv(t)
 		uid := e.passwordUser(t)
 		e.request(t, uid, selfDeletePassword)
-		wantValidationCode(t, e.schedule(uid), errs.CodeUserVerificationCodeInvalid)
+		wantValidationCode(t, e.schedule(uid, e.lastCode(t)), errs.CodeUserVerificationCodeInvalid)
 		e.wantUnmarked(t, uid)
 		if _, err := e.requests.GetByUser(ctx, uid); err != nil {
 			t.Fatalf("an unconfirmed request must stay usable: %v", err)
@@ -366,7 +373,7 @@ func TestScheduleUserDeletion_Refusals(t *testing.T) {
 		e.request(t, uid, selfDeletePassword)
 		e.confirm(t, uid)
 		e.clk.now = e.clk.now.Add(16 * time.Minute)
-		wantValidationCode(t, e.schedule(uid), errs.CodeUserVerificationCodeExpired)
+		wantValidationCode(t, e.schedule(uid, e.lastCode(t)), errs.CodeUserVerificationCodeExpired)
 		e.wantUnmarked(t, uid)
 		e.wantNoRequest(t, uid)
 	})
@@ -379,7 +386,7 @@ func TestScheduleUserDeletion_Refusals(t *testing.T) {
 		if err := e.users.SetEmail(ctx, uid, "moved-away@econumo.test"); err != nil {
 			t.Fatalf("SetEmail: %v", err)
 		}
-		wantValidationCode(t, e.schedule(uid), errs.CodeUserVerificationCodeInvalid)
+		wantValidationCode(t, e.schedule(uid, e.lastCode(t)), errs.CodeUserVerificationCodeInvalid)
 		e.wantUnmarked(t, uid)
 	})
 
@@ -393,13 +400,103 @@ func TestScheduleUserDeletion_Refusals(t *testing.T) {
 		if err != nil || r.ConfirmedAt != nil {
 			t.Fatalf("after a new request: %+v, %v; want an unconfirmed row", r, err)
 		}
-		wantValidationCode(t, e.schedule(uid), errs.CodeUserVerificationCodeInvalid)
+		wantValidationCode(t, e.schedule(uid, e.lastCode(t)), errs.CodeUserVerificationCodeInvalid)
 		e.wantUnmarked(t, uid)
 		e.confirm(t, uid)
-		if err := e.schedule(uid); err != nil {
+		if err := e.schedule(uid, e.lastCode(t)); err != nil {
 			t.Fatalf("schedule after confirming the new code: %v", err)
 		}
 	})
+}
+
+// Another credential of the same user (a second device, a personal token)
+// must not finish a deletion it never saw the code for.
+func TestScheduleUserDeletion_WrongCode(t *testing.T) {
+	e := newSelfDeleteEnv(t)
+	ctx := context.Background()
+	uid := e.passwordUser(t)
+	e.request(t, uid, selfDeletePassword)
+	e.confirm(t, uid)
+	code := e.lastCode(t)
+	before, err := e.requests.GetByUser(ctx, uid)
+	if err != nil || before.ConfirmedAt == nil {
+		t.Fatalf("after the confirm: %+v, %v", before, err)
+	}
+
+	wantValidationCode(t, e.schedule(uid, wrongCodeFor(code)), errs.CodeUserVerificationCodeInvalid)
+	e.wantUnmarked(t, uid)
+	after, err := e.requests.GetByUser(ctx, uid)
+	if err != nil || after.ID != before.ID || after.ConfirmedAt == nil || !after.ConfirmedAt.Equal(*before.ConfirmedAt) {
+		t.Fatalf("after a wrong code: %+v, %v; want the row kept, still confirmed", after, err)
+	}
+
+	if err := e.schedule(uid, code); err != nil {
+		t.Fatalf("schedule with the right code after a wrong one: %v", err)
+	}
+	if st := e.marked(t, uid); st.MarkedAt == nil {
+		t.Fatalf("not marked: %+v", st)
+	}
+}
+
+// The two routes together allow no more guesses than the confirm alone.
+func TestScheduleUserDeletion_SharesTheConfirmAttemptCounter(t *testing.T) {
+	e := newSelfDeleteEnv(t)
+	ctx := context.Background()
+	uid := e.passwordUser(t)
+	e.request(t, uid, selfDeletePassword)
+	e.confirm(t, uid)
+	code := e.lastCode(t)
+	wrong := wrongCodeFor(code)
+
+	for i := 0; i < 3; i++ {
+		wantValidationCode(t, e.schedule(uid, wrong), errs.CodeUserVerificationCodeInvalid)
+	}
+	for i := 0; i < 2; i++ {
+		_, err := e.svc.ConfirmUserDeletion(ctx, uid, model.ConfirmUserDeletionRequest{Code: wrong})
+		wantValidationCode(t, err, errs.CodeUserVerificationCodeInvalid)
+	}
+	wantTooMany(t, e.schedule(uid, code))
+	_, err := e.svc.ConfirmUserDeletion(ctx, uid, model.ConfirmUserDeletionRequest{Code: code})
+	wantTooMany(t, err)
+	e.wantUnmarked(t, uid)
+}
+
+func TestScheduleUserDeletion_SuccessClearsTheCounter(t *testing.T) {
+	e := newSelfDeleteEnv(t)
+	ctx := context.Background()
+	uid := e.passwordUser(t)
+	e.request(t, uid, selfDeletePassword)
+	e.confirm(t, uid)
+	code := e.lastCode(t)
+	for i := 0; i < 4; i++ {
+		wantValidationCode(t, e.schedule(uid, wrongCodeFor(code)), errs.CodeUserVerificationCodeInvalid)
+	}
+	if err := e.schedule(uid, code); err != nil {
+		t.Fatalf("schedule: %v", err)
+	}
+	// Five more refusals fit: the success left no guesses on the counter.
+	for i := 0; i < 5; i++ {
+		_, err := e.svc.ConfirmUserDeletion(ctx, uid, model.ConfirmUserDeletionRequest{Code: "123456"})
+		wantValidationCode(t, err, errs.CodeUserVerificationCodeInvalid)
+	}
+}
+
+// Only the schedule window counts here: a code confirmed at minute 9
+// schedules at minute 20, after its own ten minutes ran out.
+func TestScheduleUserDeletion_CodeExpiredButWindowOpen(t *testing.T) {
+	e := newSelfDeleteEnv(t)
+	uid := e.passwordUser(t)
+	e.request(t, uid, selfDeletePassword)
+	e.clk.now = e.clk.now.Add(9 * time.Minute)
+	e.confirm(t, uid)
+	e.clk.now = e.clk.now.Add(11 * time.Minute)
+
+	if err := e.schedule(uid, e.lastCode(t)); err != nil {
+		t.Fatalf("schedule within the window, after the code's own expiry: %v", err)
+	}
+	if st := e.marked(t, uid); st.MarkedAt == nil {
+		t.Fatalf("not marked: %+v", st)
+	}
 }
 
 // A confirmed request is still a grant issued under the current credential.
@@ -432,9 +529,10 @@ func TestConfirmedDeletionRequest_DroppedWithTheCredential(t *testing.T) {
 			uid := e.passwordUser(t)
 			e.request(t, uid, selfDeletePassword)
 			e.confirm(t, uid)
+			code := e.lastCode(t)
 			tc.run(t, e, uid)
 			e.wantNoRequest(t, uid)
-			wantValidationCode(t, e.schedule(uid), errs.CodeUserVerificationCodeInvalid)
+			wantValidationCode(t, e.schedule(uid, code), errs.CodeUserVerificationCodeInvalid)
 			e.wantUnmarked(t, uid)
 		})
 	}
@@ -616,7 +714,7 @@ func TestScheduleUserDeletion_WindowEndsWhileWaitingForTheLock(t *testing.T) {
 	e.clk.now = e.clk.now.Add(model.DeletionScheduleWindow - time.Minute)
 
 	armed = true
-	wantValidationCode(t, e.schedule(uid), errs.CodeUserVerificationCodeExpired)
+	wantValidationCode(t, e.schedule(uid, e.lastCode(t)), errs.CodeUserVerificationCodeExpired)
 	e.wantUnmarked(t, uid)
 	e.wantNoRequest(t, uid)
 }

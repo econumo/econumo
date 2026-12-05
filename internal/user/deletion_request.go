@@ -149,11 +149,23 @@ func (s *Service) ConfirmUserDeletion(ctx context.Context, userID vo.Id, req mod
 }
 
 // ScheduleUserDeletion marks the user once the code was confirmed, which
-// revokes every credential, the presenting session included.
-func (s *Service) ScheduleUserDeletion(ctx context.Context, userID vo.Id) (*model.ScheduleUserDeletionResult, error) {
+// revokes every credential, the presenting session included. The code is
+// presented again so that another credential of the same user cannot finish a
+// deletion it never saw the code for; its guesses share the confirm's counter.
+// Only the schedule window applies here, not the code's own expiry.
+func (s *Service) ScheduleUserDeletion(ctx context.Context, userID vo.Id, req model.ScheduleUserDeletionRequest) (*model.ScheduleUserDeletionResult, error) {
 	if s.deletionRequests == nil || s.deletion == nil {
 		return nil, errDeletionNotWired
 	}
+	key := userID.String()
+	if err := s.allowAttempt(ctx, RateScopeConfirmUserDeletion, key); err != nil {
+		return nil, err
+	}
+	attempt, err := s.reserveAttempt(RateScopeConfirmUserDeletion, key)
+	if err != nil {
+		return nil, err
+	}
+	defer attempt.giveBack()
 	invalid := &errs.ValidationError{Msg: "The confirmation code is not valid.", MsgCode: errs.CodeUserVerificationCodeInvalid}
 	expired := &errs.ValidationError{Msg: "The code is expired", MsgCode: errs.CodeUserVerificationCodeExpired}
 	stale := false
@@ -169,6 +181,10 @@ func (s *Service) ScheduleUserDeletion(ctx context.Context, userID vo.Id) (*mode
 			return gerr
 		}
 		if r.ConfirmedAt == nil {
+			return invalid
+		}
+		// Before the window check, so a wrong code changes nothing.
+		if HashResetCode(strings.TrimSpace(req.Code)) != r.Code {
 			return invalid
 		}
 		// The clock is read under the lock: the call may have waited behind
@@ -196,10 +212,15 @@ func (s *Service) ScheduleUserDeletion(ctx context.Context, userID vo.Id) (*mode
 		}
 		return s.markForDeletion(ctx, userID, model.DeletionReasonSelf)
 	}); err != nil {
+		if errors.Is(err, invalid) {
+			attempt.keep()
+		}
 		return nil, err
 	}
 	if stale {
 		return nil, expired
 	}
+	s.clearAttempt(RateScopeConfirmUserDeletion, key)
+	attempt.keep()
 	return &model.ScheduleUserDeletionResult{}, nil
 }

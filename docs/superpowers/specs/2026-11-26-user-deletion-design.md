@@ -135,12 +135,19 @@ an error for the CLI and impossible from the API (no session survives the mark).
   `confirmed_at`. It marks nobody and revokes nothing, so the page can refuse a wrong code before
   the download step. Repeating it with the right code while the code is valid succeeds again
   and keeps the first stamp. No email is sent.
-- `POST /api/v1/user/schedule-user-deletion` (no body): in one transaction under the user row
-  lock, requires a confirmed request whose confirmation is at most 15 minutes old
-  (`model.DeletionScheduleWindow`, clock read under the lock) on an account that still carries
-  the address the code was sent to, then deletes the request and marks the user with reason
-  `self_initiated`. No request or an unconfirmed one: "The confirmation code is not valid."; a
-  confirmation older than 15 minutes: "The code is expired", and the stale request is deleted.
+- `POST /api/v1/user/schedule-user-deletion` `{code}`: the emailed code again (same field and
+  validation as the confirm). Without it, any other full-scope credential of the same user (a
+  second signed-in device, a personal token) could finish a deletion within the 15 minutes
+  without ever having seen the code. In one transaction under the user row lock, requires a
+  confirmed request, then the presented code (a wrong one changes nothing: the row and its
+  confirmation stay), then a confirmation at most 15 minutes old
+  (`model.DeletionScheduleWindow`, clock read under the lock; the code's own 10-minute expiry is
+  not checked here) on an account that still carries the address the code was sent to, then
+  deletes the request and marks the user with reason `self_initiated`. No request, an
+  unconfirmed one or a wrong code: "The confirmation code is not valid."; a confirmation older
+  than 15 minutes: "The code is expired", and the stale request is deleted. Refused guesses
+  count in the confirm's attempt counter (same scope and key), so the two routes together
+  allow no more guesses than the confirm alone; a success clears it.
 - A confirmed request is still a grant under the current credential: a password change, both
   reclaim paths, an operator's email change and any mark drop it, and a new
   `request-user-deletion` replaces it unconfirmed.

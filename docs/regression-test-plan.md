@@ -4418,12 +4418,24 @@ User C sees none of it.
       nothing: `user:list-pending-deletion` does not list the user and every session and personal
       token still works. Sending it again with the same code (within the code's 10 minutes)
       answers `{}` again; a wrong code answers 400 "The confirmation code is not valid.".
-- [ ] API, `schedule-user-deletion` (empty body): before any confirm it answers 400 "The
-      confirmation code is not valid." and marks nobody; within 15 minutes of the confirm it
-      answers `{}`, the user is listed by `user:list-pending-deletion` and every session is
-      signed out; 16 minutes after the confirm it answers 400 "The code is expired", marks
-      nobody, and a new code has to be requested (the confirm with the old code is refused).
-      A read-only (trial-ended) account gets the same answers, never 402.
+- [ ] API, `schedule-user-deletion` `{"code": …}` with the emailed code: before any confirm it
+      answers 400 "The confirmation code is not valid." and marks nobody; within 15 minutes of
+      the confirm it answers `{}`, the user is listed by `user:list-pending-deletion` and every
+      session is signed out, also when the code's own 10 minutes have passed (confirm at minute
+      9, schedule at minute 20); 16 minutes after the confirm it answers 400 "The code is
+      expired", marks nobody, and a new code has to be requested (the confirm with the old code
+      is refused). A blank code answers 400 "Form validation error" with "This value should not
+      be blank." under `code`. A read-only (trial-ended) account gets the same answers, never
+      402.
+- [ ] API, `schedule-user-deletion` with a wrong code after a confirm: 400 "The confirmation code
+      is not valid.", nobody marked; the same call with the right code then answers `{}`. Wrong
+      codes on schedule and on `confirm-user-deletion` add up: after five wrong codes in total
+      across the two, both answer 429 "Too many attempts. Try again later." even with the right
+      code.
+- [ ] API, schedule from a second session without the code: confirm the code with one session,
+      then call `schedule-user-deletion` from another session (or a personal token) of the same
+      user with `{}` or a guessed code: 400, nobody marked, the first session can still
+      schedule with the code.
 - [ ] API, a confirmed code is dropped by a password change, a password reset or
       `user:change-email`: `schedule-user-deletion` then answers 400 "The confirmation code is not
       valid."; a new `request-user-deletion` after a confirm also needs the new code confirmed
