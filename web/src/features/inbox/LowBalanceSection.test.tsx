@@ -164,3 +164,42 @@ it('a recurring occurrence opens the recurring editor', async () => {
   await waitFor(() => expect(useUiStore.getState().recurringModal).toEqual({ recurring: expect.objectContaining({ id: 'r9' }) }))
   expect(screen.queryByTestId('account-page')).toBeNull()
 })
+
+it('a recurring warning waits for the recurring list before it can be opened', async () => {
+  const template = {
+    id: 'r9', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '120.00', categoryId: 'cat-food', payeeId: null, tagId: null, labelIds: [], description: 'Electricity',
+    schedule: 'monthly', nextPaymentAt: '2099-12-12 00:00:00',
+  }
+  let release!: () => void
+  const held = new Promise<void>((resolve) => { release = resolve })
+  server.use(...coreHandlers({ notifications: [warning({ paymentKind: 'recurring', paymentId: 'r9', paymentDate: '2099-12-12' })] }))
+  server.use(http.get('*/api/v1/recurring/get-recurring-transaction-list', async () => {
+    await held
+    return HttpResponse.json({ success: true, message: '', data: { items: [template] } })
+  }))
+  renderInbox()
+  const user = userEvent.setup()
+  const row = await screen.findByTestId('low-balance-n1')
+  const open = within(row).getByText('Electricity').closest('button')!
+  expect(open).toBeDisabled()
+  await user.click(open)
+  expect(screen.queryByTestId('account-page')).toBeNull()
+
+  release()
+  await waitFor(() => expect(open).toBeEnabled())
+  await user.click(open)
+  await waitFor(() => expect(useUiStore.getState().recurringModal).toEqual({ recurring: expect.objectContaining({ id: 'r9' }) }))
+})
+
+it('a recurring warning still opens the account when the recurring list fails', async () => {
+  server.use(...coreHandlers({ notifications: [warning({ paymentKind: 'recurring', paymentId: 'r9', paymentDate: '2099-12-12' })] }))
+  server.use(http.get('*/api/v1/recurring/get-recurring-transaction-list', () => HttpResponse.json({ success: false, message: 'x', code: 0 }, { status: 500 })))
+  renderInbox()
+  const user = userEvent.setup()
+  const row = await screen.findByTestId('low-balance-n1')
+  const open = within(row).getByText('Electricity').closest('button')!
+  await waitFor(() => expect(open).toBeEnabled())
+  await user.click(open)
+  expect(await screen.findByTestId('account-page')).toHaveTextContent('/account/a1 {"date":"2099-12-12"}')
+})

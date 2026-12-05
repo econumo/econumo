@@ -24,7 +24,7 @@ export function LowBalanceSection({ items }: { items: NotificationDto[] }) {
   const navigate = useNavigate()
   const online = useOnline()
   const { data: currencies } = useCurrencies()
-  const { data: recurringList } = useRecurring()
+  const { data: recurringList, isLoading: recurringLoading } = useRecurring()
   const openRecurringModal = useUiStore((s) => s.openRecurringModal)
   const dismiss = useDismissNotification()
 
@@ -57,11 +57,14 @@ export function LowBalanceSection({ items }: { items: NotificationDto[] }) {
     <div className="flex flex-col gap-2">
       {items.map((n) => {
         const currency = currencies?.find((c) => c.id === n.currencyId)
+        // until the list answers a recurring row cannot tell its editor from the account page
+        const waiting = n.paymentKind === 'recurring' && recurringLoading
         return (
           <div key={n.id} data-testid={`low-balance-${n.id}`} className="flex items-stretch rounded-lg bg-econumo-card">
             <button
               type="button"
-              className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg px-3 py-2 text-left hover:bg-econumo-hover"
+              className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg px-3 py-2 text-left hover:bg-econumo-hover disabled:cursor-default"
+              disabled={waiting}
               onClick={() => open(n)}
             >
               <span className="flex items-baseline gap-2">
