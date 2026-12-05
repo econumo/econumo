@@ -1,0 +1,174 @@
+name: Desktop (Windows installer)
+
+# Manual only: builds Econumo-Setup-<version>.exe from the branch picked in
+# "Use workflow from" on Linux (pure Go + NSIS), then installs and runs it on a
+# Windows runner (health check, screenshot, quit, second launch, uninstall). It
+# publishes nothing; releases and R2 are untouched. Builds are unsigned unless
+# the WINDOWS_SIGN_CMD secret is set (see docs/desktop.md).
+on:
+  # TEMP: lets the branch run this before the workflow exists on main; removed before merge.
+  push:
+    branches: ["feature/desktop-windows"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to stamp (vX.Y.Z). Empty = the highest published release, like edge builds."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Set up pnpm
+        run: npm install -g pnpm@11
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Install NSIS
+        run: sudo apt-get update -q && sudo apt-get install -y -q nsis
+
+      - name: Build the installer
+        env:
+          # latest-release.sh asks GitHub for the highest published release.
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+          WINDOWS_SIGN_CMD: ${{ secrets.WINDOWS_SIGN_CMD }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_VERSION" ]; then
+            if ! printf '%s' "$INPUT_VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "::error::version must look like v1.2.3"; exit 1
+            fi
+            make desktop-windows DESKTOP_VERSION="$INPUT_VERSION"
+          else
+            make desktop-windows
+          fi
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: econumo-windows-installer
+          path: dist/desktop/Econumo-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  smoke:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: econumo-windows-installer
+          path: installer
+
+      - name: Install silently
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem installer\Econumo-Setup-*.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exited $($p.ExitCode)" }
+          $exe = "$env:LOCALAPPDATA\Programs\Econumo\Econumo.exe"
+          if (-not (Test-Path $exe)) { throw "Econumo.exe was not installed" }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Econumo.lnk")) { throw "no Start menu shortcut" }
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Econumo'
+          Get-ItemProperty $key | Select-Object DisplayName, DisplayVersion, InstallLocation | Format-List
+
+      - name: Launch, check, screenshot, quit
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "$env:LOCALAPPDATA\Programs\Econumo\Econumo.exe"
+          $data = "$env:LOCALAPPDATA\Econumo"
+          $listening = "$data\listening"
+          $app = Start-Process $exe -PassThru
+          $deadline = (Get-Date).AddSeconds(120)
+          while (-not (Test-Path $listening)) {
+            if ($app.HasExited) { throw "Econumo exited early with $($app.ExitCode)" }
+            if ((Get-Date) -gt $deadline) { throw "no listening file after 120 s" }
+            Start-Sleep -Milliseconds 500
+          }
+          $port = (Get-Content $listening).Trim()
+          $health = Invoke-WebRequest "http://127.0.0.1:$port/health" -UseBasicParsing
+          Write-Host "health: $($health.StatusCode) $($health.Content)"
+          if ($health.StatusCode -ne 200) { throw "health check failed" }
+          if (-not (Test-Path "$data\WebView2")) { Write-Host "::warning::no WebView2 profile folder in the data folder yet" }
+
+          # Let the window and the page render before the screenshot.
+          Start-Sleep -Seconds 20
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          $bmp.Save("$PWD\smoke\window.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          $g.Dispose(); $bmp.Dispose()
+
+          $app.Refresh()
+          if ($app.MainWindowHandle -eq 0) { throw "Econumo has no main window" }
+          Write-Host "window title: $($app.MainWindowTitle)"
+
+          # A second launch must bring the window forward and exit at once.
+          $second = Start-Process $exe -PassThru
+          if (-not $second.WaitForExit(15000)) { throw "the second launch did not exit" }
+          if ($second.ExitCode -ne 0) { throw "the second launch exited $($second.ExitCode)" }
+          if ($app.HasExited) { throw "the first copy exited after the second launch" }
+
+          [void]$app.CloseMainWindow()
+          if (-not $app.WaitForExit(30000)) { throw "Econumo did not quit within 30 s of closing its window" }
+          Write-Host "exit code: $($app.ExitCode)"
+          if ($app.ExitCode -ne 0) { throw "Econumo exited $($app.ExitCode)" }
+          if (Test-Path $listening) { throw "the listening file was left behind" }
+          if (-not (Test-Path "$data\econumo.sqlite")) { throw "no database in the data folder" }
+
+      - name: Uninstall silently, keeping the data
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "$env:LOCALAPPDATA\Programs\Econumo"
+          Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait
+          $deadline = (Get-Date).AddSeconds(60)
+          while (Test-Path "$dir\Econumo.exe") {
+            if ((Get-Date) -gt $deadline) { throw "Econumo.exe is still installed" }
+            Start-Sleep -Milliseconds 500
+          }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Econumo\econumo.sqlite")) { throw "the uninstaller removed the data" }
+          if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Econumo') { throw "the uninstall entry is still there" }
+
+      - name: Collect the screenshot and logs
+        if: always()
+        run: |
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          Copy-Item "$env:LOCALAPPDATA\Econumo\logs\*" smoke -ErrorAction SilentlyContinue
+
+      - name: Upload the smoke results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: econumo-windows-smoke
+          path: smoke
+          if-no-files-found: warn
+          retention-days: 14
