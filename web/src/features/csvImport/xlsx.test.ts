@@ -127,13 +127,49 @@ describe('readXlsxFile', () => {
     expect(file.rows).toEqual([['2026-11-01', '1']])
   })
 
-  it('reads t="d" ISO date cells', async () => {
+  it('reads t="d" ISO date cells, keeping a time when there is one', async () => {
     const file = await parsed({
       sheetData:
         '<row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c><c r="B1" t="inlineStr"><is><t>Amount</t></is></c></row>' +
-        '<row r="2"><c r="A2" t="d"><v>2026-11-05T10:00:00</v></c><c r="B2"><v>1</v></c></row>',
+        '<row r="2"><c r="A2" t="d"><v>2026-11-05T10:30:45</v></c><c r="B2"><v>1</v></c></row>' +
+        '<row r="3"><c r="A3" t="d"><v>2026-11-06T08:15</v></c><c r="B3"><v>2</v></c></row>' +
+        '<row r="4"><c r="A4" t="d"><v>2026-11-07T00:00:00</v></c><c r="B4"><v>3</v></c></row>' +
+        '<row r="5"><c r="A5" t="d"><v>2026-11-08</v></c><c r="B5"><v>4</v></c></row>',
     })
-    expect(file.rows).toEqual([['2026-11-05', '1']])
+    expect(file.rows).toEqual([
+      ['2026-11-05 10:30:45', '1'],
+      ['2026-11-06 08:15', '2'],
+      ['2026-11-07', '3'],
+      ['2026-11-08', '4'],
+    ])
+  })
+
+  it('a cell with no style of its own takes its row style (customFormat) or its column style', async () => {
+    const xml = '<cols><col min="1" max="1" style="1"/></cols><sheetData>' +
+      '<row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c><c r="B1" t="inlineStr"><is><t>Amount</t></is></c><c r="C1" t="inlineStr"><is><t>Booked</t></is></c></row>' +
+      '<row r="2"><c r="A2"><v>46327</v></c><c r="B2"><v>5</v></c><c r="C2" s="1"><v>46328</v></c></row>' +
+      '<row r="3" s="1" customFormat="1"><c r="A3" s="0"><v>46327</v></c><c r="B3"><v>46329</v></c></row>' +
+      '<row r="4" s="1"><c r="B4"><v>46329</v></c><c r="A4"><v>46330</v></c></row>' +
+      '</sheetData>'
+    const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+    const result = await readXlsxFile(
+      new File(
+        [
+          await zipBytes([
+            { name: 'xl/worksheets/sheet1.xml', data: '<worksheet xmlns="' + main + '">' + xml + '</worksheet>' },
+            { name: 'xl/styles.xml', data: '<styleSheet xmlns="' + main + '"><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>' },
+          ]),
+        ],
+        'styles.xlsx',
+      ),
+    )
+    expect(result).toMatchObject({
+      rows: [
+        ['2026-11-01', '5', '2026-11-02'],
+        ['46327', '2026-11-03'],
+        ['2026-11-04', '46329'],
+      ],
+    })
   })
 
   it('writes numbers as Excel shows them: 15 significant digits, plain decimals, never the display rounding', async () => {
@@ -231,7 +267,7 @@ describe('readXlsxFile', () => {
       const stray = r === 70 ? '<c r="XFD70"><v>1</v></c>' : ''
       return `<row r="${r}"><c r="A${r}" t="inlineStr"><is><t>2026-11-01</t></is></c><c r="B${r}" t="inlineStr"><is><t>Shop</t></is></c><c r="C${r}" t="inlineStr"><is><t>x</t></is></c><c r="D${r}"><v>${i}</v></c>${stray}</row>`
     }).join('')
-    const file = await parsed({ sheetData: head + body + '<row r="90"><c r="XFD90"><v>1</v></c></row>' })
+    const file = await parsed({ sheetData: head + body })
     expect(file.header).toEqual(['Date', 'Payee', 'Memo', 'Amount'])
     expect(file.rows).toHaveLength(80)
     expect(file.rows.every((row) => row.length === 4)).toBe(true)
@@ -249,6 +285,49 @@ describe('readXlsxFile', () => {
     })
     expect(file.header).toEqual(['Date', 'Amount', 'Column 3'])
     expect(file.rows[0]).toEqual(['2026-11-01', '1', 'Coffee'])
+  })
+
+  it('keeps a sparse column two or more rows fill, also under a title row', async () => {
+    const body = Array.from({ length: 300 }, (_, i) => {
+      const r = i + 3
+      const credit = i % 25 === 0 ? `<c r="C${r}"><v>${i + 100}</v></c>` : ''
+      return `<row r="${r}"><c r="A${r}" t="inlineStr"><is><t>2026-11-01</t></is></c><c r="B${r}"><v>${i}</v></c>${credit}</row>`
+    }).join('')
+    const head = '<row r="1"><c r="A1" t="inlineStr"><is><t>ACME Bank statement</t></is></c></row>' +
+      '<row r="2"><c r="A2" t="inlineStr"><is><t>Date</t></is></c><c r="B2" t="inlineStr"><is><t>Debit</t></is></c><c r="C2" t="inlineStr"><is><t>Credit</t></is></c></row>'
+    const file = await parsed({ sheetData: head + body })
+    expect(file.rows[0]).toEqual(['Date', 'Debit', 'Credit'])
+    expect(file.rows[1]).toEqual(['2026-11-01', '0', '100'])
+  })
+
+  it('a headerless sheet keeps a column two rows fill and drops one a single row fills', async () => {
+    const twice = await parsed({ rows: [['2026-11-01', 'Coffee', -3, null], ['2026-11-02', 'Salary', null, 2500], ['2026-11-03', 'Tea', -2, null], ['2026-11-04', 'Bonus', null, 100]] })
+    expect(twice.header).toHaveLength(4)
+    expect(twice.rows[1]).toEqual(['2026-11-02', 'Salary', '', '2500'])
+    const once = await parsed({ rows: [['2026-11-01', 'Coffee', -3, null], ['2026-11-02', 'Salary', null, 2500], ['2026-11-03', 'Tea', -2, null]] })
+    expect(once.header).toHaveLength(3)
+  })
+
+  it('refuses the final rectangle past the cell cap: a 16,384-wide header over many rows', async () => {
+    const rows = Array.from({ length: 70 }, (_, i) => `<row r="${i + 2}"><c r="A${i + 2}"><v>${i}</v></c></row>`).join('')
+    const started = Date.now()
+    expect(await read({ sheetData: '<row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c><c r="XFD1"><v>1</v></c></row>' + rows })).toEqual({ error: 'too_many_cells' })
+    expect(Date.now() - started).toBeLessThan(2000)
+  })
+
+  it('an empty shared-string cell is empty even with no shared strings part', async () => {
+    const sheet = '<row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c><c r="B1" t="inlineStr"><is><t>Amount</t></is></c><c r="C1" t="s"/></row>' +
+      '<row r="2"><c r="A2" t="inlineStr"><is><t>2026-11-01</t></is></c><c r="B2"><v>1</v></c><c r="C2" t="s"><v></v></c></row>'
+    const result = await readXlsxFile(new File([await zipBytes([{ name: 'xl/worksheets/sheet1.xml', data: sheetXml(sheet) }])], 'x.xlsx'))
+    expect(result).toMatchObject({ header: ['Date', 'Amount'], rows: [['2026-11-01', '1']] })
+  })
+
+  it('a row is as wide as its farthest cell, whatever order the cells come in', async () => {
+    const sheet = '<row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c><c r="B1" t="inlineStr"><is><t>Note</t></is></c><c r="C1" t="inlineStr"><is><t>Amount</t></is></c></row>' +
+      '<row r="2"><c r="C2"><v>5</v></c><c r="A2" t="inlineStr"><is><t>2026-11-01</t></is></c></row>' +
+      '<row r="3"><c r="C3"><v>6</v></c><c r="A3" t="inlineStr"><is><t>2026-11-02</t></is></c></row>'
+    const file = await parsed({ sheetData: sheet })
+    expect(file.rows).toEqual([['2026-11-01', '', '5'], ['2026-11-02', '', '6']])
   })
 
   it('a sheet with one data row keeps every cell', async () => {
@@ -434,6 +513,7 @@ describe('numberFormat', () => {
     expect(numberFormat(164, 'hh:mm:ss AM/PM')).toEqual({ kind: 'time', seconds: true, elapsed: false })
     expect(numberFormat(164, '[h]:mm:ss')).toEqual({ kind: 'time', seconds: true, elapsed: true })
     expect(numberFormat(164, '[mm]:ss')).toEqual({ kind: 'time', seconds: true, elapsed: true })
+    expect(numberFormat(164, '0.00 "[h]"')).toBeNull()
     for (const code of [
       '#,##0.00\\ "zł"',
       '_-* #,##0.00\\ _D_M_-;\\-* #,##0.00\\ _D_M_-;_-* "-"??\\ _D_M_-;_-@_-',

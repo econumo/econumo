@@ -187,14 +187,11 @@ export function numberFormat(id: number, code: string | undefined): NumberFormat
   const section = code.split(';')[0]
   // quoted text, [colour]/[$currency-locale]/[h] sections, and the character after \ (literal),
   // _ (a space as wide as it) or * (fill) are not tokens: `_-* #,##0.00\ _D_M_-` is an amount
-  const tokens = section
-    .replace(/"[^"]*"/g, '')
-    .replace(/\[[^\]]*\]/g, '')
-    .replace(/[\\_*]./g, '')
-    .toLowerCase()
-  const elapsed = /\[(h+|m+|s+)\]/i.test(section)
+  const literalFree = section.replace(/"[^"]*"/g, '').replace(/[\\_*]./g, '')
+  const tokens = literalFree.replace(/\[[^\]]*\]/g, '').toLowerCase()
+  const elapsed = /\[(h+|m+|s+)\]/i.test(literalFree)
   const hasTime = /[hs]/.test(tokens) || elapsed
-  const seconds = /s/.test(tokens) || /\[s+\]/i.test(section)
+  const seconds = /s/.test(tokens) || /\[s+\]/i.test(literalFree)
   if (/[dy]/.test(tokens)) return date(hasTime ? { seconds, elapsed: false } : null)
   // with an hour or a second beside it, m is minutes (h:mm, mm:ss); alone it is a month
   if (hasTime) return time(seconds, elapsed)
@@ -299,16 +296,16 @@ interface SheetContext {
   limits: XlsxLimits
 }
 
-function cellValue(c: Element, ctx: SheetContext): string {
+function cellValue(c: Element, style: number, ctx: SheetContext): string {
   const type = c.getAttribute('t') ?? 'n'
   if (type === 'inlineStr') {
     const is = children(c, 'is')[0]
     return is ? stringItem(is) : ''
   }
   const v = children(c, 'v')[0]?.textContent ?? ''
-  if (type === 's' && ctx.shared === null) throw new Unreadable()
   // a cell with no value is empty whatever its type: an empty index is not shared string 0
   if (v.trim() === '') return ''
+  if (type === 's' && ctx.shared === null) throw new Unreadable()
   switch (type) {
     case 's':
       return ctx.shared?.[Number(v)] ?? ''
@@ -319,14 +316,33 @@ function cellValue(c: Element, ctx: SheetContext): string {
     case 'e':
       return ''
     case 'd':
-      return /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : v
+      return isoDateCell(v)
     default: {
-      const format = ctx.formats.get(Number(c.getAttribute('s') ?? '0'))
+      const format = ctx.formats.get(style)
       if (format?.kind === 'date') return serialToDate(v, format.time, ctx.date1904)
       if (format?.kind === 'time') return serialToTime(v, format)
       return excelNumber(v)
     }
   }
+}
+
+// A date-and-time cell keeps its time; midnight is how a writer stores a plain date.
+function isoDateCell(v: string): string {
+  const m = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(v)
+  if (!m) return v
+  const [, day, hh, mm, ss] = m
+  if (hh === undefined || (hh === '00' && mm === '00' && (ss ?? '00') === '00')) return day
+  return ss === undefined ? `${day} ${hh}:${mm}` : `${day} ${hh}:${mm}:${ss}`
+}
+
+// A cell with no style of its own takes its row's (when the row says customFormat) or its
+// column's, as Excel shows it.
+function columnStyles(sheet: Document): { min: number; max: number; style: number }[] {
+  const cols = first(sheet, 'cols')
+  if (!cols) return []
+  return children(cols, 'col')
+    .filter((c) => c.hasAttribute('style'))
+    .map((c) => ({ min: Number(c.getAttribute('min')) - 1, max: Number(c.getAttribute('max')) - 1, style: Number(c.getAttribute('style')) }))
 }
 
 function sheetRecords(sheet: Document, ctx: SheetContext): RawRecord[] {
@@ -339,7 +355,10 @@ function sheetRecords(sheet: Document, ctx: SheetContext): RawRecord[] {
   // each row is as wide as its last filled cell, so one stray cell far to the right widens
   // only its own row; that is the grid the steps hold
   let gridCells = 0
+  const colStyles = columnStyles(sheet)
   for (const row of children(sheetData, 'row')) {
+    const customFormat = ['1', 'true'].includes(row.getAttribute('customFormat') ?? '')
+    const rowStyle = customFormat && row.hasAttribute('s') ? Number(row.getAttribute('s')) : null
     const r = Number(row.getAttribute('r'))
     line = Number.isInteger(r) && r > line ? r : line + 1
     const cells: [number, string][] = []
@@ -351,12 +370,14 @@ function sheetRecords(sheet: Document, ctx: SheetContext): RawRecord[] {
       if (ref && at === null) throw new Unreadable()
       col = at ?? col + 1
       if (col >= MAX_COLUMNS) throw new Unreadable()
-      const value = cellValue(c, ctx)
+      const own = c.getAttribute('s')
+      const style = own !== null ? Number(own) : (rowStyle ?? colStyles.find((cs) => col >= cs.min && col <= cs.max)?.style ?? 0)
+      const value = cellValue(c, style, ctx)
       if (value === '') continue
       chars += value.length
       if (chars > maxChars) throw new TooMany()
       cells.push([col, value])
-      if (value.trim() !== '') width = col + 1
+      if (value.trim() !== '') width = Math.max(width, col + 1)
     }
     if (width === 0) continue
     kept.push({ line, width, cells })
@@ -365,6 +386,8 @@ function sheetRecords(sheet: Document, ctx: SheetContext): RawRecord[] {
   }
   if (kept.length === 0) return []
   const width = tableWidth(kept)
+  // the rectangle the steps profile, header included
+  if (width * kept.length > maxCells) throw new TooMany()
   const records: RawRecord[] = []
   kept.forEach(({ line, width: own, cells }, i) => {
     const row = new Array<string>(i === 0 ? width : Math.min(own, width)).fill('')
@@ -375,18 +398,16 @@ function sheetRecords(sheet: Document, ctx: SheetContext): RawRecord[] {
   return records
 }
 
-// The table reaches the last column the header fills or enough data rows fill (2, or 5% of
-// them): a stray value far to the right is dropped instead of opening thousands of columns.
-// A sheet with fewer than two data rows keeps every cell.
+// The table reaches the last column the first row fills or at least two rows fill: a value
+// alone in its column outside the first row is a stray, dropped instead of opening thousands
+// of columns. A sheet with fewer than two data rows keeps every cell.
 function tableWidth(kept: { width: number; cells: [number, string][] }[]): number {
-  const data = kept.slice(1)
-  if (data.length < 2) return Math.max(...kept.map((k) => k.width))
-  const needed = Math.max(2, Math.ceil(data.length * 0.05))
+  if (kept.length < 3) return Math.max(...kept.map((k) => k.width))
   const filled = new Map<number, number>()
-  for (const row of data) {
+  for (const row of kept.slice(1)) {
     for (const [col, value] of row.cells) if (value.trim() !== '') filled.set(col, (filled.get(col) ?? 0) + 1)
   }
   let width = kept[0].width
-  for (const [col, count] of filled) if (count >= needed) width = Math.max(width, col + 1)
+  for (const [col, count] of filled) if (count >= 2) width = Math.max(width, col + 1)
   return width
 }

@@ -26,8 +26,8 @@ export function routeFile(file: File): FileRoute {
   if (name.endsWith('.csv') || type === 'text/csv') return 'csv'
   if (type === XLSX_TYPE) return 'xlsx'
   if (type === 'application/pdf' || type === 'text/plain' || type.startsWith('image/')) return 'statement'
-  // some systems report a workbook as a zip or a generic file: then its name decides
-  if (name.endsWith('.xlsx') && (type === 'application/zip' || GENERIC_TYPES.has(type))) return 'xlsx'
+  // some systems report a workbook as a zip, the old Excel type or a generic file: then its name decides
+  if (name.endsWith('.xlsx') && (type === 'application/zip' || type === 'application/vnd.ms-excel' || GENERIC_TYPES.has(type))) return 'xlsx'
   if (GENERIC_TYPES.has(type)) {
     if (name.endsWith('.pdf') || name.endsWith('.txt') || IMAGE_EXT.test(name)) return 'statement'
     return 'other'
