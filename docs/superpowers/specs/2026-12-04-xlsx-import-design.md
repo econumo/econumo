@@ -51,11 +51,19 @@ the file to the AI path — rejected, Excel needs no AI and would exclude AI-off
   strings, `t="str"` formula strings, booleans (`TRUE`/`FALSE`), errors (empty), numbers.
   Position from the cell reference (`B7`), so gaps stay gaps.
 - **Dates:** a number whose style (`xl/styles.xml` `cellXfs` → `numFmtId`) is a date format
-  — built-in ids 14–22 and 45–47, or a custom format containing day/month/year tokens outside
-  quotes/brackets — becomes `YYYY-MM-DD` (time dropped), honouring the 1904 date system
-  (`workbookPr date1904`). The wizard detects ISO dates already.
-- **Numbers:** the stored value as a plain decimal string with a dot (Excel stores the full
-  value; display rounding is not applied), so amounts are never rounded.
+  — built-in ids 14–17 and 22 (date and time), or a custom format containing day/year tokens,
+  or month tokens with no hour or second beside them, outside quotes/brackets — becomes
+  `YYYY-MM-DD` (time dropped), honouring the 1904 date system (`workbookPr date1904`). The
+  wizard detects ISO dates already.
+- **Times:** a time-only format (built-in 18–21 and 45–47, or a custom format with hour or
+  second tokens and no day/year: `m` next to `h` or `s` is minutes) is written as text,
+  `HH:MM` or `HH:MM:SS` when the format shows seconds, so such a column is never read as
+  dates; an elapsed format (`[h]:mm:ss`) counts hours past 24.
+- **Numbers:** written as Excel displays the stored value: 15 significant digits
+  (`Number(v.toPrecision(15))`), as a plain decimal with a dot and never an exponent. This
+  drops a computed amount's float noise (`59.970000000000006` → `59.97`) exactly as the sheet
+  shows it, while the display format (e.g. two decimals) is not applied, so amounts are never
+  rounded to it.
 - **Rows:** XML parsed with `DOMParser`. Fully empty rows are dropped; trailing empty columns
   trimmed; the first non-empty row is the header (the wizard's existing headerless-file
   logic still applies). `rawLines[i]` is the row as one CSV record (like

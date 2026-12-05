@@ -62,8 +62,8 @@ async function readFirstSheet(bytes: Uint8Array<ArrayBuffer>, limits: XlsxLimits
   const sheet = await xml(sheetPath)
   if (!sheet) throw new Unreadable()
   const shared = sharedStrings(await xml('xl/sharedStrings.xml'))
-  const dateStyles = dateStyleSet(await xml('xl/styles.xml'))
-  return sheetRecords(sheet, { shared, dateStyles, date1904, maxCells: limits.maxCells })
+  const formats = numberFormats(await xml('xl/styles.xml'))
+  return sheetRecords(sheet, { shared, formats, date1904, maxCells: limits.maxCells })
 }
 
 function byName(node: Document | Element, name: string): Element[] {
@@ -118,45 +118,66 @@ function sharedStrings(doc: Document | null): string[] {
   return children(root, 'si').map(stringItem)
 }
 
-const BUILTIN_DATES = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47])
+const BUILTIN_DATES = new Set([14, 15, 16, 17, 22])
+const BUILTIN_TIMES = new Map([
+  [18, { seconds: false, elapsed: false }],
+  [19, { seconds: true, elapsed: false }],
+  [20, { seconds: false, elapsed: false }],
+  [21, { seconds: true, elapsed: false }],
+  [45, { seconds: true, elapsed: false }],
+  [46, { seconds: true, elapsed: true }],
+  [47, { seconds: true, elapsed: false }],
+])
 
-export function isDateFormat(id: number, code: string | undefined): boolean {
-  if (BUILTIN_DATES.has(id)) return true
-  if (!code) return false
+export type NumberFormat = { kind: 'date' } | { kind: 'time'; seconds: boolean; elapsed: boolean }
+
+export function numberFormat(id: number, code: string | undefined): NumberFormat | null {
+  if (BUILTIN_DATES.has(id)) return { kind: 'date' }
+  const builtinTime = BUILTIN_TIMES.get(id)
+  if (builtinTime) return { kind: 'time', ...builtinTime }
+  if (!code) return null
+  const section = code.split(';')[0]
   // quoted text, [colour]/[$currency-locale]/[h] sections, and the character after \ (literal),
   // _ (a space as wide as it) or * (fill) are not tokens: `_-* #,##0.00\ _D_M_-` is an amount
-  const tokens = code
-    .split(';')[0]
+  const tokens = section
     .replace(/"[^"]*"/g, '')
     .replace(/\[[^\]]*\]/g, '')
     .replace(/[\\_*]./g, '')
     .toLowerCase()
-  if (/[dy]/.test(tokens)) return true
-  // a lone m is a month only away from hours and seconds (mm:ss, h:mm are durations)
-  return tokens.includes('m') && !/[hs]/.test(tokens)
+  if (/[dy]/.test(tokens)) return { kind: 'date' }
+  const elapsed = /\[(h+|m+|s+)\]/i.test(section)
+  // with an hour or a second beside it, m is minutes (h:mm, mm:ss); alone it is a month
+  if (/[hs]/.test(tokens) || elapsed) return { kind: 'time', seconds: /s/.test(tokens) || /\[s+\]/i.test(section), elapsed }
+  return tokens.includes('m') ? { kind: 'date' } : null
 }
 
-function dateStyleSet(doc: Document | null): Set<number> {
-  const dates = new Set<number>()
-  if (!doc) return dates
+function numberFormats(doc: Document | null): Map<number, NumberFormat> {
+  const formats = new Map<number, NumberFormat>()
+  if (!doc) return formats
   const codes = new Map<number, string>()
   for (const fmt of byName(doc, 'numFmt')) codes.set(Number(fmt.getAttribute('numFmtId')), fmt.getAttribute('formatCode') ?? '')
   const cellXfs = first(doc, 'cellXfs')
-  if (!cellXfs) return dates
+  if (!cellXfs) return formats
   children(cellXfs, 'xf').forEach((xf, index) => {
     const id = Number(xf.getAttribute('numFmtId') ?? '0')
-    if (isDateFormat(id, codes.get(id))) dates.add(index)
+    const format = numberFormat(id, codes.get(id))
+    if (format) formats.set(index, format)
   })
-  return dates
+  return formats
 }
 
-// Excel stores a number's full value (`1.25E-2`, `59.970000000000006`): it is written out as a
-// plain decimal by moving the point in the string, since Number() would round or re-emit
-// the exponent.
-export function plainNumber(stored: string): string {
-  const s = stored.trim()
+// The value Excel shows: it keeps 15 significant digits, so the float noise of a computed
+// amount (59.970000000000006) is gone, as in the sheet. Written as a plain decimal, never
+// with an exponent.
+export function excelNumber(stored: string): string {
+  const n = Number(stored)
+  if (stored.trim() === '' || !Number.isFinite(n)) return stored.trim()
+  return plainNumber(String(Number(n.toPrecision(15))))
+}
+
+function plainNumber(s: string): string {
   const m = /^([+-]?)(\d*)(?:\.(\d*))?[eE]([+-]?\d+)$/.exec(s)
-  if (!m) return s
+  if (!m) return s === '-0' ? '0' : s
   const [, sign, int, frac = '', exp] = m
   let digits = int + frac
   let point = int.length + Number(exp)
@@ -172,18 +193,34 @@ export function plainNumber(stored: string): string {
   return sign === '-' && /[1-9]/.test(value) ? `-${value}` : value
 }
 
+const pad = (n: number, w = 2) => String(n).padStart(w, '0')
+
+// a negative or absurd serial is not a date or time Excel can show: the number is kept
+const isSerial = (serial: number) => Number.isFinite(serial) && serial >= 0 && serial <= 2958465
+
 function serialToDate(stored: string, date1904: boolean): string {
   const serial = Number(stored)
-  // a negative or absurd serial is not a date Excel can show: the number is kept
-  if (!Number.isFinite(serial) || serial < 0 || serial > 2958465) return plainNumber(stored)
+  if (!isSerial(serial)) return excelNumber(stored)
   // half a millisecond: a time stored as 0.99999999999 of a day is the next midnight
   let days = Math.floor(serial + 0.5 / DAY_MS)
   if (date1904) days += DAYS_1904
   // the 1900 system has a 1900-02-29 that never was: days before it sit one later
   else if (days < 60) days += 1
   const date = new Date(EPOCH_1900 + days * DAY_MS)
-  const pad = (n: number, w = 2) => String(n).padStart(w, '0')
   return `${pad(date.getUTCFullYear(), 4)}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`
+}
+
+// A time of day reads as text (HH:MM or HH:MM:SS), so the column is never taken for dates;
+// an elapsed format ([h]:mm:ss) counts its hours past 24.
+function serialToTime(stored: string, format: { seconds: boolean; elapsed: boolean }): string {
+  const serial = Number(stored)
+  if (!isSerial(serial)) return excelNumber(stored)
+  let total = Math.round(serial * 86400)
+  if (!format.elapsed) total %= 86400
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const time = `${pad(hours)}:${pad(minutes)}`
+  return format.seconds ? `${time}:${pad(total % 60)}` : time
 }
 
 function columnIndex(ref: string): number | null {
@@ -196,7 +233,7 @@ function columnIndex(ref: string): number | null {
 
 interface SheetContext {
   shared: string[]
-  dateStyles: Set<number>
+  formats: Map<number, NumberFormat>
   date1904: boolean
   maxCells: number
 }
@@ -221,8 +258,10 @@ function cellValue(c: Element, ctx: SheetContext): string {
       return /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : v
     default: {
       if (v.trim() === '') return ''
-      const style = Number(c.getAttribute('s') ?? '0')
-      return ctx.dateStyles.has(style) ? serialToDate(v, ctx.date1904) : plainNumber(v)
+      const format = ctx.formats.get(Number(c.getAttribute('s') ?? '0'))
+      if (format?.kind === 'date') return serialToDate(v, ctx.date1904)
+      if (format?.kind === 'time') return serialToTime(v, format)
+      return excelNumber(v)
     }
   }
 }

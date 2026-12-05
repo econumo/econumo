@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { sheetXml, xlsxFile, zipBytes, deflateRaw, type WorkbookInput } from '@/test/xlsx'
 import type { ParsedFile } from './parse'
-import { isDateFormat, readXlsxFile } from './xlsx'
+import { excelNumber, numberFormat, readXlsxFile } from './xlsx'
 
 async function read(input: WorkbookInput, limits?: Parameters<typeof readXlsxFile>[1]) {
   return readXlsxFile(await xlsxFile(input), limits)
@@ -118,7 +120,7 @@ describe('readXlsxFile', () => {
     expect(file.rows).toEqual([['2026-11-05', '1']])
   })
 
-  it('keeps numbers exact, also in exponent form, never rounded to the display format', async () => {
+  it('writes numbers as Excel shows them: 15 significant digits, plain decimals, never the display rounding', async () => {
     const file = await parsed({
       numFmts: [{ id: 165, code: '#,##0.00\\ "zł"' }],
       xfs: [0, 2, 165],
@@ -128,8 +130,8 @@ describe('readXlsxFile', () => {
         '<row r="3"><c r="A3" s="2"><v>-1.25E-2</v></c><c r="B3"><v>59.970000000000006</v></c><c r="C3"><v>-2E0</v></c></row>',
     })
     expect(file.rows).toEqual([
-      ['1234.5678901234', '0.00000099999999999999995', '1500'],
-      ['-0.0125', '59.970000000000006', '-2'],
+      ['1234.5678901234', '0.000001', '1500'],
+      ['-0.0125', '59.97', '-2'],
     ])
   })
 
@@ -231,27 +233,91 @@ describe('readXlsxFile', () => {
   })
 })
 
-describe('isDateFormat', () => {
-  it('knows the built-in date formats', () => {
-    for (const id of [14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]) expect(isDateFormat(id, undefined)).toBe(true)
-    for (const id of [0, 1, 2, 3, 4, 9, 10, 11, 12, 13, 23, 44, 48, 49]) expect(isDateFormat(id, undefined)).toBe(false)
+describe('a workbook written by openpyxl', () => {
+  it('reads dates, amounts without float noise, non-ASCII text and only the first sheet', async () => {
+    const bytes = readFileSync(resolve(process.cwd(), 'src/features/csvImport/__fixtures__/openpyxl-statement.xlsx'))
+    const result = await readXlsxFile(new File([new Uint8Array(bytes)], 'openpyxl-statement.xlsx'))
+    expect(result).toMatchObject({
+      header: ['Buchungstag', 'Verwendungszweck', 'Betrag'],
+      rows: [
+        ['2026-11-03', 'Überweisung Miete', '-850'],
+        ['2026-11-14', 'Café Müller', '59.97'],
+        ['2026-11-28', 'Gehalt', '2500.5'],
+      ],
+      rowLines: [2, 3, 4],
+    })
+  })
+})
+
+describe('excelNumber', () => {
+  it.each([
+    ['59.970000000000006', '59.97'],
+    ['59.969999999999999', '59.97'],
+    ['-12.340000000000002', '-12.34'],
+    ['1234567.891', '1234567.891'],
+    ['0.1', '0.1'],
+    ['45000', '45000'],
+    ['1E-7', '0.0000001'],
+    ['1.5E-10', '0.00000000015'],
+    ['1E+21', '1000000000000000000000'],
+    ['1.2345678901234567E+25', '12345678901234600000000000'],
+    ['-0', '0'],
+    ['-1E-20', '-0.00000000000000000001'],
+  ])('%s -> %s', (stored, shown) => {
+    expect(excelNumber(stored)).toBe(shown)
+  })
+})
+
+describe('time-formatted numbers', () => {
+  it('read as HH:MM[:SS] text, built-in and custom; a date with a time keeps its date', async () => {
+    const file = await parsed({
+      numFmts: [
+        { id: 164, code: 'hh:mm' },
+        { id: 165, code: '[h]:mm:ss' },
+        { id: 166, code: 'dd.mm.yyyy hh:mm' },
+      ],
+      xfs: [0, 20, 21, 164, 165, 166, 22, 46],
+      columnStyles: { 0: 1, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7 },
+      rows: [
+        ['T20', 'T21', 'Custom', 'Elapsed', 'Stamp', 'B22', 'B46', 'Amount'],
+        [0.5, 0.75, 0.6041666666666666, 1.5, 46327.25, 46327.99, 0.0423611111111111, 1],
+        [0.999999999, 0.0000116, 0, 0.25, 46328, 46328.5, 2.0208333333333335, 2],
+      ],
+    })
+    expect(file.rows).toEqual([
+      ['12:00', '18:00:00', '14:30', '36:00:00', '2026-11-01', '2026-11-01', '01:01:00', '1'],
+      ['00:00', '00:00:01', '00:00', '06:00:00', '2026-11-02', '2026-11-02', '48:30:00', '2'],
+    ])
+  })
+})
+
+describe('numberFormat', () => {
+  it('knows the built-in date and time formats', () => {
+    for (const id of [14, 15, 16, 17, 22]) expect(numberFormat(id, undefined), String(id)).toEqual({ kind: 'date' })
+    for (const id of [18, 19, 20, 21, 45, 46, 47]) expect(numberFormat(id, undefined)?.kind, String(id)).toBe('time')
+    expect(numberFormat(46, undefined)).toEqual({ kind: 'time', seconds: true, elapsed: true })
+    expect(numberFormat(20, undefined)).toEqual({ kind: 'time', seconds: false, elapsed: false })
+    for (const id of [0, 1, 2, 3, 4, 9, 10, 11, 12, 13, 23, 44, 48, 49]) expect(numberFormat(id, undefined), String(id)).toBeNull()
   })
 
-  it('reads custom formats by their day, month and year tokens outside quotes, brackets and escapes', () => {
-    for (const code of ['dd.mm.yyyy', 'yyyy-mm-dd', 'd/m/yy', 'mmm yy', '[$-409]mmmm d, yyyy;@', 'dd/mm/yyyy hh:mm']) expect(isDateFormat(164, code), code).toBe(true)
+  it('reads custom formats by their tokens outside quotes, brackets and escapes', () => {
+    for (const code of ['dd.mm.yyyy', 'yyyy-mm-dd', 'd/m/yy', 'mmm yy', 'mmmm', '[$-409]mmmm d, yyyy;@', 'dd/mm/yyyy hh:mm'])
+      expect(numberFormat(164, code), code).toEqual({ kind: 'date' })
+    expect(numberFormat(164, 'h:mm')).toEqual({ kind: 'time', seconds: false, elapsed: false })
+    expect(numberFormat(164, 'mm:ss')).toEqual({ kind: 'time', seconds: true, elapsed: false })
+    expect(numberFormat(164, 'hh:mm:ss AM/PM')).toEqual({ kind: 'time', seconds: true, elapsed: false })
+    expect(numberFormat(164, '[h]:mm:ss')).toEqual({ kind: 'time', seconds: true, elapsed: true })
+    expect(numberFormat(164, '[mm]:ss')).toEqual({ kind: 'time', seconds: true, elapsed: true })
     for (const code of [
       '#,##0.00\\ "zł"',
       '_-* #,##0.00\\ _D_M_-;\\-* #,##0.00\\ _D_M_-;_-* "-"??\\ _D_M_-;_-@_-',
       '[$zł-415]\\ #,##0.00',
       '#,##0.00 "days"',
       '[Red]-#,##0.00',
-      '[h]:mm:ss',
-      'mm:ss',
-      'h:mm',
       '0.00E+00',
       '@',
       'General',
     ])
-      expect(isDateFormat(164, code), code).toBe(false)
+      expect(numberFormat(164, code), code).toBeNull()
   })
 })
