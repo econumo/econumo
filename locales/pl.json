@@ -330,9 +330,6 @@
     "language": {
       "menu_item": "Język"
     },
-    "import_csv": {
-      "menu_item": "Import CSV"
-    },
     "import_file": {
       "menu_item": "Import pliku"
     },
@@ -430,17 +427,18 @@
         "choose": "Wybierz plik",
         "choose_another": "Wybierz inny plik",
         "drop_here": "lub upuść go tutaj",
-        "hint": "Plik arkusza kalkulacyjnego (CSV), do 10 MB",
+        "hint": "Plik CSV lub Excel (.xlsx), do 10 MB",
         "ai_notice": "Aby rozpoznać kolumny, Econumo wysyła pierwszy wiersz pliku do AI.",
         "error": {
           "too_big": "Ten plik jest większy niż 10 MB",
+          "too_many_cells": "Ten arkusz kalkulacyjny jest za duży do importu. Spróbuj arkusza z mniejszą liczbą wierszy lub kolumn.",
           "empty": "Ten plik jest pusty",
-          "unreadable": "Nie udało się odczytać tego pliku jako arkusza kalkulacyjnego (CSV)",
-          "unsupported": "Nie można odczytać tego pliku. Wybierz plik PDF, zdjęcie (JPEG, PNG lub WebP), plik tekstowy lub CSV."
+          "unreadable": "Nie udało się odczytać tego pliku jako arkusza kalkulacyjnego (CSV lub Excel)",
+          "unsupported": "Nie można odczytać tego pliku. Wybierz plik PDF, zdjęcie (JPEG, PNG lub WebP), plik tekstowy, CSV lub Excel."
         },
         "none": "Brak pliku",
         "reading": "Czytanie pliku…",
-        "hint_statement": "CSV, PDF, zdjęcie wyciągu lub plik tekstowy"
+        "hint_statement": "CSV, Excel, PDF, zdjęcie wyciągu lub plik tekstowy"
       },
       "account": {
         "skipped": "{count} wiersz nie ma nazwy konta i zostanie pominięty | {count} wiersze nie mają nazwy konta i zostaną pominięte | {count} wierszy nie ma nazwy konta i zostanie pominiętych",
@@ -1720,12 +1718,11 @@
     },
     "import_step": {
       "heading": "Przenieś swoją historię",
-      "text": "Masz eksport CSV z banku lub innej aplikacji? Utworzy konta, kategorie i transakcje za jednym razem.",
-      "choose": "Wybierz plik CSV",
+      "text": "Masz eksport z banku lub innej aplikacji? Zaimportuj go, aby za jednym razem utworzyć konta, kategorie i transakcje.",
+      "choose": "Zaimportuj swoje dane",
       "no_file": "Nie mam",
       "drop_here": "lub upuść go tutaj",
-      "not_csv": "Tutaj można importować tylko pliki CSV.",
-      "hint_statement": "Może to być też PDF, zdjęcie wyciągu lub plik tekstowy: AI odczyta go po wyrażeniu zgody."
+      "not_csv": "Tutaj można importować tylko pliki CSV i Excel (.xlsx)."
     },
     "install_step": {
       "heading": "Econumo zawsze pod ręką",

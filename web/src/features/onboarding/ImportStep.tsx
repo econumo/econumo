@@ -57,7 +57,7 @@ export function ImportStep({ onDone, onSkip, onImportResult }: StepBodyProps) {
     const file = e.dataTransfer.files[0]
     if (!file) return
     const route = routeFile(file)
-    if (route !== 'csv' && !(route === 'statement' && statementsOffered)) {
+    if (route !== 'csv' && route !== 'xlsx' && !(route === 'statement' && statementsOffered)) {
       setNotCsv(true)
       return
     }
@@ -87,7 +87,6 @@ export function ImportStep({ onDone, onSkip, onImportResult }: StepBodyProps) {
         <span className="pointer-events-none">{t('onboarding.import_step.choose')}</span>
         <span aria-hidden className="pointer-events-none hidden text-xs sm:block">{t('onboarding.import_step.drop_here')}</span>
       </button>
-      {statementsOffered ? <p className="text-xs text-muted-foreground">{t('onboarding.import_step.hint_statement')}</p> : null}
       {day0.error != null && (
         <div className="flex items-center justify-between gap-4">
           <p role="alert" className="text-sm text-destructive">

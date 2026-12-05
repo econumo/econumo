@@ -4,10 +4,12 @@ import type { CurrencyListItemDto } from '@/api/dto/currency'
 import { usableCurrencies } from '@/features/currencies/selectable'
 import type { WizardAnswers } from './prepare'
 import { decodeBytes, MAX_FILE_SIZE, type ParsedFile } from './parse'
+import { XLSX_TYPE } from './xlsx'
 
-export const STATEMENT_ACCEPT = '.csv,text/csv,.pdf,application/pdf,.txt,text/plain,image/*'
+export const TABLE_ACCEPT = `.csv,text/csv,.xlsx,${XLSX_TYPE}`
+export const STATEMENT_ACCEPT = `${TABLE_ACCEPT},.pdf,application/pdf,.txt,text/plain,image/*`
 
-export type FileRoute = 'csv' | 'statement' | 'other'
+export type FileRoute = 'csv' | 'xlsx' | 'statement' | 'other'
 
 const IMAGE_EXT = /\.(heic|heif|jpe?g|png|webp)$/i
 const MAX_LONG_SIDE = 2400
@@ -22,7 +24,10 @@ export function routeFile(file: File): FileRoute {
   const type = file.type.toLowerCase()
   // some systems report a CSV as text/plain: its name wins
   if (name.endsWith('.csv') || type === 'text/csv') return 'csv'
+  if (type === XLSX_TYPE) return 'xlsx'
   if (type === 'application/pdf' || type === 'text/plain' || type.startsWith('image/')) return 'statement'
+  // some systems report a workbook as a zip, the old Excel type or a generic file: then its name decides
+  if (name.endsWith('.xlsx') && (type === 'application/zip' || type === 'application/vnd.ms-excel' || GENERIC_TYPES.has(type))) return 'xlsx'
   if (GENERIC_TYPES.has(type)) {
     if (name.endsWith('.pdf') || name.endsWith('.txt') || IMAGE_EXT.test(name)) return 'statement'
     return 'other'

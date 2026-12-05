@@ -330,9 +330,6 @@
     "language": {
       "menu_item": "Sprache"
     },
-    "import_csv": {
-      "menu_item": "CSV importieren"
-    },
     "import_file": {
       "menu_item": "Datei importieren"
     },
@@ -430,17 +427,18 @@
         "choose": "Datei auswählen",
         "choose_another": "Andere Datei auswählen",
         "drop_here": "oder hier ablegen",
-        "hint": "Eine Tabellendatei (CSV), bis zu 10 MB",
+        "hint": "Eine CSV- oder Excel-Datei (.xlsx), bis zu 10 MB",
         "ai_notice": "Damit Econumo die Spalten erkennt, wird die erste Zeile der Datei an die KI gesendet.",
         "error": {
           "too_big": "Diese Datei ist größer als 10 MB",
+          "too_many_cells": "Diese Tabelle ist zu groß für den Import. Versuchen Sie es mit einem Blatt mit weniger Zeilen oder Spalten.",
           "empty": "Diese Datei ist leer",
-          "unreadable": "Diese Datei konnte nicht als Tabelle (CSV) gelesen werden",
-          "unsupported": "Diese Datei kann nicht gelesen werden. Wählen Sie eine PDF-Datei, ein Foto (JPEG, PNG oder WebP), eine Textdatei oder eine CSV-Datei."
+          "unreadable": "Diese Datei konnte nicht als Tabelle (CSV oder Excel) gelesen werden",
+          "unsupported": "Diese Datei kann nicht gelesen werden. Wählen Sie eine PDF-Datei, ein Foto (JPEG, PNG oder WebP), eine Textdatei, eine CSV- oder eine Excel-Datei."
         },
         "none": "Noch keine Datei",
         "reading": "Datei wird gelesen…",
-        "hint_statement": "CSV, PDF, ein Foto eines Kontoauszugs oder eine Textdatei"
+        "hint_statement": "CSV, Excel, PDF, ein Foto eines Kontoauszugs oder eine Textdatei"
       },
       "account": {
         "skipped": "{count} Zeile hat keinen Kontonamen und wird übersprungen | {count} Zeilen haben keinen Kontonamen und werden übersprungen",
@@ -1720,12 +1718,11 @@
     },
     "import_step": {
       "heading": "Bringen Sie Ihre Historie mit",
-      "text": "Haben Sie einen CSV-Export Ihrer Bank oder einer anderen App? Er legt Konten, Kategorien und Buchungen in einem Schritt an.",
-      "choose": "CSV-Datei auswählen",
+      "text": "Haben Sie einen Export Ihrer Bank oder einer anderen App? Importieren Sie ihn, um Konten, Kategorien und Buchungen in einem Schritt anzulegen.",
+      "choose": "Daten importieren",
       "no_file": "Ich habe keine",
       "drop_here": "oder hier ablegen",
-      "not_csv": "Hier können nur CSV-Dateien importiert werden.",
-      "hint_statement": "Ein PDF, ein Foto eines Kontoauszugs oder eine Textdatei geht auch: Die KI liest die Datei, sobald Sie zustimmen."
+      "not_csv": "Hier können nur CSV- und Excel-Dateien (.xlsx) importiert werden."
     },
     "install_step": {
       "heading": "Econumo immer griffbereit",

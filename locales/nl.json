@@ -330,9 +330,6 @@
     "language": {
       "menu_item": "Taal"
     },
-    "import_csv": {
-      "menu_item": "CSV importeren"
-    },
     "import_file": {
       "menu_item": "Bestand importeren"
     },
@@ -430,17 +427,18 @@
         "choose": "Kies een bestand",
         "choose_another": "Kies een ander bestand",
         "drop_here": "of sleep het hierheen",
-        "hint": "Een spreadsheetbestand (CSV), tot 10 MB",
+        "hint": "Een CSV- of Excel-bestand (.xlsx), tot 10 MB",
         "ai_notice": "Om de kolommen te herkennen, stuurt Econumo de eerste regel van het bestand naar de AI.",
         "error": {
           "too_big": "Dit bestand is groter dan 10 MB",
+          "too_many_cells": "Deze spreadsheet is te groot om te importeren. Probeer een blad met minder rijen of kolommen.",
           "empty": "Dit bestand is leeg",
-          "unreadable": "Dit bestand kon niet als spreadsheet (CSV) worden gelezen",
-          "unsupported": "Dit bestand kan niet worden gelezen. Kies een pdf, een foto (JPEG, PNG of WebP), een tekstbestand of een csv."
+          "unreadable": "Dit bestand kon niet als spreadsheet (CSV of Excel) worden gelezen",
+          "unsupported": "Dit bestand kan niet worden gelezen. Kies een pdf, een foto (JPEG, PNG of WebP), een tekstbestand, een csv of een Excel-bestand."
         },
         "none": "Nog geen bestand",
         "reading": "Uw bestand wordt gelezen…",
-        "hint_statement": "CSV, PDF, een foto van een afschrift of een tekstbestand"
+        "hint_statement": "CSV, Excel, PDF, een foto van een afschrift of een tekstbestand"
       },
       "account": {
         "skipped": "{count} regel heeft geen rekeningnaam en wordt overgeslagen | {count} regels hebben geen rekeningnaam en worden overgeslagen",
@@ -1720,12 +1718,11 @@
     },
     "import_step": {
       "heading": "Neem uw geschiedenis mee",
-      "text": "Hebt u een CSV-export van uw bank of een andere app? Die maakt rekeningen, categorieën en transacties in één keer aan.",
-      "choose": "Kies een CSV-bestand",
+      "text": "Hebt u een export van uw bank of een andere app? Importeer die om rekeningen, categorieën en transacties in één keer aan te maken.",
+      "choose": "Uw gegevens importeren",
       "no_file": "Ik heb er geen",
       "drop_here": "of sleep het hierheen",
-      "not_csv": "Hier kunnen alleen CSV-bestanden worden geïmporteerd.",
-      "hint_statement": "Een PDF, een foto van een afschrift of een tekstbestand kan ook: de AI leest het zodra u akkoord gaat."
+      "not_csv": "Hier kunnen alleen CSV- en Excel-bestanden (.xlsx) worden geïmporteerd."
     },
     "install_step": {
       "heading": "Econumo altijd binnen handbereik",

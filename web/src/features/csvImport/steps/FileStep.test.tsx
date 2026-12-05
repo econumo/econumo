@@ -6,18 +6,18 @@ import { FileStep } from './FileStep'
 const base = { fileName: null, error: null, onFile: () => {} }
 
 describe('FileStep', () => {
-  it('passes accept to the input and defaults to csv', () => {
+  it('passes accept to the input and defaults to CSV and Excel', () => {
     const { rerender } = render(<FileStep {...base} />)
-    expect(screen.getByLabelText('Choose a file')).toHaveAttribute('accept', '.csv,text/csv')
+    expect(screen.getByLabelText('Choose a file')).toHaveAttribute('accept', '.csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     rerender(<FileStep {...base} accept=".csv,.pdf" />)
     expect(screen.getByLabelText('Choose a file')).toHaveAttribute('accept', '.csv,.pdf')
   })
 
   it('swaps the hint for statements', () => {
     const { rerender } = render(<FileStep {...base} />)
-    expect(screen.getByText('A spreadsheet file (CSV), up to 10 MB')).toBeInTheDocument()
+    expect(screen.getByText('A CSV or Excel (.xlsx) file, up to 10 MB')).toBeInTheDocument()
     rerender(<FileStep {...base} statements />)
-    expect(screen.getByText('CSV, PDF, a photo of a statement or a text file')).toBeInTheDocument()
+    expect(screen.getByText('CSV, Excel, PDF, a photo of a statement or a text file')).toBeInTheDocument()
   })
 
   it('renders the server error and the unsupported error in the alert', () => {
@@ -25,6 +25,8 @@ describe('FileStep', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('The AI is busy')
     rerender(<FileStep {...base} error="unsupported" />)
     expect(screen.getByRole('alert')).toHaveTextContent("This file can't be read.")
+    rerender(<FileStep {...base} error="too_many_cells" />)
+    expect(screen.getByRole('alert')).toHaveTextContent('This spreadsheet is too large to import. Try a sheet with fewer rows or columns.')
   })
 
   it('offers Cancel while reading', async () => {

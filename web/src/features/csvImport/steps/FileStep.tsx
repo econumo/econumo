@@ -5,8 +5,9 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { InfoBox } from '@/components/InfoBox'
 import { Button } from '@/components/ui/button'
+import { TABLE_ACCEPT } from '../statement'
 
-export type FileError = 'too_big' | 'empty' | 'unreadable' | 'unsupported'
+export type FileError = 'too_big' | 'too_many_cells' | 'empty' | 'unreadable' | 'unsupported'
 
 interface FileStepProps {
   /** the loaded file's name, null before one is loaded */
@@ -31,7 +32,7 @@ export function FileStep({
   error,
   aiNotice = false,
   onFile,
-  accept = '.csv,text/csv',
+  accept = TABLE_ACCEPT,
   statements = false,
   serverError = null,
   onCancelReading,

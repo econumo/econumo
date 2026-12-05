@@ -330,9 +330,6 @@
     "language": {
       "menu_item": "Idioma"
     },
-    "import_csv": {
-      "menu_item": "Importar CSV"
-    },
     "import_file": {
       "menu_item": "Importar archivo"
     },
@@ -430,17 +427,18 @@
         "choose": "Elegir un archivo",
         "choose_another": "Elegir otro archivo",
         "drop_here": "o suéltalo aquí",
-        "hint": "Un archivo de hoja de cálculo (CSV), hasta 10 MB",
+        "hint": "Un archivo CSV o Excel (.xlsx), hasta 10 MB",
         "ai_notice": "Para reconocer las columnas, Econumo envía la primera fila del archivo a la IA.",
         "error": {
           "too_big": "Este archivo supera los 10 MB",
+          "too_many_cells": "Esta hoja de cálculo es demasiado grande para importarla. Prueba con una hoja con menos filas o columnas.",
           "empty": "Este archivo está vacío",
-          "unreadable": "Este archivo no se pudo leer como hoja de cálculo (CSV)",
-          "unsupported": "No se puede leer este archivo. Elige un PDF, una foto (JPEG, PNG o WebP), un archivo de texto o un CSV."
+          "unreadable": "Este archivo no se pudo leer como hoja de cálculo (CSV o Excel)",
+          "unsupported": "No se puede leer este archivo. Elige un PDF, una foto (JPEG, PNG o WebP), un archivo de texto, un CSV o un archivo de Excel."
         },
         "none": "Aún no hay archivo",
         "reading": "Leyendo tu archivo…",
-        "hint_statement": "CSV, PDF, una foto de un extracto o un archivo de texto"
+        "hint_statement": "CSV, Excel, PDF, una foto de un extracto o un archivo de texto"
       },
       "account": {
         "skipped": "{count} fila no tiene nombre de cuenta y se omitirá | {count} filas no tienen nombre de cuenta y se omitirán",
@@ -1720,12 +1718,11 @@
     },
     "import_step": {
       "heading": "Trae tu historial",
-      "text": "¿Tienes una exportación CSV de tu banco u otra app? Crea cuentas, categorías y transacciones de una sola vez.",
-      "choose": "Elegir un archivo CSV",
+      "text": "¿Tienes una exportación de tu banco u otra app? Impórtala para crear cuentas, categorías y transacciones de una sola vez.",
+      "choose": "Importar tus datos",
       "no_file": "No tengo ninguno",
       "drop_here": "o suéltalo aquí",
-      "not_csv": "Aquí solo se pueden importar archivos CSV.",
-      "hint_statement": "También sirve un PDF, una foto de un extracto o un archivo de texto: la IA lo lee cuando des tu permiso."
+      "not_csv": "Aquí solo se pueden importar archivos CSV y Excel (.xlsx)."
     },
     "install_step": {
       "heading": "Econumo a un toque",
