@@ -38,6 +38,16 @@ rework.
 
 - Reminders for upcoming payments regardless of balance (decided: not now).
 - Web push, email or any channel other than Inbox and Telegram.
+
+### One channel per installation (decided 2026-12-05)
+
+The operator chooses ONE external channel for the whole installation; users
+never pick between channels. Telegram is the first and only one built now
+(enabled by `ECONUMO_TELEGRAM_BOT_TOKEN`). The cloud (app.econumo.com) will use
+web push only and does not configure a bot; until web push exists, cloud users
+get the Inbox section only. When web push is added, an explicit channel setting
+replaces "token present", and the two are never active together. The Inbox
+section is not a channel and is always on.
 - Notifications about anything else (budgets over plan, import problems, debts).
 - Per-account or per-payment settings.
 - Telegram group chats; private chats only.
@@ -68,7 +78,7 @@ holds the warning. "At most once" wins over "at least once".
 ## Approaches
 
 1. **Server decides and records (chosen).** A background job projects every
-   watched account's balance over the next N days in the owner's timezone and
+   watched account's balance over the next N days in each recipient's timezone and
    reconciles one warning row per uncovered payment. A dispatcher delivers new
    rows to connected channels. The Inbox lists the same rows. One source of
    truth; a new channel is one more `Sender`.
@@ -89,18 +99,22 @@ home servers.
 
 ### Which accounts, who is told
 
-Accounts the user OWNS, not deleted, not in one of the user's hidden folders.
-The owner is told about every payment on the account, whoever entered it (a
-partner's rent on my joint account concerns my account). Members of a shared
-account are not warned in v1.
+Every user with WRITE access to the account is told (decided 2026-12-05): the
+owner and every member whose accepted share lets them add transactions (the
+same rule the SPA's `canWriteToAccount` uses; read-only members are not told).
+Each recipient is judged on their own: the account must not be deleted and not
+be in one of THAT user's hidden folders, and their own rule, look-ahead and
+notification hour apply. A recipient is told about every payment on the
+account, whoever entered it. Each recipient has their own warning row (own
+dismissal, own Telegram message).
 
-Eligibility (rule on, account owned and not deleted, not hidden, payment within
+Eligibility (rule on, write access, account not deleted, not hidden, payment within
 the window) is checked at reconciliation, again when the Inbox lists rows, and
 again right before each send. A row that stops being eligible is resolved.
 
 ### Clock
 
-Each reconciliation captures ONE instant and the owner's stored timezone
+Each reconciliation captures ONE instant and the recipient's stored timezone
 (`users.timezone`, UTC when unset or invalid). `today` is the local calendar
 date at that instant. All date bounds are calendar midnights in the repo's
 wall-clock convention (the same one account balances and recurring dates use),
@@ -138,7 +152,7 @@ cover the last included day at 23:59 local and a DST change.
 4. Walk the events with a running balance. A **payment** is an event with a
    strictly negative delta that is either a template occurrence (not overdue)
    or a real transaction ENTERED IN ADVANCE: dated after today, or dated today
-   but created (owner tz) before today. Money spent today and entered today
+   but created (recipient tz) before today. Money spent today and entered today
    (a coffee, an account's opening-balance correction, which is dated at
    creation) reduces the running balance but is history, not an upcoming
    payment, and never gets a warning. A payment is **uncovered** when the running balance
@@ -151,7 +165,7 @@ cover the last included day at 23:59 local and a DST change.
    warning of their own: the Inbox "Due" section already asks about them.
    Accepted limitation: account balance corrections carry no marker; one dated
    at creation counts as history, but if a browser in a timezone ahead of the
-   owner's stored one dates it tomorrow it can be warned about once.
+   recipient's stored one dates it tomorrow it can be warned about once.
 6. A real debit entered in advance and dated today stays a payment all of
    today (a direct debit can land in the evening); from tomorrow it is
    history. Accepted gap: a debit entered after the window closes and dated
@@ -187,7 +201,7 @@ cover the last included day at 23:59 local and a DST change.
   the lease stops all three loops and retries acquiring every 30 s. This is
   what makes a deploy overlap safe; there is no further per-row versioning.
 - Every 5 minutes the reconciler processes users one at a time: users with
-  the rule on and at least one owned account, plus users holding candidate or
+  the rule on and at least one account they can write to, plus users holding candidate or
   active rows (so ineligible rows get resolved too). It reads a user's inputs
   in ONE transaction that gives a consistent snapshot (SQLite: one read
   transaction; PostgreSQL: `REPEATABLE READ`), then writes the outcome in a
@@ -218,7 +232,7 @@ cover the last included day at 23:59 local and a DST change.
 ### Timing
 
 - Setting: **notification hour**, 5-21, default 9. Window `[hour:00, 22:00)`
-  in the owner's timezone, half-open. Candidates may be found at any hour;
+  in the recipient's timezone, half-open. Candidates may be found at any hour;
   they are promoted to active warnings only inside the window. Every send is
   rechecked against the window immediately before the network call.
 - A pending delivery outside the window waits for the next window.
@@ -231,7 +245,7 @@ cover the last included day at 23:59 local and a DST change.
 
 - **Inbox** (authoritative, always on): a "Low balance" section placed before
   "Due". Each row: account, payment name (payee, else category, else
-  description; a transfer "to <recipient account>" when the owner can see that
+  description; a transfer "to <recipient account>" when the recipient can see that
   account, else "Transfer" with no name), amount, date ("today", "tomorrow",
   date), needed amount in red. Tapping opens the account page; real
   transactions scroll to their date (the page's existing initial scroll
@@ -244,7 +258,7 @@ cover the last included day at 23:59 local and a DST change.
   window send). Plain text, user's language, with a link to the Inbox built
   from the parsed `ECONUMO_URL` scheme+host+path only (no userinfo, query or
   fragment), omitted when `ECONUMO_URL` is unset. Names follow the same rules
-  as the Inbox (owner's authorized view; hidden recipient -> "Transfer").
+  as the Inbox (recipient's authorized view; hidden recipient -> "Transfer").
   Every variable text (account, payee, category, description) is cut to 64
   characters with an ellipsis, so a message stays far below Telegram's 4096
   characters; amount, date and needed amount are never shortened. If the
@@ -449,7 +463,7 @@ Telegram client are injected; tests use fakes.
   resolved through the caller's authorized view (hidden recipient ->
   `null`, the SPA shows "Transfer"). The read re-validates each row: the live
   transaction (or template occurrence) must still exist and still take money
-  from the warned account, which the caller still owns; otherwise the whole
+  from the warned account, which the caller can still write to; otherwise the whole
   item is omitted (the next reconciliation resolves it). The Inbox Retry action refetches this
   query too.
 - `POST /api/v1/notification/dismiss-notification`: `{id}`, scoped to the
