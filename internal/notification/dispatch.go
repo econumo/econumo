@@ -49,7 +49,7 @@ type sendJob struct {
 
 // DispatchOnce sends the deliveries due at now, each claimed right before its
 // send in a transaction that starts with fence and re-checks the warning
-// against a fresh projection at the clock's current time.
+// against a projection read just before, at the clock's current time.
 func (s *Service) DispatchOnce(ctx context.Context, now time.Time, fence func(context.Context) error) error {
 	sender := s.senders[model.ChannelTelegram]
 	if sender == nil {
@@ -111,18 +111,21 @@ func (s *Service) timeNow(fallback time.Time) time.Time {
 func (s *Service) dispatchOne(ctx context.Context, sender Sender, bot telegram.Bot, d model.Delivery, now time.Time, fence func(context.Context) error) (stop bool, err error) {
 	claimID := vo.NewId().String()
 	var job *sendJob
-	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
-		if err := fence(ctx); err != nil {
+	snap, err := s.readDispatchSnapshot(ctx, d.NotificationID, now)
+	if err == nil {
+		err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+			if err := fence(ctx); err != nil {
+				return err
+			}
+			ok, err := s.repo.ClaimDelivery(ctx, d.NotificationID, d.Channel, claimID, now, now.Add(claimDuration))
+			if err != nil || !ok {
+				return err
+			}
+			d.ClaimID = claimID
+			job, err = s.prepare(ctx, d, bot, now, snap)
 			return err
-		}
-		ok, err := s.repo.ClaimDelivery(ctx, d.NotificationID, d.Channel, claimID, now, now.Add(claimDuration))
-		if err != nil || !ok {
-			return err
-		}
-		d.ClaimID = claimID
-		job, err = s.prepare(ctx, d, bot, now)
-		return err
-	})
+		})
+	}
 	if err != nil && !errors.Is(err, ErrLeaseLost) && ctx.Err() == nil {
 		if derr := s.deferFailing(ctx, d, now, fence); derr != nil {
 			return false, errors.Join(err, derr)
@@ -192,9 +195,48 @@ func (s *Service) deferFailing(ctx context.Context, d model.Delivery, now time.T
 	})
 }
 
+// dispatchSnapshot is a warning's account re-projected right before its
+// claim. It is read in its own snapshot because the claim transaction is
+// READ COMMITTED on PostgreSQL: there the opening balance, the window and the
+// templates would each see their own commits, and a payment redated between
+// two reads could be counted twice or not at all.
+type dispatchSnapshot struct {
+	userID, accountID vo.Id
+	key               identity
+	view              recipientView
+	uncovered         []Uncovered
+}
+
+// readDispatchSnapshot answers nil when the warning is gone.
+func (s *Service) readDispatchSnapshot(ctx context.Context, id vo.Id, now time.Time) (*dispatchSnapshot, error) {
+	var snap *dispatchSnapshot
+	err := s.tx.WithReadSnapshot(ctx, func(ctx context.Context) error {
+		n, err := s.repo.Get(ctx, id)
+		var nf *errs.NotFoundError
+		if errors.As(err, &nf) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		view, inputs, err := s.readInputs(ctx, n.UserID, now, &n.AccountID)
+		if err != nil {
+			return err
+		}
+		snap = &dispatchSnapshot{userID: n.UserID, accountID: n.AccountID, key: identityOf(n), view: view}
+		if len(inputs) > 0 {
+			snap.uncovered = Project(inputs[0])
+		}
+		return nil
+	})
+	return snap, err
+}
+
 // prepare runs inside the claim transaction. It settles a delivery that must
-// not be sent now and returns nil, or returns the message to send.
-func (s *Service) prepare(ctx context.Context, d model.Delivery, bot telegram.Bot, now time.Time) (*sendJob, error) {
+// not be sent now and returns nil, or returns the message to send. The
+// projection comes from snap; the row, its link and the window are checked
+// here, under the row lock.
+func (s *Service) prepare(ctx context.Context, d model.Delivery, bot telegram.Bot, now time.Time, snap *dispatchSnapshot) (*sendJob, error) {
 	settle := func(status model.DeliveryStatus, next time.Time, errorKind string) (*sendJob, error) {
 		d.Status, d.NextAttemptAt = status, next
 		if errorKind != "" {
@@ -229,10 +271,12 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, bot telegram.Bo
 	if link == nil || !link.ID.Equal(d.LinkID) || link.BotID != bot.ID {
 		return skip("link")
 	}
-	view, inputs, err := s.readInputs(ctx, n.UserID, now, &n.AccountID)
-	if err != nil {
-		return nil, err
+	// A rekey or a move committed after the snapshot: project again next time
+	// rather than judge this row by another payment or account.
+	if snap == nil || !snap.userID.Equal(n.UserID) || !snap.accountID.Equal(n.AccountID) || snap.key != identityOf(n) {
+		return wait(now)
 	}
+	view := snap.view
 	if n.PaymentDate == nil || n.PaymentDate.Before(view.today) {
 		return skip("past")
 	}
@@ -245,12 +289,10 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, bot telegram.Bo
 
 	var found uncoveredOn
 	uncovered := false
-	if len(inputs) > 0 {
-		for _, u := range Project(inputs[0]) {
-			if (identity{kind: u.Kind, id: u.ID, dueAtKey: u.DueAtKey}) == identityOf(n) {
-				found, uncovered = uncoveredOn{account: n.AccountID, u: u}, true
-				break
-			}
+	for _, u := range snap.uncovered {
+		if (identity{kind: u.Kind, id: u.ID, dueAtKey: u.DueAtKey}) == identityOf(n) {
+			found, uncovered = uncoveredOn{account: n.AccountID, u: u}, true
+			break
 		}
 	}
 	if decide(n, found, uncovered, now, view) == save {

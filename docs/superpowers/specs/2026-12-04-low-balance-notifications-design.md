@@ -415,7 +415,13 @@ than a day are deleted.
   account from a fresh snapshot, that the payment still exists, still belongs
   to the warned account, and is still uncovered (a top-up or a moved payment
   between promotion and send resolves the row instead of sending). The
-  needed amount in the message comes from this fresh projection.
+  needed amount in the message comes from this fresh projection. The
+  projection is read just before the claim in one read snapshot (PostgreSQL
+  `REPEATABLE READ`; the claim transaction itself is `READ COMMITTED`, where
+  the opening balance and the window could see different commits); the claim
+  transaction then checks that the locked row still has the same user,
+  account and identity, and otherwise puts the delivery back for the next
+  pass.
 - Outcomes:
   - confirmed `200`: `sent` (status write fenced by `claim_id`; if that write
     fails it is retried in memory, never re-sent);
