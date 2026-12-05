@@ -1388,6 +1388,109 @@ describe('the schedule request', () => {
     await waitFor(() => expect(getOps()).toHaveLength(0))
   })
 
+  describe('the kept flag carries the unanswered tap\'s time', () => {
+    const T0 = Date.UTC(2026, 11, 5, 10, 0, 0)
+    let now = T0
+
+    // tap 1 at T0 gets no response; tap 2 at T0+9min is refused with a 400
+    async function unansweredThenRefused(user: ReturnType<typeof userEvent.setup>) {
+      setToken('tok', 'u1')
+      await loadPendingWrites('u1')
+      await mutate((ops) => settleRefused(
+        addChange(ops, { kind: 'limit', budgetId: 'b', elementId: 'e', period: '2026-11-01', amount: '1' }, { key: 'k', seq: 1 }), 'k', 'refused'))
+      localStorage.setItem('econumo.query-cache', '{"stale":"finances"}')
+      let attempts = 0
+      server.use(
+        ...finishHandlers(),
+        http.post('*/api/v1/user/schedule-user-deletion', () => {
+          attempts++
+          return attempts === 1
+            ? HttpResponse.error()
+            : HttpResponse.json({ success: false, message: 'The confirmation code is not valid.', code: 400, errors: {} }, { status: 400 })
+        }),
+        http.get('*/api/v1/secure', () =>
+          HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 })),
+      )
+      renderPage()
+      await schedule(user)
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
+      expect(localStorage.getItem(CLEANUP_KEY)).toBe(String(T0))
+      now = T0 + 9 * 60_000
+      await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('The confirmation code is not valid.')
+      expect(attempts).toBe(2)
+      expect(localStorage.getItem(CLEANUP_KEY)).toBe(String(T0))
+    }
+
+    beforeEach(() => {
+      now = T0
+      vi.spyOn(Date, 'now').mockImplementation(() => now)
+    })
+
+    it('a 401 more than 10 minutes after the unanswered tap is an ordinary expiry', async () => {
+      const user = userEvent.setup()
+      await unansweredThenRefused(user)
+      now = T0 + 11 * 60_000
+      await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=expired'))
+      expect(assign).not.toHaveBeenCalledWith('/login?reason=deletion-scheduled')
+      expect(localStorage.getItem('econumo.query-cache')).toBe('{"stale":"finances"}')
+      expect(getOps()).toHaveLength(1)
+    })
+
+    it('a 401 within 10 minutes of the unanswered tap still runs the clean-up', async () => {
+      const user = userEvent.setup()
+      await unansweredThenRefused(user)
+      now = T0 + 9 * 60_000 + 30_000
+      await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+      expect(localStorage.getItem('token')).toBeNull()
+    })
+
+    it('a new code sent after the refusal drops the flag: the account was not marked', async () => {
+      const user = userEvent.setup()
+      await unansweredThenRefused(user)
+      await user.type(screen.getByLabelText('Password'), 'secret123')
+      await user.click(screen.getByRole('button', { name: 'Send confirmation code' }))
+      await screen.findByLabelText('Confirmation code')
+      expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+      await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=expired'))
+      expect(assign).not.toHaveBeenCalledWith('/login?reason=deletion-scheduled')
+      expect(getOps()).toHaveLength(1)
+    })
+  })
+
+  // the server can refuse on its attempt limits before it reads the confirmed request
+  it('a 429 stays on the finish step; a second tap sends the same code', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      ...finishHandlers(),
+      http.post('*/api/v1/user/schedule-user-deletion', async ({ request }) => {
+        bodies.push(await request.json())
+        return bodies.length === 1
+          ? HttpResponse.json({ success: false, message: 'Too many attempts. Try again later.', code: 429, errors: {} }, { status: 429 })
+          : okEnvelope()
+      }),
+    )
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await schedule(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts. Try again later.')
+    expect(screen.getByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
+    expect(screen.getByText('Your transactions were downloaded.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schedule deletion' })).toBeEnabled())
+    expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+    expect(assign).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(bodies).toEqual([{ code: '482913' }, { code: '482913' }])
+  })
+
   it('a 502 keeps the flag and the finish step: the mark may have committed behind the proxy', async () => {
     server.use(
       ...finishHandlers(),

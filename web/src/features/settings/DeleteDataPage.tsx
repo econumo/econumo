@@ -60,6 +60,22 @@ function clearCleanupFlag(): void {
   }
 }
 
+function readCleanupFlag(): string | null {
+  try {
+    return localStorage.getItem(DELETION_CLEANUP_KEY)
+  } catch {
+    return null
+  }
+}
+
+function restoreCleanupFlag(raw: string): void {
+  try {
+    localStorage.setItem(DELETION_CLEANUP_KEY, raw)
+  } catch {
+    // without storage the interceptor cannot finish an interrupted clean-up
+  }
+}
+
 // a blank accountId means every accessible account to the server, so only owned ids go out
 function ownedAccountIds(accounts: { id: Id; owner: { id: Id } }[] | undefined, userId: Id | undefined): Id[] {
   return (accounts ?? []).filter((a) => a.owner.id === userId).map((a) => a.id)
@@ -171,6 +187,9 @@ export function DeleteDataPage() {
           // nothing later needs it, and a restart must ask for it afresh
           setPassword('')
           setPasswordError(undefined)
+          // This session answered, so no earlier final request marked the account
+          // (a mark revokes it), and the new request row refuses a late one.
+          clearCleanupFlag()
           setPhase('code')
         },
         onError: (err) => {
@@ -232,6 +251,7 @@ export function DeleteDataPage() {
     // attempt that got no response survives a reload, and means that attempt's
     // mark may have committed.
     const earlierAttemptPending = deletionConfirmPending()
+    const earlierFlag = earlierAttemptPending ? readCleanupFlag() : null
     // Set before sending: if this tab dies between the server's commit and the
     // response, the next 401 still clears what this browser holds.
     setCleanupFlag()
@@ -254,13 +274,21 @@ export function DeleteDataPage() {
       // Only a definite refusal of a first attempt clears the flag: without a
       // response, or with a 5xx (a proxy's 502/504 can arrive after the commit),
       // the mark may exist. After an attempt that got no response, a refusal
-      // can be that attempt's own consumed request, so the flag stays and the
-      // next 401 finishes the clean-up.
+      // can be that attempt's own consumed request, so the flag goes back to
+      // that attempt's time (its window ends 10 minutes after it) and the next
+      // 401 within it finishes the clean-up.
       const status = isAxiosError(err) ? err.response?.status : undefined
       setScheduling(false)
       if (status !== undefined && status >= 400 && status < 500) {
-        if (!earlierAttemptPending) {
+        if (earlierFlag !== null) {
+          restoreCleanupFlag(earlierFlag)
+        } else {
           clearCleanupFlag()
+        }
+        // a limit refused the tap before the confirmation was read: it is still usable
+        if (status === 429) {
+          setScheduleError(apiErrorMessage(err))
+          return
         }
         restartAfterRefusal(apiErrorMessage(err))
         return

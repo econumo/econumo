@@ -4377,10 +4377,13 @@ User C sees none of it.
       An empty or malformed code, and an empty password on the first step, also mark the field
       as invalid with the error as its description. Entering the right code then moves on;
       this browser is still signed in after step 2 (other pages still load).
-- [ ] 📱 Delete my data, step 2 with no answer: block `confirm-user-deletion` so it never answers
-      (or stop a proxy that holds connections) and press Continue: within 30 seconds the page
-      shows "Something went wrong. Please try again.", Continue is enabled again and the code is
-      still in the field; unblock and press Continue: it moves on to "Confirm deletion".
+- [ ] 📱 Delete my data, step 2 with no answer: make `confirm-user-deletion` hang rather than
+      fail (a dev-tools throttling profile with a latency above 30 seconds, or a proxy that
+      holds the connection open; blocking the request fails it at once and does not test
+      this) and press Continue: Continue stays disabled, then about 30 seconds after the tap
+      the page shows "Something went wrong. Please try again.", Continue is enabled again and
+      the code is still in the field; restore the network and press Continue: it moves on to
+      "Confirm deletion".
 - [ ] Delete my data, the code's 15 minutes: reach "Confirm deletion", wait 16 minutes after
       pressing Continue, download and press Schedule deletion: the page returns to the first
       step with "The code is expired" and asks for the password again in an empty field (typing
@@ -4399,6 +4402,14 @@ User C sees none of it.
       offline after the request leaves, or block it), a second tap refused with 400 returns to
       the first step with the message but keeps that state: if the first tap did mark the
       account, the next refused request signs this browser out to "Your data will be deleted…".
+      That state still ends 10 minutes after the unanswered tap, not after the later one: an
+      ordinary sign-out or expired session more than 10 minutes after it reads as expired and
+      keeps this browser's data. Sending a new code from the first step drops it at once.
+- [ ] Delete my data, final tap rate-limited (429; with ECONUMO_RATE_LIMIT_IP=1, call
+      `schedule-user-deletion` once by hand from the same address, then tap): the page stays on
+      "Confirm deletion" with "Too many attempts. Try again later.", the download line and the
+      enabled "Schedule deletion" stay, and a tap a minute later, still within the 15 minutes,
+      schedules with the same code (no new code needed).
 - [ ] 📱 Delete my data, "Confirm deletion": with the download failing (block
       `export-transaction-list` or `get-account-list` in the browser's dev tools), the card
       says the download failed, "Schedule deletion" stays disabled and a quieter "Continue

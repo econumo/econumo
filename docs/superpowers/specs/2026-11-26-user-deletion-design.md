@@ -173,7 +173,9 @@ an error for the CLI and impossible from the API (no session survives the mark).
   chose "Continue without the file" (offered only after a failed download); once unlocked it
   stays unlocked. It calls `schedule-user-deletion` with the code confirmed at step 2; a
   refusal (no confirmed code, or its 15 minutes passed) returns to step 1 with the server's
-  message, to ask for a new code ->
+  message, to ask for a new code, except a 429 (an attempt limit answered before the
+  confirmation was read), which stays on step 3 with the message and keeps the code, the
+  download state and the unlock ->
   local sign-out at once (the
   session is already revoked; a closed tab must not leave cached data behind) -> the sign-in
   page showing "Your data will be deleted in N days. Sign in before then to keep it." with N
@@ -193,7 +195,10 @@ an error for the CLI and impossible from the API (no session survives the mark).
   session later on is never mistaken for a deletion; a sign-in removes it. A refusal (4xx
   other than 401) removes it only when no earlier attempt was pending: after an attempt that
   got no response, the refusal can be that attempt's own consumed request (it marked the
-  user), so the flag stays and the next 401 finishes the clean-up. All of this belongs
+  user), so the flag goes back to that attempt's time (its 10 minutes are not extended by later
+  taps) and a 401 within them finishes the clean-up. A successful `request-user-deletion`
+  removes the flag: this session answered, so no earlier final request marked the account, and
+  the new request row refuses a late arrival of the old one. All of this belongs
   to the schedule request (the code check is an ordinary request). While it is in flight, a
   401 on any other request, in any tab, does nothing (its outcome decides): the marker is a
   heartbeat in local storage, refreshed every 2 seconds while the request is in flight (and,
