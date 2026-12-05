@@ -1368,6 +1368,7 @@
         "header": "Confirmar a eliminação",
         "information": "Enviámos um código de confirmação para o seu email.",
         "pending_writes": "Algumas das suas alterações ainda estão à espera de ser enviadas. Aguarde até serem enviadas antes de eliminar os seus dados.",
+        "desktop_information": "Os seus dados são eliminados imediatamente e não podem ser recuperados.",
         "action": "Agendar a eliminação",
         "export": {
           "title": "Transfira os seus dados",
@@ -2918,6 +2919,9 @@
   },
   "profiles": {
     "choose_title": "Quem está a usar o Econumo?",
+    "notice": {
+      "data_deleted": "Os seus dados foram eliminados."
+    },
     "add": "Adicionar utilizador",
     "loading": "A carregar os utilizadores…",
     "load_failed": "Não foi possível carregar os utilizadores.",

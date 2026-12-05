@@ -1368,6 +1368,7 @@
         "header": "Potwierdź usunięcie",
         "information": "Wysłaliśmy kod potwierdzający na Twój adres e-mail.",
         "pending_writes": "Niektóre Twoje zmiany wciąż czekają na wysłanie. Poczekaj, aż zostaną wysłane, zanim usuniesz dane.",
+        "desktop_information": "Twoje dane zostaną od razu usunięte i nie będzie można ich przywrócić.",
         "action": "Zaplanuj usunięcie",
         "export": {
           "title": "Pobierz swoje dane",
@@ -2918,6 +2919,9 @@
   },
   "profiles": {
     "choose_title": "Kto korzysta z Econumo?",
+    "notice": {
+      "data_deleted": "Twoje dane zostały usunięte."
+    },
     "add": "Dodaj użytkownika",
     "loading": "Wczytywanie użytkowników…",
     "load_failed": "Nie udało się wczytać użytkowników.",

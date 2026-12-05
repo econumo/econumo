@@ -90,6 +90,11 @@ export interface CreatedPersonalTokenDto {
   expiresAt: string | null
 }
 
+export interface RequestUserDeletionResultDto {
+  /** desktop app only: no email is sent, and the final request presents this code */
+  code?: string
+}
+
 export interface LogoutResultDto {
   result: string
   /** IdP end-session URL to navigate to; '' when the session logs out locally */

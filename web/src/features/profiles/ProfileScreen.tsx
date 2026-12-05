@@ -28,7 +28,9 @@ export function ProfileScreen() {
 function ProfileScreenContent() {
   const { t } = useTranslation()
   const [searchParams] = useSearchParams()
-  const sessionExpired = searchParams.get('reason') === 'expired'
+  const reason = searchParams.get('reason')
+  const sessionExpired = reason === 'expired'
+  const dataDeleted = reason === 'deletion-scheduled'
   const list = useProfileList()
   const openProfile = useOpenProfile()
   const [adding, setAdding] = useState(false)
@@ -210,6 +212,11 @@ function ProfileScreenContent() {
         {sessionExpired ? (
           <Alert variant="destructive">
             <AlertDescription>{t('auth.page.sign_in.session_expired')}</AlertDescription>
+          </Alert>
+        ) : null}
+        {dataDeleted ? (
+          <Alert variant="destructive">
+            <AlertDescription>{t('profiles.notice.data_deleted')}</AlertDescription>
           </Alert>
         ) : null}
         {content}

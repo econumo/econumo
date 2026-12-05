@@ -1368,6 +1368,7 @@
         "header": "Confirmer la suppression",
         "information": "Nous avons envoyé un code de confirmation à votre adresse e-mail.",
         "pending_writes": "Certaines de vos modifications attendent encore d’être envoyées. Attendez qu’elles soient envoyées avant de supprimer vos données.",
+        "desktop_information": "Vos données sont supprimées immédiatement et ne peuvent pas être restaurées.",
         "action": "Programmer la suppression",
         "export": {
           "title": "Téléchargez vos données",
@@ -2918,6 +2919,9 @@
   },
   "profiles": {
     "choose_title": "Qui utilise Econumo ?",
+    "notice": {
+      "data_deleted": "Vos données ont été supprimées."
+    },
     "add": "Ajouter un utilisateur",
     "loading": "Chargement des utilisateurs…",
     "load_failed": "Impossible de charger les utilisateurs.",

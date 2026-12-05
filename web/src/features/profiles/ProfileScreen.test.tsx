@@ -634,6 +634,22 @@ it('carries the session-expired notice from the sign-in redirect', async () => {
   expect(await screen.findByText('Your session has expired. Please sign in again.')).toBeInTheDocument()
 })
 
+it('says the data was deleted after a deletion, and nothing of it for other reasons', async () => {
+  listProfiles([ANNA])
+  renderAt('/profiles?reason=deletion-scheduled')
+  const notice = await screen.findByText('Your data was deleted.')
+  expect(screen.getByRole('alert')).toContainElement(notice)
+  expect(screen.getByRole('alert')).toHaveClass('text-destructive')
+  expect(screen.queryByText('Your session has expired. Please sign in again.')).not.toBeInTheDocument()
+})
+
+it('shows no deletion notice without that reason', async () => {
+  listProfiles([ANNA])
+  renderAt('/profiles?reason=expired')
+  await screen.findByText('Your session has expired. Please sign in again.')
+  expect(screen.queryByText('Your data was deleted.')).not.toBeInTheDocument()
+})
+
 it('leaves for the app when a session is already open', async () => {
   localStorage.setItem('token', 'tok')
   listProfiles([ANNA])

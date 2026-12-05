@@ -1368,6 +1368,7 @@
         "header": "Confirm deletion",
         "information": "We sent a confirmation code to your email.",
         "pending_writes": "Some of your changes are still waiting to be sent. Wait until they are sent before you delete your data.",
+        "desktop_information": "Your data is deleted right away and cannot be restored.",
         "action": "Schedule deletion",
         "export": {
           "title": "Download your data",
@@ -2918,6 +2919,9 @@
   },
   "profiles": {
     "choose_title": "Who is using Econumo?",
+    "notice": {
+      "data_deleted": "Your data was deleted."
+    },
     "add": "Add user",
     "loading": "Loading users…",
     "load_failed": "Couldn't load users.",

@@ -1368,6 +1368,7 @@
         "header": "Conferma l'eliminazione",
         "information": "Abbiamo inviato un codice di conferma alla tua email.",
         "pending_writes": "Alcune delle tue modifiche sono ancora in attesa di essere inviate. Attendi che vengano inviate prima di eliminare i tuoi dati.",
+        "desktop_information": "I tuoi dati vengono eliminati subito e non possono essere ripristinati.",
         "action": "Programma l'eliminazione",
         "export": {
           "title": "Scarica i tuoi dati",
@@ -2918,6 +2919,9 @@
   },
   "profiles": {
     "choose_title": "Chi sta usando Econumo?",
+    "notice": {
+      "data_deleted": "I tuoi dati sono stati eliminati."
+    },
     "add": "Aggiungi utente",
     "loading": "Caricamento degli utenti…",
     "load_failed": "Impossibile caricare gli utenti.",

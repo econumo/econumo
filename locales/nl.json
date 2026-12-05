@@ -1368,6 +1368,7 @@
         "header": "Verwijdering bevestigen",
         "information": "We hebben een bevestigingscode naar uw e-mailadres gestuurd.",
         "pending_writes": "Sommige van uw wijzigingen zijn nog niet verzonden. Wacht tot ze verzonden zijn voordat u uw gegevens verwijdert.",
+        "desktop_information": "Uw gegevens worden direct verwijderd en kunnen niet worden hersteld.",
         "action": "Verwijdering inplannen",
         "export": {
           "title": "Download uw gegevens",
@@ -2918,6 +2919,9 @@
   },
   "profiles": {
     "choose_title": "Wie gebruikt Econumo?",
+    "notice": {
+      "data_deleted": "Uw gegevens zijn verwijderd."
+    },
     "add": "Gebruiker toevoegen",
     "loading": "Gebruikers laden…",
     "load_failed": "Kan de gebruikers niet laden.",

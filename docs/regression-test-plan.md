@@ -5212,6 +5212,28 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       app is reopened (even on a new port) the next call works without
       restarting Claude Desktop. While the app is still starting (before its
       window appears) a call answers the same "not running" message.
+- [ ] Settings -> Personal settings -> Delete my data, user with a password:
+      the "What will be deleted" box without the sharing note (even with
+      other users), no "Automatic deletion after inactivity" row, the
+      Password field and a "Continue" button. A wrong password shows
+      "Password is not correct" and stays; the right one goes straight to
+      "Confirm deletion" with no code step and no email.
+- [ ] Delete my data, user without a password: no Password field; "Continue"
+      goes straight to "Confirm deletion".
+- [ ] "Confirm deletion" keeps the required download: "Delete my data" (red)
+      stays disabled until "Download my transactions" succeeded or, after a
+      failed download, "Continue without the file" was clicked. Above the
+      button: "Your data is deleted right away and cannot be restored."
+- [ ] Clicking "Delete my data" deletes at once: the window lands on "Who is
+      using Econumo?" with the notice "Your data was deleted.", the deleted
+      user is no longer listed (also after a restart), and
+      `user:list-pending-deletion` does not show it.
+- [ ] Another user who shared an account with the deleted one keeps their own
+      accounts and transactions; a transfer between the two became a
+      correction on the remaining user's account that keeps the description.
+- [ ] `ECONUMO_INACTIVE_USER_MONTHS` / `ECONUMO_USER_DELETION_DAYS` set in the
+      environment have no effect in the desktop app: no inactivity row, and no
+      user is marked or wiped by the daily job.
 - [ ] Analytics events carry `app_mode` `desktop` there and `server` on a
       server install.
 - [ ] When a newer release is published, the desktop app shows the same

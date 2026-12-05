@@ -1,6 +1,6 @@
 import { api, apiUrl } from './client'
 import type { Id } from './types'
-import type { BillingAccessDto, CreatedPersonalTokenDto, CurrentUserDto, CurrentUserResponseDto, LogoutResultDto, PersonalTokenDto, SessionDto, UserLoginItemDto } from './dto/user'
+import type { BillingAccessDto, CreatedPersonalTokenDto, CurrentUserDto, CurrentUserResponseDto, LogoutResultDto, RequestUserDeletionResultDto, PersonalTokenDto, SessionDto, UserLoginItemDto } from './dto/user'
 import { primeSessionAnalytics } from '@/lib/sessionAnalytics'
 import { rememberSessionUser } from '@/lib/storage'
 import { refreshAuthMethodFlags } from './oauth'
@@ -59,8 +59,9 @@ export async function confirmEmailChange(code: string): Promise<CurrentUserDto> 
   return response.data.data
 }
 
-export async function requestUserDeletion(password: string): Promise<void> {
-  await api.post(apiUrl('/api/v1/user/request-user-deletion'), { password })
+export async function requestUserDeletion(password: string): Promise<RequestUserDeletionResultDto> {
+  const response = await api.post<Envelope<RequestUserDeletionResultDto>>(apiUrl('/api/v1/user/request-user-deletion'), { password })
+  return response.data?.data ?? {}
 }
 
 export async function confirmUserDeletion(code: string, opts?: { timeout?: number }): Promise<void> {

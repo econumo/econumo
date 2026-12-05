@@ -1930,3 +1930,196 @@ describe('the sign-in page after a deletion request', () => {
     expect(screen.queryByText(/30 days/)).not.toBeInTheDocument()
   })
 })
+
+describe('in the desktop app', () => {
+  const DESKTOP_CODE = '271828'
+  const note = /keep seeing the accounts and budgets you shared until your data is deleted/
+  const deleteButton = () => screen.getByRole('button', { name: 'Delete my data' })
+  const downloadButton = () => screen.getByRole('button', { name: 'Download my transactions' })
+
+  interface DesktopLog {
+    requests: unknown[]
+    confirms: number
+    schedules: unknown[]
+  }
+
+  function desktopHandlers(log: DesktopLog, scheduleStatus: () => number = () => 200) {
+    return [
+      http.post('*/api/v1/user/request-user-deletion', async ({ request }) => {
+        log.requests.push(await request.json())
+        return HttpResponse.json({ success: true, message: '', data: { code: DESKTOP_CODE } })
+      }),
+      http.post('*/api/v1/user/confirm-user-deletion', () => {
+        log.confirms++
+        return okEnvelope()
+      }),
+      http.post('*/api/v1/user/schedule-user-deletion', async ({ request }) => {
+        log.schedules.push(await request.json())
+        const status = scheduleStatus()
+        if (status !== 200) {
+          return HttpResponse.json({ success: false, message: 'Internal error', code: 0, exceptionType: 'x' }, { status })
+        }
+        return okEnvelope()
+      }),
+    ]
+  }
+
+  function newLog(): DesktopLog {
+    return { requests: [], confirms: 0, schedules: [] }
+  }
+
+  async function continueToFinish(user: ReturnType<typeof userEvent.setup>, withPassword = true) {
+    if (withPassword) {
+      await user.type(screen.getByLabelText('Password'), 'secret123')
+    }
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByRole('heading', { name: 'Confirm deletion' })
+  }
+
+  async function unlockByDownload(user: ReturnType<typeof userEvent.setup>) {
+    await vi.waitFor(() => expect(downloadButton()).toBeEnabled())
+    await user.click(downloadButton())
+    await screen.findByText('Your transactions were downloaded.')
+  }
+
+  beforeEach(() => {
+    window.econumoConfig = { APP_MODE: 'desktop' }
+    vi.mocked(trackEvent).mockClear()
+  })
+
+  afterEach(() => {
+    window.econumoConfig = {}
+  })
+
+  it('step 1 says Continue, with no inactivity row and no sharing note even with a connection', async () => {
+    let asked = false
+    const desktopUser = { ...fixtureUser, inactivityMonths: 0, inactivityChoices: [] }
+    server.use(...coreHandlers({ user: desktopUser, connections: fixtureConnections }))
+    server.use(http.get('*/api/v1/connection/get-connection-list', () => {
+      asked = true
+      return HttpResponse.json({ success: true, message: '', data: { items: fixtureConnections } })
+    }))
+    renderPage(desktopUser)
+    expect(screen.getByRole('heading', { name: 'What will be deleted' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Password')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continue' })).toHaveAttribute('type', 'submit')
+    expect(screen.queryByRole('button', { name: 'Send confirmation code' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Automatic deletion after inactivity/ })).not.toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(asked).toBe(false)
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Open Shared access' })).not.toBeInTheDocument()
+  })
+
+  it('shows no inactivity row while the server offers no choices', () => {
+    server.use(...coreHandlers())
+    renderPage({ ...fixtureUser, inactivityMonths: 36, inactivityChoices: [] })
+    expect(screen.queryByRole('button', { name: /Automatic deletion after inactivity/ })).not.toBeInTheDocument()
+  })
+
+  it('a returned code skips to the last step, which is locked until the download and sends that code', async () => {
+    const log = newLog()
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...desktopHandlers(log))
+    setToken('tok', 'u1')
+    localStorage.setItem('econumo.query-cache', '{"stale":"finances"}')
+    const user = userEvent.setup()
+    renderPage()
+    await continueToFinish(user)
+    expect(log.requests).toEqual([{ password: 'secret123' }])
+    expect(screen.queryByLabelText('Confirmation code')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Enter the code' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Signing in again before your data is deleted cancels the deletion.')).not.toBeInTheDocument()
+    const sentence = screen.getByText('Your data is deleted right away and cannot be restored.')
+    expect(sentence.nextElementSibling).toBe(deleteButton())
+    expect(deleteButton()).toHaveClass('text-destructive')
+    expect(screen.queryByRole('button', { name: 'Schedule deletion' })).not.toBeInTheDocument()
+    expect(deleteButton()).toBeDisabled()
+
+    await unlockByDownload(user)
+    expect(deleteButton()).toBeEnabled()
+    await user.click(deleteButton())
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(log.schedules).toEqual([{ code: DESKTOP_CODE }])
+    expect(log.confirms).toBe(0)
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_DELETE_DATA)
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.USER_DELETE_DATA_CONFIRM_CODE)
+    expect(signOutGate.calls).toBe(1)
+    expect(localStorage.getItem('token')).toBeNull()
+    expect(localStorage.getItem('econumo.query-cache')).toBeNull()
+    expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+    expect(localStorage.getItem(OWED_KEY)).toBeNull()
+  })
+
+  it('a passwordless profile continues without a password', async () => {
+    const log = newLog()
+    const passwordless = { ...fixtureUser, hasPassword: false }
+    server.use(...coreHandlers({ user: passwordless }), exportHandler({ calls: [] }), ...desktopHandlers(log))
+    const user = userEvent.setup()
+    renderPage(passwordless)
+    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
+    await continueToFinish(user, false)
+    expect(log.requests).toEqual([{ password: '' }])
+  })
+
+  it('after a failed download, "Continue without the file" unlocks the final button', async () => {
+    const log = newLog()
+    server.use(...coreHandlers(), exportHandler({ calls: [] }, 500), ...desktopHandlers(log))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await continueToFinish(user)
+    await vi.waitFor(() => expect(downloadButton()).toBeEnabled())
+    await user.click(downloadButton())
+    await user.click(await screen.findByRole('button', { name: 'Continue without the file' }))
+    expect(deleteButton()).toBeEnabled()
+    await user.click(deleteButton())
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(log.schedules).toEqual([{ code: DESKTOP_CODE }])
+  })
+
+  it('a 500 keeps the step and the unlock; a later request is not treated as a deletion; a second tap deletes', async () => {
+    const log = newLog()
+    let fail = true
+    server.use(
+      ...coreHandlers(),
+      exportHandler({ calls: [] }),
+      ...desktopHandlers(log, () => (fail ? 500 : 200)),
+      http.get('*/api/v1/secure', () => HttpResponse.json({ success: true, message: '', data: {} })),
+    )
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await continueToFinish(user)
+    await unlockByDownload(user)
+    await user.click(deleteButton())
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
+    await waitFor(() => expect(deleteButton()).toBeEnabled())
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+
+    await api.get(apiUrl('/api/v1/secure'))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(assign).not.toHaveBeenCalled()
+    expect(signOutGate.calls).toBe(0)
+    expect(localStorage.getItem('token')).toBe('tok')
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.USER_DELETE_DATA)
+
+    fail = false
+    await user.click(deleteButton())
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(log.schedules).toEqual([{ code: DESKTOP_CODE }, { code: DESKTOP_CODE }])
+  })
+})
+
+describe('on a server', () => {
+  it('a response without a code still goes to the code step', async () => {
+    server.use(...coreHandlers(), ...stepHandlers())
+    const user = userEvent.setup()
+    renderPage()
+    await goToCode(user)
+    expect(screen.getByRole('heading', { name: 'Enter the code' })).toBeInTheDocument()
+  })
+})

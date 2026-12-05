@@ -11,6 +11,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage, apiFieldErrors } from '@/lib/apiError'
 import { downloadBlob, localDateStamp } from '@/lib/download'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { isDesktop } from '@/lib/config'
 import { pluralPick } from '@/lib/plural'
 import { isNotEmpty, isValidRecoveryCode } from '@/lib/validation'
 import {
@@ -64,6 +65,8 @@ export function DeleteDataPage() {
   const online = useOnline()
   const { data: user } = useUserData()
   const passwordLogin = usePasswordLoginAvailable()
+  // no email, no connections page and nothing waits: the final tap deletes at once
+  const desktop = isDesktop()
   const askPassword = user?.hasPassword !== false && passwordLogin
   // 0 means nothing until the stored queue is in memory; a store that gave up
   // counts as settled so the final button cannot stay disabled for good
@@ -74,7 +77,9 @@ export function DeleteDataPage() {
   const scheduleDeletion = useScheduleUserDeletion()
   // Requesting the deletion keeps every connection until the wipe; while the list
   // is loading or failed, nothing is said.
-  const hasConnections = (useConnections().data?.length ?? 0) > 0
+  const hasConnections = (useConnections({ enabled: !desktop }).data?.length ?? 0) > 0 && !desktop
+  // a period the server offers no choices for is not one it deletes by
+  const showInactivity = !!user && user.inactivityMonths > 0 && (user.inactivityChoices?.length ?? 0) > 0
 
   const [phase, setPhase] = useState<'request' | 'code' | 'finish'>('request')
   const [password, setPassword] = useState('')
@@ -164,10 +169,16 @@ export function DeleteDataPage() {
     requestDeletion.mutate(
       { password: askPassword ? password : '' },
       {
-        onSuccess: () => {
+        onSuccess: (result) => {
           // nothing later needs it, and a restart must ask for it afresh
           setPassword('')
           setPasswordError(undefined)
+          // the desktop app sends no email: the answer is the confirmed code
+          if (result.code) {
+            setConfirmedCode(result.code)
+            setPhase('finish')
+            return
+          }
           setPhase('code')
         },
         onError: (err) => {
@@ -314,7 +325,7 @@ export function DeleteDataPage() {
             submitRequest()
           }}
         >
-          {user && user.inactivityMonths > 0 ? (
+          {user && showInactivity ? (
             <button
               type="button"
               className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-left text-sm hover:bg-econumo-hover"
@@ -362,7 +373,7 @@ export function DeleteDataPage() {
           ) : null}
           {requestError ? <p role="alert" className="text-sm text-destructive">{requestError}</p> : null}
           <Button type="submit" className="h-10 w-full font-normal lg:w-auto lg:min-w-44 lg:self-start" disabled={requestDeletion.isPending || !online}>
-            {t('user.delete_data.form.submit.label')}
+            {desktop ? t('user.delete_data.code.action') : t('user.delete_data.form.submit.label')}
           </Button>
         </form>
       ) : phase === 'code' ? (
@@ -439,7 +450,9 @@ export function DeleteDataPage() {
           </div>
           {waiting > 0 ? <p className="text-sm text-destructive">{t('user.delete_data.confirm.pending_writes')}</p> : null}
           {scheduleError ? <p role="alert" className="text-sm text-destructive">{scheduleError}</p> : null}
-          <p className="text-sm text-muted-foreground">{t('user.delete_data.explain.cancel')}</p>
+          <p className="text-sm text-muted-foreground">
+            {desktop ? t('user.delete_data.confirm.desktop_information') : t('user.delete_data.explain.cancel')}
+          </p>
           <Button
             type="submit"
             variant="destructive"
@@ -447,12 +460,12 @@ export function DeleteDataPage() {
             // a running download would be cut off by the sign-out
             disabled={!finishUnlocked || scheduling || !online || !queueSettled || waiting > 0 || exportState === 'running'}
           >
-            {t('user.delete_data.confirm.action')}
+            {desktop ? t('user.delete_data.header') : t('user.delete_data.confirm.action')}
           </Button>
         </form>
       )}
 
-      {phase === 'request' && user && user.inactivityMonths > 0 ? (
+      {phase === 'request' && user && showInactivity ? (
         <InactivityDialog
           open={inactivityOpen}
           onClose={() => setInactivityOpen(false)}
