@@ -1718,12 +1718,11 @@
     },
     "import_step": {
       "heading": "Bring in your history",
-      "text": "Have a CSV or Excel export from your bank or another app? It creates accounts, categories and transactions in one go.",
-      "choose": "Choose a CSV or Excel file",
+      "text": "Have an export from your bank or another app? Import it to create accounts, categories and transactions in one go.",
+      "choose": "Import your data",
       "no_file": "I don't have one",
       "drop_here": "or drop it here",
-      "not_csv": "Only CSV and Excel (.xlsx) files can be imported here.",
-      "hint_statement": "A PDF, a photo of a statement or a text file works too: AI reads it once you agree."
+      "not_csv": "Only CSV and Excel (.xlsx) files can be imported here."
     },
     "install_step": {
       "heading": "Keep Econumo one tap away",

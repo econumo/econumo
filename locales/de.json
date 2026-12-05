@@ -1718,12 +1718,11 @@
     },
     "import_step": {
       "heading": "Bringen Sie Ihre Historie mit",
-      "text": "Haben Sie einen CSV- oder Excel-Export Ihrer Bank oder einer anderen App? Er legt Konten, Kategorien und Buchungen in einem Schritt an.",
-      "choose": "CSV- oder Excel-Datei auswählen",
+      "text": "Haben Sie einen Export Ihrer Bank oder einer anderen App? Importieren Sie ihn, um Konten, Kategorien und Buchungen in einem Schritt anzulegen.",
+      "choose": "Daten importieren",
       "no_file": "Ich habe keine",
       "drop_here": "oder hier ablegen",
-      "not_csv": "Hier können nur CSV- und Excel-Dateien (.xlsx) importiert werden.",
-      "hint_statement": "Ein PDF, ein Foto eines Kontoauszugs oder eine Textdatei geht auch: Die KI liest die Datei, sobald Sie zustimmen."
+      "not_csv": "Hier können nur CSV- und Excel-Dateien (.xlsx) importiert werden."
     },
     "install_step": {
       "heading": "Econumo immer griffbereit",

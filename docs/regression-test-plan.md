@@ -405,7 +405,8 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 Categories and Accounts render usably on a phone, tablet and desktop
       width (each account row stays on one line; no horizontal scroll;
       Save and continue and Skip reachable).
-- [ ] Import step: "Choose a CSV or Excel file" (a dashed, accent-tinted area) opens
+- [ ] Import step: "Import your data" (a dashed, accent-tinted area; the step names no
+      file formats, the wizard's first screen lists them) opens
       the "Import transactions" wizard (§5, CSV import); under it sit "Skip" on the left and "I don't
       have one" on the right, both skipping the step (there is no separate
       Import button). On a desktop the area also reads "or
@@ -3915,10 +3916,9 @@ User C sees none of it.
         statement is in USD; the account is in EUR. Amounts are imported as
         they are." and never blocks. A credit-card statement with the opposite
         sign is fixed with the Amount step's flip.
-  - [ ] Getting started's Import step with AI available: the hint says a PDF,
-        a photo or a text file works too and dropping a PDF opens the wizard
-        on the consent dialog; with AI unavailable dropping it shows "Only CSV
-        files can be imported here." and opens nothing.
+  - [ ] Getting started's Import step with AI available: dropping a PDF opens
+        the wizard on the consent dialog; with AI unavailable dropping it shows
+        "Only CSV and Excel (.xlsx) files can be imported here." and opens nothing.
 - [ ] AI data info 📱 (the AI features dialog): "Suggest rules",
       "Auto-categorize", "Suggest icons" and "Analyze import files" each have an (i) button after their label ("Use AI features" has none)
       (screen reader: "What data the AI uses"). Tapping it opens a modal (a

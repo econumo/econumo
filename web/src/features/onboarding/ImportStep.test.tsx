@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
@@ -17,7 +17,7 @@ function renderStep(onSkip = vi.fn().mockResolvedValue(undefined)) {
       <ImportStep onDone={vi.fn()} onSkip={onSkip} />
     </QueryClientProvider>,
   )
-  return screen.getByRole('button', { name: 'Choose a CSV or Excel file' })
+  return screen.getByRole('button', { name: 'Import your data' })
 }
 
 const files = (file: File) => ({ dataTransfer: { files: [file], types: ['Files'], dropEffect: 'none' } })
@@ -96,16 +96,17 @@ it('the footer has Skip on the left and "I don\'t have one" on the right, both s
 it('a dropped PDF opens the import dialog when statements are offered', async () => {
   window.econumoConfig = { AI_ENABLED: true, AI_STATEMENTS_ENABLED: true }
   const zone = renderStep()
-  expect(await screen.findByText('A PDF, a photo of a statement or a text file works too: AI reads it once you agree.')).toBeInTheDocument()
-  fireEvent.drop(zone, files(new File(['%PDF-1.4'], 'march.pdf', { type: 'application/pdf' })))
-  expect(await screen.findByRole('dialog', { name: 'Read this statement with AI?' })).toBeInTheDocument()
+  // statements are offered once the user's settings have loaded
+  await waitFor(() => {
+    fireEvent.drop(zone, files(new File(['%PDF-1.4'], 'march.pdf', { type: 'application/pdf' })))
+    expect(screen.getByRole('dialog', { name: 'Read this statement with AI?' })).toBeInTheDocument()
+  })
   expect(screen.queryByText('Only CSV and Excel (.xlsx) files can be imported here.')).not.toBeInTheDocument()
 })
 
 it('without statements a dropped PDF gets the not-CSV hint', () => {
   window.econumoConfig = { AI_ENABLED: true }
   const zone = renderStep()
-  expect(screen.queryByText(/works too/)).not.toBeInTheDocument()
   fireEvent.drop(zone, files(new File(['%PDF-1.4'], 'march.pdf', { type: 'application/pdf' })))
   expect(screen.getByRole('alert')).toHaveTextContent('Only CSV and Excel (.xlsx) files can be imported here.')
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

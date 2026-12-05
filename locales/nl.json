@@ -1718,12 +1718,11 @@
     },
     "import_step": {
       "heading": "Neem uw geschiedenis mee",
-      "text": "Hebt u een CSV- of Excel-export van uw bank of een andere app? Die maakt rekeningen, categorieën en transacties in één keer aan.",
-      "choose": "Kies een CSV- of Excel-bestand",
+      "text": "Hebt u een export van uw bank of een andere app? Importeer die om rekeningen, categorieën en transacties in één keer aan te maken.",
+      "choose": "Uw gegevens importeren",
       "no_file": "Ik heb er geen",
       "drop_here": "of sleep het hierheen",
-      "not_csv": "Hier kunnen alleen CSV- en Excel-bestanden (.xlsx) worden geïmporteerd.",
-      "hint_statement": "Een PDF, een foto van een afschrift of een tekstbestand kan ook: de AI leest het zodra u akkoord gaat."
+      "not_csv": "Hier kunnen alleen CSV- en Excel-bestanden (.xlsx) worden geïmporteerd."
     },
     "install_step": {
       "heading": "Econumo altijd binnen handbereik",
