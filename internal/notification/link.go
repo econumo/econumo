@@ -13,6 +13,8 @@ import (
 	"math/big"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/econumo/econumo/internal/infra/i18n"
 	"github.com/econumo/econumo/internal/infra/telegram"
@@ -122,9 +124,6 @@ func (s *Service) ConfirmTelegramLink(ctx context.Context, userID, tokenID vo.Id
 			ID: vo.NewId(), UserID: userID, BotID: p.BotID, ChatID: p.ChatID,
 			DisplayName: p.DisplayName, ConnectedAt: now,
 		}
-		if err := s.dropLinkOf(ctx, userID, p.BotID, p.ChatID); err != nil {
-			return err
-		}
 		if err := s.telegram.SaveLink(ctx, l); err != nil {
 			return err
 		}
@@ -136,7 +135,11 @@ func (s *Service) ConfirmTelegramLink(ctx context.Context, userID, tokenID vo.Id
 	if refused != nil {
 		return nil, refused
 	}
-	s.reply(ctx, linked.ChatID, s.language(ctx, userID), "notifications.telegram.connected", nil)
+	lang := s.language(ctx, userID)
+	// The response does not wait on Telegram, and the reply outlives a client
+	// that disconnects right after the confirmation.
+	replyCtx := context.WithoutCancel(ctx)
+	s.background(func() { s.reply(replyCtx, linked.ChatID, lang, "notifications.telegram.connected", nil) })
 	return &struct{}{}, nil
 }
 
@@ -207,28 +210,6 @@ func (s *Service) lockedSessionGeneration(ctx context.Context, userID, tokenID v
 	return gen, nil
 }
 
-// dropLinkOf skips the unsent deliveries of the links SaveLink is about to
-// replace: the user's own previous link and the chat's link to another user.
-func (s *Service) dropLinkOf(ctx context.Context, userID vo.Id, botID, chatID int64) error {
-	own, err := s.telegram.Link(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if own != nil {
-		if err := s.repo.SkipPendingForLink(ctx, own.ID); err != nil {
-			return err
-		}
-	}
-	other, err := s.telegram.LinkByChat(ctx, botID, chatID)
-	if err != nil {
-		return err
-	}
-	if other != nil && (own == nil || !other.ID.Equal(own.ID)) {
-		return s.repo.SkipPendingForLink(ctx, other.ID)
-	}
-	return nil
-}
-
 func (s *Service) language(ctx context.Context, userID vo.Id) string {
 	lang, err := s.users.Language(ctx, userID)
 	if err != nil {
@@ -294,10 +275,19 @@ func hashChallenge(pairingID vo.Id, code string) string {
 	return hashSecret(pairingID.String() + ":" + code)
 }
 
-func truncateRunes(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
+// cleanDisplayName drops control characters (a NUL would make the database
+// refuse the pairing on every retry and wedge the poller) and cuts the rest
+// to n runes.
+func cleanDisplayName(s string, n int) string {
+	r := make([]rune, 0, len(s))
+	for _, c := range s {
+		if unicode.IsControl(c) || c == utf8.RuneError {
+			continue
+		}
+		r = append(r, c)
 	}
-	return string(r[:n])
+	if len(r) > n {
+		r = r[:n]
+	}
+	return strings.TrimSpace(string(r))
 }

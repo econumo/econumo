@@ -3,8 +3,10 @@ package notification_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/notification"
@@ -42,6 +44,22 @@ func TestPoller_StartCreatesPairingAndSendsChallenge(t *testing.T) {
 	}
 	if off, _ := e.offset(t); off != u.ID+1 {
 		t.Fatalf("offset = %d, want %d", off, u.ID+1)
+	}
+}
+
+func TestPoller_DisplayNameDropsControlCharacters(t *testing.T) {
+	e := newTgEnv(t)
+	code := e.createCode(t, e.alice, e.aliceSes)
+	u := e.update(aliceChat, "private", "/start "+code)
+	u.FromName = "Ann\x00a\u200b\nB" + strings.Repeat("x", 100)
+	e.client.QueueUpdates(u)
+	e.run(t)
+	p, err := e.tg.Pairing(context.Background(), e.alice)
+	if err != nil || p == nil {
+		t.Fatalf("pairing = %+v, err %v", p, err)
+	}
+	if strings.ContainsAny(p.DisplayName, "\x00\n") || utf8.RuneCountInString(p.DisplayName) != 64 || !strings.HasPrefix(p.DisplayName, "Anna") {
+		t.Fatalf("display name = %q", p.DisplayName)
 	}
 }
 

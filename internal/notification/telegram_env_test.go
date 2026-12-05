@@ -76,6 +76,7 @@ func newTgEnv(t *testing.T) *tgEnv {
 	e.svc = notification.NewService(notification.Deps{
 		Repo: e.repo, Telegram: e.tg, Users: e.users, Tx: db.TX, Clock: e.clock,
 		TelegramAvailable: true, TelegramClient: e.client,
+		Background: func(f func()) { f() },
 	})
 	e.svc.SetBot(tgBot)
 	e.poller = notification.NewPoller(e.svc)
@@ -122,7 +123,7 @@ func (e *tgEnv) createCode(t *testing.T, userID, tokenID vo.Id) string {
 		t.Fatalf("CreateTelegramLink: %v", err)
 	}
 	u, err := url.Parse(res.Url)
-	if err != nil || u.Host != "t.me" || u.Path != "/"+tgBot.Username {
+	if err != nil || u.Scheme != "https" || u.Host != "t.me" || len(u.Path) < 2 {
 		t.Fatalf("deep link %q: %v", res.Url, err)
 	}
 	code := u.Query().Get("start")

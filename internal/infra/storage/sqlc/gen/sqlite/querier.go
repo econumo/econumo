@@ -660,6 +660,7 @@ type Querier interface {
 	// The owner's tags ordered by sort key; used by move-tag (load,
 	// place the moved row, save it) and as the basis for the returned list.
 	ListTagsByOwner(ctx context.Context, userID string) ([]Tag, error)
+	ListTelegramLinkIDsByUserOrChat(ctx context.Context, arg ListTelegramLinkIDsByUserOrChatParams) ([]string, error)
 	// Transactions on an account (as source or recipient) in list order: newest
 	// day first, then the row's place in that day on THIS account's side
 	// (sort_key as the source, recipient_sort_key as a transfer's recipient), then

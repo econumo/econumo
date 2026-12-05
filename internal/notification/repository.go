@@ -35,6 +35,8 @@ type Repository interface {
 type TelegramRepository interface {
 	Link(ctx context.Context, userID vo.Id) (*model.TelegramLink, error)
 	LinkByChat(ctx context.Context, botID, chatID int64) (*model.TelegramLink, error)
+	// SaveLink replaces the user's link and any link of the chat (whatever its
+	// bot), skipping the pending deliveries of every link it removes.
 	SaveLink(ctx context.Context, l model.TelegramLink) error
 	DeleteLink(ctx context.Context, id vo.Id) error
 	PutCode(ctx context.Context, userID vo.Id, codeHash string, generation int64, expiresAt time.Time) error

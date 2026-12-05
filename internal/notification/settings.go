@@ -34,9 +34,11 @@ func (s *Service) UpdateSettings(ctx context.Context, userID vo.Id, req model.Up
 }
 
 // telegramStatus reports a stored link even when the server has no token, so
-// the user can still disconnect it.
+// the user can still disconnect it. Available is whether connecting would
+// work right now, the same check create-telegram-link makes.
 func (s *Service) telegramStatus(ctx context.Context, userID vo.Id) (model.TelegramStatus, error) {
-	st := model.TelegramStatus{Available: s.telegramAvailable}
+	_, connectable := s.connectableBot()
+	st := model.TelegramStatus{Available: connectable}
 	link, err := s.telegram.Link(ctx, userID)
 	if err != nil {
 		return st, err

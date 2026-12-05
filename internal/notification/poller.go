@@ -157,7 +157,7 @@ func (s *Service) startPairing(ctx context.Context, bot telegram.Bot, u telegram
 	id := vo.NewId()
 	if err := s.telegram.PutPairing(ctx, model.TelegramPairing{
 		ID: id, UserID: userID, BotID: bot.ID, ChatID: u.ChatID,
-		DisplayName:   truncateRunes(u.FromName, displayNameRunes),
+		DisplayName:   cleanDisplayName(u.FromName, displayNameRunes),
 		ChallengeHash: hashChallenge(id, challenge),
 		Generation:    gen,
 		ExpiresAt:     now.Add(pairingTTL),

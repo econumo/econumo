@@ -30,6 +30,8 @@ type Deps struct {
 	TelegramAvailable bool
 	// TelegramClient is nil when no token is configured.
 	TelegramClient telegram.Client
+	// Background runs work the request does not wait for; nil = a goroutine.
+	Background func(func())
 }
 
 type Service struct {
@@ -44,6 +46,7 @@ type Service struct {
 	telegramAvailable bool
 	client            telegram.Client
 	bot               *botState
+	background        func(func())
 }
 
 // botState is what getMe and getUpdates last reported. The worker writes it,
@@ -56,7 +59,7 @@ type botState struct {
 }
 
 func NewService(d Deps) *Service {
-	return &Service{
+	s := &Service{
 		repo:              d.Repo,
 		telegram:          d.Telegram,
 		users:             d.Users,
@@ -68,7 +71,12 @@ func NewService(d Deps) *Service {
 		telegramAvailable: d.TelegramAvailable,
 		client:            d.TelegramClient,
 		bot:               &botState{},
+		background:        d.Background,
 	}
+	if s.background == nil {
+		s.background = func(f func()) { go f() }
+	}
+	return s
 }
 
 // SetBot records the bot getMe reported; until then connecting is unavailable.

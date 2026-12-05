@@ -244,6 +244,38 @@ func (q *Queries) InsertTelegramLink(ctx context.Context, arg InsertTelegramLink
 	return err
 }
 
+const listTelegramLinkIDsByUserOrChat = `-- name: ListTelegramLinkIDsByUserOrChat :many
+SELECT id FROM telegram_links WHERE user_id = ? OR chat_id = ? ORDER BY id
+`
+
+type ListTelegramLinkIDsByUserOrChatParams struct {
+	UserID string
+	ChatID int64
+}
+
+func (q *Queries) ListTelegramLinkIDsByUserOrChat(ctx context.Context, arg ListTelegramLinkIDsByUserOrChatParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listTelegramLinkIDsByUserOrChat, arg.UserID, arg.ChatID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const putTelegramBotState = `-- name: PutTelegramBotState :exec
 INSERT INTO telegram_bot_state (bot_id, update_offset, offset_updated_at)
 VALUES (?, ?, ?)

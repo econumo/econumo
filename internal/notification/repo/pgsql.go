@@ -226,3 +226,7 @@ func (pgsqlQuerier) PutTelegramBotState(ctx context.Context, db backend.DBTX, p 
 func (pgsqlQuerier) DeleteTelegramBotState(ctx context.Context, db backend.DBTX, v int64) error {
 	return pgsqlgen.New(db).DeleteTelegramBotState(ctx, v)
 }
+
+func (pgsqlQuerier) ListTelegramLinkIDsByUserOrChat(ctx context.Context, db backend.DBTX, p sqlitegen.ListTelegramLinkIDsByUserOrChatParams) ([]string, error) {
+	return pgsqlgen.New(db).ListTelegramLinkIDsByUserOrChat(ctx, pgsqlgen.ListTelegramLinkIDsByUserOrChatParams(p))
+}

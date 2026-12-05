@@ -23,6 +23,7 @@ func NormalizeParity(b []byte) string {
 	s = handoffRe.ReplaceAllString(s, "${1}t=<handoff-token>")
 	s = inviteCodeRe.ReplaceAllString(s, `"code":"<invite-code>"`)
 	s = oauthParamRe.ReplaceAllString(s, "${1}<random>")
+	s = telegramStartRe.ReplaceAllString(s, "${1}<start-code>")
 	return oauthFlowRe.ReplaceAllString(s, `"flow":"<oauth-flow>"`)
 }
 
@@ -60,6 +61,10 @@ var (
 	// oauthFlowRe redacts the per-flow secret start-login/start-link returns —
 	// the same 43-char base64url shape as the parameters above, fresh every run.
 	oauthFlowRe = regexp.MustCompile(`"flow":"[A-Za-z0-9_-]{43}"`)
+
+	// telegramStartRe redacts only the start code of create-telegram-link's
+	// t.me deep link (32 random bytes, base64url); the bot name stays compared.
+	telegramStartRe = regexp.MustCompile(`(https://t\.me/[A-Za-z0-9_]+\?start=)[A-Za-z0-9_-]{43}`)
 )
 
 // NormalizeGolden makes a response body stable across runs AND engines: the

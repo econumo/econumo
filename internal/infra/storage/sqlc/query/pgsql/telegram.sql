@@ -3,6 +3,9 @@ SELECT id, user_id, bot_id, chat_id, display_name, connected_at
 FROM telegram_links
 WHERE user_id = $1;
 
+-- name: ListTelegramLinkIDsByUserOrChat :many
+SELECT id FROM telegram_links WHERE user_id = $1 OR chat_id = $2 ORDER BY id;
+
 -- name: GetTelegramLinkByChat :one
 SELECT id, user_id, bot_id, chat_id, display_name, connected_at
 FROM telegram_links

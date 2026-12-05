@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/notification"
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -18,9 +19,14 @@ var (
 
 func newSettingsService(available bool) (*notification.Service, *fakeUsers, *fakeTelegram) {
 	users, tg := newFakeUsers(), newFakeTelegram()
-	svc := notification.NewService(notification.Deps{
-		Telegram: tg, Users: users, Clock: fixedClock{settingsNow}, TelegramAvailable: available,
-	})
+	d := notification.Deps{Telegram: tg, Users: users, Clock: fixedClock{settingsNow}, TelegramAvailable: available}
+	if available {
+		d.TelegramClient = telegram.NewFake(tgBot)
+	}
+	svc := notification.NewService(d)
+	if available {
+		svc.SetBot(tgBot)
+	}
 	return svc, users, tg
 }
 
@@ -74,6 +80,29 @@ func TestSettings_UpdatePersists(t *testing.T) {
 	got, err := svc.GetSettings(ctx, settingsUser)
 	if err != nil || got.LowBalance != want {
 		t.Fatalf("read back = %+v, err %v", got, err)
+	}
+}
+
+// Available is the predicate create-telegram-link uses, so the Settings page
+// never offers a Connect button that would fail.
+func TestSettings_AvailableOnlyWhenConnectable(t *testing.T) {
+	ctx := context.Background()
+	users, tg := newFakeUsers(), newFakeTelegram()
+	client := telegram.NewFake(tgBot)
+	svc := notification.NewService(notification.Deps{
+		Telegram: tg, Users: users, Clock: fixedClock{settingsNow}, TelegramAvailable: true, TelegramClient: client,
+	})
+	if got, err := svc.GetSettings(ctx, settingsUser); err != nil || got.Telegram.Available {
+		t.Fatalf("bot not known yet: %+v, err %v", got.Telegram, err)
+	}
+	svc.SetBot(tgBot)
+	if got, err := svc.GetSettings(ctx, settingsUser); err != nil || !got.Telegram.Available {
+		t.Fatalf("bot known: %+v, err %v", got.Telegram, err)
+	}
+	client.QueueGetUpdatesError(telegram.ErrConflict)
+	_ = notification.NewPoller(svc).RunOnce(ctx, func(context.Context) error { return nil })
+	if got, err := svc.GetSettings(ctx, settingsUser); err != nil || got.Telegram.Available {
+		t.Fatalf("getUpdates conflict: %+v, err %v", got.Telegram, err)
 	}
 }
 

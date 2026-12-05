@@ -99,3 +99,7 @@ func (f *fakeTelegram) Link(_ context.Context, userID vo.Id) (*model.TelegramLin
 func (f *fakeTelegram) Pairing(_ context.Context, userID vo.Id) (*model.TelegramPairing, error) {
 	return f.pairings[userID], nil
 }
+
+func (f *fakeTelegram) Offset(context.Context, int64) (int64, time.Time, error) {
+	return 0, time.Time{}, nil
+}

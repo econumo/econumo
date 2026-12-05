@@ -151,6 +151,11 @@ type Seams struct {
 	ImportsJobRunner func(func())
 	// TransactionCompleter replaces the AI provider the CSV column guesser asks.
 	TransactionCompleter apptransaction.Completer
+	// Telegram replaces the Bot API client (nil = the real client when a bot
+	// token is configured) and TelegramBot presets the bot getMe would report,
+	// so tests can connect a chat without the network or the worker.
+	Telegram    telegram.Client
+	TelegramBot *telegram.Bot
 }
 
 // OnboardingService returns the onboarding service wired exactly as serve wires
@@ -612,8 +617,8 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	debtSvc.SetElements(NewDebtElements(budgetSvc))
 	debtHandlers := handlerdebt.NewHandlers(debtSvc)
 
-	var telegramClient telegram.Client
-	if cfg.TelegramBotToken != "" {
+	telegramClient := seams.Telegram
+	if telegramClient == nil && cfg.TelegramBotToken != "" {
 		telegramClient = telegram.New(cfg.TelegramBotToken, nil, "")
 	}
 	notificationSvc := appnotification.NewService(appnotification.Deps{
@@ -625,9 +630,12 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		Recurring:         NewNotificationRecurring(recurringRepo, accountRepo),
 		Tx:                txm,
 		Clock:             clk,
-		TelegramAvailable: cfg.TelegramBotToken != "",
+		TelegramAvailable: telegramClient != nil,
 		TelegramClient:    telegramClient,
 	})
+	if seams.TelegramBot != nil {
+		notificationSvc.SetBot(*seams.TelegramBot)
+	}
 	userSvc.SetNotificationChannels(notificationSvc)
 	recurringSvc.SetPostedListener(NewRecurringPostedListener(notificationSvc))
 	notificationHandlers := handlernotification.NewHandlers(notificationSvc)

@@ -40,6 +40,15 @@ func (r *TelegramRepo) LinkByChat(ctx context.Context, botID, chatID int64) (*mo
 func (r *TelegramRepo) SaveLink(ctx context.Context, l model.TelegramLink) error {
 	return r.tx.WithTx(ctx, func(ctx context.Context) error {
 		db := r.db(ctx)
+		replaced, err := r.q.ListTelegramLinkIDsByUserOrChat(ctx, db, sqlitegen.ListTelegramLinkIDsByUserOrChatParams{UserID: l.UserID.String(), ChatID: l.ChatID})
+		if err != nil {
+			return err
+		}
+		for _, id := range replaced {
+			if err := r.q.SkipPendingDeliveriesForLink(ctx, db, id); err != nil {
+				return err
+			}
+		}
 		if err := r.q.DeleteTelegramLinkByUser(ctx, db, l.UserID.String()); err != nil {
 			return err
 		}

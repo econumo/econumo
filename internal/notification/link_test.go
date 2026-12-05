@@ -212,6 +212,31 @@ func TestConfirm_MovesChatFromOtherUser(t *testing.T) {
 	}
 }
 
+// The chat is unique across bots, so a link made with an earlier bot is
+// replaced too, and its unsent deliveries are skipped with it.
+func TestConfirm_MovesChatLinkedUnderAnEarlierBot(t *testing.T) {
+	e := newTgEnv(t)
+	ctx := context.Background()
+	bobLink := e.connect(t, e.bob, e.bobSes, aliceChat)
+	bobWarning := e.pendingDelivery(t, e.bob, bobLink.ID)
+
+	e.svc.SetBot(telegram.Bot{ID: tgBot.ID + 1, Username: "new_bot"})
+	// The fake keeps updates the old bot already confirmed; start past them.
+	if err := e.tg.SetOffset(ctx, tgBot.ID+1, e.nextID+1, tgNow); err != nil {
+		t.Fatal(err)
+	}
+	l := e.connect(t, e.alice, e.aliceSes, aliceChat)
+	if l.BotID != tgBot.ID+1 {
+		t.Fatalf("link = %+v", l)
+	}
+	if got, _ := e.tg.Link(ctx, e.bob); got != nil {
+		t.Fatalf("the earlier bot's link survived: %+v", got)
+	}
+	if got := e.deliveryStatus(t, bobWarning); got != model.DeliverySkipped {
+		t.Fatalf("the earlier bot's pending delivery is %s", got)
+	}
+}
+
 func TestConfirm_RelinkSkipsOwnOldLink(t *testing.T) {
 	e := newTgEnv(t)
 	old := e.connect(t, e.alice, e.aliceSes, aliceChat)

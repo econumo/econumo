@@ -9655,7 +9655,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Returns the caller's low balance warning settings and the state of their Telegram connection (available is whether the server has a bot token; a stored link is reported either way).",
+                "description": "Returns the caller's low balance warning settings and the state of their Telegram connection (available is whether connecting works right now: a bot token is configured, the bot is known and no other consumer holds its updates; a stored link is reported either way).",
                 "produces": [
                     "application/json"
                 ],

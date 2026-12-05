@@ -187,3 +187,7 @@ func (sqliteQuerier) PutTelegramBotState(ctx context.Context, db backend.DBTX, p
 func (sqliteQuerier) DeleteTelegramBotState(ctx context.Context, db backend.DBTX, v int64) error {
 	return sqlitegen.New(db).DeleteTelegramBotState(ctx, v)
 }
+
+func (sqliteQuerier) ListTelegramLinkIDsByUserOrChat(ctx context.Context, db backend.DBTX, p sqlitegen.ListTelegramLinkIDsByUserOrChatParams) ([]string, error) {
+	return sqlitegen.New(db).ListTelegramLinkIDsByUserOrChat(ctx, p)
+}
