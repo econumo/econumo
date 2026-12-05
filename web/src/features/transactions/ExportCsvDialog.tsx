@@ -68,7 +68,7 @@ export function ExportCsvDialog({ open, onClose }: { open: boolean; onClose: () 
                 : t('transactions.export_csv.export_csv_form.select_all')}
             </Button>
           </div>
-          <ul className="flex max-h-80 flex-col gap-1 overflow-y-auto">
+          <ul className="flex max-h-80 flex-col gap-1 overflow-x-hidden overflow-y-auto">
             {accounts.map((account) => (
               <li key={account.id} className="flex items-center gap-3 rounded-md px-1 py-1.5">
                 <EntityIcon name={account.icon} className="text-base text-muted-foreground" />

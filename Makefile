@@ -211,9 +211,9 @@ desktop-windows:
 	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$(DESKTOP_LDFLAGS) -H windowsgui" -o "$(DESKTOP_WIN_EXE)" ./cmd/desktop; \
 		status=$$?; rm -f "$(DESKTOP_WIN_SYSO)"; exit $$status
 	@$(call DESKTOP_WIN_SIGN,$(DESKTOP_WIN_EXE))
-	go run ./deploy/desktop/windows/mkico "$(DESKTOP_ICON)" "$(DESKTOP_WIN_DIR)/Econumo.ico"
+	go run ./deploy/desktop/windows/mkico "$(DESKTOP_ICON)" "$(DESKTOP_WIN_DIR)/Econumo.ico" "$(DESKTOP_WIN_DIR)/sidebar.bmp"
 	makensis -V2 -DVERSION="$(DESKTOP_VERSION)" -DVERSION4="$(DESKTOP_WIN_VERSION4)" \
-		-DEXE="$(CURDIR)/$(DESKTOP_WIN_EXE)" -DICON="$(CURDIR)/$(DESKTOP_WIN_DIR)/Econumo.ico" \
+		-DEXE="$(CURDIR)/$(DESKTOP_WIN_EXE)" -DICON="$(CURDIR)/$(DESKTOP_WIN_DIR)/Econumo.ico" -DSIDEBAR="$(CURDIR)/$(DESKTOP_WIN_DIR)/sidebar.bmp" \
 		-DOUTFILE="$(CURDIR)/$(DESKTOP_WIN_SETUP)" deploy/desktop/windows/econumo.nsi
 	@$(call DESKTOP_WIN_SIGN,$(DESKTOP_WIN_SETUP))
 	@echo "Built $(DESKTOP_WIN_SETUP) ($(DESKTOP_VERSION)$$([ -n "$$WINDOWS_SIGN_CMD" ] && echo ", signed" || echo ", unsigned"))"

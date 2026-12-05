@@ -69,3 +69,31 @@ func TestScale_KeepsOpaqueColourAndTransparency(t *testing.T) {
 		t.Fatalf("transparent half became %v", c)
 	}
 }
+
+func TestSidebar_IsA164x314BitmapWithTheIconOnWhite(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(0, 0, 256, 256))
+	for y := 0; y < 256; y++ {
+		for x := 0; x < 256; x++ {
+			src.Set(x, y, color.NRGBA{R: 255, G: 200, A: 255})
+		}
+	}
+	bmp := sidebar(src)
+	le := binary.LittleEndian
+	if string(bmp[:2]) != "BM" || int(le.Uint32(bmp[2:])) != len(bmp) {
+		t.Fatalf("bad file header")
+	}
+	if w, h := int32(le.Uint32(bmp[18:])), int32(le.Uint32(bmp[22:])); w != sidebarW || h != sidebarH {
+		t.Fatalf("size %dx%d", w, h)
+	}
+	rowSize := (sidebarW*3 + 3) &^ 3
+	pixel := func(x, y int) [3]byte { // y from the top
+		i := 54 + (sidebarH-1-y)*rowSize + x*3
+		return [3]byte{bmp[i], bmp[i+1], bmp[i+2]}
+	}
+	if p := pixel(2, 2); p != [3]byte{255, 255, 255} {
+		t.Fatalf("corner is %v, want white", p)
+	}
+	if p := pixel(sidebarW/2, sidebarIconTop+sidebarIcon/2); p != [3]byte{0, 200, 255} {
+		t.Fatalf("icon centre is %v (BGR), want the icon colour", p)
+	}
+}

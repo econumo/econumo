@@ -1,13 +1,13 @@
 ; Per-user installer for the Econumo desktop app. Built by `make desktop-windows`,
-; which passes VERSION (vX.Y.Z or dev), VERSION4 (numeric X.Y.Z.0), EXE, ICON and
-; OUTFILE as absolute paths. No admin rights: everything goes under the user's
+; which passes VERSION (vX.Y.Z or dev), VERSION4 (numeric X.Y.Z.0), EXE, ICON,
+; SIDEBAR and OUTFILE as absolute paths. No admin rights: everything goes under the user's
 ; profile and HKCU. The data folder (%LOCALAPPDATA%\Econumo) is never touched.
 
 Unicode true
 ManifestDPIAware true
 
-!ifndef VERSION | VERSION4 | EXE | ICON | OUTFILE
-  !error "pass -DVERSION -DVERSION4 -DEXE -DICON -DOUTFILE (see make desktop-windows)"
+!ifndef VERSION | VERSION4 | EXE | ICON | SIDEBAR | OUTFILE
+  !error "pass -DVERSION -DVERSION4 -DEXE -DICON -DSIDEBAR -DOUTFILE (see make desktop-windows)"
 !endif
 
 !include "MUI2.nsh"

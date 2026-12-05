@@ -1,6 +1,7 @@
 // Command mkico turns the app's square PNG icon into the Windows .ico the
-// NSIS installer needs (the exe gets its icon from go-winres instead).
-// Usage: go run ./deploy/desktop/windows/mkico <in.png> <out.ico>
+// NSIS installer needs (the exe gets its icon from go-winres instead) and,
+// optionally, the installer's 164x314 welcome/finish sidebar bitmap.
+// Usage: go run ./deploy/desktop/windows/mkico <in.png> <out.ico> [<sidebar.bmp>]
 package main
 
 import (
@@ -17,17 +18,17 @@ import (
 var sizes = []int{16, 24, 32, 48, 64, 256}
 
 func main() {
-	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "usage: mkico <in.png> <out.ico>")
+	if len(os.Args) != 3 && len(os.Args) != 4 {
+		fmt.Fprintln(os.Stderr, "usage: mkico <in.png> <out.ico> [<sidebar.bmp>]")
 		os.Exit(2)
 	}
-	if err := run(os.Args[1], os.Args[2]); err != nil {
+	if err := run(os.Args[1], os.Args[2], os.Args[3:]...); err != nil {
 		fmt.Fprintln(os.Stderr, "mkico:", err)
 		os.Exit(1)
 	}
 }
 
-func run(in, out string) error {
+func run(in, out string, sidebarOut ...string) error {
 	f, err := os.Open(in)
 	if err != nil {
 		return err
@@ -41,7 +42,60 @@ func run(in, out string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(out, ico, 0o644)
+	if err := os.WriteFile(out, ico, 0o644); err != nil {
+		return err
+	}
+	for _, path := range sidebarOut {
+		if err := os.WriteFile(path, sidebar(src), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+const (
+	sidebarW, sidebarH = 164, 314 // MUI_WELCOMEFINISHPAGE_BITMAP size at 100% scale
+	sidebarIcon        = 96
+	sidebarIconTop     = 48
+)
+
+// sidebar is a 24-bit BMP: white, with the icon centred near the top (NSIS
+// stretches nothing at 100% scale and needs no alpha).
+func sidebar(src image.Image) []byte {
+	icon := scale(src, sidebarIcon)
+	rowSize := (sidebarW*3 + 3) &^ 3
+	var out bytes.Buffer
+	le := binary.LittleEndian
+	pixels := rowSize * sidebarH
+	_ = binary.Write(&out, le, struct {
+		Magic          [2]byte
+		Size           uint32
+		Reserved       uint32
+		Offset, Header uint32
+		W, H           int32
+		Planes, BPP    uint16
+		Compression    uint32
+		ImageSize      uint32
+		XPPM, YPPM     int32
+		Used, Imp      uint32
+	}{[2]byte{'B', 'M'}, uint32(54 + pixels), 0, 54, 40, sidebarW, sidebarH, 1, 24, 0, uint32(pixels), 2835, 2835, 0, 0})
+	left := (sidebarW - sidebarIcon) / 2
+	row := make([]byte, rowSize)
+	for y := sidebarH - 1; y >= 0; y-- {
+		for x := 0; x < sidebarW; x++ {
+			r, g, b := 255, 255, 255
+			if ix, iy := x-left, y-sidebarIconTop; ix >= 0 && iy >= 0 && ix < sidebarIcon && iy < sidebarIcon {
+				c := icon.NRGBAAt(ix, iy)
+				a := int(c.A)
+				r = (int(c.R)*a + 255*(255-a)) / 255
+				g = (int(c.G)*a + 255*(255-a)) / 255
+				b = (int(c.B)*a + 255*(255-a)) / 255
+			}
+			row[x*3], row[x*3+1], row[x*3+2] = byte(b), byte(g), byte(r)
+		}
+		out.Write(row)
+	}
+	return out.Bytes()
 }
 
 func encode(src image.Image) ([]byte, error) {
