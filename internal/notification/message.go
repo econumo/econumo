@@ -1,0 +1,124 @@
+package notification
+
+import (
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/econumo/econumo/internal/infra/i18n"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+const (
+	nameRunes         = 64
+	nameEllipsis      = "…"
+	telegramTextRunes = 4096
+)
+
+var monthKeys = [12]string{"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"}
+
+// MessageFacts is what a low balance message says. Name is the payment's
+// display name; Transfer marks a transfer to an account the owner cannot see,
+// which is named only as "Transfer".
+type MessageFacts struct {
+	Account, Name  string
+	Transfer       bool
+	Amount, Needed vo.DecimalNumber
+	CurrencyCode   string
+	// Date is the payment date and Today the owner's local date, both as
+	// calendar midnights in the repo's wall clock.
+	Date, Today time.Time
+}
+
+// CleanName drops control and format characters (bidi overrides could
+// disguise a name) and cuts the rest to 64 runes plus an ellipsis. A name it
+// already cut is returned unchanged.
+func CleanName(s string) string {
+	r := make([]rune, 0, len(s))
+	for _, c := range s {
+		if unicode.IsControl(c) || unicode.Is(unicode.Cf, c) || c == utf8.RuneError {
+			continue
+		}
+		r = append(r, c)
+	}
+	out := strings.TrimSpace(string(r))
+	r = []rune(out)
+	if len(r) == nameRunes+1 && string(r[nameRunes:]) == nameEllipsis {
+		return out
+	}
+	if len(r) > nameRunes {
+		return strings.TrimSpace(string(r[:nameRunes])) + nameEllipsis
+	}
+	return out
+}
+
+// InboxURL is the Inbox page under ECONUMO_URL, keeping only its scheme, host
+// and path: credentials, a query or a fragment never reach a chat.
+func InboxURL(appURL string) string {
+	if appURL == "" {
+		return ""
+	}
+	u, err := url.Parse(appURL)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+	clean := url.URL{Scheme: u.Scheme, Host: u.Host, Path: strings.TrimRight(u.Path, "/") + "/inbox"}
+	return clean.String()
+}
+
+// RenderLowBalance renders one warning as plain text. The amounts and the
+// date are never shortened; the Inbox link is dropped when the text would
+// pass Telegram's limit.
+func RenderLowBalance(lang string, f MessageFacts, inboxURL string) string {
+	name := CleanName(f.Name)
+	switch {
+	case f.Transfer:
+		name = i18n.T(lang, "notifications.lowBalance.transfer", nil)
+	case name == "":
+		name = i18n.T(lang, "notifications.lowBalance.payment", nil)
+	}
+	text := i18n.T(lang, "notifications.lowBalance.message", map[string]any{
+		"account": CleanName(f.Account),
+		"name":    name,
+		"amount":  formatMoney(f.Amount, f.CurrencyCode),
+		"date":    formatDay(lang, f.Date, f.Today),
+		"needed":  formatMoney(f.Needed, f.CurrencyCode),
+	})
+	if inboxURL == "" {
+		return text
+	}
+	withLink := text + "\n\n" + i18n.T(lang, "notifications.lowBalance.openInbox", map[string]any{"url": inboxURL})
+	if utf8.RuneCountInString(withLink) > telegramTextRunes {
+		return text
+	}
+	return withLink
+}
+
+// formatMoney shows whole amounts without decimals and others with at least
+// two, in the account's currency.
+func formatMoney(d vo.DecimalNumber, code string) string {
+	s := d.String()
+	if i := strings.IndexByte(s, '.'); i >= 0 && len(s)-i-1 < 2 {
+		s += strings.Repeat("0", 2-(len(s)-i-1))
+	}
+	if code == "" {
+		return s
+	}
+	return s + " " + code
+}
+
+func formatDay(lang string, date, today time.Time) string {
+	switch {
+	case date.Equal(today):
+		return i18n.T(lang, "notifications.lowBalance.today", nil)
+	case date.Equal(today.AddDate(0, 0, 1)):
+		return i18n.T(lang, "notifications.lowBalance.tomorrow", nil)
+	}
+	return i18n.T(lang, "notifications.lowBalance.date", map[string]any{
+		"day":   strconv.Itoa(date.Day()),
+		"month": i18n.T(lang, "notifications.lowBalance.months."+monthKeys[date.Month()-1], nil),
+	})
+}

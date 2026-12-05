@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/econumo/econumo/internal/infra/telegram"
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/port"
 )
 
@@ -32,6 +33,8 @@ type Deps struct {
 	TelegramClient telegram.Client
 	// Background runs work the request does not wait for; nil = a goroutine.
 	Background func(func())
+	// AppURL is ECONUMO_URL; messages link to its Inbox when it is set.
+	AppURL string
 }
 
 type Service struct {
@@ -47,6 +50,9 @@ type Service struct {
 	client            telegram.Client
 	bot               *botState
 	background        func(func())
+	senders           map[string]Sender
+	inboxURL          string
+	unrecorded        *unrecordedOutcomes
 }
 
 // botState is what getMe and getUpdates last reported. The worker writes it,
@@ -72,6 +78,12 @@ func NewService(d Deps) *Service {
 		client:            d.TelegramClient,
 		bot:               &botState{},
 		background:        d.Background,
+		senders:           map[string]Sender{},
+		inboxURL:          InboxURL(d.AppURL),
+		unrecorded:        &unrecordedOutcomes{},
+	}
+	if d.TelegramClient != nil {
+		s.senders[model.ChannelTelegram] = NewTelegramSender(d.TelegramClient)
 	}
 	if s.background == nil {
 		s.background = func(f func()) { go f() }

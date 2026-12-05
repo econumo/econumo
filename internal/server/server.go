@@ -621,17 +621,19 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if telegramClient == nil && cfg.TelegramBotToken != "" {
 		telegramClient = telegram.New(cfg.TelegramBotToken, nil, "")
 	}
+	notificationNames := NewNotificationNames(payeeRepo, categoryRepo, accountRepo, accountSvc)
 	notificationSvc := appnotification.NewService(appnotification.Deps{
 		Repo:              notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
 		Telegram:          notificationrepo.NewTelegramRepo(cfg.DatabaseDriver, txm),
 		Users:             NewNotificationUsers(userSvc, userRepo),
-		Accounts:          NewNotificationAccounts(accountRepo),
-		Transactions:      NewNotificationTransactions(transactionRepo),
-		Recurring:         NewNotificationRecurring(recurringRepo, accountRepo),
+		Accounts:          NewNotificationAccounts(accountRepo, accountSvc, currencyLookup),
+		Transactions:      NewNotificationTransactions(transactionRepo, notificationNames),
+		Recurring:         NewNotificationRecurring(recurringRepo, accountRepo, notificationNames),
 		Tx:                txm,
 		Clock:             clk,
 		TelegramAvailable: telegramClient != nil,
 		TelegramClient:    telegramClient,
+		AppURL:            cfg.AppURL,
 	})
 	if seams.TelegramBot != nil {
 		notificationSvc.SetBot(*seams.TelegramBot)

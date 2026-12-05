@@ -3085,6 +3085,29 @@
       "connected": "Connecté à Econumo. Les notifications arriveront dans cette discussion.",
       "help": "Ce bot envoie les notifications d'Econumo. Pour le connecter, ouvrez Econumo et allez dans Paramètres, Notifications. Envoyez /stop pour déconnecter cette discussion.",
       "stopped": "Cette discussion est déconnectée. Econumo n'y enverra plus de notifications."
+    },
+    "lowBalance": {
+      "message": "Solde insuffisant à venir sur {account}.\n{name} : {amount}, prévu {date}.\nAjoutez {needed} pour le couvrir.",
+      "transfer": "Virement",
+      "payment": "Paiement",
+      "openInbox": "Ouvrir la boîte de réception : {url}",
+      "today": "aujourd’hui",
+      "tomorrow": "demain",
+      "date": "le {day} {month}",
+      "months": {
+        "jan": "janv.",
+        "feb": "févr.",
+        "mar": "mars",
+        "apr": "avr.",
+        "may": "mai",
+        "jun": "juin",
+        "jul": "juil.",
+        "aug": "août",
+        "sep": "sept.",
+        "oct": "oct.",
+        "nov": "nov.",
+        "dec": "déc."
+      }
     }
   }
 }

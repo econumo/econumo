@@ -3085,6 +3085,29 @@
       "connected": "已连接到 Econumo。通知将发送到此聊天。",
       "help": "此机器人发送来自 Econumo 的通知。如需连接，请打开 Econumo，进入设置 > 通知。发送 /stop 可断开此聊天。",
       "stopped": "此聊天已断开连接。Econumo 将不再向这里发送通知。"
+    },
+    "lowBalance": {
+      "message": "{account} 的余额即将不足。\n{name}：{amount}，{date}到期。\n请您存入 {needed} 以支付这笔款项。",
+      "transfer": "转账",
+      "payment": "付款",
+      "openInbox": "打开收件箱：{url}",
+      "today": "今天",
+      "tomorrow": "明天",
+      "date": "{month}{day}日",
+      "months": {
+        "jan": "1月",
+        "feb": "2月",
+        "mar": "3月",
+        "apr": "4月",
+        "may": "5月",
+        "jun": "6月",
+        "jul": "7月",
+        "aug": "8月",
+        "sep": "9月",
+        "oct": "10月",
+        "nov": "11月",
+        "dec": "12月"
+      }
     }
   }
 }

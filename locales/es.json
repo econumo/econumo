@@ -3085,6 +3085,29 @@
       "connected": "Conectado a Econumo. Las notificaciones llegarán a este chat.",
       "help": "Este bot envía notificaciones de Econumo. Para conectarlo, abre Econumo y ve a Ajustes, Notificaciones. Envía /stop para desconectar este chat.",
       "stopped": "Este chat está desconectado. Econumo ya no enviará notificaciones aquí."
+    },
+    "lowBalance": {
+      "message": "Saldo bajo previsto en {account}.\n{name}: {amount}, vence {date}.\nAñade {needed} para cubrirlo.",
+      "transfer": "Transferencia",
+      "payment": "Pago",
+      "openInbox": "Abrir la bandeja de entrada: {url}",
+      "today": "hoy",
+      "tomorrow": "mañana",
+      "date": "el {day} {month}",
+      "months": {
+        "jan": "ene",
+        "feb": "feb",
+        "mar": "mar",
+        "apr": "abr",
+        "may": "may",
+        "jun": "jun",
+        "jul": "jul",
+        "aug": "ago",
+        "sep": "sept",
+        "oct": "oct",
+        "nov": "nov",
+        "dec": "dic"
+      }
     }
   }
 }

@@ -3,13 +3,17 @@ package server_test
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	accountrepo "github.com/econumo/econumo/internal/account/repo"
+	categoryrepo "github.com/econumo/econumo/internal/category/repo"
+	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
 	"github.com/econumo/econumo/internal/model"
 	appnotification "github.com/econumo/econumo/internal/notification"
 	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
+	payeerepo "github.com/econumo/econumo/internal/payee/repo"
 	recurringrepo "github.com/econumo/econumo/internal/recurring/repo"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -29,7 +33,7 @@ func TestNotificationFacts_Adapters(t *testing.T) {
 	acct := f.Account(fixture.Account{UserID: user, Name: "Checking"})
 	other := f.Account(fixture.Account{UserID: user, Name: "Savings"})
 
-	accounts := server.NewNotificationAccounts(accountrepo.NewRepo(db.Engine, db.TX))
+	accounts := server.NewNotificationAccounts(accountrepo.NewRepo(db.Engine, db.TX), visibleAccounts{}, currencyrepo.New(db.Engine, db.TX))
 	watched, err := accounts.WatchedAccounts(ctx, vo.MustParseId(user))
 	if err != nil || len(watched) != 2 {
 		t.Fatalf("watched = %+v, err = %v", watched, err)
@@ -49,7 +53,7 @@ func TestNotificationFacts_Adapters(t *testing.T) {
 		t.Fatalf("opening = %s, err = %v", opening, err)
 	}
 
-	txs := server.NewNotificationTransactions(transactionrepo.NewRepo(db.Engine, db.TX))
+	txs := server.NewNotificationTransactions(transactionrepo.NewRepo(db.Engine, db.TX), nil)
 	rows, err := txs.InWindow(ctx, vo.MustParseId(acct), storedDay(2026, 12, 5), storedDay(2026, 12, 9))
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("window rows = %+v, err = %v", rows, err)
@@ -92,7 +96,7 @@ func TestNotificationFacts_Adapters(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	templates, err := server.NewNotificationRecurring(rec, accountrepo.NewRepo(db.Engine, db.TX)).OutgoingTemplates(ctx, vo.MustParseId(acct))
+	templates, err := server.NewNotificationRecurring(rec, accountrepo.NewRepo(db.Engine, db.TX), nil).OutgoingTemplates(ctx, vo.MustParseId(acct))
 	var ids []vo.Id
 	for _, tpl := range templates {
 		ids = append(ids, tpl.ID)
@@ -129,9 +133,9 @@ func newReconcileEnv(t *testing.T) reconcileEnv {
 	svc := appnotification.NewService(appnotification.Deps{
 		Repo: repo, Telegram: notificationrepo.NewTelegramRepo(db.Engine, db.TX),
 		Users:        server.NewNotificationUsers(noSettings{}, users),
-		Accounts:     server.NewNotificationAccounts(accountrepo.NewRepo(db.Engine, db.TX)),
-		Transactions: server.NewNotificationTransactions(transactionrepo.NewRepo(db.Engine, db.TX)),
-		Recurring:    server.NewNotificationRecurring(recurringrepo.NewRepo(db.Engine, db.TX), accountrepo.NewRepo(db.Engine, db.TX)),
+		Accounts:     server.NewNotificationAccounts(accountrepo.NewRepo(db.Engine, db.TX), visibleAccounts{}, currencyrepo.New(db.Engine, db.TX)),
+		Transactions: server.NewNotificationTransactions(transactionrepo.NewRepo(db.Engine, db.TX), nil),
+		Recurring:    server.NewNotificationRecurring(recurringrepo.NewRepo(db.Engine, db.TX), accountrepo.NewRepo(db.Engine, db.TX), nil),
 		Tx:           db.TX,
 	})
 	return reconcileEnv{db: db, f: f, svc: svc, repo: repo, user: user, acct: acct, loc: loc,
@@ -196,4 +200,121 @@ func TestNotificationFacts_ReconcileOverRealStorage(t *testing.T) {
 			t.Fatalf("rows = %+v", rows)
 		}
 	})
+}
+
+// visibleAccounts stands in for the account service's visible list.
+type visibleAccounts map[string]bool
+
+func (v visibleAccounts) VisibleAccountIDs(context.Context, vo.Id) ([]vo.Id, error) {
+	var out []vo.Id
+	for id, ok := range v {
+		if ok {
+			out = append(out, vo.MustParseId(id))
+		}
+	}
+	return out, nil
+}
+
+func TestNotificationFacts_Names(t *testing.T) {
+	db := dbtest.New(t)
+	f := fixture.New(t, db)
+	ctx := context.Background()
+	user := f.User(fixture.User{})
+	viewer := vo.MustParseId(user)
+	eur := f.Currency(fixture.Currency{Code: "EUR"})
+	acct := f.Account(fixture.Account{UserID: user, Name: "Check\u202eing", CurrencyID: eur})
+	seen := f.Account(fixture.Account{UserID: user, Name: "Savings"})
+	hidden := f.Account(fixture.Account{UserID: user, Name: "Secret"})
+	payee := f.Payee(fixture.Payee{UserID: user, Name: "Land\x07lord"})
+	category := f.Category(fixture.Category{UserID: user, Name: "Housing"})
+	visible := visibleAccounts{acct: true, seen: true}
+
+	accountsRepo := accountrepo.NewRepo(db.Engine, db.TX)
+	names := server.NewNotificationNames(payeerepo.NewRepo(db.Engine, db.TX), categoryrepo.NewRepo(db.Engine, db.TX), accountsRepo, visible)
+	txs := server.NewNotificationTransactions(transactionrepo.NewRepo(db.Engine, db.TX), names)
+	accounts := server.NewNotificationAccounts(accountsRepo, visible, currencyrepo.New(db.Engine, db.TX))
+
+	name, vis, err := accounts.AccountName(ctx, viewer, vo.MustParseId(acct))
+	if err != nil || name != "Checking" || !vis {
+		t.Fatalf("AccountName = %q, %v, %v", name, vis, err)
+	}
+	if _, vis, _ := accounts.AccountName(ctx, viewer, vo.MustParseId(hidden)); vis {
+		t.Fatal("hidden account reported visible")
+	}
+	if code, err := accounts.CurrencyCode(ctx, vo.MustParseId(acct)); err != nil || code != "EUR" {
+		t.Fatalf("CurrencyCode = %q, %v", code, err)
+	}
+
+	tx := func(ft fixture.Transaction) vo.Id {
+		ft.UserID, ft.AccountID, ft.Amount, ft.SpentAt = user, acct, "10", "2026-12-06 00:00:00"
+		return vo.MustParseId(f.Transaction(ft))
+	}
+	long := strings.Repeat("d", 100)
+	cases := []struct {
+		label string
+		id    vo.Id
+		want  *string
+	}{
+		{"payee first", tx(fixture.Transaction{PayeeID: payee, CategoryID: category, Description: "memo"}), ptr("Landlord")},
+		{"then category", tx(fixture.Transaction{CategoryID: category, Description: "memo"}), ptr("Housing")},
+		{"then description, cut", tx(fixture.Transaction{Description: long}), ptr(strings.Repeat("d", 64) + "…")},
+		{"nothing", tx(fixture.Transaction{}), ptr("")},
+		{"visible recipient", tx(fixture.Transaction{Type: 2, AccountRecipientID: seen, AmountRecipient: "10"}), ptr("Savings")},
+		{"hidden recipient", tx(fixture.Transaction{Type: 2, AccountRecipientID: hidden, AmountRecipient: "10"}), nil},
+	}
+	for _, c := range cases {
+		got, err := txs.PaymentName(ctx, viewer, c.id)
+		if err != nil {
+			t.Fatalf("%s: %v", c.label, err)
+		}
+		if (got == nil) != (c.want == nil) || (got != nil && *got != *c.want) {
+			t.Errorf("%s: name = %v, want %v", c.label, deref(got), deref(c.want))
+		}
+	}
+
+	expense := cases[0].id
+	if ok, err := txs.StillDebits(ctx, expense, vo.MustParseId(acct)); err != nil || !ok {
+		t.Fatalf("StillDebits own expense = %v, %v", ok, err)
+	}
+	if ok, _ := txs.StillDebits(ctx, expense, vo.MustParseId(seen)); ok {
+		t.Fatal("StillDebits on another account")
+	}
+	income := tx(fixture.Transaction{Type: 1})
+	if ok, _ := txs.StillDebits(ctx, income, vo.MustParseId(acct)); ok {
+		t.Fatal("StillDebits for income")
+	}
+	if ok, err := txs.StillDebits(ctx, vo.NewId(), vo.MustParseId(acct)); err != nil || ok {
+		t.Fatalf("StillDebits unknown = %v, %v", ok, err)
+	}
+
+	rec := recurringrepo.NewRepo(db.Engine, db.TX)
+	p := vo.MustParseId(payee)
+	created := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	tpl := model.NewRecurringTransaction(model.RecurringNewState{
+		ID: vo.NewId(), UserID: viewer, Type: model.TransactionTypeExpense, AccountID: vo.MustParseId(acct), PayeeID: &p,
+		Amount: "10", Schedule: model.RecurringScheduleMonthly, NextPaymentAt: storedDay(2026, 12, 6), ScheduledDay: 6,
+		CreatedAt: created, UpdatedAt: created,
+	})
+	if err := rec.Save(ctx, tpl); err != nil {
+		t.Fatal(err)
+	}
+	templates := server.NewNotificationRecurring(rec, accountsRepo, names)
+	if got, err := templates.TemplateName(ctx, viewer, tpl.ID); err != nil || got == nil || *got != "Landlord" {
+		t.Fatalf("TemplateName = %v, %v", deref(got), err)
+	}
+	for key, want := range map[string]bool{"2026-12-06": true, "2027-01-06": true, "2026-12-07": false, "bad": false} {
+		if ok, err := templates.TemplateStillDebits(ctx, tpl.ID, vo.MustParseId(acct), key); err != nil || ok != want {
+			t.Errorf("TemplateStillDebits(%s) = %v, %v; want %v", key, ok, err, want)
+		}
+	}
+	if ok, _ := templates.TemplateStillDebits(ctx, tpl.ID, vo.MustParseId(seen), "2026-12-06"); ok {
+		t.Error("TemplateStillDebits on another account")
+	}
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return "<nil>"
+	}
+	return *s
 }

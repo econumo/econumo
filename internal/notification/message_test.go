@@ -1,0 +1,118 @@
+package notification_test
+
+import (
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/econumo/econumo/internal/notification"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+func rentFacts() notification.MessageFacts {
+	return notification.MessageFacts{
+		Account: "Checking", Name: "Rent",
+		Amount: vo.NewDecimal("120.5"), Needed: vo.NewDecimal("70"), CurrencyCode: "EUR",
+		Date: date(2026, 12, 7), Today: date(2026, 12, 5),
+	}
+}
+
+func TestMessage_RendersFacts(t *testing.T) {
+	got := notification.RenderLowBalance("en", rentFacts(), "https://econumo.example/inbox")
+	for _, want := range []string{"Checking", "Rent", "120.50 EUR", "70 EUR", "on Dec 7", "https://econumo.example/inbox"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("message %q lacks %q", got, want)
+		}
+	}
+	f := rentFacts()
+	f.Date = f.Today
+	if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, "due today") || strings.Contains(got, "inbox") {
+		t.Errorf("today message = %q", got)
+	}
+	f.Date = date(2026, 12, 6)
+	if got := notification.RenderLowBalance("de", f, ""); !strings.Contains(got, "fällig morgen") {
+		t.Errorf("tomorrow message = %q", got)
+	}
+	f.Date = date(2026, 12, 7)
+	if got := notification.RenderLowBalance("ru", f, ""); !strings.Contains(got, "7 дек.") {
+		t.Errorf("ru date = %q", got)
+	}
+}
+
+func TestMessage_TruncatesNamesKeepsAmounts(t *testing.T) {
+	f := rentFacts()
+	f.Name = strings.Repeat("x", 300)
+	f.Account = strings.Repeat("a", 300)
+	got := notification.RenderLowBalance("en", f, "https://econumo.example/inbox")
+	if !strings.Contains(got, strings.Repeat("x", 64)+"…") || strings.Contains(got, strings.Repeat("x", 65)) {
+		t.Errorf("name not cut to 64 runes plus an ellipsis: %q", got)
+	}
+	if strings.Contains(got, strings.Repeat("a", 65)) {
+		t.Errorf("account not cut: %q", got)
+	}
+	for _, want := range []string{"120.50 EUR", "70 EUR", "on Dec 7", "/inbox"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("message lacks %q", want)
+		}
+	}
+	if n := utf8.RuneCountInString(got); n >= 4096 {
+		t.Errorf("message is %d runes", n)
+	}
+}
+
+func TestMessage_DropsLinkWhenTooLong(t *testing.T) {
+	long := "https://econumo.example/" + strings.Repeat("p", 4100) + "/inbox"
+	got := notification.RenderLowBalance("en", rentFacts(), long)
+	if strings.Contains(got, "https://") {
+		t.Errorf("link kept in a message over the limit (%d runes)", utf8.RuneCountInString(got))
+	}
+	if !strings.Contains(got, "70 EUR") {
+		t.Errorf("message lost its facts: %q", got)
+	}
+}
+
+func TestInboxURL_StripsCredentials(t *testing.T) {
+	cases := map[string]string{
+		"https://u:p@host/base?q#f": "https://host/base/inbox",
+		"https://host":              "https://host/inbox",
+		"https://host/":             "https://host/inbox",
+		"http://localhost:8181/a/":  "http://localhost:8181/a/inbox",
+		"":                          "",
+		"::not a url":               "",
+		"ftp://host/x":              "",
+		"/relative":                 "",
+	}
+	for in, want := range cases {
+		if got := notification.InboxURL(in); got != want {
+			t.Errorf("InboxURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestMessage_HiddenRecipientSaysTransfer(t *testing.T) {
+	f := rentFacts()
+	f.Name, f.Transfer = "", true
+	if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, "Transfer: 120.50 EUR") {
+		t.Errorf("en = %q", got)
+	}
+	if got := notification.RenderLowBalance("de", f, ""); !strings.Contains(got, "Überweisung: 120.50 EUR") {
+		t.Errorf("de = %q", got)
+	}
+	f.Transfer = false
+	if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, "Payment: 120.50 EUR") {
+		t.Errorf("unnamed payment = %q", got)
+	}
+}
+
+func TestCleanName_DropsFormatCharactersAndIsIdempotent(t *testing.T) {
+	if got := notification.CleanName("Ren‮t\x00\n "); got != "Rent" {
+		t.Errorf("CleanName = %q", got)
+	}
+	once := notification.CleanName(strings.Repeat("ж", 100))
+	if utf8.RuneCountInString(once) != 65 || !strings.HasSuffix(once, "…") {
+		t.Fatalf("cut = %q", once)
+	}
+	if twice := notification.CleanName(once); twice != once {
+		t.Errorf("second pass changed %q to %q", once, twice)
+	}
+}

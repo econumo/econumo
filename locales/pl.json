@@ -3085,6 +3085,29 @@
       "connected": "Połączono z Econumo. Powiadomienia będą przychodzić na ten czat.",
       "help": "Ten bot wysyła powiadomienia z Econumo. Aby go połączyć, otwórz Econumo i przejdź do Ustawienia, Powiadomienia. Wyślij /stop, aby odłączyć ten czat.",
       "stopped": "Ten czat został odłączony. Econumo nie będzie już wysyłać tu powiadomień."
+    },
+    "lowBalance": {
+      "message": "Niskie saldo na koncie {account} wkrótce.\n{name}: {amount}, termin: {date}.\nDodaj {needed}, aby pokryć tę płatność.",
+      "transfer": "Przelew",
+      "payment": "Płatność",
+      "openInbox": "Otwórz skrzynkę: {url}",
+      "today": "dziś",
+      "tomorrow": "jutro",
+      "date": "{day} {month}",
+      "months": {
+        "jan": "sty",
+        "feb": "lut",
+        "mar": "mar",
+        "apr": "kwi",
+        "may": "maj",
+        "jun": "cze",
+        "jul": "lip",
+        "aug": "sie",
+        "sep": "wrz",
+        "oct": "paź",
+        "nov": "lis",
+        "dec": "gru"
+      }
     }
   }
 }

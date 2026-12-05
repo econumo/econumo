@@ -3085,6 +3085,29 @@
       "connected": "Mit Econumo verbunden. Benachrichtigungen kommen ab jetzt in diesem Chat an.",
       "help": "Dieser Bot sendet Benachrichtigungen von Econumo. Um ihn zu verbinden, öffnen Sie Econumo und gehen Sie zu Einstellungen, Benachrichtigungen. Senden Sie /stop, um diesen Chat zu trennen.",
       "stopped": "Dieser Chat ist getrennt. Econumo sendet hier keine Benachrichtigungen mehr."
+    },
+    "lowBalance": {
+      "message": "Niedriger Kontostand auf {account} absehbar.\n{name}: {amount}, fällig {date}.\nZahlen Sie {needed} ein, um die Zahlung zu decken.",
+      "transfer": "Überweisung",
+      "payment": "Zahlung",
+      "openInbox": "Posteingang öffnen: {url}",
+      "today": "heute",
+      "tomorrow": "morgen",
+      "date": "am {day}. {month}",
+      "months": {
+        "jan": "Jan.",
+        "feb": "Feb.",
+        "mar": "März",
+        "apr": "Apr.",
+        "may": "Mai",
+        "jun": "Juni",
+        "jul": "Juli",
+        "aug": "Aug.",
+        "sep": "Sept.",
+        "oct": "Okt.",
+        "nov": "Nov.",
+        "dec": "Dez."
+      }
     }
   }
 }

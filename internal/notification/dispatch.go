@@ -1,0 +1,345 @@
+package notification
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/econumo/econumo/internal/infra/telegram"
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+const (
+	dispatchBatch    = 50
+	claimDuration    = 2 * time.Minute
+	deliveryLifetime = 24 * time.Hour
+	// A parked delivery is looked at again this often, so the rows parked at
+	// the head of the due list never starve the others.
+	parkRecheck = time.Minute
+	// A delivery waiting for the window is looked at again at least this
+	// often, so an earlier notification hour takes effect.
+	windowRecheck = time.Hour
+)
+
+var sendBackoff = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour}
+
+// outcome is a send result still to be written. A message that was handed to
+// Telegram is never sent again, so a failed write is kept and retried.
+type outcome struct {
+	d       model.Delivery
+	userID  vo.Id
+	blocked bool
+}
+
+type unrecordedOutcomes struct {
+	mu   sync.Mutex
+	list []outcome
+}
+
+type sendJob struct {
+	d   model.Delivery
+	r   Recipient
+	msg Message
+}
+
+// DispatchOnce sends the due deliveries, each claimed right before its send
+// in a transaction that starts with fence and re-checks the warning against
+// a fresh projection.
+func (s *Service) DispatchOnce(ctx context.Context, now time.Time, fence func(context.Context) error) error {
+	sender := s.senders[model.ChannelTelegram]
+	if sender == nil {
+		return nil
+	}
+	bot, known := s.currentBot()
+	if !known {
+		return ErrBotUnknown
+	}
+	if err := s.retryOutcomes(ctx, fence); err != nil {
+		return err
+	}
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := fence(ctx); err != nil {
+			return err
+		}
+		return s.repo.ExpireClaims(ctx, now)
+	})
+	if err != nil {
+		return err
+	}
+	due, err := s.repo.DueDeliveries(ctx, now, dispatchBatch)
+	if err != nil {
+		return err
+	}
+	for _, d := range due {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if d.Channel != sender.Channel() {
+			continue
+		}
+		stop, err := s.dispatchOne(ctx, sender, bot, d, now, fence)
+		if errors.Is(err, ErrLeaseLost) || ctx.Err() != nil {
+			return err
+		}
+		if err != nil {
+			slog.Warn("notification delivery failed", "notification_id", d.NotificationID.String(), "err_type", dispatchErrType(err))
+			continue
+		}
+		if stop {
+			break
+		}
+	}
+	return nil
+}
+
+// dispatchOne claims, sends and records one delivery. stop is true after a
+// result that says the next send would fail too (rate limit, network) or
+// took long enough to make the batch's clock stale.
+func (s *Service) dispatchOne(ctx context.Context, sender Sender, bot telegram.Bot, d model.Delivery, now time.Time, fence func(context.Context) error) (stop bool, err error) {
+	claimID := vo.NewId().String()
+	var job *sendJob
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := fence(ctx); err != nil {
+			return err
+		}
+		ok, err := s.repo.ClaimDelivery(ctx, d.NotificationID, d.Channel, claimID, now, now.Add(claimDuration))
+		if err != nil || !ok {
+			return err
+		}
+		d.ClaimID = claimID
+		job, err = s.prepare(ctx, d, bot, now)
+		return err
+	})
+	if err != nil || job == nil {
+		return false, err
+	}
+
+	sendCtx, cancel := context.WithTimeout(ctx, sendTimeout)
+	sendErr := sender.Send(sendCtx, job.r, job.msg)
+	cancel()
+
+	o := outcome{d: job.d, userID: job.r.UserID}
+	o.d.Attempts++
+	var retryAfter *telegram.RetryAfterError
+	switch {
+	case sendErr == nil:
+		sentAt := now
+		o.d.Status, o.d.SentAt, o.d.ErrorKind = model.DeliverySent, &sentAt, ""
+	case errors.Is(sendErr, telegram.ErrBlocked):
+		o.d.Status, o.d.ErrorKind, o.blocked = model.DeliveryFailed, "blocked", true
+	case errors.Is(sendErr, telegram.ErrPermanent):
+		o.d.Status, o.d.ErrorKind = model.DeliveryFailed, "permanent"
+	case errors.As(sendErr, &retryAfter), errors.Is(sendErr, telegram.ErrTemporary):
+		wait := sendBackoff[min(o.d.Attempts, len(sendBackoff))-1]
+		if retryAfter != nil && retryAfter.After > wait {
+			wait = retryAfter.After
+		}
+		o.d.Status, o.d.ErrorKind, o.d.NextAttemptAt = model.DeliveryPending, "temporary", now.Add(wait)
+		stop = true
+	default:
+		o.d.Status, o.d.ErrorKind = model.DeliveryUnknown, "unknown"
+		stop = true
+	}
+	if sendErr != nil {
+		slog.Warn("notification send failed", "notification_id", o.d.NotificationID.String(), "user_id", o.userID.String(), "err_type", telegramErrType(sendErr))
+	}
+
+	if err := s.recordOutcome(ctx, o, fence); err != nil {
+		s.unrecorded.mu.Lock()
+		s.unrecorded.list = append(s.unrecorded.list, o)
+		s.unrecorded.mu.Unlock()
+		return stop, err
+	}
+	return stop, nil
+}
+
+// prepare runs inside the claim transaction. It settles a delivery that must
+// not be sent now and returns nil, or returns the message to send.
+func (s *Service) prepare(ctx context.Context, d model.Delivery, bot telegram.Bot, now time.Time) (*sendJob, error) {
+	settle := func(status model.DeliveryStatus, next time.Time, errorKind string) (*sendJob, error) {
+		d.Status, d.NextAttemptAt = status, next
+		if errorKind != "" {
+			d.ErrorKind = errorKind
+		}
+		return nil, s.repo.FinishDelivery(ctx, d)
+	}
+	skip := func(reason string) (*sendJob, error) { return settle(model.DeliverySkipped, d.NextAttemptAt, reason) }
+	wait := func(next time.Time) (*sendJob, error) { return settle(model.DeliveryPending, next, "") }
+
+	if err := s.repo.LockRow(ctx, d.NotificationID); err != nil {
+		return nil, err
+	}
+	n, err := s.repo.Get(ctx, d.NotificationID)
+	var nf *errs.NotFoundError
+	if errors.As(err, &nf) {
+		return skip("gone")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if n.State == model.NotificationDismissed {
+		return skip("dismissed")
+	}
+	if n.ActivatedAt == nil || !now.Before(n.ActivatedAt.Add(deliveryLifetime)) {
+		return skip("expired")
+	}
+	link, err := s.telegram.Link(ctx, n.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if link == nil || !link.ID.Equal(d.LinkID) || link.BotID != bot.ID {
+		return skip("link")
+	}
+	view, inputs, err := s.readInputs(ctx, n.UserID, now, &n.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	if n.PaymentDate == nil || n.PaymentDate.Before(view.today) {
+		return skip("past")
+	}
+	if n.State != model.NotificationActive {
+		return wait(now.Add(parkRecheck))
+	}
+	if !view.inWindow(now) {
+		return wait(nextWindowCheck(view, now))
+	}
+
+	var found uncoveredOn
+	uncovered := false
+	if len(inputs) > 0 {
+		for _, u := range Project(inputs[0]) {
+			if (identity{kind: u.Kind, id: u.ID, dueAtKey: u.DueAtKey}) == identityOf(n) {
+				found, uncovered = uncoveredOn{account: n.AccountID, u: u}, true
+				break
+			}
+		}
+	}
+	if decide(n, found, uncovered, now, view) == save {
+		if err := s.repo.Save(ctx, n); err != nil {
+			return nil, err
+		}
+	}
+	if !uncovered {
+		return wait(now.Add(parkRecheck))
+	}
+
+	facts, err := s.messageFacts(ctx, n, view)
+	if err != nil {
+		return nil, err
+	}
+	text := RenderLowBalance(s.language(ctx, n.UserID), facts, s.inboxURL)
+	return &sendJob{
+		d:   d,
+		r:   Recipient{UserID: n.UserID, LinkID: link.ID, ChatID: link.ChatID},
+		msg: Message{Text: text},
+	}, nil
+}
+
+func (s *Service) messageFacts(ctx context.Context, n *model.Notification, view ownerView) (MessageFacts, error) {
+	account, _, err := s.accounts.AccountName(ctx, n.UserID, n.AccountID)
+	if err != nil {
+		return MessageFacts{}, err
+	}
+	code, err := s.accounts.CurrencyCode(ctx, n.AccountID)
+	if err != nil {
+		return MessageFacts{}, err
+	}
+	var name *string
+	if n.PaymentKind == model.PaymentKindRecurring {
+		name, err = s.recurring.TemplateName(ctx, n.UserID, n.PaymentID)
+	} else {
+		name, err = s.transactions.PaymentName(ctx, n.UserID, n.PaymentID)
+	}
+	if err != nil {
+		return MessageFacts{}, err
+	}
+	f := MessageFacts{
+		Account: account, Transfer: name == nil,
+		Amount: *n.Amount, Needed: *n.Needed, CurrencyCode: code,
+		Date: *n.PaymentDate, Today: view.today,
+	}
+	if name != nil {
+		f.Name = *name
+	}
+	return f, nil
+}
+
+// nextWindowCheck is when a delivery outside the window is looked at again:
+// the next window start, or sooner.
+func nextWindowCheck(view ownerView, now time.Time) time.Time {
+	local := now.In(view.loc)
+	start := time.Date(local.Year(), local.Month(), local.Day(), view.hour, 0, 0, 0, view.loc)
+	if !local.Before(start) {
+		start = time.Date(local.Year(), local.Month(), local.Day()+1, view.hour, 0, 0, 0, view.loc)
+	}
+	if start.Sub(now) > windowRecheck {
+		return now.Add(windowRecheck)
+	}
+	return start
+}
+
+// recordOutcome writes a send result fenced by the delivery's claim. A 403
+// removes the link the delivery was bound to, only while it is still the
+// user's link.
+func (s *Service) recordOutcome(ctx context.Context, o outcome, fence func(context.Context) error) error {
+	return s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := fence(ctx); err != nil {
+			return err
+		}
+		err := s.repo.FinishDelivery(ctx, o.d)
+		if errors.Is(err, ErrClaimLost) {
+			slog.Warn("notification delivery claim lost", "notification_id", o.d.NotificationID.String(), "user_id", o.userID.String())
+		} else if err != nil {
+			return err
+		}
+		if !o.blocked {
+			return nil
+		}
+		link, err := s.telegram.Link(ctx, o.userID)
+		if err != nil || link == nil || !link.ID.Equal(o.d.LinkID) {
+			return err
+		}
+		if err := s.repo.SkipPendingForLink(ctx, link.ID); err != nil {
+			return err
+		}
+		return s.telegram.DeleteLink(ctx, link.ID)
+	})
+}
+
+// retryOutcomes writes the results whose first write failed. They stay in
+// memory until written; the message is never sent again.
+func (s *Service) retryOutcomes(ctx context.Context, fence func(context.Context) error) error {
+	s.unrecorded.mu.Lock()
+	defer s.unrecorded.mu.Unlock()
+	var kept []outcome
+	var firstErr error
+	for _, o := range s.unrecorded.list {
+		if err := s.recordOutcome(ctx, o, fence); err != nil {
+			kept = append(kept, o)
+			if firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+	s.unrecorded.list = kept
+	if errors.Is(firstErr, ErrLeaseLost) || ctx.Err() != nil {
+		return firstErr
+	}
+	if firstErr != nil {
+		slog.Warn("notification outcome write failed", "err_type", dispatchErrType(firstErr))
+	}
+	return nil
+}
+
+func dispatchErrType(err error) string {
+	var nf *errs.NotFoundError
+	if errors.As(err, &nf) {
+		return "not_found"
+	}
+	return fmt.Sprintf("%T", err)
+}

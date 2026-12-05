@@ -28,6 +28,7 @@ type AccountFacts interface {
 	WatchedAccounts(ctx context.Context, userID vo.Id) ([]WatchedAccount, error)
 	OpeningBalance(ctx context.Context, accountID vo.Id, before time.Time) (vo.DecimalNumber, error)
 	AccountName(ctx context.Context, viewerID, accountID vo.Id) (name string, visible bool, err error)
+	CurrencyCode(ctx context.Context, accountID vo.Id) (string, error)
 }
 
 type WatchedAccount struct {

@@ -3085,6 +3085,29 @@
       "connected": "Gekoppeld aan Econumo. Meldingen komen voortaan in deze chat binnen.",
       "help": "Deze bot verstuurt meldingen van Econumo. Open Econumo en ga naar Instellingen, Meldingen om hem te koppelen. Stuur /stop om deze chat te ontkoppelen.",
       "stopped": "Deze chat is ontkoppeld. Econumo stuurt hier geen meldingen meer."
+    },
+    "lowBalance": {
+      "message": "Laag saldo op komst op {account}.\n{name}: {amount}, te betalen {date}.\nStort {needed} om dit te dekken.",
+      "transfer": "Overboeking",
+      "payment": "Betaling",
+      "openInbox": "Open de inbox: {url}",
+      "today": "vandaag",
+      "tomorrow": "morgen",
+      "date": "op {day} {month}",
+      "months": {
+        "jan": "jan",
+        "feb": "feb",
+        "mar": "mrt",
+        "apr": "apr",
+        "may": "mei",
+        "jun": "jun",
+        "jul": "jul",
+        "aug": "aug",
+        "sep": "sep",
+        "oct": "okt",
+        "nov": "nov",
+        "dec": "dec"
+      }
     }
   }
 }
