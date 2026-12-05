@@ -140,12 +140,24 @@ jobs:
           if ($second.ExitCode -ne 0) { throw "the second launch exited $($second.ExitCode)" }
           if ($app.HasExited) { throw "the first copy exited after the second launch" }
 
+          # The exe is a GUI program: its CLI and the MCP relay must still talk over pipes.
+          $version = (& $exe version | Out-String).Trim()
+          Write-Host "version: $version"
+          if ($version -notmatch '^econumo desktop ') { throw "the CLI printed '$version'" }
+          $env:ECONUMO_TOKEN = 'eco_pat_not-a-real-token'
+          $reply = ('{"jsonrpc":"2.0","id":1,"method":"ping"}' | & $exe mcp | Out-String).Trim()
+          Write-Host "relay while running: $reply"
+          if ($reply -notmatch '"jsonrpc"' -or $reply -match 'not running') { throw "the relay did not reach the running app" }
+
           [void]$app.CloseMainWindow()
           if (-not $app.WaitForExit(30000)) { throw "Econumo did not quit within 30 s of closing its window" }
           Write-Host "exit code: $($app.ExitCode)"
           if ($app.ExitCode -ne 0) { throw "Econumo exited $($app.ExitCode)" }
           if (Test-Path $listening) { throw "the listening file was left behind" }
           if (-not (Test-Path "$data\econumo.sqlite")) { throw "no database in the data folder" }
+          $reply = ('{"jsonrpc":"2.0","id":1,"method":"ping"}' | & $exe mcp | Out-String).Trim()
+          Write-Host "relay after quit: $reply"
+          if ($reply -notmatch 'not running') { throw "the relay did not report the app as not running" }
 
       - name: Uninstall silently, keeping the data
         run: |
