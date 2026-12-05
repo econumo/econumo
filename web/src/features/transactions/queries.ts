@@ -56,7 +56,6 @@ export function applyTransactionItem(queryClient: QueryClient, result: Transacti
     })
   }
   invalidateBudgetViews(queryClient)
-  void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
 }
 
 export function useApplyTransactionItem() {
@@ -113,7 +112,6 @@ export function useMoveTransaction() {
         queryClient.setQueryData<TransactionDto[]>(queryKeys.transactions, (prev) => (prev ?? []).map((t) => byId.get(t.id) ?? t))
       }
       invalidateBudgetViews(queryClient)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.TRANSACTION_MOVE, { dayChanged: req.fromDate !== req.date })
     },
     onError: (err) => {
