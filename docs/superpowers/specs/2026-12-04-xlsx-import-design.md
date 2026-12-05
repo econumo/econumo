@@ -42,36 +42,46 @@ the file to the AI path — rejected, Excel needs no AI and would exclude AI-off
 ## How it works
 
 - **Reading the zip:** an `.xlsx` is a ZIP. Read the central directory, locate entries by
-  name, inflate with the browser's `DecompressionStream('deflate-raw')` (stored entries
-  copied). Caps: 10 MiB input (`MAX_FILE_SIZE`), 64 MiB total inflated, 1,000,000 cells;
-  over a cap → `too_big`. Encrypted or malformed → `unreadable`.
-- **Finding the sheet:** `xl/workbook.xml` (first `<sheet>`), its relationship in
-  `xl/_rels/workbook.xml.rels` → the worksheet part (fall back to `xl/worksheets/sheet1.xml`).
-- **Cells:** shared strings (`xl/sharedStrings.xml`, rich-text runs concatenated), inline
-  strings, `t="str"` formula strings, booleans (`TRUE`/`FALSE`), errors (empty), numbers.
+  name (case-insensitive, as OPC part names are), inflate with the browser's
+  `DecompressionStream('deflate-raw')` (stored entries copied). Caps: 10 MiB input
+  (`MAX_FILE_SIZE`, → `too_big`); 64 MiB total inflated, 1,000,000 grid cells (each row
+  counted up to its last filled cell, the header up to the widest row) and 32 Mi characters
+  of cell text → `too_many_cells`, its own message ("This spreadsheet is too large to
+  import…"). Encrypted or malformed → `unreadable`.
+- **Finding the sheet:** `xl/workbook.xml`'s `<sheet>` entries in order, each through its
+  relationship in `xl/_rels/workbook.xml.rels`: the first whose relationship type is a
+  worksheet (chart and dialog sheets skipped); `xl/worksheets/sheet1.xml` only if none is.
+  Shared strings and styles are found the same way by relationship type, falling back to
+  `xl/sharedStrings.xml` and `xl/styles.xml`.
+- **Cells:** shared strings (rich-text runs concatenated; shared-string cells without a
+  shared-strings part → `unreadable`), inline strings, `t="str"` formula strings, booleans
+  (`TRUE`/`FALSE`), errors (empty), numbers. A cell with no value is empty whatever its type.
   Position from the cell reference (`B7`), so gaps stay gaps.
 - **Dates:** a number whose style (`xl/styles.xml` `cellXfs` → `numFmtId`) is a date format
-  — built-in ids 14–17 and 22 (date and time), or a custom format containing day/year tokens,
-  or month tokens with no hour or second beside them, outside quotes/brackets — becomes
-  `YYYY-MM-DD` (time dropped), honouring the 1904 date system (`workbookPr date1904`). The
-  wizard detects ISO dates already.
-- **Times:** a time-only format (built-in 18–21 and 45–47, or a custom format with hour or
-  second tokens and no day/year: `m` next to `h` or `s` is minutes) is written as text,
-  `HH:MM` or `HH:MM:SS` when the format shows seconds, so such a column is never read as
-  dates; an elapsed format (`[h]:mm:ss`) counts hours past 24.
+  — built-in ids 14–17 and 22, the East Asian locale ids 27–31, 36, 50–54 and 57–58, or a
+  custom format containing day/year tokens, or month tokens with no hour or second beside
+  them, outside quotes/brackets — becomes `YYYY-MM-DD`, honouring the 1904 date system
+  (`workbookPr date1904`). A date-time format (built-in 22, or a custom one with day/year
+  and hour/second tokens) keeps its time: `YYYY-MM-DD HH:MM[:SS]` (seconds when the format
+  shows them), which the wizard's date reader takes, as from a CSV.
+- **Times:** a time-only format (built-in 18–21, 45–47 and the locale ids 32–35, 55–56, or a
+  custom format with hour or second tokens and no day/year: `m` next to `h` or `s` is
+  minutes) is written as text, `HH:MM` or `HH:MM:SS` when the format shows seconds, so such
+  a column is never read as dates; an elapsed format (`[h]:mm:ss`) counts hours past 24.
 - **Numbers:** written as Excel displays the stored value: 15 significant digits
   (`Number(v.toPrecision(15))`), as a plain decimal with a dot and never an exponent. This
   drops a computed amount's float noise (`59.970000000000006` → `59.97`) exactly as the sheet
   shows it, while the display format (e.g. two decimals) is not applied, so amounts are never
   rounded to it.
-- **Rows:** XML parsed with `DOMParser`. Fully empty rows are dropped; trailing empty columns
-  trimmed; the first non-empty row is the header (the wizard's existing headerless-file
-  logic still applies). `rawLines[i]` is the row as one CSV record (like
-  `statementToParsed`), `rowLines[i]` the sheet row number.
-- **Routing:** `routeFile` gains `'xlsx'` (`.xlsx` name, or MIME
-  `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`). The picker's accept
-  list always includes `.xlsx`; the onboarding drop target accepts it; hints mention Excel.
-  An `.xls` keeps today's answer (not accepted).
+- **Rows:** XML parsed with `DOMParser`. Fully empty rows are dropped; each row ends at its
+  last filled cell (the header is padded to the widest row); the first non-empty row is the
+  header (the wizard's existing headerless-file logic still applies). `rawLines[i]` is the
+  row as one CSV record (like `statementToParsed`), `rowLines[i]` the sheet row number.
+- **Routing:** `routeFile` gains `'xlsx'`: the spreadsheetml MIME
+  (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`), or an `.xlsx` name
+  with `application/zip` or an empty/generic type. A PDF, text or image MIME beats the name.
+  The picker's accept list always includes `.xlsx`; the onboarding drop target accepts it;
+  hints mention Excel. An `.xls` keeps today's answer (not accepted).
 - **Analytics:** `appTransactionImportXlsxRead` when a workbook is read into rows.
 - **i18n:** new/changed hint strings in all 11 catalogues.
 - **Regression plan:** an Excel item (bank export with dates and amounts, a date-formatted

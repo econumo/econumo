@@ -431,6 +431,7 @@
         "ai_notice": "Para reconocer las columnas, Econumo envía la primera fila del archivo a la IA.",
         "error": {
           "too_big": "Este archivo supera los 10 MB",
+          "too_many_cells": "Esta hoja de cálculo es demasiado grande para importarla. Prueba con una hoja con menos filas o columnas.",
           "empty": "Este archivo está vacío",
           "unreadable": "Este archivo no se pudo leer como hoja de cálculo (CSV o Excel)",
           "unsupported": "No se puede leer este archivo. Elige un PDF, una foto (JPEG, PNG o WebP), un archivo de texto, un CSV o un archivo de Excel."

@@ -89,21 +89,37 @@ describe('readXlsxFile', () => {
     expect(prefixed).toMatchObject({ header: ['Date', 'Amount'], rows: [['2026-11-01', '3']] })
   })
 
-  it('turns date-formatted numbers into YYYY-MM-DD: built-in id 14 and a custom dd.mm.yyyy', async () => {
+  it('turns date-formatted numbers into YYYY-MM-DD: built-in 14, locale 31 and 57, a custom dd.mm.yyyy; 22 keeps its time', async () => {
     const file = await parsed({
       numFmts: [{ id: 164, code: 'dd.mm.yyyy' }],
-      xfs: [0, 14, 164, 22],
-      columnStyles: { 0: 1, 1: 2, 2: 3 },
+      xfs: [0, 14, 164, 22, 31, 57, 32],
+      columnStyles: { 0: 1, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6 },
       rows: [
-        ['Booked', 'Value date', 'Time', 'Amount'],
-        [46327, 46328, 46329.75, 46327],
-        [61, 1, 45000.99999999999, 12],
+        ['Booked', 'Value date', 'Stamp', 'L31', 'L57', 'L32', 'Amount'],
+        [46327, 46328, 46329.75, 46327, 46328, 0.5, 46327],
+        [61, 1, 45000.99999999999, 1, 2, 0.25, 12],
       ],
     })
     expect(file.rows).toEqual([
-      ['2026-11-01', '2026-11-02', '2026-11-03', '46327'],
-      ['1900-03-01', '1900-01-01', '2023-03-16', '12'],
+      ['2026-11-01', '2026-11-02', '2026-11-03 18:00', '2026-11-01', '2026-11-02', '12:00', '46327'],
+      ['1900-03-01', '1900-01-01', '2023-03-16 00:00', '1900-01-01', '1900-01-02', '06:00', '12'],
     ])
+  })
+
+  it('keeps the time of a custom date-time format, with seconds when it shows them', async () => {
+    const file = await parsed({
+      numFmts: [
+        { id: 164, code: 'dd.mm.yyyy hh:mm:ss' },
+        { id: 165, code: 'yyyy-mm-dd h:mm' },
+      ],
+      xfs: [0, 164, 165],
+      columnStyles: { 0: 1, 1: 2 },
+      rows: [
+        ['Booked', 'Valued', 'Amount'],
+        [46327.5208449074, 46327.999999, -3],
+      ],
+    })
+    expect(file.rows).toEqual([['2026-11-01 12:30:01', '2026-11-02 00:00', '-3']])
   })
 
   it('honours the 1904 date system', async () => {
@@ -187,7 +203,7 @@ describe('readXlsxFile', () => {
     expect(await readXlsxFile(huge)).toEqual({ error: 'too_big' })
   })
 
-  it('answers too_big when the parts inflate past the cap, whatever size they declare', async () => {
+  it('answers too_many_cells when the parts inflate past the cap, whatever size they declare', async () => {
     const padding = 'x'.repeat(200_000)
     const file = new File(
       [
@@ -198,13 +214,95 @@ describe('readXlsxFile', () => {
       ],
       'bomb.xlsx',
     )
-    expect(await readXlsxFile(file, { maxInflated: 100_000 })).toEqual({ error: 'too_big' })
+    expect(await readXlsxFile(file, { maxInflated: 100_000 })).toEqual({ error: 'too_many_cells' })
   })
 
-  it('answers too_big past the cell cap, counting the gaps a far-away cell reference opens', async () => {
-    expect(await read({ rows: [['Date', 'Amount'], ['2026-11-01', 1], ['2026-11-02', 2]] }, { maxCells: 5 })).toEqual({ error: 'too_big' })
-    const far = '<row r="1"><c r="A1"><v>1</v></c><c r="XFD1"><v>1</v></c></row>' + Array.from({ length: 70 }, (_, i) => `<row r="${i + 2}"><c r="A${i + 2}"><v>1</v></c></row>`).join('')
-    expect(await read({ sheetData: far })).toEqual({ error: 'too_big' })
+  it('answers too_many_cells past the cell cap, counting the gaps inside each row', async () => {
+    expect(await read({ rows: [['Date', 'Amount'], ['2026-11-01', 1], ['2026-11-02', 2]] }, { maxCells: 5 })).toEqual({ error: 'too_many_cells' })
+    expect(await read({ rows: [['Date', 'Amount'], ['2026-11-01', 1]] }, { maxCells: 4 })).toMatchObject({ rows: [['2026-11-01', '1']] })
+    const gaps = '<row r="1"><c r="A1"><v>1</v></c><c r="J1"><v>1</v></c></row><row r="2"><c r="A2"><v>1</v></c><c r="J2"><v>1</v></c></row>'
+    expect(await read({ sheetData: gaps }, { maxCells: 19 })).toEqual({ error: 'too_many_cells' })
+  })
+
+  it('one stray cell far to the right widens only the header, never refusing the sheet', async () => {
+    const rows = Array.from({ length: 70 }, (_, i) => `<row r="${i + 2}"><c r="A${i + 2}" t="inlineStr"><is><t>2026-11-01</t></is></c><c r="B${i + 2}"><v>${i}</v></c></row>`).join('')
+    const sheet = '<row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c><c r="B1" t="inlineStr"><is><t>Amount</t></is></c></row>' + rows + '<row r="90"><c r="XFD90"><v>1</v></c></row>'
+    const file = await parsed({ sheetData: sheet })
+    expect(file.header).toHaveLength(16384)
+    expect(file.rows[0]).toEqual(['2026-11-01', '0'])
+    expect(file.rows).toHaveLength(71)
+  })
+
+  it('answers too_many_cells past the text budget, also from one long shared string repeated', async () => {
+    const long = 'x'.repeat(1000)
+    const sheet = '<row r="1"><c r="A1" t="inlineStr"><is><t>Note</t></is></c></row>' + Array.from({ length: 50 }, (_, i) => `<row r="${i + 2}"><c r="A${i + 2}" t="s"><v>0</v></c></row>`).join('')
+    expect(await read({ sharedStrings: [`<si><t>${long}</t></si>`], sheetData: sheet }, { maxChars: 40_000 })).toEqual({ error: 'too_many_cells' })
+    expect(await read({ sharedStrings: [`<si><t>${long}</t></si>`], sheetData: sheet }, { maxChars: 60_000 })).toMatchObject({ header: ['Note'] })
+  })
+
+  it('a cell with no value is empty whatever its type, never shared string 0', async () => {
+    const file = await parsed({
+      sharedStrings: ['<si><t>Date</t></si>', '<si><t>Note</t></si>'],
+      sheetData:
+        '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="inlineStr"><is><t>Amount</t></is></c></row>' +
+        '<row r="2"><c r="A2" t="inlineStr"><is><t>2026-11-01</t></is></c><c r="B2" t="s"/><c r="C2"><v>5</v></c></row>' +
+        '<row r="3"><c r="A3" t="inlineStr"><is><t>2026-11-02</t></is></c><c r="B3" t="s"><v></v></c><c r="C3" t="b"/></row>' +
+        '<row r="4"><c r="A4" t="inlineStr"><is><t>2026-11-03</t></is></c><c r="B4" t="str"/><c r="C4" t="n"><v> </v></c></row>',
+    })
+    expect(file.rows).toEqual([['2026-11-01', '', '5'], ['2026-11-02'], ['2026-11-03']])
+  })
+
+  it('reads the first worksheet, past a chart sheet listed before it', async () => {
+    const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+    const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+    const result = await readXlsxFile(
+      new File(
+        [
+          await zipBytes([
+            { name: 'xl/workbook.xml', data: `<workbook xmlns="${main}" xmlns:r="${rel}"><sheets><sheet name="Chart" sheetId="1" r:id="rId1"/><sheet name="Data" sheetId="2" r:id="rId2"/></sheets></workbook>` },
+            {
+              name: 'xl/_rels/workbook.xml.rels',
+              data: `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/chartsheet" Target="chartsheets/sheet1.xml"/><Relationship Id="rId2" Type="${rel}/worksheet" Target="worksheets/data.xml"/></Relationships>`,
+            },
+            { name: 'xl/chartsheets/sheet1.xml', data: `<chartsheet xmlns="${main}"/>` },
+            { name: 'xl/worksheets/sheet1.xml', data: sheetXml('<row r="1"><c r="A1" t="inlineStr"><is><t>Wrong</t></is></c></row><row r="2"><c r="A2"><v>1</v></c></row>') },
+            { name: 'xl/worksheets/data.xml', data: sheetXml('<row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c><c r="B1" t="inlineStr"><is><t>Amount</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>2026-11-01</t></is></c><c r="B2"><v>1</v></c></row>') },
+          ]),
+        ],
+        'chart.xlsx',
+      ),
+    )
+    expect(result).toMatchObject({ header: ['Date', 'Amount'], rows: [['2026-11-01', '1']] })
+  })
+
+  it('finds shared strings and styles through the workbook relationships, whatever the part names case', async () => {
+    const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+    const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+    const result = await readXlsxFile(
+      new File(
+        [
+          await zipBytes([
+            { name: 'xl/workbook.xml', data: `<workbook xmlns="${main}" xmlns:r="${rel}"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+            {
+              name: 'xl/_rels/workbook.xml.rels',
+              data: `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/Sheet1.xml"/><Relationship Id="rId2" Type="${rel}/sharedStrings" Target="Strings.xml"/><Relationship Id="rId3" Type="${rel}/styles" Target="/xl/Look.xml"/></Relationships>`,
+            },
+            { name: 'xl/worksheets/sheet1.xml', data: sheetXml('<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" s="1"><v>46327</v></c><c r="B2"><v>2</v></c></row>') },
+            { name: 'XL/STRINGS.XML', data: `<sst xmlns="${main}"><si><t>Date</t></si><si><t>Amount</t></si></sst>` },
+            { name: 'xl/look.xml', data: `<styleSheet xmlns="${main}"><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>` },
+          ]),
+        ],
+        'renamed.xlsx',
+      ),
+    )
+    expect(result).toMatchObject({ header: ['Date', 'Amount'], rows: [['2026-11-01', '2']] })
+  })
+
+  it('answers unreadable for shared-string cells with no shared strings part', async () => {
+    const result = await readXlsxFile(
+      new File([await zipBytes([{ name: 'xl/worksheets/sheet1.xml', data: sheetXml('<row r="1"><c r="A1" t="s"><v>0</v></c></row><row r="2"><c r="A2" t="s"><v>1</v></c></row>') }])], 'x.xlsx'),
+    )
+    expect(result).toEqual({ error: 'unreadable' })
   })
 
   it('answers unreadable for garbage, an OLE (password-protected) file, an encrypted entry or broken XML', async () => {
@@ -285,24 +383,28 @@ describe('time-formatted numbers', () => {
       ],
     })
     expect(file.rows).toEqual([
-      ['12:00', '18:00:00', '14:30', '36:00:00', '2026-11-01', '2026-11-01', '01:01:00', '1'],
-      ['00:00', '00:00:01', '00:00', '06:00:00', '2026-11-02', '2026-11-02', '48:30:00', '2'],
+      ['12:00', '18:00:00', '14:30', '36:00:00', '2026-11-01 06:00', '2026-11-01 23:45', '01:01:00', '1'],
+      ['00:00', '00:00:01', '00:00', '06:00:00', '2026-11-02 00:00', '2026-11-02 12:00', '48:30:00', '2'],
     ])
   })
 })
 
 describe('numberFormat', () => {
   it('knows the built-in date and time formats', () => {
-    for (const id of [14, 15, 16, 17, 22]) expect(numberFormat(id, undefined), String(id)).toEqual({ kind: 'date' })
-    for (const id of [18, 19, 20, 21, 45, 46, 47]) expect(numberFormat(id, undefined)?.kind, String(id)).toBe('time')
+    for (const id of [14, 15, 16, 17, 27, 28, 29, 30, 31, 36, 50, 51, 52, 53, 54, 57, 58])
+      expect(numberFormat(id, undefined), String(id)).toEqual({ kind: 'date', time: null })
+    expect(numberFormat(22, undefined)).toEqual({ kind: 'date', time: { seconds: false, elapsed: false } })
+    for (const id of [18, 19, 20, 21, 45, 46, 47, 32, 33, 34, 35, 55, 56]) expect(numberFormat(id, undefined)?.kind, String(id)).toBe('time')
     expect(numberFormat(46, undefined)).toEqual({ kind: 'time', seconds: true, elapsed: true })
     expect(numberFormat(20, undefined)).toEqual({ kind: 'time', seconds: false, elapsed: false })
     for (const id of [0, 1, 2, 3, 4, 9, 10, 11, 12, 13, 23, 44, 48, 49]) expect(numberFormat(id, undefined), String(id)).toBeNull()
   })
 
   it('reads custom formats by their tokens outside quotes, brackets and escapes', () => {
-    for (const code of ['dd.mm.yyyy', 'yyyy-mm-dd', 'd/m/yy', 'mmm yy', 'mmmm', '[$-409]mmmm d, yyyy;@', 'dd/mm/yyyy hh:mm'])
-      expect(numberFormat(164, code), code).toEqual({ kind: 'date' })
+    for (const code of ['dd.mm.yyyy', 'yyyy-mm-dd', 'd/m/yy', 'mmm yy', 'mmmm', '[$-409]mmmm d, yyyy;@'])
+      expect(numberFormat(164, code), code).toEqual({ kind: 'date', time: null })
+    expect(numberFormat(164, 'dd/mm/yyyy hh:mm')).toEqual({ kind: 'date', time: { seconds: false, elapsed: false } })
+    expect(numberFormat(164, 'yyyy-mm-dd hh:mm:ss')).toEqual({ kind: 'date', time: { seconds: true, elapsed: false } })
     expect(numberFormat(164, 'h:mm')).toEqual({ kind: 'time', seconds: false, elapsed: false })
     expect(numberFormat(164, 'mm:ss')).toEqual({ kind: 'time', seconds: true, elapsed: false })
     expect(numberFormat(164, 'hh:mm:ss AM/PM')).toEqual({ kind: 'time', seconds: true, elapsed: false })

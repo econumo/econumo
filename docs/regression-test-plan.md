@@ -1200,7 +1200,8 @@ navigation (single-pane vs sidebar).
       as a date, e.g. `dd.mm.yyyy` or the default short date, amounts with
       cents, a description) lands on the Account step like the same CSV: the
       steps list the dates as dates (`2026-01-02`, never a number like
-      `46024`), a time-only column as text (`14:30`), and Check shows every
+      `46024`; a date-and-time column keeps its time, `2026-01-02 14:30`), a
+      time-only column as text (`14:30`), and Check shows every
       amount as the sheet shows it (a computed `59.97` never as
       `59.970000000000006`, no lost cents); with a second sheet only the first sheet's
       rows come in. With AI on only the column guess is asked (no "Read this
@@ -1208,7 +1209,10 @@ navigation (single-pane vs sidebar).
       a transaction, as for a CSV; empty rows and empty columns on the right
       are left out. An old .xls, a password-protected .xlsx or a renamed
       non-workbook says "This file couldn't be read as a spreadsheet (CSV or
-      Excel)". With the wizard already open, going offline (dev tools →
+      Excel)"; a workbook under 10 MB that expands past the import's limits
+      says "This spreadsheet is too large to import. Try a sheet with fewer
+      rows or columns." (not "larger than 10 MB"). A chart sheet before the
+      data sheet is skipped. With the wizard already open, going offline (dev tools →
       Network → Offline) an .xlsx still reads and reaches Check.
 - [ ] Non-UTF-8 file: a cp1251 statement (`Дата;Сумма;Описание`, saved in
       Windows-1251) shows readable Cyrillic headers and descriptions on every

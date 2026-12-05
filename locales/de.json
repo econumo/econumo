@@ -431,6 +431,7 @@
         "ai_notice": "Damit Econumo die Spalten erkennt, wird die erste Zeile der Datei an die KI gesendet.",
         "error": {
           "too_big": "Diese Datei ist größer als 10 MB",
+          "too_many_cells": "Diese Tabelle ist zu groß für den Import. Versuchen Sie es mit einem Blatt mit weniger Zeilen oder Spalten.",
           "empty": "Diese Datei ist leer",
           "unreadable": "Diese Datei konnte nicht als Tabelle (CSV oder Excel) gelesen werden",
           "unsupported": "Diese Datei kann nicht gelesen werden. Wählen Sie eine PDF-Datei, ein Foto (JPEG, PNG oder WebP), eine Textdatei, eine CSV- oder eine Excel-Datei."

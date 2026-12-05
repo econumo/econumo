@@ -4,12 +4,15 @@ import { readZipDirectory, readZipEntry, ZipTooBig, ZipUnreadable, type ZipEntry
 
 export const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
+export type XlsxError = 'too_big' | 'too_many_cells' | 'empty' | 'unreadable'
+
 export interface XlsxLimits {
   maxInflated: number
   maxCells: number
+  maxChars: number
 }
 
-const LIMITS: XlsxLimits = { maxInflated: 64 * 1024 * 1024, maxCells: 1_000_000 }
+const LIMITS: XlsxLimits = { maxInflated: 64 * 1024 * 1024, maxCells: 1_000_000, maxChars: 32 * 1024 * 1024 }
 // XFD, the last column Excel has
 const MAX_COLUMNS = 16384
 const DAY_MS = 86400000
@@ -17,24 +20,32 @@ const DAY_MS = 86400000
 const EPOCH_1900 = Date.UTC(1899, 11, 30)
 const DAYS_1904 = 1462
 
-class TooBig extends Error {}
+const REL_TYPE = {
+  worksheet: '/worksheet',
+  sharedStrings: '/sharedStrings',
+  styles: '/styles',
+}
+
+class TooMany extends Error {}
 class Unreadable extends Error {}
 
-export async function readXlsxFile(
-  file: File,
-  limits: Partial<XlsxLimits> = {},
-): Promise<ParsedFile | { error: 'too_big' | 'empty' | 'unreadable' }> {
+export async function readXlsxFile(file: File, limits: Partial<XlsxLimits> = {}): Promise<ParsedFile | { error: XlsxError }> {
   if (file.size > MAX_FILE_SIZE) return { error: 'too_big' }
   let records: RawRecord[]
   try {
     records = await readFirstSheet(new Uint8Array(await file.arrayBuffer()), { ...LIMITS, ...limits })
   } catch (e) {
-    if (e instanceof TooBig || e instanceof ZipTooBig) return { error: 'too_big' }
+    if (e instanceof TooMany || e instanceof ZipTooBig) return { error: 'too_many_cells' }
     return { error: 'unreadable' }
   }
   const parsed = parsedFromRecords(records, ',')
   if (parsed.header.length === 0 || parsed.rows.length === 0) return { error: 'empty' }
   return parsed
+}
+
+interface Relationship {
+  type: string
+  target: string
 }
 
 async function readFirstSheet(bytes: Uint8Array<ArrayBuffer>, limits: XlsxLimits): Promise<RawRecord[]> {
@@ -45,10 +56,13 @@ async function readFirstSheet(bytes: Uint8Array<ArrayBuffer>, limits: XlsxLimits
     if (e instanceof ZipUnreadable) throw new Unreadable()
     throw e
   }
+  // part names are case-insensitive in a package (OPC), whatever case a writer used
+  const byLowerName = new Map<string, ZipEntry>()
+  for (const [name, entry] of entries) byLowerName.set(name.toLowerCase(), entry)
   const budget = { left: limits.maxInflated }
   const utf8 = new TextDecoder()
   const xml = async (name: string): Promise<Document | null> => {
-    const entry = entries.get(name)
+    const entry = byLowerName.get(name.toLowerCase())
     if (!entry) return null
     const doc = new DOMParser().parseFromString(utf8.decode(await readZipEntry(bytes, entry, budget)), 'application/xml')
     if (doc.getElementsByTagName('parsererror').length > 0) throw new Unreadable()
@@ -58,12 +72,16 @@ async function readFirstSheet(bytes: Uint8Array<ArrayBuffer>, limits: XlsxLimits
   const workbook = await xml('xl/workbook.xml')
   const workbookPr = workbook ? first(workbook, 'workbookPr') : null
   const date1904 = ['1', 'true'].includes(workbookPr?.getAttribute('date1904') ?? '')
-  const sheetPath = (await sheetPart(workbook, xml)) ?? 'xl/worksheets/sheet1.xml'
-  const sheet = await xml(sheetPath)
+  const rels = relationships(await xml('xl/_rels/workbook.xml.rels'))
+  const sheet = await xml(firstWorksheet(workbook, rels) ?? 'xl/worksheets/sheet1.xml')
   if (!sheet) throw new Unreadable()
-  const shared = sharedStrings(await xml('xl/sharedStrings.xml'))
-  const formats = numberFormats(await xml('xl/styles.xml'))
-  return sheetRecords(sheet, { shared, formats, date1904, maxCells: limits.maxCells })
+  const partOf = (type: string, fallback: string) => {
+    for (const rel of rels.values()) if (rel.type.endsWith(type)) return resolvePart(rel.target)
+    return fallback
+  }
+  const sharedDoc = await xml(partOf(REL_TYPE.sharedStrings, 'xl/sharedStrings.xml'))
+  const formats = numberFormats(await xml(partOf(REL_TYPE.styles, 'xl/styles.xml')))
+  return sheetRecords(sheet, { shared: sharedDoc ? sharedStrings(sharedDoc) : null, formats, date1904, limits })
 }
 
 function byName(node: Document | Element, name: string): Element[] {
@@ -78,15 +96,28 @@ function children(node: Element, name: string): Element[] {
   return Array.from(node.children).filter((c) => c.localName === name)
 }
 
-async function sheetPart(workbook: Document | null, xml: (name: string) => Promise<Document | null>): Promise<string | null> {
-  const sheet = workbook ? first(workbook, 'sheet') : null
-  // the r:id attribute, whichever prefix and relationships namespace (transitional or strict) it uses
-  const id = sheet ? Array.from(sheet.attributes).find((a) => a.localName === 'id' && a.namespaceURI)?.value : undefined
-  if (!id) return null
-  const rels = await xml('xl/_rels/workbook.xml.rels')
-  const target = rels ? byName(rels, 'Relationship').find((r) => r.getAttribute('Id') === id)?.getAttribute('Target') : null
-  if (!target) return null
-  return resolvePart(target)
+function relationships(doc: Document | null): Map<string, Relationship> {
+  const rels = new Map<string, Relationship>()
+  if (!doc) return rels
+  for (const r of byName(doc, 'Relationship')) {
+    const id = r.getAttribute('Id')
+    const target = r.getAttribute('Target')
+    if (id && target) rels.set(id, { type: r.getAttribute('Type') ?? '', target })
+  }
+  return rels
+}
+
+// The first <sheet> in workbook order that is a worksheet: a chart sheet or a dialog sheet
+// listed before it holds no table.
+function firstWorksheet(workbook: Document | null, rels: Map<string, Relationship>): string | null {
+  if (!workbook) return null
+  for (const sheet of byName(workbook, 'sheet')) {
+    // the r:id attribute, whichever prefix and relationships namespace (transitional or strict) it uses
+    const id = Array.from(sheet.attributes).find((a) => a.localName === 'id' && a.namespaceURI)?.value
+    const rel = id ? rels.get(id) : undefined
+    if (rel?.type.endsWith(REL_TYPE.worksheet)) return resolvePart(rel.target)
+  }
+  return null
 }
 
 function resolvePart(target: string): string {
@@ -112,29 +143,46 @@ function stringItem(item: Element): string {
   return decodeEscapes(text)
 }
 
-function sharedStrings(doc: Document | null): string[] {
-  if (!doc) return []
-  const root = doc.documentElement
-  return children(root, 'si').map(stringItem)
+function sharedStrings(doc: Document): string[] {
+  return children(doc.documentElement, 'si').map(stringItem)
 }
 
-const BUILTIN_DATES = new Set([14, 15, 16, 17, 22])
-const BUILTIN_TIMES = new Map([
-  [18, { seconds: false, elapsed: false }],
-  [19, { seconds: true, elapsed: false }],
-  [20, { seconds: false, elapsed: false }],
-  [21, { seconds: true, elapsed: false }],
-  [45, { seconds: true, elapsed: false }],
-  [46, { seconds: true, elapsed: true }],
-  [47, { seconds: true, elapsed: false }],
+interface TimePart {
+  seconds: boolean
+  elapsed: boolean
+}
+
+export type NumberFormat = { kind: 'date'; time: TimePart | null } | ({ kind: 'time' } & TimePart)
+
+const date = (time: TimePart | null = null): NumberFormat => ({ kind: 'date', time })
+const time = (seconds: boolean, elapsed = false): NumberFormat => ({ kind: 'time', seconds, elapsed })
+
+// Built-in ids have no <numFmt> in the file. 27-36 and 50-58 are the East Asian locale formats.
+const BUILTIN_FORMATS = new Map<number, NumberFormat>([
+  [14, date()],
+  [15, date()],
+  [16, date()],
+  [17, date()],
+  [22, date({ seconds: false, elapsed: false })],
+  [18, time(false)],
+  [19, time(true)],
+  [20, time(false)],
+  [21, time(true)],
+  [45, time(true)],
+  [46, time(true, true)],
+  [47, time(true)],
+  ...[27, 28, 29, 30, 31, 36, 50, 51, 52, 53, 54, 57, 58].map((id): [number, NumberFormat] => [id, date()]),
+  [32, time(false)],
+  [33, time(true)],
+  [34, time(false)],
+  [35, time(true)],
+  [55, time(false)],
+  [56, time(true)],
 ])
 
-export type NumberFormat = { kind: 'date' } | { kind: 'time'; seconds: boolean; elapsed: boolean }
-
 export function numberFormat(id: number, code: string | undefined): NumberFormat | null {
-  if (BUILTIN_DATES.has(id)) return { kind: 'date' }
-  const builtinTime = BUILTIN_TIMES.get(id)
-  if (builtinTime) return { kind: 'time', ...builtinTime }
+  const builtin = BUILTIN_FORMATS.get(id)
+  if (builtin) return builtin
   if (!code) return null
   const section = code.split(';')[0]
   // quoted text, [colour]/[$currency-locale]/[h] sections, and the character after \ (literal),
@@ -144,11 +192,13 @@ export function numberFormat(id: number, code: string | undefined): NumberFormat
     .replace(/\[[^\]]*\]/g, '')
     .replace(/[\\_*]./g, '')
     .toLowerCase()
-  if (/[dy]/.test(tokens)) return { kind: 'date' }
   const elapsed = /\[(h+|m+|s+)\]/i.test(section)
+  const hasTime = /[hs]/.test(tokens) || elapsed
+  const seconds = /s/.test(tokens) || /\[s+\]/i.test(section)
+  if (/[dy]/.test(tokens)) return date(hasTime ? { seconds, elapsed: false } : null)
   // with an hour or a second beside it, m is minutes (h:mm, mm:ss); alone it is a month
-  if (/[hs]/.test(tokens) || elapsed) return { kind: 'time', seconds: /s/.test(tokens) || /\[s+\]/i.test(section), elapsed }
-  return tokens.includes('m') ? { kind: 'date' } : null
+  if (hasTime) return time(seconds, elapsed)
+  return tokens.includes('m') ? date() : null
 }
 
 function numberFormats(doc: Document | null): Map<number, NumberFormat> {
@@ -198,29 +248,40 @@ const pad = (n: number, w = 2) => String(n).padStart(w, '0')
 // a negative or absurd serial is not a date or time Excel can show: the number is kept
 const isSerial = (serial: number) => Number.isFinite(serial) && serial >= 0 && serial <= 2958465
 
-function serialToDate(stored: string, date1904: boolean): string {
-  const serial = Number(stored)
-  if (!isSerial(serial)) return excelNumber(stored)
-  // half a millisecond: a time stored as 0.99999999999 of a day is the next midnight
-  let days = Math.floor(serial + 0.5 / DAY_MS)
+function clock(seconds: number, part: TimePart): string {
+  const hhmm = `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor((seconds % 3600) / 60))}`
+  return part.seconds ? `${hhmm}:${pad(seconds % 60)}` : hhmm
+}
+
+function dayToIso(days: number, date1904: boolean): string {
   if (date1904) days += DAYS_1904
   // the 1900 system has a 1900-02-29 that never was: days before it sit one later
   else if (days < 60) days += 1
-  const date = new Date(EPOCH_1900 + days * DAY_MS)
-  return `${pad(date.getUTCFullYear(), 4)}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`
+  const d = new Date(EPOCH_1900 + days * DAY_MS)
+  return `${pad(d.getUTCFullYear(), 4)}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`
+}
+
+// A date with a time keeps it (`YYYY-MM-DD HH:MM`), as a CSV export carries it; the time is
+// rounded to the second first, so 23:59:59.6 is the next day's midnight.
+function serialToDate(stored: string, part: TimePart | null, date1904: boolean): string {
+  const serial = Number(stored)
+  if (!isSerial(serial)) return excelNumber(stored)
+  if (!part) {
+    // half a millisecond: a time stored as 0.99999999999 of a day is the next midnight
+    return dayToIso(Math.floor(serial + 0.5 / DAY_MS), date1904)
+  }
+  const total = Math.round(serial * 86400)
+  return `${dayToIso(Math.floor(total / 86400), date1904)} ${clock(total % 86400, part)}`
 }
 
 // A time of day reads as text (HH:MM or HH:MM:SS), so the column is never taken for dates;
 // an elapsed format ([h]:mm:ss) counts its hours past 24.
-function serialToTime(stored: string, format: { seconds: boolean; elapsed: boolean }): string {
+function serialToTime(stored: string, part: TimePart): string {
   const serial = Number(stored)
   if (!isSerial(serial)) return excelNumber(stored)
   let total = Math.round(serial * 86400)
-  if (!format.elapsed) total %= 86400
-  const hours = Math.floor(total / 3600)
-  const minutes = Math.floor((total % 3600) / 60)
-  const time = `${pad(hours)}:${pad(minutes)}`
-  return format.seconds ? `${time}:${pad(total % 60)}` : time
+  if (!part.elapsed) total %= 86400
+  return clock(total, part)
 }
 
 function columnIndex(ref: string): number | null {
@@ -232,22 +293,25 @@ function columnIndex(ref: string): number | null {
 }
 
 interface SheetContext {
-  shared: string[]
+  shared: string[] | null
   formats: Map<number, NumberFormat>
   date1904: boolean
-  maxCells: number
+  limits: XlsxLimits
 }
 
 function cellValue(c: Element, ctx: SheetContext): string {
   const type = c.getAttribute('t') ?? 'n'
+  if (type === 'inlineStr') {
+    const is = children(c, 'is')[0]
+    return is ? stringItem(is) : ''
+  }
   const v = children(c, 'v')[0]?.textContent ?? ''
+  if (type === 's' && ctx.shared === null) throw new Unreadable()
+  // a cell with no value is empty whatever its type: an empty index is not shared string 0
+  if (v.trim() === '') return ''
   switch (type) {
     case 's':
-      return ctx.shared[Number(v)] ?? ''
-    case 'inlineStr': {
-      const is = children(c, 'is')[0]
-      return is ? stringItem(is) : ''
-    }
+      return ctx.shared?.[Number(v)] ?? ''
     case 'str':
       return decodeEscapes(v)
     case 'b':
@@ -257,9 +321,8 @@ function cellValue(c: Element, ctx: SheetContext): string {
     case 'd':
       return /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : v
     default: {
-      if (v.trim() === '') return ''
       const format = ctx.formats.get(Number(c.getAttribute('s') ?? '0'))
-      if (format?.kind === 'date') return serialToDate(v, ctx.date1904)
+      if (format?.kind === 'date') return serialToDate(v, format.time, ctx.date1904)
       if (format?.kind === 'time') return serialToTime(v, format)
       return excelNumber(v)
     }
@@ -267,17 +330,20 @@ function cellValue(c: Element, ctx: SheetContext): string {
 }
 
 function sheetRecords(sheet: Document, ctx: SheetContext): RawRecord[] {
+  const { maxCells, maxChars } = ctx.limits
   const sheetData = first(sheet, 'sheetData')
   if (!sheetData) return []
-  const kept: { line: number; cells: [number, string][] }[] = []
-  let width = 0
+  const kept: { line: number; width: number; cells: [number, string][] }[] = []
   let line = 0
-  let cellCount = 0
+  let chars = 0
+  // each row is as wide as its last filled cell, so one stray cell far to the right widens
+  // only its own row; that is the grid the steps hold
+  let gridCells = 0
   for (const row of children(sheetData, 'row')) {
     const r = Number(row.getAttribute('r'))
     line = Number.isInteger(r) && r > line ? r : line + 1
     const cells: [number, string][] = []
-    let filled = false
+    let width = 0
     let col = -1
     for (const c of children(row, 'c')) {
       const ref = c.getAttribute('r')
@@ -285,21 +351,24 @@ function sheetRecords(sheet: Document, ctx: SheetContext): RawRecord[] {
       if (ref && at === null) throw new Unreadable()
       col = at ?? col + 1
       if (col >= MAX_COLUMNS) throw new Unreadable()
-      if (++cellCount > ctx.maxCells) throw new TooBig()
       const value = cellValue(c, ctx)
       if (value === '') continue
+      chars += value.length
+      if (chars > maxChars) throw new TooMany()
       cells.push([col, value])
-      if (value.trim() !== '') {
-        width = Math.max(width, col + 1)
-        filled = true
-      }
+      if (value.trim() !== '') width = col + 1
     }
-    if (filled) kept.push({ line, cells })
-    // the grid the gaps open, not only the cells written, is what the steps hold
-    if (kept.length * width > ctx.maxCells) throw new TooBig()
+    if (width === 0) continue
+    kept.push({ line, width, cells })
+    gridCells += width
+    if (gridCells > maxCells) throw new TooMany()
   }
-  return kept.map(({ line, cells }) => {
-    const row = new Array<string>(width).fill('')
+  if (kept.length === 0) return []
+  // the header names every column a row reaches
+  const headerWidth = Math.max(...kept.map((k) => k.width))
+  if (gridCells - kept[0].width + headerWidth > maxCells) throw new TooMany()
+  return kept.map(({ line, width, cells }, i) => {
+    const row = new Array<string>(i === 0 ? headerWidth : width).fill('')
     for (const [col, value] of cells) if (col < width) row[col] = value
     return { cells: row, raw: row.map(serializeCell).join(','), line }
   })

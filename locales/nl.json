@@ -431,6 +431,7 @@
         "ai_notice": "Om de kolommen te herkennen, stuurt Econumo de eerste regel van het bestand naar de AI.",
         "error": {
           "too_big": "Dit bestand is groter dan 10 MB",
+          "too_many_cells": "Deze spreadsheet is te groot om te importeren. Probeer een blad met minder rijen of kolommen.",
           "empty": "Dit bestand is leeg",
           "unreadable": "Dit bestand kon niet als spreadsheet (CSV of Excel) worden gelezen",
           "unsupported": "Dit bestand kan niet worden gelezen. Kies een pdf, een foto (JPEG, PNG of WebP), een tekstbestand, een csv of een Excel-bestand."

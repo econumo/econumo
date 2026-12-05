@@ -431,6 +431,7 @@
         "ai_notice": "为了识别各列，Econumo 会将文件的第一行发送给 AI。",
         "error": {
           "too_big": "此文件超过 10 MB",
+          "too_many_cells": "此表格太大，无法导入。请尝试行或列更少的工作表。",
           "empty": "此文件是空的",
           "unreadable": "无法将此文件读取为表格（CSV 或 Excel）",
           "unsupported": "无法读取此文件。请选择 PDF、照片（JPEG、PNG 或 WebP）、文本文件、CSV 或 Excel 文件。"

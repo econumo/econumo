@@ -431,6 +431,7 @@
         "ai_notice": "To recognize the columns, Econumo sends the file's first row to AI.",
         "error": {
           "too_big": "This file is larger than 10 MB",
+          "too_many_cells": "This spreadsheet is too large to import. Try a sheet with fewer rows or columns.",
           "empty": "This file is empty",
           "unreadable": "This file couldn't be read as a spreadsheet (CSV or Excel)",
           "unsupported": "This file can't be read. Choose a PDF, a photo (JPEG, PNG or WebP), a text file, a CSV or an Excel file."

@@ -431,6 +431,7 @@
         "ai_notice": "Aby rozpoznać kolumny, Econumo wysyła pierwszy wiersz pliku do AI.",
         "error": {
           "too_big": "Ten plik jest większy niż 10 MB",
+          "too_many_cells": "Ten arkusz kalkulacyjny jest za duży do importu. Spróbuj arkusza z mniejszą liczbą wierszy lub kolumn.",
           "empty": "Ten plik jest pusty",
           "unreadable": "Nie udało się odczytać tego pliku jako arkusza kalkulacyjnego (CSV lub Excel)",
           "unsupported": "Nie można odczytać tego pliku. Wybierz plik PDF, zdjęcie (JPEG, PNG lub WebP), plik tekstowy, CSV lub Excel."

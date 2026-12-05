@@ -25,6 +25,8 @@ describe('FileStep', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('The AI is busy')
     rerender(<FileStep {...base} error="unsupported" />)
     expect(screen.getByRole('alert')).toHaveTextContent("This file can't be read.")
+    rerender(<FileStep {...base} error="too_many_cells" />)
+    expect(screen.getByRole('alert')).toHaveTextContent('This spreadsheet is too large to import. Try a sheet with fewer rows or columns.')
   })
 
   it('offers Cancel while reading', async () => {

@@ -431,6 +431,7 @@
         "ai_notice": "Pour reconnaître les colonnes, Econumo envoie la première ligne du fichier à l’IA.",
         "error": {
           "too_big": "Ce fichier dépasse 10 Mo",
+          "too_many_cells": "Ce tableur est trop volumineux pour être importé. Essayez une feuille avec moins de lignes ou de colonnes.",
           "empty": "Ce fichier est vide",
           "unreadable": "Ce fichier n’a pas pu être lu comme un tableur (CSV ou Excel)",
           "unsupported": "Ce fichier ne peut pas être lu. Choisissez un PDF, une photo (JPEG, PNG ou WebP), un fichier texte, un CSV ou un fichier Excel."
