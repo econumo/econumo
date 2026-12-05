@@ -479,8 +479,11 @@ than a day are deleted.
 - Each send has a 15 s deadline.
 - A `sending` row whose claim expired becomes `unknown` (the process may have
   sent it), not `pending`.
-- `Sender` interface: `Channel() string`, `Send(ctx, recipient, Message)
-  error` returning the classified errors above.
+- `Sender` interface: `Provider() string`, `SenderInstance() (string, bool)`
+  (Telegram: the bot id from getMe, unknown until it answers), `Send(ctx,
+  recipient, Message) error` returning the classified errors above. The
+  recipient is the destination (`provider`, `address`, `sender_instance_id`);
+  the Telegram sender parses the chat id from the address.
 - Messages are rendered at send time in the user's language
   (`internal/infra/i18n`, new `notifications` namespace); one warning per
   message keeps it far below Telegram's 4096-character limit.

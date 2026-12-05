@@ -73,14 +73,15 @@
 
 **Files:**
 - Create: `internal/infra/storage/migrations/{sqlite,pgsql}/20261205000000.sql`
-- Create: `internal/infra/storage/sqlc/query/{sqlite,pgsql}/notifications.sql`, `telegram.sql`
+- Create: `internal/infra/storage/sqlc/query/{sqlite,pgsql}/notifications.sql`, `notification_destinations.sql`
 - Regenerate: `sqlc generate` (config `internal/infra/storage/sqlc/sqlc.yaml`)
 - Create: `internal/model/notification.go`, `internal/model/notification_dto.go`
 - Test: `internal/infra/storage/migrations` existing parity tests (both engines keep the same version set)
 
 **Tables (exact columns are in the spec's Data section):**
 - `notifications`, `notification_deliveries`
-- `telegram_links`, `telegram_link_codes`, `telegram_pairings`, `telegram_bot_state`
+- `notification_destinations`, `notification_verifications`, `notification_cursors` (provider-neutral; they replaced the
+  first draft's `telegram_links`, `telegram_link_codes`, `telegram_pairings` and `telegram_bot_state`)
 - `notification_worker_lease`, seeded with one row: `owner=''`, `generation=0`, `expires_at` in the past
 
 Uniqueness on `notifications`: `(user_id, payment_kind, payment_id, due_at_key)`, where `due_at_key` is TEXT NOT NULL: `Y-m-d` for recurring, `''` for transactions. Use this instead of a nullable `due_at` in the key.
@@ -102,12 +103,12 @@ type Notification struct {
     FirstSeenAt time.Time; ActivatedAt, ResolvedAt *time.Time; UpdatedAt time.Time
 }
 type Delivery struct {
-    NotificationID vo.Id; Channel string; LinkID vo.Id; Status DeliveryStatus
+    NotificationID vo.Id; DestinationID vo.Id; Provider string; Status DeliveryStatus
     Attempts int; NextAttemptAt time.Time; ClaimID string; ClaimUntil *time.Time
     ErrorKind string; SentAt *time.Time
 }
-type TelegramLink struct { ID, UserID vo.Id; BotID int64; ChatID int64; DisplayName string; ConnectedAt time.Time }
-type TelegramPairing struct { ID, UserID vo.Id; BotID, ChatID int64; DisplayName, ChallengeHash string; Attempts int; Generation int64; ExpiresAt time.Time }
+type Destination struct { ID, UserID vo.Id; Provider, Address, SenderInstanceID, DisplayName string; Data DestinationData; ConnectedAt time.Time }
+type Verification struct { ID, UserID vo.Id; Provider string; Stage VerificationStage; SecretHash, Address, SenderInstanceID, DisplayName string; Attempts int; Generation int64; ExpiresAt time.Time }
 ```
 
 DTOs (`notification_dto.go`), JSON names exactly as the spec's API section:
@@ -203,28 +204,28 @@ type Repository interface {
     Rekey(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id) error
     Purge(ctx context.Context, now time.Time) error
     InsertDelivery(ctx context.Context, d model.Delivery) error
-    ClaimDelivery(ctx context.Context, notificationID vo.Id, channel, claimID string, now, until time.Time) (bool, error)
+    ClaimDelivery(ctx context.Context, notificationID, destinationID vo.Id, claimID string, now, until time.Time) (bool, error)
     FinishDelivery(ctx context.Context, d model.Delivery) error    // fenced by d.ClaimID
     DueDeliveries(ctx context.Context, now time.Time, limit int) ([]model.Delivery, error)
     ExpireClaims(ctx context.Context, now time.Time) error         // sending + expired claim -> unknown
-    SkipPendingForLink(ctx context.Context, linkID vo.Id) error
+    SkipPendingForDestination(ctx context.Context, destinationID vo.Id) error
 }
-type TelegramRepository interface {
-    Link(ctx context.Context, userID vo.Id) (*model.TelegramLink, error)       // nil,nil when none
-    LinkByChat(ctx context.Context, botID, chatID int64) (*model.TelegramLink, error)
-    SaveLink(ctx context.Context, l model.TelegramLink) error                  // replaces user's and chat's rows
-    DeleteLink(ctx context.Context, id vo.Id) error
-    PutCode(ctx context.Context, userID vo.Id, codeHash string, generation int64, expiresAt time.Time) error
-    ConsumeCode(ctx context.Context, codeHash string, now time.Time) (userID vo.Id, generation int64, ok bool, err error)
-    PutPairing(ctx context.Context, p model.TelegramPairing) error
-    Pairing(ctx context.Context, userID vo.Id) (*model.TelegramPairing, error)
-    DeletePairing(ctx context.Context, id vo.Id) error
-    DeletePairingsForChat(ctx context.Context, botID, chatID int64) error
-    BumpPairingAttempts(ctx context.Context, id vo.Id) (int, error)
-    Offset(ctx context.Context, botID int64) (offset int64, updatedAt time.Time, err error)
-    SetOffset(ctx context.Context, botID int64, offset int64, now time.Time) error
-    ClearOffset(ctx context.Context, botID int64) error
-    DeleteAllForUser(ctx context.Context, userID vo.Id) error                  // link, codes, pairings
+type DestinationRepository interface {
+    Destinations(ctx context.Context, userID vo.Id, provider string) ([]model.Destination, error)
+    Destination(ctx context.Context, id vo.Id) (*model.Destination, error)          // nil,nil when gone
+    DestinationByAddress(ctx context.Context, provider, senderInstanceID, address string) (*model.Destination, error)
+    ConnectDestination(ctx context.Context, d model.Destination, displaced []vo.Id) error // removes displaced + same address, then inserts
+    RemoveDestination(ctx context.Context, id vo.Id) error                          // skips its pending deliveries
+    PutVerification(ctx context.Context, v model.Verification) error                // replaces the user's row of that provider+stage
+    Verification(ctx context.Context, userID vo.Id, provider string, stage model.VerificationStage) (*model.Verification, error)
+    ConsumeToken(ctx context.Context, provider, secretHash string, now time.Time) (userID vo.Id, generation int64, ok bool, err error)
+    DeleteVerification(ctx context.Context, v model.Verification) error
+    BumpChallengeAttempts(ctx context.Context, v model.Verification) (int, error)
+    DeleteChallengesForAddress(ctx context.Context, provider, senderInstanceID, address string) error
+    Cursor(ctx context.Context, provider, senderInstanceID string) (offset int64, updatedAt time.Time, err error)
+    SetCursor(ctx context.Context, provider, senderInstanceID string, offset int64, now time.Time) error
+    ClearCursor(ctx context.Context, provider, senderInstanceID string) error
+    RevokeUser(ctx context.Context, userID vo.Id) error                             // destinations + verifications
 }
 type Lease interface {
     Acquire(ctx context.Context, owner string, now time.Time) (generation int64, ok bool, err error)
@@ -320,7 +321,7 @@ type RecurringFacts interface {
   - `func (s *Service) ProjectAccount(ctx context.Context, userID vo.Id, accountID vo.Id, now time.Time) ([]Uncovered, error)` (used again by the dispatcher)
 
 Inputs are read inside `TxManager.WithReadSnapshot`. Writes happen in one `WithTx` that first calls `fence(ctx)`. The transitions follow the spec's Reconciliation section:
-- candidate: insert, delete when covered, promote only inside the window and ≥4 min after first seen, creating a delivery for each linked channel bound to its `link_id`;
+- candidate: insert, delete when covered, promote only inside the window and ≥4 min after first seen, creating a delivery for each destination of the installation's provider, bound to its `destination_id`;
 - active: update amount, date and needed, or resolve;
 - resolved: reopen at any hour;
 - dismissed: terminal;
@@ -409,7 +410,7 @@ Errors never wrap the transport error (which carries the URL).
 - Test: `internal/notification/link_test.go`, `internal/notification/poller_test.go`, `internal/user/reclaim_test.go` additions, `internal/cli` wiring test (reclaim via CLI deletes the link)
 
 **Interfaces:**
-- Consumes: `telegram.Client` (Task 8), `TelegramRepository`, `Lease` (Task 4), `UserFacts` (Task 5).
+- Consumes: `telegram.Client` (Task 8), `DestinationRepository`, `Lease` (Task 4), `UserFacts` (Task 5).
 - Produces:
   - `func (s *Service) CreateTelegramLink(ctx context.Context, userID, tokenID vo.Id) (*model.CreateTelegramLinkResult, error)`
   - `ConfirmTelegramLink(ctx, userID, tokenID vo.Id, req model.ConfirmTelegramLinkRequest) (*struct{}, error)`
@@ -448,8 +449,8 @@ Error codes (new, catalogued): `notification.telegram_unavailable`, `notificatio
 
 ```go
 type Message struct { Text string }
-type Recipient struct { UserID vo.Id; LinkID vo.Id; ChatID int64 }
-type Sender interface { Channel() string; Send(ctx context.Context, r Recipient, m Message) error } // errors: telegram sentinels
+type Recipient struct { UserID, DestinationID vo.Id; Provider, Address, SenderInstanceID string }
+type Sender interface { Provider() string; SenderInstance() (string, bool); Send(ctx context.Context, r Recipient, m Message) error } // errors: telegram sentinels
 func (s *Service) DispatchOnce(ctx context.Context, now time.Time, fence func(context.Context) error) error
 func RenderLowBalance(lang string, f MessageFacts, inboxURL string) string
 type MessageFacts struct { Account, Name string; Amount, Needed vo.Decimal; CurrencyCode string; Date time.Time; Today time.Time }
@@ -460,7 +461,7 @@ Flow per due delivery, following the spec's Delivery section:
 1. `ExpireClaims`.
 2. The claim, inside a fenced tx, checks:
    - the row is active;
-   - `link_id` is still the user's link;
+   - `destination_id` still exists for that user, provider and current sender instance;
    - the time is inside the window;
    - the lifetime has not passed;
    - the payment date has not passed;
