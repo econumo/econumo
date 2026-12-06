@@ -525,6 +525,7 @@ type Querier interface {
 	// The same count for every AVAILABLE account (the balance query's set).
 	// Args: user_id (own), user_id (shared).
 	ListAccountTransactionsCountsForUser(ctx context.Context, arg ListAccountTransactionsCountsForUserParams) ([]ListAccountTransactionsCountsForUserRow, error)
+	ListActiveUserIDs(ctx context.Context) ([]string, error)
 	// Active users who own a live account or hold an accepted admin/user grant on
 	// one (the transaction feature's write-access rule): low balance recipients.
 	// A user who turned the warnings off is left out; their open rows still
@@ -579,6 +580,9 @@ type Querier interface {
 	// The owner's categories ordered by sort key; used by move-categorie (load,
 	// place the moved row, save it) and as the basis for the returned list.
 	ListCategoriesByOwner(ctx context.Context, userID string) ([]Category, error)
+	// Auto-connect candidates: an unverified address is connected only once it
+	// is verified.
+	ListConnectableUserIDs(ctx context.Context) ([]string, error)
 	ListConnectedUserIDs(ctx context.Context, userID string) ([]string, error)
 	// Write-side queries for the currency module: the CLI admin commands
 	// (app:add-currency) and the rate loader

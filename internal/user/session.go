@@ -9,6 +9,7 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -55,6 +56,26 @@ func (s *Service) createSession(ctx context.Context, userID vo.Id, userAgent, pr
 		return "", &errs.UnauthorizedError{Msg: "Invalid credentials.", Code: errs.CodeInvalidCredentials}
 	}
 	return raw, nil
+}
+
+// startSession is the tail shared by every sign-in that has already settled
+// its evidence: generation is the one that evidence was read under, so a
+// credential change committing after that read leaves no session behind.
+func (s *Service) startSession(ctx context.Context, u *model.User, userAgent, provider string, idToken *string, now time.Time, generation int64) (*model.LoginResult, error) {
+	if err := s.purgeDeadTokens(ctx, u.ID, now); err != nil {
+		return nil, err
+	}
+	token, err := s.createSession(ctx, u.ID, userAgent, provider, idToken, now, generation)
+	if err != nil {
+		return nil, err
+	}
+	cur, err := s.toCurrentUser(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	// Best-effort: the language preference must never block a sign-in.
+	_ = s.repo.UpdateLanguage(ctx, u.ID, reqctx.Language(ctx))
+	return &model.LoginResult{Token: token, User: cur}, nil
 }
 
 // ListSessions returns the user's LIVE sessions in repo order, marking the one

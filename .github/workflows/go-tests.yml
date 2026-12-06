@@ -18,6 +18,7 @@ on:
             - "go.mod"
             - "go.sum"
             - "Makefile"
+            - "deploy/desktop/**"
             - ".github/workflows/go-tests.yml"
     pull_request:
         paths:
@@ -28,12 +29,34 @@ on:
             - "go.mod"
             - "go.sum"
             - "Makefile"
+            - "deploy/desktop/**"
             - ".github/workflows/go-tests.yml"
 
 permissions:
     contents: read
 
 jobs:
+    # The desktop app's Windows code (cmd/desktop *_windows.go: WebView2 shell,
+    # LockFileEx, file retries) compiles and is tested only on Windows.
+    desktop-windows:
+        name: Desktop (Windows unit)
+        runs-on: windows-latest
+        env:
+            CGO_ENABLED: "0"
+            GOTOOLCHAIN: local
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-go@v7
+              with:
+                  go-version-file: go.mod
+                  cache-dependency-path: go.sum
+            - name: Vet and test cmd/desktop
+              # bash -e, not pwsh: pwsh would let a go vet failure pass.
+              shell: bash
+              run: |
+                  go vet ./cmd/desktop/... ./deploy/desktop/...
+                  go test -count=1 ./cmd/desktop/... ./deploy/desktop/...
+
     # SMOKE: build, vet, gofmt, and the fast sqlite-only suite with a coverage gate.
     # CGO stays off (both DB drivers are pure Go), matching production builds.
     smoke:

@@ -406,6 +406,7 @@ type Querier interface {
 	ListAccountOptionsByUser(ctx context.Context, userID string) ([]AccountsOption, error)
 	// The same count for every AVAILABLE account (the balance query's set).
 	ListAccountTransactionsCountsForUser(ctx context.Context, userID string) ([]ListAccountTransactionsCountsForUserRow, error)
+	ListActiveUserIDs(ctx context.Context) ([]string, error)
 	// Active users who own a live account or hold an accepted admin/user grant on
 	// one (the transaction feature's write-access rule): low balance recipients.
 	// A user who turned the warnings off is left out; their open rows still
@@ -435,6 +436,9 @@ type Querier interface {
 	// ids is a JSON array of category ids (see the sqlite variant).
 	ListCategoriesByIDs(ctx context.Context, ids string) ([]Category, error)
 	ListCategoriesByOwner(ctx context.Context, userID string) ([]Category, error)
+	// Auto-connect candidates: an unverified address is connected only once it
+	// is verified.
+	ListConnectableUserIDs(ctx context.Context) ([]string, error)
 	ListConnectedUserIDs(ctx context.Context, userID string) ([]string, error)
 	// Write-side queries for the currency module: the CLI admin commands
 	// (app:add-currency) and the rate loader

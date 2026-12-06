@@ -1,13 +1,7 @@
 import { api, apiUrl } from './client'
 import type { Id } from './types'
 import type { BillingAccessDto, CreatedPersonalTokenDto, CurrentUserDto, CurrentUserResponseDto, LogoutResultDto, PersonalTokenDto, SessionDto, UserLoginItemDto } from './dto/user'
-import { UserOptions } from './dto/user'
-import { deriveAccessState } from '@/lib/access'
-import { analyticsUserId } from '@/lib/analyticsId'
-import { rememberAnalyticsPreference } from '@/lib/analyticsPreference'
-import { setAnalyticsUser } from '@/lib/analytics'
-import { setAnalyticsAccessState } from '@/lib/metrics'
-import { rememberHasPassword } from '@/lib/analyticsAuthMethods'
+import { primeSessionAnalytics } from '@/lib/sessionAnalytics'
 import { rememberSessionUser } from '@/lib/storage'
 import { refreshAuthMethodFlags } from './oauth'
 
@@ -15,11 +9,6 @@ import { refreshAuthMethodFlags } from './oauth'
 // body instead of the standard {success, message, data} envelope.
 export async function login(username: string, password: string): Promise<UserLoginItemDto> {
   const response = await api.post<UserLoginItemDto>(apiUrl('/api/v1/user/login-user'), { username, password })
-  const { user } = response.data
-  setAnalyticsAccessState(deriveAccessState(user.accessLevel, user.accessUntil))
-  setAnalyticsUser(analyticsUserId(user.id))
-  rememberHasPassword(user.hasPassword !== false)
-  rememberAnalyticsPreference(user.options.find((o) => o.name === UserOptions.ANALYTICS)?.value !== '0')
   return response.data
 }
 
@@ -117,11 +106,8 @@ export async function getUserData(): Promise<CurrentUserDto> {
   const response = await api.get<CurrentUserResponseDto>(apiUrl('/api/v1/user/get-user-data'))
   const user = response.data.data.user
   rememberSessionUser(user.id)
-  setAnalyticsAccessState(deriveAccessState(user.accessLevel, user.accessUntil))
-  setAnalyticsUser(analyticsUserId(user.id))
-  rememberHasPassword(user.hasPassword !== false)
+  primeSessionAnalytics(user)
   refreshAuthMethodFlags()
-  rememberAnalyticsPreference(user.options.find((o) => o.name === UserOptions.ANALYTICS)?.value !== '0')
   return user
 }
 

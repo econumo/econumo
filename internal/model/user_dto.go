@@ -389,6 +389,80 @@ func (r UpdatePasswordRequest) Validate() error {
 // UpdatePasswordResult is the update-password response (empty object).
 type UpdatePasswordResult struct{}
 
+// GetProfileListResult is the desktop profile screen's list. It never carries
+// an email: the window that shows it must not learn anyone's address.
+type GetProfileListResult struct {
+	Items []ProfileResult `json:"items"`
+}
+
+type ProfileResult struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Avatar      string `json:"avatar"`
+	HasPassword int    `json:"hasPassword"`
+}
+
+type OpenProfileRequest struct {
+	ID       string `json:"id"`
+	Password string `json:"password"`
+}
+
+func (r OpenProfileRequest) Validate() error {
+	if strings.TrimSpace(r.ID) == "" {
+		return errs.NewValidation("Validation failed",
+			errs.FieldError{Key: "id", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	}
+	return nil
+}
+
+type CreateProfileRequest struct {
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+// Validate applies RegisterRequest's rules, except that an empty password is
+// allowed: it creates a passwordless profile.
+func (r CreateProfileRequest) Validate() error {
+	var fields []errs.FieldError
+	fields = append(fields, validateEmailField("email", r.Email, 256)...)
+	if r.Password != "" {
+		fields = append(fields, validateLenRangeField("password", r.Password, PasswordMinLen, PasswordMaxLen)...)
+	}
+	fields = append(fields, validateLenRangeField("name", r.Name, 3, 20)...)
+	if len(fields) > 0 {
+		return errs.NewValidation("Validation failed", fields...)
+	}
+	return nil
+}
+
+type SetPasswordRequest struct {
+	Password string `json:"password"`
+}
+
+func (r SetPasswordRequest) Validate() error {
+	if fields := validateLenRangeField("password", r.Password, PasswordMinLen, PasswordMaxLen); len(fields) > 0 {
+		return errs.NewValidation("Validation failed", fields...)
+	}
+	return nil
+}
+
+type SetPasswordResult struct{}
+
+type RemovePasswordRequest struct {
+	Password string `json:"password"`
+}
+
+func (r RemovePasswordRequest) Validate() error {
+	if r.Password == "" {
+		return errs.NewValidation("Validation failed",
+			errs.FieldError{Key: "password", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	}
+	return nil
+}
+
+type RemovePasswordResult struct{}
+
 // ---------------------------------------------------------------------------
 // complete-onboarding
 // ---------------------------------------------------------------------------

@@ -199,6 +199,8 @@ export function createPersistOptions({ throttleTime = 1000 }: { throttleTime?: n
         // billing's view gates warnings and the sale request: a restored one
         // would act before a purchase made since is known
         query.queryKey[0] !== queryKeys.billingAccess[0] &&
+        // read before any session; whether a profile has a password must be current
+        query.queryKey[0] !== queryKeys.desktopProfiles[0] &&
         query.state.status === 'success' &&
         !isLongReport(query.queryKey, query.state.data),
       // A paused login carries the password, and a restored mutation has no

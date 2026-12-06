@@ -44,6 +44,8 @@ type container struct {
 	loader   *currencyrepo.Loader
 	account  *appaccount.Service
 	apps     *appauthserver.Service
+	users    *userrepo.Repo
+	links    *connectionrepo.Repo
 }
 
 // newContainer loads config, opens the database, and wires the container's
@@ -106,6 +108,10 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 		appuser.NewRandomAvatarPicker(), clk, nil, cfg.AllowRegistration, cfg.TrialDays, cfg.EmailVerification,
 	)
 
+	if cfg.AutoConnect {
+		userSvc.EnableAutoConnect(server.NewUserAutoConnector(cfg.DatabaseDriver, txm))
+	}
+
 	// The oauth side of an account reclaim: user:change-password evicts whoever
 	// holds the account, which includes their linked identities and pending
 	// grants. No providers are needed to sweep those — the CLI never starts a
@@ -153,6 +159,8 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 		loader:   loader,
 		account:  accountSvc,
 		apps:     apps,
+		users:    userRepo,
+		links:    connectionrepo.NewRepo(cfg.DatabaseDriver, txm),
 	}
 }
 

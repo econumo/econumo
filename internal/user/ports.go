@@ -25,6 +25,11 @@ type CurrencyLookup interface {
 	CodeByID(ctx context.Context, id string) (string, error)
 }
 
+// UserConnector creates the symmetric connection between two users, idempotent.
+type UserConnector interface {
+	ConnectUsers(ctx context.Context, a, b vo.Id) error
+}
+
 // BudgetAccess is the minimal budget lookup the update-budget use case needs:
 // confirm the caller may use a budget before setting it as their default. Access
 // means the caller owns the budget OR holds an accepted share on it; anything
@@ -76,6 +81,10 @@ const (
 	RateScopeRegister     = "register"
 	RateScopeVerifyEmail  = "verify-email"
 	RateScopeConfirmEmail = "confirm-email"
+	// RateScopeOpenProfile counts wrong passwords per desktop profile id. Every
+	// desktop caller is loopback, so neither the client IP nor an email ceiling
+	// would separate anyone.
+	RateScopeOpenProfile = "open-profile"
 	// RateScopeVerifySent is a timestamp channel, not a cap: it records when a
 	// verification code was last EMAILED for a username, so the resend cooldown
 	// can be reported identically for real and unknown usernames. It carries no
