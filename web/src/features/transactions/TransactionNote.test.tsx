@@ -1,0 +1,43 @@
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+
+import { shortenUrl, splitNote } from './note'
+import { TransactionNote } from './TransactionNote'
+
+describe('shortenUrl', () => {
+  it('drops the scheme, www and query', () => {
+    expect(shortenUrl('https://www.amazon.ca/dp/B006T0OXBM?ref=fed_share')).toBe('amazon.ca/dp/B006T0OXBM')
+  })
+
+  it('cuts a long address', () => {
+    const short = shortenUrl('https://example.com/' + 'a'.repeat(80))
+    expect(short).toHaveLength(40)
+    expect(short.endsWith('…')).toBe(true)
+  })
+})
+
+describe('splitNote', () => {
+  it('keeps the text around links and leaves trailing punctuation out of the link', () => {
+    expect(splitNote('Drops https://www.amazon.ca/dp/B09HV6VS38, more')).toEqual([
+      { text: 'Drops ' },
+      { text: 'amazon.ca/dp/B09HV6VS38', url: 'https://www.amazon.ca/dp/B09HV6VS38' },
+      { text: ', more' },
+    ])
+  })
+
+  it('returns plain text unchanged', () => {
+    expect(splitNote('line one\nline two')).toEqual([{ text: 'line one\nline two' }])
+  })
+})
+
+describe('TransactionNote', () => {
+  it('keeps line breaks and links to the full address', () => {
+    render(<TransactionNote text={'Nose sucker\nhttps://www.amazon.ca/dp/B0HDT5NGY7?ref=x'} />)
+    const note = screen.getByTestId('transaction-note')
+    expect(note.textContent).toBe('Nose sucker\namazon.ca/dp/B0HDT5NGY7')
+    expect(note.className).toContain('whitespace-pre-wrap')
+    const link = screen.getByRole('link', { name: 'amazon.ca/dp/B0HDT5NGY7' })
+    expect(link.getAttribute('href')).toBe('https://www.amazon.ca/dp/B0HDT5NGY7?ref=x')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+  })
+})

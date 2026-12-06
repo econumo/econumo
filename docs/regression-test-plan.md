@@ -825,6 +825,14 @@ navigation (single-pane vs sidebar).
 - [ ] Preview dialog: read-only cards; edit/delete hidden when the caller lacks
       write access (see sharing suite); "make recurring" pre-fills the
       recurring dialog.
+- [ ] 📱 Long multi-line note with links (over 255 characters, e.g. several
+      pasted shop links on separate lines): saves on SQLite and PostgreSQL
+      alike (no Internal Server Error, nothing in the Inbox's "Not saved"),
+      and the same for a recurring payment's note. The account list shows at most two lines of it; the
+      preview's Notes card keeps the line breaks, scrolls inside the card
+      when taller than about 12 lines, and shows each link shortened
+      (`amazon.ca/dp/B09HV6VS38`) as a tappable link opening the full
+      address in a new tab.
 - [ ] Future-dated transaction shows above the "today" separator and does not
       count toward "balance as of end of today" — including one dated exactly
       00:00 tomorrow (SQLite AND PostgreSQL).

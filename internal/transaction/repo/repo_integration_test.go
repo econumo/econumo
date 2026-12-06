@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -619,5 +620,27 @@ func TestTransactionRepo_TransactionsRevisions(t *testing.T) {
 	}
 	if none, err := repo.TransactionsRevisions(ctx, nil); err != nil || none == nil || len(none) != 0 {
 		t.Fatalf("empty input = %v, %v, want an empty non-nil map", none, err)
+	}
+}
+
+func TestTransactionRepo_SaveGetRoundTrip_LongMultilineDescription(t *testing.T) {
+	repo, _ := setup(t)
+	ctx := context.Background()
+	id := "7c000000-0000-0000-0000-0000000000d1"
+	desc := strings.Repeat("Probiotic Baby Drops 5mL https://www.amazon.ca/dp/B09HV6VS38\n", 20)
+	tx := model.FromState(model.NewState{
+		ID: vo.MustParseId(id), UserID: vo.MustParseId(userA), Type: model.TransactionTypeExpense,
+		AccountID: vo.MustParseId(acct1), Amount: "1", Description: desc,
+		SpentAt: fixedTime, CreatedAt: fixedTime, UpdatedAt: fixedTime,
+	})
+	if err := repo.Save(ctx, tx); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got, err := repo.GetByID(ctx, vo.MustParseId(id))
+	if err != nil {
+		t.Fatalf("GetByID: %v", err)
+	}
+	if got.Description != desc {
+		t.Errorf("description not kept: got %d chars, want %d", len(got.Description), len(desc))
 	}
 }
