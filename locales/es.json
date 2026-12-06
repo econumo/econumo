@@ -1345,6 +1345,7 @@
     "delete_data": {
       "menu_item": "Eliminar mis datos",
       "header": "Eliminar mis datos",
+      "desktop_expired": "Ha pasado demasiado tiempo. Pulsa «Continuar» de nuevo para eliminar tus datos.",
       "explain": {
         "title": "Qué se eliminará",
         "what": "Esto elimina tus cuentas con sus transacciones, tus presupuestos, categorías, beneficiarios, etiquetas y ajustes.",
@@ -1368,7 +1369,7 @@
         "header": "Confirmar la eliminación",
         "information": "Hemos enviado un código de confirmación a tu correo electrónico.",
         "pending_writes": "Algunos de tus cambios aún están pendientes de envío. Espera a que se envíen antes de eliminar tus datos.",
-        "desktop_information": "Tus datos se eliminan de inmediato y no se pueden recuperar.",
+        "desktop_information": "Tus datos se eliminan de inmediato. Esto no se puede deshacer en la app.",
         "action": "Programar la eliminación",
         "export": {
           "title": "Descarga tus datos",
@@ -1376,6 +1377,7 @@
           "desktop_information": "Descarga un archivo con las transacciones de tus cuentas. Cuando lo tengas, podrás eliminar tus datos.",
           "action": "Descargar mis transacciones",
           "done": "Se han descargado tus transacciones.",
+          "desktop_done": "El archivo se ha guardado en tu carpeta Descargas. Comprueba que está allí antes de eliminar tus datos.",
           "failed": "No se pudieron descargar tus transacciones.",
           "none": "No tienes cuentas propias que exportar.",
           "skip": "Continuar sin el archivo"

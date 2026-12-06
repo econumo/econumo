@@ -702,18 +702,27 @@ operator, so its "Delete my data" deletes at once (product owner's decision, 202
   `Wipe`) in the same transaction. A failure rolls everything back: no mark, the confirmed
   request and the session stay, and the call may be repeated. The household rule does not
   apply (it is for inactivity marks).
-- The request's `Idempotency-Key` row is written by the first top-level transaction of the
-  request after its work, which would be after `Erase` deleted the user's keys. An empty
-  transaction before the wipe records it while the user exists; the wipe's step 8 then
-  deletes it.
+- The request's `Idempotency-Key` row is written by the request's commit hook inside the
+  wipe's own transaction, after its work (after `Erase` deleted the user's keys). The
+  idempotency store's `DeleteByUser` (wipe step 8) therefore also deletes the user's rows again
+  in a `BeforeCommit` hook, which runs after the commit hook and right before COMMIT; a refused
+  or failed schedule rolls back, so its key was never recorded and can be sent again. Server
+  callers of the wipe (CLI, daily job) carry no key; the hook only repeats an empty DELETE.
+- "Deleted" means deleted from the database. The desktop app keeps the backups of its last 7
+  starts (`backups/` in its data folder); backups made before the deletion keep the user's data
+  until newer ones replace them, or until the files are removed by hand.
 - `confirm-user-deletion` is unused on desktop. `user:mark-deleted` / `user:delete` keep
   working on a desktop database, and opening a marked profile cancels its mark like a sign-in.
 - The page skips the code step when the response carries a code, keeps the required download,
   says the data is deleted right away, and lands on the profile screen with
-  "Your data was deleted." (the sign-in page shows the same notice in a desktop-mode browser
-  tab without the desktop key). A 5xx response to the final request means the transaction
-  rolled back, so on desktop it clears the tap's clean-up flag like a refusal and keeps the
-  step; no response at all keeps the flag, as on a server.
+  "Your data was deleted." (`reason=data-deleted`, shown by the profile screen and by the
+  sign-in page in any mode; `deletion-scheduled` also shows it in desktop mode, where the
+  interceptor's clean-up after a lost response still lands). The page's last-step wording, the
+  timeout (5 minutes) and the error rules follow the server's answer: a request that returned a
+  code makes the flow immediate even if the page's own config said server. Only the app's own
+  500 exception envelope means the transaction rolled back, so it clears the tap's clean-up flag
+  like a refusal and keeps the step; any other 5xx or no response keeps the flag. An expired or
+  invalid code returns to step 1 with "This took too long. Continue again to delete your data.".
 
 ## Rules this change must follow
 

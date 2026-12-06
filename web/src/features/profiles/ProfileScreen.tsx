@@ -30,7 +30,8 @@ function ProfileScreenContent() {
   const [searchParams] = useSearchParams()
   const reason = searchParams.get('reason')
   const sessionExpired = reason === 'expired'
-  const dataDeleted = reason === 'deletion-scheduled'
+  // deletion-scheduled is where the interceptor's clean-up after a lost response lands
+  const dataDeleted = reason === 'data-deleted' || reason === 'deletion-scheduled'
   const list = useProfileList()
   const openProfile = useOpenProfile()
   const [adding, setAdding] = useState(false)

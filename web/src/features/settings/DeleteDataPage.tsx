@@ -42,10 +42,22 @@ const EXPORT_TIMEOUT_MS = 5 * 60_000
 const ACCOUNT_LIST_TIMEOUT_MS = 30_000
 // A hung schedule request would keep the in-flight marker set, muting every other 401.
 const SCHEDULE_TIMEOUT_MS = 60_000
+// An immediate final request runs the whole wipe, and an aborted one rolls it back.
+const IMMEDIATE_SCHEDULE_TIMEOUT_MS = 5 * 60_000
 // A check that never answers would keep Continue disabled; repeating it is safe.
 const CONFIRM_TIMEOUT_MS = 30_000
 // The in-flight stamp is a heartbeat: it stays live only while refreshed.
 const IN_FLIGHT_HEARTBEAT_MS = 2_000
+
+// Only the app's own exception envelope proves the server answered after its
+// transaction rolled back; a proxy's 5xx or another body proves nothing.
+function isAppException(err: unknown): boolean {
+  if (!isAxiosError(err) || err.response?.status !== 500) {
+    return false
+  }
+  const body: unknown = err.response.data
+  return typeof body === 'object' && body !== null && (body as { success?: unknown }).success === false && 'exceptionType' in body
+}
 
 function clearCleanupFlag(): void {
   try {
@@ -98,6 +110,11 @@ export function DeleteDataPage() {
   const [inactivityOpen, setInactivityOpen] = useState(false)
   const heartbeat = useRef<ReturnType<typeof setInterval> | null>(null)
   const codeInput = useRef<HTMLInputElement>(null)
+  const downloadButton = useRef<HTMLButtonElement>(null)
+  // The server answered the request with a code: the final request deletes at
+  // once, whatever this page's own config says.
+  const [immediateAnswer, setImmediateAnswer] = useState(false)
+  const immediate = immediateAnswer || desktop
 
   const stopHeartbeat = useCallback(() => {
     if (heartbeat.current !== null) {
@@ -175,6 +192,7 @@ export function DeleteDataPage() {
           setPasswordError(undefined)
           // the desktop app sends no email: the answer is the confirmed code
           if (result.code) {
+            setImmediateAnswer(true)
             setConfirmedCode(result.code)
             setPhase('finish')
             return
@@ -247,7 +265,7 @@ export function DeleteDataPage() {
     markInFlight()
     let scheduled = false
     try {
-      await scheduleDeletion.mutateAsync({ code: confirmedCode, timeout: SCHEDULE_TIMEOUT_MS })
+      await scheduleDeletion.mutateAsync({ code: confirmedCode, timeout: immediate ? IMMEDIATE_SCHEDULE_TIMEOUT_MS : SCHEDULE_TIMEOUT_MS })
       scheduled = true
     } catch (err) {
       if (isAxiosError(err) && err.response?.status === 401) {
@@ -268,10 +286,10 @@ export function DeleteDataPage() {
       // 401 within it finishes the clean-up.
       const status = isAxiosError(err) ? err.response?.status : undefined
       setScheduling(false)
-      // On desktop the mark and the wipe are one transaction, so a 5xx
-      // response means it rolled back: nothing happened, as with a refusal,
-      // but the confirmed code is still usable, so the step stays.
-      if (desktop && status !== undefined && status >= 500) {
+      // An immediate deletion is one transaction, so the app's own 500 means it
+      // rolled back: nothing happened, as with a refusal, but the confirmed
+      // code is still usable, so the step stays.
+      if (immediate && isAppException(err)) {
         if (ownStamp !== null) {
           replaceDeletionCleanupIf(ownStamp, earlierFlag)
         }
@@ -288,7 +306,8 @@ export function DeleteDataPage() {
           setScheduleError(apiErrorMessage(err))
           return
         }
-        restartAfterRefusal(apiErrorMessage(err))
+        // the code expired or does not match (a 400): an immediate flow never showed one
+        restartAfterRefusal(immediate && status === 400 ? t('user.delete_data.desktop_expired') : apiErrorMessage(err))
         return
       }
       setScheduleError(apiErrorMessage(err))
@@ -313,7 +332,7 @@ export function DeleteDataPage() {
     }
     clearDeletionCleanupOwed()
     clearCleanupFlag()
-    window.location.assign('/login?reason=deletion-scheduled')
+    window.location.assign(immediate ? '/login?reason=data-deleted' : '/login?reason=deletion-scheduled')
   }
 
   return (
@@ -433,12 +452,13 @@ export function DeleteDataPage() {
           <div className="flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-3 text-sm">
             <h3 className="font-medium">{t('user.delete_data.confirm.export.title')}</h3>
             <p className="text-muted-foreground">
-              {desktop ? t('user.delete_data.confirm.export.desktop_information') : t('user.delete_data.confirm.export.information')}
+              {immediate ? t('user.delete_data.confirm.export.desktop_information') : t('user.delete_data.confirm.export.information')}
             </p>
             <Button
               type="button"
               variant="outline"
               className="h-10 w-full font-normal lg:w-auto lg:min-w-44 lg:self-start"
+              ref={downloadButton}
               disabled={!exportReady}
               aria-busy={exportState === 'running' ? true : undefined}
               onClick={() => void runExport()}
@@ -446,7 +466,12 @@ export function DeleteDataPage() {
               {exportState === 'running' ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
               {t('user.delete_data.confirm.export.action')}
             </Button>
-            {exportState === 'done' ? <p className="text-muted-foreground">{t('user.delete_data.confirm.export.done')}</p> : null}
+            {exportState === 'done' ? (
+              <p className="text-muted-foreground">
+                {/* the desktop shell saves in the background and cannot report back */}
+                {desktop ? t('user.delete_data.confirm.export.desktop_done') : t('user.delete_data.confirm.export.done')}
+              </p>
+            ) : null}
             {exportState === 'none' ? <p className="text-muted-foreground">{t('user.delete_data.confirm.export.none')}</p> : null}
             {exportState === 'failed' ? <p className="text-destructive">{t('user.delete_data.confirm.export.failed')}</p> : null}
             {exportState === 'failed' && !finishUnlocked ? (
@@ -463,7 +488,7 @@ export function DeleteDataPage() {
           {waiting > 0 ? <p className="text-sm text-destructive">{t('user.delete_data.confirm.pending_writes')}</p> : null}
           {scheduleError ? <p role="alert" className="text-sm text-destructive">{scheduleError}</p> : null}
           <p className="text-sm text-muted-foreground">
-            {desktop ? t('user.delete_data.confirm.desktop_information') : t('user.delete_data.explain.cancel')}
+            {immediate ? t('user.delete_data.confirm.desktop_information') : t('user.delete_data.explain.cancel')}
           </p>
           <Button
             type="submit"
@@ -472,7 +497,7 @@ export function DeleteDataPage() {
             // a running download would be cut off by the sign-out
             disabled={!finishUnlocked || scheduling || !online || !queueSettled || waiting > 0 || exportState === 'running'}
           >
-            {desktop ? t('user.delete_data.header') : t('user.delete_data.confirm.action')}
+            {immediate ? t('user.delete_data.header') : t('user.delete_data.confirm.action')}
           </Button>
         </form>
       )}
@@ -492,9 +517,10 @@ export function DeleteDataPage() {
         label={desktop ? t('common.loader.label') : t('user.change_email.loading.label')}
         // the dialog would hand focus back to the request's submit button, gone with step 1
         onCloseAutoFocus={(e) => {
-          if (codeInput.current) {
+          const next = codeInput.current ?? downloadButton.current
+          if (next) {
             e.preventDefault()
-            codeInput.current.focus()
+            next.focus()
           }
         }}
       />

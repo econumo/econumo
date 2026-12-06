@@ -1345,6 +1345,7 @@
     "delete_data": {
       "menu_item": "Meine Daten löschen",
       "header": "Meine Daten löschen",
+      "desktop_expired": "Das hat zu lange gedauert. Wählen Sie erneut „Weiter“, um Ihre Daten zu löschen.",
       "explain": {
         "title": "Was gelöscht wird",
         "what": "Dadurch werden Ihre Konten mit ihren Transaktionen, Ihre Budgets, Kategorien, Zahlungsempfänger, Tags und Einstellungen gelöscht.",
@@ -1368,7 +1369,7 @@
         "header": "Löschung bestätigen",
         "information": "Wir haben einen Bestätigungscode an Ihre E-Mail-Adresse gesendet.",
         "pending_writes": "Einige Ihrer Änderungen warten noch darauf, gesendet zu werden. Warten Sie, bis sie gesendet sind, bevor Sie Ihre Daten löschen.",
-        "desktop_information": "Ihre Daten werden sofort gelöscht und können nicht wiederhergestellt werden.",
+        "desktop_information": "Ihre Daten werden sofort gelöscht. Das lässt sich in der App nicht rückgängig machen.",
         "action": "Löschung vormerken",
         "export": {
           "title": "Laden Sie Ihre Daten herunter",
@@ -1376,6 +1377,7 @@
           "desktop_information": "Laden Sie eine Datei mit den Transaktionen Ihrer Konten herunter. Sobald Sie sie haben, können Sie Ihre Daten löschen.",
           "action": "Meine Transaktionen herunterladen",
           "done": "Ihre Transaktionen wurden heruntergeladen.",
+          "desktop_done": "Die Datei wurde in Ihrem Ordner „Downloads“ gespeichert. Prüfen Sie, ob sie dort ist, bevor Sie Ihre Daten löschen.",
           "failed": "Der Download Ihrer Transaktionen ist fehlgeschlagen.",
           "none": "Sie haben keine eigenen Konten zum Exportieren.",
           "skip": "Ohne die Datei fortfahren"

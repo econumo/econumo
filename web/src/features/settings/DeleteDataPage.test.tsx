@@ -1928,6 +1928,19 @@ describe('the sign-in page after a deletion request', () => {
     expect(screen.queryByText(/to keep it/)).not.toBeInTheDocument()
   })
 
+  it('on a server says the data was deleted after an immediate deletion', async () => {
+    window.econumoConfig = { USER_DELETION_DAYS: 30 }
+    server.use(http.get('*/api/v1/oauth/get-provider-list', () => HttpResponse.json({ success: true, message: '', data: [] })))
+    const router = createMemoryRouter([{ path: '/login', element: <LoginPage /> }], { initialEntries: ['/login?reason=data-deleted'] })
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText('Your data was deleted.')).toBeInTheDocument()
+    expect(screen.queryByText(/to keep it/)).not.toBeInTheDocument()
+  })
+
   it('promises nothing about timing when the page talks to another server', async () => {
     window.econumoConfig = { ALLOW_CUSTOM_API: true, USER_DELETION_DAYS: 30 }
     selfHosted(true)
@@ -1986,7 +1999,7 @@ describe('in the desktop app', () => {
   async function unlockByDownload(user: ReturnType<typeof userEvent.setup>) {
     await vi.waitFor(() => expect(downloadButton()).toBeEnabled())
     await user.click(downloadButton())
-    await screen.findByText('Your transactions were downloaded.')
+    await screen.findByText('The file was saved to your Downloads folder. Check that it is there before you delete your data.')
   }
 
   beforeEach(() => {
@@ -2036,7 +2049,7 @@ describe('in the desktop app', () => {
     expect(screen.queryByLabelText('Confirmation code')).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Enter the code' })).not.toBeInTheDocument()
     expect(screen.queryByText('Signing in again before your data is deleted cancels the deletion.')).not.toBeInTheDocument()
-    const sentence = screen.getByText('Your data is deleted right away and cannot be restored.')
+    const sentence = screen.getByText('Your data is deleted right away. This cannot be undone in the app.')
     expect(sentence.nextElementSibling).toBe(deleteButton())
     expect(deleteButton()).toHaveClass('text-destructive')
     expect(screen.queryByRole('button', { name: 'Schedule deletion' })).not.toBeInTheDocument()
@@ -2046,7 +2059,7 @@ describe('in the desktop app', () => {
     expect(deleteButton()).toBeEnabled()
     await user.click(deleteButton())
 
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=data-deleted'))
     expect(log.schedules).toEqual([{ code: DESKTOP_CODE }])
     expect(log.confirms).toBe(0)
     expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_DELETE_DATA)
@@ -2082,7 +2095,7 @@ describe('in the desktop app', () => {
     await user.click(await screen.findByRole('button', { name: 'Continue without the file' }))
     expect(deleteButton()).toBeEnabled()
     await user.click(deleteButton())
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=data-deleted'))
     expect(log.schedules).toEqual([{ code: DESKTOP_CODE }])
   })
 
@@ -2116,7 +2129,7 @@ describe('in the desktop app', () => {
 
     fail = false
     await user.click(deleteButton())
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=data-deleted'))
     expect(log.schedules).toEqual([{ code: DESKTOP_CODE }, { code: DESKTOP_CODE }])
   })
 
@@ -2164,12 +2177,12 @@ describe('in the desktop app', () => {
     await waitFor(() => expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull())
     expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
     expect(screen.getByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
-    expect(screen.getByText('Your transactions were downloaded.')).toBeInTheDocument()
+    expect(screen.getByText('The file was saved to your Downloads folder. Check that it is there before you delete your data.')).toBeInTheDocument()
     expect(deleteButton()).toBeEnabled()
 
     fail = false
     await user.click(deleteButton())
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=data-deleted'))
     expect(log.schedules).toEqual([{ code: DESKTOP_CODE }, { code: DESKTOP_CODE }])
   })
 
@@ -2214,6 +2227,90 @@ describe('in the desktop app', () => {
     expect(Number(localStorage.getItem(CLEANUP_KEY))).toBeGreaterThan(0)
     expect(screen.getByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
   })
+
+  it('the download line on desktop says where the file went and asks to check it', async () => {
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...desktopHandlers(newLog()))
+    const user = userEvent.setup()
+    renderPage()
+    await continueToFinish(user)
+    await unlockByDownload(user)
+    expect(screen.queryByText('Your transactions were downloaded.')).not.toBeInTheDocument()
+    expect(deleteButton()).toBeEnabled()
+  })
+
+  it('focuses the download button when step 1 hands over to the last step', async () => {
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...desktopHandlers(newLog()))
+    const user = userEvent.setup()
+    renderPage()
+    await continueToFinish(user)
+    await waitFor(() => expect(downloadButton()).toHaveFocus())
+  })
+
+  it('gives the final request five minutes', async () => {
+    const post = api.post.bind(api)
+    let scheduleConfig: unknown
+    vi.spyOn(api, 'post').mockImplementation((url, data, config) => {
+      if (String(url).includes('schedule-user-deletion')) {
+        scheduleConfig = config
+      }
+      return post(url, data, config)
+    })
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...desktopHandlers(newLog()))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await continueToFinish(user)
+    await unlockByDownload(user)
+    await user.click(deleteButton())
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=data-deleted'))
+    expect(scheduleConfig).toMatchObject({ timeout: 300_000 })
+  })
+
+  it('an expired or invalid code goes back to step 1 with a message that mentions no code', async () => {
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...desktopHandlers(newLog()))
+    server.use(http.post('*/api/v1/user/schedule-user-deletion', () =>
+      HttpResponse.json({ success: false, message: 'The code is expired', code: 400, errors: {} }, { status: 400 })))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await continueToFinish(user)
+    await unlockByDownload(user)
+    await user.click(deleteButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('This took too long. Continue again to delete your data.')
+    expect(screen.queryByText(/code/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled()
+    expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+  })
+
+  it("a 502 keeps the clean-up flag: only the app's own 500 says nothing was deleted", async () => {
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...desktopHandlers(newLog()))
+    server.use(http.post('*/api/v1/user/schedule-user-deletion', () =>
+      HttpResponse.json({ success: false, message: 'Bad gateway', code: 0, exceptionType: 'x' }, { status: 502 })))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await continueToFinish(user)
+    await unlockByDownload(user)
+    await user.click(deleteButton())
+    await waitFor(() => expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull())
+    await waitFor(() => expect(deleteButton()).toBeEnabled())
+    expect(Number(localStorage.getItem(CLEANUP_KEY))).toBeGreaterThan(0)
+  })
+
+  it("a 500 whose body is not the app's envelope keeps the clean-up flag", async () => {
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...desktopHandlers(newLog()))
+    server.use(http.post('*/api/v1/user/schedule-user-deletion', () =>
+      new HttpResponse('<html>proxy error</html>', { status: 500, headers: { 'Content-Type': 'text/html' } })))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await continueToFinish(user)
+    await unlockByDownload(user)
+    await user.click(deleteButton())
+    await waitFor(() => expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull())
+    await waitFor(() => expect(deleteButton()).toBeEnabled())
+    expect(Number(localStorage.getItem(CLEANUP_KEY))).toBeGreaterThan(0)
+  })
 })
 
 describe('on a server', () => {
@@ -2223,5 +2320,37 @@ describe('on a server', () => {
     renderPage()
     await goToCode(user)
     expect(screen.getByRole('heading', { name: 'Enter the code' })).toBeInTheDocument()
+  })
+})
+
+describe('a server that answers with a code', () => {
+  it("makes the last step immediate even when the page's config says server", async () => {
+    window.econumoConfig = {}
+    let body: unknown
+    server.use(...coreHandlers(), exportHandler({ calls: [] }),
+      http.post('*/api/v1/user/request-user-deletion', () => HttpResponse.json({ success: true, message: '', data: { code: '271828' } })),
+      http.post('*/api/v1/user/schedule-user-deletion', async ({ request }) => {
+        body = await request.json()
+        return okEnvelope()
+      }))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await user.type(screen.getByLabelText('Password'), 'secret123')
+    await user.click(screen.getByRole('button', { name: 'Send confirmation code' }))
+    await screen.findByRole('heading', { name: 'Confirm deletion' })
+    expect(screen.queryByLabelText('Confirmation code')).not.toBeInTheDocument()
+    expect(screen.getByText('Your data is deleted right away. This cannot be undone in the app.')).toBeInTheDocument()
+    expect(screen.queryByText(/cancels the deletion/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Schedule deletion' })).not.toBeInTheDocument()
+    expect(screen.getByText('Download a file with the transactions of your accounts. You can delete your data once you have it.')).toBeInTheDocument()
+    const download = screen.getByRole('button', { name: 'Download my transactions' })
+    await vi.waitFor(() => expect(download).toBeEnabled())
+    await user.click(download)
+    // the saved-to-Downloads line is the desktop shell's; a browser keeps the ordinary one
+    await screen.findByText('Your transactions were downloaded.')
+    await user.click(screen.getByRole('button', { name: 'Delete my data' }))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=data-deleted'))
+    expect(body).toEqual({ code: '271828' })
   })
 })

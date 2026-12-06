@@ -39,7 +39,11 @@ export function LoginPage() {
   const [verifyOpen, setVerifyOpen] = useState(false)
   const [verifyCooldown, setVerifyCooldown] = useState(0)
   const sessionExpired = searchParams.get('reason') === 'expired'
-  const deletionScheduled = searchParams.get('reason') === 'deletion-scheduled'
+  const reason = searchParams.get('reason')
+  // data-deleted follows an immediate deletion; on desktop the interceptor's
+  // clean-up after a lost response still lands on deletion-scheduled
+  const dataDeleted = reason === 'data-deleted' || (reason === 'deletion-scheduled' && config.isDesktop())
+  const deletionScheduled = reason === 'deletion-scheduled' && !dataDeleted
   const deletionDays = config.getUserDeletionDays()
   const oauthError = searchParams.get('oauthError')
   const customApiAllowed = config.isCustomApiAllowed()
@@ -115,17 +119,20 @@ export function LoginPage() {
           </Alert>
         ) : null}
 
+        {dataDeleted ? (
+          <Alert>
+            <AlertDescription>{t('profiles.notice.data_deleted')}</AlertDescription>
+          </Alert>
+        ) : null}
+
         {deletionScheduled ? (
           <Alert>
             <AlertDescription>
-              {/* a desktop window without its key lands here; the data is already gone */}
-              {config.isDesktop()
-                ? t('profiles.notice.data_deleted')
-                : deletionDays === null
-                  ? t('auth.login.deletion_scheduled_unknown')
-                  : deletionDays > 0
-                    ? pluralPick(t('auth.login.deletion_scheduled'), deletionDays, i18n.language)
-                    : t('auth.login.deletion_scheduled_manual')}
+              {deletionDays === null
+                ? t('auth.login.deletion_scheduled_unknown')
+                : deletionDays > 0
+                  ? pluralPick(t('auth.login.deletion_scheduled'), deletionDays, i18n.language)
+                  : t('auth.login.deletion_scheduled_manual')}
             </AlertDescription>
           </Alert>
         ) : null}

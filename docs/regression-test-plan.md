@@ -5224,18 +5224,31 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
 - [ ] "Confirm deletion" keeps the required download: the card reads "You can
       delete your data once you have it.", and "Delete my data" (red) stays
       disabled until "Download my transactions" succeeded or, after a failed
-      download, "Continue without the file" was clicked. Above the button:
-      "Your data is deleted right away and cannot be restored."
-- [ ] If the final "Delete my data" fails with a server error, the step stays
-      with the message, the download and the unlocked button; nothing was
-      deleted, the app keeps working, and a second click deletes.
+      download, "Continue without the file" was clicked. After step 1 the
+      focus is on "Download my transactions". After a download the line reads
+      "The file was saved to your Downloads folder. Check that it is there
+      before you delete your data." and the file is in Downloads. Above the
+      button: "Your data is deleted right away. This cannot be undone in the
+      app."
+- [ ] If more than 15 minutes pass between "Continue" and "Delete my data",
+      the click returns to step 1 with "This took too long. Continue again to
+      delete your data." (no mention of a code); continuing again works.
+- [ ] The last step's wording follows the server's answer: a browser tab whose
+      runtime config says server but that talks to a desktop backend (a code in
+      the answer) still shows the immediate sentence, "Delete my data" and the
+      deleted notice afterwards, never "Schedule deletion".
+- [ ] If the final "Delete my data" fails with the app's own server error, the
+      step stays with the message, the download and the unlocked button;
+      nothing was deleted, the app keeps working, and a second click deletes.
 - [ ] A personal token of a desktop user cannot request the deletion
       (`request-user-deletion` answers 403 "Invalid credentials." and no code);
       the window's own session can.
 - [ ] Clicking "Delete my data" deletes at once: the window lands on "Who is
       using Econumo?" with the neutral (not red) notice "Your data was deleted.",
       the deleted user is no longer listed (also after a restart), and
-      `user:list-pending-deletion` does not show it. Deleting from an ordinary
+      `user:list-pending-deletion` does not show it. Backups in `backups/` made
+      before the deletion still hold the user's data until newer starts replace
+      them (`docs/desktop.md`). Deleting from an ordinary
       browser tab on the app's address (no desktop key) lands on the sign-in
       page with the same "Your data was deleted." instead of the server's
       "scheduled for deletion" text.

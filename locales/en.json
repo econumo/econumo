@@ -1345,6 +1345,7 @@
     "delete_data": {
       "menu_item": "Delete my data",
       "header": "Delete my data",
+      "desktop_expired": "This took too long. Continue again to delete your data.",
       "explain": {
         "title": "What will be deleted",
         "what": "This deletes your accounts with their transactions, your budgets, categories, payees, tags and settings.",
@@ -1368,7 +1369,7 @@
         "header": "Confirm deletion",
         "information": "We sent a confirmation code to your email.",
         "pending_writes": "Some of your changes are still waiting to be sent. Wait until they are sent before you delete your data.",
-        "desktop_information": "Your data is deleted right away and cannot be restored.",
+        "desktop_information": "Your data is deleted right away. This cannot be undone in the app.",
         "action": "Schedule deletion",
         "export": {
           "title": "Download your data",
@@ -1376,6 +1377,7 @@
           "desktop_information": "Download a file with the transactions of your accounts. You can delete your data once you have it.",
           "action": "Download my transactions",
           "done": "Your transactions were downloaded.",
+          "desktop_done": "The file was saved to your Downloads folder. Check that it is there before you delete your data.",
           "failed": "The download of your transactions failed.",
           "none": "You have no accounts of your own to export.",
           "skip": "Continue without the file"

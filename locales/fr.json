@@ -1345,6 +1345,7 @@
     "delete_data": {
       "menu_item": "Supprimer mes données",
       "header": "Supprimer mes données",
+      "desktop_expired": "Cela a pris trop de temps. Cliquez à nouveau sur « Continuer » pour supprimer vos données.",
       "explain": {
         "title": "Ce qui sera supprimé",
         "what": "Cela supprime vos comptes avec leurs transactions, vos budgets, catégories, bénéficiaires, tags et paramètres.",
@@ -1368,7 +1369,7 @@
         "header": "Confirmer la suppression",
         "information": "Nous avons envoyé un code de confirmation à votre adresse e-mail.",
         "pending_writes": "Certaines de vos modifications attendent encore d’être envoyées. Attendez qu’elles soient envoyées avant de supprimer vos données.",
-        "desktop_information": "Vos données sont supprimées immédiatement et ne peuvent pas être restaurées.",
+        "desktop_information": "Vos données sont supprimées immédiatement. Cette action ne peut pas être annulée dans l’app.",
         "action": "Programmer la suppression",
         "export": {
           "title": "Téléchargez vos données",
@@ -1376,6 +1377,7 @@
           "desktop_information": "Téléchargez un fichier contenant les transactions de vos comptes. Une fois que vous l’avez, vous pouvez supprimer vos données.",
           "action": "Télécharger mes transactions",
           "done": "Vos transactions ont été téléchargées.",
+          "desktop_done": "Le fichier a été enregistré dans votre dossier Téléchargements. Vérifiez qu’il s’y trouve avant de supprimer vos données.",
           "failed": "Le téléchargement de vos transactions a échoué.",
           "none": "Vous ne possédez aucun compte à exporter.",
           "skip": "Continuer sans le fichier"

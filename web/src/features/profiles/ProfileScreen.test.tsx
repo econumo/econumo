@@ -644,6 +644,12 @@ it('says the data was deleted after a deletion, and nothing of it for other reas
   expect(screen.queryByText('Your session has expired. Please sign in again.')).not.toBeInTheDocument()
 })
 
+it('says the data was deleted for the immediate-deletion reason', async () => {
+  listProfiles([ANNA])
+  renderAt('/profiles?reason=data-deleted')
+  expect(await screen.findByText('Your data was deleted.')).toBeInTheDocument()
+})
+
 it('shows no deletion notice without that reason', async () => {
   listProfiles([ANNA])
   renderAt('/profiles?reason=expired')

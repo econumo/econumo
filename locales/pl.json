@@ -1345,6 +1345,7 @@
     "delete_data": {
       "menu_item": "Usuń moje dane",
       "header": "Usuń moje dane",
+      "desktop_expired": "Trwało to zbyt długo. Wybierz ponownie „Dalej”, aby usunąć swoje dane.",
       "explain": {
         "title": "Co zostanie usunięte",
         "what": "Spowoduje to usunięcie Twoich kont wraz z transakcjami, budżetów, kategorii, odbiorców, tagów i ustawień.",
@@ -1368,7 +1369,7 @@
         "header": "Potwierdź usunięcie",
         "information": "Wysłaliśmy kod potwierdzający na Twój adres e-mail.",
         "pending_writes": "Niektóre Twoje zmiany wciąż czekają na wysłanie. Poczekaj, aż zostaną wysłane, zanim usuniesz dane.",
-        "desktop_information": "Twoje dane zostaną od razu usunięte i nie będzie można ich przywrócić.",
+        "desktop_information": "Twoje dane zostaną od razu usunięte. Nie da się tego cofnąć w aplikacji.",
         "action": "Zaplanuj usunięcie",
         "export": {
           "title": "Pobierz swoje dane",
@@ -1376,6 +1377,7 @@
           "desktop_information": "Pobierz plik z transakcjami z Twoich kont. Gdy go pobierzesz, możesz usunąć swoje dane.",
           "action": "Pobierz moje transakcje",
           "done": "Twoje transakcje zostały pobrane.",
+          "desktop_done": "Plik został zapisany w folderze Pobrane rzeczy. Sprawdź, czy tam jest, zanim usuniesz swoje dane.",
           "failed": "Nie udało się pobrać Twoich transakcji.",
           "none": "Nie masz własnych kont do wyeksportowania.",
           "skip": "Kontynuuj bez pliku"
