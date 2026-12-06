@@ -196,15 +196,16 @@ func TestClassifyRowsRequest_Validate(t *testing.T) {
 		many[i] = model.ClassifyRowInput{Key: strings.Repeat("k", i+1), Type: "income"}
 	}
 	bad := map[string]model.ClassifyRowsRequest{
-		"no rows":        req(),
-		"501 rows":       req(many...),
-		"bad run id":     {RunID: "nope", Rows: []model.ClassifyRowInput{ok}},
-		"bad account id": {RunID: runID, AccountID: strp("nope"), Rows: []model.ClassifyRowInput{ok}},
-		"empty key":      req(model.ClassifyRowInput{Key: " ", Type: "expense"}),
-		"duplicate key":  req(ok, ok),
-		"transfer type":  req(model.ClassifyRowInput{Key: "0", Type: "transfer"}),
-		"long text":      req(model.ClassifyRowInput{Key: "0", Type: "expense", Text: strings.Repeat("é", 501)}),
-		"long payee":     req(model.ClassifyRowInput{Key: "0", Type: "expense", Payee: strp(strings.Repeat("é", 201))}),
+		"no rows":                  req(),
+		"501 rows":                 req(many...),
+		"bad run id":               {RunID: "nope", Rows: []model.ClassifyRowInput{ok}},
+		"bad account id":           {RunID: runID, AccountID: strp("nope"), Rows: []model.ClassifyRowInput{ok}},
+		"empty key":                req(model.ClassifyRowInput{Key: " ", Type: "expense"}),
+		"key duplicate after trim": req(ok, model.ClassifyRowInput{Key: " 0 ", Type: "expense"}),
+		"duplicate key":            req(ok, ok),
+		"transfer type":            req(model.ClassifyRowInput{Key: "0", Type: "transfer"}),
+		"long text":                req(model.ClassifyRowInput{Key: "0", Type: "expense", Text: strings.Repeat("é", 501)}),
+		"long payee":               req(model.ClassifyRowInput{Key: "0", Type: "expense", Payee: strp(strings.Repeat("é", 201))}),
 	}
 	for name, r := range bad {
 		if r.Validate() == nil {

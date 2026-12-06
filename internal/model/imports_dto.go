@@ -799,7 +799,7 @@ func (r ClassifyRowsRequest) Validate() error {
 	seen := make(map[string]bool, len(r.Rows))
 	for _, row := range r.Rows {
 		switch {
-		case strings.TrimSpace(row.Key) == "" || seen[row.Key]:
+		case strings.TrimSpace(row.Key) == "" || seen[strings.TrimSpace(row.Key)]:
 			invalid("rows.key")
 		case row.Type != "expense" && row.Type != "income":
 			invalid("rows.type")
@@ -808,7 +808,7 @@ func (r ClassifyRowsRequest) Validate() error {
 		case row.Payee != nil && utf8.RuneCountInString(strings.TrimSpace(*row.Payee)) > ClassifyMaxPayeeRune:
 			fields = append(fields, tooLongField("rows.payee"))
 		}
-		seen[row.Key] = true
+		seen[strings.TrimSpace(row.Key)] = true
 	}
 	if len(fields) > 0 {
 		return errs.NewValidation("Validation failed", fields...)

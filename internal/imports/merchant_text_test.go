@@ -15,6 +15,13 @@ func TestMerchantText(t *testing.T) {
 		{"short digits stay", "Store 24 Berlin", "Store 24 Berlin"},
 		{"spaces collapse", "  A    B  ", "A B"},
 		{"empty", "", ""},
+		{"arabic-indic digit run", "Shop ١٢٣٤٥ Cairo", "Shop Cairo"},
+		{"fullwidth digit run", "Shop １２３４５ Tokyo", "Shop Tokyo"},
+		{"iso date", "Shop 2024-05-01 Oslo", "Shop Oslo"},
+		{"dotted date", "Shop 01.05.2024 Oslo", "Shop Oslo"},
+		{"bracket emptied by stripping", "COFFEE (12.50)", "COFFEE"},
+		{"symbol-only bracket", "(€12.50)", ""},
+		{"bracket with a word stays", "COFFEE (Main St)", "COFFEE (Main St)"},
 		{"only numbers", "123456 12.50", ""},
 	}
 	for _, tc := range cases {
