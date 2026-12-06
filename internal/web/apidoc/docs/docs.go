@@ -9442,14 +9442,14 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/notification/cancel-telegram-link": {
+        "/api/v1/notification/cancel-channel-link": {
             "post": {
                 "security": [
                     {
                         "Bearer": []
                     }
                 ],
-                "description": "Drops the caller's pending pairing when it is still the given one; anything else is left as is.",
+                "description": "Drops the caller's pending verification for the provider when it is still the given one; anything else is left as is.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9459,15 +9459,15 @@ const docTemplate = `{
                 "tags": [
                     "Notification"
                 ],
-                "summary": "Cancel a Telegram link",
+                "summary": "Cancel a notification channel link",
                 "parameters": [
                     {
-                        "description": "Cancel Telegram link request",
+                        "description": "Cancel channel link request",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/model.CancelTelegramLinkRequest"
+                            "$ref": "#/definitions/model.CancelChannelLinkRequest"
                         }
                     }
                 ],
@@ -9499,14 +9499,14 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/notification/confirm-telegram-link": {
+        "/api/v1/notification/confirm-channel-link": {
             "post": {
                 "security": [
                     {
                         "Bearer": []
                     }
                 ],
-                "description": "Connects the chat of the caller's pending pairing once the code the bot sent matches; five wrong codes drop the pairing. Session tokens only.",
+                "description": "Connects the destination of the caller's pending verification for the provider once the code it delivered matches; five wrong codes drop the verification. Session tokens only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9516,15 +9516,15 @@ const docTemplate = `{
                 "tags": [
                     "Notification"
                 ],
-                "summary": "Confirm a Telegram link",
+                "summary": "Confirm a notification channel link",
                 "parameters": [
                     {
-                        "description": "Confirm Telegram link request",
+                        "description": "Confirm channel link request",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/model.ConfirmTelegramLinkRequest"
+                            "$ref": "#/definitions/model.ConfirmChannelLinkRequest"
                         }
                     }
                 ],
@@ -9556,81 +9556,46 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/notification/create-telegram-link": {
+        "/api/v1/notification/disconnect-channel": {
             "post": {
                 "security": [
                     {
                         "Bearer": []
                     }
                 ],
-                "description": "Returns a t.me deep link, valid for 10 minutes, that starts connecting the caller's Telegram chat; a new link replaces the previous one. Session tokens only.",
+                "description": "Removes the caller's destinations of the provider and skips their unsent messages. Works even when the installation no longer offers the provider, so a link can always be revoked.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Notification"
                 ],
-                "summary": "Create a Telegram link",
+                "summary": "Disconnect a notification channel",
+                "parameters": [
+                    {
+                        "description": "Disconnect channel request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.DisconnectChannelRequest"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/model.CreateTelegramLinkResult"
-                                        }
-                                    }
-                                }
-                            ]
+                            "$ref": "#/definitions/apidoc.JsonResponseOk"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseError"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/apidoc.JsonResponseException"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/notification/disconnect-telegram": {
-            "post": {
-                "security": [
-                    {
-                        "Bearer": []
-                    }
-                ],
-                "description": "Removes the caller's Telegram link and skips its unsent messages. Works without a bot token, so a link can always be revoked.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Notification"
-                ],
-                "summary": "Disconnect Telegram",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/apidoc.JsonResponseOk"
                         }
                     },
                     "401": {
@@ -9761,7 +9726,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Returns the caller's notification settings (range: the whole hours [from, to) in the caller's timezone in which notifications are shown and sent; lowBalance: the low balance warning switch; inbox: whether warnings are listed in the Inbox) and the state of their Telegram connection (available is whether connecting works right now: a bot token is configured, the bot is known and no other consumer holds its updates; a stored link is reported either way).",
+                "description": "Returns the caller's notification settings (range: the whole hours [from, to) in the caller's timezone in which notifications are shown and sent; lowBalance: the low balance warning switch) and channels, a list whose entries all carry provider and kind (\"toggle\" or \"link\") plus the provider's own fields. The Inbox comes first: {provider: \"inbox\", kind: \"toggle\", toggleable, enabled}, enabled being whether warnings are listed in the Inbox. Then the external channel the installation offers, or that the caller still has a stored destination of (listed so it can be disconnected); others are omitted. telegram: {provider, kind: \"link\", available, checking, connected, reconnectNeeded, displayName, connectedAt, pending: {id, displayName, expiresAt} or null}; available is whether connecting works right now (the bot is known and no other consumer holds its updates), checking is true while that is not settled yet.",
                 "produces": [
                     "application/json"
                 ],
@@ -9803,6 +9768,75 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/notification/start-channel-link": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Starts connecting the given provider (one of the link channels get-settings lists) for the caller and returns what the user opens to continue (telegram: a t.me deep link), valid for 10 minutes; a new start replaces the previous one. An unknown provider, or the Inbox, is refused with notification.channel_unsupported. Session tokens only.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notification"
+                ],
+                "summary": "Start connecting a notification channel",
+                "parameters": [
+                    {
+                        "description": "Start channel link request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.StartChannelLinkRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.StartChannelLinkResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/notification/update-settings": {
             "post": {
                 "security": [
@@ -9810,7 +9844,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Sets the notification range (whole hours in the caller's timezone: from 5-22, to 6-23, from before to), the low balance warning switch and the Inbox switch, all together; returns the refreshed settings.",
+                "description": "Sets the notification range (whole hours in the caller's timezone: from 5-22, to 6-23, from before to), the low balance warning switch and the Inbox switch (inbox), all together; returns the refreshed settings.",
                 "consumes": [
                     "application/json"
                 ],
@@ -16674,10 +16708,13 @@ const docTemplate = `{
                 }
             }
         },
-        "model.CancelTelegramLinkRequest": {
+        "model.CancelChannelLinkRequest": {
             "type": "object",
             "properties": {
-                "pairingId": {
+                "provider": {
+                    "type": "string"
+                },
+                "verificationId": {
                     "type": "string"
                 }
             }
@@ -16880,6 +16917,20 @@ const docTemplate = `{
                 }
             }
         },
+        "model.ConfirmChannelLinkRequest": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "verificationId": {
+                    "type": "string"
+                }
+            }
+        },
         "model.ConfirmEmailChangeRequest": {
             "type": "object",
             "properties": {
@@ -16901,17 +16952,6 @@ const docTemplate = `{
         },
         "model.ConfirmEmailResult": {
             "type": "object"
-        },
-        "model.ConfirmTelegramLinkRequest": {
-            "type": "object",
-            "properties": {
-                "code": {
-                    "type": "string"
-                },
-                "pairingId": {
-                    "type": "string"
-                }
-            }
         },
         "model.ConnectedAppResult": {
             "type": "object",
@@ -17532,17 +17572,6 @@ const docTemplate = `{
             "properties": {
                 "item": {
                     "$ref": "#/definitions/model.TagResult"
-                }
-            }
-        },
-        "model.CreateTelegramLinkResult": {
-            "type": "object",
-            "properties": {
-                "expiresAt": {
-                    "type": "string"
-                },
-                "url": {
-                    "type": "string"
                 }
             }
         },
@@ -18245,6 +18274,14 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "eventId": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.DisconnectChannelRequest": {
+            "type": "object",
+            "properties": {
+                "provider": {
                     "type": "string"
                 }
             }
@@ -19866,17 +19903,18 @@ const docTemplate = `{
         "model.NotificationSettings": {
             "type": "object",
             "properties": {
-                "inbox": {
-                    "$ref": "#/definitions/model.NotificationToggle"
+                "channels": {
+                    "description": "Channels holds an InboxChannel first, then the external channels the\ninstallation offers or the user has a stored destination of.",
+                    "type": "array",
+                    "items": {
+                        "type": "object"
+                    }
                 },
                 "lowBalance": {
                     "$ref": "#/definitions/model.NotificationToggle"
                 },
                 "range": {
                     "$ref": "#/definitions/model.NotificationRange"
-                },
-                "telegram": {
-                    "$ref": "#/definitions/model.TelegramStatus"
                 }
             }
         },
@@ -21468,6 +21506,28 @@ const docTemplate = `{
                 }
             }
         },
+        "model.StartChannelLinkRequest": {
+            "type": "object",
+            "properties": {
+                "provider": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.StartChannelLinkResult": {
+            "type": "object",
+            "properties": {
+                "expiresAt": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
         "model.StartOAuthRequest": {
             "type": "object",
             "properties": {
@@ -21608,47 +21668,6 @@ const docTemplate = `{
                 },
                 "updatedAt": {
                     "type": "string"
-                }
-            }
-        },
-        "model.TelegramPendingLink": {
-            "type": "object",
-            "properties": {
-                "displayName": {
-                    "type": "string"
-                },
-                "expiresAt": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                }
-            }
-        },
-        "model.TelegramStatus": {
-            "type": "object",
-            "properties": {
-                "available": {
-                    "type": "boolean"
-                },
-                "checking": {
-                    "description": "Checking: a bot token is configured but the server has not reached the\nbot yet (or getUpdates answers 409), so Available and ReconnectNeeded\nare not settled; the client asks again shortly.",
-                    "type": "boolean"
-                },
-                "connected": {
-                    "type": "boolean"
-                },
-                "connectedAt": {
-                    "type": "string"
-                },
-                "displayName": {
-                    "type": "string"
-                },
-                "pending": {
-                    "$ref": "#/definitions/model.TelegramPendingLink"
-                },
-                "reconnectNeeded": {
-                    "type": "boolean"
                 }
             }
         },

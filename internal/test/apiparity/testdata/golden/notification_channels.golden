@@ -1,0 +1,51 @@
+== err:start-channel-link-unavailable POST /api/v1/notification/start-channel-link [owner] -> 400
+{"success":false,"message":"Telegram is not available right now. Try again later.","code":400,"errors":{}}
+
+== err:start-channel-link-blank POST /api/v1/notification/start-channel-link [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"provider":["This value should not be blank."]}}
+
+== err:start-channel-link-inbox POST /api/v1/notification/start-channel-link [owner] -> 400
+{"success":false,"message":"This notification channel is not supported.","code":400,"errors":{}}
+
+== err:start-channel-link-unknown POST /api/v1/notification/start-channel-link [owner] -> 400
+{"success":false,"message":"This notification channel is not supported.","code":400,"errors":{}}
+
+== err:confirm-channel-link-blank POST /api/v1/notification/confirm-channel-link [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"code":["This value should not be blank."],"provider":["This value should not be blank."],"verificationId":["This value should not be blank."]}}
+
+== err:confirm-channel-link-unknown-provider POST /api/v1/notification/confirm-channel-link [owner] -> 400
+{"success":false,"message":"This notification channel is not supported.","code":400,"errors":{}}
+
+== err:confirm-channel-link-unknown-verification POST /api/v1/notification/confirm-channel-link [owner] -> 400
+{"success":false,"message":"This connection request has expired. Connect Telegram again.","code":400,"errors":{}}
+
+== err:cancel-channel-link-blank POST /api/v1/notification/cancel-channel-link [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"provider":["This value should not be blank."],"verificationId":["This value should not be blank."]}}
+
+== err:cancel-channel-link-unknown-provider POST /api/v1/notification/cancel-channel-link [owner] -> 400
+{"success":false,"message":"This notification channel is not supported.","code":400,"errors":{}}
+
+== cancel-channel-link-none POST /api/v1/notification/cancel-channel-link [owner] -> 200
+{"success":true,"message":"","data":{}}
+
+== err:disconnect-channel-blank POST /api/v1/notification/disconnect-channel [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"provider":["This value should not be blank."]}}
+
+== err:disconnect-channel-unknown-provider POST /api/v1/notification/disconnect-channel [owner] -> 400
+{"success":false,"message":"This notification channel is not supported.","code":400,"errors":{}}
+
+== disconnect-channel-none POST /api/v1/notification/disconnect-channel [owner] -> 200
+{"success":true,"message":"","data":{}}
+
+== err:start-channel-link-readonly POST /api/v1/notification/start-channel-link [readonly] -> 400
+{"success":false,"message":"Telegram is not available right now. Try again later.","code":400,"errors":{}}
+
+== err:confirm-channel-link-readonly POST /api/v1/notification/confirm-channel-link [readonly] -> 400
+{"success":false,"message":"This connection request has expired. Connect Telegram again.","code":400,"errors":{}}
+
+== cancel-channel-link-readonly POST /api/v1/notification/cancel-channel-link [readonly] -> 200
+{"success":true,"message":"","data":{}}
+
+== disconnect-channel-readonly POST /api/v1/notification/disconnect-channel [readonly] -> 200
+{"success":true,"message":"","data":{}}
+

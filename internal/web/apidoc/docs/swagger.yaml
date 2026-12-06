@@ -561,9 +561,11 @@ definitions:
           income and accountId selectors.
         type: string
     type: object
-  model.CancelTelegramLinkRequest:
+  model.CancelChannelLinkRequest:
     properties:
-      pairingId:
+      provider:
+        type: string
+      verificationId:
         type: string
     type: object
   model.CategoryResult:
@@ -697,6 +699,15 @@ definitions:
       item:
         $ref: '#/definitions/model.RecurringTransactionResult'
     type: object
+  model.ConfirmChannelLinkRequest:
+    properties:
+      code:
+        type: string
+      provider:
+        type: string
+      verificationId:
+        type: string
+    type: object
   model.ConfirmEmailChangeRequest:
     properties:
       code:
@@ -710,13 +721,6 @@ definitions:
         type: string
     type: object
   model.ConfirmEmailResult:
-    type: object
-  model.ConfirmTelegramLinkRequest:
-    properties:
-      code:
-        type: string
-      pairingId:
-        type: string
     type: object
   model.ConnectedAppResult:
     properties:
@@ -1137,13 +1141,6 @@ definitions:
     properties:
       item:
         $ref: '#/definitions/model.TagResult'
-    type: object
-  model.CreateTelegramLinkResult:
-    properties:
-      expiresAt:
-        type: string
-      url:
-        type: string
     type: object
   model.CreateTransactionRequest:
     properties:
@@ -1614,6 +1611,11 @@ definitions:
   model.DiscardImportEventRequest:
     properties:
       eventId:
+        type: string
+    type: object
+  model.DisconnectChannelRequest:
+    properties:
+      provider:
         type: string
     type: object
   model.DismissImportSuggestionRequest:
@@ -2671,14 +2673,17 @@ definitions:
     type: object
   model.NotificationSettings:
     properties:
-      inbox:
-        $ref: '#/definitions/model.NotificationToggle'
+      channels:
+        description: |-
+          Channels holds an InboxChannel first, then the external channels the
+          installation offers or the user has a stored destination of.
+        items:
+          type: object
+        type: array
       lowBalance:
         $ref: '#/definitions/model.NotificationToggle'
       range:
         $ref: '#/definitions/model.NotificationRange'
-      telegram:
-        $ref: '#/definitions/model.TelegramStatus'
     type: object
   model.NotificationToggle:
     properties:
@@ -3732,6 +3737,20 @@ definitions:
       summary:
         $ref: '#/definitions/model.SpendingReportRow'
     type: object
+  model.StartChannelLinkRequest:
+    properties:
+      provider:
+        type: string
+    type: object
+  model.StartChannelLinkResult:
+    properties:
+      expiresAt:
+        type: string
+      provider:
+        type: string
+      url:
+        type: string
+    type: object
   model.StartOAuthRequest:
     properties:
       client:
@@ -3826,36 +3845,6 @@ definitions:
         type: integer
       updatedAt:
         type: string
-    type: object
-  model.TelegramPendingLink:
-    properties:
-      displayName:
-        type: string
-      expiresAt:
-        type: string
-      id:
-        type: string
-    type: object
-  model.TelegramStatus:
-    properties:
-      available:
-        type: boolean
-      checking:
-        description: |-
-          Checking: a bot token is configured but the server has not reached the
-          bot yet (or getUpdates answers 409), so Available and ReconnectNeeded
-          are not settled; the client asks again shortly.
-        type: boolean
-      connected:
-        type: boolean
-      connectedAt:
-        type: string
-      displayName:
-        type: string
-      pending:
-        $ref: '#/definitions/model.TelegramPendingLink'
-      reconnectNeeded:
-        type: boolean
     type: object
   model.TransactionImportLinkResult:
     properties:
@@ -10335,19 +10324,19 @@ paths:
       summary: Update a label
       tags:
       - Label
-  /api/v1/notification/cancel-telegram-link:
+  /api/v1/notification/cancel-channel-link:
     post:
       consumes:
       - application/json
-      description: Drops the caller's pending pairing when it is still the given one;
-        anything else is left as is.
+      description: Drops the caller's pending verification for the provider when it
+        is still the given one; anything else is left as is.
       parameters:
-      - description: Cancel Telegram link request
+      - description: Cancel channel link request
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/model.CancelTelegramLinkRequest'
+          $ref: '#/definitions/model.CancelChannelLinkRequest'
       produces:
       - application/json
       responses:
@@ -10369,22 +10358,23 @@ paths:
             $ref: '#/definitions/apidoc.JsonResponseException'
       security:
       - Bearer: []
-      summary: Cancel a Telegram link
+      summary: Cancel a notification channel link
       tags:
       - Notification
-  /api/v1/notification/confirm-telegram-link:
+  /api/v1/notification/confirm-channel-link:
     post:
       consumes:
       - application/json
-      description: Connects the chat of the caller's pending pairing once the code
-        the bot sent matches; five wrong codes drop the pairing. Session tokens only.
+      description: Connects the destination of the caller's pending verification for
+        the provider once the code it delivered matches; five wrong codes drop the
+        verification. Session tokens only.
       parameters:
-      - description: Confirm Telegram link request
+      - description: Confirm channel link request
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/model.ConfirmTelegramLinkRequest'
+          $ref: '#/definitions/model.ConfirmChannelLinkRequest'
       produces:
       - application/json
       responses:
@@ -10406,26 +10396,30 @@ paths:
             $ref: '#/definitions/apidoc.JsonResponseException'
       security:
       - Bearer: []
-      summary: Confirm a Telegram link
+      summary: Confirm a notification channel link
       tags:
       - Notification
-  /api/v1/notification/create-telegram-link:
+  /api/v1/notification/disconnect-channel:
     post:
-      description: Returns a t.me deep link, valid for 10 minutes, that starts connecting
-        the caller's Telegram chat; a new link replaces the previous one. Session
-        tokens only.
+      consumes:
+      - application/json
+      description: Removes the caller's destinations of the provider and skips their
+        unsent messages. Works even when the installation no longer offers the provider,
+        so a link can always be revoked.
+      parameters:
+      - description: Disconnect channel request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.DisconnectChannelRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            allOf:
-            - $ref: '#/definitions/apidoc.JsonResponseOk'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.CreateTelegramLinkResult'
-              type: object
+            $ref: '#/definitions/apidoc.JsonResponseOk'
         "400":
           description: Bad Request
           schema:
@@ -10440,31 +10434,7 @@ paths:
             $ref: '#/definitions/apidoc.JsonResponseException'
       security:
       - Bearer: []
-      summary: Create a Telegram link
-      tags:
-      - Notification
-  /api/v1/notification/disconnect-telegram:
-    post:
-      description: Removes the caller's Telegram link and skips its unsent messages.
-        Works without a bot token, so a link can always be revoked.
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/apidoc.JsonResponseOk'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/apidoc.JsonResponseException'
-      security:
-      - Bearer: []
-      summary: Disconnect Telegram
+      summary: Disconnect a notification channel
       tags:
       - Notification
   /api/v1/notification/dismiss-notification:
@@ -10543,11 +10513,16 @@ paths:
     get:
       description: 'Returns the caller''s notification settings (range: the whole
         hours [from, to) in the caller''s timezone in which notifications are shown
-        and sent; lowBalance: the low balance warning switch; inbox: whether warnings
-        are listed in the Inbox) and the state of their Telegram connection (available
-        is whether connecting works right now: a bot token is configured, the bot
-        is known and no other consumer holds its updates; a stored link is reported
-        either way).'
+        and sent; lowBalance: the low balance warning switch) and channels, a list
+        whose entries all carry provider and kind ("toggle" or "link") plus the provider''s
+        own fields. The Inbox comes first: {provider: "inbox", kind: "toggle", toggleable,
+        enabled}, enabled being whether warnings are listed in the Inbox. Then the
+        external channel the installation offers, or that the caller still has a stored
+        destination of (listed so it can be disconnected); others are omitted. telegram:
+        {provider, kind: "link", available, checking, connected, reconnectNeeded,
+        displayName, connectedAt, pending: {id, displayName, expiresAt} or null};
+        available is whether connecting works right now (the bot is known and no other
+        consumer holds its updates), checking is true while that is not settled yet.'
       produces:
       - application/json
       responses:
@@ -10573,13 +10548,58 @@ paths:
       summary: Get notification settings
       tags:
       - Notification
+  /api/v1/notification/start-channel-link:
+    post:
+      consumes:
+      - application/json
+      description: 'Starts connecting the given provider (one of the link channels
+        get-settings lists) for the caller and returns what the user opens to continue
+        (telegram: a t.me deep link), valid for 10 minutes; a new start replaces the
+        previous one. An unknown provider, or the Inbox, is refused with notification.channel_unsupported.
+        Session tokens only.'
+      parameters:
+      - description: Start channel link request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.StartChannelLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.StartChannelLinkResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Start connecting a notification channel
+      tags:
+      - Notification
   /api/v1/notification/update-settings:
     post:
       consumes:
       - application/json
       description: 'Sets the notification range (whole hours in the caller''s timezone:
         from 5-22, to 6-23, from before to), the low balance warning switch and the
-        Inbox switch, all together; returns the refreshed settings.'
+        Inbox switch (inbox), all together; returns the refreshed settings.'
       parameters:
       - description: Update notification settings request
         in: body

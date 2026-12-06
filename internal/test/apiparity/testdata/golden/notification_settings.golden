@@ -1,11 +1,11 @@
 == get-settings-defaults GET /api/v1/notification/get-settings [owner] -> 200
-{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"inbox":{"enabled":true},"telegram":{"available":false,"connected":false,"displayName":"","connectedAt":"","reconnectNeeded":false,"checking":false,"pending":null}}}
+{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true}]}}
 
 == update-settings POST /api/v1/notification/update-settings [owner] -> 200
-{"success":true,"message":"","data":{"range":{"from":7,"to":20},"lowBalance":{"enabled":false},"inbox":{"enabled":false},"telegram":{"available":false,"connected":false,"displayName":"","connectedAt":"","reconnectNeeded":false,"checking":false,"pending":null}}}
+{"success":true,"message":"","data":{"range":{"from":7,"to":20},"lowBalance":{"enabled":false},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":false}]}}
 
 == get-settings-after-update GET /api/v1/notification/get-settings [owner] -> 200
-{"success":true,"message":"","data":{"range":{"from":7,"to":20},"lowBalance":{"enabled":false},"inbox":{"enabled":false},"telegram":{"available":false,"connected":false,"displayName":"","connectedAt":"","reconnectNeeded":false,"checking":false,"pending":null}}}
+{"success":true,"message":"","data":{"range":{"from":7,"to":20},"lowBalance":{"enabled":false},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":false}]}}
 
 == err:update-settings-out-of-range POST /api/v1/notification/update-settings [owner] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"from":["This value is out of range."],"to":["This value is out of range."]}}
@@ -14,5 +14,5 @@
 {"success":false,"message":"Form validation error","code":400,"errors":{"to":["This value is out of range."]}}
 
 == update-settings-readonly POST /api/v1/notification/update-settings [readonly] -> 200
-{"success":true,"message":"","data":{"range":{"from":5,"to":6},"lowBalance":{"enabled":true},"inbox":{"enabled":true},"telegram":{"available":false,"connected":false,"displayName":"","connectedAt":"","reconnectNeeded":false,"checking":false,"pending":null}}}
+{"success":true,"message":"","data":{"range":{"from":5,"to":6},"lowBalance":{"enabled":true},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true}]}}
 

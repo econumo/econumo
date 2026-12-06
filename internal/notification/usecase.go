@@ -51,6 +51,7 @@ type Service struct {
 	bot               *botState
 	background        func(func())
 	senders           map[string]Sender
+	linkers           map[string]channelLinker
 	// provider is the installation's delivery provider: warnings get one
 	// delivery per destination of it.
 	provider   string
@@ -86,6 +87,7 @@ func NewService(d Deps) *Service {
 		inboxURL:          InboxURL(d.AppURL),
 		unrecorded:        &unrecordedOutcomes{},
 	}
+	s.linkers = map[string]channelLinker{model.ProviderTelegram: telegramLinker{s}}
 	if d.TelegramClient != nil {
 		s.senders[model.ProviderTelegram] = newTelegramSender(d.TelegramClient, s.currentBot)
 	}

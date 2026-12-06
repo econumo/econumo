@@ -171,6 +171,7 @@ const (
 	CodeNotificationPairingNotFound     = "notification.pairing_not_found"
 	CodeNotificationPairingCodeInvalid  = "notification.pairing_code_invalid"
 	CodeNotificationNotFound            = "notification.not_found"
+	CodeNotificationChannelUnsupported  = "notification.channel_unsupported"
 )
 
 var AllCodes = []string{
@@ -336,4 +337,5 @@ var AllCodes = []string{
 	CodeNotificationPairingNotFound,
 	CodeNotificationPairingCodeInvalid,
 	CodeNotificationNotFound,
+	CodeNotificationChannelUnsupported,
 }

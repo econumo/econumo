@@ -3036,7 +3036,8 @@
       "session_required": "请在您已登录的 Econumo 应用中连接 Telegram。",
       "pairing_not_found": "此连接请求已过期，请重新连接 Telegram。",
       "pairing_code_invalid": "验证码不正确。",
-      "not_found": "此通知已不存在。"
+      "not_found": "此通知已不存在。",
+      "channel_unsupported": "不支持此通知渠道。"
     }
   },
   "emails": {

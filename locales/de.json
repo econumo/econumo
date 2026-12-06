@@ -3036,7 +3036,8 @@
       "session_required": "Verbinden Sie Telegram in der Econumo-App, in der Sie angemeldet sind.",
       "pairing_not_found": "Diese Verbindungsanfrage ist abgelaufen. Verbinden Sie Telegram erneut.",
       "pairing_code_invalid": "Der Code ist falsch.",
-      "not_found": "Diese Benachrichtigung existiert nicht mehr."
+      "not_found": "Diese Benachrichtigung existiert nicht mehr.",
+      "channel_unsupported": "Dieser Benachrichtigungskanal wird nicht unterstützt."
     }
   },
   "emails": {

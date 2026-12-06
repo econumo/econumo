@@ -15,8 +15,8 @@ import (
 
 // notification_settings: defaults, an update read back, out-of-range and
 // inverted-range refusals, and a readonly caller allowed to change the settings (the route is
-// on the read-only allowlist). The harness has no bot token, so telegram reads
-// as unavailable.
+// on the read-only allowlist). The harness has no bot token, so the channels
+// list holds the Inbox alone.
 func init() {
 	register(Scenario{Name: "notification_settings", Calls: func() []Call {
 		return []Call{
@@ -34,27 +34,47 @@ func init() {
 	}})
 }
 
-// notification_telegram: without a bot token connecting is unavailable, but
+// notification_channels: without a bot token connecting is unavailable, but
 // confirm, cancel and disconnect still answer (a stored link can always be
-// revoked); a readonly caller is allowed through on every route.
+// revoked); the Inbox and unknown providers are refused on every route; a
+// readonly caller is allowed through on every route.
 func init() {
-	register(Scenario{Name: "notification_telegram", Calls: func() []Call {
-		const pairingID = "01900000-0000-7000-8000-00000000a001"
+	register(Scenario{Name: "notification_channels", Calls: func() []Call {
+		const verificationID = "01900000-0000-7000-8000-00000000a001"
+		tg := func(extra map[string]any) map[string]any {
+			body := map[string]any{"provider": "telegram"}
+			for k, v := range extra {
+				body[k] = v
+			}
+			return body
+		}
 		return []Call{
-			{Label: "err:create-telegram-link-unavailable", Method: "POST", Path: "/api/v1/notification/create-telegram-link", Auth: "owner", Body: map[string]any{}},
-			{Label: "err:confirm-telegram-link-blank", Method: "POST", Path: "/api/v1/notification/confirm-telegram-link", Auth: "owner", Body: map[string]any{}},
-			{Label: "err:confirm-telegram-link-unknown-pairing", Method: "POST", Path: "/api/v1/notification/confirm-telegram-link", Auth: "owner",
-				Body: map[string]any{"pairingId": pairingID, "code": "123456"}},
-			{Label: "err:cancel-telegram-link-blank", Method: "POST", Path: "/api/v1/notification/cancel-telegram-link", Auth: "owner", Body: map[string]any{}},
-			{Label: "cancel-telegram-link-none", Method: "POST", Path: "/api/v1/notification/cancel-telegram-link", Auth: "owner",
-				Body: map[string]any{"pairingId": pairingID}},
-			{Label: "disconnect-telegram-none", Method: "POST", Path: "/api/v1/notification/disconnect-telegram", Auth: "owner", Body: map[string]any{}},
-			{Label: "err:create-telegram-link-readonly", Method: "POST", Path: "/api/v1/notification/create-telegram-link", Auth: "readonly", Body: map[string]any{}},
-			{Label: "err:confirm-telegram-link-readonly", Method: "POST", Path: "/api/v1/notification/confirm-telegram-link", Auth: "readonly",
-				Body: map[string]any{"pairingId": pairingID, "code": "123456"}},
-			{Label: "cancel-telegram-link-readonly", Method: "POST", Path: "/api/v1/notification/cancel-telegram-link", Auth: "readonly",
-				Body: map[string]any{"pairingId": pairingID}},
-			{Label: "disconnect-telegram-readonly", Method: "POST", Path: "/api/v1/notification/disconnect-telegram", Auth: "readonly", Body: map[string]any{}},
+			{Label: "err:start-channel-link-unavailable", Method: "POST", Path: "/api/v1/notification/start-channel-link", Auth: "owner", Body: tg(nil)},
+			{Label: "err:start-channel-link-blank", Method: "POST", Path: "/api/v1/notification/start-channel-link", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:start-channel-link-inbox", Method: "POST", Path: "/api/v1/notification/start-channel-link", Auth: "owner",
+				Body: map[string]any{"provider": "inbox"}},
+			{Label: "err:start-channel-link-unknown", Method: "POST", Path: "/api/v1/notification/start-channel-link", Auth: "owner",
+				Body: map[string]any{"provider": "carrier-pigeon"}},
+			{Label: "err:confirm-channel-link-blank", Method: "POST", Path: "/api/v1/notification/confirm-channel-link", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:confirm-channel-link-unknown-provider", Method: "POST", Path: "/api/v1/notification/confirm-channel-link", Auth: "owner",
+				Body: map[string]any{"provider": "carrier-pigeon", "verificationId": verificationID, "code": "123456"}},
+			{Label: "err:confirm-channel-link-unknown-verification", Method: "POST", Path: "/api/v1/notification/confirm-channel-link", Auth: "owner",
+				Body: tg(map[string]any{"verificationId": verificationID, "code": "123456"})},
+			{Label: "err:cancel-channel-link-blank", Method: "POST", Path: "/api/v1/notification/cancel-channel-link", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:cancel-channel-link-unknown-provider", Method: "POST", Path: "/api/v1/notification/cancel-channel-link", Auth: "owner",
+				Body: map[string]any{"provider": "carrier-pigeon", "verificationId": verificationID}},
+			{Label: "cancel-channel-link-none", Method: "POST", Path: "/api/v1/notification/cancel-channel-link", Auth: "owner",
+				Body: tg(map[string]any{"verificationId": verificationID})},
+			{Label: "err:disconnect-channel-blank", Method: "POST", Path: "/api/v1/notification/disconnect-channel", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:disconnect-channel-unknown-provider", Method: "POST", Path: "/api/v1/notification/disconnect-channel", Auth: "owner",
+				Body: map[string]any{"provider": "carrier-pigeon"}},
+			{Label: "disconnect-channel-none", Method: "POST", Path: "/api/v1/notification/disconnect-channel", Auth: "owner", Body: tg(nil)},
+			{Label: "err:start-channel-link-readonly", Method: "POST", Path: "/api/v1/notification/start-channel-link", Auth: "readonly", Body: tg(nil)},
+			{Label: "err:confirm-channel-link-readonly", Method: "POST", Path: "/api/v1/notification/confirm-channel-link", Auth: "readonly",
+				Body: tg(map[string]any{"verificationId": verificationID, "code": "123456"})},
+			{Label: "cancel-channel-link-readonly", Method: "POST", Path: "/api/v1/notification/cancel-channel-link", Auth: "readonly",
+				Body: tg(map[string]any{"verificationId": verificationID})},
+			{Label: "disconnect-channel-readonly", Method: "POST", Path: "/api/v1/notification/disconnect-channel", Auth: "readonly", Body: tg(nil)},
 		}
 	}})
 }
@@ -82,25 +102,31 @@ func seedOwnerPairing(t *testing.T, h *Harness) {
 	}
 }
 
-// notification_telegram_link: with a known bot, connecting is available and
-// create-telegram-link returns the deep link (its start code redacted); a
-// wrong challenge is refused and counted, the right one connects the chat,
-// the spent pairing is gone, and disconnect removes the link again.
+// notification_channel_link: with a known bot, telegram is listed and
+// connecting is available; start-channel-link returns the deep link (its start
+// code redacted); a wrong challenge is refused and counted, the right one
+// connects the chat, the spent verification is gone, and disconnect removes
+// the link again.
 func init() {
-	register(Scenario{Name: "notification_telegram_link", Telegram: true, Calls: func() []Call {
+	register(Scenario{Name: "notification_channel_link", Telegram: true, Calls: func() []Call {
+		confirm := func(code string) map[string]any {
+			return map[string]any{"provider": "telegram", "verificationId": parityPairingID, "code": code}
+		}
 		return []Call{
 			{Label: "get-settings-available", Method: "GET", Path: "/api/v1/notification/get-settings", Auth: "owner", Body: map[string]any{}},
-			{Label: "create-telegram-link", Method: "POST", Path: "/api/v1/notification/create-telegram-link", Auth: "owner", Body: map[string]any{}},
+			{Label: "start-channel-link", Method: "POST", Path: "/api/v1/notification/start-channel-link", Auth: "owner",
+				Body: map[string]any{"provider": "telegram"}},
 			{Label: "get-settings-pending", Method: "GET", Path: "/api/v1/notification/get-settings", Auth: "owner", Body: map[string]any{},
 				Setup: seedOwnerPairing},
-			{Label: "err:confirm-telegram-link-wrong-code", Method: "POST", Path: "/api/v1/notification/confirm-telegram-link", Auth: "owner",
-				Body: map[string]any{"pairingId": parityPairingID, "code": "000000"}},
-			{Label: "confirm-telegram-link", Method: "POST", Path: "/api/v1/notification/confirm-telegram-link", Auth: "owner",
-				Body: map[string]any{"pairingId": parityPairingID, "code": parityChallenge}},
+			{Label: "err:confirm-channel-link-wrong-code", Method: "POST", Path: "/api/v1/notification/confirm-channel-link", Auth: "owner",
+				Body: confirm("000000")},
+			{Label: "confirm-channel-link", Method: "POST", Path: "/api/v1/notification/confirm-channel-link", Auth: "owner",
+				Body: confirm(parityChallenge)},
 			{Label: "get-settings-connected", Method: "GET", Path: "/api/v1/notification/get-settings", Auth: "owner", Body: map[string]any{}},
-			{Label: "err:confirm-telegram-link-spent", Method: "POST", Path: "/api/v1/notification/confirm-telegram-link", Auth: "owner",
-				Body: map[string]any{"pairingId": parityPairingID, "code": parityChallenge}},
-			{Label: "disconnect-telegram", Method: "POST", Path: "/api/v1/notification/disconnect-telegram", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:confirm-channel-link-spent", Method: "POST", Path: "/api/v1/notification/confirm-channel-link", Auth: "owner",
+				Body: confirm(parityChallenge)},
+			{Label: "disconnect-channel", Method: "POST", Path: "/api/v1/notification/disconnect-channel", Auth: "owner",
+				Body: map[string]any{"provider": "telegram"}},
 			{Label: "get-settings-disconnected", Method: "GET", Path: "/api/v1/notification/get-settings", Auth: "owner", Body: map[string]any{}},
 		}
 	}})

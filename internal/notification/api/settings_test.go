@@ -143,16 +143,25 @@ func TestSettings_RangeBoundsAccepted(t *testing.T) {
 	}
 }
 
-func TestSettings_GetShowsTelegramUnavailableWithoutToken(t *testing.T) {
+// Without a configured provider the list holds the Inbox alone: a channel the
+// installation does not offer is omitted, not shown as unavailable.
+func TestSettings_GetListsOnlyTheInboxWithoutAProvider(t *testing.T) {
 	srv, _ := newServer(t, model.AccessLevelFull, false)
 	status, env := call(t, srv, "GET", "/api/v1/notification/get-settings", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, body %v", status, env)
 	}
 	data := env["data"].(map[string]any)
-	tg := data["telegram"].(map[string]any)
-	if tg["available"] != false || tg["connected"] != false || tg["pending"] != nil {
-		t.Fatalf("telegram = %v", tg)
+	if _, ok := data["telegram"]; ok {
+		t.Fatalf("data = %v, want no telegram field", data)
+	}
+	channels := data["channels"].([]any)
+	if len(channels) != 1 {
+		t.Fatalf("channels = %v, want the Inbox only", channels)
+	}
+	ib := channels[0].(map[string]any)
+	if ib["provider"] != "inbox" || ib["kind"] != "toggle" || ib["toggleable"] != true || ib["enabled"] != true || len(ib) != 4 {
+		t.Fatalf("inbox = %v", ib)
 	}
 	rng := data["range"].(map[string]any)
 	if rng["from"] != float64(9) || rng["to"] != float64(22) {
@@ -161,7 +170,19 @@ func TestSettings_GetShowsTelegramUnavailableWithoutToken(t *testing.T) {
 	if lb := data["lowBalance"].(map[string]any); lb["enabled"] != true || len(lb) != 1 {
 		t.Fatalf("lowBalance = %v", lb)
 	}
-	if ib := data["inbox"].(map[string]any); ib["enabled"] != true || len(ib) != 1 {
-		t.Fatalf("inbox = %v", ib)
+}
+
+func TestChannelRoutes_UnknownProviderIsACataloguedRefusal(t *testing.T) {
+	srv, _ := newServer(t, model.AccessLevelFull, false)
+	for path, body := range map[string]string{
+		"start-channel-link":   `{"provider":"carrier-pigeon"}`,
+		"confirm-channel-link": `{"provider":"carrier-pigeon","verificationId":"01900000-0000-7000-8000-00000000a001","code":"123456"}`,
+		"cancel-channel-link":  `{"provider":"inbox","verificationId":"01900000-0000-7000-8000-00000000a001"}`,
+		"disconnect-channel":   `{"provider":"inbox"}`,
+	} {
+		status, env := call(t, srv, "POST", "/api/v1/notification/"+path, body)
+		if status != http.StatusBadRequest || env["message"] != "This notification channel is not supported." {
+			t.Fatalf("%s: status = %d, body %v", path, status, env)
+		}
 	}
 }

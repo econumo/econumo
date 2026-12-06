@@ -3036,7 +3036,8 @@
       "session_required": "Connect Telegram from the Econumo app you are signed in to.",
       "pairing_not_found": "This connection request has expired. Connect Telegram again.",
       "pairing_code_invalid": "The code is incorrect.",
-      "not_found": "This notification no longer exists."
+      "not_found": "This notification no longer exists.",
+      "channel_unsupported": "This notification channel is not supported."
     }
   },
   "emails": {

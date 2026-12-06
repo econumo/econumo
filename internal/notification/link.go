@@ -48,16 +48,35 @@ func pairingCodeInvalid() error {
 	return errs.NewValidation("Validation failed", errs.FieldError{Key: "code", Message: "The code is incorrect.", Code: errs.CodeNotificationPairingCodeInvalid})
 }
 
-// CreateTelegramLink issues the deep link that starts a connection. The code
-// is bound to the credentials generation and to a live session of the caller,
-// both read under the user row lock, so a request queued behind a reclaim
-// writes nothing.
-func (s *Service) CreateTelegramLink(ctx context.Context, userID, tokenID vo.Id) (*model.CreateTelegramLinkResult, error) {
-	bot, ok := s.connectableBot()
+func channelUnsupported() error {
+	return &errs.ValidationError{Msg: "This notification channel is not supported.", MsgCode: errs.CodeNotificationChannelUnsupported}
+}
+
+// linkerFor resolves a link channel's provider before any transaction: the
+// Inbox and unknown names are refused. A known provider resolves even when the
+// installation no longer offers it, so a stored destination can always be
+// revoked.
+func (s *Service) linkerFor(provider string) (channelLinker, error) {
+	l, ok := s.linkers[provider]
 	if !ok {
-		return nil, telegramUnavailable()
+		return nil, channelUnsupported()
 	}
-	code, err := randomToken()
+	return l, nil
+}
+
+// StartChannelLink issues the secret that starts a connection. It is bound
+// to the credentials generation and to a live session of the caller, both
+// read under the user row lock, so a request queued behind a reclaim writes
+// nothing.
+func (s *Service) StartChannelLink(ctx context.Context, userID, tokenID vo.Id, req model.StartChannelLinkRequest) (*model.StartChannelLinkResult, error) {
+	if err := req.Validate(); err != nil {
+		return nil, err
+	}
+	l, err := s.linkerFor(req.Provider)
+	if err != nil {
+		return nil, err
+	}
+	start, err := l.begin()
 	if err != nil {
 		return nil, err
 	}
@@ -71,27 +90,32 @@ func (s *Service) CreateTelegramLink(ctx context.Context, userID, tokenID vo.Id)
 		expiresAt = s.clock.Now().Add(linkCodeTTL)
 		// replaces only an earlier token: a challenge already shown stays usable
 		return s.destinations.PutVerification(ctx, model.Verification{
-			ID: vo.NewId(), UserID: userID, Provider: model.ProviderTelegram, Stage: model.VerificationToken,
-			SecretHash: hashSecret(code), Generation: gen, ExpiresAt: expiresAt,
+			ID: vo.NewId(), UserID: userID, Provider: req.Provider, Stage: model.VerificationToken,
+			SecretHash: hashSecret(start.secret), Generation: gen, ExpiresAt: expiresAt,
 		})
 	}); err != nil {
 		return nil, err
 	}
-	return &model.CreateTelegramLinkResult{
-		Url:       "https://t.me/" + bot.Username + "?start=" + code,
+	return &model.StartChannelLinkResult{
+		Provider:  req.Provider,
+		Url:       start.url,
 		ExpiresAt: expiresAt.UTC().Format(datetime.Layout),
 	}, nil
 }
 
-// ConfirmTelegramLink turns the user's pending challenge into a destination
-// once the code the bot sent matches. A wrong code is counted (and the fifth
-// one drops the challenge) in a committed transaction, so retries cannot
-// reset it.
-func (s *Service) ConfirmTelegramLink(ctx context.Context, userID, tokenID vo.Id, req model.ConfirmTelegramLinkRequest) (*struct{}, error) {
+// ConfirmChannelLink turns the user's pending challenge into a destination
+// once the code the provider delivered matches. A wrong code is counted (and
+// the fifth one drops the challenge) in a committed transaction, so retries
+// cannot reset it.
+func (s *Service) ConfirmChannelLink(ctx context.Context, userID, tokenID vo.Id, req model.ConfirmChannelLinkRequest) (*struct{}, error) {
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
-	pairingID, err := vo.ParseId(req.PairingId)
+	l, err := s.linkerFor(req.Provider)
+	if err != nil {
+		return nil, err
+	}
+	verificationID, err := vo.ParseId(req.VerificationId)
 	if err != nil {
 		return nil, pairingNotFound()
 	}
@@ -106,11 +130,11 @@ func (s *Service) ConfirmTelegramLink(ctx context.Context, userID, tokenID vo.Id
 		}
 		// after the lock: a challenge that expired while waiting is refused
 		now := s.clock.Now()
-		p, err := s.destinations.Verification(ctx, userID, model.ProviderTelegram, model.VerificationChallenge)
+		p, err := s.destinations.Verification(ctx, userID, req.Provider, model.VerificationChallenge)
 		if err != nil {
 			return err
 		}
-		if p == nil || !p.ID.Equal(pairingID) {
+		if p == nil || !p.ID.Equal(verificationID) {
 			refused = pairingNotFound()
 			return nil
 		}
@@ -154,25 +178,20 @@ func (s *Service) ConfirmTelegramLink(ctx context.Context, userID, tokenID vo.Id
 	if refused != nil {
 		return nil, refused
 	}
-	chatID, err := parseTelegramAddress(linked.Address)
-	if err != nil {
-		return &struct{}{}, nil
-	}
-	lang := s.language(ctx, userID)
-	// The response does not wait on Telegram, and the reply outlives a client
-	// that disconnects right after the confirmation.
-	replyCtx := context.WithoutCancel(ctx)
-	s.background(func() { s.reply(replyCtx, chatID, lang, "notifications.telegram.connected", nil) })
+	l.confirmed(ctx, userID, *linked)
 	return &struct{}{}, nil
 }
 
-// CancelTelegramLink drops the challenge only while it is still the one the
+// CancelChannelLink drops the challenge only while it is still the one the
 // caller saw; an expired or replaced challenge leaves nothing to cancel.
-func (s *Service) CancelTelegramLink(ctx context.Context, userID vo.Id, req model.CancelTelegramLinkRequest) (*struct{}, error) {
+func (s *Service) CancelChannelLink(ctx context.Context, userID vo.Id, req model.CancelChannelLinkRequest) (*struct{}, error) {
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
-	pairingID, err := vo.ParseId(req.PairingId)
+	if _, err := s.linkerFor(req.Provider); err != nil {
+		return nil, err
+	}
+	verificationID, err := vo.ParseId(req.VerificationId)
 	if err != nil {
 		return &struct{}{}, nil
 	}
@@ -180,8 +199,8 @@ func (s *Service) CancelTelegramLink(ctx context.Context, userID vo.Id, req mode
 		if err := s.users.LockRow(ctx, userID); err != nil {
 			return err
 		}
-		p, err := s.destinations.Verification(ctx, userID, model.ProviderTelegram, model.VerificationChallenge)
-		if err != nil || p == nil || !p.ID.Equal(pairingID) {
+		p, err := s.destinations.Verification(ctx, userID, req.Provider, model.VerificationChallenge)
+		if err != nil || p == nil || !p.ID.Equal(verificationID) {
 			return err
 		}
 		return s.destinations.DeleteVerification(ctx, *p)
@@ -191,14 +210,20 @@ func (s *Service) CancelTelegramLink(ctx context.Context, userID vo.Id, req mode
 	return &struct{}{}, nil
 }
 
-// DisconnectTelegram works without a bot token, so a stored destination can
-// always be revoked.
-func (s *Service) DisconnectTelegram(ctx context.Context, userID vo.Id) (*struct{}, error) {
+// DisconnectChannel works whether or not the installation still offers the
+// provider, so a stored destination can always be revoked.
+func (s *Service) DisconnectChannel(ctx context.Context, userID vo.Id, req model.DisconnectChannelRequest) (*struct{}, error) {
+	if err := req.Validate(); err != nil {
+		return nil, err
+	}
+	if _, err := s.linkerFor(req.Provider); err != nil {
+		return nil, err
+	}
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if err := s.users.LockRow(ctx, userID); err != nil {
 			return err
 		}
-		dests, err := s.destinations.Destinations(ctx, userID, model.ProviderTelegram)
+		dests, err := s.destinations.Destinations(ctx, userID, req.Provider)
 		if err != nil {
 			return err
 		}

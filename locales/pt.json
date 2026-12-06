@@ -3036,7 +3036,8 @@
       "session_required": "Ligue o Telegram a partir da aplicação Econumo em que tem sessão iniciada.",
       "pairing_not_found": "Este pedido de ligação expirou. Ligue o Telegram novamente.",
       "pairing_code_invalid": "O código está incorreto.",
-      "not_found": "Esta notificação já não existe."
+      "not_found": "Esta notificação já não existe.",
+      "channel_unsupported": "Este canal de notificações não é suportado."
     }
   },
   "emails": {

@@ -13,30 +13,56 @@ type NotificationToggle struct {
 	Enabled bool `json:"enabled"`
 }
 
-type TelegramPendingLink struct {
+// Channel kinds: how the Settings page works a channel. A toggle channel is
+// switched on and off with update-settings; a link channel is connected and
+// disconnected through the *-channel-link routes.
+const (
+	ChannelKindToggle = "toggle"
+	ChannelKindLink   = "link"
+)
+
+// ChannelInbox is the built-in channel; it is never a destination provider.
+const ChannelInbox = "inbox"
+
+// NotificationChannel is the part every entry of get-settings' channels
+// carries; the provider decides the rest of the entry's fields.
+type NotificationChannel struct {
+	Provider string `json:"provider"`
+	Kind     string `json:"kind"`
+}
+
+type InboxChannel struct {
+	NotificationChannel
+	Toggleable bool `json:"toggleable"`
+	Enabled    bool `json:"enabled"`
+}
+
+type ChannelPendingLink struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
 	ExpiresAt   string `json:"expiresAt"`
 }
 
-type TelegramStatus struct {
-	Available       bool   `json:"available"`
-	Connected       bool   `json:"connected"`
-	DisplayName     string `json:"displayName"`
-	ConnectedAt     string `json:"connectedAt"`
-	ReconnectNeeded bool   `json:"reconnectNeeded"`
+type TelegramChannel struct {
+	NotificationChannel
+	Available bool `json:"available"`
 	// Checking: a bot token is configured but the server has not reached the
 	// bot yet (or getUpdates answers 409), so Available and ReconnectNeeded
 	// are not settled; the client asks again shortly.
-	Checking bool                 `json:"checking"`
-	Pending  *TelegramPendingLink `json:"pending"`
+	Checking        bool                `json:"checking"`
+	Connected       bool                `json:"connected"`
+	ReconnectNeeded bool                `json:"reconnectNeeded"`
+	DisplayName     string              `json:"displayName"`
+	ConnectedAt     string              `json:"connectedAt"`
+	Pending         *ChannelPendingLink `json:"pending"`
 }
 
 type NotificationSettings struct {
 	Range      NotificationRange  `json:"range"`
 	LowBalance NotificationToggle `json:"lowBalance"`
-	Inbox      NotificationToggle `json:"inbox"`
-	Telegram   TelegramStatus     `json:"telegram"`
+	// Channels holds an InboxChannel first, then the external channels the
+	// installation offers or the user has a stored destination of.
+	Channels []any `json:"channels" swaggertype:"array,object"`
 }
 
 type UpdateNotificationSettingsRequest struct {
@@ -69,39 +95,72 @@ func (r UpdateNotificationSettingsRequest) Validate() error {
 	return nil
 }
 
-type CreateTelegramLinkResult struct {
-	Url       string `json:"url"`
-	ExpiresAt string `json:"expiresAt"`
+func providerBlank(fields []errs.FieldError, provider string) []errs.FieldError {
+	if provider == "" {
+		fields = append(fields, errs.FieldError{Key: "provider", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	}
+	return fields
 }
 
-type ConfirmTelegramLinkRequest struct {
-	PairingId string `json:"pairingId"`
-	Code      string `json:"code"`
-}
-
-func (r ConfirmTelegramLinkRequest) Validate() error {
-	var fields []errs.FieldError
-	if r.PairingId == "" {
-		fields = append(fields, errs.FieldError{Key: "pairingId", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
-	}
-	if r.Code == "" {
-		fields = append(fields, errs.FieldError{Key: "code", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
-	}
+func validationOrNil(fields []errs.FieldError) error {
 	if len(fields) > 0 {
 		return errs.NewValidation("Validation failed", fields...)
 	}
 	return nil
 }
 
-type CancelTelegramLinkRequest struct {
-	PairingId string `json:"pairingId"`
+type StartChannelLinkRequest struct {
+	Provider string `json:"provider"`
 }
 
-func (r CancelTelegramLinkRequest) Validate() error {
-	if r.PairingId == "" {
-		return errs.NewValidation("Validation failed", errs.FieldError{Key: "pairingId", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+func (r StartChannelLinkRequest) Validate() error {
+	return validationOrNil(providerBlank(nil, r.Provider))
+}
+
+// StartChannelLinkResult: Url is what the user opens to continue, when the
+// provider has one.
+type StartChannelLinkResult struct {
+	Provider  string `json:"provider"`
+	Url       string `json:"url,omitempty"`
+	ExpiresAt string `json:"expiresAt"`
+}
+
+type ConfirmChannelLinkRequest struct {
+	Provider       string `json:"provider"`
+	VerificationId string `json:"verificationId"`
+	Code           string `json:"code"`
+}
+
+func (r ConfirmChannelLinkRequest) Validate() error {
+	fields := providerBlank(nil, r.Provider)
+	if r.VerificationId == "" {
+		fields = append(fields, errs.FieldError{Key: "verificationId", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
 	}
-	return nil
+	if r.Code == "" {
+		fields = append(fields, errs.FieldError{Key: "code", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	}
+	return validationOrNil(fields)
+}
+
+type CancelChannelLinkRequest struct {
+	Provider       string `json:"provider"`
+	VerificationId string `json:"verificationId"`
+}
+
+func (r CancelChannelLinkRequest) Validate() error {
+	fields := providerBlank(nil, r.Provider)
+	if r.VerificationId == "" {
+		fields = append(fields, errs.FieldError{Key: "verificationId", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	}
+	return validationOrNil(fields)
+}
+
+type DisconnectChannelRequest struct {
+	Provider string `json:"provider"`
+}
+
+func (r DisconnectChannelRequest) Validate() error {
+	return validationOrNil(providerBlank(nil, r.Provider))
 }
 
 type NotificationListItem struct {

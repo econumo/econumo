@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/econumo/econumo/internal/model"
-	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -13,15 +12,24 @@ func (s *Service) GetSettings(ctx context.Context, userID vo.Id) (*model.Notific
 	if err != nil {
 		return nil, err
 	}
-	tg, err := s.telegramStatus(ctx, userID)
-	if err != nil {
-		return nil, err
+	channels := []any{model.InboxChannel{
+		NotificationChannel: model.NotificationChannel{Provider: model.ChannelInbox, Kind: model.ChannelKindToggle},
+		Toggleable:          true,
+		Enabled:             ns.Inbox,
+	}}
+	for _, provider := range linkProviders {
+		ch, err := s.linkChannel(ctx, userID, provider)
+		if err != nil {
+			return nil, err
+		}
+		if ch != nil {
+			channels = append(channels, ch)
+		}
 	}
 	return &model.NotificationSettings{
 		Range:      model.NotificationRange{From: ns.From, To: ns.To},
 		LowBalance: model.NotificationToggle{Enabled: ns.LowBalance},
-		Inbox:      model.NotificationToggle{Enabled: ns.Inbox},
-		Telegram:   tg,
+		Channels:   channels,
 	}, nil
 }
 
@@ -35,36 +43,24 @@ func (s *Service) UpdateSettings(ctx context.Context, userID vo.Id, req model.Up
 	return s.GetSettings(ctx, userID)
 }
 
-// telegramStatus reports a stored destination even when the server has no
-// token, so the user can still disconnect it. Available is whether connecting
-// would work right now, the same check create-telegram-link makes.
-func (s *Service) telegramStatus(ctx context.Context, userID vo.Id) (model.TelegramStatus, error) {
-	_, connectable := s.connectableBot()
-	st := model.TelegramStatus{Available: connectable, Checking: s.botChecking()}
-	dests, err := s.destinations.Destinations(ctx, userID, model.ProviderTelegram)
+// linkChannel is nil for a provider the installation does not offer and the
+// user has no destination of; a stored one is always listed so it can be
+// disconnected.
+func (s *Service) linkChannel(ctx context.Context, userID vo.Id, provider string) (any, error) {
+	l := s.linkers[provider]
+	dests, err := s.destinations.Destinations(ctx, userID, provider)
 	if err != nil {
-		return st, err
+		return nil, err
 	}
-	if len(dests) > 0 {
-		d := dests[0]
-		st.Connected = true
-		st.DisplayName = d.DisplayName
-		st.ConnectedAt = d.ConnectedAt.UTC().Format(datetime.Layout)
-		// while checking (a 409 included) the bot is not settled, so neither is this
-		if bot, known := s.currentBot(); !st.Checking && known && telegramInstance(bot.ID) != d.SenderInstanceID {
-			st.ReconnectNeeded = true
-		}
+	if !l.offered() && len(dests) == 0 {
+		return nil, nil
 	}
-	p, err := s.destinations.Verification(ctx, userID, model.ProviderTelegram, model.VerificationChallenge)
+	p, err := s.destinations.Verification(ctx, userID, provider, model.VerificationChallenge)
 	if err != nil {
-		return st, err
+		return nil, err
 	}
-	if p != nil && s.clock.Now().Before(p.ExpiresAt) {
-		st.Pending = &model.TelegramPendingLink{
-			ID:          p.ID.String(),
-			DisplayName: p.DisplayName,
-			ExpiresAt:   p.ExpiresAt.UTC().Format(datetime.Layout),
-		}
+	if p != nil && !s.clock.Now().Before(p.ExpiresAt) {
+		p = nil
 	}
-	return st, nil
+	return l.describe(dests, p), nil
 }

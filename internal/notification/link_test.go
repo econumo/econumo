@@ -16,14 +16,14 @@ func TestCreateLink_RequiresSession(t *testing.T) {
 	e := newTgEnv(t)
 	ctx := context.Background()
 	pat := vo.NewId()
-	_, err := e.svc.CreateTelegramLink(ctx, e.alice, pat)
+	_, err := e.svc.StartChannelLink(ctx, e.alice, pat, startTelegram)
 	requireCode(t, err, errs.CodeNotificationSessionRequired)
 
-	_, err = e.svc.CreateTelegramLink(ctx, e.alice, e.bobSes)
+	_, err = e.svc.StartChannelLink(ctx, e.alice, e.bobSes, startTelegram)
 	requireCode(t, err, errs.CodeNotificationSessionRequired)
 
 	delete(e.users.sessions, e.aliceSes)
-	_, err = e.svc.CreateTelegramLink(ctx, e.alice, e.aliceSes)
+	_, err = e.svc.StartChannelLink(ctx, e.alice, e.aliceSes, startTelegram)
 	requireCode(t, err, errs.CodeNotificationSessionRequired)
 
 	// Nothing was written for the refused requests: a /start finds no code.
@@ -41,14 +41,14 @@ func TestCreateLink_UnavailableWithoutBot(t *testing.T) {
 		Repo: e.repo, Destinations: e.tg.r, Users: e.users, Tx: e.db.TX, Clock: e.clock,
 		TelegramAvailable: true, TelegramClient: e.client,
 	})
-	_, err := noBot.CreateTelegramLink(ctx, e.alice, e.aliceSes)
+	_, err := noBot.StartChannelLink(ctx, e.alice, e.aliceSes, startTelegram)
 	requireCode(t, err, errs.CodeNotificationTelegramUnavailable)
 
 	noToken := notification.NewService(notification.Deps{
 		Repo: e.repo, Destinations: e.tg.r, Users: e.users, Tx: e.db.TX, Clock: e.clock,
 	})
 	noToken.SetBot(tgBot)
-	_, err = noToken.CreateTelegramLink(ctx, e.alice, e.aliceSes)
+	_, err = noToken.StartChannelLink(ctx, e.alice, e.aliceSes, startTelegram)
 	requireCode(t, err, errs.CodeNotificationTelegramUnavailable)
 
 	// getUpdates answering 409 means a link could never be confirmed.
@@ -56,10 +56,10 @@ func TestCreateLink_UnavailableWithoutBot(t *testing.T) {
 	if err := e.poller.RunOnce(ctx, e.fence); err == nil {
 		t.Fatal("RunOnce swallowed the conflict")
 	}
-	_, err = e.svc.CreateTelegramLink(ctx, e.alice, e.aliceSes)
+	_, err = e.svc.StartChannelLink(ctx, e.alice, e.aliceSes, startTelegram)
 	requireCode(t, err, errs.CodeNotificationTelegramUnavailable)
 	e.run(t)
-	if _, err := e.svc.CreateTelegramLink(ctx, e.alice, e.aliceSes); err != nil {
+	if _, err := e.svc.StartChannelLink(ctx, e.alice, e.aliceSes, startTelegram); err != nil {
 		t.Fatalf("after a clean poll: %v", err)
 	}
 }
@@ -102,8 +102,8 @@ func TestConfirm_LinksTheChatAndSaysConnected(t *testing.T) {
 		t.Fatalf("last message = %+v", last)
 	}
 	st, err := e.svc.GetSettings(ctx, e.alice)
-	if err != nil || !st.Telegram.Connected || st.Telegram.ReconnectNeeded {
-		t.Fatalf("settings = %+v, err %v", st.Telegram, err)
+	if err != nil || !tgOf(t, st).Connected || tgOf(t, st).ReconnectNeeded {
+		t.Fatalf("settings = %+v, err %v", tgOf(t, st), err)
 	}
 }
 
@@ -111,8 +111,8 @@ func TestConfirm_SendFailureStillLinks(t *testing.T) {
 	e := newTgEnv(t)
 	p, challenge := e.pair(t, e.alice, e.aliceSes, aliceChat)
 	e.client.QueueSendError(telegram.ErrUnknown)
-	if _, err := e.svc.ConfirmTelegramLink(context.Background(), e.alice, e.aliceSes,
-		model.ConfirmTelegramLinkRequest{PairingId: p.ID.String(), Code: challenge}); err != nil {
+	if _, err := e.svc.ConfirmChannelLink(context.Background(), e.alice, e.aliceSes,
+		model.ConfirmChannelLinkRequest{Provider: model.ProviderTelegram, VerificationId: p.ID.String(), Code: challenge}); err != nil {
 		t.Fatalf("a failed reply failed the confirmation: %v", err)
 	}
 	if l, _ := e.tg.Link(context.Background(), e.alice); l == nil {
@@ -124,8 +124,8 @@ func TestConfirm_RequiresSession(t *testing.T) {
 	e := newTgEnv(t)
 	p, challenge := e.pair(t, e.alice, e.aliceSes, aliceChat)
 	delete(e.users.sessions, e.aliceSes)
-	_, err := e.svc.ConfirmTelegramLink(context.Background(), e.alice, e.aliceSes,
-		model.ConfirmTelegramLinkRequest{PairingId: p.ID.String(), Code: challenge})
+	_, err := e.svc.ConfirmChannelLink(context.Background(), e.alice, e.aliceSes,
+		model.ConfirmChannelLinkRequest{Provider: model.ProviderTelegram, VerificationId: p.ID.String(), Code: challenge})
 	requireCode(t, err, errs.CodeNotificationSessionRequired)
 	if l, _ := e.tg.Link(context.Background(), e.alice); l != nil {
 		t.Fatal("linked without a live session")
@@ -140,9 +140,9 @@ func TestConfirm_WrongCodeFiveTimesDeletesPairing(t *testing.T) {
 	if challenge == wrong {
 		wrong = "111111"
 	}
-	req := model.ConfirmTelegramLinkRequest{PairingId: p.ID.String(), Code: wrong}
+	req := model.ConfirmChannelLinkRequest{Provider: model.ProviderTelegram, VerificationId: p.ID.String(), Code: wrong}
 	for i := 1; i <= 5; i++ {
-		_, err := e.svc.ConfirmTelegramLink(ctx, e.alice, e.aliceSes, req)
+		_, err := e.svc.ConfirmChannelLink(ctx, e.alice, e.aliceSes, req)
 		requireCode(t, err, errs.CodeNotificationPairingCodeInvalid)
 		got, _ := e.tg.Pairing(ctx, e.alice)
 		if i < 5 && (got == nil || got.Attempts != i) {
@@ -153,7 +153,7 @@ func TestConfirm_WrongCodeFiveTimesDeletesPairing(t *testing.T) {
 		}
 	}
 	req.Code = challenge
-	_, err := e.svc.ConfirmTelegramLink(ctx, e.alice, e.aliceSes, req)
+	_, err := e.svc.ConfirmChannelLink(ctx, e.alice, e.aliceSes, req)
 	requireCode(t, err, errs.CodeNotificationPairingNotFound)
 }
 
@@ -165,16 +165,16 @@ func TestConfirm_WrongPairingIDRefused(t *testing.T) {
 	if old.ID.Equal(current.ID) {
 		t.Fatal("a new /start kept the pairing id")
 	}
-	_, err := e.svc.ConfirmTelegramLink(ctx, e.alice, e.aliceSes,
-		model.ConfirmTelegramLinkRequest{PairingId: old.ID.String(), Code: oldChallenge})
+	_, err := e.svc.ConfirmChannelLink(ctx, e.alice, e.aliceSes,
+		model.ConfirmChannelLinkRequest{Provider: model.ProviderTelegram, VerificationId: old.ID.String(), Code: oldChallenge})
 	requireCode(t, err, errs.CodeNotificationPairingNotFound)
 	if got, _ := e.tg.Pairing(ctx, e.alice); got == nil || !got.ID.Equal(current.ID) {
 		t.Fatalf("the current pairing was touched: %+v", got)
 	}
 	// Another user's pairing id is just as unknown.
 	bobs, bobChallenge := e.pair(t, e.bob, e.bobSes, bobChat)
-	_, err = e.svc.ConfirmTelegramLink(ctx, e.alice, e.aliceSes,
-		model.ConfirmTelegramLinkRequest{PairingId: bobs.ID.String(), Code: bobChallenge})
+	_, err = e.svc.ConfirmChannelLink(ctx, e.alice, e.aliceSes,
+		model.ConfirmChannelLinkRequest{Provider: model.ProviderTelegram, VerificationId: bobs.ID.String(), Code: bobChallenge})
 	requireCode(t, err, errs.CodeNotificationPairingNotFound)
 }
 
@@ -183,8 +183,8 @@ func TestConfirm_ExpiredOrFencedPairingRefused(t *testing.T) {
 	ctx := context.Background()
 	p, challenge := e.pair(t, e.alice, e.aliceSes, aliceChat)
 	e.users.gens[e.alice]++
-	_, err := e.svc.ConfirmTelegramLink(ctx, e.alice, e.aliceSes,
-		model.ConfirmTelegramLinkRequest{PairingId: p.ID.String(), Code: challenge})
+	_, err := e.svc.ConfirmChannelLink(ctx, e.alice, e.aliceSes,
+		model.ConfirmChannelLinkRequest{Provider: model.ProviderTelegram, VerificationId: p.ID.String(), Code: challenge})
 	requireCode(t, err, errs.CodeNotificationPairingNotFound)
 	if got, _ := e.tg.Pairing(ctx, e.alice); got != nil {
 		t.Fatal("a pairing from before a reclaim survived")
@@ -192,8 +192,8 @@ func TestConfirm_ExpiredOrFencedPairingRefused(t *testing.T) {
 
 	p, challenge = e.pair(t, e.alice, e.aliceSes, aliceChat)
 	e.advance(t, 10*time.Minute)
-	_, err = e.svc.ConfirmTelegramLink(ctx, e.alice, e.aliceSes,
-		model.ConfirmTelegramLinkRequest{PairingId: p.ID.String(), Code: challenge})
+	_, err = e.svc.ConfirmChannelLink(ctx, e.alice, e.aliceSes,
+		model.ConfirmChannelLinkRequest{Provider: model.ProviderTelegram, VerificationId: p.ID.String(), Code: challenge})
 	requireCode(t, err, errs.CodeNotificationPairingNotFound)
 }
 
@@ -254,20 +254,20 @@ func TestCancel_DeletesOnlyThatPairing(t *testing.T) {
 	e := newTgEnv(t)
 	ctx := context.Background()
 	p, _ := e.pair(t, e.alice, e.aliceSes, aliceChat)
-	if _, err := e.svc.CancelTelegramLink(ctx, e.alice, model.CancelTelegramLinkRequest{PairingId: vo.NewId().String()}); err != nil {
+	if _, err := e.svc.CancelChannelLink(ctx, e.alice, model.CancelChannelLinkRequest{Provider: model.ProviderTelegram, VerificationId: vo.NewId().String()}); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := e.tg.Pairing(ctx, e.alice); got == nil {
 		t.Fatal("another id cancelled the pairing")
 	}
 	bobs, _ := e.pair(t, e.bob, e.bobSes, bobChat)
-	if _, err := e.svc.CancelTelegramLink(ctx, e.alice, model.CancelTelegramLinkRequest{PairingId: bobs.ID.String()}); err != nil {
+	if _, err := e.svc.CancelChannelLink(ctx, e.alice, model.CancelChannelLinkRequest{Provider: model.ProviderTelegram, VerificationId: bobs.ID.String()}); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := e.tg.Pairing(ctx, e.bob); got == nil {
 		t.Fatal("a user cancelled another user's pairing")
 	}
-	if _, err := e.svc.CancelTelegramLink(ctx, e.alice, model.CancelTelegramLinkRequest{PairingId: p.ID.String()}); err != nil {
+	if _, err := e.svc.CancelChannelLink(ctx, e.alice, model.CancelChannelLinkRequest{Provider: model.ProviderTelegram, VerificationId: p.ID.String()}); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := e.tg.Pairing(ctx, e.alice); got != nil {
@@ -285,10 +285,10 @@ func TestDisconnect_WorksWithoutToken(t *testing.T) {
 		Repo: e.repo, Destinations: e.tg.r, Users: e.users, Tx: e.db.TX, Clock: e.clock,
 	})
 	st, err := tokenless.GetSettings(ctx, e.alice)
-	if err != nil || st.Telegram.Available || !st.Telegram.Connected {
-		t.Fatalf("settings = %+v, err %v", st.Telegram, err)
+	if err != nil || tgOf(t, st).Available || !tgOf(t, st).Connected {
+		t.Fatalf("settings = %+v, err %v", tgOf(t, st), err)
 	}
-	if _, err := tokenless.DisconnectTelegram(ctx, e.alice); err != nil {
+	if _, err := tokenless.DisconnectChannel(ctx, e.alice, disconnectTelegram); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := e.tg.Link(ctx, e.alice); got != nil {
@@ -297,7 +297,7 @@ func TestDisconnect_WorksWithoutToken(t *testing.T) {
 	if got := e.deliveryStatus(t, warning); got != model.DeliverySkipped {
 		t.Fatalf("pending delivery is %s", got)
 	}
-	if _, err := tokenless.DisconnectTelegram(ctx, e.alice); err != nil {
+	if _, err := tokenless.DisconnectChannel(ctx, e.alice, disconnectTelegram); err != nil {
 		t.Fatalf("disconnect with nothing linked: %v", err)
 	}
 }
@@ -341,8 +341,8 @@ func TestSettings_ReconnectNeededForAnotherBot(t *testing.T) {
 	e.connect(t, e.alice, e.aliceSes, aliceChat)
 	e.svc.SetBot(telegram.Bot{ID: tgBot.ID + 1, Username: "new_bot"})
 	st, err := e.svc.GetSettings(ctx, e.alice)
-	if err != nil || !st.Telegram.Connected || !st.Telegram.ReconnectNeeded {
-		t.Fatalf("settings = %+v, err %v", st.Telegram, err)
+	if err != nil || !tgOf(t, st).Connected || !tgOf(t, st).ReconnectNeeded {
+		t.Fatalf("settings = %+v, err %v", tgOf(t, st), err)
 	}
 }
 
@@ -360,7 +360,7 @@ func TestLink_ClockReadAfterTheUserLock(t *testing.T) {
 	ctx := context.Background()
 	wait := 3 * time.Minute
 	e.users.onLock = func() { e.clock.t = e.clock.t.Add(wait); e.users.onLock = nil }
-	res, err := e.svc.CreateTelegramLink(ctx, e.alice, e.aliceSes)
+	res, err := e.svc.StartChannelLink(ctx, e.alice, e.aliceSes, startTelegram)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,8 +372,8 @@ func TestLink_ClockReadAfterTheUserLock(t *testing.T) {
 	p, challenge := e.pair(t, e.alice, e.aliceSes, aliceChat)
 	until := p.ExpiresAt.Sub(e.clock.t)
 	e.users.onLock = func() { e.clock.t = e.clock.t.Add(until); e.users.onLock = nil }
-	_, err = e.svc.ConfirmTelegramLink(ctx, e.alice, e.aliceSes,
-		model.ConfirmTelegramLinkRequest{PairingId: p.ID.String(), Code: challenge})
+	_, err = e.svc.ConfirmChannelLink(ctx, e.alice, e.aliceSes,
+		model.ConfirmChannelLinkRequest{Provider: model.ProviderTelegram, VerificationId: p.ID.String(), Code: challenge})
 	requireCode(t, err, errs.CodeNotificationPairingNotFound)
 	if got, _ := e.tg.Pairing(ctx, e.alice); got != nil {
 		t.Fatal("a pairing that expired while waiting for the lock survived")
@@ -390,11 +390,33 @@ func TestCreateLink_KeepsAChallengeAlreadyShown(t *testing.T) {
 	if got, _ := e.tg.Pairing(ctx, e.alice); got == nil || !got.ID.Equal(p.ID) {
 		t.Fatalf("a new Connect replaced the challenge: %+v", got)
 	}
-	if _, err := e.svc.ConfirmTelegramLink(ctx, e.alice, e.aliceSes,
-		model.ConfirmTelegramLinkRequest{PairingId: p.ID.String(), Code: challenge}); err != nil {
+	if _, err := e.svc.ConfirmChannelLink(ctx, e.alice, e.aliceSes,
+		model.ConfirmChannelLinkRequest{Provider: model.ProviderTelegram, VerificationId: p.ID.String(), Code: challenge}); err != nil {
 		t.Fatalf("the earlier challenge was refused: %v", err)
 	}
 	if l, _ := e.tg.Link(ctx, e.alice); l == nil || l.ChatID != aliceChat {
 		t.Fatalf("link = %+v", l)
+	}
+}
+
+// The Inbox and unknown names are refused on every link route before any
+// write, with the catalogued code.
+func TestChannelRoutes_RefuseUnsupportedProviders(t *testing.T) {
+	e := newTgEnv(t)
+	ctx := context.Background()
+	id := vo.NewId().String()
+	for _, provider := range []string{model.ChannelInbox, "whatsapp", "Telegram"} {
+		_, err := e.svc.StartChannelLink(ctx, e.alice, e.aliceSes, model.StartChannelLinkRequest{Provider: provider})
+		requireCode(t, err, errs.CodeNotificationChannelUnsupported)
+		_, err = e.svc.ConfirmChannelLink(ctx, e.alice, e.aliceSes, model.ConfirmChannelLinkRequest{Provider: provider, VerificationId: id, Code: "123456"})
+		requireCode(t, err, errs.CodeNotificationChannelUnsupported)
+		_, err = e.svc.CancelChannelLink(ctx, e.alice, model.CancelChannelLinkRequest{Provider: provider, VerificationId: id})
+		requireCode(t, err, errs.CodeNotificationChannelUnsupported)
+		_, err = e.svc.DisconnectChannel(ctx, e.alice, model.DisconnectChannelRequest{Provider: provider})
+		requireCode(t, err, errs.CodeNotificationChannelUnsupported)
+	}
+	_, err := e.svc.StartChannelLink(ctx, e.alice, e.aliceSes, model.StartChannelLinkRequest{})
+	if ve, ok := errs.AsValidation(err); !ok || len(ve.Fields) != 1 || ve.Fields[0].Key != "provider" {
+		t.Fatalf("blank provider: err = %v", err)
 	}
 }

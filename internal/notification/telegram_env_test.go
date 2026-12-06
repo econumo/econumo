@@ -118,9 +118,9 @@ func (e *tgEnv) update(chatID int64, chatType, text string) telegram.Update {
 // createCode returns the start code of a fresh deep link for the user.
 func (e *tgEnv) createCode(t *testing.T, userID, tokenID vo.Id) string {
 	t.Helper()
-	res, err := e.svc.CreateTelegramLink(context.Background(), userID, tokenID)
+	res, err := e.svc.StartChannelLink(context.Background(), userID, tokenID, startTelegram)
 	if err != nil {
-		t.Fatalf("CreateTelegramLink: %v", err)
+		t.Fatalf("StartChannelLink: %v", err)
 	}
 	u, err := url.Parse(res.Url)
 	if err != nil || u.Scheme != "https" || u.Host != "t.me" || len(u.Path) < 2 {
@@ -161,9 +161,9 @@ func (e *tgEnv) pair(t *testing.T, userID, tokenID vo.Id, chatID int64) (*tgPair
 func (e *tgEnv) connect(t *testing.T, userID, tokenID vo.Id, chatID int64) *tgLink {
 	t.Helper()
 	p, challenge := e.pair(t, userID, tokenID, chatID)
-	if _, err := e.svc.ConfirmTelegramLink(context.Background(), userID, tokenID,
-		model.ConfirmTelegramLinkRequest{PairingId: p.ID.String(), Code: challenge}); err != nil {
-		t.Fatalf("ConfirmTelegramLink: %v", err)
+	if _, err := e.svc.ConfirmChannelLink(context.Background(), userID, tokenID,
+		model.ConfirmChannelLinkRequest{Provider: model.ProviderTelegram, VerificationId: p.ID.String(), Code: challenge}); err != nil {
+		t.Fatalf("ConfirmChannelLink: %v", err)
 	}
 	l, err := e.tg.Link(context.Background(), userID)
 	if err != nil || l == nil {

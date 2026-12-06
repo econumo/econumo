@@ -2,6 +2,7 @@ package notification_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -36,11 +37,11 @@ func TestSettings_DefaultsWhenAbsent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Range != (model.NotificationRange{From: 9, To: 22}) || !got.LowBalance.Enabled || !got.Inbox.Enabled {
+	if got.Range != (model.NotificationRange{From: 9, To: 22}) || !got.LowBalance.Enabled || !inboxOf(got).Enabled {
 		t.Fatalf("settings = %+v", got)
 	}
-	if !got.Telegram.Available || got.Telegram.Connected || got.Telegram.Pending != nil {
-		t.Fatalf("telegram = %+v", got.Telegram)
+	if !tgOf(t, got).Available || tgOf(t, got).Connected || tgOf(t, got).Pending != nil {
+		t.Fatalf("telegram = %+v", tgOf(t, got))
 	}
 }
 
@@ -74,7 +75,7 @@ func TestSettings_UpdatePersists(t *testing.T) {
 	}
 	check := func(label string, got *model.NotificationSettings) {
 		t.Helper()
-		if got.Range != (model.NotificationRange{From: 22, To: 23}) || got.LowBalance.Enabled || got.Inbox.Enabled {
+		if got.Range != (model.NotificationRange{From: 22, To: 23}) || got.LowBalance.Enabled || inboxOf(got).Enabled {
 			t.Fatalf("%s = %+v", label, got)
 		}
 	}
@@ -95,28 +96,57 @@ func TestSettings_AvailableOnlyWhenConnectable(t *testing.T) {
 	svc := notification.NewService(notification.Deps{
 		Destinations: tg, Users: users, Clock: fixedClock{settingsNow}, TelegramAvailable: true, TelegramClient: client,
 	})
-	if got, err := svc.GetSettings(ctx, settingsUser); err != nil || got.Telegram.Available {
-		t.Fatalf("bot not known yet: %+v, err %v", got.Telegram, err)
+	if got, err := svc.GetSettings(ctx, settingsUser); err != nil || tgOf(t, got).Available {
+		t.Fatalf("bot not known yet: %+v, err %v", tgOf(t, got), err)
 	}
 	svc.SetBot(tgBot)
-	if got, err := svc.GetSettings(ctx, settingsUser); err != nil || !got.Telegram.Available {
-		t.Fatalf("bot known: %+v, err %v", got.Telegram, err)
+	if got, err := svc.GetSettings(ctx, settingsUser); err != nil || !tgOf(t, got).Available {
+		t.Fatalf("bot known: %+v, err %v", tgOf(t, got), err)
 	}
 	client.QueueGetUpdatesError(telegram.ErrConflict)
 	_ = notification.NewPoller(svc).RunOnce(ctx, func(context.Context) error { return nil })
-	if got, err := svc.GetSettings(ctx, settingsUser); err != nil || got.Telegram.Available {
-		t.Fatalf("getUpdates conflict: %+v, err %v", got.Telegram, err)
+	if got, err := svc.GetSettings(ctx, settingsUser); err != nil || tgOf(t, got).Available {
+		t.Fatalf("getUpdates conflict: %+v, err %v", tgOf(t, got), err)
 	}
 }
 
-func TestSettings_TelegramUnavailableWithoutToken(t *testing.T) {
+// A provider the installation does not offer is left out of the list, so
+// the page never shows a channel it cannot use.
+func TestSettings_ListsOnlyOfferedChannels(t *testing.T) {
 	svc, _, _ := newSettingsService(false)
 	got, err := svc.GetSettings(context.Background(), settingsUser)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Telegram.Available {
-		t.Fatalf("telegram = %+v, want unavailable", got.Telegram)
+	if providers := channelProviders(got); len(providers) != 1 || providers[0] != model.ChannelInbox {
+		t.Fatalf("providers = %v, want the Inbox only", providers)
+	}
+	inbox, ok := got.Channels[0].(model.InboxChannel)
+	if !ok || inbox.Kind != model.ChannelKindToggle || !inbox.Toggleable || !inbox.Enabled {
+		t.Fatalf("inbox = %+v", got.Channels[0])
+	}
+
+	offered, _, _ := newSettingsService(true)
+	got, err = offered.GetSettings(context.Background(), settingsUser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if providers := channelProviders(got); len(providers) != 2 || providers[0] != model.ChannelInbox || providers[1] != model.ProviderTelegram {
+		t.Fatalf("providers = %v, want the Inbox, then telegram", providers)
+	}
+	if tg := tgOf(t, got); tg.Kind != model.ChannelKindLink {
+		t.Fatalf("telegram = %+v", tg)
+	}
+}
+
+func TestSettings_InboxEntryFollowsTheSwitch(t *testing.T) {
+	svc, _, _ := newSettingsService(false)
+	got, err := svc.UpdateSettings(context.Background(), settingsUser, model.UpdateNotificationSettingsRequest{From: 9, To: 22, LowBalance: true, Inbox: false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inbox := inboxOf(got); inbox.Enabled {
+		t.Fatalf("inbox = %+v, want off", inbox)
 	}
 }
 
@@ -135,7 +165,7 @@ func TestSettings_TelegramLinkAndPending(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tgs := got.Telegram
+	tgs := tgOf(t, got)
 	// A stored link shows even without a token, so the user can still disconnect.
 	if tgs.Available || !tgs.Connected || tgs.DisplayName != "@me" || tgs.ConnectedAt != "2026-12-01 07:30:00" {
 		t.Fatalf("telegram = %+v", tgs)
@@ -145,8 +175,8 @@ func TestSettings_TelegramLinkAndPending(t *testing.T) {
 	}
 
 	tg.pairings[settingsUser].ExpiresAt = settingsNow
-	if got, err = svc.GetSettings(ctx, settingsUser); err != nil || got.Telegram.Pending != nil {
-		t.Fatalf("expired pairing shown: %+v, err %v", got.Telegram.Pending, err)
+	if got, err = svc.GetSettings(ctx, settingsUser); err != nil || tgOf(t, got).Pending != nil {
+		t.Fatalf("expired pairing shown: %+v, err %v", tgOf(t, got).Pending, err)
 	}
 }
 
@@ -164,30 +194,55 @@ func TestSettings_CheckingUntilTheBotIsKnown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !got.Telegram.Checking || got.Telegram.Available || got.Telegram.ReconnectNeeded || !got.Telegram.Connected {
-		t.Fatalf("bot unknown: telegram = %+v, want checking with the link shown", got.Telegram)
+	if !tgOf(t, got).Checking || tgOf(t, got).Available || tgOf(t, got).ReconnectNeeded || !tgOf(t, got).Connected {
+		t.Fatalf("bot unknown: telegram = %+v, want checking with the link shown", tgOf(t, got))
 	}
 
 	svc.SetBot(tgBot)
 	got, _ = svc.GetSettings(ctx, settingsUser)
-	if got.Telegram.Checking || !got.Telegram.Available || !got.Telegram.ReconnectNeeded {
-		t.Fatalf("bot known: telegram = %+v, want available, reconnect needed, not checking", got.Telegram)
+	if tgOf(t, got).Checking || !tgOf(t, got).Available || !tgOf(t, got).ReconnectNeeded {
+		t.Fatalf("bot known: telegram = %+v, want available, reconnect needed, not checking", tgOf(t, got))
 	}
 
 	svc.SetPollConflictForTest(true)
 	got, _ = svc.GetSettings(ctx, settingsUser)
-	if !got.Telegram.Checking || got.Telegram.Available || got.Telegram.ReconnectNeeded {
-		t.Fatalf("409 conflict: telegram = %+v, want checking, unavailable, reconnect not computed", got.Telegram)
+	if !tgOf(t, got).Checking || tgOf(t, got).Available || tgOf(t, got).ReconnectNeeded {
+		t.Fatalf("409 conflict: telegram = %+v, want checking, unavailable, reconnect not computed", tgOf(t, got))
 	}
 }
 
-func TestSettings_NotCheckingWithoutAToken(t *testing.T) {
-	svc, _, _ := newSettingsService(false)
-	got, err := svc.GetSettings(context.Background(), settingsUser)
-	if err != nil {
-		t.Fatal(err)
+var (
+	startTelegram      = model.StartChannelLinkRequest{Provider: model.ProviderTelegram}
+	disconnectTelegram = model.DisconnectChannelRequest{Provider: model.ProviderTelegram}
+)
+
+func channelProviders(s *model.NotificationSettings) []string {
+	var out []string
+	for _, c := range s.Channels {
+		switch ch := c.(type) {
+		case model.InboxChannel:
+			out = append(out, ch.Provider)
+		case model.TelegramChannel:
+			out = append(out, ch.Provider)
+		default:
+			out = append(out, fmt.Sprintf("%T", c))
+		}
 	}
-	if got.Telegram.Checking || got.Telegram.Available {
-		t.Fatalf("telegram = %+v, want neither checking nor available", got.Telegram)
+	return out
+}
+
+func tgOf(t *testing.T, s *model.NotificationSettings) model.TelegramChannel {
+	t.Helper()
+	for _, c := range s.Channels {
+		if ch, ok := c.(model.TelegramChannel); ok {
+			return ch
+		}
 	}
+	t.Fatalf("no telegram channel in %v", channelProviders(s))
+	return model.TelegramChannel{}
+}
+
+func inboxOf(s *model.NotificationSettings) model.InboxChannel {
+	inbox, _ := s.Channels[0].(model.InboxChannel)
+	return inbox
 }

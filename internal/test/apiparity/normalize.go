@@ -62,7 +62,7 @@ var (
 	// the same 43-char base64url shape as the parameters above, fresh every run.
 	oauthFlowRe = regexp.MustCompile(`"flow":"[A-Za-z0-9_-]{43}"`)
 
-	// telegramStartRe redacts only the start code of create-telegram-link's
+	// telegramStartRe redacts only the start code of start-channel-link's
 	// t.me deep link (32 random bytes, base64url); the bot name stays compared.
 	telegramStartRe = regexp.MustCompile(`(https://t\.me/[A-Za-z0-9_]+\?start=)[A-Za-z0-9_-]{43}`)
 )
