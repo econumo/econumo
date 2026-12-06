@@ -392,6 +392,10 @@ func (s *Service) importRow(
 			id, _ := vo.ParseId(overrideCategory.ID)
 			categoryID = &id
 		}
+	} else if idCell := fieldValue(row, req.Mapping.CategoryID); idCell != "" {
+		if c, ok := lists.categoryByID[normalizeID(idCell)]; ok && c.Income == income {
+			categoryID = namedID(&c)
+		}
 	} else if name := fieldValue(row, req.Mapping.Category); name != "" {
 		c, err := s.findOrMaybeCreate(ctx, name, lists.categoryByKind[income], mayCreate, func(ctx context.Context) (model.ImportNamed, error) {
 			c, err := imp.CreateCategory(ctx, ownerID, name, income)
@@ -408,6 +412,10 @@ func (s *Service) importRow(
 	if overridePayee != nil {
 		id, _ := vo.ParseId(overridePayee.ID)
 		payeeID = &id
+	} else if idCell := fieldValue(row, req.Mapping.PayeeID); idCell != "" {
+		if p, ok := lists.payeeByID[normalizeID(idCell)]; ok {
+			payeeID = namedID(&p)
+		}
 	} else if name := fieldValue(row, req.Mapping.Payee); name != "" {
 		p, err := s.findOrMaybeCreate(ctx, name, lists.payees, mayCreate, func(ctx context.Context) (model.ImportNamed, error) {
 			return imp.CreatePayee(ctx, ownerID, name)
@@ -422,6 +430,10 @@ func (s *Service) importRow(
 	if overrideTag != nil {
 		id, _ := vo.ParseId(overrideTag.ID)
 		tagID = &id
+	} else if idCell := fieldValue(row, req.Mapping.TagID); idCell != "" {
+		if tg, ok := lists.tagByID[normalizeID(idCell)]; ok {
+			tagID = namedID(&tg)
+		}
 	} else if name := fieldValue(row, req.Mapping.Tag); name != "" {
 		_, taken := lists.labels.get(name)
 		tg, err := s.findOrMaybeCreate(ctx, name, lists.tags, mayCreate && !taken, func(ctx context.Context) (model.ImportNamed, error) {
@@ -439,6 +451,16 @@ func (s *Service) importRow(
 			return errs.NewValidation("labelIds override does not apply: the resolved account belongs to a different owner")
 		}
 		labelIDs = overrideLabelIDs
+	} else if idsCell := fieldValue(row, req.Mapping.LabelIDs); idsCell != "" {
+		pieces := splitLabelCell(idsCell, ",")
+		if len(pieces) > maxTransactionLabels {
+			return errs.NewValidation(fmt.Sprintf("Row has %d labels, exceeding the maximum of %d", len(pieces), maxTransactionLabels))
+		}
+		for _, raw := range pieces {
+			if lb, ok := lists.labelByID[normalizeID(raw)]; ok {
+				labelIDs = append(labelIDs, *namedID(&lb))
+			}
+		}
 	} else if req.Mapping.Labels != "" {
 		names := splitLabelCell(fieldValue(row, req.Mapping.Labels), labelsSeparator)
 		// a row error rather than a silent truncation, so a column mapped here
@@ -579,7 +601,20 @@ func (c *createRights) allowed(ctx context.Context, ownerID vo.Id, accountID str
 type ownerLists struct {
 	categoryByKind       map[bool]*nameCache
 	payees, tags, labels *nameCache
+	// by id, for the id columns: the same entities the name path sees, archived
+	// ones included
+	categoryByID, payeeByID, tagByID, labelByID map[string]model.ImportNamed
 }
+
+func byID(items []model.ImportNamed) map[string]model.ImportNamed {
+	m := make(map[string]model.ImportNamed, len(items))
+	for _, it := range items {
+		m[normalizeID(it.ID)] = it
+	}
+	return m
+}
+
+func normalizeID(id string) string { return strings.ToLower(strings.TrimSpace(id)) }
 
 func newOwnerLists(categories, payees, tags, labels []model.ImportNamed) *ownerLists {
 	// A category is looked up within its kind: a row resolves its name among
@@ -589,7 +624,10 @@ func newOwnerLists(categories, payees, tags, labels []model.ImportNamed) *ownerL
 	for _, c := range categories {
 		byKind[c.Income].put(c.Name, c)
 	}
-	return &ownerLists{categoryByKind: byKind, payees: newNamedCache(payees), tags: newNamedCache(tags), labels: newNamedCache(labels)}
+	return &ownerLists{
+		categoryByKind: byKind, payees: newNamedCache(payees), tags: newNamedCache(tags), labels: newNamedCache(labels),
+		categoryByID: byID(categories), payeeByID: byID(payees), tagByID: byID(tags), labelByID: byID(labels),
+	}
 }
 
 func (s *Service) listsForOwner(ctx context.Context, ownerID vo.Id, byOwner map[string]*ownerLists) (*ownerLists, error) {

@@ -48,6 +48,8 @@ type ImportNamed struct {
 
 // ImportMapping maps logical fields to CSV column names. Empty string = unmapped.
 // amountInflow/amountOutflow enable dual-amount mode (both required together).
+// The *ID columns hold ids of existing entities (LabelIDs comma-joined) and win
+// over the name column of the same field.
 type ImportMapping struct {
 	Account       string
 	Date          string
@@ -59,6 +61,10 @@ type ImportMapping struct {
 	Payee         string
 	Tag           string
 	Labels        string
+	CategoryID    string
+	PayeeID       string
+	TagID         string
+	LabelIDs      string
 }
 
 // ImportRequest is the decoded import request: the CSV bytes, the mapping, and
