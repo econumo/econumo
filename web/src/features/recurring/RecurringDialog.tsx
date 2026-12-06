@@ -41,6 +41,7 @@ import { useCreateRecurring, useRecurring, useUpdateRecurring } from './queries'
 import { RecurringStatusAction } from './RecurringStatusAction'
 import { useRecurringForm, buildRecurringPayload } from './useRecurringForm'
 import { useFormErrors } from '@/hooks/useFormErrors'
+import { DESCRIPTION_MAX, noteCounter } from '@/features/transactions/note'
 
 const TYPE_ORDER: TransactionType[] = ['income', 'transfer', 'expense']
 const SCHEDULE_ORDER: RecurringSchedule[] = ['weekly', 'biweekly', 'monthly', 'bimonthly', 'quarterly', 'yearly']
@@ -352,11 +353,15 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
         <CardField label={t('transactions.modal.form.description.label')} htmlFor="rt-description">
           <Textarea
             id="rt-description"
-            className={`${cardFieldControlClass} min-h-16 resize-none`}
+            className={`${cardFieldControlClass} min-h-16 max-h-48 resize-none overflow-y-auto`}
             placeholder={t('transactions.modal.form.description.placeholder')}
             value={form.description}
             onChange={(e) => patch({ description: e.target.value })}
+            maxLength={DESCRIPTION_MAX}
           />
+          {noteCounter(form.description) ? (
+            <span className="self-end text-xs tabular-nums text-muted-foreground">{noteCounter(form.description)}</span>
+          ) : null}
         </CardField>
       </form>
 

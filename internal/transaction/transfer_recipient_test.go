@@ -1,6 +1,7 @@
 package transaction
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -34,5 +35,19 @@ func TestBuildState_NonTransferWithoutRecipient_Accepted(t *testing.T) {
 		nil, nil, nil, nil, nil, "", time.Now(), time.Now())
 	if err != nil {
 		t.Fatalf("expense without recipient must build, got %v", err)
+	}
+}
+
+func TestBuildState_DescriptionCap(t *testing.T) {
+	atCap := strings.Repeat("д", model.DescriptionMaxRunes)
+	if _, err := buildState(vo.NewId(), vo.NewId(), model.TransactionTypeExpense, vo.NewId(), "10",
+		nil, nil, nil, nil, nil, atCap, time.Now(), time.Now()); err != nil {
+		t.Fatalf("a note at the cap must build, got %v", err)
+	}
+	_, err := buildState(vo.NewId(), vo.NewId(), model.TransactionTypeExpense, vo.NewId(), "10",
+		nil, nil, nil, nil, nil, atCap+"x", time.Now(), time.Now())
+	ve, ok := errs.AsValidation(err)
+	if !ok || len(ve.Fields) != 1 || ve.Fields[0].Key != "description" || ve.Fields[0].Code != errs.CodeTooLong {
+		t.Fatalf("want a single description too_long error, got %v", err)
 	}
 }

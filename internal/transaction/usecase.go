@@ -557,6 +557,9 @@ func buildState(
 	amountRecipient, accountRecipientID, categoryID, payeeID, tagID *string,
 	description string, spentAt, now time.Time,
 ) (model.NewState, error) {
+	if err := model.ValidateDescription(description); err != nil {
+		return model.NewState{}, err
+	}
 	st := model.NewState{
 		ID: id, UserID: userID, Type: typ, AccountID: accountID,
 		Amount: vo.NewDecimal(amount).String(), Description: description,

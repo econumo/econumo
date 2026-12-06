@@ -70,3 +70,12 @@ export function splitNote(text: string): { text: string; url?: string }[] {
 export function noteLines(text: string): string[] {
   return text.split(/\r?\n/).filter((line) => line.trim() !== '')
 }
+
+// Matches model.DescriptionMaxRunes on the server. The textarea's maxLength
+// counts UTF-16 units, so an emoji uses two and the field never exceeds it.
+export const DESCRIPTION_MAX = 2000
+const COUNTER_FROM = 1800
+
+export function noteCounter(text: string): string | null {
+  return text.length >= COUNTER_FROM ? `${text.length} / ${DESCRIPTION_MAX}` : null
+}

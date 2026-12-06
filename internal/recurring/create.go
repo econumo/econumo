@@ -134,6 +134,9 @@ func (s *Service) buildState(typAlias, accountID string, accountRecipID *string,
 	st.PayeeID = payee
 	st.TagID = tag
 	if description != nil {
+		if err := model.ValidateDescription(*description); err != nil {
+			return st, err
+		}
 		st.Description = *description
 	}
 	st.Schedule = sched

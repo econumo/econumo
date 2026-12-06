@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { noteLines, shortenUrl, splitNote } from './note'
+import { DESCRIPTION_MAX, noteCounter, noteLines, shortenUrl, splitNote } from './note'
 import { TransactionNote } from './TransactionNote'
 
 describe('shortenUrl', () => {
@@ -51,6 +51,13 @@ describe('splitNote', () => {
 
   it('returns plain text unchanged', () => {
     expect(splitNote('line one\nline two')).toEqual([{ text: 'line one\nline two' }])
+  })
+})
+
+describe('noteCounter', () => {
+  it('appears only near the cap', () => {
+    expect(noteCounter('a'.repeat(1799))).toBeNull()
+    expect(noteCounter('a'.repeat(1800))).toBe('1800 / ' + DESCRIPTION_MAX)
   })
 })
 
