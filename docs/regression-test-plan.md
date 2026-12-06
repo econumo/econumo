@@ -4453,9 +4453,10 @@ items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no
 - [ ] Inbox toggle off: the Low balance section disappears from the Inbox and
       the badge stops counting it (other Inbox items stay); Telegram messages
       still arrive. Turning it back on shows the current warnings at once.
-- [ ] Without a bot token and without a stored link the Telegram row is not
-      shown; with a stored link it is shown with Disconnect even when the server
-      cannot connect.
+- [ ] The Channels section shows only the channels the server lists, the
+      Inbox first: without a bot token and without a stored link the Telegram
+      row is not shown; with a stored link it is shown with Disconnect even
+      when the server cannot connect.
 - [ ] Connect shows an "Open Telegram" link; tapping it opens the bot, Start
       makes the bot send a 6-digit code, entering it in Settings shows Connected.
 - [ ] Cancel during pairing returns to the Connect state.

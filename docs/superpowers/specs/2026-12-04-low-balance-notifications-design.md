@@ -290,7 +290,7 @@ cover the last included day at 23:59 local and a DST change.
 
 #### Linking (two-step, confirmed in Econumo)
 
-1. Settings -> "Connect Telegram" calls `create-telegram-link` (authenticated,
+1. Settings -> "Connect Telegram" calls `start-channel-link {provider: "telegram"}` (authenticated,
    under the user row lock, binding the code to the user's
    `credentials_generation`). It returns `https://t.me/<bot>?start=<code>`:
    32 random bytes base64url, stored as sha256, valid 10 minutes, one per user
@@ -307,14 +307,14 @@ cover the last included day at 23:59 local and a DST change.
    data.
 3. The Settings page, polling `get-settings`, shows "Enter the code Telegram
    sent to <display name>" with a code field, Confirm and Cancel.
-   `confirm-telegram-link {pairingId, code}` (authenticated session, user row
+   `confirm-channel-link {provider, verificationId, code}` (authenticated session, user row
    lock, generation check, the exact pairing id, unexpired, challenge matches;
    5 wrong codes delete the pairing) turns the pairing into the link; if that
    chat was linked to another user, that link is removed (its pending
-   deliveries are skipped). `cancel-telegram-link {pairingId}` deletes only
+   deliveries are skipped). `cancel-channel-link {provider, verificationId}` deletes only
    that pairing. The bot then says "Connected to Econumo". Nothing about money
    is ever sent to a chat that has not been confirmed.
-4. **Session only.** `create-telegram-link` and `confirm-telegram-link` require
+4. **Session only.** `start-channel-link` and `confirm-channel-link` require
    the caller's token to be a `session` (not a PAT or OAuth token) and, under
    the user row lock, re-check that this token is still a live session of the
    user (the PAT-creation precedent in `internal/user/pat.go`), so a request
@@ -342,7 +342,7 @@ cover the last included day at 23:59 local and a DST change.
 
 #### Disconnect and credential events
 
-- Settings `disconnect-telegram`, `/stop`, or a `blocked` (403) result: the
+- Settings `disconnect-channel {provider: "telegram"}`, `/stop`, or a `blocked` (403) result: the
   link row is deleted and its pending deliveries skipped. A 403 applies only
   to the link id the failed delivery was bound to.
 - Send boundary: the dispatcher's claim transaction checks the link row and
@@ -393,6 +393,10 @@ Settings -> Profile -> Notifications
   the Inbox back on shows the current ones at once. The rest of the Inbox
   (invites, imports, due payments) is unaffected.
 - Telegram stays Connect / Disconnect.
+- The Channels section is drawn from get-settings' `channels` list, in its
+  order, through a `provider -> row` registry (Inbox toggle row, Telegram
+  connect row); a provider the SPA has no row for renders nothing, and no
+  channel is shown that the server did not list.
 
 Writes are disabled offline (`useOnline`).
 
@@ -522,19 +526,50 @@ timezone/language/generation through ports wired in `internal/server`
 `serve` starts and cancels it (like the existing pollers). The clock and the
 Telegram client are injected; tests use fakes.
 
+Notification channels are a server-described LIST and every channel route is
+generic (decided 2026-12-06): the SPA never assumes which channels exist. Today
+the list is the Inbox plus at most one external channel (the installation's
+`ECONUMO_NOTIFY_URL` provider: Telegram today, email/WhatsApp/web push later).
+
 - `GET  /api/v1/notification/get-settings`: `{range: {from, to},
-  lowBalance: {enabled}, inbox: {enabled}, telegram: {available, connected, displayName, connectedAt,
-  reconnectNeeded, checking, pending: {id, displayName, expiresAt} | null}}`.
-  `checking` is true while a token is configured but the bot is not known yet
-  (`getMe` has not answered) or `getUpdates` answers 409: `available` is then
-  false and `reconnectNeeded` is not computed, so the SPA polls every 10 s
-  until `checking` clears.
+  lowBalance: {enabled}, channels: [...]}`. Every channel entry is
+  `{provider, kind}` plus the provider's own fields; `kind` is `toggle`
+  (switched through `update-settings`) or `link` (connected through the
+  `*-channel-link` routes).
+  - Inbox, always first: `{provider: "inbox", kind: "toggle", toggleable: true,
+    enabled}`.
+  - Telegram: `{provider: "telegram", kind: "link", available, checking,
+    connected, reconnectNeeded, displayName, connectedAt,
+    pending: {id, displayName, expiresAt} | null}`.
+    `checking` is true while a token is configured but the bot is not known yet
+    (`getMe` has not answered) or `getUpdates` answers 409: `available` is then
+    false and `reconnectNeeded` is not computed, so the SPA polls every 10 s
+    until `checking` clears.
+  - An external channel is listed when the installation offers it (its
+    provider is configured, even while `checking`) or the user still has a
+    stored destination of it (so it can be disconnected); otherwise it is
+    omitted. The SPA renders rows through a `provider -> row` registry and
+    renders nothing for a provider it does not know.
 - `POST /api/v1/notification/update-settings`: `{from, to, lowBalance, inbox}`
-  (hours as integers; booleans), validated together.
-- `POST /api/v1/notification/create-telegram-link`: `{url, expiresAt}`.
-- `POST /api/v1/notification/confirm-telegram-link`: `{pairingId, code}`.
-- `POST /api/v1/notification/cancel-telegram-link`: `{pairingId}`.
-- `POST /api/v1/notification/disconnect-telegram`
+  (hours as integers; booleans), validated together. The Inbox switch stays a
+  per-user preference here rather than a generic channel toggle map: the Inbox
+  is the only toggle channel, and link channels are never switched on or off
+  through this route.
+- `POST /api/v1/notification/start-channel-link`: `{provider}` ->
+  `{provider, url?, expiresAt}` (`url` is what the user opens, telegram: the
+  t.me deep link).
+- `POST /api/v1/notification/confirm-channel-link`:
+  `{provider, verificationId, code}`.
+- `POST /api/v1/notification/cancel-channel-link`: `{provider, verificationId}`.
+- `POST /api/v1/notification/disconnect-channel`: `{provider}`; works whether
+  or not the installation still offers the provider.
+- On the four link routes a blank `provider` is a field error; the Inbox or a
+  provider the server does not know is refused with
+  `notification.channel_unsupported` (400) before any write. The service
+  keeps the shared rules (session only and presenter-live under the user row
+  lock, the clock read after the lock, generation binding, counted attempts,
+  the exact verification id) and dispatches what differs to a per-provider
+  linker (availability, the start URL, the post-confirm reply).
 - `GET  /api/v1/notification/get-notification-list`: the caller's active
   rows, ordered by `payment_date`, then account name, then id. Item:
   `{id, kind, accountId, accountName, currencyId, paymentKind, paymentId,
@@ -564,8 +599,9 @@ normalized by a narrowly scoped rule.
 ## Rules the repo requires
 
 - apiparity goldens; regression plan items; METRICS events
-  (`appNotificationSettingsUpdated`, `appTelegramConnected`,
-  `appTelegramDisconnected`, `appNotificationDismissed`); offline coverage;
+  (`appNotificationSettingsUpdated`, `appNotificationChannelConnected` and
+  `appNotificationChannelDisconnected` with a `provider` property,
+  `appNotificationDismissed`); offline coverage;
   i18n keys in all 11 catalogues (bot replies and messages included);
   `ECONUMO_NOTIFY_URL` in `docs/full.env.example`; a user doc on
   creating the bot with BotFather.
