@@ -181,3 +181,23 @@ sparkle — builder's call if cheap (CSV-imported transactions have no import li
 
 - Exact copy; the per-row markers' look; request batching details; the rate-limit number.
 - Whether AI-filled rows get the sparkle after import.
+
+## Revisions after the plan review (2026-12-06)
+
+- **Merchant text, sanitized.** The AI never gets the raw description: it gets a merchant text
+  (the chosen payee cell, else the description) with a trailing "(USD 12.50)", emails, long
+  digit runs and decimal numbers removed, ≤100 characters; empty after that → rules only. Rules
+  still see the full text, on the server.
+- **Ids, not just names.** Existing categories/payees/tags/labels reach the import as id
+  columns (new `categoryId`/`payeeId`/`tagId`/`labelIds` mapping keys on
+  `import-transaction-list`, revalidated at write: owner, type, not deleted — an invalid id
+  leaves the field empty, the row still imports). Name columns carry only new entities, and
+  only with the matching create option and the right to add to the owner's lists (also checked
+  on the server).
+- **One effective row set.** Check and the upload use the same rows: rule skips are not
+  uploaded unless "Import anyway"; Import waits for the current classification; with *Match
+  payees* on, an unmatched row has no payee (the raw column is never uploaded as names), also
+  after a failure.
+- **Chunks.** The wizard sends ≤500 rows / ≤512 KiB per request under one run id; the rate
+  limit counts a run once. Consent is checked before every provider attempt, for caller and
+  owner, against the Auto-categorize switch.

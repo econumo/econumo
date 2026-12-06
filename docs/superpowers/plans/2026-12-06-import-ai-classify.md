@@ -4,80 +4,120 @@
 
 **Goal:** File imports (CSV, Excel, statements) get the owner's import rules and, with AI and Auto-categorize on, AI-chosen categories and payees (optionally new ones) before the preview, so Check shows each row's category and payee before anything is written.
 
-**Architecture:** A new `POST /api/v1/import/classify-rows` in the `imports` feature applies the account owner's every-source rules, then (when allowed) a new file-import AI prompt for categories and the existing payee decision step, and answers per row without writing. The wizard calls it on the way to Check, turns the answers into synthetic Category/Payee/Tag/Labels columns mapped to those roles, and the existing import find-or-creates by name.
+**Architecture:** A new `POST /api/v1/import/classify-rows` in the `imports` feature applies the account owner's every-source rules, then (when allowed) a file-import AI prompt for categories and a file-import payee decision step, and answers per row without writing. The wizard calls it on the way to Check (in chunks), applies skips and results to ONE effective row set used by both Check and upload, and uploads chosen entities as id columns (new `*Id` mapping keys on `import-transaction-list`, revalidated at write) and new names as name columns only when the user allowed creating.
 
-**Tech Stack:** Go (`internal/imports`, `internal/infra/ai`), React 19 + TypeScript (vitest), OpenRouter chat + decisions.
+**Tech Stack:** Go (`internal/imports`, `internal/transaction`, `internal/infra/ai`), React 19 + TypeScript (vitest), OpenRouter chat + decisions.
 
 **Spec:** `docs/superpowers/specs/2026-12-06-import-ai-classify-design.md`
 
-Execution notes: tasks run sequentially (several edit `locales/*.json` and the wizard). Go: `/usr/local/go/bin/go`, `GOTOOLCHAIN=go1.27.1`. Write TS/Go with Write/Edit (the Bash tool empties `${...}` in heredocs). Run only the targeted tests named per task; full suites run in CI. This branch is stacked on `feature/xlsx-import`.
+Execution notes: tasks run sequentially (several edit `locales/*.json` and the wizard). Go: `/usr/local/go/bin/go`, `GOTOOLCHAIN=go1.27.1`. Write TS/Go with Write/Edit (the Bash tool empties `${...}` in heredocs). Run only the targeted tests named per task; full suites run in CI. Stacked on `feature/xlsx-import`. Revised after a Codex (gpt-6.2-astra) review of the first draft.
 
 ## Global Constraints
 
-- Nothing is written by `classify-rows`; the import writes, as today, from names in columns.
-- AI data per row: the bank text (`text`, ≤200 chars, and `payee` when a payee column is chosen as merchant text), `type` (expense|income), opaque keys; plus category names+types, payee names, language. NEVER amounts, dates, ids, user names/emails, account names.
-- Rules: the account owner's rules with `SourceID == nil`, priority order, existing `ruleSet.classify` semantics (match `description` = text, `external_payee` = payee or text; `categoryFits` by type; skip rules → skip). Rules apply with or without AI.
-- AI gate: server AI active (chat for categories, decisions for payee picks among candidates), and for BOTH caller and account owner: `ai` on, not readonly, `ai_suggest_fill` on; re-read before every provider call. Otherwise rules only (`aiSkipped: "off"`).
-- One account per import: classification is offered only for a `new` or `existing` account choice, never for `column` mode.
-- Limits: ≤2,000 rows per request (more → 400 validation); AI asked about ≤300 distinct merchants (normalized text) per request, ≤100 per provider call; rows beyond get rules only (`aiCapped` count returned). One request counts once against new rate scope `import-classify` (limit 20, IP-exempt); over it → rules only (`aiSkipped: "limited"`).
-- New categories only when `newCategories`; no fixed cap; the prompt follows the user's existing granularity, naming style and language; with none, a small broad starter set; one new name reused across rows.
-- New payees only when `newPayees` and the merchant is `wellKnown`, as Auto-categorize. A chosen payee column with *Match* on is merchant text: unmatched → empty payee.
-- Create options hidden on an account the caller may not add to (not owner/admin of a shared account).
-- Answer: `{rows: [{key, skip, skipRuleId?, category: {id?, name, by: "rule"|"ai", isNew}|null, payee: {...}|null, tag: {id, name}|null, labels: [{id, name}]}], aiSkipped: ""|"off"|"limited"|"failed", aiCapped: int}`.
-- Metric `appTransactionImportClassify` (props `rules`: bool any rule hit, `ai`: bool any AI fill). Logging: ids, counts, outcome only.
-- Icons: wizard-created accounts and import-created categories end with a catalogue icon when "Suggest icons" is on, placeholder when off (existing paths, pinned by tests).
+- `classify-rows` writes nothing. The import writes from id columns (existing entities, revalidated) and name columns (new entities, only with the matching create option).
+- AI data per merchant: a **merchant text** only — the chosen payee cell if a payee column is chosen as merchant text, else the description cell — **sanitized** (`merchantText`, Task 1): drop a trailing parenthesized `(CUR 12.50)` / `(12.50 CUR)`, any email address, any run of ≥4 digits, any number with a decimal separator; collapse spaces; ≤100 runes; rows whose merchant text is empty after sanitizing get rules only. Plus `type` per batch, opaque keys, category names(+type), payee names, language. NEVER amounts, dates, ids, timezone, user names/emails, account names, the raw description.
+- Rules see the full (unsanitized) description and payee cell locally (they never leave the server).
+- Rules: the account owner's rules with `SourceID == nil`, priority order; skip evaluated first (`rs.skip`), then `rs.classify`; `categoryFits` by type; deleted/foreign targets filtered as today.
+- AI gate before EVERY outbound provider attempt (each chat call, the schema-less retry, each decision part): nil completer/facts → off; for BOTH caller and owner: not readonly, `ai` on, `ai_suggest_fill` on (use a new `fillStopped(OwnerInfo)` = `Readonly || AIOff || !SuggestFill`, NOT `stopped`). A switch turned off between calls stops further calls; answers already received are kept.
+- One account per import (`new` or `existing`), never `column` mode. Deleted account → treated as not found.
+- Create options are honoured only when the caller may add to the owner's lists (owner, or admin of a shared account) — enforced on the server too.
+- Limits: a request carries ≤500 rows and ≤512 KiB encoded; the wizard sends chunks and merges by row key. AI per request: ≤300 distinct merchant texts (counted by text across types), ≤100 per provider call, `DecideAllParts` with max 100 questions. One request counts once against rate scope `import-classify` (limit 20 per window, IP-exempt); a wizard classification (all chunks) uses one `runId` and only its first chunk counts. Over the limit → rules only, `aiSkipped:"limited"`.
+- Total AI time per request ≤75 s (context deadline), handler write deadline 100 s.
+- New categories: name 3–64 runes (the category invariant) else dropped; no fixed count cap; prompt follows the user's granularity, naming style, language; none → small broad starter set; one new name per (normalized name, type) reused.
+- New payees: `newPayees` and (`wellKnown` and (no candidates OR a confident "none")), as Auto-categorize; payee-only requests still run merchant extraction. Match on with a chosen payee column → unmatched rows get an EMPTY payee (the raw column is never uploaded as names); same after a failure or for capped rows.
+- Answer DTO fields declared one per line with their own JSON tags; tag/labels as `{id, name}` only.
+- Metric `appTransactionImportClassify` with props `rules` (bool), `ai` (bool), `rulesCount`, `aiCount` bucketed (`0`, `1-9`, `10-49`, `50-199`, `200+`), counted on what Check actually applies.
+- Logging: ids, counts, outcome; never row text. Icons: wizard-created accounts and import-created categories get catalogue icons when "Suggest icons" is on (existing paths, pinned by tests, incl. the shared-owner path).
 - Repo rules: i18n in all 11 catalogues; regression plan; goldens via `UPDATE_GOLDEN=1`; `make swagger`; comments only for the why.
 
 ## Review Focus
 
-- A skip rule matching an Econumo export re-import: rows show "Skipped by your rule" with "Import anyway", never silently dropped. → Task 6 `skip rule rows can be imported anyway`.
-- The user changes description/amount/account after Check was shown: answers are refetched, never stale. → Task 5 `refetches when inputs change`.
-- Provider failure or timeout: rules still apply, notice + Retry, import not blocked. → Task 3 `TestClassify_AIFailureKeepsRules`, Task 6 `failure shows notice and retry`.
-- Owner turned AI off on a shared account: no provider call even if the caller has AI on. → Task 3 `TestClassify_OwnerOptedOut`.
-- Income row vs expense category from a rule or AI: never assigned across types. → Task 1 `TestClassify_RuleCategoryTypeMismatch`, Task 3 `TestClassify_AICategoryTypeMismatch`.
+- A skip rule matching rows of a re-imported export: left out with "Import anyway", never uploaded unless overridden. → Task 7 `skip rule rows are not uploaded unless imported anyway`.
+- Inputs change while a classification is pending: Import disabled until the current request settles; stale answers never applied. → Task 6 `refetches when inputs change`, Task 7 `import waits for the current classification`.
+- Provider failure/timeout: rules still applied, Retry offered, import allowed. → Task 4 `TestClassify_AIFailureKeepsRules`, Task 7 `failure keeps rules and offers retry`.
+- Owner turned AI off on a shared account, or turns it off mid-request: no further provider call. → Task 4 `TestClassify_OwnerOptedOut`, `TestClassify_SwitchOffBetweenCalls`.
+- Memo/amount text in a description: never reaches the provider. → Task 1 `TestMerchantText`, Task 4 `TestClassify_ProviderPayloadSanitized`.
 
 ---
 
 ### Task 1: rules for file rows (server, no AI)
 
 **Files:**
-- Create: `internal/imports/classify.go`, `internal/imports/classify_test.go`
-- Modify: `internal/model/imports.go` (DTOs)
+- Create: `internal/imports/classify.go`, `internal/imports/classify_test.go`, `internal/imports/merchant_text.go` (+ test)
+- Modify: `internal/model/imports.go` (DTOs), `internal/imports/rules.go` (extract an every-source rule-set builder)
 
 **Interfaces:**
 - Produces:
   ```go
   type ClassifyRowsRequest struct {
       AccountID *string            `json:"accountId"`
+      RunID     string             `json:"runId"`   // UUID, same for all chunks of one classification
       Options   ClassifyOptions    `json:"options"`
       Rows      []ClassifyRowInput `json:"rows"`
   }
-  type ClassifyOptions struct{ AICategories, NewCategories, AIPayees, NewPayees bool }
-  type ClassifyRowInput struct {
-      Key, Type, Text string
-      Payee *string
-  } // json: key, type ("expense"|"income"), text, payee
-  type ClassifyNamed struct{ ID *string `json:"id"`; Name string `json:"name"`; By string `json:"by"`; IsNew bool `json:"isNew"` }
-  type ClassifyRowResult struct {
-      Key string `json:"key"`; Skip bool `json:"skip"`; SkipRuleID *string `json:"skipRuleId"`
-      Category, Payee *ClassifyNamed `json:"category","payee"`
-      Tag *ImportNamed `json:"tag"`; Labels []ImportNamed `json:"labels"`
+  type ClassifyOptions struct {
+      AICategories  bool `json:"aiCategories"`
+      NewCategories bool `json:"newCategories"`
+      AIPayees      bool `json:"aiPayees"`
+      NewPayees     bool `json:"newPayees"`
   }
-  type ClassifyRowsResult struct{ Rows []ClassifyRowResult `json:"rows"`; AISkipped string `json:"aiSkipped"`; AICapped int `json:"aiCapped"` }
-  func (r ClassifyRowsRequest) Validate() error // 1–2000 rows, unique non-empty keys, type in {expense,income}, text trimmed to 200 runes
-  // classify.go
+  type ClassifyRowInput struct {
+      Key   string  `json:"key"`   // the file row index as a string
+      Type  string  `json:"type"`  // expense | income
+      Text  string  `json:"text"`  // description cell, ≤500 runes
+      Payee *string `json:"payee"` // payee cell when chosen as merchant text, ≤200 runes
+  }
+  type ClassifyEntity struct {
+      ID    *string `json:"id"`
+      Name  string  `json:"name"`
+      By    string  `json:"by"`    // rule | ai
+      IsNew bool    `json:"isNew"`
+  }
+  type ClassifyRef struct {
+      ID   string `json:"id"`
+      Name string `json:"name"`
+  }
+  type ClassifyRowResult struct {
+      Key        string          `json:"key"`
+      Skip       bool            `json:"skip"`
+      SkipRuleID *string         `json:"skipRuleId"`
+      Category   *ClassifyEntity `json:"category"`
+      Payee      *ClassifyEntity `json:"payee"`
+      Tag        *ClassifyRef    `json:"tag"`
+      Labels     []ClassifyRef   `json:"labels"`
+  }
+  type ClassifyRowsResult struct {
+      Rows      []ClassifyRowResult `json:"rows"`
+      AISkipped string              `json:"aiSkipped"` // "" | off | limited | failed
+      AICapped  int                 `json:"aiCapped"`
+      CanCreate bool                `json:"canCreate"`
+  }
+  func (r ClassifyRowsRequest) Validate() error // 1–500 rows, runId UUID, unique non-empty keys, type valid, lengths trimmed
+  func merchantText(s string) string            // sanitizer per Global Constraints
   func (s *Service) ClassifyRows(ctx context.Context, caller vo.Id, req model.ClassifyRowsRequest) (*model.ClassifyRowsResult, error)
   ```
-- Owner resolution: no `AccountID` → owner = caller; else the account must be writable by the caller (reuse the feature's existing account access port used by account links/rules; not found/no write → the existing not-found/forbidden coded error) and owner = account owner.
-- Rules via `newRuleSet(owner rules, sourceID = nil-only)`: build the rule list with only `SourceID == nil` rules (reuse `rulesFor`/`ownedEntities` target filtering so a rule's deleted/foreign targets are dropped); evaluate each row as `model.IngestEvent{Description: text, Payee: payee or text, Type}`; map ids → names from the owner's lists.
+- Owner: no account → caller (CanCreate true); else the account must exist, not be deleted (`AccountDeleted`), be writable by the caller (reuse the access checks `accountlink.go` uses); owner = account owner; CanCreate = caller is owner or admin of it.
+- Rule events: `model.IngestEvent{Description: text, Payee: payee or text, Type}`.
 
-- [ ] **Step 1: Failing tests** (fake repos/ports as other imports tests do): `TestClassify_RulesOnly` (category+payee+tag+labels from a contains rule, `by:"rule"`, names resolved); `TestClassify_SkipRule` (skip=true, skipRuleId set); `TestClassify_SourceScopedRuleIgnored` (rule with SourceID set does nothing); `TestClassify_RuleCategoryTypeMismatch` (income row, expense-category rule → category nil, payee still set); `TestClassify_PayeeFieldRule` (external_payee rule matches the payee cell); `TestClassify_SharedAccountUsesOwnerRules`; `TestClassify_NoWriteAccess` → coded error; `TestClassifyRowsRequest_Validate` (0 rows, 2001 rows, dup key, bad type → validation errors; 250-rune text trimmed to 200).
-- [ ] **Step 2: Run** `go test ./internal/imports/ ./internal/model/ -run 'Classify'` → FAIL.
-- [ ] **Step 3: Implement** (AI fields stay empty; `AISkipped: "off"` until Task 3).
-- [ ] **Step 4: Run** the same → PASS; vet/gofmt.
+- [ ] **Step 1: Failing tests:** `TestMerchantText` (`"COFFEE ROASTERS NYC (USD 12.50)"`→`"COFFEE ROASTERS NYC"`; `"Rent jane@example.com 1200.00"`→`"Rent"`; `"CARD 4111111111111111 SHELL"`→`"CARD SHELL"`; empty stays empty); `TestClassify_RulesOnly` (category+payee+tag+labels, `by:"rule"`, names+ids); `TestClassify_SkipRuleFirst`; `TestClassify_SourceScopedRuleIgnored`; `TestClassify_RuleCategoryTypeMismatch`; `TestClassify_PayeeFieldRule`; `TestClassify_SharedAccountUsesOwnerRules` (+ `CanCreate` false for a user-role member, true for admin); `TestClassify_DeletedAccount` and `TestClassify_NoWriteAccess` → coded errors; `TestClassifyRowsRequest_Validate`; `TestClassifyRowsResult_JSON` (exact JSON of a populated and an empty row: `category`/`payee` present, tag/labels `{id,name}` only).
+- [ ] **Step 2: Run** `go test ./internal/imports/ ./internal/model/ -run 'Classify|MerchantText'` → FAIL.
+- [ ] **Step 3: Implement** (AI fields empty; `AISkipped:"off"` until Task 4).
+- [ ] **Step 4: Run** → PASS; vet/gofmt.
 - [ ] **Step 5: Commit** `feat(imports): Apply import rules to file rows`.
 
-### Task 2: file-import category prompt (AI, pure part)
+### Task 2: id columns on the CSV import (server)
+
+**Files:**
+- Modify: `internal/model/transaction_view.go` (`ImportMapping` gains `CategoryID, PayeeID, TagID, LabelIDs string`), `internal/transaction/api/import.go` (mapping parse), `internal/transaction/import.go`, `internal/transaction/import_parse.go`, Swagger block, apiparity scenario/golden
+- Test: `internal/transaction/import_test.go` (or the existing import tests file)
+
+**Interfaces:** mapping keys `categoryId`, `payeeId`, `tagId`, `labelIds` name columns holding ids (labels: comma-joined ids). Per row: an id column value wins over the name column; the id must belong to the import's owner lists (same owner rule the name path uses), not be deleted/archived-for-new-use as the name path allows, and a category id must match the row type — otherwise the field is left empty (the row is NOT failed). Name columns keep today's find-or-create.
+
+- [ ] **Step 1: Failing tests:** two categories named "Food" (expense) — `categoryId` of the second → that id written; a deleted category id → empty, row imported; an income category id on an expense row → empty; a foreign user's payee id → empty; labelIds with two ids → both; a name column still find-or-creates.
+- [ ] **Step 2–4:** implement; `go test ./internal/transaction/... ./internal/test/apiparity/`; regenerate goldens + `make swagger`.
+- [ ] **Step 5: Commit** `feat(transaction): CSV import accepts id columns for category, payee, tag and labels`.
+
+### Task 3: file-import AI prompt and payee decision (pure parts)
 
 **Files:**
 - Create: `prompts/classify_file.md`, `internal/imports/classify_prompt.go`, `internal/imports/classify_prompt_test.go`
@@ -86,101 +126,92 @@ Execution notes: tasks run sequentially (several edit `locales/*.json` and the w
 **Interfaces:**
 - Produces:
   ```go
-  type classifyMerchant struct{ Key, Type, Text string } // Key = opaque "m1".. per normalized merchant text
+  type classifyMerchant struct{ Key, Text string } // Key "m1".. per (merchant text, type)
   func buildClassifyPrompt(merchants []classifyMerchant, income bool, categories []model.ImportNamed, allowNew bool, language string) (system, user string, keys *ai.Keys)
-  var classifySchema *ai.Schema // {"rows":[{"key":string,"categoryKey":string|null,"newCategory":string|null,"merchants":[string],"wellKnown":bool}]}
-  func parseClassifyReply(reply string, keys *ai.Keys, allowNew bool) (map[string]classifyAnswer, unknown int)
-  type classifyAnswer struct{ CategoryID string; NewCategory string; Merchants []string; WellKnown bool }
+  var classifySchema *ai.Schema // {"type": "expense"|"income", "rows":[{"key","categoryKey":string|null,"newCategory":string|null,"merchants":[string],"wellKnown":bool}]}
+  func parseClassifyReply(reply string, keys *ai.Keys, allowNew bool) (answers map[string]classifyAnswer, unknown int, err error) // err on malformed JSON
+  type classifyAnswer struct{ CategoryID, NewCategory string; Merchants []string; WellKnown bool }
+  func buildFilePayeeDecision(items []filePayeeItem, language string) (ai.DecisionRequest, *ai.Keys) // state carries language only (no timezone)
   ```
-- Prompt rules (ASCII): pick an existing category key when one fits; with `allowNew`, `newCategory` only when none fits and a new one matches the existing list's granularity, naming style and language; with no categories, a small broad starter set; reuse the same new name for every merchant it fits; `merchants` = clean merchant names for payee matching (as `suggest.md`); `wellKnown` as `suggest.md`. Category keys are opaque (`c1`…), never ids.
-- The user payload carries only `{key, text}` per merchant + category `{key, name}` list + language; a guard test asserts the exact key sets.
+- User payload carries exactly `{language, type, categories[{key,name}], rows[{key,text}]}` (type = "expense"|"income" of the batch). Prompt rules as the spec (existing first; new only when none fits and consistent with the list's granularity/style/language; starter set when empty; reuse new names; `merchants` + `wellKnown` as `suggest.md`). ASCII only.
 
-- [ ] **Step 1: Failing tests:** `TestBuildClassifyPrompt_Keys` (payload JSON key set exactly `language, categories[key,name], rows[key,text]`; no ids, no amounts); `TestBuildClassifyPrompt_NoNewWhenDisallowed` (system text omits new-category instructions when `allowNew=false`); `TestParseClassifyReply` (known key → id; unknown key counted; `newCategory` dropped when `!allowNew`; trimmed, ≤60 runes; empty → none); `TestPromptFiles` count +1.
-- [ ] **Step 2: Run** `go test ./internal/imports/ ./prompts/ -run 'ClassifyPrompt|ParseClassify|PromptFiles'` → FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(imports): File-import category prompt`.
+- [ ] **Step 1: Failing tests:** `TestBuildClassifyPrompt_ExactKeys`; `TestBuildClassifyPrompt_TypeStated`; `TestBuildClassifyPrompt_NoNewWhenDisallowed`; `TestParseClassifyReply` (known key → id; unknown counted; `newCategory` dropped when `!allowNew`; name of 2 runes or >64 dropped; malformed → err); `TestBuildFilePayeeDecision_State` (state = `{language}` only; question ids opaque); `TestPromptFiles` count +1.
+- [ ] **Step 2–4:** implement; `go test ./internal/imports/ ./prompts/ -run 'ClassifyPrompt|ParseClassify|FilePayeeDecision|PromptFiles'`.
+- [ ] **Step 5: Commit** `feat(imports): File-import category prompt and payee decision`.
 
-### Task 3: AI in ClassifyRows (gate, merchants, categories, payees)
+### Task 4: AI in ClassifyRows
 
 **Files:**
-- Modify: `internal/imports/classify.go`, `internal/imports/classify_test.go`, `internal/imports/ports.go` (`RateScopeClassify = "import-classify"`), `internal/server/server.go` (limit 20, IP-exempt)
+- Modify: `internal/imports/classify.go`, `classify_test.go`, `internal/imports/ports.go` (`RateScopeClassify = "import-classify"`), `internal/server/server.go` (limit 20, IP-exempt)
 
 **Interfaces:**
-- Consumes: Task 1 `ClassifyRows`, Task 2 prompt; existing `s.completer`, `s.decider`, `s.facts.OwnerFacts`, `s.limiter`, `exactPayee`, `payeeCandidates`, `ai.DecideAllParts`, `newPayeeNames`/well-known logic.
-- Behaviour, for rows rules left without category (when `AICategories`) / payee (when `AIPayees`):
-  - Gate: `stopped(OwnerFacts(caller))`, `stopped(OwnerFacts(owner))`, `!SuggestFill` for either, no completer → `AISkipped:"off"`; limiter Allow+Reserve once → `"limited"`.
-  - Group rows by `NormalizeText(payee or text)`; first 300 groups get keys `m1..`; rows of later groups count into `AICapped`.
-  - Category: one chat call per type (expense/income) per ≤100 merchants (`buildClassifyPrompt`), facts re-read before each call; answer → existing id (type must match via `categoryFits`) or new name (`NewCategories` only; same normalized name reused, `isNew:true`, `by:"ai"`).
-  - Payee: `exactPayee` on the reply's merchants → id; else candidates → decision step (reuse the existing payee decision builder adapted to merchants instead of links; threshold as today); "none" + `NewPayees` + `wellKnown` → new name (`newPayeeName` rules); otherwise nil.
-  - Any provider error → keep rules, `AISkipped:"failed"`, WARN with `ai.LogAttrs`; never an error response.
-- Handler-level deadline: none here (Task 4).
+- Consumes: Tasks 1, 3; `s.completer`, `s.decider`, `s.facts`, `s.limiter`, `exactPayee`, `payeeCandidates`, `newPayeeName`, `ai.DecideAllParts`.
+- Behaviour (rows rules left without category / payee; only rows with a non-empty merchant text):
+  - Gate per Global Constraints via a `guard(ctx)` called before every provider attempt; the chat call goes through a local wrapper that re-checks before the schema-less retry (call `Complete` with `schema=nil` after a 400 only after `guard` passes; do not rely on the client's internal retry — use a completer method/option that disables it, or set schema nil when the client already dropped schemas).
+  - Limiter: Allow+Reserve once per `runId` (the first chunk); later chunks of the same runId are not counted (keep a short-lived in-memory set of seen runIds per user, 10 min).
+  - Merchants: key per (merchant text, type); count distinct texts; first 300 texts get AI, the rest count rows into `AICapped`. Batches ≤100 per call, per type.
+  - Category answers per (text, type); `categoryFits`; new names per Task 3 rules, only with `NewCategories && CanCreate`.
+  - Payee: exact → id; candidates → `buildFilePayeeDecision` via `DecideAllParts(..., 100, guardState)`; new name when `NewPayees && CanCreate && wellKnown && (no candidates || confident none)`; else nil.
+  - Total AI context 75 s; any provider error/timeout → keep rules + received answers, `AISkipped:"failed"`, WARN `ai.LogAttrs`.
 
-- [ ] **Step 1: Failing tests** (fake completer/decider/facts/limiter): `TestClassify_AICategories` (two merchants → existing category ids, `by:"ai"`); `TestClassify_AICategoryTypeMismatch` (AI picks an income category for an expense row → dropped); `TestClassify_NewCategoryOnlyWhenAllowed`; `TestClassify_NewCategoryReused` (two merchants, same new name → one name, both `isNew`); `TestClassify_RulesWinOverAI` (rule-filled field never sent/overwritten); `TestClassify_PayeeExactAndDecision`; `TestClassify_NewPayeeWellKnownOnly`; `TestClassify_OwnerOptedOut` and `TestClassify_CallerOptedOut` → no completer call, `aiSkipped:"off"`; `TestClassify_SuggestFillOff`; `TestClassify_RateLimited`; `TestClassify_AIFailureKeepsRules`; `TestClassify_MerchantCap` (305 distinct merchants → 300 sent, `aiCapped` = rows of the other 5); `TestClassify_NoRowTextInLogs` (captured slog lacks a TEXTMARKER).
-- [ ] **Step 2: Run** `go test ./internal/imports/ -run Classify` → FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** → PASS; vet/gofmt.
+- [ ] **Step 1: Failing tests:** `TestClassify_AICategories`; `TestClassify_AICategoryTypeMismatch`; `TestClassify_RefundAndPurchaseSameMerchant` (same text, opposite types → separate answers); `TestClassify_NewCategoryOnlyWhenAllowed`; `TestClassify_NewCategoryHiddenWithoutCreateRight`; `TestClassify_NewCategoryReused`; `TestClassify_RulesWinOverAI`; `TestClassify_PayeeExactAndDecision`; `TestClassify_NewPayeeNoCandidates` (empty payee list, well-known → new name); `TestClassify_NewPayeeLowConfidence` → nil; `TestClassify_OwnerOptedOut`, `TestClassify_CallerOptedOut`, `TestClassify_SuggestFillOff` (SuggestRules on, SuggestFill off → no call); `TestClassify_SwitchOffBetweenCalls` (off after the first chat call → no second call, no decision part); `TestClassify_SchemaRetryGuarded`; `TestClassify_RateLimitedOncePerRun` (two chunks same runId → one reservation); `TestClassify_AIFailureKeepsRules`; `TestClassify_MerchantCap`; `TestClassify_ProviderPayloadSanitized` (captured provider payloads never contain `12.50`, an email, the raw description, a timezone); `TestClassify_NoRowTextInLogs`.
+- [ ] **Step 2–4:** implement; `go test ./internal/imports/ -run Classify`; vet/gofmt.
 - [ ] **Step 5: Commit** `feat(imports): AI categories and payees for file rows`.
 
-### Task 4: endpoint, wiring, docs
+### Task 5: endpoint, wiring, docs
 
 **Files:**
-- Modify: `internal/imports/api/routes.go` + new handler in `internal/imports/api/` (pattern of `ListExternalAccounts`: auth, JSON body, `Validate`, `httpx.OK`), Swagger block; apiparity scenarios + goldens; `make swagger`; `CLAUDE.md` (AI consumers: `classify-rows`; Auto-categorize also covers file imports); `docs/full.env.example` only if a new variable appears (none expected).
-- Test: handler tests in `internal/imports/api/` (harness), `internal/server/` seam test if the AI fakes need it.
+- Modify: `internal/imports/api/routes.go` + handler (pattern of `ListExternalAccounts`), Swagger, apiparity scenarios + goldens (`classify-rows` rules only; `err:classify-rows-invalid`; `err:classify-rows-readonly`), `make swagger`; `CLAUDE.md` (AI consumers + allowlist note: file-import merchant text, sanitized; Auto-categorize also covers file imports).
 
-**Interfaces:** `POST /api/v1/import/classify-rows` → `model.ClassifyRowsResult`. Handler extends its write deadline to 100 s via `http.ResponseController` after decoding (AI calls may take long). Readonly → 402 (middleware). No `PinIdempotency`.
+**Interfaces:** `POST /api/v1/import/classify-rows` → `ClassifyRowsResult`. Handler extends its write deadline to 100 s via `http.ResponseController` after decoding; body limit = the shared JSON limit (requests are ≤512 KiB by contract). Readonly → 402. No `PinIdempotency`.
 
-- [ ] **Step 1: Failing tests:** valid request → 200 with rules applied; invalid body → 400 field errors; readonly → 402; another user's account → coded error.
-- [ ] **Step 2–4:** implement; apiparity: `classify-rows` (rules only, harness has no AI), `err:classify-rows-invalid`, `err:classify-rows-readonly`; `make swagger`; `UPDATE_GOLDEN=1 go test ./internal/test/apiparity/`, inspect diff; run `go test ./internal/imports/... ./internal/test/apiparity/ ./internal/test/i18ntest/`.
+- [ ] **Step 1: Failing tests:** 200 with rules; exact JSON shape; 400 validation; 402 readonly; another user's account → coded error.
+- [ ] **Step 2–4:** implement; `go test ./internal/imports/... ./internal/test/apiparity/ ./internal/test/i18ntest/`; goldens + swagger.
 - [ ] **Step 5: Commit** `feat(imports): classify-rows endpoint`.
 
-### Task 5: SPA plumbing — API, availability, classify state, synthetic columns
+### Task 6: SPA plumbing — API, availability, classification state, effective rows
 
 **Files:**
-- Modify: `web/src/api/imports.ts` (or the file holding import API calls), `web/src/features/csvImport/prepare.ts` (answers), `web/src/features/csvImport/wizard.ts`
-- Create: `web/src/features/csvImport/classify.ts`, `classify.test.ts`, `web/src/features/csvImport/useClassify.ts`, `useClassify.test.ts`
+- Modify: the import API module in `web/src/api/`, `web/src/api/transaction.ts` (`ImportPoster` mapping supports the id keys), `web/src/features/csvImport/prepare.ts` (`WizardAnswers.ai`; `prepareRows` takes an optional classification overlay; `buildUpload` writes id columns + name columns + a synthetic labels separator), `guess.ts` (`initialAnswers`, `exportAnswers` set `ai`), `wizard.ts`, typed test fixtures that build `WizardAnswers`
+- Create: `web/src/features/csvImport/classify.ts` (+ test), `web/src/features/csvImport/useClassify.ts` (+ test)
 
 **Interfaces:**
 - Produces:
   ```ts
-  export async function classifyRows(req: ClassifyRowsRequestDto, opts?: { signal?: AbortSignal }): Promise<ClassifyRowsResultDto> // POST, timeout 120000
-  // WizardAnswers gains:
-  ai: { categories: boolean; newCategories: boolean; payees: boolean; newPayees: boolean } // defaults: categories false (Category step choice), newCategories false, payees true when offered, newPayees false
-  export function useClassifyOffered(): { rules: boolean; ai: boolean; create: boolean } // rules: account kind new|existing; ai: online && AI_ENABLED && user known && ai on && ai_suggest_fill on (owner's switches are checked server-side); create: account is new or owned/admin
-  export function classifyInput(file: ParsedFile, answers: WizardAnswers, fixes): ClassifyRowsRequestDto // rows from prepareRows' readable rows: key = row index, type from the signed amount, text = description cell, payee = payee cell when a payee column is chosen and answers.ai.payees
-  export function withClassification(file: ParsedFile, answers: WizardAnswers, result: ClassifyRowsResultDto, headers: {...}): { file: ParsedFile; answers: WizardAnswers; skipped: Map<number, string> }
-  // appends Category/Payee/Tag/Labels columns (only those with any value), maps them to the roles when the file has no column for the role (Payee: also when a payee column is chosen and answers.ai.payees — the synthetic column replaces it), labels joined with the answers' separator; skipped = row index → skip reason
-  export function useClassify(state): { status: 'idle'|'loading'|'done'|'failed'; result?: ...; retry(): void } // fetches when Check opens; key = JSON of classifyInput + options + accountId; aborts superseded requests
+  export async function classifyRows(req: ClassifyRowsRequestDto, opts?: { signal?: AbortSignal }): Promise<ClassifyRowsResultDto> // timeout 110000
+  // WizardAnswers.ai: { categories: boolean; newCategories: boolean; payees: boolean; newPayees: boolean } — initial: false, false, true, false
+  export function useClassifyOffered(answers: WizardAnswers): { rules: boolean; ai: boolean; create: boolean }
+  //   rules: account kind new|existing; ai: online && AI_ENABLED && user known && ai on && ai_suggest_fill on; create: account new, or owned/admin
+  export function classifyChunks(file: ParsedFile, answers: WizardAnswers, fixes, offered): ClassifyRowsRequestDto[] // readable rows only; key = String(fileRowIndex); type from the signed amount; options masked by `offered` (create flags false when !create; AI flags false when !ai); ≤500 rows and ≤512 KiB per chunk; [] when no readable row
+  export type Classification = { byKey: Map<string, ClassifyRowResultDto>; aiSkipped: string; aiCapped: number; canCreate: boolean }
+  export function useClassify(file, answers, fixes): { status: 'idle'|'loading'|'done'|'failed'; data?: Classification; retry(): void }
+  //   key = JSON(chunks' rows + options + accountId); one runId per key; chunks fetched sequentially and merged; superseded runs aborted; HTTP failure → 'failed' (rules unknown); aiSkipped 'failed' → status 'done' with data (rules kept) and retry offered
   ```
-- `prepareRows` consumes the synthetic columns unchanged; Check marks come from `result` (by row index → `by`).
+- Effective rows: `prepareRows(file, answers, fixes, classification)` sets, per file row: `skip` (rule skip, unless a fix `{importAnyway: true}` for that row), category/payee/tag/labels from the classification when the file has no column for the role OR (payee) when `answers.ai.payees` treats the chosen payee column as merchant text — then a missing payee result means EMPTY payee, never the raw cell. `buildUpload` emits id columns (`categoryId`, `payeeId`, `tagId`, `labelIds`) for existing entities and name columns only for `isNew` entities; labels name column uses a separator absent from all names; rule-skipped rows are not uploaded and not counted as failures.
 
-- [ ] **Step 1: Failing tests:** `classifyInput` (no amounts/dates in the payload; type from sign; payee only when chosen + ai.payees); `withClassification` (columns appended and mapped; existing category column untouched; payee column replaced only with ai.payees; labels joined; skip map); `useClassify` (`refetches when inputs change`, superseded request aborted, failure → `failed` + retry); `useClassifyOffered` (column mode → rules false; user pending → ai false; shared account not admin → create false).
-- [ ] **Step 2–4:** implement; from web/ `pnpm exec vitest run src/features/csvImport/classify.test.ts src/features/csvImport/useClassify.test.ts`; `pnpm build`.
-- [ ] **Step 5: Commit** `feat(csv-import): Classification plumbing for file imports`.
+- [ ] **Step 1: Failing tests:** `classifyChunks` (no amounts/dates; keys are file-row indices across a blank/invalid row; options masked; chunking by count and bytes; empty → []); `prepareRows` overlay (skip; importAnyway; payee column replaced with empty when unmatched; a category column in the file untouched); `buildUpload` (id columns; new names only when isNew; label named `Home;Office` stays one label; rule-skipped rows absent; failed-classification with Match on → payee column empty, not raw); `useClassify` (`refetches when inputs change`; aborts superseded; merges chunks; one runId per run; `failed` + retry; `aiSkipped:"failed"` keeps rules); `useClassifyOffered` (column mode → rules false; user pending → ai false; switching to a shared user-role account turns create false).
+- [ ] **Step 2–4:** implement; from web/ `pnpm exec vitest run src/features/csvImport/classify.test.ts src/features/csvImport/useClassify.test.ts src/features/csvImport/prepare.test.ts`; `pnpm build`.
+- [ ] **Step 5: Commit** `feat(csv-import): Classification plumbing and effective rows`.
 
-### Task 6: wizard UI — steps, Check, copy
+### Task 7: wizard UI — steps, Check, copy
 
 **Files:**
-- Modify: `web/src/features/csvImport/steps/DetailStep.tsx` (Category/Payee AI options), `steps/PreviewStep.tsx` (spinner, notice + Retry, markers, summary line, skipped rows with "Import anyway"), `ImportWizard.tsx`, `web/src/lib/metrics.ts`, `locales/*.json` (11), `web/src/features/settings/AiDialog.tsx` + `suggest_fill_info` copy ("…and of rows you import from a file"), `docs/regression-test-plan.md`
+- Modify: `steps/DetailStep.tsx`, `steps/PreviewStep.tsx`, `ImportWizard.tsx` (Check and `startImport` both use the effective rows from Task 6; Import disabled while the current classification is `loading`), `web/src/lib/metrics.ts`, `locales/*.json` (11), `web/src/features/settings/AiDialog.tsx` + `suggest_fill_info`, `docs/regression-test-plan.md`
 - Test: `steps/DetailStep.test.tsx`, `steps/PreviewStep.test.tsx`, `ImportWizard.test.tsx`
 
-**Behaviour:**
-- Category step with no category column and `offered.ai`: radio *Leave empty* / *Match my categories with AI*; under the latter (when `offered.create`) checkbox *Create new categories when none fits*. Payee step with `offered.ai`: checkboxes *Match my payees with AI* (default on) and (when `offered.create`) *Create new payees for well-known merchants*; shown with or without a payee column, hint when a column is chosen: "The column's text is matched to your payees".
-- Check: while `loading` a status line with spinner; `failed` → notice "Couldn't categorize automatically" + Retry; `aiSkipped:"limited"` → "Automatic categories are paused for a while"; `aiCapped>0` → "{count} rows weren't categorized automatically" (plural via `pluralPick`); summary "N categorized by your rules · M by AI"; per-row sparkle (existing AI mark) for `by:"ai"` and a rule mark for `by:"rule"`; skipped rows listed as left out "Skipped by your rule" with an "Import anyway" inline action (adds a fix that ignores the skip for that row).
-- Metric `appTransactionImportClassify` fired when a result lands, props `{rules, ai}`.
-- Offline: the AI options read `useOnline` (or are listed in the offline coverage with a reason).
+**Behaviour:** as the spec — Category step (no category column, `offered.ai`): *Leave empty* / *Match my categories with AI* + (when `offered.create`) *Create new categories when none fits*. Payee step (`offered.ai`): *Match my payees with AI* (on) + (when `offered.create`) *Create new payees for well-known merchants* (off), with or without a payee column ("The column's text is matched to your payees"). Check: spinner while loading (Import disabled); failure → notice + Retry (import allowed with rules unknown = as today); `aiSkipped` limited/failed notices; `aiCapped` plural notice; summary "N by your rules · M by AI"; AI sparkle / rule mark per row; rule-skipped rows "Skipped by your rule" + "Import anyway". Metric per Global Constraints, fired once per landed result. Offline: options read `useOnline`.
 
-- [ ] **Step 1: Failing tests:** options render only when offered; defaults (payees on, creates off); `failure shows notice and retry`; `skip rule rows can be imported anyway`; markers + summary; metric fired once with props; with AI off only rules apply and no options show; column-mode account → no classification request.
-- [ ] **Step 2–4:** implement; from web/ `pnpm exec vitest run src/features/csvImport src/features/settings src/lib`; `pnpm build`; `go test ./internal/test/i18ntest/`.
+- [ ] **Step 1: Failing tests:** options only when offered; defaults; `import waits for the current classification`; `failure keeps rules and offers retry`; `skip rule rows are not uploaded unless imported anyway` (assert the posted CSV, incl. a multiline record); markers + summary; metric props and buckets (0, 9, 10, 199, 200); AI off → only rules, no options; column-mode → no request; an account change while pending → stale answer ignored.
+- [ ] **Step 2–4:** implement; from web/ `pnpm exec vitest run src/features/csvImport src/features/settings`; `pnpm build`; `go test ./internal/test/i18ntest/`.
 - [ ] **Step 5: Commit** `feat(csv-import): Categories and payees by rules and AI in the wizard`.
 
-### Task 7: icons pinned, AI eval, regression
+### Task 8: icons pinned, AI eval, regression
 
 **Files:**
-- Test: `web/src/features/csvImport/upload.test.ts` (or the wizard test): a new account created by the wizard with "Suggest icons" on gets the suggested icon, off → placeholder; Go: a category created by an import (name from a synthetic column) gets an icon through `ImportIconReviewer` when on, placeholder when off (server test with fakes).
-- Create: `internal/imports/classify_aieval_test.go` (tag `aieval`, test `TestAIEvalClassifyFile`): ~30 synthetic merchant rows against (a) a broad 6-category list, (b) a detailed 40-category list, (c) no categories; scored: correct existing category per row; with `newCategories` on (a) creates ≤ a few broad names, (b) detailed names in the list's style, (c) a small broad starter set; English and Russian. `aieval.PassThreshold`.
-- Modify: `docs/regression-test-plan.md` (items per the spec's list).
+- Test: wizard test (real `ensureAccounts` + `newAccountIconSuggester` wiring) — "Suggest icons" on → new account created with the suggested icon, off → placeholder; Go server test — a category created by a CSV import name column gets an icon via `ImportIconReviewer` when on, placeholder when off; the shared-owner path (`created_icons_test.go`) still passes.
+- Create: `internal/imports/classify_aieval_test.go` (tag `aieval`, `TestAIEvalClassifyFile`): ~30 synthetic merchants vs (a) broad 6-category list, (b) detailed 40-category list, (c) none; English + Russian; scored at `aieval.PassThreshold` on existing-category picks; with `newCategories` (a) few broad names, (b) detailed names in style, (c) small starter set; payloads asserted sanitized.
+- Modify: `docs/regression-test-plan.md`.
 
-- [ ] **Step 1: Write** the icon tests (they should pass against existing code — if one fails, fix the path and say so in the report).
-- [ ] **Step 2: Write** the eval; `go vet -tags aieval ./internal/imports/`; if `~/.config/openrouter.key` exists run `ECONUMO_AI_DSN="openrouter://$(tr -d '[:space:]' < ~/.config/openrouter.key)@openrouter.ai?model=openai/gpt-6-luna&decision_model=openai/gpt-6-luna-decisions" go test -tags aieval -run AIEvalClassify ./internal/imports/` (never print the key).
+- [ ] **Step 1: Write** the icon tests; run `pnpm exec vitest run <the test file>` (from web/) and `go test ./internal/server/ -run 'Icon'` — they should pass on existing code; if one fails, fix the path and report it.
+- [ ] **Step 2: Write** the eval; `go vet -tags aieval ./internal/imports/`; if `~/.config/openrouter.key` exists: `ECONUMO_AI_DSN="openrouter://$(tr -d '[:space:]' < ~/.config/openrouter.key)@openrouter.ai?model=openai/gpt-6-luna&decision_model=openai/gpt-6-luna-decisions" go test -tags aieval -run AIEvalClassify ./internal/imports/` (never print the key).
 - [ ] **Step 3: Commit** `test: Icons for import-created items, file-import classify eval`.
