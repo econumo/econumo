@@ -25,6 +25,24 @@ describe('splitNote', () => {
     ])
   })
 
+  it('keeps a closing bracket the link opened', () => {
+    expect(splitNote('see https://en.wikipedia.org/wiki/Mercury_(planet).')).toEqual([
+      { text: 'see ' },
+      { text: 'en.wikipedia.org/wiki/Mercury_(planet)', url: 'https://en.wikipedia.org/wiki/Mercury_(planet)' },
+      { text: '.' },
+    ])
+    expect(splitNote('(https://example.com/a)')[1]).toEqual({ text: 'example.com/a', url: 'https://example.com/a' })
+  })
+
+  it('shows non-Latin addresses as typed', () => {
+    expect(shortenUrl('https://ru.wikipedia.org/wiki/Москва')).toBe('ru.wikipedia.org/wiki/Москва')
+    expect(shortenUrl('https://пример.рф/')).toBe('пример.рф')
+  })
+
+  it('leaves a bare scheme as text', () => {
+    expect(splitNote('see https://.')).toEqual([{ text: 'see https://.' }])
+  })
+
   it('returns plain text unchanged', () => {
     expect(splitNote('line one\nline two')).toEqual([{ text: 'line one\nline two' }])
   })
