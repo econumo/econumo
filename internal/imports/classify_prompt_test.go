@@ -73,7 +73,7 @@ func TestBuildClassifyPrompt_NoNewWhenDisallowed(t *testing.T) {
 	require.False(t, off == on)
 }
 
-func TestClassifySchemaFitsStructuredOutputs(t *testing.T) {
+func TestBuildClassifyPrompt_SchemaFitsStructuredOutputs(t *testing.T) {
 	require.NoError(t, classifySchema.Check())
 }
 
