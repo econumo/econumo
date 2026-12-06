@@ -10,8 +10,10 @@ const YEAR_FIRST = new RegExp(String.raw`^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})${T
 const YEAR_LAST = new RegExp(String.raw`^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})${TIME}$`)
 
 const SEP = String.raw`(?:\s+de\s+|[\s.,/-]+)`
-const DAY_FIRST_NAMED = new RegExp(String.raw`^(\d{1,2})${SEP}(\p{L}+)\.?${SEP}(\d{4}|\d{2})${TIME}$`, 'u')
-const MONTH_FIRST_NAMED = new RegExp(String.raw`^(\p{L}+)\.?${SEP}(\d{1,2})(?:st|nd|rd|th)?${SEP}(\d{4}|\d{2})${TIME}$`, 'u')
+const ORDINAL = String.raw`(?:st|nd|rd|th|er|º|ª)?`
+const YEAR_SUFFIX = String.raw`(?:\s*[гр]\.?)?`
+const DAY_FIRST_NAMED = new RegExp(String.raw`^(\d{1,2})${ORDINAL}${SEP}(\p{L}+)\.?${SEP}(\d{4}|\d{2})${YEAR_SUFFIX}${TIME}$`, 'iu')
+const MONTH_FIRST_NAMED = new RegExp(String.raw`^(\p{L}+)\.?${SEP}(\d{1,2})${ORDINAL}${SEP}(\d{4}|\d{2})${YEAR_SUFFIX}${TIME}$`, 'iu')
 const CJK_DATE = new RegExp(String.raw`^(\d{4})年(\d{1,2})月(\d{1,2})日?${TIME}$`)
 
 const MONTH_LOCALES = ['en', 'de', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'ru', 'uk']
@@ -54,10 +56,13 @@ function monthNumber(word: string): number | null {
 }
 
 function fullYear(raw: string): number {
-  return raw.length === 2 ? 2000 + Number(raw) : Number(raw)
+  if (raw.length !== 2) return Number(raw)
+  const yy = Number(raw)
+  return yy <= 68 ? 2000 + yy : 1900 + yy
 }
 
-function parseNamedDate(s: string): ParsedDate | null {
+function parseNamedDate(raw: string): ParsedDate | null {
+  const s = raw.normalize('NFC')
   let m = CJK_DATE.exec(s)
   if (m) return build(Number(m[1]), Number(m[2]), Number(m[3]), m[4], m[5], m[6])
 
