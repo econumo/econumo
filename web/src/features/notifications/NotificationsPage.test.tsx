@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import type { NotificationSettingsDto, TelegramStatusDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
+import type { InboxChannelDto, NotificationChannelDto, NotificationSettingsDto, TelegramChannelDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import { queryKeys } from '@/app/queryKeys'
 import { rangeValid } from './queries'
 import { NotificationsPage } from './NotificationsPage'
@@ -15,7 +15,9 @@ vi.mock('@/lib/metrics', async (importOriginal) => {
   return { ...actual, trackEvent: vi.fn() }
 })
 
-const noTelegram: TelegramStatusDto = {
+const noTelegram: TelegramChannelDto = {
+  provider: 'telegram',
+  kind: 'link',
   available: false,
   connected: false,
   displayName: '',
@@ -25,12 +27,28 @@ const noTelegram: TelegramStatusDto = {
   pending: null,
 }
 
-function settings(telegram: Partial<TelegramStatusDto> = {}): NotificationSettingsDto {
-  return { range: { from: 9, to: 22 }, lowBalance: { enabled: true }, inbox: { enabled: true }, telegram: { ...noTelegram, ...telegram } }
+function inboxChannel(enabled = true): InboxChannelDto {
+  return { provider: 'inbox', kind: 'toggle', toggleable: true, enabled }
+}
+
+/** like the server: telegram is listed only when the installation offers it (or a link is stored) */
+function settings(telegram?: Partial<TelegramChannelDto>, inbox = true): NotificationSettingsDto {
+  const channels: NotificationChannelDto[] = [inboxChannel(inbox)]
+  if (telegram) channels.push({ ...noTelegram, ...telegram })
+  return { range: { from: 9, to: 22 }, lowBalance: { enabled: true }, channels }
+}
+
+function telegramOf(s: NotificationSettingsDto): TelegramChannelDto {
+  return s.channels.find((c) => c.provider === 'telegram') as TelegramChannelDto
 }
 
 function applied(prev: NotificationSettingsDto, body: UpdateNotificationSettingsDto): NotificationSettingsDto {
-  return { ...prev, range: { from: body.from, to: body.to }, lowBalance: { enabled: body.lowBalance }, inbox: { enabled: body.inbox } }
+  return {
+    ...prev,
+    range: { from: body.from, to: body.to },
+    lowBalance: { enabled: body.lowBalance },
+    channels: prev.channels.map((c) => (c.provider === 'inbox' ? { ...c, enabled: body.inbox } : c)),
+  }
 }
 
 const lowBalanceSwitch = { name: 'Low balance' }
@@ -101,7 +119,7 @@ it('NotificationsPage shows the range, the Low balance toggle and the channels, 
 })
 
 it('reflects stored settings', async () => {
-  current = { ...settings(), range: { from: 7, to: 20 }, lowBalance: { enabled: false }, inbox: { enabled: false } }
+  current = { ...settings(undefined, false), range: { from: 7, to: 20 }, lowBalance: { enabled: false } }
   renderPage()
   expect(await screen.findByRole('switch', lowBalanceSwitch)).not.toBeChecked()
   expect(screen.getByRole('switch', { name: 'Inbox' })).not.toBeChecked()
@@ -121,7 +139,7 @@ it('shows Disconnect for a stored link when unavailable', async () => {
   current = settings({ connected: true, displayName: 'Dmitry' })
   let disconnected = false
   server.use(
-    http.post('*/api/v1/notification/disconnect-telegram', () => {
+    http.post('*/api/v1/notification/disconnect-channel', () => {
       disconnected = true
       current = settings()
       return ok({})
@@ -136,14 +154,14 @@ it('shows Disconnect for a stored link when unavailable', async () => {
   await user.click(within(dialog).getByRole('button', { name: 'Disconnect' }))
   await waitFor(() => expect(disconnected).toBe(true))
   await waitFor(() => expect(screen.queryByText('Telegram')).not.toBeInTheDocument())
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.TELEGRAM_DISCONNECT)
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_CHANNEL_DISCONNECT, { provider: 'telegram' })
 })
 
 it('shows Reconnect needed with both Connect and Disconnect for a link of another bot', async () => {
   // the server keeps connected on such a link and adds reconnectNeeded
   current = settings({ available: true, connected: true, reconnectNeeded: true, displayName: 'Dmitry' })
   server.use(
-    http.post('*/api/v1/notification/create-telegram-link', () => ok({ url: 'https://t.me/b?start=r', expiresAt: utcIn(600_000) })),
+    http.post('*/api/v1/notification/start-channel-link', () => ok({ provider: 'telegram', url: 'https://t.me/b?start=r', expiresAt: utcIn(600_000) })),
   )
   const user = userEvent.setup()
   renderPage()
@@ -197,7 +215,7 @@ it('connect opens the deep link and shows code entry when pending appears', asyn
   current = settings({ available: true })
   const url = 'https://t.me/econumo_bot?start=abc'
   server.use(
-    http.post('*/api/v1/notification/create-telegram-link', () => ok({ url, expiresAt: utcIn(600_000) })),
+    http.post('*/api/v1/notification/start-channel-link', () => ok({ provider: 'telegram', url, expiresAt: utcIn(600_000) })),
   )
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   renderPage()
@@ -234,7 +252,7 @@ it('stops polling ten minutes after the link was created', async () => {
   onTestFinished(() => { vi.useRealTimers() })
   current = settings({ available: true })
   server.use(
-    http.post('*/api/v1/notification/create-telegram-link', () => ok({ url: 'https://t.me/b?start=x', expiresAt: utcIn(600_000) })),
+    http.post('*/api/v1/notification/start-channel-link', () => ok({ provider: 'telegram', url: 'https://t.me/b?start=x', expiresAt: utcIn(600_000) })),
   )
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   renderPage()
@@ -254,11 +272,11 @@ it('stops polling ten minutes after the link was created', async () => {
   expect(settingsReads).toBe(readsAfter)
 })
 
-it('confirm sends pairingId and code and fires appTelegramConnected', async () => {
+it('confirm sends the provider, verificationId and code and fires appNotificationChannelConnected', async () => {
   current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) } })
   const bodies: unknown[] = []
   server.use(
-    http.post('*/api/v1/notification/confirm-telegram-link', async ({ request }) => {
+    http.post('*/api/v1/notification/confirm-channel-link', async ({ request }) => {
       const body = await request.json()
       bodies.push(body)
       if ((body as { code: string }).code === '000000') {
@@ -277,24 +295,24 @@ it('confirm sends pairingId and code and fires appTelegramConnected', async () =
   await user.type(input, '000000')
   await user.click(confirm)
   expect(await screen.findByText('The code is incorrect.')).toBeInTheDocument()
-  expect(trackEvent).not.toHaveBeenCalledWith(METRICS.TELEGRAM_CONNECT)
+  expect(trackEvent).not.toHaveBeenCalledWith(METRICS.NOTIFICATION_CHANNEL_CONNECT, { provider: 'telegram' })
 
   await user.clear(input)
   await user.type(input, '12a3456')
   expect(input).toHaveValue('123456')
   await user.click(confirm)
   await waitFor(() => expect(bodies).toHaveLength(2))
-  expect(bodies[1]).toEqual({ pairingId: 'pairing-1', code: '123456' })
+  expect(bodies[1]).toEqual({ provider: 'telegram', verificationId: 'pairing-1', code: '123456' })
   expect(await screen.findByRole('button', { name: 'Disconnect' })).toBeInTheDocument()
   expect(screen.getByText('Dmitry')).toBeInTheDocument()
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.TELEGRAM_CONNECT)
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_CHANNEL_CONNECT, { provider: 'telegram' })
 })
 
 it('cancel sends the pairing id', async () => {
   current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) } })
   let body: unknown
   server.use(
-    http.post('*/api/v1/notification/cancel-telegram-link', async ({ request }) => {
+    http.post('*/api/v1/notification/cancel-channel-link', async ({ request }) => {
       body = await request.json()
       current = settings({ available: true })
       return ok({})
@@ -304,7 +322,7 @@ it('cancel sends the pairing id', async () => {
   renderPage()
   await user.click(await screen.findByRole('button', { name: 'Cancel' }))
   expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
-  expect(body).toEqual({ pairingId: 'pairing-1' })
+  expect(body).toEqual({ provider: 'telegram', verificationId: 'pairing-1' })
 })
 
 it('saves the settings as a whole and fires appNotificationSettingsUpdated', async () => {
@@ -412,7 +430,7 @@ it('an expired pairing on confirm leaves the server notice above Connect', async
   current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) } })
   const expired = 'This connection request has expired. Connect Telegram again.'
   server.use(
-    http.post('*/api/v1/notification/confirm-telegram-link', () => {
+    http.post('*/api/v1/notification/confirm-channel-link', () => {
       current = settings({ available: true })
       return HttpResponse.json({ success: false, message: expired, code: 400, errors: {} }, { status: 400 })
     }),
@@ -426,7 +444,7 @@ it('an expired pairing on confirm leaves the server notice above Connect', async
   expect(screen.getByText(expired)).toBeInTheDocument()
 
   server.use(
-    http.post('*/api/v1/notification/create-telegram-link', () => ok({ url: 'https://t.me/b?start=y', expiresAt: utcIn(600_000) })),
+    http.post('*/api/v1/notification/start-channel-link', () => ok({ provider: 'telegram', url: 'https://t.me/b?start=y', expiresAt: utcIn(600_000) })),
   )
   await user.click(screen.getByRole('button', { name: 'Connect Telegram' }))
   await screen.findByRole('link', { name: 'Open Telegram' })
@@ -458,7 +476,7 @@ it('Connect after a locally expired pairing waits for the new pairing', async ()
   // the server has not dropped the old pairing yet when it expires on screen
   current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(30_000) } })
   server.use(
-    http.post('*/api/v1/notification/create-telegram-link', () => ok({ url: 'https://t.me/b?start=z', expiresAt: utcIn(600_000) })),
+    http.post('*/api/v1/notification/start-channel-link', () => ok({ provider: 'telegram', url: 'https://t.me/b?start=z', expiresAt: utcIn(600_000) })),
   )
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   renderPage()
@@ -479,9 +497,9 @@ it('Connect after a locally expired pairing waits for the new pairing', async ()
 it('Cancel clears a wrong-code notice', async () => {
   current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) } })
   server.use(
-    http.post('*/api/v1/notification/confirm-telegram-link', () =>
+    http.post('*/api/v1/notification/confirm-channel-link', () =>
       HttpResponse.json({ success: false, message: 'Form validation error', code: 400, errors: { code: ['The code is incorrect.'] } }, { status: 400 })),
-    http.post('*/api/v1/notification/cancel-telegram-link', () => {
+    http.post('*/api/v1/notification/cancel-channel-link', () => {
       current = settings({ available: true })
       return ok({})
     }),
@@ -516,7 +534,7 @@ it('a replaced pairing updates the bound pairing id', async () => {
   current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) } })
   let body: unknown
   server.use(
-    http.post('*/api/v1/notification/confirm-telegram-link', async ({ request }) => {
+    http.post('*/api/v1/notification/confirm-channel-link', async ({ request }) => {
       body = await request.json()
       return ok({})
     }),
@@ -531,7 +549,7 @@ it('a replaced pairing updates the bound pairing id', async () => {
   expect(await screen.findByText('Enter the code Telegram sent to Family chat')).toBeInTheDocument()
   await user.type(screen.getByRole('textbox', { name: 'Code' }), '654321')
   await user.click(screen.getByRole('button', { name: 'Confirm' }))
-  await waitFor(() => expect(body).toEqual({ pairingId: 'pairing-2', code: '654321' }))
+  await waitFor(() => expect(body).toEqual({ provider: 'telegram', verificationId: 'pairing-2', code: '654321' }))
 })
 
 it('stops polling when the page unmounts', async () => {
@@ -539,7 +557,7 @@ it('stops polling when the page unmounts', async () => {
   onTestFinished(() => { vi.useRealTimers() })
   current = settings({ available: true })
   server.use(
-    http.post('*/api/v1/notification/create-telegram-link', () => ok({ url: 'https://t.me/b?start=x', expiresAt: utcIn(600_000) })),
+    http.post('*/api/v1/notification/start-channel-link', () => ok({ provider: 'telegram', url: 'https://t.me/b?start=x', expiresAt: utcIn(600_000) })),
   )
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   const { unmount } = renderPageWithUnmount()
@@ -553,7 +571,8 @@ it('stops polling when the page unmounts', async () => {
   expect(settingsReads).toBe(reads)
 })
 
-it('a saved rule keeps a newer Telegram state a poll stored meanwhile', async () => {
+it('a saved rule keeps a newer link channel state a poll stored meanwhile', async () => {
+  current = settings({})
   let release!: () => void
   const held = new Promise<void>((resolve) => { release = resolve })
   server.use(
@@ -569,13 +588,16 @@ it('a saved rule keeps a newer Telegram state a poll stored meanwhile', async ()
   await user.click(await screen.findByRole('switch', lowBalanceSwitch))
   const pending = { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) }
   act(() => {
-    queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => ({ ...prev!, telegram: { ...prev!.telegram, available: true, pending } }))
+    queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => ({
+      ...prev!,
+      channels: prev!.channels.map((c) => (c.provider === 'telegram' ? { ...c, available: true, pending } : c)),
+    }))
   })
   release()
   await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_SETTINGS_UPDATE))
   const cached = queryClient.getQueryData<NotificationSettingsDto>(queryKeys.notificationSettings)!
   expect(cached.lowBalance.enabled).toBe(false)
-  expect(cached.telegram.pending).toEqual(pending)
+  expect(telegramOf(cached).pending).toEqual(pending)
 })
 
 it('two quick changes each build on the one before', async () => {
@@ -606,7 +628,7 @@ it('the deep link is offered until the expiry the server gave it', async () => {
   onTestFinished(() => { vi.useRealTimers() })
   current = settings({ available: true })
   server.use(
-    http.post('*/api/v1/notification/create-telegram-link', () => ok({ url: 'https://t.me/b?start=s', expiresAt: utcIn(3 * 60_000) })),
+    http.post('*/api/v1/notification/start-channel-link', () => ok({ provider: 'telegram', url: 'https://t.me/b?start=s', expiresAt: utcIn(3 * 60_000) })),
   )
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   renderPage()
@@ -621,4 +643,27 @@ it('the deep link is offered until the expiry the server gave it', async () => {
   })
   expect(screen.queryByRole('link', { name: 'Open Telegram' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
+})
+
+it('renders the channel rows the server lists, in its order, and skips unknown providers', async () => {
+  current = {
+    ...settings(),
+    channels: [
+      inboxChannel(),
+      { provider: 'carrier-pigeon', kind: 'link' },
+      { ...noTelegram, available: true },
+    ],
+  }
+  renderPage()
+  const inbox = await screen.findByRole('switch', { name: 'Inbox' })
+  const connect = screen.getByRole('button', { name: 'Connect Telegram' })
+  expect(inbox.compareDocumentPosition(connect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.queryByText(/pigeon/i)).not.toBeInTheDocument()
+})
+
+it('shows no Inbox row when the server lists none', async () => {
+  current = { ...settings({ available: true }), channels: [{ ...noTelegram, available: true }] }
+  renderPage()
+  expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
+  expect(screen.queryByRole('switch', { name: 'Inbox' })).not.toBeInTheDocument()
 })

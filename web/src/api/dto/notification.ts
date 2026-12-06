@@ -18,33 +18,54 @@ export interface UpdateNotificationSettingsDto {
   inbox: boolean
 }
 
-export interface TelegramPendingLinkDto {
+export interface ChannelPendingLinkDto {
   id: Id
   displayName: string
   expiresAt: string
 }
 
-export interface TelegramStatusDto {
+/** every channel entry: the provider decides the rest of its fields */
+export interface NotificationChannelBaseDto {
+  provider: string
+  /** toggle: switched with update-settings; link: connected through the *-channel-link routes */
+  kind: string
+}
+
+export interface InboxChannelDto extends NotificationChannelBaseDto {
+  provider: 'inbox'
+  kind: 'toggle'
+  toggleable: boolean
+  /** off: get-notification-list returns no items */
+  enabled: boolean
+}
+
+export interface TelegramChannelDto extends NotificationChannelBaseDto {
+  provider: 'telegram'
+  kind: 'link'
   available: boolean
-  connected: boolean
-  displayName: string
-  connectedAt: string
-  reconnectNeeded: boolean
   /** the server has not reached the bot yet: available and reconnectNeeded are not settled */
   checking: boolean
-  pending: TelegramPendingLinkDto | null
+  connected: boolean
+  reconnectNeeded: boolean
+  displayName: string
+  connectedAt: string
+  pending: ChannelPendingLinkDto | null
 }
+
+/** a provider this build does not know yet arrives as the base shape and is not shown */
+export type NotificationChannelDto = InboxChannelDto | TelegramChannelDto | NotificationChannelBaseDto
 
 export interface NotificationSettingsDto {
   range: NotificationRangeDto
   lowBalance: NotificationToggleDto
-  /** off: get-notification-list returns no items */
-  inbox: NotificationToggleDto
-  telegram: TelegramStatusDto
+  /** the Inbox first, then the external channels the server offers or the user still has a link to */
+  channels: NotificationChannelDto[]
 }
 
-export interface TelegramLinkDto {
-  url: string
+export interface ChannelLinkDto {
+  provider: string
+  /** what the user opens to continue, for providers that have one */
+  url?: string
   expiresAt: string
 }
 

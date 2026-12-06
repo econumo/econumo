@@ -1,6 +1,6 @@
 import { api, apiUrl } from './client'
 import type { Id } from './types'
-import type { NotificationDto, NotificationSettingsDto, TelegramLinkDto, UpdateNotificationSettingsDto } from './dto/notification'
+import type { ChannelLinkDto, NotificationDto, NotificationSettingsDto, UpdateNotificationSettingsDto } from './dto/notification'
 
 interface Envelope<T> {
   data: T
@@ -16,21 +16,21 @@ export async function updateNotificationSettings(form: UpdateNotificationSetting
   return response.data.data
 }
 
-export async function createTelegramLink(): Promise<TelegramLinkDto> {
-  const response = await api.post<Envelope<TelegramLinkDto>>(apiUrl('/api/v1/notification/create-telegram-link'))
+export async function startChannelLink(provider: string): Promise<ChannelLinkDto> {
+  const response = await api.post<Envelope<ChannelLinkDto>>(apiUrl('/api/v1/notification/start-channel-link'), { provider })
   return response.data.data
 }
 
-export async function confirmTelegramLink(pairingId: Id, code: string): Promise<void> {
-  await api.post(apiUrl('/api/v1/notification/confirm-telegram-link'), { pairingId, code })
+export async function confirmChannelLink(provider: string, verificationId: Id, code: string): Promise<void> {
+  await api.post(apiUrl('/api/v1/notification/confirm-channel-link'), { provider, verificationId, code })
 }
 
-export async function cancelTelegramLink(pairingId: Id): Promise<void> {
-  await api.post(apiUrl('/api/v1/notification/cancel-telegram-link'), { pairingId })
+export async function cancelChannelLink(provider: string, verificationId: Id): Promise<void> {
+  await api.post(apiUrl('/api/v1/notification/cancel-channel-link'), { provider, verificationId })
 }
 
-export async function disconnectTelegram(): Promise<void> {
-  await api.post(apiUrl('/api/v1/notification/disconnect-telegram'))
+export async function disconnectChannel(provider: string): Promise<void> {
+  await api.post(apiUrl('/api/v1/notification/disconnect-channel'), { provider })
 }
 
 export async function getNotificationList(): Promise<NotificationDto[]> {

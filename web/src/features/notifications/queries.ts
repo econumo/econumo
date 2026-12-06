@@ -3,7 +3,7 @@ import type { Query, QueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import * as notificationApi from '@/api/notification'
 import type { Id } from '@/api/types'
-import type { NotificationDto, NotificationSettingsDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
+import type { InboxChannelDto, NotificationChannelDto, NotificationDto, NotificationSettingsDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { toastWriteError } from '@/lib/apiError'
@@ -20,13 +20,28 @@ export function rangeValid({ from, to }: Pick<UpdateNotificationSettingsDto, 'fr
     && from < to
 }
 
-function toBody(s: NotificationSettingsDto): UpdateNotificationSettingsDto {
-  return { from: s.range.from, to: s.range.to, lowBalance: s.lowBalance.enabled, inbox: s.inbox.enabled }
+export function isInboxChannel(channel: NotificationChannelDto): channel is InboxChannelDto {
+  return channel.provider === 'inbox'
 }
 
-/** the settings fields update-settings owns; telegram is left as the cache has it */
+export function channelOf<P extends string>(s: NotificationSettingsDto | undefined, provider: P) {
+  return s?.channels.find((c) => c.provider === provider) as Extract<NotificationChannelDto, { provider: P }> | undefined
+}
+
+function toBody(s: NotificationSettingsDto): UpdateNotificationSettingsDto {
+  // a server that lists no Inbox entry still takes the switch: keep the default
+  const inbox = s.channels.find(isInboxChannel)?.enabled ?? true
+  return { from: s.range.from, to: s.range.to, lowBalance: s.lowBalance.enabled, inbox }
+}
+
+/** the settings fields update-settings owns; link channels are left as the cache has them */
 function withBody(prev: NotificationSettingsDto, body: UpdateNotificationSettingsDto): NotificationSettingsDto {
-  return { ...prev, range: { from: body.from, to: body.to }, lowBalance: { enabled: body.lowBalance }, inbox: { enabled: body.inbox } }
+  return {
+    ...prev,
+    range: { from: body.from, to: body.to },
+    lowBalance: { enabled: body.lowBalance },
+    channels: prev.channels.map((c) => (isInboxChannel(c) ? { ...c, enabled: body.inbox } : c)),
+  }
 }
 
 type SettingsQuery = Query<NotificationSettingsDto, Error, NotificationSettingsDto, readonly unknown[]>
@@ -72,7 +87,7 @@ export function useUpdateNotificationSettings() {
       // the rule and the Inbox switch decide which warnings are listed
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       // a later save is still queued: its optimistic values must stay on screen
-      // not telegram: a poll may have stored a newer telegram state meanwhile
+      // not the link channels: a poll may have stored a newer state of theirs meanwhile
       if (queryClient.isMutating({ mutationKey: updateSettingsKey }) <= 1) {
         queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => (prev ? withBody(prev, toBody(server)) : server))
       }
@@ -84,12 +99,12 @@ export function useUpdateNotificationSettings() {
   })
 }
 
-export function useCreateTelegramLink() {
+export function useStartChannelLink() {
   const queryClient = useQueryClient()
   return useMutation({
     meta: { handlesOwnErrors: true },
-    mutationFn: () => notificationApi.createTelegramLink(),
-    // restarts the settings polling a locally expired pairing stopped
+    mutationFn: (provider: string) => notificationApi.startChannelLink(provider),
+    // restarts the settings polling a locally expired verification stopped
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.notificationSettings })
     },
@@ -97,36 +112,38 @@ export function useCreateTelegramLink() {
   })
 }
 
-export function useConfirmTelegramLink() {
+export function useConfirmChannelLink() {
   const queryClient = useQueryClient()
   return useMutation({
     meta: { handlesOwnErrors: true },
-    mutationFn: ({ pairingId, code }: { pairingId: Id; code: string }) => notificationApi.confirmTelegramLink(pairingId, code),
-    onSuccess: () => {
-      trackEvent(METRICS.TELEGRAM_CONNECT)
+    mutationFn: ({ provider, verificationId, code }: { provider: string; verificationId: Id; code: string }) =>
+      notificationApi.confirmChannelLink(provider, verificationId, code),
+    onSuccess: (_res, { provider }) => {
+      trackEvent(METRICS.NOTIFICATION_CHANNEL_CONNECT, { provider })
     },
-    // five wrong codes delete the pairing: the page must learn that too
+    // five wrong codes delete the verification: the page must learn that too
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.notificationSettings }),
   })
 }
 
-export function useCancelTelegramLink() {
+export function useCancelChannelLink() {
   const queryClient = useQueryClient()
   return useMutation({
     meta: { handlesOwnErrors: true },
-    mutationFn: (pairingId: Id) => notificationApi.cancelTelegramLink(pairingId),
+    mutationFn: ({ provider, verificationId }: { provider: string; verificationId: Id }) =>
+      notificationApi.cancelChannelLink(provider, verificationId),
     onError: toastWriteError,
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.notificationSettings }),
   })
 }
 
-export function useDisconnectTelegram() {
+export function useDisconnectChannel() {
   const queryClient = useQueryClient()
   return useMutation({
     meta: { handlesOwnErrors: true },
-    mutationFn: () => notificationApi.disconnectTelegram(),
-    onSuccess: () => {
-      trackEvent(METRICS.TELEGRAM_DISCONNECT)
+    mutationFn: (provider: string) => notificationApi.disconnectChannel(provider),
+    onSuccess: (_res, provider) => {
+      trackEvent(METRICS.NOTIFICATION_CHANNEL_DISCONNECT, { provider })
     },
     onError: toastWriteError,
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.notificationSettings }),

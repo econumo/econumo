@@ -18,7 +18,7 @@ import {
   useNotificationSettings,
   useUpdateNotificationSettings,
 } from './queries'
-import { TelegramConnect } from './TelegramConnect'
+import { ChannelsSection } from './ChannelsSection'
 
 const rowClass = 'flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5'
 const groupClass = 'px-1 pb-1 pt-4 text-xs font-medium uppercase text-muted-foreground'
@@ -116,18 +116,7 @@ export function NotificationsPage() {
           </div>
 
           <p className={groupClass}>{t('notifications.settings.channels')}</p>
-          <div className={rowClass}>
-            <label htmlFor="notify-inbox" className="text-sm">
-              {t('notifications.settings.inbox')}
-            </label>
-            <Switch
-              id="notify-inbox"
-              checked={data.inbox.enabled}
-              disabled={!online}
-              onCheckedChange={(inbox) => save({ inbox })}
-            />
-          </div>
-          <TelegramConnect />
+          <ChannelsSection channels={data.channels} save={save} />
         </div>
       ) : null}
     </SettingsShell>

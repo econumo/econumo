@@ -7,8 +7,10 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { parseUtcDateTime } from '@/lib/datetime'
-import type { TelegramPendingLinkDto, TelegramStatusDto } from '@/api/dto/notification'
-import { useCancelTelegramLink, useConfirmTelegramLink, useCreateTelegramLink, useDisconnectTelegram, useNotificationSettings } from './queries'
+import type { ChannelPendingLinkDto, TelegramChannelDto } from '@/api/dto/notification'
+import { channelOf, useCancelChannelLink, useConfirmChannelLink, useDisconnectChannel, useNotificationSettings, useStartChannelLink } from './queries'
+
+const PROVIDER = 'telegram'
 
 const POLL_MS = 2_000
 // a shown pairing can still be replaced (Start pressed again) or deleted (/stop)
@@ -20,14 +22,14 @@ const CODE_LENGTH = 6
 const rowClass = 'flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-3.5'
 
 function CodeEntry({ pending, error, onError }: {
-  pending: TelegramPendingLinkDto
+  pending: ChannelPendingLinkDto
   error: string | null
   onError: (message: string | null) => void
 }) {
   const { t } = useTranslation()
   const online = useOnline()
-  const confirm = useConfirmTelegramLink()
-  const cancel = useCancelTelegramLink()
+  const confirm = useConfirmChannelLink()
+  const cancel = useCancelChannelLink()
   const [code, setCode] = useState('')
   const busy = confirm.isPending || cancel.isPending
 
@@ -35,7 +37,7 @@ function CodeEntry({ pending, error, onError }: {
     if (code.length !== CODE_LENGTH || !online || busy) return
     onError(null)
     confirm.mutate(
-      { pairingId: pending.id, code },
+      { provider: PROVIDER, verificationId: pending.id, code },
       {
         onError: (err) => {
           const status = isAxiosError(err) ? err.response?.status : undefined
@@ -84,7 +86,7 @@ function CodeEntry({ pending, error, onError }: {
           disabled={!online || busy}
           onClick={() => {
             onError(null)
-            cancel.mutate(pending.id)
+            cancel.mutate({ provider: PROVIDER, verificationId: pending.id })
           }}
         >
           {t('common.button.cancel.label')}
@@ -95,11 +97,11 @@ function CodeEntry({ pending, error, onError }: {
 }
 
 // the server keeps connected on a link of another bot and adds reconnectNeeded
-function isActive(telegram: TelegramStatusDto): boolean {
+function isActive(telegram: TelegramChannelDto): boolean {
   return telegram.connected && !telegram.reconnectNeeded
 }
 
-export function TelegramConnect() {
+export function TelegramRow() {
   const { t } = useTranslation()
   const online = useOnline()
   const [link, setLink] = useState<{ url: string; until: number } | null>(null)
@@ -107,7 +109,7 @@ export function TelegramConnect() {
   // kept here, not in CodeEntry: a failed confirm can delete the pairing, which unmounts the entry
   const [failure, setFailure] = useState<{ pairingId: string; message: string } | null>(null)
   const { data } = useNotificationSettings((query) => {
-    const telegram = query.state.data?.telegram
+    const telegram = channelOf(query.state.data, PROVIDER)
     // a link shown as active while checking may turn out to be another bot's
     const idle = telegram?.checking ? CHECKING_POLL_MS : false
     if (telegram && isActive(telegram)) return idle
@@ -115,8 +117,8 @@ export function TelegramConnect() {
     if (telegram?.pending && telegram.pending.id !== expiredPairingId) return PENDING_POLL_MS
     return link !== null && Date.now() < link.until ? POLL_MS : idle
   })
-  const createLink = useCreateTelegramLink()
-  const disconnect = useDisconnectTelegram()
+  const startLink = useStartChannelLink()
+  const disconnect = useDisconnectChannel()
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
 
   useEffect(() => {
@@ -125,7 +127,7 @@ export function TelegramConnect() {
     return () => window.clearTimeout(timer)
   }, [link])
 
-  const telegram = data?.telegram
+  const telegram = channelOf(data, PROVIDER)
   const active = telegram ? isActive(telegram) : false
   const pendingId = telegram?.pending?.id
   const pendingExpiresAt = telegram?.pending?.expiresAt
@@ -152,9 +154,11 @@ export function TelegramConnect() {
 
   const connect = () => {
     setFailure(null)
-    createLink.mutate(undefined, {
+    startLink.mutate(PROVIDER, {
       // the server's expiry, so a slow response does not outlive the code
-      onSuccess: ({ url, expiresAt }) => setLink({ url, until: parseUtcDateTime(expiresAt).getTime() }),
+      onSuccess: ({ url, expiresAt }) => {
+        if (url) setLink({ url, until: parseUtcDateTime(expiresAt).getTime() })
+      },
     })
   }
 
@@ -209,7 +213,7 @@ export function TelegramConnect() {
       ) : null}
 
       {canConnect && !link ? (
-        <Button type="button" size="sm" className="self-start" disabled={!online || createLink.isPending} onClick={connect}>
+        <Button type="button" size="sm" className="self-start" disabled={!online || startLink.isPending} onClick={connect}>
           {t('notifications.settings.telegram_connect')}
         </Button>
       ) : null}
@@ -220,7 +224,7 @@ export function TelegramConnect() {
         onConfirm={() => {
           setConfirmDisconnect(false)
           setLink(null)
-          disconnect.mutate()
+          disconnect.mutate(PROVIDER)
         }}
         question={t('notifications.settings.telegram_disconnect_question')}
         confirmLabel={t('notifications.settings.telegram_disconnect')}
