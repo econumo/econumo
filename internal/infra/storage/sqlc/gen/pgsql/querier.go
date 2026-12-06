@@ -441,6 +441,11 @@ type Querier interface {
 	// The owner's labels ordered by sort key; used by move-label (load, place the
 	// moved row, save it) and as the basis for the returned list.
 	ListLabelsByOwner(ctx context.Context, userID string) ([]Label, error)
+	// The newest session is joined by its id from one ordered LIMIT 1 lookup per
+	// user (not MAX, which types as an untyped value, and not a NOT EXISTS self
+	// join, which rescans the user's tokens per candidate). Ties on last_used_at
+	// fall to the higher token id.
+	ListMarketingUsers(ctx context.Context, arg ListMarketingUsersParams) ([]ListMarketingUsersRow, error)
 	ListOAuthClientGrants(ctx context.Context, clientID string) ([]OauthGrant, error)
 	ListOAuthClients(ctx context.Context) ([]OauthClient, error)
 	ListOpenImportSuggestionLinksByUser(ctx context.Context, userID string) ([]ImportSuggestionLink, error)

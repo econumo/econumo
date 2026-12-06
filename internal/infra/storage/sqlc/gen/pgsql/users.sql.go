@@ -266,6 +266,79 @@ func (q *Queries) ListConnectableUserIDs(ctx context.Context) ([]string, error) 
 	return items, nil
 }
 
+const listMarketingUsers = `-- name: ListMarketingUsers :many
+SELECT u.id, u.email, u.name, u.language, u.is_active, u.email_verified, u.access_level, u.access_until, u.created_at, t.last_used_at, o.value AS onboarding
+FROM users u
+LEFT JOIN access_tokens t ON t.id = (
+    SELECT n.id FROM access_tokens n
+    WHERE n.user_id = u.id AND n.kind = 'session'
+    ORDER BY n.last_used_at DESC, n.id DESC
+    LIMIT 1
+)
+LEFT JOIN users_options o ON o.user_id = u.id AND o.name = 'onboarding'
+WHERE u.id > $1
+ORDER BY u.id
+LIMIT $2
+`
+
+type ListMarketingUsersParams struct {
+	AfterUserID string
+	RowLimit    int32
+}
+
+type ListMarketingUsersRow struct {
+	ID            string
+	Email         string
+	Name          string
+	Language      string
+	IsActive      bool
+	EmailVerified bool
+	AccessLevel   string
+	AccessUntil   *time.Time
+	CreatedAt     time.Time
+	LastUsedAt    *time.Time
+	Onboarding    *string
+}
+
+// The newest session is joined by its id from one ordered LIMIT 1 lookup per
+// user (not MAX, which types as an untyped value, and not a NOT EXISTS self
+// join, which rescans the user's tokens per candidate). Ties on last_used_at
+// fall to the higher token id.
+func (q *Queries) ListMarketingUsers(ctx context.Context, arg ListMarketingUsersParams) ([]ListMarketingUsersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMarketingUsers, arg.AfterUserID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMarketingUsersRow{}
+	for rows.Next() {
+		var i ListMarketingUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.Name,
+			&i.Language,
+			&i.IsActive,
+			&i.EmailVerified,
+			&i.AccessLevel,
+			&i.AccessUntil,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+			&i.Onboarding,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserEmailsOldestFirst = `-- name: ListUserEmailsOldestFirst :many
 SELECT id, email FROM users ORDER BY created_at, id
 `

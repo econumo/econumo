@@ -101,3 +101,21 @@ SELECT id FROM users WHERE email = sqlc.arg(email);
 
 -- name: SetUserEmail :exec
 UPDATE users SET email = sqlc.arg(email) WHERE id = sqlc.arg(id);
+
+-- name: ListMarketingUsers :many
+-- The newest session is joined by its id from one ordered LIMIT 1 lookup per
+-- user (not MAX, which types as an untyped value, and not a NOT EXISTS self
+-- join, which rescans the user's tokens per candidate). Ties on last_used_at
+-- fall to the higher token id.
+SELECT u.id, u.email, u.name, u.language, u.is_active, u.email_verified, u.access_level, u.access_until, u.created_at, t.last_used_at, o.value AS onboarding
+FROM users u
+LEFT JOIN access_tokens t ON t.id = (
+    SELECT n.id FROM access_tokens n
+    WHERE n.user_id = u.id AND n.kind = 'session'
+    ORDER BY n.last_used_at DESC, n.id DESC
+    LIMIT 1
+)
+LEFT JOIN users_options o ON o.user_id = u.id AND o.name = 'onboarding'
+WHERE u.id > sqlc.arg(after_user_id)
+ORDER BY u.id
+LIMIT sqlc.arg(row_limit);
