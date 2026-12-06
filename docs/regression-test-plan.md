@@ -4437,7 +4437,7 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 ## 12b. Notifications (low balance)
 
 Settings → Profile → Notifications (`/settings/profile/notifications`). Telegram
-items need `ECONUMO_TELEGRAM_BOT_TOKEN` of a bot with no webhook (see
+items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no webhook (see
 `docs/telegram-setup.md`).
 
 - [ ] 📱 The page lists Inbox (always on), a Telegram row, the "Warn when an
@@ -4464,7 +4464,7 @@ items need `ECONUMO_TELEGRAM_BOT_TOKEN` of a bot with no webhook (see
       10 seconds once the server reaches the bot: Connect appears, or a link
       made with the old bot changes to "Reconnect needed", with no reload or
       window switch.
-- [ ] After `ECONUMO_TELEGRAM_BOT_TOKEN` changes to another bot, a stored link
+- [ ] After the bot token in `ECONUMO_NOTIFY_URL` changes to another bot, a stored link
       shows "Reconnect needed" with the bot-changed hint, Connect Telegram and
       Disconnect; no messages go to the old chat, and connecting again shows
       Connected.

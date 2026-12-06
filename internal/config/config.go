@@ -72,7 +72,7 @@ type Config struct {
 	Affiliates []model.AffiliateCookie // ECONUMO_AFFILIATES: program:cookie pairs, in priority order; captured on new accounts only together with BillingURL
 	AppURL     string                  // ECONUMO_URL: this instance's public URL; when set, appended as a link to every email
 
-	TelegramBotToken string // ECONUMO_TELEGRAM_BOT_TOKEN: empty = Telegram notifications off
+	Notify Notify // ECONUMO_NOTIFY_URL: the one external notification channel; zero = Inbox only
 
 	// OAuth / OIDC provider slots (see docs/superpowers/specs/2026-09-07-oauth-login-design.md §3).
 	// A slot is enabled when every required variable is set; a partial slot fails at boot.
@@ -376,12 +376,11 @@ func Load() (Config, error) {
 		c.AppURL = v
 	}
 
-	if v := os.Getenv("ECONUMO_TELEGRAM_BOT_TOKEN"); v != "" {
-		if !telegramTokenRe.MatchString(v) {
-			return Config{}, errors.New("ECONUMO_TELEGRAM_BOT_TOKEN: malformed (expected <digits>:<token> as issued by BotFather)")
-		}
-		c.TelegramBotToken = v
+	n, err := parseNotifyURL(os.Getenv("ECONUMO_NOTIFY_URL"))
+	if err != nil {
+		return Config{}, err
 	}
+	c.Notify = n
 
 	if err := loadOAuth(&c); err != nil {
 		return Config{}, err

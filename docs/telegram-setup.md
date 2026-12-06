@@ -5,8 +5,9 @@ payment) to a Telegram chat, in addition to the Inbox. Telegram is optional:
 without it the warnings still appear in the Inbox.
 
 An installation uses one external channel, chosen by the operator; users never
-pick between channels. Telegram is that channel when
-`ECONUMO_TELEGRAM_BOT_TOKEN` is set. The hosted cloud (app.econumo.com) does not
+pick between channels. It is set by `ECONUMO_NOTIFY_URL`, a URL in
+[shoutrrr](https://github.com/nicholas-fedor/shoutrrr) format; Telegram is the
+only channel supported so far. The hosted cloud (app.econumo.com) does not
 use Telegram: it will use web push, and until then its users get the Inbox only.
 
 ## Set up the bot
@@ -14,8 +15,11 @@ use Telegram: it will use web push, and until then its users get the Inbox only.
 1. In Telegram, open [@BotFather](https://t.me/BotFather) and send `/newbot`.
    Choose a name and a username; BotFather replies with a token
    (`<digits>:<token>`).
-2. Set `ECONUMO_TELEGRAM_BOT_TOKEN` to that token in your `.env` (see
-   `docs/full.env.example`). Treat it as a secret.
+2. Set `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` in your `.env`
+   (see `docs/full.env.example`), with the token before the `@`. Do not add
+   `?chats=`: each user links their own chat in Settings. Treat the URL as a
+   secret. A malformed URL, another scheme or an unknown parameter stops the
+   server at boot with an error that never repeats the URL.
 3. Restart Econumo.
 
 Requirements:

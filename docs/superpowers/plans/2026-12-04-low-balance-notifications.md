@@ -21,7 +21,7 @@
   - comments explain only the why.
 - Migration version `20261205000000`, the same file name in `internal/infra/storage/migrations/{sqlite,pgsql}`.
 - Money is `vo.Decimal` end to end; never `float64` arithmetic.
-- Env var: `ECONUMO_TELEGRAM_BOT_TOKEN`. Format `^[0-9]+:[A-Za-z0-9_-]+$`. Malformed values fail boot with a value-free error.
+- Env var: `ECONUMO_NOTIFY_URL` (shoutrrr-style; only `telegram://<bot-token>@telegram`, token format `^[0-9]+:[A-Za-z0-9_-]+$`; `chats`, unknown parameters and other schemes refused). Malformed values fail boot with a value-free error.
 - Defaults: rule on, look-ahead 3 days (range 1-14), notification hour 9 (range 5-21). The window `[hour:00, 22:00)` is in the owner's timezone (`users.timezone`, else UTC).
 - Timing:
   - reconcile tick 5 min, dispatcher poll 5 s;
@@ -52,22 +52,22 @@
 ### Task 1: Config, secret hygiene, env docs
 
 **Files:**
-- Modify: `internal/config/config.go` (new field `TelegramBotToken string`; the `ECONUMO_URL` error becomes value-free at :370)
+- Modify: `internal/config/config.go` (new field `Notify config.Notify{Provider, TelegramToken}` parsed from `ECONUMO_NOTIFY_URL` in `internal/config/notify.go`; the `ECONUMO_URL` error becomes value-free at :370)
 - Modify: `cmd/econumo/main.go` (`loadDotEnv` warning value-free, around :143)
-- Modify: `docs/full.env.example` (document `ECONUMO_TELEGRAM_BOT_TOKEN`: what it is, BotFather, unset = off)
+- Modify: `docs/full.env.example` (document `ECONUMO_NOTIFY_URL`: the telegram URL, BotFather, unset = Inbox only)
 - Test: `internal/config/config_test.go`, `cmd/econumo/main_test.go` (create if absent)
 
 **Interfaces:**
-- Produces: `config.Config.TelegramBotToken string` (empty = Telegram off).
+- Produces: `config.Config.Notify` (zero = no external channel; `Notify.Telegram()`).
 
 - [ ] **Step 1: Write failing tests**
   - `TestLoad_TelegramToken`: valid `123:abc-_X` is stored. `abc` fails, and the error string does not contain `abc`. Unset gives `""`.
   - `TestLoad_AppURLErrorIsValueFree`: `ECONUMO_URL=ftp://user:SENTINELSECRET@x` fails, and the error does not contain `SENTINELSECRET`.
-  - `TestLoadDotEnv_ParseErrorIsValueFree`: a temp `.env` with `ECONUMO_TELEGRAM_BOT_TOKEN="123:SENTINELSECRET` (unterminated quote). Capture `slog` output and assert it does not contain `SENTINELSECRET`.
+  - `TestLoadDotEnv_ParseErrorIsValueFree`: a temp `.env` with `ECONUMO_NOTIFY_URL="telegram://123:SENTINELSECRET@telegram` (unterminated quote). Capture `slog` output and assert it does not contain `SENTINELSECRET`.
 - [ ] **Step 2: Run them and confirm they fail.** `go test ./internal/config/ ./cmd/econumo/ -run 'Telegram|ValueFree'`
 - [ ] **Step 3: Implement.** Make the parse warning log only a static message plus `err_type`.
 - [ ] **Step 4: Run the tests and confirm they pass.**
-- [ ] **Step 5: Commit** `feat: ECONUMO_TELEGRAM_BOT_TOKEN config; value-free config errors`
+- [ ] **Step 5: Commit** `feat: ECONUMO_NOTIFY_URL config; value-free config errors`
 
 ### Task 2: Schema, sqlc queries, model types
 
@@ -587,8 +587,8 @@ Query: `refetchOnWindowFocus`, `refetchInterval: 60_000` while the document is v
 
 **Files:**
 - Modify: `docs/regression-test-plan.md`: items for the settings page, Telegram connect/confirm/disconnect, a warning appearing and resolving, posting not re-sending, quiet hours, and the readonly user. Mark 📱 where the phone layout matters.
-- Create: `docs/telegram-setup.md`: create a bot with BotFather, set `ECONUMO_TELEGRAM_BOT_TOKEN`, restart, connect from Settings, and note that only private chats are supported and no webhook may be set on the bot.
-- Modify: `CLAUDE.md`, compactly: the `notification` feature in the feature list (19), `ECONUMO_TELEGRAM_BOT_TOKEN` under Configuration, one Domain behaviours bullet pointing at the spec.
+- Create: `docs/telegram-setup.md`: create a bot with BotFather, set `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram`, restart, connect from Settings, and note that only private chats are supported and no webhook may be set on the bot.
+- Modify: `CLAUDE.md`, compactly: the `notification` feature in the feature list (19), `ECONUMO_NOTIFY_URL` under Configuration, one Domain behaviours bullet pointing at the spec.
 
 - [ ] **Step 1:** Write the docs.
 - [ ] **Step 2:** Run `make go-lint` and `pnpm --dir web lint`, and confirm both are clean.

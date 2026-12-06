@@ -1219,30 +1219,51 @@ func TestLoad_Affiliates(t *testing.T) {
 	}
 }
 
-func TestLoad_TelegramToken(t *testing.T) {
+func TestLoad_NotifyURL(t *testing.T) {
 	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
-	c, err := Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.TelegramBotToken != "" {
-		t.Fatalf("TelegramBotToken default = %q, want empty", c.TelegramBotToken)
-	}
-	t.Setenv("ECONUMO_TELEGRAM_BOT_TOKEN", "123:abc-_X")
-	c, err = Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.TelegramBotToken != "123:abc-_X" {
-		t.Fatalf("TelegramBotToken = %q", c.TelegramBotToken)
-	}
-	t.Setenv("ECONUMO_TELEGRAM_BOT_TOKEN", "abc")
-	_, err = Load()
-	if err == nil {
-		t.Fatal("malformed token accepted")
-	}
-	if strings.Contains(err.Error(), "abc") {
-		t.Fatalf("error leaks the value: %v", err)
+	for _, tc := range []struct {
+		name, value string
+		want        Notify
+		wantErr     string
+	}{
+		{name: "unset", value: ""},
+		{name: "blank", value: "  "},
+		{name: "telegram", value: "telegram://123:SENTINEL-_X@telegram", want: Notify{Provider: NotifyTelegram, TelegramToken: "123:SENTINEL-_X"}},
+		{name: "telegram trailing slash", value: "telegram://123:SENTINELX@telegram/", want: Notify{Provider: NotifyTelegram, TelegramToken: "123:SENTINELX"}},
+		{name: "bad token", value: "telegram://SENTINELSECRET@telegram", wantErr: "malformed bot token"},
+		{name: "bad token chars", value: "telegram://123:SENTINEL.SECRET@telegram", wantErr: "malformed bot token"},
+		{name: "missing token", value: "telegram://telegram", wantErr: "bot token is missing"},
+		{name: "chats", value: "telegram://123:SENTINELSECRET@telegram?chats=SENTINELCHAT", wantErr: "chats is not supported"},
+		{name: "unknown param", value: "telegram://123:SENTINELSECRET@telegram?SENTINELKEY=SENTINELVAL", wantErr: "unknown parameter"},
+		{name: "other host", value: "telegram://123:SENTINELSECRET@SENTINELHOST", wantErr: "expected telegram://"},
+		{name: "path", value: "telegram://123:SENTINELSECRET@telegram/SENTINELPATH", wantErr: "expected telegram://"},
+		{name: "unknown scheme", value: "smtp://user:SENTINELSECRET@mail.example", wantErr: `unsupported notification channel "smtp"`},
+		{name: "bare token", value: "123:SENTINELSECRET", wantErr: "not a valid URL"},
+		{name: "malformed", value: "telegram://123:SENTINELSECRET@telegram/%zz", wantErr: "not a valid URL"},
+		{name: "no scheme", value: "//123:SENTINELSECRET@telegram", wantErr: "scheme is missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ECONUMO_NOTIFY_URL", tc.value)
+			c, err := Load()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Load: %v", err)
+				}
+				if c.Notify != tc.want {
+					t.Fatalf("Notify = %+v, want %+v", c.Notify, tc.want)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("accepted")
+			}
+			if !strings.Contains(err.Error(), "ECONUMO_NOTIFY_URL") || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error = %q, want it to name the variable and %q", err, tc.wantErr)
+			}
+			if strings.Contains(err.Error(), "SENTINEL") || strings.Contains(err.Error(), "123") {
+				t.Fatalf("error leaks the value: %v", err)
+			}
+		})
 	}
 }
 

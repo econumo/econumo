@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -48,7 +49,7 @@ func TestBuild_WorkerNotStarted(t *testing.T) {
 	db := dbtest.New(t)
 	client := &countingTelegram{}
 	cfg := baseTestConfig(db.Engine)
-	cfg.TelegramBotToken = "123:sentinel-token"
+	cfg.Notify = config.Notify{Provider: config.NotifyTelegram, TelegramToken: "123:sentinel-token"}
 	_, _, workers, err := server.Build(cfg, db.Raw, server.Seams{Telegram: client})
 	if err != nil {
 		t.Fatal(err)

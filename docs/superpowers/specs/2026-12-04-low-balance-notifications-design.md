@@ -42,11 +42,12 @@ rework.
 ### One channel per installation (decided 2026-12-05)
 
 The operator chooses ONE external channel for the whole installation; users
-never pick between channels. Telegram is the first and only one built now
-(enabled by `ECONUMO_TELEGRAM_BOT_TOKEN`). The cloud (app.econumo.com) will use
-web push only and does not configure a bot; until web push exists, cloud users
-get the Inbox section only. When web push is added, an explicit channel setting
-replaces "token present", and the two are never active together. The Inbox
+never pick between channels. The channel is the scheme of one URL,
+`ECONUMO_NOTIFY_URL`; Telegram (`telegram://<bot-token>@telegram`) is the first
+and only one built now. The cloud (app.econumo.com) will use web push only and
+does not configure a bot; until web push exists, cloud users get the Inbox
+section only. Web push will be another scheme of the same variable, so two
+channels are never active together. The Inbox
 section is not a channel and is always on.
 - Notifications about anything else (budgets over plan, import problems, debts).
 - Per-account or per-payment settings.
@@ -267,8 +268,13 @@ cover the last included day at 23:59 local and a DST change.
 
 ### Telegram bot
 
-- Config: `ECONUMO_TELEGRAM_BOT_TOKEN`. Unset = Telegram not offered. A
-  malformed token (not `<digits>:<chars>`) fails boot like other strict config.
+- Config: `ECONUMO_NOTIFY_URL`, one shoutrrr-style URL naming the
+  installation's channel: `telegram://<bot-token>@telegram`. Unset = no
+  external channel (Inbox only). A malformed URL or token (not
+  `<digits>:<chars>`), a `chats` parameter (users link their own chats), an
+  unknown parameter or any other scheme ("unsupported notification channel",
+  naming only the scheme) fails boot like other strict config; errors never
+  repeat the URL. Future channels (smtp, whatsapp, webpush) become new schemes.
   The worker (not `server.Build`) calls `getMe` when it starts, retrying in the
   background; until it succeeds, and while `getUpdates` answers 409 (a webhook
   is set or another poller runs), connecting is unavailable but existing links
@@ -541,7 +547,7 @@ normalized by a narrowly scoped rule.
   (`appNotificationSettingsUpdated`, `appTelegramConnected`,
   `appTelegramDisconnected`, `appNotificationDismissed`); offline coverage;
   i18n keys in all 11 catalogues (bot replies and messages included);
-  `ECONUMO_TELEGRAM_BOT_TOKEN` in `docs/full.env.example`; a user doc on
+  `ECONUMO_NOTIFY_URL` in `docs/full.env.example`; a user doc on
   creating the bot with BotFather.
 - Logging: user/notification/account ids and `err_type` only; never chat ids,
   display names, tokens, codes, deep links, amounts or account names.

@@ -297,8 +297,10 @@ the quick-start subset. Non-obvious points:
   all-or-nothing. Apple's key is a file path (`_PRIVATE_KEY_FILE`).
   `ECONUMO_OIDC_TRUST_EMAIL` treats the custom issuer's email as verified. See
   `docs/oidc-setup.md`.
-- `ECONUMO_TELEGRAM_BOT_TOKEN`: the bot for low balance notifications; unset = no Telegram.
-  Polling only (a bot with a webhook answers 409 and linking becomes unavailable), private
+- `ECONUMO_NOTIFY_URL`: the installation's one external notification channel, a
+  shoutrrr-style URL; only `telegram://<bot-token>@telegram` is built (no `chats`: users link
+  their own chat in Settings), any other scheme fails boot; unset = Inbox only. Telegram is
+  polling only (a bot with a webhook answers 409 and linking becomes unavailable), private
   chats only; one worker per database under a 2-minute lease. Guide `docs/telegram-setup.md`.
 - `MAILER_DSN`: empty = console transport (stdout); `resend://<key>`, `smtp://` (STARTTLS
   required), `smtps://`. Parse errors never echo the DSN.
@@ -537,7 +539,7 @@ recipient has their own row, rule, hour, timezone, dismissal and message; a shar
 made read-only resolves that member's rows. A warning needs two checks at least 4 minutes
 apart; it lands in the Inbox "Low balance" section and, when linked, as at most one Telegram
 message (an ambiguous send is never retried). One external channel per installation, chosen
-by the operator (Telegram via `ECONUMO_TELEGRAM_BOT_TOKEN`; the cloud will use web push, not
+by the operator (`ECONUMO_NOTIFY_URL`, Telegram only so far; the cloud will use web push, not
 Telegram); the Inbox is always on. Telegram linking is a 6-digit code and
 needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it. Readonly
 users keep these settings and warnings.

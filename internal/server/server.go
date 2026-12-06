@@ -625,8 +625,8 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	debtHandlers := handlerdebt.NewHandlers(debtSvc)
 
 	telegramClient := seams.Telegram
-	if telegramClient == nil && cfg.TelegramBotToken != "" {
-		telegramClient = telegram.New(cfg.TelegramBotToken, nil, "")
+	if telegramClient == nil && cfg.Notify.Telegram() {
+		telegramClient = telegram.New(cfg.Notify.TelegramToken, nil, "")
 	}
 	notificationNames := NewNotificationNames(payeeRepo, categoryRepo, accountRepo, accountSvc)
 	notificationSvc := appnotification.NewService(appnotification.Deps{
