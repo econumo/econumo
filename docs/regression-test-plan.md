@@ -5100,9 +5100,10 @@ A dedicated pass on Mobile (375×812) and Tablet (768×1024):
 
 ---
 
-## 14a. Desktop app (macOS shell)
+## 14a. Desktop app (macOS and Windows shells)
 
 Run in the desktop app (`APP_MODE` is `desktop`); a server install must be unchanged.
+Every item applies to both shells unless marked Windows; the Windows-only ones are at the end.
 
 - [ ] No service worker is registered in the desktop app; a server install
       still registers it in production builds.
@@ -5269,6 +5270,38 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       "Econumo <version> is out" sidebar notice and Settings row as a server;
       clicking it opens the release notes on econumo.com in the default
       browser, not inside the app window.
+- [ ] Windows: `Econumo-Setup-<version>.exe` installs without an admin
+      prompt into `%LOCALAPPDATA%\Programs\Econumo`, adds an "Econumo"
+      Start menu entry (and a desktop shortcut only when its checkbox on the
+      last page is ticked) and lists Econumo under Settings -> Apps ->
+      Installed apps with its icon and version. "Open Econumo" on the last
+      page starts it.
+- [ ] Windows: the window opens on the user list, sharp on a 150% scaled
+      display; the data lives in `%LOCALAPPDATA%\Econumo` (database, port,
+      logs, backups, `WebView2`). Quitting and reopening keeps the user
+      signed in.
+- [ ] Windows: Ctrl+C / Ctrl+V and the right-click menu work in text fields;
+      a CSV export lands in Downloads with Edge's download bubble; the CSV
+      import's file picker opens; What's new and the SimpleFIN bridge link
+      open in the default browser, as does any `target=_blank` link, and the
+      window stays on the app.
+- [ ] Windows: closing the window quits Econumo (no process left, the
+      `listening` file gone); starting it again from the Start menu while it
+      runs brings the open window forward instead of a second copy, and
+      a launch while the first copy is still starting quits silently;
+      starting it again right after closing the window (while the closing
+      copy is still stopping its server) opens a new window once that copy
+      has quit (within about 10 s), rather than doing nothing.
+- [ ] Windows: running a newer installer while Econumo is open asks to close
+      Econumo and quit any AI app that uses it (such as Claude Desktop), then
+      retry; with the window closed but Claude Desktop still running, Retry
+      keeps asking until Claude Desktop is quit; after that the upgrade
+      completes and the data is kept. Uninstalling removes the program, shortcuts and the Installed apps
+      entry, says where the data stays, and leaves `%LOCALAPPDATA%\Econumo`.
+- [ ] Windows: `Econumo.exe help` in a cmd window prints the usage there,
+      while `Econumo.exe version > v.txt` puts the version in `v.txt` and
+      nothing on screen; the Claude Desktop config in "Connect an AI app" names
+      `C:\\Users\\...\\Econumo.exe` with escaped backslashes and works.
 
 ---
 

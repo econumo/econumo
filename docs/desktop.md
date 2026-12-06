@@ -1,10 +1,12 @@
-# Econumo desktop app (macOS)
+# Econumo desktop app (macOS, Windows)
 
-`Econumo.app` is the Econumo server running on a loopback port, shown in a native window.
+The desktop app is the Econumo server running on a loopback port, shown in a native window.
 It is built from `cmd/desktop`; the design is
-`docs/superpowers/specs/2026-12-01-desktop-app-design.md`. Desktop builds are made on a Mac,
-by hand or by the manual **Desktop (macOS dmg)** workflow (see "Building in CI"). They are not
-attached to releases and not published to R2.
+`docs/superpowers/specs/2026-12-01-desktop-app-design.md` (Windows:
+`docs/superpowers/specs/2026-12-05-desktop-windows-design.md`). The Mac app is built on a Mac,
+by hand or by the manual **Desktop (macOS dmg)** workflow (see "Building in CI"); the Windows
+installer builds on any OS (see "Windows"). Neither is attached to releases or published to
+R2. Everything below the Windows section applies to both, with the Windows paths given there.
 
 ## Building
 
@@ -136,16 +138,91 @@ Repository secrets (Settings, Secrets and variables, Actions):
 | `ASC_ISSUER_ID` | The App Store Connect issuer id. |
 | `ASC_KEY_P8` | The full text of the key's `AuthKey_<id>.p8` file. |
 
+## Windows
+
+`Econumo.exe` is the same `cmd/desktop` binary built for Windows x64 with no cgo: a Win32
+window hosting Edge WebView2 through `github.com/wailsapp/go-webview2` (bindings only, not the
+Wails framework). It ships in a per-user installer, `Econumo-Setup-<version>.exe`.
+
+### Building
+
+You need Go, pnpm and NSIS (`apt install nsis`, or `brew install makensis`). It runs on Linux
+and macOS; no Windows machine is needed.
+
+| Command | Result |
+| --- | --- |
+| `make desktop-windows` | Builds the SPA, `dist/desktop/windows/Econumo.exe` (`-H windowsgui`, so no console window) and `dist/desktop/Econumo-Setup-<version>.exe`. |
+
+The version is stamped as for the Mac build. The exe's icon, version info and manifest
+(per-monitor DPI v2, common controls v6, long paths) are compiled into a `.syso` by
+`go-winres` (run with `go run` at build time, from `deploy/desktop/windows/winres.json`) and
+deleted after the build; the installer's own `.ico` comes from
+`deploy/desktop/windows/mkico`. Neither is committed.
+
+Builds are unsigned, so Windows SmartScreen shows "Windows protected your PC" on the first
+launch of the installer: More info, Run anyway. To sign, export `WINDOWS_SIGN_CMD`: a command
+the build runs with the file path appended, on `Econumo.exe` and on the finished installer
+(for example a `jsign` call for Azure Trusted Signing, or `osslsigncode` with a `.pfx`). It is
+read only from the environment and never printed.
+
+### The installer
+
+`deploy/desktop/windows/econumo.nsi`. No admin rights: it installs to
+`%LOCALAPPDATA%\Programs\Econumo`, adds a Start menu shortcut (a desktop shortcut is a
+checkbox on the last page) and registers an uninstaller under "Installed apps". Installing a
+newer build over an older one replaces the exe; if Econumo is running, it asks you to close
+Econumo and quit any AI app that uses it (such as Claude Desktop, which keeps `Econumo.exe mcp`
+running after the window is closed), then retry. `/S` installs silently. Uninstalling removes the program and shortcuts and keeps
+the data folder.
+
+### How it differs from the Mac app
+
+- Data folder: `%LOCALAPPDATA%\Econumo` (the local, not the roaming, AppData: a SQLite
+  database must not roam), with the same files as below plus `WebView2\`, the window's
+  browser profile (sign-in, cached data).
+- Closing the window quits the app (there is no Dock); signing out of Windows or shutting
+  down quits it cleanly too. AI apps can reach Econumo only while it is open.
+- Opening Econumo while it runs brings the running window forward. While the first copy is
+  still starting (backup, migrations), the second launch quits silently and the window comes
+  forward once it appears (best effort, within 10 s). A launch while the previous copy is
+  still closing (its window already gone) waits for it to quit (up to about 10 s) and opens normally.
+- If the window itself can't be set up (the window can't be created, WebView2 fails to start,
+  or the link rules can't be installed), Econumo stops its server, shows "Econumo could not open its window and will
+  close." and exits; the reason is in `logs\econumo.log`.
+- Copy and paste, the right-click menu, the file picker and downloads (to the Downloads
+  folder, with Edge's download bubble) come from WebView2. External links and new tabs open
+  in the default browser, as on the Mac.
+- A PC without the WebView2 Runtime (Windows 11 always has it; Windows 10 almost always) gets
+  a message and Microsoft's download page instead of a window.
+- The CLI: `"%LOCALAPPDATA%\Programs\Econumo\Econumo.exe" help`. The exe attaches to the
+  terminal it was started from, so command output prints there (the prompt may come back
+  before the output does); redirected output (`> file`, pipes) is left alone. The Claude
+  Desktop settings in "Connect an AI app" carry this path.
+
+### Building in CI
+
+`.github/workflows/desktop-windows.yml` ("Desktop (Windows installer)") runs only when started
+by hand, with the same optional version input as the Mac workflow. It builds the installer on
+Linux (artifact `econumo-windows-installer`, 30 days), then on a Windows runner installs it
+silently, runs the Go smoke tests against the installed exe (`TestSmoke_*` in `cmd/desktop`:
+`version` prints in a real console and into a redirected file; a second launch while the
+first holds the lock without a window exits 0 silently), launches it, checks `/health`, takes
+a screenshot, launches it a second time (that copy must exit at once), checks the CLI and the
+MCP relay over pipes, closes the window (the app must quit with 0 and remove `listening`) and
+uninstalls it (the data must stay). The screenshot and logs are the
+`econumo-windows-smoke` artifact. The optional `WINDOWS_SIGN_CMD` secret signs the build.
+`go-tests.yml` also runs `cmd/desktop`'s tests on Windows on every push that touches it.
+
 ## The data folder
 
-Everything lives in `~/Library/Application Support/Econumo`:
+Everything lives in `~/Library/Application Support/Econumo` (Windows: `%LOCALAPPDATA%\Econumo`):
 
 | Path | What |
 | --- | --- |
 | `econumo.sqlite` | The database (SQLite). |
 | `port` | The loopback port chosen for the next launch, kept across launches so the web view keeps its origin (sign-in and cached data). If the port is taken, a new one is chosen and you sign in again. No data is lost. Only the app reads it. |
 | `listening` | The port the app's server is bound to. Written once the server listens, removed when the app quits. The MCP relay (`Econumo mcp`) connects only when this file exists and the app holds `econumo.lock`; it never uses `port`, which can name a port another program holds while the app is starting. |
-| `econumo.lock` | Held while the app runs. A second launch prints "Econumo is already running" and exits. |
+| `econumo.lock` | Held while the app runs. A second launch prints "Econumo is already running" and exits (Windows: it brings the running window forward instead, see "How it differs from the Mac app"). |
 | `logs/econumo.log` | Errors only. Start the binary from Terminal with `ECONUMO_LOG_LEVEL=info` (or `debug`) for more. Rotated to `econumo.log.1` above 10 MB at launch. |
 | `backups/econumo-<date>-<time>.sqlite` | A copy of the database made at each start, before migrations. The last 7 are kept. |
 

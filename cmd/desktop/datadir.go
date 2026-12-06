@@ -12,7 +12,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/econumo/econumo/internal/config"
@@ -25,7 +24,7 @@ const (
 )
 
 func dataDir() (string, error) {
-	base, err := os.UserConfigDir()
+	base, err := dataDirBase()
 	if err != nil {
 		return "", err
 	}
@@ -56,7 +55,8 @@ func publishListening(dir, addr string) error {
 }
 
 func withdrawListening(dir string) {
-	if err := os.Remove(filepath.Join(dir, "listening")); err != nil && !errors.Is(err, os.ErrNotExist) {
+	path := filepath.Join(dir, "listening")
+	if err := retryShared(func() error { return os.Remove(path) }); err != nil && !errors.Is(err, os.ErrNotExist) {
 		slog.Warn("could not remove the listening file", "err", err)
 	}
 }
@@ -108,7 +108,7 @@ func newPort(dir string) (string, error) {
 // portTaken spots the bind failure of a port another process took between
 // choosePort and serve's bind (the backup and migrations run in between).
 func portTaken(err error) bool {
-	return errors.Is(err, syscall.EADDRINUSE)
+	return isAddrInUse(err)
 }
 
 // writeFileAtomic lets the relay read the listening file while the app writes
@@ -125,7 +125,7 @@ func writeFileAtomic(path string, data []byte) error {
 		os.Remove(tmp)
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := retryShared(func() error { return os.Rename(tmp, path) }); err != nil {
 		os.Remove(tmp)
 		return err
 	}
