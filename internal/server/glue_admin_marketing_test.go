@@ -41,6 +41,9 @@ func newMarketingAdminHandler(t *testing.T) http.Handler {
 	exec(`UPDATE users SET email_verified = FALSE, created_at = ?`, created)
 	exec(`UPDATE users SET email_verified = TRUE, language = ? WHERE id = ?`, "ru", mkU1)
 	exec(`UPDATE users SET email_verified = TRUE WHERE id IN (?, ?)`, mkU3, mkU4)
+	// A legacy spelling kept by the email normalization when the normalized
+	// address was taken: the export still carries the canonical form.
+	exec(`UPDATE users SET email = ? WHERE id = ?`, "C@Example.Test", mkU3)
 
 	completed, steps := model.OnboardingCompleted, "plan,!import"
 	f.Option(mkU1, model.OptionOnboarding, &completed)
@@ -128,7 +131,7 @@ func TestListMarketingUsersPages(t *testing.T) {
 		t.Fatalf("past the end must be [], got %#v", last)
 	}
 	// A cursor need not name an existing user.
-	if got := marketingUsers(t, h, "afterUserId=a2000000-0000-0000-0000-000000000002"); len(got) != 2 || got[0].UserId != mkU3 {
+	if got := marketingUsers(t, h, "limit=2&afterUserId=a1000000-0000-0000-0000-000000000000"); len(got) != 2 || got[0].UserId != mkU1 {
 		t.Fatalf("cursor: %+v", got)
 	}
 }

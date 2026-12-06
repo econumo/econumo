@@ -103,15 +103,17 @@ SELECT id FROM users WHERE email = sqlc.arg(email);
 UPDATE users SET email = sqlc.arg(email) WHERE id = sqlc.arg(id);
 
 -- name: ListMarketingUsers :many
--- The newest session is picked by a NOT EXISTS join rather than MAX so the
--- column keeps its timestamp type on both engines (an aggregate types as an
--- untyped value). Ties on last_used_at fall to the higher token id.
+-- The newest session is joined by its id from one ordered LIMIT 1 lookup per
+-- user (not MAX, which types as an untyped value, and not a NOT EXISTS self
+-- join, which rescans the user's tokens per candidate). Ties on last_used_at
+-- fall to the higher token id.
 SELECT u.id, u.email, u.name, u.language, u.is_active, u.email_verified, u.access_level, u.access_until, u.created_at, t.last_used_at, o.value AS onboarding
 FROM users u
-LEFT JOIN access_tokens t ON t.user_id = u.id AND t.kind = 'session' AND NOT EXISTS (
-    SELECT 1 FROM access_tokens n
-    WHERE n.user_id = t.user_id AND n.kind = 'session'
-      AND (n.last_used_at > t.last_used_at OR (n.last_used_at = t.last_used_at AND n.id > t.id))
+LEFT JOIN access_tokens t ON t.id = (
+    SELECT n.id FROM access_tokens n
+    WHERE n.user_id = u.id AND n.kind = 'session'
+    ORDER BY n.last_used_at DESC, n.id DESC
+    LIMIT 1
 )
 LEFT JOIN users_options o ON o.user_id = u.id AND o.name = 'onboarding'
 WHERE u.id > sqlc.arg(after_user_id)

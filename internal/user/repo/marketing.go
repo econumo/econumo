@@ -22,7 +22,7 @@ func (r *Repo) ListMarketingUsers(ctx context.Context, afterUserID string, limit
 		}
 		out = append(out, model.AdminMarketingUserRecord{
 			ID:            row.ID,
-			Email:         row.Email,
+			Email:         model.NormalizeEmail(row.Email),
 			Name:          row.Name,
 			Language:      row.Language,
 			IsActive:      row.IsActive,
