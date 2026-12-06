@@ -4443,8 +4443,9 @@ items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no
 - [ ] 📱 The page shows, top to bottom: "Send notifications between [09:00]
       and [22:00]" (time zone note under it), "What to notify about" with one
       "Low balance" toggle ("An account can't cover an upcoming payment"), then
-      "Channels" with an Inbox toggle and the Telegram row. There is no
-      look-ahead setting. The layout fits the phone without horizontal
+      "Channels" with an Inbox toggle and the Telegram row. The intro and the
+      time zone note name no channel ("... won't have enough money for an
+      upcoming payment." / "In your time zone."). There is no look-ahead setting. The layout fits the phone without horizontal
       scrolling.
 - [ ] 📱 The start offers 05:00-22:00; the end offers only hours after the start,
       up to 23:00. Choosing a start at or after the end moves the end to the
@@ -4481,7 +4482,8 @@ items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no
       recurring editor for a recurring payment, also when tapped right after
       the Inbox opens on a slow connection or when the recurring payment was
       created on another device a minute ago); Dismiss removes it.
-- [ ] With Telegram connected, the warning arrives as one message and is not
+- [ ] With Telegram connected, the warning arrives as one message (with an
+      "Open the Inbox" link only while the Inbox toggle is on) and is not
       sent again on later checks; posting the recurring payment does not send it
       again.
 - [ ] Topping up the account resolves the warning: it leaves the Inbox as soon

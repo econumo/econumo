@@ -259,7 +259,8 @@ cover the last included day at 23:59 local and a DST change.
 - **Telegram:** one message per warning when it becomes active (the first
   window send). Plain text, user's language, with a link to the Inbox built
   from the parsed `ECONUMO_URL` scheme+host+path only (no userinfo, query or
-  fragment), omitted when `ECONUMO_URL` is unset. Names follow the same rules
+  fragment), omitted when `ECONUMO_URL` is unset and when that recipient's
+  Inbox switch is off (the link would lead to a list they hid). Names follow the same rules
   as the Inbox (recipient's authorized view; hidden recipient -> "Transfer").
   Every variable text (account, payee, category, description) is cut to 64
   characters with an ellipsis, so a message stays far below Telegram's 4096
@@ -362,7 +363,9 @@ cover the last included day at 23:59 local and a DST change.
 ### Settings page
 
 Redesigned 2026-12-06 (product owner): time range first, one toggle per use
-case, channels last.
+case, channels last. General copy (intro, hints, labels) is channel-neutral:
+channel names appear only in their own rows and in channel messages, because a
+channel may be disabled or not configured and so invisible.
 
 ```
 Settings -> Profile -> Notifications

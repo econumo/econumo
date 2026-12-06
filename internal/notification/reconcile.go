@@ -36,6 +36,7 @@ type uncoveredOn struct {
 // recipientView is one reconciliation's clock and rule for one warned user.
 type recipientView struct {
 	enabled bool
+	inbox   bool
 	from    int
 	to      int
 	loc     *time.Location
@@ -158,7 +159,7 @@ func (s *Service) readInputs(ctx context.Context, userID vo.Id, now time.Time, o
 		return recipientView{}, nil, err
 	}
 	today, until := localDay(now, loc)
-	view := recipientView{enabled: ns.LowBalance && active, from: ns.From, to: ns.To, loc: loc, today: today, until: until}
+	view := recipientView{enabled: ns.LowBalance && active, inbox: ns.Inbox, from: ns.From, to: ns.To, loc: loc, today: today, until: until}
 	if !view.enabled {
 		return view, nil, nil
 	}

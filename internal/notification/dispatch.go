@@ -312,7 +312,11 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 	if err != nil {
 		return nil, err
 	}
-	text := RenderLowBalance(s.language(ctx, n.UserID), facts, s.inboxURL)
+	inboxURL := s.inboxURL
+	if !view.inbox {
+		inboxURL = ""
+	}
+	text := RenderLowBalance(s.language(ctx, n.UserID), facts, inboxURL)
 	return &sendJob{
 		d: d,
 		r: Recipient{

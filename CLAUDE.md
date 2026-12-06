@@ -542,7 +542,9 @@ made read-only resolves that member's rows. A warning needs two checks at least 
 apart; it lands in the Inbox "Low balance" section and, when linked, as at most one Telegram
 message (an ambiguous send is never retried). One external channel per installation, chosen
 by the operator (`ECONUMO_NOTIFY_URL`, Telegram only so far; the cloud will use web push, not
-Telegram). Telegram linking is a 6-digit code and
+Telegram). Notification copy is channel-neutral: a channel is named only in its own row and
+messages (the Telegram message links the Inbox only while that user's Inbox switch is on).
+Telegram linking is a 6-digit code and
 needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it. Readonly
 users keep these settings and warnings.
 

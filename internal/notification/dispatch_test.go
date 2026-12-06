@@ -191,6 +191,18 @@ func TestDispatch_UsesTheFreshNeededAmount(t *testing.T) {
 	}
 }
 
+func TestDispatch_NoInboxLinkWhileTheInboxIsOff(t *testing.T) {
+	e := newDispatchEnv(t)
+	e.promoted()
+	e.users.settings[e.user] = model.NotifySettings{LowBalance: true, Inbox: false, From: 9, To: model.NotifyToDef}
+
+	e.dispatch(e.at(2026, 12, 5, 10, 6))
+	sent := e.client.Sent()
+	if len(sent) != 1 || !strings.Contains(sent[0].Text, "Add 70.00 USD") || strings.Contains(sent[0].Text, "inbox") {
+		t.Fatalf("sent = %+v", sent)
+	}
+}
+
 func TestDispatch_OutsideWindowWaits(t *testing.T) {
 	e := newDispatchEnv(t)
 	n, _, _ := e.promoted()
