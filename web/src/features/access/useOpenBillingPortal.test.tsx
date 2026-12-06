@@ -29,7 +29,8 @@ function mockTab() {
 
 beforeEach(() => {
   localStorage.clear()
-  window.econumoConfig = {}
+  // An analytics build, so the opt-out tests below fail on the opt-out itself.
+  window.econumoConfig = { PRODUCT_ANALYTICS: true }
   vi.mocked(trackEvent).mockClear()
 })
 

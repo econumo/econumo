@@ -213,6 +213,23 @@ jobs:
             ECONUMO_COMMIT=${{ steps.commit.outputs.sha }}
             ECONUMO_ANALYTICS_BUILD=on
 
+      # The tagged source may predate the check script: take it from this
+      # workflow's own commit. The image is already pushed, so a failure here
+      # flags the run rather than stopping the publish.
+      - name: Checkout the analytics check
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .ci-tools
+          sparse-checkout: |
+            .github/scripts/check-analytics-build.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Check the image's analytics stamp
+        env:
+          TAGS: ${{ needs.create-tag.outputs.tags }}
+        run: bash .ci-tools/.github/scripts/check-analytics-build.sh --image "${TAGS%%,*}"
+
   build-binaries:
     name: Build Release Binaries
     needs: create-tag
@@ -289,6 +306,7 @@ jobs:
           sparse-checkout: |
             Makefile
             deploy/ship
+            .github/scripts/check-analytics-build.sh
           sparse-checkout-cone-mode: false
 
       - name: Set up ship

@@ -23,7 +23,7 @@ come only from builds GitHub CI publishes through ship.
 
 1. **Link-time flag (picked).** `internal/version.Analytics` is stamped `on` through
    `-ldflags -X` in the CI build steps, the Dockerfile (`ECONUMO_ANALYTICS_BUILD` build arg,
-   passed only by the release workflow) and `ship-dist`. The server emits `ANALYTICS` in
+   passed only by the release workflow) and `ship-dist`. The server emits `PRODUCT_ANALYTICS` in
    `econumo-config.js`; the SPA's `trackEvent` returns early without it. One binary
    carries the decision, matching how version and commit are already stamped.
 2. Vite build-time env in the SPA bundle. Rejected: the SPA build and the Go build are
@@ -35,11 +35,22 @@ come only from builds GitHub CI publishes through ship.
 
 - `version.Analytics` string, default `""`; `version.AnalyticsEnabled()` is true only
   for `on`.
-- `router.Deps.SPAAnalytics` bool → `ANALYTICS` key, always present.
+- `router.Deps.SPAAnalytics` bool → `PRODUCT_ANALYTICS` key, always present (not
+  `ANALYTICS`, which belonged to the deprecated `ECONUMO_ANALYTICS` and stays absent).
   `web/public/econumo-config.js` fallback: `false`.
-- SPA: `analyticsBuild()` in `lib/config.ts` (`ANALYTICS === true`); `trackEvent`
-  checks it first, so the SDK is never injected.
-- Makefile: `RELEASE_LDFLAGS` appends `-X …version.Analytics=$(ANALYTICS)`;
-  `ship-dist: ANALYTICS = on` (target-specific, inherited by `release-binaries`).
+- SPA: `isProductAnalyticsBuild()` in `lib/config.ts` (`PRODUCT_ANALYTICS === true`,
+  never under the Vite dev server, which proxies a backend's config); `trackEvent` and
+  `billingAnalyticsFragment` check it, so the SDK is never injected.
+- Makefile: `RELEASE_LDFLAGS` appends `-X …version.Analytics=$(ANALYTICS_STAMP)`, a plain
+  assignment the environment cannot set; `ship-dist: override ANALYTICS_STAMP = on`
+  (inherited by `release-binaries`, immune to a command-line value).
+- Guard: `.github/scripts/check-analytics-build.sh` boots a build and requires
+  `"PRODUCT_ANALYTICS":true` (a build with no key predates the gate and passes).
+  `ship-dist` runs it on the staged linux/amd64 binary before every ship publish, CI and
+  local; the release workflow runs it on the pushed image.
+- Known limits (accepted): a publish workflow dispatched from a ref older than this change
+  runs the old definition and stamps nothing; a release cut from such a ref predates the
+  SPA gate, so its analytics still flow. A tab whose config fetch failed and fell back to
+  the service worker's older cached copy stays silent until the next reload.
 - Regression plan: note the analytics checks need an official build and that a local
   build sends nothing.

@@ -5028,8 +5028,10 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       app is reopened (even on a new port) the next call works without
       restarting Claude Desktop. While the app is still starting (before its
       window appears) a call answers the same "not running" message.
-- [ ] Analytics events carry `app_mode` `desktop` there and `server` on a
-      server install.
+- [ ] The desktop app sends no analytics (it is not an analytics build):
+      `/econumo-config.js` serves `"PRODUCT_ANALYTICS":false` and nothing goes
+      to `t.econumo.com`. On a server install from an official build, events
+      carry `app_mode` `server`.
 - [ ] When a newer release is published, the desktop app shows the same
       "Econumo <version> is out" sidebar notice and Settings row as a server;
       clicking it opens the release notes on econumo.com in the default

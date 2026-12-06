@@ -115,6 +115,7 @@ jobs:
           sparse-checkout: |
             Makefile
             deploy/ship
+            .github/scripts/check-analytics-build.sh
           sparse-checkout-cone-mode: false
 
       - name: Set up ship

@@ -80,10 +80,11 @@ go-build: swagger
 # defaults to dev for local verification of the artifact shape.
 VERSION ?= dev
 COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null)
-# ANALYTICS=on stamps the product-analytics switch (internal/version): only
-# ship-dist sets it, so a plain release-binaries build sends no analytics.
-ANALYTICS ?=
-RELEASE_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT) -X github.com/econumo/econumo/internal/version.Analytics=$(ANALYTICS)
+# The product-analytics stamp (internal/version): only ship-dist sets it, so
+# a plain release-binaries build sends no analytics. A plain assignment, so an
+# exported ANALYTICS_STAMP in the shell does not switch it on.
+ANALYTICS_STAMP =
+RELEASE_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT) -X github.com/econumo/econumo/internal/version.Analytics=$(ANALYTICS_STAMP)
 
 release-binaries: swagger
 	cd web && pnpm install --frozen-lockfile && ECONUMO_VERSION=$(VERSION) ECONUMO_COMMIT=$(COMMIT) pnpm run build
@@ -418,8 +419,12 @@ SHIP_BINARIES  := econumo-linux-amd64 econumo-linux-arm64
 SHIP_VERSION_FLAG  = $(if $(filter-out dev,$(VERSION)),--version $(VERSION))
 SHIP_CHANNELS_FLAG = $(if $(strip $(CHANNELS)),--channels $(strip $(CHANNELS)))
 
-# What ship publishes is an official build: it sends product analytics.
-ship-dist: ANALYTICS = on
+# What ship publishes is an official build: it sends product analytics, and
+# the staged binary is booted to prove it (also binaries reused through
+# SHIP_SKIP_BUILD). The check script sits next to this Makefile, which in CI
+# is the workflow's own sparse checkout.
+SHIP_TOOLS_DIR := $(dir $(lastword $(MAKEFILE_LIST)))
+ship-dist: override ANALYTICS_STAMP = on
 ship-dist: $(if $(SHIP_SKIP_BUILD),,release-binaries)
 	$(if $(SHIP_SKIP_BUILD),,rm -rf "$(SHIP_DIST)")
 	mkdir -p "$(SHIP_DIST)"
@@ -428,6 +433,11 @@ ship-dist: $(if $(SHIP_SKIP_BUILD),,release-binaries)
 		test -f "$(SHIP_DIST)/$$f" || { echo "ship-dist: $$f missing (make release-binaries, or put it in $(SHIP_DIST)/)"; exit 1; }; \
 	done
 	cp "$(SHIP_TEMPLATES)/econumo.service" "$(SHIP_TEMPLATES)/econumo.env.example" "$(SHIP_DIST)/"
+	@if [ "$$(uname -s)-$$(uname -m)" = "Linux-x86_64" ]; then \
+		bash "$(SHIP_TOOLS_DIR).github/scripts/check-analytics-build.sh" "$(SHIP_DIST)/econumo-linux-amd64"; \
+	else \
+		echo "ship-dist: not on linux/amd64, analytics stamp not checked"; \
+	fi
 
 ship-publish:
 	@test -n "$(SHIP_VERSION_FLAG)$(SHIP_CHANNELS_FLAG)" || \
