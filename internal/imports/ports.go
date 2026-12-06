@@ -19,6 +19,8 @@ import (
 type AccountReader interface {
 	AccountOwner(ctx context.Context, accountID vo.Id) (vo.Id, error)
 	HasWriteGrant(ctx context.Context, accountID, userID vo.Id) (bool, error)
+	// HasAdminGrant gates what a file import may add to the owner's lists.
+	HasAdminGrant(ctx context.Context, accountID, userID vo.Id) (bool, error)
 	AccountDeleted(ctx context.Context, accountID vo.Id) (bool, error)
 	AccountCurrencyCode(ctx context.Context, accountID vo.Id) (string, error)
 	// AccountListForUser is read once a manual import has committed:

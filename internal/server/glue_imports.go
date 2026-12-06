@@ -25,6 +25,7 @@ type importsAccountSource interface {
 
 type importsAccountGrants interface {
 	HasWriteGrant(ctx context.Context, accountID, userID vo.Id) (bool, error)
+	HasAdminGrant(ctx context.Context, accountID, userID vo.Id) (bool, error)
 }
 
 type importsCurrencyByID interface {
@@ -50,6 +51,10 @@ func (r *ImportsAccountReader) AccountOwner(ctx context.Context, id vo.Id) (vo.I
 
 func (r *ImportsAccountReader) HasWriteGrant(ctx context.Context, accountID, userID vo.Id) (bool, error) {
 	return r.grants.HasWriteGrant(ctx, accountID, userID)
+}
+
+func (r *ImportsAccountReader) HasAdminGrant(ctx context.Context, accountID, userID vo.Id) (bool, error) {
+	return r.grants.HasAdminGrant(ctx, accountID, userID)
 }
 
 func (r *ImportsAccountReader) AccountDeleted(ctx context.Context, id vo.Id) (bool, error) {
