@@ -44,25 +44,38 @@ func assertDeliveryLockedFirst(t *testing.T, e env, n *model.Notification, delet
 	if e.db.Engine != "postgresql" {
 		t.Skipf("row locks need real connections; engine is %q (run with DBTEST_ENGINE=pgsql)", e.db.Engine)
 	}
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 	mustNoErr(t, e.repo.Insert(ctx, n))
 	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(n.ID, model.DeliveryPending)))
 
-	dispatcher := secondPool(t, e.db)
+	// db.Raw has ONE connection, which the delete holds while it waits: every
+	// other pool must be opened before the delete starts.
+	dispatcher := secondPool(ctx, t, e.db)
+	probe := secondPool(ctx, t, e.db)
+
 	held, err := dispatcher.BeginTx(ctx, nil)
 	mustNoErr(t, err)
-	defer func() { _ = held.Rollback() }()
 	var holderPID int
 	mustNoErr(t, held.QueryRowContext(ctx, "SELECT pg_backend_pid()").Scan(&holderPID))
 	if _, err := held.ExecContext(ctx, "SELECT 1 FROM notification_deliveries WHERE notification_id = $1 FOR UPDATE", n.ID.String()); err != nil {
+		_ = held.Rollback()
 		t.Fatal(err)
 	}
 
 	done := make(chan error, 1)
 	go func() { done <- deleteOp(ctx) }()
+	finished := false
+	// On any early exit release the delete so it gives db.Raw's connection
+	// back before the schema cleanup needs it.
+	defer func() {
+		_ = held.Rollback()
+		if !finished {
+			cancel()
+			<-done
+		}
+	}()
 
-	probe := secondPool(t, e.db)
-	deadline := time.Now().Add(10 * time.Second)
 	for {
 		var waiting bool
 		mustNoErr(t, probe.QueryRowContext(ctx,
@@ -72,13 +85,12 @@ func assertDeliveryLockedFirst(t *testing.T, e env, n *model.Notification, delet
 		}
 		select {
 		case err := <-done:
+			finished = true
 			t.Fatalf("delete finished while the delivery was locked: %v", err)
-		default:
-		}
-		if time.Now().After(deadline) {
+		case <-ctx.Done():
 			t.Fatal("the delete never waited for the locked delivery")
+		case <-time.After(10 * time.Millisecond):
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
 
 	ptx, err := probe.BeginTx(ctx, nil)
@@ -92,15 +104,20 @@ func assertDeliveryLockedFirst(t *testing.T, e env, n *model.Notification, delet
 	mustNoErr(t, err)
 
 	mustNoErr(t, held.Rollback())
-	mustNoErr(t, <-done)
+	select {
+	case err := <-done:
+		finished = true
+		mustNoErr(t, err)
+	case <-ctx.Done():
+		t.Fatal("the delete did not finish after the delivery lock was released")
+	}
 	if _, _, ok := e.deliveryState(t, n.ID); ok {
 		t.Fatal("delivery kept after the delete")
 	}
 }
 
-func secondPool(t *testing.T, db *dbtest.DB) *sql.DB {
+func secondPool(ctx context.Context, t *testing.T, db *dbtest.DB) *sql.DB {
 	t.Helper()
-	ctx := context.Background()
 	var schema string
 	mustNoErr(t, db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema))
 	raw, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))

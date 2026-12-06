@@ -106,5 +106,5 @@ CREATE TABLE notification_deliveries
     , FOREIGN KEY (notification_id) REFERENCES notifications (id) ON DELETE CASCADE
     , CHECK (status IN ('pending', 'sending', 'sent', 'unknown', 'failed', 'skipped'))
 );
-CREATE INDEX notification_deliveries_due_idx ON notification_deliveries (status, next_attempt_at);
+CREATE INDEX notification_deliveries_due_idx ON notification_deliveries (provider, status, next_attempt_at);
 CREATE INDEX notification_deliveries_destination_idx ON notification_deliveries (destination_id);
