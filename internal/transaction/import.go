@@ -365,6 +365,7 @@ func (s *Service) importRow(
 	} else {
 		description = fieldValue(row, req.Mapping.Description)
 	}
+	description = model.TruncateDescription(description)
 
 	income := !amount.IsNegative()
 

@@ -105,6 +105,14 @@ func (s *Service) updateTransaction(ctx context.Context, userID vo.Id, req model
 				return gerr
 			}
 		}
+		// A note stored before the cap (SQLite never limited it) is kept as
+		// long as the edit leaves it alone, so the row stays editable and
+		// the importer's own updates of it still succeed.
+		if description != t.Description {
+			if verr := model.ValidateDescription(description); verr != nil {
+				return verr
+			}
+		}
 		labelIDs := req.LabelIds
 		var stored []string
 		if mode.preserveLabels || mode.handEdit {
