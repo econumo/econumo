@@ -1377,7 +1377,7 @@
           "desktop_information": "Scarica un file con le transazioni dei tuoi conti. Quando lo avrai, potrai eliminare i tuoi dati.",
           "action": "Scarica le mie transazioni",
           "done": "Le tue transazioni sono state scaricate.",
-          "desktop_done": "Il file è stato salvato nella cartella Download. Controlla che sia lì prima di eliminare i tuoi dati.",
+          "desktop_done": "Il download è iniziato. Controlla che il file sia stato salvato prima di eliminare i tuoi dati.",
           "failed": "Il download delle tue transazioni non è riuscito.",
           "none": "Non hai conti tuoi da esportare.",
           "skip": "Continua senza il file"

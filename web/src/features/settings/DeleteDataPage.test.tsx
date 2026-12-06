@@ -1977,7 +1977,8 @@ describe('in the desktop app', () => {
         log.schedules.push(await request.json())
         const status = scheduleStatus()
         if (status !== 200) {
-          return HttpResponse.json({ success: false, message: 'Internal error', code: 0, exceptionType: 'x' }, { status })
+          // the body httpx writes for an ordinary failure: no exceptionType, no errors
+          return HttpResponse.json({ success: false, message: 'Internal Server Error', code: 0 }, { status })
         }
         return okEnvelope()
       }),
@@ -1999,7 +2000,7 @@ describe('in the desktop app', () => {
   async function unlockByDownload(user: ReturnType<typeof userEvent.setup>) {
     await vi.waitFor(() => expect(downloadButton()).toBeEnabled())
     await user.click(downloadButton())
-    await screen.findByText('The file was saved to your Downloads folder. Check that it is there before you delete your data.')
+    await screen.findByText('The download has started. Check that the file was saved before you delete your data.')
   }
 
   beforeEach(() => {
@@ -2173,11 +2174,11 @@ describe('in the desktop app', () => {
     await continueToFinish(user)
     await unlockByDownload(user)
     await user.click(deleteButton())
-    expect(await screen.findByRole('alert')).toHaveTextContent('Internal error')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Internal Server Error')
     await waitFor(() => expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull())
     expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
     expect(screen.getByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
-    expect(screen.getByText('The file was saved to your Downloads folder. Check that it is there before you delete your data.')).toBeInTheDocument()
+    expect(screen.getByText('The download has started. Check that the file was saved before you delete your data.')).toBeInTheDocument()
     expect(deleteButton()).toBeEnabled()
 
     fail = false
@@ -2194,7 +2195,7 @@ describe('in the desktop app', () => {
         attempts++
         return attempts === 1
           ? HttpResponse.error()
-          : HttpResponse.json({ success: false, message: 'Internal error', code: 0, exceptionType: 'x' }, { status: 500 })
+          : HttpResponse.json({ success: false, message: 'Internal Server Error', code: 0 }, { status: 500 })
       }))
     setToken('tok', 'u1')
     const user = userEvent.setup()
@@ -2207,7 +2208,7 @@ describe('in the desktop app', () => {
     expect(Number(first)).toBeGreaterThan(0)
     vi.spyOn(Date, 'now').mockReturnValue(Number(first) + 5_000)
     await user.click(deleteButton())
-    expect(await screen.findByRole('alert')).toHaveTextContent('Internal error')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Internal Server Error')
     await waitFor(() => expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull())
     expect(attempts).toBe(2)
     expect(localStorage.getItem(CLEANUP_KEY)).toBe(first)
@@ -2311,6 +2312,32 @@ describe('in the desktop app', () => {
     await waitFor(() => expect(deleteButton()).toBeEnabled())
     expect(Number(localStorage.getItem(CLEANUP_KEY))).toBeGreaterThan(0)
   })
+
+  async function finalTapWith(response: () => Response) {
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...desktopHandlers(newLog()))
+    server.use(http.post('*/api/v1/user/schedule-user-deletion', response))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await continueToFinish(user)
+    await unlockByDownload(user)
+    await user.click(deleteButton())
+    await waitFor(() => expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull())
+    await waitFor(() => expect(deleteButton()).toBeEnabled())
+    expect(screen.getByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
+  }
+
+  it('the panic-shaped 500 also drops the flag', async () => {
+    await finalTapWith(() =>
+      HttpResponse.json({ success: false, message: 'Internal Server Error', code: 0, exceptionType: 'panic' }, { status: 500 }))
+    expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+  })
+
+  it("a 500 whose JSON carries errors is not the app's exception and keeps the flag", async () => {
+    await finalTapWith(() =>
+      HttpResponse.json({ success: false, message: 'Internal Server Error', code: 0, errors: {} }, { status: 500 }))
+    expect(Number(localStorage.getItem(CLEANUP_KEY))).toBeGreaterThan(0)
+  })
 })
 
 describe('on a server', () => {
@@ -2352,5 +2379,29 @@ describe('a server that answers with a code', () => {
     await user.click(screen.getByRole('button', { name: 'Delete my data' }))
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=data-deleted'))
     expect(body).toEqual({ code: '271828' })
+  })
+})
+
+describe('a restart after an answer with a code', () => {
+  it("step 1 keeps reading Continue even when the page's config says server", async () => {
+    window.econumoConfig = {}
+    server.use(...coreHandlers(), exportHandler({ calls: [] }),
+      http.post('*/api/v1/user/request-user-deletion', () => HttpResponse.json({ success: true, message: '', data: { code: '271828' } })),
+      http.post('*/api/v1/user/schedule-user-deletion', () =>
+        HttpResponse.json({ success: false, message: 'The code is expired', code: 400, errors: {} }, { status: 400 })))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await user.type(screen.getByLabelText('Password'), 'secret123')
+    await user.click(screen.getByRole('button', { name: 'Send confirmation code' }))
+    await screen.findByRole('heading', { name: 'Confirm deletion' })
+    const download = screen.getByRole('button', { name: 'Download my transactions' })
+    await vi.waitFor(() => expect(download).toBeEnabled())
+    await user.click(download)
+    await screen.findByText('Your transactions were downloaded.')
+    await user.click(screen.getByRole('button', { name: 'Delete my data' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('This took too long. Continue again to delete your data.')
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send confirmation code' })).not.toBeInTheDocument()
   })
 })

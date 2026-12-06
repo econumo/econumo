@@ -1377,7 +1377,7 @@
           "desktop_information": "Téléchargez un fichier contenant les transactions de vos comptes. Une fois que vous l’avez, vous pouvez supprimer vos données.",
           "action": "Télécharger mes transactions",
           "done": "Vos transactions ont été téléchargées.",
-          "desktop_done": "Le fichier a été enregistré dans votre dossier Téléchargements. Vérifiez qu’il s’y trouve avant de supprimer vos données.",
+          "desktop_done": "Le téléchargement a commencé. Vérifiez que le fichier a bien été enregistré avant de supprimer vos données.",
           "failed": "Le téléchargement de vos transactions a échoué.",
           "none": "Vous ne possédez aucun compte à exporter.",
           "skip": "Continuer sans le fichier"

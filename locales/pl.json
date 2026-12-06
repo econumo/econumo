@@ -1377,7 +1377,7 @@
           "desktop_information": "Pobierz plik z transakcjami z Twoich kont. Gdy go pobierzesz, możesz usunąć swoje dane.",
           "action": "Pobierz moje transakcje",
           "done": "Twoje transakcje zostały pobrane.",
-          "desktop_done": "Plik został zapisany w folderze Pobrane rzeczy. Sprawdź, czy tam jest, zanim usuniesz swoje dane.",
+          "desktop_done": "Pobieranie się rozpoczęło. Sprawdź, czy plik został zapisany, zanim usuniesz swoje dane.",
           "failed": "Nie udało się pobrać Twoich transakcji.",
           "none": "Nie masz własnych kont do wyeksportowania.",
           "skip": "Kontynuuj bez pliku"

@@ -49,14 +49,20 @@ const CONFIRM_TIMEOUT_MS = 30_000
 // The in-flight stamp is a heartbeat: it stays live only while refreshed.
 const IN_FLIGHT_HEARTBEAT_MS = 2_000
 
-// Only the app's own exception envelope proves the server answered after its
-// transaction rolled back; a proxy's 5xx or another body proves nothing.
-function isAppException(err: unknown): boolean {
+// Only the app's own 500 proves the server answered after its transaction
+// rolled back: httpx's exception envelope is {success:false, message, code:0}
+// (exceptionType only on the panic path) and, unlike every handled error, has
+// no errors key. A proxy's 5xx or another body proves nothing.
+function isAppServerError(err: unknown): boolean {
   if (!isAxiosError(err) || err.response?.status !== 500) {
     return false
   }
   const body: unknown = err.response.data
-  return typeof body === 'object' && body !== null && (body as { success?: unknown }).success === false && 'exceptionType' in body
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    return false
+  }
+  const envelope = body as { success?: unknown; code?: unknown }
+  return envelope.success === false && envelope.code === 0 && !('errors' in body)
 }
 
 function clearCleanupFlag(): void {
@@ -289,7 +295,7 @@ export function DeleteDataPage() {
       // An immediate deletion is one transaction, so the app's own 500 means it
       // rolled back: nothing happened, as with a refusal, but the confirmed
       // code is still usable, so the step stays.
-      if (immediate && isAppException(err)) {
+      if (immediate && isAppServerError(err)) {
         if (ownStamp !== null) {
           replaceDeletionCleanupIf(ownStamp, earlierFlag)
         }
@@ -402,7 +408,8 @@ export function DeleteDataPage() {
           ) : null}
           {requestError ? <p role="alert" className="text-sm text-destructive">{requestError}</p> : null}
           <Button type="submit" className="h-10 w-full font-normal lg:w-auto lg:min-w-44 lg:self-start" disabled={requestDeletion.isPending || !online}>
-            {desktop ? t('user.delete_data.code.action') : t('user.delete_data.form.submit.label')}
+            {/* once an answer carried a code, a restart continues the same way */}
+            {immediate ? t('user.delete_data.code.action') : t('user.delete_data.form.submit.label')}
           </Button>
         </form>
       ) : phase === 'code' ? (
@@ -513,8 +520,8 @@ export function DeleteDataPage() {
 
       <LoadingDialog
         open={requestDeletion.isPending}
-        // nothing is emailed on desktop
-        label={desktop ? t('common.loader.label') : t('user.change_email.loading.label')}
+        // nothing is emailed in the immediate flow
+        label={immediate ? t('common.loader.label') : t('user.change_email.loading.label')}
         // the dialog would hand focus back to the request's submit button, gone with step 1
         onCloseAutoFocus={(e) => {
           const next = codeInput.current ?? downloadButton.current

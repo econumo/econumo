@@ -1377,7 +1377,7 @@
           "desktop_information": "Descarga un archivo con las transacciones de tus cuentas. Cuando lo tengas, podrás eliminar tus datos.",
           "action": "Descargar mis transacciones",
           "done": "Se han descargado tus transacciones.",
-          "desktop_done": "El archivo se ha guardado en tu carpeta Descargas. Comprueba que está allí antes de eliminar tus datos.",
+          "desktop_done": "La descarga ha comenzado. Comprueba que el archivo se ha guardado antes de eliminar tus datos.",
           "failed": "No se pudieron descargar tus transacciones.",
           "none": "No tienes cuentas propias que exportar.",
           "skip": "Continuar sin el archivo"

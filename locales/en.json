@@ -1377,7 +1377,7 @@
           "desktop_information": "Download a file with the transactions of your accounts. You can delete your data once you have it.",
           "action": "Download my transactions",
           "done": "Your transactions were downloaded.",
-          "desktop_done": "The file was saved to your Downloads folder. Check that it is there before you delete your data.",
+          "desktop_done": "The download has started. Check that the file was saved before you delete your data.",
           "failed": "The download of your transactions failed.",
           "none": "You have no accounts of your own to export.",
           "skip": "Continue without the file"

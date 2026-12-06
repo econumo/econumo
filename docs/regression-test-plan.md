@@ -5226,20 +5226,25 @@ Run in the desktop app (`APP_MODE` is `desktop`); a server install must be uncha
       disabled until "Download my transactions" succeeded or, after a failed
       download, "Continue without the file" was clicked. After step 1 the
       focus is on "Download my transactions". After a download the line reads
-      "The file was saved to your Downloads folder. Check that it is there
-      before you delete your data." and the file is in Downloads. Above the
+      "The download has started. Check that the file was saved before you
+      delete your data." and the file is in Downloads. Above the
       button: "Your data is deleted right away. This cannot be undone in the
       app."
 - [ ] If more than 15 minutes pass between "Continue" and "Delete my data",
       the click returns to step 1 with "This took too long. Continue again to
-      delete your data." (no mention of a code); continuing again works.
+      delete your data." (no mention of a code); step 1's button reads
+      "Continue" and continuing again works.
 - [ ] The last step's wording follows the server's answer: a browser tab whose
       runtime config says server but that talks to a desktop backend (a code in
       the answer) still shows the immediate sentence, "Delete my data" and the
       deleted notice afterwards, never "Schedule deletion".
-- [ ] If the final "Delete my data" fails with the app's own server error, the
-      step stays with the message, the download and the unlocked button;
-      nothing was deleted, the app keeps working, and a second click deletes.
+- [ ] If the final "Delete my data" fails with the app's own server error (HTTP
+      500 "Internal Server Error", e.g. a failing wipe), the step stays with
+      the message, the download and the unlocked button; nothing was deleted,
+      the user is still listed, later requests keep working (no sign-out), and
+      a second click deletes. A proxy error (502/503/504) or no answer instead
+      keeps the local clean-up armed: if the deletion did happen, the next
+      request signs the window out to "Your data was deleted.".
 - [ ] A personal token of a desktop user cannot request the deletion
       (`request-user-deletion` answers 403 "Invalid credentials." and no code);
       the window's own session can.

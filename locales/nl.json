@@ -1345,7 +1345,7 @@
     "delete_data": {
       "menu_item": "Mijn gegevens verwijderen",
       "header": "Mijn gegevens verwijderen",
-      "desktop_expired": "Dit duurde te lang. Kies opnieuw “Doorgaan” om uw gegevens te verwijderen.",
+      "desktop_expired": "Dit duurde te lang. Kies opnieuw ‘Doorgaan’ om uw gegevens te verwijderen.",
       "explain": {
         "title": "Wat er wordt verwijderd",
         "what": "Hiermee worden uw rekeningen met hun transacties, uw budgetten, categorieën, begunstigden, tags en instellingen verwijderd.",
@@ -1377,7 +1377,7 @@
           "desktop_information": "Download een bestand met de transacties van uw rekeningen. Zodra u het hebt, kunt u uw gegevens verwijderen.",
           "action": "Mijn transacties downloaden",
           "done": "Uw transacties zijn gedownload.",
-          "desktop_done": "Het bestand is opgeslagen in uw map Downloads. Controleer of het er staat voordat u uw gegevens verwijdert.",
+          "desktop_done": "Het downloaden is gestart. Controleer of het bestand is opgeslagen voordat u uw gegevens verwijdert.",
           "failed": "Het downloaden van uw transacties is mislukt.",
           "none": "U hebt geen eigen rekeningen om te exporteren.",
           "skip": "Doorgaan zonder het bestand"

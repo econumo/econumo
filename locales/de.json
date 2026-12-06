@@ -1377,7 +1377,7 @@
           "desktop_information": "Laden Sie eine Datei mit den Transaktionen Ihrer Konten herunter. Sobald Sie sie haben, können Sie Ihre Daten löschen.",
           "action": "Meine Transaktionen herunterladen",
           "done": "Ihre Transaktionen wurden heruntergeladen.",
-          "desktop_done": "Die Datei wurde in Ihrem Ordner „Downloads“ gespeichert. Prüfen Sie, ob sie dort ist, bevor Sie Ihre Daten löschen.",
+          "desktop_done": "Der Download wurde gestartet. Prüfen Sie, ob die Datei gespeichert wurde, bevor Sie Ihre Daten löschen.",
           "failed": "Der Download Ihrer Transaktionen ist fehlgeschlagen.",
           "none": "Sie haben keine eigenen Konten zum Exportieren.",
           "skip": "Ohne die Datei fortfahren"
