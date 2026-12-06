@@ -44,10 +44,16 @@ come only from builds GitHub CI publishes through ship.
 - Makefile: `RELEASE_LDFLAGS` appends `-X …version.Analytics=$(ANALYTICS_STAMP)`, a plain
   assignment the environment cannot set; `ship-dist: override ANALYTICS_STAMP = on`
   (inherited by `release-binaries`, immune to a command-line value).
-- Guard: `.github/scripts/check-analytics-build.sh` boots a build and requires
-  `"PRODUCT_ANALYTICS":true` (a build with no key predates the gate and passes).
-  `ship-dist` runs it on the staged linux/amd64 binary before every ship publish, CI and
-  local; the release workflow runs it on the pushed image.
+- Guard: `.github/scripts/check-analytics-build.sh` boots a build (clean environment,
+  empty directory, free port) and requires `"PRODUCT_ANALYTICS":true` (an Econumo config
+  with no key predates the gate and passes). `ship-dist` runs it on the staged
+  linux/amd64 binary before every ship publish, CI and local; the release workflow runs
+  it on a locally loaded amd64 image before the multi-arch push.
+- Vite: the dev server never sends analytics; `vite preview` does not proxy the config,
+  so it gets the public/ fallback (off).
+- A local `SHIP_SKIP_BUILD` publish trusts the staged arm64 binary (only amd64 can be
+  booted here), and an explicit `make release-binaries ANALYTICS_STAMP=on` stamps on
+  request. Both are deliberate operator actions.
 - Known limits (accepted): a publish workflow dispatched from a ref older than this change
   runs the old definition and stamps nothing; a release cut from such a ref predates the
   SPA gate, so its analytics still flow. A tab whose config fetch failed and fell back to

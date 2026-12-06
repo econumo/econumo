@@ -2,34 +2,53 @@
 # Boots an official build and fails unless its /econumo-config.js serves
 # "PRODUCT_ANALYTICS":true. A build that lost its -X …version.Analytics=on
 # stamp still passes every unit test and would silently stop production
-# analytics, so the publish workflows run this on the artifact itself.
-# A build with no PRODUCT_ANALYTICS key at all predates the build gate (a
+# analytics, so publishing runs this on the artifact itself.
+# A config with no PRODUCT_ANALYTICS key at all predates the build gate (a
 # hotfix from an older release branch): its SPA sends analytics ungated, so
 # that passes with a notice.
 #
 #   check-analytics-build.sh <linux-amd64 binary>
-#   check-analytics-build.sh --image <image ref>
+#   check-analytics-build.sh --image <local image ref>
+#
+# The build runs with a clean environment in an empty directory, so neither a
+# developer's .env nor the publish step's credentials reach it.
 set -euo pipefail
 
-port=18181
+pid=""
+container=""
 dir=$(mktemp -d)
 cleanup() {
-  [ -z "${pid:-}" ] || kill "$pid" 2>/dev/null || true
-  [ -z "${container:-}" ] || docker rm -f "$container" >/dev/null 2>&1 || true
+  [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
+  [ -z "$container" ] || docker rm -f "$container" >/dev/null 2>&1 || true
   rm -rf "$dir"
 }
 trap cleanup EXIT
+
+port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 
 if [ "${1:-}" = "--image" ]; then
   container=$(docker run -d -p "127.0.0.1:${port}:80" \
     -e DATABASE_URL=sqlite:////app/var/db/check.db "$2")
 else
-  DATABASE_URL="sqlite:///${dir}/check.db" PORT="$port" "$1" serve -q >"$dir/log" 2>&1 &
+  bin=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+  chmod +x "$bin"
+  (cd "$dir" && exec env -i PATH=/usr/bin:/bin HOME="$dir" \
+    DATABASE_URL="sqlite:///${dir}/check.db" PORT="$port" "$bin" serve) >"$dir/log" 2>&1 &
   pid=$!
 fi
 
-for _ in $(seq 1 60); do
-  if body=$(curl -fsS "http://127.0.0.1:${port}/econumo-config.js" 2>/dev/null); then
+alive() {
+  if [ -n "$pid" ]; then
+    kill -0 "$pid" 2>/dev/null
+  else
+    [ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null)" = "true" ]
+  fi
+}
+
+for _ in $(seq 1 90); do
+  alive || break
+  if body=$(curl -fsS --max-time 5 "http://127.0.0.1:${port}/econumo-config.js" 2>/dev/null) &&
+    grep -q 'window.econumoConfig' <<<"$body"; then
     if grep -q '"PRODUCT_ANALYTICS":true' <<<"$body"; then
       echo "analytics stamp: on"
       exit 0
@@ -43,7 +62,10 @@ for _ in $(seq 1 60); do
   fi
   sleep 1
 done
-echo "::error::build did not answer on :${port}" >&2
-cat "$dir/log" 2>/dev/null >&2 || true
-[ -z "${container:-}" ] || docker logs "$container" >&2 || true
+echo "::error::build exited or did not serve its config on :${port}" >&2
+if [ -n "$pid" ]; then
+  cat "$dir/log" >&2 || true
+else
+  docker logs "$container" >&2 || true
+fi
 exit 1

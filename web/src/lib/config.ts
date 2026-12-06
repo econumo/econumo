@@ -219,7 +219,9 @@ export function isFeedbackEnabled(): boolean {
 // The Vite dev server proxies this config from whatever backend it fronts,
 // which may be a published build, so it never sends analytics either.
 export function isProductAnalyticsBuild(): boolean {
-  return import.meta.env.MODE !== 'development' && window.econumoConfig?.PRODUCT_ANALYTICS === true
+  // DEV is also true under vitest (mode "test"), which must exercise the gate.
+  const devServer = import.meta.env.DEV && import.meta.env.MODE !== 'test'
+  return !devServer && window.econumoConfig?.PRODUCT_ANALYTICS === true
 }
 
 export function isCustomApiAllowed(): boolean {

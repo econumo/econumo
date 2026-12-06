@@ -199,6 +199,36 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The tagged source may predate the check script: take it from this
+      # workflow's own commit.
+      - name: Checkout the analytics check
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .ci-tools
+          sparse-checkout: |
+            .github/scripts/check-analytics-build.sh
+          sparse-checkout-cone-mode: false
+
+      # Before anything is pushed: an image that lost its analytics stamp must
+      # not reach the release tags. The push below reuses this build's cache.
+      - name: Build the amd64 image for the analytics check
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deployment/docker/Dockerfile
+          target: prod
+          platforms: linux/amd64
+          load: true
+          tags: econumo-analytics-check:local
+          build-args: |
+            ECONUMO_VERSION=${{ needs.create-tag.outputs.version }}
+            ECONUMO_COMMIT=${{ steps.commit.outputs.sha }}
+            ECONUMO_ANALYTICS_BUILD=on
+
+      - name: Check the image's analytics stamp
+        run: bash .ci-tools/.github/scripts/check-analytics-build.sh --image econumo-analytics-check:local
+
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
@@ -212,23 +242,6 @@ jobs:
             ECONUMO_VERSION=${{ needs.create-tag.outputs.version }}
             ECONUMO_COMMIT=${{ steps.commit.outputs.sha }}
             ECONUMO_ANALYTICS_BUILD=on
-
-      # The tagged source may predate the check script: take it from this
-      # workflow's own commit. The image is already pushed, so a failure here
-      # flags the run rather than stopping the publish.
-      - name: Checkout the analytics check
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          path: .ci-tools
-          sparse-checkout: |
-            .github/scripts/check-analytics-build.sh
-          sparse-checkout-cone-mode: false
-
-      - name: Check the image's analytics stamp
-        env:
-          TAGS: ${{ needs.create-tag.outputs.tags }}
-        run: bash .ci-tools/.github/scripts/check-analytics-build.sh --image "${TAGS%%,*}"
 
   build-binaries:
     name: Build Release Binaries
