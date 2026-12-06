@@ -58,7 +58,7 @@ import type { TransactionType } from '@/api/dto/transaction'
 import { useFormErrors } from '@/hooks/useFormErrors'
 import { TransactionDatePicker } from './TransactionDatePicker'
 import { clearTransactionDraftOf, useTransactionDraft } from './transactionDraft'
-import { DESCRIPTION_MAX, noteCounter } from './note'
+import { clipNote, noteCounter } from './note'
 
 const TYPE_ORDER: TransactionType[] = ['income', 'transfer', 'expense']
 
@@ -547,8 +547,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
           className={`${cardFieldControlClass} min-h-16 max-h-48 resize-none overflow-y-auto`}
           placeholder={t('transactions.modal.form.description.placeholder')}
           value={form.description}
-          onChange={(e) => patch({ description: e.target.value })}
-          maxLength={DESCRIPTION_MAX}
+          onChange={(e) => patch({ description: clipNote(e.target.value) })}
         />
         {noteCounter(form.description) ? (
           <span className="self-end text-xs tabular-nums text-muted-foreground">{noteCounter(form.description)}</span>

@@ -20,6 +20,9 @@ func (s *Service) CreateRecurringTransaction(ctx context.Context, userID vo.Id, 
 	if err != nil {
 		return nil, err
 	}
+	if err := model.ValidateDescription(st.Description); err != nil {
+		return nil, err
+	}
 	sourceTxID, err := parseOptID(req.SourceTransactionId)
 	if err != nil {
 		return nil, err
@@ -134,9 +137,6 @@ func (s *Service) buildState(typAlias, accountID string, accountRecipID *string,
 	st.PayeeID = payee
 	st.TagID = tag
 	if description != nil {
-		if err := model.ValidateDescription(*description); err != nil {
-			return st, err
-		}
 		st.Description = *description
 	}
 	st.Schedule = sched

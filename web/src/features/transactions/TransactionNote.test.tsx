@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { DESCRIPTION_MAX, noteCounter, noteLines, shortenUrl, splitNote } from './note'
+import { clipNote, DESCRIPTION_MAX, noteCounter, noteLines, shortenUrl, splitNote } from './note'
 import { TransactionNote } from './TransactionNote'
 
 describe('shortenUrl', () => {
@@ -62,6 +62,29 @@ describe('splitNote', () => {
 
   it('returns plain text unchanged', () => {
     expect(splitNote('line one\nline two')).toEqual([{ text: 'line one\nline two' }])
+  })
+})
+
+describe('clipNote', () => {
+  it('counts an emoji as one character, like the server', () => {
+    const emoji = '😀'.repeat(DESCRIPTION_MAX)
+    expect(clipNote(emoji)).toBe(emoji)
+    expect(Array.from(clipNote(emoji + '😀x'))).toHaveLength(DESCRIPTION_MAX)
+    expect(noteCounter(emoji)).toBe(DESCRIPTION_MAX + ' / ' + DESCRIPTION_MAX)
+  })
+})
+
+describe('link label safety', () => {
+  it('keeps a path encoded when it would decode to a line break or bidi mark', () => {
+    expect(shortenUrl('https://e.co/%0Aamazon.ca')).toBe('e.co/%0Aamazon.ca')
+    expect(shortenUrl('https://e.co/%E2%80%AEgpj')).toBe('e.co/%E2%80%AEgpj')
+  })
+
+  it('keeps an apostrophe inside a link and drops a closing quote', () => {
+    expect(splitNote("https://en.wikipedia.org/wiki/Harper's_Bazaar")[0].url).toBe(
+      "https://en.wikipedia.org/wiki/Harper's_Bazaar",
+    )
+    expect(splitNote("'https://a.example/x'")[1].url).toBe('https://a.example/x')
   })
 })
 

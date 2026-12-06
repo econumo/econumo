@@ -1,4 +1,4 @@
-const URL_RE = /https?:\/\/[^\s<>"']+/gi
+const URL_RE = /https?:\/\/[^\s<>"]+/gi
 const MAX_LINK_TEXT = 40
 const BRACKETS: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
 
@@ -19,7 +19,7 @@ function trimTrailing(url: string): string {
     if (opener) {
       if (close[ch] <= open[opener]) break
       close[ch]--
-    } else if (!'.,;:!?'.includes(ch)) {
+    } else if (!'.,;:!?\''.includes(ch)) {
       break
     }
     end--
@@ -27,9 +27,14 @@ function trimTrailing(url: string): string {
   return url.slice(0, end)
 }
 
+// A decoded control, format (bidi) or whitespace character could break the
+// label into a fake second line or reorder it; such a path stays encoded.
+const UNSAFE_IN_LABEL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]/u
+
 function decode(text: string): string {
   try {
-    return decodeURI(text)
+    const decoded = decodeURI(text)
+    return UNSAFE_IN_LABEL.test(decoded) ? text : decoded
   } catch {
     return text
   }
@@ -74,11 +79,17 @@ export function noteLines(text: string): string[] {
   return text.split(/\r?\n/).filter((line) => line.trim() !== '')
 }
 
-// Matches model.DescriptionMaxRunes on the server. The textarea's maxLength
-// counts UTF-16 units, so an emoji uses two and the field never exceeds it.
+// Matches model.DescriptionMaxRunes on the server, counted the same way: in
+// code points, so an emoji is one character, not two UTF-16 units.
 export const DESCRIPTION_MAX = 2000
 const COUNTER_FROM = 1800
 
+export function clipNote(text: string): string {
+  const chars = Array.from(text)
+  return chars.length > DESCRIPTION_MAX ? chars.slice(0, DESCRIPTION_MAX).join('') : text
+}
+
 export function noteCounter(text: string): string | null {
-  return text.length >= COUNTER_FROM ? `${text.length} / ${DESCRIPTION_MAX}` : null
+  const length = Array.from(text).length
+  return length >= COUNTER_FROM ? length + ' / ' + DESCRIPTION_MAX : null
 }
