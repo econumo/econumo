@@ -231,6 +231,9 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		appimports.RateScopePreviewRule:     cfg.RateLimitPreviewRule,
 		// A background AI round trip per import batch; the job is skipped over the cap.
 		appimports.RateScopeSuggest: 30,
+		// One file-import classification (all its chunks share a run) asks
+		// the AI a few times; a handful of files per window is plenty.
+		appimports.RateScopeClassify: 20,
 		// Each onboarding classification is a paid AI round trip; Day 0 needs a handful.
 		apponboarding.RateScopeClassify: 20,
 		// The new category and account forms ask while the user types (after a
@@ -255,6 +258,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		appimports.RateScopeIngest:              true,
 		appimports.RateScopePreviewRule:         true,
 		appimports.RateScopeSuggest:             true,
+		appimports.RateScopeClassify:            true,
 		apponboarding.RateScopeClassify:         true,
 		apponboarding.RateScopeIcons:            true,
 		apponboarding.RateScopeSuggestIcon:      true,

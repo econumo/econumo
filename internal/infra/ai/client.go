@@ -298,18 +298,35 @@ type anthropicResponse struct {
 // Errors carry the HTTP status only: the response body may echo the prompt
 // (the user's payee strings) or the key, and errors end up in logs.
 func (c *Client) Complete(ctx context.Context, userID, system, user string, schema *Schema) (string, error) {
+	out, err := c.CompleteOnce(ctx, userID, system, user, schema)
+	if errors.Is(err, ErrSchemaRejected) {
+		return c.CompleteOnce(ctx, userID, system, user, nil)
+	}
+	return out, err
+}
+
+// ErrSchemaRejected: the endpoint answered 400 to a request carrying a reply
+// schema. The client sends none from then on; a retry without one is the
+// caller's to make.
+var ErrSchemaRejected = errors.New("ai: reply schema rejected")
+
+// CompleteOnce is Complete without the retry: exactly one request reaches the
+// provider, so a caller that must re-check consent before every request can
+// make the schema-less retry itself. A rejected schema returns
+// ErrSchemaRejected wrapping the *HTTPError.
+func (c *Client) CompleteOnce(ctx context.Context, userID, system, user string, schema *Schema) (string, error) {
 	if schema != nil && (!c.cfg.JSONSchema || c.noSchema.Load()) {
 		schema = nil
 	}
 	raw, status, err := c.send(ctx, userID, system, user, schema)
-	if err == nil && status == http.StatusBadRequest && schema != nil {
+	if err != nil {
+		return "", err
+	}
+	if status == http.StatusBadRequest && schema != nil {
 		if c.noSchema.CompareAndSwap(false, true) {
 			slog.Info("ai endpoint rejects reply schemas, sending prompts alone", "dialect", c.cfg.Dialect, "schema", schema.Name)
 		}
-		raw, status, err = c.send(ctx, userID, system, user, nil)
-	}
-	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %w", ErrSchemaRejected, &HTTPError{StatusCode: status, Dialect: c.dialect()})
 	}
 	if status/100 != 2 {
 		return "", &HTTPError{StatusCode: status, Dialect: c.dialect()}

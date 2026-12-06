@@ -21,7 +21,7 @@ func cCategories() (food, taxi, salary, archived model.ImportNamed) {
 func TestBuildClassifyPrompt_ExactKeys(t *testing.T) {
 	food, taxi, salary, archived := cCategories()
 	merchants := []classifyMerchant{{Key: "m1", Text: "COFFEE ROASTERS NYC"}, {Key: "m2", Text: "UBER TRIP"}}
-	sys, user, keys := buildClassifyPrompt(merchants, false, []model.ImportNamed{food, taxi, salary, archived}, true, "en")
+	sys, user, keys := buildClassifyPrompt(merchants, false, []model.ImportNamed{food, taxi, salary, archived}, nil, true, "en")
 	require.NotEmpty(t, sys)
 	require.Equal(t, keySet("language", "type", "categories", "categories[].key", "categories[].name",
 		"rows", "rows[].key", "rows[].text"), jsonKeyPaths(t, user))
@@ -40,7 +40,7 @@ func TestBuildClassifyPrompt_ExactKeys(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, taxi.ID, id)
 
-	_, user, _ = buildClassifyPrompt(merchants, false, nil, true, "ru")
+	_, user, _ = buildClassifyPrompt(merchants, false, nil, nil, true, "ru")
 	require.True(t, strings.Contains(user, `"categories":[]`))
 	require.Equal(t, keySet("language", "type", "categories", "rows", "rows[].key", "rows[].text"), jsonKeyPaths(t, user))
 }
@@ -50,13 +50,13 @@ func TestBuildClassifyPrompt_TypeStated(t *testing.T) {
 	all := []model.ImportNamed{food, taxi, salary}
 	merchants := []classifyMerchant{{Key: "m1", Text: "ACME PAYROLL"}}
 
-	_, user, _ := buildClassifyPrompt(merchants, true, all, false, "en")
+	_, user, _ := buildClassifyPrompt(merchants, true, all, nil, false, "en")
 	require.True(t, strings.Contains(user, `"type":"income"`))
 	require.True(t, strings.Contains(user, "Salary"))
 	require.False(t, strings.Contains(user, "Food"))
 	require.False(t, strings.Contains(user, "Taxi"))
 
-	_, user, _ = buildClassifyPrompt(merchants, false, all, false, "en")
+	_, user, _ = buildClassifyPrompt(merchants, false, all, nil, false, "en")
 	require.True(t, strings.Contains(user, `"type":"expense"`))
 	require.False(t, strings.Contains(user, "Salary"))
 }
@@ -64,8 +64,8 @@ func TestBuildClassifyPrompt_TypeStated(t *testing.T) {
 func TestBuildClassifyPrompt_NoNewWhenDisallowed(t *testing.T) {
 	food, _, _, _ := cCategories()
 	merchants := []classifyMerchant{{Key: "m1", Text: "SHELL"}}
-	off, _, _ := buildClassifyPrompt(merchants, false, []model.ImportNamed{food}, false, "en")
-	on, _, _ := buildClassifyPrompt(merchants, false, []model.ImportNamed{food}, true, "en")
+	off, _, _ := buildClassifyPrompt(merchants, false, []model.ImportNamed{food}, nil, false, "en")
+	on, _, _ := buildClassifyPrompt(merchants, false, []model.ImportNamed{food}, nil, true, "en")
 	require.True(t, strings.Contains(off, "New categories in this request: not allowed."))
 	require.True(t, strings.Contains(on, "New categories in this request: allowed."))
 	require.False(t, strings.Contains(off, "{{"))
@@ -79,7 +79,7 @@ func TestBuildClassifyPrompt_SchemaFitsStructuredOutputs(t *testing.T) {
 
 func TestParseClassifyReply(t *testing.T) {
 	food, taxi, _, _ := cCategories()
-	_, _, keys := buildClassifyPrompt(nil, false, []model.ImportNamed{food, taxi}, true, "en")
+	_, _, keys := buildClassifyPrompt(nil, false, []model.ImportNamed{food, taxi}, nil, true, "en")
 
 	reply := "```json\n" + `{"type":"expense","rows":[` +
 		`{"key":"m1","categoryKey":"C1 ","newCategory":null,"merchants":[" Starbucks ","starbucks",""],"wellKnown":true},` +
@@ -94,7 +94,7 @@ func TestParseClassifyReply(t *testing.T) {
 		`{"key":"m9","categoryKey":null,"newCategory":"` + strings.Repeat("я", 64) + `","merchants":[],"wellKnown":false},` +
 		`{"key":"  ","categoryKey":"c1","newCategory":null,"merchants":[],"wellKnown":false}` +
 		"]}\n```"
-	answers, unknown, err := parseClassifyReply(reply, keys, true)
+	answers, unknown, err := parseClassifyReply(reply, keys, nil, true)
 	require.NoError(t, err)
 	require.Equal(t, 1, unknown)
 	require.Equal(t, map[string]classifyAnswer{
@@ -109,20 +109,42 @@ func TestParseClassifyReply(t *testing.T) {
 		"m9": {NewCategory: strings.Repeat("я", 64)},
 	}, answers)
 
-	answers, unknown, err = parseClassifyReply(reply, keys, false)
+	answers, unknown, err = parseClassifyReply(reply, keys, nil, false)
 	require.NoError(t, err)
 	require.Equal(t, 1, unknown)
 	require.Equal(t, classifyAnswer{Merchants: []string{"Clinic"}}, answers["m3"])
 	require.Equal(t, classifyAnswer{}, answers["m6"])
 
-	answers, _, err = parseClassifyReply(`{"type":"income","rows":[]}`, keys, true)
+	answers, _, err = parseClassifyReply(`{"type":"income","rows":[]}`, keys, nil, true)
 	require.NoError(t, err)
 	require.Empty(t, answers)
 
 	for _, bad := range []string{"", "not json", `{"type":"expense"}`, `{"rows":"x"}`} {
-		_, _, err = parseClassifyReply(bad, keys, true)
+		_, _, err = parseClassifyReply(bad, keys, nil, true)
 		require.Error(t, err)
 	}
+}
+
+func TestClassifyPrompt_CoinedNames(t *testing.T) {
+	food, _, _, _ := cCategories()
+	merchants := []classifyMerchant{{Key: "m101", Text: "CVS"}}
+	_, user, keys := buildClassifyPrompt(merchants, false, []model.ImportNamed{food}, []string{"Health", "Travel"}, true, "en")
+	require.Equal(t, keySet("language", "type", "categories", "categories[].key", "categories[].name",
+		"rows", "rows[].key", "rows[].text"), jsonKeyPaths(t, user))
+	require.True(t, strings.Contains(user, `{"key":"c1","name":"Food"},{"key":"n1","name":"Health"},{"key":"n2","name":"Travel"}`))
+
+	reply := `{"type":"expense","rows":[{"key":"m101","categoryKey":" N2","newCategory":null,"merchants":[],"wellKnown":false},` +
+		`{"key":"m102","categoryKey":"n3","newCategory":null,"merchants":[],"wellKnown":false}]}`
+	answers, unknown, err := parseClassifyReply(reply, keys, []string{"Health", "Travel"}, true)
+	require.NoError(t, err)
+	require.Equal(t, 1, unknown)
+	require.Equal(t, "Travel", answers["m101"].NewCategory)
+	require.Equal(t, classifyAnswer{}, answers["m102"])
+
+	answers, unknown, err = parseClassifyReply(reply, keys, []string{"Health", "Travel"}, false)
+	require.NoError(t, err)
+	require.Equal(t, 2, unknown)
+	require.Equal(t, classifyAnswer{}, answers["m101"])
 }
 
 func TestBuildFilePayeeDecision_State(t *testing.T) {

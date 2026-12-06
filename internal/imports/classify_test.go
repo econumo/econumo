@@ -1,12 +1,20 @@
 package imports_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
+	"regexp"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/econumo/econumo/internal/imports"
+	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -239,5 +247,692 @@ func TestClassifyRowsResult_JSON(t *testing.T) {
 		`],"aiSkipped":"off","aiCapped":0,"canCreate":true}`
 	if string(got) != want {
 		t.Errorf("json =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// fileAns is the scripted chat answer for one merchant text of one type:
+// cat names an existing category (or a coined name) the prompt listed, and is
+// passed on as the key when the prompt did not list it.
+type fileAns struct {
+	cat, newCat string
+	merchants   []string
+	wellKnown   bool
+}
+
+type fileChoice struct {
+	payee      string // a candidate's name, or "none"
+	confidence float64
+}
+
+type fileAICall struct {
+	system, user, schema string
+	decision             bool
+	deadline             time.Time
+}
+
+// fileAI is a provider for classify-rows: CompleteOnce answers from answers by
+// "<type>:<merchant text>", Decide from choices by merchant text.
+type fileAI struct {
+	mu      sync.Mutex
+	calls   []fileAICall
+	answers map[string]fileAns
+	choices map[string]fileChoice
+	texts   map[string]string
+	errAt   map[int]error
+	onCall  func(n int)
+}
+
+func (f *fileAI) Complete(context.Context, string, string, string, *ai.Schema) (string, error) {
+	return "", errors.New("classify-rows must not call Complete: it retries without a guard")
+}
+
+func (f *fileAI) CompleteOnce(ctx context.Context, _, system, user string, schema *ai.Schema) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := len(f.calls)
+	deadline, _ := ctx.Deadline()
+	call := fileAICall{system: system, user: user, deadline: deadline}
+	if schema != nil {
+		call.schema = schema.Name
+	}
+	f.calls = append(f.calls, call)
+	if f.onCall != nil {
+		f.onCall(n)
+	}
+	if err := f.errAt[n]; err != nil {
+		return "", err
+	}
+	var p struct {
+		Type       string
+		Categories []struct{ Key, Name string }
+		Rows       []struct{ Key, Text string }
+	}
+	if err := json.Unmarshal([]byte(user), &p); err != nil {
+		return "", err
+	}
+	keyOf := map[string]string{}
+	for _, c := range p.Categories {
+		keyOf[c.Name] = c.Key
+	}
+	rows := []map[string]any{}
+	for _, r := range p.Rows {
+		f.texts[r.Key] = r.Text
+		a, ok := f.answers[p.Type+":"+r.Text]
+		if !ok {
+			continue
+		}
+		var catKey, newCat any
+		if a.cat != "" {
+			k, ok := keyOf[a.cat]
+			if !ok {
+				k = a.cat
+			}
+			catKey = k
+		}
+		if a.newCat != "" {
+			newCat = a.newCat
+		}
+		merchants := a.merchants
+		if merchants == nil {
+			merchants = []string{}
+		}
+		rows = append(rows, map[string]any{"key": r.Key, "categoryKey": catKey, "newCategory": newCat, "merchants": merchants, "wellKnown": a.wellKnown})
+	}
+	b, _ := json.Marshal(map[string]any{"type": p.Type, "rows": rows})
+	return string(b), nil
+}
+
+func (f *fileAI) Decide(_ context.Context, _ string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := len(f.calls)
+	raw, _ := json.Marshal(struct {
+		State     any                    `json:"state"`
+		Questions map[string]ai.Question `json:"questions"`
+	}{req.State, req.Questions})
+	var instructions []string
+	for _, q := range req.Questions {
+		instructions = append(instructions, q.Instructions)
+	}
+	f.calls = append(f.calls, fileAICall{system: strings.Join(instructions, "\n"), user: string(raw), schema: "decision", decision: true})
+	if f.onCall != nil {
+		f.onCall(n)
+	}
+	if err := f.errAt[n]; err != nil {
+		return nil, err
+	}
+	out := map[string]ai.Answer{}
+	for id, q := range req.Questions {
+		ch, ok := f.choices[f.texts[id]]
+		if !ok {
+			continue
+		}
+		choice := ch.payee
+		for k, name := range q.Criteria {
+			if name == ch.payee && ch.payee != "none" {
+				choice = k
+			}
+		}
+		out[id] = ai.Answer{Type: ai.QuestionChoice, Choice: choice, Confidence: ch.confidence}
+	}
+	return out, nil
+}
+
+func (f *fileAI) chats() []fileAICall {
+	var out []fileAICall
+	for _, c := range f.calls {
+		if !c.decision {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (f *fileAI) decisions() []fileAICall {
+	var out []fileAICall
+	for _, c := range f.calls {
+		if c.decision {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func classifyAISetup(t *testing.T) (*harness, *fileAI, fakeFacts) {
+	t.Helper()
+	h := setup(t)
+	f := &fileAI{answers: map[string]fileAns{}, choices: map[string]fileChoice{}, texts: map[string]string{}, errAt: map[int]error{}}
+	facts := fakeFacts{userA: {language: "en", timezone: "America/Los_Angeles"}, userB: {language: "de", timezone: "Europe/Berlin"}}
+	h.svc.SetSuggester(f, facts)
+	h.svc.SetDecider(f)
+	return h, f, facts
+}
+
+func (h *harness) withClassifyLimiter(l imports.AttemptLimiter, f *fileAI, facts fakeFacts) {
+	h.svc = imports.NewService(h.repo, h.accounts, h.conv, h.txns, h.txns, h.entities, l, h.db.TX, clock{now}, imports.DefaultMatcherConfig())
+	h.svc.SetSuggester(f, facts)
+	h.svc.SetDecider(f)
+}
+
+func classifyWith(t *testing.T, h *harness, caller string, account *string, opts model.ClassifyOptions, rows ...model.ClassifyRowInput) *model.ClassifyRowsResult {
+	t.Helper()
+	return classifyRun(t, h, caller, account, runID, opts, rows...)
+}
+
+func classifyRun(t *testing.T, h *harness, caller string, account *string, run string, opts model.ClassifyOptions, rows ...model.ClassifyRowInput) *model.ClassifyRowsResult {
+	t.Helper()
+	res, err := h.svc.ClassifyRows(context.Background(), vo.MustParseId(caller), model.ClassifyRowsRequest{AccountID: account, RunID: run, Options: opts, Rows: rows})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func expenseRow(key, text string) model.ClassifyRowInput {
+	return model.ClassifyRowInput{Key: key, Type: "expense", Text: text}
+}
+
+func incomeRow(key, text string) model.ClassifyRowInput {
+	return model.ClassifyRowInput{Key: key, Type: "income", Text: text}
+}
+
+var (
+	aiCategories = model.ClassifyOptions{AICategories: true}
+	aiPayees     = model.ClassifyOptions{AIPayees: true}
+	aiAll        = model.ClassifyOptions{AICategories: true, NewCategories: true, AIPayees: true, NewPayees: true}
+)
+
+func entityID(e *model.ClassifyEntity) string {
+	if e == nil || e.ID == nil {
+		return ""
+	}
+	return *e.ID
+}
+
+func TestClassify_AICategories(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	v := seedVocab(h, userA)
+	f.answers["expense:Starbucks"] = fileAns{cat: "Coffee", merchants: []string{"Starbucks"}, wellKnown: true}
+	res := classifyWith(t, h, userA, nil, aiCategories,
+		expenseRow("0", "Starbucks 123456"), expenseRow("1", "STARBUCKS 999999"), expenseRow("2", "Corner shop"), expenseRow("3", "123456"))
+	if res.AISkipped != "" || res.AICapped != 0 {
+		t.Fatalf("result = %+v", res)
+	}
+	for _, i := range []int{0, 1} {
+		c := res.Rows[i].Category
+		if entityID(c) != v.coffee || c.Name != "Coffee" || c.By != "ai" || c.IsNew {
+			t.Errorf("row %d category = %+v", i, c)
+		}
+		if res.Rows[i].Payee != nil {
+			t.Errorf("row %d payee = %+v without the payee option", i, res.Rows[i].Payee)
+		}
+	}
+	if res.Rows[2].Category != nil || res.Rows[3].Category != nil {
+		t.Errorf("unanswered rows = %+v %+v", res.Rows[2], res.Rows[3])
+	}
+	chats := f.chats()
+	if len(chats) != 1 || chats[0].schema != "import_file_classify" || len(f.decisions()) != 0 {
+		t.Fatalf("calls = %+v", f.calls)
+	}
+	if left := time.Until(chats[0].deadline); left < 70*time.Second || left > 75*time.Second {
+		t.Errorf("AI deadline in %v, want 75s", left)
+	}
+	var p struct{ Rows []struct{ Key, Text string } }
+	_ = json.Unmarshal([]byte(chats[0].user), &p)
+	if len(p.Rows) != 2 || p.Rows[0].Text != "Starbucks" || p.Rows[1].Text != "Corner shop" {
+		t.Errorf("merchants = %+v, want one per text", p.Rows)
+	}
+}
+
+func TestClassify_AICategoryTypeMismatch(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	seedVocab(h, userA)
+	f.answers["expense:Starbucks"] = fileAns{cat: "Refunds"}
+	f.answers["income:Payroll"] = fileAns{cat: "Coffee"}
+	res := classifyWith(t, h, userA, nil, aiCategories, expenseRow("0", "Starbucks"), incomeRow("1", "Payroll"))
+	if res.Rows[0].Category != nil || res.Rows[1].Category != nil {
+		t.Fatalf("rows = %+v", res.Rows)
+	}
+	chats := f.chats()
+	if len(chats) != 2 || strings.Contains(chats[0].user, "Refunds") || strings.Contains(chats[1].user, "Coffee") {
+		t.Fatalf("prompts = %+v", chats)
+	}
+}
+
+func TestClassify_RefundAndPurchaseSameMerchant(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	v := seedVocab(h, userA)
+	f.answers["expense:Amazon"] = fileAns{cat: "Coffee"}
+	f.answers["income:Amazon"] = fileAns{cat: "Refunds"}
+	res := classifyWith(t, h, userA, nil, aiCategories, expenseRow("0", "Amazon"), incomeRow("1", "Amazon"), expenseRow("2", "AMAZON"))
+	if entityID(res.Rows[0].Category) != v.coffee || entityID(res.Rows[2].Category) != v.coffee || entityID(res.Rows[1].Category) != v.refunds {
+		t.Fatalf("rows = %+v", res.Rows)
+	}
+	if n := len(f.chats()); n != 2 {
+		t.Fatalf("chat calls = %d, want one per type", n)
+	}
+}
+
+func TestClassify_NewCategoryOnlyWhenAllowed(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	seedVocab(h, userA)
+	f.answers["expense:CVS Pharmacy"] = fileAns{newCat: "Health"}
+	row := expenseRow("0", "CVS Pharmacy")
+	res := classifyWith(t, h, userA, nil, aiCategories, row)
+	if res.Rows[0].Category != nil || !strings.Contains(f.calls[0].system, "New categories in this request: not allowed.") {
+		t.Fatalf("without the option: %+v", res.Rows[0].Category)
+	}
+	res = classifyWith(t, h, userA, nil, model.ClassifyOptions{AICategories: true, NewCategories: true}, row)
+	c := res.Rows[0].Category
+	if c == nil || c.ID != nil || c.Name != "Health" || !c.IsNew || c.By != "ai" {
+		t.Fatalf("with the option: %+v", c)
+	}
+	if !strings.Contains(f.calls[1].system, "New categories in this request: allowed.") {
+		t.Error("the prompt must allow new categories")
+	}
+	// the create option alone does not ask the AI about categories
+	res = classifyWith(t, h, userA, nil, model.ClassifyOptions{NewCategories: true}, row)
+	if res.Rows[0].Category != nil || len(f.calls) != 2 || res.AISkipped != "off" {
+		t.Fatalf("create option alone: %+v, calls %d", res, len(f.calls))
+	}
+}
+
+func TestClassify_NewCategoryHiddenWithoutCreateRight(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	seedVocab(h, userB)
+	h.accounts.shared = true
+	f.answers["expense:CVS Pharmacy"] = fileAns{newCat: "Health"}
+	opts := model.ClassifyOptions{AICategories: true, NewCategories: true}
+	res := classifyWith(t, h, userA, strp(acctB), opts, expenseRow("0", "CVS Pharmacy"))
+	if res.CanCreate || res.Rows[0].Category != nil || !strings.Contains(f.calls[0].system, "not allowed") {
+		t.Fatalf("user-role member: %+v", res)
+	}
+	h.accounts.sharedAdmin = true
+	res = classifyWith(t, h, userA, strp(acctB), opts, expenseRow("0", "CVS Pharmacy"))
+	if c := res.Rows[0].Category; c == nil || c.Name != "Health" || !c.IsNew {
+		t.Fatalf("admin: %+v", c)
+	}
+}
+
+func TestClassify_NewCategoryReused(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	seedVocab(h, userA)
+	uid := vo.MustParseId(userA)
+	old := h.f.Category(fixture.Category{UserID: userA, Name: "Old stuff"})
+	h.entities.categories[uid] = append(h.entities.categories[uid], model.ImportNamed{ID: old, Name: "Old stuff", OwnerID: userA, Archived: true})
+	var rows []model.ClassifyRowInput
+	for i := 1; i <= 101; i++ {
+		rows = append(rows, expenseRow(fmt.Sprint(i), fmt.Sprintf("Shop %d", i)))
+	}
+	f.answers["expense:Shop 1"] = fileAns{newCat: "Health"}
+	f.answers["expense:Shop 2"] = fileAns{newCat: " health "}
+	f.answers["expense:Shop 3"] = fileAns{newCat: "old  STUFF"}
+	f.answers["expense:Shop 4"] = fileAns{newCat: "coffee"}
+	f.answers["expense:Shop 101"] = fileAns{cat: "Health"}
+	res := classifyWith(t, h, userA, nil, model.ClassifyOptions{AICategories: true, NewCategories: true}, rows...)
+	for _, i := range []int{0, 1, 100} {
+		if c := res.Rows[i].Category; c == nil || c.ID != nil || c.Name != "Health" || !c.IsNew {
+			t.Errorf("row %d category = %+v, want the new Health", i, c)
+		}
+	}
+	if c := res.Rows[2].Category; entityID(c) != old || c.IsNew || c.Name != "Old stuff" {
+		t.Errorf("archived name: %+v", c)
+	}
+	if c := res.Rows[3].Category; c == nil || c.IsNew || c.Name != "Coffee" {
+		t.Errorf("existing name: %+v", c)
+	}
+	chats := f.chats()
+	if len(chats) != 2 {
+		t.Fatalf("chat calls = %d, want two batches", len(chats))
+	}
+	if !strings.Contains(chats[1].user, `{"key":"n1","name":"Health"}`) || strings.Contains(chats[1].user, `"n2"`) || strings.Contains(chats[0].user, `"n1"`) {
+		t.Errorf("second batch prompt = %s", chats[1].user)
+	}
+}
+
+func TestClassify_RulesWinOverAI(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	v := seedVocab(h, userA)
+	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchField: "description", MatchValue: "blue bottle", CategoryID: v.coffee, PayeeID: v.payee})
+	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchField: "description", MatchValue: "sightglass", CategoryID: v.coffee})
+	f.answers["expense:BLUE BOTTLE"] = fileAns{cat: "Coffee"}
+	f.answers["expense:SIGHTGLASS"] = fileAns{newCat: "Cafes", merchants: []string{"Sightglass"}, wellKnown: true}
+	f.answers["expense:PHILZ"] = fileAns{cat: "Coffee"}
+	res := classifyWith(t, h, userA, nil, aiAll, expenseRow("0", "BLUE BOTTLE"), expenseRow("1", "SIGHTGLASS"), expenseRow("2", "PHILZ"))
+	if c := res.Rows[0].Category; c == nil || c.By != "rule" || res.Rows[0].Payee.By != "rule" {
+		t.Errorf("rule row = %+v", res.Rows[0])
+	}
+	r := res.Rows[1]
+	if r.Category == nil || r.Category.By != "rule" || entityID(r.Category) != v.coffee {
+		t.Errorf("rule category replaced: %+v", r.Category)
+	}
+	if r.Payee == nil || r.Payee.By != "ai" || r.Payee.Name != "Sightglass" || !r.Payee.IsNew {
+		t.Errorf("payee the rule left empty = %+v", r.Payee)
+	}
+	if c := res.Rows[2].Category; c == nil || c.By != "ai" {
+		t.Errorf("AI row = %+v", c)
+	}
+	if strings.Contains(f.calls[0].user, "BLUE BOTTLE") {
+		t.Error("a row the rules filled must not reach the AI")
+	}
+}
+
+func TestClassify_PayeeExactAndDecision(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	v := seedVocab(h, userA)
+	philz := h.payee(t, userA, "Philz Coffee")
+	h.payee(t, userA, "Philz Tea")
+	f.answers["expense:BLUE BOTTLE"] = fileAns{merchants: []string{"Blue Bottle"}}
+	f.answers["expense:PHILZ"] = fileAns{merchants: []string{"Philz"}, wellKnown: true}
+	f.choices["PHILZ"] = fileChoice{payee: "Philz Coffee", confidence: 0.9}
+	res := classifyWith(t, h, userA, nil, aiPayees, expenseRow("0", "BLUE BOTTLE 1234"), expenseRow("1", "PHILZ"))
+	if p := res.Rows[0].Payee; entityID(p) != v.payee || p.Name != "Blue Bottle" || p.By != "ai" || p.IsNew {
+		t.Errorf("exact payee = %+v", p)
+	}
+	if p := res.Rows[1].Payee; entityID(p) != philz || p.Name != "Philz Coffee" || p.By != "ai" {
+		t.Errorf("decided payee = %+v", p)
+	}
+	if res.Rows[0].Category != nil || res.Rows[1].Category != nil {
+		t.Error("categories without the category option")
+	}
+	if !strings.Contains(f.calls[0].user, `"categories":[]`) {
+		t.Errorf("a payee-only request sends no categories: %s", f.calls[0].user)
+	}
+	d := f.decisions()
+	if len(d) != 1 || strings.Contains(d[0].user, "Blue Bottle") || !strings.Contains(d[0].user, "Philz Tea") {
+		t.Fatalf("decisions = %+v", d)
+	}
+}
+
+func TestClassify_NewPayeeNoCandidates(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	f.answers["expense:STARBUCKS"] = fileAns{merchants: []string{"Starbucks"}, wellKnown: true}
+	f.answers["expense:CORNER CAFE"] = fileAns{merchants: []string{"Corner Cafe"}}
+	rows := []model.ClassifyRowInput{expenseRow("0", "STARBUCKS"), expenseRow("1", "CORNER CAFE")}
+	res := classifyWith(t, h, userA, nil, model.ClassifyOptions{AIPayees: true, NewPayees: true}, rows...)
+	if p := res.Rows[0].Payee; p == nil || p.ID != nil || p.Name != "Starbucks" || !p.IsNew || p.By != "ai" {
+		t.Errorf("well-known merchant = %+v", p)
+	}
+	if res.Rows[1].Payee != nil {
+		t.Errorf("a local merchant gets no new payee: %+v", res.Rows[1].Payee)
+	}
+	if len(f.decisions()) != 0 {
+		t.Error("no candidates, no decision")
+	}
+	if res = classifyWith(t, h, userA, nil, aiPayees, rows...); res.Rows[0].Payee != nil {
+		t.Errorf("without the create option: %+v", res.Rows[0].Payee)
+	}
+}
+
+func TestClassify_NewPayeeLowConfidence(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	h.payee(t, userA, "Starbucks Reserve")
+	f.answers["expense:STARBUCKS"] = fileAns{merchants: []string{"Starbucks"}, wellKnown: true}
+	opts := model.ClassifyOptions{AIPayees: true, NewPayees: true}
+	f.choices["STARBUCKS"] = fileChoice{payee: "none", confidence: 0.3}
+	if res := classifyWith(t, h, userA, nil, opts, expenseRow("0", "STARBUCKS")); res.Rows[0].Payee != nil {
+		t.Fatalf("an unsure none: %+v", res.Rows[0].Payee)
+	}
+	f.choices["STARBUCKS"] = fileChoice{payee: "none", confidence: 0.9}
+	if res := classifyWith(t, h, userA, nil, opts, expenseRow("0", "STARBUCKS")); res.Rows[0].Payee == nil || res.Rows[0].Payee.Name != "Starbucks" || !res.Rows[0].Payee.IsNew {
+		t.Fatalf("a confident none: %+v", res.Rows[0].Payee)
+	}
+}
+
+func TestClassify_OwnerOptedOut(t *testing.T) {
+	for name, fact := range map[string]ownerFact{"ai off": {aiOff: true}, "readonly": {readonly: true}, "fill off": {fillOff: true}} {
+		t.Run(name, func(t *testing.T) {
+			h, f, facts := classifyAISetup(t)
+			v := seedVocab(h, userB)
+			h.f.ImportRule(fixture.ImportRule{UserID: userB, MatchField: "description", MatchValue: "bottle", CategoryID: v.coffee})
+			h.accounts.shared = true
+			facts[userB] = fact
+			f.answers["expense:PHILZ"] = fileAns{cat: "Coffee"}
+			res := classifyWith(t, h, userA, strp(acctB), aiAll, expenseRow("0", "Blue Bottle"), expenseRow("1", "PHILZ"))
+			if len(f.calls) != 0 || res.AISkipped != "off" || res.Rows[1].Category != nil {
+				t.Fatalf("calls = %d, result = %+v", len(f.calls), res)
+			}
+			if entityID(res.Rows[0].Category) != v.coffee {
+				t.Errorf("rules still apply: %+v", res.Rows[0].Category)
+			}
+		})
+	}
+}
+
+func TestClassify_CallerOptedOut(t *testing.T) {
+	h, f, facts := classifyAISetup(t)
+	seedVocab(h, userB)
+	h.accounts.shared = true
+	facts[userA] = ownerFact{aiOff: true}
+	f.answers["expense:PHILZ"] = fileAns{cat: "Coffee"}
+	res := classifyWith(t, h, userA, strp(acctB), aiAll, expenseRow("0", "PHILZ"))
+	if len(f.calls) != 0 || res.AISkipped != "off" {
+		t.Fatalf("shared account: calls = %d, result = %+v", len(f.calls), res)
+	}
+	res = classifyWith(t, h, userA, nil, aiAll, expenseRow("0", "PHILZ"))
+	if len(f.calls) != 0 || res.AISkipped != "off" {
+		t.Fatalf("own account: calls = %d, result = %+v", len(f.calls), res)
+	}
+}
+
+func TestClassify_SuggestFillOff(t *testing.T) {
+	h, f, facts := classifyAISetup(t)
+	seedVocab(h, userA)
+	facts[userA] = ownerFact{language: "en", fillOff: true}
+	f.answers["expense:PHILZ"] = fileAns{cat: "Coffee"}
+	res := classifyWith(t, h, userA, nil, aiAll, expenseRow("0", "PHILZ"))
+	if len(f.calls) != 0 || res.AISkipped != "off" || res.Rows[0].Category != nil {
+		t.Fatalf("calls = %d, result = %+v", len(f.calls), res)
+	}
+}
+
+func TestClassify_SwitchOffBetweenCalls(t *testing.T) {
+	h, f, facts := classifyAISetup(t)
+	v := seedVocab(h, userA)
+	h.payee(t, userA, "Philz Coffee")
+	h.payee(t, userA, "Philz Tea")
+	f.answers["expense:PHILZ"] = fileAns{cat: "Coffee", merchants: []string{"Philz"}}
+	f.answers["income:ACME PAYROLL"] = fileAns{cat: "Refunds"}
+	f.choices["PHILZ"] = fileChoice{payee: "Philz Coffee", confidence: 0.9}
+	f.onCall = func(n int) {
+		if n == 0 {
+			facts[userA] = ownerFact{fillOff: true}
+		}
+	}
+	res := classifyWith(t, h, userA, nil, aiAll, expenseRow("0", "PHILZ"), incomeRow("1", "ACME PAYROLL"))
+	if len(f.calls) != 1 {
+		t.Fatalf("calls = %+v, want only the first", f.calls)
+	}
+	if entityID(res.Rows[0].Category) != v.coffee {
+		t.Errorf("the answer received is kept: %+v", res.Rows[0].Category)
+	}
+	if res.Rows[0].Payee != nil || res.Rows[1].Category != nil || res.AISkipped != "off" {
+		t.Errorf("result = %+v", res)
+	}
+}
+
+func TestClassify_SchemaRetryGuarded(t *testing.T) {
+	rejected := fmt.Errorf("%w: %w", ai.ErrSchemaRejected, &ai.HTTPError{StatusCode: 400, Dialect: "openai"})
+	t.Run("retried without the schema", func(t *testing.T) {
+		h, f, _ := classifyAISetup(t)
+		v := seedVocab(h, userA)
+		f.answers["expense:PHILZ"] = fileAns{cat: "Coffee"}
+		f.errAt[0] = rejected
+		res := classifyWith(t, h, userA, nil, aiCategories, expenseRow("0", "PHILZ"))
+		if len(f.calls) != 2 || f.calls[0].schema != "import_file_classify" || f.calls[1].schema != "" || f.calls[0].user != f.calls[1].user {
+			t.Fatalf("calls = %+v", f.calls)
+		}
+		if entityID(res.Rows[0].Category) != v.coffee || res.AISkipped != "" {
+			t.Fatalf("result = %+v", res)
+		}
+	})
+	t.Run("switched off before the retry", func(t *testing.T) {
+		h, f, facts := classifyAISetup(t)
+		seedVocab(h, userA)
+		f.answers["expense:PHILZ"] = fileAns{cat: "Coffee"}
+		f.errAt[0] = rejected
+		f.onCall = func(n int) { facts[userA] = ownerFact{aiOff: true} }
+		res := classifyWith(t, h, userA, nil, aiCategories, expenseRow("0", "PHILZ"))
+		if len(f.calls) != 1 || res.AISkipped != "off" || res.Rows[0].Category != nil {
+			t.Fatalf("calls = %d, result = %+v", len(f.calls), res)
+		}
+	})
+}
+
+func TestClassify_RateLimitedOncePerRun(t *testing.T) {
+	h, f, facts := classifyAISetup(t)
+	seedVocab(h, userA)
+	l := &countingLimiter{allow: map[string]int{}, reserve: map[string]int{}}
+	h.withClassifyLimiter(l, f, facts)
+	f.answers["expense:PHILZ"] = fileAns{cat: "Coffee"}
+	classifyWith(t, h, userA, nil, aiCategories, expenseRow("0", "PHILZ"))
+	classifyWith(t, h, userA, nil, aiCategories, expenseRow("1", "SIGHTGLASS"))
+	if l.allow[imports.RateScopeClassify] != 1 || l.reserve[imports.RateScopeClassify] != 1 || len(f.calls) != 2 {
+		t.Fatalf("one run: allow %d, reserve %d, calls %d", l.allow[imports.RateScopeClassify], l.reserve[imports.RateScopeClassify], len(f.calls))
+	}
+	classifyRun(t, h, userA, nil, "0b000000-0000-0000-0000-000000000002", aiCategories, expenseRow("0", "PHILZ"))
+	if l.reserve[imports.RateScopeClassify] != 2 {
+		t.Fatalf("a new run counts: reserve %d", l.reserve[imports.RateScopeClassify])
+	}
+	// nothing to ask counts nothing
+	classifyRun(t, h, userA, nil, "0b000000-0000-0000-0000-000000000003", aiCategories, expenseRow("0", "123456"))
+	classifyRun(t, h, userA, nil, "0b000000-0000-0000-0000-000000000004", model.ClassifyOptions{}, expenseRow("0", "PHILZ"))
+	if l.reserve[imports.RateScopeClassify] != 2 {
+		t.Fatalf("requests without an AI call count: reserve %d", l.reserve[imports.RateScopeClassify])
+	}
+
+	h.withClassifyLimiter(denyScope(imports.RateScopeClassify), f, facts)
+	before := len(f.calls)
+	res := classifyRun(t, h, userA, nil, "0b000000-0000-0000-0000-000000000005", aiCategories, expenseRow("0", "PHILZ"))
+	if res.AISkipped != "limited" || len(f.calls) != before || res.Rows[0].Category != nil {
+		t.Fatalf("over the limit: %+v", res)
+	}
+}
+
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	return &buf
+}
+
+func TestClassify_AIFailureKeepsRules(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	v := seedVocab(h, userA)
+	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchField: "description", MatchValue: "bottle", CategoryID: v.coffee})
+	f.answers["expense:PHILZ"] = fileAns{cat: "Coffee"}
+	f.answers["income:ACME"] = fileAns{cat: "Refunds"}
+	f.errAt[1] = &ai.HTTPError{StatusCode: 500, Dialect: "openai"}
+	logs := captureLog(t)
+	res := classifyWith(t, h, userA, nil, aiCategories, expenseRow("0", "Blue Bottle"), expenseRow("1", "PHILZ"), incomeRow("2", "ACME"))
+	if res.AISkipped != "failed" {
+		t.Fatalf("aiSkipped = %q", res.AISkipped)
+	}
+	if c := res.Rows[0].Category; c == nil || c.By != "rule" {
+		t.Errorf("rule row = %+v", c)
+	}
+	if c := res.Rows[1].Category; c == nil || c.By != "ai" {
+		t.Errorf("the answer received before the failure = %+v", c)
+	}
+	if res.Rows[2].Category != nil {
+		t.Errorf("failed call's row = %+v", res.Rows[2].Category)
+	}
+	out := logs.String()
+	if !strings.Contains(out, "level=WARN") || !strings.Contains(out, "err_type=*ai.HTTPError") || !strings.Contains(out, "status=500") {
+		t.Errorf("log = %s", out)
+	}
+
+	f.errAt = map[int]error{len(f.calls): context.DeadlineExceeded}
+	res = classifyWith(t, h, userA, nil, aiCategories, expenseRow("0", "Blue Bottle"), expenseRow("1", "PHILZ"))
+	if res.AISkipped != "failed" || res.Rows[0].Category == nil || res.Rows[1].Category != nil {
+		t.Errorf("timeout: %+v", res)
+	}
+}
+
+func TestClassify_MerchantCap(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	seedVocab(h, userA)
+	var rows []model.ClassifyRowInput
+	for i := 1; i <= 301; i++ {
+		rows = append(rows, expenseRow(fmt.Sprint(i), fmt.Sprintf("Shop %d", i)))
+	}
+	rows = append(rows, expenseRow("again", "SHOP 301"), incomeRow("income", "shop 1"), expenseRow("blank", "123456"))
+	res := classifyWith(t, h, userA, nil, aiCategories, rows...)
+	if res.AICapped != 2 || res.AISkipped != "" {
+		t.Fatalf("aiCapped = %d, aiSkipped = %q", res.AICapped, res.AISkipped)
+	}
+	chats := f.chats()
+	if len(chats) != 4 {
+		t.Fatalf("chat calls = %d, want 3 expense batches and 1 income", len(chats))
+	}
+	total := 0
+	for _, c := range chats {
+		var p struct{ Rows []struct{ Text string } }
+		_ = json.Unmarshal([]byte(c.user), &p)
+		if len(p.Rows) > 100 {
+			t.Errorf("a call carries %d merchants", len(p.Rows))
+		}
+		for _, r := range p.Rows {
+			if strings.EqualFold(r.Text, "Shop 301") {
+				t.Error("a merchant beyond the cap reached the AI")
+			}
+		}
+		total += len(p.Rows)
+	}
+	if total != 301 {
+		t.Errorf("merchants asked = %d, want 300 expense and 1 income", total)
+	}
+}
+
+func TestClassify_ProviderPayloadSanitized(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	seedVocab(h, userA)
+	h.payee(t, userA, "Philz Coffee")
+	h.payee(t, userA, "Philz Tea")
+	f.answers["expense:PHILZ CARD"] = fileAns{cat: "Coffee", merchants: []string{"Philz"}}
+	f.answers["expense:Sightglass"] = fileAns{newCat: "Cafes", merchants: []string{"Sightglass"}, wellKnown: true}
+	f.choices["PHILZ CARD"] = fileChoice{payee: "Philz Coffee", confidence: 0.9}
+	row := model.ClassifyRowInput{Key: "1", Type: "expense", Text: "secret memo text", Payee: strp("Sightglass 4321")}
+	res := classifyWith(t, h, userA, nil, aiAll,
+		expenseRow("0", "PHILZ 12.50 bob@example.com 2026-11-03 CARD 123456"), row, incomeRow("2", "Payroll (USD 1,200.00)"))
+	if res.Rows[0].Payee == nil || res.Rows[1].Category == nil {
+		t.Fatalf("result = %+v", res)
+	}
+	if len(f.decisions()) != 1 || len(f.chats()) != 2 {
+		t.Fatalf("calls = %+v", f.calls)
+	}
+	uuid := regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+	for i, c := range f.calls {
+		for _, text := range []string{c.system, c.user} {
+			for _, banned := range []string{"12.50", "bob@example.com", "example.com", "2026-11-03", "123456", "4321", "secret memo", "1,200.00", "1,200", "America/Los_Angeles", "Los_Angeles", `"timezone"`, "a@example.test"} {
+				if strings.Contains(text, banned) {
+					t.Errorf("call %d carries %q: %s", i, banned, text)
+				}
+			}
+			if uuid.MatchString(text) {
+				t.Errorf("call %d carries an id: %s", i, text)
+			}
+		}
+	}
+}
+
+func TestClassify_NoRowTextInLogs(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	seedVocab(h, userA)
+	f.answers["expense:PHILZ CARD"] = fileAns{cat: "Nonexistent"}
+	logs := captureLog(t)
+	classifyWith(t, h, userA, nil, aiAll, expenseRow("0", "PHILZ CARD 12.50"), incomeRow("1", "ACME PAYROLL"))
+	f.errAt = map[int]error{len(f.calls): &ai.HTTPError{StatusCode: 502, Dialect: "openai"}}
+	classifyWith(t, h, userA, nil, aiAll, expenseRow("0", "PHILZ CARD 12.50"))
+	out := logs.String()
+	if !strings.Contains(out, "ai reply named unknown keys") || !strings.Contains(out, "import classify failed") {
+		t.Fatalf("log = %s", out)
+	}
+	for _, banned := range []string{"PHILZ", "Philz", "ACME", "Nonexistent", "12.50"} {
+		if strings.Contains(out, banned) {
+			t.Errorf("log carries %q: %s", banned, out)
+		}
 	}
 }

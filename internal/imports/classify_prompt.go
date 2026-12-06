@@ -32,10 +32,12 @@ var classifySchema = &ai.Schema{Name: "import_file_classify", JSON: json.RawMess
 	`"required":["key","categoryKey","newCategory","merchants","wellKnown"],"additionalProperties":false}}},"required":["type","rows"],"additionalProperties":false}`)}
 
 // buildClassifyPrompt asks about the merchants of one type: the active
-// categories of that type under short keys (c1, c2, ...). A merchant carries
+// categories of that type under short keys (c1, c2, ...), then the new names
+// earlier batches of the request coined for that type (n1, n2, ...), so a
+// later batch reuses them instead of coining a near twin. A merchant carries
 // only its sanitized text; whether new categories may be proposed is stated in
 // the system prompt, since the payload is the allowlist.
-func buildClassifyPrompt(merchants []classifyMerchant, income bool, categories []model.ImportNamed, allowNew bool, language string) (system, user string, keys *ai.Keys) {
+func buildClassifyPrompt(merchants []classifyMerchant, income bool, categories []model.ImportNamed, coined []string, allowNew bool, language string) (system, user string, keys *ai.Keys) {
 	type named struct {
 		Key  string `json:"key"`
 		Name string `json:"name"`
@@ -60,6 +62,9 @@ func buildClassifyPrompt(merchants []classifyMerchant, income bool, categories [
 			payload.Categories = append(payload.Categories, named{Key: keys.Key(c.ID), Name: c.Name})
 		}
 	}
+	for i, name := range coined {
+		payload.Categories = append(payload.Categories, named{Key: coinedKey(i), Name: name})
+	}
 	for _, m := range merchants {
 		payload.Rows = append(payload.Rows, promptRow{Key: m.Key, Text: m.Text})
 	}
@@ -71,12 +76,15 @@ func buildClassifyPrompt(merchants []classifyMerchant, income bool, categories [
 	return strings.ReplaceAll(prompts.ClassifyFile, "{{newCategories}}", mode), string(b), keys
 }
 
+func coinedKey(i int) string { return "n" + strconv.Itoa(i+1) }
+
 // parseClassifyReply keys the answers by merchant key; a repeated key keeps its
-// first row. An existing category wins over a new name; a category key the
-// request never issued is counted and drops the row's category entirely, as
-// the model misread the list. A new name is kept only when allowed and the
-// category feature would take it.
-func parseClassifyReply(reply string, keys *ai.Keys, allowNew bool) (map[string]classifyAnswer, int, error) {
+// first row. An existing category wins over a new name; a coined name's key
+// (buildClassifyPrompt) answers that name as the row's new category. A
+// category key the request never issued is counted and drops the row's
+// category entirely, as the model misread the list. A new name is kept only
+// when allowed and the category feature would take it.
+func parseClassifyReply(reply string, keys *ai.Keys, coined []string, allowNew bool) (map[string]classifyAnswer, int, error) {
 	var out struct {
 		Rows []struct {
 			Key         string   `json:"key"`
@@ -100,6 +108,8 @@ func parseClassifyReply(reply string, keys *ai.Keys, allowNew bool) (map[string]
 		if strings.TrimSpace(r.CategoryKey) != "" {
 			if id, ok := keys.ID(r.CategoryKey); ok {
 				a.CategoryID = id
+			} else if name, ok := coinedName(r.CategoryKey, coined); ok && allowNew {
+				a.NewCategory = name
 			} else {
 				unknown++
 			}
@@ -112,6 +122,16 @@ func parseClassifyReply(reply string, keys *ai.Keys, allowNew bool) (map[string]
 		answers[k] = a
 	}
 	return answers, unknown, nil
+}
+
+func coinedName(key string, coined []string) (string, bool) {
+	k := strings.ToLower(strings.TrimSpace(key))
+	for i, name := range coined {
+		if coinedKey(i) == k {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 // filePayeeItem is one merchant with payee candidates; Key is its merchant key,
