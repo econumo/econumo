@@ -11,8 +11,8 @@ func TestPromptFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 9 {
-		t.Fatalf("want 9 prompt files, got %d", len(entries))
+	if len(entries) != 10 {
+		t.Fatalf("want 10 prompt files, got %d", len(entries))
 	}
 	for _, e := range entries {
 		if strings.TrimSpace(load(e.Name())) == "" {
@@ -32,7 +32,8 @@ func TestPlaceholdersSubstituted(t *testing.T) {
 			t.Errorf("%s keeps a placeholder", name)
 		}
 	}
-	// The decision instructions are filled for each item they ask about.
+	// The decision instructions are filled for each item they ask about, and
+	// ClassifyFile once per request.
 	for name, tc := range map[string]struct {
 		text         string
 		placeholders []string
@@ -42,6 +43,7 @@ func TestPlaceholdersSubstituted(t *testing.T) {
 		"CategoryIcons": {CategoryIcons, []string{"{{key}}", "{{name}}"}},
 		"AccountIcons":  {AccountIcons, []string{"{{key}}", "{{name}}"}},
 		"EnvelopeIcons": {EnvelopeIcons, []string{"{{key}}", "{{name}}"}},
+		"ClassifyFile":  {ClassifyFile, []string{"{{newCategories}}"}},
 	} {
 		rest := tc.text
 		for _, p := range tc.placeholders {
