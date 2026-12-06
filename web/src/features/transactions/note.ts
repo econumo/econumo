@@ -64,3 +64,9 @@ export function splitNote(text: string): { text: string; url?: string }[] {
   if (last < text.length) parts.push({ text: text.slice(last) })
   return parts
 }
+
+// One paragraph per line; the gap between paragraphs stands in for blank lines,
+// so a note typed with blank lines between items does not double the space.
+export function noteLines(text: string): string[] {
+  return text.split(/\r?\n/).filter((line) => line.trim() !== '')
+}

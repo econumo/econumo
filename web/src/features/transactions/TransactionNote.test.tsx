@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { shortenUrl, splitNote } from './note'
+import { noteLines, shortenUrl, splitNote } from './note'
 import { TransactionNote } from './TransactionNote'
 
 describe('shortenUrl', () => {
@@ -54,11 +54,17 @@ describe('splitNote', () => {
   })
 })
 
+describe('noteLines', () => {
+  it('drops blank lines so the paragraph gap is not doubled', () => {
+    expect(noteLines('one\n\n  \ntwo\r\nthree')).toEqual(['one', 'two', 'three'])
+  })
+})
+
 describe('TransactionNote', () => {
   it('keeps line breaks and links to the full address', () => {
     render(<TransactionNote text={'Nose sucker\nhttps://www.amazon.ca/dp/B0HDT5NGY7?ref=x'} />)
     const note = screen.getByTestId('transaction-note')
-    expect(note.textContent).toBe('Nose sucker\namazon.ca/dp/B0HDT5NGY7')
+    expect([...note.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['Nose sucker', 'amazon.ca/dp/B0HDT5NGY7'])
     expect(note.className).toContain('whitespace-pre-wrap')
     const link = screen.getByRole('link', { name: 'amazon.ca/dp/B0HDT5NGY7' })
     expect(link.getAttribute('href')).toBe('https://www.amazon.ca/dp/B0HDT5NGY7?ref=x')

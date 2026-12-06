@@ -829,7 +829,8 @@ navigation (single-pane vs sidebar).
       pasted shop links on separate lines): saves on SQLite and PostgreSQL
       alike (no Internal Server Error, nothing in the Inbox's "Not saved"),
       and the same for a recurring payment's note. The account list shows at most two lines of it; the
-      preview's Notes card keeps the line breaks, scrolls inside the card
+      preview's Notes card shows each line as its own paragraph with a blank
+      line between them (typed blank lines add no more), scrolls inside the card
       when taller than about 10 lines, and shows each link shortened
       (`amazon.ca/dp/B09HV6VS38`) as a tappable link opening the full
       address in a new tab.
