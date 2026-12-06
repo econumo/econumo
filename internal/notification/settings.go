@@ -9,7 +9,7 @@ import (
 )
 
 func (s *Service) GetSettings(ctx context.Context, userID vo.Id) (*model.NotificationSettings, error) {
-	enabled, days, hour, err := s.users.NotifySettings(ctx, userID)
+	ns, err := s.users.NotifySettings(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -18,7 +18,9 @@ func (s *Service) GetSettings(ctx context.Context, userID vo.Id) (*model.Notific
 		return nil, err
 	}
 	return &model.NotificationSettings{
-		LowBalance: model.LowBalanceSettings{Enabled: enabled, Days: days, Hour: hour},
+		Range:      model.NotificationRange{From: ns.From, To: ns.To},
+		LowBalance: model.NotificationToggle{Enabled: ns.LowBalance},
+		Inbox:      model.NotificationToggle{Enabled: ns.Inbox},
 		Telegram:   tg,
 	}, nil
 }
@@ -27,7 +29,7 @@ func (s *Service) UpdateSettings(ctx context.Context, userID vo.Id, req model.Up
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
-	if err := s.users.UpdateNotifySettings(ctx, userID, req.Enabled, req.Days, req.Hour); err != nil {
+	if err := s.users.UpdateNotifySettings(ctx, userID, req.Settings()); err != nil {
 		return nil, err
 	}
 	return s.GetSettings(ctx, userID)

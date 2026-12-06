@@ -16,7 +16,6 @@ const (
 	// half-entered change (an expense before its matching transfer in) never
 	// warns.
 	candidateConfirmation = 4 * time.Minute
-	windowEndHour         = 22
 )
 
 type identity struct {
@@ -37,7 +36,8 @@ type uncoveredOn struct {
 // recipientView is one reconciliation's clock and rule for one warned user.
 type recipientView struct {
 	enabled bool
-	hour    int
+	from    int
+	to      int
 	loc     *time.Location
 	today   time.Time
 	until   time.Time
@@ -45,15 +45,16 @@ type recipientView struct {
 
 func (v recipientView) inWindow(now time.Time) bool {
 	h := now.In(v.loc).Hour()
-	return h >= v.hour && h < windowEndHour
+	return h >= v.from && h < v.to
 }
 
-// localDay returns today and the window end as calendar midnights in the
-// repo's wall clock (UTC-typed, like spent_at), from the user's local date.
-func localDay(now time.Time, loc *time.Location, days int) (today, until time.Time) {
+// localDay returns today and the projection window end as calendar midnights
+// in the repo's wall clock (UTC-typed, like spent_at), from the user's local
+// date.
+func localDay(now time.Time, loc *time.Location) (today, until time.Time) {
 	y, m, d := now.In(loc).Date()
 	today = time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-	return today, today.AddDate(0, 0, days+1)
+	return today, today.AddDate(0, 0, model.NotifyLookAheadDays+1)
 }
 
 // localWallClock re-types a real instant (created_at) as the user's local
@@ -148,7 +149,7 @@ func (s *Service) readInputs(ctx context.Context, userID vo.Id, now time.Time, o
 	if err != nil {
 		return recipientView{}, nil, err
 	}
-	enabled, days, hour, err := s.users.NotifySettings(ctx, userID)
+	ns, err := s.users.NotifySettings(ctx, userID)
 	if err != nil {
 		return recipientView{}, nil, err
 	}
@@ -156,8 +157,8 @@ func (s *Service) readInputs(ctx context.Context, userID vo.Id, now time.Time, o
 	if err != nil {
 		return recipientView{}, nil, err
 	}
-	today, until := localDay(now, loc, days)
-	view := recipientView{enabled: enabled && active, hour: hour, loc: loc, today: today, until: until}
+	today, until := localDay(now, loc)
+	view := recipientView{enabled: ns.LowBalance && active, from: ns.From, to: ns.To, loc: loc, today: today, until: until}
 	if !view.enabled {
 		return view, nil, nil
 	}

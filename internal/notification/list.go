@@ -12,7 +12,8 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-// List returns the caller's active warnings. Each account with rows is
+// List returns the caller's active warnings, none while their Inbox switch is
+// off (the warnings are still reconciled for the other channels). Each account with rows is
 // projected again from the same read snapshot (rule on, account still
 // watched: the caller can still write to it and has not hidden it); a row
 // whose payment is no longer uncovered there is left out, and the others
@@ -37,15 +38,15 @@ func (s *Service) listItems(ctx context.Context, userID vo.Id) ([]model.Notifica
 	if err != nil || len(rows) == 0 {
 		return items, err
 	}
-	enabled, days, _, err := s.users.NotifySettings(ctx, userID)
-	if err != nil || !enabled {
+	ns, err := s.users.NotifySettings(ctx, userID)
+	if err != nil || !ns.LowBalance || !ns.Inbox {
 		return items, err
 	}
 	loc, err := s.users.Location(ctx, userID)
 	if err != nil {
 		return items, err
 	}
-	today, until := localDay(s.clock.Now(), loc, days)
+	today, until := localDay(s.clock.Now(), loc)
 	view := recipientView{enabled: true, loc: loc, today: today, until: until}
 	watched, err := s.accounts.WatchedAccounts(ctx, userID)
 	if err != nil {

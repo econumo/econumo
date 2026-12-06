@@ -13,16 +13,11 @@ type fixedClock struct{ t time.Time }
 
 func (c fixedClock) Now() time.Time { return c.t }
 
-type notifySettings struct {
-	enabled    bool
-	days, hour int
-}
-
 // fakeUsers stores settings per user; methods a test does not need panic
 // through the embedded nil interface.
 type fakeUsers struct {
 	notification.UserFacts
-	settings map[vo.Id]notifySettings
+	settings map[vo.Id]model.NotifySettings
 	updates  int
 	locs     map[vo.Id]*time.Location
 	inactive map[vo.Id]bool
@@ -38,7 +33,7 @@ type fakeUsers struct {
 
 func newFakeUsers() *fakeUsers {
 	return &fakeUsers{
-		settings: map[vo.Id]notifySettings{}, locs: map[vo.Id]*time.Location{}, inactive: map[vo.Id]bool{},
+		settings: map[vo.Id]model.NotifySettings{}, locs: map[vo.Id]*time.Location{}, inactive: map[vo.Id]bool{},
 		gens: map[vo.Id]int64{}, langs: map[vo.Id]string{}, sessions: map[vo.Id]vo.Id{},
 	}
 }
@@ -79,17 +74,17 @@ func (f *fakeUsers) IsActive(_ context.Context, userID vo.Id) (bool, error) {
 
 func (f *fakeUsers) UsersToReconcile(context.Context) ([]vo.Id, error) { return f.owners, nil }
 
-func (f *fakeUsers) NotifySettings(_ context.Context, userID vo.Id) (bool, int, int, error) {
+func (f *fakeUsers) NotifySettings(_ context.Context, userID vo.Id) (model.NotifySettings, error) {
 	s, ok := f.settings[userID]
 	if !ok {
-		return true, model.NotifyDaysDef, model.NotifyHourDef, nil
+		return model.DefaultNotifySettings(), nil
 	}
-	return s.enabled, s.days, s.hour, nil
+	return s, nil
 }
 
-func (f *fakeUsers) UpdateNotifySettings(_ context.Context, userID vo.Id, enabled bool, days, hour int) error {
+func (f *fakeUsers) UpdateNotifySettings(_ context.Context, userID vo.Id, s model.NotifySettings) error {
 	f.updates++
-	f.settings[userID] = notifySettings{enabled, days, hour}
+	f.settings[userID] = s
 	return nil
 }
 

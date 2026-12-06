@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -14,11 +15,13 @@ import (
 
 type noSettings struct{}
 
-func (noSettings) NotifySettings(context.Context, vo.Id) (bool, int, int, error) {
-	return true, 3, 9, nil
+func (noSettings) NotifySettings(context.Context, vo.Id) (model.NotifySettings, error) {
+	return model.DefaultNotifySettings(), nil
 }
 
-func (noSettings) UpdateNotifySettings(context.Context, vo.Id, bool, int, int) error { return nil }
+func (noSettings) UpdateNotifySettings(context.Context, vo.Id, model.NotifySettings) error {
+	return nil
+}
 
 // IsLiveSession answers true only for the token id equal to the user id, so
 // the test sees the adapter pass both ids through in order.

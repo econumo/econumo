@@ -8,20 +8,19 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-func (s *Service) NotifySettings(ctx context.Context, userID vo.Id) (bool, int, int, error) {
+func (s *Service) NotifySettings(ctx context.Context, userID vo.Id) (model.NotifySettings, error) {
 	u, err := s.repo.GetByID(ctx, userID)
 	if err != nil {
-		return false, 0, 0, err
+		return model.NotifySettings{}, err
 	}
-	enabled, days, hour := u.NotifySettings()
-	return enabled, days, hour, nil
+	return u.NotifySettings(), nil
 }
 
-// UpdateNotifySettings writes the low-balance warning settings under the user
-// row lock. The caller validates the ranges.
-func (s *Service) UpdateNotifySettings(ctx context.Context, userID vo.Id, enabled bool, days, hour int) error {
+// UpdateNotifySettings writes the notification settings under the user row
+// lock. The caller validates the ranges.
+func (s *Service) UpdateNotifySettings(ctx context.Context, userID vo.Id, settings model.NotifySettings) error {
 	_, err := s.mutate(ctx, userID, func(u *model.User, now time.Time) error {
-		u.SetNotifySettings(enabled, days, hour, s.repo.NextIdentity, now)
+		u.SetNotifySettings(settings, s.repo.NextIdentity, now)
 		return nil
 	})
 	return err

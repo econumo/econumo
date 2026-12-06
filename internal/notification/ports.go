@@ -9,8 +9,8 @@ import (
 )
 
 type UserFacts interface {
-	NotifySettings(ctx context.Context, userID vo.Id) (enabled bool, days, hour int, err error)
-	UpdateNotifySettings(ctx context.Context, userID vo.Id, enabled bool, days, hour int) error
+	NotifySettings(ctx context.Context, userID vo.Id) (model.NotifySettings, error)
+	UpdateNotifySettings(ctx context.Context, userID vo.Id, settings model.NotifySettings) error
 	// Location is the stored timezone, UTC when none is stored.
 	Location(ctx context.Context, userID vo.Id) (*time.Location, error)
 	Language(ctx context.Context, userID vo.Id) (string, error)

@@ -3,6 +3,8 @@ package user_test
 import (
 	"context"
 	"testing"
+
+	"github.com/econumo/econumo/internal/model"
 )
 
 func TestNotifySettings_DefaultsThenUpdatePersists(t *testing.T) {
@@ -10,20 +12,19 @@ func TestNotifySettings_DefaultsThenUpdatePersists(t *testing.T) {
 	ctx := context.Background()
 	uid := createChangeEmailUser(t, svc, "Me", "me@econumo.test", "secretpass1")
 
-	enabled, days, hour, err := svc.NotifySettings(ctx, uid)
-	if err != nil || !enabled || days != 3 || hour != 9 {
-		t.Fatalf("defaults = %v %d %d, err %v", enabled, days, hour, err)
+	got, err := svc.NotifySettings(ctx, uid)
+	if err != nil || got != model.DefaultNotifySettings() {
+		t.Fatalf("defaults = %+v, err %v", got, err)
 	}
-	if err := svc.UpdateNotifySettings(ctx, uid, false, 7, 20); err != nil {
-		t.Fatal(err)
-	}
-	if enabled, days, hour, err = svc.NotifySettings(ctx, uid); err != nil || enabled || days != 7 || hour != 20 {
-		t.Fatalf("after first update = %v %d %d, err %v", enabled, days, hour, err)
-	}
-	if err := svc.UpdateNotifySettings(ctx, uid, true, 14, 5); err != nil {
-		t.Fatal(err)
-	}
-	if enabled, days, hour, err = svc.NotifySettings(ctx, uid); err != nil || !enabled || days != 14 || hour != 5 {
-		t.Fatalf("after second update = %v %d %d, err %v", enabled, days, hour, err)
+	for _, want := range []model.NotifySettings{
+		{LowBalance: false, Inbox: false, From: 7, To: 20},
+		{LowBalance: true, Inbox: true, From: 22, To: 23},
+	} {
+		if err := svc.UpdateNotifySettings(ctx, uid, want); err != nil {
+			t.Fatal(err)
+		}
+		if got, err = svc.NotifySettings(ctx, uid); err != nil || got != want {
+			t.Fatalf("after update = %+v, want %+v, err %v", got, want, err)
+		}
 	}
 }

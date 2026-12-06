@@ -10,8 +10,8 @@ import (
 )
 
 type notificationUserSettings interface {
-	NotifySettings(ctx context.Context, userID vo.Id) (bool, int, int, error)
-	UpdateNotifySettings(ctx context.Context, userID vo.Id, enabled bool, days, hour int) error
+	NotifySettings(ctx context.Context, userID vo.Id) (model.NotifySettings, error)
+	UpdateNotifySettings(ctx context.Context, userID vo.Id, settings model.NotifySettings) error
 	IsLiveSession(ctx context.Context, userID, tokenID vo.Id) (bool, error)
 }
 
@@ -36,12 +36,12 @@ func NewNotificationUsers(settings notificationUserSettings, repo notificationUs
 	return &NotificationUsers{settings: settings, repo: repo}
 }
 
-func (n *NotificationUsers) NotifySettings(ctx context.Context, userID vo.Id) (bool, int, int, error) {
+func (n *NotificationUsers) NotifySettings(ctx context.Context, userID vo.Id) (model.NotifySettings, error) {
 	return n.settings.NotifySettings(ctx, userID)
 }
 
-func (n *NotificationUsers) UpdateNotifySettings(ctx context.Context, userID vo.Id, enabled bool, days, hour int) error {
-	return n.settings.UpdateNotifySettings(ctx, userID, enabled, days, hour)
+func (n *NotificationUsers) UpdateNotifySettings(ctx context.Context, userID vo.Id, settings model.NotifySettings) error {
+	return n.settings.UpdateNotifySettings(ctx, userID, settings)
 }
 
 // Location falls back to UTC for an absent or unloadable stored name, like

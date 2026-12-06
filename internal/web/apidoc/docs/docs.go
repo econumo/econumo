@@ -9761,7 +9761,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Returns the caller's low balance warning settings and the state of their Telegram connection (available is whether connecting works right now: a bot token is configured, the bot is known and no other consumer holds its updates; a stored link is reported either way).",
+                "description": "Returns the caller's notification settings (range: the whole hours [from, to) in the caller's timezone in which notifications are shown and sent; lowBalance: the low balance warning switch; inbox: whether warnings are listed in the Inbox) and the state of their Telegram connection (available is whether connecting works right now: a bot token is configured, the bot is known and no other consumer holds its updates; a stored link is reported either way).",
                 "produces": [
                     "application/json"
                 ],
@@ -9810,7 +9810,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Turns the low balance warning on or off and sets its look-ahead (1-14 days) and the hour notifications may start (5-21, in the caller's timezone); returns the refreshed settings.",
+                "description": "Sets the notification range (whole hours in the caller's timezone: from 5-22, to 6-23, from before to), the low balance warning switch and the Inbox switch, all together; returns the refreshed settings.",
                 "consumes": [
                     "application/json"
                 ],
@@ -19434,20 +19434,6 @@ const docTemplate = `{
                 }
             }
         },
-        "model.LowBalanceSettings": {
-            "type": "object",
-            "properties": {
-                "days": {
-                    "type": "integer"
-                },
-                "enabled": {
-                    "type": "boolean"
-                },
-                "hour": {
-                    "type": "integer"
-                }
-            }
-        },
         "model.MarkDebtPaidOffRequest": {
             "type": "object",
             "properties": {
@@ -19866,14 +19852,39 @@ const docTemplate = `{
                 }
             }
         },
+        "model.NotificationRange": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "integer"
+                },
+                "to": {
+                    "type": "integer"
+                }
+            }
+        },
         "model.NotificationSettings": {
             "type": "object",
             "properties": {
+                "inbox": {
+                    "$ref": "#/definitions/model.NotificationToggle"
+                },
                 "lowBalance": {
-                    "$ref": "#/definitions/model.LowBalanceSettings"
+                    "$ref": "#/definitions/model.NotificationToggle"
+                },
+                "range": {
+                    "$ref": "#/definitions/model.NotificationRange"
                 },
                 "telegram": {
                     "$ref": "#/definitions/model.TelegramStatus"
+                }
+            }
+        },
+        "model.NotificationToggle": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
                 }
             }
         },
@@ -22383,13 +22394,16 @@ const docTemplate = `{
         "model.UpdateNotificationSettingsRequest": {
             "type": "object",
             "properties": {
-                "days": {
+                "from": {
                     "type": "integer"
                 },
-                "enabled": {
+                "inbox": {
                     "type": "boolean"
                 },
-                "hour": {
+                "lowBalance": {
+                    "type": "boolean"
+                },
+                "to": {
                     "type": "integer"
                 }
             }

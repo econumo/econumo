@@ -13,8 +13,8 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-// notification_settings: defaults, an update read back, an out-of-range
-// refusal, and a readonly caller allowed to change the settings (the route is
+// notification_settings: defaults, an update read back, out-of-range and
+// inverted-range refusals, and a readonly caller allowed to change the settings (the route is
 // on the read-only allowlist). The harness has no bot token, so telegram reads
 // as unavailable.
 func init() {
@@ -22,12 +22,14 @@ func init() {
 		return []Call{
 			{Label: "get-settings-defaults", Method: "GET", Path: "/api/v1/notification/get-settings", Auth: "owner", Body: map[string]any{}},
 			{Label: "update-settings", Method: "POST", Path: "/api/v1/notification/update-settings", Auth: "owner",
-				Body: map[string]any{"enabled": false, "days": 7, "hour": 20}},
+				Body: map[string]any{"from": 7, "to": 20, "lowBalance": false, "inbox": false}},
 			{Label: "get-settings-after-update", Method: "GET", Path: "/api/v1/notification/get-settings", Auth: "owner", Body: map[string]any{}},
 			{Label: "err:update-settings-out-of-range", Method: "POST", Path: "/api/v1/notification/update-settings", Auth: "owner",
-				Body: map[string]any{"enabled": true, "days": 15, "hour": 4}},
+				Body: map[string]any{"from": 4, "to": 24, "lowBalance": true, "inbox": true}},
+			{Label: "err:update-settings-start-not-before-end", Method: "POST", Path: "/api/v1/notification/update-settings", Auth: "owner",
+				Body: map[string]any{"from": 12, "to": 12, "lowBalance": true, "inbox": true}},
 			{Label: "update-settings-readonly", Method: "POST", Path: "/api/v1/notification/update-settings", Auth: "readonly",
-				Body: map[string]any{"enabled": true, "days": 1, "hour": 5}},
+				Body: map[string]any{"from": 5, "to": 6, "lowBalance": true, "inbox": true}},
 		}
 	}})
 }
@@ -142,7 +144,8 @@ func seedWarnings(t *testing.T, h *Harness) {
 
 // notification_list: the owner's active warning is listed with its account,
 // currency and payee name, and the amounts the projection finds now (not the
-// stored ones) at the currency's precision; another
+// stored ones) at the currency's precision; with the Inbox switch off the
+// list is empty and turning it back on lists the warning again; another
 // user's warning cannot be dismissed; a dismissal is final and repeatable;
 // a readonly caller reaches dismiss (not found here, never 402).
 func init() {
@@ -150,6 +153,12 @@ func init() {
 		return []Call{
 			{Label: "get-notification-list", Method: "GET", Path: "/api/v1/notification/get-notification-list", Auth: "owner", Body: map[string]any{},
 				Setup: seedWarnings},
+			{Label: "update-settings-inbox-off", Method: "POST", Path: "/api/v1/notification/update-settings", Auth: "owner",
+				Body: map[string]any{"from": 9, "to": 22, "lowBalance": true, "inbox": false}},
+			{Label: "get-notification-list-inbox-off", Method: "GET", Path: "/api/v1/notification/get-notification-list", Auth: "owner", Body: map[string]any{}},
+			{Label: "update-settings-inbox-on", Method: "POST", Path: "/api/v1/notification/update-settings", Auth: "owner",
+				Body: map[string]any{"from": 9, "to": 22, "lowBalance": true, "inbox": true}},
+			{Label: "get-notification-list-inbox-on", Method: "GET", Path: "/api/v1/notification/get-notification-list", Auth: "owner", Body: map[string]any{}},
 			{Label: "err:dismiss-notification-blank", Method: "POST", Path: "/api/v1/notification/dismiss-notification", Auth: "owner", Body: map[string]any{}},
 			{Label: "err:dismiss-notification-foreign", Method: "POST", Path: "/api/v1/notification/dismiss-notification", Auth: "owner",
 				Body: map[string]any{"id": parityGuestWarningID}},

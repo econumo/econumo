@@ -194,7 +194,7 @@ func TestDispatch_UsesTheFreshNeededAmount(t *testing.T) {
 func TestDispatch_OutsideWindowWaits(t *testing.T) {
 	e := newDispatchEnv(t)
 	n, _, _ := e.promoted()
-	e.users.settings[e.user] = notifySettings{enabled: true, days: 3, hour: 21}
+	e.users.settings[e.user] = model.NotifySettings{LowBalance: true, Inbox: true, From: 21, To: model.NotifyToDef}
 
 	e.dispatch(e.at(2026, 12, 5, 10, 6))
 	d := e.delivery(n.ID)
@@ -207,7 +207,7 @@ func TestDispatch_OutsideWindowWaits(t *testing.T) {
 
 	e.dispatch(e.at(2026, 12, 5, 20, 59))
 	if e.client.attempts() != 0 {
-		t.Fatal("sent before the notification hour")
+		t.Fatal("sent before the range start")
 	}
 	if d := e.delivery(n.ID); !d.NextAttemptAt.Equal(e.at(2026, 12, 5, 21, 0)) {
 		t.Fatalf("next attempt = %v, want the window start", d.NextAttemptAt.In(e.loc))
@@ -410,10 +410,10 @@ func TestDispatch_LinkReplacedSkips(t *testing.T) {
 func TestDispatch_LifetimeExpiredSkips(t *testing.T) {
 	e := newDispatchEnv(t)
 	n, _, _ := e.promoted()
-	e.users.settings[e.user] = notifySettings{enabled: true, days: 3, hour: 21}
+	e.users.settings[e.user] = model.NotifySettings{LowBalance: true, Inbox: true, From: 21, To: model.NotifyToDef}
 	e.dispatch(e.at(2026, 12, 5, 10, 6))
 
-	e.users.settings[e.user] = notifySettings{enabled: true, days: 3, hour: 9}
+	e.users.settings[e.user] = model.NotifySettings{LowBalance: true, Inbox: true, From: 9, To: model.NotifyToDef}
 	e.dispatch(e.at(2026, 12, 6, 10, 5))
 	if d := e.delivery(n.ID); e.client.attempts() != 0 || d.Status != model.DeliverySkipped || d.ErrorKind != "expired" {
 		t.Fatalf("attempts=%d delivery=%+v", e.client.attempts(), d)
@@ -607,5 +607,30 @@ func TestDispatch_LateSentWriteAfterClaimExpiry(t *testing.T) {
 	d := e.delivery(n.ID)
 	if e.client.attempts() != 1 || d.Status != model.DeliverySent || d.SentAt == nil {
 		t.Fatalf("attempts=%d delivery=%+v", e.client.attempts(), d)
+	}
+}
+
+func TestDispatch_SendsOnlyInsideTheRange(t *testing.T) {
+	e := newDispatchEnv(t)
+	n, _, _ := e.promoted()
+	e.users.settings[e.user] = model.NotifySettings{LowBalance: true, Inbox: true, From: 7, To: 10}
+
+	e.dispatch(e.at(2026, 12, 5, 10, 6))
+	if e.client.attempts() != 0 {
+		t.Fatal("sent at or after the range end")
+	}
+	if d := e.delivery(n.ID); !d.NextAttemptAt.Equal(e.at(2026, 12, 5, 11, 6)) {
+		t.Fatalf("next attempt = %v, want an hourly recheck", d.NextAttemptAt.In(e.loc))
+	}
+	e.dispatch(e.at(2026, 12, 6, 6, 30))
+	if e.client.attempts() != 0 {
+		t.Fatal("sent before the range start")
+	}
+	if d := e.delivery(n.ID); !d.NextAttemptAt.Equal(e.at(2026, 12, 6, 7, 0)) {
+		t.Fatalf("next attempt = %v, want the range start", d.NextAttemptAt.In(e.loc))
+	}
+	e.dispatch(e.at(2026, 12, 6, 7, 0))
+	if e.client.attempts() != 1 || e.delivery(n.ID).Status != model.DeliverySent {
+		t.Fatalf("not sent at the range start: attempts=%d", e.client.attempts())
 	}
 }

@@ -36,9 +36,8 @@ func TestSettings_DefaultsWhenAbsent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := model.LowBalanceSettings{Enabled: true, Days: 3, Hour: 9}
-	if got.LowBalance != want {
-		t.Fatalf("lowBalance = %+v, want %+v", got.LowBalance, want)
+	if got.Range != (model.NotificationRange{From: 9, To: 22}) || !got.LowBalance.Enabled || !got.Inbox.Enabled {
+		t.Fatalf("settings = %+v", got)
 	}
 	if !got.Telegram.Available || got.Telegram.Connected || got.Telegram.Pending != nil {
 		t.Fatalf("telegram = %+v", got.Telegram)
@@ -48,17 +47,17 @@ func TestSettings_DefaultsWhenAbsent(t *testing.T) {
 func TestSettings_ValidateRanges(t *testing.T) {
 	svc, users, _ := newSettingsService(true)
 	cases := []struct {
-		days, hour int
-		field      string
+		from, to int
+		field    string
 	}{
-		{0, 9, "days"}, {15, 9, "days"}, {3, 4, "hour"}, {3, 22, "hour"},
+		{4, 22, "from"}, {23, 23, "from"}, {9, 5, "to"}, {9, 24, "to"}, {12, 12, "to"}, {20, 10, "to"},
 	}
 	for _, c := range cases {
 		_, err := svc.UpdateSettings(context.Background(), settingsUser,
-			model.UpdateNotificationSettingsRequest{Enabled: true, Days: c.days, Hour: c.hour})
+			model.UpdateNotificationSettingsRequest{From: c.from, To: c.to, LowBalance: true, Inbox: true})
 		ve, ok := errs.AsValidation(err)
 		if !ok || len(ve.Fields) != 1 || ve.Fields[0].Key != c.field || ve.Fields[0].Code != errs.CodeOutOfRange {
-			t.Fatalf("days %d hour %d: err = %v", c.days, c.hour, err)
+			t.Fatalf("from %d to %d: err = %v", c.from, c.to, err)
 		}
 	}
 	if users.updates != 0 {
@@ -69,18 +68,22 @@ func TestSettings_ValidateRanges(t *testing.T) {
 func TestSettings_UpdatePersists(t *testing.T) {
 	svc, _, _ := newSettingsService(true)
 	ctx := context.Background()
-	res, err := svc.UpdateSettings(ctx, settingsUser, model.UpdateNotificationSettingsRequest{Enabled: false, Days: 14, Hour: 21})
+	res, err := svc.UpdateSettings(ctx, settingsUser, model.UpdateNotificationSettingsRequest{From: 22, To: 23, LowBalance: false, Inbox: false})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := model.LowBalanceSettings{Enabled: false, Days: 14, Hour: 21}
-	if res.LowBalance != want {
-		t.Fatalf("result = %+v", res.LowBalance)
+	check := func(label string, got *model.NotificationSettings) {
+		t.Helper()
+		if got.Range != (model.NotificationRange{From: 22, To: 23}) || got.LowBalance.Enabled || got.Inbox.Enabled {
+			t.Fatalf("%s = %+v", label, got)
+		}
 	}
+	check("result", res)
 	got, err := svc.GetSettings(ctx, settingsUser)
-	if err != nil || got.LowBalance != want {
-		t.Fatalf("read back = %+v, err %v", got, err)
+	if err != nil {
+		t.Fatal(err)
 	}
+	check("read back", got)
 }
 
 // Available is the predicate create-telegram-link uses, so the Settings page

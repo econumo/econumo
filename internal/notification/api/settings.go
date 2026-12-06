@@ -14,7 +14,7 @@ var _ = model.NotificationSettings{}
 // GetSettings handles GET /api/v1/notification/get-settings (auth).
 //
 // @Summary     Get notification settings
-// @Description Returns the caller's low balance warning settings and the state of their Telegram connection (available is whether connecting works right now: a bot token is configured, the bot is known and no other consumer holds its updates; a stored link is reported either way).
+// @Description Returns the caller's notification settings (range: the whole hours [from, to) in the caller's timezone in which notifications are shown and sent; lowBalance: the low balance warning switch; inbox: whether warnings are listed in the Inbox) and the state of their Telegram connection (available is whether connecting works right now: a bot token is configured, the bot is known and no other consumer holds its updates; a stored link is reported either way).
 // @Tags        Notification
 // @Produce     json
 // @Success     200 {object} apidoc.JsonResponseOk{data=model.NotificationSettings}
@@ -30,7 +30,7 @@ func (h *Handlers) GetSettings(w http.ResponseWriter, r *http.Request) {
 // It documents no 402: the route is on the read-only allowlist.
 //
 // @Summary     Update notification settings
-// @Description Turns the low balance warning on or off and sets its look-ahead (1-14 days) and the hour notifications may start (5-21, in the caller's timezone); returns the refreshed settings.
+// @Description Sets the notification range (whole hours in the caller's timezone: from 5-22, to 6-23, from before to), the low balance warning switch and the Inbox switch, all together; returns the refreshed settings.
 // @Tags        Notification
 // @Accept      json
 // @Produce     json

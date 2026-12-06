@@ -26,18 +26,19 @@ import (
 	userrepo "github.com/econumo/econumo/internal/user/repo"
 )
 
-// perUserSettings answers each user's own notification hour (default 9,
-// look-ahead 3 days, rule on).
+// perUserSettings answers each user's own range start (default 9-22, rule
+// and Inbox on).
 type perUserSettings struct {
 	noSettings
 	hours map[string]int
 }
 
-func (s perUserSettings) NotifySettings(_ context.Context, userID vo.Id) (bool, int, int, error) {
+func (s perUserSettings) NotifySettings(_ context.Context, userID vo.Id) (model.NotifySettings, error) {
+	ns := model.DefaultNotifySettings()
 	if h, ok := s.hours[userID.String()]; ok {
-		return true, 3, h, nil
+		ns.From = h
 	}
-	return true, 3, 9, nil
+	return ns, nil
 }
 
 type settableClock struct{ t time.Time }
@@ -265,7 +266,7 @@ func TestNotificationRecipients(t *testing.T) {
 		e.one(t, e.owner, model.NotificationActive)
 	})
 
-	t.Run("member's own notification hour", func(t *testing.T) {
+	t.Run("member's own range start", func(t *testing.T) {
 		e := newRecipientsEnv(t, true)
 		e.hours[e.writer] = 12
 		e.promote(t)

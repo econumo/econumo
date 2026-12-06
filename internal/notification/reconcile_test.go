@@ -382,7 +382,9 @@ func TestReconcile_ResolvesIneligible(t *testing.T) {
 		"account moved into a hidden folder": func(h *harness) {
 			h.facts.watched[h.user] = nil
 		},
-		"rule turned off":  func(h *harness) { h.users.settings[h.user] = notifySettings{enabled: false, days: 3, hour: 9} },
+		"rule turned off": func(h *harness) {
+			h.users.settings[h.user] = model.NotifySettings{LowBalance: false, Inbox: true, From: 9, To: model.NotifyToDef}
+		},
 		"user deactivated": func(h *harness) { h.users.inactive[h.user] = true },
 	}
 	for name, makeIneligible := range cases {
@@ -562,7 +564,7 @@ func TestProjectAccount(t *testing.T) {
 	if err != nil || len(other) != 0 {
 		t.Fatalf("unwatched account: %+v, %v", other, err)
 	}
-	h.users.settings[h.user] = notifySettings{enabled: false, days: 3, hour: 9}
+	h.users.settings[h.user] = model.NotifySettings{LowBalance: false, Inbox: true, From: 9, To: model.NotifyToDef}
 	off, err := h.svc.ProjectAccount(h.ctx, h.user, h.account, h.at(2026, 12, 5, 10, 0))
 	if err != nil || len(off) != 0 {
 		t.Fatalf("rule off: %+v, %v", off, err)
@@ -604,5 +606,56 @@ func TestReconcile_WindowAcrossDSTChange(t *testing.T) {
 	h.reconcile(h.at(2026, 11, 1, 23, 30))
 	if w := h.facts.windows[1]; !w[0].Equal(date(2026, 11, 1)) || !w[1].Equal(date(2026, 11, 5)) {
 		t.Fatalf("window after the change = %v, want [2026-11-01, 2026-11-05)", w)
+	}
+}
+
+func TestReconcile_PromotionFollowsTheRange(t *testing.T) {
+	h := newHarness(t, "America/Vancouver")
+	h.users.settings[h.user] = model.NotifySettings{LowBalance: true, Inbox: true, From: 12, To: 14}
+	h.shortOfRent()
+	h.reconcile(h.at(2026, 12, 5, 10, 0))
+	h.reconcile(h.at(2026, 12, 5, 11, 59))
+	h.state(model.NotificationCandidate)
+	h.reconcile(h.at(2026, 12, 5, 12, 0))
+	h.state(model.NotificationActive)
+}
+
+func TestReconcile_NoPromotionAtOrAfterTheRangeEnd(t *testing.T) {
+	h := newHarness(t, "America/Vancouver")
+	h.users.settings[h.user] = model.NotifySettings{LowBalance: true, Inbox: true, From: 5, To: 14}
+	h.shortOfRent()
+	h.reconcile(h.at(2026, 12, 5, 13, 50))
+	h.reconcile(h.at(2026, 12, 5, 14, 0))
+	h.state(model.NotificationCandidate)
+	h.reconcile(h.at(2026, 12, 6, 5, 0))
+	h.state(model.NotificationActive)
+}
+
+// The look-ahead is fixed at 3 days: a payment on the third day after today
+// warns, one on the fourth does not.
+func TestReconcile_LookAheadFixedAtThreeDays(t *testing.T) {
+	h := newHarness(t, "America/Vancouver")
+	h.addTx(model.TransactionTypeIncome, "50", date(2026, 12, 1), date(2026, 12, 1))
+	third := h.addTx(model.TransactionTypeExpense, "80", date(2026, 12, 8), date(2026, 12, 1))
+	h.addTx(model.TransactionTypeExpense, "500", date(2026, 12, 9), date(2026, 12, 1))
+	h.reconcile(h.at(2026, 12, 5, 10, 0))
+	if w := h.facts.windows; len(w) != 1 || !w[0][0].Equal(date(2026, 12, 5)) || !w[0][1].Equal(date(2026, 12, 9)) {
+		t.Fatalf("window = %v, want [2026-12-05, 2026-12-09)", w)
+	}
+	if n := h.state(model.NotificationCandidate); !n.PaymentID.Equal(third) {
+		t.Fatalf("row = %+v", n)
+	}
+}
+
+// The Inbox switch only hides the list: warnings are still reconciled and
+// promoted, so Telegram keeps its deliveries.
+func TestReconcile_InboxOffStillPromotesAndDelivers(t *testing.T) {
+	h := newHarness(t, "America/Vancouver")
+	h.users.settings[h.user] = model.NotifySettings{LowBalance: true, Inbox: false, From: 9, To: 22}
+	h.shortOfRent()
+	h.link()
+	n := h.promote()
+	if ds := h.deliveries(n.ID); len(ds) != 1 || ds[0].Status != model.DeliveryPending {
+		t.Fatalf("deliveries = %+v", ds)
 	}
 }

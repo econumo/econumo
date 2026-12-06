@@ -248,10 +248,26 @@ func TestList_OmitsRowsOfAccountsNoLongerWatched(t *testing.T) {
 func TestList_EmptyWhileTheRuleIsOff(t *testing.T) {
 	e := newListEnv(t)
 	e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 6), "120", "70")
-	e.users.settings[e.user] = notifySettings{enabled: false, days: 3, hour: 9}
+	e.users.settings[e.user] = model.NotifySettings{LowBalance: false, Inbox: true, From: 9, To: model.NotifyToDef}
 	items := e.list()
 	if items == nil || len(items) != 0 {
 		t.Fatalf("items = %#v, want an empty list", items)
+	}
+}
+
+func TestList_EmptyWhileTheInboxIsOff(t *testing.T) {
+	e := newListEnv(t)
+	e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 6), "120", "70")
+	if items := e.list(); len(items) != 1 {
+		t.Fatalf("items = %+v, want the warning", items)
+	}
+	e.users.settings[e.user] = model.NotifySettings{LowBalance: true, Inbox: false, From: 9, To: 22}
+	if items := e.list(); items == nil || len(items) != 0 {
+		t.Fatalf("items = %#v, want an empty list", items)
+	}
+	e.users.settings[e.user] = model.DefaultNotifySettings()
+	if items := e.list(); len(items) != 1 {
+		t.Fatalf("items = %+v, want the warning back", items)
 	}
 }
 

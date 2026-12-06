@@ -38,15 +38,29 @@ const (
 )
 
 const (
-	NotifyDaysMin = 1
-	NotifyDaysMax = 14
-	NotifyDaysDef = 3
-	NotifyHourMin = 5
-	NotifyHourMax = 21
-	NotifyHourDef = 9
+	// NotifyLookAheadDays is fixed: the projection window is [today, today+4).
+	NotifyLookAheadDays = 3
+	NotifyFromMin       = 5
+	NotifyFromMax       = 22
+	NotifyFromDef       = 9
+	NotifyToMin         = 6
+	NotifyToMax         = 23
+	NotifyToDef         = 22
 
 	ProviderTelegram = "telegram"
 )
+
+// NotifySettings are a user's notification settings. From and To are whole
+// hours bounding the send window [From:00, To:00) in the user's timezone.
+type NotifySettings struct {
+	LowBalance bool
+	Inbox      bool
+	From, To   int
+}
+
+func DefaultNotifySettings() NotifySettings {
+	return NotifySettings{LowBalance: true, Inbox: true, From: NotifyFromDef, To: NotifyToDef}
+}
 
 // Notification is one warning identity. DueAtKey is the recurring template's
 // due date (Y-m-d) and "" for a transaction, so the identity is never NULL.

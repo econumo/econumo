@@ -22,7 +22,7 @@ const (
 	// the head of the due list never starve the others.
 	parkRecheck = time.Minute
 	// A delivery waiting for the window is looked at again at least this
-	// often, so an earlier notification hour takes effect.
+	// often, so an earlier range start takes effect.
 	windowRecheck = time.Hour
 )
 
@@ -356,9 +356,9 @@ func (s *Service) messageFacts(ctx context.Context, n *model.Notification, view 
 // the next window start, or sooner.
 func nextWindowCheck(view recipientView, now time.Time) time.Time {
 	local := now.In(view.loc)
-	start := time.Date(local.Year(), local.Month(), local.Day(), view.hour, 0, 0, 0, view.loc)
+	start := time.Date(local.Year(), local.Month(), local.Day(), view.from, 0, 0, 0, view.loc)
 	if !local.Before(start) {
-		start = time.Date(local.Year(), local.Month(), local.Day()+1, view.hour, 0, 0, 0, view.loc)
+		start = time.Date(local.Year(), local.Month(), local.Day()+1, view.from, 0, 0, 0, view.loc)
 	}
 	if start.Sub(now) > windowRecheck {
 		return now.Add(windowRecheck)

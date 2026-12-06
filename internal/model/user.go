@@ -41,11 +41,12 @@ const (
 	// OptionLastSeenVersion is the newest release whose "what's new" notice the
 	// user has seen (a vX.Y.Z string); absent for users predating it.
 	OptionLastSeenVersion = "last_seen_version"
-	// The low-balance warning settings, written together; absent or out of
-	// range reads as the default (on, NotifyDaysDef, NotifyHourDef).
+	// The notification settings, written together; absent or out of range
+	// reads as the default (on, on, NotifyFromDef, NotifyToDef).
 	OptionNotifyLowBalance = "notify_low_balance"
-	OptionNotifyDays       = "notify_days"
-	OptionNotifyHour       = "notify_hour"
+	OptionNotifyInbox      = "notify_inbox"
+	OptionNotifyFrom       = "notify_from"
+	OptionNotifyTo         = "notify_to"
 
 	DefaultCurrency     = "USD"
 	DefaultReportPeriod = "monthly"
@@ -366,12 +367,20 @@ func (u *User) SetAISuggestions(rules, fill, icons, importFiles bool, newID func
 	u.setBoolOption(OptionAIImportFiles, importFiles, newID, now)
 }
 
-// NotifySettings returns the low-balance warning settings. Each field falls
-// back to its default on its own, so one bad value does not reset the others.
-func (u *User) NotifySettings() (enabled bool, days, hour int) {
-	return u.optionOnByDefault(OptionNotifyLowBalance),
-		u.intOptionInRange(OptionNotifyDays, NotifyDaysMin, NotifyDaysMax, NotifyDaysDef),
-		u.intOptionInRange(OptionNotifyHour, NotifyHourMin, NotifyHourMax, NotifyHourDef)
+// NotifySettings returns the notification settings. Each field falls back to
+// its default on its own, so one bad value does not reset the others; a range
+// whose start is not before its end reads as the default range.
+func (u *User) NotifySettings() NotifySettings {
+	s := NotifySettings{
+		LowBalance: u.optionOnByDefault(OptionNotifyLowBalance),
+		Inbox:      u.optionOnByDefault(OptionNotifyInbox),
+		From:       u.intOptionInRange(OptionNotifyFrom, NotifyFromMin, NotifyFromMax, NotifyFromDef),
+		To:         u.intOptionInRange(OptionNotifyTo, NotifyToMin, NotifyToMax, NotifyToDef),
+	}
+	if s.From >= s.To {
+		s.From, s.To = NotifyFromDef, NotifyToDef
+	}
+	return s
 }
 
 func (u *User) intOptionInRange(name string, lo, hi, def int) int {
@@ -386,12 +395,13 @@ func (u *User) intOptionInRange(name string, lo, hi, def int) int {
 	return n
 }
 
-// SetNotifySettings writes the low-balance warning settings, appending the
-// option rows that are absent.
-func (u *User) SetNotifySettings(enabled bool, days, hour int, newID func() vo.Id, now time.Time) {
-	u.setBoolOption(OptionNotifyLowBalance, enabled, newID, now)
-	u.setStringOption(OptionNotifyDays, strconv.Itoa(days), newID, now)
-	u.setStringOption(OptionNotifyHour, strconv.Itoa(hour), newID, now)
+// SetNotifySettings writes the notification settings, appending the option
+// rows that are absent.
+func (u *User) SetNotifySettings(s NotifySettings, newID func() vo.Id, now time.Time) {
+	u.setBoolOption(OptionNotifyLowBalance, s.LowBalance, newID, now)
+	u.setBoolOption(OptionNotifyInbox, s.Inbox, newID, now)
+	u.setStringOption(OptionNotifyFrom, strconv.Itoa(s.From), newID, now)
+	u.setStringOption(OptionNotifyTo, strconv.Itoa(s.To), newID, now)
 }
 
 func (u *User) setStringOption(name, v string, newID func() vo.Id, now time.Time) {

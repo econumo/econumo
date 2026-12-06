@@ -4,10 +4,13 @@ package model
 
 import "github.com/econumo/econumo/internal/shared/errs"
 
-type LowBalanceSettings struct {
+type NotificationRange struct {
+	From int `json:"from"`
+	To   int `json:"to"`
+}
+
+type NotificationToggle struct {
 	Enabled bool `json:"enabled"`
-	Days    int  `json:"days"`
-	Hour    int  `json:"hour"`
 }
 
 type TelegramPendingLink struct {
@@ -30,23 +33,35 @@ type TelegramStatus struct {
 }
 
 type NotificationSettings struct {
-	LowBalance LowBalanceSettings `json:"lowBalance"`
+	Range      NotificationRange  `json:"range"`
+	LowBalance NotificationToggle `json:"lowBalance"`
+	Inbox      NotificationToggle `json:"inbox"`
 	Telegram   TelegramStatus     `json:"telegram"`
 }
 
 type UpdateNotificationSettingsRequest struct {
-	Enabled bool `json:"enabled"`
-	Days    int  `json:"days"`
-	Hour    int  `json:"hour"`
+	From       int  `json:"from"`
+	To         int  `json:"to"`
+	LowBalance bool `json:"lowBalance"`
+	Inbox      bool `json:"inbox"`
+}
+
+func (r UpdateNotificationSettingsRequest) Settings() NotifySettings {
+	return NotifySettings{LowBalance: r.LowBalance, Inbox: r.Inbox, From: r.From, To: r.To}
 }
 
 func (r UpdateNotificationSettingsRequest) Validate() error {
 	var fields []errs.FieldError
-	if r.Days < NotifyDaysMin || r.Days > NotifyDaysMax {
-		fields = append(fields, errs.FieldError{Key: "days", Message: "This value is out of range.", Code: errs.CodeOutOfRange})
+	fromOK := r.From >= NotifyFromMin && r.From <= NotifyFromMax
+	toOK := r.To >= NotifyToMin && r.To <= NotifyToMax
+	if !fromOK {
+		fields = append(fields, errs.FieldError{Key: "from", Message: "This value is out of range.", Code: errs.CodeOutOfRange})
 	}
-	if r.Hour < NotifyHourMin || r.Hour > NotifyHourMax {
-		fields = append(fields, errs.FieldError{Key: "hour", Message: "This value is out of range.", Code: errs.CodeOutOfRange})
+	if !toOK {
+		fields = append(fields, errs.FieldError{Key: "to", Message: "This value is out of range.", Code: errs.CodeOutOfRange})
+	}
+	if fromOK && toOK && r.From >= r.To {
+		fields = append(fields, errs.FieldError{Key: "to", Message: "This value is out of range.", Code: errs.CodeOutOfRange})
 	}
 	if len(fields) > 0 {
 		return errs.NewValidation("Validation failed", fields...)
