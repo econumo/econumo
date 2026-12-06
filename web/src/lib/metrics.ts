@@ -167,6 +167,7 @@ export const METRICS = {
   TRANSACTION_DATE_SELECT: 'appTransactionDateSelect',
   TRANSACTION_DRAFT_RESTORE: 'appTransactionDraftRestore',
   TRANSACTION_DELETE: 'appTransactionDelete',
+  TRANSACTION_NOTE_LINK_OPEN: 'appTransactionNoteLinkOpen',
   TRANSACTION_MOVE: 'appTransactionMove',
   TRANSACTION_IMPORT: 'appTransactionImport',
   TRANSACTION_IMPORT_FAIL: 'appTransactionImportFail',

@@ -45,6 +45,17 @@ describe('splitNote', () => {
     expect(shortenUrl(long)).toBe('a'.repeat(50) + '.example…')
   })
 
+  it('links an uppercase scheme', () => {
+    expect(splitNote('HTTPS://Example.com/a')).toEqual([{ text: 'example.com/a', url: 'HTTPS://Example.com/a' }])
+  })
+
+  it('trims a long run of closing brackets quickly', () => {
+    const started = performance.now()
+    const parts = splitNote('https://a.example/x' + ')'.repeat(50000))
+    expect(performance.now() - started).toBeLessThan(1000)
+    expect(parts[0]).toEqual({ text: 'a.example/x', url: 'https://a.example/x' })
+  })
+
   it('leaves a bare scheme as text', () => {
     expect(splitNote('see https://.')).toEqual([{ text: 'see https://.' }])
   })

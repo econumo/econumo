@@ -1,21 +1,24 @@
-const URL_RE = /https?:\/\/[^\s<>"']+/g
+const URL_RE = /https?:\/\/[^\s<>"']+/gi
 const MAX_LINK_TEXT = 40
 const BRACKETS: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
 
-function count(text: string, ch: string): number {
-  return text.split(ch).length - 1
-}
-
 // Prose punctuation after a link is not part of it; a closing bracket is, when
-// the link opened it (`wiki/Mercury_(planet)`).
+// the link opened it (`wiki/Mercury_(planet)`). Counts are kept as characters
+// are dropped, so a run of brackets stays linear.
 function trimTrailing(url: string): string {
+  const open: Record<string, number> = { '(': 0, '[': 0, '{': 0 }
+  const close: Record<string, number> = { ')': 0, ']': 0, '}': 0 }
+  for (const ch of url) {
+    if (ch in open) open[ch]++
+    else if (ch in close) close[ch]++
+  }
   let end = url.length
   while (end > 0) {
     const ch = url[end - 1]
     const opener = BRACKETS[ch]
     if (opener) {
-      const head = url.slice(0, end)
-      if (count(head, ch) <= count(head, opener)) break
+      if (close[ch] <= open[opener]) break
+      close[ch]--
     } else if (!'.,;:!?'.includes(ch)) {
       break
     }

@@ -1,5 +1,6 @@
 import { Fragment } from 'react'
 
+import { METRICS, trackEvent } from '@/lib/metrics'
 import { cn } from '@/lib/utils'
 
 import { noteLines, splitNote } from './note'
@@ -23,6 +24,7 @@ export function TransactionNote({ text, className }: { text: string; className?:
                 target="_blank"
                 rel="noopener noreferrer"
                 title={part.url}
+                onClick={() => trackEvent(METRICS.TRANSACTION_NOTE_LINK_OPEN)}
                 className="text-primary underline underline-offset-2"
               >
                 {part.text}
