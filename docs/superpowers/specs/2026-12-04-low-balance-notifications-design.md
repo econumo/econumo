@@ -104,7 +104,7 @@ Every user with WRITE access to the account is told (decided 2026-12-05): the
 owner and every member whose accepted share lets them add transactions (the
 same rule the SPA's `canWriteToAccount` uses; read-only members are not told).
 Each recipient is judged on their own: the account must not be deleted and not
-be in one of THAT user's hidden folders, and their own rule, look-ahead and
+be in one of THAT user's hidden folders, and their own rule, range, Inbox switch and
 notification hour apply. A recipient is told about every payment on the
 account, whoever entered it. Each recipient has their own warning row (own
 dismissal, own Telegram message).
@@ -120,7 +120,7 @@ Each reconciliation captures ONE instant and the recipient's stored timezone
 date at that instant. All date bounds are calendar midnights in the repo's
 wall-clock convention (the same one account balances and recurring dates use),
 derived from that local date, never from the process or request zone. The
-window is `[today, today + N + 1)` (exclusive end), N 1-14, default 3. Tests
+window is `[today, today + 4)` (exclusive end; look-ahead fixed at 3 days). Tests
 cover the last included day at 23:59 local and a DST change.
 
 ### Projection (per watched account)
@@ -232,7 +232,7 @@ cover the last included day at 23:59 local and a DST change.
 
 ### Timing
 
-- Setting: **notification hour**, 5-21, default 9. Window `[hour:00, 22:00)`
+- Setting: **notification range** start-end (see Settings page), default 09:00-22:00. Window `[start:00, end:00)`
   in the recipient's timezone, half-open. Candidates may be found at any hour;
   they are promoted to active warnings only inside the window. Every send is
   rechecked against the window immediately before the network call.
@@ -360,20 +360,35 @@ cover the last included day at 23:59 local and a DST change.
 
 ### Settings page
 
+Redesigned 2026-12-06 (product owner): time range first, one toggle per use
+case, channels last.
+
 ```
 Settings -> Profile -> Notifications
 
-  Channels
-    Inbox                                   always on
-    Telegram   Connected  [Disconnect]      (or [Connect Telegram])
-               (row hidden when the server has no bot token AND the user
-                has no stored link; a stored link always keeps Disconnect)
+  Send notifications between   [09:00] and [22:00]
 
-  Low balance
-    Warn when an account can't cover a payment   [on]
-    Look ahead                                    [3] days   (1-14)
-    Send notifications from                       [09:00]    (05:00-21:00)
+  What to notify about
+    Low balance - an account can't cover an upcoming payment   [on]
+
+  Channels
+    Inbox                                         [on]
+    Telegram   Connected - Dmitry   [Disconnect]   (or [Connect Telegram])
+               (row hidden when no channel is configured AND the user has no
+                stored destination; a stored one always keeps Disconnect)
 ```
+
+- Time range: whole hours, start 05:00-22:00, end 06:00-23:00, start < end,
+  same day (no overnight range). Default 09:00-22:00. It applies to every
+  channel: candidates are promoted (and Telegram sends happen) only inside
+  `[start, end)` in the recipient's timezone.
+- Look-ahead is FIXED at 3 days (decided 2026-12-06); there is no setting.
+- Inbox toggle (default on): off = low-balance warnings are not listed in the
+  Inbox and do not count in its badge (`get-notification-list` returns no
+  items). Warnings are still reconciled, so Telegram keeps working and turning
+  the Inbox back on shows the current ones at once. The rest of the Inbox
+  (invites, imports, due payments) is unaffected.
+- Telegram stays Connect / Disconnect.
 
 Writes are disabled offline (`useOnline`).
 
@@ -381,8 +396,8 @@ Writes are disabled offline (`useOnline`).
 
 Migration (both engines, one version above every released one):
 
-- Settings: user options `notify_low_balance` (absent = on), `notify_days`
-  (absent = 3), `notify_hour` (absent = 9), written together through the user
+- Settings: user options `notify_low_balance` (absent = on), `notify_inbox`
+  (absent = on), `notify_from` (absent = 9), `notify_to` (absent = 22), written together through the user
   feature's locked mutation (`LockRow` then save), validated together.
 - Provider-neutral destination tables (decided 2026-12-05, reviewed with
   Codex): nothing in the schema is Telegram-shaped; Telegram today, email,
@@ -503,14 +518,15 @@ timezone/language/generation through ports wired in `internal/server`
 `serve` starts and cancels it (like the existing pollers). The clock and the
 Telegram client are injected; tests use fakes.
 
-- `GET  /api/v1/notification/get-settings`: `{lowBalance: {enabled, days,
-  hour}, telegram: {available, connected, displayName, connectedAt,
+- `GET  /api/v1/notification/get-settings`: `{range: {from, to},
+  lowBalance: {enabled}, inbox: {enabled}, telegram: {available, connected, displayName, connectedAt,
   reconnectNeeded, checking, pending: {id, displayName, expiresAt} | null}}`.
   `checking` is true while a token is configured but the bot is not known yet
   (`getMe` has not answered) or `getUpdates` answers 409: `available` is then
   false and `reconnectNeeded` is not computed, so the SPA polls every 10 s
   until `checking` clears.
-- `POST /api/v1/notification/update-settings`: `{enabled, days, hour}`.
+- `POST /api/v1/notification/update-settings`: `{from, to, lowBalance, inbox}`
+  (hours as integers; booleans), validated together.
 - `POST /api/v1/notification/create-telegram-link`: `{url, expiresAt}`.
 - `POST /api/v1/notification/confirm-telegram-link`: `{pairingId, code}`.
 - `POST /api/v1/notification/cancel-telegram-link`: `{pairingId}`.
