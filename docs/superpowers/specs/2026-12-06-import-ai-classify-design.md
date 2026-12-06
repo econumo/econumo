@@ -124,8 +124,13 @@ reason as `list-external-accounts`).
   per request).
 - Answer per row: `{key, skip, category: {id|name, by: rule|ai}|null, payee: {id|name,
   by}|null, tag, labels}`; plus `aiSkipped: ""|"off"|"limited"|"failed"`. Nothing written.
-- Icons: categories created by the import already get AI icons through the import's own
-  icon review (existing, `ImportIconReviewer`), so nothing new is needed.
+- Icons (product owner, 2026-12-06: whatever the import creates gets an icon automatically
+  when the user's "Suggest icons" option is on): accounts the wizard creates already ask the
+  icon AI before creating (`newAccountIconSuggester` in `ensureAccounts`), for CSV, Excel and
+  statements alike; categories the import creates get AI icons through the import's own icon
+  review (`ImportIconReviewer`). Both stay; add regression items and a test that a category
+  created from an AI-proposed name and an account created by the wizard both end with a
+  catalogue icon, not the placeholder, when the option is on, and keep the placeholder when off.
 - Logging: ids, counts, outcome; never row text.
 
 ### After import
@@ -160,8 +165,15 @@ sparkle — builder's call if cheap (CSV-imported transactions have no import li
   normalized text, ≤100 per provider call, a few calls in parallel); rows beyond get rules
   only and Check says "N rows weren't categorized automatically". The handler extends its
   write deadline like `read-statement`.
-- **New categories: prefer existing, at most 10 new per import.** A separate prompt for file
-  imports (the shared `suggest.md` stays untouched for bank connections), with eval cases.
+- **New categories follow the user's own pattern, no fixed cap** (decided by the product owner
+  2026-12-06). The AI gets the user's existing categories (names and types) and proposes a new
+  one only when no existing category fits AND a new one is consistent with how the user
+  organizes: the same granularity (broad "Shopping" vs detailed "Clothes"/"Electronics"),
+  naming style and language as the existing list. Someone with 5 broad categories gets few or
+  no new ones; someone with 60 detailed ones may get more detailed ones. With no categories at
+  all (Getting started) it proposes a small, broad starter set. One new name is reused for every
+  row it fits. A separate prompt for file imports (the shared `suggest.md` stays untouched for
+  bank connections), with eval cases for both a broad and a detailed existing list.
 - **Skip rules:** rows a skip rule matches show as left out with the reason and an inline
   "Import anyway", so an Econumo export re-imported is never silently trimmed.
 
