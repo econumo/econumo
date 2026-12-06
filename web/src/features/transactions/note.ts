@@ -32,18 +32,21 @@ function decode(text: string): string {
   }
 }
 
+// The host comes from the parsed URL and is never cut, so the label always
+// names where the link goes (no `amazon.ca@evil.example` userinfo, no IDN
+// lookalike: a non-ASCII host shows as its punycode).
 export function shortenUrl(url: string): string {
-  const rest = url.replace(/^https?:\/\//i, '')
-  const host = rest.split(/[/?#]/, 1)[0].replace(/^www\./i, '')
-  let path = ''
+  let parsed: URL
   try {
-    const { pathname } = new URL(url)
-    path = pathname === '/' ? '' : decode(pathname.replace(/\/$/, ''))
+    parsed = new URL(url)
   } catch {
-    path = rest.slice(rest.split(/[/?#]/, 1)[0].length).split(/[?#]/, 1)[0]
+    return ''
   }
-  const text = Array.from(host + path)
-  return text.length > MAX_LINK_TEXT ? `${text.slice(0, MAX_LINK_TEXT - 1).join('')}…` : text.join('')
+  const host = parsed.host.replace(/^www\./, '')
+  if (!host) return ''
+  const path = Array.from(parsed.pathname === '/' ? '' : decode(parsed.pathname.replace(/\/$/, '')))
+  const room = Math.max(MAX_LINK_TEXT - host.length, 0)
+  return path.length > room ? host + path.slice(0, Math.max(room - 1, 0)).join('') + '…' : host + path.join('')
 }
 
 export function splitNote(text: string): { text: string; url?: string }[] {

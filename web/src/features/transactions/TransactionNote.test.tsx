@@ -34,9 +34,15 @@ describe('splitNote', () => {
     expect(splitNote('(https://example.com/a)')[1]).toEqual({ text: 'example.com/a', url: 'https://example.com/a' })
   })
 
-  it('shows non-Latin addresses as typed', () => {
+  it('shows a non-Latin path as typed', () => {
     expect(shortenUrl('https://ru.wikipedia.org/wiki/Москва')).toBe('ru.wikipedia.org/wiki/Москва')
-    expect(shortenUrl('https://пример.рф/')).toBe('пример.рф')
+  })
+
+  it('names the real host, whole', () => {
+    expect(shortenUrl('https://amazon.ca:x@evil.example/dp')).toBe('evil.example/dp')
+    expect(shortenUrl('https://пример.рф/')).toBe('xn--e1afmkfd.xn--p1ai')
+    const long = 'https://' + 'a'.repeat(50) + '.example/path'
+    expect(shortenUrl(long)).toBe('a'.repeat(50) + '.example…')
   })
 
   it('leaves a bare scheme as text', () => {
