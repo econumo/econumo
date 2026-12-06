@@ -10,9 +10,10 @@ come only from builds GitHub CI publishes through ship.
 
 - On: binaries built by `publish-release.yml` (docker image and R2 `latest`/`vX.Y.Z`),
   `publish-edge.yml` (R2 `edge`, production) and `publish-dev.yml` (R2 `dev`), plus a
-  local `make publish-dev` / `make ship-dist` (also the `dev` channel).
+  local `make publish-dev` / `make ship-dist` (also the `dev` channel), and the macOS
+  desktop dmg built by `desktop-mac.yml` (passes `DESKTOP_ANALYTICS_STAMP=on`).
 - Off: everything else, including `go run`, `make go-build`, `make release-binaries`,
-  `pnpm dev`, the desktop app, and self-hosters building the Dockerfile or binaries
+  `pnpm dev`, `make desktop-run` and a desktop dmg built by hand, and self-hosters building the Dockerfile or binaries
   from source.
 - Non-goal: the feedback form (user-initiated, its own `ECONUMO_FEEDBACK` switch) and the
   per-user opt-out stay as they are. The opt-out still applies on top of the build flag.

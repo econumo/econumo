@@ -230,7 +230,7 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
 - **Analytics** (`web/src/lib/analytics.ts`, the only file naming the vendor): identified
   only (nothing is sent without a session), hashed user id, synthetic `$host` so a
   self-hosted hostname never appears in a payload. Sent only by official builds: CI's publish
-  workflows and `ship-dist` stamp `-X …version.Analytics=on` (served as `PRODUCT_ANALYTICS`,
+  workflows, `desktop-mac.yml` and `ship-dist` stamp `-X …version.Analytics=on` (served as `PRODUCT_ANALYTICS`,
   checked on the artifact by `.github/scripts/check-analytics-build.sh`); every other build
   sends nothing. Then gated by the per-user `analytics` option
   (`update-analytics`). The per-user `ai` option (`update-ai`) is the AI opt-out.

@@ -89,9 +89,9 @@ jobs:
             if ! printf '%s' "$INPUT_VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
               echo "::error::version must look like v1.2.3"; exit 1
             fi
-            make desktop-mac-dmg DESKTOP_VERSION="$INPUT_VERSION"
+            make desktop-mac-dmg DESKTOP_VERSION="$INPUT_VERSION" DESKTOP_ANALYTICS_STAMP=on
           else
-            make desktop-mac-dmg
+            make desktop-mac-dmg DESKTOP_ANALYTICS_STAMP=on
           fi
 
       - name: Upload the dmg

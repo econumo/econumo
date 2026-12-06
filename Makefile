@@ -102,7 +102,11 @@ ifneq ($(filter desktop-%,$(MAKECMDGOALS)),)
 DESKTOP_VERSION ?= $(shell GITHUB_REPOSITORY=econumo/econumo sh .github/scripts/latest-release.sh 2>/dev/null || echo dev)
 DESKTOP_VERSION := $(DESKTOP_VERSION)
 endif
-DESKTOP_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(DESKTOP_VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT)
+# The desktop-mac.yml workflow passes DESKTOP_ANALYTICS_STAMP=on: its dmg is an
+# official build and sends product analytics. desktop-run and a dmg built by
+# hand stay silent; a plain assignment, so the environment cannot set it.
+DESKTOP_ANALYTICS_STAMP =
+DESKTOP_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(DESKTOP_VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT) -X github.com/econumo/econumo/internal/version.Analytics=$(DESKTOP_ANALYTICS_STAMP)
 # CFBundleVersion must be numeric: vX.Y.Z loses its v, a dev build is 0.0.0.
 DESKTOP_BUNDLE_VERSION = $(if $(filter v%,$(DESKTOP_VERSION)),$(patsubst v%,%,$(DESKTOP_VERSION)),0.0.0)
 DESKTOP_APP     := dist/desktop/Econumo.app
