@@ -64,7 +64,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
-  window.econumoConfig = { APP_MODE: 'desktop' }
+  window.econumoConfig = { APP_MODE: 'desktop', PRODUCT_ANALYTICS: true }
   sessionStorage.setItem('econumo.desktopKey', 'key-1')
   server.use(http.get('*/api/v1/oauth/get-identity-list', () => HttpResponse.json({ success: true, message: '', data: [] })))
   resetAnalyticsIdentity()

@@ -22,6 +22,7 @@ window.econumoConfig = {
   DESKTOP_MCP_URL: '',
   DESKTOP_EXECUTABLE: '',
   FEEDBACK: true,
+  PRODUCT_ANALYTICS: false,
   ALLOW_CUSTOM_API: true,
   VERSION: null,
   VERSION_LABEL: null,

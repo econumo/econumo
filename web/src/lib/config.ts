@@ -18,6 +18,7 @@ export interface EconumoConfig {
   AI_DECISIONS_ENABLED?: boolean
   IMPORT_SIMPLEFIN?: boolean
   FEEDBACK?: boolean
+  PRODUCT_ANALYTICS?: boolean
   BILLING_URL?: string
   MCP_URL?: string
   APP_MODE?: 'server' | 'desktop'
@@ -211,6 +212,12 @@ export function desktopExecutable(): string {
 // ECONUMO_FEEDBACK: on unless the server says otherwise.
 export function isFeedbackEnabled(): boolean {
   return window.econumoConfig?.FEEDBACK !== false
+}
+
+// Stamped at link time into the builds CI publishes through ship; every other
+// build (local runs, demos, self-built binaries) sends no analytics at all.
+export function isProductAnalyticsBuild(): boolean {
+  return window.econumoConfig?.PRODUCT_ANALYTICS === true
 }
 
 export function isCustomApiAllowed(): boolean {

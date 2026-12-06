@@ -120,6 +120,11 @@ type Deps struct {
 	// version.
 	SPAVersionRef string
 
+	// SPAAnalytics is merged as PRODUCT_ANALYTICS: whether this build may send product
+	// analytics (version.AnalyticsEnabled, stamped at link time). Always
+	// emitted, so an unstamped build switches the SPA's analytics off.
+	SPAAnalytics bool
+
 	// MCPURL is merged into the served econumo-config.js as MCP_URL: the
 	// address MCP clients connect to (authserver ResourceURL), or "" when the
 	// OAuth server is disabled. Always emitted, so the SPA hides its
@@ -274,6 +279,9 @@ func New(deps Deps) http.Handler {
 		"VERSION":       version,
 		"VERSION_LABEL": versionLabel,
 		"VERSION_REF":   deps.SPAVersionRef,
+		// Not ANALYTICS: that key belonged to the deprecated ECONUMO_ANALYTICS
+		// and stays absent.
+		"PRODUCT_ANALYTICS": deps.SPAAnalytics,
 		// The matcher thresholds the import queue uses client-side to group
 		// cross-provider duplicates. Stage 2 ships one provider, so the SPA only
 		// types the key today; serving the value now means stage 3 needs no

@@ -4124,6 +4124,14 @@ User C sees none of it.
       "ingest" token (created via "Configure on this iPhone" or the API) is
       rejected with 401 on every non-import route and accepted on
       `import/ingest-apple-wallet-event`.
+- [ ] Analytics come only from official builds (the `edge`/`dev`/`latest` ship
+      channels and the release image): `/econumo-config.js` carries
+      `"PRODUCT_ANALYTICS":true` there, and the analytics checks below run on
+      such a build. A local build (`go run`, `make go-build`,
+      `make release-binaries`, a self-built image, the desktop app) serves
+      `"PRODUCT_ANALYTICS":false` and, signed in with analytics on in Settings,
+      loads no `twillingate.js` and sends nothing to `t.econumo.com` (DevTools →
+      Network); a billing link from such a build carries no `#a=` fragment.
 - [ ] Analytics reach the collector for signed-in sessions only (DevTools →
       Network, filter `t.econumo.com`): the login/register pages load neither
       `twillingate.js` nor send any request; after login the SDK script loads
@@ -5021,8 +5029,10 @@ Every item applies to both shells unless marked Windows; the Windows-only ones a
       app is reopened (even on a new port) the next call works without
       restarting Claude Desktop. While the app is still starting (before its
       window appears) a call answers the same "not running" message.
-- [ ] Analytics events carry `app_mode` `desktop` there and `server` on a
-      server install.
+- [ ] The dmg built by the Desktop (macOS) workflow sends analytics: events
+      carry `app_mode` `desktop` (and `server` on a server install from an
+      official build). A local `make desktop-run` or a dmg built by hand
+      serves `"PRODUCT_ANALYTICS":false` and sends nothing to `t.econumo.com`.
 - [ ] When a newer release is published, the desktop app shows the same
       "Econumo <version> is out" sidebar notice and Settings row as a server;
       clicking it opens the release notes on econumo.com in the default
