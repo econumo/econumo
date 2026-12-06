@@ -4440,13 +4440,18 @@ Settings → Profile → Notifications (`/settings/profile/notifications`). Tele
 items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no webhook (see
 `docs/telegram-setup.md`).
 
-- [ ] 📱 The page lists Inbox (always on), a Telegram row, the "Warn when an
-      account can't cover a payment" toggle, "look ahead" (1-14 days, default 3)
-      and "send from" (05:00-21:00, default 09:00) with a note that the window
-      ends at 22:00 in the user's time zone; the layout fits the phone without
-      horizontal scrolling.
-- [ ] The Inbox row reads "Always on" and has no switch: warnings reach the
-      Inbox whether or not Telegram is connected.
+- [ ] 📱 The page shows, top to bottom: "Send notifications between [09:00]
+      and [22:00]" (time zone note under it), "What to notify about" with one
+      "Low balance" toggle ("An account can't cover an upcoming payment"), then
+      "Channels" with an Inbox toggle and the Telegram row. There is no
+      look-ahead setting. The layout fits the phone without horizontal
+      scrolling.
+- [ ] The start offers 05:00-22:00; the end offers only hours after the start,
+      up to 23:00. Choosing a start at or after the end moves the end to the
+      next hour. Each change is saved at once and survives a reload.
+- [ ] Inbox toggle off: the Low balance section disappears from the Inbox and
+      the badge stops counting it (other Inbox items stay); Telegram messages
+      still arrive. Turning it back on shows the current warnings at once.
 - [ ] Without a bot token and without a stored link the Telegram row is not
       shown; with a stored link it is shown with Disconnect even when the server
       cannot connect.
@@ -4469,7 +4474,7 @@ items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no
       Disconnect; no messages go to the old chat, and connecting again shows
       Connected.
 - [ ] An account the user can write to that cannot cover an unposted recurring payment (or a
-      transaction entered in advance) due within the look-ahead window gets an
+      transaction entered in advance) due today or in the next 3 days gets an
       Inbox "Low balance" warning after two checks at least 4 minutes apart,
       above Due, counted in the Inbox badge, with the needed amount in red.
 - [ ] 📱 Tapping the warning opens the account on the payment's day (or the
@@ -4481,19 +4486,18 @@ items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no
       again.
 - [ ] Topping up the account resolves the warning: it leaves the Inbox as soon
       as the Inbox refetches (reopen it), without waiting for the next check.
-      Moving the payment to a date after the look-ahead window does the same;
+      Moving the payment more than 3 days ahead does the same;
       editing its amount or moving it to another day within the window shows
       the new date, amount and needed amount right away.
 - [ ] A recurring transfer whose recipient account was deleted never shows a
       warning.
-- [ ] A warning is not promoted to the Inbox or sent before the "send from" hour
-      or after 22:00 in the user's time zone; one found outside the window waits
-      for the next window.
+- [ ] A warning is not promoted to the Inbox or sent before the range start
+      or at/after the range end in the user's time zone; one found outside the
+      range waits for the next start.
 - [ ] Shared account: share an account with one user as "Manage transactions"
       (or "Full control") and with another as "View only". A payment the
       account cannot cover warns the owner AND the write member, each in their
-      own Inbox (and Telegram, if connected) on their own "send from" hour and
-      time zone; the "View only" member gets nothing. Dismissing it as one of
+      own Inbox (and Telegram, if connected) on their own range and time zone; the "View only" member gets nothing. Dismissing it as one of
       them leaves the other's warning; the member hiding the account in a
       hidden folder removes only their own warning. Changing the member to
       "View only" or revoking the share removes their warning and no Telegram
@@ -4502,7 +4506,8 @@ items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no
 - [ ] Accounts the user can only read, deleted accounts and accounts in the
       user's hidden folders never produce a warning.
 - [ ] A readonly user can change these settings and still gets warnings.
-- [ ] Turning the toggle off stops new warnings and Telegram messages.
+- [ ] Turning the Low balance toggle off stops new warnings and Telegram
+      messages.
 
 ## 13. Cross-cutting & platform
 

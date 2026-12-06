@@ -535,12 +535,14 @@ Spec `2026-12-04-low-balance-notifications-design.md`. Warns every user with WRI
 (the owner, or an accepted admin/user share: the transactions' write rule; read-only members
 are never told) when an account (not deleted, not in THAT user's hidden folders) cannot cover
 an upcoming payment (unposted recurring payments and transactions entered in advance). Each
-recipient has their own row, rule, hour, timezone, dismissal and message; a share revoked or
+recipient has their own row, rule, range of hours (`notify_from`/`notify_to`, default 9-22),
+Inbox switch (`notify_inbox`: off hides the list only), timezone, dismissal and message;
+the look-ahead is fixed at 3 days; a share revoked or
 made read-only resolves that member's rows. A warning needs two checks at least 4 minutes
 apart; it lands in the Inbox "Low balance" section and, when linked, as at most one Telegram
 message (an ambiguous send is never retried). One external channel per installation, chosen
 by the operator (`ECONUMO_NOTIFY_URL`, Telegram only so far; the cloud will use web push, not
-Telegram); the Inbox is always on. Telegram linking is a 6-digit code and
+Telegram). Telegram linking is a 6-digit code and
 needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it. Readonly
 users keep these settings and warnings.
 

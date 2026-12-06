@@ -50,10 +50,11 @@ stored (a stored link can always be disconnected).
 
 ## What you get
 
-Turn on "Warn when an account can't cover a payment" and choose how many days
-to look ahead (1-14, default 3) and the hour to send from (05:00-21:00, default
-09:00; the window ends at 22:00 in your time zone). Each warning is sent at most
-once; posting the recurring payment does not send it again, and a top-up resolves
+Turn on "Low balance" (an account can't cover a payment due in the next 3 days)
+and choose the hours notifications are sent between (start 05:00-22:00, end
+06:00-23:00, default 09:00-22:00, in your time zone). The Inbox switch only
+hides the warnings from the Inbox; Telegram still gets them. Each warning is
+sent at most once; posting the recurring payment does not send it again, and a top-up resolves
 the warning.
 
 Every user who can add transactions to the account is warned: the owner and each

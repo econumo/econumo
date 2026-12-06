@@ -23,7 +23,8 @@ rework.
 ## Goals
 
 - One rule per user: "warn me when an account can't cover a payment in the
-  next N days" (on/off, N), plus the hour notifications may start each day.
+  next 3 days" (on/off), plus the daily range of hours notifications may be
+  shown and sent in, and an Inbox switch.
 - The server decides when a warning is due and records it; the Inbox is the
   authoritative list. Telegram (and later channels) deliver a copy of each new
   warning at most once.
@@ -79,7 +80,7 @@ holds the warning. "At most once" wins over "at least once".
 ## Approaches
 
 1. **Server decides and records (chosen).** A background job projects every
-   watched account's balance over the next N days in each recipient's timezone and
+   watched account's balance over the next 3 days in each recipient's timezone and
    reconciles one warning row per uncovered payment. A dispatcher delivers new
    rows to connected channels. The Inbox lists the same rows. One source of
    truth; a new channel is one more `Sender`.
@@ -104,8 +105,8 @@ Every user with WRITE access to the account is told (decided 2026-12-05): the
 owner and every member whose accepted share lets them add transactions (the
 same rule the SPA's `canWriteToAccount` uses; read-only members are not told).
 Each recipient is judged on their own: the account must not be deleted and not
-be in one of THAT user's hidden folders, and their own rule, range, Inbox switch and
-notification hour apply. A recipient is told about every payment on the
+be in one of THAT user's hidden folders, and their own rule, range and Inbox switch
+apply. A recipient is told about every payment on the
 account, whoever entered it. Each recipient has their own warning row (own
 dismissal, own Telegram message).
 
