@@ -9,6 +9,72 @@ const TIME = String.raw`(?:[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]
 const YEAR_FIRST = new RegExp(String.raw`^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})${TIME}$`)
 const YEAR_LAST = new RegExp(String.raw`^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})${TIME}$`)
 
+const SEP = String.raw`(?:\s+de\s+|[\s.,/-]+)`
+const DAY_FIRST_NAMED = new RegExp(String.raw`^(\d{1,2})${SEP}(\p{L}+)\.?${SEP}(\d{4}|\d{2})${TIME}$`, 'u')
+const MONTH_FIRST_NAMED = new RegExp(String.raw`^(\p{L}+)\.?${SEP}(\d{1,2})(?:st|nd|rd|th)?${SEP}(\d{4}|\d{2})${TIME}$`, 'u')
+const CJK_DATE = new RegExp(String.raw`^(\d{4})年(\d{1,2})月(\d{1,2})日?${TIME}$`)
+
+const MONTH_LOCALES = ['en', 'de', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'ru', 'uk']
+
+const normalizeWord = (w: string) => w.toLowerCase().replace(/\.+$/, '')
+const stripAccents = (w: string) => w.normalize('NFD').replace(/\p{M}/gu, '')
+
+let monthLookup: Map<string, number> | null = null
+
+// Intl supplies the names, so the app's languages need no hand-kept tables. The day+month pattern is
+// formatted too because Slavic languages inflect the month there ("ноября", not "ноябрь").
+function months(): Map<string, number> {
+  if (monthLookup) return monthLookup
+  const lookup = new Map<string, number>()
+  const add = (word: string, month: number) => {
+    const w = normalizeWord(word)
+    if (w === '') return
+    for (const key of [w, stripAccents(w)]) if (!lookup.has(key)) lookup.set(key, month)
+  }
+  for (let month = 0; month < 12; month++) {
+    const at = new Date(Date.UTC(2026, month, 15))
+    for (const locale of MONTH_LOCALES) {
+      for (const width of ['long', 'short'] as const) {
+        for (const opts of [{ month: width }, { day: 'numeric', month: width }] as const) {
+          const parts = new Intl.DateTimeFormat(locale, { ...opts, timeZone: 'UTC' }).formatToParts(at)
+          const part = parts.find((p) => p.type === 'month')
+          if (part) add(part.value, month + 1)
+        }
+      }
+    }
+  }
+  add('sept', 9)
+  monthLookup = lookup
+  return lookup
+}
+
+function monthNumber(word: string): number | null {
+  const w = normalizeWord(word)
+  return months().get(w) ?? months().get(stripAccents(w)) ?? null
+}
+
+function fullYear(raw: string): number {
+  return raw.length === 2 ? 2000 + Number(raw) : Number(raw)
+}
+
+function parseNamedDate(s: string): ParsedDate | null {
+  let m = CJK_DATE.exec(s)
+  if (m) return build(Number(m[1]), Number(m[2]), Number(m[3]), m[4], m[5], m[6])
+
+  m = DAY_FIRST_NAMED.exec(s)
+  if (m) {
+    const month = monthNumber(m[2])
+    return month === null ? null : build(fullYear(m[3]), month, Number(m[1]), m[4], m[5], m[6])
+  }
+
+  m = MONTH_FIRST_NAMED.exec(s)
+  if (m) {
+    const month = monthNumber(m[1])
+    return month === null ? null : build(fullYear(m[3]), month, Number(m[2]), m[4], m[5], m[6])
+  }
+  return null
+}
+
 const MDY_LOCALES = new Set(['en-us', 'en-ph', 'es-us'])
 
 function clean(value: string): string {
@@ -47,6 +113,9 @@ export function parseDateCell(value: string, order: DateOrder): ParsedDate | nul
     }
     return null
   }
+
+  const named = parseNamedDate(s)
+  if (named) return named
 
   let m = YEAR_FIRST.exec(s)
   if (m) return build(Number(m[1]), Number(m[2]), Number(m[3]), m[4], m[5], m[6])

@@ -35,6 +35,11 @@ describe('profileColumns', () => {
     expect(profileColumns(parseCsvText('d;x\n12345678;1\n12345679;2\n'))[0].type).toBe('number')
   })
 
+  it('types month-name dates as dates', () => {
+    expect(profileColumns(parseCsvText('d;x\n26 Nov 2026;1\n03-Dec-2026;2\n'))[0].type).toBe('date')
+    expect(profileColumns(parseCsvText('d;x\n26 ноября 2026;1\n3 декабря 2026;2\n'))[0].type).toBe('date')
+  })
+
   it('marks ids, long codes and long reference numbers as internal, and nothing a person would pick', () => {
     const p = parseCsvText(
       'id;ref;code;memo;amount;date;mixed\n' +
