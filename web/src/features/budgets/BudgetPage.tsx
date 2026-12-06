@@ -23,6 +23,7 @@ import { useScrollMemory } from '@/hooks/useScrollMemory'
 import type { BudgetElementDto, ElementDebtDto } from '@/api/dto/budget'
 import { BudgetElementType, UNCATEGORIZED_ID } from '@/api/dto/budget'
 import type { Id } from '@/api/types'
+import type { CurrencyDto } from '@/api/dto/currency'
 import { RouterPage } from '@/app/router-pages'
 import { useUiStore } from '@/app/uiStore'
 import { useCurrencies } from '@/features/currencies/queries'
@@ -66,6 +67,7 @@ import { planMonthFigures, sheetCell, sheetDebt as sheetDebtOf, sheetSetsPlan, s
 import type { UpcomingQuery } from './UpcomingPaymentsPanel'
 import { planHintClass, wantsUpcomingPanel, type PlanHint } from './planHint'
 import { PhoneMonthView } from './PhoneMonthView'
+import { MonthFit } from './MonthFit'
 import { ViewSwitch } from './ViewSwitch'
 import { MonthFlows, MonthTotalsLines } from './MonthFlows'
 import type { FlowTarget } from './MonthFlows'
@@ -94,6 +96,24 @@ const BUDGET_MODE_ROUTE: Record<BudgetMode, string> = {
   plan: RouterPage.PLAN,
 }
 
+// one empty list while the currencies load: a new [] each render would be a new figures key
+// (and a new plan month) each render, and the table would refit forever
+const NO_CURRENCIES: CurrencyDto[] = []
+const DESKTOP_COLUMNS = ['budget-col-2', 'budget-col-3'] as const
+// a number per object, for keys that must change when an object is replaced
+const versions = new WeakMap<object, number>()
+let lastVersion = 0
+function versionOf(o: object | null | undefined): number {
+  if (!o) return 0
+  let v = versions.get(o)
+  if (v === undefined) {
+    v = ++lastVersion
+    versions.set(o, v)
+  }
+  return v
+}
+const PHONE_COLUMNS = ['phone-col-2'] as const
+
 export function BudgetPage({ mode }: { mode: BudgetMode }) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
@@ -111,7 +131,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   const monthOffline = useUnavailableOffline(budgetQuery)
   const { data: budgetList } = useBudgets()
   const showLogoutEscape = useLogoutEscape(isPending)
-  const { data: currencies = [] } = useCurrencies()
+  const { data: currencies = NO_CURRENCIES } = useCurrencies()
   const { data: accounts = [] } = useAccounts()
   const selectedDate = useBudgetPeriodStore((s) => s.selectedDate)
   const openAccountModal = useUiStore((s) => s.openAccountModal)
@@ -237,6 +257,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   // where the dragged row or category would land: the insertion line
   const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null)
   const budgetFolds = useBudgetPeriodStore((s) => s.budgetFolds)
+  const unfoldedElements = useBudgetPeriodStore((s) => s.unfoldedElements)
   // a FOLDER is being dragged: every section renders header-only
   const [draggingFolderId, setDraggingFolderId] = useState<Id | null>(null)
   useEffect(() => {
@@ -265,6 +286,24 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   // the Total row sums the expenses only, as on the phone: income and savings have
   // their own sections and totals lines
   const totals = useMemo(() => (buckets ? budgetTotals(buckets) : null), [buckets])
+  // the figures themselves: edits waiting to be sent (overlaid on the budget), the Plan
+  // query's month and the rates change them without a new budget fetch; each is a new
+  // object when it changes (the queries share unchanged data)
+  const figuresKey = `${versionOf(budget)}.${versionOf(planMonth)}.${versionOf(currencies)}`
+  // what changes the month's figures at an unchanged width: MonthFit refits on it
+  const monthFitKey = [
+    i18n.language,
+    budget?.meta.id,
+    dataPeriod,
+    budgetQuery.dataUpdatedAt,
+    currencies.map((c) => `${c.id}:${c.fractionDigits}`).join(),
+    editMode,
+    Object.keys(unfoldedElements).filter((id) => unfoldedElements[id]).join(),
+    Object.keys(budgetFolds).filter((id) => budgetFolds[id]).join(),
+    figuresKey,
+    // a month turning current shows its spent figures where dashes stood
+    selectedDate > curPeriod,
+  ].join('|')
 
   // An archived budget is read-only regardless of role: archived wins over
   // whatever the caller's grant would otherwise allow (the server enforces the
@@ -726,6 +765,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
             </div>
           ) : (
             <div ref={tableScrollRef} className="min-h-0 flex-1 overflow-y-auto">
+              <MonthFit contentKey={monthFitKey} columns={PHONE_COLUMNS} nameFloor="5rem" compactNameFloor="3.5rem">
               <PhoneMonthView
                 budget={budget}
                 buckets={buckets}
@@ -738,6 +778,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
                 onShowTransactions={setTransactionsTarget}
                 canPlanDebts={menus.debtEditAccess}
               />
+              </MonthFit>
             </div>
           )}
         </>
@@ -770,6 +811,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
             <>
               <div ref={tableScrollRef} className="min-h-0 flex-1 overflow-y-auto">
                 <LineControlsContext.Provider value={lineControls ?? 'hover'}>
+                <MonthFit contentKey={monthFitKey} columns={DESKTOP_COLUMNS} nameFloor={isPhone ? '5rem' : '10rem'} compactNameFloor={isPhone ? '3.5rem' : '6rem'}>
                 <div className="flex flex-col">
                   <MonthFlows
                     budget={budget}
@@ -921,6 +963,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
                     />
                   ) : null}
                 </div>
+                </MonthFit>
                 </LineControlsContext.Provider>
               </div>
             </>

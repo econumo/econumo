@@ -4,18 +4,29 @@ import { LanguageBadge } from '@/components/LanguageBadge'
 import { InstallBanner } from '@/features/install/InstallBanner'
 import logo from '@/assets/econumo.svg'
 import darkLogo from '@/assets/econumo-dark.svg'
+import { cn } from '@/lib/utils'
 
 // The signed-out frame shared by the sign-in pages and the app-consent page, so
 // every page a visitor sees before (or instead of) the app has the same logo,
 // card width and footer.
-export function AuthFrame({ children }: { children: ReactNode }) {
+// The desktop user picker grows as a row opens or an error appears, so it hangs
+// from a fixed top inset instead of being centred: the row under the pointer
+// stays put. Its dark canvas sits below the card because --card and
+// --econumo-card share one dark value.
+export function AuthFrame({ children, variant = 'default' }: { children: ReactNode; variant?: 'default' | 'picker' }) {
   const { t } = useTranslation()
+  const picker = variant === 'picker'
   return (
     // the form lives on a white card over the brand gray so it reads as one
     // object instead of loose fields on a bare page
-    <div className="flex min-h-dvh flex-col bg-econumo-card">
+    <div className={cn('flex min-h-dvh flex-col', picker ? 'bg-muted dark:bg-background' : 'bg-econumo-card')}>
       <InstallBanner />
-      <div className="flex flex-1 flex-col items-center justify-center gap-6 p-4 pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]">
+      <div
+        className={cn(
+          'flex flex-1 flex-col items-center p-4 pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]',
+          picker ? 'justify-start gap-5 sm:pt-[clamp(2rem,22dvh,12rem)]' : 'justify-center gap-6',
+        )}
+      >
         {/* the badge hangs off the logo's right edge (absolute) so the logo
             itself stays exactly page-centered */}
         <div className="relative">
@@ -25,7 +36,14 @@ export function AuthFrame({ children }: { children: ReactNode }) {
             <LanguageBadge />
           </div>
         </div>
-        <div className="w-full max-w-sm rounded-xl border bg-background p-6 shadow-sm">{children}</div>
+        <div
+          className={cn(
+            'w-full max-w-sm rounded-xl border p-6 shadow-sm',
+            picker ? 'border-border bg-card text-card-foreground' : 'bg-background',
+          )}
+        >
+          {children}
+        </div>
         {/* one quiet credit line: the GitHub mark, then the site */}
         <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
           <a

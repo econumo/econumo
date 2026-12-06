@@ -150,6 +150,7 @@ func TestRates_PeriodRateConversions(t *testing.T) {
 	near(t, "weekly", AnnualToPeriodRate(5.2, RecurringScheduleWeekly), 0.001, 1e-15)
 	near(t, "monthly", PeriodToAnnualRate(0.003075, RecurringScheduleMonthly), 3.69, 1e-12)
 	near(t, "biweekly round trip", PeriodToAnnualRate(AnnualToPeriodRate(4.2, RecurringScheduleBiweekly), RecurringScheduleBiweekly), 4.2, 1e-12)
+	near(t, "bimonthly", AnnualToPeriodRate(6, RecurringScheduleBimonthly), 0.01, 1e-15)
 	near(t, "quarterly", AnnualToPeriodRate(8, RecurringScheduleQuarterly), 0.02, 1e-15)
 	near(t, "yearly", AnnualToPeriodRate(3, RecurringScheduleYearly), 0.03, 1e-15)
 }

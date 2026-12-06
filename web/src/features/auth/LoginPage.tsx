@@ -190,9 +190,11 @@ export function LoginPage() {
               <Button type="submit" className="w-full bg-econumo-yellow text-econumo-yellow-text hover:bg-econumo-yellow/85 h-11" disabled={login.isPending}>
                 {t('auth.form.sign_in.action.sign_in')}
               </Button>
-              <Button type="button" variant="secondary" className="w-full h-11" onClick={() => setRecoveryOpen(true)}>
-                {t('auth.form.sign_in.action.forget_password')}
-              </Button>
+              {config.isDesktop() ? null : (
+                <Button type="button" variant="secondary" className="w-full h-11" onClick={() => setRecoveryOpen(true)}>
+                  {t('auth.form.sign_in.action.forget_password')}
+                </Button>
+              )}
             </>
           ) : null}
 

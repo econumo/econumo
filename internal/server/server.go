@@ -43,6 +43,7 @@ import (
 	appdebt "github.com/econumo/econumo/internal/debt"
 	handlerdebt "github.com/econumo/econumo/internal/debt/api"
 	debtrepo "github.com/econumo/econumo/internal/debt/repo"
+	handlerdesktop "github.com/econumo/econumo/internal/desktop/api"
 	appimports "github.com/econumo/econumo/internal/imports"
 	handlerimports "github.com/econumo/econumo/internal/imports/api"
 	"github.com/econumo/econumo/internal/imports/applewallet"
@@ -103,8 +104,9 @@ import (
 // wires production defaults (real clock, random avatar picker); tests override
 // them so responses stay byte-stable (golden files, engine comparison).
 type Seams struct {
-	Clock   port.Clock
-	Avatars appuser.AvatarPicker
+	captureOnboarding func(*apponboarding.Service)
+	Clock             port.Clock
+	Avatars           appuser.AvatarPicker
 	// Updates is the release-check service. serve constructs an enabled one and
 	// starts its poller; nil (every test and CLI path) wires a disabled service
 	// that never polls, keeping responses deterministic and hermetic.
@@ -146,6 +148,17 @@ type Seams struct {
 	ImportsJobRunner func(func())
 	// TransactionCompleter replaces the AI provider the CSV column guesser asks.
 	TransactionCompleter apptransaction.Completer
+}
+
+// OnboardingService returns the onboarding service wired exactly as serve wires
+// it, for CLI commands that run its AI jobs. Build's handlers, rate updater and
+// pollers are discarded and never started.
+func OnboardingService(cfg config.Config, db *sql.DB) (*apponboarding.Service, error) {
+	var svc *apponboarding.Service
+	if _, _, _, err := Build(cfg, db, Seams{captureOnboarding: func(s *apponboarding.Service) { svc = s }}); err != nil {
+		return nil, err
+	}
+	return svc, nil
 }
 
 // BuildAPI wires every resource module over the given (already opened+migrated)
@@ -222,6 +235,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		appuser.RateScopeConfirmEmail:       cfg.RateLimitConfirmEmail,
 		appuser.RateScopeRequestEmailChange: cfg.RateLimitRequestEmailChange,
 		appuser.RateScopeConfirmEmailChange: cfg.RateLimitConfirmEmailChange,
+		appuser.RateScopeOpenProfile:        cfg.RateLimitLogin,
 		appconnection.RateScopeAcceptInvite: cfg.RateLimitAccept,
 		appimports.RateScopeIngest:          cfg.RateLimitIngest,
 		appimports.RateScopeClaimSetupToken: cfg.RateLimitClaimSetupToken,
@@ -284,6 +298,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 			appuser.RateScopeReset + appuser.EmailCeilingScopeSuffix:        true,
 			appuser.RateScopeConfirmEmail + appuser.EmailCeilingScopeSuffix: true,
 			appuser.RateScopeConfirmEmailChange:                             true,
+			appuser.RateScopeOpenProfile:                                    true,
 			appconnection.RateScopeAcceptInvite:                             true,
 		},
 		IPExempt: limiterIPExempt,
@@ -296,6 +311,9 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	)
 	if cfg.PasswordLoginDisabled {
 		userSvc.DisablePasswordLogin()
+	}
+	if cfg.AutoConnect {
+		userSvc.EnableAutoConnect(NewUserAutoConnector(cfg.DatabaseDriver, txm))
 	}
 	userReadSvc := appuser.NewReadService(userReadRepo, encodeSvc, clk)
 	billingSvc := appuser.NewBillingService(cfg.BillingURL, handoff.NewSigner(cfg.AdminToken), clk)
@@ -478,6 +496,9 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if seams.OnboardingScheduler != nil {
 		onboardingSvc.SetScheduler(seams.OnboardingScheduler)
 	}
+	if seams.captureOnboarding != nil {
+		seams.captureOnboarding(onboardingSvc)
+	}
 	onboardingHandlers := handleronboarding.NewHandlers(onboardingSvc)
 	createdIcons := NewCreatedIcons(txm, onboardingSvc)
 	categorySvc.SetCreatedIcons(createdIcons)
@@ -497,6 +518,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	// The budget's transaction rows join category/payee/tag only; reporting
 	// labels are many-per-transaction and come from this batch lookup. Wired
 	// here because transactionRepo is built after the budget service.
+	budgetSvc.SetReportLabels(labelReadRepo)
 	budgetSvc.SetTransactionLabels(transactionRepo)
 
 	txExportLookup := transactionrepo.NewExportLookup(transactionRepo, NewTransactionCategoryNameLookup(categoryRepo), NewTransactionTagNameLookup(tagRepo), NewTransactionPayeeNameLookup(payeeRepo), NewTransactionLabelNameLookup(labelRepo))
@@ -545,7 +567,11 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if cfg.SimpleFINDisabled {
 		importsSvc.DisableProvider(model.ImportProviderSimpleFIN)
 	}
-	importsSvc.RegisterParser(model.ImportProviderAppleWallet, applewallet.Parser{})
+	if cfg.AppleWalletDisabled {
+		importsSvc.DisableProvider(model.ImportProviderAppleWallet)
+	} else {
+		importsSvc.RegisterParser(model.ImportProviderAppleWallet, applewallet.Parser{})
+	}
 	importsSvc.RegisterParser(model.ImportProviderSimpleFIN, simplefin.Parser{})
 	if seams.ImportProviders == nil {
 		importsSvc.RegisterProvider(model.ImportProviderSimpleFIN, simplefin.New(simplefin.Options{AllowPrivateHosts: cfg.ImportAllowPrivateHosts}))
@@ -597,8 +623,16 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	// Disabled means unrouted: with SimpleFIN off its credential and sync
 	// routes 404.
 	importsAPI := handlerimports.RegisterAPI(importsHandlers, authn, handlerimports.Providers{
-		SimpleFIN: !cfg.SimpleFINDisabled,
+		SimpleFIN:   !cfg.SimpleFINDisabled,
+		AppleWallet: !cfg.AppleWalletDisabled,
 	})
+
+	// Desktop mode only: on a server the whole /api/v1/desktop/ prefix is
+	// unrouted, whatever key is configured.
+	var desktopAPI router.RegisterAPI
+	if cfg.Desktop() {
+		desktopAPI = handlerdesktop.RegisterAPI(handlerdesktop.NewHandlers(userSvc), authn, cfg.DesktopKey)
+	}
 
 	registerAPI := router.Compose(
 		handleruser.RegisterAPI(userHandlers, authn),
@@ -619,6 +653,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		handlerbudget.RegisterReportAPI(budgetHandlers, authn),
 		importsAPI,
 		handlersystem.RegisterAPI(systemHandlers, authn),
+		desktopAPI,
 		apidoc.RegisterAPI(),
 	)
 
@@ -679,6 +714,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		SPAVersion:         version.Version,
 		SPAVersionLabel:    cfg.Version,
 		SPAVersionRef:      version.Ref(),
+		SPAAnalytics:       version.AnalyticsEnabled(),
 		InstanceID:         instanceID,
 	}), adminHandler, rateUpdater, nil
 }

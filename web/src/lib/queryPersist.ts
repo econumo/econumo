@@ -167,7 +167,7 @@ function withTransactionRestore(inner: Persister, maxAge: number, buster: string
 const PERSISTED_REPORT_MONTHS = 37
 
 function isLongReport(key: readonly unknown[], data: unknown): boolean {
-  if (key[0] !== queryKeys.reportNetWorth[0]) {
+  if (key[0] !== queryKeys.reportFlow[0] && key[0] !== queryKeys.reportNetWorth[0]) {
     return false
   }
   const months = (data as { months?: unknown } | undefined)?.months
@@ -199,6 +199,8 @@ export function createPersistOptions({ throttleTime = 1000 }: { throttleTime?: n
         // billing's view gates warnings and the sale request: a restored one
         // would act before a purchase made since is known
         query.queryKey[0] !== queryKeys.billingAccess[0] &&
+        // read before any session; whether a profile has a password must be current
+        query.queryKey[0] !== queryKeys.desktopProfiles[0] &&
         query.state.status === 'success' &&
         !isLongReport(query.queryKey, query.state.data),
       // A paused login carries the password, and a restored mutation has no

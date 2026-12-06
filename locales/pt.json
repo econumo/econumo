@@ -691,6 +691,7 @@
           "weekly": "todas as semanas",
           "biweekly": "de 2 em 2 semanas",
           "monthly": "todos os meses",
+          "bimonthly": "de 2 em 2 meses",
           "quarterly": "todos os trimestres",
           "yearly": "todos os anos",
           "none": "devolver até uma data"
@@ -854,6 +855,7 @@
       "weekly": "Semanalmente",
       "biweekly": "De 2 em 2 semanas",
       "monthly": "Mensalmente",
+      "bimonthly": "De 2 em 2 meses",
       "quarterly": "De 3 em 3 meses",
       "yearly": "Anualmente"
     },
@@ -2167,30 +2169,36 @@
       "rename": "Renomear",
       "duplicate": "Duplicar",
       "name_label": "Nome do separador",
-      "limit": "Até {count} separadores"
+      "limit": "Até {count} separadores",
+      "versus": "{later} vs {earlier}"
     },
     "kind": {
-      "networth": "Património líquido"
+      "networth": "Património líquido",
+      "spending": "Gastos",
+      "cashflow": "Fluxo de caixa"
     },
     "list": {
       "choose": "Escolha um relatório",
       "scope": "Âmbito",
-      "scope_mine": "Minhas contas",
+      "scope_mine": "As minhas contas",
       "networth_q": "Estou a ficar mais rico ou mais pobre?",
       "suggest_q": "Sugerir um relatório",
       "suggest_note": "Falta algum relatório? Conte-nos o que gostaria de ver.",
       "networth_caption": "hoje",
       "networth_up": "Mais {amount} este ano",
       "networth_down": "Menos {amount} este ano",
-      "networth_flat": "Sem alteração este ano"
+      "networth_flat": "Sem alteração este ano",
+      "spending_q": "Em que gasto o meu dinheiro e como têm evoluído as minhas despesas?",
+      "cashflow_q": "Ganho mais do que gasto?",
+      "spent_caption": "gasto em {year}",
+      "saved_caption": "poupado em {year}",
+      "overspent_caption": "gasto a mais em {year}",
+      "saved_rate": "{rate}% do rendimento"
     },
     "period": {
       "quarter": "{quarter}º tri. {year}"
     },
     "networth": {
-      "period_1y": "1 a",
-      "period_3y": "3 a",
-      "period_all": "Tudo",
       "chart": "Gráfico do património",
       "col_start": "Início",
       "col_now": "Agora",
@@ -2203,6 +2211,7 @@
       "period_1y_words": "no último ano",
       "period_3y_words": "nos últimos 3 anos",
       "period_all_words": "desde o início",
+      "period_thisYear_words": "este ano",
       "range_words": "desde {from}",
       "clear_range": "Limpar a seleção",
       "show_transactions": "Ver as transações de {name}",
@@ -2214,9 +2223,109 @@
       "total": "Total"
     },
     "insight": {
-      "empty": "Ainda não há transações"
+      "empty": "Ainda não há transações",
+      "spending_top": "{name} é o maior: {amount}, {share}% do total",
+      "networth_up": "Alta de {amount} no período",
+      "networth_down": "Queda de {amount} no período",
+      "networth_flat": "Sem mudança no período"
     },
-    "updated_at": "Atualizado {time}"
+    "updated_at": "Atualizado {time}",
+    "filters": {
+      "period": "Período",
+      "period_thisYear": "Este ano",
+      "period_last12": "Últimos 12 meses",
+      "period_last3y": "Últimos 3 anos",
+      "period_all": "Todo o período",
+      "period_custom": "Personalizado",
+      "from": "De",
+      "to": "Até",
+      "step": "Passo",
+      "step_month": "Mês",
+      "step_quarter": "Trimestre",
+      "step_year": "Ano",
+      "group_by": "Agrupar por",
+      "group_category": "Categoria",
+      "group_payee": "Beneficiário",
+      "group_tag": "Etiqueta"
+    },
+    "spending": {
+      "headline": "Resumo",
+      "show_transactions": "Ver transações",
+      "transaction_period": "Escolher o período das transações",
+      "mode": "Visualização",
+      "mode_overTime": "Ao longo do tempo",
+      "mode_compare": "Comparar anos",
+      "side": "Tipo",
+      "side_expense": "Despesas",
+      "side_income": "Receitas",
+      "spent_in": "Gasto em {period}",
+      "earned_in": "Recebido em {period}",
+      "vs": "em relação a {period}",
+      "new_activity": "Novo",
+      "other": "Restantes",
+      "no_payee": "Sem beneficiário",
+      "no_tag": "Sem etiqueta",
+      "total": "Total",
+      "projected": "Estimativa",
+      "label_plan_note": "Os montantes planeados aplicam-se à linha inteira do orçamento.",
+      "planned": "Planeado",
+      "legend": "Legenda",
+      "chart": "Gráfico",
+      "show_all": "Mostrar todas as linhas",
+      "later_year": "Ano mais recente",
+      "earlier_year": "Ano anterior",
+      "versus": "vs",
+      "col_name": "Nome",
+      "col_change": "Variação",
+      "col_avg": "Média mensal",
+      "expand": "Mostrar a composição de {name}",
+      "collapse": "Ocultar a composição de {name}",
+      "show_more": "Mostrar mais {count}",
+      "show_less": "Mostrar menos",
+      "projected_note": "* O contorno tracejado indica a estimativa para {period} com base nos meses completos.",
+      "compare_note": "Os dois anos abrangem apenas {period}, para que a comparação seja equivalente.",
+      "hint_select": "Toque numa linha ou barra para mostrar só essa linha.",
+      "hint_drill": "Toque numa barra para ver as transações.",
+      "breakdown": "Distribuição",
+      "trend": "Evolução",
+      "details": "Detalhes",
+      "earlier": "Período anterior",
+      "annual_change": "Variação homóloga",
+      "to_date": "Até à data",
+      "incomplete_history": "Não há histórico suficiente para comparar este período."
+    },
+    "cashflow": {
+      "view": "Vista",
+      "view_bars": "Barras",
+      "view_flow": "Fluxo",
+      "col_period": "Período",
+      "income": "Receitas",
+      "available": "Disponível",
+      "spent": "Gasto",
+      "saved": "Poupado",
+      "spending": "Despesas",
+      "net_saved": "Poupança líquida",
+      "transfers_in": "Transferido para dentro",
+      "transfers_out": "Transferido para fora",
+      "chart": "Gráfico de fluxo de caixa",
+      "flow_chart": "Fluxo de dinheiro",
+      "from_balance": "Do saldo",
+      "to_savings": "Movido para contas poupança",
+      "stayed": "Ficou nas contas do dia a dia",
+      "other_income": "Outras receitas",
+      "flow_note": "O fluxo abrange todo o período: de onde veio a receita e para onde foi.",
+      "caption_saved": "poupado",
+      "caption_overspent": "gasto a mais",
+      "only_transfers": "Apenas transferências neste período",
+      "so_far": "{period}, até agora",
+      "remaining": "Resta após as transferências",
+      "refunds": "Reembolsos: {name}",
+      "other_refunds": "Outros reembolsos"
+    },
+    "drill": {
+      "unsupported": "Consulte estas transações na página do orçamento.",
+      "deleted_accounts": "O relatório inclui as transações de contas eliminadas. Essas transações não aparecem nesta lista."
+    }
   },
   "classifications": {
     "common": {
@@ -2737,6 +2846,77 @@
       "too_short": "Ligue pelo menos 4 pontos",
       "clear": "Limpar",
       "done": "Concluir"
+    }
+  },
+  "desktop": {
+    "ai_connect": {
+      "text": "Ligue o Claude Desktop, o Claude Code ou outra aplicação de IA ao Econumo neste computador. Crie um token e cole as definições prontas na aplicação.",
+      "create": "Criar um token",
+      "failed": "Não foi possível criar o token. Tente novamente.",
+      "token_once": "Copie o token agora: só é mostrado uma vez.",
+      "token_label": "Token",
+      "claude_desktop": "Claude Desktop: adicione isto ao ficheiro de configuração",
+      "claude_desktop_hint": "No Claude Desktop abra Definições, Programador, Editar configuração, adicione este bloco e reinicie a aplicação.",
+      "claude_code": "Claude Code: execute este comando",
+      "other_url": "Outras aplicações: endereço",
+      "other_header": "Outras aplicações: cabeçalho",
+      "revoke_link": "Revogar tokens em Tokens pessoais",
+      "copy": "Copiar",
+      "copied": "Copiado"
+    }
+  },
+  "profiles": {
+    "choose_title": "Quem está a usar o Econumo?",
+    "add": "Adicionar utilizador",
+    "loading": "A carregar os utilizadores…",
+    "load_failed": "Não foi possível carregar os utilizadores.",
+    "retry": "Tentar novamente",
+    "too_many": "Demasiadas tentativas. Tente novamente mais tarde.",
+    "too_many_in": "Demasiadas tentativas. Tente novamente dentro de {minutes} min.",
+    "open_failed": "Não foi possível iniciar sessão como {name}. Tente novamente.",
+    "tile": {
+      "open": "Iniciar sessão como {name}",
+      "open_locked": "Iniciar sessão como {name}, palavra-passe necessária",
+      "opening": "A iniciar sessão…"
+    },
+    "create": {
+      "first_title": "Criar um utilizador",
+      "add_title": "Adicionar utilizador",
+      "email_help": "Este endereço só o identifica se mais tarde mudar para um servidor. O Econumo nunca lhe envia emails.",
+      "password_label": "Palavra-passe (opcional)",
+      "password_help": "Se se esquecer da palavra-passe, só a poderá repor a partir do Terminal.",
+      "action": "Criar utilizador",
+      "pending": "A criar o utilizador…",
+      "failed": "Não foi possível criar o utilizador. Tente novamente."
+    },
+    "password": {
+      "title": "Iniciar sessão como {name}",
+      "action": "Iniciar sessão",
+      "pending": "A iniciar sessão…",
+      "required": "Introduza a sua palavra-passe.",
+      "wrong": "Palavra-passe incorreta. Tente novamente."
+    },
+    "set_password": {
+      "title": "Definir uma palavra-passe",
+      "action": "Definir palavra-passe",
+      "pending": "A definir a palavra-passe…",
+      "done": "Palavra-passe definida.",
+      "failed": "Não foi possível definir a sua palavra-passe. Tente novamente."
+    },
+    "remove_password": {
+      "title": "Remover a palavra-passe?",
+      "body": "Qualquer pessoa que use este computador poderá entrar na sua conta com um clique.",
+      "action": "Remover palavra-passe",
+      "pending": "A remover a palavra-passe…",
+      "done": "Palavra-passe removida.",
+      "wrong": "Palavra-passe atual incorreta. Tente novamente.",
+      "failed": "Não foi possível remover a sua palavra-passe. Tente novamente."
+    },
+    "password_form": {
+      "current_required": "Introduza a sua palavra-passe atual.",
+      "new_required": "Introduza uma nova palavra-passe.",
+      "confirm_required": "Confirme a nova palavra-passe.",
+      "mismatch": "As palavras-passe não coincidem."
     }
   },
   "errors": {

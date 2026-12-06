@@ -484,6 +484,7 @@ type Querier interface {
 	// The same count for every AVAILABLE account (the balance query's set).
 	// Args: user_id (own), user_id (shared).
 	ListAccountTransactionsCountsForUser(ctx context.Context, arg ListAccountTransactionsCountsForUserParams) ([]ListAccountTransactionsCountsForUserRow, error)
+	ListActiveUserIDs(ctx context.Context) ([]string, error)
 	// created_at has one-second precision, so a page can end inside a second:
 	// the cursor is (since, after_user_id). The nil UUID sorts below every
 	// id, which makes the cursor a plain created_at >= since.
@@ -528,9 +529,14 @@ type Querier interface {
 	// Budgets the user owns OR has an access row for. Ordered by created_at for a
 	// stable list.
 	ListBudgetsForUser(ctx context.Context, arg ListBudgetsForUserParams) ([]Budget, error)
+	// ids is a JSON array of category ids: one round trip whoever owns them.
+	ListCategoriesByIDs(ctx context.Context, ids string) ([]Category, error)
 	// The owner's categories ordered by sort key; used by move-categorie (load,
 	// place the moved row, save it) and as the basis for the returned list.
 	ListCategoriesByOwner(ctx context.Context, userID string) ([]Category, error)
+	// Auto-connect candidates: an unverified address is connected only once it
+	// is verified.
+	ListConnectableUserIDs(ctx context.Context) ([]string, error)
 	ListConnectedUserIDs(ctx context.Context, userID string) ([]string, error)
 	// Write-side queries for the currency module: the CLI admin commands
 	// (app:add-currency) and the rate loader
@@ -596,6 +602,8 @@ type Querier interface {
 	ListOAuthClients(ctx context.Context) ([]OauthClient, error)
 	ListOpenImportSuggestionLinksByUser(ctx context.Context, userID string) ([]ImportSuggestionLink, error)
 	ListOpenImportSuggestionsByUser(ctx context.Context, userID string) ([]ImportSuggestion, error)
+	// ids is a JSON array of payee ids: one round trip whoever owns them.
+	ListPayeesByIDs(ctx context.Context, ids string) ([]Payee, error)
 	// The owner's payees ordered by sort key; used by move-payee (load,
 	// place the moved row, save it) and as the basis for the returned list.
 	ListPayeesByOwner(ctx context.Context, userID string) ([]Payee, error)
@@ -610,6 +618,8 @@ type Querier interface {
 	ListRatedPeriods(ctx context.Context, arg ListRatedPeriodsParams) ([]ListRatedPeriodsRow, error)
 	// Grants TO this user (accounts shared with them).
 	ListReceivedAccountAccess(ctx context.Context, userID string) ([]AccountsAccess, error)
+	// ids is a JSON array of tag ids: one round trip whoever owns them.
+	ListTagsByIDs(ctx context.Context, ids string) ([]Tag, error)
 	// The owner's tags ordered by sort key; used by move-tag (load,
 	// place the moved row, save it) and as the basis for the returned list.
 	ListTagsByOwner(ctx context.Context, userID string) ([]Tag, error)

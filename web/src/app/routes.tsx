@@ -8,6 +8,7 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { RegistrationPage } from '@/features/auth/RegistrationPage'
 import { LogoutPage } from '@/features/auth/LogoutPage'
 import { OAuthCallbackPage } from '@/features/auth/OAuthCallbackPage'
+import { ProfileScreen } from '@/features/profiles/ProfileScreen'
 import { HomePage } from '@/features/home/HomePage'
 import { AccountPage } from '@/features/accounts/AccountPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
@@ -25,6 +26,7 @@ import { TagsPage } from '@/features/classifications/TagsPage'
 import { CurrenciesPage } from '@/features/currencies/CurrenciesPage'
 import { BudgetsPage } from '@/features/budgets/BudgetsPage'
 import { ConnectionsPage } from '@/features/connections/ConnectionsPage'
+import { ServerOnly } from '@/app/ServerOnly'
 import { RecurringSettingsPage } from '@/features/recurring/RecurringSettingsPage'
 import { ImportsDataPage } from '@/features/imports/ImportsDataPage'
 import { AppleWalletHistoryPage } from '@/features/imports/AppleWalletHistoryPage'
@@ -53,6 +55,7 @@ export function createRouter() {
             { path: '/register', element: <RegistrationPage /> },
           ],
         },
+        { path: '/profiles', element: <ProfileScreen /> },
         { path: '/logout', element: <LogoutPage /> },
         { path: '/oauth/callback', element: <OAuthCallbackPage /> },
         {
@@ -82,7 +85,7 @@ export function createRouter() {
                 { path: '/settings/payees', element: <PayeesPage /> },
                 { path: '/settings/tags', element: <TagsPage /> },
                 { path: '/settings/currencies', element: <CurrenciesPage /> },
-                { path: '/settings/connections', element: <ConnectionsPage /> },
+                { element: <ServerOnly />, children: [{ path: '/settings/connections', element: <ConnectionsPage /> }] },
                 { path: '/settings/budgets', element: <BudgetsPage /> },
                 { path: '/settings/recurring', element: <RecurringSettingsPage /> },
                 { path: '/settings/data', element: <ImportsDataPage /> },

@@ -1,4 +1,4 @@
-.PHONY: help web-install web-run web-test web-bundle web-lint go-build go-run go-test test-cover go-lint test test-engines test-repo-pgsql test-upgrade pg-ensure docker-up docker-down publish-dev swagger swagger-check ai-eval release-binaries ship-dist ship-publish
+.PHONY: desktop-windows help web-install web-run web-test web-bundle web-lint go-build go-run go-test test-cover go-lint test test-engines test-repo-pgsql test-upgrade pg-ensure docker-up docker-down publish-dev swagger swagger-check ai-eval release-binaries ship-dist ship-publish desktop-run desktop-mac desktop-mac-dmg desktop-mac-dist
 
 # Default target
 .DEFAULT_GOAL := help
@@ -23,6 +23,13 @@ help:
 	@echo "  make release-binaries - Cross-compile the downloadable release binaries (SPA embedded)"
 	@echo "  make ship-dist        - Build the binaries and stage dist/ship/ (binaries + unit template + env example)"
 	@echo "  make ship-publish VERSION=vX.Y.Z CHANNELS=latest - Publish dist/ship/ to R2 with ship (CHANNELS=dev alone for a dev publish)"
+	@echo ""
+	@echo "Desktop:"
+	@echo "  make desktop-run      - Build the SPA and run the desktop app unbundled (cgo, Mac only)"
+	@echo "  make desktop-mac      - Build the universal, ad-hoc signed dist/desktop/Econumo.app"
+	@echo "  make desktop-mac-dmg  - Sign (Developer ID), notarize, staple dist/desktop/Econumo-<version>.dmg (desktop-mac-dist is an alias)"
+	@echo "                         Needs SIGN_IDENTITY plus NOTARY_PROFILE, or ASC_KEY_ID + ASC_ISSUER_ID, or APPLE_ID + APP_SPECIFIC_PASSWORD + TEAM_ID (docs/desktop.md)"
+	@echo "  make desktop-windows  - Build dist/desktop/windows/Econumo.exe and dist/desktop/Econumo-Setup-<version>.exe (pure Go + makensis, any OS)"
 	@echo ""
 	@echo "Suite & stack:"
 	@echo "  make test         - ALL tests: Go smoke + sqlite-vs-pgsql regression + release upgrades + frontend"
@@ -74,7 +81,11 @@ go-build: swagger
 # defaults to dev for local verification of the artifact shape.
 VERSION ?= dev
 COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null)
-RELEASE_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT)
+# The product-analytics stamp (internal/version): only ship-dist sets it, so
+# a plain release-binaries build sends no analytics. A plain assignment, so an
+# exported ANALYTICS_STAMP in the shell does not switch it on.
+ANALYTICS_STAMP =
+RELEASE_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT) -X github.com/econumo/econumo/internal/version.Analytics=$(ANALYTICS_STAMP)
 
 release-binaries: swagger
 	cd web && pnpm install --frozen-lockfile && ECONUMO_VERSION=$(VERSION) ECONUMO_COMMIT=$(COMMIT) pnpm run build
@@ -82,6 +93,138 @@ release-binaries: swagger
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$(RELEASE_LDFLAGS)" -o release-out/econumo-linux-amd64 ./cmd/econumo
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$(RELEASE_LDFLAGS)" -o release-out/econumo-linux-arm64 ./cmd/econumo
 	cd release-out && sha256sum econumo-linux-amd64 econumo-linux-arm64 > SHA256SUMS
+
+# The desktop app (cmd/desktop, docs/desktop.md): the macOS build needs cgo for
+# its Cocoa/WebKit shell, so it builds only on a Mac with the Xcode command line
+# tools; the Windows build is pure Go plus makensis and builds anywhere. Nothing
+# here is published (the manual desktop-*.yml workflows keep run artifacts). Its version is stamped like an edge build:
+# the highest published release (needs gh), the commit as VERSION_REF. gh is
+# asked once, and only when a desktop target is a goal (macOS ships make 3.81).
+ifneq ($(filter desktop-%,$(MAKECMDGOALS)),)
+DESKTOP_VERSION ?= $(shell GITHUB_REPOSITORY=econumo/econumo sh .github/scripts/latest-release.sh 2>/dev/null || echo dev)
+DESKTOP_VERSION := $(DESKTOP_VERSION)
+endif
+# The desktop-mac.yml workflow passes DESKTOP_ANALYTICS_STAMP=on: its dmg is an
+# official build and sends product analytics. desktop-run and a dmg built by
+# hand stay silent; a plain assignment, so the environment cannot set it.
+DESKTOP_ANALYTICS_STAMP =
+DESKTOP_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(DESKTOP_VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT) -X github.com/econumo/econumo/internal/version.Analytics=$(DESKTOP_ANALYTICS_STAMP)
+# CFBundleVersion must be numeric: vX.Y.Z loses its v, a dev build is 0.0.0.
+DESKTOP_BUNDLE_VERSION = $(if $(filter v%,$(DESKTOP_VERSION)),$(patsubst v%,%,$(DESKTOP_VERSION)),0.0.0)
+DESKTOP_APP     := dist/desktop/Econumo.app
+DESKTOP_ICONSET := dist/desktop/Econumo.iconset
+DESKTOP_ICON    := web/public/icons/android-chrome-512x512.png
+# 13.0 is the Go toolchain's own macOS floor (cmd/link/internal/ld/macho.go).
+DESKTOP_CGO     := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0
+DESKTOP_DMG      = dist/desktop/Econumo-$(DESKTOP_VERSION).dmg
+# Signing and notarization read only the environment (the maintainer's shell, or
+# CI secrets with the same names): SIGN_IDENTITY, then the first notarization
+# route that is set: NOTARY_PROFILE (a notarytool keychain profile), an App Store
+# Connect API key (ASC_KEY_ID + ASC_ISSUER_ID; the .p8 at ASC_KEY_PATH, default
+# ~/.appstoreconnect/private_keys/AuthKey_<id>.p8), or APPLE_ID +
+# APP_SPECIFIC_PASSWORD + TEAM_ID. All stay shell variables ($$), so neither
+# make's echo nor make -n prints their values.
+DESKTOP_SIGN_READY = @if [ -z "$$SIGN_IDENTITY" ]; then echo "$@: export SIGN_IDENTITY (the full name shown by: security find-identity -v -p codesigning); see docs/desktop.md"; exit 1; fi
+DESKTOP_SIGN_APP = codesign --force --options runtime --timestamp --entitlements deploy/desktop/macos/Econumo.entitlements --sign "$$SIGN_IDENTITY" "$(DESKTOP_APP)"
+DESKTOP_ASC_KEY = $${ASC_KEY_PATH:-$$HOME/.appstoreconnect/private_keys/AuthKey_$$ASC_KEY_ID.p8}
+DESKTOP_NOTARY_READY = @if [ -n "$$NOTARY_PROFILE" ]; then :; \
+	elif [ -n "$$ASC_KEY_ID" ] && [ -n "$$ASC_ISSUER_ID" ]; then test -f "$(DESKTOP_ASC_KEY)" || { echo "$@: App Store Connect key file not found; set ASC_KEY_PATH to the AuthKey_*.p8"; exit 1; }; \
+	elif [ -n "$$APPLE_ID" ] && [ -n "$$APP_SPECIFIC_PASSWORD" ] && [ -n "$$TEAM_ID" ]; then :; \
+	else echo "$@: export NOTARY_PROFILE, or ASC_KEY_ID + ASC_ISSUER_ID (+ ASC_KEY_PATH), or APPLE_ID + APP_SPECIFIC_PASSWORD + TEAM_ID; see docs/desktop.md"; exit 1; fi
+DESKTOP_NOTARIZE = if [ -n "$$NOTARY_PROFILE" ]; then xcrun notarytool submit "$(1)" --wait --keychain-profile "$$NOTARY_PROFILE"; \
+	elif [ -n "$$ASC_KEY_ID" ] && [ -n "$$ASC_ISSUER_ID" ]; then xcrun notarytool submit "$(1)" --wait --key "$(DESKTOP_ASC_KEY)" --key-id "$$ASC_KEY_ID" --issuer "$$ASC_ISSUER_ID"; \
+	else xcrun notarytool submit "$(1)" --wait --apple-id "$$APPLE_ID" --password "$$APP_SPECIFIC_PASSWORD" --team-id "$$TEAM_ID"; fi
+DESKTOP_ON_MAC   = @test "$$(uname -s)" = Darwin || { echo "$@: macOS only (cgo with Cocoa/WebKit, lipo, codesign); see docs/desktop.md"; exit 1; }
+DESKTOP_WEB      = cd web && pnpm install --frozen-lockfile && ECONUMO_VERSION=$(DESKTOP_VERSION) ECONUMO_COMMIT=$(COMMIT) pnpm run build
+
+desktop-run:
+	$(DESKTOP_ON_MAC)
+	$(DESKTOP_WEB)
+	@# Web Inspector may attach only to this dev run, never to a built app.
+	$(DESKTOP_CGO) CGO_CFLAGS="-O2 -g -DECONUMO_DESKTOP_INSPECTABLE" go run -ldflags "$(DESKTOP_LDFLAGS)" ./cmd/desktop
+
+desktop-mac:
+	$(DESKTOP_ON_MAC)
+	$(DESKTOP_WEB)
+	@# Only the bundle: a dmg built earlier stays next to it.
+	rm -rf "$(DESKTOP_APP)" "$(DESKTOP_ICONSET)"
+	mkdir -p "$(DESKTOP_APP)/Contents/MacOS" "$(DESKTOP_APP)/Contents/Resources" "$(DESKTOP_ICONSET)"
+	$(DESKTOP_CGO) GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$(DESKTOP_LDFLAGS)" -o dist/desktop/econumo-darwin-arm64 ./cmd/desktop
+	$(DESKTOP_CGO) GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "$(DESKTOP_LDFLAGS)" -o dist/desktop/econumo-darwin-amd64 ./cmd/desktop
+	lipo -create -output "$(DESKTOP_APP)/Contents/MacOS/Econumo" dist/desktop/econumo-darwin-arm64 dist/desktop/econumo-darwin-amd64
+	rm -f dist/desktop/econumo-darwin-arm64 dist/desktop/econumo-darwin-amd64
+	sed 's/__VERSION__/$(DESKTOP_BUNDLE_VERSION)/g' deploy/desktop/macos/Info.plist > "$(DESKTOP_APP)/Contents/Info.plist"
+	@# The source icon is 512 px, so the iconset stops at 512 rather than upscaling to 1024.
+	@for s in 16 32 128 256 512; do \
+		sips -s format png -z $$s $$s "$(DESKTOP_ICON)" --out "$(DESKTOP_ICONSET)/icon_$${s}x$${s}.png" >/dev/null || exit 1; \
+		if [ $$((s * 2)) -le 512 ]; then \
+			sips -s format png -z $$((s * 2)) $$((s * 2)) "$(DESKTOP_ICON)" --out "$(DESKTOP_ICONSET)/icon_$${s}x$${s}@2x.png" >/dev/null || exit 1; \
+		fi; \
+	done
+	iconutil -c icns -o "$(DESKTOP_APP)/Contents/Resources/Econumo.icns" "$(DESKTOP_ICONSET)"
+	rm -r dist/desktop/Econumo.iconset
+	codesign --force --sign - "$(DESKTOP_APP)"
+	@echo "Built $(DESKTOP_APP) ($(DESKTOP_VERSION), ad-hoc signed)"
+
+desktop-mac-dmg:
+	$(DESKTOP_ON_MAC)
+	$(DESKTOP_SIGN_READY)
+	$(DESKTOP_NOTARY_READY)
+	$(MAKE) desktop-mac DESKTOP_VERSION=$(DESKTOP_VERSION)
+	$(DESKTOP_SIGN_APP)
+	rm -f "$(DESKTOP_DMG)" dist/desktop/Econumo.dmg
+	@# create-dmg is the npm one (npm install -g create-dmg); Homebrew's tool of
+	@# the same name takes other arguments, so its help text picks it, and the
+	@# file it should have written (not its exit status, non-zero also when only
+	@# its own signing failed) decides whether hdiutil builds the dmg instead.
+	if command -v create-dmg >/dev/null 2>&1 && create-dmg --help 2>&1 | grep -q -- --no-version-in-filename; then \
+		create-dmg "$(DESKTOP_APP)" dist/desktop --overwrite --no-version-in-filename --identity="$$SIGN_IDENTITY" || true; \
+	fi; \
+	if [ -f dist/desktop/Econumo.dmg ]; then \
+		mv dist/desktop/Econumo.dmg "$(DESKTOP_DMG)"; \
+	else \
+		rm -rf dist/desktop/dmg && mkdir -p dist/desktop/dmg && \
+		ditto "$(DESKTOP_APP)" dist/desktop/dmg/Econumo.app && \
+		ln -s /Applications dist/desktop/dmg/Applications && \
+		hdiutil create -volname Econumo -srcfolder dist/desktop/dmg -format UDZO -ov "$(DESKTOP_DMG)" && \
+		rm -r dist/desktop/dmg; \
+	fi
+	codesign --force --timestamp --sign "$$SIGN_IDENTITY" "$(DESKTOP_DMG)"
+	$(call DESKTOP_NOTARIZE,$(DESKTOP_DMG))
+	xcrun stapler staple "$(DESKTOP_DMG)"
+	xcrun stapler staple "$(DESKTOP_APP)"
+	spctl --assess --type open --context context:primary-signature --verbose "$(DESKTOP_DMG)"
+	@echo "Built $(DESKTOP_DMG) (signed, notarized, stapled)"
+
+desktop-mac-dist: desktop-mac-dmg
+
+# Windows: Econumo.exe (GUI subsystem, icon, DPI manifest and version info from
+# a go-winres .syso generated here, never committed), then the per-user NSIS
+# installer. WINDOWS_SIGN_CMD, when set, signs both: it is run with the file
+# path appended and read only as a shell variable, so make never prints it.
+DESKTOP_WIN_DIR      := dist/desktop/windows
+DESKTOP_WIN_EXE      := $(DESKTOP_WIN_DIR)/Econumo.exe
+DESKTOP_WIN_SYSO     := cmd/desktop/rsrc_windows_amd64.syso
+DESKTOP_WIN_SETUP     = dist/desktop/Econumo-Setup-$(DESKTOP_VERSION).exe
+DESKTOP_WIN_VERSION4  = $(DESKTOP_BUNDLE_VERSION).0
+GO_WINRES_VERSION    := v0.3.3
+DESKTOP_WIN_SIGN      = if [ -n "$$WINDOWS_SIGN_CMD" ]; then sh -c "$$WINDOWS_SIGN_CMD \"\$$1\"" sign "$(1)" || exit 1; fi
+
+desktop-windows:
+	@command -v makensis >/dev/null || { echo "$@: needs makensis (apt install nsis, or brew install makensis); see docs/desktop.md"; exit 1; }
+	$(DESKTOP_WEB)
+	rm -rf "$(DESKTOP_WIN_DIR)" && mkdir -p "$(DESKTOP_WIN_DIR)"
+	go run github.com/tc-hib/go-winres@$(GO_WINRES_VERSION) make --in deploy/desktop/windows/winres.json --out cmd/desktop/rsrc --arch amd64 \
+		--product-version $(DESKTOP_WIN_VERSION4) --file-version $(DESKTOP_WIN_VERSION4)
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$(DESKTOP_LDFLAGS) -H windowsgui" -o "$(DESKTOP_WIN_EXE)" ./cmd/desktop; \
+		status=$$?; rm -f "$(DESKTOP_WIN_SYSO)"; exit $$status
+	@$(call DESKTOP_WIN_SIGN,$(DESKTOP_WIN_EXE))
+	go run ./deploy/desktop/windows/mkico "$(DESKTOP_ICON)" "$(DESKTOP_WIN_DIR)/Econumo.ico" "$(DESKTOP_WIN_DIR)/sidebar.bmp"
+	makensis -V2 -DVERSION="$(DESKTOP_VERSION)" -DVERSION4="$(DESKTOP_WIN_VERSION4)" \
+		-DEXE="$(CURDIR)/$(DESKTOP_WIN_EXE)" -DICON="$(CURDIR)/$(DESKTOP_WIN_DIR)/Econumo.ico" -DSIDEBAR="$(CURDIR)/$(DESKTOP_WIN_DIR)/sidebar.bmp" \
+		-DOUTFILE="$(CURDIR)/$(DESKTOP_WIN_SETUP)" deploy/desktop/windows/econumo.nsi
+	@$(call DESKTOP_WIN_SIGN,$(DESKTOP_WIN_SETUP))
+	@echo "Built $(DESKTOP_WIN_SETUP) ($(DESKTOP_VERSION)$$([ -n "$$WINDOWS_SIGN_CMD" ] && echo ", signed" || echo ", unsigned"))"
 
 # Run the server locally without Docker. All configuration (PORT, DATABASE_URL, …)
 # comes from ./.env, which the binary auto-loads — copy .env.example to .env first.
@@ -157,7 +300,7 @@ go-lint: swagger-check
 # runs; the build pipeline uses this pinned version). `go run <pkg>@<ver>` needs
 # the module cache (network on first use).
 SWAG_VERSION := $(shell go list -m -f '{{.Version}}' github.com/swaggo/swag 2>/dev/null || echo v1.16.6)
-SWAG_INIT     = go run github.com/swaggo/swag/cmd/swag@$(SWAG_VERSION) init -g doc.go -d .,../../user,../../currency,../../account,../../category,../../tag,../../label,../../payee,../../transaction,../../connection,../../budget,../../recurring,../../system,../../imports,../../oauth,../../authserver,../../debt,../../onboarding,../../model --parseInternal --parseDependency
+SWAG_INIT     = go run github.com/swaggo/swag/cmd/swag@$(SWAG_VERSION) init -g doc.go -d .,../../user,../../currency,../../account,../../category,../../tag,../../label,../../payee,../../transaction,../../connection,../../budget,../../recurring,../../system,../../imports,../../oauth,../../authserver,../../debt,../../desktop,../../onboarding,../../model --parseInternal --parseDependency
 
 # Regenerate the committed OpenAPI docs from the handler/DTO annotations. This is
 # a prerequisite of go-build / go-run / publish-dev / up so a built artifact never
@@ -310,6 +453,12 @@ SHIP_BINARIES  := econumo-linux-amd64 econumo-linux-arm64
 SHIP_VERSION_FLAG  = $(if $(filter-out dev,$(VERSION)),--version $(VERSION))
 SHIP_CHANNELS_FLAG = $(if $(strip $(CHANNELS)),--channels $(strip $(CHANNELS)))
 
+# What ship publishes is an official build: it sends product analytics, and
+# the staged binary is booted to prove it (also binaries reused through
+# SHIP_SKIP_BUILD). The check script sits next to this Makefile, which in CI
+# is the workflow's own sparse checkout.
+SHIP_TOOLS_DIR := $(dir $(lastword $(MAKEFILE_LIST)))
+ship-dist: override ANALYTICS_STAMP = on
 ship-dist: $(if $(SHIP_SKIP_BUILD),,release-binaries)
 	$(if $(SHIP_SKIP_BUILD),,rm -rf "$(SHIP_DIST)")
 	mkdir -p "$(SHIP_DIST)"
@@ -318,6 +467,11 @@ ship-dist: $(if $(SHIP_SKIP_BUILD),,release-binaries)
 		test -f "$(SHIP_DIST)/$$f" || { echo "ship-dist: $$f missing (make release-binaries, or put it in $(SHIP_DIST)/)"; exit 1; }; \
 	done
 	cp "$(SHIP_TEMPLATES)/econumo.service" "$(SHIP_TEMPLATES)/econumo.env.example" "$(SHIP_DIST)/"
+	@if [ "$$(uname -s)-$$(uname -m)" = "Linux-x86_64" ]; then \
+		bash "$(SHIP_TOOLS_DIR).github/scripts/check-analytics-build.sh" "$(SHIP_DIST)/econumo-linux-amd64"; \
+	else \
+		echo "ship-dist: not on linux/amd64, analytics stamp not checked"; \
+	fi
 
 ship-publish:
 	@test -n "$(SHIP_VERSION_FLAG)$(SHIP_CHANNELS_FLAG)" || \

@@ -2895,6 +2895,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Actual transactions for a report row, optionally restricted by labelId",
+                        "name": "reportRow",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "Label id",
                         "name": "labelId",
@@ -6432,6 +6438,347 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/desktop/create-profile": {
+            "post": {
+                "description": "Desktop mode only. Creates a user (passwordless when password is empty) with registration's validation rules and signs it in. Returns an opaque access token plus the current user.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Desktop"
+                ],
+                "summary": "Create a desktop profile",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Per-launch desktop key",
+                        "name": "X-Econumo-Desktop-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Create profile request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.CreateProfileRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Raw {token,user} body, NOT wrapped in the standard envelope (login's shape).",
+                        "schema": {
+                            "$ref": "#/definitions/model.LoginResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/desktop/get-profile-list": {
+            "get": {
+                "description": "Desktop mode only. Lists the active users for the profile screen: id, name, avatar and whether a password is set. Never carries an email.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Desktop"
+                ],
+                "summary": "List desktop profiles",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Per-launch desktop key",
+                        "name": "X-Econumo-Desktop-Key",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.GetProfileListResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/desktop/open-profile": {
+            "post": {
+                "description": "Desktop mode only. Signs in to a profile by id; a profile with a password requires it, checked like login. Returns an opaque access token plus the current user.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Desktop"
+                ],
+                "summary": "Open a desktop profile",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Per-launch desktop key",
+                        "name": "X-Econumo-Desktop-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Open profile request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.OpenProfileRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Raw {token,user} body, NOT wrapped in the standard envelope (login's shape).",
+                        "schema": {
+                            "$ref": "#/definitions/model.LoginResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/desktop/remove-password": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Desktop mode only. Makes the profile passwordless after verifying its current password; the user's other sessions are signed out. Returns an empty success envelope.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Desktop"
+                ],
+                "summary": "Remove a profile password",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Per-launch desktop key",
+                        "name": "X-Econumo-Desktop-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Remove password request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.RemovePasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.RemovePasswordResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/desktop/set-password": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Desktop mode only. Gives a passwordless profile its first password; the user's other sessions are signed out. Returns an empty success envelope.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Desktop"
+                ],
+                "summary": "Set a profile password",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Per-launch desktop key",
+                        "name": "X-Econumo-Desktop-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Set password request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.SetPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.SetPasswordResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseError"
                         }
@@ -11727,6 +12074,104 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/report/get-flow-report": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Report"
+                ],
+                "summary": "Monthly income/expense/transfer flow",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Budget id (omit for the caller's own accounts)",
+                        "name": "budgetId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "First month (Y-m-d, snapped to first of month; defaults to the first transaction's month, at most 240 months back)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last month (Y-m-d, snapped to first of month; defaults to the current month; window is at most 240 months)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Include Spending figures by month, quarter, year or auto (monthly through 36 months, quarterly beyond)",
+                        "name": "step",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Earlier calendar year for the same months (requires step and from)",
+                        "name": "compareYear",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Match any visible label (comma-separated UUIDs, up to 50)",
+                        "name": "labelIds",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "category (default), tag or payee; budget scope supports category only",
+                        "name": "groupBy",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.GetFlowReportResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/report/get-net-worth-report": {
             "get": {
                 "security": [
@@ -16899,6 +17344,20 @@ const docTemplate = `{
                 }
             }
         },
+        "model.CreateProfileRequest": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "password": {
+                    "type": "string"
+                }
+            }
+        },
         "model.CreateRecurringTransactionRequest": {
             "type": "object",
             "properties": {
@@ -17788,6 +18247,60 @@ const docTemplate = `{
                 }
             }
         },
+        "model.FlowReportResult": {
+            "type": "object",
+            "properties": {
+                "currencyId": {
+                    "type": "string"
+                },
+                "expense": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ReportRow"
+                    }
+                },
+                "income": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ReportRow"
+                    }
+                },
+                "labelIds": {
+                    "description": "Present on label-filtered requests so a restored tab can drop obsolete IDs.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "months": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "savings": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ReportRow"
+                    }
+                },
+                "spending": {
+                    "$ref": "#/definitions/model.SpendingResult"
+                },
+                "transfersIn": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "transfersOut": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "model.GenerateInviteRequest": {
             "type": "object"
         },
@@ -17953,6 +18466,14 @@ const docTemplate = `{
                 }
             }
         },
+        "model.GetFlowReportResult": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "$ref": "#/definitions/model.FlowReportResult"
+                }
+            }
+        },
         "model.GetFolderListResult": {
             "type": "object",
             "properties": {
@@ -18111,6 +18632,17 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/model.PayeeResult"
+                    }
+                }
+            }
+        },
+        "model.GetProfileListResult": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ProfileResult"
                     }
                 }
             }
@@ -19474,6 +20006,17 @@ const docTemplate = `{
                 }
             }
         },
+        "model.OpenProfileRequest": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "password": {
+                    "type": "string"
+                }
+            }
+        },
         "model.OpeningBalanceResult": {
             "type": "object",
             "properties": {
@@ -19991,6 +20534,23 @@ const docTemplate = `{
                 }
             }
         },
+        "model.ProfileResult": {
+            "type": "object",
+            "properties": {
+                "avatar": {
+                    "type": "string"
+                },
+                "hasPassword": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
         "model.ProviderItem": {
             "type": "object",
             "properties": {
@@ -20122,6 +20682,17 @@ const docTemplate = `{
                 }
             }
         },
+        "model.RemovePasswordRequest": {
+            "type": "object",
+            "properties": {
+                "password": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.RemovePasswordResult": {
+            "type": "object"
+        },
         "model.ReopenDebtRequest": {
             "type": "object",
             "properties": {
@@ -20143,6 +20714,73 @@ const docTemplate = `{
         },
         "model.ReplaceFolderResult": {
             "type": "object"
+        },
+        "model.ReportChildRow": {
+            "type": "object",
+            "properties": {
+                "amounts": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "icon": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isArchived": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ReportRow": {
+            "type": "object",
+            "properties": {
+                "amounts": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "children": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ReportChildRow"
+                    }
+                },
+                "icon": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isArchived": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "ownerUserId": {
+                    "type": "string"
+                },
+                "planned": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
         },
         "model.RequestEmailChangeRequest": {
             "type": "object",
@@ -20383,6 +21021,17 @@ const docTemplate = `{
         "model.SetLimitResult": {
             "type": "object"
         },
+        "model.SetPasswordRequest": {
+            "type": "object",
+            "properties": {
+                "password": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.SetPasswordResult": {
+            "type": "object"
+        },
         "model.SharedAccess": {
             "type": "object",
             "properties": {
@@ -20523,6 +21172,159 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/model.TagResult"
                     }
+                }
+            }
+        },
+        "model.SpendingBucket": {
+            "type": "object",
+            "properties": {
+                "first": {
+                    "type": "string"
+                },
+                "last": {
+                    "type": "string"
+                },
+                "planned": {
+                    "type": "string"
+                },
+                "previous": {
+                    "type": "string"
+                },
+                "projected": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "string"
+                },
+                "yearChange": {
+                    "type": "string"
+                },
+                "yearPct": {
+                    "type": "number"
+                }
+            }
+        },
+        "model.SpendingReportRow": {
+            "type": "object",
+            "properties": {
+                "buckets": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.SpendingBucket"
+                    }
+                },
+                "change": {
+                    "type": "string"
+                },
+                "children": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.SpendingReportRow"
+                    }
+                },
+                "comparisonTotal": {
+                    "type": "string"
+                },
+                "folderId": {
+                    "type": "string"
+                },
+                "folderName": {
+                    "type": "string"
+                },
+                "icon": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "monthlyAvg": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "ownerUserId": {
+                    "type": "string"
+                },
+                "pct": {
+                    "type": "number"
+                },
+                "previous": {
+                    "type": "string"
+                },
+                "share": {
+                    "type": "number"
+                },
+                "total": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.SpendingResult": {
+            "type": "object",
+            "properties": {
+                "comparable": {
+                    "type": "boolean"
+                },
+                "comparisonKind": {
+                    "type": "string"
+                },
+                "estimateMonths": {
+                    "description": "Completed reporting months used for the final bucket's estimate. Zero when only actuals are available.",
+                    "type": "integer"
+                },
+                "expense": {
+                    "$ref": "#/definitions/model.SpendingSide"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "income": {
+                    "$ref": "#/definitions/model.SpendingSide"
+                },
+                "laterFrom": {
+                    "type": "string"
+                },
+                "laterTo": {
+                    "type": "string"
+                },
+                "previousFrom": {
+                    "type": "string"
+                },
+                "previousThrough": {
+                    "type": "string"
+                },
+                "previousTo": {
+                    "type": "string"
+                },
+                "step": {
+                    "type": "string"
+                },
+                "through": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.SpendingSide": {
+            "type": "object",
+            "properties": {
+                "other": {
+                    "$ref": "#/definitions/model.SpendingReportRow"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.SpendingReportRow"
+                    }
+                },
+                "summary": {
+                    "$ref": "#/definitions/model.SpendingReportRow"
                 }
             }
         },

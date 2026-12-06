@@ -21,8 +21,9 @@ import (
 
 // ReadRepo implements budget.ReadModel.
 type ReadRepo struct {
-	tx     *backend.TxManager
-	driver string
+	monthlyLabels []vo.Id
+	tx            *backend.TxManager
+	driver        string
 }
 
 var _ appbudget.ReadModel = (*ReadRepo)(nil)
@@ -33,6 +34,21 @@ func NewReadRepo(driver string, tx *backend.TxManager) *ReadRepo {
 		panic("budgetrepo: unknown database driver " + driver)
 	}
 	return &ReadRepo{tx: tx, driver: driver}
+}
+
+func (r ReadRepo) WithMonthlyLabels(ids []vo.Id) appbudget.ReadModel {
+	r.monthlyLabels = ids
+	return &r
+}
+
+// The semi-join counts a transaction once even if several selected labels match.
+func (r *ReadRepo) monthlyLabelClause(column string, args *[]any) string {
+	if len(r.monthlyLabels) == 0 {
+		return ""
+	}
+	placeholders := r.ph(len(*args)+1, len(r.monthlyLabels))
+	*args = append(*args, idArgs(r.monthlyLabels)...)
+	return " AND " + column + " IN (SELECT transaction_id FROM transactions_labels WHERE label_id IN (" + placeholders + "))"
 }
 
 func (r *ReadRepo) db(ctx context.Context) backend.DBTX { return r.tx.Querier(ctx) }
@@ -656,7 +672,7 @@ func (r *ReadRepo) SpendingByMonth(ctx context.Context, categoryIDs, accountIDs 
 		}
 		dStart := "$" + itoa(1+len(accArgs)+len(catArgs))
 		dEnd := "$" + itoa(2+len(accArgs)+len(catArgs))
-		sql = "SELECT " + month + " as month, SUM(t.amount) as amount, t.category_id, t.tag_id, a.currency_id FROM transactions t LEFT JOIN accounts a ON t.account_id = a.id AND a.id IN (" + accIn + ") WHERE t.type = 0 AND " + catWhere + " AND t.spent_at >= " + dStart + " AND t.spent_at < " + dEnd + " GROUP BY month, t.category_id, t.tag_id, a.currency_id"
+		sql = "SELECT " + month + " as month, SUM(t.amount) as amount, t.category_id, t.tag_id, a.currency_id FROM transactions t LEFT JOIN accounts a ON t.account_id = a.id AND a.id IN (" + accIn + ") WHERE t.type = 0 AND " + catWhere + " AND t.spent_at >= " + dStart + " AND t.spent_at < " + dEnd
 		args = append(args, accArgs...)
 		args = append(args, catArgs...)
 		args = append(args, from, to)
@@ -666,12 +682,13 @@ func (r *ReadRepo) SpendingByMonth(ctx context.Context, categoryIDs, accountIDs 
 		if len(catArgs) > 0 {
 			catWhere = "(t.category_id IN (" + r.ph(1, len(catArgs)) + ") OR t.category_id IS NULL)"
 		}
-		sql = "SELECT " + month + " as month, SUM(t.amount) as amount, t.category_id, t.tag_id, a.currency_id FROM transactions t LEFT JOIN accounts a ON t.account_id = a.id AND a.id IN (" + accIn + ") WHERE t.type = 0 AND " + catWhere + " AND t.spent_at >= ? AND t.spent_at < ? GROUP BY month, t.category_id, t.tag_id, a.currency_id"
+		sql = "SELECT " + month + " as month, SUM(t.amount) as amount, t.category_id, t.tag_id, a.currency_id FROM transactions t LEFT JOIN accounts a ON t.account_id = a.id AND a.id IN (" + accIn + ") WHERE t.type = 0 AND " + catWhere + " AND t.spent_at >= ? AND t.spent_at < ?"
 		args = append(args, accArgs...)
 		args = append(args, catArgs...)
 		// See sqliteDatetime.
 		args = append(args, sqliteDatetime(from), sqliteDatetime(to))
 	}
+	sql += r.monthlyLabelClause("t.id", &args) + " GROUP BY month, t.category_id, t.tag_id, a.currency_id"
 	rows, err := r.db(ctx).QueryContext(ctx, sql, args...)
 	if err != nil {
 		return nil, err
@@ -738,16 +755,17 @@ func (r *ReadRepo) IncomeByMonth(ctx context.Context, accountIDs []vo.Id, from, 
 		accIn := r.ph(1, len(accArgs))
 		dStart := "$" + itoa(1+len(accArgs))
 		dEnd := "$" + itoa(2+len(accArgs))
-		sql = "SELECT " + month + " as month, SUM(t.amount) as amount, t.category_id, a.currency_id FROM transactions t JOIN accounts a ON t.account_id = a.id AND a.id IN (" + accIn + ") WHERE t.type = 1 AND t.spent_at >= " + dStart + " AND t.spent_at < " + dEnd + " GROUP BY month, t.category_id, a.currency_id"
+		sql = "SELECT " + month + " as month, SUM(t.amount) as amount, t.category_id, a.currency_id FROM transactions t JOIN accounts a ON t.account_id = a.id AND a.id IN (" + accIn + ") WHERE t.type = 1 AND t.spent_at >= " + dStart + " AND t.spent_at < " + dEnd
 		args = append(args, accArgs...)
 		args = append(args, from, to)
 	} else {
 		accIn := r.ph(1, len(accArgs))
-		sql = "SELECT " + month + " as month, SUM(t.amount) as amount, t.category_id, a.currency_id FROM transactions t JOIN accounts a ON t.account_id = a.id AND a.id IN (" + accIn + ") WHERE t.type = 1 AND t.spent_at >= ? AND t.spent_at < ? GROUP BY month, t.category_id, a.currency_id"
+		sql = "SELECT " + month + " as month, SUM(t.amount) as amount, t.category_id, a.currency_id FROM transactions t JOIN accounts a ON t.account_id = a.id AND a.id IN (" + accIn + ") WHERE t.type = 1 AND t.spent_at >= ? AND t.spent_at < ?"
 		args = append(args, accArgs...)
 		// See sqliteDatetime.
 		args = append(args, sqliteDatetime(from), sqliteDatetime(to))
 	}
+	sql += r.monthlyLabelClause("t.id", &args) + " GROUP BY month, t.category_id, a.currency_id"
 	rows, err := r.db(ctx).QueryContext(ctx, sql, args...)
 	if err != nil {
 		return nil, err
@@ -905,7 +923,7 @@ func (r *ReadRepo) transfersByMonthSQL(out bool, accountIDs []vo.Id, from, to ti
 		// See sqliteDatetime.
 		args = append(args, sqliteDatetime(from), sqliteDatetime(to))
 	}
-	sql := "SELECT " + month + " as month, SUM(" + amountCol + ") as amount, a.currency_id FROM transactions t JOIN accounts a ON " + joinCol + " = a.id WHERE t.type = 2 AND " + insideCol + " IN (" + r.ph(1, n) + ") AND " + outsideCol + " NOT IN (" + r.ph(1+n, n) + ") AND t.spent_at >= " + dStart + " AND t.spent_at < " + dEnd + " GROUP BY month, a.currency_id"
+	sql := "SELECT " + month + " as month, SUM(" + amountCol + ") as amount, a.currency_id FROM transactions t JOIN accounts a ON " + joinCol + " = a.id WHERE t.type = 2 AND " + insideCol + " IN (" + r.ph(1, n) + ") AND " + outsideCol + " NOT IN (" + r.ph(1+n, n) + ") AND t.spent_at >= " + dStart + " AND t.spent_at < " + dEnd + r.monthlyLabelClause("t.id", &args) + " GROUP BY month, a.currency_id"
 	return sql, args
 }
 
@@ -932,10 +950,10 @@ func (r *ReadRepo) AccountsNetByMonth(ctx context.Context, accountIDs []vo.Id, f
 		d1, d2, d3, d4 = "?", "?", "?", "?"
 	}
 	sql := "SELECT month, account_id, SUM(amount) as amount FROM (" +
-		"SELECT " + month + " as month, t.account_id as account_id, CASE WHEN t.type = 1 THEN t.amount ELSE 0 - t.amount END as amount FROM transactions t WHERE t.account_id IN (" + r.ph(1, n) + ") AND t.spent_at >= " + d1 + " AND t.spent_at < " + d2 +
+		"SELECT " + month + " as month, t.id as tx_id, t.account_id as account_id, CASE WHEN t.type = 1 THEN t.amount ELSE 0 - t.amount END as amount FROM transactions t WHERE t.account_id IN (" + r.ph(1, n) + ") AND t.spent_at >= " + d1 + " AND t.spent_at < " + d2 +
 		" UNION ALL " +
-		"SELECT " + month + " as month, t.account_recipient_id as account_id, t.amount_recipient as amount FROM transactions t WHERE t.type = 2 AND t.account_recipient_id IN (" + r.ph(n+3, n) + ") AND t.spent_at >= " + d3 + " AND t.spent_at < " + d4 +
-		") x GROUP BY month, account_id"
+		"SELECT " + month + " as month, t.id as tx_id, t.account_recipient_id as account_id, t.amount_recipient as amount FROM transactions t WHERE t.type = 2 AND t.account_recipient_id IN (" + r.ph(n+3, n) + ") AND t.spent_at >= " + d3 + " AND t.spent_at < " + d4 +
+		") x WHERE 1=1" + r.monthlyLabelClause("x.tx_id", &args) + " GROUP BY month, account_id"
 	rows, err := r.monthAccountAmounts(ctx, sql, args, startDay)
 	if err != nil {
 		return nil, err
@@ -968,7 +986,7 @@ func (r *ReadRepo) AccountsIncomeExpenseByMonth(ctx context.Context, accountIDs 
 	}
 	month := r.periodExpr("t.spent_at", startDay)
 	sql := "SELECT " + month + " as month, t.account_id as account_id, SUM(CASE WHEN t.type = 1 THEN t.amount ELSE 0 - t.amount END) as amount FROM transactions t WHERE t.type IN (0, 1) AND t.account_id IN (" + r.ph(1, n) + ") AND t.spent_at >= " + dStart + " AND t.spent_at < " + dEnd +
-		" GROUP BY month, t.account_id"
+		r.monthlyLabelClause("t.id", &args) + " GROUP BY month, t.account_id"
 	rows, err := r.monthAccountAmounts(ctx, sql, args, startDay)
 	if err != nil {
 		return nil, err
@@ -1044,6 +1062,9 @@ func sortedSavingsRows(merged map[string]vo.DecimalNumber, keys map[string]model
 // (element, month) anyway — (element_id, period) is unique — but keeps the
 // scan on the proven SummarizedLimits float/NUMERIC split.
 func (r *ReadRepo) LimitsByMonth(ctx context.Context, budgetID vo.Id, from, to time.Time) ([]model.MonthlyLimitRow, error) {
+	if len(r.monthlyLabels) > 0 {
+		return nil, nil
+	}
 	month := r.planMonthExpr("l.period")
 	var sql string
 	var pStart, pEnd any = from, to

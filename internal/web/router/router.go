@@ -29,6 +29,7 @@ package router
 import (
 	"io/fs"
 	"net/http"
+	"strings"
 
 	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/web/middleware"
@@ -118,6 +119,11 @@ type Deps struct {
 	// does not restore what an older build cached. Nothing compares it as a
 	// version.
 	SPAVersionRef string
+
+	// SPAAnalytics is merged as PRODUCT_ANALYTICS: whether this build may send product
+	// analytics (version.AnalyticsEnabled, stamped at link time). Always
+	// emitted, so an unstamped build switches the SPA's analytics off.
+	SPAAnalytics bool
 
 	// MCPURL is merged into the served econumo-config.js as MCP_URL: the
 	// address MCP clients connect to (authserver ResourceURL), or "" when the
@@ -234,6 +240,12 @@ func New(deps Deps) http.Handler {
 	if deps.SPAVersionLabel != "" {
 		versionLabel = deps.SPAVersionLabel
 	}
+	appMode, desktopMCPURL, desktopExecutable := "server", "", ""
+	if deps.Cfg.Desktop() {
+		appMode = "desktop"
+		desktopMCPURL = "http://127.0.0.1:" + strings.TrimPrefix(deps.Cfg.Port, ":") + "/mcp"
+		desktopExecutable = deps.Cfg.DesktopExecutable
+	}
 	overrides := map[string]any{
 		// Whether an AI provider is configured for the client integration.
 		"AI_ENABLED":           deps.Cfg.AIEnabled,
@@ -246,6 +258,13 @@ func New(deps Deps) http.Handler {
 		// The SPA hides SimpleFIN while it is off; the server does not mount
 		// its routes.
 		"IMPORT_SIMPLEFIN": !deps.Cfg.SimpleFINDisabled,
+		// Desktop mode has no network address an iPhone could post to.
+		"IMPORT_APPLE_WALLET": !deps.Cfg.AppleWalletDisabled,
+		"APP_MODE":            appMode,
+		// The desktop app's own loopback MCP endpoint (the OAuth server's
+		// MCP_URL stays empty there) and the binary path MCP clients launch.
+		"DESKTOP_MCP_URL":    desktopMCPURL,
+		"DESKTOP_EXECUTABLE": desktopExecutable,
 		// Present even when empty: the backend decides whether create-billing-link
 		// works, so an empty value must switch the SPA's billing UI off rather than
 		// leave a stale default pointing at a portal the server will not mint for.
@@ -260,6 +279,9 @@ func New(deps Deps) http.Handler {
 		"VERSION":       version,
 		"VERSION_LABEL": versionLabel,
 		"VERSION_REF":   deps.SPAVersionRef,
+		// Not ANALYTICS: that key belonged to the deprecated ECONUMO_ANALYTICS
+		// and stays absent.
+		"PRODUCT_ANALYTICS": deps.SPAAnalytics,
 		// The matcher thresholds the import queue uses client-side to group
 		// cross-provider duplicates. Stage 2 ships one provider, so the SPA only
 		// types the key today; serving the value now means stage 3 needs no

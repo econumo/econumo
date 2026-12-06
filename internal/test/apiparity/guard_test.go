@@ -33,13 +33,20 @@ func repoRoot(t *testing.T) string {
 func routeSourceLines(t *testing.T) map[string]string {
 	t.Helper()
 	handlerGlobs := []string{"internal/*/api/routes.go"}
-	// internal/admin registers the PRIVATE admin listener, served by a separate
-	// http.Server and mounted on no public mux — so it has no parity scenario
-	// and no golden, and scanning it would demand both. Excluded explicitly
-	// rather than by naming the file outside the glob, so the reason survives
-	// the next refactor. TestAdminRoutesAreNotOnThePublicMux asserts the
-	// separation actually holds.
-	const excluded = "internal/admin/api/routes.go"
+	// Excluded explicitly rather than by naming the files outside the glob, so
+	// each reason survives the next refactor.
+	excluded := map[string]bool{
+		// The PRIVATE admin listener, served by a separate http.Server and
+		// mounted on no public mux — so it has no parity scenario and no golden,
+		// and scanning it would demand both. TestAdminRoutesAreNotOnThePublicMux
+		// asserts the separation actually holds.
+		"internal/admin/api/routes.go": true,
+		// Mounted only in desktop mode (cfg.Desktop()), which the parity harness
+		// never runs, so server goldens stay unchanged. Covered by
+		// internal/server/desktop_profiles_test.go instead, including that a
+		// server does not route them.
+		"internal/desktop/api/routes.go": true,
+	}
 	routes := map[string]string{}
 	for _, g := range handlerGlobs {
 		files, err := filepath.Glob(filepath.Join(repoRoot(t), g))
@@ -47,7 +54,7 @@ func routeSourceLines(t *testing.T) map[string]string {
 			t.Fatal(err)
 		}
 		for _, f := range files {
-			if rel, rerr := filepath.Rel(repoRoot(t), f); rerr == nil && filepath.ToSlash(rel) == excluded {
+			if rel, rerr := filepath.Rel(repoRoot(t), f); rerr == nil && excluded[filepath.ToSlash(rel)] {
 				continue
 			}
 			src, err := os.ReadFile(f)
@@ -106,7 +113,8 @@ func registeredRoutes(t *testing.T) map[string]bool {
 	// 149 -> 151 on 2026-11-12: debt/add-debt-rule and debt/get-debt-rule-options.
 	// 151 -> 150 on 2026-11-13: debts attach to budget elements, so the two
 	// rule routes went (unreleased) and debt/reopen-debt was added.
-	const minRoutes = 150
+	// 150 -> 151 on 2026-12-03: report/get-flow-report.
+	const minRoutes = 151
 	if len(routes) < minRoutes {
 		t.Fatalf("route scan found only %d routes, want >= %d — a registration file moved outside handlerGlobs, or a route is no longer a literal \"METHOD /path\" string (see comment above)", len(routes), minRoutes)
 	}

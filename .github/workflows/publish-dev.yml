@@ -90,7 +90,7 @@ jobs:
           for arch in amd64 arm64; do
             CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
               go build -trimpath \
-              -ldflags "-s -w -X github.com/econumo/econumo/internal/version.Version=${VERSION} -X github.com/econumo/econumo/internal/version.Commit=${{ needs.resolve.outputs.sha }}" \
+              -ldflags "-s -w -X github.com/econumo/econumo/internal/version.Version=${VERSION} -X github.com/econumo/econumo/internal/version.Commit=${{ needs.resolve.outputs.sha }} -X github.com/econumo/econumo/internal/version.Analytics=on" \
               -o "release-out/econumo-linux-${arch}" ./cmd/econumo
           done
 
@@ -115,6 +115,7 @@ jobs:
           sparse-checkout: |
             Makefile
             deploy/ship
+            .github/scripts/check-analytics-build.sh
           sparse-checkout-cone-mode: false
 
       - name: Set up ship

@@ -18,7 +18,7 @@ func (r *recordingEnvelopeIcons) EnvelopeCreated(_ context.Context, ownerID, bud
 }
 
 func TestCreateEnvelope_ReportsOnlyThePlaceholder(t *testing.T) {
-	h := newNetWorthHarness(t)
+	h := newReportHarness(t)
 	partner := h.f.User(fixture.User{Name: "Partner", Email: "partner@networth.test"})
 	b := h.budget(t, "2026-01-01 00:00:00", h.acct)
 	h.f.BudgetAccess(b, partner, 1, true)
@@ -41,7 +41,7 @@ func TestCreateEnvelope_ReportsOnlyThePlaceholder(t *testing.T) {
 }
 
 func TestReplaceEnvelopeIcon_OnlyWhileStillFrom(t *testing.T) {
-	h := newNetWorthHarness(t)
+	h := newReportHarness(t)
 	b := h.budget(t, "2026-01-01 00:00:00", h.acct)
 	env := h.f.BudgetEnvelope(fixture.BudgetEnvelope{BudgetID: b, Name: "Food", Icon: model.PlaceholderIcon})
 	other := h.f.User(fixture.User{Name: "Stranger", Email: "stranger@networth.test"})

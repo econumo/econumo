@@ -22,6 +22,8 @@ import (
 // is unused by buildElementsSpending.
 type spendingStub struct{ rows []model.SpendingRow }
 
+func (s *spendingStub) WithMonthlyLabels([]vo.Id) ReadModel { return s }
+
 func (s *spendingStub) CountSpending(context.Context, []vo.Id, []vo.Id, time.Time, time.Time) ([]model.SpendingRow, error) {
 	return s.rows, nil
 }
@@ -47,6 +49,10 @@ func (s *spendingStub) SpendingByMonth(context.Context, []vo.Id, []vo.Id, time.T
 }
 
 func (s *spendingStub) IncomeByMonth(context.Context, []vo.Id, time.Time, time.Time, int) ([]model.MonthlyIncomeRow, error) {
+	return nil, nil
+}
+
+func (s *spendingStub) FlowByMonth(context.Context, []vo.Id, time.Time, time.Time, string) ([]model.MonthlyFlowRow, error) {
 	return nil, nil
 }
 
