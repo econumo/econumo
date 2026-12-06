@@ -1,6 +1,6 @@
 import { api, apiUrl } from './client'
 import type { Id } from './types'
-import type { LowBalanceSettingsDto, NotificationDto, NotificationSettingsDto, TelegramLinkDto } from './dto/notification'
+import type { NotificationDto, NotificationSettingsDto, TelegramLinkDto, UpdateNotificationSettingsDto } from './dto/notification'
 
 interface Envelope<T> {
   data: T
@@ -11,7 +11,7 @@ export async function getNotificationSettings(): Promise<NotificationSettingsDto
   return response.data.data
 }
 
-export async function updateNotificationSettings(form: LowBalanceSettingsDto): Promise<NotificationSettingsDto> {
+export async function updateNotificationSettings(form: UpdateNotificationSettingsDto): Promise<NotificationSettingsDto> {
   const response = await api.post<Envelope<NotificationSettingsDto>>(apiUrl('/api/v1/notification/update-settings'), form)
   return response.data.data
 }

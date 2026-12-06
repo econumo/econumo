@@ -3121,9 +3121,14 @@
       "menu_item": "Сповіщення",
       "title": "Сповіщення",
       "about": "Econumo попередить, якщо на рахунку забракне грошей на майбутній платіж. Попередження з'являються у Вхідних і, після підключення, у Telegram.",
+      "range": "Надсилати сповіщення з",
+      "range_from": "Початок",
+      "range_to": "Кінець",
+      "range_and": "до",
+      "range_hint": "За вашим часовим поясом. Діє для Вхідних і Telegram.",
+      "what_to_notify": "Про що сповіщати",
       "channels": "Канали",
       "inbox": "Вхідні",
-      "always_on": "Завжди увімкнено",
       "telegram": "Telegram",
       "telegram_connect": "Підключити Telegram",
       "telegram_open": "Відкрити Telegram",
@@ -3137,12 +3142,7 @@
       "telegram_disconnect": "Відключити",
       "telegram_disconnect_question": "Відключити Telegram? Econumo більше не надсилатиме сповіщення в цей чат.",
       "low_balance": "Низький залишок",
-      "low_balance_enabled": "Попереджати, якщо на рахунку забракне грошей на платіж",
-      "look_ahead": "Дивитися наперед, днів",
-      "look_ahead_hint": "Від {min} до {max}",
-      "days_range": "Введіть число від {min} до {max}",
-      "send_from": "Надсилати сповіщення з",
-      "send_from_hint": "Повідомлення в Telegram надходять з цього часу до 22:00 за вашим часовим поясом."
+      "low_balance_hint": "На рахунку забракне грошей на майбутній платіж"
     }
   }
 }

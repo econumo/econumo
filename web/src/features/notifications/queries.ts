@@ -3,20 +3,30 @@ import type { Query, QueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import * as notificationApi from '@/api/notification'
 import type { Id } from '@/api/types'
-import type { LowBalanceSettingsDto, NotificationDto, NotificationSettingsDto } from '@/api/dto/notification'
+import type { NotificationDto, NotificationSettingsDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { toastWriteError } from '@/lib/apiError'
 import { retryPolicy } from '@/lib/appQueryClient'
 
-export const NOTIFY_DAYS_MIN = 1
-export const NOTIFY_DAYS_MAX = 14
-export const NOTIFY_HOUR_MIN = 5
-export const NOTIFY_HOUR_MAX = 21
+export const NOTIFY_FROM_MIN = 5
+export const NOTIFY_FROM_MAX = 22
+export const NOTIFY_TO_MIN = 6
+export const NOTIFY_TO_MAX = 23
 
-export function lowBalanceInRange({ days, hour }: Pick<LowBalanceSettingsDto, 'days' | 'hour'>): boolean {
-  return Number.isInteger(days) && days >= NOTIFY_DAYS_MIN && days <= NOTIFY_DAYS_MAX
-    && Number.isInteger(hour) && hour >= NOTIFY_HOUR_MIN && hour <= NOTIFY_HOUR_MAX
+export function rangeValid({ from, to }: Pick<UpdateNotificationSettingsDto, 'from' | 'to'>): boolean {
+  return Number.isInteger(from) && from >= NOTIFY_FROM_MIN && from <= NOTIFY_FROM_MAX
+    && Number.isInteger(to) && to >= NOTIFY_TO_MIN && to <= NOTIFY_TO_MAX
+    && from < to
+}
+
+function toBody(s: NotificationSettingsDto): UpdateNotificationSettingsDto {
+  return { from: s.range.from, to: s.range.to, lowBalance: s.lowBalance.enabled, inbox: s.inbox.enabled }
+}
+
+/** the settings fields update-settings owns; telegram is left as the cache has it */
+function withBody(prev: NotificationSettingsDto, body: UpdateNotificationSettingsDto): NotificationSettingsDto {
+  return { ...prev, range: { from: body.from, to: body.to }, lowBalance: { enabled: body.lowBalance }, inbox: { enabled: body.inbox } }
 }
 
 type SettingsQuery = Query<NotificationSettingsDto, Error, NotificationSettingsDto, readonly unknown[]>
@@ -32,39 +42,39 @@ export function useNotificationSettings(refetchInterval?: (query: SettingsQuery)
 const updateSettingsKey = ['updateNotificationSettings'] as const
 
 /**
- * The newest low-balance triple: a save still in flight wins over the cache,
- * whose optimistic write only lands after a tick, so two quick changes each
- * build on the one before.
+ * The newest settings body: a save still in flight wins over the cache, whose
+ * optimistic write only lands after a tick, so two quick changes each build
+ * on the one before.
  */
-export function latestLowBalance(queryClient: QueryClient): LowBalanceSettingsDto | undefined {
+export function latestSettings(queryClient: QueryClient): UpdateNotificationSettingsDto | undefined {
   const pending = queryClient.getMutationCache()
     .findAll({ mutationKey: updateSettingsKey, status: 'pending' })
     .sort((a, b) => a.mutationId - b.mutationId)
     .at(-1)
-  return (pending?.state.variables as LowBalanceSettingsDto | undefined)
-    ?? queryClient.getQueryData<NotificationSettingsDto>(queryKeys.notificationSettings)?.lowBalance
+  const cached = queryClient.getQueryData<NotificationSettingsDto>(queryKeys.notificationSettings)
+  return (pending?.state.variables as UpdateNotificationSettingsDto | undefined) ?? (cached ? toBody(cached) : undefined)
 }
 
-/** Takes the whole low-balance triple, so overlapping saves never send a stale field. */
+/** Takes the whole settings body, so overlapping saves never send a stale field. */
 export function useUpdateNotificationSettings() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: updateSettingsKey,
     scope: { id: 'notification-update-settings' },
     meta: { handlesOwnErrors: true },
-    mutationFn: (body: LowBalanceSettingsDto) => notificationApi.updateNotificationSettings(body),
+    mutationFn: (body: UpdateNotificationSettingsDto) => notificationApi.updateNotificationSettings(body),
     onMutate: async (body) => {
       await queryClient.cancelQueries({ queryKey: queryKeys.notificationSettings })
-      queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => (prev ? { ...prev, lowBalance: body } : prev))
+      queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => (prev ? withBody(prev, body) : prev))
     },
     onSuccess: (server) => {
       trackEvent(METRICS.NOTIFICATION_SETTINGS_UPDATE)
-      // the rule or its window decides which warnings exist
+      // the rule and the Inbox switch decide which warnings are listed
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       // a later save is still queued: its optimistic values must stay on screen
-      // only lowBalance: a poll may have stored a newer telegram state meanwhile
+      // not telegram: a poll may have stored a newer telegram state meanwhile
       if (queryClient.isMutating({ mutationKey: updateSettingsKey }) <= 1) {
-        queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => (prev ? { ...prev, lowBalance: server.lowBalance } : server))
+        queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => (prev ? withBody(prev, toBody(server)) : server))
       }
     },
     onError: (err) => {

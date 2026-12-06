@@ -3121,9 +3121,14 @@
       "menu_item": "Уведомления",
       "title": "Уведомления",
       "about": "Econumo предупредит, если на счёте не хватит денег на предстоящий платёж. Предупреждения появляются во Входящих и, после подключения, в Telegram.",
+      "range": "Присылать уведомления с",
+      "range_from": "Начало",
+      "range_to": "Конец",
+      "range_and": "до",
+      "range_hint": "По вашему часовому поясу. Действует для Входящих и Telegram.",
+      "what_to_notify": "О чём уведомлять",
       "channels": "Каналы",
       "inbox": "Входящие",
-      "always_on": "Всегда включены",
       "telegram": "Telegram",
       "telegram_connect": "Подключить Telegram",
       "telegram_open": "Открыть Telegram",
@@ -3137,12 +3142,7 @@
       "telegram_disconnect": "Отключить",
       "telegram_disconnect_question": "Отключить Telegram? Econumo перестанет присылать уведомления в этот чат.",
       "low_balance": "Низкий остаток",
-      "low_balance_enabled": "Предупреждать, если на счёте не хватит денег на платёж",
-      "look_ahead": "Смотреть вперёд, дней",
-      "look_ahead_hint": "От {min} до {max}",
-      "days_range": "Введите число от {min} до {max}",
-      "send_from": "Присылать уведомления с",
-      "send_from_hint": "Сообщения в Telegram приходят с этого времени до 22:00 по вашему часовому поясу."
+      "low_balance_hint": "На счёте не хватит денег на предстоящий платёж"
     }
   }
 }

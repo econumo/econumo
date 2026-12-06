@@ -3121,9 +3121,14 @@
       "menu_item": "Notifiche",
       "title": "Notifiche",
       "about": "Econumo ti avvisa quando un conto non avrà abbastanza denaro per un pagamento in arrivo. Gli avvisi compaiono nella posta in arrivo e, una volta collegato, su Telegram.",
+      "range": "Invia notifiche tra",
+      "range_from": "Inizio",
+      "range_to": "Fine",
+      "range_and": "e",
+      "range_hint": "Nel tuo fuso orario. Vale per la posta in arrivo e per Telegram.",
+      "what_to_notify": "Su cosa ricevere avvisi",
       "channels": "Canali",
       "inbox": "Posta in arrivo",
-      "always_on": "Sempre attivo",
       "telegram": "Telegram",
       "telegram_connect": "Collega Telegram",
       "telegram_open": "Apri Telegram",
@@ -3137,12 +3142,7 @@
       "telegram_disconnect": "Scollega",
       "telegram_disconnect_question": "Scollegare Telegram? Econumo smetterà di inviare notifiche a questa chat.",
       "low_balance": "Saldo basso",
-      "low_balance_enabled": "Avvisa quando un conto non può coprire un pagamento",
-      "look_ahead": "Anticipo, giorni",
-      "look_ahead_hint": "Da {min} a {max}",
-      "days_range": "Inserisci un numero da {min} a {max}",
-      "send_from": "Invia notifiche dalle",
-      "send_from_hint": "I messaggi Telegram arrivano da quest'ora fino alle 22:00 nel tuo fuso orario."
+      "low_balance_hint": "Un conto non può coprire un pagamento in arrivo"
     }
   }
 }

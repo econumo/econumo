@@ -5,9 +5,9 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import type { NotificationSettingsDto, TelegramStatusDto } from '@/api/dto/notification'
+import type { NotificationSettingsDto, TelegramStatusDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import { queryKeys } from '@/app/queryKeys'
-import { lowBalanceInRange } from './queries'
+import { rangeValid } from './queries'
 import { NotificationsPage } from './NotificationsPage'
 
 vi.mock('@/lib/metrics', async (importOriginal) => {
@@ -26,8 +26,14 @@ const noTelegram: TelegramStatusDto = {
 }
 
 function settings(telegram: Partial<TelegramStatusDto> = {}): NotificationSettingsDto {
-  return { lowBalance: { enabled: true, days: 3, hour: 9 }, telegram: { ...noTelegram, ...telegram } }
+  return { range: { from: 9, to: 22 }, lowBalance: { enabled: true }, inbox: { enabled: true }, telegram: { ...noTelegram, ...telegram } }
 }
+
+function applied(prev: NotificationSettingsDto, body: UpdateNotificationSettingsDto): NotificationSettingsDto {
+  return { ...prev, range: { from: body.from, to: body.to }, lowBalance: { enabled: body.lowBalance }, inbox: { enabled: body.inbox } }
+}
+
+const lowBalanceSwitch = { name: 'Low balance' }
 
 function ok<T>(data: T) {
   return HttpResponse.json({ success: true, message: '', data })
@@ -75,9 +81,37 @@ beforeEach(() => {
   )
 })
 
+it('NotificationsPage shows the range, the Low balance toggle and the channels, without a look-ahead', async () => {
+  renderPage()
+  expect(await screen.findByText('Send notifications between')).toBeInTheDocument()
+  expect(screen.getByRole('combobox', { name: 'Start time' })).toHaveTextContent('09:00')
+  expect(screen.getByRole('combobox', { name: 'End time' })).toHaveTextContent('22:00')
+  expect(screen.getByText('What to notify about')).toBeInTheDocument()
+  const lowBalance = screen.getByRole('switch', lowBalanceSwitch)
+  expect(lowBalance).toBeChecked()
+  expect(lowBalance).toHaveAccessibleDescription("An account can't cover an upcoming payment")
+  expect(screen.getByText('Channels')).toBeInTheDocument()
+  expect(screen.getByRole('switch', { name: 'Inbox' })).toBeChecked()
+  expect(screen.queryByText(/look ahead/i)).not.toBeInTheDocument()
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  // range first, then the use case, then the channels
+  const order = ['Send notifications between', 'What to notify about', 'Channels'].map((text) => screen.getByText(text))
+  expect(order[0].compareDocumentPosition(order[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(order[1].compareDocumentPosition(order[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+it('reflects stored settings', async () => {
+  current = { ...settings(), range: { from: 7, to: 20 }, lowBalance: { enabled: false }, inbox: { enabled: false } }
+  renderPage()
+  expect(await screen.findByRole('switch', lowBalanceSwitch)).not.toBeChecked()
+  expect(screen.getByRole('switch', { name: 'Inbox' })).not.toBeChecked()
+  expect(screen.getByRole('combobox', { name: 'Start time' })).toHaveTextContent('07:00')
+  expect(screen.getByRole('combobox', { name: 'End time' })).toHaveTextContent('20:00')
+})
+
 it('NotificationsPage hides Telegram when unavailable', async () => {
   renderPage()
-  expect(await screen.findByRole('switch', { name: "Warn when an account can't cover a payment" })).toBeChecked()
+  expect(await screen.findByRole('switch', lowBalanceSwitch)).toBeChecked()
   expect(screen.getByText('Inbox')).toBeInTheDocument()
   expect(screen.queryByText('Telegram')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Connect Telegram' })).not.toBeInTheDocument()
@@ -125,7 +159,7 @@ it('keeps asking while the server is still reaching the bot, then shows Connect'
   onTestFinished(() => { vi.useRealTimers() })
   current = settings({ checking: true })
   renderPage()
-  expect(await screen.findByRole('switch', { name: "Warn when an account can't cover a payment" })).toBeInTheDocument()
+  expect(await screen.findByRole('switch', lowBalanceSwitch)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Connect Telegram' })).not.toBeInTheDocument()
 
   const readsBefore = settingsReads
@@ -273,64 +307,76 @@ it('cancel sends the pairing id', async () => {
   expect(body).toEqual({ pairingId: 'pairing-1' })
 })
 
-it('saves the low-balance settings as a whole and fires appNotificationSettingsUpdated', async () => {
+it('saves the settings as a whole and fires appNotificationSettingsUpdated', async () => {
   const bodies: unknown[] = []
   server.use(
     http.post('*/api/v1/notification/update-settings', async ({ request }) => {
-      const body = (await request.json()) as NotificationSettingsDto['lowBalance']
+      const body = (await request.json()) as UpdateNotificationSettingsDto
       bodies.push(body)
-      current = { ...current, lowBalance: body }
+      current = applied(current, body)
       return ok(current)
     }),
   )
   const user = userEvent.setup()
   renderPage()
-  const days = await screen.findByRole('textbox', { name: 'Look ahead, days' })
-  await user.clear(days)
-  await user.type(days, '7{Enter}')
-  await waitFor(() => expect(bodies).toEqual([{ enabled: true, days: 7, hour: 9 }]))
+  await user.click(await screen.findByRole('combobox', { name: 'Start time' }))
+  await user.click(await screen.findByRole('option', { name: '07:00' }))
+  await waitFor(() => expect(bodies).toEqual([{ from: 7, to: 22, lowBalance: true, inbox: true }]))
 
-  await user.click(screen.getByRole('combobox', { name: 'Send notifications from' }))
+  await user.click(screen.getByRole('combobox', { name: 'End time' }))
   await user.click(await screen.findByRole('option', { name: '20:00' }))
   await waitFor(() => expect(bodies).toHaveLength(2))
-  expect(bodies[1]).toEqual({ enabled: true, days: 7, hour: 20 })
+  expect(bodies[1]).toEqual({ from: 7, to: 20, lowBalance: true, inbox: true })
 
-  await user.click(screen.getByRole('switch', { name: "Warn when an account can't cover a payment" }))
+  await user.click(screen.getByRole('switch', lowBalanceSwitch))
   await waitFor(() => expect(bodies).toHaveLength(3))
-  expect(bodies[2]).toEqual({ enabled: false, days: 7, hour: 20 })
+  expect(bodies[2]).toEqual({ from: 7, to: 20, lowBalance: false, inbox: true })
+
+  await user.click(screen.getByRole('switch', { name: 'Inbox' }))
+  await waitFor(() => expect(bodies).toHaveLength(4))
+  expect(bodies[3]).toEqual({ from: 7, to: 20, lowBalance: false, inbox: false })
   expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_SETTINGS_UPDATE)
 })
 
-it('rejects out-of-range days/hour before submit', async () => {
-  let posts = 0
+it('offers only end hours after the start and moves the end past a later start', async () => {
+  const bodies: unknown[] = []
+  current = { ...settings(), range: { from: 9, to: 12 } }
   server.use(
-    http.post('*/api/v1/notification/update-settings', () => {
-      posts++
+    http.post('*/api/v1/notification/update-settings', async ({ request }) => {
+      const body = (await request.json()) as UpdateNotificationSettingsDto
+      bodies.push(body)
+      current = applied(current, body)
       return ok(current)
     }),
   )
   const user = userEvent.setup()
   renderPage()
-  const days = await screen.findByRole('textbox', { name: 'Look ahead, days' })
-  for (const value of ['15', '0', 'x']) {
-    await user.clear(days)
-    await user.type(days, `${value}{Enter}`)
-    expect(await screen.findByText('Enter a number from 1 to 14')).toBeInTheDocument()
-  }
-  await user.tab()
-  expect(posts).toBe(0)
+  await user.click(await screen.findByRole('combobox', { name: 'Start time' }))
+  const starts = (await screen.findAllByRole('option')).map((o) => o.textContent)
+  expect(starts[0]).toBe('05:00')
+  expect(starts.at(-1)).toBe('22:00')
+  expect(starts).toHaveLength(18)
+  await user.click(screen.getByRole('option', { name: '15:00' }))
+  await waitFor(() => expect(bodies).toEqual([{ from: 15, to: 16, lowBalance: true, inbox: true }]))
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'End time' })).toHaveTextContent('16:00'))
 
-  await user.click(screen.getByRole('combobox', { name: 'Send notifications from' }))
-  const options = (await screen.findAllByRole('option')).map((o) => o.textContent)
-  expect(options[0]).toBe('05:00')
-  expect(options.at(-1)).toBe('21:00')
-  expect(options).toHaveLength(17)
+  await user.click(screen.getByRole('combobox', { name: 'End time' }))
+  const ends = (await screen.findAllByRole('option')).map((o) => o.textContent)
+  expect(ends[0]).toBe('16:00')
+  expect(ends.at(-1)).toBe('23:00')
+  expect(ends).toHaveLength(8)
+})
 
-  expect(lowBalanceInRange({ days: 3, hour: 4 })).toBe(false)
-  expect(lowBalanceInRange({ days: 3, hour: 22 })).toBe(false)
-  expect(lowBalanceInRange({ days: 15, hour: 9 })).toBe(false)
-  expect(lowBalanceInRange({ days: 1, hour: 5 })).toBe(true)
-  expect(lowBalanceInRange({ days: 14, hour: 21 })).toBe(true)
+it('validates the range like the server', () => {
+  expect(rangeValid({ from: 5, to: 6 })).toBe(true)
+  expect(rangeValid({ from: 22, to: 23 })).toBe(true)
+  expect(rangeValid({ from: 9, to: 22 })).toBe(true)
+  expect(rangeValid({ from: 4, to: 22 })).toBe(false)
+  expect(rangeValid({ from: 23, to: 23 })).toBe(false)
+  expect(rangeValid({ from: 9, to: 24 })).toBe(false)
+  expect(rangeValid({ from: 12, to: 12 })).toBe(false)
+  expect(rangeValid({ from: 20, to: 10 })).toBe(false)
+  expect(rangeValid({ from: 9.5, to: 22 })).toBe(false)
 })
 
 it('controls disabled offline', async () => {
@@ -339,9 +385,10 @@ it('controls disabled offline', async () => {
   await screen.findByText('Dmitry')
   act(() => onlineManager.setOnline(false))
   onTestFinished(() => act(() => onlineManager.setOnline(true)))
-  expect(screen.getByRole('switch', { name: "Warn when an account can't cover a payment" })).toBeDisabled()
-  expect(screen.getByRole('textbox', { name: 'Look ahead, days' })).toBeDisabled()
-  expect(screen.getByRole('combobox', { name: 'Send notifications from' })).toBeDisabled()
+  expect(screen.getByRole('switch', lowBalanceSwitch)).toBeDisabled()
+  expect(screen.getByRole('switch', { name: 'Inbox' })).toBeDisabled()
+  expect(screen.getByRole('combobox', { name: 'Start time' })).toBeDisabled()
+  expect(screen.getByRole('combobox', { name: 'End time' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Disconnect' })).toBeDisabled()
   expect(screen.getByTestId('offline-notice')).toBeInTheDocument()
 })
@@ -452,14 +499,14 @@ it('Cancel clears a wrong-code notice', async () => {
 it('a saved rule refetches the low-balance warnings', async () => {
   server.use(
     http.post('*/api/v1/notification/update-settings', async ({ request }) => {
-      current = { ...current, lowBalance: (await request.json()) as NotificationSettingsDto['lowBalance'] }
+      current = applied(current, (await request.json()) as UpdateNotificationSettingsDto)
       return ok(current)
     }),
   )
   const user = userEvent.setup()
   const queryClient = renderPage()
   queryClient.setQueryData(queryKeys.notifications, [])
-  await user.click(await screen.findByRole('switch', { name: "Warn when an account can't cover a payment" }))
+  await user.click(await screen.findByRole('switch', lowBalanceSwitch))
   await waitFor(() => expect(queryClient.getQueryState(queryKeys.notifications)!.isInvalidated).toBe(true))
 })
 
@@ -511,15 +558,15 @@ it('a saved rule keeps a newer Telegram state a poll stored meanwhile', async ()
   const held = new Promise<void>((resolve) => { release = resolve })
   server.use(
     http.post('*/api/v1/notification/update-settings', async ({ request }) => {
-      const body = (await request.json()) as NotificationSettingsDto['lowBalance']
-      const answer = { ...current, lowBalance: body }
+      const body = (await request.json()) as UpdateNotificationSettingsDto
+      const answer = applied(current, body)
       await held
       return ok(answer)
     }),
   )
   const user = userEvent.setup()
   const queryClient = renderPage()
-  await user.click(await screen.findByRole('switch', { name: "Warn when an account can't cover a payment" }))
+  await user.click(await screen.findByRole('switch', lowBalanceSwitch))
   const pending = { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) }
   act(() => {
     queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => ({ ...prev!, telegram: { ...prev!.telegram, available: true, pending } }))
@@ -535,21 +582,23 @@ it('two quick changes each build on the one before', async () => {
   const bodies: unknown[] = []
   server.use(
     http.post('*/api/v1/notification/update-settings', async ({ request }) => {
-      const body = (await request.json()) as NotificationSettingsDto['lowBalance']
+      const body = (await request.json()) as UpdateNotificationSettingsDto
       bodies.push(body)
-      current = { ...current, lowBalance: body }
+      current = applied(current, body)
       return ok(current)
     }),
   )
   renderPage()
-  const toggle = await screen.findByRole('switch', { name: "Warn when an account can't cover a payment" })
-  const days = screen.getByRole('textbox', { name: 'Look ahead, days' })
-  fireEvent.change(days, { target: { value: '7' } })
+  const toggle = await screen.findByRole('switch', lowBalanceSwitch)
+  const inbox = screen.getByRole('switch', { name: 'Inbox' })
   // no await between them: the first save's optimistic write has not landed yet
-  fireEvent.keyDown(days, { key: 'Enter' })
   fireEvent.click(toggle)
+  fireEvent.click(inbox)
   await waitFor(() => expect(bodies).toHaveLength(2))
-  expect(bodies).toEqual([{ enabled: true, days: 7, hour: 9 }, { enabled: false, days: 7, hour: 9 }])
+  expect(bodies).toEqual([
+    { from: 9, to: 22, lowBalance: false, inbox: true },
+    { from: 9, to: 22, lowBalance: false, inbox: false },
+  ])
 })
 
 it('the deep link is offered until the expiry the server gave it', async () => {

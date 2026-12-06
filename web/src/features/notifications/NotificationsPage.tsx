@@ -1,7 +1,5 @@
-import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { InfoBox } from '@/components/InfoBox'
 import { OptionSelect } from '@/components/OptionSelect'
@@ -9,15 +7,14 @@ import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useOnline } from '@/hooks/useOnline'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { RouterPage } from '@/app/router-pages'
-import type { LowBalanceSettingsDto } from '@/api/dto/notification'
+import type { UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import {
-  NOTIFY_DAYS_MAX,
-  NOTIFY_DAYS_MIN,
-  NOTIFY_HOUR_MAX,
-  NOTIFY_HOUR_MIN,
-  latestLowBalance,
-  lowBalanceInRange,
+  NOTIFY_FROM_MAX,
+  NOTIFY_FROM_MIN,
+  NOTIFY_TO_MAX,
+  latestSettings,
+  rangeValid,
   useNotificationSettings,
   useUpdateNotificationSettings,
 } from './queries'
@@ -26,10 +23,14 @@ import { TelegramConnect } from './TelegramConnect'
 const rowClass = 'flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5'
 const groupClass = 'px-1 pb-1 pt-4 text-xs font-medium uppercase text-muted-foreground'
 
-const hourOptions = Array.from({ length: NOTIFY_HOUR_MAX - NOTIFY_HOUR_MIN + 1 }, (_, i) => {
-  const hour = String(NOTIFY_HOUR_MIN + i)
-  return { value: hour, label: `${hour.padStart(2, '0')}:00` }
-})
+function hourOptions(from: number, to: number) {
+  return Array.from({ length: to - from + 1 }, (_, i) => {
+    const hour = String(from + i)
+    return { value: hour, label: `${hour.padStart(2, '0')}:00` }
+  })
+}
+
+const fromOptions = hourOptions(NOTIFY_FROM_MIN, NOTIFY_FROM_MAX)
 
 export function NotificationsPage() {
   const { t } = useTranslation()
@@ -38,34 +39,17 @@ export function NotificationsPage() {
   const settingsQuery = useNotificationSettings()
   const offline = useUnavailableOffline(settingsQuery)
   const update = useUpdateNotificationSettings()
-  const lowBalance = settingsQuery.data?.lowBalance
-
-  const [daysText, setDaysText] = useState('')
-  const [daysError, setDaysError] = useState<string | null>(null)
-  const savedDays = lowBalance?.days
-  useEffect(() => {
-    if (savedDays !== undefined) setDaysText(String(savedDays))
-  }, [savedDays])
+  const data = settingsQuery.data
 
   // built from the newest values, not this render's: a quick second change must not undo the first
-  const save = (change: Partial<LowBalanceSettingsDto>) => {
-    const latest = latestLowBalance(queryClient)
+  const save = (change: Partial<UpdateNotificationSettingsDto>) => {
+    const latest = latestSettings(queryClient)
     if (!latest) return
     const body = { ...latest, ...change }
-    if (!lowBalanceInRange(body)) return
+    // a start at or after the end moves the end to the next hour
+    if (change.from !== undefined && change.to === undefined && body.from >= body.to) body.to = body.from + 1
+    if (!rangeValid(body)) return
     update.mutate(body)
-  }
-
-  const commitDays = () => {
-    const latest = latestLowBalance(queryClient)
-    if (!latest) return
-    const days = /^\d+$/.test(daysText.trim()) ? Number(daysText.trim()) : NaN
-    if (!lowBalanceInRange({ days, hour: latest.hour })) {
-      setDaysError(t('notifications.settings.days_range', { min: NOTIFY_DAYS_MIN, max: NOTIFY_DAYS_MAX }))
-      return
-    }
-    setDaysError(null)
-    if (days !== latest.days) save({ days })
   }
 
   return (
@@ -80,75 +64,70 @@ export function NotificationsPage() {
       <InfoBox>{t('notifications.settings.about')}</InfoBox>
       {offline ? <OfflineUnavailable /> : null}
 
-      {settingsQuery.data && lowBalance ? (
+      {data ? (
         <div className="flex max-w-md flex-col gap-2">
-          <p className={groupClass}>{t('notifications.settings.channels')}</p>
-          <div className={rowClass}>
-            <span className="text-sm">{t('notifications.settings.inbox')}</span>
-            <span className="text-xs text-muted-foreground">{t('notifications.settings.always_on')}</span>
-          </div>
-          <TelegramConnect />
-
-          <p className={groupClass}>{t('notifications.settings.low_balance')}</p>
-          <div className={rowClass}>
-            <label htmlFor="notify-low-balance" className="text-sm">
-              {t('notifications.settings.low_balance_enabled')}
-            </label>
-            <Switch
-              id="notify-low-balance"
-              checked={lowBalance.enabled}
-              disabled={!online}
-              onCheckedChange={(enabled) => save({ enabled })}
-            />
-          </div>
           <div className="flex flex-col gap-1">
-            <div className={rowClass}>
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <label htmlFor="notify-days" className="text-sm">
-                  {t('notifications.settings.look_ahead')}
-                </label>
-                <span className="text-xs text-muted-foreground">
-                  {t('notifications.settings.look_ahead_hint', { min: NOTIFY_DAYS_MIN, max: NOTIFY_DAYS_MAX })}
-                </span>
+            <div className={`${rowClass} flex-wrap`}>
+              <span className="text-sm">{t('notifications.settings.range')}</span>
+              <div className="flex items-center gap-2">
+                <OptionSelect
+                  id="notify-from"
+                  aria-label={t('notifications.settings.range_from')}
+                  title={t('notifications.settings.range_from')}
+                  value={String(data.range.from)}
+                  onValueChange={(value) => save({ from: Number(value) })}
+                  options={fromOptions}
+                  className="w-24 shrink-0"
+                  disabled={!online}
+                />
+                <span className="text-sm text-muted-foreground">{t('notifications.settings.range_and')}</span>
+                <OptionSelect
+                  id="notify-to"
+                  aria-label={t('notifications.settings.range_to')}
+                  title={t('notifications.settings.range_to')}
+                  value={String(data.range.to)}
+                  onValueChange={(value) => save({ to: Number(value) })}
+                  options={hourOptions(data.range.from + 1, NOTIFY_TO_MAX)}
+                  className="w-24 shrink-0"
+                  disabled={!online}
+                />
               </div>
-              <Input
-                id="notify-days"
-                className="w-20 shrink-0 text-right"
-                inputMode="numeric"
-                value={daysText}
-                disabled={!online}
-                aria-invalid={daysError ? true : undefined}
-                onChange={(e) => {
-                  setDaysText(e.target.value)
-                  setDaysError(null)
-                }}
-                onBlur={commitDays}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    commitDays()
-                  }
-                }}
-              />
             </div>
-            {daysError ? <p className="px-1 text-sm text-destructive">{daysError}</p> : null}
+            <p className="px-1 text-xs text-muted-foreground">{t('notifications.settings.range_hint')}</p>
           </div>
+
+          <p className={groupClass}>{t('notifications.settings.what_to_notify')}</p>
           <div className={rowClass}>
             <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-sm">{t('notifications.settings.send_from')}</span>
-              <span className="text-xs text-muted-foreground">{t('notifications.settings.send_from_hint')}</span>
+              <label htmlFor="notify-low-balance" className="text-sm">
+                {t('notifications.settings.low_balance')}
+              </label>
+              <span id="notify-low-balance-hint" className="text-xs text-muted-foreground">
+                {t('notifications.settings.low_balance_hint')}
+              </span>
             </div>
-            <OptionSelect
-              id="notify-hour"
-              aria-label={t('notifications.settings.send_from')}
-              title={t('notifications.settings.send_from')}
-              value={String(lowBalance.hour)}
-              onValueChange={(value) => save({ hour: Number(value) })}
-              options={hourOptions}
-              className="w-28 shrink-0"
+            <Switch
+              id="notify-low-balance"
+              aria-describedby="notify-low-balance-hint"
+              checked={data.lowBalance.enabled}
               disabled={!online}
+              onCheckedChange={(lowBalance) => save({ lowBalance })}
             />
           </div>
+
+          <p className={groupClass}>{t('notifications.settings.channels')}</p>
+          <div className={rowClass}>
+            <label htmlFor="notify-inbox" className="text-sm">
+              {t('notifications.settings.inbox')}
+            </label>
+            <Switch
+              id="notify-inbox"
+              checked={data.inbox.enabled}
+              disabled={!online}
+              onCheckedChange={(inbox) => save({ inbox })}
+            />
+          </div>
+          <TelegramConnect />
         </div>
       ) : null}
     </SettingsShell>

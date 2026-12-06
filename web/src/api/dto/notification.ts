@@ -1,9 +1,21 @@
 import type { Id } from '../types'
 
-export interface LowBalanceSettingsDto {
+/** whole hours: notifications are shown and sent in [from:00, to:00) of the user's time zone */
+export interface NotificationRangeDto {
+  from: number
+  to: number
+}
+
+export interface NotificationToggleDto {
   enabled: boolean
-  days: number
-  hour: number
+}
+
+/** update-settings writes every field together */
+export interface UpdateNotificationSettingsDto {
+  from: number
+  to: number
+  lowBalance: boolean
+  inbox: boolean
 }
 
 export interface TelegramPendingLinkDto {
@@ -24,7 +36,10 @@ export interface TelegramStatusDto {
 }
 
 export interface NotificationSettingsDto {
-  lowBalance: LowBalanceSettingsDto
+  range: NotificationRangeDto
+  lowBalance: NotificationToggleDto
+  /** off: get-notification-list returns no items */
+  inbox: NotificationToggleDto
   telegram: TelegramStatusDto
 }
 
