@@ -24,12 +24,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
-
 if [ "${1:-}" = "--image" ]; then
-  container=$(docker run -d -p "127.0.0.1:${port}:80" \
+  # Docker picks the free host port itself.
+  container=$(docker run -d -p "127.0.0.1::80" \
     -e DATABASE_URL=sqlite:////app/var/db/check.db "$2")
+  port=$(docker port "$container" 80/tcp | head -n 1 | sed 's/.*://')
 else
+  port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
   bin=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
   chmod +x "$bin"
   (cd "$dir" && exec env -i PATH=/usr/bin:/bin HOME="$dir" \
@@ -41,19 +42,20 @@ alive() {
   if [ -n "$pid" ]; then
     kill -0 "$pid" 2>/dev/null
   else
-    [ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null)" = "true" ]
+    # Only a confirmed stop counts: a failed inspect is retried next round.
+    [ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null || echo true)" = "true" ]
   fi
 }
 
 for _ in $(seq 1 90); do
   alive || break
-  if body=$(curl -fsS --max-time 5 "http://127.0.0.1:${port}/econumo-config.js" 2>/dev/null) &&
+  if body=$(curl -fsS --noproxy '*' --max-time 5 "http://127.0.0.1:${port}/econumo-config.js" 2>/dev/null) &&
     grep -q 'window.econumoConfig' <<<"$body"; then
     if grep -q '"PRODUCT_ANALYTICS":true' <<<"$body"; then
       echo "analytics stamp: on"
       exit 0
     fi
-    if ! grep -q '"PRODUCT_ANALYTICS":' <<<"$body"; then
+    if ! grep -q 'PRODUCT_ANALYTICS' <<<"$body"; then
       echo "::notice::build predates the analytics build gate; its analytics are ungated"
       exit 0
     fi

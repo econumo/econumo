@@ -80,14 +80,6 @@ export default defineConfig({
       '/econumo-config.js': `http://localhost:${backendPort()}`,
     },
   },
-  // Preview serves a production bundle, so the SPA's own dev-server check does
-  // not apply: it gets the public/ fallback config (analytics off) instead of
-  // a backend's, which may be a published build's.
-  preview: {
-    proxy: {
-      '/api': `http://localhost:${backendPort()}`,
-    },
-  },
   test: {
     environment: 'jsdom',
     environmentOptions: {

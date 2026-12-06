@@ -39,7 +39,7 @@ come only from builds GitHub CI publishes through ship.
   `ANALYTICS`, which belonged to the deprecated `ECONUMO_ANALYTICS` and stays absent).
   `web/public/econumo-config.js` fallback: `false`.
 - SPA: `isProductAnalyticsBuild()` in `lib/config.ts` (`PRODUCT_ANALYTICS === true`,
-  never under the Vite dev server, which proxies a backend's config); `trackEvent` and
+  a runtime value only, so how the SPA bundle was built never matters); `trackEvent` and
   `billingAnalyticsFragment` check it, so the SDK is never injected.
 - Makefile: `RELEASE_LDFLAGS` appends `-X …version.Analytics=$(ANALYTICS_STAMP)`, a plain
   assignment the environment cannot set; `ship-dist: override ANALYTICS_STAMP = on`
@@ -49,8 +49,10 @@ come only from builds GitHub CI publishes through ship.
   with no key predates the gate and passes). `ship-dist` runs it on the staged
   linux/amd64 binary before every ship publish, CI and local; the release workflow runs
   it on a locally loaded amd64 image before the multi-arch push.
-- Vite: the dev server never sends analytics; `vite preview` does not proxy the config,
-  so it gets the public/ fallback (off).
+- Vite: `pnpm dev`/`vite preview` proxy the backend's config, so they send analytics only
+  when fronting an official build (accepted: a local backend is unstamped). A build-mode
+  check in the SPA was tried and dropped: it could silence an official SPA built with
+  `NODE_ENV=development`, which the server-side guard cannot see.
 - A local `SHIP_SKIP_BUILD` publish trusts the staged arm64 binary (only amd64 can be
   booted here), and an explicit `make release-binaries ANALYTICS_STAMP=on` stamps on
   request. Both are deliberate operator actions.
