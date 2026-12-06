@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -254,7 +255,9 @@ func TestStartServer_RetriesOnANewPortAfterATakenOne(t *testing.T) {
 	if got, err := readListening(dir); err != nil || got != port {
 		t.Fatalf("listening holds %q (%v), want %q", got, err, port)
 	}
-	if fi, err := os.Stat(filepath.Join(dir, "listening")); err != nil || fi.Mode().Perm() != 0o600 {
+	// Windows has no Unix permission bits; the file sits in the user's own AppData.
+	if fi, err := os.Stat(filepath.Join(dir, "listening")); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
+		srv.stop()
 		t.Fatalf("listening mode: %v %v", fi, err)
 	}
 	srv.stop()
