@@ -4446,7 +4446,7 @@ items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no
       "Channels" with an Inbox toggle and the Telegram row. There is no
       look-ahead setting. The layout fits the phone without horizontal
       scrolling.
-- [ ] The start offers 05:00-22:00; the end offers only hours after the start,
+- [ ] 📱 The start offers 05:00-22:00; the end offers only hours after the start,
       up to 23:00. Choosing a start at or after the end moves the end to the
       next hour. Each change is saved at once and survives a reload.
 - [ ] Inbox toggle off: the Low balance section disappears from the Inbox and
