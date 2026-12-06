@@ -19,3 +19,7 @@ DELETE FROM idempotency_keys WHERE created_at < $1
 
 -- name: DeleteIdempotencyKeysByUser :exec
 DELETE FROM idempotency_keys WHERE user_id = $1;
+
+-- name: DeleteIdempotencyKeysOfMissingUser :exec
+-- Deletes nothing while the users row still exists.
+DELETE FROM idempotency_keys WHERE user_id = $1 AND NOT EXISTS (SELECT 1 FROM users WHERE id = $1);

@@ -54,6 +54,9 @@ func (w *logResponseWriter) Flush() {
 // httpx package (and the panic recovery middleware) type-assert against.
 func (w *logResponseWriter) SetError(err error) { w.err = err }
 
+// Unwrap lets http.ResponseController reach the server's writer (deadlines).
+func (w *logResponseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // AccessLog emits structured logging for each request. It installs a request-
 // scoped log accumulator (so the auth middleware, handlers, and app services can
 // attach custom dimensions via reqctx.AddLogAttr) and a status-capturing writer,

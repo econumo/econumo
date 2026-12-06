@@ -1,17 +1,23 @@
 package server_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/econumo/econumo/internal/config"
+	"github.com/econumo/econumo/internal/server"
+	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
+	appuser "github.com/econumo/econumo/internal/user"
 )
 
 // keyedCall is an authenticated API call carrying a fresh Idempotency-Key,
@@ -240,5 +246,45 @@ func TestDesktopDeletion_ARefusedScheduleReleasesItsKey(t *testing.T) {
 	}
 	if n := countRows(t, db, `SELECT COUNT(*) FROM idempotency_keys WHERE user_id = ?`, id); n != 0 {
 		t.Fatalf("%d idempotency keys name the wiped user", n)
+	}
+}
+
+type slowWiper struct {
+	appuser.DataWiper
+	delay time.Duration
+}
+
+func (w slowWiper) Erase(ctx context.Context, userID vo.Id) error {
+	time.Sleep(w.delay)
+	return w.DataWiper.Erase(ctx, userID)
+}
+
+// A wipe that outlasts the server's write timeout still answers: the route
+// extends its own write deadline to the page's five-minute wait.
+func TestDesktopDeletion_SlowWipeOutlastsTheWriteTimeout(t *testing.T) {
+	db := dbtest.NewSQLite(t)
+	cfg := baseTestConfig(db.Engine)
+	if err := config.ApplyDesktopMode(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	cfg.DesktopKey = testDesktopKey
+	b, err := server.BuildWithServices(cfg, db.Raw, server.Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Users.SetDataWiper(slowWiper{DataWiper: b.Wiper, delay: 400 * time.Millisecond})
+	ts := httptest.NewUnstartedServer(b.API)
+	ts.Config.WriteTimeout = 150 * time.Millisecond
+	ts.Start()
+	t.Cleanup(ts.Close)
+
+	token, id := createDesktopProfile(t, ts, `{"name":"Gus","email":"gus@example.test"}`)
+	code := requestDesktopDeletion(t, ts, token, "")
+	status, raw := keyedCall(t, ts, http.MethodPost, "/api/v1/user/schedule-user-deletion", token, `{"code":"`+code+`"}`)
+	if status != http.StatusOK {
+		t.Fatalf("schedule-user-deletion = %d %s, want 200", status, raw)
+	}
+	if n := countRows(t, db, `SELECT COUNT(*) FROM users WHERE id = ?`, id); n != 0 {
+		t.Fatal("the user row survived")
 	}
 }

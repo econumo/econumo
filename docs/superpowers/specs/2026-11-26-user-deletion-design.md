@@ -705,9 +705,16 @@ operator, so its "Delete my data" deletes at once (product owner's decision, 202
 - The request's `Idempotency-Key` row is written by the request's commit hook inside the
   wipe's own transaction, after its work (after `Erase` deleted the user's keys). The
   idempotency store's `DeleteByUser` (wipe step 8) therefore also deletes the user's rows again
-  in a `BeforeCommit` hook, which runs after the commit hook and right before COMMIT; a refused
-  or failed schedule rolls back, so its key was never recorded and can be sent again. Server
+  in a `BeforeCommit` hook, which runs after the commit hook and right before COMMIT, and only
+  while no `users` row with that id exists (a hook survives a rolled-back savepoint, so an
+  undone nested wipe never takes a living user's keys). A wrong code or a failed wipe rolls the
+  transaction back, so its key was never recorded and can be sent again. The window-passed
+  refusal is the exception: it commits (the stale request row is deleted, the key recorded with
+  it) and answers 400, and the middleware then releases the key as for any non-2xx. Server
   callers of the wipe (CLI, daily job) carry no key; the hook only repeats an empty DELETE.
+- The route extends its own write deadline to 5 minutes (`middleware.ExtendWriteDeadline`),
+  matching the page's wait, so a wipe that outlasts the server's 60-second write timeout still
+  answers.
 - "Deleted" means deleted from the database. The desktop app keeps the backups of its last 7
   starts (`backups/` in its data folder); backups made before the deletion keep the user's data
   until newer ones replace them, or until the files are removed by hand.
@@ -720,8 +727,10 @@ operator, so its "Delete my data" deletes at once (product owner's decision, 202
   interceptor's clean-up after a lost response still lands). The page's last-step wording, the
   timeout (5 minutes) and the error rules follow the server's answer: a request that returned a
   code makes the flow immediate even if the page's own config said server. Only the app's own
-  500 exception envelope means the transaction rolled back, so it clears the tap's clean-up flag
-  like a refusal and keeps the step; any other 5xx or no response keeps the flag. An expired or
+  500 means the transaction rolled back: HTTP 500 with the JSON exception envelope
+  `{"success":false,"message":...,"code":0}` (plus `exceptionType` on the panic path) and no
+  `errors` key, which every handled error carries. It clears the tap's clean-up flag like a
+  refusal and keeps the step; any other 5xx, another body, or no response keeps the flag. An expired or
   invalid code returns to step 1 with "This took too long. Continue again to delete your data.".
 
 ## Rules this change must follow

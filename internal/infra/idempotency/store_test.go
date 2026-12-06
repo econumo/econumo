@@ -9,6 +9,7 @@ import (
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
+	"github.com/econumo/econumo/internal/test/fixture"
 )
 
 type fakeClock struct{ t time.Time }
@@ -195,5 +196,42 @@ func TestDeleteByUserOutsideATransaction(t *testing.T) {
 	}
 	if _, found, err := s.Find(context.Background(), user, "k"); err != nil || found {
 		t.Fatalf("found=%v err=%v", found, err)
+	}
+}
+
+// Hooks outlive a rolled-back savepoint: were a wipe ever nested and undone
+// while its outer transaction committed, the deferred delete must not remove
+// the keys of a user who still exists.
+func TestDeleteByUserKeepsTheKeysOfAUserWhoStillExists(t *testing.T) {
+	s, db, _ := newStore(t)
+	user := vo.MustParseId(fixture.New(t, db).User(fixture.User{Email: "kept@idempotency.test"}))
+	ctx := backend.WithCommitHook(context.Background(), func(txCtx context.Context) error {
+		return s.Insert(txCtx, user, "request-key", "")
+	})
+	if err := db.TX.WithTx(ctx, func(ctx context.Context) error { return s.DeleteByUser(ctx, user) }); err != nil {
+		t.Fatalf("WithTx: %v", err)
+	}
+	if _, found, err := s.Find(context.Background(), user, "request-key"); err != nil || !found {
+		t.Fatalf("the key of a user who still exists: found=%v err=%v; want it kept", found, err)
+	}
+}
+
+func TestDeleteByUserRemovesTheKeysOnceTheUserRowIsGone(t *testing.T) {
+	s, db, _ := newStore(t)
+	user := vo.MustParseId(fixture.New(t, db).User(fixture.User{Email: "wiped@idempotency.test"}))
+	ctx := backend.WithCommitHook(context.Background(), func(txCtx context.Context) error {
+		return s.Insert(txCtx, user, "request-key", "")
+	})
+	if err := db.TX.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.DeleteByUser(ctx, user); err != nil {
+			return err
+		}
+		_, err := db.TX.Querier(ctx).ExecContext(ctx, db.Rebind(`DELETE FROM users WHERE id = ?`), user.String())
+		return err
+	}); err != nil {
+		t.Fatalf("WithTx: %v", err)
+	}
+	if _, found, err := s.Find(context.Background(), user, "request-key"); err != nil || found {
+		t.Fatalf("the key of the deleted user: found=%v err=%v; want it gone", found, err)
 	}
 }

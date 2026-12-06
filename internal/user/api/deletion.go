@@ -3,12 +3,18 @@ package api
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/web/endpoint"
 	"github.com/econumo/econumo/internal/web/middleware"
 )
+
+// scheduleWriteDeadline matches the page's wait for the final request: in
+// desktop mode it runs the whole wipe, which may outlast the server's
+// 60-second write timeout. In server mode it is a quick mark either way.
+const scheduleWriteDeadline = 5 * time.Minute
 
 // RequestUserDeletion handles POST /api/v1/user/request-user-deletion (auth).
 //
@@ -72,6 +78,7 @@ func (h *Handlers) ConfirmUserDeletion(w http.ResponseWriter, r *http.Request) {
 // @Security    Bearer
 // @Router      /api/v1/user/schedule-user-deletion [post]
 func (h *Handlers) ScheduleUserDeletion(w http.ResponseWriter, r *http.Request) {
+	middleware.ExtendWriteDeadline(w, scheduleWriteDeadline)
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.ScheduleUserDeletionRequest) (*model.ScheduleUserDeletionResult, error) {
 		return h.svc.ScheduleUserDeletion(ctx, userID, req)
 	})

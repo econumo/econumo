@@ -35,6 +35,7 @@ type querier interface {
 	Delete(ctx context.Context, db backend.DBTX, p deleteParams) error
 	Purge(ctx context.Context, db backend.DBTX, before time.Time) error
 	DeleteByUser(ctx context.Context, db backend.DBTX, userID string) error
+	DeleteOfMissingUser(ctx context.Context, db backend.DBTX, userID string) error
 }
 
 // Store runs every query through TxManager.Querier(ctx), so it joins the
@@ -98,9 +99,11 @@ func (s *Store) DeleteByUser(ctx context.Context, userID vo.Id) error {
 	}
 	// The wipe of a user can run inside that user's own keyed request, whose
 	// commit hook inserts the key after this point; deleting again right
-	// before COMMIT leaves no row naming the deleted user.
+	// before COMMIT leaves no row naming the deleted user. Only once the user
+	// row is gone: a hook survives a rolled-back savepoint, and a wipe undone
+	// that way must not take a living user's keys.
 	s.tx.BeforeCommit(ctx, deleteByUserKey{userID.String()}, func(ctx context.Context) error {
-		return s.q.DeleteByUser(ctx, s.tx.Querier(ctx), userID.String())
+		return s.q.DeleteOfMissingUser(ctx, s.tx.Querier(ctx), userID.String())
 	})
 	return nil
 }
@@ -145,6 +148,10 @@ func (sqliteQuerier) DeleteByUser(ctx context.Context, db backend.DBTX, userID s
 	return sqlitegen.New(db).DeleteIdempotencyKeysByUser(ctx, userID)
 }
 
+func (sqliteQuerier) DeleteOfMissingUser(ctx context.Context, db backend.DBTX, userID string) error {
+	return sqlitegen.New(db).DeleteIdempotencyKeysOfMissingUser(ctx, userID)
+}
+
 type pgsqlQuerier struct{}
 
 func (pgsqlQuerier) Get(ctx context.Context, db backend.DBTX, p getParams) (*string, error) {
@@ -165,4 +172,8 @@ func (pgsqlQuerier) Purge(ctx context.Context, db backend.DBTX, before time.Time
 
 func (pgsqlQuerier) DeleteByUser(ctx context.Context, db backend.DBTX, userID string) error {
 	return pgsqlgen.New(db).DeleteIdempotencyKeysByUser(ctx, userID)
+}
+
+func (pgsqlQuerier) DeleteOfMissingUser(ctx context.Context, db backend.DBTX, userID string) error {
+	return pgsqlgen.New(db).DeleteIdempotencyKeysOfMissingUser(ctx, userID)
 }

@@ -84,6 +84,8 @@ type Querier interface {
 	DeleteHiddenCurrency(ctx context.Context, arg DeleteHiddenCurrencyParams) error
 	DeleteIdempotencyKey(ctx context.Context, arg DeleteIdempotencyKeyParams) error
 	DeleteIdempotencyKeysByUser(ctx context.Context, userID string) error
+	// Deletes nothing while the users row still exists.
+	DeleteIdempotencyKeysOfMissingUser(ctx context.Context, userID string) error
 	DeleteIdentityByUserProvider(ctx context.Context, arg DeleteIdentityByUserProviderParams) (int64, error)
 	DeleteImportAccountLink(ctx context.Context, id string) error
 	DeleteImportCredentialKey(ctx context.Context, userID string) error
