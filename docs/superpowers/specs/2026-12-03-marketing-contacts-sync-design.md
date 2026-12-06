@@ -54,7 +54,7 @@ same auth and envelope as `/admin/affiliate-users`.
   | field | source |
   |-------|--------|
   | `userId` | `users.id` |
-  | `email` | `users.email` (normalized) |
+  | `email` | `model.NormalizeEmail(users.email)`: canonical even for a legacy spelling kept on a collision |
   | `name` | `users.name` |
   | `language` | `users.language` |
   | `isActive` | `users.is_active` (int 0/1, like other flags) |
@@ -62,7 +62,7 @@ same auth and envelope as `/admin/affiliate-users`.
   | `accessLevel` | effective level against the clock, as `/admin/user-context` reports it |
   | `accessUntil` | `users.access_until`, frozen layout or `""` |
   | `createdAt` | `users.created_at`, frozen layout |
-  | `lastActiveAt` | newest `access_tokens.last_used_at` of the user's `session` tokens, frozen layout or `""` |
+  | `lastActiveAt` | `last_used_at` of the user's newest `session` token (one ordered `LIMIT 1` lookup per user), frozen layout or `""` |
   | `onboarding` | `completed`, `in_progress`, or `""` when the option is absent (accounts that predate onboarding) |
 
 - `lastActiveAt` comes from session tokens because `users.last_active_at` does not exist on
@@ -93,8 +93,11 @@ the Econumo fields:
 - `subscriber`: a subscription whose status keeps access (`active`, `past_due`, `trialing`
   if Paddle reports it).
 - `former`: paid at some point, none of the above now (cancelled, refunded, expired).
-- `trial`: never paid, `accessLevel` is `full` and `accessUntil` is set (the self-registration trial).
-- `none`: anything else (never paid, readonly or permanent full access).
+- `trial`: never paid, `accessLevel` is `full` and `accessUntil` is after the run's now.
+- `none`: anything else (never paid, readonly, permanent full access or an expired trial).
+
+Paid status comes from the same rules that grant access (`repo.Access`), so a refunded
+subscription whose row still reads active is `former`.
 
 ### Resend client
 
@@ -108,11 +111,13 @@ call's exact shape against https://resend.com/docs/api-reference before coding i
 - update contact by id (`first_name`, `properties`; never `unsubscribed: false`);
 - get contact by id (to read `unsubscribed`);
 - delete contact by id; a 404 counts as done.
-- Creating an email that already exists in Resend (added by other means) falls back to
-  looking it up by email and updating it, without recording it as billing-created.
-  It is recorded with its id, so billing manages it from then on. How to detect "already
-  exists" from the API's error is the builder's call.
-- Rate limit: default 2 req/s. The client paces itself (about 1 request per 600 ms) and
+- add contact to segment; list and create contact properties (custom properties must
+  exist before a contact uses them; a managed key with a non-string type stops the run).
+- Creating an email that already exists in Resend: the existing contact is adopted only
+  when its `user_id` property is this user's id (billing created it earlier and lost the
+  row). Any other existing contact is left untouched and counted as a conflict.
+- Every request carries a `User-Agent` (Resend refuses requests without one).
+- Rate limit: 10 req/s per team. The client paces itself (about 1 request per 600 ms) and
   retries 429/5xx with backoff; other 4xx fail that contact, not the run.
 
 ### Sync worker
@@ -123,33 +128,46 @@ configured; otherwise it never starts.
 
 Billing tables (new migration):
 
-- `marketing_contacts (user_id PK, email, resend_contact_id, payload_hash, synced_at)`:
-  the contacts billing manages. Only contacts recorded here are ever updated or deleted.
+- `marketing_contacts (user_id PK, email, resend_contact_id, payload_hash, segment_id, synced_at)`:
+  the contacts billing manages. Only contacts recorded here are ever updated or deleted,
+  and one contact id belongs to one user.
 - `marketing_optouts (email_hash PK, created_at)`: sha256 of the normalized email of every
-  contact that was unsubscribed when billing deleted it. Keeps an opt-out alive across a
-  removal (a deactivated then reactivated user, a deleted user who re-registers, an email
-  change).
+  contact that was unsubscribed when billing deleted it, plus the user's new address on an
+  email change once that address is verified.
+- `marketing_optout_users (user_id PK)`: the same opt-out keyed by account, so it follows
+  the user across email changes made while they were ineligible.
+- An opt-out is released when a removal reads the contact as subscribed again (the person
+  resubscribed in Resend).
 
 Each run:
 
-1. Page through `/admin/marketing-users` until a short page. Any error ends the run with
-   no writes to Resend.
-2. Eligible = `isActive = 1` and `emailVerified = 1`.
+0. Runs hold a Postgres advisory lock, so two billing instances never sync at once.
+1. Page through `/admin/marketing-users` until a short page. Any error, or a `data: null`
+   page, ends the run with no writes to Resend.
+2. Eligible = `isActive = 1` and `emailVerified = 1`. Two eligible users sharing one
+   address are both skipped for creates and updates that run.
 3. Payload per eligible user: `email`, `first_name` (the user's name, whole), properties
    `user_id`, `language`, `access_level`, `access_until`, `plan`, `created_at`,
    `last_active_at`, `onboarding` (all strings; dates `YYYY-MM-DD`, empty when unknown).
 4. Removals first (so an email change frees the address before it is re-created):
    a tracked row whose user is no longer eligible, no longer returned, or whose email
-   changed → get the contact; if `unsubscribed`, insert its email hash into
-   `marketing_optouts`; delete the contact; delete the row.
-   **Mass-removal guard**: if removals would exceed 10% of tracked rows (and more than 5),
-   skip all removals this run and log an ERROR; creates and updates still run.
+   changed → get the contact (a missing `unsubscribed` field is an error, not "subscribed");
+   if `unsubscribed`, record the opt-out; delete the contact unless another row points at
+   it; delete the row.
+   **Mass-removal guard** (true deletions only; email-change replacements always run): if
+   deletions would exceed 10% of tracked rows and more than 5, or cover every tracked row
+   when more than 5 are tracked, skip them and log an ERROR. `RESEND_ALLOW_MASS_REMOVAL=true`
+   approves the batch that tripped the guard: the flag is consumed at once, and later runs
+   may finish that same set of users, while any other mass deletion is guarded again.
 5. Upserts:
-   - no tracked row → create; `unsubscribed: true` when the email's hash is in
-     `marketing_optouts`, otherwise the field is omitted; record the row.
-   - tracked row with an unchanged `payload_hash` → nothing.
+   - no tracked row → create; `unsubscribed: true` when the email's hash or the user id has
+     an opt-out, otherwise the field is omitted; record the row.
+   - tracked row with an unchanged `payload_hash`, synced within 7 days, and properties not
+     just recreated → nothing.
    - tracked row with a changed payload → update by id (a 404 means someone deleted it in
      Resend: create it again right away, a deletion in Resend is not an opt-out). Store the new hash.
+   - when `RESEND_SEGMENT_ID` differs from the row's `segment_id` (a failed join, a switched
+     segment), join the segment and store it on success.
 6. Log one line: counts (pulled, eligible, created, updated, unchanged, removed, failed,
    removals_skipped), duration. No emails.
 
@@ -160,8 +178,8 @@ succeeds, and deletes treat 404 as done.
 
 Billing env, documented where billing documents its env (`.env.example` / README):
 `RESEND_API_KEY` (enables the worker; must be a full-access key, a sending-only key gets
-401 `restricted_api_key`), optional segment id for the import (e.g.
-`MARKETING_RESEND_SEGMENT_ID`). Exact names follow billing's config conventions.
+401 `restricted_api_key`), optional `RESEND_SEGMENT_ID`, and `RESEND_ALLOW_MASS_REMOVAL`
+(one-shot approval, see the guard).
 
 ### Tests
 
@@ -172,7 +190,13 @@ kept and a later re-create sends `unsubscribed: true`; an email change keeps an 
 contact billing does not track is never touched; an Econumo error makes no Resend writes;
 the mass-removal guard; pagination; plan derivation for each state; 429 retry.
 
-Before the first production run, run once against a throwaway Resend segment.
+Before the first production run, run once in a separate Resend team with a separate
+billing database: contacts are global to a team, so a throwaway segment does not isolate
+the test.
+
+Known gaps, accepted: Resend topic opt-outs are not carried across a replacement (no topics
+are used); an unsubscribe landing between the removal's read and its delete is lost (needs
+Resend webhooks); a contact deleted by hand in Resend comes back on the next sync.
 
 ## Delivery
 
@@ -184,6 +208,4 @@ Two PRs, Econumo first (billing's client depends on the endpoint):
 
 ## Left to the builder
 
-Package and type names, the exact billing env names, CSV property key spelling beyond the
-list above, the poll interval for import status, and how the worker is wired into billing's
-server start.
+Package and type names and how the worker is wired into billing's server start.
