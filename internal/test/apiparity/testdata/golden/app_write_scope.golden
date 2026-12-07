@@ -25,6 +25,12 @@
 == err:update-budget-with-account-ids POST /api/v1/budget/update-budget [appwrite] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
+== err:suggest-match-text POST /api/v1/import/suggest-match-text [appwrite] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
+== err:suggest-import-columns GET /api/v1/transaction/suggest-import-columns?columns=%5B%7B%22name%22%3A%22Betrag%22%2C%22type%22%3A%22number%22%2C%22negatives%22%3Atrue%7D%5D [appwrite] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
 == err:clone-budget POST /api/v1/budget/clone-budget [appwrite] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 

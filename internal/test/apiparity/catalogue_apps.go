@@ -1,6 +1,9 @@
 package apiparity
 
-import "strings"
+import (
+	"net/url"
+	"strings"
+)
 
 // Embedded apps: the install lifecycle against the seeded global Notes app and
 // the stub fetcher's Calendar app, which the owner installs by address.
@@ -98,6 +101,10 @@ func init() {
 				Body: map[string]any{"id": AppGlobalClientID, "codeChallenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "origin": AppNotesOrigin}},
 			{Label: "err:update-budget-with-account-ids", Method: "POST", Path: "/api/v1/budget/update-budget", Auth: "appwrite",
 				Body: map[string]any{"id": Budget, "name": "Budget", "currencyId": USD, "accountIds": []any{OwnerAccount, AppOwnerPrivateAccount}}},
+			{Label: "err:suggest-match-text", Method: "POST", Path: "/api/v1/import/suggest-match-text", Auth: "appwrite",
+				Body: map[string]any{"linkId": ImportLinkTxn2}},
+			{Label: "err:suggest-import-columns", Method: "GET", Auth: "appwrite",
+				Path: "/api/v1/transaction/suggest-import-columns?columns=" + url.QueryEscape(`[{"name":"Betrag","type":"number","negatives":true}]`)},
 			{Label: "err:clone-budget", Method: "POST", Path: "/api/v1/budget/clone-budget", Auth: "appwrite",
 				Body: map[string]any{"id": Budget, "newId": "b0000000-0000-0000-0000-0000000000fd", "name": "Copy", "startDate": "2024-04-01"}},
 			{Label: "get-budget-after", Method: "GET", Path: "/api/v1/budget/get-budget?id=" + Budget, Auth: "owner"},

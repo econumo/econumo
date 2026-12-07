@@ -4603,8 +4603,9 @@ the `/oauth/token` exchange. There is no app UI in this release.
       access token"; `issue-app-code` sent twice without an `Idempotency-Key`
       returns a code both times.
 - [ ] A `write` app token answers 401 on `user/update-password`,
-      `user/get-session-list`, `connection/generate-invite` and `/mcp`, and 200
-      on `tag/create-tag`; with an `Origin` header other than the app's origin
+      `user/get-session-list`, `connection/generate-invite`,
+      `import/suggest-match-text`, `transaction/suggest-import-columns` (both
+      spend the user's AI allowance) and `/mcp`, and 200 on `tag/create-tag`; with an `Origin` header other than the app's origin
       it answers 401 everywhere; for a user whose trial lapsed its writes answer
       402.
 - [ ] A CORS preflight to `/api/v1/...` from the app's origin is answered with

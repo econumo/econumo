@@ -169,8 +169,9 @@ var AppAccessRoutes = map[string]AppAccess{
 	"GET /api/v1/import/get-suggestion-list":         AppAllowed,
 	"POST /api/v1/import/accept-suggestion":          AppAllowed,
 	"POST /api/v1/import/dismiss-suggestion":         AppAllowed,
-	"POST /api/v1/import/suggest-match-text":         AppAllowed,
-	"POST /api/v1/import/ingest-apple-wallet-event":  AppDenied,
+	// Judgement call: it spends the user's AI allowance. When unsure, deny.
+	"POST /api/v1/import/suggest-match-text":        AppDenied,
+	"POST /api/v1/import/ingest-apple-wallet-event": AppDenied,
 	// Import credentials: the bridge URL or its key travels in these requests.
 	"POST /api/v1/import/claim-setup-token":      AppDenied,
 	"GET /api/v1/import/get-credential-key":      AppDenied,
@@ -260,7 +261,8 @@ var AppAccessRoutes = map[string]AppAccess{
 	"GET /api/v1/transaction/export-transaction-list":      AppAllowed,
 	// A CSV import is an ordinary bulk write of transactions, no credential.
 	"POST /api/v1/transaction/import-transaction-list": AppAllowed,
-	"GET /api/v1/transaction/suggest-import-columns":   AppAllowed,
+	// Judgement call: it spends the user's AI allowance. When unsure, deny.
+	"GET /api/v1/transaction/suggest-import-columns": AppDenied,
 
 	"POST /api/v1/user/login-user":               AppDenied,
 	"POST /api/v1/user/register-user":            AppDenied,
