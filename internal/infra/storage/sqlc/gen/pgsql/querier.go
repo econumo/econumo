@@ -19,6 +19,8 @@ type Querier interface {
 	BumpUserCredentialsGeneration(ctx context.Context, id string) (int64, error)
 	ClaimNotificationDelivery(ctx context.Context, arg ClaimNotificationDeliveryParams) (int64, error)
 	ClaimOAuthClient(ctx context.Context, arg ClaimOAuthClientParams) (int64, error)
+	// Conditional, so of two processes polling in the same cycle exactly one fetches.
+	ClaimOAuthClientAppCheck(ctx context.Context, arg ClaimOAuthClientAppCheckParams) (int64, error)
 	ClearExpiredNotificationFacts(ctx context.Context, arg ClearExpiredNotificationFactsParams) error
 	// A hand edit that changed the transaction: nobody but the user
 	// classified it any more.
@@ -26,6 +28,7 @@ type Querier interface {
 	// A rule has just written the transaction's classification through another
 	// of its rows, so the AI's no longer stands.
 	ClearImportTransactionSiblingLinksAI(ctx context.Context, arg ClearImportTransactionSiblingLinksAIParams) error
+	ClearOAuthClientApp(ctx context.Context, id string) (int64, error)
 	ConsumeNotificationToken(ctx context.Context, arg ConsumeNotificationTokenParams) (ConsumeNotificationTokenRow, error)
 	// Single use: the DELETE is the read, so two concurrent exchanges of one code
 	// cannot both get a row.
@@ -61,7 +64,9 @@ type Querier interface {
 	DeleteBudgetLimit(ctx context.Context, id string) error
 	DeleteBudgetLimitsByBudget(ctx context.Context, budgetID string) error
 	DeleteCategory(ctx context.Context, id string) error
+	DeleteClientOAuthAppApprovals(ctx context.Context, clientID string) (int64, error)
 	DeleteClientOAuthCodes(ctx context.Context, clientID string) (int64, error)
+	DeleteClientUserOAuthAppApprovals(ctx context.Context, arg DeleteClientUserOAuthAppApprovalsParams) (int64, error)
 	DeleteClientUserOAuthCodes(ctx context.Context, arg DeleteClientUserOAuthCodesParams) (int64, error)
 	DeleteConnectionLink(ctx context.Context, arg DeleteConnectionLinkParams) error
 	DeleteDeadAccessTokens(ctx context.Context, arg DeleteDeadAccessTokensParams) (int64, error)
@@ -105,6 +110,7 @@ type Querier interface {
 	DeleteNotificationVerification(ctx context.Context, arg DeleteNotificationVerificationParams) error
 	DeleteNotificationVerificationByStage(ctx context.Context, arg DeleteNotificationVerificationByStageParams) error
 	DeleteNotificationVerificationsByUser(ctx context.Context, userID string) error
+	DeleteOAuthAppUninstalledMark(ctx context.Context, arg DeleteOAuthAppUninstalledMarkParams) (int64, error)
 	DeleteOAuthClient(ctx context.Context, id string) (int64, error)
 	DeleteOAuthHandoff(ctx context.Context, codeHash string) (int64, error)
 	DeleteOAuthHandoffsByUser(ctx context.Context, userID string) (int64, error)
@@ -129,6 +135,8 @@ type Querier interface {
 	DeleteUserEmailChangeRequestsByUser(ctx context.Context, userID string) error
 	// See the sqlite sibling for the flow; expiry is compared in the app layer, not SQL.
 	DeleteUserEmailVerificationsByUser(ctx context.Context, userID string) error
+	DeleteUserOAuthAppApprovals(ctx context.Context, userID string) (int64, error)
+	DeleteUserOAuthCodes(ctx context.Context, userID string) (int64, error)
 	// Password-reset request queries (users_password_requests). See the sqlite
 	// sibling for the flow; expiry is compared in the app layer, not SQL.
 	DeleteUserPasswordRequestsByUser(ctx context.Context, userID string) error
@@ -138,6 +146,7 @@ type Querier interface {
 	// A write that takes the row lock held until COMMIT: a takeover cannot slip in
 	// between the check and the caller's writes.
 	FenceNotificationLease(ctx context.Context, arg FenceNotificationLeaseParams) (int64, error)
+	FindUserOAuthAppByOrigin(ctx context.Context, arg FindUserOAuthAppByOriginParams) (FindUserOAuthAppByOriginRow, error)
 	// Fenced by claim_id: a delivery re-claimed after an expiry is not touched.
 	FinishNotificationDelivery(ctx context.Context, arg FinishNotificationDeliveryParams) (int64, error)
 	// Joins users for access_level/access_until; see the sqlite sibling for why
@@ -261,9 +270,11 @@ type Querier interface {
 	GetNotificationDestination(ctx context.Context, id string) (NotificationDestination, error)
 	GetNotificationDestinationByAddress(ctx context.Context, arg GetNotificationDestinationByAddressParams) (NotificationDestination, error)
 	GetNotificationVerificationByStage(ctx context.Context, arg GetNotificationVerificationByStageParams) (NotificationVerification, error)
-	GetOAuthClient(ctx context.Context, id string) (OauthClient, error)
+	GetOAuthAppInstall(ctx context.Context, arg GetOAuthAppInstallParams) (OauthAppInstall, error)
+	GetOAuthClient(ctx context.Context, id string) (GetOAuthClientRow, error)
 	GetOAuthCode(ctx context.Context, codeHash string) (OauthAuthorizationCode, error)
 	GetOAuthGrant(ctx context.Context, id string) (OauthGrant, error)
+	GetOAuthGrantApp(ctx context.Context, id string) (GetOAuthGrantAppRow, error)
 	GetOAuthGrantByRefreshHash(ctx context.Context, refreshTokenHash string) (OauthGrant, error)
 	GetOAuthGrantBySpentRefreshHash(ctx context.Context, tokenHash string) (OauthGrant, error)
 	GetOAuthHandoff(ctx context.Context, codeHash string) (OauthHandoff, error)
@@ -417,6 +428,7 @@ type Querier interface {
 	// id, which makes the cursor a plain created_at >= since.
 	ListAffiliateUsers(ctx context.Context, arg ListAffiliateUsersParams) ([]ListAffiliateUsersRow, error)
 	ListAllUnrevokedOAuthGrants(ctx context.Context) ([]OauthGrant, error)
+	ListApprovedOAuthAppInstallUsers(ctx context.Context, clientID string) ([]string, error)
 	// Available accounts: own OR ACCEPTED shared via accounts_access, not deleted
 	// (see the sqlite variant, incl. the pending-grant and ORDER BY rationale). $1
 	// is reused for both sides so the param stays single.
@@ -500,8 +512,10 @@ type Querier interface {
 	ListNotificationsByUser(ctx context.Context, userID string) ([]Notification, error)
 	// states is a JSON array of state names.
 	ListNotificationsByUserStates(ctx context.Context, arg ListNotificationsByUserStatesParams) ([]Notification, error)
+	ListOAuthAppOrigins(ctx context.Context) ([]*string, error)
+	ListOAuthAppsDueForCheck(ctx context.Context, appManifestCheckedAt *time.Time) ([]ListOAuthAppsDueForCheckRow, error)
 	ListOAuthClientGrants(ctx context.Context, clientID string) ([]OauthGrant, error)
-	ListOAuthClients(ctx context.Context) ([]OauthClient, error)
+	ListOAuthClients(ctx context.Context) ([]ListOAuthClientsRow, error)
 	ListOpenImportSuggestionLinksByUser(ctx context.Context, userID string) ([]ImportSuggestionLink, error)
 	ListOpenImportSuggestionsByUser(ctx context.Context, userID string) ([]ImportSuggestion, error)
 	// ids is a JSON array of payee ids (see the sqlite variant).
@@ -537,6 +551,7 @@ type Querier interface {
 	// engines even though postgresql's parser handles NOT EXISTS params fine).
 	ListUserIDsMissingOption(ctx context.Context, name string) ([]string, error)
 	ListUserIDsWithOpenNotifications(ctx context.Context) ([]string, error)
+	ListVisibleOAuthApps(ctx context.Context, arg ListVisibleOAuthAppsParams) ([]ListVisibleOAuthAppsRow, error)
 	// The live accounts the user may write to (owned, or an accepted admin/user
 	// grant: the transaction feature's write-access rule) outside the user's
 	// hidden folders: the accounts low balance warnings watch for this user.
@@ -600,6 +615,7 @@ type Querier interface {
 	// user must keep succeeding silently.
 	LockUserRow(ctx context.Context, id string) (string, error)
 	MakeOAuthClientGlobal(ctx context.Context, id string) (int64, error)
+	MarkOAuthClientAppChecked(ctx context.Context, arg MarkOAuthClientAppCheckedParams) error
 	MarkOAuthClientUsed(ctx context.Context, arg MarkOAuthClientUsedParams) error
 	MarkOperationHandled(ctx context.Context, arg MarkOperationHandledParams) error
 	MoveDebtsToElement(ctx context.Context, arg MoveDebtsToElementParams) error
@@ -660,6 +676,10 @@ type Querier interface {
 	// comment: dropping the element (flag off or member removed) deletes both.
 	SavingsElementHasData(ctx context.Context, arg SavingsElementHasDataParams) (bool, error)
 	SetBudgetAccountSavings(ctx context.Context, arg SetBudgetAccountSavingsParams) error
+	SetOAuthAppInstallUninstalled(ctx context.Context, arg SetOAuthAppInstallUninstalledParams) error
+	SetOAuthAppLauncherText(ctx context.Context, arg SetOAuthAppLauncherTextParams) (int64, error)
+	SetOAuthClientApp(ctx context.Context, arg SetOAuthClientAppParams) (int64, error)
+	SetOAuthClientAppKeepLogo(ctx context.Context, arg SetOAuthClientAppKeepLogoParams) (int64, error)
 	SetOAuthClientSecret(ctx context.Context, arg SetOAuthClientSecretParams) (int64, error)
 	SetUserEmail(ctx context.Context, arg SetUserEmailParams) error
 	// KEY SHARE conflicts only with the FOR UPDATE of LockOAuthClient (and a
@@ -707,6 +727,9 @@ type Querier interface {
 	UpsertAccount(ctx context.Context, arg UpsertAccountParams) error
 	UpsertAccountAccess(ctx context.Context, arg UpsertAccountAccessParams) error
 	UpsertAccountOption(ctx context.Context, arg UpsertAccountOptionParams) error
+	// Re-approving under the same approval id keeps the app's launcher text; a new
+	// approval starts without one.
+	UpsertApprovedOAuthAppInstall(ctx context.Context, arg UpsertApprovedOAuthAppInstallParams) error
 	UpsertBudget(ctx context.Context, arg UpsertBudgetParams) error
 	UpsertBudgetAccess(ctx context.Context, arg UpsertBudgetAccessParams) error
 	UpsertBudgetElement(ctx context.Context, arg UpsertBudgetElementParams) error

@@ -5,7 +5,7 @@ INSERT INTO oauth_clients (id, name, redirect_uris, secret_hash, created_at, las
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: GetOAuthClient :one
-SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global FROM oauth_clients WHERE id = $1;
+SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global, app_origin, app_manifest, app_logo_type, app_manifest_fetched_at, app_manifest_checked_at FROM oauth_clients WHERE id = $1;
 
 -- name: MarkOAuthClientUsed :exec
 UPDATE oauth_clients SET last_used_at = $1 WHERE id = $2;
@@ -20,17 +20,17 @@ WHERE last_used_at IS NULL AND is_global = false AND id NOT IN (
 );
 
 -- name: InsertOAuthCode :exec
-INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 
 -- name: ConsumeOAuthCode :one
 -- Single use: the DELETE is the read, so two concurrent exchanges of one code
 -- cannot both get a row.
 DELETE FROM oauth_authorization_codes WHERE code_hash = $1
-RETURNING code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope;
+RETURNING code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id;
 
 -- name: GetOAuthCode :one
-SELECT code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope
+SELECT code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id
 FROM oauth_authorization_codes WHERE code_hash = $1;
 
 -- name: PurgeExpiredOAuthCodes :exec
@@ -103,7 +103,7 @@ RETURNING id;
 UPDATE oauth_clients SET owner_user_id = $1 WHERE id = $2 AND is_global = false AND owner_user_id IS NULL;
 
 -- name: ListOAuthClients :many
-SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global FROM oauth_clients ORDER BY created_at, id;
+SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global, app_origin, app_manifest, app_logo_type, app_manifest_fetched_at, app_manifest_checked_at FROM oauth_clients ORDER BY created_at, id;
 
 -- name: UpdateGlobalOAuthClient :execrows
 UPDATE oauth_clients SET name = $1, redirect_uris = $2 WHERE id = $3 AND is_global = true;
@@ -141,3 +141,113 @@ ORDER BY client_id, created_at, id;
 -- name: RevokeClientOAuthGrants :many
 UPDATE oauth_grants SET revoked_at = $1 WHERE client_id = $2 AND revoked_at IS NULL
 RETURNING id;
+
+-- name: SetOAuthClientApp :execrows
+UPDATE oauth_clients
+SET app_origin = $1, app_manifest = $2, app_logo = $3, app_logo_type = $4, app_manifest_fetched_at = $5, app_manifest_checked_at = $6
+WHERE id = $7;
+
+-- name: SetOAuthClientAppKeepLogo :execrows
+UPDATE oauth_clients
+SET app_origin = $1, app_manifest = $2, app_manifest_fetched_at = $3, app_manifest_checked_at = $4
+WHERE id = $5;
+
+-- name: ClearOAuthClientApp :execrows
+UPDATE oauth_clients
+SET app_origin = NULL, app_manifest = NULL, app_logo = NULL, app_logo_type = NULL, app_manifest_fetched_at = NULL, app_manifest_checked_at = NULL
+WHERE id = $1;
+
+-- name: MarkOAuthClientAppChecked :exec
+UPDATE oauth_clients SET app_manifest_checked_at = $1 WHERE id = $2 AND app_origin IS NOT NULL;
+
+-- name: ClaimOAuthClientAppCheck :execrows
+-- Conditional, so of two processes polling in the same cycle exactly one fetches.
+UPDATE oauth_clients SET app_manifest_checked_at = $1
+WHERE id = $2 AND app_origin IS NOT NULL AND (app_manifest_checked_at IS NULL OR app_manifest_checked_at < $3);
+
+-- name: ListOAuthAppsDueForCheck :many
+SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global, app_origin, app_manifest, app_logo_type, app_manifest_fetched_at, app_manifest_checked_at
+FROM oauth_clients
+WHERE app_origin IS NOT NULL AND (app_manifest_checked_at IS NULL OR app_manifest_checked_at < $1)
+ORDER BY created_at, id;
+
+-- name: ListOAuthAppOrigins :many
+SELECT DISTINCT app_origin FROM oauth_clients WHERE app_origin IS NOT NULL ORDER BY app_origin;
+
+-- name: ListVisibleOAuthApps :many
+SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin, c.app_manifest, c.app_logo_type, c.app_manifest_fetched_at, c.app_manifest_checked_at, c.app_logo,
+       i.state AS install_state, i.approved_origin AS install_approved_origin, i.approved_access AS install_approved_access,
+       i.approved_notifications AS install_approved_notifications, i.approval_id AS install_approval_id,
+       i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
+       i.created_at AS install_created_at, i.updated_at AS install_updated_at
+FROM oauth_clients c
+LEFT JOIN oauth_app_installs i ON i.client_id = c.id AND i.user_id = $1
+WHERE c.app_origin IS NOT NULL AND (c.is_global = true OR c.owner_user_id = $2)
+ORDER BY c.created_at, c.id;
+
+-- name: FindUserOAuthAppByOrigin :one
+SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global, app_origin, app_manifest, app_logo_type, app_manifest_fetched_at, app_manifest_checked_at
+FROM oauth_clients
+WHERE app_origin = $1 AND (is_global = true OR owner_user_id = $2)
+ORDER BY is_global DESC, created_at, id
+LIMIT 1;
+
+-- name: GetOAuthGrantApp :one
+SELECT c.id, c.app_origin
+FROM oauth_grants g
+JOIN oauth_clients c ON c.id = g.client_id
+WHERE g.id = $1;
+
+-- name: GetOAuthAppInstall :one
+SELECT user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at
+FROM oauth_app_installs WHERE user_id = $1 AND client_id = $2;
+
+-- name: UpsertApprovedOAuthAppInstall :exec
+-- Re-approving under the same approval id keeps the app's launcher text; a new
+-- approval starts without one.
+INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at)
+VALUES ($1, $2, 'approved', $3, $4, $5, $6, $7, '', $8, $9)
+ON CONFLICT (user_id, client_id) DO UPDATE SET
+    state = 'approved',
+    approved_origin = excluded.approved_origin,
+    approved_access = excluded.approved_access,
+    approved_notifications = excluded.approved_notifications,
+    launcher_text = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.launcher_text ELSE '' END,
+    approval_id = excluded.approval_id,
+    approved_at = excluded.approved_at,
+    updated_at = excluded.updated_at;
+
+-- name: SetOAuthAppInstallUninstalled :exec
+INSERT INTO oauth_app_installs (user_id, client_id, state, launcher_text, created_at, updated_at)
+VALUES ($1, $2, 'uninstalled', '', $3, $4)
+ON CONFLICT (user_id, client_id) DO UPDATE SET
+    state = 'uninstalled',
+    approved_origin = NULL,
+    approved_access = NULL,
+    approved_notifications = false,
+    approval_id = NULL,
+    approved_at = NULL,
+    launcher_text = '',
+    updated_at = excluded.updated_at;
+
+-- name: DeleteOAuthAppUninstalledMark :execrows
+DELETE FROM oauth_app_installs WHERE user_id = $1 AND client_id = $2 AND state = 'uninstalled';
+
+-- name: DeleteClientOAuthAppApprovals :execrows
+DELETE FROM oauth_app_installs WHERE client_id = $1 AND state = 'approved';
+
+-- name: DeleteClientUserOAuthAppApprovals :execrows
+DELETE FROM oauth_app_installs WHERE client_id = $1 AND user_id = $2 AND state = 'approved';
+
+-- name: DeleteUserOAuthAppApprovals :execrows
+DELETE FROM oauth_app_installs WHERE user_id = $1 AND state = 'approved';
+
+-- name: ListApprovedOAuthAppInstallUsers :many
+SELECT user_id FROM oauth_app_installs WHERE client_id = $1 AND state = 'approved' ORDER BY user_id;
+
+-- name: SetOAuthAppLauncherText :execrows
+UPDATE oauth_app_installs SET launcher_text = $1, updated_at = $2
+WHERE user_id = $3 AND client_id = $4 AND state = 'approved';
+
+-- name: DeleteUserOAuthCodes :execrows
+DELETE FROM oauth_authorization_codes WHERE user_id = $1;

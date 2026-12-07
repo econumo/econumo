@@ -28,6 +28,35 @@ type Repository interface {
 	// ShareLockClient takes a lock that conflicts only with LockClient (errs.NotFound when absent).
 	ShareLockClient(ctx context.Context, id vo.Id) error
 	DeleteClient(ctx context.Context, id vo.Id) (int64, error)
+	// SetClientApp stores the app copy; keepLogo leaves the stored logo untouched.
+	SetClientApp(ctx context.Context, id vo.Id, app model.OAuthClientApp, logo *model.AppLogo, keepLogo bool) (int64, error)
+	ClearClientApp(ctx context.Context, id vo.Id) (int64, error)
+	MarkClientAppChecked(ctx context.Context, id vo.Id, now time.Time) error
+	// ClaimAppCheck stamps the check time only when it is unset or older than
+	// checkedBefore; true when this call won.
+	ClaimAppCheck(ctx context.Context, id vo.Id, checkedBefore, now time.Time) (bool, error)
+	ListAppsDueForCheck(ctx context.Context, checkedBefore time.Time) ([]model.OAuthClient, error)
+	ListAppOrigins(ctx context.Context) ([]string, error)
+	// ListVisibleApps lists the embeddable clients that are global or owned by
+	// userID, with their logos and userID's install rows.
+	ListVisibleApps(ctx context.Context, userID vo.Id) ([]model.VisibleApp, error)
+	// FindUserAppByOrigin prefers a global app over the user's own (errs.NotFound when absent).
+	FindUserAppByOrigin(ctx context.Context, userID vo.Id, origin string) (*model.OAuthClient, error)
+	// GetGrantApp returns the grant's client and its app origin, "" when the client
+	// is not embeddable (errs.NotFound when the grant is gone).
+	GetGrantApp(ctx context.Context, grantID vo.Id) (clientID vo.Id, appOrigin string, err error)
+
+	GetInstall(ctx context.Context, userID, clientID vo.Id) (*model.OAuthAppInstall, error) // errs.NotFound when absent
+	// UpsertApprovedInstall keeps the launcher text only when the approval id is unchanged.
+	UpsertApprovedInstall(ctx context.Context, in *model.OAuthAppInstall) error
+	SetInstallUninstalled(ctx context.Context, userID, clientID vo.Id, now time.Time) error
+	DeleteUninstalledMark(ctx context.Context, userID, clientID vo.Id) (int64, error)
+	// DeleteClientApprovals drops the client's approved installs, only userID's
+	// when it is set; uninstalled marks stay.
+	DeleteClientApprovals(ctx context.Context, clientID vo.Id, userID *vo.Id) (int64, error)
+	DeleteUserApprovals(ctx context.Context, userID vo.Id) (int64, error)
+	ListApprovedInstallUsers(ctx context.Context, clientID vo.Id) ([]vo.Id, error)
+	SetLauncherText(ctx context.Context, userID, clientID vo.Id, text string, now time.Time) (int64, error)
 
 	InsertCode(ctx context.Context, c *model.OAuthAuthorizationCode) error
 	ConsumeCode(ctx context.Context, codeHash string) (*model.OAuthAuthorizationCode, error) // DELETE ... RETURNING; errs.NotFound when absent
@@ -35,6 +64,7 @@ type Repository interface {
 	PurgeExpiredCodes(ctx context.Context, before time.Time) error
 	// DeleteClientCodes drops the client's outstanding codes, only userID's when it is set.
 	DeleteClientCodes(ctx context.Context, clientID vo.Id, userID *vo.Id) (int64, error)
+	DeleteUserCodes(ctx context.Context, userID vo.Id) (int64, error)
 
 	InsertGrant(ctx context.Context, g *model.OAuthGrant) error
 	GetGrant(ctx context.Context, id vo.Id) (*model.OAuthGrant, error)

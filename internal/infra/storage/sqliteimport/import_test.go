@@ -3,6 +3,7 @@
 package sqliteimport_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"testing"
@@ -133,5 +134,43 @@ func TestImport_AbortsOnSchemaVersionMismatch(t *testing.T) {
 
 	if _, err := sqliteimport.Import(ctx, src.Raw, dst.Raw, true); !errors.Is(err, sqliteimport.ErrSchemaMismatch) {
 		t.Fatalf("expected ErrSchemaMismatch, got %v", err)
+	}
+}
+
+func TestImport_CopiesAppLogoBytesAndInstalls(t *testing.T) {
+	ctx := context.Background()
+	src := dbtest.NewSQLite(t)
+	dst := dbtest.NewPostgres(t)
+	uid := seedSource(t, src)
+	const client = "0190a0aa-0000-7000-8000-0000000000f1"
+	const approval = "0190a0aa-0000-7000-8000-0000000000f2"
+	ts := "2026-12-08 10:00:00"
+	logo := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0x00, 0x00, 0xff, 0x00}
+	src.Exec(t, `INSERT INTO oauth_clients (id, name, redirect_uris, created_at, is_global, app_origin, app_manifest, app_logo, app_logo_type, app_manifest_fetched_at)
+		VALUES (?, 'Reports', '["https://reports.test"]', ?, 1, 'https://reports.test', '{}', ?, 'image/png', ?)`, client, ts, logo, ts)
+	src.Exec(t, `INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at)
+		VALUES (?, ?, 'approved', 'https://reports.test', 'write', 1, ?, ?, '2 new', ?, ?)`, uid, client, approval, ts, ts, ts)
+	src.Exec(t, `INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id)
+		VALUES ('code', ?, ?, 'https://reports.test', 'c', 'r', 0, ?, ?, 'write', ?)`, client, uid, ts, ts, approval)
+
+	if _, err := sqliteimport.Import(ctx, src.Raw, dst.Raw, false); err != nil {
+		t.Fatalf("Import: %v", err)
+	}
+	var got []byte
+	if err := dst.Raw.QueryRowContext(ctx, `SELECT app_logo FROM oauth_clients WHERE id = $1`, client).Scan(&got); err != nil {
+		t.Fatalf("scan app_logo: %v", err)
+	}
+	if !bytes.Equal(got, logo) {
+		t.Fatalf("app_logo = %x, want %x", got, logo)
+	}
+	var state, launcher string
+	var notifications bool
+	if err := dst.Raw.QueryRowContext(ctx, `SELECT state, launcher_text, approved_notifications FROM oauth_app_installs WHERE client_id = $1 AND approval_id = $2`,
+		client, approval).Scan(&state, &launcher, &notifications); err != nil || state != "approved" || launcher != "2 new" || !notifications {
+		t.Fatalf("install = %q %q %v, err %v", state, launcher, notifications, err)
+	}
+	var codeApproval string
+	if err := dst.Raw.QueryRowContext(ctx, `SELECT approval_id FROM oauth_authorization_codes WHERE code_hash = 'code'`).Scan(&codeApproval); err != nil || codeApproval != approval {
+		t.Fatalf("code approval_id = %q, err %v", codeApproval, err)
 	}
 }

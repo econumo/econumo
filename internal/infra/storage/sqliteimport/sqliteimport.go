@@ -119,8 +119,9 @@ var excludedTables = map[string]bool{
 }
 
 type column struct {
-	name   string
-	isBool bool
+	name    string
+	isBool  bool
+	isBytea bool
 }
 
 func Import(ctx context.Context, src, dst *sql.DB, force bool) (Report, error) {
@@ -240,7 +241,7 @@ func tableColumns(ctx context.Context, dst *sql.DB, table string) ([]column, err
 		if err := rows.Scan(&name, &dataType); err != nil {
 			return nil, err
 		}
-		out = append(out, column{name: name, isBool: dataType == "boolean"})
+		out = append(out, column{name: name, isBool: dataType == "boolean", isBytea: dataType == "bytea"})
 	}
 	return out, rows.Err()
 }
@@ -309,7 +310,9 @@ func copyTable(ctx context.Context, src *sql.DB, dstTx *sql.Tx, table string, co
 		for i, c := range cols {
 			switch v := vals[i].(type) {
 			case []byte:
-				vals[i] = string(v) // uuid/numeric/text columns reject bytea in simple protocol
+				if !c.isBytea {
+					vals[i] = string(v) // uuid/numeric/text columns reject bytea in simple protocol
+				}
 			case int64:
 				if c.isBool {
 					vals[i] = v != 0

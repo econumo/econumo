@@ -738,6 +738,7 @@ type AccessToken struct {
 	Name      string // PAT label ("" -> NULL)
 	UserAgent string // session UA ("" -> NULL)
 	ExpiresAt *time.Time
+	GrantID   string // oauth tokens ("" -> NULL)
 }
 
 func (b *Builder) AccessToken(tk AccessToken) string {
@@ -752,19 +753,24 @@ func (b *Builder) AccessToken(tk AccessToken) string {
 	if scope == "" {
 		scope = "full"
 	}
-	b.insert(`INSERT INTO access_tokens (id, user_id, kind, token_hash, scope, name, user_agent, created_at, last_used_at, expires_at, revoked_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-		id, tk.UserID, tk.Kind, tk.TokenHash, scope, nullable(tk.Name), nullable(tk.UserAgent), now, now, exp)
+	b.insert(`INSERT INTO access_tokens (id, user_id, kind, token_hash, scope, name, user_agent, created_at, last_used_at, expires_at, revoked_at, grant_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+		id, tk.UserID, tk.Kind, tk.TokenHash, scope, nullable(tk.Name), nullable(tk.UserAgent), now, now, exp, nullable(tk.GrantID))
 	return id
 }
 
-// OAuthClient seeds one registered MCP client (public, no secret).
+// OAuthClient seeds one registered MCP client (public, no secret). A set
+// AppOrigin makes it an embeddable app; its manifest is stored as given.
 type OAuthClient struct {
 	ID           string
 	Name         string
 	RedirectURIs []string
 	OwnerUserID  string
 	IsGlobal     bool
+	AppOrigin    string
+	AppManifest  string
+	AppLogo      []byte
+	AppLogoType  string
 }
 
 func (b *Builder) OAuthClient(c OAuthClient) string {
@@ -774,9 +780,49 @@ func (b *Builder) OAuthClient(c OAuthClient) string {
 	if err != nil {
 		b.t.Fatalf("fixture oauth client: %v", err)
 	}
-	b.insert(`INSERT INTO oauth_clients (id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global) VALUES (?, ?, ?, NULL, ?, NULL, ?, ?)`,
-		id, c.Name, string(uris), b.now(), nullable(c.OwnerUserID), c.IsGlobal)
+	now := b.now()
+	var fetchedAt, logo any
+	if c.AppOrigin != "" {
+		fetchedAt = now
+	}
+	if c.AppLogo != nil {
+		logo = c.AppLogo
+	}
+	b.insert(`INSERT INTO oauth_clients (id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global,
+		app_origin, app_manifest, app_logo, app_logo_type, app_manifest_fetched_at) VALUES (?, ?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+		id, c.Name, string(uris), now, nullable(c.OwnerUserID), c.IsGlobal,
+		nullable(c.AppOrigin), nullable(c.AppManifest), logo, nullable(c.AppLogoType), fetchedAt)
 	return id
+}
+
+// OAuthAppInstall seeds one oauth_app_installs row. State "" -> "approved",
+// which needs Origin, Access and ApprovalID.
+type OAuthAppInstall struct {
+	UserID        string
+	ClientID      string
+	State         string
+	Origin        string
+	Access        string
+	Notifications bool
+	ApprovalID    string
+	LauncherText  string
+}
+
+func (b *Builder) OAuthAppInstall(in OAuthAppInstall) {
+	b.t.Helper()
+	now := b.now()
+	state := in.State
+	if state == "" {
+		state = "approved"
+	}
+	var approvedAt any
+	if state == "approved" {
+		approvedAt = now
+	}
+	b.insert(`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications,
+		approval_id, approved_at, launcher_text, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		in.UserID, in.ClientID, state, nullable(in.Origin), nullable(in.Access), in.Notifications,
+		nullable(in.ApprovalID), approvedAt, in.LauncherText, now, now)
 }
 
 // OAuthGrant seeds one live grant (expires in 2099, clear of any test clock).

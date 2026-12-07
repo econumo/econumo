@@ -115,14 +115,7 @@ func (pgsqlQuerier) ClaimOAuthClient(ctx context.Context, db backend.DBTX, p cla
 
 func (pgsqlQuerier) ListOAuthClients(ctx context.Context, db backend.DBTX) ([]clientRow, error) {
 	rows, err := pgsqlgen.New(db).ListOAuthClients(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]clientRow, len(rows))
-	for i, row := range rows {
-		out[i] = clientRow(row)
-	}
-	return out, nil
+	return convertRows(rows, err, func(r pgsqlgen.ListOAuthClientsRow) clientRow { return clientRow(r) })
 }
 
 func (pgsqlQuerier) UpdateGlobalOAuthClient(ctx context.Context, db backend.DBTX, p updateGlobalParams) (int64, error) {
@@ -180,4 +173,104 @@ func convertGrantRows(rows []pgsqlgen.OauthGrant) []grantRow {
 		out[i] = grantRow(row)
 	}
 	return out
+}
+
+func (pgsqlQuerier) DeleteUserOAuthCodes(ctx context.Context, db backend.DBTX, userID string) (int64, error) {
+	return pgsqlgen.New(db).DeleteUserOAuthCodes(ctx, userID)
+}
+
+func (pgsqlQuerier) SetOAuthClientApp(ctx context.Context, db backend.DBTX, p setClientAppParams) (int64, error) {
+	return pgsqlgen.New(db).SetOAuthClientApp(ctx, pgsqlgen.SetOAuthClientAppParams(p))
+}
+
+func (pgsqlQuerier) SetOAuthClientAppKeepLogo(ctx context.Context, db backend.DBTX, p setClientAppKeepParams) (int64, error) {
+	return pgsqlgen.New(db).SetOAuthClientAppKeepLogo(ctx, pgsqlgen.SetOAuthClientAppKeepLogoParams(p))
+}
+
+func (pgsqlQuerier) ClearOAuthClientApp(ctx context.Context, db backend.DBTX, id string) (int64, error) {
+	return pgsqlgen.New(db).ClearOAuthClientApp(ctx, id)
+}
+
+func (pgsqlQuerier) MarkOAuthClientAppChecked(ctx context.Context, db backend.DBTX, p markAppCheckedParams) error {
+	return pgsqlgen.New(db).MarkOAuthClientAppChecked(ctx, pgsqlgen.MarkOAuthClientAppCheckedParams(p))
+}
+
+func (pgsqlQuerier) ClaimOAuthClientAppCheck(ctx context.Context, db backend.DBTX, p claimAppCheckParams) (int64, error) {
+	return pgsqlgen.New(db).ClaimOAuthClientAppCheck(ctx, pgsqlgen.ClaimOAuthClientAppCheckParams(p))
+}
+
+func (pgsqlQuerier) ListOAuthAppsDueForCheck(ctx context.Context, db backend.DBTX, checkedBefore *time.Time) ([]clientRow, error) {
+	rows, err := pgsqlgen.New(db).ListOAuthAppsDueForCheck(ctx, checkedBefore)
+	return convertRows(rows, err, func(r pgsqlgen.ListOAuthAppsDueForCheckRow) clientRow { return clientRow(r) })
+}
+
+func (pgsqlQuerier) ListOAuthAppOrigins(ctx context.Context, db backend.DBTX) ([]*string, error) {
+	return pgsqlgen.New(db).ListOAuthAppOrigins(ctx)
+}
+
+func (pgsqlQuerier) ListVisibleOAuthApps(ctx context.Context, db backend.DBTX, p visibleAppsParams) ([]visibleAppRow, error) {
+	rows, err := pgsqlgen.New(db).ListVisibleOAuthApps(ctx, pgsqlgen.ListVisibleOAuthAppsParams(p))
+	return convertRows(rows, err, func(r pgsqlgen.ListVisibleOAuthAppsRow) visibleAppRow {
+		var notifications *bool
+		if r.InstallApprovedNotifications.Valid {
+			notifications = &r.InstallApprovedNotifications.Bool
+		}
+		return visibleAppRow{
+			ID: r.ID, Name: r.Name, RedirectUris: r.RedirectUris, SecretHash: r.SecretHash, CreatedAt: r.CreatedAt,
+			LastUsedAt: r.LastUsedAt, OwnerUserID: r.OwnerUserID, IsGlobal: r.IsGlobal, AppOrigin: r.AppOrigin,
+			AppManifest: r.AppManifest, AppLogoType: r.AppLogoType, AppManifestFetchedAt: r.AppManifestFetchedAt,
+			AppManifestCheckedAt: r.AppManifestCheckedAt, AppLogo: r.AppLogo, InstallState: r.InstallState,
+			InstallApprovedOrigin: r.InstallApprovedOrigin, InstallApprovedAccess: r.InstallApprovedAccess,
+			InstallApprovedNotifications: notifications, InstallApprovalID: r.InstallApprovalID,
+			InstallApprovedAt: r.InstallApprovedAt, InstallLauncherText: r.InstallLauncherText,
+			InstallCreatedAt: r.InstallCreatedAt, InstallUpdatedAt: r.InstallUpdatedAt,
+		}
+	})
+}
+
+func (pgsqlQuerier) FindUserOAuthAppByOrigin(ctx context.Context, db backend.DBTX, p findAppByOriginParams) (clientRow, error) {
+	row, err := pgsqlgen.New(db).FindUserOAuthAppByOrigin(ctx, pgsqlgen.FindUserOAuthAppByOriginParams(p))
+	return clientRow(row), err
+}
+
+func (pgsqlQuerier) GetOAuthGrantApp(ctx context.Context, db backend.DBTX, grantID string) (grantAppRow, error) {
+	row, err := pgsqlgen.New(db).GetOAuthGrantApp(ctx, grantID)
+	return grantAppRow(row), err
+}
+
+func (pgsqlQuerier) GetOAuthAppInstall(ctx context.Context, db backend.DBTX, p installKeyParams) (installRow, error) {
+	row, err := pgsqlgen.New(db).GetOAuthAppInstall(ctx, pgsqlgen.GetOAuthAppInstallParams(p))
+	return installRow(row), err
+}
+
+func (pgsqlQuerier) UpsertApprovedOAuthAppInstall(ctx context.Context, db backend.DBTX, p upsertApprovedParams) error {
+	return pgsqlgen.New(db).UpsertApprovedOAuthAppInstall(ctx, pgsqlgen.UpsertApprovedOAuthAppInstallParams(p))
+}
+
+func (pgsqlQuerier) SetOAuthAppInstallUninstalled(ctx context.Context, db backend.DBTX, p setUninstalledParams) error {
+	return pgsqlgen.New(db).SetOAuthAppInstallUninstalled(ctx, pgsqlgen.SetOAuthAppInstallUninstalledParams(p))
+}
+
+func (pgsqlQuerier) DeleteOAuthAppUninstalledMark(ctx context.Context, db backend.DBTX, p uninstalledMarkParams) (int64, error) {
+	return pgsqlgen.New(db).DeleteOAuthAppUninstalledMark(ctx, pgsqlgen.DeleteOAuthAppUninstalledMarkParams(p))
+}
+
+func (pgsqlQuerier) DeleteClientOAuthAppApprovals(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
+	return pgsqlgen.New(db).DeleteClientOAuthAppApprovals(ctx, clientID)
+}
+
+func (pgsqlQuerier) DeleteClientUserOAuthAppApprovals(ctx context.Context, db backend.DBTX, p userApprovalsParams) (int64, error) {
+	return pgsqlgen.New(db).DeleteClientUserOAuthAppApprovals(ctx, pgsqlgen.DeleteClientUserOAuthAppApprovalsParams(p))
+}
+
+func (pgsqlQuerier) DeleteUserOAuthAppApprovals(ctx context.Context, db backend.DBTX, userID string) (int64, error) {
+	return pgsqlgen.New(db).DeleteUserOAuthAppApprovals(ctx, userID)
+}
+
+func (pgsqlQuerier) ListApprovedOAuthAppInstallUsers(ctx context.Context, db backend.DBTX, clientID string) ([]string, error) {
+	return pgsqlgen.New(db).ListApprovedOAuthAppInstallUsers(ctx, clientID)
+}
+
+func (pgsqlQuerier) SetOAuthAppLauncherText(ctx context.Context, db backend.DBTX, p launcherTextParams) (int64, error) {
+	return pgsqlgen.New(db).SetOAuthAppLauncherText(ctx, pgsqlgen.SetOAuthAppLauncherTextParams(p))
 }
