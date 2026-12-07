@@ -142,6 +142,42 @@ func TestClassifySpend_CountsAtTheFirstCallAndRecountsASpentBudget(t *testing.T)
 	}
 }
 
+func TestClassifySpend_ARunInUseOutlivesItsTTL(t *testing.T) {
+	l := &capLimiter{max: 10}
+	clk := &fixedClock{time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}
+	s := &Service{limiter: l, clk: clk}
+	caller, run := vo.NewId(), vo.NewId().String()
+	ctx := context.Background()
+	c := &classifyAI{s: s, caller: caller, runID: run, pending: 1, fresh: true}
+	if err := c.spend(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	memo := s.classifyMemo(caller, run, caller, model.ClassifyOptions{}, false)
+	s.rememberClassify(caller, run, memo, []*classifyGroup{{memoKey: "k", answered: true}}, map[bool][]string{})
+	// a call just before the TTL renews the run; another request then evicts only stale runs
+	clk.t = clk.t.Add(classifyRunTTL - time.Second)
+	if err := c.spend(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	clk.t = clk.t.Add(2 * time.Second)
+	if err := s.countClassifyRun(ctx, caller, vo.NewId().String(), 1, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.spend(ctx, false); err != nil || l.reserve != 2 {
+		t.Fatalf("a run in use was evicted: reserve %d, err %v", l.reserve, err)
+	}
+	if kept := s.classifyMemo(caller, run, caller, model.ClassifyOptions{}, false); len(kept.answers) != 1 {
+		t.Fatalf("the run's answers were lost: %+v", kept)
+	}
+	// a run gone anyway (evicted) is counted anew instead of stopping the request as limited
+	s.classifyRuns.mu.Lock()
+	delete(s.classifyRuns.seen, classifyRunKey(caller, run))
+	s.classifyRuns.mu.Unlock()
+	if err := c.spend(ctx, false); err != nil || l.reserve != 3 {
+		t.Fatalf("an evicted run: reserve %d, err %v", l.reserve, err)
+	}
+}
+
 type flakyDecider struct{ calls atomic.Int32 }
 
 func (d *flakyDecider) Decide(ctx context.Context, _ string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
@@ -180,7 +216,7 @@ func TestDecisionLatch_StopsAfterAFailedPart(t *testing.T) {
 func TestClassifyGroups_OnlyFullySettledRowsSkipTheCap(t *testing.T) {
 	var rows []model.ClassifyRowInput
 	for i := range classifyMaxMerchants {
-		rows = append(rows, model.ClassifyRowInput{Key: strconv.Itoa(i), Type: "expense", Text: "New " + strconv.Itoa(i)})
+		rows = append(rows, model.ClassifyRowInput{Key: strconv.Itoa(i), Type: "expense", Text: "New " + string(rune('a'+i/26)) + string(rune('a'+i%26))})
 	}
 	rows = append(rows, model.ClassifyRowInput{Key: "late", Type: "expense", Text: "Known"})
 	memo := &classifyMemo{answers: map[string]classifyMemoAnswer{"expense\x00known": {categorySettled: true}}}

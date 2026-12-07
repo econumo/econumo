@@ -38,10 +38,7 @@ const (
 	classifyRunParts = 12
 )
 
-var (
-	errClassifyOff    = errors.New("ai switched off")
-	errClassifyBudget = errors.New("run call budget spent")
-)
+var errClassifyOff = errors.New("ai switched off")
 
 // fillStopped: the user is readonly, opted out of AI, or turned
 // Auto-categorize off. Sending a file's rows to pick categories is what
@@ -288,6 +285,8 @@ func (s *Service) countClassifyRun(ctx context.Context, caller vo.Id, runID stri
 			run.chunks++
 		}
 		run.merchants += merchants
+		// a run in use is not evicted under a request that rides on it
+		run.at = now
 		r.seen[key] = run
 		return nil
 	}
@@ -438,7 +437,7 @@ func (c *classifyAI) outcome(err error) string {
 	if errors.Is(err, errClassifyOff) {
 		return model.ClassifyAISkippedOff
 	}
-	if _, limited := errs.AsTooManyRequests(err); limited || errors.Is(err, errClassifyBudget) {
+	if _, limited := errs.AsTooManyRequests(err); limited {
 		return model.ClassifyAISkippedLimited
 	}
 	slog.Warn("import classify failed", append([]any{"user_id", c.caller.String(), "owner_id", c.owner.String()}, ai.LogAttrs(err)...)...)
@@ -460,16 +459,19 @@ func (c *classifyAI) spend(ctx context.Context, decision bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	key := classifyRunKey(c.caller, c.runID)
-	run, ok := r.seen[key]
-	if !ok {
-		return errClassifyBudget
+	if r.seen == nil {
+		r.seen = map[string]classifyRun{}
 	}
-	if (decision && run.parts >= classifyRunParts) || (!decision && run.chats >= classifyRunChats) {
+	run, ok := r.seen[key]
+	// a count gone (evicted by another request) or with its calls spent is
+	// replaced by a new one: the request goes on, limited only by the limiter
+	if !ok || (decision && run.parts >= classifyRunParts) || (!decision && run.chats >= classifyRunChats) {
 		if err := c.s.countAttempt(ctx, RateScopeClassify, c.caller); err != nil {
 			return err
 		}
-		run = classifyRun{at: c.s.clk.Now(), chunks: 1, memo: run.memo}
+		run = classifyRun{chunks: 1, memo: run.memo}
 	}
+	run.at = c.s.clk.Now()
 	if decision {
 		run.parts++
 	} else {
