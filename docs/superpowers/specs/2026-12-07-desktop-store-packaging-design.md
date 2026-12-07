@@ -81,8 +81,10 @@ Microsoft Store Policies 7.20 (effective 2026-10-22).
 - **A. Second flavour of the same app, own bundle id. CHOSEN.** `make desktop-mac-store`
   builds the same binary with a store channel stamp, sandbox entitlements and
   `com.econumo.desktop.mas` (my call on the id), signs it for distribution and wraps it in a
-  signed `.pkg`. Both flavours can be installed side by side; their data is separate
-  (container vs `~/Library/Application Support`). Cost: two signing paths in CI.
+  signed `.pkg`. Their data is separate (container vs `~/Library/Application Support`).
+  Both are named `Econumo.app`, so only one can sit in `/Applications`: the store listing
+  keeps the plain name, and the guide tells a tester with the direct build to remove or
+  rename it first (the dmg was never published). Cost: two signing paths in CI.
 - **B. One sandboxed app for both channels.** The dmg becomes sandboxed too, one data
   location. Rejected: it gives up the unsandboxed direct build for no user benefit, and
   Developer ID and App Store builds still need different signatures and profiles.
@@ -112,73 +114,100 @@ A new build-time value, `version.Channel` (`direct` default, `mas`, `msstore`), 
 `-X` like `version.Analytics`, served to the SPA as `DESKTOP_CHANNEL` in the runtime config.
 It is the only thing code may branch on. Uses in this step:
 
-- `mas`: the "Econumo <version> is out" notice is hidden (the store updates the app; the
-  notice would point at a dmg and could appear before the store has the version).
-- `msstore` and `direct`: the notice stays, as today.
-- Step 2 and 3 read the same value (which choices and which checkout to offer).
+- `mas`: the shell builds its config with update checks off (`cfg.CheckUpdates`), so the
+  app neither polls for releases nor shows the "Econumo <version> is out" notice (the store
+  updates the app; the notice would point at a dmg and could appear before the store has
+  the version).
+- `msstore` and `direct`: the notice stays, as today (it links the release notes).
+- Channel policy is decided in the shell and the local server, never by a remote page: in
+  step 2 the hosted SPA cannot read the loopback config, so steps 2 and 3 pass what the
+  hosted page needs through an origin-checked native bridge. The per-launch key never
+  leaves loopback.
 
 ### 2. Mac store build
 
 - **Entitlements** (`deploy/desktop/macos/Econumo.mas.entitlements`):
   `com.apple.security.app-sandbox`, `com.apple.security.network.server` (the loopback
   listener), `com.apple.security.network.client` (the web view reaching it; SimpleFIN and
-  exchange-rate requests), `com.apple.security.files.user-selected.read-write` (file
-  pickers), `com.apple.security.files.downloads.read-write` (exports are saved to Downloads
-  by `freeDownloadURL` today), plus the `application-identifier` and team id the
-  provisioning profile requires. `docs/desktop.md`'s entitlement table lists each with its
-  reason.
-- **Data folder.** No code change is expected: in the sandbox `$HOME` is the container, so
-  `os.UserConfigDir()` resolves to
+  exchange-rate requests), `com.apple.security.files.user-selected.read-only` (the import
+  file picker), `com.apple.security.files.downloads.read-write` (exports are saved to
+  Downloads by `freeDownloadURL` today), plus `com.apple.application-identifier` and
+  `com.apple.developer.team-identifier` matching the provisioning profile. No
+  `com.apple.security.cs.*` exception and no keychain group are expected. A refused write
+  to Downloads is shown in the window, not swallowed. `docs/desktop.md`'s entitlement table
+  lists each with its reason.
+- **Data folder.** On macOS `dataDirBase` stops using `os.UserConfigDir()` (it reads
+  `$HOME`, which a shell may hand to the CLI or the relay unchanged) and asks Foundation for
+  the Application Support directory, which is container-aware. The direct build gets the
+  same path as today; the store build gets
   `~/Library/Containers/com.econumo.desktop.mas/Data/Library/Application Support/Econumo`
   with the same files (`econumo.sqlite`, `port`, `listening`, `econumo.lock`, `logs/`,
-  `backups/`). Spike 1 confirms it.
+  `backups/`). The window, the CLI and the relay all resolve it this way.
 - **CLI and MCP relay.** The binary carries its sandbox in its signature, so
   `/Applications/Econumo.app/Contents/MacOS/Econumo user:change-password …` from Terminal
   and `Econumo mcp` started by Claude Desktop are expected to run sandboxed against the same
   container. This is expected, not proven; spike 1 decides. If it fails, the fallback is
   decision 7.
-- **Info.plist.** The store flavour sets the bundle id, `ITSAppUsesNonExemptEncryption` =
-  false (standard TLS and password hashing only), and keeps the finance category and the
-  macOS 13.0 floor. `NSAllowsLocalNetworking` stays.
-- **Signing and packaging.** App signed with an Apple Distribution certificate and an
-  embedded Mac App Store provisioning profile; `productbuild` wraps it in a `.pkg` signed
-  with a Mac Installer Distribution certificate. No notarization (the store does its own
-  checks). Credentials only from environment variables and secrets, as today.
+- **Info.plist.** The store flavour sets the bundle id and keeps the finance category and
+  the macOS 13.0 floor (both Mach-O slices are checked for it). `NSAllowsLocalNetworking`
+  stays. `ITSAppUsesNonExemptEncryption` is set only after the owner has answered Apple's
+  encryption questions in App Store Connect (the binary carries Go TLS and AES; SimpleFIN
+  uses WebCrypto AES-GCM), with the value those answers give.
+- **Icon.** The store needs a 1024-pixel icon; the build's iconset stops at 512 today.
+- **Signing and packaging.** The explicit bundle id is registered first. The profile is
+  embedded as `Contents/embedded.provisionprofile`, then the merged universal executable
+  and the bundle are signed with the Apple Distribution certificate (both slices verified);
+  `productbuild --component … /Applications` wraps it in a `.pkg` signed with the Mac
+  Installer Distribution certificate. No notarization (that stays with the dmg).
+  Credentials only from environment variables and secrets, as today.
 - **Upload.** `desktop-mac.yml` gains an input `channel` (`direct` | `mas`). `mas` builds
-  the pkg and uploads it to App Store Connect with the existing API key
-  (`ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`). Submitting for review stays a manual step
-  in App Store Connect.
-- **Versions.** A store build is always a released version (`vX.Y.Z`), never an edge stamp;
-  the bundle build number is the workflow run number so a rejected build can be replaced.
+  the pkg and uploads it to App Store Connect (Transporter or `altool`, whichever the
+  builder proves in CI) with an App Store Connect API key that is allowed to upload.
+  Submitting for review stays a manual step in App Store Connect.
+- **Versions.** A store build is always a released version (`vX.Y.Z`), never an edge stamp.
+  The bundle build number must grow with every upload, across versions and across re-runs
+  of one workflow run, so it is derived from the upload time, not the run number.
 
 ### 3. Windows store submission
 
-- **Signing.** `WINDOWS_SIGN_CMD` already signs `Econumo.exe` and the installer. The
-  uninstaller NSIS generates is a PE file too and is unsigned today: the build produces it in
-  a first pass, signs it, and packs the signed file. A CI check fails the build when any PE
-  in the installed tree or the installer lacks a valid signature (run on the Windows smoke
-  job when the build is signed).
+- **Signing.** `WINDOWS_SIGN_CMD` already signs `Econumo.exe` and the installer. Policy
+  10.2.9 covers every PE in the package, which today leaves two kinds unsigned: the
+  uninstaller NSIS generates, and the plug-in DLLs the installer carries and unpacks while
+  it runs. Both are signed before they are packed. A release build fails when signing is
+  not configured, and a CI check on the Windows job fails when `Econumo.exe`, the
+  uninstaller, any plug-in DLL or the installer lacks a valid timestamped signature.
 - **Certificate.** The owner's choice between the candidates already on the table (Azure
   Trusted Signing, SignPath). The design needs only that it chains to the Microsoft Trusted
   Root Program and can be driven from CI through `WINDOWS_SIGN_CMD`.
 - **Hosting.** The signed installer is attached to the GitHub release as
-  `Econumo-Setup-vX.Y.Z.exe`; that asset URL is the versioned, immutable package URL given
-  to Partner Center. This reverses "desktop builds are never attached to releases" for the
-  Windows installer (and, for symmetry and the update notice's link, the dmg): 
-  `publish-release.yml` builds and attaches both for a release from `main`.
-- **Silent and offline.** `/S` exists. The installer downloads nothing. A PC without the
-  WebView2 Runtime keeps today's behaviour (a message and Microsoft's page at launch); spike
-  2 checks that certification accepts it, and the fallback is packing Microsoft's standalone
-  runtime installer.
+  `Econumo-Setup-vX.Y.Z.exe`; that tag-specific asset URL is the versioned package URL
+  given to Partner Center. Its bytes never change: the asset is uploaded once, never
+  overwritten, and a re-signed or rebuilt installer is a new version with a new URL. This
+  reverses "desktop builds are never attached to releases" for the installer and the dmg.
+  The desktop builds are NOT part of `publish-release.yml`'s critical path: the release,
+  the Linux assets, R2 and the edge re-dispatch finish as today, and the desktop workflows
+  then run for the exact release tag and add their assets. A failed desktop build never
+  holds back or breaks a release. `release/*` hotfixes work the same way.
+- **Silent and offline.** `/S` exists (it is the installer parameter entered in Partner
+  Center, with EXE, x64 and the languages). The install stays per-user with its
+  uninstall entry and a quiet uninstall command; the exit codes for success and for "close
+  Econumo and the AI app first" are listed for Partner Center. The installer downloads
+  nothing. A PC without the WebView2 Runtime keeps today's behaviour (a message and
+  Microsoft's page at launch), and the listing says at its top that the runtime is needed
+  (policy 10.2.4). Packing Microsoft's standalone runtime installer is the fallback if
+  certification objects; spike 2 finds out.
 - **Channel.** The Store installs the same file a direct download does, so there is one
   Windows artifact and its channel stays `direct`. `msstore` is reserved for the day the
   two must differ.
 
 ### 4. Analytics in store builds
 
-The Mac CI build is an official build and sends product analytics (hashed user id, per-user
-opt-out). In the store that must be declared on the privacy label. Open question for the
-owner (see below); the build flag already exists, so either answer is one line.
+The Mac CI build is an official build and sends product analytics (hashed user id, on by
+default with a per-user opt-out). Apple 5.1.1(ii) asks for consent before collecting even
+anonymous usage data, so a store build either sends nothing or asks first. My call: the
+`mas` build is stamped with analytics off for the first release (privacy label "Data not
+collected"); an opt-in prompt is a later change. The owner may overrule (question 2). The
+privacy policy is linked in the listing and reachable in the app.
 
 ### 5. Guide and regression plan
 
@@ -194,7 +223,11 @@ update notice absent on `mas`).
 The store build should let a person remove a user and its data from inside the app, so a
 reviewer applying 5.1.1(v) to local users has nothing to object to. PR #513 already carries
 this for desktop mode (password, then an immediate wipe). The Mac submission waits for #513
-to merge; this design adds nothing of its own.
+to merge and the submitted release tag must contain it; this design adds nothing of its own.
+Two points are handed to #513 rather than solved here: the seven startup backups still hold
+a deleted user's data until they rotate out (the deletion screen should say so), and the
+check-list tests deletion with and without a password, of the last user, and with Downloads
+refused.
 
 ### 7. Fallback if spike 1 fails
 
@@ -203,21 +236,27 @@ If the CLI or the relay cannot reach the container from outside the app:
 - recovery moves into the app: the user list offers "Forgot password" behind a macOS
   authentication prompt (the Mac's own password or Touch ID), calling the same
   credential-reclaim use case as `user:change-password`, in the `mas` channel only;
-- "Connect an AI app" in the `mas` channel offers only the loopback MCP URL with a personal
-  token, and hides the Claude Desktop stdio recipe.
+- the relay is handled separately from the CLI: if only the relay fails, Claude Desktop
+  loses its connection in the `mas` build (a loopback URL does not help it: its connectors
+  call from Anthropic's cloud), and the goal "every local feature works" is reduced for
+  that build with the owner's agreement.
 
-This would be designed in detail only if needed.
+This would be designed in detail only if needed, including which users the Mac's owner may
+reset and the same route for `user:change-email`.
 
 ## Spikes (before the plan)
 
-1. **Mac sandbox, on the owner's Mac.** Build with the sandbox entitlements, ad-hoc signed.
-   Check: the window loads; the data lands in the container; a second launch is refused by
-   the lock; export saves to Downloads; a CSV import opens through the picker;
+1. **Mac sandbox, on the owner's Mac.** Build with the sandbox entitlements, ad-hoc signed
+   first, then once as a TestFlight build. Check: the window loads; the data lands in the
+   container; sign-in and cached data survive a restart; a second launch is refused by the
+   lock; the startup backup and the log are written; an external link opens the browser;
+   export saves to Downloads; a CSV import opens through the picker;
    `Econumo user:change-password` from Terminal changes the password in the same database;
-   Claude Desktop's `Econumo mcp` reaches the running app.
+   Claude Desktop's `Econumo mcp` makes an authenticated tool call against the running app.
 2. **Windows signed installer, in CI plus the throwaway VM.** With a test certificate first:
-   every PE signed including the uninstaller; silent install on a clean Windows with the
-   WebView2 Runtime removed; upgrade over a running relay.
+   every PE signed including the uninstaller and the plug-in DLLs; silent install and
+   silent uninstall on a clean Windows with the WebView2 Runtime removed; a refused upgrade
+   over a running relay, then a successful one after closing it.
 
 ## Left to the builder
 
@@ -231,7 +270,7 @@ This would be designed in detail only if needed.
 1. Is the Apple developer account an organisation or an individual, and the Microsoft
    Partner Center account a company or an individual? (Finance apps get extra scrutiny from
    individual accounts in both stores.)
-2. Analytics in the Mac store build: on, declared on the privacy label, or off for the first
-   release?
+2. Analytics in the Mac store build: off for the first release (my call), or an opt-in
+   prompt before anything is sent?
 3. Which Windows signing certificate?
 4. Is attaching the installer and the dmg to GitHub releases acceptable now?
