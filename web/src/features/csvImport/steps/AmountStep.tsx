@@ -1,10 +1,9 @@
 import { useId, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import type { CurrencyLike } from '@/lib/money'
 import { pluralPick } from '@/lib/plural'
 import { cn } from '@/lib/utils'
-import { formatSigned, useAccountView } from '../accountView'
+import { formatSigned, useAccountView, type AccountView } from '../accountView'
 import { ColumnChoices } from '../ColumnChoices'
 import { columnTags, fromName } from '../columnLabels'
 import { candidates } from '../candidates'
@@ -12,22 +11,26 @@ import { AnswerLines, AnswerRow, ChoicesDone, Field, Segmented, SkippedNote } fr
 import { detectDecimalSeparator, parseAmountCell, type DecimalSeparator } from '../amounts'
 import { columnValues } from '../guess'
 import type { ParsedFile } from '../parse'
-import type { WizardAnswers } from '../prepare'
+import { fileRowOf, type PreparedRow, type WizardAnswers } from '../prepare'
 import { hasGuess, missingAnswer, type StepBodyProps } from '../wizard'
 
 type Amount = WizardAnswers['amount']
 
-type SignSamples = { negative: string | null; positive: string | null }
+type Sample = { value: string; row: PreparedRow | null }
+type SignSamples = { negative: Sample | null; positive: Sample | null }
 
-// the first readable negative and positive value of the chosen column, as absolute decimals: the file's own amounts illustrate the question
-function signSamples(file: ParsedFile, amount: Amount): SignSamples {
+// the first readable negative and positive value of the chosen column, as absolute decimals with the row each came from (its account sets the currency): the file's own amounts illustrate the question
+function signSamples(file: ParsedFile, amount: Amount, rows: PreparedRow[]): SignSamples {
   const samples: SignSamples = { negative: null, positive: null }
-  if (amount.mode !== 'single') return samples
-  for (const cell of columnValues(file, amount.column)) {
-    const parsed = parseAmountCell(cell, amount.sep)
+  if (amount.mode !== 'single' || amount.column === null) return samples
+  const byFileRow = new Map(rows.map((row) => [row.fileRow, row]))
+  for (const [i, cells] of file.rows.entries()) {
+    const cell = (cells[amount.column] ?? '').trim()
+    const parsed = cell === '' ? null : parseAmountCell(cell, amount.sep)
     if (parsed === null || !/[1-9]/.test(parsed)) continue
-    if (parsed.startsWith('-')) samples.negative ??= parsed.slice(1)
-    else samples.positive ??= parsed
+    const row = byFileRow.get(fileRowOf(file, i)) ?? null
+    if (parsed.startsWith('-')) samples.negative ??= { value: parsed.slice(1), row }
+    else samples.positive ??= { value: parsed, row }
     if (samples.negative !== null && samples.positive !== null) break
   }
   return samples
@@ -67,7 +70,7 @@ export function AmountStep({ state, setAnswers, choosing, change, closeChoices, 
 
   const values = useMemo(() => amountValues(state.file, amount), [state.file, amount])
   const separator = useMemo(() => detectDecimalSeparator(values), [values])
-  const samples = useMemo(() => signSamples(state.file, amount), [state.file, amount])
+  const samples = useMemo(() => signSamples(state.file, amount, state.rows), [state.file, amount, state.rows])
   const asksSign = amount.mode === 'single' && amount.column !== null
   const separatorExample = separator.ambiguous ? separator.example : null
   // every row whose amount reads, also one left out for its date: hasGuess counts the same rows
@@ -177,7 +180,7 @@ export function AmountStep({ state, setAnswers, choosing, change, closeChoices, 
           ) : null}
           {asksSign ? (
             <div className="sm:col-span-2">
-              <SignQuestion id={signId} samples={samples} flip={amount.flip} currency={accountView(readable[0] ?? null).currency} onChange={(flip) => set({ flip })} />
+              <SignQuestion id={signId} samples={samples} flip={amount.flip} accountView={accountView} onChange={(flip) => set({ flip })} />
             </div>
           ) : null}
         </div>
@@ -186,15 +189,20 @@ export function AmountStep({ state, setAnswers, choosing, change, closeChoices, 
   )
 }
 
-function SignQuestion({ id, samples, flip, currency, onChange }: { id: string; samples: SignSamples; flip: boolean; currency: CurrencyLike | null; onChange: (flip: boolean) => void }) {
-  const { t } = useTranslation()
-  const { negative, positive } = samples
-  if (negative === null && positive === null) return null
+function SignQuestion({ id, samples, flip, accountView, onChange }: { id: string; samples: SignSamples; flip: boolean; accountView: (row: PreparedRow | null) => AccountView; onChange: (flip: boolean) => void }) {
+  const { t, i18n } = useTranslation()
+  if (samples.negative === null && samples.positive === null) return null
   const key = (name: string) => `transactions.import_wizard.amount.${name}`
-  const shown = (value: string) => formatSigned(value, currency)
-  // the file's own values, written the way each choice reads them
-  const plain = (value: string | null) => (value === null ? null : shown(value).text.replace(/^\+/, ''))
-  const signed = (value: string | null) => (value === null ? null : shown(`-${value}`).text)
+  // the UI language's number format, like the column choices; each sample carries its own row's currency
+  const render = (sample: Sample | null, negative: boolean): string | null => {
+    if (sample === null) return null
+    const currency = accountView(sample.row).currency
+    const number = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: currency?.fractionDigits ?? 2, maximumFractionDigits: 20 }).format(Number(sample.value))
+    return `${negative ? '−' : ''}${number}${currency ? ` ${currency.symbol}` : ''}`
+  }
+  const { negative, positive } = samples
+  const plain = (sample: Sample | null) => render(sample, false)
+  const signed = (sample: Sample | null) => render(sample, true)
   const example = (spending: string | null, income: string | null) =>
     spending !== null && income !== null
       ? t(key('sign_example_both'), { spending, income })
@@ -205,8 +213,8 @@ function SignQuestion({ id, samples, flip, currency, onChange }: { id: string; s
   const without = example(plain(positive), signed(negative))
   // a negative cell is spending unless flipped; a positive one the other way round
   const imported = [
-    negative !== null ? { spending: !flip, value: flip ? shown(negative) : shown(`-${negative}`) } : null,
-    positive !== null ? { spending: flip, value: flip ? shown(`-${positive}`) : shown(positive) } : null,
+    negative !== null ? { spending: !flip, text: flip ? `+${plain(negative)}` : signed(negative) } : null,
+    positive !== null ? { spending: flip, text: flip ? signed(positive) : `+${plain(positive)}` } : null,
   ].filter((item) => item !== null)
   const options = [
     { value: false, label: t(key('sign_minus')), example: withMinus },
@@ -239,7 +247,7 @@ function SignQuestion({ id, samples, flip, currency, onChange }: { id: string; s
         {imported.map((item, index) => (
           <span key={index}>
             {index > 0 ? ' · ' : null}
-            <span className={cn('tabular-nums', !item.spending && 'text-income')}>{item.value.text}</span>{' '}
+            <span className={cn('tabular-nums', !item.spending && 'text-income')}>{item.text}</span>{' '}
             {t(key(item.spending ? 'sign_spending' : 'sign_income'))}
           </span>
         ))}

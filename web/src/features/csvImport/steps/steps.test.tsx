@@ -3,6 +3,7 @@ import type { ComponentType } from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import i18n from '@/app/i18n'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureEur, fixtureUsd } from '@/test/fixtures'
 import { ImportWizard } from '../ImportWizard'
@@ -463,9 +464,28 @@ it('rows whose amount cannot be read are a quiet note, not a warning', () => {
   expect(screen.getByText('1 row has no readable amount and will be skipped')).toHaveClass('text-muted-foreground')
 })
 
-it('the sign examples read the file in its own decimal notation', () => {
-  render(<StepHarness text={'Datum;Betrag\n03.11.2026;-12,50\n05.11.2026;2.500,00\n'} Step={AmountStep} roles={{ amount: 'Betrag' }} onSet={vi.fn()} />)
-  expect(screen.getByRole('radio', { name: /With a minus/ })).toHaveAccessibleName(/−12\.5.* is spending, 2,500.* is income/)
+it('the sign examples read the file in its own decimal notation and show it in the UI language', async () => {
+  await i18n.changeLanguage('de')
+  try {
+    render(<StepHarness text={'Datum;Betrag\n03.11.2026;-12,50\n05.11.2026;2.500,00\n'} Step={AmountStep} roles={{ amount: 'Betrag' }} onSet={vi.fn()} />)
+    expect(screen.getByRole('radio', { name: /−12,50 .*2\.500,00/ })).toBeInTheDocument()
+  } finally {
+    await i18n.changeLanguage('en')
+  }
+})
+
+it('each sign example carries the currency of its own row', async () => {
+  server.use(...coreHandlers({ currencies: [fixtureUsd, fixtureEur] }))
+  const user = userEvent.setup()
+  renderWizard(
+    'transaction_id,account_name,account_currency,category,description,tag,labels,payee,amount,date\n' +
+      'a1,Trip,USD,Food,,,,Shop,-4.5,2026-11-08 14:05:09\n' +
+      'a2,Home,EUR,Pay,,,,Boss,100,2026-11-07 09:00:00\n',
+  )
+  await user.click(await screen.findByRole('button', { name: /^Amount/ }))
+  const withMinus = await screen.findByRole('radio', { name: /With a minus/ })
+  const escape = (symbol: string) => symbol.replace(/[$]/g, '\\$&')
+  expect(withMinus).toHaveAccessibleName(new RegExp('−4\\.50 ' + escape(fixtureUsd.symbol) + ' is spending, 100\\.00 ' + escape(fixtureEur.symbol) + ' is income'))
 })
 
 it('the description step lists no names from the file', () => {

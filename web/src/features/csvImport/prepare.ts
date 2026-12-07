@@ -119,7 +119,7 @@ function readRow(row: string[], answers: WizardAnswers): { date: ParsedDate | nu
   return { date, amount, account: accountName }
 }
 
-const fileRowOf = (file: ParsedFile, index: number) => file.rowLines[index] ?? index + 2
+export const fileRowOf = (file: ParsedFile, index: number) => file.rowLines[index] ?? index + 2
 
 export function prepareRows(file: ParsedFile, answers: WizardAnswers, fixes: ReadonlyMap<number, RowFix>): PreparedRow[] {
   const { account } = answers
