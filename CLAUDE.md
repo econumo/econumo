@@ -316,7 +316,7 @@ the quick-start subset. Non-obvious points:
   their own chat in Settings), any other scheme fails boot; unset = Inbox only. Telegram is
   polling only (a bot with a webhook answers 409 and linking becomes unavailable), private
   chats only; one worker per database under a 2-minute lease, released on shutdown; every
-  account is re-checked each `ECONUMO_NOTIFY_CHECK_INTERVAL` (default `1h`, 1m to 24h). Guide `docs/telegram-setup.md`.
+  account is re-checked each `ECONUMO_NOTIFY_CHECK_INTERVAL` (default `1h`, 1m to 1h: the narrowest range is one hour). Guide `docs/telegram-setup.md`.
 - `MAILER_DSN`: empty = console transport (stdout); `resend://<key>`, `smtp://` (STARTTLS
   required), `smtps://`. Parse errors never echo the DSN.
 - `ECONUMO_AI_DSN`: `openrouter://<key>@host` or `econumo://`

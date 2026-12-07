@@ -210,7 +210,7 @@ cover the last included day at 23:59 local and a DST change.
   generation that increments on takeover and is compared). A process that lost
   the lease stops all three loops and retries acquiring every 30 s. This is
   what makes a deploy overlap safe; there is no further per-row versioning.
-- Every `ECONUMO_NOTIFY_CHECK_INTERVAL` (default 1 h, 1 m to 24 h; the first pass runs when the worker starts) the reconciler processes users one at a time: users with
+- Every `ECONUMO_NOTIFY_CHECK_INTERVAL` (default 1 h, 1 m to 1 h; the first pass runs when the worker starts) the reconciler processes users one at a time: users with
   the rule on and at least one account they can write to, plus users holding candidate or
   active rows (so ineligible rows get resolved too). It reads a user's inputs
   in ONE transaction that gives a consistent snapshot (SQLite: one read
@@ -241,7 +241,9 @@ cover the last included day at 23:59 local and a DST change.
 
 ### Timing
 
-- The check interval is `ECONUMO_NOTIFY_CHECK_INTERVAL`, default 1 h. A candidate is
+- The check interval is `ECONUMO_NOTIFY_CHECK_INTERVAL`, default 1 h, at most 1 h: the
+  narrowest notification range is one hour, and a longer interval with a fixed phase
+  could never run inside it, so its candidates would never be promoted. A candidate is
   promoted only by a later check at least 4 minutes after it was first seen, so with
   the default a new shortage shows up 1-2 hours after it is entered (sooner after
   a restart, or when a posting or edit triggers a re-projection).

@@ -79,7 +79,9 @@ func notifyErr(problem string) error {
 const (
 	DefaultNotifyCheckInterval = time.Hour
 	MinNotifyCheckInterval     = time.Minute
-	MaxNotifyCheckInterval     = 24 * time.Hour
+	// The narrowest notification range is one hour; a longer interval with a
+	// fixed phase could never land inside it, so candidates would never promote.
+	MaxNotifyCheckInterval = time.Hour
 )
 
 // parseNotifyCheckInterval reads a Go duration; errors never echo the value.
@@ -93,7 +95,7 @@ func parseNotifyCheckInterval(raw string) (time.Duration, error) {
 		return 0, errors.New("ECONUMO_NOTIFY_CHECK_INTERVAL: not a Go duration (e.g. \"1h\", \"15m\")")
 	}
 	if d < MinNotifyCheckInterval || d > MaxNotifyCheckInterval {
-		return 0, errors.New("ECONUMO_NOTIFY_CHECK_INTERVAL: must be between 1m and 24h")
+		return 0, errors.New("ECONUMO_NOTIFY_CHECK_INTERVAL: must be between 1m and 1h")
 	}
 	return d, nil
 }

@@ -36,7 +36,7 @@ Requirements:
   Telegram delivers a bot's incoming updates to only one poller, so two servers
   on one bot conflict (HTTP 409, linking unavailable) and a `/start` can reach
   the wrong server. Sending from several servers with one bot is fine.
-- `ECONUMO_NOTIFY_CHECK_INTERVAL` (default `1h`, from `1m` to `24h`) sets how
+- `ECONUMO_NOTIFY_CHECK_INTERVAL` (default `1h`, from `1m` to `1h`) sets how
   often accounts are re-checked; a new shortage is announced after two checks at
   least 4 minutes apart.
 
