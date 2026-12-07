@@ -10845,7 +10845,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "In one transaction: creates the budget when the user has none (over their live accounts outside hidden folders, in the profile currency, named in the request language; no budget without such an account) and marks the import step done. The categories and accounts steps stay open for review. After the commit, when the server has an AI provider, a background job sends the user's active categories still on a default icon (names and types) and live accounts (names and currencies), with the caller's timezone and language, and applies the icons it picks from the app's icon catalogue (only to items still on a default icon that has not changed since) and flags the savings accounts it picks in the budget this call created. Idempotent on the operation id like onboarding/save-categories.",
+                "description": "In one transaction: creates the budget when the user has none (over their live accounts outside hidden folders, in the profile currency, named in the request language; no budget without such an account) and marks the import step done. The categories and accounts steps stay open for review. After the commit, when the server has an AI provider, a background job sends the user's active categories still on a default icon (names and types) and live accounts (names and currencies), with the caller's timezone and language, and applies the icons it picks from the app's icon catalogue (only to items still on a default icon that has not changed since) and flags the savings accounts it picks in the budget this call created. A call after the step is done writes nothing and answers with the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId, like onboarding/save-categories.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10989,7 +10989,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "In one transaction: creates the accounts (validated like account/create-account, opening balance as a correction; the first account of a user with no folder creates one), moves each existing account in currencies (the caller's own live accounts and a currency they may use, else a 400 on currencies) to its currency and sets each existing account in balances (same rules, else a 400 on balances) to its balance, both through account/update-account with the account's name and icon unchanged (a changed balance books a Balance adjustment correction dated now in the caller's timezone, an untouched one none), sets the profile currency to mainCurrencyId, keeps only the main, listed and account currencies visible, moves the accounts in hide into the user's hidden archive folder (named in the request language; created hidden when missing, with a number appended when a visible folder holds the name) and those in unhide into the first visible folder (a \"General\" folder when there is none; the caller's own live accounts only, another id is a 400 on that list), then creates the budget over the user's live accounts outside hidden folders when they have none, else adds the new and unhidden accounts to their default budget and removes the hidden ones from it (an account that has transactions in a past period, or a savings member with plans or comments, stays a member), and switches that budget to mainCurrencyId when the caller owns it alone (no participant, invited or accepted) and it has no limit in any period yet, and marks the accounts step done. After the commit, when the server has an AI provider, a background job sends the new accounts' names and currencies with the caller's timezone and language to it and flags the ones it judges savings in that budget. Idempotent on the operation id like onboarding/save-categories.",
+                "description": "In one transaction: creates the accounts (validated like account/create-account, opening balance as a correction; the first account of a user with no folder creates one), moves each existing account in currencies (the caller's own live accounts and a currency they may use, else a 400 on currencies) to its currency and sets each existing account in balances (same rules, else a 400 on balances) to its balance, both through account/update-account with the account's name and icon unchanged (a changed balance books a Balance adjustment correction dated now in the caller's timezone, an untouched one none), sets the profile currency to mainCurrencyId, keeps only the main, listed and account currencies visible, moves the accounts in hide into the user's hidden archive folder (named in the request language; created hidden when missing, with a number appended when a visible folder holds the name) and those in unhide into the first visible folder (a \"General\" folder when there is none; the caller's own live accounts only, another id is a 400 on that list), then creates the budget over the user's live accounts outside hidden folders when they have none, else adds the new and unhidden accounts to their default budget and removes the hidden ones from it (an account that has transactions in a past period, or a savings member with plans or comments, stays a member), and switches that budget to mainCurrencyId when the caller owns it alone (no participant, invited or accepted) and it has no limit in any period yet, and marks the accounts step done. After the commit, when the server has an AI provider, a background job sends the new accounts' names and currencies with the caller's timezone and language to it and flags the ones it judges savings in that budget. A call after the step is done writes nothing and answers with the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId, like onboarding/save-categories.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11070,7 +11070,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "In one transaction: creates the categories in display order (validated like category/create-category; a row named like an active category of its type, or like an earlier row, maps to that category instead), applies the optional order (existing category ids and row keys, each type ordered on its own), archives the categories in archive and restores those in restore (the caller's own; another id is a 400 on that list), creates the budget when the user owns a live account but has no budget, and marks the categories step done. The operation id makes it idempotent: a replay, or a call after the step is done, writes nothing and answers with the current state (row keys matched by name).",
+                "description": "In one transaction: creates the categories in display order (validated like category/create-category; a row named like an active category of its type, or like an earlier row, maps to that category instead), applies the optional order (existing category ids and row keys, each type ordered on its own), archives the categories in archive and restores those in restore (the caller's own; another id is a 400 on that list), creates the budget when the user owns a live account but has no budget, and marks the categories step done. A call after the step is done (a resend under a fresh Idempotency-Key, another tab) writes nothing and answers with the current state (row keys matched by name); a repeated Idempotency-Key answers HTTP 409 without a resourceId. A body id is ignored.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11145,7 +11145,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "In one transaction: writes each amount as the category's limit for the budget's current period (budgetId, else the user's default budget; the caller must be able to update it) like budget/set-limit, and marks the plan step done. Idempotent on the operation id like onboarding/save-categories.",
+                "description": "In one transaction: writes each amount as the category's limit for the budget's current period (budgetId, else the user's default budget; the caller must be able to update it) like budget/set-limit, and marks the plan step done. A call after the step is done writes nothing and answers with the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId, like onboarding/save-categories.",
                 "consumes": [
                     "application/json"
                 ],
@@ -20339,12 +20339,7 @@
             }
         },
         "model.OnboardingFinishImportRequest": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "string"
-                }
-            }
+            "type": "object"
         },
         "model.OnboardingFinishImportResult": {
             "type": "object",
@@ -20443,9 +20438,6 @@
                         "$ref": "#/definitions/model.OnboardingIconChange"
                     }
                 },
-                "id": {
-                    "type": "string"
-                },
                 "mainCurrencyId": {
                     "type": "string"
                 },
@@ -20495,9 +20487,6 @@
                         "$ref": "#/definitions/model.OnboardingIconChange"
                     }
                 },
-                "id": {
-                    "type": "string"
-                },
                 "order": {
                     "type": "array",
                     "items": {
@@ -20539,9 +20528,6 @@
                     }
                 },
                 "budgetId": {
-                    "type": "string"
-                },
-                "id": {
                     "type": "string"
                 }
             }

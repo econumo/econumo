@@ -23,46 +23,22 @@ const (
 )
 
 // begin opens a step inside its transaction: it takes the user row lock, then
-// decides whether the step still has work to do. A step already done (also a
-// replay whose first response was lost: that call marked it) has none, and the
-// caller answers with the current state and writes nothing. An operation id
-// already claimed while the step is open was used by another write and is
-// refused.
-func (s *Service) begin(ctx context.Context, userID vo.Id, rawOpID, step string) (*model.CurrentUserResult, bool, error) {
+// decides whether the step still has work to do. A step already done (by a
+// resend whose first response was lost, or by another tab) has none, and the
+// caller answers with the current state and writes nothing.
+func (s *Service) begin(ctx context.Context, userID vo.Id, step string) (*model.CurrentUserResult, bool, error) {
 	user, err := s.steps.Users.LockForOnboarding(ctx, userID)
 	if err != nil {
 		return nil, false, err
 	}
-	if model.OnboardingStepDone(optionValue(user, model.OptionOnboarding), step) {
-		return user, false, nil
-	}
-	opID, err := vo.ParseId(strings.TrimSpace(rawOpID))
-	if err != nil {
-		return nil, false, err
-	}
-	already, err := s.steps.Ops.Claim(ctx, opID, s.steps.Clock.Now())
-	if err != nil {
-		return nil, false, err
-	}
-	if already {
-		// The step is not done, so the id was claimed by another write: the
-		// operation id table is shared by every create endpoint.
-		return nil, false, errs.NewValidation("Validation failed", errs.FieldError{
-			Key: "id", Message: "The value you selected is not a valid choice.", Code: errs.CodeInvalidChoice,
-		})
-	}
-	return user, true, nil
+	return user, !model.OnboardingStepDone(optionValue(user, model.OptionOnboarding), step), nil
 }
 
-// finish marks the step done and the operation handled.
-func (s *Service) finish(ctx context.Context, userID vo.Id, rawOpID, step string) (*model.CurrentUserResult, error) {
-	opID, err := vo.ParseId(strings.TrimSpace(rawOpID))
-	if err != nil {
-		return nil, err
-	}
-	if err := s.steps.Ops.MarkHandled(ctx, opID, s.steps.Clock.Now()); err != nil {
-		return nil, err
-	}
+// finish marks the step done.
+func (s *Service) finish(ctx context.Context, userID vo.Id, step string) (*model.CurrentUserResult, error) {
+	// The nested creates recorded their own ids on the Idempotency-Key; a step
+	// answers with a whole map, so its key names no single resource.
+	reqctx.SetIdempotencyResource(ctx, "")
 	return s.steps.Users.MarkOnboardingStep(ctx, userID, step)
 }
 
@@ -140,7 +116,7 @@ func invalidChoice(key string) error {
 func (s *Service) SaveCategories(ctx context.Context, userID vo.Id, req model.OnboardingSaveCategoriesRequest) (*model.OnboardingSaveCategoriesResult, error) {
 	out := &model.OnboardingSaveCategoriesResult{Categories: map[string]string{}}
 	err := s.steps.Tx.WithTx(ctx, func(ctx context.Context) error {
-		user, proceed, err := s.begin(ctx, userID, req.Id, StepCategories)
+		user, proceed, err := s.begin(ctx, userID, StepCategories)
 		if err != nil {
 			return err
 		}
@@ -221,7 +197,7 @@ func (s *Service) SaveCategories(ctx context.Context, userID vo.Id, req model.On
 				}
 			}
 		}
-		done, err := s.finish(ctx, userID, req.Id, StepCategories)
+		done, err := s.finish(ctx, userID, StepCategories)
 		if err != nil {
 			return err
 		}
@@ -381,7 +357,7 @@ func (s *Service) SaveAccounts(ctx context.Context, userID vo.Id, req model.Onbo
 	var classifyBudget vo.Id
 	err := s.steps.Tx.WithTx(ctx, func(ctx context.Context) error {
 		classify = nil
-		user, proceed, err := s.begin(ctx, userID, req.Id, StepAccounts)
+		user, proceed, err := s.begin(ctx, userID, StepAccounts)
 		if err != nil {
 			return err
 		}
@@ -503,7 +479,7 @@ func (s *Service) SaveAccounts(ctx context.Context, userID vo.Id, req model.Onbo
 			out.BudgetId = budgetID.String()
 		}
 
-		done, err := s.finish(ctx, userID, req.Id, StepAccounts)
+		done, err := s.finish(ctx, userID, StepAccounts)
 		if err != nil {
 			return err
 		}
@@ -845,7 +821,7 @@ func matchAccounts(rows []model.OnboardingAccountRow, own []model.OnboardingAcco
 func (s *Service) SavePlan(ctx context.Context, userID vo.Id, req model.OnboardingSavePlanRequest) (*model.OnboardingSavePlanResult, error) {
 	out := &model.OnboardingSavePlanResult{}
 	err := s.steps.Tx.WithTx(ctx, func(ctx context.Context) error {
-		user, proceed, err := s.begin(ctx, userID, req.Id, StepPlan)
+		user, proceed, err := s.begin(ctx, userID, StepPlan)
 		if err != nil {
 			return err
 		}
@@ -879,7 +855,7 @@ func (s *Service) SavePlan(ctx context.Context, userID vo.Id, req model.Onboardi
 				return lerr
 			}
 		}
-		done, err := s.finish(ctx, userID, req.Id, StepPlan)
+		done, err := s.finish(ctx, userID, StepPlan)
 		if err != nil {
 			return err
 		}

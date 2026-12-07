@@ -2738,9 +2738,6 @@ definitions:
         type: string
     type: object
   model.OnboardingFinishImportRequest:
-    properties:
-      id:
-        type: string
     type: object
   model.OnboardingFinishImportResult:
     properties:
@@ -2805,8 +2802,6 @@ definitions:
         items:
           $ref: '#/definitions/model.OnboardingIconChange'
         type: array
-      id:
-        type: string
       mainCurrencyId:
         type: string
       unhide:
@@ -2839,8 +2834,6 @@ definitions:
         items:
           $ref: '#/definitions/model.OnboardingIconChange'
         type: array
-      id:
-        type: string
       order:
         items:
           type: string
@@ -2868,8 +2861,6 @@ definitions:
           $ref: '#/definitions/model.OnboardingPlanAmount'
         type: array
       budgetId:
-        type: string
-      id:
         type: string
     type: object
   model.OnboardingSavePlanResult:
@@ -11282,8 +11273,9 @@ paths:
         live accounts (names and currencies), with the caller''s timezone and language,
         and applies the icons it picks from the app''s icon catalogue (only to items
         still on a default icon that has not changed since) and flags the savings
-        accounts it picks in the budget this call created. Idempotent on the operation
-        id like onboarding/save-categories.'
+        accounts it picks in the budget this call created. A call after the step is
+        done writes nothing and answers with the current state; a repeated Idempotency-Key
+        answers HTTP 409 without a resourceId, like onboarding/save-categories.'
       parameters:
       - description: Finish import request
         in: body
@@ -11400,7 +11392,9 @@ paths:
         marks the accounts step done. After the commit, when the server has an AI
         provider, a background job sends the new accounts'' names and currencies with
         the caller''s timezone and language to it and flags the ones it judges savings
-        in that budget. Idempotent on the operation id like onboarding/save-categories.'
+        in that budget. A call after the step is done writes nothing and answers with
+        the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId,
+        like onboarding/save-categories.'
       parameters:
       - description: Save accounts request
         in: body
@@ -11456,9 +11450,10 @@ paths:
         own), archives the categories in archive and restores those in restore (the
         caller''s own; another id is a 400 on that list), creates the budget when
         the user owns a live account but has no budget, and marks the categories step
-        done. The operation id makes it idempotent: a replay, or a call after the
-        step is done, writes nothing and answers with the current state (row keys
-        matched by name).'
+        done. A call after the step is done (a resend under a fresh Idempotency-Key,
+        another tab) writes nothing and answers with the current state (row keys matched
+        by name); a repeated Idempotency-Key answers HTTP 409 without a resourceId.
+        A body id is ignored.'
       parameters:
       - description: Save categories request
         in: body
@@ -11506,7 +11501,9 @@ paths:
       description: 'In one transaction: writes each amount as the category''s limit
         for the budget''s current period (budgetId, else the user''s default budget;
         the caller must be able to update it) like budget/set-limit, and marks the
-        plan step done. Idempotent on the operation id like onboarding/save-categories.'
+        plan step done. A call after the step is done writes nothing and answers with
+        the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId,
+        like onboarding/save-categories.'
       parameters:
       - description: Save plan request
         in: body
