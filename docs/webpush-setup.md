@@ -28,6 +28,27 @@ Use one key per installation and keep it permanently, in the persistent env
 file or secret store, never regenerated on deploy. Rotating it makes every
 device re-enrol on its next start.
 
+## Rollout (test, beta, production)
+
+1. Generate one key per environment with `econumo notify:webpush-key`, and store
+   `ECONUMO_NOTIFY_WEBPUSH_KEY` in that environment's persistent env file or secret store
+   (never regenerated on deploy).
+2. BEFORE the deploy that carries web push, on every edge/production installation replace
+   `ECONUMO_NOTIFY_URL=telegram://<token>@telegram` with `ECONUMO_NOTIFY_TELEGRAM_TOKEN=<token>`.
+   A leftover non-empty `ECONUMO_NOTIFY_URL` fails boot.
+3. After the deploy, `get-settings` (`GET /api/v1/notification/get-settings`) on each
+   environment lists `webpush` with `available: true`.
+
+## Behaviour
+
+- Push is per device and chosen per user; Telegram and push can both be on. Each device gets
+  at most one copy of a warning.
+- The push shows the full warning, whatever the App lock.
+- Signing out removes this device. A password change elsewhere shows the device as
+  "Signed out" until the user signs in again; a password reclaim deletes the user's devices.
+- Devices inactive for more than 90 days are deleted.
+- Design: `docs/superpowers/specs/2026-12-06-web-push-notifications-design.md`.
+
 ## Notes
 
 - The desktop app never offers web push; the key is ignored there.

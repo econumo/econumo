@@ -560,13 +560,19 @@ recipient has their own row, rule, range of hours (`notify_from`/`notify_to`, de
 Inbox switch (`notify_inbox`: off hides the list only), timezone, dismissal and message;
 the look-ahead is fixed at 3 days; a share revoked or
 made read-only resolves that member's rows. A warning needs two checks at least 4 minutes
-apart; it lands in the Inbox "Low balance" section and, when linked, as at most one Telegram
-message (an ambiguous send is never retried). External channels are chosen by the
-operator (`ECONUMO_NOTIFY_TELEGRAM_TOKEN`, `ECONUMO_NOTIFY_WEBPUSH_KEY`; the cloud will use web
-push, not Telegram). Notification copy is channel-neutral: a channel is named only in its own row and
+apart; it lands in the Inbox "Low balance" section and goes to the user's external channels:
+several per installation, chosen independently per user (Inbox, Telegram, web push); every
+connected destination (the Telegram chat, each push device) gets at most one copy per warning
+(an ambiguous send is never retried). Web push is per device, offered once per browser profile
+on the cloud (spec `2026-12-06-web-push-notifications-design.md`, guide `docs/webpush-setup.md`);
+the push carries the full warning whatever the App lock (owner decision: "Always show a full
+message, accept the risk"); explicit sign-out removes this device's push, a revoked session
+reads "Signed out", and devices inactive for 90 days are deleted. Operators choose the channels
+(`ECONUMO_NOTIFY_TELEGRAM_TOKEN`, `ECONUMO_NOTIFY_WEBPUSH_KEY`). Notification copy is
+channel-neutral: a channel is named only in its own row and
 messages (the Telegram message links the Inbox only while that user's Inbox switch is on).
 Telegram linking is a 6-digit code and
-needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it. Readonly
+needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it and delete push devices. Readonly
 users keep these settings and warnings.
 
 ### Transaction import (`internal/imports`)

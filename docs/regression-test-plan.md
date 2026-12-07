@@ -4483,12 +4483,14 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 
 Settings → Profile → Preferences → Notifications (`/settings/profile/notifications`). Telegram
 items need `ECONUMO_NOTIFY_TELEGRAM_TOKEN=<bot-token>` of a bot with no webhook (see
-`docs/telegram-setup.md`).
+`docs/telegram-setup.md`); push items need `ECONUMO_NOTIFY_WEBPUSH_KEY` and an `https://`
+`ECONUMO_URL` (see `docs/webpush-setup.md`). A "second device" is another browser profile or
+phone signed in as the same user.
 
 - [ ] 📱 The page shows, top to bottom: "Send notifications between [09:00 or 9 AM, in the browser's clock style]
       and [22:00 or 10 PM]" (time zone note under it), "What to notify about" with one
       "Low balance" toggle ("An account can't cover an upcoming payment"), then
-      "Channels" with an Inbox toggle and the Telegram row. The intro and the
+      "Channels" with an Inbox toggle, the Push notifications row (when a key is set) and the Telegram row. The intro and the
       time zone note name no channel ("... won't have enough money for an
       upcoming payment." / "In your time zone."). There is no look-ahead setting. The layout fits the phone without horizontal
       scrolling.
@@ -4561,8 +4563,59 @@ items need `ECONUMO_NOTIFY_TELEGRAM_TOKEN=<bot-token>` of a bot with no webhook 
 - [ ] Accounts the user can only read, deleted accounts and accounts in the
       user's hidden folders never produce a warning.
 - [ ] A readonly user can change these settings and still gets warnings.
-- [ ] Turning the Low balance toggle off stops new warnings and Telegram
-      messages.
+- [ ] Turning the Low balance toggle off stops new warnings and Telegram and
+      push messages.
+- [ ] 📱 Push, https server with a key, browser that supports push: the
+      Push notifications row shows "This device" with Turn on. Turn on asks for the
+      browser's permission, then shows "On" with Turn off; the same device then lists
+      on a second device with "Connected <date>". Turn off removes it from that list.
+      With the permission blocked in the browser, Turn on shows "Notifications are
+      blocked for Econumo in this browser ...".
+- [ ] 📱 A device that can push, has not asked yet and has not enabled push shows a one-line
+      prompt with Not now and Turn on, above the Low balance warnings in the Inbox (when there is
+      one) or on the Notifications page; Turn on enrols the device. The prompt shows once per
+      browser profile: after it has been shown it does not return after a reload, Not now or
+      turning push on and off. It never shows when the permission is already granted or denied.
+- [ ] 📱 iOS Safari in a normal tab: the Push row says "Add Econumo to your Home Screen to
+      get notifications on this iPhone." and offers no Turn on. Installed to the Home Screen,
+      the row offers Turn on.
+- [ ] 📱 Cold iOS Home Screen app (swiped away, phone locked): a warning arrives as a
+      notification with the title and the full message (account, payment, needed amount);
+      tapping it opens the app on that account's page.
+- [ ] 📱 With App lock on (Settings → Profile), the push still shows the full
+      message (owner decision: always the full warning, the lock does not apply to push); tapping
+      it opens the app, which asks for the PIN or pattern before showing anything.
+- [ ] Remove on another device's row in the list deletes that device (it
+      leaves the list on both devices) and no warning is pushed to it afterwards.
+- [ ] Telegram connected, two push devices on: a warning arrives once on Telegram and
+      once on each device, and not again on later checks. With a device removed or signed
+      out it gets nothing.
+- [ ] Explicit sign-out (online) removes this device: it disappears from the list on
+      another device at once, the browser's push subscription is dropped, and the next
+      warning is not delivered to it.
+- [ ] Two users on one browser, online: A signs out, B signs in; the next warning for
+      A is not delivered to that browser, and B's own push state (Turn on) is separate.
+- [ ] Password change (`update-password`) on a second device: the list shows this
+      device's row now reads "Signed out" and no push reaches it. Signing in again on this
+      device (permission still granted) re-enables it without Turn on; the row reads
+      "On".
+- [ ] Password reclaim (`reset-password`, `user:change-password`): this user's device rows
+      are gone for good. Signing in again and opening the app does not bring the device back
+      (no row, no push) until Turn on is pressed.
+- [ ] Rotating `ECONUMO_NOTIFY_WEBPUSH_KEY` and restarting: before a device opens the app its
+      row (on another device) reads "Needs to be turned on again" and no push reaches it;
+      opening the app on the device (permission granted) re-enrols it silently and the row
+      reads "On" again.
+- [ ] A device that stays inactive (signed out, expired or needing repair) for more than 90 days
+      is deleted by the server and leaves the list.
+- [ ] Plain-http server: with `ECONUMO_URL=http://...` the server refuses to boot while a
+      push key is set; without a key Settings shows no Push notifications row (only Inbox and
+      Telegram, if set), and sign-out works as usual. The same https server opened over plain
+      http (not a secure context) shows the row as "This browser can't show notifications."
+      with no Turn on.
+- [ ] Desktop app: no Push notifications row.
+- [ ] Boot with a leftover `ECONUMO_NOTIFY_URL` (non-empty) fails with an error naming
+      `ECONUMO_NOTIFY_TELEGRAM_TOKEN`.
 
 ## 13. Cross-cutting & platform
 
