@@ -4601,10 +4601,10 @@ the `/oauth/token` exchange. There is no app UI in this release.
 - [ ] The app routes (`get-app-list`, `issue-app-code`, `approve-app`, ...)
       called with a personal access token or an OAuth token answer 401 "Invalid
       access token".
-- [ ] A code from `issue-app-code` taken before `uninstall-app` (of an app
-      installed by address, or of an official app for this user) is refused at
-      `/oauth/token` afterwards (`invalid_grant`), and the app's earlier tokens
-      answer 401.
+- [ ] A code from `issue-app-code` taken before `uninstall-app` is refused at
+      `/oauth/token` afterwards: `invalid_grant` for an official app,
+      `invalid_client` for an app installed by address (its client is gone).
+      The app's earlier tokens answer 401.
 - [ ] A `write` app token answers 401 on `user/update-password`,
       `user/get-session-list`, `connection/generate-invite`,
       `import/suggest-match-text`, `transaction/suggest-import-columns` (both

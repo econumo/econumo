@@ -189,9 +189,8 @@ func TestAppRaces_PostgreSQL(t *testing.T) {
 	}
 }
 
-// Users of one global app mint codes concurrently: each holds the client's
-// share lock, so a write to the client row would make them queue on it or
-// deadlock.
+// Users of one global app mint codes concurrently while each holds the
+// client's share lock; none may wait on another or fail.
 func TestIssueAppCode_ConcurrentUsersOfAGlobalApp_PostgreSQL(t *testing.T) {
 	db := dbtest.New(t)
 	if db.Engine != "postgresql" {

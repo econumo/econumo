@@ -475,7 +475,7 @@ func (s *Service) SetAppOrder(ctx context.Context, userID, tokenID vo.Id, req mo
 			continue
 		}
 		for _, a := range apps {
-			if a.Client.ID.Equal(id) {
+			if a.Client.ID.Equal(id) && !s.inert(&a.Client) {
 				ids = append(ids, id.String())
 			}
 		}

@@ -295,16 +295,19 @@ func TestGuard_NumericLoopbackHostsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	hosts := []string{"2130706433", "0x7f.1", "127.1"}
-	get := func(resolver string) {
+	get := func(resolver string, blocked bool) {
 		t.Helper()
 		c := NewClient(Options{Timeout: 5 * time.Second})
 		for _, h := range hosts {
-			if _, _, err := Get(context.Background(), c, "http://"+net.JoinHostPort(h, port)+"/", "", 1024); !errors.Is(err, ErrBlockedAddress) {
+			_, _, err := Get(context.Background(), c, "http://"+net.JoinHostPort(h, port)+"/", "", 1024)
+			if err == nil || blocked && !errors.Is(err, ErrBlockedAddress) {
 				t.Errorf("%s resolver, %s: err = %v, want ErrBlockedAddress", resolver, h, err)
 			}
 		}
 	}
-	get("system")
+	// What the local DNS makes of these names is not this test's business:
+	// only that nothing reaches the loopback server.
+	get("system", false)
 	oldLookup := lookupIPAddr
 	lookupIPAddr = func(_ context.Context, host string) ([]net.IPAddr, error) {
 		if slices.Contains(hosts, host) {
@@ -313,7 +316,7 @@ func TestGuard_NumericLoopbackHostsRefused(t *testing.T) {
 		return nil, errors.New("unexpected host " + host)
 	}
 	t.Cleanup(func() { lookupIPAddr = oldLookup })
-	get("inet_aton")
+	get("inet_aton", true)
 	if n := hits.Load(); n != 0 {
 		t.Fatalf("the loopback server was reached %d times", n)
 	}
