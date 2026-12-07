@@ -1222,6 +1222,10 @@ navigation (single-pane vs sidebar).
       `Café`) reads correctly with a Russian browser too. A UTF-8 file with a
       BOM reads the same as without. A semicolon file whose memo cells are
       quoted over several lines with commas inside still splits on `;`.
+- [ ] Check lists the transactions newest first, rows of one day in file order
+      (also for a PDF statement whose sections come out of date order), and the
+      left-out rows after them in file order; the imported transactions are the
+      same whatever the display order.
 - [ ] Import with a broken row (bad date/amount) → Check counts it as skipped
       with the reason, the good rows import, and the result dialog lists the
       skipped rows by reason and original row number: the line the row starts

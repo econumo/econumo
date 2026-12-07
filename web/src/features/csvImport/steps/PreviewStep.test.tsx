@@ -151,18 +151,39 @@ it('a row shows only the names that will land on it, and a row with too many lab
   expect(importButton()).toHaveTextContent('Import 1 transaction')
 })
 
-it('rows that will be left out sit in the list in file order, with the reason and the line from the file', async () => {
+it('rows that will be left out follow the transactions in file order, with the reason and the line from the file', async () => {
   renderWizard(PROBLEMS)
   const user = userEvent.setup()
   await openCheck(user)
   expect(screen.getByText('2 will be skipped (No readable date: 1, No readable amount: 1)')).toBeInTheDocument()
   const items = listItems()
   expect(items).toHaveLength(9)
-  expect(items[2]).toHaveTextContent('Row 4: Cake')
-  expect(within(items[2]).getByText('No readable date')).toBeInTheDocument()
-  expect(within(items[2]).getByText('someday,-2.00,Cake')).toBeInTheDocument()
-  expect(items[5]).toHaveTextContent('Row 7: Nothing')
-  expect(within(items[5]).getByText('No readable amount')).toBeInTheDocument()
+  expect(items[7]).toHaveTextContent('Row 4: Cake')
+  expect(within(items[7]).getByText('No readable date')).toBeInTheDocument()
+  expect(within(items[7]).getByText('someday,-2.00,Cake')).toBeInTheDocument()
+  expect(items[8]).toHaveTextContent('Row 7: Nothing')
+  expect(within(items[8]).getByText('No readable amount')).toBeInTheDocument()
+})
+
+it('the list shows the newest first, a day in file order, and the upload keeps the file order', async () => {
+  const uploads = captureUploads()
+  const posted: string[] = []
+  server.use(
+    http.post('*/api/v1/account/create-account', async ({ request }) => ok({ item: { id: ((await request.json()) as { id: string }).id } })),
+    http.post('*/api/v1/transaction/import-transaction-list', async () => {
+      posted.push(await uploads[posted.length].text())
+      return ok({ imported: 5, skipped: 0, errors: {} })
+    }),
+  )
+  renderWizard('Date,Amount,Details\n2026-01-05,-1.00,Card fee\n2026-01-02,-2.00,Grocer\n2026-01-09,-3.00,Payment A\n2026-01-05,-4.00,Taxi\n2026-01-09,-5.00,Payment B\n')
+  const user = userEvent.setup()
+  await openCheck(user)
+  const order = listItems().map((li) => within(li).getAllByRole('button')[1].textContent)
+  expect(order).toEqual(['Payment A', 'Payment B', 'Card fee', 'Taxi', 'Grocer'])
+  await user.click(importButton())
+  await waitFor(() => expect(posted).toHaveLength(1))
+  const sent = posted[0].trim().split('\n').slice(1).map((line) => ['Card fee', 'Grocer', 'Payment A', 'Taxi', 'Payment B'].find((d) => line.includes(d)))
+  expect(sent).toEqual(['Card fee', 'Grocer', 'Payment A', 'Taxi', 'Payment B'])
 })
 
 it('a long file shows its first rows and every row that will be left out; the rest on request', async () => {

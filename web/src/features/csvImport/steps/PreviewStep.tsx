@@ -314,7 +314,14 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
   const summary = useMemo(() => summarize(rows), [rows])
   const [limit, setLimit] = useState(PAGE)
   const perRow = answers.account?.kind === 'column'
-  const visible = useMemo(() => rows.filter((row, i) => i < limit || row.status === 'skipped'), [rows, limit])
+  // newest first like the app's lists, a day in file order (a statement read by the AI comes in its own section order);
+  // rows left out follow in file order. Only what is shown moves: the upload keeps the file's order.
+  const ordered = useMemo(() => {
+    const ok = rows.filter((row) => row.status === 'ok')
+    ok.sort((a, b) => (a.date === b.date ? 0 : (a.date ?? '') < (b.date ?? '') ? 1 : -1))
+    return [...ok, ...rows.filter((row) => row.status !== 'ok')]
+  }, [rows])
+  const visible = useMemo(() => ordered.filter((row, i) => i < limit || row.status === 'skipped'), [ordered, limit])
   const existingNames = useMemo(() => existingCodes(writableAccounts(accounts, user?.id)), [accounts, user?.id])
   const count = summary.total - summary.skipped
 
