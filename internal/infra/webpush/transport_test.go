@@ -226,3 +226,36 @@ func TestTransport_ClosedServerIsTemporary(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// A push service with several public addresses is reached through the next
+// one when the first does not answer.
+func TestTransport_TriesTheNextCheckedAddress(t *testing.T) {
+	h := newHarness(t)
+	port := serverPort(t, h.srv.URL)
+	log := &dialLog{}
+	c := newClient(h.signer, h.clock.now, transportConfig{
+		resolve: fixedResolver("127.0.0.2", "127.0.0.1"),
+		allowed: func(a netip.Addr) bool { return a.IsLoopback() },
+		rootCAs: poolOf(h.srv),
+		timeout: 5 * time.Second,
+	}).(*client)
+	next := c.dial
+	c.dial = log.hook(func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if addr == "127.0.0.2:"+port {
+			return nil, errors.New("test: connection refused")
+		}
+		return next(ctx, network, addr)
+	})
+
+	m := h.message(time.Hour)
+	m.Endpoint = "https://example.com:" + port + "/push/x"
+	if err := c.Send(context.Background(), m); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if got := log.list(); len(got) != 2 || got[0] != "127.0.0.2:"+port || got[1] != "127.0.0.1:"+port {
+		t.Fatalf("dials %v", got)
+	}
+	if n := len(h.seen()); n != 1 {
+		t.Fatalf("%d requests", n)
+	}
+}

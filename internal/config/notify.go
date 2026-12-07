@@ -1,12 +1,10 @@
 package config
 
 import (
-	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"encoding/base64"
 	"errors"
-	"math/big"
 	"net/url"
 	"strings"
 	"time"
@@ -30,17 +28,12 @@ func ParseWebPushKey(raw string) (*ecdsa.PrivateKey, error) {
 	if err != nil || len(b) != 32 {
 		return nil, errors.New("ECONUMO_NOTIFY_WEBPUSH_KEY: expected 32 bytes as unpadded base64url (generate one with `econumo notify:webpush-key`)")
 	}
-	// NewPrivateKey rejects zero and values >= the curve order.
-	ek, err := ecdh.P256().NewPrivateKey(b)
+	// ParseRawPrivateKey rejects zero and values >= the curve order.
+	k, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), b)
 	if err != nil {
 		return nil, errors.New("ECONUMO_NOTIFY_WEBPUSH_KEY: not a valid P-256 private key")
 	}
-	curve := elliptic.P256()
-	x, y := curve.ScalarBaseMult(b)
-	return &ecdsa.PrivateKey{
-		PublicKey: ecdsa.PublicKey{Curve: curve, X: x, Y: y},
-		D:         new(big.Int).SetBytes(ek.Bytes()),
-	}, nil
+	return k, nil
 }
 
 func parseNotifyTelegramToken(raw string) (string, error) {

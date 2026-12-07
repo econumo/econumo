@@ -127,3 +127,32 @@ func TestSenderInstance(t *testing.T) {
 		t.Fatalf("id %q", id)
 	}
 }
+
+func TestSigner_DropsTokensPastRenewal(t *testing.T) {
+	key, _ := testKey(t)
+	now := time.Unix(1_800_000_000, 0)
+	s := NewSigner(key, "mailto:ops@example.test", func() time.Time { return now })
+	for _, aud := range []string{"https://a.example.net", "https://b.example.net"} {
+		if _, err := s.Authorization(aud); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now = now.Add(10 * time.Hour)
+	if _, err := s.Authorization("https://c.example.net"); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.cache) != 3 {
+		t.Fatalf("cache = %d entries, want 3 while every token is still reusable", len(s.cache))
+	}
+
+	now = now.Add(time.Hour)
+	if _, err := s.Authorization("https://d.example.net"); err != nil {
+		t.Fatal(err)
+	}
+	_, a := s.cache["https://a.example.net"]
+	_, b := s.cache["https://b.example.net"]
+	_, c := s.cache["https://c.example.net"]
+	if a || b || !c || len(s.cache) != 2 {
+		t.Fatalf("cache keys after renewal time: a=%v b=%v c=%v, %d entries", a, b, c, len(s.cache))
+	}
+}

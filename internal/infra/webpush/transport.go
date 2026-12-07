@@ -50,11 +50,22 @@ func (c *client) newTransport() *http.Transport {
 					return nil, errRefusedAddress
 				}
 			}
-			// Dial the checked address, not the name: a second resolution
+			// Dial the checked addresses, not the name: a second resolution
 			// reopens the window a rebinding answer needs. TLS still
 			// verifies the original host, which the transport keeps as
 			// ServerName.
-			return c.dial(ctx, network, net.JoinHostPort(ips[0].String(), port))
+			var lastErr error
+			for _, ip := range ips {
+				conn, err := c.dial(ctx, network, net.JoinHostPort(ip.String(), port))
+				if err == nil {
+					return conn, nil
+				}
+				lastErr = err
+				if ctx.Err() != nil {
+					break
+				}
+			}
+			return nil, lastErr
 		},
 		TLSClientConfig:        &tls.Config{RootCAs: c.cfg.rootCAs, MinVersion: tls.VersionTLS12},
 		TLSHandshakeTimeout:    10 * time.Second,

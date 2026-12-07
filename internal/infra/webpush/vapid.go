@@ -72,6 +72,13 @@ func (s *Signer) Authorization(audience string) (string, error) {
 	sig.R.FillBytes(raw[:32])
 	sig.S.FillBytes(raw[32:])
 	header := "vapid t=" + signingInput + "." + base64.RawURLEncoding.EncodeToString(raw) + ", k=" + s.pub
+	// Endpoints come and go with browsers, so a token that would never be
+	// reused is dropped instead of kept for an audience that may not return.
+	for a, c := range s.cache {
+		if !now.Before(c.exp.Add(-vapidRenewBefore)) {
+			delete(s.cache, a)
+		}
+	}
 	s.cache[audience] = cachedToken{header: header, exp: exp}
 	return header, nil
 }
