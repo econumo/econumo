@@ -436,8 +436,12 @@ password change elsewhere, a reclaim. On top of that:
   `remove-channel-device` for the remembered device with the outgoing token,
   unsubscribe the browser if its endpoint hash matches the remembered or
   pending enrollment (local, works offline), close this app's displayed
-  notifications, and forget the device. The `logout-user` request itself is
-  sent with the captured outgoing token.
+  notifications, and forget the device. Then the existing logout flow,
+  unchanged. Once the token is gone, a second local-only pass unsubscribes
+  the browser again if its hash matches this user's remembered or pending
+  enrollment and forgets that state (it catches an enrollment from another
+  tab that finished during the sign-out; that enrollment also sees the token
+  change and unsubscribes what it created).
 - Forced 401 logout: the interceptor clears the token only when the 401
   answered the CURRENT token (a late 401 for an earlier session changes
   nothing). Nothing push-specific runs; the device is kept and shows
@@ -514,6 +518,24 @@ visible until the user leaves that page, then never returns (the settings row
 remains).
 
 ## Accepted edge cases (from review)
+
+Accepted by the builder (Codex plan round 5), because each ends in a
+server row that is not delivered to (its subscription was unsubscribed, so
+the next send gets 410, or its session is dead), shown as "Not reachable" or
+"Needs to be turned on again", removable, and swept after 90 days; none
+delivers a notification to a device whose user signed out or turned push
+off:
+- a key rotation between a lost replacement answer and its replay leaves the
+  committed replacement listed until it ages out;
+- Turn off when the pending enrollment is over an hour old or its
+  subscription is gone removes the remembered device but can leave a
+  committed replacement listed; likewise an original add delayed in the
+  network past a Turn off that removed its retry;
+- a replay of the same subscription after a 410 or 403 confirms it in place
+  as active; the next send marks it again;
+- a Turn on in another tab that finishes during a sign-out can leave a
+  remembered device for that user; its session ends with the sign-out, and
+  the second local pass unsubscribes the browser.
 
 - A first Turn on whose answer was lost, and whose device was removed from
   another device within the hour before this device replayed it, comes back
