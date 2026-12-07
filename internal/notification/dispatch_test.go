@@ -3,6 +3,8 @@ package notification_test
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"maps"
 	"strings"
 	"sync"
 	"testing"
@@ -86,8 +88,9 @@ type dispatchEnv struct {
 	onFence map[int]func()
 	// gen is the lease generation the env dispatches under.
 	gen int64
-	// finishErr fails the service's non-pending FinishDelivery writes for a
-	// destination, standing in for an outcome write that keeps failing.
+	// finishErr fails the service's writes of a send outcome (sent, failed,
+	// unknown) for a destination, standing in for an outcome write that keeps
+	// failing.
 	finishErr map[vo.Id]error
 }
 
@@ -98,7 +101,8 @@ type hookedRepo struct {
 }
 
 func (r hookedRepo) FinishDelivery(ctx context.Context, d model.Delivery) error {
-	if err := r.e.finishErr[d.DestinationID]; err != nil && d.Status != model.DeliveryPending {
+	outcome := d.Status == model.DeliverySent || d.Status == model.DeliveryFailed || d.Status == model.DeliveryUnknown
+	if err := r.e.finishErr[d.DestinationID]; err != nil && outcome {
 		return err
 	}
 	return r.Repository.FinishDelivery(ctx, d)
@@ -972,22 +976,129 @@ func TestDispatch_FailingWriteDoesNotBlockOthers(t *testing.T) {
 	})
 }
 
+// A send the sender chose not to make waits for the deadline: no attempt is
+// counted, the previous attempt's error kind is cleared and nothing is logged.
 func TestDispatch_NotAttemptedWaitsUntilDeadline(t *testing.T) {
-	logs := captureWarnings(t)
 	e := newDispatchEnv(t)
-	sender := &pushSender{errs: map[string]error{"d": notification.ErrSendNotAttempted}}
+	sender := &pushSender{errs: map[string]error{"d": notification.ErrSendTemporary}}
 	e.svc.UseSenderForTest(sender)
 	e.connectDevice(testPush, "d")
 	e.shortOfRent()
 	n := e.promote()
-
 	e.dispatch(e.at(2026, 12, 5, 10, 6))
+	if d := e.delivery(n.ID); d.Status != model.DeliveryPending || d.ErrorKind != "temporary" || d.Attempts != 1 {
+		t.Fatalf("delivery after a temporary failure = %+v", d)
+	}
+
+	logs := captureWarnings(t)
+	sender.mu.Lock()
+	sender.errs["d"] = notification.ErrSendNotAttempted
+	sender.mu.Unlock()
+	e.dispatch(e.at(2026, 12, 5, 10, 7))
 	d := e.delivery(n.ID)
-	if sender.attempts() != 1 || d.Status != model.DeliveryPending || d.Attempts != 0 || !d.NextAttemptAt.Equal(n.ActivatedAt.Add(24*time.Hour)) {
+	if sender.attempts() != 2 || d.Status != model.DeliveryPending || d.Attempts != 1 || d.ErrorKind != "" ||
+		!d.NextAttemptAt.Equal(n.ActivatedAt.Add(24*time.Hour)) {
 		t.Fatalf("attempts=%d delivery=%+v, want pending until the deadline", sender.attempts(), d)
 	}
 	if got := countMessage(logs.warnings(), "notification send failed"); got != 0 {
 		t.Fatalf("send failure warnings = %d, want 0", got)
+	}
+}
+
+// A row parked behind an outcome that is never written ends at its
+// lifetime instead of being parked for good.
+func TestDispatch_ParkedRowExpiresAtItsLifetime(t *testing.T) {
+	e := newDispatchEnv(t)
+	sender := &pushSender{}
+	e.svc.UseSenderForTest(sender)
+	x := e.connectDevice(testPush, "x")
+	e.finishErr[x.ID] = errors.New("write for x fails")
+	e.shortOfRent()
+	e.addTx(model.TransactionTypeExpense, "10", date(2026, 12, 8), date(2026, 12, 1))
+	e.reconcile(e.at(2026, 12, 5, 10, 0))
+	e.reconcile(e.at(2026, 12, 5, 10, 5))
+
+	at := e.at(2026, 12, 5, 10, 6)
+	e.dispatch(at)
+	var parked vo.Id
+	for _, n := range e.rows() {
+		if d := e.deliveryTo(n.ID, x.ID); d.Status == model.DeliveryPending && d.NextAttemptAt.Equal(at.Add(time.Minute)) {
+			parked = n.ID
+		}
+	}
+	if parked.IsZero() || sender.sentTo("x") != 1 {
+		t.Fatalf("parked = %v, sent = %d", parked, sender.sentTo("x"))
+	}
+
+	e.dispatch(e.at(2026, 12, 5, 22, 0).Add(-time.Minute))
+	if d := e.deliveryTo(parked, x.ID); d.Status != model.DeliveryPending {
+		t.Fatalf("parked delivery inside its lifetime = %+v", d)
+	}
+	e.dispatch(e.at(2026, 12, 6, 10, 5))
+	if d := e.deliveryTo(parked, x.ID); d.Status != model.DeliverySkipped || d.ErrorKind != "expired" || d.Attempts != 0 {
+		t.Fatalf("parked delivery past its lifetime = %+v", d)
+	}
+	if sender.sentTo("x") != 1 {
+		t.Fatalf("sent = %d, want 1", sender.sentTo("x"))
+	}
+}
+
+// statusErr is a send error that carries an HTTP status.
+type statusErr struct {
+	code  int
+	class error
+}
+
+func (e statusErr) Error() string   { return "push: status" }
+func (e statusErr) Unwrap() error   { return e.class }
+func (e statusErr) HTTPStatus() int { return e.code }
+
+// attrHandler records the attributes of each WARN line by message.
+type attrHandler struct {
+	mu    sync.Mutex
+	lines map[string][]map[string]any
+}
+
+func (h *attrHandler) Enabled(context.Context, slog.Level) bool { return true }
+func (h *attrHandler) Handle(_ context.Context, r slog.Record) error {
+	if r.Level < slog.LevelWarn {
+		return nil
+	}
+	attrs := map[string]any{}
+	r.Attrs(func(a slog.Attr) bool {
+		attrs[a.Key] = a.Value.Any()
+		return true
+	})
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.lines[r.Message] = append(h.lines[r.Message], attrs)
+	return nil
+}
+func (h *attrHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h *attrHandler) WithGroup(string) slog.Handler      { return h }
+
+// A non-Telegram send failure logs only the destination, the outcome class
+// and the HTTP status; a forbidden answer fails the delivery as permanent.
+func TestDispatch_PushFailureWarnCarriesOnlyClassAndStatus(t *testing.T) {
+	logs := &attrHandler{lines: map[string][]map[string]any{}}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(logs))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	e := newDispatchEnv(t)
+	sender := &pushSender{errs: map[string]error{"d": statusErr{code: 403, class: notification.ErrSendForbidden}}}
+	e.svc.UseSenderForTest(sender)
+	dest := e.connectDevice(testPush, "d")
+	e.shortOfRent()
+	n := e.promote()
+
+	e.dispatch(e.at(2026, 12, 5, 10, 6))
+	if d := e.delivery(n.ID); d.Status != model.DeliveryFailed || d.ErrorKind != "permanent" || d.Attempts != 1 {
+		t.Fatalf("delivery = %+v", d)
+	}
+	lines := logs.lines["notification send failed"]
+	want := map[string]any{"destination_id": dest.ID.String(), "err_type": "forbidden", "http_status": int64(403)}
+	if len(lines) != 1 || !maps.Equal(lines[0], want) {
+		t.Fatalf("warn lines = %v, want one %v", lines, want)
 	}
 }
 

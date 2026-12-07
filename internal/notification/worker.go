@@ -31,8 +31,8 @@ const (
 var workerBackoff = []time.Duration{5 * time.Second, 30 * time.Second, time.Minute, 5 * time.Minute}
 
 // Worker runs the reconciler, the dispatchers, their maintenance and the
-// Telegram poller while
-// this process holds the worker lease, so only one process per database does.
+// Telegram poller while this process holds the worker lease, so only one
+// process per database does.
 type Worker struct {
 	svc    *Service
 	lease  Lease

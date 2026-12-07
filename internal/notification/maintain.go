@@ -9,7 +9,6 @@ import (
 // provider's expired claims into unknown. It runs whether or not any sender
 // is configured, so a claim left by a provider no longer offered still ends.
 func (s *Service) MaintainOnce(ctx context.Context, now time.Time, lease LeaseHold) error {
-
 	if err := s.retryOutcomes(ctx, lease); err != nil {
 		return err
 	}

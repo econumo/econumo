@@ -175,7 +175,7 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance strin
 		stop = true
 	case errors.Is(sendErr, ErrSendNotAttempted):
 		o.d.Attempts--
-		o.d.Status, o.d.NextAttemptAt = model.DeliveryPending, job.msg.Deadline
+		o.d.Status, o.d.NextAttemptAt, o.d.ErrorKind = model.DeliveryPending, job.msg.Deadline, ""
 		warn = false
 	case errors.Is(sendErr, ErrSendForbidden):
 		o.d.Status, o.d.ErrorKind, o.effect = model.DeliveryFailed, "permanent", effectBumpFailures
@@ -252,7 +252,9 @@ func sendErrType(err error) string {
 
 // park moves a delivery whose destination still has an unwritten outcome
 // off the head of the due list without a send, so that outcome's effect
-// lands first and the rows behind it are not held up.
+// lands first and the rows behind it are not held up. A row past its
+// lifetime is skipped instead, so an outcome that never gets written does
+// not keep it parked for good.
 func (s *Service) park(ctx context.Context, d model.Delivery, now time.Time, lease LeaseHold) error {
 	claimID := vo.NewId().String()
 	return s.tx.WithTx(ctx, func(ctx context.Context) error {
@@ -264,6 +266,16 @@ func (s *Service) park(ctx context.Context, d model.Delivery, now time.Time, lea
 			return err
 		}
 		d.ClaimID, d.Status, d.NextAttemptAt = claimID, model.DeliveryPending, now.Add(parkRecheck)
+		n, err := s.repo.Get(ctx, d.NotificationID)
+		var nf *errs.NotFoundError
+		switch {
+		case errors.As(err, &nf):
+			d.Status, d.ErrorKind = model.DeliverySkipped, "gone"
+		case err != nil:
+			return err
+		case n.ActivatedAt == nil || !now.Before(n.ActivatedAt.Add(deliveryLifetime)):
+			d.Status, d.ErrorKind = model.DeliverySkipped, "expired"
+		}
 		return s.repo.FinishDelivery(ctx, d)
 	})
 }

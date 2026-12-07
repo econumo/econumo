@@ -76,7 +76,8 @@ func (e *dispatchEnv) connectDevice(provider, address string) model.Destination 
 }
 
 // Two devices of one user get one delivery each, and each outcome is its
-// own: the phone's success and the laptop's 403 do not touch each other.
+// own: the phone's success and the laptop's gone answer do not touch each
+// other.
 func TestDispatch_SeveralDestinationsDeliverIndependently(t *testing.T) {
 	e := newDispatchEnv(t)
 	sender := &pushSender{errs: map[string]error{"laptop": notification.ErrSendGone}}
