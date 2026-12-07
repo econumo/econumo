@@ -16,6 +16,7 @@ import { useLauncherOverrides } from './launcherStore'
 import { FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX } from './protocol'
 
 vi.mock('@/api/apps', () => ({ issueAppCode: vi.fn() }))
+vi.mock('@/api/user', () => ({ getUserData: () => new Promise(() => {}) }))
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
   trackEvent: vi.fn(),
@@ -63,9 +64,11 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function makeClient(): QueryClient {
+function makeClient(seedUser = true): QueryClient {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  client.setQueryData(['user'], { id: 'u1' })
+  if (seedUser) {
+    client.setQueryData(['user'], { id: 'u1' })
+  }
   return client
 }
 
@@ -210,6 +213,34 @@ test('recording the same session user is not a session change', () => {
   localStorage.setItem('sessionUserId', 'u2')
   storageEvent('sessionUserId', 'u1', 'u2')
   expect(document.querySelector('iframe')).toBeNull()
+})
+
+test('with the user still loading, recording the session user keeps the frame and the apps cache', () => {
+  localStorage.removeItem('sessionUserId')
+  const client = makeClient(false)
+  client.setQueryData(['apps'], [app])
+  renderHost({}, { client })
+  localStorage.setItem('sessionUserId', 'u1')
+  storageEvent('sessionUserId', null, 'u1')
+  expect(frameEl()).toBeInTheDocument()
+  expect(client.getQueryData(['apps'])).toEqual([app])
+  expect(screen.queryByText('You signed in or out in another tab.')).toBeNull()
+})
+
+test('a lock taken and lifted while a code is pending still posts nothing', async () => {
+  signInWithLock()
+  initAppLock()
+  unlock()
+  renderHost()
+  const post = spyPost()
+  fromFrame({ type: 'ready' })
+  fromFrame({ type: 'authorize', codeChallenge: C1 })
+  post.mockClear()
+  act(() => lock())
+  act(() => unlock())
+  pending[0].resolve({ code: 'k' })
+  await flush()
+  expect(post).not.toHaveBeenCalled()
 })
 
 test('posts theme and language changes after init', async () => {

@@ -152,7 +152,8 @@ export function AppFrameHost({ app, surface, path, onAppRoute, onRefusal, classN
 
   function sessionChangedSinceMount(): boolean {
     const userId = getSessionUserId()
-    return getToken() !== mount.token || (userId !== null && userId !== latest.current.mountUserId)
+    const mountUserId = latest.current.mountUserId
+    return getToken() !== mount.token || (userId !== null && mountUserId !== null && userId !== mountUserId)
   }
 
   function liveBinding(): FrameBinding | null {
