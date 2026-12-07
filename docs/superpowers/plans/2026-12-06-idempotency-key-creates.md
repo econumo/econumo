@@ -44,14 +44,16 @@ Out of scope (follow-up issue): creates whose body id IS the entity id and never
 `create-budget` (`id`), `clone-budget` (`newId`), budget `create-folder`, `create-envelope`,
 `create-import-rule`.
 
-## Decisions to confirm
+## Decisions (confirmed by Dmitry 2026-12-06)
+
+Task 6 (the table drop) ships as a follow-up PR after this one has run on edge.
 
 1. Body `id` on these creates, post-recurring and onboarding steps: **ignored, no end date.** The
    decoder ignores unknown fields (`httpx/decode.go`), so old clients keep working. Clients older
    than #458 (no key) lose double-submit protection.
-2. **Table drop: now, or one deploy later?** Production follows `edge`; once dropped, the previous
-   binary fails every create, so no rollback. Recommended: drop in a follow-up PR after this one
-   has run on edge for a few days (Task 6 split out).
+2. **Table drop one deploy later**, in a follow-up PR: production follows `edge`, and once dropped
+   the previous binary fails every create, so there is no rollback. This PR stops writing the
+   table but keeps it.
 3. create-comment: **server mints the comment id** (wire change: response id ≠ request id).
 4. Onboarding steps: **drop the claim**, keep "step done" → 200 with the current user.
 5. post-recurring: **Idempotency-Key only**; `refusePostOfCompleted` becomes `errCompleted()`
@@ -143,15 +145,19 @@ onboarding DTOs, their tests.
 - [ ] Step 3: CLAUDE.md: API conventions (key is the only create dedup, body ids ignored, MCP unguarded, pinned list), onboarding ("operation-id claim"), Recurring ("idempotent on the client transaction id"). Regression plan: comment retry, onboarding replay, recurring double tap, suggested payee after a lost answer.
 - [ ] Step 4: `make go-lint` and the two parity suites PASS; commit.
 
-### Task 6: Remove the guard and drop the table (this PR or the follow-up, per Decision 2)
+### Task 6a (this PR): Remove the guard code, keep the table
 
 **Files:** delete `internal/infra/operation/`, `port.OperationGuard` in
-`internal/shared/port/port.go`, `internal/infra/storage/sqlc/query/{sqlite,pgsql}/operations.sql`;
-create `internal/infra/storage/migrations/{sqlite,pgsql}/20261207000000.sql`.
+`internal/shared/port/port.go`, `internal/infra/storage/sqlc/query/{sqlite,pgsql}/operations.sql`.
 
-- [ ] Step 1: migration `DROP TABLE IF EXISTS operation_requests_ids;` (check for indexes/FKs first); `sqlc generate`.
-- [ ] Step 2: check `data:import-sqlite` from a SQLite file that still has the table (it must skip or tolerate it).
-- [ ] Step 3: `go build ./... && go test ./internal/infra/... ./internal/test/archtest/`; upgrade suite in CI; commit.
+- [ ] Step 1: delete; `sqlc generate`; the table stays, so the previous binary still runs against the new schema.
+- [ ] Step 2: `go build ./... && go test ./internal/infra/... ./internal/test/archtest/`; commit.
+
+### Task 6b (follow-up PR, after edge has run this one): Drop the table
+
+- [ ] Migration `internal/infra/storage/migrations/{sqlite,pgsql}/<next version>.sql`: `DROP TABLE IF EXISTS operation_requests_ids;` (check indexes/FKs first).
+- [ ] `data:import-sqlite` from a SQLite file that still has the table must tolerate it.
+- [ ] Upgrade suite in CI.
 
 ### Task 7: SPA
 
