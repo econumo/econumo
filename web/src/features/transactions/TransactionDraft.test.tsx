@@ -104,7 +104,8 @@ afterEach(() => {
   server.events.removeAllListeners()
 })
 
-const USER_DATA_READS = ['/api/v1/user/get-user-data', '/api/v1/oauth/get-identity-list']
+// the folder list too: hidden-folder accounts are offered only to a search
+const USER_DATA_READS = ['/api/v1/user/get-user-data', '/api/v1/oauth/get-identity-list', '/api/v1/account/get-folder-list']
 const expectNoWrites = () => {
   expect(requests.filter((r) => r.method !== 'GET')).toEqual([])
   expect(requests.filter((r) => !USER_DATA_READS.includes(r.path))).toEqual([])
@@ -360,4 +361,30 @@ it('Undo edit is not offered for a row without an edit', async () => {
   renderDraft()
   await openHeading()
   expect(screen.queryByRole('button', { name: 'Undo edit' })).not.toBeInTheDocument()
+})
+
+it('a row of 0 saves when its amount is left as it is', async () => {
+  const user = userEvent.setup()
+  const { onSave } = renderDraft({ initial: { ...initial, amount: '0' } })
+  await openHeading()
+  await user.clear(screen.getByLabelText('Notes'))
+  await user.type(screen.getByLabelText('Notes'), 'Fee waived')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(onSave).toHaveBeenCalledTimes(1)
+  expect(onSave.mock.calls[0][0]).toMatchObject({ amount: '0', description: 'Fee waived' })
+  expectNoWrites()
+})
+
+it('offers a hidden-folder account only to a search of three characters', async () => {
+  const user = userEvent.setup()
+  renderDraft({ accounts: fixtureAccounts as AccountDto[] })
+  await openHeading()
+  await waitForCreateRight()
+  await user.click(screen.getByRole('combobox', { name: 'account' }))
+  await screen.findByRole('option', { name: /Bank/ })
+  // the folder list arrives on its own request
+  await waitFor(() => expect(screen.queryByRole('option', { name: /Under the mattress/ })).not.toBeInTheDocument())
+  await user.keyboard('und')
+  expect(await screen.findByRole('option', { name: /Under the mattress.*Hidden folder/ })).toBeInTheDocument()
+  expectNoWrites()
 })

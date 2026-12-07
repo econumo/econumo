@@ -87,7 +87,8 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
   const accountPageId = useMatch('/account/:id')?.params.id ?? null
   // a draft brings its own accounts and lists
   const { data: accounts = [] } = useAccounts(!draft)
-  const { data: folders = [] } = useFolders(!draft)
+  // a draft reads the folders too (a cached read): its hidden-folder accounts follow the same search rule
+  const { data: folders = [] } = useFolders()
   const { data: queriedCategories = [] } = useCategories(!draft)
   const { data: queriedPayees = [] } = usePayees(!draft)
   const { data: queriedTags = [] } = useTags(!draft)
@@ -115,7 +116,7 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
   const [draftInitial] = useState(() => (draft ? draftFormState(draft.initial) : undefined))
   const { form, patch, setType, account, accountRecipient, recomputeRecipientAmount, swapAccounts } = useTransactionForm(
     params,
-    draft ? draft.accounts : visibleAccountsFirst(accounts, folders),
+    visibleAccountsFirst(draft ? draft.accounts : accounts, folders),
     routeAccountId ?? null,
     draftInitial,
   )
@@ -162,7 +163,7 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
     }
   }, [ownerId, categories, payees, tags, labels, form, patch])
 
-  const hiddenAccountIds = hiddenFolderAccountIds(accounts, folders)
+  const hiddenAccountIds = hiddenFolderAccountIds(draft ? draft.accounts : accounts, folders)
   // a transfer needs two accounts the user can write to, outside hidden folders;
   // an existing transfer keeps its type, even after trying another one, so it stays editable
   const wasTransfer = (params.transaction ?? params.postRecurring)?.type === 'transfer'
@@ -312,8 +313,8 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
     const amountError = amountErrors(form.amount, true)
     if (amountError) {
       next.amount = amountError
-    } else if (draft && Number(evaluatedAmount(form.amount)) <= 0) {
-      // the type carries the sign, so a draft's amount is a magnitude
+    } else if (draft && form.amount !== draft.initial.amount && Number(evaluatedAmount(form.amount)) <= 0) {
+      // the type carries the sign, so a typed draft amount is a magnitude; a row of 0 left as it is saves
       next.amount = t('common.validation.invalid_number')
     }
     if (isTransfer && !form.accountRecipientId) {
@@ -539,7 +540,7 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
                 draft
                   ? [
                       ...(draft.keepAccount ? [{ value: KEEP_ACCOUNT, label: draft.keepAccount.label }] : []),
-                      ...draft.accounts.map(accountToOption),
+                      ...visibleAccountsFirst(draft.accounts, folders).map(accountToOption),
                     ]
                   : accounts.map(accountToOption)
               }
