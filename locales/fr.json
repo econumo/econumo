@@ -368,6 +368,11 @@
         "message": "Non terminée",
         "restore": "Restaurer"
       },
+      "row_edit": {
+        "header": "Modifier la ligne",
+        "undo": "Annuler la modification",
+        "new_mark": "Nouveau"
+      },
       "form": {
         "date": {
           "label": "Date"

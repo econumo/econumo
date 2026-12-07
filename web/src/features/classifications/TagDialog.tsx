@@ -34,9 +34,11 @@ interface TagDialogProps {
   onCreated?: (kind: ClassificationKind, item: { id: string }) => void
   /** create only this kind, with no tag/label choice */
   fixedKind?: ClassificationKind
+  /** hands the typed name back instead of creating it: nothing is sent */
+  onPendingName?: (kind: ClassificationKind, name: string) => void
 }
 
-export function TagDialog({ open, item, onClose, accountId, ownerUserId, onCreated, fixedKind }: TagDialogProps) {
+export function TagDialog({ open, item, onClose, accountId, ownerUserId, onCreated, fixedKind, onPendingName }: TagDialogProps) {
   const { t } = useTranslation()
   const online = useOnline()
   const { data: user } = useUserData()
@@ -88,7 +90,10 @@ export function TagDialog({ open, item, onClose, accountId, ownerUserId, onCreat
     // Both kinds share one name namespace, so the server rejects a name the OTHER
     // kind already holds — a rejection the client cannot predict from this form.
     const onError = (err: unknown) => setError(apiErrorMessage(err))
-    if (item) {
+    if (onPendingName && !item) {
+      onPendingName(kind, name.trim())
+      onClose()
+    } else if (item) {
       // Kind is immutable once saved, so an edit always targets the row's own kind.
       const mutation = item.kind === 'tag' ? updateTag : updateLabel
       mutation.mutate({ id: item.id, name }, { onSuccess: onClose, onError })
@@ -161,7 +166,7 @@ export function TagDialog({ open, item, onClose, accountId, ownerUserId, onCreat
           <Button type="button" variant="secondary" onClick={onClose}>
             {t('common.button.cancel.label')}
           </Button>
-          <Button type="submit" disabled={!online}>{isNew ? t('common.button.create.label') : t('common.button.update.label')}</Button>
+          <Button type="submit" disabled={!online && !onPendingName}>{isNew ? t('common.button.create.label') : t('common.button.update.label')}</Button>
         </div>
       </form>
     </ResponsiveDialog>

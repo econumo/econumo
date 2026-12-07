@@ -368,6 +368,11 @@
         "message": "Niedokończona",
         "restore": "Przywróć"
       },
+      "row_edit": {
+        "header": "Edytuj wiersz",
+        "undo": "Cofnij zmiany",
+        "new_mark": "Nowe"
+      },
       "form": {
         "date": {
           "label": "Data"

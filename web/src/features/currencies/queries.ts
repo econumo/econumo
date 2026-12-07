@@ -5,12 +5,12 @@ import type { Id } from '@/api/types'
 import { queryKeys, ONE_DAY } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 
-export function useCurrencies() {
-  return useQuery({ queryKey: queryKeys.currencies, queryFn: currencyApi.getCurrencyList, staleTime: ONE_DAY })
+export function useCurrencies(enabled = true) {
+  return useQuery({ queryKey: queryKeys.currencies, queryFn: currencyApi.getCurrencyList, staleTime: ONE_DAY, enabled })
 }
 
-export function useCurrencyRates() {
-  return useQuery({ queryKey: queryKeys.currencyRates, queryFn: currencyApi.getCurrencyRateList, staleTime: ONE_DAY })
+export function useCurrencyRates(enabled = true) {
+  return useQuery({ queryKey: queryKeys.currencyRates, queryFn: currencyApi.getCurrencyRateList, staleTime: ONE_DAY, enabled })
 }
 
 export function useCreateCurrency() {

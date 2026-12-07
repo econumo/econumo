@@ -245,6 +245,8 @@ export interface ClassificationChip {
   name: string
   icon: string
   checked: boolean
+  /** a short mark shown after the name (e.g. "New") */
+  note?: string
 }
 
 interface ClassificationRow {
@@ -314,8 +316,8 @@ export function canChangeAccountData(account: AccountDto | undefined, myUserId: 
   return account.sharedAccess.some((access) => access.user.id === myUserId && access.role === 'admin')
 }
 
-export function useTransactionForm(params: OpenTransactionParams, accounts: AccountDto[], routeAccountId: Id | null) {
-  const [form, setForm] = useState<TransactionFormState>(() => initialFormState(params, accounts, routeAccountId))
+export function useTransactionForm(params: OpenTransactionParams, accounts: AccountDto[], routeAccountId: Id | null, initial?: TransactionFormState) {
+  const [form, setForm] = useState<TransactionFormState>(() => initial ?? initialFormState(params, accounts, routeAccountId))
   const patch = (partial: Partial<TransactionFormState>) => setForm((prev) => ({ ...prev, ...partial }))
 
   const account = useMemo(() => accounts.find((a) => a.id === form.accountId), [accounts, form.accountId])

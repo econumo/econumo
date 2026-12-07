@@ -368,6 +368,11 @@
         "message": "未完成",
         "restore": "恢复"
       },
+      "row_edit": {
+        "header": "编辑行",
+        "undo": "撤销编辑",
+        "new_mark": "新"
+      },
       "form": {
         "date": {
           "label": "日期"

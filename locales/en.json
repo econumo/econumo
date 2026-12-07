@@ -368,6 +368,11 @@
         "message": "Unfinished",
         "restore": "Restore"
       },
+      "row_edit": {
+        "header": "Edit row",
+        "undo": "Undo edit",
+        "new_mark": "New"
+      },
       "form": {
         "date": {
           "label": "Date"
