@@ -30,7 +30,7 @@ Two steps were agreed:
 - An app has three surfaces: a **launcher** (sidebar entry), a **page** (frame) and a
   **settings** view (frame).
 - The launcher is drawn by Econumo, never framed: the logo, the name, an optional short
-  text, and the number of the app's notifications on the logo. Tapping it loads the app's
+  text, and a dot on the logo while the app has notifications waiting. Tapping it loads the app's
   frame.
 - When a user connects an app, the app asks for access: **read-only or full write**. Start
   with these two levels; move to per-area permissions later.
@@ -50,8 +50,8 @@ Two steps were agreed:
   included; the user is shown each write and a daily summary of reads.
 - An app can send the user notifications, delivered through the channels the user set up
   for Econumo's own notifications. On that app's settings page in Econumo the user controls
-  two things separately: whether the app's notifications are sent, and whether their number
-  is shown on the launcher.
+  two things separately: whether the app's notifications are sent, and whether the dot is
+  shown on the launcher.
 - Shares are created from inside Econumo (share's page surface).
 - An app uses its own token. The frame is given something by the shell that the app
   validates on its end; the choice made is a one-time code the app redeems with Econumo
@@ -380,19 +380,20 @@ and a leased worker that delivers inside the user's time range).
   default:
   - "Send notifications": the app's notifications appear in the Inbox and go to the
     external channel. Off: they do neither, and that app's entries leave the Inbox.
-  - "Show the number on the icon": the launcher shows how many notifications the app has
-    waiting. Off: no number.
+  - "Show a dot on the icon": the launcher shows a dot while the app has notifications
+    waiting. Off: no dot.
   A notification is stored while either switch is on, and dropped when both are off. In
   every case the route answers the app the same way, so an app cannot tell what the user
   chose and nag about it. The Notifications page lists the apps that may notify, each
   linking to its switches.
-- **The number on the launcher.** It is the count of the app's notifications that are not
-  dismissed, withdrawn or expired, computed by Econumo and returned with `get-app-list`:
-  a small badge on the logo's corner, "9+" above nine, in the sidebar row, the phone tile
-  and the rail. It replaces the app-pushed mark of earlier drafts: an app raises the number
-  by sending a notification and lowers it with `clear-app-notification`, typically when the
-  user has seen the thing inside the app. Dismissing in the Inbox lowers it too. With
-  sending off and the number on, the app's own page is where the user reads them.
+- **The dot on the launcher.** Shown while the app has at least one notification that is
+  not dismissed, withdrawn or expired; Econumo computes it and returns it with
+  `get-app-list` as a boolean. It is a dot on the logo's corner, the same as the update dot
+  on Settings, in the sidebar row, the phone tile and the rail. No number. It replaces the
+  app-pushed mark of earlier drafts: an app lights it by sending a notification and puts
+  it out with `clear-app-notification`, typically when the user has seen the thing inside
+  the app. Dismissing in the Inbox puts it out too. With sending off and the dot on, the
+  app's own page is where the user reads them.
 - **Asked for up front.** The manifest gains `"notifications": true`; only such an app may
   send, and the approval screen then adds "Send you notifications". A manifest refresh
   that turns it on asks the user again, like an access change.
@@ -422,7 +423,7 @@ and a leased worker that delivers inside the user's time range).
 
 | Route | Purpose |
 |---|---|
-| `GET get-app-list` | the caller's apps (global and own): id, localized name and description, logo (Econumo's copy, inline as a data URL) or icon, origin, surfaces, launcher text and notification count, access, `isGlobal`, `isInstalled`, `isApproved` |
+| `GET get-app-list` | the caller's apps (global and own): id, localized name and description, logo (Econumo's copy, inline as a data URL) or icon, origin, surfaces, launcher text and notification dot, access, `isGlobal`, `isInstalled`, `isApproved` |
 | `POST preview-app` | fetch a manifest from an address and return it; stores nothing |
 | `POST install-app` | by address: fetch again, refuse if origin or access differ from what was previewed, store the client and its approved install record. By id: put a global app back |
 | `POST update-app` | refetch an app's manifest now ("Check for updates"; user-installed apps, owner only) |
@@ -476,7 +477,7 @@ and a leased worker that delivers inside the user's time range).
   no total. Absent when the user has no installed apps.
   - Desktop: each app is a row like an account row: the logo in the 36px square, the name,
     and the pushed text on the second line where a balance sits (one line, truncated; the
-    row is one line when there is no text). The notification count is a badge on the logo's
+    row is one line when there is no text). The notification dot sits on the logo's
     corner. The open
     app's row has the selected-account look.
   - Phone (the sidebar is the home screen): each app is a tile in the same grid as account
@@ -485,9 +486,9 @@ and a leased worker that delivers inside the user's time range).
     separator, with the dot; name and text in the tooltip. Collapsing the Apps group does
     not remove them from the rail.
   - Order is the user's, set by dragging on Settings → Apps (the existing `SortableList`),
-    stored in a user option; new apps go to the end. A badge never reorders.
+    stored in a user option; new apps go to the end. A dot never reorders.
   - Every launcher is Econumo's own component; nothing in it comes from the app but the
-    name, the logo copy, the text and the count Econumo computes.
+    name, the logo copy, the text and the dot Econumo computes.
 - **Page.** `/apps/:appId/*` renders, inside the normal layout, a slim Econumo header (the
   app's logo and name, a gear linking to its settings page; on phones also the usual back
   arrow) and the frame filling the rest. The rest of the
@@ -543,9 +544,9 @@ This goes in `docs/apps.md`.
 
 - The text is pushed by the app: its server calls `set-app-launcher` with its
   own token whenever it changes, and Econumo stores it per user and app (on the install
-  record). `get-app-list` returns it with the notification count, so the sidebar makes no request to
+  record). `get-app-list` returns it with the notification dot, so the sidebar makes no request to
   any app, shows both offline from the cached list, and shows nothing before approval. The
-  SPA refetches the list on the Inbox's schedule so the count stays current.
+  SPA refetches the list on the Inbox's schedule so the dot stays current.
 - Time-based text ("Dinner tonight") is the app's job to refresh on its own schedule.
 - An open frame's `launcher` message updates the row at once for this tab; it is not
   stored. The app is expected to push the same value.
@@ -559,7 +560,7 @@ This goes in `docs/apps.md`.
   show `OfflineNotice`.
 - Regression plan: new section for Apps (global app appears, first-run approval for read
   and for write, approval asked again after an access change, launcher on desktop, rail and phone, page, settings,
-  install by address with approval, uninstall of a custom and of a global app, reinstall, an app notification in the Inbox and in the external channel, the number on the launcher and the two per-app switches, the activity list after an app's write and after its reads, offline, readonly, app lock, phone 📱).
+  install by address with approval, uninstall of a custom and of a global app, reinstall, an app notification in the Inbox and in the external channel, the dot on the launcher and the two per-app switches, the activity list after an app's write and after its reads, offline, readonly, app lock, phone 📱).
 - `CLAUDE.md`: the MCP/OAuth section gains the install record, silent sign-in, the `write` scope and its
   route classification and the manifest; Configuration gains the new variable.
 - Logging: `client_id` and `grant_id` on the operation line; never the origin's query or the
