@@ -3219,7 +3219,27 @@
       "telegram_disconnect": "Rozłącz",
       "telegram_disconnect_question": "Rozłączyć Telegram? Econumo przestanie wysyłać powiadomienia na ten czat.",
       "low_balance": "Niskie saldo",
-      "low_balance_hint": "Na koncie zabraknie pieniędzy na nadchodzącą płatność"
+      "low_balance_hint": "Na koncie zabraknie pieniędzy na nadchodzącą płatność",
+      "push": "Powiadomienia push",
+      "push_this_device": "To urządzenie",
+      "push_turn_on": "Włącz",
+      "push_turn_off": "Wyłącz",
+      "push_on": "Włączone",
+      "push_turn_on_again": "Włącz ponownie",
+      "push_remove": "Usuń",
+      "push_connected_on": "Połączono {date}",
+      "push_state_signed_out": "Wylogowano",
+      "push_state_expired": "Nieosiągalne",
+      "push_state_repair": "Trzeba włączyć ponownie",
+      "push_denied": "Powiadomienia dla Econumo są zablokowane w tej przeglądarce. Zezwól na nie w ustawieniach przeglądarki i spróbuj ponownie.",
+      "push_ios_install": "Dodaj Econumo do ekranu głównego, aby otrzymywać powiadomienia na tym iPhonie.",
+      "push_unsupported": "Ta przeglądarka nie może wyświetlać powiadomień.",
+      "push_checking": "Sprawdzanie…"
+    },
+    "prompt": {
+      "title": "Otrzymuj ostrzeżenia na tym urządzeniu",
+      "turn_on": "Włącz",
+      "not_now": "Nie teraz"
     }
   }
 }

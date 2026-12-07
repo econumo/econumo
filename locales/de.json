@@ -3219,7 +3219,27 @@
       "telegram_disconnect": "Trennen",
       "telegram_disconnect_question": "Telegram trennen? Econumo sendet dann keine Benachrichtigungen mehr an diesen Chat.",
       "low_balance": "Niedriger Kontostand",
-      "low_balance_hint": "Ein Konto kann eine anstehende Zahlung nicht decken"
+      "low_balance_hint": "Ein Konto kann eine anstehende Zahlung nicht decken",
+      "push": "Push-Benachrichtigungen",
+      "push_this_device": "Dieses Gerät",
+      "push_turn_on": "Einschalten",
+      "push_turn_off": "Ausschalten",
+      "push_on": "Ein",
+      "push_turn_on_again": "Erneut einschalten",
+      "push_remove": "Entfernen",
+      "push_connected_on": "Verbunden am {date}",
+      "push_state_signed_out": "Abgemeldet",
+      "push_state_expired": "Nicht erreichbar",
+      "push_state_repair": "Muss erneut eingeschaltet werden",
+      "push_denied": "Benachrichtigungen sind für Econumo in diesem Browser blockiert. Erlauben Sie sie in den Browsereinstellungen und versuchen Sie es dann erneut.",
+      "push_ios_install": "Fügen Sie Econumo zu Ihrem Home-Bildschirm hinzu, um auf diesem iPhone Benachrichtigungen zu erhalten.",
+      "push_unsupported": "Dieser Browser kann keine Benachrichtigungen anzeigen.",
+      "push_checking": "Wird geprüft…"
+    },
+    "prompt": {
+      "title": "Warnungen auf diesem Gerät erhalten",
+      "turn_on": "Einschalten",
+      "not_now": "Nicht jetzt"
     }
   }
 }

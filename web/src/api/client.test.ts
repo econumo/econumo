@@ -184,3 +184,18 @@ it('a 401 from open-profile reaches the caller without clearing the token or nav
   expect(assign).not.toHaveBeenCalled()
   expect(getToken()).toBe('keep-me')
 })
+
+it('a 401 for an earlier session leaves the current token and does not navigate', async () => {
+  const assign = vi.fn()
+  Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true })
+  server.use(
+    http.get('*/api/v1/secure', () => {
+      setToken('new-tok')
+      return HttpResponse.json({ success: false, message: 'Unauthorized', code: 0, errors: {} }, { status: 401 })
+    }),
+  )
+  setToken('old-tok')
+  await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+  expect(getToken()).toBe('new-tok')
+  expect(assign).not.toHaveBeenCalled()
+})

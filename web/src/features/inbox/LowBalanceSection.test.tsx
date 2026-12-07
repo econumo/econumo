@@ -246,3 +246,21 @@ it('offline, a recurring warning missing from the cached list opens the account 
   expect(await screen.findByTestId('account-page')).toHaveTextContent('/account/a1 {"date":"2099-12-12"}')
   expect(reads).toBe(1)
 })
+
+describe('push prompt', () => {
+  it('shows with a warning and not in an empty section', async () => {
+    const { LowBalanceSection } = await import('./LowBalanceSection')
+    const queryClient = new QueryClient()
+    const wrap = (items: ReturnType<typeof warning>[]) => (
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={createMemoryRouter([{ path: '/', element: <LowBalanceSection items={items as never} /> }])} />
+      </QueryClientProvider>
+    )
+    const empty = render(wrap([]))
+    expect(empty.container.querySelector('[data-testid^="low-balance-"]')).toBeNull()
+    expect(screen.queryByText('Get warnings on this device')).toBeNull()
+    empty.unmount()
+    render(wrap([warning()]))
+    expect(await screen.findByTestId('low-balance-n1')).toBeInTheDocument()
+  })
+})

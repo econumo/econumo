@@ -3219,7 +3219,27 @@
       "telegram_disconnect": "Disconnect",
       "telegram_disconnect_question": "Disconnect Telegram? Econumo will stop sending notifications to this chat.",
       "low_balance": "Low balance",
-      "low_balance_hint": "An account can't cover an upcoming payment"
+      "low_balance_hint": "An account can't cover an upcoming payment",
+      "push": "Push notifications",
+      "push_this_device": "This device",
+      "push_turn_on": "Turn on",
+      "push_turn_off": "Turn off",
+      "push_on": "On",
+      "push_turn_on_again": "Turn on again",
+      "push_remove": "Remove",
+      "push_connected_on": "Connected {date}",
+      "push_state_signed_out": "Signed out",
+      "push_state_expired": "Not reachable",
+      "push_state_repair": "Needs to be turned on again",
+      "push_denied": "Notifications are blocked for Econumo in this browser. Allow them in the browser settings, then try again.",
+      "push_ios_install": "Add Econumo to your Home Screen to get notifications on this iPhone.",
+      "push_unsupported": "This browser can't show notifications.",
+      "push_checking": "Checking…"
+    },
+    "prompt": {
+      "title": "Get warnings on this device",
+      "turn_on": "Turn on",
+      "not_now": "Not now"
     }
   }
 }

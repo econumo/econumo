@@ -13,6 +13,7 @@ import { loadPendingWrites, mutate, resetPendingWritesForTests } from '@/feature
 import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY } from '@/features/appLock/keys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { LogoutPage } from './LogoutPage'
+import { signOutPush, signOutPushLocal } from '@/features/notifications/push/operations'
 
 // Tracks real call order (not just "was called") so a refactor that moves
 // resetAnalyticsIdentity relative to the logout event or the token removal
@@ -60,6 +61,11 @@ vi.mock('@/app/routerRef', async (importOriginal) => {
   }
 })
 
+vi.mock('@/features/notifications/push/operations', () => ({
+  signOutPush: vi.fn(async () => ['h1']),
+  signOutPushLocal: vi.fn(async () => {}),
+}))
+
 const assign = vi.fn()
 
 function renderPage(state?: unknown) {
@@ -74,6 +80,34 @@ beforeEach(() => {
   order.length = 0
   assign.mockClear()
   vi.mocked(navigateTo).mockClear()
+})
+
+it('cleans push up before logout with the captured user and token, and again after the token is gone', async () => {
+  const calls: string[] = []
+  vi.mocked(signOutPush).mockImplementation(async (ctx) => {
+    calls.push(['signOutPush', ctx.userId, ctx.token, localStorage.getItem('token')].join(':'))
+    return ['h1']
+  })
+  vi.mocked(signOutPushLocal).mockImplementation(async (userId, hashes) => {
+    calls.push(['local', userId, hashes.join(), localStorage.getItem('token')].join(':'))
+  })
+  server.use(http.post('*/api/v1/user/logout-user', () => {
+    calls.push('logout')
+    return HttpResponse.json({ success: true, message: '', data: {} })
+  }))
+  setToken('tok', 'u1')
+  renderPage()
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
+  expect(calls).toEqual(['signOutPush:u1:tok:tok', 'logout', 'local:u1:h1:'])
+})
+
+it('still logs out when the push cleanup is bounded out', async () => {
+  vi.mocked(signOutPush).mockResolvedValueOnce([])
+  server.use(http.post('*/api/v1/user/logout-user', () => HttpResponse.json({ success: true, message: '', data: {} })))
+  setToken('tok', 'u1')
+  renderPage()
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
+  expect(localStorage.getItem('token')).toBeNull()
 })
 
 it('calls logout, purges the token and redirects to /login', async () => {

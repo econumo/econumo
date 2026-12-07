@@ -3219,7 +3219,27 @@
       "telegram_disconnect": "Desligar",
       "telegram_disconnect_question": "Desligar o Telegram? O Econumo deixará de enviar notificações para este chat.",
       "low_balance": "Saldo baixo",
-      "low_balance_hint": "Uma conta não consegue cobrir um pagamento próximo"
+      "low_balance_hint": "Uma conta não consegue cobrir um pagamento próximo",
+      "push": "Notificações push",
+      "push_this_device": "Este dispositivo",
+      "push_turn_on": "Ativar",
+      "push_turn_off": "Desativar",
+      "push_on": "Ativado",
+      "push_turn_on_again": "Ativar novamente",
+      "push_remove": "Remover",
+      "push_connected_on": "Ligado em {date}",
+      "push_state_signed_out": "Sessão terminada",
+      "push_state_expired": "Inacessível",
+      "push_state_repair": "É preciso ativar novamente",
+      "push_denied": "As notificações estão bloqueadas para o Econumo neste navegador. Permita-as nas definições do navegador e tente novamente.",
+      "push_ios_install": "Adicione o Econumo ao ecrã principal para receber notificações neste iPhone.",
+      "push_unsupported": "Este navegador não consegue mostrar notificações.",
+      "push_checking": "A verificar…"
+    },
+    "prompt": {
+      "title": "Receba avisos neste dispositivo",
+      "turn_on": "Ativar",
+      "not_now": "Agora não"
     }
   }
 }

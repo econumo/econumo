@@ -1,0 +1,220 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/msw'
+import { setToken } from '@/lib/storage'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import type { NotificationSettingsDto, PushDeviceDto, WebPushChannelDto } from '@/api/dto/notification'
+import { PushRow } from './PushRow'
+import { PushPromptCard } from './PushPromptCard'
+import { turnOffPush, turnOnPush } from './push/operations'
+import { writePushState } from './push/store'
+import { pushSupport, workerSupportsPush } from './push/support'
+
+vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
+vi.mock('./push/support', () => ({ pushSupport: vi.fn(() => 'supported'), workerSupportsPush: vi.fn(async () => true) }))
+vi.mock('./push/operations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./push/operations')>()),
+  turnOnPush: vi.fn(async () => 'on'),
+  turnOffPush: vi.fn(async () => {}),
+  repairPush: vi.fn(async () => {}),
+}))
+
+const device = (over: Partial<PushDeviceDto>): PushDeviceDto => ({ id: 'd2', label: 'Firefox on Linux', connectedAt: '2026-12-01 10:00:00', state: 'active', thisSession: false, ...over })
+let channel: WebPushChannelDto | null
+let reads = 0
+let permission: NotificationPermission
+const requestPermission = vi.fn()
+
+function body(): NotificationSettingsDto {
+  return { range: { from: 9, to: 22 }, lowBalance: { enabled: true }, channels: channel ? [channel] : [] }
+}
+
+function renderWith(ui: React.ReactNode) {
+  return render(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>)
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  setToken('tok', 'u1')
+  onlineManager.setOnline(true)
+  reads = 0
+  permission = 'default'
+  requestPermission.mockReset().mockResolvedValue('granted')
+  const Fake = function () {}
+  Object.defineProperty(Fake, 'permission', { get: () => permission })
+  Object.defineProperty(Fake, 'requestPermission', { value: requestPermission })
+  vi.stubGlobal('Notification', Fake)
+  channel = { provider: 'webpush', kind: 'device', available: true, publicKey: 'KEY', devices: [] }
+  vi.mocked(pushSupport).mockReturnValue('supported')
+  vi.mocked(workerSupportsPush).mockResolvedValue(true)
+  vi.mocked(trackEvent).mockClear()
+  vi.mocked(turnOnPush).mockClear().mockResolvedValue('on')
+  vi.mocked(turnOffPush).mockClear().mockResolvedValue()
+  server.use(http.get('*/api/v1/notification/get-settings', () => {
+    reads++
+    return HttpResponse.json({ success: true, message: '', data: body() })
+  }))
+})
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('PushRow', () => {
+  it('keeps Turn on disabled until the channel is read, then turns on inside the click', async () => {
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    const button = await screen.findByRole('button', { name: 'Turn on' })
+    await waitFor(() => expect(reads).toBe(1))
+    await waitFor(() => expect(button).toBeEnabled())
+    vi.mocked(turnOnPush).mockImplementation(async () => {
+      expect(requestPermission).toHaveBeenCalledTimes(1)
+      return 'on'
+    })
+    await user.click(button)
+    await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_CHANNEL_CONNECT, { provider: 'webpush' }))
+    expect(turnOnPush).toHaveBeenCalledWith({ userId: 'u1', token: 'tok' }, expect.any(Promise))
+  })
+
+  it('is disabled while the worker check is pending and when it is false', async () => {
+    vi.mocked(workerSupportsPush).mockResolvedValue(false)
+    renderWith(<PushRow />)
+    expect(await screen.findByRole('button', { name: 'Turn on' })).toBeDisabled()
+    await waitFor(() => expect(screen.getByText("This browser can't show notifications.")).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Turn on' })).toBeDisabled()
+  })
+
+  it('shows On with Turn off for this device and fires the event only on success', async () => {
+    writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
+    channel!.devices = [device({ id: 'd1', thisSession: true })]
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    expect(await screen.findByText('On')).toBeInTheDocument()
+    const off = screen.getByRole('button', { name: 'Turn off' })
+    await waitFor(() => expect(off).toBeEnabled())
+    vi.mocked(turnOffPush).mockRejectedValueOnce(new (await import('./push/operations')).PushOperationFailed())
+    await user.click(off)
+    await waitFor(() => expect(turnOffPush).toHaveBeenCalledTimes(1))
+    expect(trackEvent).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Turn off' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Turn off' }))
+    await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_CHANNEL_DISCONNECT, { provider: 'webpush' }))
+  })
+
+  it('offers Turn on again for a remembered device that is not active', async () => {
+    writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
+    channel!.devices = [device({ id: 'd1', thisSession: true, state: 'repair' })]
+    renderWith(<PushRow />)
+    expect(await screen.findByRole('button', { name: 'Turn on again' })).toBeInTheDocument()
+  })
+
+  it('removes another device even where push is unsupported, and fires the event', async () => {
+    vi.mocked(pushSupport).mockReturnValue('unsupported')
+    channel!.devices = [device({ state: 'expired' })]
+    let removed: unknown
+    server.use(http.post('*/api/v1/notification/remove-channel-device', async ({ request }) => {
+      removed = await request.json()
+      return HttpResponse.json({ success: true, message: '', data: {} })
+    }))
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    expect(await screen.findByText('Not reachable')).toBeInTheDocument()
+    expect(screen.getByText("This browser can't show notifications.")).toBeInTheDocument()
+    const remove = screen.getByRole('button', { name: 'Remove' })
+    await waitFor(() => expect(remove).toBeEnabled())
+    await user.click(remove)
+    await waitFor(() => expect(removed).toEqual({ provider: 'webpush', deviceId: 'd2' }))
+    await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_CHANNEL_DISCONNECT, { provider: 'webpush' }))
+  })
+
+  it('with push off on the server hides Turn on but keeps Turn off and Remove', async () => {
+    writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
+    channel = { ...channel!, available: false, publicKey: '', devices: [device({ id: 'd1', thisSession: true }), device({})] }
+    renderWith(<PushRow />)
+    const off = await screen.findByRole('button', { name: 'Turn off' })
+    await waitFor(() => expect(off).toBeEnabled())
+    expect(screen.queryByRole('button', { name: /Turn on/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeEnabled()
+  })
+
+  it('shows the iOS and denied texts', async () => {
+    vi.mocked(pushSupport).mockReturnValue('ios-install')
+    renderWith(<PushRow />)
+    expect(await screen.findByText('Add Econumo to your Home Screen to get notifications on this iPhone.')).toBeInTheDocument()
+  })
+
+  it('shows the denied text after a denied permission', async () => {
+    vi.mocked(turnOnPush).mockResolvedValue('denied')
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    const button = await screen.findByRole('button', { name: 'Turn on' })
+    await waitFor(() => expect(button).toBeEnabled())
+    await user.click(button)
+    expect(await screen.findByText(/blocked for Econumo/)).toBeInTheDocument()
+  })
+
+  it('disables every write offline', async () => {
+    writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
+    channel!.devices = [device({ id: 'd1', thisSession: true }), device({})]
+    onlineManager.setOnline(false)
+    renderWith(<PushRow />)
+    await waitFor(() => expect(reads).toBe(0))
+    expect(await screen.findByRole('button', { name: 'Remove' })).toBeDisabled()
+  })
+})
+
+describe('PushPromptCard', () => {
+  it('is hidden while the read is in flight and when it fails', async () => {
+    server.use(http.get('*/api/v1/notification/get-settings', () => HttpResponse.json({}, { status: 500 })))
+    renderWith(<PushPromptCard />)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText('Get warnings on this device')).toBeNull()
+    expect(localStorage.getItem('econumo.push.offered')).toBeNull()
+  })
+
+  it.each([
+    ['no webpush channel', () => { channel = null }],
+    ['push off on the server', () => { channel!.available = false }],
+    ['permission not default', () => { permission = 'granted' }],
+    ['worker check false', () => { vi.mocked(workerSupportsPush).mockResolvedValue(false) }],
+    ['unsupported', () => { vi.mocked(pushSupport).mockReturnValue('unsupported') }],
+  ])('is hidden with %s and leaves the offered flag alone', async (_n, setup) => {
+    setup()
+    renderWith(<PushPromptCard />)
+    await waitFor(() => expect(reads).toBe(1))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText('Get warnings on this device')).toBeNull()
+    expect(localStorage.getItem('econumo.push.offered')).toBeNull()
+  })
+
+  it('is hidden when this device is on', async () => {
+    writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
+    channel!.devices = [device({ id: 'd1', thisSession: true })]
+    renderWith(<PushPromptCard />)
+    await waitFor(() => expect(reads).toBe(1))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText('Get warnings on this device')).toBeNull()
+  })
+
+  it('shows once, marks itself offered after rendering, and Not now fires the metric', async () => {
+    const user = userEvent.setup()
+    const first = renderWith(<PushPromptCard />)
+    expect(await screen.findByText('Get warnings on this device')).toBeInTheDocument()
+    await waitFor(() => expect(localStorage.getItem('econumo.push.offered')).not.toBeNull())
+    expect(screen.getByText('Get warnings on this device')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Not now' }))
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_PUSH_PROMPT_DISMISS)
+    expect(screen.queryByText('Get warnings on this device')).toBeNull()
+    first.unmount()
+    renderWith(<PushPromptCard />)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText('Get warnings on this device')).toBeNull()
+  })
+
+  it('disables Turn on offline', async () => {
+    renderWith(<PushPromptCard />)
+    await screen.findByText('Get warnings on this device')
+    onlineManager.setOnline(false)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Turn on' })).toBeDisabled())
+  })
+})

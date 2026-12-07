@@ -3219,7 +3219,27 @@
       "telegram_disconnect": "Ontkoppelen",
       "telegram_disconnect_question": "Telegram ontkoppelen? Econumo stuurt dan geen meldingen meer naar deze chat.",
       "low_balance": "Laag saldo",
-      "low_balance_hint": "Een rekening kan een komende betaling niet dekken"
+      "low_balance_hint": "Een rekening kan een komende betaling niet dekken",
+      "push": "Pushmeldingen",
+      "push_this_device": "Dit apparaat",
+      "push_turn_on": "Inschakelen",
+      "push_turn_off": "Uitschakelen",
+      "push_on": "Aan",
+      "push_turn_on_again": "Opnieuw inschakelen",
+      "push_remove": "Verwijderen",
+      "push_connected_on": "Gekoppeld op {date}",
+      "push_state_signed_out": "Afgemeld",
+      "push_state_expired": "Niet bereikbaar",
+      "push_state_repair": "Moet opnieuw worden ingeschakeld",
+      "push_denied": "Meldingen zijn voor Econumo geblokkeerd in deze browser. Sta ze toe in de browserinstellingen en probeer het daarna opnieuw.",
+      "push_ios_install": "Zet Econumo op uw beginscherm om meldingen te ontvangen op deze iPhone.",
+      "push_unsupported": "Deze browser kan geen meldingen tonen.",
+      "push_checking": "Controleren…"
+    },
+    "prompt": {
+      "title": "Ontvang waarschuwingen op dit apparaat",
+      "turn_on": "Inschakelen",
+      "not_now": "Niet nu"
     }
   }
 }

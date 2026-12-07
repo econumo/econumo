@@ -77,7 +77,9 @@ api.interceptors.response.use(
       || url.includes('/api/v1/user/logout-user') || url.includes('/api/v1/oauth/get-identity-list')
       || url.includes('/api/v1/desktop/get-profile-list') || url.includes('/api/v1/desktop/open-profile')
       || url.includes('/api/v1/desktop/create-profile')
-    if (status === 401 && !ownsIts401) {
+    // a late 401 for an earlier session must not end the current one
+    const sentBearer = String(error.config?.headers?.Authorization ?? '').replace(/^Bearer /, '')
+    if (status === 401 && !ownsIts401 && sentBearer === (getToken() ?? '')) {
       removeToken()
       // No page reload happens here (client-side navigation only), so the
       // analytics module state would otherwise survive and misattribute the

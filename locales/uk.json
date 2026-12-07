@@ -3219,7 +3219,27 @@
       "telegram_disconnect": "Відключити",
       "telegram_disconnect_question": "Відключити Telegram? Econumo більше не надсилатиме сповіщення в цей чат.",
       "low_balance": "Низький залишок",
-      "low_balance_hint": "На рахунку забракне грошей на майбутній платіж"
+      "low_balance_hint": "На рахунку забракне грошей на майбутній платіж",
+      "push": "Push-сповіщення",
+      "push_this_device": "Цей пристрій",
+      "push_turn_on": "Увімкнути",
+      "push_turn_off": "Вимкнути",
+      "push_on": "Увімкнено",
+      "push_turn_on_again": "Увімкнути знову",
+      "push_remove": "Видалити",
+      "push_connected_on": "Підключено {date}",
+      "push_state_signed_out": "Вихід виконано",
+      "push_state_expired": "Недоступно",
+      "push_state_repair": "Потрібно ввімкнути знову",
+      "push_denied": "Сповіщення для Econumo заблоковано в цьому браузері. Дозвольте їх у налаштуваннях браузера й спробуйте ще раз.",
+      "push_ios_install": "Додайте Econumo на екран «Додому», щоб отримувати сповіщення на цьому iPhone.",
+      "push_unsupported": "Цей браузер не може показувати сповіщення.",
+      "push_checking": "Перевірка…"
+    },
+    "prompt": {
+      "title": "Отримуйте попередження на цьому пристрої",
+      "turn_on": "Увімкнути",
+      "not_now": "Не зараз"
     }
   }
 }

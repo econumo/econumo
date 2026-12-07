@@ -1,0 +1,122 @@
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { removeChannelDevice } from '@/api/notification'
+import type { PushDeviceDto } from '@/api/dto/notification'
+import { useOnline } from '@/hooks/useOnline'
+import { parseDateTime } from '@/lib/datetime'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import { repairPush } from './push/operations'
+import { useThisDevice } from './push/useThisDevice'
+import { usePushChannel } from './push/usePushChannel'
+
+const rowClass = 'flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-3.5'
+const buttonClass = 'shrink-0 text-econumo-link'
+
+const STATE_KEYS = {
+  signedOut: 'notifications.settings.push_state_signed_out',
+  expired: 'notifications.settings.push_state_expired',
+  repair: 'notifications.settings.push_state_repair',
+} as const
+
+export function PushRow() {
+  const { t, i18n } = useTranslation()
+  const online = useOnline()
+  const { held, refresh } = usePushChannel()
+  const channel = held?.channel
+  const device = useThisDevice(channel, refresh)
+  const { ctx, settle, setBusy } = device
+  const [removing, setRemoving] = useState<string | null>(null)
+  const pendingId = device.pending?.opId
+
+  useEffect(() => {
+    if (!ctx || !pendingId || !online || device.support !== 'supported') {
+      return
+    }
+    void repairPush(ctx).finally(() => { void settle() })
+    // a pending enrolment is settled once per attempt, not on every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingId, ctx?.userId, ctx?.token, online])
+
+  const usable = !!ctx && !!channel && online && !device.busy
+  const canEnrol = usable && channel.available && channel.publicKey !== ''
+
+  const remove = async (d: PushDeviceDto) => {
+    if (!ctx || !usable) {
+      return
+    }
+    setRemoving(d.id)
+    setBusy(true)
+    try {
+      await removeChannelDevice({ token: ctx.token }, { provider: 'webpush', deviceId: d.id })
+      trackEvent(METRICS.NOTIFICATION_CHANNEL_DISCONNECT, { provider: 'webpush' })
+    } catch {
+      toast.error(t('common.app.error'))
+    } finally {
+      setRemoving(null)
+      setBusy(false)
+      void settle()
+    }
+  }
+
+  const date = (value: string) => new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short', year: 'numeric' }).format(parseDateTime(value))
+  const others = channel?.devices.filter((d) => !d.thisSession) ?? []
+
+  let line: string | null = null
+  let action: { label: string; run: () => void; disabled: boolean } | null = null
+  if (device.support === 'ios-install') {
+    line = t('notifications.settings.push_ios_install')
+  } else if (device.support === 'unsupported') {
+    line = t('notifications.settings.push_unsupported')
+  } else if (device.pending) {
+    line = t('notifications.settings.push_checking')
+  } else if (device.on) {
+    line = t('notifications.settings.push_on')
+    action = { label: t('notifications.settings.push_turn_off'), run: device.turnOff, disabled: !usable }
+  } else if (device.workerOk === null) {
+    line = t('notifications.settings.push_checking')
+    action = canEnrol ? { label: t('notifications.settings.push_turn_on'), run: device.turnOn, disabled: true } : null
+  } else if (canEnrol) {
+    const again = !!device.remembered
+    action = {
+      label: t(again ? 'notifications.settings.push_turn_on_again' : 'notifications.settings.push_turn_on'),
+      run: device.turnOn,
+      disabled: !device.workerOk,
+    }
+    if (!device.workerOk) line = t('notifications.settings.push_unsupported')
+  }
+
+  return (
+    <div className={rowClass}>
+      <span className="text-sm">{t('notifications.settings.push')}</span>
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-sm">{t('notifications.settings.push_this_device')}</span>
+          {line ? <span className="text-xs text-muted-foreground">{line}</span> : null}
+        </div>
+        {action ? (
+          <Button type="button" size="sm" variant={device.on ? 'ghost' : 'default'} className={device.on ? buttonClass : 'shrink-0'} disabled={action.disabled} onClick={action.run}>
+            {action.label}
+          </Button>
+        ) : null}
+      </div>
+      {device.denied || device.permission === 'denied' ? (
+        <p className="text-xs text-muted-foreground">{t('notifications.settings.push_denied')}</p>
+      ) : null}
+      {others.map((d) => (
+        <div key={d.id} data-testid={`push-device-${d.id}`} className="flex items-center justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="truncate text-sm">{d.label}</span>
+            <span className="text-xs text-muted-foreground">
+              {d.state === 'active' ? t('notifications.settings.push_connected_on', { date: date(d.connectedAt) }) : t(STATE_KEYS[d.state])}
+            </span>
+          </div>
+          <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!usable || removing === d.id} onClick={() => { void remove(d) }}>
+            {t('notifications.settings.push_remove')}
+          </Button>
+        </div>
+      ))}
+    </div>
+  )
+}

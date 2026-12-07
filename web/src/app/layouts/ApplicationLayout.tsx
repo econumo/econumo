@@ -52,6 +52,7 @@ import { useKeepBudgetMonths } from '@/features/budgets/offlineMonths'
 import { useBudgetPeriodStore } from '@/features/budgets/budgetStore'
 import { useFullReload } from '@/features/transactions/useFullReload'
 import { recordPathname } from '@/lib/navigation'
+import { usePushHealth } from '@/features/notifications/push/usePushHealth'
 
 function useIsFullyLoaded() {
   const queries = [
@@ -92,6 +93,7 @@ function useLastSyncAt(): string {
 export function ApplicationLayout() {
   const { t, i18n } = useTranslation()
   const location = useLocation()
+  usePushHealth()
   const [searchParams] = useSearchParams()
   // Recorded during render (idempotent per pathname) so children mounting in
   // this same pass can already read their origin via previousPathname().
