@@ -1269,6 +1269,14 @@ navigation (single-pane vs sidebar).
       on import with a catalogue icon when "Suggest icons" is on (placeholder icon
       when off); with "Create new payees" on, a well-known merchant (Starbucks)
       gets a new payee, an unknown one stays empty.
+- [ ] **Icons for what a file import creates** 📱 (server with `ECONUMO_AI_DSN`
+      and a decision model): with "Suggest icons" on, a file import into a NEW
+      account (the wizard's "Create account", also a per-row account column naming
+      accounts that do not exist yet) creates the account with a catalogue icon, not
+      the empty ring, and categories made from AI-proposed names ("Create new
+      categories" on) or from a category column get catalogue icons within about
+      15 s without a reload; categories and accounts that existed before keep
+      their icons. With "Suggest icons" off both stay on the placeholder.
 - [ ] **Payee column with AI matching** 📱: a file with a payee column and "Match
       my payees with AI" on reads "The column's text is matched to your payees"
       and hides "Payees in your file"; on Check a row the AI matched shows the
