@@ -448,9 +448,9 @@ On a device where push is turned on for the signed-in user:
   long as a remembered or pending enrollment exists for this user): before
   reporting success, unsubscribe the browser's
   subscription (local, works offline) and close this app's displayed
-  notifications (`registration.getNotifications()`); then, in the background,
-  subscribe afresh and `add-channel-device` with `hideDetails: true` and
-  `replaces`. Until that lands the old device gets 404/410 (`expired`), so no
+  notifications (`registration.getNotifications()`); then, in the background
+  and only for a remembered device with no pending removal, subscribe afresh
+  and `add-channel-device` with `hideDetails: true` and `replaces`. Until that lands the old device gets 404/410 (`expired`), so no
   detailed push can arrive; if offline, Subscription health completes it.
 - App lock turned OFF: `update-channel-device` with `hideDetails: false`
   (best effort; Subscription health retries).
@@ -460,23 +460,33 @@ On a device where push is turned on for the signed-in user:
 "Local cleanup" for a user means: unsubscribe the browser's push
 subscription if its endpoint hash matches that user's remembered or pending
 enrollment (local, works offline), and close this app's displayed
-notifications.
+notifications. It never waits for the push lock and runs whatever the token
+or API host is. Before it starts, the user is added to a retirement ledger in
+localStorage (shared by every tab of the origin); the entry is cleared only
+once no matching subscription remains, and every sign-in and every
+authenticated start (in any tab) first finishes the ledger's entries.
+
+The server already stops sending a user's details once their session is no
+longer live (the bound session is checked before every send), so the only
+window in which another user's details could reach this browser is a session
+that is still live while someone else signs in here.
 
 - Explicit sign-out: local cleanup, then `remove-channel-device` for the
-  remembered device (best effort, never blocks), forget it, then the existing
-  flow.
+  remembered device with the outgoing token (best effort, bounded), forget
+  it, then the existing flow.
 - Forced 401 logout (which may come from a server-side failure while the
   session is still alive): the interceptor clears the token only when the
   401 answered the CURRENT token (a late 401 for an earlier session changes
-  nothing) and rejects the request at once. A separate forced-logout routine
-  then runs local cleanup WITHOUT the push lock (unsubscribing and closing
-  notifications are local and idempotent; a push operation holding the lock
-  aborts on its next token check), awaited with a short bound, before the
-  sign-in page is shown. The remembered device is kept; signing in again
+  nothing), records the outgoing user in the ledger before clearing it, and
+  rejects the request at once. Local cleanup then runs in the background and
+  the sign-in page is shown after it settles or a short bound, unless a newer
+  session appeared meanwhile. The remembered device is kept; signing in again
   repairs it (rule 3).
-- The stored token replaced by one of a DIFFERENT user without a sign-out (a
-  sign-in tab, an OAuth callback): local cleanup for the previous user runs
-  before the new token is used for push.
+- Signing in as a DIFFERENT user (any sign-in path, any tab): before the new
+  token is stored, if the previous user's token is still stored, that device
+  is removed on the server with the previous token and cleaned up locally;
+  ledger entries are finished too. This waits up to 5 s; past it the sign-in
+  proceeds and the ledger finishes it later.
 
 ### Scope
 
@@ -486,9 +496,12 @@ two servers. Push state (remembered and pending enrollments, the offered
 flag) is keyed by the PAGE origin and user, and local cleanup runs whatever
 API host is selected at that moment, so changing the host on the sign-in
 page cannot skip retiring an existing subscription. All push operations (turn on/off, App lock changes, sign-out
-cleanup, Subscription health) run under one Web Lock (`econumo-push`) and,
-after every await, stop if the signed-in session token changed, so a late
-response never touches the subscription of the next session or user. Before
+Subscription health) run under one Web Lock (`econumo-push`), taken once
+per operation; local cleanup takes no lock. Every push request carries the
+token it was decided under and is refused at the request boundary when that
+is no longer the stored token or the API host is no longer the page's
+origin; after every await an operation stops if the token changed, and a
+subscription it created meanwhile is unsubscribed by that operation. Before
 every `add-channel-device` the SPA stores a pending enrollment
 `{endpointHash, replaces, idempotencyKey}` in localStorage (keyed by page
 origin and user); Subscription health finishes a pending enrollment first (same key;
@@ -498,15 +511,20 @@ push operation never hold up the 401 interceptor (above).
 
 ### Subscription health (after sign-in/app start, and on opening Settings)
 
-Runs only with push available (as above), permission `granted`, and a FRESH
-`get-settings` response (not the persisted cache). The device remembers, in
+Runs only with push available (as above) and a FRESH `get-settings`
+response (not the persisted cache). Order: a pending removal is retried
+first (whatever the permission or availability; that device is never
+re-enrolled or adopted), then a pending enrollment is replayed or dropped,
+then the rules below. Silent re-enrollment (rule 3) also needs permission
+`granted` and the worker's positive capabilities reply. The device remembers, in
 localStorage keyed by page origin and user, `{deviceId, endpointHash}` after a
 successful add (`endpointHash` a local SHA-256 of the endpoint, never sent).
 
 1. No remembered device: nothing; an explicit opt-in is required. A browser
    subscription matching another user's remembered or pending enrollment on
-   this backend is unsubscribed (that user is not signed in here); any other
-   is left alone and reused if this user turns push on.
+   this origin is unsubscribed (that user is not signed in here); any other
+   is left alone. This check runs for every signed-in user, including one
+   with no push history.
 2. Remembered device not listed: it was removed (another device, the cap, the
    sweep, a reclaim). Forget it; unsubscribe the browser only if its endpoint
    hash equals the remembered one.
@@ -518,14 +536,16 @@ successful add (`endpointHash` a local SHA-256 of the endpoint, never sent).
    subscription (if any) and subscribe afresh (a resubscription with the same
    options would return the same, possibly broken, subscription), then
    `add-channel-device` with `replaces: <remembered id>`. `replacedGone`
-   means it was removed meanwhile: forget it and unsubscribe.
+   means it was removed meanwhile: forget it and unsubscribe; only a manual
+   Turn on enrolls again.
 4. Otherwise, if the listed device's `hideDetails` is true while App lock is
    off here, `update-channel-device` with `false`.
 
 ## Prompt ("default on the cloud")
 
 The SPA offers push once per browser profile/installation: when push is
-available (as above), permission is `default`, this device is not turned on,
+available (as above) and loaded settings list the `webpush` channel as
+`available`, the worker answered the capabilities check, permission is `default`, this device is not turned on,
 and the device has not been offered before (localStorage key, not per user),
 it shows a card "Get warnings on this device" with [Turn on] and [Not now]:
 
@@ -549,6 +569,11 @@ remains).
 - An expired push shows the generic fallback, possibly outside the window.
 - A warning promoted while a device is being re-enrolled may miss that
   device's copy; the warning stays in the Inbox.
+- Another user signs in while the previous user's session is still live, the
+  previous device cannot be removed on the server (offline) and the local
+  unsubscribe takes longer than 5 s: until it completes (the ledger retries
+  it at every start) that browser may still receive the previous user's
+  warnings.
 
 ## Analytics
 
