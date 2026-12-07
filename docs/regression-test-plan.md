@@ -4481,12 +4481,12 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 
 ## 12b. Notifications (low balance)
 
-Settings → Profile → Notifications (`/settings/profile/notifications`). Telegram
+Settings → Profile → Preferences → Notifications (`/settings/profile/notifications`). Telegram
 items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no webhook (see
 `docs/telegram-setup.md`).
 
-- [ ] 📱 The page shows, top to bottom: "Send notifications between [09:00]
-      and [22:00]" (time zone note under it), "What to notify about" with one
+- [ ] 📱 The page shows, top to bottom: "Send notifications between [09:00 or 9 AM, in the browser's clock style]
+      and [22:00 or 10 PM]" (time zone note under it), "What to notify about" with one
       "Low balance" toggle ("An account can't cover an upcoming payment"), then
       "Channels" with an Inbox toggle and the Telegram row. The intro and the
       time zone note name no channel ("... won't have enough money for an
