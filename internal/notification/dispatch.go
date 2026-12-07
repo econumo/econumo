@@ -24,7 +24,8 @@ const (
 	parkRecheck = time.Minute
 	// A delivery waiting for the window is looked at again at least this
 	// often, so an earlier range start takes effect.
-	windowRecheck = time.Hour
+	windowRecheck       = time.Hour
+	outcomeWriteTimeout = 5 * time.Second
 )
 
 var sendBackoff = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour}
@@ -164,7 +165,12 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance strin
 		slog.Warn("notification send failed", "notification_id", o.d.NotificationID.String(), "user_id", o.userID.String(), "err_type", telegramErrType(sendErr))
 	}
 
-	if err := s.recordOutcome(ctx, o, fence); err != nil {
+	// Detached so a shutdown during the send still records it: a row left
+	// `sending` becomes unknown after the restart and is never sent.
+	writeCtx, cancelWrite := context.WithTimeout(context.WithoutCancel(ctx), outcomeWriteTimeout)
+	err = s.recordOutcome(writeCtx, o, fence)
+	cancelWrite()
+	if err != nil {
 		s.unrecorded.mu.Lock()
 		s.unrecorded.list = append(s.unrecorded.list, o)
 		s.unrecorded.mu.Unlock()

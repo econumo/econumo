@@ -367,6 +367,31 @@ func TestDispatch_TemporaryBacksOff(t *testing.T) {
 	}
 }
 
+// A shutdown that cancels the worker during a send still records its result:
+// a temporary failure left `sending` would turn unknown after the restart and
+// never be sent.
+func TestDispatch_OutcomeRecordedAfterShutdownCancels(t *testing.T) {
+	e := newDispatchEnv(t)
+	n, _, _ := e.promoted()
+	ctx, cancel := context.WithCancel(e.ctx)
+	defer cancel()
+	e.client.onSend = cancel
+	e.client.QueueSendError(telegram.ErrTemporary)
+
+	at := e.at(2026, 12, 5, 10, 6)
+	e.clock.t = at
+	_ = e.svc.DispatchOnce(ctx, at, e.fence)
+	if d := e.delivery(n.ID); d.Status != model.DeliveryPending || d.Attempts != 1 || d.ErrorKind != "temporary" {
+		t.Fatalf("delivery = %+v, want pending after a temporary failure", d)
+	}
+
+	e.client.onSend = nil
+	e.dispatch(at.Add(time.Minute))
+	if d := e.delivery(n.ID); d.Status != model.DeliverySent {
+		t.Fatalf("delivery = %+v, want sent after the restart", d)
+	}
+}
+
 func TestDispatch_BlockedRemovesThatLinkOnly(t *testing.T) {
 	e := newDispatchEnv(t)
 	rent := e.shortOfRent()

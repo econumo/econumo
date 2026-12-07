@@ -509,6 +509,9 @@ than a day are deleted.
   also re-checks the recipient (active, rule on, account still among the ones
   they can write to outside hidden folders); a recipient who lost any of that
   in the gap is treated as covered (the row resolves, nothing is sent).
+- Outcomes are written with a context detached from the worker's (bounded at
+  5 s), so a result reached while the server shuts down is still recorded
+  rather than left `sending` and turned `unknown` after the restart.
 - Outcomes:
   - confirmed `200`: `sent` (status write fenced by `claim_id`; if that write
     fails it is retried in memory, never re-sent);
