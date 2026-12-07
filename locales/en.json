@@ -3052,7 +3052,8 @@
       "app_install_disabled": "Installing apps by address is not available on this server.",
       "manifest_unavailable": "Econumo couldn't load this app. Check the address and try again.",
       "manifest_invalid": "This address doesn't serve a valid Econumo app.",
-      "manifest_changed": "The app changed since you looked at it. Review it again."
+      "manifest_changed": "The app changed since you looked at it. Review it again.",
+      "too_many_apps": "You have reached the limit of installed apps. Uninstall one to add another."
     },
     "oauth": {
       "provider_not_configured": "Sign-in provider is not configured",

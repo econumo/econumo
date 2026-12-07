@@ -334,6 +334,14 @@ func (i *OAuthAppInstall) IsApprovedFor(p AppPermissions) bool {
 	return i != nil && i.State == AppInstallApproved && i.Approved != nil && *i.Approved == p
 }
 
+// GrantApp is an OAuth grant's client; AppOrigin is "" when the client is not
+// embeddable.
+type GrantApp struct {
+	ClientID  vo.Id
+	AppOrigin string
+	IsGlobal  bool
+}
+
 type VisibleApp struct {
 	Client  OAuthClient
 	Logo    *AppLogo

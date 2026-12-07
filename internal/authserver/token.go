@@ -71,6 +71,11 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 	if err != nil {
 		return model.TokenResponse{}, err
 	}
+	// Refused before the code is read, so the code is not burnt and works
+	// again if the switch is turned back on within its lifetime.
+	if s.inert(c) {
+		return model.TokenResponse{}, errInvalidGrant
+	}
 	now := s.clock.Now()
 	hash := hashSecret(req.Code)
 	// The code is read here only to learn whose row lock to take; it is
@@ -280,6 +285,10 @@ func (s *Service) refresh(ctx context.Context, req model.TokenRequest) (model.To
 	c, err := s.authenticateClient(ctx, req.ClientID, req.ClientSecret)
 	if err != nil {
 		return model.TokenResponse{}, err
+	}
+	// Before the spent-token check, which would revoke the grant on a replay.
+	if s.inert(c) {
+		return model.TokenResponse{}, errInvalidGrant
 	}
 	if !s.resourceOK(req.Resource) {
 		return model.TokenResponse{}, &OAuthError{400, "invalid_target", "unknown resource"}

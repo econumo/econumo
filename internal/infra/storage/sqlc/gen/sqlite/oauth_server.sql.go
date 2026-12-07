@@ -87,6 +87,17 @@ func (q *Queries) ConsumeOAuthCode(ctx context.Context, codeHash string) (OauthA
 	return i, err
 }
 
+const countUserInstalledOAuthApps = `-- name: CountUserInstalledOAuthApps :one
+SELECT COUNT(*) FROM oauth_clients WHERE owner_user_id = ? AND is_global = false AND app_origin IS NOT NULL
+`
+
+func (q *Queries) CountUserInstalledOAuthApps(ctx context.Context, ownerUserID *string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countUserInstalledOAuthApps, ownerUserID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteClientOAuthAppApprovals = `-- name: DeleteClientOAuthAppApprovals :execrows
 DELETE FROM oauth_app_installs WHERE client_id = ? AND state = 'approved'
 `
@@ -386,7 +397,7 @@ func (q *Queries) GetOAuthGrant(ctx context.Context, id string) (OauthGrant, err
 }
 
 const getOAuthGrantApp = `-- name: GetOAuthGrantApp :one
-SELECT c.id, c.app_origin
+SELECT c.id, c.app_origin, c.is_global
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
 WHERE g.id = ?
@@ -395,12 +406,13 @@ WHERE g.id = ?
 type GetOAuthGrantAppRow struct {
 	ID        string
 	AppOrigin *string
+	IsGlobal  bool
 }
 
 func (q *Queries) GetOAuthGrantApp(ctx context.Context, id string) (GetOAuthGrantAppRow, error) {
 	row := q.db.QueryRowContext(ctx, getOAuthGrantApp, id)
 	var i GetOAuthGrantAppRow
-	err := row.Scan(&i.ID, &i.AppOrigin)
+	err := row.Scan(&i.ID, &i.AppOrigin, &i.IsGlobal)
 	return i, err
 }
 
@@ -643,22 +655,27 @@ func (q *Queries) ListApprovedOAuthAppInstallUsers(ctx context.Context, clientID
 }
 
 const listOAuthAppOrigins = `-- name: ListOAuthAppOrigins :many
-SELECT DISTINCT app_origin FROM oauth_clients WHERE app_origin IS NOT NULL ORDER BY app_origin
+SELECT DISTINCT app_origin, is_global FROM oauth_clients WHERE app_origin IS NOT NULL ORDER BY app_origin, is_global
 `
 
-func (q *Queries) ListOAuthAppOrigins(ctx context.Context) ([]*string, error) {
+type ListOAuthAppOriginsRow struct {
+	AppOrigin *string
+	IsGlobal  bool
+}
+
+func (q *Queries) ListOAuthAppOrigins(ctx context.Context) ([]ListOAuthAppOriginsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listOAuthAppOrigins)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []*string{}
+	items := []ListOAuthAppOriginsRow{}
 	for rows.Next() {
-		var app_origin *string
-		if err := rows.Scan(&app_origin); err != nil {
+		var i ListOAuthAppOriginsRow
+		if err := rows.Scan(&i.AppOrigin, &i.IsGlobal); err != nil {
 			return nil, err
 		}
-		items = append(items, app_origin)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

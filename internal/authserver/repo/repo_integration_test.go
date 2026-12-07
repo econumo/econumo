@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -703,10 +704,30 @@ func TestRepo_FindUserAppByOrigin(t *testing.T) {
 	if c, err := e.r.FindUserAppByOrigin(e.ctx, user, "https://own.test"); err != nil || c.ID != global {
 		t.Fatalf("a global app wins over the user's own: %+v %v", c, err)
 	}
-	origins, err := e.r.ListAppOrigins(e.ctx)
+	origins, err := e.r.ListAppOrigins(e.ctx, false)
 	slices.Sort(origins)
 	if err != nil || !slices.Equal(origins, []string{"https://foreign.test", "https://own.test"}) {
 		t.Fatalf("ListAppOrigins = %v %v", origins, err)
+	}
+	// own.test stays: the global app shares the user app's origin.
+	if origins, err := e.r.ListAppOrigins(e.ctx, true); err != nil || !slices.Equal(origins, []string{"https://own.test"}) {
+		t.Fatalf("ListAppOrigins(global only) = %v %v", origins, err)
+	}
+}
+
+func TestRepo_CountUserInstalledApps(t *testing.T) {
+	e := newAppsEnv(t)
+	user := vo.MustParseId(userA)
+	other := vo.MustParseId(e.f.User(fixture.User{}))
+	for i, owner := range []*vo.Id{&user, &user, &other} {
+		id := e.client(owner, false)
+		e.setApp(id, testApp(fmt.Sprintf("https://app%d.test", i), nil, e.now), nil)
+	}
+	e.client(&user, false)
+	global := e.client(&user, true)
+	e.setApp(global, testApp("https://global.test", nil, e.now), nil)
+	if n, err := e.r.CountUserInstalledApps(e.ctx, user); err != nil || n != 2 {
+		t.Fatalf("CountUserInstalledApps = %d %v", n, err)
 	}
 }
 
@@ -784,13 +805,21 @@ func TestRepo_GetGrantApp(t *testing.T) {
 	appGrant := e.f.OAuthGrant(fixture.OAuthGrant{UserID: userA, ClientID: app.String(), RefreshHash: "g1"})
 	plainGrant := e.f.OAuthGrant(fixture.OAuthGrant{UserID: userA, ClientID: plain.String(), RefreshHash: "g2"})
 
-	if client, origin, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(appGrant)); err != nil || client != app || origin != "https://reports.test" {
-		t.Fatalf("app grant = %s %q %v", client, origin, err)
+	user := vo.MustParseId(userA)
+	userApp := e.client(&user, false)
+	e.setApp(userApp, testApp("https://mine.test", nil, e.now), nil)
+	userGrant := e.f.OAuthGrant(fixture.OAuthGrant{UserID: userA, ClientID: userApp.String(), RefreshHash: "g3"})
+
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(appGrant)); err != nil || g != (model.GrantApp{ClientID: app, AppOrigin: "https://reports.test", IsGlobal: true}) {
+		t.Fatalf("app grant = %+v %v", g, err)
 	}
-	if client, origin, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(plainGrant)); err != nil || client != plain || origin != "" {
-		t.Fatalf("plain grant = %s %q %v", client, origin, err)
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(plainGrant)); err != nil || g != (model.GrantApp{ClientID: plain, IsGlobal: true}) {
+		t.Fatalf("plain grant = %+v %v", g, err)
 	}
-	if _, _, err := e.r.GetGrantApp(e.ctx, vo.NewId()); !isNotFound(err) {
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(userGrant)); err != nil || g != (model.GrantApp{ClientID: userApp, AppOrigin: "https://mine.test"}) {
+		t.Fatalf("user app grant = %+v %v", g, err)
+	}
+	if _, err := e.r.GetGrantApp(e.ctx, vo.NewId()); !isNotFound(err) {
 		t.Fatalf("unknown grant: want NotFound, got %v", err)
 	}
 }

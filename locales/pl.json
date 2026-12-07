@@ -3052,7 +3052,8 @@
       "app_install_disabled": "Instalowanie aplikacji według adresu nie jest dostępne na tym serwerze.",
       "manifest_unavailable": "Econumo nie może załadować tej aplikacji. Sprawdź adres i spróbuj ponownie.",
       "manifest_invalid": "Pod tym adresem nie ma prawidłowej aplikacji Econumo.",
-      "manifest_changed": "Aplikacja zmieniła się od ostatniego przeglądu. Przejrzyj ją ponownie."
+      "manifest_changed": "Aplikacja zmieniła się od ostatniego przeglądu. Przejrzyj ją ponownie.",
+      "too_many_apps": "Osiągnięto limit zainstalowanych aplikacji. Odinstaluj jedną, aby dodać kolejną."
     },
     "oauth": {
       "provider_not_configured": "Dostawca logowania nie jest skonfigurowany",

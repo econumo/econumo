@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
@@ -20,6 +21,7 @@ type (
 	installRow             = sqlitegen.OauthAppInstall
 	visibleAppRow          = sqlitegen.ListVisibleOAuthAppsRow
 	grantAppRow            = sqlitegen.GetOAuthGrantAppRow
+	appOriginRow           = sqlitegen.ListOAuthAppOriginsRow
 	codeRow                = sqlitegen.OauthAuthorizationCode
 	grantRow               = sqlitegen.OauthGrant
 	listGrantRow           = sqlitegen.ListUnrevokedOAuthGrantsRow
@@ -72,7 +74,8 @@ type querier interface {
 	MarkOAuthClientAppChecked(ctx context.Context, db backend.DBTX, p markAppCheckedParams) error
 	ClaimOAuthClientAppCheck(ctx context.Context, db backend.DBTX, p claimAppCheckParams) (int64, error)
 	ListOAuthAppsDueForCheck(ctx context.Context, db backend.DBTX, checkedBefore *time.Time) ([]clientRow, error)
-	ListOAuthAppOrigins(ctx context.Context, db backend.DBTX) ([]*string, error)
+	ListOAuthAppOrigins(ctx context.Context, db backend.DBTX) ([]appOriginRow, error)
+	CountUserInstalledOAuthApps(ctx context.Context, db backend.DBTX, userID string) (int64, error)
 	ListVisibleOAuthApps(ctx context.Context, db backend.DBTX, p visibleAppsParams) ([]visibleAppRow, error)
 	FindUserOAuthAppByOrigin(ctx context.Context, db backend.DBTX, p findAppByOriginParams) (clientRow, error)
 	GetOAuthGrantApp(ctx context.Context, db backend.DBTX, grantID string) (grantAppRow, error)
@@ -557,18 +560,24 @@ func (r *Repo) ListAppsDueForCheck(ctx context.Context, checkedBefore time.Time)
 	return hydrateClients(rows)
 }
 
-func (r *Repo) ListAppOrigins(ctx context.Context) ([]string, error) {
+func (r *Repo) ListAppOrigins(ctx context.Context, globalOnly bool) ([]string, error) {
 	rows, err := r.q.ListOAuthAppOrigins(ctx, r.db(ctx))
 	if err != nil {
 		return nil, err
 	}
 	out := make([]string, 0, len(rows))
 	for _, o := range rows {
-		if o != nil {
-			out = append(out, *o)
+		if o.AppOrigin == nil || globalOnly && !o.IsGlobal || slices.Contains(out, *o.AppOrigin) {
+			continue
 		}
+		out = append(out, *o.AppOrigin)
 	}
 	return out, nil
+}
+
+func (r *Repo) CountUserInstalledApps(ctx context.Context, userID vo.Id) (int, error) {
+	n, err := r.q.CountUserInstalledOAuthApps(ctx, r.db(ctx), userID.String())
+	return int(n), err
 }
 
 func (r *Repo) ListVisibleApps(ctx context.Context, userID vo.Id) ([]model.VisibleApp, error) {
@@ -628,22 +637,23 @@ func (r *Repo) FindUserAppByOrigin(ctx context.Context, userID vo.Id, origin str
 	return hydrateClient(row)
 }
 
-func (r *Repo) GetGrantApp(ctx context.Context, grantID vo.Id) (vo.Id, string, error) {
+func (r *Repo) GetGrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, error) {
 	row, err := r.q.GetOAuthGrantApp(ctx, r.db(ctx), grantID.String())
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return vo.Id{}, "", errs.NewNotFound("Grant not found")
+			return model.GrantApp{}, errs.NewNotFound("Grant not found")
 		}
-		return vo.Id{}, "", err
+		return model.GrantApp{}, err
 	}
 	clientID, err := vo.ParseId(row.ID)
 	if err != nil {
-		return vo.Id{}, "", err
+		return model.GrantApp{}, err
 	}
-	if row.AppOrigin == nil {
-		return clientID, "", nil
+	out := model.GrantApp{ClientID: clientID, IsGlobal: row.IsGlobal}
+	if row.AppOrigin != nil {
+		out.AppOrigin = *row.AppOrigin
 	}
-	return clientID, *row.AppOrigin, nil
+	return out, nil
 }
 
 func (r *Repo) GetInstall(ctx context.Context, userID, clientID vo.Id) (*model.OAuthAppInstall, error) {

@@ -169,7 +169,7 @@ WHERE app_origin IS NOT NULL AND (app_manifest_checked_at IS NULL OR app_manifes
 ORDER BY created_at, id;
 
 -- name: ListOAuthAppOrigins :many
-SELECT DISTINCT app_origin FROM oauth_clients WHERE app_origin IS NOT NULL ORDER BY app_origin;
+SELECT DISTINCT app_origin, is_global FROM oauth_clients WHERE app_origin IS NOT NULL ORDER BY app_origin, is_global;
 
 -- name: ListVisibleOAuthApps :many
 SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin, c.app_manifest, c.app_logo_type, c.app_manifest_fetched_at, c.app_manifest_checked_at, c.app_logo,
@@ -189,8 +189,11 @@ WHERE app_origin = ? AND (is_global = true OR owner_user_id = ?)
 ORDER BY is_global DESC, created_at, id
 LIMIT 1;
 
+-- name: CountUserInstalledOAuthApps :one
+SELECT COUNT(*) FROM oauth_clients WHERE owner_user_id = ? AND is_global = false AND app_origin IS NOT NULL;
+
 -- name: GetOAuthGrantApp :one
-SELECT c.id, c.app_origin
+SELECT c.id, c.app_origin, c.is_global
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
 WHERE g.id = ?;

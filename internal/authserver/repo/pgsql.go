@@ -204,8 +204,13 @@ func (pgsqlQuerier) ListOAuthAppsDueForCheck(ctx context.Context, db backend.DBT
 	return convertRows(rows, err, func(r pgsqlgen.ListOAuthAppsDueForCheckRow) clientRow { return clientRow(r) })
 }
 
-func (pgsqlQuerier) ListOAuthAppOrigins(ctx context.Context, db backend.DBTX) ([]*string, error) {
-	return pgsqlgen.New(db).ListOAuthAppOrigins(ctx)
+func (pgsqlQuerier) ListOAuthAppOrigins(ctx context.Context, db backend.DBTX) ([]appOriginRow, error) {
+	rows, err := pgsqlgen.New(db).ListOAuthAppOrigins(ctx)
+	return convertRows(rows, err, func(r pgsqlgen.ListOAuthAppOriginsRow) appOriginRow { return appOriginRow(r) })
+}
+
+func (pgsqlQuerier) CountUserInstalledOAuthApps(ctx context.Context, db backend.DBTX, userID string) (int64, error) {
+	return pgsqlgen.New(db).CountUserInstalledOAuthApps(ctx, &userID)
 }
 
 func (pgsqlQuerier) ListVisibleOAuthApps(ctx context.Context, db backend.DBTX, p visibleAppsParams) ([]visibleAppRow, error) {

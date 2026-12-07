@@ -4587,6 +4587,17 @@ the `/oauth/token` exchange. There is no app UI in this release.
       with it `true`, an address on a private network (for example
       `https://192.168.1.10`) answers "Econumo couldn't load this app. Check the
       address and try again." and no request reaches that host.
+- [ ] Install an app by address with `ECONUMO_APPS_USER_INSTALL=true` and get
+      its token, then restart with the variable unset: `get-app-list` lists only
+      the official apps; `approve-app`, `issue-app-code` and `update-app` for it
+      answer "App not found."; its token answers 401 "Invalid access token"; a
+      CORS preflight from its origin gets no `Access-Control-Allow-Origin`;
+      `/oauth/token` refuses its refresh token (`invalid_grant`). Official apps
+      keep working. `uninstall-app` still removes it. Set it `true` again
+      instead: the app, its approval and its token work again.
+- [ ] With `ECONUMO_APPS_USER_INSTALL=true`, the 51st app a user installs by
+      address answers "You have reached the limit of installed apps. Uninstall
+      one to add another." and is not stored.
 - [ ] The app routes (`get-app-list`, `issue-app-code`, `approve-app`, ...)
       called with a personal access token or an OAuth token answer 401 "Invalid
       access token"; `issue-app-code` sent twice without an `Idempotency-Key`

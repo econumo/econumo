@@ -332,10 +332,23 @@ func (s *Service) RefreshDueApps(ctx context.Context) int {
 		slog.WarnContext(ctx, "app manifest refresh: listing due apps failed", "err", err)
 		return 0
 	}
+	// Global apps first, so slow addresses users supplied cannot starve them.
+	slices.SortStableFunc(due, func(a, b model.OAuthClient) int {
+		switch {
+		case a.IsGlobal == b.IsGlobal:
+			return 0
+		case a.IsGlobal:
+			return -1
+		}
+		return 1
+	})
 	refreshed := 0
 	for _, c := range due {
 		if ctx.Err() != nil {
 			break
+		}
+		if s.inert(&c) {
+			continue
 		}
 		won, err := s.repo.ClaimAppCheck(ctx, c.ID, cutoff, now)
 		if err != nil {

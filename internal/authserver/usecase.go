@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/port"
 )
 
@@ -73,7 +74,13 @@ func secureIssuer(appURL string) string {
 	return scheme + "://" + host
 }
 
-func (s *Service) SetUserInstall(enabled bool)       { s.userInstall = enabled }
+func (s *Service) SetUserInstall(enabled bool) { s.userInstall = enabled }
+
+// inert is an app installed by address while ECONUMO_APPS_USER_INSTALL is off:
+// it is kept but neither listed, opened, refreshed nor admitted.
+func (s *Service) inert(c *model.OAuthClient) bool {
+	return !s.userInstall && c.App != nil && !c.IsGlobal
+}
 func (s *Service) SetAppOrderStore(st AppOrderStore) { s.order = st }
 
 func (s *Service) Enabled() bool       { return s.issuer != "" }

@@ -3,6 +3,7 @@ package authserver
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/econumo/econumo/internal/model"
@@ -72,6 +73,18 @@ func (s *Service) appRoute(ctx context.Context, userID, tokenID vo.Id) error {
 }
 
 func (s *Service) visibleApp(ctx context.Context, userID, clientID vo.Id) (*model.OAuthClient, error) {
+	c, err := s.ownApp(ctx, userID, clientID)
+	if err != nil {
+		return nil, err
+	}
+	if s.inert(c) {
+		return nil, userAppNotFound()
+	}
+	return c, nil
+}
+
+// ownApp is visibleApp for uninstall, which also removes an inert app.
+func (s *Service) ownApp(ctx context.Context, userID, clientID vo.Id) (*model.OAuthClient, error) {
 	c, err := s.repo.GetClient(ctx, clientID)
 	if isNotFound(err) {
 		return nil, userAppNotFound()
@@ -109,7 +122,7 @@ func (s *Service) viewApp(ctx context.Context, userID, clientID vo.Id) (model.Ap
 		return model.AppView{}, err
 	}
 	for _, a := range apps {
-		if a.Client.ID.Equal(clientID) {
+		if a.Client.ID.Equal(clientID) && !s.inert(&a.Client) {
 			return s.appView(a.Client, a.Logo, a.Install, reqctx.Language(ctx)), nil
 		}
 	}
@@ -172,6 +185,7 @@ func (s *Service) ListUserApps(ctx context.Context, userID, tokenID vo.Id) ([]mo
 			return nil, err
 		}
 	}
+	apps = slices.DeleteFunc(apps, func(a model.VisibleApp) bool { return s.inert(&a.Client) })
 	lang := reqctx.Language(ctx)
 	placed := make([]bool, len(apps))
 	place := func(i int) {
@@ -252,6 +266,13 @@ func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req mod
 			}
 			if existing, err = s.existingApp(ctx, userID, origin); err != nil || existing != nil {
 				return err
+			}
+			n, err := s.repo.CountUserInstalledApps(ctx, userID)
+			if err != nil {
+				return err
+			}
+			if n >= model.AppOrderMax {
+				return coded("You have reached the limit of installed apps. Uninstall one to add another.", errs.CodeAuthServerTooManyApps)
 			}
 			id, err = s.insertUserApp(ctx, userID, origin, fetched, perms)
 			return err
@@ -345,7 +366,7 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 	id := vo.MustParseId(req.ID)
 	reqctx.AddLogAttr(ctx, "client_id", id.String())
 	for range deleteAppAttempts {
-		c, err := s.visibleApp(ctx, userID, id)
+		c, err := s.ownApp(ctx, userID, id)
 		if err != nil {
 			return model.AppEmptyResult{}, err
 		}
@@ -354,7 +375,7 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 			if err := s.requireLiveSession(ctx, userID, tokenID); err != nil {
 				return err
 			}
-			cur, err := s.visibleApp(ctx, userID, id)
+			cur, err := s.ownApp(ctx, userID, id)
 			if err != nil {
 				return err
 			}

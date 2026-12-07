@@ -174,8 +174,12 @@ func (sqliteQuerier) ListOAuthAppsDueForCheck(ctx context.Context, db backend.DB
 	return convertRows(rows, err, func(r sqlitegen.ListOAuthAppsDueForCheckRow) clientRow { return clientRow(r) })
 }
 
-func (sqliteQuerier) ListOAuthAppOrigins(ctx context.Context, db backend.DBTX) ([]*string, error) {
+func (sqliteQuerier) ListOAuthAppOrigins(ctx context.Context, db backend.DBTX) ([]appOriginRow, error) {
 	return sqlitegen.New(db).ListOAuthAppOrigins(ctx)
+}
+
+func (sqliteQuerier) CountUserInstalledOAuthApps(ctx context.Context, db backend.DBTX, userID string) (int64, error) {
+	return sqlitegen.New(db).CountUserInstalledOAuthApps(ctx, &userID)
 }
 
 func (sqliteQuerier) ListVisibleOAuthApps(ctx context.Context, db backend.DBTX, p visibleAppsParams) ([]visibleAppRow, error) {

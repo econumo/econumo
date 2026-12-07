@@ -55,6 +55,7 @@ type Querier interface {
 	CountLabelsByOwner(ctx context.Context, userID string) (int64, error)
 	CountPayeesByOwner(ctx context.Context, userID string) (int64, error)
 	CountTagsByOwner(ctx context.Context, userID string) (int64, error)
+	CountUserInstalledOAuthApps(ctx context.Context, ownerUserID *string) (int64, error)
 	DeleteAccessToken(ctx context.Context, id string) error
 	DeleteAccountAccess(ctx context.Context, arg DeleteAccountAccessParams) error
 	DeleteAccountOptionForUser(ctx context.Context, arg DeleteAccountOptionForUserParams) error
@@ -665,7 +666,7 @@ type Querier interface {
 	ListNotificationsByUser(ctx context.Context, userID string) ([]Notification, error)
 	// states is a JSON array of state names.
 	ListNotificationsByUserStates(ctx context.Context, arg ListNotificationsByUserStatesParams) ([]Notification, error)
-	ListOAuthAppOrigins(ctx context.Context) ([]*string, error)
+	ListOAuthAppOrigins(ctx context.Context) ([]ListOAuthAppOriginsRow, error)
 	ListOAuthAppsDueForCheck(ctx context.Context, appManifestCheckedAt *time.Time) ([]ListOAuthAppsDueForCheckRow, error)
 	ListOAuthClientGrants(ctx context.Context, clientID string) ([]OauthGrant, error)
 	ListOAuthClients(ctx context.Context) ([]ListOAuthClientsRow, error)

@@ -36,15 +36,15 @@ type Repository interface {
 	// checkedBefore; true when this call won.
 	ClaimAppCheck(ctx context.Context, id vo.Id, checkedBefore, now time.Time) (bool, error)
 	ListAppsDueForCheck(ctx context.Context, checkedBefore time.Time) ([]model.OAuthClient, error)
-	ListAppOrigins(ctx context.Context) ([]string, error)
+	ListAppOrigins(ctx context.Context, globalOnly bool) ([]string, error)
+	// CountUserInstalledApps counts the embeddable, non-global clients userID owns.
+	CountUserInstalledApps(ctx context.Context, userID vo.Id) (int, error)
 	// ListVisibleApps lists the embeddable clients that are global or owned by
 	// userID, with their logos and userID's install rows.
 	ListVisibleApps(ctx context.Context, userID vo.Id) ([]model.VisibleApp, error)
 	// FindUserAppByOrigin prefers a global app over the user's own (errs.NotFound when absent).
 	FindUserAppByOrigin(ctx context.Context, userID vo.Id, origin string) (*model.OAuthClient, error)
-	// GetGrantApp returns the grant's client and its app origin, "" when the client
-	// is not embeddable (errs.NotFound when the grant is gone).
-	GetGrantApp(ctx context.Context, grantID vo.Id) (clientID vo.Id, appOrigin string, err error)
+	GetGrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, error) // errs.NotFound when the grant is gone
 
 	GetInstall(ctx context.Context, userID, clientID vo.Id) (*model.OAuthAppInstall, error) // errs.NotFound when absent
 	// UpsertApprovedInstall keeps the launcher text only when the approval id is unchanged.

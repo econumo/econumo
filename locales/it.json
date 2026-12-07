@@ -3052,7 +3052,8 @@
       "app_install_disabled": "L'installazione di app tramite indirizzo non è disponibile su questo server.",
       "manifest_unavailable": "Econumo non è riuscito a caricare questa app. Controlla l'indirizzo e riprova.",
       "manifest_invalid": "Questo indirizzo non fornisce un'app Econumo valida.",
-      "manifest_changed": "L'app è cambiata da quando l'hai visualizzata. Controllala di nuovo."
+      "manifest_changed": "L'app è cambiata da quando l'hai visualizzata. Controllala di nuovo.",
+      "too_many_apps": "Hai raggiunto il limite di app installate. Disinstallane una per aggiungerne un'altra."
     },
     "oauth": {
       "provider_not_configured": "Il provider di accesso non è configurato",

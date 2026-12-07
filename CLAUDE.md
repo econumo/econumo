@@ -356,8 +356,12 @@ the quick-start subset. Non-obvious points:
 - `ECONUMO_IMPORT_SIMPLEFIN` (default on) switches the SimpleFIN provider; Apple Wallet import
   is always on. `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS` lifts the SimpleFIN SSRF guard.
 - `ECONUMO_APPS_USER_INSTALL` (default off in this release) lets users install apps by
-  address; stored inverted as `AppsUserInstallDisabled`, so a zero `config.Config` (tests,
-  apiparity) has it on. Operator apps (`app:register --app-url`) work either way.
+  address (at most 50 each, `authserver.too_many_apps`); stored inverted as
+  `AppsUserInstallDisabled`, so a zero `config.Config` (tests, apiparity) has it on. Off
+  leaves only global apps: an app installed by address is kept but unlisted, not approvable,
+  launchable, updatable or refreshed, its origin gets no CORS answer, its tokens the frozen
+  401, and `/oauth/token` refuses its codes and refreshes; `uninstall-app` still removes it.
+  Nothing is deleted, so turning it back on restores everything.
 - Rate limits (`ECONUMO_RATE_LIMIT_*`) are in-memory. **No limit may be shared by unrelated
   callers**: email-keyed limits count per address AND client IP under a per-address ceiling;
   `ECONUMO_RATE_LIMIT_IP` is per endpoint per client IP. The client IP comes from

@@ -16,7 +16,7 @@ const (
 )
 
 func (s *Service) AppOrigins(ctx context.Context) ([]string, error) {
-	return s.repo.ListAppOrigins(ctx)
+	return s.repo.ListAppOrigins(ctx, !s.userInstall)
 }
 
 type AppOriginSource interface {

@@ -3052,7 +3052,8 @@
       "app_install_disabled": "此服务器不支持通过地址安装应用。",
       "manifest_unavailable": "Econumo 无法加载此应用。请检查地址后重试。",
       "manifest_invalid": "此地址未提供有效的 Econumo 应用。",
-      "manifest_changed": "自您查看后，此应用已更改。请重新查看。"
+      "manifest_changed": "自您查看后，此应用已更改。请重新查看。",
+      "too_many_apps": "已安装的应用数量已达上限。请卸载一个后再添加。"
     },
     "oauth": {
       "provider_not_configured": "登录提供方未配置",
