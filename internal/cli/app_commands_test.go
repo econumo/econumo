@@ -713,3 +713,17 @@ func TestAppUpdateInvalidNameChangesNothing(t *testing.T) {
 		t.Fatalf("a refused update changed the row: %s -> %s", before, got)
 	}
 }
+
+func TestAppUpdateRedirectURIKeepsAppOrigin(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	origin, _ := serveManifest(t, "Notes")
+	_, stdout, _ := runApp(t, "app:register", "Notes", "--app-url", origin)
+	id := clientID(t, stdout)
+	if code, _, stderr := runApp(t, "app:update", id, "--redirect-uri", "https://notes.example.test/cb"); code != 0 {
+		t.Fatalf("app:update = %d %q", code, stderr)
+	}
+	var uris string
+	if err := db.QueryRow(`SELECT redirect_uris FROM oauth_clients WHERE id = ?`, id).Scan(&uris); err != nil || uris != `["https://notes.example.test/cb","`+origin+`"]` {
+		t.Fatalf("redirect_uris %s %v", uris, err)
+	}
+}

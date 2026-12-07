@@ -117,34 +117,36 @@ func (s *Service) liveGrants(ctx context.Context, clientID vo.Id) ([]model.OAuth
 // ValidateGlobalAppUpdate checks UpdateGlobalApp's arguments without writing
 // anything, for a caller that must refuse before its other changes.
 func ValidateGlobalAppUpdate(name *string, redirectURIs []string) error {
+	_, err := validGlobalAppUpdate(name, redirectURIs)
+	return err
+}
+
+// validGlobalAppUpdate returns the cleaned name, "" when name is nil.
+func validGlobalAppUpdate(name *string, redirectURIs []string) (string, error) {
+	var cleaned string
 	if name != nil {
-		if _, err := globalName(*name); err != nil {
-			return err
+		var err error
+		if cleaned, err = globalName(*name); err != nil {
+			return "", err
 		}
 	}
 	if len(redirectURIs) > 0 {
 		if oe := checkRedirectURIs(redirectURIs); oe != nil {
-			return plain(oe)
+			return "", plain(oe)
 		}
 	}
-	return nil
+	return cleaned, nil
 }
 
 // UpdateGlobalApp leaves the name unchanged when name is nil and the redirect
 // URIs when redirectURIs is empty. The read and the write share the client row
 // lock, so a concurrent change to the field left alone is not overwritten.
+// An embeddable app's origin stays among new redirect URIs: the code exchange
+// presents it as the redirect URI.
 func (s *Service) UpdateGlobalApp(ctx context.Context, id vo.Id, name *string, redirectURIs []string) error {
-	var newName string
-	if name != nil {
-		var err error
-		if newName, err = globalName(*name); err != nil {
-			return err
-		}
-	}
-	if len(redirectURIs) > 0 {
-		if oe := checkRedirectURIs(redirectURIs); oe != nil {
-			return plain(oe)
-		}
+	newName, err := validGlobalAppUpdate(name, redirectURIs)
+	if err != nil {
+		return err
 	}
 	return s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if err := s.repo.LockClient(ctx, id); err != nil {
@@ -166,6 +168,9 @@ func (s *Service) UpdateGlobalApp(ctx context.Context, id vo.Id, name *string, r
 		uris := c.RedirectURIs
 		if len(redirectURIs) > 0 {
 			uris = slices.Clone(redirectURIs)
+			if c.App != nil && !slices.Contains(uris, c.App.Origin) {
+				uris = append(uris, c.App.Origin)
+			}
 		}
 		n, err := s.repo.UpdateGlobalClient(ctx, id, newName, uris)
 		if err != nil {
