@@ -717,7 +717,9 @@ lock, navigation away, and a manifest or approval change. When the iframe itself
 again (the app navigated inside its frame), the element stays: the pending hand-off is
 dropped and a new generation starts, so only the handshake repeats. Tearing the frame
 down there would restart a multi-page app on every page change. A session change in
-another tab removes the frame and shows a notice with Reload; nothing reloads by itself. React
+another tab removes the frame first; then, where an app lock is configured, the existing
+automatic reload happens as it does today, and where none is, a notice with Reload is
+shown and nothing reloads by itself. React
 StrictMode mounts twice: authorize requests are correlated to the generation, and a
 duplicate `ready` never mints a second code. Retry makes a new generation.
 

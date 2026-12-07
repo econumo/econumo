@@ -42,7 +42,7 @@ Every task's requirements implicitly include these, and the "Decisions" and "Sha
 - Goldens: regenerate with `UPDATE_GOLDEN=1 go test ./internal/test/apiparity/`, inspect the diff, never hand-edit.
 - Regression plan: `docs/regression-test-plan.md` gets this step's outcomes (Task 11).
 - Every task leaves every repository guard green (Go i18n parity included). After each task the controller runs `git push`; implementers commit only and never push.
-- Commands. Go: `export PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=go1.27.1` first. Web (from `web/`): one feature's tests `pnpm exec vitest run <paths>`, typecheck `pnpm exec tsc -b`, lint `pnpm lint`. Local runs stay light (the changed tests + typecheck); `make web-test`, `make web-lint` and `make go-test` run once in Task 11; full suites run in CI.
+- Commands. Go: `export PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=go1.27.1` first. Web (from `web/`): one feature's tests `pnpm exec vitest run <paths>`, typecheck `pnpm exec tsc -b`, lint `pnpm lint`. Every web task's verification runs its tests, `pnpm exec tsc -b` and `pnpm lint`; `make web-test`, `make web-lint`, `make web-bundle` and `make go-test` run once in Task 11; full suites run in CI.
 
 ## Decisions taken where the spec leaves a choice
 
@@ -56,20 +56,24 @@ Every task's requirements implicitly include these, and the "Decisions" and "Sha
 - **One frame instance across `route` changes.** The page view is keyed by `appId` only; `p` is never part of any key; the host computes `src` once at mount (`useState` initializer) and later `p` values reach the app only as `route` messages.
 - **`appFrameSrc` returning `null`** (a stored path the shell's stricter decoder refuses, or a non-canonical origin): the host renders its failed state with no iframe and Try again.
 - **Late responses.** `get-app-list` captures `getToken()` before the request and throws `SessionChangedError` if the token differs when the response lands, so the cache is never filled for a session that ended.
-- **Session change in another tab.** The host watches `storage` events for `token` and `sessionUserId` (and `key === null`, a clear). On any change from the mount-time values it disposes the controller, removes the iframe and shows "You signed in or out in another tab." with Reload (`window.location.reload()`). No automatic reload.
-- **Iframe reload.** A second `load` event of the same iframe element bumps the generation (pending authorize dropped, a late code discarded, `ready` expected again, the 10-second timer restarted) without destroying the element, so an app that navigates its own frame between pages keeps working. The element is destroyed (new mount) only by Retry, the triggers above, or a key change. (Also listed under Questions.)
+- **Session end cleanup (every path).** `endAppsSession(queryClient)` (Task 2) cancels and removes every `['apps']` query, drops the apps query from any persisted write still waiting in the throttle, and calls `resetLauncherOverrides()`. It is called by `LogoutPage` before `clearPersistedQueryCache`, by the 401 interceptor in `api/client.ts` before navigating, and on a user switch (`setToken` with a user other than the stored `sessionUserId`, through the existing sign-in path). Persistence is session-fenced: `trimPersistedApps` receives the queued and current tokens and drops the apps query when there is no token or the snapshot was queued under another token (`persistClient` records `getToken()` when a write is queued and re-checks it when the throttled write runs, for both localStorage and the IndexedDB copy).
+- **Bounded retries.** The apps query uses `retry: (n, err) => !(err instanceof SessionChangedError) && n < 2` (not the app-wide `retryPolicy`, which retries network errors forever), so the list-failed state with Retry is reachable.
+- **Session change in another tab.** The host watches `storage` events for `token` and `sessionUserId` (and `key === null`, a clear) and disposes the controller synchronously on any change from the mount-time values. Two cases, owned by Task 4: (a) the app lock is configured or was seen (`appLockReloadsOnSessionChange()` true): the lock store's existing automatic reload stands; its listener runs first (installed in `main.tsx` before React), so `reloadPage()` first calls the new `onBeforeAppLockReload` listeners, through which every live host disposes its controller and removes its iframe, then reloads; the host shows nothing. (b) no lock: the iframe is removed and "You signed in or out in another tab." is shown with Reload (`window.location.reload()`); no automatic reload.
+- **App lock.** The host subscribes to `useLockStore` and disposes the controller synchronously when `locked` turns true (before React replaces the outlet), so no code can be delivered between the lock and the unmount.
+- **New document in the same frame.** The controller tracks whether the current generation's document has already said `ready` and whether its `load` was seen. A `ready` or `authorize` from the frame's current window arriving after the current generation already had its `ready` means the document was replaced: a new generation starts at that moment (pending hand-off dropped, older responses discarded), and the message is handled in the new generation. A `load` event starts a new generation only if the current generation's document has not yet been loaded-and-ready-confirmed for this navigation, i.e. a `load` that follows a `ready` already counted for a new generation does not reset again; a `load` arriving with no `ready` since the previous `load` starts a new generation. The 10-second never-ready timer always follows the current generation. The element is destroyed (new mount) only by Retry, the triggers above, or a key change. The reference client re-sends `ready` once after 2 seconds without `init`.
 - **One authorize at a time.** Per generation at most one `issue-app-code` is in flight; an `authorize` arriving meanwhile, or repeating a challenge already answered in this generation, is ignored. A duplicate `ready` re-sends `init` and never requests a code.
 - **`code` echoes `codeChallenge`.** The shell's `code` message is `{econumo: 1, type: 'code', codeChallenge, code}` or `{..., codeChallenge, error: 'not_approved'}`, so an app ties a code to its own attempt and verifier. Additive to the spec's table; documented in `docs/apps.md`.
-- **Code failures.** `not_approved` and `manifest_changed`: the shell posts `code` with `error: 'not_approved'`, removes the frame and the page shows the approval screen. `not_found`/`not_installed`: the page refetches the list and shows missing/uninstalled. `busy`, `rate_limited`, `disabled`, `failed`: the host removes the frame and shows its failed state with Retry (new generation).
+- **Code failures.** `not_approved` and `manifest_changed`: the shell posts `code` with `error: 'not_approved'`, removes the frame and the page shows the approval screen. `not_found`/`not_installed`: the page refetches the list and shows missing/uninstalled. `busy`, `rate_limited`, `disabled`, `invalid` (an uncoded 400) and `failed`: the host removes the frame and shows its failed state with Retry (new generation).
 - **Navigate allowlist (exact, no query, no hash, no trailing slash, push navigation):** `/`, `/budget`, `/plan`, `/reports`, `/inbox`, `/account/<uuid>` (lower- or upper-case hex). None of these pages reads query parameters, so none is permitted.
 - **Route push vs replace.** `route` from the app: push unless `replace === true`. Shell → app `route`: posted when `p` changes by any navigation not caused by the app's own last `route` (Back/Forward, a launcher or link to the same app with another `p`).
 - **Frame `src`.** `origin + path` where path is the valid `p` at mount, else the surface's manifest path (`page` or `settings`); built by `appFrameSrc`, which validates both parts and re-checks `new URL(src).origin === origin`. `init.path` is the same path. Later `p` changes travel as `route` messages; `src` never changes for a mounted frame.
 - **Settings surface ignores `route`.** `/settings/apps/:appId` has no `p`; a `route` from the settings frame does nothing.
 - **`appAppOpen`** fires once per mount, on the first `ready`, with `{ surface, access, global }`.
-- **Remount key.** The page keys `AppFrameHost` on `app.id|app.origin|app.access|app.notifications|surface|token`, so a manifest or approval change in a refetched list destroys the frame.
+- **Remount key and live reads.** The page keys `AppFrameHost` on `JSON.stringify([app.id, app.origin, app.access, app.notifications, surface, surfacePath, token])`, where `surfacePath` is `app.page` for the page surface and `app.settings` for the settings surface: a change of any of these (or of approval, which removes the host) destroys the frame. Every other manifest change (name, description, logo, icon, website) applies silently. Because the controller lives for one mount, `liveBinding`, `initPayload` and the delivery checks read current values through refs updated on every render (app record from the latest list data: installed, approved, origin, access, notifications; path; language; theme) and direct reads (`getToken()`, `getSessionUserId()`, `backendHost()`, `useLockStore.getState().locked`), never mount-time props.
 - **Approval readonly copy.** Shown only when `useAccessState().state === 'readonly'` and the app's access is `write`: "Your account is read-only, so this app can't change anything for now." Approve stays enabled.
 - **Install by address.** `preview-app` → the approval screen in install mode with the preview's facts → `install-app {url: preview.origin, access: preview.access, notifications: preview.notifications}` → navigate to `/apps/:id` (the page follows the returned flags). A preview with `existingId` shows "This app is already installed." and Open instead of Install. `manifest_changed` on install re-runs the preview with `preview.origin` and shows the new facts.
-- **Phones.** The page header's Back always navigates to `/` (the launcher list on phones). Browser Back steps through `p` history.
+- **Phones.** The page header's Back goes to the launcher list: `/` once onboarding is completed, `/?menu=1` while it is pending (the same distinction `ApplicationLayout` makes with `homeIsOnboarding`). Browser Back steps through `p` history.
+- **Deep-link redirects.** `rebuildAppDeepLink` (Task 6) first requires a string that starts with exactly one `/`, whose second character is not `/` or backslash, and that contains no backslash and no scheme; only then parses it; and `takePostLoginRedirect` returns a destination rebuilt from the validated parts (`RouterPage.APP(id)` plus `?` + `appSearchParams(p)`), never the stored string. Applied at both the storing and the consuming boundary.
 - **Reference client** lives at `docs/apps/econumo-app.js` (plain ES module, JSDoc) with a hand-written `docs/apps/econumo-app.d.ts`; its test is `web/src/features/apps/referenceClient.test.ts`, importing it by relative path (vite `server.fs.allow: ['..']` already lets tests import `../locales`).
 - **Sidebar group state:** a new persisted flag `appsOpen` (default `true`) on `useSidebarStore`; it fires no account-folder metric.
 - **`SettingsShell`** gains `wide?: boolean`: no `lg:max-w-xl` cap and a full-height flex column, for the settings frame.
@@ -161,10 +165,10 @@ export type AppMessage =
 
 ## Review Focus
 
-1. **A code reaches a frame that no longer belongs to the user or the mount** (a late `issue-app-code` response after unmount, a sign-out or account switch in another tab, a frame reload, a moved origin). Pinned by Task 4 `a code that arrives after dispose is dropped`, `...after the session changed is dropped`, `...after a frame reload is dropped`, `...when the frame window changed`, and `a session change in another tab removes the frame and offers Reload`.
+1. **A code reaches a frame that no longer belongs to the user or the mount** (a late `issue-app-code` response after unmount, a sign-out or account switch in another tab, a frame reload, a moved origin). Pinned by Task 4 `the app lock disposes the controller at once`, `a cross-tab session switch with a code pending posts nothing, for success and for refusal`, `a second document that sends ready and authorize before its load recovers`, `a code that arrives after dispose is dropped`, `...after the session changed is dropped`, `...after a frame reload is dropped`, `...when the frame window changed`, and `a session change in another tab removes the frame and offers Reload`.
 2. **A message from the wrong origin or window, or with an unknown type, is acted on** (a popup, another app's frame, a script on the app's page posting `navigate` to a security route). Pinned by Task 3 `rejects everything else`, `acceptAppMessage needs the expected origin and the same window`, the `navigateTarget` refusal table, and Task 4 `messages from another origin or another window do nothing`.
-3. **The user approves facts they never saw** (a manifest refresh between render and click, an edited address field, a button that just appeared under the cursor). Pinned by Task 5 `Allow is disabled until armed and passes exactly the rendered facts`, `changed facts disarm Allow`, `manifest_changed refetches ... and re-arms`, and Task 8 `Install sends the preview origin ... even after the field was edited`.
-4. **A cached `isApproved` mounts a live frame** (a restored localStorage snapshot, or a list made stale by another tab's uninstall). Pinned by Task 6 `a cached approved app does not mount the frame before a fresh fetch` and `the list refetch without the app ... removes the frame`, and Task 8 `the settings frame mounts only ... after a fresh fetch`.
+3. **The user approves facts they never saw** (a manifest refresh between render and click, an edited address field, a button that just appeared under the cursor). Pinned by Task 5 `Allow is disabled until armed and passes exactly the rendered facts`, `changed facts disarm Allow`, `manifest_changed refetches ... and re-arms`, the `changing %s while armed` table and the `|`-collision test, and Task 8 `Install sends the preview origin ... even after the field was edited`.
+4. **A cached `isApproved` mounts a live frame** (a restored localStorage snapshot, or a list made stale by another tab's uninstall). Pinned by Task 2 `a throttled persist queued before sign-out never writes the apps snapshot afterwards`, Task 6 `refuses %s when storing and when taking` (deep-link forms), Task 6 `a cached approved app does not mount the frame before a fresh fetch` and `the list refetch without the app ... removes the frame`, and Task 8 `the settings frame mounts only ... after a fresh fetch`.
 5. **An ordinary 400 is read as a lost approval** (or a translated message is compared), sending the user into an approval loop. Pinned by Task 2 `a 400 with no messageCode is invalid, never not_approved`, Task 5 `a 400 without messageCode shows the server message and stays on the screen`, Task 6 `a 400 without messageCode from issue-app-code shows Try again, not the approval screen`, and Task 1 `TestWriteError_NoMessageCodeWithoutWrapper`.
 
 ---
@@ -233,7 +237,7 @@ Expected: FAIL (undefined `WithMessageCode`, missing fields, old default).
 
 - [ ] **Step 3: Implement**
 
-`WithMessageCode` stores a private context flag; `WriteError` checks it only in the `AsValidation` branch and writes a separate `codedEnvelope` struct (the `replayEnvelope` precedent) so `errEnvelope` stays frozen. In `routes.go` wrap exactly `get-app-list`, `preview-app`, `install-app`, `update-app`, `uninstall-app`, `approve-app`, `set-app-order`, `issue-app-code` (`auth(httpx.WithMessageCode(http.HandlerFunc(h.X)))`); not the consent routes, not `revoke-connected-app`, not `set-app-launcher`. Regenerate sqlc with `~/go/bin/sqlc generate -f internal/infra/storage/sqlc/sqlc.yaml` (keep the `.sql` ASCII-only, `;` on the last line of the statement). `ClientIsEmbeddable` = the selected `app_origin` is non-NULL. `docs/full.env.example` entry becomes:
+`WithMessageCode` stores a private context flag; `WriteError` checks it only in the `AsValidation` branch and writes a separate `codedEnvelope` struct (the `replayEnvelope` precedent) so `errEnvelope` stays frozen. In `routes.go` wrap exactly `get-app-list`, `preview-app`, `install-app`, `update-app`, `uninstall-app`, `approve-app`, `set-app-order`, `issue-app-code` through a second local helper beside `auth` in `RegisterAPI`: `coded := func(fn http.HandlerFunc) http.Handler { return authMw(httpx.WithMessageCode(fn)) }` (auth runs first, then the flag; `auth`'s own signature `func(http.HandlerFunc) http.Handler` is unchanged), so `mux.Handle("POST /api/v1/authserver/issue-app-code", coded(h.IssueAppCode))`. The shared `errEnvelope` and `Err` stay untouched; not the consent routes, not `revoke-connected-app`, not `set-app-launcher`. Regenerate sqlc with `~/go/bin/sqlc generate -f internal/infra/storage/sqlc/sqlc.yaml` (keep the `.sql` ASCII-only, `;` on the last line of the statement). `ClientIsEmbeddable` = the selected `app_origin` is non-NULL. `docs/full.env.example` entry becomes:
 
 ```
 # Let users install apps by their address (Settings > Apps), at most 50 each.
@@ -269,7 +273,8 @@ The Shared contracts and Review Focus sections are part of them; names listed th
 
 **Files:**
 - Create: `web/src/api/dto/apps.ts`, `web/src/api/apps.ts`, `web/src/api/apps.test.ts`
-- Modify: `web/src/api/dto/authserver.ts` (`ConnectedAppDto` + `clientId`, `isEmbeddable`)
+- Modify: `web/src/api/dto/authserver.ts` (`ConnectedAppDto` + `clientId`, `isEmbeddable`), and every fixture that builds a `ConnectedAppDto` (`web/src/features/authserver/ConnectedAppsPage.test.tsx:20-23,49` and any other `grep -rn clientName web/src` hit) gains `clientId` and `isEmbeddable: false`, so the typecheck stays green
+- Modify: `web/src/features/auth/LogoutPage.tsx`, `web/src/api/client.ts` 401 branch, the sign-in user-switch path (`web/src/lib/storage.ts` `setToken` listener or its caller): call `endAppsSession`
 - Modify: `web/src/api/client.ts:34-37` (exemption list), `web/src/api/client.test.ts`
 - Modify: `web/src/lib/config.ts`, `web/src/lib/config.test.ts` (create if absent), `web/public/econumo-config.js` (`APPS: false, APPS_USER_INSTALL: false`)
 - Modify: `web/src/app/queryKeys.ts` (`apps`), `web/src/app/router-pages.ts` (`APP`, `SETTINGS_APPS`, `SETTINGS_APP`)
@@ -290,7 +295,9 @@ The Shared contracts and Review Focus sections are part of them; names listed th
   // web/src/features/apps/queries.ts
   export const APPS_REFETCH_MS = 60_000 // the Inbox's polling interval
   export function fetchAppsForSession(): Promise<AppDto[]> // throws SessionChangedError when getToken() changed during the request
-  export function useAppList(): UseQueryResult<AppDto[]>  // key queryKeys.apps, enabled: appsAvailable() && hasToken(), refetchInterval APPS_REFETCH_MS
+  export function useAppList(): UseQueryResult<AppDto[]>  // key queryKeys.apps, enabled: appsAvailable() && hasToken(), refetchInterval APPS_REFETCH_MS,
+  //   retry: (n, err) => !(err instanceof SessionChangedError) && n < 2
+  export function endAppsSession(client: QueryClient): void // cancel + remove ['apps'] queries, drop queued persisted apps data, resetLauncherOverrides()
   export function useApp(appId: Id | undefined, opts?: { fresh?: boolean }): { query: UseQueryResult<AppDto[]>; app: AppDto | undefined }
   // fresh: this observer uses refetchOnMount: 'always', so query.isFetchedAfterMount turns true after its own fetch whatever staleTime is.
   // useAppList sets no staleTime of its own.
@@ -306,7 +313,8 @@ The Shared contracts and Review Focus sections are part of them; names listed th
   // web/src/features/apps/persist.ts
   export const PERSISTED_LOGO_MAX_CHARS = 16_384
   export const PERSISTED_LOGOS_BUDGET_CHARS = 131_072
-  export function trimPersistedApps(client: PersistedClient): PersistedClient
+  export function trimPersistedApps(client: PersistedClient, session: { queuedToken: string | null; currentToken: string | null }): PersistedClient
+  // drops the apps query entirely when currentToken is null or differs from queuedToken
 
   // web/src/features/apps/launcherStore.ts  (Zustand, NOT persisted)
   export const useLauncherOverrides: UseBoundStore<StoreApi<{ texts: Record<Id, string> }>>
@@ -347,6 +355,9 @@ test('install fires appAppInstall with access and global only')     // trackEven
 test('approve fires appAppApprove and invalidates apps')
 test('uninstall invalidates apps and connected apps, clears the launcher override, fires appAppUninstall')
 test('update fires appAppUpdate; reorder fires appAppReorder with no properties')
+test('a network failure ends in an error after two retries; SessionChangedError is not retried')
+test('endAppsSession cancels and removes the apps queries and clears launcher overrides')
+test('LogoutPage and the 401 interceptor call endAppsSession')  // client.test.ts / LogoutPage test
 
 // web/src/features/apps/persist.test.ts
 test('keeps small logos in list order within the budget')           // 10 apps x 4 KB logos -> all kept
@@ -356,6 +367,9 @@ test('leaves every other query and the in-memory list untouched')   // returned 
 
 // web/src/lib/queryPersist.test.ts (added)
 test('the persisted snapshot holds the apps list with trimmed logos and never the authserver root')
+test('a throttled persist queued before sign-out never writes the apps snapshot afterwards')
+  // fake timers: apps data in cache -> persist queued; endAppsSession + removeToken + clearPersistedQueryCache;
+  // resolve a late getAppList; advance timers past throttleTime -> localStorage QUERY_CACHE_KEY and the IndexedDB snapshot hold no ['apps'] query
 
 // web/src/features/apps/launcherStore.test.ts
 test('useLauncherText prefers the override, and is empty for an unapproved app')
@@ -372,7 +386,7 @@ The interceptor skips the key when `config.url` ends with a path in `NO_IDEMPOTE
 
 - [ ] **Step 4: Run tests and typecheck**
 
-Run: `cd web && pnpm exec vitest run src/api src/lib/config.test.ts src/lib/queryPersist.test.ts src/lib/metrics-coverage.test.ts src/features/apps && pnpm exec tsc -b`
+Run: `cd web && pnpm exec vitest run src/api src/lib/config.test.ts src/lib/queryPersist.test.ts src/lib/metrics-coverage.test.ts src/features/apps && pnpm exec tsc -b && pnpm lint`
 Expected: PASS. The hooks of this task fire five of the six keys; add only `APP_OPEN: 'fired by the frame host (Task 4)'` to `NOT_WIRED` in `web/src/lib/metrics-coverage.test.ts`, which Task 4 removes.
 
 - [ ] **Step 5: Commit**
@@ -468,7 +482,7 @@ Expected: FAIL (module missing).
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `cd web && pnpm exec vitest run src/features/apps/protocol.test.ts && pnpm exec tsc -b`
+Run: `cd web && pnpm exec vitest run src/features/apps/protocol.test.ts && pnpm exec tsc -b && pnpm lint`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -490,6 +504,7 @@ The Shared contracts and Review Focus sections are part of them; names listed th
 - Create: `web/src/features/apps/session.ts` (`useSessionSnapshot`), `web/src/features/apps/session.test.ts`
 - Create: `web/src/features/apps/AppFrameHost.tsx`, `web/src/features/apps/AppFrameHost.test.tsx`
 - Modify: `web/src/lib/metrics-coverage.test.ts` (remove `APP_OPEN` from `NOT_WIRED`)
+- Modify: `web/src/features/appLock/lockStore.ts` (export `appLockReloadsOnSessionChange(): boolean` = `locked || lockSeen || readConfig() !== null`; export `onBeforeAppLockReload(fn: () => void): () => void`; `reloadPage()` calls those listeners before reloading), `web/src/features/appLock/lockStore.test.ts`
 - Modify: `locales/*.json` (all 11; keys below)
 
 **Interfaces:**
@@ -501,7 +516,7 @@ The Shared contracts and Review Focus sections are part of them; names listed th
   export interface FrameControllerDeps {
     post(message: ShellMessage): void                   // the host posts with targetOrigin = binding.origin
     frameWindow(): MessageEventSource | null            // the iframe's contentWindow now
-    liveBinding(): FrameBinding | null                  // re-read of session + app now; null when gone
+    liveBinding(): FrameBinding | null                  // current values via refs/direct reads (never mount-time props); null when the app is gone, uninstalled, unapproved, its snapshot changed, or the app lock is on
     issueCode(req: IssueAppCodeDto): Promise<IssueAppCodeResultDto>
     initPayload(): InitPayload
     onRoute(path: string, replace: boolean): void
@@ -513,7 +528,7 @@ The Shared contracts and Review Focus sections are part of them; names listed th
   export interface FrameController {
     readonly generation: number
     handleMessage(event: Pick<MessageEvent, 'data' | 'origin' | 'source'>): void
-    frameLoaded(): void        // 2nd+ load: new generation, pending authorize dropped, ready expected again
+    frameLoaded(): void        // see Decisions "New document in the same frame": starts a new generation unless a ready already opened one for this document
     sendTheme(theme: AppTheme): void
     sendLanguage(language: string): void
     sendRoute(path: string): void
@@ -557,6 +572,11 @@ test('a code that arrives after dispose is dropped')            // dispose(); re
 test('a code that arrives after the session changed is dropped') // liveBinding() returns {...binding, token:'t2'} at delivery -> dropped
 test('no code is requested when the binding already changed')    // liveBinding() differs before the request -> issueCode not called
 test('a code that arrives after a frame reload is dropped')     // frameLoaded() twice (first load + reload) while pending -> dropped; generation incremented
+test('a second document that sends ready and authorize before its load recovers')
+  // gen1: load, ready, authorize(C1) pending; new document: ready (same source) -> new generation, init posted;
+  // authorize(C2) -> issueCode(C2); then load -> no new generation; resolve C1 -> not delivered; resolve C2 -> delivered
+test('the never-ready timer follows the current generation')
+test('an uncoded 400 (invalid) on the code request is reported as failed')  // onRefusal('invalid') handled by the host as failed + Try again
 test('a code is not delivered when the frame window changed')   // frameWindow() returns another object at delivery -> dropped
 test('not_approved posts the code error and reports the refusal')
   // issueCode rejects with messageCode authserver.app_not_approved -> post {type:'code',codeChallenge:C,error:'not_approved'}; onRefusal('not_approved')
@@ -584,6 +604,11 @@ test('a launcher message sets this app\'s override only')          // useLaunche
 test('fires appAppOpen once with surface, access and global only') // trackEvent(METRICS.APP_OPEN, {surface:'page', access:'read', global:true})
 test('posts route when path changes, but not for the app\'s own route') // rerender path '/b' -> post route; after app route '/c' + rerender '/c' -> no post
 test('busy or failed authorize removes the frame and shows Try again')
+test('the app lock disposes the controller at once')  // render inside the real RequireAuth; pending code; lock() -> resolve success and, in a second run, a not_approved refusal -> nothing posted, no onRefusal
+test('a cross-tab session switch with a code pending posts nothing, for success and for refusal') // StorageEvent key 'token' then resolve / reject
+test('with the app lock configured, a session change disposes the frame before the lock store reloads') // onBeforeAppLockReload listener runs before reloadPage's reload stub; no notice rendered
+test('without the app lock, a session change shows the notice with Reload')
+test('live checks read current props: an app record refetched as unapproved blocks delivery') // rerender with isApproved false but same key -> resolve -> dropped
 test('unmounting while issue-app-code is pending posts nothing afterwards')  // unmount (app lock, navigation away); resolve -> contentWindow.postMessage not called
 test('a path appFrameSrc refuses shows the failed state and no iframe')
 ```
@@ -595,7 +620,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement** the signatures.
 
-Generation numbers come from a module-level counter (`let next = 0`), so two StrictMode mounts never share one. The host creates the controller in a `useEffect` keyed on nothing but its mount (the parent's key handles app changes), passes `post: (m) => iframe.contentWindow?.postMessage(m, binding.origin)`, registers one `window` `message` listener that calls `handleMessage`, an iframe `load` listener that calls `frameLoaded`, and the 10 s timer (restarted on each generation); cleanup calls `dispose`. `liveBinding` reads `getToken()`, `getSessionUserId() ?? userId-at-mount`, `backendHost()`, and the props' app. `initPayload`: `issuer: appsIssuer()`, `clientId: app.id`, `userId`, `surface`, `path`, `language: i18n.language`, `theme: resolvedTheme === 'dark' ? 'dark' : 'light'`, `timezone: Intl.DateTimeFormat().resolvedOptions().timeZone`. `onNavigate` → `navigate(to)` (push). Shell origins for the same-origin refusal: `[window.location.origin, new URL(backendHost()).origin]`. The host renders nothing over the iframe once ready; the iframe is `w-full h-full border-0` and hidden (`invisible`) until ready. The host reads `useOnline` (offline guard) and the page never mounts it offline.
+Generation numbers come from a module-level counter (`let next = 0`), so two StrictMode mounts never share one. The host keeps `appRef`, `pathRef`, `languageRef`, `themeRef` updated on every render and builds `liveBinding`/`initPayload` from them and from direct reads; it subscribes to `useLockStore` (dispose when `locked` turns true) and registers an `onBeforeAppLockReload` listener for its lifetime. The host creates the controller in a `useEffect` keyed on nothing but its mount (the parent's key handles app changes), passes `post: (m) => iframe.contentWindow?.postMessage(m, binding.origin)`, registers one `window` `message` listener that calls `handleMessage`, an iframe `load` listener that calls `frameLoaded`, and the 10 s timer (restarted on each generation); cleanup calls `dispose`. `liveBinding` reads `getToken()`, `getSessionUserId() ?? userId-at-mount`, `backendHost()`, `useLockStore.getState().locked` and `appRef.current` (null unless installed, approved and with the mount's origin/access/notifications). `initPayload`: `issuer: appsIssuer()`, `clientId: app.id`, `userId`, `surface`, `path: pathRef.current`, `language: languageRef.current`, `theme: themeRef.current` (`resolvedTheme === 'dark' ? 'dark' : 'light'`), `timezone: Intl.DateTimeFormat().resolvedOptions().timeZone`. `onNavigate` → `navigate(to)` (push). Shell origins for the same-origin refusal: `[window.location.origin, new URL(backendHost()).origin]`. The host renders nothing over the iframe once ready; the iframe is `w-full h-full border-0` and hidden (`invisible`) until ready. The host reads `useOnline` (offline guard) and the page never mounts it offline.
 
 - [ ] **Step 3b: Add this task's keys to all 11 catalogues**
 
@@ -605,7 +630,7 @@ Expected: PASS (key and placeholder parity, every `t()` key present in `en`).
 
 - [ ] **Step 4: Run tests**
 
-Run: `cd web && pnpm exec vitest run src/features/apps src/lib/metrics-coverage.test.ts src/lib/offline-coverage.test.ts && pnpm exec tsc -b`
+Run: `cd web && pnpm exec vitest run src/features/apps src/features/appLock src/app/RequireAuth.test.tsx src/lib/metrics-coverage.test.ts src/lib/offline-coverage.test.ts && pnpm exec tsc -b && pnpm lint`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -636,7 +661,9 @@ The Shared contracts and Review Focus sections are part of them; names listed th
   ```ts
   // useInteractionArmed.ts
   export const ARM_DELAY_MS = 500
-  export function useInteractionArmed(resetKey?: string): boolean // disarms and restarts the wait whenever resetKey changes
+  export function useInteractionArmed(identity?: string): boolean
+  // internal state armedFor: string | null; returns armedFor === identity DURING render, so a changed identity is unarmed in the
+  // very render that shows it; the effect restarts the 500 ms wait and listeners for the new identity
 
   // AppLogo.tsx
   export function AppLogo(props: { app: Pick<AppDto, 'logo' | 'icon'>; className?: string; iconClassName?: string }): JSX.Element
@@ -654,12 +681,14 @@ The Shared contracts and Review Focus sections are part of them; names listed th
     pending: boolean
     error?: string | null       // a server message line (invalid, too_many, rate_limited)
     changed?: boolean           // show apps.approval.changed
+    awaitingFacts?: boolean     // after manifest_changed until the refreshed facts arrived: Allow disabled
     readonlyNote?: boolean      // show apps.approval.readonly
     onAllow: (facts: AppApprovalFacts) => void   // called with exactly the facts rendered
     onNotNow: () => void
   }
   export function AppApproval(props: AppApprovalProps): JSX.Element
-  export function approvalResetKey(f: AppApprovalFacts): string // `${origin}|${access}|${notifications}|${name}|${description}`
+  export function approvalIdentity(f: AppApprovalFacts, language: string): string
+  // JSON.stringify([f.name, f.description, f.logo, f.icon, f.isGlobal, new URL(f.origin).host, f.access, f.notifications, language])
 
   // ApproveAppPanel.tsx (container for an installed app)
   export function ApproveAppPanel(props: { app: AppDto; onApproved: (app: AppDto) => void; onGone: () => void; onNotNow: () => void }): JSX.Element
@@ -676,7 +705,7 @@ The Shared contracts and Review Focus sections are part of them; names listed th
 test('arms after 500 ms visible and focused')
 test('arms at once on real pointer movement or a key; a motionless pointermove does not arm')
 test('blur disarms; returning restarts the wait')
-test('a new resetKey disarms and restarts the 500 ms wait')   // armed -> rerender resetKey 'b' -> false; +500 ms -> true
+test('a new identity is unarmed in the same render and re-arms after 500 ms') // armed -> rerender identity 'b' -> false immediately (no effect tick); +500 ms -> true
 // ConsentPage.test.tsx stays green unchanged
 
 // AppLogo.test.tsx
@@ -688,12 +717,17 @@ test('shows name, Official for a global app, description and the read access wor
 test('shows "From <host>" and the unverified line for an app installed by address') // origin 'https://notes.example.test:8443' -> 'From notes.example.test:8443'
 test('shows the write access words for write')
 test('Allow is disabled until armed and passes exactly the rendered facts')
-test('changed facts disarm Allow and restart the wait')       // rerender with access 'write' -> disabled again until +500 ms
+test.each([
+  ['access', { access: 'write' }], ['language', 'ru'], ['logo', { logo: 'data:image/png;base64,QUJD' }],
+  ['official status', { isGlobal: true }], ['icon', { icon: 'event' }], ['origin host', { origin: 'https://other.test' }],
+])('changing %s while armed disables Allow in the same render and re-arms after 500 ms', ...)
+test('name/description pairs that collide under a | join get different identities') // {name:'a|b',description:'c'} vs {name:'a',description:'b|c'}
 test('Not now calls onNotNow; nothing else approves')          // no prop or message path to onAllow besides the button
 
 // ApproveAppPanel.test.tsx (vi.mock('@/api/apps'))
 test('Allow sends approve-app with the shown origin, access and notifications')
 test('manifest_changed refetches the list, shows the changed line and the new facts, and re-arms')
+test('after manifest_changed Allow stays disabled until the refreshed facts arrived and were re-armed')
 test('the readonly note shows only for a write app on a readonly account')
 test('Allow is disabled offline')
 test('not_found and not_installed call onGone')
@@ -705,7 +739,7 @@ test('a 400 without messageCode shows the server message and stays on the screen
 Run: `cd web && pnpm exec vitest run src/features/authserver src/features/apps/AppLogo.test.tsx src/features/apps/AppApproval.test.tsx src/features/apps/ApproveAppPanel.test.tsx`
 Expected: FAIL (new modules missing); existing ConsentPage tests PASS.
 
-- [ ] **Step 3: Implement** the signatures. Move `useInteractionArmed` verbatim from `ConsentPage.tsx` and add the `resetKey` dependency (disarm + restart in the effect); `ConsentPage` imports it. Layout follows `ConsentPage` (`AuthFrame` look is NOT used: the approval sits inside the app layout's workspace in a centered card `max-w-md`): logo 48px square, name `text-xl`, "Official" `Badge` or "From {host}", description, access line, unverified line for user apps, buttons stacked (Allow in the brand yellow class of `ConsentPage`, Not now `variant="secondary"`).
+- [ ] **Step 3: Implement** the signatures (`ApproveAppPanel` passes `approvalIdentity(facts, i18n.language)`; after `manifest_changed` it sets `awaitingFacts` until the list refetch resolves with different facts). Move `useInteractionArmed` from `ConsentPage.tsx` and change it to the `armedFor === identity` form above; `ConsentPage` imports it with no identity (behaviour unchanged). Layout follows `ConsentPage` (`AuthFrame` look is NOT used: the approval sits inside the app layout's workspace in a centered card `max-w-md`): logo 48px square, name `text-xl`, "Official" `Badge` or "From {host}", description, access line, unverified line for user apps, buttons stacked (Allow in the brand yellow class of `ConsentPage`, Not now `variant="secondary"`).
 
 - [ ] **Step 3b: Add this task's keys to all 11 catalogues**
 
@@ -715,7 +749,7 @@ Expected: PASS (key and placeholder parity, every `t()` key present in `en`).
 
 - [ ] **Step 4: Run tests**
 
-Run: `cd web && pnpm exec vitest run src/features/authserver src/features/apps && pnpm exec tsc -b`
+Run: `cd web && pnpm exec vitest run src/features/authserver src/features/apps && pnpm exec tsc -b && pnpm lint`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -746,9 +780,12 @@ The Shared contracts and Review Focus sections are part of them; names listed th
   export function AppPage(): JSX.Element      // reads :appId and ?p; renders <AppPageView key={appId} />
   export function AppHeader(props: { app: Pick<AppDto, 'id' | 'name' | 'logo' | 'icon'> | null; showSettings: boolean }): JSX.Element
   // slim header: 32px logo, name (truncate), gear Link to RouterPage.SETTINGS_APP(id) titled t('apps.page.settings');
-  // phones: a back Button first that navigates to RouterPage.HOME
+  // phones: a back Button first that navigates to '/' when onboarding is completed, '/?menu=1' while it is pending
   // postLoginRedirect.ts
-  export function isRememberableAppPath(path: string): boolean // '/apps/<uuid>' or '/apps/<uuid>?p=<one valid p>'; nothing else, no hash
+  export function rebuildAppDeepLink(path: string): string | null
+  // null unless path starts with exactly one '/', its second character is neither '/' nor '\\', it contains no '\\' and no scheme,
+  // then parses to pathname /apps/<uuid>, no hash, search keys [] or ['p'] with readAppPath non-null;
+  // returns RouterPage.APP(id) (+ '?' + appSearchParams(p)) rebuilt from the parts, never the input
   ```
 - i18n (all 11 catalogues; English text below; namespace `apps.page`): `settings` "App settings", `missing` "This app isn't installed.", `uninstalled` "You uninstalled this app. Install it again to open it.", `install` "Install", `listFailed` "Your apps couldn't be loaded.", `unavailable` "Apps aren't available on this server."
 
@@ -763,9 +800,9 @@ Page states, in order of precedence (each row is one test):
 | app id not in list | missing | `apps.page.missing` |
 | `!app.isInstalled` | uninstalled | `apps.page.uninstalled` + Install (`useAppInstall({ id })`, disabled offline) |
 | app origin is a shell origin | refused | `apps.frame.sameOrigin` |
-| `!app.isApproved` or a host refusal `not_approved`/`manifest_changed` | approval | `<ApproveAppPanel>`; `onApproved` clears the forced state; `onNotNow` → `navigate(-1)` when `previousPathname()` is not null, else `/`; `onGone` refetches |
+| `!app.isApproved` or a host refusal `not_approved`/`manifest_changed` | approval | `<ApproveAppPanel>`; `onApproved` clears the forced state; `onNotNow` → `navigate(-1)` when `previousPathname()` is not null, else the launcher list (`/` or `/?menu=1` during onboarding); `onGone` refetches |
 | host refusal `not_found`/`not_installed` | follows the refetched list | invalidate `queryKeys.apps` |
-| otherwise | frame | `<AppFrameHost key={app.id|origin|access|notifications|'page'|token} surface="page" path={p ?? app.page} onAppRoute=... />` |
+| otherwise | frame | `<AppFrameHost key={JSON.stringify([app.id, app.origin, app.access, app.notifications, 'page', app.page, token])} surface="page" path={p ?? app.page} onAppRoute=... />` |
 
 `p`: `readAppPath(searchParams)`; an invalid or repeated `p` is dropped with `setSearchParams({}, { replace: true })` and the frame starts at `app.page`. `onAppRoute(path, replace)` → `setSearchParams(appSearchParams(path), { replace })`. The page fills the workspace: `flex h-full flex-col`, the frame container `min-h-0 flex-1`, bottom padding `pb-[env(safe-area-inset-bottom)]` on phones; the frame scrolls itself.
 
@@ -790,12 +827,15 @@ test('a not_approved refusal from the frame swaps it for the approval screen')
 test('a 400 without messageCode from issue-app-code shows Try again, not the approval screen')
 test('the list refetch without the app (uninstalled in another tab) removes the frame')
 test('a refetch with isApproved false, or a changed origin or access, removes the live iframe') // the old iframe element is no longer in the document
-test('on phones Back goes home; the gear links to the app settings')
+test('on phones Back goes to / after onboarding and to /?menu=1 during it; the gear links to the app settings')
 
 // postLoginRedirect.test.ts (added)
 test('remembers an app deep link with a valid p')   // '/apps/0190c4c2-7a3b-7c8d-9e0f-123456789abc?p=%2Fx' -> taken back verbatim
 test.each(['/apps/x', '/apps/<uuid>?p=%2F%2Fevil.test', '/apps/<uuid>?p=%2Fa&p=%2Fb', '/apps/<uuid>?q=1',
   '/apps/<uuid>#x', '/apps/<uuid>/more', '/settings/apps/<uuid>'])('does not remember %s', ...)
+test.each(['https://evil.test/apps/<uuid>', '//evil.test/apps/<uuid>', '/\\evil.test/apps/<uuid>', '\\\\evil.test/apps/<uuid>'])(
+  'refuses %s when storing and when taking', ...) // remember -> nothing stored; a planted sessionStorage entry -> take returns '/'
+test('take returns the rebuilt destination, not the stored string') // stored '/apps/<UUID>?p=%2Fx' (upper-case uuid) -> '/apps/<uuid as stored>?p=%2Fx' built by RouterPage.APP + appSearchParams
 test('the consent route is still remembered as before')
 ```
 
@@ -804,7 +844,7 @@ test('the consent route is still remembered as before')
 Run: `cd web && pnpm exec vitest run src/features/apps/AppPage.test.tsx src/features/authserver/postLoginRedirect.test.ts`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement** `AppPage`, `AppHeader`, the route, and `isRememberableAppPath` (used by both `rememberPostLoginRedirect` and `takePostLoginRedirect` beside the consent prefix check; parse with `new URL(path, 'https://x.invalid')`, require `pathname` `^/apps/<uuid>$`, `hash === ''`, search keys exactly `[]` or `['p']` with `readAppPath` non-null).
+- [ ] **Step 3: Implement** `AppPage`, `AppHeader`, the route, and `rebuildAppDeepLink` (used by `rememberPostLoginRedirect`, which stores the rebuilt value, and by `takePostLoginRedirect`, which returns the rebuilt value; the consent prefix check stays as is). The string-shape checks run before `new URL(path, 'https://x.invalid')`.
 
 - [ ] **Step 3b: Add this task's keys to all 11 catalogues**
 
@@ -814,7 +854,7 @@ Expected: PASS (key and placeholder parity, every `t()` key present in `en`).
 
 - [ ] **Step 4: Run tests**
 
-Run: `cd web && pnpm exec vitest run src/features/apps src/features/authserver src/app src/lib/offline-notice-coverage.test.ts src/lib/offline-coverage.test.ts && pnpm exec tsc -b`
+Run: `cd web && pnpm exec vitest run src/features/apps src/features/authserver src/app src/lib/offline-notice-coverage.test.ts src/lib/offline-coverage.test.ts && pnpm exec tsc -b && pnpm lint`
 Expected: PASS (`AppPage` file contains `<OfflineNotice`).
 
 - [ ] **Step 5: Commit**
@@ -883,7 +923,7 @@ Expected: PASS (key and placeholder parity, every `t()` key present in `en`).
 
 - [ ] **Step 4: Run tests**
 
-Run: `cd web && pnpm exec vitest run src/features/apps src/app src/features/accounts && pnpm exec tsc -b`
+Run: `cd web && pnpm exec vitest run src/features/apps src/app src/features/accounts && pnpm exec tsc -b && pnpm lint`
 Expected: PASS (existing `ApplicationLayout` tests unchanged).
 
 - [ ] **Step 5: Commit**
@@ -920,11 +960,11 @@ The Shared contracts and Review Focus sections are part of them; names listed th
   ```
 - i18n (all 11 catalogues; English text below): `apps.settings.menuItem` "Apps", `apps.settings.title` "Apps", `apps.settings.description` "Apps open inside Econumo with the access you allow. Drag to change their order in the menu.", `apps.settings.empty` "No apps are installed.", `apps.settings.available` "Available apps", `apps.settings.install` "Install", `apps.settings.official` "Official", `apps.settings.notAllowed` "Not allowed yet", `apps.settings.drag` "Drag to reorder", `apps.settings.address.title` "Install by address", `apps.settings.address.label` "App address", `apps.settings.address.placeholder` "https://app.example.com", `apps.settings.address.continue` "Continue", `apps.settings.address.hint` "Install only apps you trust.", `apps.settings.address.existing` "This app is already installed.", `apps.settings.address.open` "Open", `apps.settings.address.readonly` "Installing apps isn't available on a read-only account.", `apps.app.readAccess` "Can read your data", `apps.app.writeAccess` "Can read and change your data", `apps.app.uninstall` "Uninstall", `apps.app.uninstallConfirm` "{name} will lose access to your Econumo data and leave the menu.", `apps.app.checkUpdates` "Check for updates", `apps.app.updated` "Checked for updates.", `apps.app.open` "Open"
 
-`/settings/apps` (`SettingsShell`, back to `RouterPage.SETTINGS`): description `InfoBox`; installed apps (`isInstalled`) in a `SortableList` (drag handle on the right, `disabled` offline or while `useAppOrder` is pending; `onReorder(ids)` → `useAppOrder.mutate(ids)` with an `orderByPreview` preview until the refetch), each row: `AppLogo`, name, "Official" badge for global, `apps.settings.notAllowed` when not approved, chevron Link to `RouterPage.SETTINGS_APP(id)`; `apps.settings.empty` when none; "Available apps": global apps with `isInstalled === false`, each with Install (`useAppInstall({ id })`, disabled offline); then `InstallByAddress` when enabled.
+`/settings/apps` (`SettingsShell`, back to `RouterPage.SETTINGS`): states: list loading → `CoinLoader`; list error → `apps.page.listFailed` + `apps.frame.retry`; then the description `InfoBox`; installed apps (`isInstalled`) in a `SortableList` (drag handle on the right, `disabled` offline or while `useAppOrder` is pending; `onReorder(ids)` → `useAppOrder.mutate(ids)` with an `orderByPreview` preview until the refetch), each row: `AppLogo`, name, description (one line, truncated), "Official" badge for global, `apps.settings.notAllowed` when not approved, chevron Link to `RouterPage.SETTINGS_APP(id)`; `apps.settings.empty` when none; "Available apps": global apps with `isInstalled === false`, each with Install (`useAppInstall({ id })`, disabled offline); then `InstallByAddress` when enabled.
 
 `InstallByAddress`: an input (`type="url"`, `inputMode="url"`) + Continue (`usePreviewApp`, disabled offline, empty, or readonly). Readonly (`useAccessState().state === 'readonly'`): input and button disabled, `apps.settings.address.readonly` shown. Preview success: `existingId` → `apps.settings.address.existing` + Open Link to `RouterPage.APP(existingId)`; otherwise `<AppApproval allowLabel={t('apps.approval.install')} facts={...preview, isGlobal: false} onAllow={(f) => install({ url: preview.origin, access: f.access, notifications: f.notifications })} onNotNow={reset} />`. The submitted `url` is always `preview.origin`, never the input's current value. Install success → `navigate(RouterPage.APP(view.id))`. `manifest_changed` → `previewApp(preview.origin)` again with `changed` shown. `invalid`/`too_many`/`rate_limited` → the server message (`apiErrorMessage`) under the field.
 
-`/settings/apps/:appId` (`SettingsShell wide`, title = app name, back to `RouterPage.SETTINGS_APPS`, crumbs Settings → Apps): header card with `AppLogo`, name, "Official" or "From {host}", access words (`apps.app.readAccess`/`writeAccess`), Open (Link to `RouterPage.APP(id)`), Check for updates (only `!isGlobal`; `useAppUpdate`; toast `apps.app.updated`; disabled offline), Uninstall (`ConfirmDialog` destructive with `apps.app.uninstallConfirm`; then `navigate(RouterPage.SETTINGS_APPS)`). The page reads `useApp(appId, { fresh: true })`. Below: missing/uninstalled states as on the app page (Install for an uninstalled official app); not approved → `<ApproveAppPanel>`; approved and `app.settings !== ''` and online and fresh list (`isFetchedAfterMount`) → `<AppFrameHost surface="settings" path={app.settings} key=... />` filling the remaining height (`min-h-[480px] flex-1`); no settings surface → the header alone.
+`/settings/apps/:appId` (`SettingsShell wide`, title = app name, back to `RouterPage.SETTINGS_APPS`, crumbs Settings → Apps): header card with `AppLogo`, name, description, "Official" or "From {host}", access words (`apps.app.readAccess`/`writeAccess`), Open (Link to `RouterPage.APP(id)`), Check for updates (only `!isGlobal`; `useAppUpdate`; toast `apps.app.updated`; disabled offline), Uninstall (`ConfirmDialog` destructive with `apps.app.uninstallConfirm`; then `navigate(RouterPage.SETTINGS_APPS)`). The page reads `useApp(appId, { fresh: true })`. States, in order: list not yet fetched after mount → header from cached data if any + `CoinLoader`; list error → `apps.page.listFailed` + `apps.frame.retry` (refetch); id not in the list → `apps.page.missing` (no header actions); `!isInstalled` → header + `apps.page.uninstalled` + Install (`useAppInstall({ id })`); not approved, or a host refusal `not_approved`/`manifest_changed` → header + `<ApproveAppPanel>`; host refusal `not_found`/`not_installed` → refetch, then the matching state; offline → header + the shell's offline notice, no frame; approved and `app.settings !== ''` and online and fresh list (`isFetchedAfterMount`) → `<AppFrameHost surface="settings" path={app.settings} key=... />` filling the remaining height (`min-h-[480px] flex-1`); no settings surface → the header alone.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -953,6 +993,9 @@ test('Uninstall confirms, sends uninstall-app, returns to Settings > Apps and fi
 test('the settings frame mounts only for an approved app with a settings path, after a fresh fetch') // staleTime TEN_MINUTES client with cached data: no iframe until the refetch resolves; src origin + app.settings
 test('an unapproved app shows the approval screen, not the frame')
 test('an app without a settings surface shows the header alone')
+test('loading, list error with Try again, missing and uninstalled states')
+test('a not_approved refusal from the settings frame swaps it for the approval screen')
+test('list rows and the header show the app description')
 test('the settings frame is not capped to the settings column')           // no element with class 'lg:max-w-xl' around the iframe
 
 // SettingsShell.test.tsx
@@ -974,7 +1017,7 @@ Expected: PASS (key and placeholder parity, every `t()` key present in `en`).
 
 - [ ] **Step 4: Run tests**
 
-Run: `cd web && pnpm exec vitest run src/features/apps src/features/settings src/lib/offline-coverage.test.ts src/lib/offline-notice-coverage.test.ts src/lib/metrics-coverage.test.ts && pnpm exec tsc -b`
+Run: `cd web && pnpm exec vitest run src/features/apps src/features/settings src/lib/offline-coverage.test.ts src/lib/offline-notice-coverage.test.ts src/lib/metrics-coverage.test.ts && pnpm exec tsc -b && pnpm lint`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -993,7 +1036,7 @@ The Shared contracts and Review Focus sections are part of them; names listed th
 
 **Files:**
 - Create: `web/src/features/authserver/groupConnectedApps.ts`, `web/src/features/authserver/groupConnectedApps.test.ts`
-- Modify: `web/src/features/authserver/ConnectedAppsPage.tsx`, `web/src/features/authserver/ConnectedAppsPage.test.tsx` (fixtures gain `clientId`, `isEmbeddable: false`)
+- Modify: `web/src/features/authserver/ConnectedAppsPage.tsx`, `web/src/features/authserver/ConnectedAppsPage.test.tsx` (fixtures already carry `clientId`, `isEmbeddable: false` from Task 2)
 - Modify: `locales/*.json` (all 11)
 
 **Interfaces:**
@@ -1039,7 +1082,7 @@ Expected: PASS (key and placeholder parity, every `t()` key present in `en`).
 
 - [ ] **Step 4: Run tests**
 
-Run: `cd web && pnpm exec vitest run src/features/authserver src/lib/offline-coverage.test.ts && pnpm exec tsc -b`
+Run: `cd web && pnpm exec vitest run src/features/authserver src/lib/offline-coverage.test.ts && pnpm exec tsc -b && pnpm lint`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -1086,7 +1129,7 @@ The Shared contracts and Review Focus sections are part of them; names listed th
 
 Token endpoint facts (`internal/authserver/oauthhttp/handler.go`, `token.go`): form fields are read from the POST body only; a public client sends `client_id` in the form and no secret; a confidential one adds `client_secret` (form) or HTTP Basic; `resource` is optional and, when sent, must equal `{issuer}/mcp`, so the reference client omits it; errors are RFC 6749 JSON (`error`, `error_description`); a refresh is `grant_type=refresh_token`, `refresh_token`, `client_id` and rotates the refresh token (a replayed old one revokes the grant).
 
-Behaviour the client must show (and `docs/apps.md` explains): `ready` is posted to `'*'` (carries nothing); the first `init` from `window.parent` pins the shell's origin (`event.origin`) and later messages are accepted only from `window.parent` with that origin and posted only to it; `init` with a non-canonical or untrusted issuer is ignored; `authorize` makes a fresh 32-byte verifier and its S256 challenge with Web Crypto, keeps `{issuer, clientId, verifier}` keyed by the challenge, and resolves only on a `code` message echoing that challenge (one attempt, one code); `exchangeCode` POSTs `application/x-www-form-urlencoded` to `${issuer}/oauth/token` with `grant_type=authorization_code`, `code`, `redirect_uri` (= `location.origin` of the app), `client_id`, `code_verifier`, `credentials: 'omit'` and no `Authorization` header (never the shell's bearer).
+Behaviour the client must show (and `docs/apps.md` explains): `ready` is posted to `'*'` (carries nothing) and re-sent once if no `init` arrived within 2 seconds; the first `init` from `window.parent` pins the shell's origin (`event.origin`) and later messages are accepted only from `window.parent` with that origin and posted only to it; `init` with a non-canonical or untrusted issuer is ignored; `authorize` makes a fresh 32-byte verifier and its S256 challenge with Web Crypto, keeps `{issuer, clientId, verifier}` keyed by the challenge, and resolves only on a `code` message echoing that challenge (one attempt, one code); `exchangeCode` POSTs `application/x-www-form-urlencoded` to `${issuer}/oauth/token` with `grant_type=authorization_code`, `code`, `redirect_uri` (= `location.origin` of the app), `client_id`, `code_verifier`, `credentials: 'omit'` and no `Authorization` header (never the shell's bearer).
 
 `docs/apps.md` sections: what an embedded app is; the manifest (`/.well-known/econumo.json`, fields, limits: name 60, description 200, 11 languages, 64 KB, logo SVG/PNG 64 KB, paths ≤ 200 chars starting with `/`); surfaces and the frame (sandbox attributes, no top navigation, the 10-second `ready`); the message table (both directions, including the `codeChallenge` echo; unknown types ignored; `navigate` allowlist; `route` push/replace; `launcher` 40 characters); identity (the code is the only proof; `userId` is a hint; key users by `(issuer, user id)`; exchange then `get-user-data`); issuer guidance (verbatim: "A page can forge `init`, so a server-backed app must treat `issuer` as untrusted input: accept only a canonical https origin, refuse redirects and private addresses when it calls the issuer, and tie issuer, client id, verifier and the returned code to one authorization attempt."); tokens (1 h access, rotating refresh, `read` vs `write`, routes closed to apps, 402 for read-only users); calling the API from the browser (CORS for the app origin, no `Idempotency-Key` needed); `set-app-launcher`; installing (operator `app:register --app-url`, users by address); the reference client and a 15-line usage example.
 
@@ -1095,7 +1138,7 @@ Behaviour the client must show (and `docs/apps.md` explains): `ready` is posted 
 ```ts
 // web/src/features/apps/referenceClient.test.ts
 import { connectEconumoFrame, exchangeCode, isCanonicalIssuer } from '../../../../docs/apps/econumo-app.js'
-test('posts ready to the parent on connect')
+test('posts ready to the parent on connect, and once more after 2 s without init')
 test('init from the parent pins the shell origin; a later message from another origin is ignored')
 test('an init with a non-canonical issuer is ignored')               // 'https://e.test/', 'http://e.test', 'https://u@e.test'
 test('authorize posts a 43-character S256 challenge and resolves only on the matching code') // a code for another challenge leaves it pending
@@ -1116,7 +1159,7 @@ Expected: FAIL (file missing).
 
 - [ ] **Step 4: Run test and typecheck**
 
-Run: `cd web && pnpm exec vitest run src/features/apps/referenceClient.test.ts && pnpm exec tsc -b`
+Run: `cd web && pnpm exec vitest run src/features/apps/referenceClient.test.ts && pnpm exec tsc -b && pnpm lint`
 Expected: PASS. If `tsc -b` cannot resolve the `.d.ts` beside the `.js`, add `"../docs/apps/*.d.ts"` to `include` in `web/tsconfig.app.json` (no `allowJs`).
 
 - [ ] **Step 5: Commit**
@@ -1153,8 +1196,8 @@ The Shared contracts and Review Focus sections are part of them; names listed th
 
 - [ ] **Step 4: Run the full suites**
 
-Run: `export PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=go1.27.1 && make go-test && make web-lint && make web-test && (cd web && pnpm exec tsc -b)`
-Expected: PASS (i18n parity, frontend keys, metrics and offline coverage, goldens, OpenAPI freshness).
+Run: `export PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=go1.27.1 && make go-test && make web-lint && make web-test && make web-bundle`
+Expected: PASS (i18n parity, frontend keys, metrics and offline coverage, goldens, OpenAPI freshness, the production build with `tsc -b`).
 
 - [ ] **Step 5: Commit**
 
@@ -1167,9 +1210,9 @@ git commit -m "docs: embedded apps shell in the regression plan and CLAUDE.md; c
 
 Confirmed by the designer on 2026-12-07:
 
-1. **Iframe reload:** a second `load` event of the same iframe drops the pending hand-off and starts a new generation; the element stays (the spec is being corrected to say so).
+1. **Iframe reload:** a replaced document in the same frame (a second `load`, or a `ready`/`authorize` after the generation already had its `ready`, whichever comes first) drops the pending hand-off and starts a new generation; the element stays (the spec is being corrected to say so).
 2. **`code` echoes `codeChallenge`:** additive to the contract, documented in `docs/apps.md`.
-3. **Session change in another tab:** the frame is removed and the notice with Reload is shown; no automatic reload.
+3. **Session change in another tab:** the frame is disposed at once; with no app lock the notice with Reload is shown (no automatic reload); with the app lock configured or seen, the lock store's existing automatic reload stands and runs after the frame is torn down.
 4. **Shared contracts section:** kept; task Interfaces name its contents.
 5. **Translations:** each task that adds keys translates them into all 11 catalogues in the same task, so every guard stays green after every task; Task 11 only checks terms for consistency.
 6. **Pushing:** the controller pushes after each task; implementers commit only.
