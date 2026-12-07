@@ -549,6 +549,9 @@ type Querier interface {
 	// NO KEY UPDATE leaves the KEY SHARE of child inserts (budget rows, debts)
 	// unblocked.
 	LockDebtBudget(ctx context.Context, id string) (string, error)
+	// Taken before a link changes status, so two writers cannot both act on the
+	// status they read.
+	LockImportLink(ctx context.Context, id string) (string, error)
 	LockImportSuggestion(ctx context.Context, id string) (int64, error)
 	// The AI assignment reads the transaction and writes it back whole: the row
 	// lock keeps a concurrent edit from landing between the read and the write.

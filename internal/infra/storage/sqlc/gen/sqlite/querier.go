@@ -701,6 +701,8 @@ type Querier interface {
 	// grant: the transaction feature's write-access rule) outside the user's
 	// hidden folders: the accounts low balance warnings watch for this user.
 	ListWatchedAccounts(ctx context.Context, userID string) ([]Account, error)
+	// No row lock on SQLite: the one connection already serializes writers.
+	LockImportLink(ctx context.Context, id string) (string, error)
 	LockImportSuggestion(ctx context.Context, id string) (int64, error)
 	LockNotificationRow(ctx context.Context, id string) error
 	// A no-op UPDATE so the operator transaction takes the write lock before it

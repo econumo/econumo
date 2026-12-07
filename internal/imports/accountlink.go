@@ -7,6 +7,7 @@ import (
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -87,6 +88,7 @@ func (s *Service) LinkAccount(ctx context.Context, userID vo.Id, req model.LinkI
 		if err != nil {
 			return err
 		}
+		reqctx.SetIdempotencyResource(ctx, "")
 		item, err := s.sourceResult(ctx, src)
 		if err != nil {
 			return err
@@ -155,11 +157,12 @@ func (s *Service) convertQueued(ctx context.Context, src *model.ImportSource, ex
 	if err := s.repo.InsertRun(ctx, run); err != nil {
 		return nil, err
 	}
-	for i := range ledger {
-		l := &ledger[i]
-		if l.Status != model.ImportLinkStatusQueued || !strings.EqualFold(l.ExternalAccountID, ext) {
-			continue
-		}
+	queued, err := s.lockQueued(ctx, ledger, ext)
+	if err != nil {
+		return nil, err
+	}
+	for i := range queued {
+		l := &queued[i]
 		ev, ok, err := s.reparse(ctx, src, l)
 		if err != nil {
 			return nil, err
@@ -268,12 +271,14 @@ func (s *Service) IgnoreAccount(ctx context.Context, userID vo.Id, req model.Imp
 		if err != nil {
 			return err
 		}
-		for i := range ledger {
-			if ledger[i].Status == model.ImportLinkStatusQueued && strings.EqualFold(ledger[i].ExternalAccountID, ext) {
-				ledger[i].Status = model.ImportLinkStatusSkipped
-				if err := s.repo.UpdateLink(ctx, &ledger[i]); err != nil {
-					return err
-				}
+		queued, err := s.lockQueued(ctx, ledger, ext)
+		if err != nil {
+			return err
+		}
+		for i := range queued {
+			queued[i].Status = model.ImportLinkStatusSkipped
+			if err := s.repo.UpdateLink(ctx, &queued[i]); err != nil {
+				return err
 			}
 		}
 		item, err := s.sourceResult(ctx, src)

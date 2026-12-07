@@ -32,7 +32,7 @@ type idempotencyHarness struct {
 	ts *httptest.Server
 }
 
-func newIdempotencyHarness(t *testing.T) idempotencyHarness {
+func newIdempotencyHarness(t *testing.T, opts ...func(*server.Seams)) idempotencyHarness {
 	t.Helper()
 	db := dbtest.New(t)
 	cfg := config.Config{
@@ -40,7 +40,11 @@ func newIdempotencyHarness(t *testing.T) idempotencyHarness {
 		CurrencyBase:    "USD",
 		RateLimitWindow: 15 * time.Minute,
 	}
-	ts := httptest.NewServer(server.BuildAPI(cfg, db.Raw, server.Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar)}))
+	seams := server.Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar)}
+	for _, opt := range opts {
+		opt(&seams)
+	}
+	ts := httptest.NewServer(server.BuildAPI(cfg, db.Raw, seams))
 	t.Cleanup(ts.Close)
 	return idempotencyHarness{t: t, db: db, f: fixture.New(t, db), ts: ts}
 }

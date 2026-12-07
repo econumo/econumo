@@ -158,7 +158,14 @@ type Seams struct {
 	// so tests can connect a chat without the network or the worker.
 	Telegram    telegram.Client
 	TelegramBot *telegram.Bot
+	// AccountLists, when set, wraps the account list a feature reads for its
+	// response after its write committed (feature: "imports"), so a test can
+	// fail that read alone: a failure between COMMIT and the response.
+	AccountLists func(feature string, read AccountListRead) AccountListRead
 }
+
+// AccountListRead is the account list a response embeds.
+type AccountListRead func(ctx context.Context, userID vo.Id) ([]model.AccountResult, error)
 
 type Workers struct {
 	Rates         *appcurrency.RateUpdater
@@ -565,9 +572,13 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 
 	importsRepo := importsrepo.NewRepo(cfg.DatabaseDriver, txm)
 	transactionSvc.SetHandEditListener(NewTransactionHandEditedImports(importsRepo))
+	var importsAccounts appimports.AccountReader = NewImportsAccountReader(accountSvc, accountAccessResolver, currencyLookup)
+	if seams.AccountLists != nil {
+		importsAccounts = importsAccountListOverride{AccountReader: importsAccounts, read: seams.AccountLists("imports", importsAccounts.AccountListForUser)}
+	}
 	importsSvc := appimports.NewService(
 		importsRepo,
-		NewImportsAccountReader(accountSvc, accountAccessResolver, currencyLookup),
+		importsAccounts,
 		NewImportsCurrencyConverter(currencyLookup, rateProvider, convertor),
 		NewImportsTransactionWriter(transactionSvc),
 		NewImportsTransactionLister(transactionRepo),
