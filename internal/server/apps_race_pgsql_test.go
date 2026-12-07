@@ -188,3 +188,47 @@ func TestAppRaces_PostgreSQL(t *testing.T) {
 		}
 	}
 }
+
+// Users of one global app mint codes concurrently: each holds the client's
+// share lock, so a write to the client row would make them queue on it or
+// deadlock.
+func TestIssueAppCode_ConcurrentUsersOfAGlobalApp_PostgreSQL(t *testing.T) {
+	db := dbtest.New(t)
+	if db.Engine != "postgresql" {
+		t.Skipf("the race needs real connections; engine is %q (run with DBTEST_ENGINE=pgsql)", db.Engine)
+	}
+	const users = 20
+	db.Raw.SetMaxOpenConns(users + 5)
+	r := newAppRig(t, db)
+	ctx := context.Background()
+	principals := make([]model.Principal, users)
+	for i := range principals {
+		email, password := fmt.Sprintf("issue-%d@example.test", i), fmt.Sprintf("issue-password-%d", i)
+		r.register(t, email, password)
+		principals[i] = r.principal(t, r.login(t, email, password))
+		if _, err := r.auth.ApproveApp(ctx, principals[i].UserID, principals[i].TokenID,
+			model.ApproveAppRequest{ID: r.notes.String(), Origin: rigNotes, Access: string(model.TokenScopeWrite)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	failures := make([]error, users)
+	for i, p := range principals {
+		wg.Go(func() {
+			<-start
+			_, failures[i] = r.auth.IssueAppCode(ctx, p.UserID, p.TokenID,
+				model.IssueAppCodeRequest{ID: r.notes.String(), CodeChallenge: rigChallenge, Origin: rigNotes})
+		})
+	}
+	close(start)
+	wg.Wait()
+	for i, err := range failures {
+		if err != nil {
+			t.Errorf("user %d: %v", i, err)
+		}
+	}
+	if n := r.count(t, "SELECT COUNT(*) FROM oauth_authorization_codes WHERE client_id = ?", r.notes); n != users {
+		t.Fatalf("%d codes, want %d", n, users)
+	}
+}

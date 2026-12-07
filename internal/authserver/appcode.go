@@ -17,7 +17,9 @@ func appNotApproved() error {
 // approved origin and to the approval it is issued under. It is checked and
 // written under the user row lock and the client's share lock, so an
 // invalidation either ran first and there is no approval, or runs after and
-// deletes this code.
+// deletes this code. It never writes the client row: every user of a global
+// app would queue on it, and nothing needs the mark (global clients are never
+// purged, an app installed by address is marked used at install).
 func (s *Service) IssueAppCode(ctx context.Context, userID, tokenID vo.Id, req model.IssueAppCodeRequest) (model.IssueAppCodeResult, error) {
 	if err := s.appRoute(ctx, userID, tokenID); err != nil {
 		return model.IssueAppCodeResult{}, err
@@ -67,14 +69,11 @@ func (s *Service) IssueAppCode(ctx context.Context, userID, tokenID vo.Id, req m
 			return appNotApproved()
 		}
 		now := s.clock.Now().UTC()
-		if err := s.repo.InsertCode(ctx, &model.OAuthAuthorizationCode{
+		return s.repo.InsertCode(ctx, &model.OAuthAuthorizationCode{
 			CodeHash: hash, ClientID: id, UserID: userID, RedirectURI: in.Approved.Origin, CodeChallenge: req.CodeChallenge,
 			Resource: s.ResourceURL(), Scope: in.Approved.Access, CredentialsGeneration: gen, CreatedAt: now,
 			ExpiresAt: now.Add(CodeTTL), ApprovalID: in.ApprovalID,
-		}); err != nil {
-			return err
-		}
-		return s.repo.MarkClientUsed(ctx, id, now)
+		})
 	})
 	if err != nil {
 		return model.IssueAppCodeResult{}, err

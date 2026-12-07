@@ -79,9 +79,8 @@ func TestIssueAppCode_IssuesBoundCodeAndExchanges(t *testing.T) {
 		code.Resource != testURL+"/mcp" || !code.UserID.Equal(a.user) || code.ExpiresAt.Sub(code.CreatedAt) != CodeTTL {
 		t.Fatalf("%+v", code)
 	}
-	c, err := a.s.repo.GetClient(ctx, notes)
-	if err != nil || c.LastUsedAt == nil {
-		t.Fatalf("client not marked used: %+v %v", c, err)
+	if c, err := a.s.repo.GetClient(ctx, notes); err != nil || c.LastUsedAt != nil {
+		t.Fatalf("issue-app-code wrote the client row: %+v %v", c, err)
 	}
 	tr, err := exchangeApp(a.s, notes, notesOrigin, raw)
 	if err != nil || tr.Scope != "write" || tr.AccessToken == "" {
