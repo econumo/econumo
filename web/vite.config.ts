@@ -71,7 +71,7 @@ function buildEnvDefines(): Record<string, string> {
   const out: Record<string, string> = {}
   for (const name of ['ECONUMO_VERSION', 'ECONUMO_COMMIT']) {
     const v = process.env[name]
-    if (v !== undefined) out[`import.meta.env.`] = JSON.stringify(v)
+    if (v !== undefined) out[`import.meta.env.${name}`] = JSON.stringify(v)
   }
   return out
 }
