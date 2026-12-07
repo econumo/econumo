@@ -261,8 +261,14 @@ async function openApp(value) {
   const client = clients.find((c) => new URL(c.url).origin === self.location.origin)
   if (client) {
     await client.focus()
-    await client.navigate(url.href)
-    return
+    // an uncontrolled client (found with includeUncontrolled) refuses navigate()
+    const navigated = await client.navigate(url.href).then(
+      () => true,
+      () => false,
+    )
+    if (navigated) {
+      return
+    }
   }
   await self.clients.openWindow(url.pathname + url.search + url.hash)
 }

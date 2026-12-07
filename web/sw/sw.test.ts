@@ -463,12 +463,23 @@ it('focuses an open window and navigates it', async () => {
   const other = fakeClient('https://other.test/')
   const mine = fakeClient(ORIGIN + '/budget')
   matchAll = vi.fn(async () => [other, mine])
+  // boot captures matchAll when it runs, so the new fake needs a fresh worker
   boot()
   await click('/account/1')
   expect(mine.focus).toHaveBeenCalled()
   expect(mine.navigate).toHaveBeenCalledWith(ORIGIN + '/account/1')
   expect(other.focus).not.toHaveBeenCalled()
   expect(openWindow).not.toHaveBeenCalled()
+})
+
+it('opens a window when the open one cannot be navigated', async () => {
+  const mine = fakeClient(ORIGIN + '/budget')
+  mine.navigate = vi.fn(async () => Promise.reject(new TypeError('uncontrolled')))
+  matchAll = vi.fn(async () => [mine])
+  boot()
+  await click('/account/1')
+  expect(mine.focus).toHaveBeenCalled()
+  expect(openWindow).toHaveBeenCalledWith('/account/1')
 })
 
 it('opens a window when none is open', async () => {
