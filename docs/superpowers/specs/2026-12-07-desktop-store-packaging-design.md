@@ -118,7 +118,9 @@ It is the only thing code may branch on. Uses in this step:
   app neither polls for releases nor shows the "Econumo <version> is out" notice (the store
   updates the app; the notice would point at a dmg and could appear before the store has
   the version).
-- `msstore` and `direct`: the notice stays, as today (it links the release notes).
+- `msstore` and `direct`: the notice stays, as today. It opens the release notes; the user
+  installs the signed update by hand, and each new installer URL is submitted to Partner
+  Center.
 - Channel policy is decided in the shell and the local server, never by a remote page: in
   step 2 the hosted SPA cannot read the loopback config, so steps 2 and 3 pass what the
   hosted page needs through an origin-checked native bridge. The per-launch key never
@@ -142,7 +144,10 @@ It is the only thing code may branch on. Uses in this step:
   same path as today; the store build gets
   `~/Library/Containers/com.econumo.desktop.mas/Data/Library/Application Support/Econumo`
   with the same files (`econumo.sqlite`, `port`, `listening`, `econumo.lock`, `logs/`,
-  `backups/`). The window, the CLI and the relay all resolve it this way.
+  `backups/`). The window, the CLI and the relay all resolve it this way. The recovery and
+  Claude Desktop commands the app shows come from its own installed path
+  (`DESKTOP_EXECUTABLE`), so they always name the build that is running; the guide says to
+  copy them again after moving the app or switching builds.
 - **CLI and MCP relay.** The binary carries its sandbox in its signature, so
   `/Applications/Econumo.app/Contents/MacOS/Econumo user:change-password …` from Terminal
   and `Econumo mcp` started by Claude Desktop are expected to run sandboxed against the same
@@ -166,7 +171,9 @@ It is the only thing code may branch on. Uses in this step:
   Submitting for review stays a manual step in App Store Connect.
 - **Versions.** A store build is always a released version (`vX.Y.Z`), never an edge stamp.
   The bundle build number must grow with every upload, across versions and across re-runs
-  of one workflow run, so it is derived from the upload time, not the run number.
+  of one workflow run, so it is derived from the upload time, not the run number, and the
+  `mas` job runs one at a time (a workflow concurrency group) so two uploads cannot
+  overtake each other.
 
 ### 3. Windows store submission
 
@@ -186,8 +193,12 @@ It is the only thing code may branch on. Uses in this step:
   reverses "desktop builds are never attached to releases" for the installer and the dmg.
   The desktop builds are NOT part of `publish-release.yml`'s critical path: the release,
   the Linux assets, R2 and the edge re-dispatch finish as today, and the desktop workflows
-  then run for the exact release tag and add their assets. A failed desktop build never
-  holds back or breaks a release. `release/*` hotfixes work the same way.
+  then run (dispatched for the exact tag, from `main` or a `release/*` branch) and add
+  their assets once. A failed desktop build never holds back or breaks a release. This
+  relies on GitHub releases staying editable after publishing, as they are today (the
+  workflow already uploads the Linux assets after publishing). If immutable releases are
+  ever switched on for the repository, the desktop files move to their own write-once
+  HTTPS location instead.
 - **Silent and offline.** `/S` exists (it is the installer parameter entered in Partner
   Center, with EXE, x64 and the languages). The install stays per-user with its
   uninstall entry and a quiet uninstall command; the exit codes for success and for "close
@@ -205,14 +216,20 @@ It is the only thing code may branch on. Uses in this step:
 The Mac CI build is an official build and sends product analytics (hashed user id, on by
 default with a per-user opt-out). Apple 5.1.1(ii) asks for consent before collecting even
 anonymous usage data, so a store build either sends nothing or asks first. My call: the
-`mas` build is stamped with analytics off for the first release (privacy label "Data not
-collected"); an opt-in prompt is a later change. The owner may overrule (question 2). The
-privacy policy is linked in the listing and reachable in the app.
+`mas` build is stamped with analytics off for the first release; analytics there later
+needs a consent prompt that can be withdrawn. The owner may overrule (question 2). The
+privacy label is filled in only after checking everything else the build can send: the
+feedback form posts its text and an optional email on its own, and SimpleFIN talks to the
+user's bridge. The privacy policy is linked in the listing and reachable in the app. The
+review notes give an offline walkthrough with sample data and explain why a local user has
+an email and that a bank connection is optional.
 
 ### 5. Guide and regression plan
 
 `docs/desktop.md` gains "Store builds": the entitlements table, the container data path,
-the manual move from a direct install (quit both, copy `econumo.sqlite`), the CLI paths, how
+the manual move from a direct install (quit both, then copy a fresh snapshot of the
+database made with `VACUUM INTO`, not the bare file, so nothing still in the write-ahead log
+is lost), the CLI paths, how
 updates arrive per channel, and the submission check-list (review notes text explaining the
 loopback listener and the offline walkthrough). `docs/regression-test-plan.md` gets the
 store-build items (first launch, export to Downloads, file import, relay, CLI recovery,
@@ -225,21 +242,23 @@ reviewer applying 5.1.1(v) to local users has nothing to object to. PR #513 alre
 this for desktop mode (password, then an immediate wipe). The Mac submission waits for #513
 to merge and the submitted release tag must contain it; this design adds nothing of its own.
 Two points are handed to #513 rather than solved here: the seven startup backups still hold
-a deleted user's data until they rotate out (the deletion screen should say so), and the
-check-list tests deletion with and without a password, of the last user, and with Downloads
-refused.
+a deleted user's data until they rotate out (the deletion screen should say so), and
+deleting must be possible without exporting first. The check-list tests deletion with and
+without a password, of the last user, with Downloads refused, and what a shared budget's
+other user keeps.
 
 ### 7. Fallback if spike 1 fails
 
-If the CLI or the relay cannot reach the container from outside the app:
+If the CLI or the relay cannot reach the container from outside the app, each failure is
+handled on its own:
 
-- recovery moves into the app: the user list offers "Forgot password" behind a macOS
+- if the CLI fails, recovery moves into the app: the user list offers "Forgot password" behind a macOS
   authentication prompt (the Mac's own password or Touch ID), calling the same
   credential-reclaim use case as `user:change-password`, in the `mas` channel only;
-- the relay is handled separately from the CLI: if only the relay fails, Claude Desktop
-  loses its connection in the `mas` build (a loopback URL does not help it: its connectors
+- if the relay fails, Claude Desktop loses its connection in the `mas` build (a loopback URL does not help it: its connectors
   call from Anthropic's cloud), and the goal "every local feature works" is reduced for
-  that build with the owner's agreement.
+  that build only with the owner's explicit agreement (it is an exception to this
+  document's goal and anti-goal).
 
 This would be designed in detail only if needed, including which users the Mac's owner may
 reset and the same route for `user:change-email`.
@@ -247,7 +266,8 @@ reset and the same route for `user:change-email`.
 ## Spikes (before the plan)
 
 1. **Mac sandbox, on the owner's Mac.** Build with the sandbox entitlements, ad-hoc signed
-   first, then once as a TestFlight build. Check: the window loads; the data lands in the
+   first (from a tag that contains `cmd/desktop`), then once as a TestFlight build, with a
+   renamed direct copy also installed to prove its database is left alone. Check: the window loads; the data lands in the
    container; sign-in and cached data survive a restart; a second launch is refused by the
    lock; the startup backup and the log are written; an external link opens the browser;
    export saves to Downloads; a CSV import opens through the picker;
@@ -255,8 +275,9 @@ reset and the same route for `user:change-email`.
    Claude Desktop's `Econumo mcp` makes an authenticated tool call against the running app.
 2. **Windows signed installer, in CI plus the throwaway VM.** With a test certificate first:
    every PE signed including the uninstaller and the plug-in DLLs; silent install and
-   silent uninstall on a clean Windows with the WebView2 Runtime removed; a refused upgrade
-   over a running relay, then a successful one after closing it.
+   silent uninstall on a clean Windows with the WebView2 Runtime removed; a launch there
+   shows the message, opens Microsoft's page and exits; a refused upgrade over a running
+   relay, then a successful one after closing it.
 
 ## Left to the builder
 
