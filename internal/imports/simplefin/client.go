@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -18,6 +17,7 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/imports"
+	"github.com/econumo/econumo/internal/infra/safefetch"
 	"github.com/econumo/econumo/internal/model"
 )
 
@@ -25,7 +25,7 @@ const maxBody = 16 << 20
 
 type Options struct {
 	AllowHTTP bool
-	// AllowPrivateHosts lifts the SSRF guard below. Off in production: a
+	// AllowPrivateHosts lifts the SSRF guard. Off in production: a
 	// self-hosted bridge on a LAN needs it on.
 	AllowPrivateHosts bool
 	Client            *http.Client
@@ -52,116 +52,10 @@ func New(opts Options) *Client {
 	}
 	if !opts.AllowPrivateHosts {
 		guarded := *c
-		guarded.Transport = guardTransport(c.Transport)
+		guarded.Transport = safefetch.GuardTransport(c.Transport)
 		c = &guarded
 	}
 	return &Client{http: c, allowHTTP: opts.AllowHTTP}
-}
-
-// errBlockedAddress is deliberately static: it travels back out of
-// http.Client.Do, and anything derived from the request would carry the
-// access URL and its embedded credentials.
-var errBlockedAddress = errors.New("bridge address is not publicly routable")
-
-// guardTransport refuses every address that is not globally routable. Both
-// the setup token and the access URL are supplied by the user, so without it
-// the server fetches whatever its own network position can reach on request:
-// loopback admin ports, LAN services, cloud metadata endpoints.
-func guardTransport(base http.RoundTripper) http.RoundTripper {
-	if base == nil {
-		base = http.DefaultTransport
-	}
-	t, ok := base.(*http.Transport)
-	if !ok {
-		// No dialer to install on a caller's own round tripper, so the host
-		// is resolved and checked before the request is handed over.
-		return checkedRoundTripper{next: base}
-	}
-	clone := t.Clone()
-	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
-	clone.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		host, port, err := net.SplitHostPort(addr)
-		if err != nil {
-			return nil, errBlockedAddress
-		}
-		ips, err := resolveAllowed(ctx, host)
-		if err != nil {
-			return nil, err
-		}
-		var lastErr error = errBlockedAddress
-		for _, a := range ips {
-			// Dial the address that was just checked rather than the name:
-			// a second resolution reopens the window a rebinding answer needs.
-			conn, derr := dialer.DialContext(ctx, network, net.JoinHostPort(a.IP.String(), port))
-			if derr == nil {
-				return conn, nil
-			}
-			lastErr = derr
-		}
-		return nil, lastErr
-	}
-	return clone
-}
-
-type checkedRoundTripper struct{ next http.RoundTripper }
-
-func (c checkedRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
-	if _, err := resolveAllowed(req.Context(), req.URL.Hostname()); err != nil {
-		return nil, err
-	}
-	return c.next.RoundTrip(req)
-}
-
-// reservedNets are the non-routable ranges net.IP's IsGlobalUnicast/IsPrivate
-// pair still reports as public: shared address space (CGNAT — Tailscale and
-// some cloud metadata endpoints), IETF protocol assignments, benchmarking,
-// class E, and the NAT64 prefixes that map a private IPv4 target into IPv6.
-var reservedNets = mustCIDRs(
-	"100.64.0.0/10",
-	"192.0.0.0/24",
-	"198.18.0.0/15",
-	"240.0.0.0/4",
-	"64:ff9b::/96",
-	"64:ff9b:1::/48",
-)
-
-func mustCIDRs(cidrs ...string) []*net.IPNet {
-	out := make([]*net.IPNet, 0, len(cidrs))
-	for _, c := range cidrs {
-		_, n, err := net.ParseCIDR(c)
-		if err != nil {
-			panic("simplefin: bad reserved CIDR " + c)
-		}
-		out = append(out, n)
-	}
-	return out
-}
-
-func addressAllowed(ip net.IP) bool {
-	if !ip.IsGlobalUnicast() || ip.IsPrivate() {
-		return false
-	}
-	for _, n := range reservedNets {
-		if n.Contains(ip) {
-			return false
-		}
-	}
-	return true
-}
-
-func resolveAllowed(ctx context.Context, host string) ([]net.IPAddr, error) {
-	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-	if err != nil || len(ips) == 0 {
-		return nil, errBlockedAddress
-	}
-	for _, a := range ips {
-		// One blocked answer condemns the whole host: otherwise a rebinding
-		// record only has to win a retry.
-		if !addressAllowed(a.IP) {
-			return nil, errBlockedAddress
-		}
-	}
-	return ips, nil
 }
 
 func (c *Client) ClaimSetupToken(ctx context.Context, setupToken string) (string, error) {
