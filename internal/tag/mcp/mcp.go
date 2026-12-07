@@ -45,7 +45,7 @@ type mergeTagInput struct {
 func Register(read *apptag.ReadService, write *apptag.Service) webmcp.Register {
 	return func(s *sdk.Server) {
 		sdk.AddTool(s, webmcp.ReadOnlyTool("list_tags", "List tags",
-			"The user's transaction tags: id, name, isArchived (0/1)."),
+			"The user's tags: a transaction carries at most one, and it is budgeted like a category (a project, event or trip). For several reporting marks per transaction use labels, see list_labels. Fields: id, name, isArchived (0/1)."),
 			func(ctx context.Context, req *sdk.CallToolRequest, in emptyInput) (*sdk.CallToolResult, model.GetTagListResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "list_tags")
 				userID, err := webmcp.UserID(ctx)
@@ -60,7 +60,7 @@ func Register(read *apptag.ReadService, write *apptag.Service) webmcp.Register {
 			})
 
 		sdk.AddTool(s, webmcp.WriteTool("create_tag", "Create tag",
-			"Create a new transaction tag owned by the caller. See list_tags for existing ids."),
+			"Create a new tag (one per transaction, for budgeting) owned by the caller. A tag cannot share a name with one of the caller's labels. See list_tags for existing ids."),
 			func(ctx context.Context, req *sdk.CallToolRequest, in createTagInput) (*sdk.CallToolResult, model.CreateTagResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "create_tag")
 				userID, err := webmcp.UserID(ctx)

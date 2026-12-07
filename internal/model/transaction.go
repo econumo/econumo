@@ -64,7 +64,7 @@ type Transaction struct {
 	CategoryID      *vo.Id
 	PayeeID         *vo.Id
 	TagID           *vo.Id
-	// LabelIDs are the reporting labels attached to this transaction (nil/empty
+	// LabelIDs are the labels attached to this transaction (nil/empty
 	// = none). Unlike CategoryID/PayeeID/TagID this is a many-relation, backed
 	// by the transactions_labels join table rather than a column.
 	LabelIDs    []vo.Id
@@ -82,6 +82,14 @@ type Transaction struct {
 	// repository puts the row at the top of its day.
 	SortKey          string
 	RecipientSortKey *string
+}
+
+// TransactionImportMark is what a transaction's import links put on the
+// transaction lists: any link at all (Imported), any link the AI classified
+// (AIAssigned). The zero value is a transaction without links.
+type TransactionImportMark struct {
+	Imported   bool
+	AIAssigned bool
 }
 
 // NewState bundles the fields for constructing/reconstructing a Transaction.

@@ -199,6 +199,36 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The tagged source may predate the check script: take it from this
+      # workflow's own commit.
+      - name: Checkout the analytics check
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .ci-tools
+          sparse-checkout: |
+            .github/scripts/check-analytics-build.sh
+          sparse-checkout-cone-mode: false
+
+      # Before anything is pushed: an image that lost its analytics stamp must
+      # not reach the release tags. The push below reuses this build's cache.
+      - name: Build the amd64 image for the analytics check
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deployment/docker/Dockerfile
+          target: prod
+          platforms: linux/amd64
+          load: true
+          tags: econumo-analytics-check:local
+          build-args: |
+            ECONUMO_VERSION=${{ needs.create-tag.outputs.version }}
+            ECONUMO_COMMIT=${{ steps.commit.outputs.sha }}
+            ECONUMO_ANALYTICS_BUILD=on
+
+      - name: Check the image's analytics stamp
+        run: bash .ci-tools/.github/scripts/check-analytics-build.sh --image econumo-analytics-check:local
+
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
@@ -211,6 +241,7 @@ jobs:
           build-args: |
             ECONUMO_VERSION=${{ needs.create-tag.outputs.version }}
             ECONUMO_COMMIT=${{ steps.commit.outputs.sha }}
+            ECONUMO_ANALYTICS_BUILD=on
 
   build-binaries:
     name: Build Release Binaries
@@ -259,7 +290,7 @@ jobs:
           for arch in amd64 arm64; do
             CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
               go build -trimpath \
-              -ldflags "-s -w -X github.com/econumo/econumo/internal/version.Version=${VERSION} -X github.com/econumo/econumo/internal/version.Commit=${COMMIT}" \
+              -ldflags "-s -w -X github.com/econumo/econumo/internal/version.Version=${VERSION} -X github.com/econumo/econumo/internal/version.Commit=${COMMIT} -X github.com/econumo/econumo/internal/version.Analytics=on" \
               -o "release-out/econumo-linux-${arch}" ./cmd/econumo
           done
           cd release-out && sha256sum econumo-linux-amd64 econumo-linux-arm64 > SHA256SUMS
@@ -288,6 +319,7 @@ jobs:
           sparse-checkout: |
             Makefile
             deploy/ship
+            .github/scripts/check-analytics-build.sh
           sparse-checkout-cone-mode: false
 
       - name: Set up ship

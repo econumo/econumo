@@ -4,7 +4,7 @@ import { v7 as uuidv7 } from 'uuid'
 import { finishOnboardingImport } from '@/api/onboarding'
 import type { CurrentUserDto } from '@/api/dto/user'
 import { queryKeys } from '@/app/queryKeys'
-import { isAiEnabled } from '@/lib/config'
+import { isAiDecisionsEnabled } from '@/lib/config'
 import { userAiActive } from '@/features/user/queries'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { emptyDraft, loadDraft, saveDraft } from './draft'
@@ -35,7 +35,7 @@ export function cancelAiRefresh(): void {
 export function scheduleAiRefresh(queryClient: QueryClient): void {
   cancelAiRefresh()
   const user = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)
-  if (!isAiEnabled() || !user || !userAiActive(user)) return
+  if (!isAiDecisionsEnabled() || !user || !userAiActive(user)) return
   const userId = user.id
   aiRefresh = AI_REFRESH_DELAYS_MS.map((delay) =>
     setTimeout(() => {

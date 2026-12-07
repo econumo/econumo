@@ -93,3 +93,25 @@ func TestProjectOccurrences_OverdueOutsideWindow(t *testing.T) {
 		t.Fatalf("want none, got %v", dueDates(occ))
 	}
 }
+
+func TestProjectOccurrences_StopsAtEndDay(t *testing.T) {
+	ends := projDate(2027, 3, 15, 0)
+	rt := &RecurringTransaction{Schedule: RecurringScheduleWeekly, NextPaymentAt: projDate(2027, 3, 1, 10), ScheduledDay: 1, EndsAt: &ends}
+	occ := ProjectOccurrences(rt, projDate(2027, 2, 1, 0), projDate(2027, 4, 1, 0))
+	assertDueDates(t, occ, projDate(2027, 3, 1, 10), projDate(2027, 3, 8, 10), projDate(2027, 3, 15, 10))
+}
+
+func TestProjectOccurrences_OverdueFirstCutOnDueDate(t *testing.T) {
+	ends := projDate(2027, 3, 1, 0)
+	rt := &RecurringTransaction{Schedule: RecurringScheduleWeekly, NextPaymentAt: projDate(2027, 3, 1, 10), ScheduledDay: 1, EndsAt: &ends}
+	occ := ProjectOccurrences(rt, projDate(2027, 3, 20, 0), projDate(2027, 4, 1, 0))
+	assertDueDates(t, occ, projDate(2027, 3, 1, 10))
+}
+
+func TestProjectOccurrences_CompletedProjectsNothing(t *testing.T) {
+	done := projDate(2027, 2, 1, 0)
+	rt := &RecurringTransaction{Schedule: RecurringScheduleWeekly, NextPaymentAt: projDate(2027, 3, 1, 10), ScheduledDay: 1, CompletedAt: &done}
+	if occ := ProjectOccurrences(rt, projDate(2027, 2, 1, 0), projDate(2027, 4, 1, 0)); len(occ) != 0 {
+		t.Fatalf("got %v", occ)
+	}
+}

@@ -15,10 +15,16 @@ export interface EconumoConfig {
   VERSION_REF?: string
   INSTANCE_ID?: string
   AI_ENABLED?: boolean
+  AI_DECISIONS_ENABLED?: boolean
   IMPORT_SIMPLEFIN?: boolean
   FEEDBACK?: boolean
+  PRODUCT_ANALYTICS?: boolean
   BILLING_URL?: string
   MCP_URL?: string
+  APP_MODE?: 'server' | 'desktop'
+  IMPORT_APPLE_WALLET?: boolean
+  DESKTOP_MCP_URL?: string
+  DESKTOP_EXECUTABLE?: string
   LILTAG_CONFIG_URL?: string
   LILTAG_CACHE_TTL?: string
   IMPORT_MATCHER?: { matchDays: number; tipDays: number; tipTolerancePct: number; tokenMinLength: number }
@@ -175,15 +181,43 @@ export function isAiEnabled(): boolean {
   return window.econumoConfig?.AI_ENABLED === true
 }
 
+export function isAiDecisionsEnabled(): boolean {
+  return window.econumoConfig?.AI_DECISIONS_ENABLED === true
+}
+
 // ECONUMO_IMPORT_SIMPLEFIN: off unless the server says otherwise, and the
 // server does not mount its routes while it is off.
 export function isSimpleFINImportEnabled(): boolean {
   return window.econumoConfig?.IMPORT_SIMPLEFIN === true
 }
 
+// The desktop app serves the SPA from its own loopback binary for one local user.
+export function isDesktop(): boolean {
+  return window.econumoConfig?.APP_MODE === 'desktop'
+}
+
+// Off when the server cannot receive Apple Wallet events (the desktop app).
+export function isAppleWalletImportEnabled(): boolean {
+  return window.econumoConfig?.IMPORT_APPLE_WALLET !== false
+}
+
+export function desktopMcpUrl(): string {
+  return window.econumoConfig?.DESKTOP_MCP_URL || ''
+}
+
+export function desktopExecutable(): string {
+  return window.econumoConfig?.DESKTOP_EXECUTABLE || ''
+}
+
 // ECONUMO_FEEDBACK: on unless the server says otherwise.
 export function isFeedbackEnabled(): boolean {
   return window.econumoConfig?.FEEDBACK !== false
+}
+
+// Stamped at link time into the builds CI publishes through ship; every other
+// build (local runs, demos, self-built binaries) sends no analytics at all.
+export function isProductAnalyticsBuild(): boolean {
+  return window.econumoConfig?.PRODUCT_ANALYTICS === true
 }
 
 export function isCustomApiAllowed(): boolean {

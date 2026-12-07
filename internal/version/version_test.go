@@ -16,3 +16,14 @@ func TestRefPrefersTheStampedCommit(t *testing.T) {
 		t.Fatalf("Ref() = %q, want %q", got, "abc123")
 	}
 }
+
+func TestAnalyticsOnlyWhenStampedOn(t *testing.T) {
+	old := Analytics
+	t.Cleanup(func() { Analytics = old })
+	for value, want := range map[string]bool{"": false, "off": false, "true": false, "on": true} {
+		Analytics = value
+		if got := AnalyticsEnabled(); got != want {
+			t.Fatalf("Analytics=%q: AnalyticsEnabled() = %v, want %v", value, got, want)
+		}
+	}
+}

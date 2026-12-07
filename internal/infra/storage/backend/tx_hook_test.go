@@ -238,3 +238,69 @@ func TestCommitHookSkippedWhenTheUnitOfWorkFails(t *testing.T) {
 		t.Fatalf("calls=%d, want 0", calls)
 	}
 }
+
+func TestAfterCommit_RunsOnceAfterOutermostCommitWithoutTheTx(t *testing.T) {
+	db := dbtest.New(t)
+	m := db.TX
+	id := uuid.NewString()
+	calls, seen := 0, 0
+	var inTx bool
+	err := m.WithTx(context.Background(), func(ctx context.Context) error {
+		if _, err := m.Querier(ctx).ExecContext(ctx, db.Rebind("INSERT INTO currencies (id, code, symbol, fraction_digits, created_at) VALUES (?, 'ZZA', 'z', 2, '2024-01-01 00:00:00')"), id); err != nil {
+			return err
+		}
+		hook := func(ctx context.Context) {
+			calls++
+			_, inTx = m.TxValue(ctx, "probe", func() any { return 1 })
+			if err := db.Raw.QueryRow(db.Rebind("SELECT COUNT(*) FROM currencies WHERE id = ?"), id).Scan(&seen); err != nil {
+				t.Error(err)
+			}
+		}
+		if !m.AfterCommit(ctx, "k", hook) {
+			t.Fatal("expected inTx")
+		}
+		return m.WithTx(ctx, func(ctx context.Context) error {
+			m.AfterCommit(ctx, "k", hook)
+			if calls != 0 {
+				t.Fatal("hook ran before commit")
+			}
+			return nil
+		})
+	})
+	if err != nil || calls != 1 {
+		t.Fatalf("err=%v calls=%d", err, calls)
+	}
+	if seen != 1 || inTx {
+		t.Fatalf("hook saw %d committed rows, inTx=%v", seen, inTx)
+	}
+}
+
+func TestAfterCommit_SkippedOnRollbackAndOutsideATx(t *testing.T) {
+	m := dbtest.New(t).TX
+	called := false
+	boom := errors.New("boom")
+	err := m.WithTx(context.Background(), func(ctx context.Context) error {
+		m.AfterCommit(ctx, "k", func(context.Context) { called = true })
+		return boom
+	})
+	if !errors.Is(err, boom) || called {
+		t.Fatalf("err=%v called=%v", err, called)
+	}
+	if m.AfterCommit(context.Background(), "k", func(context.Context) { called = true }) || called {
+		t.Fatal("outside a tx: expected false and no call")
+	}
+}
+
+func TestAfterCommit_SkippedWhenABeforeCommitHookFails(t *testing.T) {
+	m := dbtest.New(t).TX
+	called := false
+	boom := errors.New("boom")
+	err := m.WithTx(context.Background(), func(ctx context.Context) error {
+		m.AfterCommit(ctx, "a", func(context.Context) { called = true })
+		m.BeforeCommit(ctx, "b", func(context.Context) error { return boom })
+		return nil
+	})
+	if !errors.Is(err, boom) || called {
+		t.Fatalf("err=%v called=%v", err, called)
+	}
+}

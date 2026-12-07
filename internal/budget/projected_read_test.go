@@ -509,3 +509,26 @@ func TestProjectedRead_ByMonthStartDay(t *testing.T) {
 		}
 	}
 }
+
+func TestUpcoming_SkipsCompletedAndStopsAtEnd(t *testing.T) {
+	completed := prTemplate(t, model.TransactionTypeExpense, prEveryday, "100", model.RecurringScheduleWeekly)
+	done := prToday
+	completed.CompletedAt = &done
+	ending := prTemplate(t, model.TransactionTypeExpense, prEveryday, "10", model.RecurringScheduleWeekly)
+	end := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
+	ending.EndsAt = &end
+
+	p := prRead(t, prService(&recurringSourceStub{templates: []*model.RecurringTransaction{completed, ending}}, nil), prEveryday)
+	rows, err := p.SpendingByMonth(context.Background(), nil, prIDs(t, prEveryday), prNov, prJan, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, r := range rows {
+		got[r.Month] = vo.NewDecimal(r.Amount).String()
+	}
+	// Mondays up to the end day: Nov 2, 9, 16; the completed template adds none.
+	if len(got) != 1 || got["2026-11-01"] != "30" {
+		t.Errorf("months = %v, want only 2026-11-01=30", got)
+	}
+}

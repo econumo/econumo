@@ -68,10 +68,11 @@ it('never persists the transactions list: it lives in IndexedDB', () => {
 it('persists a report of up to 37 months and leaves longer ones out', () => {
   const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
   const months = (n: number) => ({ months: Array.from({ length: n }, (_, i) => String(i)) })
-  const key = ['reportNetWorth', 'b1', '', '', '']
-  expect(should({ queryKey: key, state: { status: 'success', data: months(37) } })).toBe(true)
-  expect(should({ queryKey: key, state: { status: 'success', data: months(38) } })).toBe(false)
-  expect(should({ queryKey: key, state: { status: 'success', data: months(240) } })).toBe(false)
+  for (const key of [['reportFlow', 'mine', '', '', ''], ['reportNetWorth', 'b1', '', '', '']]) {
+    expect(should({ queryKey: key, state: { status: 'success', data: months(37) } })).toBe(true)
+    expect(should({ queryKey: key, state: { status: 'success', data: months(38) } })).toBe(false)
+    expect(should({ queryKey: key, state: { status: 'success', data: months(240) } })).toBe(false)
+  }
   expect(should({ queryKey: ['accounts'], state: { status: 'success', data: months(240) } })).toBe(true)
 })
 
@@ -92,7 +93,7 @@ describe('restoring the stored transactions', () => {
   const row = (id: string, accountId: string) => ({
     id, type: 'expense', accountId, accountRecipientId: null, amount: '1', amountRecipient: '1',
     categoryId: null, description: id, payeeId: null, tagId: null, labelIds: [], date: '2026-07-01 00:00:00',
-    recurringId: null, isImported: 0, authorId: fixtureOwner.id,
+    recurringId: null, isImported: 0, isAiAssigned: 0, authorId: fixtureOwner.id,
   })
   const bucket = (accountId: string, ids: string[]): Bucket =>
     ({ accountId, revision: 1, items: ids.map((id) => row(id, accountId)), authors: [fixtureOwner] }) as Bucket

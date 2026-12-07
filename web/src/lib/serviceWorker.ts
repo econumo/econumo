@@ -1,3 +1,5 @@
+import { isDesktop } from './config'
+
 const SCRIPT = '/sw.js'
 // also named in sw/sw.js, which reads it for offline starts
 const CONFIG_CACHE = 'econumo-config'
@@ -7,7 +9,8 @@ const REFRESH_TIMEOUT_MS = 60_000
 
 function supported(): boolean {
   // dev serves no sw.js
-  return import.meta.env.PROD && 'serviceWorker' in navigator
+  // the desktop app is served from the local binary and has no offline start
+  return import.meta.env.PROD && !isDesktop() && 'serviceWorker' in navigator
 }
 
 // Reaching this code is what proves the app runs with this config, so only here

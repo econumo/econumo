@@ -25,7 +25,12 @@ type Service struct {
 	access AccountAccess
 	budget BudgetElementMerger
 	debts  DebtUsage
+	icons  CreatedIcons
 }
+
+// SetCreatedIcons wires who hears of a category created on the placeholder
+// icon; unset, nobody does.
+func (s *Service) SetCreatedIcons(c CreatedIcons) { s.icons = c }
 
 // SetDebtUsage installs the debt peer; the debt service is built after this
 // one, so it cannot be a constructor argument. Nil leaves debts out of the

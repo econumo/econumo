@@ -114,7 +114,7 @@ internal/
     api/                 HTTP handlers + routes.go (RegisterAPI)
     mcp/                 MCP tools (ten features)
   infra/                 storage (sqlc, migrations), operation, idempotency, auth, clock, ai,
-                         mailer, i18n, ratelimit, oidc, instance, txrevision, txorder, handoff
+                         mailer, i18n, ratelimit, oidc, instance, txrevision, txorder, handoff, telegram
   web/                   HTTP edge infra: middleware, router, httpx (envelope), endpoint, spa,
                          apidoc, mcp
   server/                composition root: server.BuildAPI wires every feature (binary AND
@@ -122,10 +122,12 @@ internal/
   cli/ config/ logging/ version/ test/
 ```
 
-Features (18): `account`, `admin`, `authserver`, `budget`, `category`, `connection`,
-`currency`, `debt`, `imports`, `label`, `oauth`, `onboarding`, `payee`, `recurring`, `system`,
-`tag`, `transaction`, `user`. `authserver` is Econumo as an OAuth SERVER for MCP clients;
-`oauth` is Econumo as a CLIENT of Google/Apple/OIDC. `imports` (not `import`, a keyword) keeps
+Features (20): `account`, `admin`, `authserver`, `budget`, `category`, `connection`,
+`currency`, `debt`, `desktop`, `imports`, `label`, `notification`, `oauth`, `onboarding`, `payee`, `recurring`,
+`system`, `tag`, `transaction`, `user`. `desktop` holds the `/api/v1/desktop` routes, the
+per-launch key check and thin handlers; credential use cases stay in `user`. `authserver` is
+Econumo as an OAuth SERVER for MCP clients; `oauth` is Econumo as a CLIENT of
+Google/Apple/OIDC. `imports` (not `import`, a keyword) keeps
 each provider in a subpackage (`applewallet`, `simplefin`) registered in
 `internal/server/server.go`. Reports are hosted by `budget` (`report_*.go`).
 
@@ -213,7 +215,8 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   nothing user-specific.
 - **App lock** (`web/src/features/appLock`, spec `2026-11-11-app-lock-design.md`): a per-device
   PIN or pattern, frontend only, never sent to the server, no biometrics. The gate is in
-  `RequireAuth`, which renders `LockScreen` instead of its outlet.
+  `RequireAuth`, which renders `LockScreen` instead of its outlet. Hidden in desktop mode:
+  no Settings row, its route goes home, and a stored lock is ignored.
 - **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, spec
   `2026-11-01-onboarding-day-0-design.md`): steps `import`, `categories`, `accounts`, `plan`,
   then client-side `home_screen` and `connect`. The client is thin: each of
@@ -221,11 +224,17 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   transaction (user row lock, then the operation-id claim), idempotent on its `id`. Progress
   is the `onboarding` user option; `completed` is terminal and written only by
   `complete-onboarding`. Onboarding never creates debts.
+- **CSV import** (`web/src/features/csvImport`, spec `2026-11-16-csv-import-wizard-design.md`):
+  the step wizard behind Getting started's Import step and Settings → Data; `prepareRows` builds
+  both the preview and the upload.
 - **Analytics** (`web/src/lib/analytics.ts`, the only file naming the vendor): identified
   only (nothing is sent without a session), hashed user id, synthetic `$host` so a
-  self-hosted hostname never appears in a payload. Gated by the per-user `analytics` option
+  self-hosted hostname never appears in a payload. Sent only by official builds: CI's publish
+  workflows, `desktop-mac.yml` and `ship-dist` stamp `-X …version.Analytics=on` (served as `PRODUCT_ANALYTICS`,
+  checked on the artifact by `.github/scripts/check-analytics-build.sh`); every other build
+  sends nothing. Then gated by the per-user `analytics` option
   (`update-analytics`). The per-user `ai` option (`update-ai`) is the AI opt-out.
-- **Other surfaces**: Reports (`/reports`, net worth), the sidebar "What's new" card
+- **Other surfaces**: Reports (`/reports`: net worth, spending and cash flow; `get-flow-report`'s budget scope reuses `BuildBudgetPlan`, so it equals the Plan), the sidebar "What's new" card
   (`features/whatsNew`, driven by `last_seen_version`), the feedback form
   (`features/feedback`, posted from the browser).
 
@@ -274,14 +283,23 @@ the quick-start subset. Non-obvious points:
 - Config parsing is strict: a malformed value fails at boot. Boolean fields whose default is
   on are stored inverted (`PasswordLoginDisabled`, `SimpleFINDisabled`, `FeedbackDisabled`)
   so a zero `config.Config` in tests keeps them on.
-- `ECONUMO_URL`: the public URL. Appended to transactional emails, required by every sign-in
-  provider slot (callbacks derive from it), and the issuer of the MCP OAuth server.
+- `ECONUMO_URL`: the public URL. Shown as the emails' Open Econumo button and last
+  plain-text line, required by every sign-in provider slot (callbacks derive from it), and
+  the issuer of the MCP OAuth server.
 - `ECONUMO_PASSWORD_LOGIN=false` refuses every password flow with
   `user.password_login_disabled` and requires at least one provider slot.
+- `ECONUMO_AUTO_CONNECT` (default off): every new user (sign-up, provider sign-in,
+  `user:create`) is connected, in its creating transaction, to every active user with a
+  verified email. A sign-up still behind `ECONUMO_EMAIL_VERIFICATION` is connected only
+  when its email is verified (confirm-email, reset-password, `user:verify-email`), in that
+  transaction. Each transaction sees only committed users, so on PostgreSQL two
+  overlapping sign-ups or verifications can miss each other; `connection:connect-all`
+  connects existing users and repairs such pairs.
 - `ECONUMO_TRIAL`: trial days for self-registered users (`0` = permanent full access); after
   it they are `readonly` (HTTP 402 on writes).
 - `ECONUMO_ADMIN_PORT` + `ECONUMO_ADMIN_TOKEN`: a second, private listener for the payment
-  portal (`/admin/set-access`, `/admin/user-context`, `/admin/affiliate-users`), never on the public mux. The token
+  portal (`/admin/set-access`, `/admin/user-context`, `/admin/affiliate-users`,
+  `/admin/marketing-users`), never on the public mux. The token
   (random, at least 32 chars) is also the HMAC key for billing links (`ECONUMO_BILLING_URL`),
   `econumo://` AI gateway tokens and the `econumo-access:v1` bearer of the server's
   `get-access` call to billing (`GET /api/v1/user/get-billing-access`, cached per user).
@@ -293,10 +311,17 @@ the quick-start subset. Non-obvious points:
   all-or-nothing. Apple's key is a file path (`_PRIVATE_KEY_FILE`).
   `ECONUMO_OIDC_TRUST_EMAIL` treats the custom issuer's email as verified. See
   `docs/oidc-setup.md`.
+- `ECONUMO_NOTIFY_URL`: the installation's one external notification channel, a
+  shoutrrr-style URL; only `telegram://<bot-token>@telegram` is built (no `chats`: users link
+  their own chat in Settings), any other scheme fails boot; unset = Inbox only. Telegram is
+  polling only (a bot with a webhook answers 409 and linking becomes unavailable), private
+  chats only; one worker per database under a 2-minute lease, released on shutdown; every
+  account is re-checked each `ECONUMO_NOTIFY_CHECK_INTERVAL` (default `1h`, 1m to 1h: the narrowest range is one hour). Guide `docs/telegram-setup.md`.
 - `MAILER_DSN`: empty = console transport (stdout); `resend://<key>`, `smtp://` (STARTTLS
   required), `smtps://`. Parse errors never echo the DSN.
-- `ECONUMO_AI_DSN`: `openai://`, `anthropic://` or `econumo://` (gateway, signed with the
-  admin token) `…?model=<model>[&json=1]`. Unset = AI off.
+- `ECONUMO_AI_DSN`: `openrouter://<key>@host` or `econumo://`
+  `…?model=<chat>&decision_model=<decisions>`, each optional, at least one; `json` defaults on. `openai://` and `anthropic://` are deprecated (chat only,
+  one boot WARN, `decision_model` refused). Unset = AI off.
 - `ECONUMO_IMPORT_SIMPLEFIN` (default on) switches the SimpleFIN provider; Apple Wallet import
   is always on. `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS` lifts the SimpleFIN SSRF guard.
 - Rate limits (`ECONUMO_RATE_LIMIT_*`) are in-memory. **No limit may be shared by unrelated
@@ -360,10 +385,12 @@ DEBUG transport line. Enrich the operation line with `reqctx.AddLogAttr(ctx, key
 ```
 user:create|change-email|change-password|activate|deactivate|verify-email|set-access|show
 currency:update-rates|show-rate-gaps|backfill-rates|add
+connection:connect-all      # link every active verified user to every other (what ECONUMO_AUTO_CONNECT does for new users)
 token:purge [days]
 data:remove-salt            # decrypt legacy salted emails; run with the old salt still set
 data:import-sqlite [--force] <sqlite-path>   # copy a SQLite database into PostgreSQL
 app:register|list|show|update|make-global|rotate-secret|disconnect|delete   # MCP OAuth clients
+icons:reassign --categories (<email>|--all) [--dry-run]   # AI re-picks category icons
 migration:*                 # idempotent boot steps, also runnable by hand
 ```
 
@@ -379,15 +406,19 @@ global app and prints its secret once. CLI-created users never get a trial.
 - **Auth**: `Authorization: Bearer <token>`. Public routes: login, register, remind-password,
   reset-password, confirm-email, resend-verification-code, `/api/doc`, `/api/doc.json`, and
   the six public `oauth` routes.
+- **Desktop routes**: `/api/v1/desktop/*` is mounted only in desktop mode, behind
+  `X-Econumo-Desktop-Key` (a per-launch key passed to the window in the URL fragment), checked
+  before the body or bearer.
 - **Read-only access**: a `readonly` caller gets HTTP 402 on any `POST` outside the
   middleware's allowlist (account security actions, `update-analytics`, `update-ai`,
-  `update-last-seen-version`, declining or approving a `read` authorization). `GET` is never
+  `update-ai-suggestions`, `update-last-seen-version`, declining or approving a `read` authorization). `GET` is never
   restricted.
 - **`Idempotency-Key`** (`internal/web/middleware/idempotency.go`): the SPA sends a UUIDv7 on
   every `POST`. The server checks the table BEFORE the handler and records the key inside the
   request's own DB transaction. A replay answers HTTP 409 with `common.operation_locked` and
   an additive `resourceId`. A non-2xx releases the key unless the handler pinned it
-  (`reqctx.PinIdempotency`: create/update/delete-transaction, `set-limit`, accept-suggestion).
+  (`reqctx.PinIdempotency`: create/update/delete-transaction, `set-limit`, accept-suggestion,
+  `create-account`).
   Absent key = no guard (MCP, other clients).
 - **Errors** are rendered in the caller's language when they carry a catalogue code
   (`internal/shared/errs/codes.go`); code-less errors keep literal English.
@@ -517,6 +548,25 @@ Specs: `2026-11-13-debts-on-elements-design.md` (the current model),
 - SPA: reached from the element's row menu; the only way in is `DebtReviewScreen` (tabs
   Overview, Balance, Settings, Danger zone).
 
+### Low balance notifications (`internal/notification`, `internal/infra/telegram`)
+
+Spec `2026-12-04-low-balance-notifications-design.md`. Warns every user with WRITE access
+(the owner, or an accepted admin/user share: the transactions' write rule; read-only members
+are never told) when an account (not deleted, not in THAT user's hidden folders) cannot cover
+an upcoming payment (unposted recurring payments and transactions entered in advance). Each
+recipient has their own row, rule, range of hours (`notify_from`/`notify_to`, default 9-22),
+Inbox switch (`notify_inbox`: off hides the list only), timezone, dismissal and message;
+the look-ahead is fixed at 3 days; a share revoked or
+made read-only resolves that member's rows. A warning needs two checks at least 4 minutes
+apart; it lands in the Inbox "Low balance" section and, when linked, as at most one Telegram
+message (an ambiguous send is never retried). One external channel per installation, chosen
+by the operator (`ECONUMO_NOTIFY_URL`, Telegram only so far; the cloud will use web push, not
+Telegram). Notification copy is channel-neutral: a channel is named only in its own row and
+messages (the Telegram message links the Inbox only while that user's Inbox switch is on).
+Telegram linking is a 6-digit code and
+needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it. Readonly
+users keep these settings and warnings.
+
 ### Transaction import (`internal/imports`)
 
 Spec `2026-08-15-transaction-import-design.md`. 33 routes under `/api/v1/import/`; no MCP
@@ -536,18 +586,75 @@ surface.
 - **AI rule suggestions** (spec `2026-11-11-ai-import-rule-suggestions-design.md`): after a
   live import leaves rows unclassified, a background job proposes a rule, landing in the
   owner's Inbox. One open suggestion per (owner, merchant, type); one owner's jobs run one at
-  a time.
+  a time. The same AI pass also ASSIGNS the category and payee to those transactions that
+  still have NO category (a rule- or hand-set category means nothing is assigned, even an
+  empty payee; empty fields only, under a transaction row lock, like a rule's write; the link
+  then reads `assigned_by = 'ai'`, which keeps an agreeing rule suggestion listed). The link's
+  `assigned_by` (`rule`/`ai`/NULL) is rewritten by every write of its applied snapshot; a path
+  that leaves the transaction's classification alone keeps it; a hand edit that changes any
+  field the transaction carries (`update-transaction`, MCP update/bulk, a `move-transaction`
+  into another day; a save with no change or a same-day reorder does not count) clears it via the transaction feature's `HandEditListener` (the importer's
+  own writes use `AutomatedUpdateTransaction*`). The AI's payee also clears an Apple Pay tap's
+  description while it is still the merchant text. A missing payee is created only for a merchant the AI flags `wellKnown`
+  whose name no payee carries (an archived one included), and, for a row with similar payees
+  (step 2's candidates), only when the payee decision answered "none" at or above its
+  threshold; no decision model or no such answer = no new payee for that row. A rule
+  suggestion may carry such a name (`payee_name`), created when the user saves the rule. Spec
+  `2026-11-22-ai-import-suggestion-settings-design.md`. User options `ai_suggest_rules` and
+  `ai_suggest_fill` (assign; `update-ai-suggestions`, absent = on); both off = no AI call.
+- **CSV import** (`transaction/import-transaction-list`) into another user's shared account:
+  only the owner or an admin of it may add categories, payees, tags or labels to the owner's
+  lists; a user-role member's rows use the owner's existing names and leave a new one empty.
 
 ### AI integration (`internal/infra/ai`)
 
-Consumers: onboarding (savings detection, icons for imported or newly named categories and
-accounts) and imports (rule suggestions, `suggest-match-text`). System prompts are Markdown
-files in the top-level `prompts/`; reply schemas live in `internal/{imports,onboarding}/prompts.go`.
+Two kinds of call, each with its own model (`model=` chat, `decision_model=` decisions, via
+OpenRouter). **Chat** (completions): step 1 of the import job (rule suggestions and automatic
+category/payee assignment), `suggest-match-text`, the CSV import wizard's
+`suggest-import-columns`. **Decisions** (`/api/alpha/decisions`, one yes/no or pick-one answer
+per question with a confidence): onboarding savings detection (one 0-1 yes/no probability per
+account, threshold 0.5), icon suggestions while typing plus the onboarding/import icon review
+(one choice per item over the 255-icon catalogue, described in `icons/descriptions.json`,
+threshold 0.1) and the import payee pick (step 2 of the import job, one choice per row over
+candidates + none, threshold 0.5; runs only with both models). System prompts are Markdown
+files in the top-level `prompts/`; reply schemas live in `internal/{imports,onboarding}/prompts.go`
+and `internal/transaction/suggest_columns.go`.
 
-- **Data allowlist, every prompt**: category names and types; payee, tag, label and account
-  names; currency codes; language; timezone; a transaction's type and the bank's payee text;
-  opaque per-request keys (`a1`, `c1`, `p1`). NEVER amounts, balances, plans, dates,
-  descriptions/memos, entity ids, user names or emails.
+- **Data allowlist, every prompt**: category names and types; payee, tag, label, envelope and
+  account names; currency codes; language; timezone; a transaction's type and the bank's payee text;
+  opaque per-request keys (`a1`, `c1`, `p1`); CSV column header names and browser-computed
+  column types (accepted exception, decided 2026-11-27: with no header row, first-row cells may
+  reach the AI when they read as neither dates nor numbers; the content check in
+  `web/src/features/csvImport` catches the rest). NEVER amounts, balances, plans, dates, descriptions/memos, entity ids, user
+  names or emails.
+- **Icons**: every new category, envelope and account starts on the placeholder
+  `radio_button_unchecked` (catalogue entry 256, never an AI choice) in the API, MCP, CSV import
+  and SPA. A category never gets an AI icon another non-archived category of the user shows
+  (the import review assigns across items from the decision probabilities; typing suggestions
+  drop taken icons via the client `exclude` plus saved categories). Envelopes (typing kind
+  `envelope`) avoid only the same budget's other envelopes (client `exclude`) and may share with
+  categories; accounts may share icons (top pick). Spec `2026-11-29-distinct-ai-icons-design.md`.
+- **Import files switch**: the AI reading of imported files (the CSV wizard's
+  `suggest-import-columns` today, PDF statements later) runs only while
+  `AIFactsInfo.ImportFilesAIInactive()` is false: AI active and user option `ai_import_files`
+  (`update-ai-suggestions`, absent = on); off answers empty roles (`outcome=opted_out`).
+- **Icon switch and on-create icons** (spec `2026-11-30-ai-suggest-icons-design.md`): every
+  icon request (typing suggestion, import review, new items) passes ONE gate,
+  `onboarding.mayAskIcons`: decision model, AI active, user option `ai_suggest_icons`
+  (`update-ai-suggestions`, absent = on). A category, account or envelope created on the
+  placeholder from any client calls its feature's `CreatedIcons` port inside the create's
+  transaction; `server.CreatedIcons` defers through `TxManager.AfterCommit` to
+  `AssignCreatedIcons` (one background request per transaction, owner and kind; the category
+  or account owner, the budget owner for envelopes), which writes only over the placeholder.
+  What a CSV import creates for the importer is skipped there (`transaction.ImportingUser`): the
+  import's own review covers it.
+- **No fallback between kinds**: a decision call needs `decision_model`; without it savings,
+  icon suggestions and the import payee pick among candidates are off (a chat-only DSN, or a
+  deprecated scheme, loses them, while exact payee matches and new payees for rows with no
+  candidates still work; a decisions-only DSN keeps them and loses the chat features). OpenRouter limits 200 questions
+  and 255 options per request, so an icon request carries at most 25 questions, a review at
+  most 100 items, each request only its own items. The SPA flag `AI_DECISIONS_ENABLED`
+  gates icon suggestion and the review refresh.
 - A user with the `ai` option off sends nothing; the option is re-read right before each
   provider call.
 - AI never fails a request: a failure, timeout or unusable reply changes nothing and logs a
@@ -562,3 +669,13 @@ files in the top-level `prompts/`; reply schemas live in `internal/{imports,onbo
   `deployment/docker/Dockerfile`.
 - Self-hosting: root `docker-compose.yml` + `.env.example`; Docker-free:
   `docs/run-without-docker.md` (`make release-binaries` builds the same artifacts).
+- **Desktop app** (spec `2026-12-01-desktop-app-design.md`, guide `docs/desktop.md`):
+  `cmd/desktop` runs the server on `127.0.0.1` in desktop mode inside a native shell: Cocoa/WebKit
+  on macOS (`shell_darwin.{go,m}`, the only cgo in the repo), Win32 + WebView2 on Windows
+  (`shell_windows.go`, pure Go via `wailsapp/go-webview2`; spec
+  `2026-12-05-desktop-windows-design.md`); other platforms build a stub. Mac: `make desktop-mac`
+  / `desktop-mac-dmg` on a Mac or the manual `desktop-mac.yml`; Windows: `make desktop-windows`
+  (NSIS per-user installer, any OS) or the manual `desktop-windows.yml` (build + smoke on a
+  Windows runner). Signing only from env vars and secrets; never attached to releases or R2. Desktop mode (`config.ApplyDesktopMode`) forces, among others,
+  `AllowRegistration=false` and `AutoConnect=true`; users are profiles on one computer (spec
+  `2026-12-02-desktop-profiles-design.md`).

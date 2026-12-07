@@ -41,19 +41,31 @@ SET status = ?, imported_count = ?, matched_count = ?, skipped_count = ?, failed
 WHERE id = ?;
 
 -- name: InsertImportTransactionLink :exec
-INSERT INTO import_transaction_links (id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO import_transaction_links (id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetImportTransactionLinkByExternalKey :one
 -- Card identity is case-insensitive (Apple Wallet may report the same card
 -- with different casing between taps), so the account-id half of the key
 -- folds case; external_transaction_id stays exact.
-SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at
+SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by
 FROM import_transaction_links
 WHERE source_id = sqlc.arg(source_id) AND lower(external_account_id) = lower(sqlc.arg(external_account_id)) AND external_transaction_id = sqlc.arg(external_transaction_id);
 
+-- name: ClearImportTransactionLinksAssignedBy :exec
+-- A hand edit that changed the transaction: nobody but the user
+-- classified it any more.
+UPDATE import_transaction_links SET assigned_by = NULL
+WHERE transaction_id = ? AND assigned_by IS NOT NULL;
+
+-- name: ClearImportTransactionSiblingLinksAI :exec
+-- A rule has just written the transaction's classification through another
+-- of its rows, so the AI's no longer stands.
+UPDATE import_transaction_links SET assigned_by = NULL
+WHERE transaction_id = ? AND id <> ? AND assigned_by = 'ai';
+
 -- name: ListImportTransactionLinksByTransaction :many
-SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at
+SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by
 FROM import_transaction_links
 WHERE transaction_id = ?
 ORDER BY imported_at, id;
@@ -108,23 +120,23 @@ WHERE source_id = ? AND status = ?
 ORDER BY received_at DESC, id;
 
 -- name: GetImportTransactionLinkByID :one
-SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at
+SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by
 FROM import_transaction_links
 WHERE id = ?;
 
 -- name: UpdateImportTransactionLink :exec
 UPDATE import_transaction_links
-SET run_id = ?, transaction_id = ?, status = ?, external_amount = ?, external_currency = ?, applied_category_id = ?, applied_payee_id = ?, applied_tag_id = ?, applied_rule_id = ?
+SET run_id = ?, transaction_id = ?, status = ?, external_amount = ?, external_currency = ?, applied_category_id = ?, applied_payee_id = ?, applied_tag_id = ?, applied_rule_id = ?, assigned_by = ?
 WHERE id = ?;
 
 -- name: ListImportTransactionLinksBySource :many
-SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at
+SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by
 FROM import_transaction_links
 WHERE source_id = ?
 ORDER BY external_posted_at DESC, id;
 
 -- name: ListImportTransactionLinksBySourcePage :many
-SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at
+SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by
 FROM import_transaction_links
 WHERE source_id = ?
 ORDER BY external_posted_at DESC, id DESC
@@ -164,7 +176,7 @@ ORDER BY started_at DESC, id DESC
 LIMIT ?;
 
 -- name: ListImportTransactionLinksByRun :many
-SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at
+SELECT id, source_id, run_id, event_id, external_account_id, external_transaction_id, transaction_id, status, external_payee, external_description, external_amount, external_currency, external_posted_at, applied_category_id, applied_payee_id, applied_tag_id, applied_rule_id, imported_at, assigned_by
 FROM import_transaction_links
 WHERE run_id = ?
 ORDER BY imported_at, id;
@@ -218,7 +230,7 @@ INSERT INTO import_link_applied_labels (link_id, label_id) VALUES (?, ?);
 SELECT link_id, label_id FROM import_link_applied_labels WHERE link_id = ? ORDER BY label_id;
 
 -- name: ListImportTransactionLinksByUser :many
-SELECT l.id, l.source_id, l.run_id, l.event_id, l.external_account_id, l.external_transaction_id, l.transaction_id, l.status, l.external_payee, l.external_description, l.external_amount, l.external_currency, l.external_posted_at, l.applied_category_id, l.applied_payee_id, l.applied_tag_id, l.applied_rule_id, l.imported_at
+SELECT l.id, l.source_id, l.run_id, l.event_id, l.external_account_id, l.external_transaction_id, l.transaction_id, l.status, l.external_payee, l.external_description, l.external_amount, l.external_currency, l.external_posted_at, l.applied_category_id, l.applied_payee_id, l.applied_tag_id, l.applied_rule_id, l.imported_at, l.assigned_by
 FROM import_transaction_links l
 JOIN import_sources s ON s.id = l.source_id
 WHERE s.user_id = ?
@@ -228,7 +240,7 @@ ORDER BY l.imported_at, l.id;
 -- a shared account): the owner's rules classify them, so applying one of
 -- those rules reaches them too.
 -- name: ListImportTransactionLinksIntoUserAccounts :many
-SELECT l.id, l.source_id, l.run_id, l.event_id, l.external_account_id, l.external_transaction_id, l.transaction_id, l.status, l.external_payee, l.external_description, l.external_amount, l.external_currency, l.external_posted_at, l.applied_category_id, l.applied_payee_id, l.applied_tag_id, l.applied_rule_id, l.imported_at
+SELECT l.id, l.source_id, l.run_id, l.event_id, l.external_account_id, l.external_transaction_id, l.transaction_id, l.status, l.external_payee, l.external_description, l.external_amount, l.external_currency, l.external_posted_at, l.applied_category_id, l.applied_payee_id, l.applied_tag_id, l.applied_rule_id, l.imported_at, l.assigned_by
 FROM import_transaction_links l
 JOIN import_sources s ON s.id = l.source_id
 JOIN transactions t ON t.id = l.transaction_id
@@ -237,8 +249,8 @@ WHERE a.user_id = ? AND s.user_id <> a.user_id
 ORDER BY l.imported_at, l.id;
 
 -- name: InsertImportSuggestion :exec
-INSERT INTO import_suggestions (id, user_id, match_field, match_text, category_id, payee_id, transaction_type, status, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO import_suggestions (id, user_id, match_field, match_text, category_id, payee_id, transaction_type, status, created_at, updated_at, payee_name)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: TouchOpenImportSuggestion :execrows
 UPDATE import_suggestions SET updated_at = ? WHERE id = ? AND status = 'open';
@@ -247,12 +259,12 @@ UPDATE import_suggestions SET updated_at = ? WHERE id = ? AND status = 'open';
 INSERT INTO import_suggestion_links (suggestion_id, link_id) VALUES (?, ?) ON CONFLICT (suggestion_id, link_id) DO NOTHING;
 
 -- name: GetImportSuggestionByID :one
-SELECT id, user_id, match_field, match_text, category_id, payee_id, transaction_type, status, created_at, updated_at
+SELECT id, user_id, match_field, match_text, category_id, payee_id, transaction_type, status, created_at, updated_at, payee_name
 FROM import_suggestions
 WHERE id = ?;
 
 -- name: ListOpenImportSuggestionsByUser :many
-SELECT id, user_id, match_field, match_text, category_id, payee_id, transaction_type, status, created_at, updated_at
+SELECT id, user_id, match_field, match_text, category_id, payee_id, transaction_type, status, created_at, updated_at, payee_name
 FROM import_suggestions
 WHERE user_id = ? AND status = 'open'
 ORDER BY created_at, id;

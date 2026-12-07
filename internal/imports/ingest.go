@@ -67,6 +67,9 @@ func (s *Service) RetryEvent(ctx context.Context, userID vo.Id, req model.RetryI
 		if err != nil {
 			return err
 		}
+		if err := s.requireEnabled(src); err != nil {
+			return err
+		}
 		if ev.Status != model.ImportEventStatusFailed {
 			return &errs.ValidationError{Msg: "This event did not fail", MsgCode: errs.CodeImportEventNotFailed}
 		}
@@ -94,6 +97,9 @@ func (s *Service) ReimportLink(ctx context.Context, userID vo.Id, req model.Impo
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		link, src, err := s.ownedLink(ctx, userID, req.LinkId)
 		if err != nil {
+			return err
+		}
+		if err := s.requireEnabled(src); err != nil {
 			return err
 		}
 		if !link.IsTombstone() {
@@ -185,6 +191,15 @@ func (s *Service) processEvent(ctx context.Context, src *model.ImportSource, ev 
 		return "", nil, err
 	}
 	return status, created, s.repo.UpdateEventStatus(ctx, ev.ID, model.ImportEventStatusProcessed, nil)
+}
+
+// requireEnabled refuses the shared operations on a source whose provider is
+// switched off (a database copied from a server that had it on).
+func (s *Service) requireEnabled(src *model.ImportSource) error {
+	if s.disabled[src.Provider] {
+		return &errs.ValidationError{Msg: "Provider is not supported", MsgCode: errs.CodeImportProviderUnsupported}
+	}
+	return nil
 }
 
 func (s *Service) parse(ctx context.Context, src *model.ImportSource, ev *model.ImportEvent) (model.IngestEvent, error) {
@@ -378,10 +393,8 @@ func (s *Service) place(ctx context.Context, src *model.ImportSource, ev model.I
 		return vo.Id{}, false, false, model.ImportClassification{}, err
 	}
 	providers := map[vo.Id]string{}
-	byID := make(map[vo.Id]*model.Transaction, len(txs))
 	candidates := make([]model.ImportCandidate, 0, len(txs))
 	for _, t := range txs {
-		byID[t.ID] = t
 		c := candidateLeg(t, r.accountID)
 		links, err := s.repo.ListLinksByTransaction(ctx, t.ID)
 		if err != nil {
@@ -406,7 +419,16 @@ func (s *Service) place(ctx context.Context, src *model.ImportSource, ev model.I
 	matchEv.PostedAt = at
 	if m := Match(matchEv, src.ID, candidates, s.cfg); m.Kind != MatchCreate {
 		if correctAmount && m.Kind == MatchTipAdopt && m.CorrectAmount {
-			cand := byID[m.TransactionID]
+			// Locked and read again before the update is built: a
+			// classification written since the candidate list was read
+			// (the AI job, a hand edit) must not be reverted.
+			if err := s.repo.LockTransactionRow(ctx, m.TransactionID); err != nil {
+				return vo.Id{}, false, false, model.ImportClassification{}, err
+			}
+			cand, err := s.lister.GetByID(ctx, m.TransactionID)
+			if err != nil {
+				return vo.Id{}, false, false, model.ImportClassification{}, err
+			}
 			req := model.UpdateTransactionRequest{
 				Id: cand.ID.String(), Type: cand.Type.Alias(), AccountId: cand.AccountID.String(),
 				Amount: vo.NewFlexString(r.amount), Date: cand.SpentAt.Format(datetime.Layout),
@@ -436,9 +458,17 @@ func (s *Service) place(ctx context.Context, src *model.ImportSource, ev model.I
 		return m.TransactionID, true, false, applied, nil
 	}
 	c := r.rules.classify(ev)
+	// A tap a rule gave a payee needs no description: the payee names the
+	// merchant and the import details keep the bank's text. An unclassified
+	// tap keeps the text, its only readable label for sharers, search, export
+	// and MCP, and the only copy once Apple Wallet is disconnected.
+	description := optionalString(ev.Payee)
+	if model.ImportProviderIsPush(src.Provider) && c.PayeeID != nil {
+		description = nil
+	}
 	res, err := s.txns.CreateTransaction(ctx, src.UserID, model.CreateTransactionRequest{
 		Id: vo.NewId().String(), Type: ev.Type.Alias(), Amount: vo.NewFlexString(r.amount), AccountId: r.accountID.String(),
-		Date: at.Format(datetime.Layout), Description: optionalString(ev.Payee),
+		Date: at.Format(datetime.Layout), Description: description,
 		CategoryId: idString2(c.CategoryID), PayeeId: idString2(c.PayeeID), TagId: idString2(c.TagID), LabelIds: idStrings(c.LabelIDs),
 	})
 	if err != nil {

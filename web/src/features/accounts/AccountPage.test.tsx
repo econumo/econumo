@@ -4,8 +4,9 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureAccounts, fixtureOwner, fixtureUser } from '@/test/fixtures'
+import { coreHandlers, fixtureAccounts, fixtureOwner, fixtureTransactions, fixtureUser } from '@/test/fixtures'
 import { useUiStore } from '@/app/uiStore'
+import { formatShortInstantDay } from '@/lib/datetime'
 import { AccountPage } from './AccountPage'
 import { TransactionDialog } from '@/features/transactions/TransactionDialog'
 
@@ -18,7 +19,12 @@ function mockViewport(compact: boolean) {
   }))
 }
 
-function renderPage() {
+function renderPage(entry: string | { pathname: string; state: unknown } = '/account/a1') {
+  return renderPageWithRouter(entry).queryClient
+}
+
+function renderPageWithRouter(entry: string | { pathname: string; state: unknown }, transactions?: unknown[]) {
+  if (transactions) server.use(...coreHandlers({ transactions }))
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const router = createMemoryRouter(
     [
@@ -33,14 +39,14 @@ function renderPage() {
       },
       { path: '/', element: <div>HOME</div> },
     ],
-    { initialEntries: ['/account/a1'] },
+    { initialEntries: [entry] },
   )
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
-  return queryClient
+  return { queryClient, router }
 }
 
 beforeEach(() => {
@@ -310,6 +316,49 @@ it('posted transaction preview: one tap on the recurring row opens the template 
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Transaction details' })).not.toBeInTheDocument())
 })
 
+it('a completed template adds no not-posted row', async () => {
+  mockViewport(false)
+  const template = {
+    id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '9.99', categoryId: 'cat-food', payeeId: null, tagId: null, description: 'gym',
+    schedule: 'monthly', nextPaymentAt: '2026-01-01 00:00:00', endsAt: null, completedAt: '2026-02-01 09:00:00',
+  }
+  const past = {
+    id: 't-past', author: fixtureOwner, type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '9.99', amountRecipient: '9.99', categoryId: 'cat-food', description: 'settled',
+    payeeId: null, tagId: null, date: '2026-01-05 09:00:00', recurringId: null,
+  }
+  server.use(...coreHandlers({ recurring: [template], transactions: [past] }))
+  renderPage()
+  await screen.findByTestId('tx-t-past')
+  expect(screen.queryByTestId('tx-r1')).toBeNull()
+})
+
+it('a transaction posted by a completed template reads "Ended" and still opens the series', async () => {
+  mockViewport(true)
+  const template = {
+    id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '9.99', categoryId: 'cat-food', payeeId: null, tagId: null, description: 'coffee sub',
+    schedule: 'monthly', nextPaymentAt: '2026-08-03 00:00:00', endsAt: null, completedAt: '2026-07-20 09:00:00',
+  }
+  const posted = {
+    id: 't-posted', author: fixtureOwner, type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '9.99', amountRecipient: '9.99', categoryId: 'cat-food', description: 'coffee sub',
+    payeeId: null, tagId: null, date: '2026-07-03 09:00:00', recurringId: 'r1',
+  }
+  server.use(...coreHandlers({ recurring: [template], transactions: [posted] }))
+  useUiStore.setState({ recurringModal: null })
+  const user = userEvent.setup()
+  renderPage()
+
+  await user.click(await screen.findByTestId('tx-t-posted'))
+  const dialog = await screen.findByRole('dialog', { name: 'Transaction details' })
+  const row = within(dialog).getByRole('button', { name: /Recurring transaction/i })
+  expect(row).toHaveTextContent(`Monthly · Ended ${formatShortInstantDay('2026-07-20 09:00:00', 'en')}`)
+  await user.click(row)
+  await waitFor(() => expect(useUiStore.getState().recurringModal?.recurring?.id).toBe('r1'))
+})
+
 it('places the today anchor between the future block and the past', async () => {
   mockViewport(false)
   const day = 24 * 3600 * 1000
@@ -392,10 +441,14 @@ it('posting a future template renders the next occurrence as a new row, not the 
     amount: '9.99', categoryId: 'cat-food', payeeId: null, tagId: null, description: 'sub',
     schedule: 'monthly', nextPaymentAt: stamp(new Date(Date.now() + 5 * day)),
   }
+  // the list answers as the server would after the post: the refetch that
+  // follows must not bring the old date back
+  let list = [template]
   server.use(
     ...coreHandlers({ recurring: [template], transactions: [] }),
-    http.post('*/api/v1/recurring/post-recurring-transaction', () =>
-      HttpResponse.json({
+    http.post('*/api/v1/recurring/post-recurring-transaction', () => {
+      list = [{ ...template, nextPaymentAt: stamp(new Date(Date.now() + 35 * day)) }]
+      return HttpResponse.json({
         success: true, message: '',
         data: {
           item: {
@@ -406,9 +459,10 @@ it('posting a future template renders the next occurrence as a new row, not the 
           accounts: fixtureAccounts,
           nextPaymentAt: stamp(new Date(Date.now() + 35 * day)),
         },
-      }),
-    ),
+      })
+    }),
   )
+  server.use(http.get('*/api/v1/recurring/get-recurring-transaction-list', () => HttpResponse.json({ success: true, message: '', data: { items: list } })))
   renderPage()
   const user = userEvent.setup()
   const tapped = await screen.findByTestId('tx-r1')
@@ -420,6 +474,32 @@ it('posting a future template renders the next occurrence as a new row, not the 
   // of the future block, and browser scroll anchoring would follow it there.
   expect(tapped.isConnected).toBe(false)
   expect(screen.getByTestId('tx-r1')).not.toBe(tapped)
+})
+
+it('a post refused because the series ended elsewhere closes the preview once the list refetches', async () => {
+  mockViewport(true)
+  const day = 24 * 3600 * 1000
+  const stamp = (d: Date) => `${d.toISOString().slice(0, 10)} 12:00:00`
+  const template = {
+    id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '9.99', categoryId: 'cat-food', payeeId: null, tagId: null, description: 'sub',
+    schedule: 'monthly', nextPaymentAt: stamp(new Date(Date.now() + 5 * day)), endsAt: null, completedAt: null as string | null,
+  }
+  let list = [template]
+  server.use(
+    ...coreHandlers({ recurring: [template], transactions: [] }),
+    http.post('*/api/v1/recurring/post-recurring-transaction', () => {
+      list = [{ ...template, completedAt: stamp(new Date()) }]
+      return HttpResponse.json({ success: false, message: 'This recurring transaction has ended.', code: 400, errors: {} }, { status: 400 })
+    }),
+  )
+  server.use(http.get('*/api/v1/recurring/get-recurring-transaction-list', () => HttpResponse.json({ success: true, message: '', data: { items: list } })))
+  renderPage()
+  const user = userEvent.setup()
+  await user.click(await screen.findByTestId('tx-r1'))
+  await user.click(await screen.findByRole('button', { name: 'Post' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Post' })).toBeNull())
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 it('colours the Not posted label red only when the template is due', async () => {
@@ -646,4 +726,86 @@ describe('drag to reorder', () => {
     await user.click(await screen.findByTestId('tx-t1'))
     expect(await screen.findByRole('dialog', { name: 'Transaction details' })).toBeInTheDocument()
   })
+})
+
+it('opens on the day a link asks for instead of today', async () => {
+  mockViewport(false)
+  const future = {
+    id: 't-future', author: fixtureOwner, type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '120.00', amountRecipient: '120.00', categoryId: 'cat-food', description: 'electricity',
+    payeeId: null, tagId: null, date: '2099-12-12 00:00:00', recurringId: null,
+  }
+  server.use(...coreHandlers({ transactions: [future, ...fixtureTransactions] }))
+  renderPage({ pathname: '/account/a1', state: { date: '2099-12-12' } })
+  await screen.findByTestId('tx-t-future')
+  expect(await within(screen.getByRole('banner')).findByRole('button', { name: 'Jump to month' })).toHaveTextContent('December 2099')
+})
+
+it('opens on the asked-for day even when the synced list predates the payment', async () => {
+  mockViewport(false)
+  const { router } = renderPageWithRouter('/account/a1')
+  await screen.findByTestId('tx-t1')
+  await act(() => router.navigate('/'))
+  await screen.findByText('HOME')
+
+  // the payment was added elsewhere: the account's revision moved on the server,
+  // while the cached account list is still fresh at the old one
+  const future = {
+    id: 't-future', author: fixtureOwner, type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '120.00', amountRecipient: '120.00', categoryId: 'cat-food', description: 'electricity',
+    payeeId: null, tagId: null, date: '2099-12-12 00:00:00', recurringId: null,
+  }
+  const accounts = fixtureAccounts.map((a) => (a.id === 'a1' ? { ...a, transactionsRevision: 2 } : a))
+  server.use(...coreHandlers({ accounts, transactions: [future, ...fixtureTransactions] }))
+  await act(() => router.navigate('/account/a1', { state: { date: '2099-12-12' } }))
+  await screen.findByTestId('tx-t-future')
+  expect(await within(screen.getByRole('banner')).findByRole('button', { name: 'Jump to month' })).toHaveTextContent('December 2099')
+})
+
+it('anchors on the asked-for day offline without waiting for a sync', async () => {
+  mockViewport(false)
+  const future = {
+    id: 't-future', author: fixtureOwner, type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '120.00', amountRecipient: '120.00', categoryId: 'cat-food', description: 'electricity',
+    payeeId: null, tagId: null, date: '2099-12-12 00:00:00', recurringId: null,
+  }
+  // a later payment puts another month above the asked-for one, so an
+  // unanchored list (which reads the topmost month) is told apart
+  const later = { ...future, id: 't-later', description: 'rent', date: '2100-01-20 00:00:00' }
+  const { router } = renderPageWithRouter('/account/a1', [later, future, ...fixtureTransactions])
+  await screen.findByTestId('tx-t-future')
+  await act(() => router.navigate('/'))
+  await screen.findByText('HOME')
+  act(() => onlineManager.setOnline(false))
+  onTestFinished(() => act(() => onlineManager.setOnline(true)))
+  await act(() => router.navigate('/account/a1', { state: { date: '2099-12-12' } }))
+  await screen.findByTestId('tx-t-future')
+  await waitFor(() =>
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Jump to month' })).toHaveTextContent('December 2099'),
+  )
+})
+
+it('anchors on the asked-for day when the connection drops during the sync', async () => {
+  mockViewport(false)
+  const future = {
+    id: 't-future', author: fixtureOwner, type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '120.00', amountRecipient: '120.00', categoryId: 'cat-food', description: 'electricity',
+    payeeId: null, tagId: null, date: '2099-12-12 00:00:00', recurringId: null,
+  }
+  const later = { ...future, id: 't-later', description: 'rent', date: '2100-01-20 00:00:00' }
+  const { router } = renderPageWithRouter('/account/a1', [later, future, ...fixtureTransactions])
+  await screen.findByTestId('tx-t-future')
+  await act(() => router.navigate('/'))
+  await screen.findByText('HOME')
+  // the account list never answers, so the sync is still running when the
+  // connection drops
+  server.use(http.get('*/api/v1/account/get-account-list', () => new Promise<never>(() => {})))
+  await act(() => router.navigate('/account/a1', { state: { date: '2099-12-12' } }))
+  await screen.findByTestId('tx-t-future')
+  expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Jump to month' })).toHaveTextContent('January 2100')
+  act(() => onlineManager.setOnline(false))
+  onTestFinished(() => act(() => onlineManager.setOnline(true)))
+  await waitFor(() =>
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Jump to month' })).toHaveTextContent('December 2099'),
+  )
 })

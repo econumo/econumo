@@ -18,15 +18,28 @@ func (s *Service) UpdateRecurringTransaction(ctx context.Context, userID vo.Id, 
 	if err != nil {
 		return nil, err
 	}
+	endsAtSet, endsAt, err := req.EndsAtChange()
+	if err != nil {
+		return nil, endsAtInvalid()
+	}
 
 	var updated *model.RecurringTransaction
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if lerr := s.repo.LockRow(ctx, id); lerr != nil {
+			return lerr
+		}
 		rt, gerr := s.repo.GetByID(ctx, id)
 		if gerr != nil {
 			return gerr
 		}
 		if aerr := s.checkWriteAccess(ctx, userID, rt.AccountID); aerr != nil {
 			return aerr
+		}
+		// A note stored before the cap stays as long as the edit leaves it alone.
+		if st.Description != rt.Description {
+			if verr := model.ValidateDescription(st.Description); verr != nil {
+				return verr
+			}
 		}
 		// moving the template to another account also needs write access there
 		if !st.AccountID.Equal(rt.AccountID) {
@@ -47,6 +60,10 @@ func (s *Service) UpdateRecurringTransaction(ctx context.Context, userID vo.Id, 
 			if cerr := s.checkCategoryKind(ctx, ownerID, st.Type, st.CategoryID, rt); cerr != nil {
 				return cerr
 			}
+		}
+		st.EndsAt = rt.EndsAt
+		if endsAtSet {
+			st.EndsAt = endsAt
 		}
 		rt.Update(st, s.clock.Now())
 		updated = rt

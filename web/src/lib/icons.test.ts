@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest'
-import { availableIcons, defaultAccountIcon, defaultCategoryIcon, defaultEnvelopeIcon } from './icons'
+import { availableIcons, defaultAccountIcon, defaultCategoryIcon, defaultEnvelopeIcon, placeholderIcon } from './icons'
 
-it('defaults new items to neutral catalogue icons: a star for categories and envelopes, a card for accounts', () => {
-  expect(defaultCategoryIcon).toBe('star')
-  expect(defaultEnvelopeIcon).toBe('star')
-  expect(defaultAccountIcon).toBe('credit_card')
-  for (const icon of [defaultAccountIcon, defaultCategoryIcon, defaultEnvelopeIcon]) expect(availableIcons).toContain(icon)
+it('defaults new categories, envelopes and accounts to the empty-ring placeholder, which the picker offers', () => {
+  expect(placeholderIcon).toBe('radio_button_unchecked')
+  expect(defaultCategoryIcon).toBe(placeholderIcon)
+  expect(defaultEnvelopeIcon).toBe(placeholderIcon)
+  expect(defaultAccountIcon).toBe(placeholderIcon)
+  expect(availableIcons).toContain(placeholderIcon)
 })

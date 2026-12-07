@@ -23,7 +23,7 @@ const payload = (id: string): CreateTransactionDto => ({
 })
 const create: OpChange = { kind: 'tx-create', txId: 'temp', payload: payload('temp') }
 const item: TransactionItemDto = {
-  item: { ...payload('real'), author: { id: 'u1', name: 'Ann', avatar: '' }, recurringId: null, isImported: 0 } as TransactionDto,
+  item: { ...payload('real'), author: { id: 'u1', name: 'Ann', avatar: '' }, recurringId: null, isImported: 0, isAiAssigned: 0 } as TransactionDto,
   accounts: [{ id: 'a1' } as AccountDto],
 }
 

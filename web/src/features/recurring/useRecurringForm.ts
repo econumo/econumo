@@ -24,6 +24,8 @@ export interface RecurringFormState {
   description: string
   schedule: RecurringSchedule
   nextPaymentAt: string
+  /** the last day a payment may fall on (`Y-m-d 00:00:00`); null repeats forever */
+  endsAt: string | null
   /** the source transaction's date when the template is created FROM one; the
       next payment derives from it (anchor + one interval) and re-derives when
       the schedule changes. Null once the user picks a date by hand — a manual
@@ -39,6 +41,7 @@ const SCHEDULE_STEP: Record<RecurringSchedule, { days: number } | { months: numb
   weekly: { days: 7 },
   biweekly: { days: 14 },
   monthly: { months: 1 },
+  bimonthly: { months: 2 },
   quarterly: { months: 3 },
   yearly: { months: 12 },
 }
@@ -86,6 +89,7 @@ export function initialRecurringFormState(params: OpenRecurringParams, accounts:
       description: rt.description,
       schedule: rt.schedule,
       nextPaymentAt: rt.nextPaymentAt,
+      endsAt: rt.endsAt ?? null,
       anchorDate: null,
       sourceTransactionId: null,
     }
@@ -108,6 +112,7 @@ export function initialRecurringFormState(params: OpenRecurringParams, accounts:
       // the source transaction anchors the schedule: the next payment is one
       // interval after it, not today
       nextPaymentAt: nextFromAnchor(tx.date, 'monthly'),
+      endsAt: null,
       anchorDate: tx.date,
       sourceTransactionId: tx.id,
     }
@@ -126,6 +131,7 @@ export function initialRecurringFormState(params: OpenRecurringParams, accounts:
     description: '',
     schedule: 'monthly',
     nextPaymentAt: formatDateTime(new Date()),
+    endsAt: null,
     anchorDate: null,
     sourceTransactionId: null,
   }
@@ -148,6 +154,9 @@ export function buildRecurringPayload(form: RecurringFormState): CreateRecurring
     description: form.description || '',
     schedule: form.schedule,
     nextPaymentAt: form.nextPaymentAt,
+    // update-recurring-transaction replaces the end date, so an edit always
+    // carries it (null clears it)
+    endsAt: form.endsAt,
     // create-from-transaction only; edits never carry a source
     ...(form.sourceTransactionId ? { sourceTransactionId: realIdOf(form.sourceTransactionId) } : {}),
   }

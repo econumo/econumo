@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Repeat } from 'lucide-react'
+import { ArrowDownToLine, Repeat, Sparkles } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { EntityIcon } from '@/components/EntityIcon'
 import { UserAvatar } from '@/components/UserAvatar'
@@ -117,7 +117,11 @@ export function TransactionRow({ transaction: tx, pageAccount, dimmed, titleNote
               <Repeat className="size-3 text-muted-foreground" aria-label={t('recurring.preview.header')} />
             </span>
           ) : null}
-          {tx.isImported === 1 ? (
+          {tx.isAiAssigned === 1 && (tx.category || tx.payee) ? (
+            <span title={t('transactions.ai_assigned')} className="ml-1 flex shrink-0 items-center">
+              <Sparkles className="size-3 text-muted-foreground" aria-label={t('transactions.ai_assigned')} />
+            </span>
+          ) : tx.isImported === 1 ? (
             <span title={t('imports.badge')} className="ml-1 flex shrink-0 items-center">
               <ArrowDownToLine className="size-3 text-muted-foreground" aria-label={t('imports.badge')} />
             </span>
@@ -125,7 +129,7 @@ export function TransactionRow({ transaction: tx, pageAccount, dimmed, titleNote
           {titleNote ? <span className="ml-1.5 shrink-0 text-[13px] text-muted-foreground">{titleNote}</span> : null}
         </span>
         {title.source !== 'description' && tx.description ? (
-          <span className="break-words text-sm text-muted-foreground">{tx.description}</span>
+          <span className="line-clamp-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">{tx.description}</span>
         ) : null}
         {title.source !== 'payee' && tx.payee ? (
           <span className="truncate text-[13px] text-muted-foreground" title={tx.payee.name}>

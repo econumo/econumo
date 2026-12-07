@@ -30,7 +30,7 @@ export interface StoredTransactions {
 // own, except on an offline launch right after a service worker update: the
 // worker keeps the config the app last ran with, so the new bundle reads the
 // previous build's data until it is next online. Only this number stops that.
-export const FORMAT_VERSION = 1
+export const FORMAT_VERSION = 2
 const META_KEY = 'state'
 const SNAPSHOT_KEY = 'snapshot'
 

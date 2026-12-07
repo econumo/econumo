@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -559,11 +560,11 @@ func TestTransactionRepo_LabelsByTransactionIDs_ChunksAcrossBoundary(t *testing.
 	}
 }
 
-func TestTransactionRepo_ImportedTransactionIDs(t *testing.T) {
+func TestTransactionRepo_ImportMarks(t *testing.T) {
 	repo, db := setup(t)
 	ctx := context.Background()
-	const tx1, tx2, tx3 = "d0000000-0000-0000-0000-0000000000d1", "d0000000-0000-0000-0000-0000000000d2", "d0000000-0000-0000-0000-0000000000d3"
-	for _, id := range []string{tx1, tx2, tx3} {
+	const tx1, tx2, tx3, tx4 = "d0000000-0000-0000-0000-0000000000d1", "d0000000-0000-0000-0000-0000000000d2", "d0000000-0000-0000-0000-0000000000d3", "d0000000-0000-0000-0000-0000000000d4"
+	for _, id := range []string{tx1, tx2, tx3, tx4} {
 		if err := repo.Save(ctx, expense(id, acct1, "1.00000000", fixedTime)); err != nil {
 			t.Fatal(err)
 		}
@@ -571,21 +572,33 @@ func TestTransactionRepo_ImportedTransactionIDs(t *testing.T) {
 	f := fixture.New(t, db)
 	srcID := f.ImportSource(fixture.ImportSource{UserID: userA, Name: "Bank"})
 	// tx1 has two links (two sources would each link it once in real life; here
-	// two external keys from one source is enough to prove no duplication).
+	// two external keys from one source is enough to prove no duplication), one
+	// of them classified by the AI.
 	f.ImportTransactionLink(fixture.ImportTransactionLink{SourceID: srcID, ExternalAccountID: "acc", ExternalTransactionID: "e1", TransactionID: tx1, ExternalAmount: "1.00000000"})
-	f.ImportTransactionLink(fixture.ImportTransactionLink{SourceID: srcID, ExternalAccountID: "acc", ExternalTransactionID: "e2", TransactionID: tx1, ExternalAmount: "1.00000000"})
+	f.ImportTransactionLink(fixture.ImportTransactionLink{SourceID: srcID, ExternalAccountID: "acc", ExternalTransactionID: "e2", TransactionID: tx1, ExternalAmount: "1.00000000", AssignedBy: "ai"})
 	f.ImportTransactionLink(fixture.ImportTransactionLink{SourceID: srcID, ExternalAccountID: "acc", ExternalTransactionID: "e3", TransactionID: tx2, ExternalAmount: "1.00000000"})
+	f.ImportTransactionLink(fixture.ImportTransactionLink{SourceID: srcID, ExternalAccountID: "acc", ExternalTransactionID: "e5", TransactionID: tx4, ExternalAmount: "1.00000000", AssignedBy: "rule"})
 	// A tombstone (transaction_id NULL) must not mark anything.
-	f.ImportTransactionLink(fixture.ImportTransactionLink{SourceID: srcID, ExternalAccountID: "acc", ExternalTransactionID: "e4", ExternalAmount: "1.00000000"})
+	f.ImportTransactionLink(fixture.ImportTransactionLink{SourceID: srcID, ExternalAccountID: "acc", ExternalTransactionID: "e4", ExternalAmount: "1.00000000", AssignedBy: "ai"})
 
-	got, err := repo.ImportedTransactionIDs(ctx, []vo.Id{vo.MustParseId(tx1), vo.MustParseId(tx2), vo.MustParseId(tx3)})
+	got, err := repo.ImportMarks(ctx, []vo.Id{vo.MustParseId(tx1), vo.MustParseId(tx2), vo.MustParseId(tx3), vo.MustParseId(tx4)})
 	if err != nil {
-		t.Fatalf("ImportedTransactionIDs: %v", err)
+		t.Fatalf("ImportMarks: %v", err)
 	}
-	if !got[tx1] || !got[tx2] || got[tx3] || len(got) != 2 {
-		t.Fatalf("got %v, want {tx1, tx2}", got)
+	want := map[string]model.TransactionImportMark{
+		tx1: {Imported: true, AIAssigned: true},
+		tx2: {Imported: true},
+		tx4: {Imported: true},
 	}
-	empty, err := repo.ImportedTransactionIDs(ctx, nil)
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for id, w := range want {
+		if got[id] != w {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+	empty, err := repo.ImportMarks(ctx, nil)
 	if err != nil || len(empty) != 0 {
 		t.Fatalf("empty ids: %v, %v", empty, err)
 	}
@@ -607,5 +620,27 @@ func TestTransactionRepo_TransactionsRevisions(t *testing.T) {
 	}
 	if none, err := repo.TransactionsRevisions(ctx, nil); err != nil || none == nil || len(none) != 0 {
 		t.Fatalf("empty input = %v, %v, want an empty non-nil map", none, err)
+	}
+}
+
+func TestTransactionRepo_SaveGetRoundTrip_LongMultilineDescription(t *testing.T) {
+	repo, _ := setup(t)
+	ctx := context.Background()
+	id := "7c000000-0000-0000-0000-0000000000d1"
+	desc := strings.Repeat("Probiotic Baby Drops 5mL https://www.amazon.ca/dp/B09HV6VS38\n", 20)
+	tx := model.FromState(model.NewState{
+		ID: vo.MustParseId(id), UserID: vo.MustParseId(userA), Type: model.TransactionTypeExpense,
+		AccountID: vo.MustParseId(acct1), Amount: "1", Description: desc,
+		SpentAt: fixedTime, CreatedAt: fixedTime, UpdatedAt: fixedTime,
+	})
+	if err := repo.Save(ctx, tx); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got, err := repo.GetByID(ctx, vo.MustParseId(id))
+	if err != nil {
+		t.Fatalf("GetByID: %v", err)
+	}
+	if got.Description != desc {
+		t.Errorf("description not kept: got %d chars, want %d", len(got.Description), len(desc))
 	}
 }

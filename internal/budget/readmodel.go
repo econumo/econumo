@@ -16,6 +16,7 @@ import (
 // budget read repo implements it with hand-built dynamic-IN queries (the account
 // id / category id sets are variadic).
 type ReadModel interface {
+	WithMonthlyLabels([]vo.Id) ReadModel
 	// AccountsBalancesBeforeDate: balance per account with spent_at < date.
 	AccountsBalancesBeforeDate(ctx context.Context, accountIDs []vo.Id, date time.Time) ([]model.AccountBalanceRow, error)
 	// AccountsReport: per-account flow totals in [start, end).
@@ -43,6 +44,9 @@ type ReadModel interface {
 	// category — and NULL-category rows — under the income-side Uncategorized
 	// row, so no income ever silently vanishes from the Balance projection.
 	IncomeByMonth(ctx context.Context, accountIDs []vo.Id, from, to time.Time, startDay int) ([]model.MonthlyIncomeRow, error)
+	// FlowByMonth: expense and income per (month, type, group, currency) over
+	// [from, to) on the given accounts; groupBy is "category", "tag" or "payee".
+	FlowByMonth(ctx context.Context, accountIDs []vo.Id, from, to time.Time, groupBy string) ([]model.MonthlyFlowRow, error)
 	// FirstTransactionDate: earliest spent_at of any transaction touching the
 	// accounts as source or recipient; nil when there are none.
 	FirstTransactionDate(ctx context.Context, accountIDs []vo.Id) (*time.Time, error)

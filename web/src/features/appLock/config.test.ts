@@ -75,6 +75,16 @@ describe('activeConfig', () => {
     expect(activeConfig()?.userId).toBe('u1')
   })
 
+  it('is always off in the desktop app, whatever an earlier build stored', () => {
+    window.econumoConfig = { APP_MODE: 'desktop' }
+    try {
+      writeConfig(testConfig())
+      signIn('u1')
+      expect(activeConfig()).toBeNull()
+    } finally {
+      window.econumoConfig = {}
+    }
+  })
 })
 
 describe('attempts', () => {

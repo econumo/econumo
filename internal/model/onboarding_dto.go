@@ -81,16 +81,25 @@ type OnboardingCategoryRow struct {
 	Icon string `json:"icon"`
 }
 
+// OnboardingIconChange sets the icon of one of the user's existing categories
+// or accounts in a step's review.
+type OnboardingIconChange struct {
+	Id   string `json:"id"`
+	Icon string `json:"icon"`
+}
+
 // OnboardingSaveCategoriesRequest is the save-categories body. Categories are
 // in display order; Order, when present, is the user's full wanted order of
 // existing category ids and row keys (each type ordered on its own). Archive
-// and Restore name existing own categories to archive or bring back.
+// and Restore name existing own categories to archive or bring back; Icons
+// repaints existing own categories.
 type OnboardingSaveCategoriesRequest struct {
 	Id         string                  `json:"id"`
 	Categories []OnboardingCategoryRow `json:"categories"`
 	Order      []string                `json:"order"`
 	Archive    []string                `json:"archive"`
 	Restore    []string                `json:"restore"`
+	Icons      []OnboardingIconChange  `json:"icons"`
 }
 
 // Validate checks the shape; names, types and icons are checked by the
@@ -113,7 +122,33 @@ func (r OnboardingSaveCategoriesRequest) Validate() error {
 	if len(r.Order) > MaxOnboardingCategories*4 {
 		return tooLongError("order")
 	}
+	if err := validateIconChanges(r.Icons); err != nil {
+		return err
+	}
 	return validateReviewIDs("archive", r.Archive, "restore", r.Restore)
+}
+
+// validateIconChanges checks the review's icon list: UUIDs, a non-blank icon,
+// at most MaxOnboardingReviewIDs and each id once.
+func validateIconChanges(changes []OnboardingIconChange) error {
+	if len(changes) > MaxOnboardingReviewIDs {
+		return tooLongError("icons")
+	}
+	seen := map[string]bool{}
+	for _, c := range changes {
+		id, err := vo.ParseId(strings.TrimSpace(c.Id))
+		if err != nil {
+			return invalidUUIDError("icons")
+		}
+		if strings.TrimSpace(c.Icon) == "" {
+			return blankError("icons")
+		}
+		if seen[id.String()] {
+			return onboardingFieldError("icons", "The value you selected is not a valid choice.", errs.CodeInvalidChoice)
+		}
+		seen[id.String()] = true
+	}
+	return nil
 }
 
 // validateReviewIDs checks two id lists that toggle one state: UUIDs, at most
@@ -188,8 +223,8 @@ type OnboardingAccountRevision struct {
 // currencies the user keeps visible (with the main one and every account's
 // own); MainCurrencyId becomes the profile currency. Hide and Unhide name
 // existing own accounts to move into the hidden archive folder (and out of the
-// budget) or back; Currencies and Balances change existing own accounts'
-// currency and balance.
+// budget) or back; Currencies, Balances and Icons change existing own
+// accounts' currency, balance and icon.
 type OnboardingSaveAccountsRequest struct {
 	Id             string                      `json:"id"`
 	Accounts       []OnboardingAccountRow      `json:"accounts"`
@@ -199,6 +234,7 @@ type OnboardingSaveAccountsRequest struct {
 	Unhide         []string                    `json:"unhide"`
 	Currencies     []OnboardingAccountCurrency `json:"currencies"`
 	Balances       []OnboardingAccountBalance  `json:"balances"`
+	Icons          []OnboardingIconChange      `json:"icons"`
 }
 
 // Validate checks the shape and the balances; names, icons and currencies are
@@ -271,6 +307,9 @@ func (r OnboardingSaveAccountsRequest) Validate() error {
 			return onboardingFieldError("balances", "The value you selected is not a valid choice.", errs.CodeInvalidChoice)
 		}
 		seenBalance[id.String()] = true
+	}
+	if err := validateIconChanges(r.Icons); err != nil {
+		return err
 	}
 	return validateReviewIDs("hide", r.Hide, "unhide", r.Unhide)
 }
@@ -375,31 +414,38 @@ type OnboardingGetPlanSuggestionsResult struct {
 	Items    []OnboardingPlanSuggestion `json:"items"`
 }
 
-// Icon suggestions: the kinds of item, and the longest name asked about (a
-// category's and an account's name limit).
+// Icon suggestions: the kinds of item, the longest name asked about (a
+// category's and an account's name limit) and the most icons a client may
+// list as taken (more than the catalogue holds).
 const (
 	SuggestIconCategory      = "category"
 	SuggestIconAccount       = "account"
+	SuggestIconEnvelope      = "envelope"
 	maxSuggestIconNameLength = 64
+	maxSuggestIconExcluded   = 256
 )
 
 var suggestIconCurrencyRe = regexp.MustCompile(`^[A-Za-z]{3,4}$`)
 
-// OnboardingSuggestIconRequest is the name being typed in a new category or
-// account form. Type (expense or income) only describes a category, Currency
-// (a currency code) an account; both are optional.
+// OnboardingSuggestIconRequest is the name being typed in a new category,
+// account or envelope form. Type (expense or income) only describes a
+// category, Currency (a currency code) an account; both are optional. Exclude
+// lists the icons the client already shows for that kind, which a category or
+// envelope suggestion avoids (accounts may share icons); names outside the
+// catalogue are ignored.
 type OnboardingSuggestIconRequest struct {
-	Kind     string `json:"kind"`
-	Name     string `json:"name"`
-	Type     string `json:"type"`
-	Currency string `json:"currency"`
+	Kind     string   `json:"kind"`
+	Name     string   `json:"name"`
+	Type     string   `json:"type"`
+	Currency string   `json:"currency"`
+	Exclude  []string `json:"exclude"`
 }
 
 func (r OnboardingSuggestIconRequest) Validate() error {
 	switch r.Kind {
 	case "":
 		return blankError("kind")
-	case SuggestIconCategory, SuggestIconAccount:
+	case SuggestIconCategory, SuggestIconAccount, SuggestIconEnvelope:
 	default:
 		return onboardingFieldError("kind", "The value you selected is not a valid choice.", errs.CodeInvalidChoice)
 	}
@@ -415,6 +461,9 @@ func (r OnboardingSuggestIconRequest) Validate() error {
 	}
 	if r.Currency != "" && !suggestIconCurrencyRe.MatchString(r.Currency) {
 		return invalidFormatError("currency")
+	}
+	if len(r.Exclude) > maxSuggestIconExcluded {
+		return tooLongError("exclude")
 	}
 	return nil
 }
@@ -456,4 +505,20 @@ func (r OnboardingApplySuggestedIconRequest) Validate() error {
 // suggested one).
 type OnboardingApplySuggestedIconResult struct {
 	Applied bool `json:"applied"`
+}
+
+// IconReassignChange is one category icon replaced (or, in a dry run, to be
+// replaced) by the operator's icon reassignment.
+type IconReassignChange struct {
+	ID   string `json:"id"`
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// IconReassignResult is the outcome of reassigning a user's category icons.
+// Skipped means the icon gate was off and nothing was asked or written.
+type IconReassignResult struct {
+	Skipped bool
+	Changes []IconReassignChange
+	Kept    int
 }

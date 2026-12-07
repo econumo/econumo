@@ -6,6 +6,8 @@ package user
 
 import (
 	"context"
+	"errors"
+	"sort"
 	"strings"
 	"time"
 
@@ -114,7 +116,7 @@ func (s *Service) AdminActivate(ctx context.Context, email string) error {
 }
 
 // AdminDeactivate marks the user inactive, looked up by email, and revokes
-// EVERY credential (sessions, personal tokens and MCP OAuth grants) — this is why per-request
+// EVERY credential (sessions, personal tokens, MCP OAuth grants and the Telegram link) — this is why per-request
 // authentication needs no is_active join: a deactivated user simply has no
 // live tokens left. The revoke runs INSIDE the same transaction as the
 // deactivation, and the credentials generation is bumped alongside it: a
@@ -135,7 +137,10 @@ func (s *Service) AdminDeactivate(ctx context.Context, email string) error {
 		if err := s.revokeTokens(ctx, u.ID, vo.Id{}, s.clock.Now(), model.TokenKindSession, model.TokenKindPersonal, model.TokenKindOAuth); err != nil {
 			return err
 		}
-		return s.revokeMCPGrants(ctx, u.ID)
+		if err := s.revokeMCPGrants(ctx, u.ID); err != nil {
+			return err
+		}
+		return s.revokeNotificationChannels(ctx, u.ID)
 	})
 	return err
 }
@@ -144,11 +149,15 @@ func (s *Service) AdminDeactivate(ctx context.Context, email string) error {
 // the ECONUMO_EMAIL_VERIFICATION gate) and drops any pending code.
 func (s *Service) AdminVerifyEmail(ctx context.Context, email string) error {
 	_, err := s.mutateByEmail(ctx, email, func(ctx context.Context, u *model.User) error {
+		wasVerified := u.EmailVerified
 		u.MarkEmailVerified(s.clock.Now())
 		if err := s.repo.Save(ctx, u); err != nil {
 			return err
 		}
-		return s.emailVerifications.DeleteByUser(ctx, u.ID)
+		if err := s.emailVerifications.DeleteByUser(ctx, u.ID); err != nil {
+			return err
+		}
+		return s.connectNewlyVerified(ctx, wasVerified, u)
 	})
 	return err
 }
@@ -172,6 +181,31 @@ func (s *Service) AdminShowUser(ctx context.Context, email string) (*model.User,
 		return nil, "", err
 	}
 	return u, u.EffectiveAccessLevel(s.clock.Now()), nil
+}
+
+// AdminActiveUserIDs returns the id of every active user, sorted by id. A user
+// deleted since the id list was read is skipped.
+func (s *Service) AdminActiveUserIDs(ctx context.Context) ([]vo.Id, error) {
+	ids, err := s.repo.ListIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	active := make([]vo.Id, 0, len(ids))
+	for _, id := range ids {
+		u, err := s.repo.GetByID(ctx, id)
+		var notFound *errs.NotFoundError
+		if errors.As(err, &notFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if u.IsActive {
+			active = append(active, id)
+		}
+	}
+	sort.Slice(active, func(i, j int) bool { return active[i].String() < active[j].String() })
+	return active, nil
 }
 
 // userByEmail resolves a user from a plaintext email (case-insensitive). A

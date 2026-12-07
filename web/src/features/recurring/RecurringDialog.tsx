@@ -1,4 +1,4 @@
-import { ChevronLeft, Plus } from 'lucide-react'
+import { ChevronLeft, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import { dayKey, formatDate, formatDateTime, parseDateTime } from '@/lib/datetim
 import { moneyFormat } from '@/lib/money'
 import { tryNormalize } from '@/lib/decimal'
 import { isNotEmpty, isValidFormula } from '@/lib/validation'
+import { apiFieldErrors } from '@/lib/apiError'
 import { useUiStore } from '@/app/uiStore'
 import type { OpenRecurringParams } from '@/app/uiStore'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
@@ -36,12 +37,14 @@ import { SelectCard } from '@/features/transactions/SelectCard'
 import { TransactionDatePicker } from '@/features/transactions/TransactionDatePicker'
 import type { TransactionType } from '@/api/dto/transaction'
 import type { RecurringSchedule } from '@/api/dto/recurring'
-import { useCreateRecurring, useUpdateRecurring } from './queries'
+import { useCreateRecurring, useRecurring, useUpdateRecurring } from './queries'
+import { RecurringStatusAction } from './RecurringStatusAction'
 import { useRecurringForm, buildRecurringPayload } from './useRecurringForm'
 import { useFormErrors } from '@/hooks/useFormErrors'
+import { clipNote, noteCounter } from '@/features/transactions/note'
 
 const TYPE_ORDER: TransactionType[] = ['income', 'transfer', 'expense']
-const SCHEDULE_ORDER: RecurringSchedule[] = ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly']
+const SCHEDULE_ORDER: RecurringSchedule[] = ['weekly', 'biweekly', 'monthly', 'bimonthly', 'quarterly', 'yearly']
 
 function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone: () => void }) {
   const { t } = useTranslation()
@@ -56,6 +59,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
   const { data: user } = useUserData()
   const createRecurring = useCreateRecurring()
   const updateRecurring = useUpdateRecurring()
+  const { data: recurringList } = useRecurring()
 
   const { form, patch, setType, setSchedule, account } = useRecurringForm(params, visibleAccountsFirst(accounts, folders))
   const { errors, setErrors, clear: clearError } = useFormErrors<Record<string, string | undefined>>()
@@ -65,6 +69,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
   const isExpense = form.type === 'expense'
   const ownerId = account?.owner.id
   const canEditData = canChangeAccountData(account, user?.id)
+  const storedRecurring = form.isNew ? undefined : recurringList?.find((r) => r.id === form.id)
 
   const hiddenAccountIds = hiddenFolderAccountIds(accounts, folders)
   const currentCategories = categoryOptions(categories, form.type, ownerId)
@@ -108,8 +113,13 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
         await updateRecurring.mutateAsync(payload)
       }
       onDone()
-    } catch {
-      // dialog stays open on failure
+    } catch (err) {
+      // dialog stays open on failure; an end date before the first payment is
+      // refused on create and belongs under the field
+      const endsAtError = apiFieldErrors(err, 'endsAt')?.[0]
+      if (endsAtError) {
+        setErrors((prev) => ({ ...prev, endsAt: endsAtError }))
+      }
     }
   }
 
@@ -291,7 +301,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
           </>
         )}
 
-        <CardField label={t('recurring.modal.form.schedule.label')} htmlFor="rt-schedule">
+        <CardField label={t('recurring.modal.form.schedule.label')} htmlFor="rt-schedule" error={errors.endsAt}>
           <div className="[&_button]:h-auto [&_button]:w-full [&_button]:border-0 [&_button]:bg-transparent [&_button]:p-0 [&_button]:text-sm [&_button]:shadow-none [&_button]:focus-visible:ring-0">
             <OptionSelect
               id="rt-schedule"
@@ -303,16 +313,54 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
               options={SCHEDULE_ORDER.map((schedule) => ({ value: schedule, label: t(`recurring.schedule.${schedule}`) }))}
             />
           </div>
+          <div className="mt-1.5 flex min-w-0 items-center gap-2 border-t border-border/60 pt-1.5">
+            <span className="shrink-0 text-xs text-muted-foreground">{t('recurring.modal.form.ends_on.label')}</span>
+            <TransactionDatePicker
+              variant="field"
+              className="flex-1 text-xs md:text-xs"
+              label={t('recurring.modal.form.ends_on.label')}
+              placeholder={t('recurring.modal.form.ends_on.placeholder')}
+              value={form.endsAt ? dayKey(form.endsAt) : ''}
+              onChange={(day) => {
+                clearError('endsAt')
+                patch({ endsAt: `${formatDate(day)} 00:00:00` })
+              }}
+            />
+            {form.endsAt ? (
+              <button
+                type="button"
+                aria-label={t('recurring.modal.form.ends_on.clear')}
+                title={t('recurring.modal.form.ends_on.clear')}
+                className="shrink-0 text-muted-foreground hover:text-foreground"
+                onClick={() => {
+                  clearError('endsAt')
+                  patch({ endsAt: null })
+                }}
+              >
+                <X className="size-3.5" />
+              </button>
+            ) : null}
+            {storedRecurring ? (
+              <RecurringStatusAction
+                recurring={storedRecurring}
+                canChange={canEditData}
+                onDone={onDone}
+              />
+            ) : null}
+          </div>
         </CardField>
 
         <CardField label={t('transactions.modal.form.description.label')} htmlFor="rt-description">
           <Textarea
             id="rt-description"
-            className={`${cardFieldControlClass} min-h-16 resize-none`}
+            className={`${cardFieldControlClass} min-h-16 max-h-48 resize-none overflow-y-auto`}
             placeholder={t('transactions.modal.form.description.placeholder')}
             value={form.description}
-            onChange={(e) => patch({ description: e.target.value })}
+            onChange={(e) => patch({ description: clipNote(e.target.value) })}
           />
+          {noteCounter(form.description) ? (
+            <span className="self-end text-xs tabular-nums text-muted-foreground">{noteCounter(form.description)}</span>
+          ) : null}
         </CardField>
       </form>
 

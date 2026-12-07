@@ -108,7 +108,7 @@ func TestGetTransactionListRejectsLabelIdWithTagOrEnvelope(t *testing.T) {
 	}
 }
 
-// Clicking a category row inside an expanded reporting-tag folder must list
+// Clicking a category row inside an expanded label folder must list
 // exactly the transactions in BOTH that label and that category -- not the
 // label's whole set (which would mean the category was silently dropped) and
 // not the category's whole set (which would mean the label was).

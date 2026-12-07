@@ -518,6 +518,46 @@ it('rendering /plan fires BUDGET_PLAN_OPEN once; /budget does not', async () => 
   expect(vi.mocked(trackEvent).mock.calls.filter(([k]) => k === METRICS.BUDGET_PLAN_OPEN)).toHaveLength(1)
 })
 
+it('/plan fires BUDGET_PLAN_OPEN once per visit, however often the window crosses the phone width', async () => {
+  let phone = true
+  const listeners: ((e: { matches: boolean }) => void)[] = []
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: q.includes('639') && phone, media: q,
+    addEventListener: (_: string, f: (e: { matches: boolean }) => void) => { if (q.includes('639')) listeners.push(f) },
+    removeEventListener: vi.fn(),
+  }))
+  server.use(
+    ...coreHandlers({ user: userWithBudget }),
+    http.get('*/api/v1/budget/get-budget', () => HttpResponse.json({ success: true, message: '', data: { item: fixtureWireBudget } })),
+    planHandler(),
+  )
+  renderPage('/plan')
+  await screen.findByRole('tablist', { name: 'period' })
+  const cross = (matches: boolean) => act(() => { phone = matches; listeners.forEach((f) => f({ matches })) })
+  await cross(false)
+  await screen.findByTestId('plan-sheet')
+  await cross(true)
+  await cross(false)
+  await screen.findByTestId('plan-sheet')
+  expect(vi.mocked(trackEvent).mock.calls.filter(([k]) => k === METRICS.BUDGET_PLAN_OPEN)).toHaveLength(1)
+})
+
+it('on a phone /plan is the month view and fires no BUDGET_PLAN_OPEN', async () => {
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: q.includes('639'), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }))
+  server.use(
+    ...coreHandlers({ user: userWithBudget }),
+    http.get('*/api/v1/budget/get-budget', () => HttpResponse.json({ success: true, message: '', data: { item: fixtureWireBudget } })),
+    planHandler(),
+  )
+  renderPage('/plan')
+  await screen.findByRole('tablist', { name: 'period' })
+  expect(screen.queryByTestId('plan-sheet')).toBeNull()
+  expect(useBudgetPeriodStore.getState().lastMode).toBe('plan')
+  expect(trackEvent).not.toHaveBeenCalledWith(METRICS.BUDGET_PLAN_OPEN)
+})
+
 it('offers change currency on every element, and move to folder', async () => {
   server.use(
     ...coreHandlers({ user: userWithBudget }),
@@ -965,13 +1005,13 @@ describe('managing categories, tags and accounts from the ⋮ menus', () => {
     expect(calls[1].body).toMatchObject({ budgetId: 'b1', id: 'cat-new', folderId: 'bf1', afterId: null })
   })
 
-  it('New tag in a folder creates a budget tag there', async () => {
+  it('New tag in a folder creates a tag there', async () => {
     const calls = setup()
     const user = userEvent.setup()
     renderPage()
     await user.click(within(await screen.findByTestId('budget-folder-Essentials')).getByRole('button', { name: 'menu Essentials' }))
     await user.click(await screen.findByRole('menuitem', { name: 'New tag' }))
-    // a budget line can only be a budget tag: no budget/reporting choice
+    // a budget line can only be a tag: no tag/label choice
     const dialog = await screen.findByRole('dialog', { name: 'New tag' })
     expect(within(dialog).queryByRole('radiogroup')).toBeNull()
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Wedding')

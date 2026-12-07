@@ -55,6 +55,14 @@ func (pgsqlQuerier) GetImportTransactionLinkByExternalKey(ctx context.Context, d
 	return linkRow(l), err
 }
 
+func (pgsqlQuerier) ClearImportTransactionLinksAssignedBy(ctx context.Context, db backend.DBTX, transactionID *string) error {
+	return pgsqlgen.New(db).ClearImportTransactionLinksAssignedBy(ctx, transactionID)
+}
+
+func (pgsqlQuerier) ClearImportTransactionSiblingLinksAI(ctx context.Context, db backend.DBTX, p siblingLinksAIPs) error {
+	return pgsqlgen.New(db).ClearImportTransactionSiblingLinksAI(ctx, pgsqlgen.ClearImportTransactionSiblingLinksAIParams(p))
+}
+
 func (pgsqlQuerier) ListImportTransactionLinksByTransaction(ctx context.Context, db backend.DBTX, transactionID *string) ([]linkRow, error) {
 	rows, err := pgsqlgen.New(db).ListImportTransactionLinksByTransaction(ctx, transactionID)
 	if err != nil {
@@ -398,4 +406,8 @@ func (pgsqlQuerier) ListOpenImportSuggestionLinksByUser(ctx context.Context, db 
 
 func (pgsqlQuerier) DeleteImportSuggestion(ctx context.Context, db backend.DBTX, id string) error {
 	return pgsqlgen.New(db).DeleteImportSuggestion(ctx, id)
+}
+
+func (pgsqlQuerier) LockImportTransactionRow(ctx context.Context, db backend.DBTX, transactionID string) error {
+	return pgsqlgen.New(db).LockImportTransactionRow(ctx, transactionID)
 }

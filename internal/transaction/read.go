@@ -101,7 +101,7 @@ func (s *Service) GetTransactionList(ctx context.Context, userID vo.Id, req mode
 	if err != nil {
 		return nil, err
 	}
-	importedByTx, err := s.repo.ImportedTransactionIDs(ctx, txIDs)
+	marksByTx, err := s.repo.ImportMarks(ctx, txIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +119,7 @@ func (s *Service) GetTransactionList(ctx context.Context, userID vo.Id, req mode
 			author = model.UserResult{Id: av.ID, Avatar: av.Avatar, Name: av.Name}
 			authors[uid] = author
 		}
-		items = append(items, s.buildResult(t, author, labelsByTx[t.ID.String()], importedByTx[t.ID.String()]))
+		items = append(items, s.buildResult(t, author, labelsByTx[t.ID.String()], marksByTx[t.ID.String()]))
 	}
 	return &model.GetTransactionListResult{Items: items}, nil
 }
@@ -174,7 +174,7 @@ func (s *Service) GetAccountTransactionList(ctx context.Context, userID vo.Id, r
 	if err != nil {
 		return nil, err
 	}
-	importedByTx, err := s.repo.ImportedTransactionIDs(ctx, txIDs)
+	marksByTx, err := s.repo.ImportMarks(ctx, txIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +190,7 @@ func (s *Service) GetAccountTransactionList(ctx context.Context, userID vo.Id, r
 			}
 			authors[uid] = model.UserResult{Id: av.ID, Avatar: av.Avatar, Name: av.Name}
 		}
-		res := s.buildResult(t, model.UserResult{}, labelsByTx[t.ID.String()], importedByTx[t.ID.String()])
+		res := s.buildResult(t, model.UserResult{}, labelsByTx[t.ID.String()], marksByTx[t.ID.String()])
 		items = append(items, model.AccountTransactionItem{
 			Id:                 res.Id,
 			AuthorId:           uid,
@@ -207,6 +207,7 @@ func (s *Service) GetAccountTransactionList(ctx context.Context, userID vo.Id, r
 			RecurringId:        res.RecurringId,
 			LabelIds:           res.LabelIds,
 			IsImported:         res.IsImported,
+			IsAiAssigned:       res.IsAiAssigned,
 			SortKey:            res.SortKey,
 			RecipientSortKey:   res.RecipientSortKey,
 		})

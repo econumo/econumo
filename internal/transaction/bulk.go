@@ -2,6 +2,8 @@ package transaction
 
 import (
 	"context"
+	"slices"
+	"strings"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -72,7 +74,27 @@ func (s *Service) BulkUpdateTransactions(ctx context.Context, userID vo.Id, req 
 		newTagID = &id
 	}
 
+	locks := slices.Clone(ids)
+	slices.SortFunc(locks, func(a, b vo.Id) int { return strings.Compare(a.String(), b.String()) })
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		// Every row is shown to be the caller's to edit by a plain read before
+		// any is locked, so a request naming a stranger's rows holds none of
+		// them. Then they are locked in id order before the reads the writes
+		// use, so two overlapping bulk edits cannot deadlock.
+		for _, id := range ids {
+			t, gerr := s.repo.GetByID(ctx, id)
+			if gerr != nil {
+				return gerr
+			}
+			if aerr := s.checkWriteAccess(ctx, userID, t.AccountID, "transaction.transaction.not_available"); aerr != nil {
+				return aerr
+			}
+		}
+		for _, id := range locks {
+			if lerr := s.repo.LockRow(ctx, id); lerr != nil {
+				return lerr
+			}
+		}
 		now := s.clock.Now()
 		for _, id := range ids {
 			t, gerr := s.repo.GetByID(ctx, id)
@@ -117,9 +139,15 @@ func (s *Service) BulkUpdateTransactions(ctx context.Context, userID vo.Id, req 
 			if rerr := s.checkReferences(ctx, userID, &st, nil, t); rerr != nil {
 				return rerr
 			}
+			// bulk never touches the labels (t.Update drops them from t, but
+			// nothing rewrites the stored set), so neither side counts them
+			before := carriedOf(t, nil)
 			t.Update(st, now)
 			if serr := s.repo.Save(ctx, t); serr != nil {
 				return serr
+			}
+			if herr := s.reportHandEdit(ctx, t, before, nil); herr != nil {
+				return herr
 			}
 		}
 		return nil

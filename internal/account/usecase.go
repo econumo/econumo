@@ -45,7 +45,12 @@ type Service struct {
 	tx          port.TxRunner
 	ops         port.OperationGuard
 	clock       port.Clock
+	icons       CreatedIcons
 }
+
+// SetCreatedIcons wires who hears of an account created on the placeholder
+// icon; unset, nobody does.
+func (s *Service) SetCreatedIcons(c CreatedIcons) { s.icons = c }
 
 // NewService wires the account+folder service. ops backs create-account's
 // request-id idempotency.

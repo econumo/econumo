@@ -685,8 +685,26 @@ func TestSuggestionRepoRoundTrip(t *testing.T) {
 	if err != nil || len(list) != 1 {
 		t.Fatalf("list = %v, %v", list, err)
 	}
-	if got := list[0]; len(got.LinkIDs) != 2 || got.MatchText != "coffee shop" || got.CategoryID == nil || *got.CategoryID != catID || got.PayeeID != nil || got.Type != model.TransactionTypeIncome || !got.CreatedAt.Equal(fixedTime) {
+	if got := list[0]; len(got.LinkIDs) != 2 || got.MatchText != "coffee shop" || got.CategoryID == nil || *got.CategoryID != catID || got.PayeeID != nil || got.PayeeName != nil || got.Type != model.TransactionTypeIncome || !got.CreatedAt.Equal(fixedTime) {
 		t.Errorf("mismatch: %+v", got)
+	}
+	name := "Whole Foods"
+	named := &model.ImportSuggestion{
+		ID: vo.NewId(), UserID: vo.MustParseId(userA), MatchField: model.ImportRuleMatchFieldExternalPayee,
+		MatchText: "wholefds", PayeeName: &name, Type: model.TransactionTypeExpense, Status: model.ImportSuggestionStatusOpen,
+		CreatedAt: fixedTime.Add(time.Second), UpdatedAt: fixedTime,
+	}
+	if err := repo.InsertSuggestion(ctx, named); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := repo.GetSuggestion(ctx, named.ID); err != nil || got.PayeeName == nil || *got.PayeeName != name || got.PayeeID != nil {
+		t.Fatalf("payee name round trip = %+v, %v", got, err)
+	}
+	if list, err := repo.ListOpenSuggestionsByUser(ctx, s.UserID); err != nil || len(list) != 2 || list[1].PayeeName == nil || *list[1].PayeeName != name {
+		t.Fatalf("list with a payee name = %+v, %v", list, err)
+	}
+	if err := repo.DeleteSuggestion(ctx, named.ID); err != nil {
+		t.Fatal(err)
 	}
 	if ok, err := repo.AddSuggestionLinks(ctx, s.ID, []vo.Id{l2.ID, l3.ID}, fixedTime); err != nil || !ok {
 		t.Fatalf("AddSuggestionLinks: %v, %v", ok, err)
@@ -880,5 +898,131 @@ func TestExistingLinkIDs(t *testing.T) {
 	}
 	if got, err := repo.ExistingLinkIDs(ctx, nil); err != nil || len(got) != 0 {
 		t.Fatalf("empty = %v, %v", got, err)
+	}
+}
+
+func TestLinkAssignedByRoundTrip(t *testing.T) {
+	repo, db := setup(t)
+	ctx := context.Background()
+	_, links := seedSuggestionWithLinks(t, repo, db, 2)
+	read := func(id vo.Id) model.ImportAssignedBy {
+		t.Helper()
+		l, err := repo.GetLink(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l.AssignedBy
+	}
+	if got := read(links[0].ID); got != model.ImportAssignedByNone {
+		t.Fatalf("new link = %q, want none", got)
+	}
+	ruled := newLink(links[0].SourceID.String(), "ruled", nil, model.ImportLinkStatusQueued)
+	ruled.AssignedBy = model.ImportAssignedByRule
+	if err := repo.InsertLink(ctx, ruled); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(ruled.ID); got != model.ImportAssignedByRule {
+		t.Fatalf("inserted = %q, want rule", got)
+	}
+	links[1].AssignedBy = model.ImportAssignedByAI
+	if err := repo.UpdateLink(ctx, links[1]); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(links[1].ID); got != model.ImportAssignedByAI {
+		t.Fatalf("updated = %q, want ai", got)
+	}
+	listed, err := repo.ListLinksBySource(ctx, links[1].SourceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range listed {
+		if l.ID == links[1].ID && l.AssignedBy != model.ImportAssignedByAI {
+			t.Fatalf("listed = %q, want ai", l.AssignedBy)
+		}
+	}
+	links[1].AssignedBy = model.ImportAssignedByNone
+	if err := repo.UpdateLink(ctx, links[1]); err != nil {
+		t.Fatal(err)
+	}
+	var raw *string
+	if err := db.Raw.QueryRow(db.Rebind(`SELECT assigned_by FROM import_transaction_links WHERE id = ?`), links[1].ID.String()).Scan(&raw); err != nil || raw != nil {
+		t.Fatalf("cleared = %v, %v, want NULL", raw, err)
+	}
+}
+
+// Every link of the hand-edited transaction loses its marker; another
+// transaction's link keeps its own.
+func TestClearAssignedByTransaction(t *testing.T) {
+	repo, db := setup(t)
+	ctx := context.Background()
+	f := fixture.New(t, db)
+	srcID := f.ImportSource(fixture.ImportSource{UserID: userA, Name: "iPhone"})
+	edited := vo.MustParseId(f.Transaction(fixture.Transaction{UserID: userA, AccountID: acct1, Type: 0, Amount: "4.50000000", Description: "coffee"}))
+	other := vo.MustParseId(f.Transaction(fixture.Transaction{UserID: userA, AccountID: acct1, Type: 0, Amount: "3.00000000", Description: "tea"}))
+	byAI := newLink(srcID, "tap", &edited, model.ImportLinkStatusLinked)
+	byAI.AssignedBy = model.ImportAssignedByAI
+	byRule := newLink(srcID, "bank", &edited, model.ImportLinkStatusLinked)
+	byRule.AssignedBy = model.ImportAssignedByRule
+	untouched := newLink(srcID, "elsewhere", &other, model.ImportLinkStatusLinked)
+	untouched.AssignedBy = model.ImportAssignedByAI
+	for _, l := range []*model.ImportTransactionLink{byAI, byRule, untouched} {
+		if err := repo.InsertLink(ctx, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.ClearAssignedByTransaction(ctx, edited); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[vo.Id]model.ImportAssignedBy{byAI.ID: model.ImportAssignedByNone, byRule.ID: model.ImportAssignedByNone, untouched.ID: model.ImportAssignedByAI} {
+		l, err := repo.GetLink(ctx, id)
+		if err != nil || l.AssignedBy != want {
+			t.Fatalf("link %s assigned by = %v, %v; want %q", id, l, err, want)
+		}
+	}
+}
+
+// isAiAssigned rides on the downloaded transaction list, so a link write that
+// flips it moves the account's revision even when the transaction is untouched;
+// one that only swaps 'rule' for nothing changes nothing visible and does not.
+func TestLinkAssignedByFlipBumpsRevision(t *testing.T) {
+	repo, db := setup(t)
+	ctx := context.Background()
+	f := fixture.New(t, db)
+	srcID := f.ImportSource(fixture.ImportSource{UserID: userA, Name: "iPhone"})
+	txID := vo.MustParseId(f.Transaction(fixture.Transaction{UserID: userA, AccountID: acct1, Type: 0, Amount: "4.50000000", Description: "coffee"}))
+	rev := func() int64 {
+		t.Helper()
+		var n int64
+		if err := db.Raw.QueryRow(db.Rebind(`SELECT transactions_revision FROM accounts WHERE id = ?`), acct1).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	l := newLink(srcID, "tap", &txID, model.ImportLinkStatusLinked)
+	l.AssignedBy = model.ImportAssignedByAI
+	if err := repo.InsertLink(ctx, l); err != nil {
+		t.Fatal(err)
+	}
+	steps := []struct {
+		name string
+		do   func() error
+		bump int64
+	}{
+		{"ai to rule", func() error { l.AssignedBy = model.ImportAssignedByRule; return repo.UpdateLink(ctx, l) }, 1},
+		{"rule to none", func() error { l.AssignedBy = model.ImportAssignedByNone; return repo.UpdateLink(ctx, l) }, 0},
+		{"none to ai", func() error { l.AssignedBy = model.ImportAssignedByAI; return repo.UpdateLink(ctx, l) }, 1},
+		{"ai kept", func() error { return repo.UpdateLink(ctx, l) }, 0},
+		{"hand edit clears ai", func() error { return repo.ClearAssignedByTransaction(ctx, txID) }, 1},
+		{"none to rule", func() error { l.AssignedBy = model.ImportAssignedByRule; return repo.UpdateLink(ctx, l) }, 0},
+		{"hand edit clears rule", func() error { return repo.ClearAssignedByTransaction(ctx, txID) }, 0},
+	}
+	for _, s := range steps {
+		before := rev()
+		if err := s.do(); err != nil {
+			t.Fatalf("%s: %v", s.name, err)
+		}
+		if got := rev() - before; got != s.bump {
+			t.Fatalf("%s: revision moved by %d, want %d", s.name, got, s.bump)
+		}
 	}
 }

@@ -11,6 +11,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { applyMove } from '@/lib/ordering'
 import { isPendingForMe } from '@/features/connections/shared'
 import { useUserData } from '@/features/user/queries'
+import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
 import { usePendingOps } from '@/features/pendingWrites/hooks'
 import { overlayAccounts } from '@/features/pendingWrites/overlay'
 import { beginLocalWrite, noteOwnWrite } from '@/features/transactions/revisionTracking'
@@ -106,10 +107,11 @@ export function useAccountItemEffects() {
       noteOwnWrite([result.item], [result.item.id])
     }
     queryClient.setQueryData<AccountDto[]>(queryKeys.accounts, (prev) => upsert(prev, result.item))
+    void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
     if (result.transaction) {
       if (patch) {
         // stored under the new revision, so it must match the list's row exactly
-        const row: TransactionDto = { labelIds: [], recurringId: null, isImported: 0, ...result.transaction }
+        const row: TransactionDto = { labelIds: [], recurringId: null, isImported: 0, isAiAssigned: 0, ...result.transaction }
         queryClient.setQueryData<TransactionDto[]>(queryKeys.transactions, (prev) => [row, ...(prev ?? [])])
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
@@ -126,11 +128,13 @@ export function useAccountItemEffects() {
 }
 
 export function useCreateAccount() {
+  const queryClient = useQueryClient()
   const applyItem = useAccountItemEffects()
   return useMutation({
-    mutationFn: accountApi.createAccount,
+    mutationFn: (form: accountApi.CreateAccountForm) => accountApi.createAccount(form),
     onSuccess: (result) => {
       applyItem(result, { checkFirstFolder: true })
+      scheduleIconRefresh(queryClient, 'account', result.item.icon)
       trackEvent(METRICS.ACCOUNT_CREATE)
     },
   })
@@ -177,6 +181,7 @@ export function useDeleteAccount() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
       void queryClient.invalidateQueries({ queryKey: queryKeys.budgetPlan })
       void queryClient.invalidateQueries({ queryKey: queryKeys.transactions })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.ACCOUNT_DELETE)
     },
   })
@@ -193,6 +198,8 @@ export function useLeaveSharedAccount() {
     onSuccess: (_result, id) => {
       // a transfer with one of my own accounts stays listed there, as on the server
       dropAccount(queryClient, id)
+      // only users with write access are warned
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.ACCOUNT_DECLINE_ACCESS)
     },
   })
@@ -227,6 +234,8 @@ export function useMoveAccount() {
     },
     onSuccess: (items) => {
       queryClient.setQueryData(queryKeys.accounts, items)
+      // an account in a hidden folder is not watched
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.ACCOUNT_ORDER_LIST)
     },
   })
@@ -283,6 +292,7 @@ export function useReplaceFolder() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.folders })
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.ACCOUNT_FOLDER_REPLACE)
     },
   })
@@ -308,6 +318,7 @@ function useSetFolderVisibility(mutationFn: (id: string) => Promise<void>, isVis
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.folders })
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(isVisible ? METRICS.ACCOUNT_FOLDER_SHOW : METRICS.ACCOUNT_FOLDER_HIDE)
     },
   })
@@ -327,6 +338,8 @@ export function useGrantAccountAccess() {
     mutationFn: (form: { accountId: Id; userId: Id; role: AccountRole }) => accountApi.grantAccess(form),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+      // the role decides who is warned
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.CONNECTION_UPDATE_ACCOUNT_ACCESS)
     },
   })
@@ -349,6 +362,7 @@ export function useAcceptAccountAccess() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.payees })
       void queryClient.invalidateQueries({ queryKey: queryKeys.currencies })
       void queryClient.invalidateQueries({ queryKey: queryKeys.currencyRates })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.CONNECTION_ACCEPT_ACCOUNT_ACCESS)
     },
   })
@@ -373,6 +387,7 @@ export function useRevokeAccountAccess() {
     mutationFn: (form: { accountId: Id; userId: Id }) => accountApi.revokeAccess(form),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.CONNECTION_REVOKE_ACCOUNT_ACCESS)
     },
   })

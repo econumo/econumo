@@ -354,10 +354,12 @@ describe('sale variant', () => {
     server.use(...coreHandlers())
     renderBanner()
     await screen.findByText(/Black Friday: 40% off/)
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.SUBSCRIPTION_BANNER_SHOW, {
-      variant: 'sale',
-      sale: 'black-friday-2026',
-    })
+    await waitFor(() =>
+      expect(trackEvent).toHaveBeenCalledWith(METRICS.SUBSCRIPTION_BANNER_SHOW, {
+        variant: 'sale',
+        sale: 'black-friday-2026',
+      }),
+    )
   })
 
   it('stays dismissed for the day and suppresses the trial banner that day too', async () => {

@@ -47,6 +47,7 @@ type Repository interface {
 	InsertLink(ctx context.Context, l *model.ImportTransactionLink) error
 	GetLink(ctx context.Context, id vo.Id) (*model.ImportTransactionLink, error)
 	UpdateLink(ctx context.Context, l *model.ImportTransactionLink) error
+	ClearSiblingAIMarks(ctx context.Context, transactionID, keepLinkID vo.Id) error
 	DeleteLink(ctx context.Context, id vo.Id) error
 	GetLinkByExternalKey(ctx context.Context, sourceID vo.Id, externalAccountID, externalTransactionID string) (*model.ImportTransactionLink, error)
 	ListLinksByTransaction(ctx context.Context, transactionID vo.Id) ([]model.ImportTransactionLink, error)
@@ -78,6 +79,10 @@ type Repository interface {
 	ListOpenSuggestionsByUser(ctx context.Context, userID vo.Id) ([]model.ImportSuggestion, error)
 	DeleteSuggestion(ctx context.Context, id vo.Id) error
 	ReleaseSuggestionLinks(ctx context.Context, id vo.Id, linkIDs []vo.Id) (bool, error)
+
+	// LockTransactionRow takes the transaction's row lock in the caller's
+	// transaction; a missing row is not an error.
+	LockTransactionRow(ctx context.Context, transactionID vo.Id) error
 	// scope=all for preview/apply
 	ListLinksByUser(ctx context.Context, userID vo.Id) ([]model.ImportTransactionLink, error)
 	ListLinksIntoUserAccounts(ctx context.Context, userID vo.Id) ([]model.ImportTransactionLink, error)

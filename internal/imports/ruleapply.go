@@ -98,62 +98,92 @@ func (s *Service) ApplyRule(ctx context.Context, userID vo.Id, req model.ApplyIm
 	}
 	out := &model.ApplyImportRuleResult{}
 	for i := range links {
-		l := &links[i]
-		if !matchRule(*rule, linkEvent(l)) {
+		if !matchRule(*rule, linkEvent(&links[i])) {
 			continue
 		}
-		live, err := s.lister.GetByID(ctx, *l.TransactionID)
-		if isNotFoundErr(err) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		owned, err := s.ownsAccount(ctx, userID, live.AccountID)
-		if err != nil {
-			return nil, err
-		}
-		if !owned || !touches(rule, own.incomeCategories, live.Type) {
-			continue
-		}
-		if !changes(rule, live, own.incomeCategories) {
-			if req.IncludeEdited {
-				if err := s.restampEdited(ctx, l, live, rule, own.incomeCategories); err != nil {
-					return nil, err
-				}
-			}
-			continue
-		}
-		if !req.IncludeEdited {
-			applied, aerr := s.appliedOf(ctx, l)
-			if aerr != nil {
-				return nil, aerr
-			}
-			if edited(applied, live) {
-				out.Skipped++
-				continue
-			}
-		}
-		next := applyTargets(rule, live, own.incomeCategories)
-		next.RuleID = &rule.ID
-		err = s.tx.WithTx(ctx, func(ctx context.Context) error {
-			if _, err := s.txns.UpdateTransactionReplacingLabels(ctx, userID, updateRequest(live, next)); err != nil {
-				return err
-			}
-			setApplied(l, next)
-			if err := s.repo.UpdateLink(ctx, l); err != nil {
-				return err
-			}
-			return s.repo.ReplaceLinkAppliedLabels(ctx, l.ID, next.LabelIDs)
+		var updated, skipped bool
+		err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+			var err error
+			updated, skipped, err = s.applyRuleRow(ctx, userID, &links[i], rule, own.incomeCategories, req.IncludeEdited)
+			return err
 		})
 		if err != nil {
 			return nil, err
 		}
-		out.Updated++
+		if updated {
+			out.Updated++
+		}
+		if skipped {
+			out.Skipped++
+		}
 	}
 	reqctx.AddLogAttr(ctx, "updated", out.Updated)
 	reqctx.AddLogAttr(ctx, "skipped", out.Skipped)
 	return out, nil
+}
+
+// applyRuleRow applies the rule to one row in the caller's transaction. It
+// locks the transaction row and reads it and its link again first, so a write
+// committed since the scan (an AI assignment, a hand edit) is neither
+// reverted by an update built from the older read nor missed by the edited
+// check.
+func (s *Service) applyRuleRow(ctx context.Context, userID vo.Id, scanned *model.ImportTransactionLink, rule *model.ImportRule, income map[vo.Id]bool, includeEdited bool) (updated, skipped bool, err error) {
+	if scanned.TransactionID == nil {
+		return false, false, nil
+	}
+	txID := *scanned.TransactionID
+	if err := s.repo.LockTransactionRow(ctx, txID); err != nil {
+		return false, false, err
+	}
+	l, err := s.repo.GetLink(ctx, scanned.ID)
+	if isNotFoundErr(err) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	if l.Status != model.ImportLinkStatusLinked || l.TransactionID == nil || *l.TransactionID != txID {
+		return false, false, nil
+	}
+	live, err := s.lister.GetByID(ctx, txID)
+	if isNotFoundErr(err) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	owned, err := s.ownsAccount(ctx, userID, live.AccountID)
+	if err != nil {
+		return false, false, err
+	}
+	if !owned || !touches(rule, income, live.Type) {
+		return false, false, nil
+	}
+	if !changes(rule, live, income) {
+		if includeEdited {
+			return false, false, s.restampEdited(ctx, l, live, rule, income)
+		}
+		return false, false, nil
+	}
+	if !includeEdited {
+		applied, err := s.appliedOf(ctx, l)
+		if err != nil {
+			return false, false, err
+		}
+		if edited(applied, live) {
+			return false, true, nil
+		}
+	}
+	next := applyTargets(rule, live, income)
+	next.RuleID = &rule.ID
+	if _, err := s.txns.UpdateTransactionReplacingLabels(ctx, userID, updateRequest(live, next)); err != nil {
+		return false, false, err
+	}
+	setApplied(l, next)
+	if err := s.updateRuleLink(ctx, l); err != nil {
+		return false, false, err
+	}
+	return true, false, s.repo.ReplaceLinkAppliedLabels(ctx, l.ID, next.LabelIDs)
 }
 
 // restampEdited makes the rule the applied baseline of a hand-edited row that
@@ -171,11 +201,22 @@ func (s *Service) restampEdited(ctx context.Context, l *model.ImportTransactionL
 	next.RuleID = &rule.ID
 	return s.tx.WithTx(ctx, func(ctx context.Context) error {
 		setApplied(l, next)
-		if err := s.repo.UpdateLink(ctx, l); err != nil {
+		if err := s.updateRuleLink(ctx, l); err != nil {
 			return err
 		}
 		return s.repo.ReplaceLinkAppliedLabels(ctx, l.ID, next.LabelIDs)
 	})
+}
+
+// updateRuleLink stores a link a rule has just classified the transaction
+// through. Another import of the same transaction (a tap adopted by a bank
+// sync) may still say the AI classified it; the rule replaced that, so the
+// mark goes in the same commit, which moves the revision once.
+func (s *Service) updateRuleLink(ctx context.Context, l *model.ImportTransactionLink) error {
+	if err := s.repo.UpdateLink(ctx, l); err != nil {
+		return err
+	}
+	return s.repo.ClearSiblingAIMarks(ctx, *l.TransactionID, l.ID)
 }
 
 // scopedLinks narrows to rows that are linked to a live transaction: a

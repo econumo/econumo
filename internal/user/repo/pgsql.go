@@ -48,8 +48,20 @@ func (pgsqlQuerier) SetUserEmail(ctx context.Context, db backend.DBTX, p setEmai
 	return pgsqlgen.New(db).SetUserEmail(ctx, pgsqlgen.SetUserEmailParams(p))
 }
 
+func (pgsqlQuerier) ListActiveUserIDsWithWritableAccounts(ctx context.Context, db backend.DBTX) ([]string, error) {
+	return pgsqlgen.New(db).ListActiveUserIDsWithWritableAccounts(ctx)
+}
+
 func (pgsqlQuerier) ListUserIDs(ctx context.Context, db backend.DBTX) ([]string, error) {
 	return pgsqlgen.New(db).ListUserIDs(ctx)
+}
+
+func (pgsqlQuerier) ListActiveUserIDs(ctx context.Context, db backend.DBTX) ([]string, error) {
+	return pgsqlgen.New(db).ListActiveUserIDs(ctx)
+}
+
+func (pgsqlQuerier) ListConnectableUserIDs(ctx context.Context, db backend.DBTX) ([]string, error) {
+	return pgsqlgen.New(db).ListConnectableUserIDs(ctx)
 }
 
 func (pgsqlQuerier) ListUserIDsMissingOption(ctx context.Context, db backend.DBTX, name string) ([]string, error) {
@@ -114,6 +126,18 @@ func (pgsqlQuerier) UpdateUserEmailIfPasswordlessAndGeneration(ctx context.Conte
 
 func (pgsqlQuerier) UpdateUserEmailIfGeneration(ctx context.Context, db backend.DBTX, p emailGenParams) (int64, error) {
 	return pgsqlgen.New(db).UpdateUserEmailIfGeneration(ctx, pgsqlgen.UpdateUserEmailIfGenerationParams(p))
+}
+
+func (pgsqlQuerier) ListMarketingUsers(ctx context.Context, db backend.DBTX, afterUserID string, limit int) ([]marketingRow, error) {
+	rows, err := pgsqlgen.New(db).ListMarketingUsers(ctx, pgsqlgen.ListMarketingUsersParams{AfterUserID: afterUserID, RowLimit: int32(limit)})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]marketingRow, len(rows))
+	for i, r := range rows {
+		out[i] = marketingRow(r)
+	}
+	return out, nil
 }
 
 func (pgsqlQuerier) ListAffiliateUsers(ctx context.Context, db backend.DBTX, program string, since time.Time, afterUserID string, limit int) ([]affiliateRow, error) {

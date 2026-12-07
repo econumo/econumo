@@ -39,7 +39,7 @@ const payload = (id: string, over: Partial<CreateTransactionDto> = {}): CreateTr
   id, type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '5', amountRecipient: null,
   categoryId: null, description: '', payeeId: null, tagId: null, labelIds: [], date: '2026-11-08 10:00:00', ...over,
 })
-const row = (id: string): TransactionDto => ({ ...payload(id), author: me, recurringId: null, isImported: 0 })
+const row = (id: string): TransactionDto => ({ ...payload(id), author: me, recurringId: null, isImported: 0, isAiAssigned: 0 })
 const accounts = [{ id: 'a1', transactionsRevision: 2 } as AccountDto]
 const limit = (elementId: string): OpChange => ({ kind: 'limit', budgetId: 'b1', elementId, period: '2026-11-01', amount: '10' })
 const envelope = (message = 'Nope') => ({ success: false, message, code: 0, errors: {} })
@@ -989,7 +989,7 @@ it('a change another tab confirmed refreshes the data here', async () => {
   otherTab.postMessage('changed')
   await vi.waitFor(() => expect(getOps()).toEqual([]))
   otherTab.close()
-  for (const queryKey of [queryKeys.transactions, queryKeys.accounts, queryKeys.budget, queryKeys.budgetPlan]) {
+  for (const queryKey of [queryKeys.transactions, queryKeys.accounts, queryKeys.budget, queryKeys.budgetPlan, queryKeys.notifications]) {
     expect(invalidate).toHaveBeenCalledWith({ queryKey })
   }
 })

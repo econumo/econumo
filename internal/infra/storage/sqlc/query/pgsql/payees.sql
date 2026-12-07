@@ -39,3 +39,16 @@ UPDATE transactions SET payee_id = $1 WHERE payee_id = $2;
 
 -- name: ReassignPayeeRecurring :exec
 UPDATE recurring_transactions SET payee_id = $1 WHERE payee_id = $2;
+
+-- name: ListPayeesByIDs :many
+-- ids is a JSON array of payee ids (see the sqlite variant).
+SELECT id, user_id, name, is_archived, created_at, updated_at, sort_key
+FROM payees
+WHERE id IN (SELECT CAST(e AS uuid) FROM jsonb_array_elements_text(CAST(sqlc.arg(ids)::text AS jsonb)) e);
+
+-- name: LockPayeeOwner :exec
+-- Serializes payee creation per owner until the transaction ends: payees has
+-- no unique name constraint, so the exact-name check and the insert must not
+-- interleave with another create for the same owner. An advisory lock, not the
+-- users row, because creates run inside long import transactions.
+SELECT pg_advisory_xact_lock(hashtextextended('payee:' || sqlc.arg(user_id)::text, 0));

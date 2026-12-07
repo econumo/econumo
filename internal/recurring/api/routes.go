@@ -18,5 +18,7 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator) router.Regist
 		mux.Handle("POST /api/v1/recurring/delete-recurring-transaction", auth(h.DeleteRecurringTransaction))
 		mux.Handle("POST /api/v1/recurring/post-recurring-transaction", auth(h.PostRecurringTransaction))
 		mux.Handle("POST /api/v1/recurring/skip-recurring-transaction", auth(h.SkipRecurringTransaction))
+		mux.Handle("POST /api/v1/recurring/complete-recurring-transaction", auth(h.CompleteRecurringTransaction))
+		mux.Handle("POST /api/v1/recurring/uncomplete-recurring-transaction", auth(h.UncompleteRecurringTransaction))
 	}
 }

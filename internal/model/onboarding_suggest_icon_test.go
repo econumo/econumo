@@ -24,6 +24,9 @@ func TestOnboardingSuggestIconRequestValidate(t *testing.T) {
 		{"blank name", model.OnboardingSuggestIconRequest{Kind: "category", Name: "   "}, "name", errs.CodeIsBlank},
 		{"65 runes", model.OnboardingSuggestIconRequest{Kind: "category", Name: strings.Repeat("ж", 65)}, "name", errs.CodeTooLong},
 		{"unknown type", model.OnboardingSuggestIconRequest{Kind: "category", Name: "Rent", Type: "transfer"}, "type", errs.CodeInvalidChoice},
+		{"envelope", model.OnboardingSuggestIconRequest{Kind: "envelope", Name: "Food"}, "", ""},
+		{"256 excluded", model.OnboardingSuggestIconRequest{Kind: "category", Name: "Rent", Exclude: make([]string, 256)}, "", ""},
+		{"257 excluded", model.OnboardingSuggestIconRequest{Kind: "category", Name: "Rent", Exclude: make([]string, 257)}, "exclude", errs.CodeTooLong},
 		{"bad currency", model.OnboardingSuggestIconRequest{Kind: "account", Name: "Cash", Currency: "euro!"}, "currency", errs.CodeInvalidFormat},
 	}
 	for _, tc := range cases {

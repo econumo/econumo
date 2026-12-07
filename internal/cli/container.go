@@ -20,6 +20,8 @@ import (
 	"github.com/econumo/econumo/internal/infra/mailer"
 	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
+	appnotification "github.com/econumo/econumo/internal/notification"
+	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
 	appoauth "github.com/econumo/econumo/internal/oauth"
 	oauthrepo "github.com/econumo/econumo/internal/oauth/repo"
 	"github.com/econumo/econumo/internal/server"
@@ -42,6 +44,8 @@ type container struct {
 	loader   *currencyrepo.Loader
 	account  *appaccount.Service
 	apps     *appauthserver.Service
+	users    *userrepo.Repo
+	links    *connectionrepo.Repo
 }
 
 // newContainer loads config, opens the database, and wires the container's
@@ -96,16 +100,17 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 	emailVerificationRepo := userrepo.NewEmailVerificationRepo(cfg.DatabaseDriver, txm)
 	emailChangeRepo := userrepo.NewEmailChangeRequestRepo(cfg.DatabaseDriver, txm)
 	mailTransport := server.MailTransport(cfg)
-	if cfg.AppURL != "" {
-		mailTransport = mailer.WithAppLink(mailTransport, cfg.AppURL)
-	}
-	resetMailer := mailer.NewResetSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo)
+	resetMailer := mailer.NewResetSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL)
 	userSvc := appuser.NewService(
 		userRepo, txm, encodeSvc, hasher, accessTokens, server.NewUserCurrencyLookup(currencyLookup), budgetExistence,
 		passwordReqRepo, resetMailer, emailVerificationRepo, nil,
 		emailChangeRepo, nil,
 		appuser.NewRandomAvatarPicker(), clk, nil, cfg.AllowRegistration, cfg.TrialDays, cfg.EmailVerification,
 	)
+
+	if cfg.AutoConnect {
+		userSvc.EnableAutoConnect(server.NewUserAutoConnector(cfg.DatabaseDriver, txm))
+	}
 
 	// The oauth side of an account reclaim: user:change-password evicts whoever
 	// holds the account, which includes their linked identities and pending
@@ -115,6 +120,14 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 		oauthrepo.NewIdentityRepo(cfg.DatabaseDriver, txm), oauthrepo.NewStateRepo(cfg.DatabaseDriver, txm),
 		oauthrepo.NewHandoffRepo(cfg.DatabaseDriver, txm), txm, clk, nil, cfg.AppURL, cfg.AllowRegistration)
 	userSvc.SetOAuthReclaimer(server.NewOAuthReclaimer(oauthSvc))
+	// user:change-password and user:deactivate revoke the Telegram link too,
+	// with or without a bot token configured.
+	userSvc.SetNotificationChannels(appnotification.NewService(appnotification.Deps{
+		Repo:         notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
+		Destinations: notificationrepo.NewDestinationRepo(cfg.DatabaseDriver, txm),
+		Tx:           txm,
+		Clock:        clk,
+	}))
 	userSvc.SetAppVersion(version.Version)
 
 	currencyWriteRepo := currencyrepo.NewWriteRepo(cfg.DatabaseDriver, txm)
@@ -146,6 +159,8 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 		loader:   loader,
 		account:  accountSvc,
 		apps:     apps,
+		users:    userRepo,
+		links:    connectionrepo.NewRepo(cfg.DatabaseDriver, txm),
 	}
 }
 

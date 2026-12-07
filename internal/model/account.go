@@ -54,7 +54,7 @@ type Account struct {
 }
 
 // ImportAccountIcon is the icon the CSV import gives the accounts it creates.
-const ImportAccountIcon = "wallet"
+const ImportAccountIcon = PlaceholderIcon
 
 // NewAccount constructs a freshly-created account (always CREDIT_CARD). The
 // initial balance is applied separately by the service as a correction

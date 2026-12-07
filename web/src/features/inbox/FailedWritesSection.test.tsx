@@ -80,7 +80,7 @@ it('saving the dialog on a failed edit makes it waiting again', async () => {
 })
 
 it('a failed delete names the transaction, retries and discards', async () => {
-  await seedFailed({ kind: 'tx-delete', txId: 't1', previous: { ...fixtureTransactions[0], labelIds: [], recurringId: null, isImported: 0 } as never })
+  await seedFailed({ kind: 'tx-delete', txId: 't1', previous: { ...fixtureTransactions[0], labelIds: [], recurringId: null, isImported: 0, isAiAssigned: 0 } as never })
   renderInbox()
   expect(await screen.findByText('coffee beans')).toBeInTheDocument()
   const user = userEvent.setup()

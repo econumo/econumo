@@ -127,7 +127,7 @@ it('keeps Continue enabled with every new row removed while the user has categor
   expect(submitted(onContinue)).toEqual([])
 })
 
-it('lists existing categories read-only, with no remove button, and offers no defaults on top of them', async () => {
+it('lists existing categories with their name locked, with no remove button, and offers no defaults on top of them', async () => {
   const user = userEvent.setup()
   const { onContinue } = renderStep({ existing: [food, pay] })
   const expense = within(screen.getByTestId('group-expense')).getAllByTestId('category-row')
@@ -136,7 +136,6 @@ it('lists existing categories read-only, with no remove button, and offers no de
   expect(within(expense[0]).queryByLabelText('Category name')).not.toBeInTheDocument()
   expect(within(expense[0]).queryByRole('checkbox')).not.toBeInTheDocument()
   expect(within(expense[0]).queryByRole('button', { name: /^Remove / })).not.toBeInTheDocument()
-  expect(within(expense[0]).queryByRole('button', { name: 'Change icon' })).not.toBeInTheDocument()
   expect(within(screen.getByTestId('group-income')).getAllByTestId('category-row')[0]).toHaveTextContent('Paycheck')
   expect(screen.queryByDisplayValue('Housing')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Save and continue' })).toBeEnabled()
@@ -154,7 +153,7 @@ it('does not offer a default named like an archived category, and lists the arch
   expect(within(archivedRow).getByRole('button', { name: 'Restore groceries' })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
   expect(submitted(onContinue).map((r) => r.name)).not.toContain('Groceries')
-  expect(onContinue.mock.calls[0][3]).toEqual({ archive: [], restore: [] })
+  expect(onContinue.mock.calls[0][3]).toEqual({ archive: [], restore: [], icons: [] })
 })
 
 it('reviews existing categories: Archive and Restore flip rows, and Continue sends the diff against the server', async () => {
@@ -172,7 +171,60 @@ it('reviews existing categories: Archive and Restore flip rows, and Continue sen
   await user.click(screen.getByRole('button', { name: 'Archive Paycheck' }))
   await user.click(screen.getByRole('button', { name: 'Restore Paycheck' }))
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
-  expect(onContinue.mock.calls[0][3]).toEqual({ archive: ['cat-1'], restore: ['cat-3'] })
+  expect(onContinue.mock.calls[0][3]).toEqual({ archive: ['cat-1'], restore: ['cat-3'], icons: [] })
+})
+
+it('an existing category takes an icon from its tile; Continue sends it, and the pick survives a refetch of the list', async () => {
+  const user = userEvent.setup()
+  const onContinue = vi.fn()
+  const props = { onContinue, onSkip: vi.fn(), pending: false }
+  const { rerender } = render(<CategoriesStep existing={[food, pay]} {...props} />)
+  const row = () => screen.getByText('Groceries').closest('[data-testid="category-row"]') as HTMLElement
+  await user.click(within(row()).getByRole('button', { name: 'Change icon' }))
+  const dialog = await screen.findByRole('dialog')
+  await user.click(within(dialog).getByRole('option', { name: 'account_balance_wallet' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(within(row()).getByText('account_balance_wallet')).toBeInTheDocument()
+  // the list refetched (an AI icon landing on another category) keeps the pick
+  rerender(<CategoriesStep existing={[{ ...food }, { ...pay, icon: 'savings' }]} {...props} />)
+  expect(within(row()).getByText('account_balance_wallet')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+  expect(onContinue.mock.calls[0][3]).toEqual({ archive: [], restore: [], icons: [{ id: 'cat-1', icon: 'account_balance_wallet' }] })
+})
+
+it('an archived category shows no icon button and keeps its icon: a pick dropped by Archive is not sent', async () => {
+  const user = userEvent.setup()
+  const old: ExistingCategory = { id: 'cat-3', name: 'Old hobby', type: 'expense', icon: 'cake', archived: true }
+  const { onContinue } = renderStep({ existing: [food, pay, old] })
+  const row = (name: string) => screen.getByText(name).closest('[data-testid="category-row"]') as HTMLElement
+  expect(within(row('Old hobby')).queryByRole('button', { name: 'Change icon' })).not.toBeInTheDocument()
+  await user.click(within(row('Groceries')).getByRole('button', { name: 'Change icon' }))
+  await user.click(within(await screen.findByRole('dialog')).getByRole('option', { name: 'account_balance_wallet' }))
+  await user.click(screen.getByRole('button', { name: 'Archive Groceries' }))
+  expect(within(row('Groceries')).getByText('cake')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+  expect(onContinue.mock.calls[0][3]).toEqual({ archive: ['cat-1'], restore: [], icons: [] })
+})
+
+it('archiving a category drops its icon pick for good: restored, it shows and sends the server icon', async () => {
+  const user = userEvent.setup()
+  const { onContinue } = renderStep({ existing: [food, pay] })
+  const row = () => screen.getByText('Groceries').closest('[data-testid="category-row"]') as HTMLElement
+  await user.click(within(row()).getByRole('button', { name: 'Change icon' }))
+  await user.click(within(await screen.findByRole('dialog')).getByRole('option', { name: 'account_balance_wallet' }))
+  await user.click(screen.getByRole('button', { name: 'Archive Groceries' }))
+  await user.click(screen.getByRole('button', { name: 'Restore Groceries' }))
+  expect(within(row()).getByText('cake')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+  expect(onContinue.mock.calls[0][3].icons).toEqual([])
+})
+
+it('reseeds icons picked for existing categories from the draft', async () => {
+  const user = userEvent.setup()
+  const { onContinue } = renderStep({ existing: [food], initialIcons: { 'cat-1': 'savings' } })
+  expect(within(screen.getByText('Groceries').closest('[data-testid="category-row"]') as HTMLElement).getByText('savings')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+  expect(onContinue.mock.calls[0][3].icons).toEqual([{ id: 'cat-1', icon: 'savings' }])
 })
 
 it('typing the name of an archived category restores it instead of adding a duplicate', async () => {
@@ -184,7 +236,7 @@ it('typing the name of an archived category restores it instead of adding a dupl
   expect(screen.queryByDisplayValue('old HOBBY')).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
   expect(onContinue.mock.calls[0][0]).toEqual([])
-  expect(onContinue.mock.calls[0][3]).toEqual({ archive: [], restore: ['cat-3'] })
+  expect(onContinue.mock.calls[0][3]).toEqual({ archive: [], restore: ['cat-3'], icons: [] })
 })
 
 it('a new row renamed to an archived category restores that category on Continue', async () => {
@@ -195,7 +247,7 @@ it('a new row renamed to an archived category restores that category on Continue
   await user.type(kids, 'pets')
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
   expect(onContinue.mock.calls[0][0].map((r: CategoryRow) => r.name)).not.toContain('pets')
-  expect(onContinue.mock.calls[0][3]).toEqual({ archive: [], restore: ['cat-9'] })
+  expect(onContinue.mock.calls[0][3]).toEqual({ archive: [], restore: ['cat-9'], icons: [] })
 })
 
 it('withdraws the untouched defaults once categories of the user arrive, keeping a renamed one', async () => {
@@ -308,19 +360,49 @@ it('shows no drag handles on a phone or tablet width', () => {
 
 describe('icon suggestions', () => {
   let asked: string[]
+  let excludes: (string | null)[]
 
   beforeEach(() => {
-    window.econumoConfig = { AI_ENABLED: true }
+    window.econumoConfig = { AI_DECISIONS_ENABLED: true }
     asked = []
+    excludes = []
     vi.mocked(trackEvent).mockClear()
     server.use(
       http.get('*/api/v1/onboarding/suggest-icon', ({ request }) => {
         const name = new URL(request.url).searchParams.get('name') ?? ''
         asked.push(name)
+        excludes.push(new URL(request.url).searchParams.get('exclude'))
         const icons: Record<string, string> = { Mortgage: 'house', Salary: '' }
         return HttpResponse.json({ success: true, message: '', data: { icon: icons[name] ?? 'pets' } })
       }),
     )
+  })
+
+  it('asks for an icon the other rows do not show', async () => {
+    const user = userEvent.setup()
+    renderStep()
+    await user.type(within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own'), 'Mortgage{Enter}')
+    await waitFor(() => expect(asked).toEqual(['Mortgage']), { timeout: 3000 })
+    const list = (excludes[0] ?? '').split(',')
+    expect(list).toContain('shopping_cart')
+    expect(list).not.toContain('radio_button_unchecked')
+  })
+
+  it('avoids the icons of live existing categories only, as the server does', async () => {
+    const user = userEvent.setup()
+    renderStep({ existing: [food, { id: 'cat-3', name: 'Old', type: 'expense', icon: 'delete', archived: true }] })
+    await user.type(within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own'), 'Mortgage{Enter}')
+    await waitFor(() => expect(asked).toEqual(['Mortgage']), { timeout: 3000 })
+    expect(excludes[0]).toBe('cake')
+  })
+
+  it('avoids the icons of the categories live in this step: a restored one counts', async () => {
+    const user = userEvent.setup()
+    renderStep({ existing: [food, { id: 'cat-3', name: 'Old', type: 'expense', icon: 'delete', archived: true }] })
+    await user.click(screen.getByRole('button', { name: 'Restore Old' }))
+    await user.type(within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own'), 'Mortgage{Enter}')
+    await waitFor(() => expect(asked).toEqual(['Mortgage']), { timeout: 3000 })
+    expect(excludes[0]).toBe('cake,delete')
   })
 
   const suggested = () => vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.ICON_SUGGESTION_APPLIED)
@@ -348,7 +430,7 @@ describe('icon suggestions', () => {
     await user.type(input, 'Salary')
     await waitFor(() => expect(asked).toEqual(['Mortgage', 'Salary']), { timeout: 3000 })
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
-    expect(submitted(onContinue).find((r) => r.name === 'Salary')).toMatchObject({ icon: 'star' })
+    expect(submitted(onContinue).find((r) => r.name === 'Salary')).toMatchObject({ icon: 'radio_button_unchecked' })
   })
 
   it('a renamed default asks for its new name', async () => {
@@ -377,6 +459,122 @@ describe('icon suggestions', () => {
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
     expect(submitted(onContinue).find((r) => r.name === 'Vet')).toMatchObject({ icon: 'wallet', iconPicked: true })
     expect(asked).toEqual(['Mortgage'])
+  })
+
+  const iconsOf = (fn: ReturnType<typeof vi.fn>) => Object.fromEntries(submitted(fn).map((r) => [r.name, r.icon]))
+
+  it('two typed rows with different suggestions settle, each keeping its icon, and stop asking', async () => {
+    const errors = vi.spyOn(console, 'error')
+    server.use(
+      http.get('*/api/v1/onboarding/suggest-icon', ({ request }) => {
+        const name = new URL(request.url).searchParams.get('name') ?? ''
+        asked.push(name)
+        return HttpResponse.json({ success: true, message: '', data: { icon: name === 'Rent' ? 'home' : 'house' } })
+      }),
+    )
+    const user = userEvent.setup()
+    const { onContinue } = renderStep({ existing: [food] })
+    const add = within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own')
+    await user.type(add, 'Mortgage{Enter}')
+    await waitFor(() => expect(asked).toEqual(['Mortgage']), { timeout: 3000 })
+    await user.type(add, 'Rent{Enter}')
+    await waitFor(() => expect(asked).toEqual(['Mortgage', 'Rent']), { timeout: 3000 })
+    // Mortgage's list changed once Rent took its icon, so it asks once more (a category always asks the server)
+    await waitFor(() => expect(asked).toEqual(['Mortgage', 'Rent', 'Mortgage']), { timeout: 3000 })
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    expect(asked).toHaveLength(3)
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(iconsOf(onContinue)).toEqual({ Mortgage: 'house', Rent: 'home' })
+    expect(errors.mock.calls.flat().join(' ')).not.toContain('Maximum update depth')
+    errors.mockRestore()
+  })
+
+  it('two rows suggested the same icon at once: the earlier keeps it, the later asks again for another', async () => {
+    const errors = vi.spyOn(console, 'error')
+    const excluded: (string | null)[] = []
+    server.use(
+      http.get('*/api/v1/onboarding/suggest-icon', ({ request }) => {
+        const params = new URL(request.url).searchParams
+        asked.push(params.get('name') ?? '')
+        excluded.push(params.get('exclude'))
+        return HttpResponse.json({ success: true, message: '', data: { icon: (params.get('exclude') ?? '').includes('house') ? 'savings' : 'house' } })
+      }),
+    )
+    const user = userEvent.setup()
+    const { onContinue } = renderStep({
+      existing: [food],
+      initialRows: [
+        { key: 'r1', name: 'Mortgage', type: 'expense', icon: 'radio_button_unchecked' },
+        { key: 'r2', name: 'Rent', type: 'expense', icon: 'radio_button_unchecked' },
+      ],
+    })
+    await waitFor(() => expect(asked.length).toBeGreaterThanOrEqual(3), { timeout: 3000 })
+    expect(excluded.some((e) => e?.split(',').includes('house'))).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    const settled = asked.length
+    expect(settled).toBeLessThanOrEqual(4)
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(iconsOf(onContinue)).toEqual({ Mortgage: 'house', Rent: 'savings' })
+    expect(errors.mock.calls.flat().join(' ')).not.toContain('Maximum update depth')
+    errors.mockRestore()
+  })
+
+  const serveIcons = (icons: Record<string, string>) =>
+    server.use(
+      http.get('*/api/v1/onboarding/suggest-icon', ({ request }) => {
+        const name = new URL(request.url).searchParams.get('name') ?? ''
+        asked.push(name)
+        return HttpResponse.json({ success: true, message: '', data: { icon: icons[name] ?? '' } })
+      }),
+    )
+
+  it('a default withdrawn from view does not keep its icon from a typed row', async () => {
+    serveIcons({ Mortgage: 'shopping_cart' })
+    const user = userEvent.setup()
+    const onContinue = vi.fn()
+    const props = { onContinue, onSkip: vi.fn(), pending: false }
+    const { rerender } = render(<CategoriesStep existing={[]} {...props} />)
+    rerender(<CategoriesStep existing={[pay]} {...props} />)
+    await user.type(within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own'), 'Mortgage{Enter}')
+    await waitFor(() => expect(suggested()).toHaveLength(1), { timeout: 3000 })
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(iconsOf(onContinue)).toEqual({ Mortgage: 'shopping_cart' })
+  })
+
+  it('a suggestion another row took first is not counted as applied', async () => {
+    serveIcons({ Mortgage: 'house', Rent: 'house' })
+    const user = userEvent.setup()
+    const { onContinue } = renderStep({
+      existing: [food],
+      initialRows: [
+        { key: 'r1', name: 'Mortgage', type: 'expense', icon: 'radio_button_unchecked' },
+        { key: 'r2', name: 'Rent', type: 'expense', icon: 'radio_button_unchecked' },
+      ],
+    })
+    await waitFor(() => expect(asked).toEqual(['Mortgage', 'Rent', 'Rent']), { timeout: 3000 })
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    expect(suggested()).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(iconsOf(onContinue)).toEqual({ Mortgage: 'house', Rent: 'radio_button_unchecked' })
+  })
+
+  it('a row whose starting icon another row shows by now goes back to the placeholder', async () => {
+    serveIcons({ Mortgage: 'house', Food: 'shopping_cart' })
+    const user = userEvent.setup()
+    const { onContinue } = renderStep()
+    const first = screen.getAllByTestId('category-row')[0]
+    const input = within(first).getByLabelText('Category name')
+    await user.clear(input)
+    await user.type(input, 'Mortgage')
+    await waitFor(() => expect(suggested()).toHaveLength(1), { timeout: 3000 })
+    await user.type(within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own'), 'Food{Enter}')
+    await waitFor(() => expect(suggested()).toHaveLength(2), { timeout: 3000 })
+    await user.clear(input)
+    await user.type(input, 'Stuff')
+    await waitFor(() => expect(asked).toContain('Stuff'), { timeout: 3000 })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(iconsOf(onContinue)).toMatchObject({ Stuff: 'radio_button_unchecked', Food: 'shopping_cart' })
   })
 
   it('without AI nothing is asked', async () => {
@@ -463,7 +661,7 @@ describe('CategoriesStepBody', () => {
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
     const calls = vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.ONBOARDING_CATEGORIES_COMPLETE)
-    expect(calls).toEqual([[METRICS.ONBOARDING_CATEGORIES_COMPLETE, { renamed: 'groceries', custom: 1, offered: 14, archived: 0, restored: 0 }]])
+    expect(calls).toEqual([[METRICS.ONBOARDING_CATEGORIES_COMPLETE, { renamed: 'groceries', custom: 1, offered: 14, archived: 0, restored: 0, iconChanged: 0 }]])
     const removed = vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.ONBOARDING_CATEGORY_REMOVED)
     expect(removed).toEqual([
       [METRICS.ONBOARDING_CATEGORY_REMOVED, { category: 'kids' }],
@@ -477,7 +675,7 @@ describe('CategoriesStepBody', () => {
     await screen.findByRole('heading', { name: 'What do you spend on?' })
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_CATEGORIES_COMPLETE, { renamed: '', custom: 0, offered: 14, archived: 0, restored: 0 })
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_CATEGORIES_COMPLETE, { renamed: '', custom: 0, offered: 14, archived: 0, restored: 0, iconChanged: 0 })
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.ONBOARDING_CATEGORY_REMOVED, expect.anything())
   })
 
@@ -517,7 +715,7 @@ describe('CategoriesStepBody', () => {
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
     expect(routes.srv.calls[0].body).toMatchObject({ categories: [], archive: [live.id], restore: ['cat-old'] })
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_CATEGORIES_COMPLETE, { renamed: '', custom: 0, offered: 0, archived: 1, restored: 1 })
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_CATEGORIES_COMPLETE, { renamed: '', custom: 0, offered: 0, archived: 1, restored: 1, iconChanged: 0 })
   })
 
   it('waits for the refetch of a list cached before an import: no defaults are offered or created', async () => {

@@ -46,7 +46,7 @@ it('edit seeds all fields from the transaction, amounts unformatted', () => {
   const tx: TransactionDto = {
     id: 't1', author: owner, type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '1234.5', amountRecipient: null, categoryId: 'cat1', description: 'x', payeeId: 'p1', tagId: null,
-    labelIds: ['lb1', 'lb2'], date: '2026-07-01 10:00:00', recurringId: null, isImported: 0,
+    labelIds: ['lb1', 'lb2'], date: '2026-07-01 10:00:00', recurringId: null, isImported: 0, isAiAssigned: 0,
   }
   const state = initialFormState({ transaction: tx }, [account({})], null)
   expect(state.isNew).toBe(false)
@@ -97,7 +97,7 @@ it('hydrates labelIds from a recurring template being posted', () => {
   const rt: RecurringDto = {
     id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '50', categoryId: 'cat1', payeeId: null, tagId: 'tg1', labelIds: ['l1'], description: 'rent',
-    schedule: 'monthly', nextPaymentAt: '2026-08-02 00:00:00',
+    schedule: 'monthly', nextPaymentAt: '2026-08-02 00:00:00', endsAt: null, completedAt: null,
   }
   expect(initialFormState({ postRecurring: rt }, [account({})], null).labelIds).toEqual(['l1'])
 })
@@ -108,7 +108,7 @@ it('seeds the date with now when the template being posted is overdue', () => {
   const rt: RecurringDto = {
     id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '50', categoryId: 'cat1', payeeId: null, tagId: null, labelIds: [], description: 'rent',
-    schedule: 'monthly', nextPaymentAt: '2026-06-15 00:00:00',
+    schedule: 'monthly', nextPaymentAt: '2026-06-15 00:00:00', endsAt: null, completedAt: null,
   }
   expect(initialFormState({ postRecurring: rt }, [account({})], null).date).toBe('2026-08-20 14:30:45')
 })
@@ -119,7 +119,7 @@ it('keeps the scheduled date when the template being posted is still in the futu
   const rt: RecurringDto = {
     id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '50', categoryId: 'cat1', payeeId: null, tagId: null, labelIds: [], description: 'rent',
-    schedule: 'monthly', nextPaymentAt: '2026-09-01 00:00:00',
+    schedule: 'monthly', nextPaymentAt: '2026-09-01 00:00:00', endsAt: null, completedAt: null,
   }
   expect(initialFormState({ postRecurring: rt }, [account({})], null).date).toBe('2026-09-01 00:00:00')
 })

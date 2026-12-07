@@ -1,0 +1,109 @@
+name: Desktop (macOS dmg)
+
+# Manual only: builds the signed, notarized and stapled Econumo.dmg from the
+# branch picked in "Use workflow from" and attaches it to the run. It publishes
+# nothing; releases and R2 are untouched.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to stamp (vX.Y.Z). Empty = the highest published release, like edge builds."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-mac-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  dmg:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      # Same names as the maintainer's local shell, so `make desktop-mac-dmg`
+      # behaves identically here.
+      SIGN_IDENTITY: ${{ secrets.SIGN_IDENTITY }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Set up pnpm
+        run: npm install -g pnpm@11
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # A throwaway keychain holds the Developer ID certificate for this run only.
+      - name: Import the signing certificate
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for v in MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD SIGN_IDENTITY ASC_KEY_ID ASC_ISSUER_ID; do
+            if [ -z "${!v}" ]; then echo "::error::secret $v is not set (see docs/desktop.md)"; exit 1; fi
+          done
+          keychain="$RUNNER_TEMP/econumo-signing.keychain-db"
+          keychain_password="$(openssl rand -base64 24)"
+          printf '%s' "$MACOS_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$MACOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          security find-identity -v -p codesigning "$keychain"
+
+      - name: Write the App Store Connect key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ASC_KEY_P8" ]; then echo "::error::secret ASC_KEY_P8 is not set (see docs/desktop.md)"; exit 1; fi
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/AuthKey.p8"
+          echo "ASC_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+
+      - name: Build, sign, notarize and staple the dmg
+        env:
+          # latest-release.sh asks GitHub for the highest published release.
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_VERSION" ]; then
+            if ! printf '%s' "$INPUT_VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "::error::version must look like v1.2.3"; exit 1
+            fi
+            make desktop-mac-dmg DESKTOP_VERSION="$INPUT_VERSION" DESKTOP_ANALYTICS_STAMP=on
+          else
+            make desktop-mac-dmg DESKTOP_ANALYTICS_STAMP=on
+          fi
+
+      - name: Upload the dmg
+        uses: actions/upload-artifact@v7
+        with:
+          name: econumo-macos-dmg
+          path: dist/desktop/*.dmg
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove the signing material
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/econumo-signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/certificate.p12"

@@ -189,6 +189,8 @@ definitions:
         type: string
       id:
         type: string
+      isAiAssigned:
+        type: integer
       isImported:
         type: integer
       labelIds:
@@ -470,7 +472,7 @@ definitions:
         type: string
       labelIds:
         description: |-
-          Reporting labels attached to the row. Always non-nil ([] when none) so a
+          Labels attached to the row. Always non-nil ([] when none) so a
           client can render it without a null check, matching labelIds on the
           transaction feature's own wire.
         items:
@@ -533,7 +535,7 @@ definitions:
         type: boolean
       labelIds:
         description: |-
-          Reporting labels attached to the row. Always non-nil ([] when none) so a
+          Labels attached to the row. Always non-nil ([] when none) so a
           client can render it without a null check, matching labelIds on the
           transaction feature's own wire.
         items:
@@ -557,6 +559,13 @@ definitions:
         description: |-
           Type ("expense", "income" or "transfer") is present only on rows of the
           income and accountId selectors.
+        type: string
+    type: object
+  model.CancelChannelLinkRequest:
+    properties:
+      provider:
+        type: string
+      verificationId:
         type: string
     type: object
   model.CategoryResult:
@@ -679,6 +688,25 @@ definitions:
     properties:
       user:
         $ref: '#/definitions/model.CurrentUserResult'
+    type: object
+  model.CompleteRecurringTransactionRequest:
+    properties:
+      id:
+        type: string
+    type: object
+  model.CompleteRecurringTransactionResult:
+    properties:
+      item:
+        $ref: '#/definitions/model.RecurringTransactionResult'
+    type: object
+  model.ConfirmChannelLinkRequest:
+    properties:
+      code:
+        type: string
+      provider:
+        type: string
+      verificationId:
+        type: string
     type: object
   model.ConfirmEmailChangeRequest:
     properties:
@@ -1053,6 +1081,15 @@ definitions:
       token:
         type: string
     type: object
+  model.CreateProfileRequest:
+    properties:
+      email:
+        type: string
+      name:
+        type: string
+      password:
+        type: string
+    type: object
   model.CreateRecurringTransactionRequest:
     properties:
       accountId:
@@ -1064,6 +1101,9 @@ definitions:
       categoryId:
         type: string
       description:
+        type: string
+      endsAt:
+        description: EndsAt absent, null or "" means the series has no end.
         type: string
       id:
         type: string
@@ -1582,7 +1622,17 @@ definitions:
       eventId:
         type: string
     type: object
+  model.DisconnectChannelRequest:
+    properties:
+      provider:
+        type: string
+    type: object
   model.DismissImportSuggestionRequest:
+    properties:
+      id:
+        type: string
+    type: object
+  model.DismissNotificationRequest:
     properties:
       id:
         type: string
@@ -1648,6 +1698,43 @@ definitions:
         type: string
       periodStart:
         type: string
+    type: object
+  model.FlowReportResult:
+    properties:
+      currencyId:
+        type: string
+      expense:
+        items:
+          $ref: '#/definitions/model.ReportRow'
+        type: array
+      income:
+        items:
+          $ref: '#/definitions/model.ReportRow'
+        type: array
+      labelIds:
+        description: Present on label-filtered requests so a restored tab can drop
+          obsolete IDs.
+        items:
+          type: string
+        type: array
+      months:
+        items:
+          type: string
+        type: array
+      savings:
+        items:
+          $ref: '#/definitions/model.ReportRow'
+        type: array
+      spending:
+        $ref: '#/definitions/model.SpendingResult'
+      transfersIn:
+        items:
+          type: string
+        type: array
+      transfersOut:
+        items:
+          type: string
+        type: array
     type: object
   model.GenerateInviteRequest:
     type: object
@@ -1755,6 +1842,11 @@ definitions:
           $ref: '#/definitions/model.CurrencyRateResult'
         type: array
     type: object
+  model.GetFlowReportResult:
+    properties:
+      item:
+        $ref: '#/definitions/model.FlowReportResult'
+    type: object
   model.GetFolderListResult:
     properties:
       items:
@@ -1845,6 +1937,13 @@ definitions:
       item:
         $ref: '#/definitions/model.NetWorthReportResult'
     type: object
+  model.GetNotificationListResult:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/model.NotificationListItem'
+        type: array
+    type: object
   model.GetOptionListResult:
     properties:
       items:
@@ -1857,6 +1956,13 @@ definitions:
       items:
         items:
           $ref: '#/definitions/model.PayeeResult'
+        type: array
+    type: object
+  model.GetProfileListResult:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/model.ProfileResult'
         type: array
     type: object
   model.GetRecurringTransactionListResult:
@@ -2174,6 +2280,10 @@ definitions:
       matchText:
         type: string
       payeeId:
+        type: string
+      payeeName:
+        description: a payee to create on save, for a well-known merchant; "" when
+          none
         type: string
       transactions:
         description: newest first
@@ -2543,6 +2653,59 @@ definitions:
           type: string
         type: array
     type: object
+  model.NotificationListItem:
+    properties:
+      accountId:
+        type: string
+      accountName:
+        type: string
+      amount:
+        type: string
+      currencyId:
+        type: string
+      id:
+        type: string
+      kind:
+        type: string
+      name:
+        type: string
+      nameKind:
+        type: string
+      needed:
+        type: string
+      paymentDate:
+        type: string
+      paymentId:
+        type: string
+      paymentKind:
+        type: string
+    type: object
+  model.NotificationRange:
+    properties:
+      from:
+        type: integer
+      to:
+        type: integer
+    type: object
+  model.NotificationSettings:
+    properties:
+      channels:
+        description: |-
+          Channels holds an InboxChannel first, then the external channels the
+          installation offers or the user has a stored destination of.
+        items:
+          type: object
+        type: array
+      lowBalance:
+        $ref: '#/definitions/model.NotificationToggle'
+      range:
+        $ref: '#/definitions/model.NotificationRange'
+    type: object
+  model.NotificationToggle:
+    properties:
+      enabled:
+        type: boolean
+    type: object
   model.OnboardingAccountBalance:
     properties:
       accountId:
@@ -2616,6 +2779,13 @@ definitions:
           $ref: '#/definitions/model.OnboardingPlanSuggestion'
         type: array
     type: object
+  model.OnboardingIconChange:
+    properties:
+      icon:
+        type: string
+      id:
+        type: string
+    type: object
   model.OnboardingPlanAmount:
     properties:
       amount:
@@ -2652,6 +2822,10 @@ definitions:
         items:
           type: string
         type: array
+      icons:
+        items:
+          $ref: '#/definitions/model.OnboardingIconChange'
+        type: array
       id:
         type: string
       mainCurrencyId:
@@ -2681,6 +2855,10 @@ definitions:
       categories:
         items:
           $ref: '#/definitions/model.OnboardingCategoryRow'
+        type: array
+      icons:
+        items:
+          $ref: '#/definitions/model.OnboardingIconChange'
         type: array
       id:
         type: string
@@ -2725,6 +2903,13 @@ definitions:
   model.OnboardingSuggestIconResult:
     properties:
       icon:
+        type: string
+    type: object
+  model.OpenProfileRequest:
+    properties:
+      id:
+        type: string
+      password:
         type: string
     type: object
   model.OpeningBalanceResult:
@@ -3082,6 +3267,17 @@ definitions:
       matched:
         type: integer
     type: object
+  model.ProfileResult:
+    properties:
+      avatar:
+        type: string
+      hasPassword:
+        type: integer
+      id:
+        type: string
+      name:
+        type: string
+    type: object
   model.ProviderItem:
     properties:
       id:
@@ -3108,9 +3304,13 @@ definitions:
         type: string
       categoryId:
         type: string
+      completedAt:
+        type: string
       createdAt:
         type: string
       description:
+        type: string
+      endsAt:
         type: string
       id:
         type: string
@@ -3163,6 +3363,13 @@ definitions:
       item:
         $ref: '#/definitions/model.MetaResult'
     type: object
+  model.RemovePasswordRequest:
+    properties:
+      password:
+        type: string
+    type: object
+  model.RemovePasswordResult:
+    type: object
   model.ReopenDebtRequest:
     properties:
       id:
@@ -3176,6 +3383,50 @@ definitions:
         type: string
     type: object
   model.ReplaceFolderResult:
+    type: object
+  model.ReportChildRow:
+    properties:
+      amounts:
+        items:
+          type: string
+        type: array
+      icon:
+        type: string
+      id:
+        type: string
+      isArchived:
+        type: integer
+      kind:
+        type: string
+      name:
+        type: string
+    type: object
+  model.ReportRow:
+    properties:
+      amounts:
+        items:
+          type: string
+        type: array
+      children:
+        items:
+          $ref: '#/definitions/model.ReportChildRow'
+        type: array
+      icon:
+        type: string
+      id:
+        type: string
+      isArchived:
+        type: integer
+      kind:
+        type: string
+      name:
+        type: string
+      ownerUserId:
+        type: string
+      planned:
+        items:
+          type: string
+        type: array
     type: object
   model.RequestEmailChangeRequest:
     properties:
@@ -3334,6 +3585,13 @@ definitions:
     type: object
   model.SetLimitResult:
     type: object
+  model.SetPasswordRequest:
+    properties:
+      password:
+        type: string
+    type: object
+  model.SetPasswordResult:
+    type: object
   model.SharedAccess:
     properties:
       isAccepted:
@@ -3425,6 +3683,122 @@ definitions:
           $ref: '#/definitions/model.TagResult'
         type: array
     type: object
+  model.SpendingBucket:
+    properties:
+      first:
+        type: string
+      last:
+        type: string
+      planned:
+        type: string
+      previous:
+        type: string
+      projected:
+        type: string
+      total:
+        type: string
+      yearChange:
+        type: string
+      yearPct:
+        type: number
+    type: object
+  model.SpendingReportRow:
+    properties:
+      buckets:
+        items:
+          $ref: '#/definitions/model.SpendingBucket'
+        type: array
+      change:
+        type: string
+      children:
+        items:
+          $ref: '#/definitions/model.SpendingReportRow'
+        type: array
+      comparisonTotal:
+        type: string
+      folderId:
+        type: string
+      folderName:
+        type: string
+      icon:
+        type: string
+      id:
+        type: string
+      kind:
+        type: string
+      monthlyAvg:
+        type: string
+      name:
+        type: string
+      ownerUserId:
+        type: string
+      pct:
+        type: number
+      previous:
+        type: string
+      share:
+        type: number
+      total:
+        type: string
+    type: object
+  model.SpendingResult:
+    properties:
+      comparable:
+        type: boolean
+      comparisonKind:
+        type: string
+      estimateMonths:
+        description: Completed reporting months used for the final bucket's estimate.
+          Zero when only actuals are available.
+        type: integer
+      expense:
+        $ref: '#/definitions/model.SpendingSide'
+      from:
+        type: string
+      income:
+        $ref: '#/definitions/model.SpendingSide'
+      laterFrom:
+        type: string
+      laterTo:
+        type: string
+      previousFrom:
+        type: string
+      previousThrough:
+        type: string
+      previousTo:
+        type: string
+      step:
+        type: string
+      through:
+        type: string
+      to:
+        type: string
+    type: object
+  model.SpendingSide:
+    properties:
+      other:
+        $ref: '#/definitions/model.SpendingReportRow'
+      rows:
+        items:
+          $ref: '#/definitions/model.SpendingReportRow'
+        type: array
+      summary:
+        $ref: '#/definitions/model.SpendingReportRow'
+    type: object
+  model.StartChannelLinkRequest:
+    properties:
+      provider:
+        type: string
+    type: object
+  model.StartChannelLinkResult:
+    properties:
+      expiresAt:
+        type: string
+      provider:
+        type: string
+      url:
+        type: string
+    type: object
   model.StartOAuthRequest:
     properties:
       client:
@@ -3460,6 +3834,13 @@ definitions:
         items:
           $ref: '#/definitions/model.SavingsElementResult'
         type: array
+    type: object
+  model.SuggestImportColumnsResult:
+    properties:
+      roles:
+        additionalProperties:
+          type: string
+        type: object
     type: object
   model.SuggestImportMatchTextRequest:
     properties:
@@ -3576,6 +3957,11 @@ definitions:
         type: string
       id:
         type: string
+      isAiAssigned:
+        description: |-
+          IsAiAssigned is 1 while any of those links says the AI set the
+          category and payee (assigned_by 'ai'); int 0/1 like isImported.
+        type: integer
       isImported:
         description: |-
           IsImported is 1 when at least one import link (any provider) points at
@@ -3670,6 +4056,16 @@ definitions:
     type: object
   model.UnarchiveTagResult:
     type: object
+  model.UncompleteRecurringTransactionRequest:
+    properties:
+      id:
+        type: string
+    type: object
+  model.UncompleteRecurringTransactionResult:
+    properties:
+      item:
+        $ref: '#/definitions/model.RecurringTransactionResult'
+    type: object
   model.UnlinkIdentityRequest:
     properties:
       provider:
@@ -3683,6 +4079,22 @@ definitions:
         type: boolean
     type: object
   model.UpdateAIResult:
+    properties:
+      user:
+        $ref: '#/definitions/model.CurrentUserResult'
+    type: object
+  model.UpdateAISuggestionsRequest:
+    properties:
+      importFiles:
+        type: boolean
+      suggestFill:
+        type: boolean
+      suggestIcons:
+        type: boolean
+      suggestRules:
+        type: boolean
+    type: object
+  model.UpdateAISuggestionsResult:
     properties:
       user:
         $ref: '#/definitions/model.CurrentUserResult'
@@ -3981,6 +4393,17 @@ definitions:
       user:
         $ref: '#/definitions/model.CurrentUserResult'
     type: object
+  model.UpdateNotificationSettingsRequest:
+    properties:
+      from:
+        type: integer
+      inbox:
+        type: boolean
+      lowBalance:
+        type: boolean
+      to:
+        type: integer
+    type: object
   model.UpdateOnboardingRequest:
     properties:
       value:
@@ -4020,6 +4443,12 @@ definitions:
       categoryId:
         type: string
       description:
+        type: string
+      endsAt:
+        description: |-
+          EndsAt is raw so absent can be told from null: absent keeps the stored
+          end date (an older SPA bundle that does not know the field must not wipe
+          one set elsewhere), null or "" clears it. Read it through EndsAtChange.
         type: string
       id:
         type: string
@@ -5859,7 +6288,12 @@ paths:
         in: query
         name: envelopeId
         type: string
-      - description: Label id (reporting label)
+      - description: Actual transactions for a report row, optionally restricted by
+          labelId
+        in: query
+        name: reportRow
+        type: boolean
+      - description: Label id
         in: query
         name: labelId
         type: string
@@ -8083,6 +8517,230 @@ paths:
       summary: Update a debt
       tags:
       - Debt
+  /api/v1/desktop/create-profile:
+    post:
+      consumes:
+      - application/json
+      description: Desktop mode only. Creates a user (passwordless when password is
+        empty) with registration's validation rules and signs it in. Returns an opaque
+        access token plus the current user.
+      parameters:
+      - description: Per-launch desktop key
+        in: header
+        name: X-Econumo-Desktop-Key
+        required: true
+        type: string
+      - description: Create profile request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Raw {token,user} body, NOT wrapped in the standard envelope
+            (login's shape).
+          schema:
+            $ref: '#/definitions/model.LoginResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      summary: Create a desktop profile
+      tags:
+      - Desktop
+  /api/v1/desktop/get-profile-list:
+    get:
+      description: 'Desktop mode only. Lists the active users for the profile screen:
+        id, name, avatar and whether a password is set. Never carries an email.'
+      parameters:
+      - description: Per-launch desktop key
+        in: header
+        name: X-Econumo-Desktop-Key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.GetProfileListResult'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      summary: List desktop profiles
+      tags:
+      - Desktop
+  /api/v1/desktop/open-profile:
+    post:
+      consumes:
+      - application/json
+      description: Desktop mode only. Signs in to a profile by id; a profile with
+        a password requires it, checked like login. Returns an opaque access token
+        plus the current user.
+      parameters:
+      - description: Per-launch desktop key
+        in: header
+        name: X-Econumo-Desktop-Key
+        required: true
+        type: string
+      - description: Open profile request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.OpenProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Raw {token,user} body, NOT wrapped in the standard envelope
+            (login's shape).
+          schema:
+            $ref: '#/definitions/model.LoginResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      summary: Open a desktop profile
+      tags:
+      - Desktop
+  /api/v1/desktop/remove-password:
+    post:
+      consumes:
+      - application/json
+      description: Desktop mode only. Makes the profile passwordless after verifying
+        its current password; the user's other sessions are signed out. Returns an
+        empty success envelope.
+      parameters:
+      - description: Per-launch desktop key
+        in: header
+        name: X-Econumo-Desktop-Key
+        required: true
+        type: string
+      - description: Remove password request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.RemovePasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.RemovePasswordResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Remove a profile password
+      tags:
+      - Desktop
+  /api/v1/desktop/set-password:
+    post:
+      consumes:
+      - application/json
+      description: Desktop mode only. Gives a passwordless profile its first password;
+        the user's other sessions are signed out. Returns an empty success envelope.
+      parameters:
+      - description: Per-launch desktop key
+        in: header
+        name: X-Econumo-Desktop-Key
+        required: true
+        type: string
+      - description: Set password request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.SetPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.SetPasswordResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Set a profile password
+      tags:
+      - Desktop
   /api/v1/import/accept-suggestion:
     post:
       consumes:
@@ -9591,8 +10249,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a reporting label for the authenticated user. Idempotent
-        on the request id; the name must be unique among the user's labels.
+      description: Creates a label for the authenticated user. Idempotent on the request
+        id; the name must be unique among the user's labels.
       parameters:
       - description: Create label request
         in: body
@@ -9938,6 +10596,318 @@ paths:
       summary: Update a label
       tags:
       - Label
+  /api/v1/notification/cancel-channel-link:
+    post:
+      consumes:
+      - application/json
+      description: Drops the caller's pending verification for the provider when it
+        is still the given one; anything else is left as is.
+      parameters:
+      - description: Cancel channel link request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CancelChannelLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseOk'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Cancel a notification channel link
+      tags:
+      - Notification
+  /api/v1/notification/confirm-channel-link:
+    post:
+      consumes:
+      - application/json
+      description: Connects the destination of the caller's pending verification for
+        the provider once the code it delivered matches; five wrong codes drop the
+        verification. Session tokens only.
+      parameters:
+      - description: Confirm channel link request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.ConfirmChannelLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseOk'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Confirm a notification channel link
+      tags:
+      - Notification
+  /api/v1/notification/disconnect-channel:
+    post:
+      consumes:
+      - application/json
+      description: Removes the caller's destinations of the provider and skips their
+        unsent messages. Works even when the installation no longer offers the provider,
+        so a link can always be revoked.
+      parameters:
+      - description: Disconnect channel request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.DisconnectChannelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseOk'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Disconnect a notification channel
+      tags:
+      - Notification
+  /api/v1/notification/dismiss-notification:
+    post:
+      consumes:
+      - application/json
+      description: Hides one of the caller's warnings for good; it is never shown
+        or sent again. Dismissing an already dismissed warning succeeds.
+      parameters:
+      - description: Dismiss notification request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.DismissNotificationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseOk'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Dismiss a notification
+      tags:
+      - Notification
+  /api/v1/notification/get-notification-list:
+    get:
+      description: Returns the caller's active low balance warnings (none while their
+        Inbox switch is off), ordered by payment date, then account name, then id.
+        Amounts are decimal strings in the warned account's currency. nameKind is
+        payment or transfer; name is the payee, else category, else description of
+        a payment (empty when it has none), the recipient account of a transfer, or
+        null for a transfer to an account the caller cannot see. A warning whose payment
+        no longer takes money from an account the caller can write to (owner, or an
+        accepted admin/user share) is left out.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.GetNotificationListResult'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: List notifications
+      tags:
+      - Notification
+  /api/v1/notification/get-settings:
+    get:
+      description: 'Returns the caller''s notification settings (range: the whole
+        hours [from, to) in the caller''s timezone in which notifications are shown
+        and sent; lowBalance: the low balance warning switch) and channels, a list
+        whose entries all carry provider and kind ("toggle" or "link") plus the provider''s
+        own fields. The Inbox comes first: {provider: "inbox", kind: "toggle", toggleable,
+        enabled}, enabled being whether warnings are listed in the Inbox. Then the
+        external channel the installation offers, or that the caller still has a stored
+        destination of (listed so it can be disconnected); others are omitted. telegram:
+        {provider, kind: "link", available, checking, connected, reconnectNeeded,
+        displayName, connectedAt, pending: {id, displayName, expiresAt} or null};
+        available is whether connecting works right now (the bot is known and no other
+        consumer holds its updates), checking is true while that is not settled yet.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.NotificationSettings'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Get notification settings
+      tags:
+      - Notification
+  /api/v1/notification/start-channel-link:
+    post:
+      consumes:
+      - application/json
+      description: 'Starts connecting the given provider (one of the link channels
+        get-settings lists) for the caller and returns what the user opens to continue
+        (telegram: a t.me deep link), valid for 10 minutes; a new start replaces the
+        previous one. An unknown provider, or the Inbox, is refused with notification.channel_unsupported.
+        Session tokens only.'
+      parameters:
+      - description: Start channel link request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.StartChannelLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.StartChannelLinkResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Start connecting a notification channel
+      tags:
+      - Notification
+  /api/v1/notification/update-settings:
+    post:
+      consumes:
+      - application/json
+      description: 'Sets the notification range (whole hours in the caller''s timezone:
+        from 5-22, to 6-23, from before to), the low balance warning switch and the
+        Inbox switch (inbox), all together; returns the refreshed settings.'
+      parameters:
+      - description: Update notification settings request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateNotificationSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.NotificationSettings'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Update notification settings
+      tags:
+      - Notification
   /api/v1/oauth/callback-apple:
     post:
       consumes:
@@ -10595,14 +11565,18 @@ paths:
   /api/v1/onboarding/suggest-icon:
     get:
       description: 'Asks the server''s AI provider for the icon from the app''s icon
-        catalogue that fits a category or account name the user is typing (with the
-        category''s type or the account''s currency code when given, and the caller''s
-        language and timezone). Answers icon "" when there is no suggestion: no AI
-        provider configured, the caller over their per-user limit, a failed, late
-        (8 s) or unusable reply, or no icon that fits. Answers are cached per user
-        and name. Read-only; the name is never logged.'
+        catalogue that fits a category, account or envelope name the user is typing
+        (with the category''s type or the account''s currency code when given, and
+        the caller''s language and timezone). A category or envelope suggestion never
+        offers a taken icon: for a category the icons in exclude plus the icons of
+        the caller''s own categories, for an envelope the icons in exclude only. Accounts
+        may share icons, so exclude has no effect on them. Answers icon "" when there
+        is no suggestion: no AI provider configured, the caller over their per-user
+        limit, a failed, late (8 s) or unusable reply, or no free icon that fits.
+        The model''s raw answer is cached per user and name; taken icons are applied
+        afresh on every read. Read-only; the name is never logged.'
       parameters:
-      - description: category or account
+      - description: category, account or envelope
         in: query
         name: kind
         required: true
@@ -10619,6 +11593,11 @@ paths:
       - description: Currency code (accounts)
         in: query
         name: currency
+        type: string
+      - description: Comma-separated icon names the client already shows for that
+          kind (at most 256; names outside the catalogue are ignored)
+        in: query
+        name: exclude
         type: string
       produces:
       - application/json
@@ -11045,6 +12024,52 @@ paths:
       summary: Update a payee
       tags:
       - Payee
+  /api/v1/recurring/complete-recurring-transaction:
+    post:
+      consumes:
+      - application/json
+      description: 'Ends a recurring transaction template now: no more payments are
+        expected. Completing an already completed template changes nothing.'
+      parameters:
+      - description: Complete recurring transaction request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CompleteRecurringTransactionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.CompleteRecurringTransactionResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Complete a recurring transaction
+      tags:
+      - Recurring
   /api/v1/recurring/create-recurring-transaction:
     post:
       consumes:
@@ -11257,6 +12282,53 @@ paths:
       summary: Skip a recurring transaction
       tags:
       - Recurring
+  /api/v1/recurring/uncomplete-recurring-transaction:
+    post:
+      consumes:
+      - application/json
+      description: Resumes a completed recurring transaction template. An end date
+        before the next payment is cleared. Uncompleting an active template changes
+        nothing.
+      parameters:
+      - description: Uncomplete recurring transaction request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UncompleteRecurringTransactionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.UncompleteRecurringTransactionResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Uncomplete a recurring transaction
+      tags:
+      - Recurring
   /api/v1/recurring/update-recurring-transaction:
     post:
       consumes:
@@ -11302,6 +12374,71 @@ paths:
       summary: Update a recurring transaction
       tags:
       - Recurring
+  /api/v1/report/get-flow-report:
+    get:
+      parameters:
+      - description: Budget id (omit for the caller's own accounts)
+        in: query
+        name: budgetId
+        type: string
+      - description: First month (Y-m-d, snapped to first of month; defaults to the
+          first transaction's month, at most 240 months back)
+        in: query
+        name: from
+        type: string
+      - description: Last month (Y-m-d, snapped to first of month; defaults to the
+          current month; window is at most 240 months)
+        in: query
+        name: to
+        type: string
+      - description: Include Spending figures by month, quarter, year or auto (monthly
+          through 36 months, quarterly beyond)
+        in: query
+        name: step
+        type: string
+      - description: Earlier calendar year for the same months (requires step and
+          from)
+        in: query
+        name: compareYear
+        type: string
+      - description: Match any visible label (comma-separated UUIDs, up to 50)
+        in: query
+        name: labelIds
+        type: string
+      - description: category (default), tag or payee; budget scope supports category
+          only
+        in: query
+        name: groupBy
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.GetFlowReportResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Monthly income/expense/transfer flow
+      tags:
+      - Report
   /api/v1/report/get-net-worth-report:
     get:
       parameters:
@@ -12112,6 +13249,52 @@ paths:
       security:
       - Bearer: []
       summary: Move a transaction within or between days
+      tags:
+      - Transaction
+  /api/v1/transaction/suggest-import-columns:
+    get:
+      description: 'Asks the server''s AI provider which CSV header holds the date,
+        amount (or money in and out), description, payee, category, tag, labels and
+        account. Only the header names, their browser-computed types and the caller''s
+        language are sent; never a cell value. Answers empty roles when there is no
+        suggestion: no AI provider configured, AI turned off for the caller, read-only
+        access, the caller over their per-user limit, or a failed, late (8 s) or unusable
+        reply. A header not in the request is never suggested, and each header plays
+        at most one role.'
+      parameters:
+      - description: 'JSON array (1-60) of {name, type: date|number|text|empty, negatives}
+          in file order; names 1-100 characters after trimming'
+        in: query
+        name: columns
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.SuggestImportColumnsResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Suggest CSV import column roles
       tags:
       - Transaction
   /api/v1/transaction/update-transaction:
@@ -12989,6 +14172,50 @@ paths:
       security:
       - Bearer: []
       summary: Update AI preference
+      tags:
+      - User
+  /api/v1/user/update-ai-suggestions:
+    post:
+      consumes:
+      - application/json
+      description: Turns AI rule suggestions, AI suggestions for blank fields of imported
+        transactions, AI icons for new categories, accounts and envelopes and the
+        AI reading of imported files on or off for the authenticated user (nothing
+        is deleted when one is turned off) and returns the refreshed user.
+      parameters:
+      - description: Update AI suggestions request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateAISuggestionsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.UpdateAISuggestionsResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Update AI suggestion switches
       tags:
       - User
   /api/v1/user/update-analytics:

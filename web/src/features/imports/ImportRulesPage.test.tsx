@@ -233,7 +233,7 @@ it('a read-only user cannot create classifications from the editor', async () =>
   await user.click(within(dialog).getByRole('combobox', { name: 'Category' }))
   await user.keyboard('Bonus')
   expect(screen.queryByText(/Add «Bonus»/)).not.toBeInTheDocument()
-  expect(within(dialog).queryByRole('button', { name: 'Add tag' })).not.toBeInTheDocument()
+  expect(within(dialog).queryByRole('button', { name: 'Add tag or label' })).not.toBeInTheDocument()
 })
 
 it('switching the category type clears the picked category', async () => {

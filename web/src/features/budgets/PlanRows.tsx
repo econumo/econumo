@@ -6,6 +6,8 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { EntityIcon } from '@/components/EntityIcon'
 import { isZero } from '@/lib/decimal'
 import { moneyFormat } from '@/lib/money'
+import { cutForms } from './cellMoney'
+import { CutAmount } from './CutAmount'
 import { pluralPick } from '@/lib/plural'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import type { ReactNode } from 'react'
@@ -107,8 +109,10 @@ export interface GridCtx {
   selected: string
   /** a tinted column, -1 for none (the Plan grid tints none) */
   selectedCol: number
-  /** the selected cell's column, highlighted down the grid; -1 when nothing is selected */
+  /** the clicked or selected column, highlighted down the grid; -1 for none */
   crosshairCol: number
+  /** the clicked or selected line's crosshair key (an element's or child's row key); null for none */
+  crosshairRow: string | null
   currencies: CurrencyDto[]
   /** a window month's rates between any two currencies */
   cellExchange: (monthIndex: number) => (fromCurrencyId: Id, toCurrencyId: Id, amount: string) => string
@@ -178,6 +182,7 @@ export function SumCell({
   ctx,
   fmt,
   balance = false,
+  emptyDash = false,
 }: {
   index: number
   sum: { actual: string; planned: string } | null
@@ -186,7 +191,10 @@ export function SumCell({
   fmt: (v: string) => string
   /** the Savings line: its figure is the total month-end balance, in every month */
   balance?: boolean
+  /** a sum the user asked for: with nothing to sum it reads as a dash, so the ask shows */
+  emptyDash?: boolean
 }) {
+  const { i18n } = useTranslation()
   const plan = sum && !isZero(sum.planned) ? sum.planned : null
   const { actual, dash } = balance
     ? { actual: sum ? sum.actual : null, dash: false }
@@ -195,9 +203,9 @@ export function SumCell({
     <span data-testid={`plan-sum-${index}`} className="flex min-w-0 flex-1 items-baseline justify-between gap-1 text-muted-foreground tabular-nums">
       {actual !== null ? (
         <span className="min-w-0 truncate text-xs" title={fmt(actual)}>
-          {fmt(actual)}
+          <CutAmount forms={cutForms(actual, i18n.language, fmt)} />
         </span>
-      ) : dash ? (
+      ) : dash || (emptyDash && plan === null) ? (
         <span className="text-xs">
           <Dash />
         </span>
@@ -213,22 +221,33 @@ export function SumCell({
 // column, so the child's figures stay under the parent's.
 export const ChildRow = memo(function ChildRow({
   child,
+  parentKey,
   parentCurrency,
   ctx,
   menu,
 }: {
   child: PlanChildDto
+  /** the parent row's key: a category can show under several tags and as its own row */
+  parentKey: string
   parentCurrency: CurrencyDto | undefined
   ctx: GridCtx
   menu?: MenuAction[]
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const level = useRowLevel()
   const displayName = elementDisplayName(child.id, child.name, t)
   const rk = `${child.id}:${child.type}`
-  const fmt = (v: string) => moneyFormat(v, parentCurrency, { showCurrency: false, useNativePrecision: false })
+  const crosshairKey = `child:${parentKey}:${rk}`
+  // a sum: rounded to the currency like the Budget view's (a float SUM can carry noise past it)
+  const fmtSum = (v: string) => moneyFormat(v, parentCurrency, { showCurrency: false, useNativePrecision: false, maxPrecision: parentCurrency?.fractionDigits ?? 2 })
   return (
-    <div role="row" data-row-id={rk} className={`${PLAN_LINE} min-h-8 text-sm text-muted-foreground hover:bg-accent/50`}>
+    <div
+      role="row"
+      data-row-id={rk}
+      data-crosshair-row={crosshairKey}
+      data-crosshair={ctx.crosshairRow === crosshairKey ? 'row' : undefined}
+      className={`${PLAN_LINE} min-h-8 text-sm text-muted-foreground hover:bg-accent/50${ctx.crosshairRow === crosshairKey ? ` ${PLAN_CROSSHAIR}` : ''}`}
+    >
       <span role="gridcell" className={`${PLAN_NAME_COL} ${CHILD_INDENT[level]}`} title={displayName}>
         <EntityIcon name={child.icon} className="text-lg" />
         <span className="min-w-0 flex-1 truncate">{displayName}</span>
@@ -242,7 +261,7 @@ export const ChildRow = memo(function ChildRow({
           <div
             key={m}
             role="gridcell"
-            aria-label={t('budgets.page.plan.cell.aria', { name: displayName, month: ctx.monthLabel(m), actual: actual !== null ? fmt(actual) : '—', planned: '—' })}
+            aria-label={t('budgets.page.plan.cell.aria', { name: displayName, month: ctx.monthLabel(m), actual: actual !== null ? fmtSum(actual) : '—', planned: '—' })}
             data-month={m}
             data-col={i}
             data-testid={`plan-cell-${child.id}:${i}`}
@@ -251,8 +270,8 @@ export const ChildRow = memo(function ChildRow({
           >
             <span className="flex min-w-0 flex-1">
               {actual !== null ? (
-                <span data-testid="cell-actual" className="min-w-0 truncate text-xs tabular-nums" title={fmt(actual)}>
-                  {fmt(actual)}
+                <span data-testid="cell-actual" className="min-w-0 truncate text-xs tabular-nums" title={fmtSum(actual)}>
+                  <CutAmount forms={cutForms(actual, i18n.language, fmtSum)} />
                 </span>
               ) : null}
             </span>
@@ -278,12 +297,17 @@ export function PlanTagGroup({ groupKey, name, rows, ctx, children }: { groupKey
     ctx.baseCurrencyId,
   )
   const currency = ctx.currencies.find((c) => c.id === currencyId)
-  const fmt = (v: string) => moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false })
+  // the group's sums: rounded to the currency (a float SUM can carry noise past it)
+  const fmt = (v: string) => moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false, maxPrecision: currency?.fractionDigits ?? 2 })
   const Chevron = open ? ChevronDown : ChevronRight
   return (
     <div data-testid={`plan-tag-group-${groupKey}`}>
       <div role="row" data-plan-line="" className="border-b border-border/60">
-        <div className={`${PLAN_LINE} relative min-h-9 hover:bg-accent/50`}>
+        <div
+          data-crosshair-row={groupKey}
+          data-crosshair={ctx.crosshairRow === groupKey ? 'row' : undefined}
+          className={`${PLAN_LINE} relative min-h-9 hover:bg-accent/50${ctx.crosshairRow === groupKey ? ` ${PLAN_CROSSHAIR}` : ''}`}
+        >
           <div role="rowheader" className={`${PLAN_NAME_COL} ${ROW_INDENT[level]} py-1`}>
             <button
               type="button"
@@ -341,13 +365,15 @@ export const ElementRow = memo(function ElementRow({ row, ctx, grouped = false }
   // hover re-renders this row only, never the grid.
   const [hoverCol, setHoverCol] = useState<number | null>(null)
   const fmt = (v: string) => moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false })
+  // a sum: rounded to the currency like the Budget view's (a float SUM can carry noise past it)
+  const fmtSum = (v: string) => moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false, maxPrecision: currency?.fractionDigits ?? 2 })
   const childList = open ? (
     <div>
       {el.children.length === 0 ? (
         <p className={`${CHILD_INDENT[level]} px-2 py-1 text-xs text-muted-foreground`}>{t('budgets.page.budget.structure.empty_envelope.note')}</p>
       ) : null}
       {el.children.map((child) => {
-        const line = <ChildRow key={child.id} child={child} parentCurrency={currency} ctx={ctx} menu={isEnvelopeType(el.type) ? ctx.childMenu?.(child, el) : undefined} />
+        const line = <ChildRow key={child.id} child={child} parentKey={rk} parentCurrency={currency} ctx={ctx} menu={isEnvelopeType(el.type) ? ctx.childMenu?.(child, el) : undefined} />
         return childDrag ? (
           <DragChild key={child.id} id={child.id}>
             {line}
@@ -363,8 +389,9 @@ export const ElementRow = memo(function ElementRow({ row, ctx, grouped = false }
     <div data-row-id={rk} data-plan-line="" className="border-b border-border/60">
       <div
         role="row"
-        data-crosshair={ctx.selection?.rowKey === rk ? 'row' : undefined}
-        className={`${PLAN_LINE} relative min-h-9 hover:bg-accent/50${ctx.selection?.rowKey === rk ? ` ${PLAN_CROSSHAIR}` : ''}`}
+        data-crosshair-row={rk}
+        data-crosshair={ctx.crosshairRow === rk ? 'row' : undefined}
+        className={`${PLAN_LINE} relative min-h-9 hover:bg-accent/50${ctx.crosshairRow === rk ? ` ${PLAN_CROSSHAIR}` : ''}`}
       >
         {/* the name is not a cell the cursor visits: the keyboard walks the months */}
         <div
@@ -454,7 +481,7 @@ export const ElementRow = memo(function ElementRow({ row, ctx, grouped = false }
                   type="button"
                   data-testid="cell-actual"
                   data-figure={view.balance ? 'balance' : undefined}
-                  title={`${fmt(actual)}. ${view.balance ? `${balanceHint} ` : ''}${t('budgets.page.budget.structure.element.action.show_transactions')}`}
+                  title={`${fmtSum(actual)}. ${view.balance ? `${balanceHint} ` : ''}${t('budgets.page.budget.structure.element.action.show_transactions')}`}
                   className={`min-w-0 truncate text-xs tabular-nums underline-offset-2 hover:underline ${actualColor}`}
                   onClick={(e) => {
                     // the cell's own click is skipped (a touch tap there opens the
@@ -464,16 +491,16 @@ export const ElementRow = memo(function ElementRow({ row, ctx, grouped = false }
                     ctx.openTransactions(el, m)
                   }}
                 >
-                  {fmt(actual)}
+                  <CutAmount forms={cutForms(actual, i18n.language, fmtSum)} />
                 </button>
               ) : (
                 <span
                   data-testid="cell-actual"
                   data-figure={view.balance ? 'balance' : undefined}
                   className={`min-w-0 truncate text-xs tabular-nums ${actualColor}`}
-                  title={view.balance ? `${fmt(actual)}. ${balanceHint}` : fmt(actual)}
+                  title={view.balance ? `${fmtSum(actual)}. ${balanceHint}` : fmtSum(actual)}
                 >
-                  {fmt(actual)}
+                  <CutAmount forms={cutForms(actual, i18n.language, fmtSum)} />
                 </span>
               )}
               {editing ? (
@@ -515,7 +542,7 @@ export const ElementRow = memo(function ElementRow({ row, ctx, grouped = false }
               aria-label={t('budgets.page.plan.cell.aria', {
                 name: displayName,
                 month: ctx.monthLabel(m),
-                actual: actual !== null ? fmt(actual) : '—',
+                actual: actual !== null ? fmtSum(actual) : '—',
                 planned: view.plan !== null ? fmt(view.plan) : '—',
               })}
               data-month={m}

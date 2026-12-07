@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive, ArchiveRestore, GripVertical, Plus, Trash2 } from 'lucide-react'
@@ -14,7 +14,7 @@ import { IconSuggestion } from '@/features/iconSuggestion/useIconSuggestion'
 import { useUserData } from '@/features/user/queries'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { apiErrorMessage } from '@/lib/apiError'
-import { defaultCategoryIcon } from '@/lib/icons'
+import { defaultCategoryIcon, placeholderIcon } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import type { CategoryRow } from './draft'
 import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from './defaults'
@@ -39,8 +39,10 @@ export interface ExistingCategory {
 
 interface CategoriesStepProps {
   // the user's own categories, archived ones too: listed name-read-only among the new rows, each
-  // with an Archive / Restore toggle. A default named like any of them is not offered.
+  // with an icon to change and an Archive / Restore toggle. A default named like any of them is not offered.
   existing: ExistingCategory[]
+  // icons picked for existing categories in the last submit
+  initialIcons?: Record<Id, string>
   // the rows last submitted, so a retry keeps their keys (and their operation ids)
   initialRows?: CategoryRow[]
   // the order last submitted after a reorder: existing category ids and row keys
@@ -58,7 +60,7 @@ export const rowTile = 'grid size-8 shrink-0 place-items-center rounded-lg bg-pr
 export const rowInput =
   'min-w-0 flex-1 rounded-md bg-transparent px-1 py-1 outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-invalid:ring-2 aria-invalid:ring-destructive/40'
 
-export function CategoriesStep({ existing, initialRows, initialOrder, onContinue, onSkip, pending, error }: CategoriesStepProps) {
+export function CategoriesStep({ existing, initialRows, initialIcons, initialOrder, onContinue, onSkip, pending, error }: CategoriesStepProps) {
   const { t } = useTranslation()
   const isCompact = useIsCompact()
   const taken = new Set(existing.map((c) => nameKey(c.type, c.name)))
@@ -87,20 +89,33 @@ export function CategoriesStep({ existing, initialRows, initialOrder, onContinue
   // seeded (an import landing late), the defaults the user has not renamed are withdrawn
   const [fromDefaults] = useState(() => !(initialRows && initialRows.length > 0) && live.length === 0)
   const withdrawn = fromDefaults && live.length > 0
-  const rows = stored.filter((r) => !(withdrawn && r.defaultKey && r.labelKey)).map((r) => labelled(r, t))
+  const hidden = (r: CategoryRow) => Boolean(withdrawn && r.defaultKey && r.labelKey)
+  const rows = stored.filter((r) => !hidden(r)).map((r) => labelled(r, t))
+  // the rows as the suggestions applied in this commit left them: every row's suggestion runs in
+  // its own effect, before the state they set is rendered
+  const latest = useRef(stored)
+  useLayoutEffect(() => {
+    latest.current = stored
+  })
   const [order, setOrder] = useState<string[]>(initialOrder ?? [])
   const [reordered, setReordered] = useState(Boolean(initialOrder && initialOrder.length > 0))
   const [drafts, setDrafts] = useState<Record<CategoryType, string>>({ expense: '', income: '' })
   const [pickingKey, setPickingKey] = useState<string | null>(null)
+  const [pickingExisting, setPickingExisting] = useState<Id | null>(null)
+  // icons picked for existing categories, kept apart so a refetch of the list never drops them
+  const [iconEdits, setIconEdits] = useState<Readonly<Record<Id, string>>>(() => initialIcons ?? {})
+  const iconOf = (c: ExistingCategory) => iconEdits[c.id] ?? c.icon
   // existing categories whose archived state differs from the server's
   const [flipped, setFlipped] = useState<ReadonlySet<Id>>(new Set())
   const isArchived = (c: ExistingCategory) => Boolean(c.archived) !== flipped.has(c.id)
-  const toggleArchived = (id: Id) =>
+  const toggleArchived = (id: Id) => {
     setFlipped((prev) => {
       const next = new Set(prev)
       if (!next.delete(id)) next.add(id)
       return next
     })
+    setIconEdits(({ [id]: _dropped, ...rest }) => rest)
+  }
   // a name still being typed is short on its way to valid, so its error waits for blur
   const [nameTouched, setNameTouched] = useState<ReadonlySet<string>>(new Set())
   const touch = (key: string) => setNameTouched((prev) => new Set(prev).add(key))
@@ -120,6 +135,16 @@ export function CategoriesStep({ existing, initialRows, initialOrder, onContinue
     setReordered(true)
   }
   const update = (key: string, patch: Partial<CategoryRow>) => setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+  // Two rows answered with the same icon in one batch would each see it taken by the other and
+  // both give it up, then both take it back: the row applied first keeps it, the other asks again.
+  // Only shown rows count; false when refused.
+  const applySuggested = (key: string, icon: string) => {
+    if (icon !== placeholderIcon && latest.current.some((r) => r.key !== key && !hidden(r) && r.icon === icon)) return false
+    const place = (list: CategoryRow[]) => list.map((r) => (r.key === key ? { ...r, icon } : r))
+    latest.current = place(latest.current)
+    setRows(place)
+    return true
+  }
   const remove = (key: string) => setRows((prev) => prev.filter((r) => r.key !== key))
 
   // a name the user already has as an archived category means that category: it is restored, not duplicated
@@ -167,10 +192,13 @@ export function CategoriesStep({ existing, initialRows, initialOrder, onContinue
     onContinue(sorted, reordered ? ids : undefined, withdrawn ? [] : offered, {
       archive: existing.filter((c) => !c.archived && finallyArchived(c)).map((c) => c.id),
       restore: existing.filter((c) => c.archived && !finallyArchived(c)).map((c) => c.id),
+      // an archived category keeps its icon
+      icons: existing.filter((c) => !finallyArchived(c) && iconOf(c) !== c.icon).map((c) => ({ id: c.id, icon: iconOf(c) })),
     })
   }
 
   const editing = rows.find((r) => r.key === pickingKey)
+  const editingExisting = existing.find((c) => c.id === pickingExisting && !isArchived(c))
 
   const handle = (name: string, props: SortableHandleProps) =>
     isCompact ? null : (
@@ -192,9 +220,20 @@ export function CategoriesStep({ existing, initialRows, initialOrder, onContinue
       return (
         <div className="flex items-center gap-3 bg-card px-3 py-2" data-testid="category-row" data-archived={off || undefined}>
           {handle(c.name, props)}
-          <span className={cn(rowTile, off && 'bg-muted text-muted-foreground')}>
-            <EntityIcon name={c.icon} className="text-lg" />
-          </span>
+          {off ? (
+            <span className={cn(rowTile, 'bg-muted text-muted-foreground')}>
+              <EntityIcon name={c.icon} className="text-lg" />
+            </span>
+          ) : (
+            <button
+              type="button"
+              className={cn(rowTile, 'hover:bg-primary/15')}
+              aria-label={t('onboarding.categories_step.icon_label')}
+              onClick={() => setPickingExisting(c.id)}
+            >
+              <EntityIcon name={iconOf(c)} className="text-lg" />
+            </button>
+          )}
           <span className={cn('min-w-0 flex-1 truncate px-1', off && 'text-muted-foreground')}>{c.name}</span>
           {off && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{t('onboarding.archived')}</span>}
           <Button
@@ -223,8 +262,9 @@ export function CategoriesStep({ existing, initialRows, initialOrder, onContinue
           name={row.name}
           type={row.type}
           enabled={!row.labelKey && !row.iconPicked}
+          exclude={[...rows.filter((r) => r.key !== row.key).map((r) => r.icon), ...existing.filter((c) => !finallyArchived(c)).map(iconOf)]}
           current={row.icon}
-          onApply={(icon) => update(row.key, { icon })}
+          onApply={(icon) => applySuggested(row.key, icon)}
         />
         <div className="flex items-center gap-3">
           {handle(row.name, props)}
@@ -320,8 +360,13 @@ export function CategoriesStep({ existing, initialRows, initialOrder, onContinue
       </StepFooter>
 
       <ResponsiveDialog
-        open={editing !== undefined}
-        onOpenChange={(o) => !o && setPickingKey(null)}
+        open={editing !== undefined || editingExisting !== undefined}
+        onOpenChange={(o) => {
+          if (!o) {
+            setPickingKey(null)
+            setPickingExisting(null)
+          }
+        }}
         title={t('onboarding.categories_step.icon_label')}
       >
         {editing && (
@@ -330,6 +375,16 @@ export function CategoriesStep({ existing, initialRows, initialOrder, onContinue
             onChange={(icon) => {
               update(editing.key, { icon, iconPicked: true })
               setPickingKey(null)
+            }}
+            aria-label={t('onboarding.categories_step.icon_label')}
+          />
+        )}
+        {editingExisting && (
+          <IconPicker
+            value={iconOf(editingExisting)}
+            onChange={(icon) => {
+              setIconEdits((prev) => ({ ...prev, [editingExisting.id]: icon }))
+              setPickingExisting(null)
             }}
             aria-label={t('onboarding.categories_step.icon_label')}
           />
@@ -353,6 +408,7 @@ export function CategoriesStepBody({ onDone, onSkip }: StepBodyProps) {
     <CategoriesStep
       existing={own.map((c) => ({ id: c.id, name: c.name, type: c.type, icon: c.icon, archived: c.isArchived === 1 }))}
       initialRows={day0.draft?.categoryRows}
+      initialIcons={day0.draft?.categoryIcons}
       initialOrder={day0.draft?.categoryOrder}
       pending={day0.pending || skipping}
       error={

@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 )
@@ -18,11 +20,25 @@ import (
 // service's own WithTx then nests as a SAVEPOINT/RELEASE so the outer rollback
 // cleanly undoes everything between tests with no reseed.
 type TxManager struct {
-	db *sql.DB
+	db       *sql.DB
+	postgres bool
 }
 
 func NewTxManager(db *sql.DB) *TxManager {
-	return &TxManager{db: db}
+	return &TxManager{db: db, postgres: isPostgresDriver(db)}
+}
+
+// isPostgresDriver tells the engines apart by the driver's package, because
+// TxManager is built from a bare *sql.DB at every call site.
+func isPostgresDriver(db *sql.DB) bool {
+	if db == nil {
+		return false
+	}
+	t := reflect.TypeOf(db.Driver())
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t != nil && strings.HasPrefix(t.PkgPath(), "github.com/jackc/pgx")
 }
 
 // DB returns the underlying *sql.DB. Intended for wiring (migrations, health
@@ -40,11 +56,17 @@ type txState struct {
 	mu     sync.Mutex
 	values map[any]any
 	hooks  []txHook
+	after  []afterHook
 }
 
 type txHook struct {
 	key any
 	fn  func(ctx context.Context) error
+}
+
+type afterHook struct {
+	key any
+	fn  func(ctx context.Context)
 }
 
 // TxValue returns the value attached to the active transaction under key,
@@ -87,6 +109,28 @@ func (m *TxManager) BeforeCommit(ctx context.Context, key any, fn func(ctx conte
 		}
 	}
 	st.hooks = append(st.hooks, txHook{key: key, fn: fn})
+	return true
+}
+
+// AfterCommit registers fn once per transaction per key; it runs right after
+// the outermost COMMIT succeeds, with the context the outermost WithTx was
+// given (no transaction in it), and never when the transaction rolls back.
+// Work started there sees the committed rows. It reports false when no
+// transaction is active. Rolling back a savepoint does not unregister it, so
+// fn must tolerate rows that were undone.
+func (m *TxManager) AfterCommit(ctx context.Context, key any, fn func(ctx context.Context)) bool {
+	st, ok := dbtxFromCtx(ctx)
+	if !ok {
+		return false
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for _, h := range st.after {
+		if h.key == key {
+			return true
+		}
+	}
+	st.after = append(st.after, afterHook{key: key, fn: fn})
 	return true
 }
 
@@ -224,6 +268,12 @@ func (m *TxManager) top(ctx context.Context, fn func(ctx context.Context) error)
 			return
 		}
 		committed = true
+		st.mu.Lock()
+		after := append([]afterHook(nil), st.after...)
+		st.mu.Unlock()
+		for _, h := range after {
+			h.fn(ctx)
+		}
 	}()
 
 	if err = fn(txCtx); err != nil {
@@ -274,4 +324,24 @@ func (m *TxManager) nested(ctx context.Context, st *txState, fn func(ctx context
 	// same counter and produces fresh savepoint names.
 	err = fn(ctx)
 	return err
+}
+
+// WithReadSnapshot runs fn in a read-only transaction whose reads all see one
+// snapshot: REPEATABLE READ on PostgreSQL; on SQLite a plain transaction,
+// where WAL pins the snapshot at the first read. fn must not write, and no
+// commit hooks run. Inside an existing transaction fn simply joins it.
+func (m *TxManager) WithReadSnapshot(ctx context.Context, fn func(ctx context.Context) error) error {
+	if _, ok := dbtxFromCtx(ctx); ok {
+		return fn(ctx)
+	}
+	var opts *sql.TxOptions
+	if m.postgres {
+		opts = &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
+	}
+	tx, err := m.db.BeginTx(ctx, opts)
+	if err != nil {
+		return fmt.Errorf("begin read snapshot: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	return fn(ctxWithDBTX(ctx, &txState{tx: tx}))
 }

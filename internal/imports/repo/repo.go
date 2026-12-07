@@ -27,6 +27,7 @@ type (
 	updateRunParams           = sqlitegen.UpdateImportRunParams
 	insertLinkParams          = sqlitegen.InsertImportTransactionLinkParams
 	linkByExternalKeyPs       = sqlitegen.GetImportTransactionLinkByExternalKeyParams
+	siblingLinksAIPs          = sqlitegen.ClearImportTransactionSiblingLinksAIParams
 	accountLinkRow            = sqlitegen.ImportAccountLink
 	insertAccountLinkParams   = sqlitegen.InsertImportAccountLinkParams
 	updateAccountLinkParams   = sqlitegen.UpdateImportAccountLinkParams
@@ -71,6 +72,8 @@ type querier interface {
 	InsertImportTransactionLink(ctx context.Context, db backend.DBTX, p insertLinkParams) error
 	GetImportTransactionLinkByExternalKey(ctx context.Context, db backend.DBTX, p linkByExternalKeyPs) (linkRow, error)
 	ListImportTransactionLinksByTransaction(ctx context.Context, db backend.DBTX, transactionID *string) ([]linkRow, error)
+	ClearImportTransactionLinksAssignedBy(ctx context.Context, db backend.DBTX, transactionID *string) error
+	ClearImportTransactionSiblingLinksAI(ctx context.Context, db backend.DBTX, p siblingLinksAIPs) error
 
 	GetImportSourceByUserProvider(ctx context.Context, db backend.DBTX, p sourceByUserProviderPs) (sourceRow, error)
 	ListImportSourcesByUser(ctx context.Context, db backend.DBTX, userID string) ([]sourceRow, error)
@@ -119,6 +122,7 @@ type querier interface {
 	ListImportSuggestionLinks(ctx context.Context, db backend.DBTX, suggestionID string) ([]suggestionLinkRow, error)
 	ListOpenImportSuggestionLinksByUser(ctx context.Context, db backend.DBTX, userID string) ([]suggestionLinkRow, error)
 	DeleteImportSuggestion(ctx context.Context, db backend.DBTX, id string) error
+	LockImportTransactionRow(ctx context.Context, db backend.DBTX, transactionID string) error
 	ListImportTransactionLinksByUser(ctx context.Context, db backend.DBTX, userID string) ([]linkRow, error)
 	ListImportTransactionLinksIntoUserAccounts(ctx context.Context, db backend.DBTX, userID string) ([]linkRow, error)
 }
@@ -353,7 +357,7 @@ func (r *Repo) InsertLink(ctx context.Context, l *model.ImportTransactionLink) e
 		ExternalAmount: l.ExternalAmount, ExternalCurrency: l.ExternalCurrency, ExternalPostedAt: l.ExternalPostedAt,
 		AppliedCategoryID: optionalID(l.AppliedCategoryID), AppliedPayeeID: optionalID(l.AppliedPayeeID),
 		AppliedTagID: optionalID(l.AppliedTagID), AppliedRuleID: optionalID(l.AppliedRuleID),
-		ImportedAt: l.ImportedAt,
+		ImportedAt: l.ImportedAt, AssignedBy: assignedByColumn(l.AssignedBy),
 	})
 }
 
@@ -368,6 +372,26 @@ func (r *Repo) GetLinkByExternalKey(ctx context.Context, sourceID vo.Id, externa
 		return nil, err
 	}
 	return linkFromRow(row)
+}
+
+// ClearAssignedByTransaction forgets who classified every link of the
+// transaction: the user has just edited it by hand.
+func (r *Repo) ClearAssignedByTransaction(ctx context.Context, transactionID vo.Id) error {
+	id := transactionID.String()
+	if err := r.rev.BumpWhere(ctx, "id = ? AND EXISTS (SELECT 1 FROM import_transaction_links WHERE transaction_id = transactions.id AND assigned_by = 'ai')", id); err != nil {
+		return err
+	}
+	return r.q.ClearImportTransactionLinksAssignedBy(ctx, r.db(ctx), &id)
+}
+
+// ClearSiblingAIMarks drops the 'ai' marker from the transaction's other
+// links: a rule has just written its classification through keepLinkID.
+func (r *Repo) ClearSiblingAIMarks(ctx context.Context, transactionID, keepLinkID vo.Id) error {
+	id, keep := transactionID.String(), keepLinkID.String()
+	if err := r.rev.BumpWhere(ctx, "id = ? AND EXISTS (SELECT 1 FROM import_transaction_links WHERE transaction_id = transactions.id AND id <> ? AND assigned_by = 'ai')", id, keep); err != nil {
+		return err
+	}
+	return r.q.ClearImportTransactionSiblingLinksAI(ctx, r.db(ctx), siblingLinksAIPs{TransactionID: &id, ID: keep})
 }
 
 func (r *Repo) ListLinksByTransaction(ctx context.Context, transactionID vo.Id) ([]model.ImportTransactionLink, error) {
@@ -402,6 +426,9 @@ func linkFromRow(row linkRow) (*model.ImportTransactionLink, error) {
 		ExternalPayee: row.ExternalPayee, ExternalDescription: row.ExternalDescription,
 		ExternalAmount: vo.NewDecimal(row.ExternalAmount).String(), ExternalCurrency: row.ExternalCurrency,
 		ExternalPostedAt: row.ExternalPostedAt, ImportedAt: row.ImportedAt,
+	}
+	if row.AssignedBy != nil {
+		l.AssignedBy = model.ImportAssignedBy(*row.AssignedBy)
 	}
 	for _, f := range []struct {
 		src *string
@@ -552,14 +579,17 @@ func (r *Repo) GetLink(ctx context.Context, id vo.Id) (*model.ImportTransactionL
 	return linkFromRow(row)
 }
 
-// UpdateLink moves isImported only when the link points at another transaction.
+// UpdateLink moves isImported only when the link points at another
+// transaction, and isAiAssigned when the link gains or loses the 'ai' marker,
+// which a rule re-stamp does without touching the transaction.
 func (r *Repo) UpdateLink(ctx context.Context, l *model.ImportTransactionLink) error {
 	stored, err := r.q.GetImportTransactionLinkByID(ctx, r.db(ctx), l.ID.String())
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	newTx := optionalID(l.TransactionID)
-	if !sameID(stored.TransactionID, newTx) {
+	switch {
+	case !sameID(stored.TransactionID, newTx):
 		for _, id := range []*string{stored.TransactionID, newTx} {
 			if id == nil {
 				continue
@@ -568,13 +598,30 @@ func (r *Repo) UpdateLink(ctx context.Context, l *model.ImportTransactionLink) e
 				return err
 			}
 		}
+	case newTx != nil && isAI(stored.AssignedBy) != (l.AssignedBy == model.ImportAssignedByAI):
+		if err := r.rev.BumpWhere(ctx, "id = ?", *newTx); err != nil {
+			return err
+		}
 	}
 	return r.q.UpdateImportTransactionLink(ctx, r.db(ctx), updateLinkParams{
 		RunID: optionalID(l.RunID), TransactionID: optionalID(l.TransactionID), Status: l.Status,
 		ExternalAmount: l.ExternalAmount, ExternalCurrency: l.ExternalCurrency,
 		AppliedCategoryID: optionalID(l.AppliedCategoryID), AppliedPayeeID: optionalID(l.AppliedPayeeID),
-		AppliedTagID: optionalID(l.AppliedTagID), AppliedRuleID: optionalID(l.AppliedRuleID), ID: l.ID.String(),
+		AppliedTagID: optionalID(l.AppliedTagID), AppliedRuleID: optionalID(l.AppliedRuleID), AssignedBy: assignedByColumn(l.AssignedBy),
+		ID: l.ID.String(),
 	})
+}
+
+func isAI(column *string) bool {
+	return column != nil && model.ImportAssignedBy(*column) == model.ImportAssignedByAI
+}
+
+func assignedByColumn(a model.ImportAssignedBy) *string {
+	if a == model.ImportAssignedByNone {
+		return nil
+	}
+	s := string(a)
+	return &s
 }
 
 func (r *Repo) ListLinksBySource(ctx context.Context, sourceID vo.Id) ([]model.ImportTransactionLink, error) {

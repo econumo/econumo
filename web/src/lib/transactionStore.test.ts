@@ -7,7 +7,7 @@ import { RELOAD_REVISION, STORE_TIMEOUT_MS, clearTransactions, deleteBuckets, lo
 const tx = (id: string, accountId: string): StoredTransaction => ({
   id, type: 'expense', accountId, accountRecipientId: null, amount: '1', amountRecipient: null,
   categoryId: null, description: '', payeeId: null, tagId: null, labelIds: [], date: '2026-10-01 00:00:00',
-  recurringId: null, isImported: 0, authorId: 'u1',
+  recurringId: null, isImported: 0, isAiAssigned: 0, authorId: 'u1',
 })
 
 const bucket = (accountId: string, revision = 1): Bucket => ({
@@ -28,9 +28,9 @@ afterEach(() => {
 })
 
 it('the buster combines the format, the app version and the build revision', () => {
-  expect(storeBuster()).toBe('1:1.0.0')
+  expect(storeBuster()).toBe('2:1.0.0')
   window.econumoConfig = { VERSION: '1.0.0', VERSION_REF: 'abc123' }
-  expect(storeBuster()).toBe('1:1.0.0+abc123')
+  expect(storeBuster()).toBe('2:1.0.0+abc123')
 })
 
 it('round-trips buckets', async () => {

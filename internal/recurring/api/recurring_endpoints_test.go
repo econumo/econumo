@@ -16,6 +16,8 @@ type recurringItem struct {
 	CategoryID    *string  `json:"categoryId"`
 	Description   string   `json:"description"`
 	LabelIds      []string `json:"labelIds"`
+	EndsAt        *string  `json:"endsAt"`
+	CompletedAt   *string  `json:"completedAt"`
 }
 
 type recurringList struct {

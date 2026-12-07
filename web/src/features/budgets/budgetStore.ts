@@ -4,7 +4,7 @@ import type { Id } from '@/api/types'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { budgetCurrentPeriod, currentPeriod } from './period'
 
-/** the reporting-tags folder exists only in rendering: no folder row stands behind
+/** the labels folder exists only in rendering: no folder row stands behind
  *  it, so its fold state is keyed by a reserved literal no element id (a UUID) can
  *  collide with; the table and the phone view share it */
 export type BudgetMode = 'budget' | 'plan'
@@ -43,7 +43,7 @@ function addMonthsToPeriod(period: string, delta: number): string {
 }
 
 interface BudgetPeriodState {
-  /** the view last opened, so the main menu's link returns to it */
+  /** the view last opened, so the main menu's link and `/` return to it; the Plan until one is opened */
   lastMode: BudgetMode
   setLastMode: (mode: BudgetMode) => void
   selectedDate: string
@@ -103,7 +103,7 @@ function toggleKey<K extends string>(map: Record<K, true>, key: K): Record<K, tr
 export const useBudgetPeriodStore = create<BudgetPeriodState>()(
   persist(
     (set, get) => ({
-      lastMode: 'budget',
+      lastMode: 'plan',
       setLastMode: (mode) => set({ lastMode: mode }),
       selectedDate: firstOfCurrentMonth(),
       setPeriod: (date) => {
@@ -160,7 +160,17 @@ export const useBudgetPeriodStore = create<BudgetPeriodState>()(
       planSumsShown: {},
       togglePlanSums: (key) => {
         trackEvent(METRICS.BUDGET_PLAN_TOGGLE_SUMS)
-        set((state) => ({ planSumsShown: toggleKey(state.planSumsShown, key) }))
+        // a line's Σ overrides its months' own Σ either way, so their choices go:
+        // otherwise a month toggled earlier would stay shown after the line hides
+        set((state) => {
+          const next = toggleKey(state.planSumsShown, key)
+          for (const k of Object.keys(next)) {
+            if (k.startsWith(`${key}@`)) {
+              delete next[k]
+            }
+          }
+          return { planSumsShown: next }
+        })
       },
       budgetFolds: {},
       toggleBudgetFold: (key) => set((state) => ({ budgetFolds: toggleKey(state.budgetFolds, key) })),

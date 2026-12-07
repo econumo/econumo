@@ -64,7 +64,7 @@ export function FailedWritesSection({ items }: { items: PendingOp[] }) {
     }
     const stored = op.kind === 'tx-delete' ? op.previous : transactions?.find((tx) => tx.id === op.txId)
     const row: TransactionDto | null =
-      stored ?? (op.kind !== 'tx-delete' && me ? { ...op.payload, author: me, recurringId: null, isImported: 0 } : null)
+      stored ?? (op.kind !== 'tx-delete' && me ? { ...op.payload, author: me, recurringId: null, isImported: 0, isAiAssigned: 0 } : null)
     if (!row) {
       return <span className="block px-4 py-3 text-sm">{op.kind === 'tx-delete' ? t('inbox.failed_writes.delete_generic') : kindNote(op)}</span>
     }

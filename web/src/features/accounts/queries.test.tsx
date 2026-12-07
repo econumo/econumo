@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
 import { server } from '@/test/msw'
 import { queryKeys } from '@/app/queryKeys'
-import { useAcceptAccountAccess, useAccounts, useCreateAccount, useDeclineAccountAccess, useDeleteAccount, useFolders, useLeaveSharedAccount, useUpdateAccount } from './queries'
+import { useAcceptAccountAccess, useAccounts, useCreateAccount, useDeclineAccountAccess, useDeleteAccount, useFolders, useGrantAccountAccess, useHideFolder, useLeaveSharedAccount, useMoveAccount, useReplaceFolder, useRevokeAccountAccess, useShowFolder, useUpdateAccount } from './queries'
 
 const wireOwner = { id: 'u1', avatar: '', name: 'Ada' }
 const wireUser = { id: 'u1', name: 'Ada', email: 'ada@example.test', avatar: 'face:emerald', options: [] }
@@ -251,4 +251,59 @@ it('useAccounts counts a waiting row dated tomorrow once midnight passes with th
 
   await act(async () => { await vi.advanceTimersByTimeAsync(31_000) })
   expect(result.current.data?.[0]?.balance).toBe('90.5')
+})
+
+it('moving accounts between folders and hiding or showing a folder refetch the low-balance warnings', async () => {
+  const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
+  server.use(
+    http.post('*/api/v1/account/move-account', () => ok({ items: [wireAccount] })),
+    http.post('*/api/v1/account/hide-folder', () => ok({})),
+    http.post('*/api/v1/account/show-folder', () => ok({})),
+    http.post('*/api/v1/account/replace-folder', () => ok({})),
+  )
+  const { queryClient, wrapper } = makeWrapper()
+  queryClient.setQueryData(queryKeys.accounts, [wireAccount])
+  queryClient.setQueryData(queryKeys.folders, [{ id: 'f1', name: 'General', position: 0, isVisible: 1 }])
+  const run = async (fire: () => void) => {
+    queryClient.setQueryData(queryKeys.notifications, [])
+    expect(queryClient.getQueryState(queryKeys.notifications)!.isInvalidated).toBe(false)
+    act(fire)
+    await waitFor(() => expect(queryClient.getQueryState(queryKeys.notifications)!.isInvalidated).toBe(true))
+  }
+
+  const move = renderHook(() => useMoveAccount(), { wrapper }).result
+  await run(() => move.current.mutate({ id: 'a-real', afterId: null, folderId: 'f1' }))
+  const hide = renderHook(() => useHideFolder(), { wrapper }).result
+  await run(() => hide.current.mutate('f1'))
+  const show = renderHook(() => useShowFolder(), { wrapper }).result
+  await run(() => show.current.mutate('f1'))
+  const replace = renderHook(() => useReplaceFolder(), { wrapper }).result
+  await run(() => replace.current.mutate({ id: 'f1', replaceId: 'f2' }))
+})
+
+it('sharing changes refetch the low-balance warnings (they decide who is warned)', async () => {
+  const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
+  server.use(
+    http.post('*/api/v1/account/delete-account', () => ok({})),
+    http.post('*/api/v1/account/accept-access', () => ok({})),
+    http.post('*/api/v1/account/grant-access', () => ok({})),
+    http.post('*/api/v1/account/revoke-access', () => ok({})),
+  )
+  const { queryClient, wrapper } = makeWrapper()
+  queryClient.setQueryData(queryKeys.accounts, [wireAccount, pendingAccount(1)])
+  const run = async (fire: () => void) => {
+    queryClient.setQueryData(queryKeys.notifications, [])
+    expect(queryClient.getQueryState(queryKeys.notifications)!.isInvalidated).toBe(false)
+    act(fire)
+    await waitFor(() => expect(queryClient.getQueryState(queryKeys.notifications)!.isInvalidated).toBe(true))
+  }
+
+  const leave = renderHook(() => useLeaveSharedAccount(), { wrapper }).result
+  await run(() => leave.current.mutate('a-pending'))
+  const accept = renderHook(() => useAcceptAccountAccess(), { wrapper }).result
+  await run(() => accept.current.mutate({ accountId: 'a-pending', folderId: 'f1' }))
+  const grant = renderHook(() => useGrantAccountAccess(), { wrapper }).result
+  await run(() => grant.current.mutate({ accountId: 'a-real', userId: 'u2', role: 'user' }))
+  const revoke = renderHook(() => useRevokeAccountAccess(), { wrapper }).result
+  await run(() => revoke.current.mutate({ accountId: 'a-real', userId: 'u2' }))
 })

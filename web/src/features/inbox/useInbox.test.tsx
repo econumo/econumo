@@ -198,6 +198,18 @@ it('counts due recurring templates, oldest first, and leaves future ones out', a
   expect(result.current.count).toBe(2)
 })
 
+it('leaves an overdue completed template out of the Due section and the count', async () => {
+  server.use(...coreHandlers({
+    recurring: [
+      template({ id: 'r-active', nextPaymentAt: daysFromNow(-2), completedAt: null }),
+      template({ id: 'r-done', nextPaymentAt: daysFromNow(-5), completedAt: daysFromNow(-1) }),
+    ],
+  }))
+  const { result } = renderHook(() => useInbox(), { wrapper: makeWrapper() })
+  await waitFor(() => expect(result.current.dueRecurring.map((r) => r.id)).toEqual(['r-active']))
+  expect(result.current.count).toBe(1)
+})
+
 it('is not loaded until the recurring list resolves', async () => {
   const wrapper = makeWrapper()
   server.use(...coreHandlers())
@@ -358,6 +370,7 @@ it('offline, a readonly user\'s never-loaded suggestion list does not raise the 
   queryClient.setQueryData(queryKeys.importQueue, { queued: [], skipped: [], failed: [] })
   queryClient.setQueryData(queryKeys.importSources, [])
   queryClient.setQueryData(queryKeys.user, { ...fixtureUser, accessLevel: 'readonly' })
+  queryClient.setQueryData(queryKeys.notifications, [])
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   server.use(...coreHandlers({ user: { ...fixtureUser, accessLevel: 'readonly' } }))
   act(() => onlineManager.setOnline(false))
@@ -365,6 +378,104 @@ it('offline, a readonly user\'s never-loaded suggestion list does not raise the 
     const { result } = renderHook(() => useInbox(), { wrapper })
     await new Promise((r) => setTimeout(r, 50))
     expect(result.current.importsOffline).toBe(false)
+  } finally {
+    act(() => onlineManager.setOnline(true))
+  }
+})
+
+const ruleSg = { id: 'sg1', matchField: 'external_payee', matchText: 'X', type: 'expense', categoryId: 'cat-food', payeeId: '', transactions: [] }
+const withOption = (name: string, value: string) => ({ ...fixtureUser, options: [...fixtureUser.options, { name, value }] })
+
+it('useInbox counts rule suggestions and hides them when ai_suggest_rules is 0', async () => {
+  window.econumoConfig = { IMPORT_SIMPLEFIN: true, AI_ENABLED: true }
+  server.use(...coreHandlers({ importSuggestions: [ruleSg] }))
+  const shown = renderHook(() => useInbox(), { wrapper: makeWrapper() })
+  await waitFor(() => expect(shown.result.current.suggestions.map((s) => s.id)).toEqual(['sg1']))
+  expect(shown.result.current.count).toBe(1)
+  shown.unmount()
+
+  server.use(...coreHandlers({ user: withOption('ai_suggest_rules', '0'), importSuggestions: [ruleSg] }))
+  const { result } = renderHook(() => useInbox(), { wrapper: makeWrapper() })
+  await waitFor(() => expect(result.current.isLoaded).toBe(true))
+  expect(result.current.suggestions).toEqual([])
+  expect(result.current.count).toBe(0)
+})
+
+it('hides rule suggestions from a user who opted out of AI', async () => {
+  window.econumoConfig = { IMPORT_SIMPLEFIN: true, AI_ENABLED: true }
+  server.use(...coreHandlers({ user: withOption('ai', '0'), importSuggestions: [ruleSg] }))
+  const { result } = renderHook(() => useInbox(), { wrapper: makeWrapper() })
+  await waitFor(() => expect(result.current.isLoaded).toBe(true))
+  expect(result.current.suggestions).toEqual([])
+  expect(result.current.count).toBe(0)
+})
+
+const lowBalance = (id: string) => ({
+  id, kind: 'low_balance', accountId: 'a1', accountName: 'Cash', currencyId: 'cur-usd', paymentKind: 'transaction',
+  paymentId: 't1', paymentDate: '2099-12-12', nameKind: 'payment', name: 'Rent', amount: '120.00', needed: '40.00',
+})
+
+it('low balance rows count in the badge', async () => {
+  const wrapper = makeWrapper()
+  server.use(...coreHandlers({
+    importQueue: { queued: [q('l1')], skipped: [], failed: [] },
+    notifications: [lowBalance('n1'), lowBalance('n2')],
+  }))
+  const { result } = renderHook(() => useInbox(), { wrapper })
+  await waitFor(() => expect(result.current.isLoaded).toBe(true))
+  expect(result.current.lowBalance.map((n) => n.id)).toEqual(['n1', 'n2'])
+  expect(result.current.count).toBe(1 + 2)
+})
+
+it('is not loaded until the low balance list resolves', async () => {
+  const wrapper = makeWrapper()
+  server.use(...coreHandlers())
+  server.use(http.get('*/api/v1/notification/get-notification-list', async () => {
+    await delay('infinite')
+    return HttpResponse.json({})
+  }))
+  const { result } = renderHook(() => useInbox(), { wrapper })
+  await new Promise((r) => setTimeout(r, 50))
+  expect(result.current.isLoaded).toBe(false)
+})
+
+it('retry refetches notifications', async () => {
+  const wrapper = makeWrapper()
+  let calls = 0
+  server.use(...coreHandlers())
+  server.use(http.get('*/api/v1/notification/get-notification-list', () => {
+    calls += 1
+    return HttpResponse.json({ success: false, message: 'boom', code: 0 }, { status: 500 })
+  }))
+  const { result } = renderHook(() => useInbox(), { wrapper })
+  await waitFor(() => expect(result.current.isLoaded).toBe(true))
+  await waitFor(() => expect(result.current.importsError).toBe(true))
+  const before = calls
+  result.current.retryImports()
+  await waitFor(() => expect(calls).toBeGreaterThan(before))
+})
+
+it('an older server without the notification route is no failure', async () => {
+  const wrapper = makeWrapper()
+  server.use(...coreHandlers())
+  server.use(http.get('*/api/v1/notification/get-notification-list', () => HttpResponse.json({ success: false, message: 'Not found', code: 0, errors: {} }, { status: 404 })))
+  const { result } = renderHook(() => useInbox(), { wrapper })
+  await waitFor(() => expect(result.current.isLoaded).toBe(true))
+  expect(result.current.importsError).toBe(false)
+  expect(result.current.lowBalance).toEqual([])
+})
+
+it('offline, a low balance list never loaded on this device reads as unavailable', async () => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient.setQueryData(queryKeys.importQueue, { queued: [], skipped: [], failed: [] })
+  queryClient.setQueryData(queryKeys.importSources, [])
+  queryClient.setQueryData(queryKeys.user, { ...fixtureUser, accessLevel: 'readonly' })
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  server.use(...coreHandlers({ user: { ...fixtureUser, accessLevel: 'readonly' } }))
+  act(() => onlineManager.setOnline(false))
+  try {
+    const { result } = renderHook(() => useInbox(), { wrapper })
+    await waitFor(() => expect(result.current.importsOffline).toBe(true))
   } finally {
     act(() => onlineManager.setOnline(true))
   }

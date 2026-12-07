@@ -36,7 +36,7 @@ const sharedAccount = {
 
 const tx = (over: Record<string, unknown>) => ({
   author: fixtureOwner, type: 'expense', accountRecipientId: null, amountRecipient: null, categoryId: null,
-  description: '', payeeId: null, tagId: null, labelIds: [], recurringId: null, isImported: 0, ...over,
+  description: '', payeeId: null, tagId: null, labelIds: [], recurringId: null, isImported: 0, isAiAssigned: 0, ...over,
 })
 
 // t-bank is the oldest and carries every classification; t-coffee and t-salary

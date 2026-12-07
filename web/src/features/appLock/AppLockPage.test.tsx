@@ -35,6 +35,7 @@ function renderPage() {
   queryClient.setQueryData(queryKeys.user, fixtureUser)
   const router = createMemoryRouter(
     [
+      { path: '/', element: <div>HOME</div> },
       { path: '/settings/profile/app-lock', element: <AppLockPage /> },
       { path: '/logout', element: <LogoutProbe /> },
     ],
@@ -45,6 +46,7 @@ function renderPage() {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
+  return router
 }
 
 async function configure(overrides: Parameters<typeof testConfig>[0] = {}) {
@@ -72,6 +74,18 @@ beforeEach(() => {
   vi.mocked(toast.error).mockClear()
   vi.mocked(hashSecret).mockClear()
   vi.mocked(checkSecret).mockClear()
+})
+
+afterEach(() => {
+  window.econumoConfig = {}
+})
+
+it('sends the desktop app home: it has no app lock', async () => {
+  window.econumoConfig = { APP_MODE: 'desktop' }
+  const router = renderPage()
+  expect(await screen.findByText('HOME')).toBeInTheDocument()
+  expect(screen.queryByRole('switch', { name: 'App lock' })).not.toBeInTheDocument()
+  expect(router.state.location.pathname).toBe('/')
 })
 
 it('turns the lock on after the PIN is typed twice, starting over on a mismatch', async () => {

@@ -1,14 +1,8 @@
 // Presentation helpers for the Security pages (sessions / personal tokens).
 
-// parseUtcDateTime parses the API's "YYYY-MM-DD HH:mm:ss" datetimes, which are
-// UTC (lib/datetime's parseDateTime treats them as LOCAL time — correct for
-// user-entered transaction dates, wrong for server-side token timestamps).
-export function parseUtcDateTime(s: string): Date {
-  const [datePart, timePart = '00:00:00'] = s.split(' ')
-  const [y, m, d] = datePart.split('-').map(Number)
-  const [hh, mm, ss] = timePart.split(':').map(Number)
-  return new Date(Date.UTC(y, m - 1, d, hh, mm, ss))
-}
+import { parseUtcDateTime } from '@/lib/datetime'
+
+export { parseUtcDateTime }
 
 // relativeTime renders "just now" / "5 minutes ago" / "3 days ago" for the
 // sessions list. Server touch-throttling makes sub-minute precision noise, so

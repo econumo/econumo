@@ -2,17 +2,32 @@ import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { v7 as uuidv7 } from 'uuid'
 import type { CurrentUserDto } from '@/api/dto/user'
-import { saveOnboardingAccounts, saveOnboardingCategories, saveOnboardingPlan, type AccountBalanceChange, type AccountCurrencyChange } from '@/api/onboarding'
+import {
+  saveOnboardingAccounts,
+  saveOnboardingCategories,
+  saveOnboardingPlan,
+  type AccountBalanceChange,
+  type AccountCurrencyChange,
+  type IconChange,
+} from '@/api/onboarding'
 import type { Id } from '@/api/types'
 import { queryKeys } from '@/app/queryKeys'
 import { useAccounts } from '@/features/accounts/queries'
 import { useUserData } from '@/features/user/queries'
+import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
+import { placeholderIcon } from '@/lib/icons'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { claimedElsewhere, finishImportStep, notUser } from './finishImport'
 import { emptyDraft, loadDraft, saveDraft, type AccountRow, type CategoryRow, type Day0Draft, type Day0Step } from './draft'
 
-export type CategoryReview = { archive: Id[]; restore: Id[] }
-export type AccountReview = { hide: Id[]; unhide: Id[]; currencies?: AccountCurrencyChange[]; balances?: AccountBalanceChange[] }
+export type CategoryReview = { archive: Id[]; restore: Id[]; icons?: IconChange[] }
+export type AccountReview = {
+  hide: Id[]
+  unhide: Id[]
+  currencies?: AccountCurrencyChange[]
+  balances?: AccountBalanceChange[]
+  icons?: IconChange[]
+}
 
 // The user query is answered by the step itself, so it is never refetched over that answer (notUser).
 
@@ -111,7 +126,7 @@ export function useDay0() {
     }
   }, [queryClient])
 
-  // `review` holds existing categories whose archived state the user flipped.
+  // `review` holds existing categories whose archived state the user flipped or whose icon they picked.
   const saveCategories = useCallback(
     async (rows: CategoryRow[], order?: string[], offered?: string[], review: CategoryReview = { archive: [], restore: [] }) => {
       let offeredDefaults: string[] = []
@@ -120,6 +135,7 @@ export function useDay0() {
         (d) => {
           d.categoryRows = rows
           d.categoryOrder = order ?? []
+          d.categoryIcons = Object.fromEntries((review.icons ?? []).map((c) => [c.id, c.icon]))
           d.offeredDefaults ??= offered ?? []
           offeredDefaults = d.offeredDefaults
         },
@@ -130,9 +146,11 @@ export function useDay0() {
             ...(order && order.length > 0 ? { order } : {}),
             ...(review.archive.length > 0 ? { archive: review.archive } : {}),
             ...(review.restore.length > 0 ? { restore: review.restore } : {}),
+            ...(review.icons && review.icons.length > 0 ? { icons: review.icons } : {}),
           }),
         (d, res) => {
           d.budgetId = res.budgetId || d.budgetId
+          delete d.categoryIcons
         },
       )
       if (!result) {
@@ -142,6 +160,8 @@ export function useDay0() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.budgets })
       void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
       void queryClient.invalidateQueries({ queryKey: queryKeys.budgetPlan })
+      // rows saved on the ring get their icon from the server shortly after
+      if (rows.some((r) => r.icon === placeholderIcon)) scheduleIconRefresh(queryClient, 'category', placeholderIcon)
       if (order && order.length > 0) {
         trackEvent(METRICS.CATEGORY_ORDER_LIST)
       }
@@ -156,6 +176,7 @@ export function useDay0() {
         offered: offeredDefaults.length,
         archived: review.archive.length,
         restored: review.restore.length,
+        iconChanged: review.icons?.length ?? 0,
       })
     },
     [runStep, queryClient],
@@ -172,6 +193,7 @@ export function useDay0() {
           d.rows = rows
           d.extraCurrencyIds = extraCurrencyIds
           d.mainCurrencyId = mainCurrencyId
+          d.accountIcons = Object.fromEntries((review.icons ?? []).map((c) => [c.id, c.icon]))
         },
         (id) =>
           saveOnboardingAccounts({
@@ -183,9 +205,11 @@ export function useDay0() {
             ...(review.unhide.length > 0 ? { unhide: review.unhide } : {}),
             ...(review.currencies && review.currencies.length > 0 ? { currencies: review.currencies } : {}),
             ...(review.balances && review.balances.length > 0 ? { balances: review.balances } : {}),
+            ...(review.icons && review.icons.length > 0 ? { icons: review.icons } : {}),
           }),
         (d, res) => {
           d.budgetId = res.budgetId || d.budgetId
+          delete d.accountIcons
         },
       )
       if (!result) {
@@ -193,6 +217,7 @@ export function useDay0() {
       }
       // accounts, folders, visible currencies, the profile currency and the budget all moved
       void queryClient.invalidateQueries({ predicate: notUser })
+      if (fresh.some((r) => r.icon === placeholderIcon)) scheduleIconRefresh(queryClient, 'account', placeholderIcon)
       const selected = new Set([mainCurrencyId, ...extraCurrencyIds, ...rows.map((r) => r.currencyId)])
       trackEvent(METRICS.ONBOARDING_ACCOUNTS_COMPLETE, {
         accounts: fresh.length,
@@ -201,6 +226,7 @@ export function useDay0() {
         shown: review.unhide.length,
         currencyChanged: review.currencies?.length ?? 0,
         balanceChanged: review.balances?.length ?? 0,
+        iconChanged: review.icons?.length ?? 0,
       })
     },
     [runStep, queryClient],

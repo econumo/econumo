@@ -7,21 +7,35 @@ import type { MouseEvent } from 'react'
 // carry-over lead-in; the others are fixed.
 // right padding = a small button's own (px-2.5), so the last column ends under the header's Configure
 export const LINE = 'group/line flex items-center gap-2 pr-2.5 pl-2 sm:gap-3'
-export const NAME_COL = 'flex min-w-0 flex-1 items-center gap-2'
+// --name-floor: the least a name keeps before the figures get shorter (set by the Budget view)
+export const NAME_COL = 'flex min-w-[var(--name-floor,0px)] flex-1 items-center gap-2'
 export const FIRST_COL = 'hidden min-w-24 shrink-0 items-baseline justify-end gap-1.5 text-right tabular-nums sm:flex'
-export const SECOND_COL = 'flex w-20 shrink-0 justify-end text-right tabular-nums sm:w-24'
+// the second and third columns are at least their old fixed width, wider when an amount needs it
+// (useColumnWidths measures --budget-col-2/3 across the table, so the lines keep one edge)
+export const SECOND_COL = 'budget-col-2 flex w-[max(var(--budget-col-2,0px),5rem)] shrink-0 justify-end text-right tabular-nums sm:w-[max(var(--budget-col-2,0px),6rem)]'
 // every figure, dash and heading in the last column sits inset by a pill's own padding,
 // so plain values line up with the digits inside the Available / folder-sum pills
-export const THIRD_COL = 'flex w-20 shrink-0 justify-end pr-2 text-right tabular-nums sm:w-28 [&>[data-pill]]:-mr-2'
+export const THIRD_COL = 'budget-col-3 flex w-[max(var(--budget-col-3,0px),5rem)] shrink-0 justify-end pr-2 text-right tabular-nums sm:w-[max(var(--budget-col-3,0px),7rem)] [&>[data-pill]]:-mr-2'
 /** The Plan grid reuses the lines with one figure column per month instead of the
  *  Budget view's three fixed ones. */
 export type LineLayout =
   | { kind: 'budget' }
-  /** crosshairCol: the selected cell's column, highlighted on every line (-1 = none) */
+  /** crosshairCol: the clicked or selected column, highlighted on every line (-1 = none) */
+  /** crosshairRow: the clicked or selected line's crosshair key (null = none) */
   /** months / monthLabels: the visible months and their names, for per-month controls */
-  | { kind: 'plan'; cols: number; selectedCol: number; crosshairCol?: number; months?: string[]; monthLabels?: string[] }
+  | { kind: 'plan'; cols: number; selectedCol: number; crosshairCol?: number; crosshairRow?: string | null; months?: string[]; monthLabels?: string[] }
 export const LineLayoutContext = createContext<LineLayout>({ kind: 'budget' })
 export const useLineLayout = () => useContext(LineLayoutContext)
+
+/** A Plan line's crosshair hooks: the key a click on the line reports, and the row
+ *  mark while it is the crosshair's row. Nothing in the Budget view. */
+export function rowCrosshair(layout: LineLayout, key: string): { attrs: Record<string, string | undefined>; className: string } {
+  if (layout.kind !== 'plan') {
+    return { attrs: {}, className: '' }
+  }
+  const on = layout.crosshairRow === key
+  return { attrs: { 'data-crosshair-row': key, 'data-crosshair': on ? 'row' : undefined }, className: on ? ` ${PLAN_CROSSHAIR}` : '' }
+}
 // The Plan grid's line: no gap and no vertical padding, so each month's cells stack
 // edge to edge and the selected month's tint reads as one unbroken column. Its
 // horizontal padding is LINE's, which planVisibleCount measures as PLAN_LINE_PADDING_PX.

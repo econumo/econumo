@@ -88,6 +88,12 @@ ON CONFLICT (id) DO UPDATE SET
     is_archived = excluded.is_archived,
     updated_at  = excluded.updated_at;
 
+-- name: ReplaceBudgetEnvelopeIcon :execrows
+-- A compare-and-set on the icon: an envelope whose icon changed since it was
+-- read is left alone, and nothing is written.
+UPDATE budgets_envelopes SET icon = $1, updated_at = $2
+WHERE id = $3 AND budget_id = $4 AND icon = $5;
+
 -- name: DeleteBudgetEnvelope :exec
 DELETE FROM budgets_envelopes WHERE id = $1;
 

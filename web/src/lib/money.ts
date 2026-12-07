@@ -63,3 +63,18 @@ export function moneyFormat(
   }
   return result
 }
+
+const compactFormats = new Map<string, Intl.NumberFormat>()
+
+/** "371.4B": an amount shortened for a column too narrow for it, in the reader's language;
+ *  `digits` 0 for the shortest form ("371B") */
+export function compactAmount(amount: number | string, lang: string, digits = 1): string {
+  const key = `${lang}|${digits}`
+  let format = compactFormats.get(key)
+  if (!format) {
+    format = new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: digits })
+    compactFormats.set(key, format)
+  }
+  // a decimal string is formatted as it is: a float could round it across a boundary
+  return format.format(typeof amount === 'string' ? (amount as `${number}`) : amount)
+}

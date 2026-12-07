@@ -17,6 +17,9 @@ func (s *Service) SkipRecurringTransaction(ctx context.Context, userID vo.Id, re
 	}
 	var rt *model.RecurringTransaction
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if lerr := s.repo.LockRow(ctx, id); lerr != nil {
+			return lerr
+		}
 		var gerr error
 		rt, gerr = s.repo.GetByID(ctx, id)
 		if gerr != nil {
@@ -24,6 +27,9 @@ func (s *Service) SkipRecurringTransaction(ctx context.Context, userID vo.Id, re
 		}
 		if aerr := s.checkWriteAccess(ctx, userID, rt.AccountID); aerr != nil {
 			return aerr
+		}
+		if rt.IsCompleted() {
+			return errCompleted()
 		}
 		rt.Advance(s.clock.Now())
 		if serr := s.repo.Save(ctx, rt); serr != nil {

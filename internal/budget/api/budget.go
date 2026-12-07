@@ -121,7 +121,8 @@ func (h *Handlers) GetBudget(w http.ResponseWriter, r *http.Request) {
 // @Param    categoryId    query string false "Category id"
 // @Param    tagId         query string false "Tag id"
 // @Param    envelopeId    query string false "Envelope id"
-// @Param    labelId       query string false "Label id (reporting label)"
+// @Param    reportRow     query boolean false "Actual transactions for a report row, optionally restricted by labelId"
+// @Param    labelId       query string false "Label id"
 // @Param    uncategorized query boolean false "Uncategorized bucket (mutually exclusive with categoryId)"
 // @Param    transfers     query boolean false "Transfers across the budget boundary (mutually exclusive with every other selector)"
 // @Param    income        query boolean false "Income of categoryId or envelopeId (exactly one), or with uncategorized the income Uncategorized row; composes with nothing else"
@@ -140,6 +141,7 @@ func (h *Handlers) GetTransactionList(w http.ResponseWriter, r *http.Request) {
 	req := model.BudgetTransactionListRequest{
 		BudgetId:      q.Get("budgetId"),
 		PeriodStart:   q.Get("periodStart"),
+		ReportRow:     boolQuery(q.Get("reportRow")),
 		CategoryId:    optQuery(q.Get("categoryId")),
 		TagId:         optQuery(q.Get("tagId")),
 		EnvelopeId:    optQuery(q.Get("envelopeId")),

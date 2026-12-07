@@ -2,6 +2,8 @@ package repo
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	pgsqlgen "github.com/econumo/econumo/internal/infra/storage/sqlc/gen/pgsql"
@@ -17,6 +19,22 @@ func (pgsqlQuerier) GetRecurringTransactionByID(ctx context.Context, db backend.
 		return rtRow{}, err
 	}
 	return rtRow(row), nil
+}
+
+func (pgsqlQuerier) LockRecurringTransactionRow(ctx context.Context, db backend.DBTX, id string) error {
+	_, err := pgsqlgen.New(db).LockRecurringTransactionRow(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	return err
+}
+
+func (pgsqlQuerier) LockRecurringTransactionRowForDelete(ctx context.Context, db backend.DBTX, id string) error {
+	_, err := pgsqlgen.New(db).LockRecurringTransactionRowForDelete(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	return err
 }
 
 func (pgsqlQuerier) UpsertRecurringTransaction(ctx context.Context, db backend.DBTX, arg upsertParams) error {

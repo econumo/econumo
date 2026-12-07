@@ -567,7 +567,7 @@ it('posting a recurring template: regular add dialog + date prefill, submits to 
   const wireRecurringDto: RecurringDto = {
     id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '42.5', categoryId: 'cat-food', payeeId: null, tagId: null, labelIds: [], description: 'rent',
-    schedule: 'monthly', nextPaymentAt: `${dueDay} 00:00:00`,
+    schedule: 'monthly', nextPaymentAt: `${dueDay} 00:00:00`, endsAt: null, completedAt: null,
   }
   let createCalled = false
   let postBody: Record<string, unknown> | undefined
@@ -862,7 +862,7 @@ it('the inline create dialog picks the label kind and attaches the new label', a
 
   await screen.findByRole('heading', { name: 'Edit transaction' })
   // the button only appears once the user query resolves (canChangeAccountData)
-  await user.click(await screen.findByRole('button', { name: 'Add tag' }))
+  await user.click(await screen.findByRole('button', { name: 'Add tag or label' }))
   // reporting is the default kind, so the dialog needs no kind click
   await user.type(await screen.findByLabelText('Name'), 'Books')
   await user.click(screen.getByRole('button', { name: 'Create' }))
@@ -877,8 +877,8 @@ it('the inline create dialog picks the label kind and attaches the new label', a
 })
 
 it('a rejected inline create shows the server message and keeps the dialog open', async () => {
-  // both kinds share one name namespace, so creating a reporting tag named
-  // after an existing budget tag is rejected by the server, not by this form
+  // both kinds share one name namespace, so creating a label named
+  // after an existing tag is rejected by the server, not by this form
   server.use(
     http.post('*/api/v1/label/create-label', () =>
       HttpResponse.json(
@@ -892,7 +892,7 @@ it('a rejected inline create shows the server message and keeps the dialog open'
   useUiStore.getState().openTransactionModal({ transaction: wireTxEcho() as unknown as TransactionDto })
 
   await screen.findByRole('heading', { name: 'Edit transaction' })
-  await user.click(await screen.findByRole('button', { name: 'Add tag' }))
+  await user.click(await screen.findByRole('button', { name: 'Add tag or label' }))
   await user.type(await screen.findByLabelText('Name'), 'vacation')
   await user.click(screen.getByRole('button', { name: 'Create' }))
 
@@ -909,7 +909,7 @@ it('posting a template sends the chips the user actually left checked', async ()
   const wireRecurringWithLabels: RecurringDto = {
     id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '42.5', categoryId: 'cat-food', payeeId: null, tagId: null, labelIds: ['label1'],
-    description: 'rent', schedule: 'monthly', nextPaymentAt: '2026-07-05 00:00:00',
+    description: 'rent', schedule: 'monthly', nextPaymentAt: '2026-07-05 00:00:00', endsAt: null, completedAt: null,
   }
   server.use(...coreHandlers({ labels: [...fixtureLabels, wireLabel()] }))
   let postBody: Record<string, unknown> | undefined
@@ -1539,7 +1539,7 @@ describe('offline', () => {
     await screen.findByRole('heading', { name: 'Edit transaction' })
     // the user query decides the "+" online; wait on a settled picker instead
     await screen.findByRole('combobox', { name: 'Category' })
-    expect(screen.queryByRole('button', { name: 'Add tag' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add tag or label' })).toBeNull()
 
     await user.click(screen.getByRole('combobox', { name: 'Category' }))
     expect(await screen.findByPlaceholderText('Search')).toBeInTheDocument()
@@ -1555,7 +1555,7 @@ describe('offline', () => {
     const template: RecurringDto = {
       id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
       amount: '42.5', categoryId: 'cat-food', payeeId: null, tagId: null, labelIds: [],
-      description: 'rent', schedule: 'monthly', nextPaymentAt: '2026-07-05 00:00:00',
+      description: 'rent', schedule: 'monthly', nextPaymentAt: '2026-07-05 00:00:00', endsAt: null, completedAt: null,
     }
     useUiStore.getState().openTransactionModal({ postRecurring: template })
     expect(await screen.findByRole('button', { name: 'Add' })).toBeDisabled()

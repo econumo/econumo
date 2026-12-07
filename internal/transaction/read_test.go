@@ -136,3 +136,47 @@ func TestGetAccountTransactionList_ProvidedButUnparsableIdsReturnNothing(t *test
 		t.Fatalf("items = %d, revisions = %v, want none", len(res.Items), res.Revisions)
 	}
 }
+
+// isAiAssigned follows the import links: any link the AI classified marks the
+// row, a rule's or a plain import does not, on both list endpoints.
+func TestTransactionLists_IsAiAssigned(t *testing.T) {
+	db := dbtest.NewSQLite(t)
+	f := fixture.New(t, db)
+	userID := f.User(fixture.User{})
+	acct := f.Account(fixture.Account{UserID: userID})
+	byAI := f.Transaction(fixture.Transaction{UserID: userID, AccountID: acct, SpentAt: "2024-04-01 10:00:00"})
+	byRule := f.Transaction(fixture.Transaction{UserID: userID, AccountID: acct, SpentAt: "2024-04-02 10:00:00"})
+	byHand := f.Transaction(fixture.Transaction{UserID: userID, AccountID: acct, SpentAt: "2024-04-03 10:00:00"})
+	src := f.ImportSource(fixture.ImportSource{UserID: userID, Name: "Bank"})
+	f.ImportTransactionLink(fixture.ImportTransactionLink{SourceID: src, ExternalAccountID: "acc", ExternalTransactionID: "e1", TransactionID: byAI})
+	f.ImportTransactionLink(fixture.ImportTransactionLink{SourceID: src, ExternalAccountID: "acc", ExternalTransactionID: "e2", TransactionID: byAI, AssignedBy: "ai"})
+	f.ImportTransactionLink(fixture.ImportTransactionLink{SourceID: src, ExternalAccountID: "acc", ExternalTransactionID: "e3", TransactionID: byRule, AssignedBy: "rule"})
+
+	want := map[string][2]int{byAI: {1, 1}, byRule: {1, 0}, byHand: {0, 0}}
+	svc := newReadService(t, db)
+	ctx := context.Background()
+	list, err := svc.GetTransactionList(ctx, mustID(t, userID), model.TransactionListRequest{AccountId: acct})
+	if err != nil {
+		t.Fatalf("GetTransactionList: %v", err)
+	}
+	if len(list.Items) != len(want) {
+		t.Fatalf("items = %d, want %d", len(list.Items), len(want))
+	}
+	for _, it := range list.Items {
+		if got := [2]int{it.IsImported, it.IsAiAssigned}; got != want[it.Id] {
+			t.Errorf("get-transaction-list %s: imported, ai = %v, want %v", it.Id, got, want[it.Id])
+		}
+	}
+	byAccount, err := svc.GetAccountTransactionList(ctx, mustID(t, userID), model.AccountTransactionListRequest{})
+	if err != nil {
+		t.Fatalf("GetAccountTransactionList: %v", err)
+	}
+	if len(byAccount.Items) != len(want) {
+		t.Fatalf("account items = %d, want %d", len(byAccount.Items), len(want))
+	}
+	for _, it := range byAccount.Items {
+		if got := [2]int{it.IsImported, it.IsAiAssigned}; got != want[it.Id] {
+			t.Errorf("get-account-transaction-list %s: imported, ai = %v, want %v", it.Id, got, want[it.Id])
+		}
+	}
+}

@@ -12,25 +12,25 @@ function renderChips(chips: ClassificationChip[]) {
 
 const byName = (name: string) => screen.getByRole('checkbox', { name: new RegExp(name) })
 
-// A transaction carries ONE budget tag but any number of reporting tags, so the
-// selected reporting chips are the ones that pile up. The budget tag keeps the
-// solid fill (it is the single, deliberate choice); reporting tags get a
+// A transaction carries ONE tag but any number of labels, so the
+// selected label chips are the ones that pile up. The tag keeps the
+// solid fill (it is the single, deliberate choice); labels get a
 // quieter treatment so a handful of them stop competing with the dialog's own
 // actions.
 const solidFill = (cls: string) => cls.split(/\s+/).includes('bg-primary')
 
-it('gives a selected budget tag the solid fill', () => {
+it('gives a selected tag the solid fill', () => {
   renderChips([chip({ checked: true })])
   expect(solidFill(byName('Italy 2026').className)).toBe(true)
 })
 
-it('keeps a selected reporting tag quieter than a selected budget tag', () => {
+it('keeps a selected label quieter than a selected tag', () => {
   renderChips([
     chip({ checked: true }),
     chip({ kind: 'label', id: 'lb1', name: 'Doggo', icon: 'label', checked: true }),
   ])
   const reporting = byName('Doggo').className
-  // solid for the budget tag beside it, a quiet tint for this one
+  // solid for the tag beside it, a quiet tint for this one
   expect(solidFill(byName('Italy 2026').className)).toBe(true)
   expect(solidFill(reporting)).toBe(false)
   expect(reporting).toContain('bg-primary/10')

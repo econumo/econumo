@@ -30,6 +30,16 @@ export async function skipRecurring(id: Id): Promise<RecurringDto> {
   return response.data.data.item
 }
 
+export async function completeRecurring(id: Id): Promise<RecurringDto> {
+  const response = await api.post<Envelope<{ item: RecurringDto }>>(apiUrl('/api/v1/recurring/complete-recurring-transaction'), { id })
+  return response.data.data.item
+}
+
+export async function uncompleteRecurring(id: Id): Promise<RecurringDto> {
+  const response = await api.post<Envelope<{ item: RecurringDto }>>(apiUrl('/api/v1/recurring/uncomplete-recurring-transaction'), { id })
+  return response.data.data.item
+}
+
 export async function postRecurring(payload: PostRecurringPayload): Promise<PostRecurringResult> {
   const response = await api.post<Envelope<PostRecurringResult>>(apiUrl('/api/v1/recurring/post-recurring-transaction'), payload)
   return response.data.data

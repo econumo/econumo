@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureAccounts, fixtureUser } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
@@ -32,6 +32,11 @@ function TransactionsMounted() {
   return null
 }
 
+function LogoutRoute() {
+  const { state } = useLocation()
+  return <div>LOGOUT ROUTE<span data-testid="logout-state">{state ? JSON.stringify(state) : ''}</span></div>
+}
+
 function mockViewport(compact: boolean) {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches: query.includes('1023') ? compact : false,
@@ -50,7 +55,7 @@ function renderPage(retry: boolean | number = false) {
       { path: '/settings/budgets', element: <div>BUDGETS PAGE</div> },
       { path: '/settings/data', element: <div>DATA PAGE</div> },
       { path: '/settings/apple-wallet', element: <div>WALLET PAGE</div> },
-      { path: '/logout', element: <div>LOGOUT ROUTE</div> },
+      { path: '/logout', element: <LogoutRoute /> },
     ],
     { initialEntries: ['/settings'] },
   )
@@ -483,8 +488,8 @@ describe('Clear cache and reload', () => {
     }
     server.events.on('request:start', record)
     onTestFinished(() => server.events.removeListener('request:start', record))
-    const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
-    onTestFinished(() => offline.mockRestore())
+    onlineManager.setOnline(false)
+    onTestFinished(() => onlineManager.setOnline(true))
 
     await user.click(screen.getByRole('button', { name: 'Clear cache and reload' }))
     expect(await screen.findByText("You're offline. Clear the cache and reload when you're back online.")).toBeInTheDocument()
@@ -500,8 +505,9 @@ describe('Clear cache and reload', () => {
     const queryClient = renderPage()
     await waitFor(() => expect(queryClient.getQueryState(queryKeys.transactions)?.status).toBe('success'))
     await waitFor(() => expect(queryClient.isFetching()).toBe(0))
-    onlineManager.setOnline(false)
     onTestFinished(() => onlineManager.setOnline(true))
+    // the connection drops right after the reload's online check
+    vi.mocked(trackEvent).mockImplementationOnce(() => onlineManager.setOnline(false))
     const row = screen.getByRole('button', { name: 'Clear cache and reload' })
     await user.click(row)
     await waitFor(() => expect(queryClient.getQueryState(queryKeys.transactions)?.fetchStatus).toBe('paused'))
@@ -515,4 +521,51 @@ it('has no Debts entry: debts are reached from their budget row', async () => {
 
   expect(await screen.findByRole('link', { name: /^Budgets/ })).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: /Debts/ })).toBeNull()
+})
+
+it('hides Apple Wallet when the server turns it off', async () => {
+  window.econumoConfig = { IMPORT_APPLE_WALLET: false }
+  renderPage()
+  expect(await screen.findByText('Import rules')).toBeInTheDocument()
+  expect(screen.queryByText('Apple Wallet')).not.toBeInTheDocument()
+})
+
+describe('desktop mode', () => {
+  beforeEach(() => {
+    window.econumoConfig = { APP_MODE: 'desktop' }
+    sessionStorage.setItem('econumo.desktopKey', 'key-1')
+  })
+
+  afterEach(() => {
+    sessionStorage.clear()
+  })
+
+  it('keeps the normal "Log out" control and dialog', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    expect(screen.queryByRole('button', { name: 'Switch user' })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Log out' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Log out' })
+    expect(within(dialog).getByText('Are you sure you want to log out?')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Log out' }))
+    expect(await screen.findByText('LOGOUT ROUTE')).toBeInTheDocument()
+  })
+
+  it('has no Shared access row: every profile is already connected', async () => {
+    renderPage()
+    expect(await screen.findByText('Accounts')).toBeInTheDocument()
+    expect(screen.queryByText('Shared access')).not.toBeInTheDocument()
+  })
+
+  it('without the desktop key it still reads "Log out", and still hides Shared access', async () => {
+    sessionStorage.clear()
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByText('Accounts')).toBeInTheDocument()
+    expect(screen.queryByText('Shared access')).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Log out' }))
+    await user.click(await screen.findByRole('button', { name: 'Log out' }))
+    expect(await screen.findByText('LOGOUT ROUTE')).toBeInTheDocument()
+    expect(screen.getByTestId('logout-state')).toBeEmptyDOMElement()
+  })
 })

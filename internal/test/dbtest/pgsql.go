@@ -14,8 +14,12 @@ package dbtest
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	neturl "net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -39,9 +43,13 @@ func NewPostgres(t testing.TB) *DB {
 		t.Skipf("dbtest: %s not set — skipping PostgreSQL engine test", PgsqlURLEnv)
 	}
 
+	schema := pgSchemaName(t.Name())
 	// Use the production opener (pgx, simple protocol) so the engine-parity suite
 	// exercises the exact driver + protocol mode the server runs.
-	raw, err := pgsql.OpenDB(url)
+	// search_path is a startup parameter of every connection, not a SET on the
+	// first one: database/sql replaces a connection that a cancelled query
+	// broke, and a replacement without it would query the public schema.
+	raw, err := pgsql.OpenDB(withSearchPath(url, schema))
 	if err != nil {
 		t.Fatalf("dbtest: open postgres: %v", err)
 	}
@@ -49,19 +57,13 @@ func NewPostgres(t testing.TB) *DB {
 		_ = raw.Close()
 		t.Fatalf("dbtest: ping postgres (%s): %v", PgsqlURLEnv, err)
 	}
-	// Pin to one connection so the session-level search_path sticks for every
-	// statement this test issues.
+	// One connection, as on SQLite: the suites are written against it.
 	raw.SetMaxOpenConns(1)
 
-	schema := pgSchemaName(t.Name())
 	ctx := context.Background()
 	if _, err := raw.ExecContext(ctx, fmt.Sprintf(`DROP SCHEMA IF EXISTS %q CASCADE; CREATE SCHEMA %q`, schema, schema)); err != nil {
 		_ = raw.Close()
 		t.Fatalf("dbtest: create schema %s: %v", schema, err)
-	}
-	if _, err := raw.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-		_ = raw.Close()
-		t.Fatalf("dbtest: set search_path %s: %v", schema, err)
 	}
 	t.Cleanup(func() {
 		_, _ = raw.ExecContext(context.Background(), fmt.Sprintf(`DROP SCHEMA IF EXISTS %q CASCADE`, schema))
@@ -72,6 +74,17 @@ func NewPostgres(t testing.TB) *DB {
 		t.Fatalf("dbtest: migrate postgres: %v", err)
 	}
 	return &DB{Raw: raw, TX: backend.NewTxManager(raw), Engine: "postgresql"}
+}
+
+// withSearchPath adds search_path to a URL or keyword/value connection string.
+func withSearchPath(dsn, schema string) string {
+	if u, err := neturl.Parse(dsn); err == nil && (u.Scheme == "postgres" || u.Scheme == "postgresql") {
+		q := u.Query()
+		q.Set("search_path", strconv.Quote(schema))
+		u.RawQuery = q.Encode()
+		return u.String()
+	}
+	return dsn + " search_path='" + strconv.Quote(schema) + "'"
 }
 
 func toMigrationsPg(files []migrations.File) []migrate.Migration {
@@ -87,9 +100,13 @@ func pgSchemaName(testName string) string {
 	r := strings.NewReplacer("/", "_", " ", "_", "-", "_", ".", "_")
 	name := strings.ToLower(r.Replace(testName))
 	// Keep it within Postgres' 63-char identifier limit, prefixed for clarity.
+	// A cut name ends in a hash of the whole one: subtests sharing a long
+	// prefix would otherwise share a schema and clobber each other in parallel.
 	const prefix = "test_"
 	if len(name) > 63-len(prefix) {
-		name = name[:63-len(prefix)]
+		sum := sha256.Sum256([]byte(name))
+		suffix := "_" + hex.EncodeToString(sum[:])[:8]
+		name = name[:63-len(prefix)-len(suffix)] + suffix
 	}
 	return prefix + name
 }

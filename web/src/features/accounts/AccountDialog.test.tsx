@@ -344,7 +344,7 @@ describe('icon suggestion', () => {
   let posted: Record<string, unknown> | undefined
 
   beforeEach(() => {
-    window.econumoConfig = { AI_ENABLED: true }
+    window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
     asked = []
     posted = undefined
     server.use(

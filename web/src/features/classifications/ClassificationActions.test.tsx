@@ -86,7 +86,7 @@ const cases: {
     deleteBody: { id: 't1' }, candidates: ['work'], excluded: ['vacation', 'partner tag', 'health'],
   },
   {
-    type: 'label', item: labels[0], module: 'label', deleteTitle: 'Delete tag?',
+    type: 'label', item: labels[0], module: 'label', deleteTitle: 'Delete label?',
     deleteBody: { id: 'l1' }, candidates: ['sport'], excluded: ['health', 'partner label', 'vacation'],
   },
 ]

@@ -1,11 +1,16 @@
-import { NavLink, Outlet } from 'react-router'
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { isRegistrationAllowed } from '@/lib/config'
+import { hasDesktopProfiles } from '@/lib/desktopKey'
 import { RouterPage } from '@/app/router-pages'
 import { AuthFrame } from './AuthFrame'
 
 export function LoginLayout() {
   const { t } = useTranslation()
+  const location = useLocation()
+  if (hasDesktopProfiles()) {
+    return <Navigate to={{ pathname: RouterPage.PROFILES, search: location.search }} replace />
+  }
   const registerEnabled = isRegistrationAllowed()
   // segmented control: the inactive tab sits on the gray track, so it reads as
   // "the other option" instead of blending into the form below

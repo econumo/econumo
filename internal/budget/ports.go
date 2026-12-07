@@ -11,6 +11,13 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
+// CreatedIcons hears of an envelope created on the placeholder icon. It is
+// called inside the create's transaction with the budget's owner; the
+// implementation acts only once that transaction commits.
+type CreatedIcons interface {
+	EnvelopeCreated(ctx context.Context, ownerID, budgetID, id vo.Id)
+}
+
 // Connections reports whether two users hold a connection link — the
 // precondition for sharing a budget (grant-access may only target a connected
 // user). Satisfied by the connection feature at wiring time.
@@ -43,7 +50,7 @@ type AccountLookup interface {
 	// accept-access membership seeding.
 	OwnedLiveAccountIDs(ctx context.Context, userID vo.Id) ([]vo.Id, error)
 	// OwnedAccountIDs returns every account the user OWNS, soft-deleted
-	// ones included; net worth drops the deleted ones itself.
+	// ones included: their history still belongs in the user's reports.
 	OwnedAccountIDs(ctx context.Context, userID vo.Id) ([]vo.Id, error)
 	// AvailableAccountIDs returns the accounts the user owns or that are
 	// shared with them.
@@ -67,6 +74,12 @@ type MetadataLookup interface {
 	CategoriesByOwners(ctx context.Context, userIDs []vo.Id) ([]model.CategoryMeta, error)
 	TagsByOwners(ctx context.Context, userIDs []vo.Id) ([]model.TagMeta, error)
 	PayeesByOwners(ctx context.Context, userIDs []vo.Id) ([]model.PayeeMeta, error)
+	// The ByIDs forms resolve whichever of the ids exist, whoever owns them
+	// (a partner writes with their own categories on a shared account);
+	// unknown ids are simply absent from the result.
+	CategoriesByIDs(ctx context.Context, ids []vo.Id) ([]model.CategoryMeta, error)
+	TagsByIDs(ctx context.Context, ids []vo.Id) ([]model.TagMeta, error)
+	PayeesByIDs(ctx context.Context, ids []vo.Id) ([]model.PayeeMeta, error)
 }
 
 // Convertor is the currency convertor port; the currency feature's convertor
@@ -88,7 +101,7 @@ type AverageRateLookup interface {
 	BaseCurrencyID(ctx context.Context) (vo.Id, error)
 }
 
-// TransactionLabels resolves the reporting labels attached to a set of
+// TransactionLabels resolves the labels attached to a set of
 // transactions. The budget's own transaction rows join category/payee/tag
 // only; labels are many-per-transaction, so they come from a separate batch
 // lookup over the transaction feature's join table.

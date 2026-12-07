@@ -20,15 +20,15 @@ function history(): DailyListEntry[] {
       { kind: 'separator' as const, day, label: 'date' as const },
       ...Array.from({ length: 10 }, (_, row) => ({
         kind: 'transaction' as const,
-        transaction: { ...fixtureTransactions[0], type: 'expense' as const, id: `${day}-${row}`, date: `${day} 12:00:00`, isInFuture: false, labelIds: [], recurringId: null, isImported: 0 as const },
+        transaction: { ...fixtureTransactions[0], type: 'expense' as const, id: `${day}-${row}`, date: `${day} 12:00:00`, isInFuture: false, labelIds: [], recurringId: null, isImported: 0 as const, isAiAssigned: 0 as const },
       })),
     ]
   }).flat()
 }
 
-function renderHistory(entries = history(), anchorIndex = 0) {
+function renderHistory(entries = history(), anchorIndex = 0, initialIndex?: number) {
   return render(
-    <TransactionHistory entries={entries} anchorIndex={anchorIndex} ready>
+    <TransactionHistory entries={entries} anchorIndex={anchorIndex} initialIndex={initialIndex} ready>
       {(entry) => entry.kind === 'separator'
         ? <span>{entry.day}</span>
         : <span data-testid={`row-${entry.transaction.id}`}>{entry.transaction.date}</span>}
@@ -269,7 +269,7 @@ it('aligns a sparse oldest month at the top instead of letting the browser clamp
   const entries = history().slice(0, 221)
   entries.push(
     { kind: 'separator', day: '2010-01-15', label: 'date' },
-    { kind: 'transaction', transaction: { ...fixtureTransactions[0], id: 'oldest', type: 'expense', date: '2010-01-15 12:00:00', isInFuture: false, labelIds: [], recurringId: null, isImported: 0 } },
+    { kind: 'transaction', transaction: { ...fixtureTransactions[0], id: 'oldest', type: 'expense', date: '2010-01-15 12:00:00', isInFuture: false, labelIds: [], recurringId: null, isImported: 0, isAiAssigned: 0 } },
   )
   renderHistory(entries)
   const container = screen.getByTestId('transaction-history')
@@ -379,4 +379,17 @@ it('tracks every timeline jump with how it was made, but not plain scrolling or 
   await user.click(marker)
   await user.click(screen.getByRole('button', { name: 'Back to today' }))
   expect(methods()).toEqual(['drag', 'click', 'keyboard', 'picker', 'today'])
+})
+
+it('starts at the asked-for entry instead of today, and Back to today still returns to the anchor', async () => {
+  const user = userEvent.setup()
+  // entry 550 is the separator of the 51st month back: August 2022
+  renderHistory(history(), 0, 550)
+  expect(document.querySelector('[data-history-index="550"]')).toBeInTheDocument()
+  expect(document.querySelector('[data-history-index="0"]')).not.toBeInTheDocument()
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'August 2022')
+  await user.click(screen.getByRole('button', { name: 'Jump to month' }))
+  await user.click(screen.getByRole('button', { name: 'Back to today' }))
+  expect(document.querySelector('[data-history-index="0"]')).toBeInTheDocument()
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'October 2026')
 })

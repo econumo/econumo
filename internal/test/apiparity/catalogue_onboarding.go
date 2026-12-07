@@ -1,5 +1,7 @@
 package apiparity
 
+import "strings"
+
 func init() {
 	// The harness has no AI provider, so every valid suggest-icon answers icon
 	// "" (a read: a readonly user is answered too). apply-suggested-icon writes
@@ -12,10 +14,13 @@ func init() {
 		return []Call{
 			{Label: "suggest-icon-category", Method: "GET", Path: path + "?kind=category&name=Mortgage&type=expense", Auth: "owner"},
 			{Label: "suggest-icon-account", Method: "GET", Path: path + "?kind=account&name=Revolut&currency=EUR", Auth: "owner"},
+			{Label: "suggest-icon-envelope", Method: "GET", Path: path + "?kind=envelope&name=Housing&exclude=home,house", Auth: "owner"},
+			{Label: "suggest-icon-exclude", Method: "GET", Path: path + "?kind=category&name=Rent&type=expense&exclude=house,,rocket_ship", Auth: "owner"},
 			{Label: "suggest-icon-readonly", Method: "GET", Path: path + "?kind=account&name=Cash", Auth: "readonly"},
 			{Label: "err:suggest-icon-no-kind", Method: "GET", Path: path + "?name=Mortgage", Auth: "owner"},
 			{Label: "err:suggest-icon-bad-kind", Method: "GET", Path: path + "?kind=payee&name=Mortgage", Auth: "owner"},
 			{Label: "err:suggest-icon-blank-name", Method: "GET", Path: path + "?kind=category&name=%20%20", Auth: "owner"},
+			{Label: "err:suggest-icon-too-many-excluded", Method: "GET", Path: path + "?kind=category&name=Rent&exclude=" + strings.Repeat("x,", 256) + "x", Auth: "owner"},
 			{Label: "err:suggest-icon-bad-type", Method: "GET", Path: path + "?kind=category&name=Mortgage&type=transfer", Auth: "owner"},
 			// The fixture's Food category shows icon "i".
 			{Label: "apply-suggested-icon-stale", Method: "POST", Path: apply, Auth: "owner", Body: map[string]any{"categoryId": CatFood, "icon": "restaurant", "expectedIcon": "home"}},

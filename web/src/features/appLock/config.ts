@@ -1,3 +1,4 @@
+import { isDesktop } from '@/lib/config'
 import { getSessionUserId, getToken } from '@/lib/storage'
 import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY } from './keys'
 
@@ -118,9 +119,11 @@ export function clearConfig(): void {
 }
 
 // Fails closed: a session that has not recorded its user yet still locks. Only
-// setToken, which knows both ids, ever deletes another user's config.
+// setToken, which knows both ids, ever deletes another user's config. The
+// desktop app has no app lock: one stored by an earlier build is ignored, as
+// nothing there could remove it.
 export function activeConfig(): AppLockConfig | null {
-  if (getToken() === null) {
+  if (getToken() === null || isDesktop()) {
     return null
   }
   const config = readConfig()

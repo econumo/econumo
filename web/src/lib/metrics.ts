@@ -4,7 +4,7 @@ import { analyticsAllowed } from './analyticsPreference'
 import { authMethods } from './analyticsAuthMethods'
 import { profileAttributes } from './analyticsProfile'
 import { storedThemePreference } from './theme'
-import { getInstanceId, getVersion, locale } from './config'
+import { getInstanceId, getVersion, isDesktop, isProductAnalyticsBuild, locale } from './config'
 import { hasToken } from './storage'
 
 // Collector event names derive from these via analyticsEventName(), so a
@@ -14,6 +14,10 @@ export const METRICS = {
   USER_LOGIN: 'appUserLogin',
   USER_LOGOUT: 'appUserLogout',
   USER_REGISTRATION: 'appUserRegistration',
+  PROFILE_CREATE: 'appProfileCreate',
+  PROFILE_OPEN: 'appProfileOpen',
+  PASSWORD_SET: 'appPasswordSet',
+  PASSWORD_REMOVE: 'appPasswordRemove',
   USER_UPDATE_NAME: 'appUserUpdateName',
   USER_UPDATE_AVATAR: 'appUserUpdateAvatar',
   USER_UPDATE_PASSWORD: 'appUserUpdatePassword',
@@ -22,7 +26,13 @@ export const METRICS = {
   USER_UPDATE_ANALYTICS: 'appUserUpdateAnalytics',
   USER_ANALYTICS_SETTINGS_OPEN: 'appUserAnalyticsSettingsOpen',
   USER_UPDATE_AI: 'appUserUpdateAi',
+  USER_AI_SUGGESTIONS_UPDATE: 'appUserAiSuggestionsUpdate',
   USER_AI_SETTINGS_OPEN: 'appUserAiSettingsOpen',
+  USER_AI_INFO_OPEN: 'appUserAiInfoOpen',
+  NOTIFICATION_SETTINGS_UPDATE: 'appNotificationSettingsUpdated',
+  NOTIFICATION_CHANNEL_CONNECT: 'appNotificationChannelConnected',
+  NOTIFICATION_CHANNEL_DISCONNECT: 'appNotificationChannelDisconnected',
+  NOTIFICATION_DISMISS: 'appNotificationDismissed',
   CURRENCY_CREATE: 'appCurrencyCreate',
   CURRENCY_UPDATE: 'appCurrencyUpdate',
   CURRENCY_DELETE: 'appCurrencyDelete',
@@ -41,6 +51,7 @@ export const METRICS = {
   ONBOARDING_STEP_SKIP: 'appOnboardingStepSkip',
   ICON_SUGGESTION_APPLIED: 'appIconSuggestionApplied',
   ONBOARDING_CONNECT_OPEN: 'appOnboardingConnectOpen',
+  DESKTOP_AI_TOKEN_CREATE: 'appDesktopAiTokenCreate',
   USER_UPDATE_DEFAULT_BUDGET: 'appUserUpdateDefaultBudget',
   USER_UPDATE_LANGUAGE: 'appUserUpdateLanguage',
   USER_REMIND_PASSWORD: 'appUserRemindPassword',
@@ -141,6 +152,8 @@ export const METRICS = {
   BUDGET_TRANSACTIONS_OPEN: 'appBudgetTransactionsOpen',
   BUDGET_UPDATE_COMMENT: 'appBudgetUpdateComment',
   BUDGET_DELETE_COMMENT: 'appBudgetDeleteComment',
+  RECURRING_COMPLETE: 'appRecurringComplete',
+  RECURRING_UNCOMPLETE: 'appRecurringUncomplete',
   TAG_CREATE: 'appTagCreate',
   TAG_UPDATE: 'appTagUpdate',
   TAG_ORDER_LIST: 'appTagOrderList',
@@ -158,11 +171,15 @@ export const METRICS = {
   TRANSACTION_DATE_SELECT: 'appTransactionDateSelect',
   TRANSACTION_DRAFT_RESTORE: 'appTransactionDraftRestore',
   TRANSACTION_DELETE: 'appTransactionDelete',
+  TRANSACTION_NOTE_LINK_OPEN: 'appTransactionNoteLinkOpen',
   TRANSACTION_MOVE: 'appTransactionMove',
   TRANSACTION_IMPORT: 'appTransactionImport',
   TRANSACTION_IMPORT_FAIL: 'appTransactionImportFail',
   TRANSACTION_IMPORT_OPEN: 'appTransactionImportOpen',
   TRANSACTION_IMPORT_CLOSE: 'appTransactionImportClose',
+  TRANSACTION_IMPORT_AI_GUESS: 'appTransactionImportAiGuess',
+  TRANSACTION_IMPORT_LOOKS_WRONG: 'appTransactionImportLooksWrong',
+  TRANSACTION_IMPORT_CHANGE_ANSWER: 'appTransactionImportChangeAnswer',
   TRANSACTION_EXPORT: 'appTransactionExport',
   WRITE_QUEUED: 'appWriteQueued',
   WRITE_RETRIED: 'appWriteRetried',
@@ -217,9 +234,19 @@ export const METRICS = {
   REPORTS_TAB_CLOSE: 'appReportsTabClose',
   REPORTS_TAB_DUPLICATE: 'appReportsTabDuplicate',
   REPORTS_TAB_MOVE: 'appReportsTabMove',
+  REPORTS_SPENDING_SORT: 'appReportsSpendingSort',
+  REPORTS_SPENDING_VIEW: 'appReportsSpendingView',
+  REPORTS_SPENDING_EXPAND: 'appReportsSpendingExpand',
+  REPORTS_SPENDING_MODE: 'appReportsSpendingMode',
   REPORTS_CHANGE_SCOPE: 'appReportsChangeScope',
   REPORTS_CHANGE_PERIOD: 'appReportsChangePeriod',
+  REPORTS_CHANGE_STEP: 'appReportsChangeStep',
+  REPORTS_CHANGE_SIDE: 'appReportsChangeSide',
+  REPORTS_CHANGE_LABELS: 'appReportsChangeLabels',
+  REPORTS_CHANGE_GROUP_BY: 'appReportsChangeGroupBy',
+  REPORTS_SELECT_ROW: 'appReportsSelectRow',
   REPORTS_DRILL_DOWN: 'appReportsDrillDown',
+  REPORTS_CASHFLOW_VIEW: 'appReportsCashflowView',
   REPORTS_NETWORTH_EXPAND: 'appReportsNetworthExpand',
   REPORTS_NETWORTH_RANGE: 'appReportsNetworthRange',
   REPORTS_SUGGEST: 'appReportsSuggest',
@@ -293,7 +320,8 @@ export function deploymentKind(hostname: string = currentHostname()): 'cloud' | 
 // them in its link's URL fragment — which no server ever receives — as one
 // base64url-encoded JSON value: {u: $user_id, g: $group_id, n: $group_name},
 // the group only when this instance has one. Nothing ("") when analytics is
-// off for this user or there is no user: the portal then reports nothing.
+// off for this user or this build, or there is no user: the portal then
+// reports nothing.
 //
 // Takes the raw id from the caller's user data rather than reading the
 // analytics wrapper's identity, which is only set once get-user-data has
@@ -302,7 +330,7 @@ export function deploymentKind(hostname: string = currentHostname()): 'cloud' | 
 export function billingAnalyticsFragment(userId: string | undefined, analyticsOption: string | null): string {
   // Both opt-out records: the user's own option (authoritative, from the same
   // user data) and the device mirror, so either one alone keeps it off.
-  if (!userId || analyticsOption === '0' || !analyticsAllowed()) {
+  if (!isProductAnalyticsBuild() || !userId || analyticsOption === '0' || !analyticsAllowed()) {
     return ''
   }
   const payload: Record<string, string> = { u: analyticsUserId(userId) }
@@ -320,7 +348,7 @@ export function trackEvent(metric: Metric, eventData: Record<string, unknown> = 
   if (!metric) {
     return
   }
-  if (!analyticsAllowed()) {
+  if (!isProductAnalyticsBuild() || !analyticsAllowed()) {
     return
   }
   // Nothing outside an authenticated session (login/register page views, the
@@ -346,6 +374,7 @@ export function trackEvent(metric: Metric, eventData: Record<string, unknown> = 
   setAnalyticsContext({
     $app_version: getVersion(),
     $platform: 'web',
+    app_mode: isDesktop() ? 'desktop' : 'server',
     $host: analyticsHost(),
     $app_locale: locale(),
     deployment: deploymentKind(),

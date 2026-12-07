@@ -17,7 +17,7 @@ var _ = model.CreateLabelResult{}
 // CreateLabel handles POST /api/v1/label/create-label (auth).
 //
 // @Summary     Create a label
-// @Description Creates a reporting label for the authenticated user. Idempotent on the request id; the name must be unique among the user's labels.
+// @Description Creates a label for the authenticated user. Idempotent on the request id; the name must be unique among the user's labels.
 // @Tags        Label
 // @Accept      json
 // @Produce     json

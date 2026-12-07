@@ -30,6 +30,8 @@ export interface TransactionDto extends CreateTransactionDto {
   recurringId: Id | null
   /** 1 when at least one import link points at this transaction (server-owned; 0/1 like isArchived). */
   isImported: 0 | 1
+  /** 1 while an import link says the AI set the category and payee (server-owned; 0/1). */
+  isAiAssigned: 0 | 1
   /** Position within the day on accountId / accountRecipientId: fractional
       keys compared as text, the higher listed first. Server-owned; absent from
       a server that predates them. */

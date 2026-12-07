@@ -108,6 +108,7 @@ type fakeTxns struct {
 	builder       *fixture.Builder
 	created       []model.CreateTransactionRequest
 	updated       []model.UpdateTransactionRequest
+	updatedBy     []vo.Id
 	replaced      []model.UpdateTransactionRequest
 	candidates    []*model.Transaction
 	fail          error
@@ -249,18 +250,23 @@ func (f *fakeTxns) UpdateTransactionReplacingLabels(ctx context.Context, _ vo.Id
 }
 
 // UpdateTransaction is the labels-preserving update: it writes the
-// classification columns and leaves the label rows alone.
-func (f *fakeTxns) UpdateTransaction(ctx context.Context, _ vo.Id, req model.UpdateTransactionRequest) (*model.UpdateTransactionResult, error) {
+// classification columns and the description and leaves the label rows alone.
+func (f *fakeTxns) UpdateTransaction(ctx context.Context, userID vo.Id, req model.UpdateTransactionRequest) (*model.UpdateTransactionResult, error) {
 	f.updated = append(f.updated, req)
+	f.updatedBy = append(f.updatedBy, userID)
 	if f.failUpdateAt > 0 && len(f.updated) == f.failUpdateAt {
 		return nil, errors.New("update failed")
 	}
 	// the real update-transaction pins the request's Idempotency-Key
 	reqctx.PinIdempotency(ctx)
+	description := ""
+	if req.Description != nil {
+		description = *req.Description
+	}
 	q := f.db.TX.Querier(ctx)
 	if _, err := q.ExecContext(ctx, f.db.Rebind(
-		`UPDATE transactions SET category_id = ?, payee_id = ?, tag_id = ? WHERE id = ?`),
-		optID(req.CategoryId), optID(req.PayeeId), optID(req.TagId), req.Id); err != nil {
+		`UPDATE transactions SET category_id = ?, payee_id = ?, tag_id = ?, description = ? WHERE id = ?`),
+		optID(req.CategoryId), optID(req.PayeeId), optID(req.TagId), description, req.Id); err != nil {
 		return nil, err
 	}
 	return &model.UpdateTransactionResult{}, nil
@@ -304,6 +310,10 @@ type fakeEntities struct {
 	// cancellation), which every caller must handle without leaving
 	// half-finished state behind (e.g. a sync run stuck at "running").
 	err error
+	// created holds the payees the AI job created in the database: listed
+	// only while their row exists, so a create rolled back with its row's
+	// savepoint is gone again, as from the real lister.
+	created map[string]*dbtest.DB
 }
 
 func newFakeEntities() *fakeEntities {
@@ -311,6 +321,13 @@ func newFakeEntities() *fakeEntities {
 		categories: map[vo.Id][]model.ImportNamed{}, payees: map[vo.Id][]model.ImportNamed{},
 		tags: map[vo.Id][]model.ImportNamed{}, labels: map[vo.Id][]model.ImportNamed{},
 	}
+}
+
+func (f *fakeEntities) trackCreated(id string, db *dbtest.DB) {
+	if f.created == nil {
+		f.created = map[string]*dbtest.DB{}
+	}
+	f.created[id] = db
 }
 
 func (f *fakeEntities) add(m map[vo.Id][]model.ImportNamed, owner vo.Id, id, name string) {
@@ -323,8 +340,24 @@ func (f *fakeEntities) CategoriesByOwner(_ context.Context, o vo.Id) ([]model.Im
 	}
 	return rememberNames(f.categories[o]), nil
 }
-func (f *fakeEntities) PayeesByOwner(_ context.Context, o vo.Id) ([]model.ImportNamed, error) {
-	return rememberNames(f.payees[o]), nil
+func (f *fakeEntities) PayeesByOwner(ctx context.Context, o vo.Id) ([]model.ImportNamed, error) {
+	list := f.payees[o]
+	if len(f.created) > 0 {
+		list = nil
+		for _, p := range f.payees[o] {
+			if db, ok := f.created[p.ID]; ok {
+				var n int
+				if err := db.TX.Querier(ctx).QueryRowContext(ctx, db.Rebind(`SELECT COUNT(*) FROM payees WHERE id = ?`), p.ID).Scan(&n); err != nil {
+					return nil, err
+				}
+				if n == 0 {
+					continue
+				}
+			}
+			list = append(list, p)
+		}
+	}
+	return rememberNames(list), nil
 }
 func (f *fakeEntities) TagsByOwner(_ context.Context, o vo.Id) ([]model.ImportNamed, error) {
 	return f.tags[o], nil
@@ -363,6 +396,8 @@ type harness struct {
 	lim      *limiter
 	f        *fixture.Builder
 	db       *dbtest.DB
+	payees   *fakePayees
+	facts    imports.OwnerFacts
 }
 
 // setup builds a harness with rate limiting disabled (nil limiter — see
@@ -459,16 +494,38 @@ func TestIngest_MappedCardCreatesTransaction(t *testing.T) {
 		t.Fatalf("created = %+v", h.txns.created)
 	}
 	req := h.txns.created[0]
-	if req.AccountId != acct1 || req.Type != "expense" || req.Amount.String() != vo.NewDecimal("4.75").String() || req.Date != "2026-08-20 10:42:03" || req.Description == nil || *req.Description != "Blue Bottle" || req.Id == "" {
+	if req.AccountId != acct1 || req.Type != "expense" || req.Amount.String() != vo.NewDecimal("4.75").String() || req.Date != "2026-08-20 10:42:03" || req.Id == "" {
 		t.Errorf("create request = %+v", req)
 	}
+	if req.Description == nil || *req.Description != "Blue Bottle" {
+		t.Errorf("an unclassified tap keeps the merchant text as its description: %+v", req.Description)
+	}
 	links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
-	if len(links) != 1 || links[0].Status != model.ImportLinkStatusLinked || links[0].TransactionID == nil {
+	if len(links) != 1 || links[0].Status != model.ImportLinkStatusLinked || links[0].TransactionID == nil || links[0].ExternalPayee != "Blue Bottle" {
 		t.Fatalf("ledger = %+v", links)
 	}
 	// the exact key is now seen: re-delivery with a fresh payload hash is a duplicate at the ledger
 	if again := ingest(t, h, `{"account":"Apple Card","payee":"Blue Bottle","amount":"4.75","currency":"USD","occurredAt":"2026-08-20T10:42:03-07:00","eventId":"evt-1","type":"expense"}`); again.Status != model.ImportIngestStatusDuplicate {
 		t.Errorf("re-delivery = %+v", again)
+	}
+}
+
+func TestIngest_TapWithARulePayeeHasNoDescription(t *testing.T) {
+	h := setup(t)
+	uid := vo.MustParseId(userA)
+	payee := h.f.Payee(fixture.Payee{UserID: userA, Name: "Blue Bottle"})
+	h.entities.add(h.entities.payees, uid, payee, "Blue Bottle")
+	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchValue: "blue bottle", PayeeID: payee})
+	h.mapCard(t, "Apple Card")
+	if res := ingest(t, h, tap); res.Status != model.ImportIngestStatusCreated {
+		t.Fatalf("status = %s", res.Status)
+	}
+	req := h.txns.created[0]
+	if req.PayeeId == nil || *req.PayeeId != payee {
+		t.Fatalf("the rule must set the payee: %+v", req)
+	}
+	if req.Description != nil {
+		t.Errorf("the payee already names the merchant, got description %q", *req.Description)
 	}
 }
 

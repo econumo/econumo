@@ -32,7 +32,7 @@ interface TagDialogProps {
   /** creating on behalf of a caller who will attach the row to something (a
    *  transaction, a recurring template) rather than just adding it to a list */
   onCreated?: (kind: ClassificationKind, item: { id: string }) => void
-  /** create only this kind, with no budget/reporting choice */
+  /** create only this kind, with no tag/label choice */
   fixedKind?: ClassificationKind
 }
 

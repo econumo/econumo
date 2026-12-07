@@ -2,7 +2,7 @@ import type { Id } from '../types'
 import type { AccountDto } from './account'
 import type { CreateTransactionDto, TransactionDto, TransactionType } from './transaction'
 
-export type RecurringSchedule = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly'
+export type RecurringSchedule = 'weekly' | 'biweekly' | 'monthly' | 'bimonthly' | 'quarterly' | 'yearly'
 
 export interface CreateRecurringDto {
   id: Id
@@ -18,6 +18,8 @@ export interface CreateRecurringDto {
   description: string
   schedule: RecurringSchedule
   nextPaymentAt: string
+  /** last payment date; null = no end. Update always sends it (omitting keeps the stored one) */
+  endsAt: string | null
   /** create only: an existing transaction the template is made FROM — the
       backend links it to the new template (its recurringId) in the same write */
   sourceTransactionId?: Id
@@ -25,6 +27,7 @@ export interface CreateRecurringDto {
 
 export interface RecurringDto extends CreateRecurringDto {
   ownerUserId: Id
+  completedAt: string | null
 }
 
 /** labelIds is optional here, and absent differs from empty:

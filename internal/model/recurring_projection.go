@@ -21,9 +21,15 @@ const maxProjectedOccurrences = 1000
 // occurrences the schedule would have produced between it and today are
 // dropped, not repeated.
 func ProjectOccurrences(rt *RecurringTransaction, today, until time.Time) []RecurringOccurrence {
+	if rt.IsCompleted() {
+		return nil
+	}
 	var out []RecurringOccurrence
 	cur := rt.NextPaymentAt
 	for i := 0; i < maxProjectedOccurrences; i++ {
+		if rt.EndsAt != nil && !sameOrBeforeDay(cur, *rt.EndsAt) {
+			break
+		}
 		overdue := cur.Before(today)
 		filed := cur
 		if overdue {

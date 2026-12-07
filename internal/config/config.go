@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -22,12 +23,24 @@ import (
 
 // Config is the fully-resolved application configuration.
 type Config struct {
+	// Mode is ECONUMO_MODE: ModeServer (default) or ModeDesktop, the
+	// single-user local app (see ApplyDesktopMode).
+	Mode string
+	// AppleWalletDisabled has no environment variable: desktop mode sets it
+	// because Apple Wallet pushes need a server reachable from the phone.
+	AppleWalletDisabled bool
+	// DesktopExecutable is set by cmd/desktop, never from the environment.
+	DesktopExecutable string
+	// DesktopKey is set by cmd/desktop per launch, never from the environment.
+	DesktopKey string
+
 	// Database
 	DatabaseURL    string // DSN passed to the selected Backend; its scheme picks the engine
 	DatabaseDriver string // "sqlite" | "postgresql" — DERIVED from DatabaseURL's scheme
 
 	// Econumo behavior
 	CurrencyBase      string // default "USD"
+	AutoConnect       bool   // ECONUMO_AUTO_CONNECT: every new user is connected to every active user
 	AllowRegistration bool   // ECONUMO_ALLOW_REGISTRATION: self-service sign-up (password and provider); with password login disabled it governs provider sign-up only
 	// PasswordLoginDisabled is ECONUMO_PASSWORD_LOGIN=false: no email+password
 	// sign-in, registration or recovery. Inverted so a zero Config keeps passwords on.
@@ -70,6 +83,11 @@ type Config struct {
 	BillingURL string                  // ECONUMO_BILLING_URL: payment portal; empty disables billing
 	Affiliates []model.AffiliateCookie // ECONUMO_AFFILIATES: program:cookie pairs, in priority order; captured on new accounts only together with BillingURL
 	AppURL     string                  // ECONUMO_URL: this instance's public URL; when set, appended as a link to every email
+
+	Notify Notify // ECONUMO_NOTIFY_URL: the one external notification channel; zero = Inbox only
+	// NotifyCheckInterval is ECONUMO_NOTIFY_CHECK_INTERVAL, how often the worker
+	// re-checks every user's accounts; zero (a hand-built Config) means the default.
+	NotifyCheckInterval time.Duration
 
 	// OAuth / OIDC provider slots (see docs/superpowers/specs/2026-09-07-oauth-login-design.md §3).
 	// A slot is enabled when every required variable is set; a partial slot fails at boot.
@@ -122,17 +140,19 @@ type Config struct {
 	MailSMTPImplicitTLS bool // smtps://
 	MailSMTPInsecure    bool // ?insecure=true: plaintext allowed, certificate unverified
 
-	// AI — DERIVED from ECONUMO_AI_DSN; the scheme selects openai://,
-	// anthropic://, or econumo:// with host[:port][/prefix]?model=….
-	// The client integration is retained for future AI features; AI_ENABLED
-	// advertises whether a provider is configured in econumo-config.js.
-	AIDSN      string
-	AIEnabled  bool
-	AIDialect  string // AIDialectOpenAI | AIDialectAnthropic | AIDialectEconumo, from the DSN scheme
-	AIEndpoint string // https://host/v1 (plain http for loopback hosts or ?insecure=true)
-	AIAPIKey   string
-	AIModel    string
-	AIJSON     bool // ?json=1: send each call's reply schema (off by default)
+	// AI — DERIVED from ECONUMO_AI_DSN (see ParseAIDSN). AIEnabled means
+	// completions are configured and is advertised as AI_ENABLED in
+	// econumo-config.js; AIDecisionsEnabled means decisions are.
+	AIDSN              string
+	AIEnabled          bool
+	AIDecisionsEnabled bool
+	AIDialect          string // AIDialectOpenRouter | AIDialectEconumo | AIDialectOpenAI | AIDialectAnthropic, from the DSN scheme
+	AIChatURL          string // full completion URL (plain http for loopback hosts or ?insecure=true)
+	AIDecisionsURL     string // full decisions URL; empty for the deprecated schemes
+	AIAPIKey           string
+	AIModel            string
+	AIDecisionModel    string
+	AIJSON             bool // json=: send each call's reply schema (default on for openrouter:// and econumo://)
 
 	// HTTP
 	Port               string   // PORT: HTTP listen port ("8181" or ":8181"); required, no default
@@ -201,6 +221,9 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	c.DatabaseDriver = driver
+	if err := loadMode(&c); err != nil {
+		return Config{}, err
+	}
 
 	// The mail transport is likewise derived from a single scheme-prefixed DSN.
 	// An empty MAILER_DSN is valid (the console transport), so this only errors on
@@ -217,15 +240,16 @@ func Load() (Config, error) {
 	// The completion endpoint is a scheme-prefixed DSN for the same reason:
 	// one variable turns the feature on and carries every part of it.
 	c.AIDSN = getEnv("ECONUMO_AI_DSN", "")
-	aiDialect, aiEndpoint, aiKey, aiModel, err := parseAIDSN(c.AIDSN)
+	aiDSN, err := ParseAIDSN(c.AIDSN)
 	if err != nil {
 		return Config{}, err
 	}
-	c.AIDialect, c.AIEndpoint, c.AIAPIKey, c.AIModel = aiDialect, aiEndpoint, aiKey, aiModel
-	if c.AIJSON, err = parseAIDSNJSON(c.AIDSN); err != nil {
-		return Config{}, err
+	c.AIDialect, c.AIChatURL, c.AIDecisionsURL = aiDSN.Dialect, aiDSN.ChatURL, aiDSN.DecisionsURL
+	c.AIAPIKey, c.AIModel, c.AIDecisionModel, c.AIJSON = aiDSN.APIKey, aiDSN.Model, aiDSN.DecisionModel, aiDSN.JSONSchema
+	c.AIEnabled, c.AIDecisionsEnabled = c.AIModel != "", c.AIDecisionModel != ""
+	if c.AIDialect == AIDialectOpenAI || c.AIDialect == AIDialectAnthropic {
+		slog.Warn("ai dsn scheme is deprecated", "scheme", c.AIDialect)
 	}
-	c.AIEnabled = c.AIEndpoint != ""
 
 	// Strict parse (unlike the lenient getBool): a typo while trying to
 	// DISABLE analytics must fail at boot, not silently leave it enabled.
@@ -306,6 +330,11 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	c.FeedbackDisabled = !feedback
+	autoConnect, err := getBoolStrict("ECONUMO_AUTO_CONNECT", false)
+	if err != nil {
+		return Config{}, err
+	}
+	c.AutoConnect = autoConnect
 
 	// Strict parse: a typo must fail at boot rather than silently opening the
 	// server's private network to a user-supplied bridge URL.
@@ -363,11 +392,20 @@ func Load() (Config, error) {
 	if v := os.Getenv("ECONUMO_URL"); v != "" {
 		u, err := url.Parse(v)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return Config{}, fmt.Errorf("ECONUMO_URL: not an absolute http(s) URL: %q", v)
+			return Config{}, errors.New("ECONUMO_URL: not an absolute http(s) URL")
 		}
 		// Unlike ECONUMO_BILLING_URL this carries no signed token, so plain http
 		// stays allowed for LAN self-hosters.
 		c.AppURL = v
+	}
+
+	n, err := parseNotifyURL(os.Getenv("ECONUMO_NOTIFY_URL"))
+	if err != nil {
+		return Config{}, err
+	}
+	c.Notify = n
+	if c.NotifyCheckInterval, err = parseNotifyCheckInterval(os.Getenv("ECONUMO_NOTIFY_CHECK_INTERVAL")); err != nil {
+		return Config{}, err
 	}
 
 	if err := loadOAuth(&c); err != nil {
@@ -434,6 +472,11 @@ func Load() (Config, error) {
 	// startup; it is intentionally NOT required here because config.Load is also
 	// the CLI's composition entry point, and those commands never bind a port.
 	// Only DATABASE_URL is universally required.
+	if c.Desktop() {
+		if err := ApplyDesktopMode(&c); err != nil {
+			return Config{}, err
+		}
+	}
 	return c, nil
 }
 
@@ -483,6 +526,7 @@ func parseProxyRange(v string) (netip.Prefix, error) {
 
 var (
 	clientIPHeaderRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+	telegramTokenRe  = regexp.MustCompile(`^[0-9]+:[A-Za-z0-9_-]+$`)
 )
 
 // loadOAuth reads the three provider slots. A slot is all-or-nothing: the
@@ -674,27 +718,46 @@ func parseMailerDSN(dsn string) (mailerDSN, error) {
 
 // AI dialects ECONUMO_AI_DSN's scheme selects.
 const (
-	AIDialectOpenAI    = "openai"    // static bearer key (or none) — any OpenAI-compatible server
-	AIDialectAnthropic = "anthropic" // static x-api-key (or none) — Anthropic Messages API
-	AIDialectEconumo   = "econumo"   // an econumo AI gateway: per-user token signed with ECONUMO_ADMIN_TOKEN
+	AIDialectOpenRouter = "openrouter" // OpenRouter (or a compatible proxy): chat completions and decisions, static bearer key
+	AIDialectOpenAI     = "openai"     // deprecated: static bearer key (or none), any OpenAI-compatible server
+	AIDialectAnthropic  = "anthropic"  // deprecated: static x-api-key (or none), Anthropic Messages API
+	AIDialectEconumo    = "econumo"    // the econumo OpenRouter proxy: per-user token signed with ECONUMO_ADMIN_TOKEN
 )
 
-// parseAIDSN maps ECONUMO_AI_DSN to the AI API base endpoint the
-// way parseMailerDSN maps MAILER_DSN: the scheme picks the API dialect
-// (openai://, anthropic://, or econumo://), the userinfo is the key, the host is
-// the server, and the model is mandatory because no default is right for
-// both a hosted vendor and a local runtime.
+// AIDSN is ECONUMO_AI_DSN read into the two endpoints and their models. An
+// empty Model turns completions off, an empty DecisionModel decisions.
+type AIDSN struct {
+	Dialect       string
+	ChatURL       string
+	DecisionsURL  string
+	APIKey        string
+	Model         string
+	DecisionModel string
+	JSONSchema    bool
+}
+
+// ParseAIDSN maps ECONUMO_AI_DSN to the AI endpoints the way parseMailerDSN
+// maps MAILER_DSN: the scheme picks the API dialect, the userinfo is the key,
+// the host is the server, a path replaces the dialect's API root. At least one
+// of model and decision_model is required because no default is right for
+// every provider.
 //
-//	(empty)                                            -> disabled (all empty)
-//	openai://<api-key>@api.openai.com?model=gpt-5-mini -> https://api.openai.com/v1, key, model
-//	openai://localhost:11434?model=llama3              -> http://localhost:11434/v1, keyless (loopback = plain http)
-//	openai://host/custom/v1?model=m&insecure=true      -> http://host/custom/v1 (insecure forces plain http elsewhere)
-//	anthropic://<api-key>@api.anthropic.com?model=m   -> https://api.anthropic.com/v1, key, model
-//	econumo://ai.example.com?model=m                   -> https://ai.example.com/v1, no key, signed per user
-func parseAIDSN(dsn string) (dialect, endpoint, apiKey, model string, err error) {
+//	(empty)                                         -> disabled (zero value)
+//	openrouter://<key>@openrouter.ai?model=m&decision_model=d
+//	    -> https://openrouter.ai/api/v1/chat/completions, https://openrouter.ai/api/alpha/decisions
+//	econumo://billing.econumo.com?model=m&decision_model=d
+//	    -> https://billing.econumo.com/v1/chat/completions, https://billing.econumo.com/v1/decisions, signed per user
+//	openai://<key>@api.openai.com?model=m           -> https://api.openai.com/v1/chat/completions
+//	openai://localhost:11434?model=llama3.1         -> http://localhost:11434/v1/chat/completions (loopback = plain http)
+//	anthropic://<key>@api.anthropic.com?model=m     -> https://api.anthropic.com/v1/messages
+//
+// ?insecure=true forces plain http on any host. json (reply schemas) defaults
+// on for openrouter:// and econumo://, off for the deprecated schemes, whose
+// local servers and older models often reject schemas.
+func ParseAIDSN(dsn string) (AIDSN, error) {
 	dsn = strings.TrimSpace(dsn)
 	if dsn == "" {
-		return "", "", "", "", nil
+		return AIDSN{}, nil
 	}
 	u, err := url.Parse(dsn)
 	if err != nil {
@@ -703,62 +766,78 @@ func parseAIDSN(dsn string) (dialect, endpoint, apiKey, model string, err error)
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return "", "", "", "", fmt.Errorf("ECONUMO_AI_DSN: %v", err)
+		return AIDSN{}, fmt.Errorf("ECONUMO_AI_DSN: %v", err)
 	}
-	dialect = strings.ToLower(u.Scheme)
-	if dialect != AIDialectOpenAI && dialect != AIDialectAnthropic && dialect != AIDialectEconumo {
-		return "", "", "", "", fmt.Errorf("ECONUMO_AI_DSN: unsupported scheme %q (want openai://, anthropic://, or econumo://)", u.Scheme)
+	d := AIDSN{Dialect: strings.ToLower(u.Scheme)}
+	switch d.Dialect {
+	case AIDialectOpenRouter, AIDialectEconumo, AIDialectOpenAI, AIDialectAnthropic:
+	default:
+		return AIDSN{}, fmt.Errorf("ECONUMO_AI_DSN: unsupported scheme %q (want openrouter://, econumo://, openai://, anthropic://)", u.Scheme)
 	}
 	if u.Host == "" || u.Hostname() == "" {
-		return "", "", "", "", errors.New("ECONUMO_AI_DSN: host is required")
+		return AIDSN{}, errors.New("ECONUMO_AI_DSN: host is required")
 	}
 	q := u.Query()
-	model = strings.TrimSpace(q.Get("model"))
-	if model == "" {
-		return "", "", "", "", errors.New("ECONUMO_AI_DSN: model query parameter is required")
+	d.Model = strings.TrimSpace(q.Get("model"))
+	d.DecisionModel = strings.TrimSpace(q.Get("decision_model"))
+	decisionCapable := d.Dialect == AIDialectOpenRouter || d.Dialect == AIDialectEconumo
+	if d.DecisionModel != "" && !decisionCapable {
+		return AIDSN{}, errors.New("ECONUMO_AI_DSN: decision_model needs openrouter:// or econumo://")
+	}
+	if d.Model == "" && d.DecisionModel == "" {
+		return AIDSN{}, errors.New("ECONUMO_AI_DSN: model or decision_model query parameter is required")
 	}
 	if u.User != nil {
-		if dialect == AIDialectEconumo {
-			return "", "", "", "", errors.New("ECONUMO_AI_DSN: econumo:// carries no key (calls are signed with ECONUMO_ADMIN_TOKEN)")
+		if d.Dialect == AIDialectEconumo {
+			return AIDSN{}, errors.New("ECONUMO_AI_DSN: econumo:// carries no key (calls are signed with ECONUMO_ADMIN_TOKEN)")
 		}
-		apiKey = u.User.Username()
+		d.APIKey = u.User.Username()
+	}
+	if d.Dialect == AIDialectOpenRouter && d.APIKey == "" {
+		return AIDSN{}, errors.New("ECONUMO_AI_DSN: openrouter:// needs an API key (openrouter://<key>@host)")
+	}
+	if d.JSONSchema, err = parseAIDSNJSON(q.Get("json"), decisionCapable); err != nil {
+		return AIDSN{}, err
 	}
 	scheme := "https"
 	host := strings.ToLower(u.Hostname())
 	if host == "localhost" || host == "127.0.0.1" || host == "::1" || q.Get("insecure") == "true" {
 		scheme = "http"
 	}
+	base := scheme + "://" + u.Host
 	path := strings.TrimRight(u.Path, "/")
-	if path == "" {
-		path = "/v1"
+	switch d.Dialect {
+	case AIDialectOpenRouter:
+		if path == "" {
+			path = "/api"
+		}
+		d.ChatURL, d.DecisionsURL = base+path+"/v1/chat/completions", base+path+"/alpha/decisions"
+	case AIDialectEconumo:
+		if path == "" {
+			path = "/v1"
+		}
+		d.ChatURL, d.DecisionsURL = base+path+"/chat/completions", base+path+"/decisions"
+	case AIDialectAnthropic:
+		if path == "" {
+			path = "/v1"
+		}
+		d.ChatURL = base + path + "/messages"
+	default:
+		if path == "" {
+			path = "/v1"
+		}
+		d.ChatURL = base + path + "/chat/completions"
 	}
-	return dialect, scheme + "://" + u.Host + path, apiKey, model, nil
+	return d, nil
 }
 
-// ParseAIDSN is Load's reading of ECONUMO_AI_DSN for a tool that needs no
-// other setting (the AI eval suite).
-func ParseAIDSN(dsn string) (dialect, endpoint, apiKey, model string, jsonSchema bool, err error) {
-	if dialect, endpoint, apiKey, model, err = parseAIDSN(dsn); err != nil {
-		return "", "", "", "", false, err
-	}
-	jsonSchema, err = parseAIDSNJSON(dsn)
-	return dialect, endpoint, apiKey, model, jsonSchema, err
-}
-
-// parseAIDSNJSON reads the DSN's json flag, which turns on reply schemas
-// (response_format / output_config). Off unless asked for: many local servers
-// and older models reject them, and a typo must not pass silently.
-func parseAIDSNJSON(dsn string) (bool, error) {
-	dsn = strings.TrimSpace(dsn)
-	if dsn == "" {
-		return false, nil
-	}
-	u, err := url.Parse(dsn)
-	if err != nil {
-		return false, nil // parseAIDSN has already refused it
-	}
-	switch v := strings.ToLower(strings.TrimSpace(u.Query().Get("json"))); v {
-	case "", "0", "false":
+// parseAIDSNJSON reads the DSN's json flag, which turns reply schemas
+// (response_format / output_config) on or off. A typo must not pass silently.
+func parseAIDSNJSON(v string, def bool) (bool, error) {
+	switch v = strings.ToLower(strings.TrimSpace(v)); v {
+	case "":
+		return def, nil
+	case "0", "false":
 		return false, nil
 	case "1", "true":
 		return true, nil

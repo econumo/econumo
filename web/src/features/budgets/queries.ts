@@ -17,6 +17,7 @@ import type { ElementMoveItem } from './elementMove'
 import { UserOptions } from '@/api/dto/user'
 import { useUserData, userOption } from '@/features/user/queries'
 import { useCategories, usePayees, useTags } from '@/features/classifications/queries'
+import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
 import { followsCurrentPeriod, useBudgetPeriodStore } from './budgetStore'
 import { addMonths, monthDiff, PLAN_COLUMNS_MAX } from './planMath'
 import { usePendingOps } from '@/features/pendingWrites/hooks'
@@ -427,11 +428,13 @@ function useInvalidateBudgetAndDebts() {
 }
 
 export function useCreateEnvelope() {
+  const queryClient = useQueryClient()
   const invalidate = useInvalidateBudgetAndDebts()
   return useMutation({
     mutationFn: budgetApi.createEnvelope,
-    onSuccess: () => {
+    onSuccess: (item) => {
       invalidate()
+      scheduleIconRefresh(queryClient, 'envelope', item.icon)
       trackEvent(METRICS.BUDGET_ENVELOPE_CREATE)
     },
   })

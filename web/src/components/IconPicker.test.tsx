@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { IconPicker } from './IconPicker'
-import { availableIcons } from '@/lib/icons'
+import { availableIcons, placeholderIcon, startPageOf } from '@/lib/icons'
 
 // embla queries matchMedia for responsive options on init
 beforeEach(() => {
@@ -42,4 +42,15 @@ it('fill mode keeps the base 4-row pagination when no extra height is allocated'
   expect(screen.getByRole('listbox', { name: 'Icon' })).toBeInTheDocument()
   const dots = screen.getAllByRole('button', { name: /icons page/ })
   expect(dots).toHaveLength(Math.ceil(availableIcons.length / 36))
+})
+
+it('opens on the page holding the current icon', () => {
+  const pages = [['home', 'wallet'], ['pets', 'star'], ['camping', placeholderIcon]]
+  expect(startPageOf(pages, 'star')).toBe(1)
+  expect(startPageOf(pages, 'camping')).toBe(2)
+  expect(startPageOf(pages, 'not_listed')).toBe(0)
+})
+
+it('opens on the first page for the placeholder, though it sits on the last one', () => {
+  expect(startPageOf([['home'], ['star', placeholderIcon]], placeholderIcon)).toBe(0)
 })

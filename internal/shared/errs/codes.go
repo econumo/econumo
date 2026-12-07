@@ -108,6 +108,9 @@ const (
 	CodeTransactionDayChanged           = "transaction.day_changed"
 	CodeTransactionCannotMove           = "transaction.cannot_move"
 
+	CodeRecurringCompleted             = "recurring.completed"
+	CodeRecurringEndsBeforeNextPayment = "recurring.ends_before_next_payment"
+
 	CodeUserReportPeriodInvalid       = "user.report_period_invalid"
 	CodeUserLanguageInvalid           = "user.language_invalid"
 	CodeUserAlreadyExists             = "user.already_exists"
@@ -162,6 +165,13 @@ const (
 	CodeAuthServerRedirectMismatch = "authserver.redirect_uri_mismatch"
 	CodeAuthServerGrantNotFound    = "authserver.grant_not_found"
 	CodeAuthServerAppNotYours      = "authserver.app_not_yours"
+
+	CodeNotificationTelegramUnavailable = "notification.telegram_unavailable"
+	CodeNotificationSessionRequired     = "notification.session_required"
+	CodeNotificationPairingNotFound     = "notification.pairing_not_found"
+	CodeNotificationPairingCodeInvalid  = "notification.pairing_code_invalid"
+	CodeNotificationNotFound            = "notification.not_found"
+	CodeNotificationChannelUnsupported  = "notification.channel_unsupported"
 )
 
 var AllCodes = []string{
@@ -264,6 +274,9 @@ var AllCodes = []string{
 	CodeTransactionDayChanged,
 	CodeTransactionCannotMove,
 
+	CodeRecurringCompleted,
+	CodeRecurringEndsBeforeNextPayment,
+
 	CodeUserReportPeriodInvalid,
 	CodeUserLanguageInvalid,
 	CodeUserAlreadyExists,
@@ -318,4 +331,11 @@ var AllCodes = []string{
 	CodeDebtConflictsWithRateChange,
 	CodeDebtNoFixedPayments,
 	CodeDebtElementCurrency,
+
+	CodeNotificationTelegramUnavailable,
+	CodeNotificationSessionRequired,
+	CodeNotificationPairingNotFound,
+	CodeNotificationPairingCodeInvalid,
+	CodeNotificationNotFound,
+	CodeNotificationChannelUnsupported,
 }

@@ -180,7 +180,8 @@ const (
 func snapshot(t *testing.T, db *dbtest.DB) map[string]accountState {
 	t.Helper()
 	labels := transactionLabels(t, db)
-	imported := importedTransactions(t, db)
+	imported := linkedTransactions(t, db, "")
+	aiAssigned := linkedTransactions(t, db, " AND assigned_by = 'ai'")
 
 	rows, err := db.Raw.Query(fingerprintQuery)
 	if err != nil {
@@ -224,7 +225,7 @@ func snapshot(t *testing.T, db *dbtest.DB) map[string]accountState {
 			}
 		}
 		txID := text(vals[colTxID])
-		fields = append(fields, "labels="+strings.Join(labels[txID], ","), fmt.Sprintf("imported=%t", imported[txID]))
+		fields = append(fields, "labels="+strings.Join(labels[txID], ","), fmt.Sprintf("imported=%t", imported[txID]), fmt.Sprintf("ai=%t", aiAssigned[txID]))
 		hashes[accountID] = append(hashes[accountID], strings.Join(fields, "\x1f"))
 	}
 	if err := rows.Err(); err != nil {
@@ -260,9 +261,11 @@ func transactionLabels(t *testing.T, db *dbtest.DB) map[string][]string {
 	return out
 }
 
-func importedTransactions(t *testing.T, db *dbtest.DB) map[string]bool {
+// linkedTransactions lists the transactions with an import link matching the
+// fixed extra condition: any link (isImported), an 'ai' one (isAiAssigned).
+func linkedTransactions(t *testing.T, db *dbtest.DB, cond string) map[string]bool {
 	t.Helper()
-	rows, err := db.Raw.Query(`SELECT DISTINCT transaction_id FROM import_transaction_links WHERE transaction_id IS NOT NULL`)
+	rows, err := db.Raw.Query(`SELECT DISTINCT transaction_id FROM import_transaction_links WHERE transaction_id IS NOT NULL` + cond)
 	if err != nil {
 		t.Fatalf("revisionguard: import links query: %v", err)
 	}

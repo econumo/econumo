@@ -15,6 +15,8 @@ var _ = model.UpdateRecurringTransactionResult{}
 var _ = model.DeleteRecurringTransactionResult{}
 var _ = model.PostRecurringTransactionResult{}
 var _ = model.SkipRecurringTransactionResult{}
+var _ = model.CompleteRecurringTransactionResult{}
+var _ = model.UncompleteRecurringTransactionResult{}
 
 // GetRecurringTransactionList handles GET /api/v1/recurring/get-recurring-transaction-list (auth).
 //
@@ -124,4 +126,42 @@ func (h *Handlers) PostRecurringTransaction(w http.ResponseWriter, r *http.Reque
 // @Router      /api/v1/recurring/skip-recurring-transaction [post]
 func (h *Handlers) SkipRecurringTransaction(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, h.svc.SkipRecurringTransaction)
+}
+
+// CompleteRecurringTransaction handles POST /api/v1/recurring/complete-recurring-transaction (auth).
+//
+// @Summary     Complete a recurring transaction
+// @Description Ends a recurring transaction template now: no more payments are expected. Completing an already completed template changes nothing.
+// @Tags        Recurring
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.CompleteRecurringTransactionRequest true "Complete recurring transaction request"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.CompleteRecurringTransactionResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     402     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/recurring/complete-recurring-transaction [post]
+func (h *Handlers) CompleteRecurringTransaction(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, h.svc.CompleteRecurringTransaction)
+}
+
+// UncompleteRecurringTransaction handles POST /api/v1/recurring/uncomplete-recurring-transaction (auth).
+//
+// @Summary     Uncomplete a recurring transaction
+// @Description Resumes a completed recurring transaction template. An end date before the next payment is cleared. Uncompleting an active template changes nothing.
+// @Tags        Recurring
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.UncompleteRecurringTransactionRequest true "Uncomplete recurring transaction request"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.UncompleteRecurringTransactionResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     402     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/recurring/uncomplete-recurring-transaction [post]
+func (h *Handlers) UncompleteRecurringTransaction(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, h.svc.UncompleteRecurringTransaction)
 }

@@ -1,0 +1,302 @@
+package repo
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/econumo/econumo/internal/infra/storage/backend"
+	sqlitegen "github.com/econumo/econumo/internal/infra/storage/sqlc/gen/sqlite"
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/notification"
+	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+type DestinationRepo struct {
+	tx *backend.TxManager
+	q  querier
+}
+
+var _ notification.DestinationRepository = (*DestinationRepo)(nil)
+
+func NewDestinationRepo(driver string, tx *backend.TxManager) *DestinationRepo {
+	return &DestinationRepo{tx: tx, q: querierFor(driver)}
+}
+
+func (r *DestinationRepo) db(ctx context.Context) backend.DBTX { return r.tx.Querier(ctx) }
+
+func (r *DestinationRepo) Destinations(ctx context.Context, userID vo.Id, provider string) ([]model.Destination, error) {
+	rows, err := r.q.ListNotificationDestinationsByUser(ctx, r.db(ctx), sqlitegen.ListNotificationDestinationsByUserParams{UserID: userID.String(), Provider: provider})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.Destination, 0, len(rows))
+	for _, row := range rows {
+		d, err := hydrateDestination(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+func (r *DestinationRepo) Destination(ctx context.Context, id vo.Id) (*model.Destination, error) {
+	return optionalDestination(r.q.GetNotificationDestination(ctx, r.db(ctx), id.String()))
+}
+
+func (r *DestinationRepo) DestinationByAddress(ctx context.Context, provider, senderInstanceID, address string) (*model.Destination, error) {
+	return optionalDestination(r.q.GetNotificationDestinationByAddress(ctx, r.db(ctx), sqlitegen.GetNotificationDestinationByAddressParams{
+		Provider: provider, SenderInstanceID: senderInstanceID, Address: address,
+	}))
+}
+
+func (r *DestinationRepo) ConnectDestination(ctx context.Context, d model.Destination, displaced []vo.Id) error {
+	data, err := encodeDestinationData(d.Data)
+	if err != nil {
+		return err
+	}
+	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		db := r.db(ctx)
+		sameAddress, err := r.q.ListNotificationDestinationIDsByAddress(ctx, db, sqlitegen.ListNotificationDestinationIDsByAddressParams{Provider: d.Provider, Address: d.Address})
+		if err != nil {
+			return err
+		}
+		ids := make([]string, 0, len(displaced)+len(sameAddress))
+		for _, id := range displaced {
+			ids = append(ids, id.String())
+		}
+		ids = append(ids, sameAddress...)
+		for _, id := range ids {
+			if err := r.remove(ctx, db, id); err != nil {
+				return err
+			}
+		}
+		return r.q.InsertNotificationDestination(ctx, db, sqlitegen.InsertNotificationDestinationParams{
+			ID:               d.ID.String(),
+			UserID:           d.UserID.String(),
+			Provider:         d.Provider,
+			Address:          d.Address,
+			SenderInstanceID: d.SenderInstanceID,
+			DisplayName:      d.DisplayName,
+			Data:             data,
+			ConnectedAt:      d.ConnectedAt,
+		})
+	})
+}
+
+func (r *DestinationRepo) RemoveDestination(ctx context.Context, id vo.Id) error {
+	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		return r.remove(ctx, r.db(ctx), id.String())
+	})
+}
+
+func (r *DestinationRepo) remove(ctx context.Context, db backend.DBTX, id string) error {
+	if err := r.q.SkipPendingDeliveriesForDestination(ctx, db, id); err != nil {
+		return err
+	}
+	return r.q.DeleteNotificationDestination(ctx, db, id)
+}
+
+func (r *DestinationRepo) PutVerification(ctx context.Context, v model.Verification) error {
+	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		db := r.db(ctx)
+		if err := r.q.DeleteNotificationVerificationByStage(ctx, db, sqlitegen.DeleteNotificationVerificationByStageParams{
+			UserID: v.UserID.String(), Provider: v.Provider, Stage: string(v.Stage),
+		}); err != nil {
+			return err
+		}
+		return r.q.InsertNotificationVerification(ctx, db, sqlitegen.InsertNotificationVerificationParams{
+			ID:                    v.ID.String(),
+			UserID:                v.UserID.String(),
+			Provider:              v.Provider,
+			Stage:                 string(v.Stage),
+			SecretHash:            v.SecretHash,
+			Address:               v.Address,
+			SenderInstanceID:      v.SenderInstanceID,
+			DisplayName:           v.DisplayName,
+			Attempts:              int16(v.Attempts),
+			CredentialsGeneration: v.Generation,
+			ExpiresAt:             v.ExpiresAt,
+		})
+	})
+}
+
+func (r *DestinationRepo) Verification(ctx context.Context, userID vo.Id, provider string, stage model.VerificationStage) (*model.Verification, error) {
+	row, err := r.q.GetNotificationVerificationByStage(ctx, r.db(ctx), sqlitegen.GetNotificationVerificationByStageParams{
+		UserID: userID.String(), Provider: provider, Stage: string(stage),
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	id, err := vo.ParseId(row.ID)
+	if err != nil {
+		return nil, err
+	}
+	uid, err := vo.ParseId(row.UserID)
+	if err != nil {
+		return nil, err
+	}
+	return &model.Verification{
+		ID:               id,
+		UserID:           uid,
+		Provider:         row.Provider,
+		Stage:            model.VerificationStage(row.Stage),
+		SecretHash:       row.SecretHash,
+		Address:          row.Address,
+		SenderInstanceID: row.SenderInstanceID,
+		DisplayName:      row.DisplayName,
+		Attempts:         int(row.Attempts),
+		Generation:       row.CredentialsGeneration,
+		ExpiresAt:        row.ExpiresAt,
+	}, nil
+}
+
+func (r *DestinationRepo) ConsumeToken(ctx context.Context, provider, secretHash string, now time.Time) (vo.Id, int64, bool, error) {
+	row, err := r.q.ConsumeNotificationToken(ctx, r.db(ctx), sqlitegen.ConsumeNotificationTokenParams{Provider: provider, SecretHash: secretHash, ExpiresAt: now})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return vo.Id{}, 0, false, nil
+		}
+		return vo.Id{}, 0, false, err
+	}
+	userID, err := vo.ParseId(row.UserID)
+	if err != nil {
+		return vo.Id{}, 0, false, err
+	}
+	return userID, row.CredentialsGeneration, true, nil
+}
+
+func (r *DestinationRepo) DeleteVerification(ctx context.Context, v model.Verification) error {
+	return r.q.DeleteNotificationVerification(ctx, r.db(ctx), sqlitegen.DeleteNotificationVerificationParams{
+		ID: v.ID.String(), Provider: v.Provider, Stage: string(v.Stage),
+	})
+}
+
+func (r *DestinationRepo) BumpChallengeAttempts(ctx context.Context, v model.Verification) (int, error) {
+	n, err := r.q.BumpNotificationChallengeAttempts(ctx, r.db(ctx), sqlitegen.BumpNotificationChallengeAttemptsParams{ID: v.ID.String(), Provider: v.Provider})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, errs.NewNotFound("Verification not found")
+		}
+		return 0, err
+	}
+	return int(n), nil
+}
+
+func (r *DestinationRepo) DeleteChallengesForAddress(ctx context.Context, provider, senderInstanceID, address string) error {
+	return r.q.DeleteNotificationChallengesForAddress(ctx, r.db(ctx), sqlitegen.DeleteNotificationChallengesForAddressParams{
+		Provider: provider, SenderInstanceID: senderInstanceID, Address: address,
+	})
+}
+
+func (r *DestinationRepo) Cursor(ctx context.Context, provider, senderInstanceID string) (int64, time.Time, error) {
+	row, err := r.q.GetNotificationCursor(ctx, r.db(ctx), sqlitegen.GetNotificationCursorParams{Provider: provider, SenderInstanceID: senderInstanceID})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, time.Time{}, nil
+		}
+		return 0, time.Time{}, err
+	}
+	return row.UpdateOffset, row.OffsetUpdatedAt, nil
+}
+
+func (r *DestinationRepo) SetCursor(ctx context.Context, provider, senderInstanceID string, offset int64, now time.Time) error {
+	return r.q.PutNotificationCursor(ctx, r.db(ctx), sqlitegen.PutNotificationCursorParams{
+		Provider:         provider,
+		SenderInstanceID: senderInstanceID,
+		UpdateOffset:     offset,
+		OffsetUpdatedAt:  now,
+	})
+}
+
+func (r *DestinationRepo) ClearCursor(ctx context.Context, provider, senderInstanceID string) error {
+	return r.q.DeleteNotificationCursor(ctx, r.db(ctx), sqlitegen.DeleteNotificationCursorParams{Provider: provider, SenderInstanceID: senderInstanceID})
+}
+
+func (r *DestinationRepo) RevokeUser(ctx context.Context, userID vo.Id) error {
+	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		db := r.db(ctx)
+		if err := r.q.SkipPendingDeliveriesForUserDestinations(ctx, db, userID.String()); err != nil {
+			return err
+		}
+		if err := r.q.DeleteNotificationDestinationsByUser(ctx, db, userID.String()); err != nil {
+			return err
+		}
+		return r.q.DeleteNotificationVerificationsByUser(ctx, db, userID.String())
+	})
+}
+
+func optionalDestination(row sqlitegen.NotificationDestination, err error) (*model.Destination, error) {
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	d, err := hydrateDestination(row)
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
+func hydrateDestination(row sqlitegen.NotificationDestination) (model.Destination, error) {
+	id, err := vo.ParseId(row.ID)
+	if err != nil {
+		return model.Destination{}, err
+	}
+	uid, err := vo.ParseId(row.UserID)
+	if err != nil {
+		return model.Destination{}, err
+	}
+	data, err := decodeDestinationData(row.Data)
+	if err != nil {
+		return model.Destination{}, err
+	}
+	return model.Destination{
+		ID:               id,
+		UserID:           uid,
+		Provider:         row.Provider,
+		Address:          row.Address,
+		SenderInstanceID: row.SenderInstanceID,
+		DisplayName:      row.DisplayName,
+		Data:             data,
+		ConnectedAt:      row.ConnectedAt,
+	}, nil
+}
+
+// encodeDestinationData is the only writer of the data column: both engines
+// store the same JSON text.
+func encodeDestinationData(d model.DestinationData) (string, error) {
+	b, err := json.Marshal(d)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+func decodeDestinationData(s string) (model.DestinationData, error) {
+	var d model.DestinationData
+	if !strings.HasPrefix(s, "{") {
+		return d, errors.New("destination data: not a JSON object")
+	}
+	dec := json.NewDecoder(bytes.NewReader([]byte(s)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&d); err != nil {
+		return d, fmt.Errorf("destination data: %w", err)
+	}
+	if dec.More() {
+		return d, errors.New("destination data: trailing content")
+	}
+	return d, nil
+}

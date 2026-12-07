@@ -86,6 +86,9 @@ func (s *Service) CreateCategory(ctx context.Context, userID vo.Id, req model.Cr
 		if serr := s.repo.Save(ctx, c); serr != nil {
 			return serr
 		}
+		if s.icons != nil && icon == model.PlaceholderIcon {
+			s.icons.CategoryCreated(ctx, ownerID, id)
+		}
 		if merr := s.ops.MarkHandled(ctx, opID, now); merr != nil {
 			return merr
 		}

@@ -1,0 +1,130 @@
+package notification_test
+
+import (
+	"context"
+	"sync/atomic"
+	"time"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/notification"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+type fixedClock struct{ t time.Time }
+
+func (c fixedClock) Now() time.Time { return c.t }
+
+// fakeUsers stores settings per user; methods a test does not need panic
+// through the embedded nil interface.
+type fakeUsers struct {
+	notification.UserFacts
+	settings map[vo.Id]model.NotifySettings
+	updates  int
+	locs     map[vo.Id]*time.Location
+	inactive map[vo.Id]bool
+	owners   []vo.Id
+	// reconcileLists counts the worker's reconcile passes.
+	reconcileLists atomic.Int32
+	gens           map[vo.Id]int64
+	langs          map[vo.Id]string
+	// sessions maps a live session token id to its user.
+	sessions map[vo.Id]vo.Id
+	genErr   error
+	// onLock runs inside LockRow, standing in for time spent waiting on it.
+	onLock func()
+}
+
+func newFakeUsers() *fakeUsers {
+	return &fakeUsers{
+		settings: map[vo.Id]model.NotifySettings{}, locs: map[vo.Id]*time.Location{}, inactive: map[vo.Id]bool{},
+		gens: map[vo.Id]int64{}, langs: map[vo.Id]string{}, sessions: map[vo.Id]vo.Id{},
+	}
+}
+
+func (f *fakeUsers) LockRow(context.Context, vo.Id) error {
+	if f.onLock != nil {
+		f.onLock()
+	}
+	return nil
+}
+
+func (f *fakeUsers) Generation(_ context.Context, userID vo.Id) (int64, error) {
+	if f.genErr != nil {
+		return 0, f.genErr
+	}
+	return f.gens[userID], nil
+}
+
+func (f *fakeUsers) Language(_ context.Context, userID vo.Id) (string, error) {
+	return f.langs[userID], nil
+}
+
+func (f *fakeUsers) PresenterIsLiveSession(_ context.Context, userID, tokenID vo.Id) (bool, error) {
+	owner, ok := f.sessions[tokenID]
+	return ok && owner.Equal(userID), nil
+}
+
+func (f *fakeUsers) Location(_ context.Context, userID vo.Id) (*time.Location, error) {
+	if l, ok := f.locs[userID]; ok {
+		return l, nil
+	}
+	return time.UTC, nil
+}
+
+func (f *fakeUsers) IsActive(_ context.Context, userID vo.Id) (bool, error) {
+	return !f.inactive[userID], nil
+}
+
+func (f *fakeUsers) UsersToReconcile(context.Context) ([]vo.Id, error) {
+	f.reconcileLists.Add(1)
+	return f.owners, nil
+}
+
+func (f *fakeUsers) NotifySettings(_ context.Context, userID vo.Id) (model.NotifySettings, error) {
+	s, ok := f.settings[userID]
+	if !ok {
+		return model.DefaultNotifySettings(), nil
+	}
+	return s, nil
+}
+
+func (f *fakeUsers) UpdateNotifySettings(_ context.Context, userID vo.Id, s model.NotifySettings) error {
+	f.updates++
+	f.settings[userID] = s
+	return nil
+}
+
+// fakeTelegram serves the Telegram destination and challenge of each user
+// from maps; methods a test does not need panic through the embedded nil
+// interface.
+type fakeTelegram struct {
+	notification.DestinationRepository
+	links    map[vo.Id]*tgLink
+	pairings map[vo.Id]*tgPairing
+}
+
+func newFakeTelegram() *fakeTelegram {
+	return &fakeTelegram{links: map[vo.Id]*tgLink{}, pairings: map[vo.Id]*tgPairing{}}
+}
+
+func (f *fakeTelegram) Destinations(_ context.Context, userID vo.Id, provider string) ([]model.Destination, error) {
+	l := f.links[userID]
+	if l == nil || provider != model.ProviderTelegram {
+		return nil, nil
+	}
+	return []model.Destination{{ID: l.ID, UserID: l.UserID, Provider: provider, Address: str(l.ChatID),
+		SenderInstanceID: str(l.BotID), DisplayName: l.DisplayName, ConnectedAt: l.ConnectedAt}}, nil
+}
+
+func (f *fakeTelegram) Verification(_ context.Context, userID vo.Id, provider string, stage model.VerificationStage) (*model.Verification, error) {
+	p := f.pairings[userID]
+	if p == nil || provider != model.ProviderTelegram || stage != model.VerificationChallenge {
+		return nil, nil
+	}
+	return &model.Verification{ID: p.ID, UserID: p.UserID, Provider: provider, Stage: stage, Address: str(p.ChatID),
+		SenderInstanceID: str(p.BotID), DisplayName: p.DisplayName, Attempts: p.Attempts, Generation: p.Generation, ExpiresAt: p.ExpiresAt}, nil
+}
+
+func (f *fakeTelegram) Cursor(context.Context, string, string) (int64, time.Time, error) {
+	return 0, time.Time{}, nil
+}

@@ -106,7 +106,7 @@ export interface BudgetFolderDto {
   side?: BudgetFolderSide
 }
 
-/** a reporting label's period spend. No budgeted/available: a label never
+/** a label's period spend. No budgeted/available: a label never
  *  becomes a budget element or carries a limit. Amounts across labels
  *  deliberately overlap (one transaction can carry several) and do not sum
  *  to total spend. */
@@ -157,7 +157,7 @@ export interface BudgetTransactionDto {
   category: { id: Id; name: string; icon: string } | null
   payee: { id: Id; name: string } | null
   tag: { id: Id; name: string } | null
-  /** reporting labels attached to the row; [] when none */
+  /** labels attached to the row; [] when none */
   labelIds?: Id[]
   /** full datetime Y-m-d H:i:s */
   spentAt: string

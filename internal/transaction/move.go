@@ -57,20 +57,45 @@ func (s *Service) MoveTransaction(ctx context.Context, userID vo.Id, req model.M
 		if aerr := s.checkWriteAccess(ctx, userID, accountID, "account.account.not_available"); aerr != nil {
 			return aerr
 		}
+		onAccount := func(t *model.Transaction) error {
+			if t.AccountID.Equal(accountID) || (t.AccountRecipID != nil && t.AccountRecipID.Equal(accountID)) {
+				return nil
+			}
+			return &errs.ValidationError{Msg: "transaction.transaction.not_available", MsgCode: notAvailableCode("transaction.transaction.not_available")}
+		}
 		t, gerr := s.repo.GetByID(ctx, id)
 		if gerr != nil {
 			return gerr
 		}
-		onAccount := t.AccountID.Equal(accountID) || (t.AccountRecipID != nil && t.AccountRecipID.Equal(accountID))
-		if !onAccount {
-			return &errs.ValidationError{Msg: "transaction.transaction.not_available", MsgCode: notAvailableCode("transaction.transaction.not_available")}
+		if oerr := onAccount(t); oerr != nil {
+			return oerr
+		}
+		// Locked, once the plain read has shown the row is on the caller's
+		// account, before the read the move writes from, as a hand edit is: a
+		// day change writes the whole row back, which must not revert what a
+		// concurrent writer (the import AI job, holding the same lock) just
+		// committed.
+		if lerr := s.repo.LockRow(ctx, id); lerr != nil {
+			return lerr
+		}
+		if t, gerr = s.repo.GetByID(ctx, id); gerr != nil {
+			return gerr
+		}
+		if oerr := onAccount(t); oerr != nil {
+			return oerr
 		}
 		if t.SpentAt.Format(datetime.DateLayout) != req.FromDate {
 			return errDayChanged
 		}
 		if req.FromDate != req.Date {
+			// a new date is a hand edit; the position within a day is not
+			// something the transaction carries
+			before := carriedOf(t, nil)
 			if merr := s.moveToDay(ctx, userID, t, day); merr != nil {
 				return merr
+			}
+			if herr := s.reportHandEdit(ctx, t, before, nil); herr != nil {
+				return herr
 			}
 		}
 		keys, kerr := s.repo.DayKeys(ctx, accountID, day)

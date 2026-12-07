@@ -3,6 +3,7 @@ package recurring
 import (
 	"context"
 	"sort"
+	"time"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/datetime"
@@ -22,11 +23,15 @@ type Service struct {
 	tx        port.TxRunner
 	ops       port.OperationGuard
 	clock     port.Clock
+	posted    PostedListener
 }
 
 func NewService(repo Repository, accounts AccountResolver, grants AccountGrants, available AvailableAccounts, creator TransactionCreator, labels LabelOwnership, cats CategoryLister, tx port.TxRunner, ops port.OperationGuard, clock port.Clock) *Service {
 	return &Service{repo: repo, accounts: accounts, grants: grants, available: available, creator: creator, labels: labels, cats: cats, tx: tx, ops: ops, clock: clock}
 }
+
+// SetPostedListener wires the feature told about each post inside its transaction.
+func (s *Service) SetPostedListener(l PostedListener) { s.posted = l }
 
 // checkCategoryKind refuses a category of the other kind (an income category
 // on an expense template or the reverse), the rule a posted transaction is
@@ -105,7 +110,21 @@ func toResult(rt *model.RecurringTransaction, labelIDs []string) model.Recurring
 		CreatedAt:          rt.CreatedAt.Format(datetime.Layout),
 		UpdatedAt:          rt.UpdatedAt.Format(datetime.Layout),
 		LabelIds:           labelIds,
+		EndsAt:             timeStr(rt.EndsAt),
+		CompletedAt:        timeStr(rt.CompletedAt),
 	}
+}
+
+func timeStr(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := t.Format(datetime.Layout)
+	return &s
+}
+
+func errCompleted() error {
+	return &errs.ValidationError{Msg: "recurring.completed", MsgCode: errs.CodeRecurringCompleted}
 }
 
 func idStr(id *vo.Id) *string {

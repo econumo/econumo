@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"github.com/econumo/econumo/internal/infra/auth"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	_ "modernc.org/sqlite" // register the pure-Go sqlite driver for tests
@@ -466,6 +467,58 @@ func TestUserChangePasswordUnlinksAForeignIdentity(t *testing.T) {
 	}
 	if n != 0 {
 		t.Fatalf("%d foreign identity row(s) survived user:change-password", n)
+	}
+}
+
+// The operator's reclaim and deactivation revoke the Telegram link through the
+// CLI container's own wiring, with no bot token configured.
+func TestUserReclaimAndDeactivateRevokeTelegram(t *testing.T) {
+	dbPath := cliEnvDB(t)
+	for _, email := range []string{"reclaimed@example.test", "deactivated@example.test"} {
+		if got := Run([]string{"user:create", "Someone", email, "secret-pw"}); got != 0 {
+			t.Fatalf("user:create %s = %d", email, got)
+		}
+	}
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	links := func(email string) int {
+		t.Helper()
+		var n int
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM notification_destinations l JOIN users u ON u.id = l.user_id
+			WHERE u.email = ?`, email).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for i, email := range []string{"reclaimed@example.test", "deactivated@example.test"} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO notification_destinations (id, user_id, provider, address, sender_instance_id, display_name, connected_at)
+			SELECT ?, id, 'telegram', ?, '777', 'Chat', '2026-12-01 00:00:00' FROM users WHERE email = ?`,
+			vo.NewId().String(), strconv.Itoa(1001+i), email); err != nil {
+			t.Fatal(err)
+		}
+		if links(email) != 1 {
+			t.Fatalf("seed link for %s", email)
+		}
+	}
+
+	if got := Run([]string{"user:change-password", "reclaimed@example.test", "operator-set-pw"}); got != 0 {
+		t.Fatalf("user:change-password = %d", got)
+	}
+	if links("reclaimed@example.test") != 0 {
+		t.Fatal("the link survived user:change-password")
+	}
+	if links("deactivated@example.test") != 1 {
+		t.Fatal("another user's link was revoked")
+	}
+	if got := Run([]string{"user:deactivate", "deactivated@example.test"}); got != 0 {
+		t.Fatalf("user:deactivate = %d", got)
+	}
+	if links("deactivated@example.test") != 0 {
+		t.Fatal("the link survived user:deactivate")
 	}
 }
 

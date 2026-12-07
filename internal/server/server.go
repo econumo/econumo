@@ -43,6 +43,7 @@ import (
 	appdebt "github.com/econumo/econumo/internal/debt"
 	handlerdebt "github.com/econumo/econumo/internal/debt/api"
 	debtrepo "github.com/econumo/econumo/internal/debt/repo"
+	handlerdesktop "github.com/econumo/econumo/internal/desktop/api"
 	appimports "github.com/econumo/econumo/internal/imports"
 	handlerimports "github.com/econumo/econumo/internal/imports/api"
 	"github.com/econumo/econumo/internal/imports/applewallet"
@@ -59,11 +60,15 @@ import (
 	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/infra/ratelimit"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
+	"github.com/econumo/econumo/internal/infra/telegram"
 	applabel "github.com/econumo/econumo/internal/label"
 	handlerlabel "github.com/econumo/econumo/internal/label/api"
 	labelmcp "github.com/econumo/econumo/internal/label/mcp"
 	labelrepo "github.com/econumo/econumo/internal/label/repo"
 	"github.com/econumo/econumo/internal/model"
+	appnotification "github.com/econumo/econumo/internal/notification"
+	handlernotification "github.com/econumo/econumo/internal/notification/api"
+	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
 	appoauth "github.com/econumo/econumo/internal/oauth"
 	handleroauth "github.com/econumo/econumo/internal/oauth/api"
 	oauthrepo "github.com/econumo/econumo/internal/oauth/repo"
@@ -77,6 +82,7 @@ import (
 	handlerrecurring "github.com/econumo/econumo/internal/recurring/api"
 	recurringrepo "github.com/econumo/econumo/internal/recurring/repo"
 	"github.com/econumo/econumo/internal/shared/port"
+	"github.com/econumo/econumo/internal/shared/vo"
 	appsystem "github.com/econumo/econumo/internal/system"
 	handlersystem "github.com/econumo/econumo/internal/system/api"
 	apptag "github.com/econumo/econumo/internal/tag"
@@ -103,8 +109,9 @@ import (
 // wires production defaults (real clock, random avatar picker); tests override
 // them so responses stay byte-stable (golden files, engine comparison).
 type Seams struct {
-	Clock   port.Clock
-	Avatars appuser.AvatarPicker
+	captureOnboarding func(*apponboarding.Service)
+	Clock             port.Clock
+	Avatars           appuser.AvatarPicker
 	// Updates is the release-check service. serve constructs an enabled one and
 	// starts its poller; nil (every test and CLI path) wires a disabled service
 	// that never polls, keeping responses deterministic and hermetic.
@@ -129,19 +136,44 @@ type Seams struct {
 	// ECONUMO_BILLING_URL is set (nil = a client with billing.Timeout); tests
 	// answer through a stub transport.
 	BillingHTTPClient *http.Client
-	// OnboardingCompleter, when non-nil, is the AI provider the onboarding
-	// savings classification asks instead of the configured one, and
-	// OnboardingRunner replaces how its background job starts; tests use them
-	// to observe the job inline without a network.
-	OnboardingCompleter apponboarding.Completer
-	OnboardingRunner    apponboarding.Runner
+	// OnboardingDecider, when non-nil, is the AI decision provider onboarding
+	// asks (savings, icon suggestions and the import's icon review) instead of
+	// the configured one, and OnboardingRunner replaces how its background
+	// jobs start; tests use them to observe the jobs inline without a network.
+	OnboardingDecider apponboarding.Decider
+	OnboardingRunner  apponboarding.Runner
 	// OnboardingScheduler replaces the timer that waits for a CSV import's
 	// last chunk before its icon review; tests fire it themselves.
 	OnboardingScheduler apponboarding.Scheduler
-	// ImportsCompleter and ImportsJobRunner do the same for the import rule
-	// suggestion job.
+	// ImportsCompleter, ImportsDecider and ImportsJobRunner do the same for the
+	// import rule suggestion job (step 1 asks the completer, step 2's payee
+	// pick the decider).
 	ImportsCompleter appimports.Completer
+	ImportsDecider   appimports.Decider
 	ImportsJobRunner func(func())
+	// TransactionCompleter replaces the AI provider the CSV column guesser asks.
+	TransactionCompleter apptransaction.Completer
+	// Telegram replaces the Bot API client (nil = the real client when a bot
+	// token is configured) and TelegramBot presets the bot getMe would report,
+	// so tests can connect a chat without the network or the worker.
+	Telegram    telegram.Client
+	TelegramBot *telegram.Bot
+}
+
+type Workers struct {
+	Rates         *appcurrency.RateUpdater
+	Notifications *appnotification.Worker
+}
+
+// OnboardingService returns the onboarding service wired exactly as serve wires
+// it, for CLI commands that run its AI jobs. Build's handlers, rate updater and
+// pollers are discarded and never started.
+func OnboardingService(cfg config.Config, db *sql.DB) (*apponboarding.Service, error) {
+	var svc *apponboarding.Service
+	if _, _, _, err := Build(cfg, db, Seams{captureOnboarding: func(s *apponboarding.Service) { svc = s }}); err != nil {
+		return nil, err
+	}
+	return svc, nil
 }
 
 // BuildAPI wires every resource module over the given (already opened+migrated)
@@ -162,9 +194,10 @@ func BuildAPI(cfg config.Config, db *sql.DB, seams Seams) http.Handler {
 // Build wires the service graph once and returns both edges: the public API
 // handler and the private admin handler. They share one set of services rather
 // than each opening its own, and serve decides whether to listen on the admin
-// one (see cfg.AdminPort/AdminToken). The third return is the in-process
-// currency-rate updater; serve starts its poller, BuildAPI and tests discard it.
-func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handler, *appcurrency.RateUpdater, error) {
+// one (see cfg.AdminPort/AdminToken). The third return holds the background
+// workers; serve starts them, BuildAPI and tests discard them, so Build itself
+// never starts anything.
+func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handler, Workers, error) {
 	clk := seams.Clock
 	if clk == nil {
 		clk = clock.New()
@@ -192,7 +225,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	// runtime as lookup errors.
 	baseID, err := currencyLookup.GetIDByCode(context.Background(), cfg.CurrencyBase)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("ECONUMO_CURRENCY_BASE=%q does not match any global currency; add it first with currency:add", cfg.CurrencyBase)
+		return nil, nil, Workers{}, fmt.Errorf("ECONUMO_CURRENCY_BASE=%q does not match any global currency; add it first with currency:add", cfg.CurrencyBase)
 	}
 	base := model.BaseCurrency{ID: baseID, Code: cfg.CurrencyBase}
 
@@ -205,13 +238,10 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if mailTransport == nil {
 		mailTransport = MailTransport(cfg)
 	}
-	if cfg.AppURL != "" {
-		mailTransport = mailer.WithAppLink(mailTransport, cfg.AppURL)
-	}
-	resetMailer := mailer.NewResetSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo)
-	verifyMailer := mailer.NewVerifySender(mailTransport, cfg.MailFrom, cfg.MailReplyTo)
-	changeMailer := mailer.NewChangeEmailSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo)
-	identityMailer := mailer.NewIdentitySender(mailTransport, cfg.MailFrom, cfg.MailReplyTo)
+	resetMailer := mailer.NewResetSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL)
+	verifyMailer := mailer.NewVerifySender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL)
+	changeMailer := mailer.NewChangeEmailSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL)
+	identityMailer := mailer.NewIdentitySender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL)
 	limiterLimits := map[string]int{
 		appuser.RateScopeLogin:              cfg.RateLimitLogin,
 		appuser.RateScopeReset:              cfg.RateLimitReset,
@@ -221,6 +251,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		appuser.RateScopeConfirmEmail:       cfg.RateLimitConfirmEmail,
 		appuser.RateScopeRequestEmailChange: cfg.RateLimitRequestEmailChange,
 		appuser.RateScopeConfirmEmailChange: cfg.RateLimitConfirmEmailChange,
+		appuser.RateScopeOpenProfile:        cfg.RateLimitLogin,
 		appconnection.RateScopeAcceptInvite: cfg.RateLimitAccept,
 		appimports.RateScopeIngest:          cfg.RateLimitIngest,
 		appimports.RateScopeClaimSetupToken: cfg.RateLimitClaimSetupToken,
@@ -231,10 +262,13 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		// Each onboarding classification is a paid AI round trip; Day 0 needs a handful.
 		apponboarding.RateScopeClassify: 20,
 		// The new category and account forms ask while the user types (after a
-		// pause, and only for names not answered before); 60 covers a long Day 0.
+		// pause, and only for names not answered before), and items saved still
+		// on the placeholder ask once more; 60 covers a long Day 0.
 		apponboarding.RateScopeSuggestIcon: 60,
 		// One icon review per CSV import, apart from the savings job's allowance.
 		apponboarding.RateScopeIcons: 20,
+		// The CSV import wizard asks once per parsed file.
+		apptransaction.RateScopeImportColumns: 20,
 		// No per-key cap: the caller of start-login/start-link is anonymous
 		// until the provider answers. The per-IP per-minute cap applies.
 		appoauth.RateScopeOAuthStart: 0,
@@ -245,12 +279,13 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	limiterIPExempt := map[string]bool{
 		// One user's own limit could fill the cap for a household behind one IP, and
 		// their effects stay inside the caller's account.
-		appimports.RateScopeIngest:         true,
-		appimports.RateScopePreviewRule:    true,
-		appimports.RateScopeSuggest:        true,
-		apponboarding.RateScopeClassify:    true,
-		apponboarding.RateScopeIcons:       true,
-		apponboarding.RateScopeSuggestIcon: true,
+		appimports.RateScopeIngest:            true,
+		appimports.RateScopePreviewRule:       true,
+		appimports.RateScopeSuggest:           true,
+		apponboarding.RateScopeClassify:       true,
+		apponboarding.RateScopeIcons:          true,
+		apponboarding.RateScopeSuggestIcon:    true,
+		apptransaction.RateScopeImportColumns: true,
 	}
 	// Ceilings per email address across all client IPs, above the per-address-and-IP
 	// limits. Reset and confirm-email take a 6-digit code, so their guess budget stays
@@ -279,6 +314,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 			appuser.RateScopeReset + appuser.EmailCeilingScopeSuffix:        true,
 			appuser.RateScopeConfirmEmail + appuser.EmailCeilingScopeSuffix: true,
 			appuser.RateScopeConfirmEmailChange:                             true,
+			appuser.RateScopeOpenProfile:                                    true,
 			appconnection.RateScopeAcceptInvite:                             true,
 		},
 		IPExempt: limiterIPExempt,
@@ -292,11 +328,14 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if cfg.PasswordLoginDisabled {
 		userSvc.DisablePasswordLogin()
 	}
+	if cfg.AutoConnect {
+		userSvc.EnableAutoConnect(NewUserAutoConnector(cfg.DatabaseDriver, txm))
+	}
 	userReadSvc := appuser.NewReadService(userReadRepo, encodeSvc, clk)
 	billingSvc := appuser.NewBillingService(cfg.BillingURL, handoff.NewSigner(cfg.AdminToken), clk)
 	billingAccessSvc, err := newBillingAccessService(cfg, userRepo, connectionrepo.NewRepo(cfg.DatabaseDriver, txm), clk, seams.BillingHTTPClient)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, Workers{}, err
 	}
 	userHandlers := handleruser.NewHandlers(userSvc, userReadSvc, clk, billingSvc, billingAccessSvc)
 
@@ -304,7 +343,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if oauthProviders == nil {
 		oauthProviders, err = appoauth.ProvidersFromConfig(cfg, seams.OAuthHTTPClient)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, Workers{}, err
 		}
 	}
 	oauthSvc := appoauth.NewService(oauthProviders, NewOAuthUsers(userSvc),
@@ -412,11 +451,17 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	accountSvc := appaccount.NewService(
 		accountRepo, folderRepo, accountAccessRepo, accountCurrencyLookup, userOwnerLookup, accountAccessResolver, txm, opGuard, clk,
 	)
-	// One completion client shared by every feature that declares a Completer
-	// port; nil (no ECONUMO_AI_DSN) leaves those features without AI.
+	// One AI client shared by every feature that declares a Completer or a
+	// Decider port. It is handed out as a Completer only when the DSN names a
+	// chat model (cfg.AIEnabled) and as a Decider only when it names a decision
+	// model (cfg.AIDecisionsEnabled); nil (no ECONUMO_AI_DSN) leaves every
+	// feature without AI.
 	var aiClient *ai.Client
-	if cfg.AIEnabled {
-		aiCfg := ai.Config{Dialect: cfg.AIDialect, Endpoint: cfg.AIEndpoint, APIKey: cfg.AIAPIKey, Model: cfg.AIModel, JSONSchema: cfg.AIJSON}
+	if cfg.AIEnabled || cfg.AIDecisionsEnabled {
+		aiCfg := ai.Config{
+			Dialect: cfg.AIDialect, ChatURL: cfg.AIChatURL, DecisionsURL: cfg.AIDecisionsURL,
+			APIKey: cfg.AIAPIKey, Model: cfg.AIModel, DecisionModel: cfg.AIDecisionModel, JSONSchema: cfg.AIJSON,
+		}
 		if cfg.AIDialect == config.AIDialectEconumo {
 			// An econumo AI gateway: each call carries a short-lived
 			// token naming the user, signed with the admin token both sides share.
@@ -455,10 +500,11 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		Currencies: NewOnboardingCurrencies(currencyManageSvc, accountCurrencyLookup),
 		Budgets:    budgetSvc,
 	})
-	if seams.OnboardingCompleter != nil {
-		onboardingSvc.SetAdvisor(seams.OnboardingCompleter, authLimiter)
-	} else if aiClient != nil {
-		onboardingSvc.SetAdvisor(aiClient, authLimiter)
+	onboardingSvc.SetIconUsage(NewOnboardingIconUsage(categoryRepo))
+	if seams.OnboardingDecider != nil {
+		onboardingSvc.SetDecider(seams.OnboardingDecider, authLimiter)
+	} else if cfg.AIDecisionsEnabled {
+		onboardingSvc.SetDecider(aiClient, authLimiter)
 	}
 	if seams.OnboardingRunner != nil {
 		onboardingSvc.SetRunner(seams.OnboardingRunner)
@@ -466,7 +512,14 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if seams.OnboardingScheduler != nil {
 		onboardingSvc.SetScheduler(seams.OnboardingScheduler)
 	}
+	if seams.captureOnboarding != nil {
+		seams.captureOnboarding(onboardingSvc)
+	}
 	onboardingHandlers := handleronboarding.NewHandlers(onboardingSvc)
+	createdIcons := NewCreatedIcons(txm, onboardingSvc)
+	categorySvc.SetCreatedIcons(createdIcons)
+	accountSvc.SetCreatedIcons(createdIcons)
+	budgetSvc.SetCreatedIcons(createdIcons)
 
 	connectionRepo := connectionrepo.NewRepo(cfg.DatabaseDriver, txm)
 	connectionInviteRepo := connectionrepo.NewInviteRepo(cfg.DatabaseDriver, txm)
@@ -481,6 +534,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	// The budget's transaction rows join category/payee/tag only; reporting
 	// labels are many-per-transaction and come from this batch lookup. Wired
 	// here because transactionRepo is built after the budget service.
+	budgetSvc.SetReportLabels(labelReadRepo)
 	budgetSvc.SetTransactionLabels(transactionRepo)
 
 	txExportLookup := transactionrepo.NewExportLookup(transactionRepo, NewTransactionCategoryNameLookup(categoryRepo), NewTransactionTagNameLookup(tagRepo), NewTransactionPayeeNameLookup(payeeRepo), NewTransactionLabelNameLookup(labelRepo))
@@ -502,9 +556,15 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		labelOwnership, NewTransactionAccountZeroer(accountSvc), txm, opGuard, clk,
 	)
 	transactionSvc.SetImportIconReviewer(onboardingSvc)
+	if seams.TransactionCompleter != nil {
+		transactionSvc.SetColumnAdvisor(seams.TransactionCompleter, NewTransactionAIFacts(userRepo, clk), authLimiter)
+	} else if cfg.AIEnabled {
+		transactionSvc.SetColumnAdvisor(aiClient, NewTransactionAIFacts(userRepo, clk), authLimiter)
+	}
 	transactionHandlers := handlertransaction.NewHandlers(transactionSvc)
 
 	importsRepo := importsrepo.NewRepo(cfg.DatabaseDriver, txm)
+	transactionSvc.SetHandEditListener(NewTransactionHandEditedImports(importsRepo))
 	importsSvc := appimports.NewService(
 		importsRepo,
 		NewImportsAccountReader(accountSvc, accountAccessResolver, currencyLookup),
@@ -523,7 +583,11 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if cfg.SimpleFINDisabled {
 		importsSvc.DisableProvider(model.ImportProviderSimpleFIN)
 	}
-	importsSvc.RegisterParser(model.ImportProviderAppleWallet, applewallet.Parser{})
+	if cfg.AppleWalletDisabled {
+		importsSvc.DisableProvider(model.ImportProviderAppleWallet)
+	} else {
+		importsSvc.RegisterParser(model.ImportProviderAppleWallet, applewallet.Parser{})
+	}
 	importsSvc.RegisterParser(model.ImportProviderSimpleFIN, simplefin.Parser{})
 	if seams.ImportProviders == nil {
 		importsSvc.RegisterProvider(model.ImportProviderSimpleFIN, simplefin.New(simplefin.Options{AllowPrivateHosts: cfg.ImportAllowPrivateHosts}))
@@ -531,16 +595,23 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	for name, p := range seams.ImportProviders {
 		importsSvc.RegisterProvider(name, p)
 	}
-	// The completion client is injected here, never imported by the feature:
-	// internal/imports declares the Completer interface and nothing more.
+	// The AI client is injected here, never imported by the feature:
+	// internal/imports declares the Completer and Decider interfaces and
+	// nothing more.
 	if seams.ImportsCompleter != nil {
 		importsSvc.SetSuggester(seams.ImportsCompleter, NewImportsOwnerFacts(userRepo, clk))
-	} else if aiClient != nil {
+	} else if cfg.AIEnabled {
 		importsSvc.SetSuggester(aiClient, NewImportsOwnerFacts(userRepo, clk))
+	}
+	if seams.ImportsDecider != nil {
+		importsSvc.SetDecider(seams.ImportsDecider)
+	} else if cfg.AIDecisionsEnabled {
+		importsSvc.SetDecider(aiClient)
 	}
 	if seams.ImportsJobRunner != nil {
 		importsSvc.SetJobRunner(seams.ImportsJobRunner)
 	}
+	importsSvc.SetPayeeCreator(txImportPayees)
 	userSvc.SetAISuggestionClearer(importsSvc)
 	importsHandlers := handlerimports.NewHandlers(importsSvc)
 
@@ -563,13 +634,54 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	debtSvc.SetElements(NewDebtElements(budgetSvc))
 	debtHandlers := handlerdebt.NewHandlers(debtSvc)
 
+	telegramClient := seams.Telegram
+	if telegramClient == nil && cfg.Notify.Telegram() {
+		telegramClient = telegram.New(cfg.Notify.TelegramToken, nil, "")
+	}
+	notificationNames := NewNotificationNames(payeeRepo, categoryRepo, accountRepo, accountSvc)
+	notificationSvc := appnotification.NewService(appnotification.Deps{
+		Repo:              notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
+		Destinations:      notificationrepo.NewDestinationRepo(cfg.DatabaseDriver, txm),
+		Users:             NewNotificationUsers(userSvc, userRepo),
+		Accounts:          NewNotificationAccounts(accountRepo, accountSvc, currencyLookup),
+		Transactions:      NewNotificationTransactions(transactionRepo, notificationNames),
+		Recurring:         NewNotificationRecurring(recurringRepo, accountRepo, notificationNames),
+		Tx:                txm,
+		Clock:             clk,
+		TelegramAvailable: telegramClient != nil,
+		TelegramClient:    telegramClient,
+		AppURL:            cfg.AppURL,
+	})
+	if seams.TelegramBot != nil {
+		notificationSvc.SetBot(*seams.TelegramBot)
+	}
+	userSvc.SetNotificationChannels(notificationSvc)
+	recurringSvc.SetPostedListener(NewRecurringPostedListener(notificationSvc))
+	notificationHandlers := handlernotification.NewHandlers(notificationSvc)
+	var notificationPoller *appnotification.Poller
+	if telegramClient != nil {
+		notificationPoller = appnotification.NewPoller(notificationSvc)
+	}
+	notificationWorker := appnotification.NewWorker(notificationSvc,
+		notificationrepo.NewLease(cfg.DatabaseDriver, txm), notificationPoller, clk, vo.NewId().String())
+
+	notificationWorker.SetCheckInterval(cfg.NotifyCheckInterval)
+
 	authn := NewReadScopeGate(NewTimezoneTrackingAuthenticator(userSvc, userSvc, idempotency.NewStore(cfg.DatabaseDriver, txm, clk)), authSrv.Enabled())
 
 	// Disabled means unrouted: with SimpleFIN off its credential and sync
 	// routes 404.
 	importsAPI := handlerimports.RegisterAPI(importsHandlers, authn, handlerimports.Providers{
-		SimpleFIN: !cfg.SimpleFINDisabled,
+		SimpleFIN:   !cfg.SimpleFINDisabled,
+		AppleWallet: !cfg.AppleWalletDisabled,
 	})
+
+	// Desktop mode only: on a server the whole /api/v1/desktop/ prefix is
+	// unrouted, whatever key is configured.
+	var desktopAPI router.RegisterAPI
+	if cfg.Desktop() {
+		desktopAPI = handlerdesktop.RegisterAPI(handlerdesktop.NewHandlers(userSvc), authn, cfg.DesktopKey)
+	}
 
 	registerAPI := router.Compose(
 		handleruser.RegisterAPI(userHandlers, authn),
@@ -587,13 +699,15 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		handlerbudget.RegisterAPI(budgetHandlers, authn),
 		handlerdebt.RegisterAPI(debtHandlers, authn),
 		handleronboarding.RegisterAPI(onboardingHandlers, authn),
+		handlernotification.RegisterAPI(notificationHandlers, authn),
 		handlerbudget.RegisterReportAPI(budgetHandlers, authn),
 		importsAPI,
 		handlersystem.RegisterAPI(systemHandlers, authn),
+		desktopAPI,
 		apidoc.RegisterAPI(),
 	)
 
-	adminSvc := appadmin.NewService(NewAdminUserAccess(userSvc), connectionRepo, userRepo, clk)
+	adminSvc := appadmin.NewService(NewAdminUserAccess(userSvc), connectionRepo, userRepo, userRepo, clk)
 	adminMux := http.NewServeMux()
 	handleradmin.RegisterAdmin(handleradmin.NewHandlers(adminSvc))(adminMux)
 	// No CORS (never browser-reached) and no timezone/language (nothing here is
@@ -650,8 +764,9 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		SPAVersion:         version.Version,
 		SPAVersionLabel:    cfg.Version,
 		SPAVersionRef:      version.Ref(),
+		SPAAnalytics:       version.AnalyticsEnabled(),
 		InstanceID:         instanceID,
-	}), adminHandler, rateUpdater, nil
+	}), adminHandler, Workers{Rates: rateUpdater, Notifications: notificationWorker}, nil
 }
 
 type pinger struct{ db *sql.DB }

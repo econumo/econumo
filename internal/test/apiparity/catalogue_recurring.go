@@ -118,4 +118,54 @@ func init() {
 			{Label: "transaction-list-after-posts", Method: "GET", Path: "/api/v1/transaction/get-transaction-list?accountId=" + OwnerAccount, Auth: "owner"},
 		}
 	}})
+
+	// An end date inclusive of the last payment: posting it completes the
+	// series, an update without endsAt keeps the status, Uncomplete clears the
+	// elapsed end date, and a completed series refuses to post.
+	register(Scenario{Name: "recurring_end_and_complete", Calls: func() []Call {
+		const opCreate = "e0000000-0000-0000-0000-0000000000e1"
+		const opLast = "e0000000-0000-0000-0000-0000000000e2"
+		const opRefused = "e0000000-0000-0000-0000-0000000000e3"
+		endDate := ClockTime.AddDate(0, 1, 0).Format("2006-01-02") + " 00:00:00"
+		nextAfterEnd := ClockTime.AddDate(0, 2, 0).Format("2006-01-02 15:04:05")
+		var rtID string
+		post := func(label, opID string) Call {
+			return Call{Label: label, Method: "POST", Path: "/api/v1/recurring/post-recurring-transaction", Auth: "owner",
+				Body: map[string]any{
+					"recurringId": &rtID, "id": opID, "type": "expense", "amount": "50.00",
+					"accountId": OwnerAccount, "categoryId": CatFood,
+					"date": futureDate, "description": "rent",
+				}}
+		}
+		recurring := func(label, action string) Call {
+			return Call{Label: label, Method: "POST", Path: "/api/v1/recurring/" + action + "-recurring-transaction", Auth: "owner",
+				Body: map[string]any{"id": &rtID}}
+		}
+		list := func(label string) Call {
+			return Call{Label: label, Method: "GET", Path: "/api/v1/recurring/get-recurring-transaction-list", Auth: "owner"}
+		}
+		return []Call{
+			{Label: "create-recurring-with-end", Method: "POST", Path: "/api/v1/recurring/create-recurring-transaction", Auth: "owner",
+				Body: map[string]any{
+					"id": opCreate, "type": "expense", "amount": "50.00",
+					"accountId": OwnerAccount, "categoryId": CatFood,
+					"schedule": "monthly", "nextPaymentAt": futureDate, "endsAt": endDate,
+					"description": "rent",
+				}, CaptureIDInto: &rtID},
+			post("post-last-payment", opLast),
+			list("list-after-last-payment"),
+			{Label: "update-without-ends-at", Method: "POST", Path: "/api/v1/recurring/update-recurring-transaction", Auth: "owner",
+				Body: map[string]any{
+					"id": &rtID, "type": "expense", "amount": "55.00",
+					"accountId": OwnerAccount, "categoryId": CatFood,
+					"schedule": "monthly", "nextPaymentAt": nextAfterEnd,
+					"description": "rent updated",
+				}},
+			recurring("uncomplete-clears-elapsed-end", "uncomplete"),
+			recurring("complete", "complete"),
+			post("err:post-refused-when-completed", opRefused),
+			recurring("uncomplete-again", "uncomplete"),
+			list("list-after-uncomplete"),
+		}
+	}})
 }

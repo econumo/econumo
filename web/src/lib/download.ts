@@ -3,6 +3,10 @@ export function localDateStamp(d: Date = new Date()): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
+// WebKit (Safari, the desktop app's WKWebView) fetches the blob only after the
+// click has been handled asynchronously, so an immediate revoke can fail the download.
+const REVOKE_DELAY_MS = 60_000
+
 export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -11,5 +15,5 @@ export function downloadBlob(blob: Blob, filename: string): void {
   document.body.appendChild(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS)
 }

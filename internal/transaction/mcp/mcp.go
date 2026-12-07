@@ -30,7 +30,7 @@ type bulkUpdateInput struct {
 	IDs           []string `json:"ids" jsonschema:"transaction ids to reclassify, from list_transactions; at most 100"`
 	CategoryID    string   `json:"category_id,omitempty" jsonschema:"set this category (UUID) on every listed non-transfer transaction"`
 	PayeeID       string   `json:"payee_id,omitempty" jsonschema:"set this payee (UUID)"`
-	TagID         string   `json:"tag_id,omitempty" jsonschema:"set this tag (UUID)"`
+	TagID         string   `json:"tag_id,omitempty" jsonschema:"set this tag (UUID), the one budgeting tag of the transaction"`
 	ClearCategory bool     `json:"clear_category,omitempty" jsonschema:"clear the category instead of setting it; cannot be combined with category_id"`
 	ClearPayee    bool     `json:"clear_payee,omitempty" jsonschema:"clear the payee instead of setting it; cannot be combined with payee_id"`
 	ClearTag      bool     `json:"clear_tag,omitempty" jsonschema:"clear the tag instead of setting it; cannot be combined with tag_id"`
@@ -46,7 +46,7 @@ type txFields struct {
 	AmountRecipient    string `json:"amount_recipient,omitempty" jsonschema:"received amount for cross-currency transfers"`
 	Description        string `json:"description,omitempty"`
 	PayeeID            string `json:"payee_id,omitempty" jsonschema:"payee id (UUID)"`
-	TagID              string `json:"tag_id,omitempty" jsonschema:"tag id (UUID)"`
+	TagID              string `json:"tag_id,omitempty" jsonschema:"tag id (UUID) from list_tags: the one budgeting tag of the transaction"`
 }
 
 // LabelIDs is a pointer so each handler can tell "omitted" apart from an

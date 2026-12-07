@@ -6,6 +6,10 @@ beforeEach(() => {
   localStorage.clear()
 })
 
+it('opens the Plan until a view was opened', () => {
+  expect(useBudgetPeriodStore.getInitialState().lastMode).toBe('plan')
+})
+
 it('splits the fold state both views shared before into one per view', async () => {
   localStorage.setItem(
     'budgetPeriod',
