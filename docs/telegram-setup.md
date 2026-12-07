@@ -31,6 +31,14 @@ Requirements:
   or channels.
 - Run one Econumo process per database for the bot: a worker lease (2 minutes)
   ensures only one instance polls and sends.
+- Every Econumo environment running at the same time (production, staging, a
+  test copy) needs its own bot, with its own token in `ECONUMO_NOTIFY_URL`.
+  Telegram delivers a bot's incoming updates to only one poller, so two servers
+  on one bot conflict (HTTP 409, linking unavailable) and a `/start` can reach
+  the wrong server. Sending from several servers with one bot is fine.
+- `ECONUMO_NOTIFY_CHECK_INTERVAL` (default `1h`, from `1m` to `24h`) sets how
+  often accounts are re-checked; a new shortage is announced after two checks at
+  least 4 minutes apart.
 
 ## Connect your account
 
