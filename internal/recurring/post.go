@@ -19,6 +19,12 @@ func (s *Service) PostRecurringTransaction(ctx context.Context, userID vo.Id, re
 	if err != nil {
 		return nil, err
 	}
+	// A template's note can predate the cap; its posted copy keeps the first
+	// DescriptionMaxRunes characters rather than refusing the payment.
+	if req.Description != nil {
+		d := model.TruncateDescription(*req.Description)
+		req.Description = &d
+	}
 	createReq := model.CreateTransactionRequest{
 		Id:                 req.Id,
 		Type:               req.Type,

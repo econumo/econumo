@@ -825,6 +825,26 @@ navigation (single-pane vs sidebar).
 - [ ] Preview dialog: read-only cards; edit/delete hidden when the caller lacks
       write access (see sharing suite); "make recurring" pre-fills the
       recurring dialog.
+- [ ] 📱 Long multi-line note with links (over 255 characters, e.g. several
+      pasted shop links on separate lines): saves on SQLite and PostgreSQL
+      alike (no Internal Server Error, nothing in the Inbox's "Not saved"),
+      and the same for a recurring payment's note. The account list shows at most two lines of it; the
+      preview's Notes card shows each line as its own paragraph with a blank
+      line between them (typed blank lines add no more), scrolls inside the card
+      when taller than about 10 lines, and shows each link shortened
+      (`amazon.ca/dp/B09HV6VS38`) as a tappable link opening the full
+      address in a new tab.
+- [ ] 📱 Notes cap (Add/Edit transaction and recurring payment): the Notes
+      field grows to about 8 lines, then scrolls inside its card; typing or
+      pasting stops at 2000 characters (a paste is cut there; an emoji counts
+      as one), and a "1800 / 2000" style counter shows from 1800 characters.
+      A new or changed note over 2000 characters sent by another client (API,
+      MCP) is refused with "This value is too long." on description; a CSV
+      import keeps the first 2000 characters of a longer note. A note already
+      longer than 2000 (saved before the cap on SQLite) stays: editing other
+      fields of that transaction or recurring payment saves, Apple Wallet /
+      SimpleFIN updates of it still apply, and posting such a recurring payment
+      keeps the first 2000 characters.
 - [ ] Future-dated transaction shows above the "today" separator and does not
       count toward "balance as of end of today" — including one dated exactly
       00:00 tomorrow (SQLite AND PostgreSQL).

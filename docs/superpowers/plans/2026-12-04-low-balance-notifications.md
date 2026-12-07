@@ -19,7 +19,7 @@
   - every new i18n key in all 11 `locales/*.json`;
   - apiparity goldens are regenerated with `UPDATE_GOLDEN=1`, never hand-edited;
   - comments explain only the why.
-- Migration version `20261205000000`, the same file name in `internal/infra/storage/migrations/{sqlite,pgsql}`.
+- Migration version `20261207000000`, the same file name in `internal/infra/storage/migrations/{sqlite,pgsql}`.
 - Money is `vo.Decimal` end to end; never `float64` arithmetic.
 - Env var: `ECONUMO_NOTIFY_URL` (shoutrrr-style; only `telegram://<bot-token>@telegram`, token format `^[0-9]+:[A-Za-z0-9_-]+$`; `chats`, unknown parameters and other schemes refused). Malformed values fail boot with a value-free error.
 - Defaults: rule on, look-ahead 3 days (range 1-14), notification hour 9 (range 5-21). The window `[hour:00, 22:00)` is in the owner's timezone (`users.timezone`, else UTC).
@@ -72,7 +72,7 @@
 ### Task 2: Schema, sqlc queries, model types
 
 **Files:**
-- Create: `internal/infra/storage/migrations/{sqlite,pgsql}/20261205000000.sql`
+- Create: `internal/infra/storage/migrations/{sqlite,pgsql}/20261207000000.sql`
 - Create: `internal/infra/storage/sqlc/query/{sqlite,pgsql}/notifications.sql`, `notification_destinations.sql`
 - Regenerate: `sqlc generate` (config `internal/infra/storage/sqlc/sqlc.yaml`)
 - Create: `internal/model/notification.go`, `internal/model/notification_dto.go`

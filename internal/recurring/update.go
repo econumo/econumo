@@ -35,6 +35,12 @@ func (s *Service) UpdateRecurringTransaction(ctx context.Context, userID vo.Id, 
 		if aerr := s.checkWriteAccess(ctx, userID, rt.AccountID); aerr != nil {
 			return aerr
 		}
+		// A note stored before the cap stays as long as the edit leaves it alone.
+		if st.Description != rt.Description {
+			if verr := model.ValidateDescription(st.Description); verr != nil {
+				return verr
+			}
+		}
 		// moving the template to another account also needs write access there
 		if !st.AccountID.Equal(rt.AccountID) {
 			if aerr := s.checkWriteAccess(ctx, userID, st.AccountID); aerr != nil {

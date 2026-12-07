@@ -54,6 +54,9 @@ func (s *Service) createTransaction(ctx context.Context, userID vo.Id, req model
 	if req.Description != nil {
 		description = *req.Description
 	}
+	if err := model.ValidateDescription(description); err != nil {
+		return nil, err
+	}
 
 	var created *model.Transaction
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {

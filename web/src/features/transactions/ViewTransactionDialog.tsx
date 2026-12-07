@@ -15,6 +15,7 @@ import { formatDateTime, formatShortDay, formatShortInstantDay, parseDateTime } 
 import { moneyFormat } from '@/lib/money'
 import type { CurrencyLike } from '@/lib/money'
 import type { ViewTransaction } from './useAccountTransactions'
+import { TransactionNote } from './TransactionNote'
 
 interface ViewTransactionDialogProps {
   transaction: ViewTransaction
@@ -125,7 +126,7 @@ export function ViewTransactionDialog({ transaction: tx, onClose, onEdit, onDele
   if (tx.description) {
     cards.push({
       label: t('accounts.page.preview_transaction_modal.description.label'),
-      content: <span className="break-words text-sm">{tx.description}</span>,
+      content: <TransactionNote text={tx.description} />,
     })
   }
   if (tx.payee) {
