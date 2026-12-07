@@ -42,9 +42,10 @@ Two steps were agreed:
   click.
 - Every app has a settings page in Econumo: its settings frame plus the uninstall action.
 - Users can install apps by address by default; it is their choice.
-- Launchers go into **slots** in different places of the shell, to be designed properly,
-  redesigning the sidebar if that is what it takes: an icon slot, a text slot (a row like
-  Budget), and possibly a widget slot. Not settled yet; see Launcher slots.
+- Launchers have one form, the big slot that looks like an account: an "Apps" group under
+  the account folders, each app drawn like an account (row on desktop, tile on phones).
+  No small icon launchers. The user rearranges the list in the Apps settings. Settled on
+  mockups made from the running app.
 - Shares are created from inside Econumo (share's page surface).
 - An app uses its own token. The frame is given something by the shell that the app
   validates on its end; the choice made is a one-time code the app redeems with Econumo
@@ -165,8 +166,7 @@ https://<app origin>/.well-known/econumo.json
   "website": "https://share.econumo.com",
   "access": "read",
   "page": "/embed",
-  "settings": "/embed/settings",
-  "launcher": { "display": "full" }
+  "settings": "/embed/settings"
 }
 ```
 
@@ -180,9 +180,8 @@ https://<app origin>/.well-known/econumo.json
 - `description` appears on the approval screen and on Settings → Apps.
 - `access` is `read` or `write`. An unknown value or version is refused. It is a single
   word now; the per-area step replaces it with a list under a new manifest version.
-- `launcher` is an object so customization can grow without a new version. `display` is
-  `full` (logo and name, the default) or `icon` (logo alone, name as the tooltip and
-  accessible label). The live mark and text are pushed (see Launcher content).
+- The manifest has no launcher field: every launcher has the same form, built from the
+  name and logo. A later version can add one.
 - Unknown fields are ignored, so an app can serve a newer manifest to an older Econumo.
 
 **Econumo keeps a copy and refreshes it.** The stored copy (one JSON column on
@@ -218,7 +217,7 @@ in `docs/full.env.example`.
 **Manifest changes.** A refresh that changes `access`, moving an app with `--app-url`, and
 `--no-app-url` clear every user's approval of the app and revoke its grants in the same
 transaction: the next tap asks again with the new facts. Every other change (names, logo,
-paths, launcher display) applies silently. The shell therefore never posts a code to an
+paths) applies silently. The shell therefore never posts a code to an
 origin, or for an access, the user did not approve.
 
 ### Installed, initialized, uninstalled
@@ -291,7 +290,7 @@ origin, or for an access, the user did not approve.
 
 | Route | Purpose |
 |---|---|
-| `GET get-app-list` | the caller's apps (global and own): id, localized name and description, logo URL (Econumo's copy) or icon, origin, surfaces, launcher display, launcher mark and text, access, `isGlobal`, `isInstalled`, `isApproved` |
+| `GET get-app-list` | the caller's apps (global and own): id, localized name and description, logo URL (Econumo's copy) or icon, origin, surfaces, launcher mark and text, access, `isGlobal`, `isInstalled`, `isApproved` |
 | `POST preview-app` | fetch a manifest from an address and return it; stores nothing |
 | `POST install-app` | by address: fetch again, refuse if origin or access differ from what was previewed, store the client and its approved install record. By id: put a global app back |
 | `POST update-app` | refetch an app's manifest now ("Check for updates"; user-installed apps, owner only) |
@@ -335,17 +334,25 @@ origin, or for an access, the user did not approve.
 
 ### Shell
 
-- **Launcher slots.** NOT SETTLED: to be designed with mockups before this document is
-  approved. The sidebar today already has three kinds of place, which are the candidates:
-  the text rows at the top (where Budget is), the icon buttons in the footer (where Reports
-  is), and the card area above the footer (where What's new appears). Whatever the layout,
-  these hold: every launcher is Econumo's own component fed by the manifest and the pushed
-  mark and text; a slot defines what it can show (icon slot: logo and mark; text slot: logo,
-  name, mark, short text; widget slot: to be defined); the manifest states which slot kinds
-  an app supports and the user decides where each app goes; the collapsed rail and the
-  phone layout are part of the design. `launcher.display` in the manifest above is a
-  placeholder for that.
-- **Page.** `/apps/:appId/*` renders the frame inside the normal layout. The rest of the
+- **Launchers.** An "Apps" group in the sidebar below all account folders, drawn like an
+  account folder: a heading with the same chevron, collapsible with the state remembered,
+  no total. Absent when the user has no installed apps.
+  - Desktop: each app is a row like an account row: the logo in the 36px square, the name,
+    and the pushed text on the second line where a balance sits (one line, truncated; the
+    row is one line when there is no text). The mark is a dot on the logo's corner. The open
+    app's row has the selected-account look.
+  - Phone (the sidebar is the home screen): each app is a tile in the same grid as account
+    tiles: logo, name, the pushed text where the balance sits.
+  - Collapsed rail: the logos as icon buttons after the account icons, behind a thin
+    separator, with the dot; name and text in the tooltip. Collapsing the Apps group does
+    not remove them from the rail.
+  - Order is the user's, set by dragging on Settings → Apps (the existing `SortableList`),
+    stored in a user option; new apps go to the end. A mark never reorders.
+  - Every launcher is Econumo's own component; nothing in it comes from the app but the
+    name, the logo copy, the mark and the text.
+- **Page.** `/apps/:appId/*` renders, inside the normal layout, a slim Econumo header (the
+  app's logo and name, a gear linking to its settings page; on phones also the usual back
+  arrow) and the frame filling the rest. The rest of the
   path is passed to the app and kept in sync (see `route`), so reload, back and deep links
   work. Without a valid approval, this route shows the approval screen.
 - **Settings.** `/settings/apps/:appId` renders the settings frame under a header that
@@ -418,7 +425,7 @@ register the app and assert its own user ids. This goes in `docs/apps.md`.
 
 ## Left to the builder
 
-- The exact option names and shapes for sidebar order and uninstalled global apps.
+- The exact option names and shapes for the apps order and uninstalled global apps.
 - Whether the manifest is validated by a hand-written `Validate()` in `model` (expected).
 - Wording of the consent text and of every new string.
 - The install table's exact columns and name.
@@ -428,5 +435,4 @@ register the app and assert its own user ids. This goes in `docs/apps.md`.
 
 ## Open questions for Dmitry
 
-1. Launcher slots: which slots exist, where they sit on desktop, in the collapsed rail and
-   on phones, what the widget slot may show, and how a user moves an app between them.
+None.
