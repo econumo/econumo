@@ -311,3 +311,31 @@ func TestRevokeConnectedApp_PlainClientUnchanged(t *testing.T) {
 		t.Fatalf("tokens revoked for %v", creds.revoked)
 	}
 }
+
+func TestInvalidate_DeleteAppWithUninstalledMark(t *testing.T) {
+	f := newAppFixture(t)
+	other := newUser(t, f.db, fixture.User{})
+	if err := f.s.repo.SetInstallUninstalled(ctx, other, f.client, f.s.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := f.s.DeleteApp(ctx, f.client); err != nil || n != 2 {
+		t.Fatalf("%d %v", n, err)
+	}
+	if _, err := f.s.repo.GetClient(ctx, f.client); err == nil {
+		t.Fatal("client still there")
+	}
+	if _, err := f.s.repo.GetInstall(ctx, other, f.client); err == nil {
+		t.Fatal("the uninstalled mark goes with the client")
+	}
+}
+
+func TestInvalidate_LocksActorWithoutGrantOrApproval(t *testing.T) {
+	f := newAppFixture(t)
+	actor := newUser(t, f.db, fixture.User{})
+	if _, err := f.s.invalidateApp(ctx, f.client, invalidation{actor: &actor}); err != nil {
+		t.Fatal(err)
+	}
+	if want := sortedIds(f.a, f.b, actor); !slices.EqualFunc(f.creds.locked, want, vo.Id.Equal) {
+		t.Fatalf("locked %v, want %v", f.creds.locked, want)
+	}
+}

@@ -13,17 +13,12 @@ import (
 )
 
 type invalidation struct {
-	// scope limits the invalidation to one user; nil means every user with a
-	// grant or an approval of the client.
-	scope *vo.Id
+	scope *vo.Id // nil: every user with a grant or an approval of the client
 	// actor, the caller of a user route, is locked even when it holds no grant
 	// or approval.
-	actor *vo.Id
-	// before runs under the locks once the user set is confirmed, before
-	// anything is dropped; errSkipInvalidation rolls the attempt back.
-	before func(ctx context.Context) error
-	// after runs under the locks once codes, approvals, grants and their tokens are gone.
-	after func(ctx context.Context) error
+	actor  *vo.Id
+	before func(ctx context.Context) error // under the locks, before anything is dropped
+	after  func(ctx context.Context) error // under the locks, after everything is dropped
 }
 
 // errSkipInvalidation, returned by a before hook, means the situation changed
@@ -124,8 +119,8 @@ func (s *Service) invalidateAttempt(ctx context.Context, clientID vo.Id, inv inv
 	return revoked, nil, nil
 }
 
-// revokeGrants revokes the grants read under the lock, only scope's when it is
-// set, then for the whole client sweeps up any grant the read missed.
+// revokeGrants counts only grants this call revoked; an unscoped run also
+// sweeps any grant the read under the lock missed.
 func (s *Service) revokeGrants(ctx context.Context, clientID vo.Id, scope *vo.Id, current []model.OAuthGrant, now time.Time) (int, error) {
 	revoked := 0
 	for _, g := range current {
