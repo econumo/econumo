@@ -965,3 +965,107 @@ func TestImportCreatesNamesFromFirstSpelling(t *testing.T) {
 		t.Errorf("payee created as %q, want Corner Shop", got)
 	}
 }
+
+const accountIDMapping = `{"date":"Date","amount":"Amount","accountId":"AcctId"}`
+
+func (h *harness) importedItems(t *testing.T, tok, accountID string) []txItem {
+	t.Helper()
+	_, env := h.do(t, http.MethodGet, "/api/v1/transaction/get-transaction-list?accountId="+accountID, tok, nil)
+	return mustUnmarshal[listResult](t, env.Data).Items
+}
+
+func TestImport_AccountIdColumnOnly(t *testing.T) {
+	h := newHarness(t)
+	h.shareAccount(t, roleUser, true)
+	tok := h.token(t)
+	csv := "Date,Amount,AcctId\n2024-03-01,-10," + accountID + "\n2024-03-02,-20," + sharedAcctID + "\n"
+	status, env := h.doImport(t, tok, csv, accountIDMapping, nil)
+	if status != http.StatusOK {
+		t.Fatalf("status=%d; body=%s", status, env.raw)
+	}
+	res := mustUnmarshal[importResult](t, env.Data)
+	if res.Imported != 2 || res.Skipped != 0 {
+		t.Fatalf("imported=%d skipped=%d errors=%v", res.Imported, res.Skipped, res.Errors)
+	}
+	if n := len(h.importedItems(t, tok, accountID)); n != 1 {
+		t.Fatalf("own account has %d rows, want 1", n)
+	}
+	if n := len(h.importedItems(t, tok, sharedAcctID)); n != 1 {
+		t.Fatalf("shared account has %d rows, want 1", n)
+	}
+}
+
+func TestImport_AccountIdColumnRefusesWhatTheCallerCannotWriteTo(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(*testing.T, *harness)
+	}{
+		{"guest grant", func(t *testing.T, h *harness) { h.shareAccount(t, roleGuest, true) }},
+		{"no grant", func(t *testing.T, h *harness) { h.shareAccount(t, roleUser, false) }},
+		{"deleted", func(t *testing.T, h *harness) {
+			h.shareAccount(t, roleUser, true)
+			if _, err := h.db.Exec(`UPDATE accounts SET is_deleted = 1 WHERE id = ?`, sharedAcctID); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			tc.setup(t, h)
+			tok := h.token(t)
+			csv := "Date,Amount,AcctId\n2024-03-01,-10," + sharedAcctID + "\n2024-03-02,-20," + accountID + "\n"
+			status, env := h.doImport(t, tok, csv, accountIDMapping, map[string]string{"accountId": accountID})
+			if status != http.StatusOK {
+				t.Fatalf("status=%d; body=%s", status, env.raw)
+			}
+			res := mustUnmarshal[importResult](t, env.Data)
+			rows := res.Errors["Account not found for provided accountId"]
+			if res.Imported != 1 || res.Skipped != 1 || len(rows) != 1 || rows[0] != 2 {
+				t.Fatalf("imported=%d skipped=%d errors=%v, want row 2 refused, never moved to the override", res.Imported, res.Skipped, res.Errors)
+			}
+			if n := len(h.importedItems(t, tok, accountID)); n != 1 {
+				t.Fatalf("own account has %d rows, want only its own", n)
+			}
+		})
+	}
+}
+
+func TestImport_StaleAccountOverrideSparesRowsWithAnAccountId(t *testing.T) {
+	h := newHarness(t)
+	tok := h.token(t)
+	csv := "Date,Amount,AcctId\n2024-03-01,-10," + accountID + "\n2024-03-02,-20,\n"
+	status, env := h.doImport(t, tok, csv, accountIDMapping, map[string]string{"accountId": "aaaa9999-0000-0000-0000-0000000000a9"})
+	if status != http.StatusOK {
+		t.Fatalf("status=%d; body=%s", status, env.raw)
+	}
+	res := mustUnmarshal[importResult](t, env.Data)
+	rows := res.Errors["Account not found for provided accountId"]
+	if res.Imported != 1 || res.Skipped != 1 || len(rows) != 1 || rows[0] != 3 {
+		t.Fatalf("imported=%d skipped=%d errors=%v", res.Imported, res.Skipped, res.Errors)
+	}
+}
+
+func TestImport_RowRedirectedByIdDropsTheOverridesOfTheDefaultAccount(t *testing.T) {
+	h := newHarness(t)
+	h.shareAccount(t, roleUser, true)
+	tok := h.token(t)
+	csv := "Date,Amount,AcctId\n2024-03-01,-10," + sharedAcctID + "\n2024-03-02,-20,\n"
+	status, env := h.doImport(t, tok, csv, accountIDMapping, map[string]string{
+		"accountId": accountID, "categoryId": catID, "labelIds": label1ID,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("status=%d; body=%s", status, env.raw)
+	}
+	res := mustUnmarshal[importResult](t, env.Data)
+	if res.Imported != 2 || res.Skipped != 0 {
+		t.Fatalf("imported=%d skipped=%d errors=%v", res.Imported, res.Skipped, res.Errors)
+	}
+	shared := h.importedItems(t, tok, sharedAcctID)
+	if len(shared) != 1 || shared[0].CategoryID != nil || len(shared[0].LabelIds) != 0 {
+		t.Fatalf("redirected row = %+v, want no category or labels of the default account's owner", shared)
+	}
+	own := h.importedItems(t, tok, accountID)
+	if len(own) != 1 || own[0].CategoryID == nil || *own[0].CategoryID != catID || len(own[0].LabelIds) != 1 {
+		t.Fatalf("default-account row = %+v, want the overrides", own)
+	}
+}

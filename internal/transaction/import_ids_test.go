@@ -179,3 +179,132 @@ func TestImportIDColumns(t *testing.T) {
 		}
 	})
 }
+
+type idAccountImporter struct {
+	*savingImporter
+	accounts map[string]*model.ImportAccount
+}
+
+func (s *idAccountImporter) AccountByID(ctx context.Context, userID vo.Id, id vo.Id) (*model.ImportAccount, error) {
+	return s.accounts[id.String()], nil
+}
+
+func importWithAccounts(t *testing.T, imp *stubImportIDLists, accounts map[string]*model.ImportAccount, user vo.Id, csv string, m model.ImportMapping, override string) (*model.ImportResult, []*model.Transaction) {
+	t.Helper()
+	var saved []*model.Transaction
+	importer := &idAccountImporter{savingImporter: &savingImporter{stubImportIDLists: imp, saved: &saved}, accounts: accounts}
+	svc := &Service{importer: importer, repo: &stubImportRepo{}, tx: passthroughTx{}, clock: fixedClock{now: time.Now()}}
+	date := "2024-03-01"
+	req := model.ImportRequest{File: []byte(csv), Mapping: m, Date: &date}
+	if override != "" {
+		req.AccountId = &override
+	}
+	res, err := svc.ImportTransactionList(context.Background(), user, req)
+	if err != nil {
+		t.Fatalf("ImportTransactionList: %v", err)
+	}
+	return res, saved
+}
+
+func TestImport_AccountIdColumn(t *testing.T) {
+	user := vo.NewId()
+	imp := newIDListsStub(user)
+	other := &model.ImportAccount{ID: vo.NewId().String(), Name: "Other", OwnerID: user.String()}
+	accounts := map[string]*model.ImportAccount{imp.account.ID: imp.account, other.ID: other}
+	m := model.ImportMapping{Amount: "Amount", AccountID: "AcctId"}
+
+	t.Run("the id cell wins over the override and a blank cell keeps it", func(t *testing.T) {
+		res, saved := importWithAccounts(t, imp, accounts, user, "Amount,AcctId\n-10,"+strings.ToUpper(other.ID)+"\n-5,\n", m, imp.account.ID)
+		if res.Imported != 2 || res.Skipped != 0 {
+			t.Fatalf("res=%+v", res)
+		}
+		// rows are saved bottom-up
+		if saved[1].AccountID.String() != other.ID || saved[0].AccountID.String() != imp.account.ID {
+			t.Fatalf("accounts = %s, %s; want %s then %s", saved[1].AccountID, saved[0].AccountID, other.ID, imp.account.ID)
+		}
+	})
+	t.Run("an id cell alone is enough, no account mapping or override", func(t *testing.T) {
+		res, saved := importWithAccounts(t, imp, accounts, user, "Amount,AcctId\n-10,"+other.ID+"\n", m, "")
+		if res.Imported != 1 || saved[0].AccountID.String() != other.ID {
+			t.Fatalf("res=%+v saved=%v", res, saved)
+		}
+	})
+}
+
+func TestImport_AccountIdColumnInvalidFailsRow(t *testing.T) {
+	user := vo.NewId()
+	imp := newIDListsStub(user)
+	accounts := map[string]*model.ImportAccount{imp.account.ID: imp.account}
+	m := model.ImportMapping{Amount: "Amount", AccountID: "AcctId"}
+	// the unwritable, deleted and unknown ids all come back nil from AccountByID
+	// (the production lookup refuses both), none falls back to the override
+	csv := "Amount,AcctId\n-10," + vo.NewId().String() + "\n-5," + imp.account.ID + "\n-7,not-an-id\n"
+	res, saved := importWithAccounts(t, imp, accounts, user, csv, m, imp.account.ID)
+	if res.Imported != 1 || res.Skipped != 2 || len(saved) != 1 {
+		t.Fatalf("res=%+v saved=%d", res, len(saved))
+	}
+	if rows := res.Errors["Account not found for provided accountId"]; len(rows) != 2 || rows[0] != 2 || rows[1] != 4 {
+		t.Fatalf("errors=%v", res.Errors)
+	}
+}
+
+func TestImport_StaleAccountOverrideFailsOnlyRowsWithoutAnId(t *testing.T) {
+	user := vo.NewId()
+	imp := newIDListsStub(user)
+	accounts := map[string]*model.ImportAccount{imp.account.ID: imp.account}
+	m := model.ImportMapping{Amount: "Amount", AccountID: "AcctId"}
+	res, saved := importWithAccounts(t, imp, accounts, user, "Amount,AcctId\n-10,"+imp.account.ID+"\n-5,\n", m, vo.NewId().String())
+	if res.Imported != 1 || res.Skipped != 1 || len(saved) != 1 || saved[0].AccountID.String() != imp.account.ID {
+		t.Fatalf("res=%+v saved=%d", res, len(saved))
+	}
+	if rows := res.Errors["Account not found for provided accountId"]; len(rows) != 1 || rows[0] != 3 {
+		t.Fatalf("errors=%v", res.Errors)
+	}
+}
+
+func TestImport_StaleAccountOverrideWithoutIdColumnStillAborts(t *testing.T) {
+	user := vo.NewId()
+	imp := newIDListsStub(user)
+	res, saved := importWithAccounts(t, imp, map[string]*model.ImportAccount{}, user, "Amount\n-10\n", model.ImportMapping{Amount: "Amount"}, vo.NewId().String())
+	if res.Imported != 0 || len(saved) != 0 || !hasKey(res.Errors, "Account not found for provided accountId") {
+		t.Fatalf("res=%+v", res)
+	}
+}
+
+func TestImport_LabelIdsAndNamesAreMerged(t *testing.T) {
+	user := vo.NewId()
+	l1, l2 := vo.NewId().String(), vo.NewId().String()
+	mk := func() *stubImportIDLists {
+		imp := newIDListsStub(user)
+		imp.labelsByOwner[user.String()] = []model.ImportNamed{
+			{ID: l1, Name: "A", OwnerID: user.String()}, {ID: l2, Name: "B", OwnerID: user.String()},
+		}
+		return imp
+	}
+	m := model.ImportMapping{Amount: "Amount", LabelIDs: "LabelIds", Labels: "Labels"}
+
+	t.Run("a file label is kept and an existing one added, repeats collapse", func(t *testing.T) {
+		imp := mk()
+		fresh := vo.NewId()
+		imp.nextLabelID = fresh
+		_, saved := importWithIDs(t, imp, user, "Amount,LabelIds,Labels\n-10,\""+l1+","+l2+"\",Fresh;A\n", m)
+		got := saved[0].LabelIDs
+		if len(got) != 3 || got[0].String() != l1 || got[1].String() != l2 || got[2].String() != fresh.String() {
+			t.Fatalf("labels = %v, want [%s %s %s]", got, l1, l2, fresh)
+		}
+	})
+	t.Run("both cells blank clear the labels", func(t *testing.T) {
+		_, saved := importWithIDs(t, mk(), user, "Amount,LabelIds,Labels\n-10,,\n", m)
+		if len(saved[0].LabelIDs) != 0 {
+			t.Fatalf("labels = %v", saved[0].LabelIDs)
+		}
+	})
+	t.Run("ids alone are unchanged when the names cell is blank", func(t *testing.T) {
+		_, saved := importWithIDs(t, mk(), user, "Amount,LabelIds,Labels\n-10,"+l2+",\n", m)
+		if len(saved[0].LabelIDs) != 1 || saved[0].LabelIDs[0].String() != l2 {
+			t.Fatalf("labels = %v", saved[0].LabelIDs)
+		}
+	})
+}
+
+func hasKey(m map[string][]int, k string) bool { _, ok := m[k]; return ok }

@@ -34,7 +34,7 @@ func (s *Service) ImportTransactionList(ctx context.Context, userID vo.Id, req m
 	overrideDateStr := trimPtr(req.Date)
 
 	// Mapping must include account + date (unless overridden).
-	if req.Mapping.Account == "" && overrideAccountID == "" {
+	if req.Mapping.Account == "" && req.Mapping.AccountID == "" && overrideAccountID == "" {
 		addImportError(result, `Mapping must include "account" and "date" fields`, 0)
 		return result, nil
 	}
@@ -153,23 +153,28 @@ func (s *Service) runImport(ctx context.Context, userID vo.Id, req model.ImportR
 	// Override account (must exist + be accessible).
 	var overrideAccount *model.ImportAccount
 	accountOwnerID := userID
+	// With an accountId column an unusable override fails only the rows that
+	// depend on it; rows naming a usable account by id are unaffected.
+	overrideStale := false
 	if overrideAccountID != "" {
-		oid, perr := vo.ParseId(overrideAccountID)
-		if perr != nil {
-			addImportError(result, "Account not found for provided accountId", 0)
-			return nil
-		}
-		a, aerr := imp.AccountByID(ctx, userID, oid)
-		if aerr != nil {
-			return aerr
+		var a *model.ImportAccount
+		if oid, perr := vo.ParseId(overrideAccountID); perr == nil {
+			var aerr error
+			if a, aerr = imp.AccountByID(ctx, userID, oid); aerr != nil {
+				return aerr
+			}
 		}
 		if a == nil {
-			addImportError(result, "Account not found for provided accountId", 0)
-			return nil
-		}
-		overrideAccount = a
-		if oo, oerr := vo.ParseId(a.OwnerID); oerr == nil {
-			accountOwnerID = oo
+			if req.Mapping.AccountID == "" {
+				addImportError(result, "Account not found for provided accountId", 0)
+				return nil
+			}
+			overrideStale = true
+		} else {
+			overrideAccount = a
+			if oo, oerr := vo.ParseId(a.OwnerID); oerr == nil {
+				accountOwnerID = oo
+			}
 		}
 	}
 
@@ -258,6 +263,7 @@ func (s *Service) runImport(ctx context.Context, userID vo.Id, req model.ImportR
 	}
 
 	rights := &createRights{userID: userID, imp: imp, byAccount: map[string]bool{}}
+	accountByID := map[string]*model.ImportAccount{}
 
 	// Rows are read top-down, so names a row creates take the file's first
 	// spelling, but saved bottom-up: each new row lands on top of its day, so
@@ -266,8 +272,8 @@ func (s *Service) runImport(ctx context.Context, userID vo.Id, req model.ImportR
 	for i, row := range records {
 		rowNumber := i + 2
 		if rerr := s.importRow(ctx, userID, accountOwnerID, rights, req, dualMode, row, rowNumber,
-			overrideAccount, overrideDate, overrideCategory, overridePayee, overrideTag, overrideLabelIDs, overrideDescription, labelsSeparator,
-			accountByName, listsByOwner, result, &pending); rerr != nil {
+			overrideAccount, overrideStale, overrideDate, overrideCategory, overridePayee, overrideTag, overrideLabelIDs, overrideDescription, labelsSeparator,
+			accountByName, accountByID, listsByOwner, result, &pending); rerr != nil {
 			// Row-level error: record + skip, continue.
 			addImportError(result, rerr.Error(), rowNumber)
 			result.Skipped++
@@ -299,17 +305,30 @@ func (s *Service) runImport(ctx context.Context, userID vo.Id, req model.ImportR
 func (s *Service) importRow(
 	ctx context.Context, userID, accountOwnerID vo.Id, rights *createRights, req model.ImportRequest, dualMode bool,
 	row map[string]string, rowNumber int,
-	overrideAccount *model.ImportAccount, overrideDate *time.Time,
+	overrideAccount *model.ImportAccount, overrideStale bool, overrideDate *time.Time,
 	overrideCategory, overridePayee, overrideTag *model.ImportNamed, overrideLabelIDs []vo.Id, overrideDescription *string,
 	labelsSeparator string,
-	accountByName *nameCache, listsByOwner map[string]*ownerLists, result *model.ImportResult,
+	accountByName *nameCache, accountByID map[string]*model.ImportAccount, listsByOwner map[string]*ownerLists, result *model.ImportResult,
 	pending *[]*model.Transaction,
 ) error {
 	imp := s.importer
 
 	// account
 	var account model.ImportAccount
-	if overrideAccount != nil {
+	fromIDCell := false
+	if idCell := fieldValue(row, req.Mapping.AccountID); idCell != "" {
+		a, err := s.accountFromIDCell(ctx, userID, idCell, accountByID)
+		if err != nil {
+			return err
+		}
+		if a == nil {
+			return errs.NewValidation("Account not found for provided accountId")
+		}
+		account = *a
+		fromIDCell = true
+	} else if overrideStale {
+		return errs.NewValidation("Account not found for provided accountId")
+	} else if overrideAccount != nil {
 		account = *overrideAccount
 	} else {
 		name := fieldValue(row, req.Mapping.Account)
@@ -384,6 +403,23 @@ func (s *Service) importRow(
 	if err != nil {
 		return err
 	}
+	// The request-level overrides were resolved among the lists of the
+	// override account's owner; a row sent to another account by its id cell
+	// drops the ones that are not that owner's.
+	if fromIDCell {
+		if overrideCategory != nil && overrideCategory.OwnerID != ownerID.String() {
+			overrideCategory = nil
+		}
+		if overridePayee != nil && overridePayee.OwnerID != ownerID.String() {
+			overridePayee = nil
+		}
+		if overrideTag != nil && overrideTag.OwnerID != ownerID.String() {
+			overrideTag = nil
+		}
+		if overrideLabelIDs != nil && !ownerID.Equal(accountOwnerID) {
+			overrideLabelIDs = nil
+		}
+	}
 	var categoryID, payeeID, tagID *vo.Id
 	if overrideCategory != nil {
 		// one category for every row: the rows of the other kind import
@@ -451,38 +487,58 @@ func (s *Service) importRow(
 			return errs.NewValidation("labelIds override does not apply: the resolved account belongs to a different owner")
 		}
 		labelIDs = overrideLabelIDs
-	} else if idsCell := fieldValue(row, req.Mapping.LabelIDs); idsCell != "" {
-		pieces := splitLabelCell(idsCell, ",")
-		if len(pieces) > maxTransactionLabels {
-			return errs.NewValidation(fmt.Sprintf("Row has %d labels, exceeding the maximum of %d", len(pieces), maxTransactionLabels))
-		}
-		for _, raw := range pieces {
-			if lb, ok := lists.labelByID[normalizeID(raw)]; ok {
-				labelIDs = append(labelIDs, *namedID(&lb))
+	} else {
+		var idLabels, nameLabels []vo.Id
+		idsCell := fieldValue(row, req.Mapping.LabelIDs)
+		if idsCell != "" {
+			pieces := splitLabelCell(idsCell, ",")
+			if len(pieces) > maxTransactionLabels {
+				return errs.NewValidation(fmt.Sprintf("Row has %d labels, exceeding the maximum of %d", len(pieces), maxTransactionLabels))
 			}
-		}
-	} else if req.Mapping.Labels != "" {
-		names := splitLabelCell(fieldValue(row, req.Mapping.Labels), labelsSeparator)
-		// a row error rather than a silent truncation, so a column mapped here
-		// by mistake (one cell splits into many junk labels) shows up
-		if len(names) > maxTransactionLabels {
-			return errs.NewValidation(fmt.Sprintf("Row has %d labels, exceeding the maximum of %d", len(names), maxTransactionLabels))
-		}
-		labelIDs = make([]vo.Id, 0, len(names))
-		for _, name := range names {
-			_, taken := lists.tags.get(name)
-			lb, err := s.findOrMaybeCreate(ctx, name, lists.labels, mayCreate && !taken, func(ctx context.Context) (model.ImportNamed, error) {
-				id, cerr := imp.CreateLabel(ctx, ownerID, name)
-				if cerr != nil {
-					return model.ImportNamed{}, cerr
+			for _, raw := range pieces {
+				if lb, ok := lists.labelByID[normalizeID(raw)]; ok {
+					idLabels = append(idLabels, *namedID(&lb))
 				}
-				return model.ImportNamed{ID: id.String(), Name: name, OwnerID: ownerID.String()}, nil
-			})
-			if err != nil {
-				return err
 			}
-			if id := namedID(lb); id != nil {
-				labelIDs = append(labelIDs, *id)
+		}
+		namesCell := ""
+		if req.Mapping.Labels != "" {
+			namesCell = fieldValue(row, req.Mapping.Labels)
+		}
+		if idsCell == "" && req.Mapping.Labels != "" || idsCell != "" && namesCell != "" {
+			names := splitLabelCell(namesCell, labelsSeparator)
+			// a row error rather than a silent truncation, so a column mapped here
+			// by mistake (one cell splits into many junk labels) shows up
+			if len(names) > maxTransactionLabels {
+				return errs.NewValidation(fmt.Sprintf("Row has %d labels, exceeding the maximum of %d", len(names), maxTransactionLabels))
+			}
+			for _, name := range names {
+				_, taken := lists.tags.get(name)
+				lb, err := s.findOrMaybeCreate(ctx, name, lists.labels, mayCreate && !taken, func(ctx context.Context) (model.ImportNamed, error) {
+					id, cerr := imp.CreateLabel(ctx, ownerID, name)
+					if cerr != nil {
+						return model.ImportNamed{}, cerr
+					}
+					return model.ImportNamed{ID: id.String(), Name: name, OwnerID: ownerID.String()}, nil
+				})
+				if err != nil {
+					return err
+				}
+				if id := namedID(lb); id != nil {
+					nameLabels = append(nameLabels, *id)
+				}
+			}
+		}
+		// both cells filled (a draft edit that kept a file label and added an
+		// existing one): the row carries both, not the ids alone
+		labelIDs = idLabels
+		if len(nameLabels) > 0 {
+			labelIDs = nameLabels
+			if len(idLabels) > 0 {
+				labelIDs = mergeLabelIDs(idLabels, nameLabels)
+				if len(labelIDs) > maxTransactionLabels {
+					return errs.NewValidation(fmt.Sprintf("Row has %d labels, exceeding the maximum of %d", len(labelIDs), maxTransactionLabels))
+				}
 			}
 		}
 		if len(labelIDs) == 0 {
@@ -503,6 +559,36 @@ func (s *Service) importRow(
 	})
 	*pending = append(*pending, t)
 	return nil
+}
+
+// accountFromIDCell resolves an accountId cell to an account the caller may
+// add to and that is not deleted, nil when it is none of those. Answers are
+// cached for the import.
+func (s *Service) accountFromIDCell(ctx context.Context, userID vo.Id, cell string, cache map[string]*model.ImportAccount) (*model.ImportAccount, error) {
+	key := normalizeID(cell)
+	if a, ok := cache[key]; ok {
+		return a, nil
+	}
+	var a *model.ImportAccount
+	if id, err := vo.ParseId(key); err == nil {
+		if a, err = s.importer.AccountByID(ctx, userID, id); err != nil {
+			return nil, err
+		}
+	}
+	cache[key] = a
+	return a, nil
+}
+
+func mergeLabelIDs(first, second []vo.Id) []vo.Id {
+	seen := make(map[string]bool, len(first)+len(second))
+	out := make([]vo.Id, 0, len(first)+len(second))
+	for _, id := range append(append([]vo.Id{}, first...), second...) {
+		if !seen[id.String()] {
+			seen[id.String()] = true
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // findOrCreateAccount returns a cached/existing account by case-insensitive name

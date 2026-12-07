@@ -27,7 +27,7 @@ const maxImportRequest = maxImportUpload + (1 << 20)
 // {imported, skipped, errors}.
 //
 // @Summary     Import a transaction list from CSV
-// @Description Imports transactions from an uploaded CSV using a field mapping (JSON) and optional per-import overrides; find-or-creates accounts/categories/payees/tags/labels. The mapping may also name columns holding ids (categoryId, payeeId, tagId, labelIds comma-joined) of the owner's existing entities; an id wins over the name column and one that does not resolve leaves the field empty.
+// @Description Imports transactions from an uploaded CSV using a field mapping (JSON) and optional per-import overrides; find-or-creates accounts/categories/payees/tags/labels. The mapping may also name columns holding ids (categoryId, payeeId, tagId, labelIds comma-joined) of the owner's existing entities; an id wins over the name column and one that does not resolve leaves the field empty. A labelIds cell and a labels name cell on one row are merged. A mapped accountId column names the destination account of its row, winning over the account name column and the accountId override; an id the caller cannot write to, or a deleted account, fails that row with "Account not found for provided accountId".
 // @Tags        Transaction
 // @Accept      multipart/form-data
 // @Produce     json
@@ -147,6 +147,7 @@ func parseImportMapping(raw string) (model.ImportMapping, error) {
 	m.PayeeID = get("payeeId")
 	m.TagID = get("tagId")
 	m.LabelIDs = get("labelIds")
+	m.AccountID = get("accountId")
 	return m, nil
 }
 
