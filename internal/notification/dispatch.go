@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/econumo/econumo/internal/infra/webpush"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -98,22 +99,64 @@ func (s *Service) DispatchOnce(ctx context.Context, provider string, now time.Ti
 	if err != nil {
 		return err
 	}
+	// Telegram has one API host, so a failure that says the next send would
+	// fail too stops the batch. Web push spans many push services that fail
+	// on their own: only the rows of the failing service wait for the next tick.
+	var stopped map[string]bool
 	for _, d := range due {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		stop, err := s.dispatchOne(ctx, sender, instance, d, s.timeNow(now), lease)
+		if len(stopped) > 0 {
+			held, err := s.heldByStoppedAudience(ctx, d, stopped)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if err != nil {
+				slog.Warn("notification delivery failed", "notification_id", d.NotificationID.String(), "err_type", dispatchErrType(err))
+			}
+			if held || err != nil {
+				continue
+			}
+		}
+		stop, address, err := s.dispatchOne(ctx, sender, instance, d, s.timeNow(now), lease)
 		if errors.Is(err, ErrLeaseLost) || ctx.Err() != nil {
 			return err
 		}
 		if err != nil {
 			slog.Warn("notification delivery failed", "notification_id", d.NotificationID.String(), "err_type", dispatchErrType(err))
 		}
-		if stop {
+		if !stop {
+			continue
+		}
+		if provider != model.ProviderWebPush {
 			break
 		}
+		if stopped == nil {
+			stopped = map[string]bool{}
+		}
+		stopped[pushService(address)] = true
 	}
 	return nil
+}
+
+// heldByStoppedAudience is whether d goes to a push service that already
+// failed in this batch. Such a row is left due and untouched.
+func (s *Service) heldByStoppedAudience(ctx context.Context, d model.Delivery, stopped map[string]bool) (bool, error) {
+	dest, err := s.destinations.Destination(ctx, d.DestinationID)
+	if err != nil || dest == nil {
+		return false, err
+	}
+	return stopped[pushService(dest.Address)], nil
+}
+
+// pushService is the push service an endpoint belongs to; an endpoint
+// without an origin stands for itself.
+func pushService(address string) string {
+	if a := webpush.Audience(address); a != "" {
+		return a
+	}
+	return address
 }
 
 // timeNow is the clock's current time; a batch takes long enough (one send
@@ -126,13 +169,13 @@ func (s *Service) timeNow(fallback time.Time) time.Time {
 }
 
 // dispatchOne claims, sends and records one delivery at now. stop is true
-// after a result that says the next send would fail too (rate limit,
-// network or a send that timed out).
-func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance string, d model.Delivery, now time.Time, lease LeaseHold) (stop bool, err error) {
+// after a result that says the next send to address would fail too (rate
+// limit, network or a send that timed out).
+func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance string, d model.Delivery, now time.Time, lease LeaseHold) (stop bool, address string, err error) {
 	// Read before the claim transaction: the queue's lock is held across
 	// fenced writes, so taking it inside one could deadlock on the lease row.
 	if s.unrecorded.holds(d.DestinationID) {
-		return false, s.park(ctx, d, now, lease)
+		return false, "", s.park(ctx, d, now, lease)
 	}
 	claimID := vo.NewId().String()
 	var job *sendJob
@@ -153,11 +196,11 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance strin
 	}
 	if err != nil && !errors.Is(err, ErrLeaseLost) && ctx.Err() == nil {
 		if derr := s.deferFailing(ctx, d, now, lease); derr != nil {
-			return false, errors.Join(err, derr)
+			return false, "", errors.Join(err, derr)
 		}
 	}
 	if err != nil || job == nil {
-		return false, err
+		return false, "", err
 	}
 
 	sendCtx, cancel := context.WithTimeout(ctx, sendTimeout)
@@ -210,9 +253,9 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance strin
 	cancelWrite()
 	if err != nil {
 		s.unrecorded.add(o)
-		return stop, err
+		return stop, job.r.Address, err
 	}
-	return stop, nil
+	return stop, job.r.Address, nil
 }
 
 // retryLater backs a temporary failure off, or gives up on a delivery whose

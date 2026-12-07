@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/notification"
@@ -172,5 +173,73 @@ func TestPromotion_DeliversToEveryOfferedProvider(t *testing.T) {
 				t.Fatalf("deliveries per provider = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// pushBatch connects two web push devices at first and second, promotes one
+// warning and moves first's delivery ahead of second's in the due list.
+func pushBatch(t *testing.T, first, second string, errs map[string]error) (*dispatchEnv, *pushSender, vo.Id, model.Destination, model.Destination) {
+	t.Helper()
+	e := newDispatchEnv(t)
+	sender := &pushSender{provider: model.ProviderWebPush, errs: errs}
+	e.svc.UseSenderForTest(sender)
+	a := e.connectDevice(model.ProviderWebPush, first)
+	b := e.connectDevice(model.ProviderWebPush, second)
+	e.shortOfRent()
+	n := e.promote()
+	ahead := e.deliveryTo(n.ID, a.ID).NextAttemptAt.Add(-time.Second)
+	if _, err := e.db.Raw.ExecContext(e.ctx, e.db.Rebind("UPDATE notification_deliveries SET next_attempt_at = ? WHERE notification_id = ? AND destination_id = ?"),
+		ahead, n.ID.String(), a.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	return e, sender, n.ID, a, b
+}
+
+// A push service that fails holds only its own devices: a device on another
+// service is still sent to in the same tick.
+func TestDispatch_PushFailureStopsOnlyItsService(t *testing.T) {
+	first, second := "https://one.push.example/a", "https://two.push.example/b"
+	e, sender, n, a, b := pushBatch(t, first, second, map[string]error{first: notification.ErrSendTemporary})
+
+	e.dispatch(e.at(2026, 12, 5, 10, 6))
+	if sender.attempts() != 2 || sender.sentTo(second) != 1 {
+		t.Fatalf("attempts = %d, sent to the other service = %d, want 2 and 1", sender.attempts(), sender.sentTo(second))
+	}
+	if d := e.deliveryTo(n, a.ID); d.Status != model.DeliveryPending || d.ErrorKind != "temporary" || d.Attempts != 1 {
+		t.Fatalf("failed delivery = %+v", d)
+	}
+	if d := e.deliveryTo(n, b.ID); d.Status != model.DeliverySent {
+		t.Fatalf("other service's delivery = %+v", d)
+	}
+}
+
+// After a push service fails, its other devices are not tried in that tick
+// and their rows stay due exactly as they were.
+func TestDispatch_PushFailureHoldsTheSameService(t *testing.T) {
+	first, second := "https://one.push.example/a", "https://one.push.example/b"
+	e, sender, n, a, b := pushBatch(t, first, second, map[string]error{
+		first: notification.ErrSendTemporary, second: notification.ErrSendTemporary,
+	})
+	before := e.deliveryTo(n, b.ID)
+
+	e.dispatch(e.at(2026, 12, 5, 10, 6))
+	if sender.attempts() != 1 {
+		t.Fatalf("attempts = %d, want 1", sender.attempts())
+	}
+	if d := e.deliveryTo(n, a.ID); d.Status != model.DeliveryPending || d.ErrorKind != "temporary" || d.Attempts != 1 {
+		t.Fatalf("failed delivery = %+v", d)
+	}
+	d := e.deliveryTo(n, b.ID)
+	if d.Status != model.DeliveryPending || d.Attempts != 0 || d.ClaimID != "" || d.ClaimUntil != nil ||
+		d.ErrorKind != before.ErrorKind || !d.NextAttemptAt.Equal(before.NextAttemptAt) || d.SentAt != nil {
+		t.Fatalf("held delivery = %+v, want unchanged %+v", d, before)
+	}
+
+	sender.mu.Lock()
+	delete(sender.errs, second)
+	sender.mu.Unlock()
+	e.dispatch(e.at(2026, 12, 5, 10, 7))
+	if sender.sentTo(second) != 1 {
+		t.Fatalf("held device sent %d times on the next tick, want 1", sender.sentTo(second))
 	}
 }
