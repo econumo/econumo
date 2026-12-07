@@ -32,8 +32,11 @@ and push on two phones gets three copies of a warning, one per destination.
 - On the cloud web push is the default channel: listed first among the
   external channels (right after the built-in Inbox, above Telegram), and
   offered once per device (see Prompt).
-- A push to a device with App lock on carries only a generic text; otherwise
-  the full warning (decided 2026-12-06, option C).
+- A push always carries the full warning, App lock or not (decided
+  2026-12-07 by the product owner, replacing the earlier "generic text under
+  App lock" option after review showed it could not be made watertight on a
+  shared browser). A device whose user signed out there stops receiving
+  pushes.
 - At most one logical send per (warning, destination) for every provider: a
   send that may have reached the provider is never repeated by Econumo. (A
   push service may itself redeliver one accepted message when a device's
@@ -57,15 +60,14 @@ and push on two phones gets three copies of a warning, one per destination.
 - The server POSTing to an arbitrary client-supplied URL (SSRF).
 - A push with financial details sent to a device after its user signed out
   there.
-- Warning details in a push to a device whose App lock is on.
 - A push shown outside the notification window because the push service held
   it while the device was offline.
 - The VAPID private key, a subscription's `auth` secret or `p256dh` key, or an
   endpoint URL in logs, errors or API responses (the endpoint is a capability
   URL).
 - One user able to silence another user's device.
-- Breaking a server without push configured, or App lock and sign-out on a
-  plain-http server: push code never runs where push is not offered.
+- Breaking a server without push configured, or sign-out on a plain-http
+  server: push code never runs where push is not offered.
 
 ## Approaches
 
@@ -86,23 +88,16 @@ unreleased `ECONUMO_NOTIFY_URL`.
 device; it cannot turn itself on (the browser asks for permission only after a
 tap).
 
-Where option C is decided (my call after review). Two ways were considered:
-
-- *Device decides*: the payload always carries the full text and the service
-  worker hides it when App lock is on, from a flag the page mirrors into Cache
-  Storage. Rejected after two review rounds: the flag must be kept in step
-  across tabs, old tabs from an earlier build, sign-in/out and user switches,
-  and every gap shows details; it also drags Cache Storage into App lock and
-  sign-out on plain-http servers, where they must keep working.
-- *Server decides (chosen)*: each push device stores `hideDetails`; the server
-  renders the generic text for it. The payload holds only what may be shown;
-  the worker just shows it. Turning App lock ON does not rely on a report
-  reaching the server: the device drops its push subscription locally at once
-  (anything still queued for it can no longer arrive) and enrolls a fresh one
-  with `hideDetails: true`. Turning it OFF is a relaxing change, reported by
-  the device's bound session only. The accepted gap: a tab running a build
-  from before this feature that turns App lock on does neither, until a
-  current build starts on that device.
+Lock-screen text (decided by the product owner, 2026-12-07): every push
+shows the full warning. Two earlier variants hid the text when App lock is
+on, one in the service worker and one on the server with a per-device
+`hideDetails` flag plus local re-enrollment; four review rounds kept finding
+multi-tab, sign-in and old-build interleavings where details still showed,
+because with the app closed only a client-side cleanup protocol stood
+between a queued push and the screen. The owner accepted that risk: App lock
+does not affect push, and the guarantee kept is the server-side one (a device
+whose session is no longer live, or that was removed at sign-out, is not sent
+to).
 
 Ambiguous sends (my call after review): web push could retry a send whose
 result is unknown, relying on the notification `tag` to dedupe, but WebKit
@@ -150,7 +145,7 @@ spec's rule: a send that may have reached the push service is never retried.
   for Telegram and for each push device.
 - The **send job** carries everything the sender needs, decoded from the exact
   claimed destination in the claim step: recipient (address, keys, sender
-  instance, `hideDetails`), the notification id, the rendered texts, the
+  instance), the notification id, the rendered texts, the
   warned account id and the delivery deadline. A destination whose `data`
   cannot be decoded fails only that delivery (`permanent`).
 - **Outcome classes** (sender errors): `permanent`, `temporary` (with optional
@@ -185,18 +180,16 @@ sent to (its deliveries are skipped) and is listed as needing repair.
 - `display_name`: a short device label the SPA derives from the user agent
   ("iPhone", "Mac · Safari", "Windows · Chrome"; at most 64 runes, plain
   text). Stored only here.
-- `data` JSON: `{p256dh, auth, sessionId, hideDetails, failures,
+- `data` JSON: `{p256dh, auth, sessionId, failures, expired,
   inactiveSince}`: `p256dh` (65-byte uncompressed point) and `auth` (16 bytes)
   base64url; `sessionId` the access token row id of the session the device is
-  bound to; `hideDetails` the device's App lock state as last reported;
-  `failures` consecutive `403` outcomes (reset on a sent one); `expired` true
+  bound to; `failures` consecutive `403` outcomes (reset on a sent one); `expired` true
   after a 404/410; `inactiveSince` when the device was first seen inactive
   (below), absent while active.
 - Every change of keys, session or sender instance makes a NEW destination id
   (the old row is removed, its pending deliveries skipped), so an outcome of a
   send claimed under the old row can never touch the repaired device. Only
-  `display_name`, `hideDetails` (to false), `failures`, `expired` and
-  `inactiveSince` change in place.
+  `display_name`, `failures`, `expired` and `inactiveSince` change in place.
 - At most 10 per user, counted after any `replaces` removal: adding an 11th
   device removes the user's least recently connected one (its pending
   deliveries skipped).
@@ -258,7 +251,7 @@ classified sentinels carrying no URL, body or key.
   16-byte salt (never the VAPID key). One RFC 8188 record, record size 4096,
   keyid = the ephemeral public key (65 bytes), plaintext followed by the
   `0x02` last-record delimiter. Payload at most 3,000 bytes of JSON; a longer
-  one drops `body` (the generic text always fits).
+  one drops `body`.
 - `Content-Encoding: aes128gcm`, `Content-Type: application/octet-stream`.
 - `Authorization: vapid t=<JWT>, k=<public key base64url>`. JWT header
   `{"typ":"JWT","alg":"ES256"}`, claims `{aud: <endpoint origin, serialized
@@ -298,7 +291,7 @@ classified sentinels carrying no URL, body or key.
 
 ### Payload and the service worker
 
-The payload (JSON, rendered at send time in the recipient's language), full:
+The payload (JSON, rendered at send time in the recipient's language):
 
 ```json
 {"v":1,"tag":"<notification id>","title":"Low balance",
@@ -306,14 +299,7 @@ The payload (JSON, rendered at send time in the recipient's language), full:
  "url":"/account/<warned account id>","expires":1765555200}
 ```
 
-and for a device with `hideDetails`:
-
-```json
-{"v":1,"tag":"<notification id>","title":"Econumo",
- "body":"An account can't cover an upcoming payment.","url":"/","expires":1765555200}
-```
-
-The full URL is the warned account's page (the route an Inbox row opens),
+The URL is the warned account's page (the route an Inbox row opens),
 whatever the recipient's Inbox switch.
 
 `web/sw/sw.js` gains, each with all work inside `event.waitUntil()`:
@@ -344,15 +330,15 @@ with its own settings entry and routes; the pairing routes
   devices: [{id, label, connectedAt, state}]}`. `available` and a non-empty
   `publicKey` only when the server offers push; stored devices are listed
   (removable) either way. `state`: `active`, `signedOut`, `expired`, `repair`.
-  Each device also carries `hideDetails` and `thisSession` (bound to the
-  session making this request), which Subscription health compares.
+  Each device also carries `thisSession` (bound to the session making this
+  request), which Subscription health compares.
   Listing reads only id, label, connectedAt and the state inputs; a device
   whose `data` cannot be decoded is listed as `repair` and stays removable,
   and nothing about it fails the settings read (which `update-settings` also
   returns).
 - `POST /api/v1/notification/add-channel-device`: `{provider: "webpush",
   publicKey, subscription: {endpoint, keys: {p256dh, auth}}, label,
-  hideDetails, replaces?}`. Session token only, under the user row lock with
+  replaces?}`. Session token only, under the user row lock with
   the live session re-check (the `start-channel-link` rule). Validation
   errors (field errors) for a malformed endpoint (allowlist), `p256dh` that
   does not decode with `ecdh.P256().NewPublicKey`, `auth` not exactly 16
@@ -367,8 +353,8 @@ with its own settings entry and routes; the pairing routes
     was removed); nothing written; the SPA forgets the device (automatic
     repair never re-creates a removed device).
   - `ok` with `device`: same endpoint already held by this user with the same
-    keys, session and instance: updated in place (label, `hideDetails`,
-    `failures` and `inactiveSince` reset), same id; otherwise the old row of
+    keys, session and instance: updated in place (label; `failures`,
+    `expired` and `inactiveSince` reset), same id; otherwise the old row of
     that endpoint (if any) and the `replaces` device are removed and a new one
     inserted (cap applied after the removals).
   Order inside the transaction: if this user already holds the endpoint
@@ -383,20 +369,13 @@ with its own settings entry and routes; the pairing routes
   SPA its device id; a replay with no `resourceId` (a non-`ok` result whose
   response was lost) makes the SPA refetch settings and decide again with a
   new key.
-- `POST /api/v1/notification/update-channel-device`: `{provider, deviceId,
-  hideDetails: false}`: only ever relaxes (turning details ON goes through a
-  fresh enrollment, above). Session token only, and only the session the
-  device is bound to may call it; answers `{result}`: `ok`, `notBound` (the
-  caller is not that session; nothing written), `gone` (no such device of the
-  caller). A stale call made before a re-enrollment names the retired id and
-  gets `gone`.
 - `POST /api/v1/notification/remove-channel-device`: `{provider, deviceId}`,
   scoped to the caller; an unknown id succeeds (idempotent). Any full-scope
   token (removal only reduces delivery, like `disconnect-channel`). Deletes by
   provider and id without decoding `data`.
 - `disconnect-channel {provider: "webpush"}` removes all the user's push
   devices (device providers are handled without a linker, without decoding).
-- Readonly users may call the three new routes (`ReadonlyAllowedPaths`).
+- Readonly users may call the two new routes (`ReadonlyAllowedPaths`).
   apiparity scenarios for each; goldens use fixed test endpoints and keys.
 
 ## SPA
@@ -425,8 +404,7 @@ Settings -> Profile -> Notifications
   Notification and Push APIs present.
 - "Turn on": `Notification.requestPermission()` directly in the tap handler,
   then `pushManager.subscribe({userVisibleOnly: true, applicationServerKey:
-  publicKey})`, then `add-channel-device` (with this device's App lock state
-  as `hideDetails`). Permission denied: the row explains how to allow
+  publicKey})`, then `add-channel-device`. Permission denied: the row explains how to allow
   notifications in the browser settings. "Turn off": record the device as
   turned off locally (the remembered device becomes a pending removal, so
   Subscription health never re-enrolls it), unsubscribe the browser, then
@@ -442,72 +420,47 @@ Settings -> Profile -> Notifications
 
 ### App lock
 
-On a device where push is turned on for the signed-in user:
-
-- App lock turned ON (whether or not the server currently offers push, as
-  long as a remembered or pending enrollment exists for this user): before
-  reporting success, unsubscribe the browser's
-  subscription (local, works offline) and close this app's displayed
-  notifications (`registration.getNotifications()`); then, in the background
-  and only for a remembered device with no pending removal, subscribe afresh
-  and `add-channel-device` with `hideDetails: true` and `replaces`. Until that lands the old device gets 404/410 (`expired`), so no
-  detailed push can arrive; if offline, Subscription health completes it.
-- App lock turned OFF: `update-channel-device` with `hideDetails: false`
-  (best effort; Subscription health retries).
+App lock does not affect push (decided 2026-12-07): notifications show the
+full warning on the lock screen. A user who wants nothing there turns push
+off for that device.
 
 ### Sign-out and switching users
 
-"Local cleanup" for a user means: unsubscribe the browser's push
-subscription if its endpoint hash matches that user's remembered or pending
-enrollment (local, works offline), and close this app's displayed
-notifications. It never waits for the push lock and runs whatever the token
-or API host is. Before it starts, the user is added to a retirement ledger in
-localStorage (shared by every tab of the origin); the entry is cleared only
-once no matching subscription remains, and every sign-in and every
-authenticated start (in any tab) first finishes the ledger's entries.
+The server stops sending to a device once its bound session is no longer live
+(checked before every send): a sign-out, a forced 401 for a revoked session, a
+password change elsewhere, a reclaim. On top of that:
 
-The server already stops sending a user's details once their session is no
-longer live (the bound session is checked before every send), so the only
-window in which another user's details could reach this browser is a session
-that is still live while someone else signs in here.
-
-- Explicit sign-out: local cleanup, then `remove-channel-device` for the
-  remembered device with the outgoing token (best effort, bounded), forget
-  it, then the existing flow.
-- Forced 401 logout (which may come from a server-side failure while the
-  session is still alive): the interceptor clears the token only when the
-  401 answered the CURRENT token (a late 401 for an earlier session changes
-  nothing), records the outgoing user in the ledger before clearing it, and
-  rejects the request at once. Local cleanup then runs in the background and
-  the sign-in page is shown after it settles or a short bound, unless a newer
-  session appeared meanwhile. The remembered device is kept; signing in again
-  repairs it (rule 3).
-- Signing in as a DIFFERENT user (any sign-in path, any tab): before the new
-  token is stored, if the previous user's token is still stored, that device
-  is removed on the server with the previous token and cleaned up locally;
-  ledger entries are finished too. This waits up to 5 s; past it the sign-in
-  proceeds and the ledger finishes it later.
+- Explicit sign-out: before the existing flow, and bounded to a few seconds,
+  `remove-channel-device` for the remembered device with the outgoing token,
+  unsubscribe the browser if its endpoint hash matches the remembered or
+  pending enrollment (local, works offline), close this app's displayed
+  notifications, and forget the device. The `logout-user` request itself is
+  sent with the captured outgoing token.
+- Forced 401 logout: the interceptor clears the token only when the 401
+  answered the CURRENT token (a late 401 for an earlier session changes
+  nothing). Nothing push-specific runs; the device is kept and shows
+  "signed out"; signing in again repairs it (rule 3).
+- Another user signing in on the same browser: nothing push-specific runs.
+  The previous user's device is no longer sent to once their session ends;
+  if it is still live (no sign-out), their warnings can still reach this
+  browser (accepted, see Accepted edge cases). The new user's own enrollment
+  gets `taken` for the previous subscription and subscribes afresh.
 
 ### Scope
 
 Push runs only when the API backend is the page's own origin (not a custom
 backend chosen in the SPA), so one browser subscription is never offered to
-two servers. Push state (remembered and pending enrollments, the offered
-flag) is keyed by the PAGE origin and user, and local cleanup runs whatever
-API host is selected at that moment, so changing the host on the sign-in
-page cannot skip retiring an existing subscription. All push operations (turn on/off, App lock changes, sign-out
-Subscription health) run under one Web Lock (`econumo-push`), taken once
-per operation; local cleanup takes no lock. Every push request carries the
-token it was decided under and is refused at the request boundary when that
-is no longer the stored token or the API host is no longer the page's
-origin; after every await an operation stops if the token changed, and a
-subscription it created meanwhile is unsubscribed by that operation. Before
-every `add-channel-device` the SPA stores a pending enrollment
-`{endpointHash, replaces, idempotencyKey}` in localStorage (keyed by page
-origin and user); Subscription health finishes a pending enrollment first (same key;
-a 409 replay's `resourceId` is adopted only once fresh settings list it),
-and local cleanup treats it like a remembered device. Network calls inside a
-push operation never hold up the 401 interceptor (above).
+two servers. Push state (remembered and pending enrollments, pending removal,
+the offered flag) is keyed by the PAGE origin and user. Turn on, turn off and
+Subscription health each run under one Web Lock (`econumo-push`), taken once
+per operation. Every push request carries the token it was decided under and
+is refused at the request boundary when that is no longer the stored token or
+the API host is no longer the page's origin; after every await an operation
+stops if the token changed, and a subscription it created meanwhile is
+unsubscribed by that operation. Before every `add-channel-device` the SPA
+stores a pending enrollment `{endpointHash, replaces, idempotencyKey}`;
+Subscription health finishes it first (same key; a 409 replay's `resourceId`
+is adopted only once fresh settings list it).
 
 ### Subscription health (after sign-in/app start, and on opening Settings)
 
@@ -520,17 +473,12 @@ then the rules below. Silent re-enrollment (rule 3) also needs permission
 localStorage keyed by page origin and user, `{deviceId, endpointHash}` after a
 successful add (`endpointHash` a local SHA-256 of the endpoint, never sent).
 
-1. No remembered device: nothing; an explicit opt-in is required. A browser
-   subscription matching another user's remembered or pending enrollment on
-   this origin is unsubscribed (that user is not signed in here); any other
-   is left alone. This check runs for every signed-in user, including one
-   with no push history.
+1. No remembered device: nothing; an explicit opt-in is required.
 2. Remembered device not listed: it was removed (another device, the cap, the
    sweep, a reclaim). Forget it; unsubscribe the browser only if its endpoint
    hash equals the remembered one.
-3. Remembered device listed and not `active`, or not `thisSession`, or
-   `hideDetails` is false while App lock is on here, or the browser
-   subscription's key differs from `publicKey`, or the browser has no
+3. Remembered device listed and not `active`, or not `thisSession`, or the
+   browser subscription's key differs from `publicKey`, or the browser has no
    subscription, or its endpoint hash differs from the remembered one:
    unsubscribe the browser's
    subscription (if any) and subscribe afresh (a resubscription with the same
@@ -538,8 +486,9 @@ successful add (`endpointHash` a local SHA-256 of the endpoint, never sent).
    `add-channel-device` with `replaces: <remembered id>`. `replacedGone`
    means it was removed meanwhile: forget it and unsubscribe; only a manual
    Turn on enrolls again.
-4. Otherwise, if the listed device's `hideDetails` is true while App lock is
-   off here, `update-channel-device` with `false`.
+4. A 409 replay whose `resourceId` is listed with `thisSession: false` (the
+   same user signed in again before the lost answer was replayed) is
+   re-enrolled under the current session with that id as `replaces`.
 
 ## Prompt ("default on the cloud")
 
@@ -559,9 +508,12 @@ remains).
 
 ## Accepted edge cases (from review)
 
-- A push the worker is already handling at the instant App lock is turned on
-  or the user signs out may still show (milliseconds; every later one cannot
-  arrive).
+- A push the push service already accepted before a sign-out can still be
+  delivered and shown afterwards (the server cannot recall it).
+- Shared browser: while user A's session is still live (A did not sign out,
+  e.g. B signed in over it or A's sign-out could not reach the server), A's
+  warnings can reach and show on that browser, whoever is signed in. Accepted
+  by the product owner (2026-12-07).
 - A detailed notification left on screen across a user switch opens its
   account URL; the new user gets the app's not-found page for it.
 - A `403` caused by our own VAPID token marks every device for repair; repair
@@ -569,11 +521,6 @@ remains).
 - An expired push shows the generic fallback, possibly outside the window.
 - A warning promoted while a device is being re-enrolled may miss that
   device's copy; the warning stays in the Inbox.
-- Another user signs in while the previous user's session is still live, the
-  previous device cannot be removed on the server (offline) and the local
-  unsubscribe takes longer than 5 s: until it completes (the ledger retries
-  it at every start) that browser may still receive the previous user's
-  warnings.
 
 ## Analytics
 
@@ -599,14 +546,14 @@ and the VAPID key.
 
 ## Rules the repo requires
 
-- Regression plan: new items for push turn on/off, other-device removal, App
-  lock generic text (turn App lock on after push), sign-out stops pushes, a
+- Regression plan: new items for push turn on/off, other-device removal,
+  sign-out stops pushes, a
   password change elsewhere and signing in again resumes them, iOS Home
   Screen requirement, a cold iOS Home Screen receipt and tap opening the
   account, prompt shown once, multi-channel copies, key rotation repair;
   Telegram items updated for the new variable.
 - i18n: new keys in all 11 catalogues (settings rows and states, prompt, push
-  title/body and generic texts in `notifications`).
+  title in `notifications`).
 - Offline: new controls read `useOnline`.
 - Env vars documented; CLAUDE.md updated.
 - Logging: no endpoint, key, payload or label in application output (logs,
