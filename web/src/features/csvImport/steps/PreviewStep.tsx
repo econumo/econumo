@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ListChecks, Loader2, Sparkles } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -6,6 +6,8 @@ import type { ClassifyBy } from '@/api/dto/imports'
 import { InfoBox } from '@/components/InfoBox'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Progress } from '@/components/ui/progress'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useAccounts } from '@/features/accounts/queries'
 import { useUserData } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
@@ -38,6 +40,11 @@ function FilledMark({ by }: { by: ClassifyBy | undefined }) {
   )
 }
 
+/** a value still being worked out; still when the user asks for less motion */
+function Pending({ className }: { className?: string }) {
+  return <Skeleton aria-hidden data-pending className={cn('inline-block h-3 w-14 align-middle motion-reduce:animate-none', className)} />
+}
+
 /** a value in the list that opens the step that shapes it */
 function StepLink({ step, goTo, className, label, children }: { step: StepId; goTo: (step: StepId) => void; className?: string; label?: string; children: ReactNode }) {
   return (
@@ -47,7 +54,7 @@ function StepLink({ step, goTo, className, label, children }: { step: StepId; go
   )
 }
 
-function TransactionRow({ row, names, account, perRow, goTo, setFix }: {
+function TransactionRow({ row, names, account, perRow, goTo, setFix, pending }: {
   row: PreparedRow
   /** what of the row's names lands: a name the import leaves out is not shown */
   names: ResolvedNames | undefined
@@ -55,6 +62,8 @@ function TransactionRow({ row, names, account, perRow, goTo, setFix }: {
   perRow: boolean
   goTo: (step: StepId) => void
   setFix: SetFix
+  /** the classification is running: an empty payee or category may still be filled in */
+  pending: boolean
 }) {
   const { t, i18n } = useTranslation()
   // back under the skip rule; a typed date or amount stays
@@ -67,17 +76,17 @@ function TransactionRow({ row, names, account, perRow, goTo, setFix }: {
     })
   const signed = row.amount === null ? null : formatSigned(row.amount, account.currency)
   // each value opens the step that shapes it
-  const details: { step: StepId; text: string; by?: ClassifyBy }[] = [
+  const details: { step: StepId; text: string; by?: ClassifyBy; pending?: boolean }[] = [
     ...(perRow && account.name ? [{ step: 'account' as const, text: account.name }] : []),
     ...(names
       ? [
-          { step: 'payee' as const, text: names.payee, by: row.filledBy?.payee },
-          { step: 'category' as const, text: names.category, by: row.filledBy?.category },
+          { step: 'payee' as const, text: names.payee, by: row.filledBy?.payee, pending: pending && names.payee === '' },
+          { step: 'category' as const, text: names.category, by: row.filledBy?.category, pending: pending && names.category === '' },
           { step: 'extras' as const, text: names.tag, by: row.filledBy?.tag },
           ...names.labels.map((text) => ({ step: 'extras' as const, text, by: row.filledBy?.labels })),
         ]
       : []),
-  ].filter((d) => d.text !== '')
+  ].filter((d) => d.text !== '' || d.pending)
   const fullDate = row.date === null ? '' : [formatDay(row.date, i18n.language), row.time].filter(Boolean).join(' ')
   return (
     <li className="flex items-center gap-3 border-b border-border px-3 py-2.5 last:border-0" title={row.raw}>
@@ -93,9 +102,13 @@ function TransactionRow({ row, names, account, perRow, goTo, setFix }: {
             {details.map((d, i) => (
               <span key={i}>
                 {i > 0 ? ' · ' : null}
-                <StepLink step={d.step} goTo={goTo} className="inline">
-                  {d.text}
-                </StepLink>
+                {d.pending ? (
+                  <Pending />
+                ) : (
+                  <StepLink step={d.step} goTo={goTo} className="inline">
+                    {d.text}
+                  </StepLink>
+                )}
                 <FilledMark by={d.by} />
               </span>
             ))}
@@ -216,23 +229,42 @@ function ProblemRow({ row, sep, setFix }: { row: PreparedRow; sep: DecimalSepara
   )
 }
 
+const DONE_SHOWN_MS = 3000
+
 function ClassifyNotices({ classify, rows }: { classify: NonNullable<LoadedWizardState['classify']>; rows: PreparedRow[] }) {
   const { t, i18n } = useTranslation()
   const online = useOnline()
   const k = (key: string) => t(`transactions.import_wizard.preview.${key}`)
+  // a classification that lands while Check is open says so for a moment, then settles into the summary line
+  const [justDone, setJustDone] = useState(false)
+  const was = useRef(classify.status)
+  useEffect(() => {
+    const before = was.current
+    was.current = classify.status
+    if (before !== 'loading' || classify.status !== 'done') return
+    setJustDone(true)
+    const timer = setTimeout(() => setJustDone(false), DONE_SHOWN_MS)
+    return () => clearTimeout(timer)
+  }, [classify.status])
   const retry = (
     <Button type="button" variant="link" className="h-auto p-0 align-baseline" disabled={!online} onClick={classify.retry}>
       {k('retry')}
     </Button>
   )
+  const aiAsked = classify.overlay !== undefined && (classify.overlay.ai.categories || classify.overlay.ai.payees)
   if (classify.status === 'loading') {
+    const { progress } = classify
     return (
-      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 aria-hidden className="size-4 animate-spin" />
-        {classify.progress
-          ? t('transactions.import_wizard.preview.classifying_progress', { n: Math.min(classify.progress.done + 1, classify.progress.total), total: classify.progress.total })
-          : k('classifying')}
-      </p>
+      <div role="status" className="flex flex-col gap-2 rounded-xl border border-primary bg-primary/5 px-4 py-3 text-sm">
+        <div className="flex items-center gap-2">
+          <Loader2 aria-hidden className="size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none" />
+          <span>
+            {k(aiAsked ? 'classifying_ai' : 'classifying_rules')}
+            {progress ? ` ${t('transactions.import_wizard.preview.classifying_step', { n: Math.min(progress.done + 1, progress.total), total: progress.total })}` : null}
+          </span>
+        </div>
+        {progress ? <Progress value={(progress.done / progress.total) * 100} className="h-1" aria-label={k(aiAsked ? 'classifying_ai' : 'classifying_rules')} /> : null}
+      </div>
     )
   }
   if (classify.status === 'failed') {
@@ -245,7 +277,6 @@ function ClassifyNotices({ classify, rows }: { classify: NonNullable<LoadedWizar
   const { data } = classify
   if (classify.status !== 'done' || !data) return null
   const counts = filledCounts(rows)
-  const aiAsked = classify.overlay !== undefined && (classify.overlay.ai.categories || classify.overlay.ai.payees)
   const parts = [
     ...(counts.rules > 0 ? [t('transactions.import_wizard.preview.by_rules', { count: counts.rules })] : []),
     ...(counts.ai > 0 ? [t('transactions.import_wizard.preview.by_ai', { count: counts.ai })] : []),
@@ -262,7 +293,13 @@ function ClassifyNotices({ classify, rows }: { classify: NonNullable<LoadedWizar
         <InfoBox>{k('ai_off')}</InfoBox>
       ) : null}
       {data.aiCapped > 0 ? <InfoBox>{pluralPick(k('ai_capped'), data.aiCapped, i18n.language)}</InfoBox> : null}
-      {parts.length > 0 ? <p className="text-sm text-muted-foreground">{t('transactions.import_wizard.preview.filled', { list: parts.join(' · ') })}</p> : null}
+      {justDone ? (
+        <div role="status" className="rounded-xl border border-primary bg-primary/5 px-4 py-3 text-sm">
+          {[k('classify_done'), ...parts].join(' · ')}
+        </div>
+      ) : parts.length > 0 ? (
+        <p className="text-sm text-muted-foreground">{t('transactions.import_wizard.preview.filled', { list: parts.join(' · ') })}</p>
+      ) : null}
     </>
   )
 }
@@ -314,11 +351,12 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
     const keys = new Set(rows.flatMap((row) => (row.status === 'ok' && row.account !== null ? [nameKey(row.account)] : [])))
     return [...keys].map((key) => ({ outcome: existingNames.has(key) ? 'existing' : 'new' }) as const)
   })()
-  const tiles: { label: string; value: string; note?: string }[] = [
+  const classifying = state.classify?.status === 'loading'
+  const tiles: { label: string; value: string; note?: string; pending?: boolean }[] = [
     { label: t('transactions.import_wizard.preview.transactions'), value: String(count) },
     nameTile(t('transactions.import_wizard.preview.accounts'), accountNames),
-    nameTile(t('transactions.import_wizard.preview.categories'), resolution.names.category),
-    nameTile(t('transactions.import_wizard.preview.payees'), resolution.names.payee),
+    { ...nameTile(t('transactions.import_wizard.preview.categories'), resolution.names.category), pending: classifying },
+    { ...nameTile(t('transactions.import_wizard.preview.payees'), resolution.names.payee), pending: classifying },
   ]
   const hiddenCount = rows.length - visible.length
 
@@ -332,8 +370,17 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
         {tiles.map((tile) => (
           <div key={tile.label} className="min-w-0 rounded-xl bg-econumo-card px-3 py-2.5">
             <div className="truncate text-xs text-muted-foreground">{tile.label}</div>
-            <div className="mt-0.5 truncate text-base tabular-nums sm:text-lg">{tile.value}</div>
-            {tile.note ? <div className="truncate text-xs text-muted-foreground">{tile.note}</div> : null}
+            {tile.pending ? (
+              <div className="mt-1.5 flex flex-col gap-1.5">
+                <Pending className="block h-5 w-8" />
+                <Pending className="block h-3 w-12" />
+              </div>
+            ) : (
+              <>
+                <div className="mt-0.5 truncate text-base tabular-nums sm:text-lg">{tile.value}</div>
+                {tile.note ? <div className="truncate text-xs text-muted-foreground">{tile.note}</div> : null}
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -362,6 +409,7 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
                 perRow={perRow}
                 goTo={goTo}
                 setFix={setFix(row.fileRow)}
+                pending={classifying}
               />
             ) : (
               <ProblemRow key={row.fileRow} row={row} sep={answers.amount.sep} setFix={setFix(row.fileRow)} />

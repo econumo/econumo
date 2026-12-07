@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { http, HttpResponse } from 'msw'
 import { readMultipart, server } from '@/test/msw'
 import { api } from '@/api/client'
-import { coreHandlers, fixtureAccounts } from '@/test/fixtures'
+import { coreHandlers, fixtureAccounts, fixtureUser } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { cancelAiRefresh } from '@/features/onboarding/finishImport'
 import { ImportResultDialog } from '@/features/transactions/ImportResultDialog'
@@ -95,7 +95,7 @@ async function openCheck(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: /^Check/ }))
   const heading = await screen.findByRole('heading', { name: "Here is what will be added" })
   // Import waits for the rules' answer
-  await waitFor(() => expect(screen.queryByText('Filling in categories and payees…')).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByText(/^Finding categories and payees/)).not.toBeInTheDocument())
   return heading
 }
 
@@ -551,7 +551,10 @@ describe('rules and AI on Check', () => {
     expect(within(coffee).getByRole('img', { name: 'Set by AI' })).toBeInTheDocument()
     const salary = screen.getByRole('button', { name: 'Salary' }).closest('li') as HTMLElement
     expect(within(salary).queryByRole('img')).not.toBeInTheDocument()
-    expect(screen.getByText('Filled in automatically: 1 by your rules · 2 by AI')).toBeInTheDocument()
+    // the banner says it is done for a moment, then settles into the summary line
+    expect(screen.getByRole('status')).toHaveTextContent('Done · 1 by your rules · 2 by AI')
+    expect(await screen.findByText('Filled in automatically: 1 by your rules · 2 by AI', {}, { timeout: 4500 })).toBeInTheDocument()
+    expect(screen.queryByText(/^Done/)).not.toBeInTheDocument()
     // the step list says the payees are matched (the off case below must not)
     expect(screen.getAllByText('Matched with AI').length).toBeGreaterThan(0)
   })
@@ -671,7 +674,49 @@ describe('rules and AI on Check', () => {
     await openCheck(user)
     expect(screen.getByText('AI isn’t used for this account. Your rules were applied.')).toBeInTheDocument()
     expect(screen.queryByText('Matched with AI')).not.toBeInTheDocument()
-    expect(screen.getByText('Filled in automatically: 1 by your rules')).toBeInTheDocument()
+    expect(screen.getByText('Done · 1 by your rules')).toBeInTheDocument()
+  })
+
+  it('while the answer is pending, a banner says what runs and the empty payees, categories and their tiles are placeholders', async () => {
+    let release: () => void = () => {}
+    onClassify((req) => new Promise((resolve) => (release = () => resolve(answerBy({ 'COFFEE SHOP': { category: { id: 'c1', name: 'Food', by: 'rule', isNew: false } } })(req)))))
+    renderWizard(BANK)
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: /Which account|Here is what/ })
+    const name = screen.queryByLabelText('Account name')
+    if (name) await user.type(name, 'statement')
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    const banner = await screen.findByRole('status')
+    expect(banner).toHaveTextContent('Finding categories and payees with AI…')
+    expect(banner).toHaveClass('bg-primary/5', 'border-primary')
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    const coffee = screen.getByRole('button', { name: 'COFFEE SHOP' }).closest('li') as HTMLElement
+    expect(coffee.querySelectorAll('[data-pending]')).toHaveLength(2)
+    expect(coffee.querySelector('[data-pending]')).toHaveClass('motion-reduce:animate-none')
+    for (const label of ['Categories', 'Payees']) {
+      const tile = screen.getByText(label).parentElement as HTMLElement
+      expect(tile.querySelector('[data-pending]')).not.toBeNull()
+      expect(within(tile).queryByText('0')).not.toBeInTheDocument()
+    }
+    act(() => release())
+    expect(await screen.findByRole('button', { name: 'Food' })).toBeInTheDocument()
+    expect(document.querySelector('[data-pending]')).toBeNull()
+    expect(within(screen.getByText('Categories').parentElement as HTMLElement).getByText('1')).toBeInTheDocument()
+  })
+
+  it('with the AI not asked, the banner says the rules are applied', async () => {
+    let release: () => void = () => {}
+    server.use(...coreHandlers({ accounts: [], user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai_suggest_fill', value: '0' }] } }))
+    onClassify((req) => new Promise((resolve) => (release = () => resolve(answerBy({})(req)))))
+    renderWizard(BANK)
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: /Which account|Here is what/ })
+    const name = screen.queryByLabelText('Account name')
+    if (name) await user.type(name, 'statement')
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Finding categories and payees with your rules…')
+    act(() => release())
+    expect(await screen.findByText('Done')).toBeInTheDocument()
   })
 
   it('shows how far a classification sent in chunks has got', async () => {
@@ -684,12 +729,13 @@ describe('rules and AI on Check', () => {
     const name = screen.queryByLabelText('Account name')
     if (name) await user.type(name, 'statement')
     await user.click(screen.getByRole('button', { name: /^Check/ }))
-    expect(await screen.findByText('Filling in categories and payees… (1 of 2)')).toBeInTheDocument()
+    expect(await screen.findByText('Finding categories and payees with AI… (1 of 2)')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar')).toBeInTheDocument()
     act(() => releases[0]())
-    expect(await screen.findByText('Filling in categories and payees… (2 of 2)')).toBeInTheDocument()
+    expect(await screen.findByText('Finding categories and payees with AI… (2 of 2)')).toBeInTheDocument()
     await waitFor(() => expect(releases).toHaveLength(2))
     act(() => releases[1]())
-    await waitFor(() => expect(screen.queryByText(/Filling in categories and payees/)).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText(/Finding categories and payees/)).not.toBeInTheDocument())
   })
 
   it('existing names go up by id and new ones by name', async () => {

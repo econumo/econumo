@@ -1264,10 +1264,14 @@ navigation (single-pane vs sidebar).
       Payee step offers "Match my payees with AI" (on) and "Create new payees for
       well-known merchants" (off); without one it offers no payee AI option and a
       payee column is read as payee names. Nothing is sent before Check opens; Check shows
-      "Filling in categories and payees…" with Import disabled, then rows with the
-      AI's categories/payees marked by the sparkle ("Set by AI") and the summary
-      "N by your rules · M by AI". A file over 500 rows shows "Filling in categories
-      and payees… (1 of 2)", then "(2 of 2)". Leaving Check and opening it again
+      a tinted banner at the top, "Finding categories and payees with AI…" ("…with
+      your rules…" when only rules run), with Import disabled; each row's empty
+      payee and category and the Categories and Payees tiles show grey placeholders
+      (still, not pulsing, with "Reduce motion" on) instead of blanks or "0". Then
+      rows show the AI's categories/payees marked by the sparkle ("Set by AI"), the
+      banner reads "Done · N by your rules · M by AI" for about 3 seconds and becomes
+      the summary line "Filled in automatically: …". A file over 500 rows shows
+      "(1 of 2)", then "(2 of 2)" after the banner text, with a thin progress bar. Leaving Check and opening it again
       without changes (also while it is still filling in) sends nothing again. Fixing
       a left-out row on Check (typing its missing amount) sends only that row
       (network tab: one row, the same `runId`); the other rows keep their answers

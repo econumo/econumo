@@ -1363,7 +1363,7 @@ describe('rules and AI', () => {
     const user = userEvent.setup()
     await toCheckWithNewAccount(user)
     await waitFor(() => expect(seen).toHaveLength(1))
-    expect(screen.getByRole('status')).toHaveTextContent('Filling in categories and payees…')
+    expect(screen.getByRole('status')).toHaveTextContent(/^Finding categories and payees with/)
     expect(importButton()).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: /^Account/ }))
