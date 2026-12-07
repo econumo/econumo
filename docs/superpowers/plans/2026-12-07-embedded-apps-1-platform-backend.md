@@ -15,7 +15,7 @@
 Every task's requirements implicitly include these. Spec text is quoted verbatim.
 
 - Toolchain: `export PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=go1.27.1` before any `go`/`make` command. Every task ends green on `go build ./... && go vet ./...` plus its own package tests (and the guard packages named in the task).
-- Ships dark: "Ships dark: `ECONUMO_APPS_USER_INSTALL` defaults OFF in this PR and no global app has a manifest, so nothing is reachable. Existing OAuth behaviour and goldens unchanged." No existing golden file may change; only new goldens are added.
+- Ships dark: "Ships dark: `ECONUMO_APPS_USER_INSTALL` defaults OFF in this PR and no global app has a manifest, so nothing is reachable. Existing OAuth behaviour and goldens unchanged." No existing golden file may change; only new goldens are added. Precisely: the new routes are registered and answer; `get-app-list` and `set-app-order` answer for any session (an empty list, an order of nothing); nothing is listed and nothing can be installed while `ECONUMO_APPS_USER_INSTALL` is off and no global client has an app URL. No task, migration or seed may attach a manifest or app URL to an existing client; apps exist only through `app:register --app-url`, `app:update --app-url` or a user install, and test fixtures create their own new clients.
 - Out of scope for this PR: frontend, activity log, notifications (`send-app-notification`, `clear-app-notification`, `set-app-notifications`, the dot). The manifest's `notifications` flag is parsed, stored and is part of the permission snapshot; nothing else about notifications is built.
 - Session only: "Every route in the table except `set-app-launcher` accepts only a `session` token of scope `full`; a PAT or an OAuth token gets the frozen 401. `model.Principal` carries no token kind, so the handler asks by token id through the user feature's `IsLiveSession` (NOT `IsTokenLive`, which is true for a personal token too), under the user row lock for the routes that write an approval or mint a code. These routes are app-denied."
 - Frozen 401 texts: `"Access token not found"` (missing/malformed header) and `"Invalid access token"` (anything else). Every app refusal in the middleware uses `errs.NewUnauthorized("Invalid access token")`.
@@ -51,11 +51,12 @@ Every task's requirements implicitly include these. Spec text is quoted verbatim
 - `ECONUMO_APPS_USER_INSTALL` is stored inverted as `AppsUserInstallDisabled` (env default false in this PR, so the field is true when unset); PR 2 only flips the env default. A zero `config.Config` (tests, apiparity) therefore has user install ON, which the apiparity scenarios rely on.
 - Address normalisation: an https URL or a bare host; path, query and fragment are ignored; userinfo and non-ASCII hosts refused; host lower-cased; default port dropped; plain http only on loopback hosts.
 - Fetch limits: 10 s total per request, manifest at `<origin>/.well-known/econumo.json` up to 64 KB, logo up to 64 KB with `Content-Type` `image/svg+xml` or `image/png` (PNG must start with the PNG signature), redirects followed only within the same origin, at most 3.
-- Refresh cadence: a background poller checks hourly and refreshes apps whose last attempt (`app_manifest_checked_at`) is older than 24 h, so restarts and several processes do not refetch together, and a broken app warns once a day.
+- Refresh cadence: a background poller checks hourly and refreshes apps whose last attempt (`app_manifest_checked_at`) is older than 24 h, and a broken app warns once a day. Before fetching, each process claims the app atomically (a conditional `UPDATE ... SET app_manifest_checked_at = now WHERE id = ? AND (app_manifest_checked_at IS NULL OR app_manifest_checked_at < ?)`); only the process whose update matched one row fetches, so two processes never fetch the same app in the same cycle. Explicit refreshes (`app:update --refresh`, `update-app`) do not claim; they fetch and stamp the time.
 - Rate limits (per user, per `ECONUMO_RATE_LIMIT_WINDOW`, IP-exempt like the other per-user scopes): `app-install` 20 (preview, install by address, update-app), `app-code` 120, `app-launcher` 120 (keyed by user and client).
 - `issue-app-code` refusals (no approval, stale approval, origin not the approved one) all answer `authserver.app_not_approved`, which the shell answers with the approval screen.
 - `approve-app` carries the snapshot the user was shown (`{id, origin, access, notifications}`) and is refused with `authserver.manifest_changed` when it differs from the stored one.
 - `revoke-connected-app` on a grant of an embeddable client also clears that user's approval and codes for the client through `invalidateApp` (scoped to the user and client); its shape and existing goldens are unchanged.
+- Proxies: the guarded (untrusted) fetch client never uses an HTTP(S) proxy (`Transport.Proxy = nil`), because the dial check would otherwise see only the proxy's address; the trusted client keeps `http.ProxyFromEnvironment`. SimpleFIN keeps exactly today's behaviour in this PR (its transport keeps `ProxyFromEnvironment`, the pre-existing gap is left for a follow-up), so `GuardTransport` itself does not touch `Proxy`.
 - The new CORS rule applies only to paths under `/api/v1/` (not `/mcp`, not `/health`); the origin set reloads at most once a minute, synchronously on the first request after expiry.
 
 ## Review Focus
@@ -69,6 +70,8 @@ Every task's requirements implicitly include these. Spec text is quoted verbatim
 ---
 
 ### Task 1: Shared SSRF-guarded fetching (`internal/infra/safefetch`)
+
+Also read: the Global Constraints and Decisions sections at the top of this plan.
 
 **Files:**
 - Create: `internal/infra/safefetch/safefetch.go`
@@ -84,7 +87,7 @@ Every task's requirements implicitly include these. Spec text is quoted verbatim
   var ErrTooLarge = errors.New("response is larger than allowed")
   var ErrStatus = errors.New("unexpected response status")
   var ErrRedirect = errors.New("redirect to another origin refused")
-  // GuardTransport refuses every address that is not globally routable (the SimpleFIN guard, unchanged).
+  // GuardTransport refuses every address that is not globally routable (the SimpleFIN guard, unchanged; it leaves base.Proxy as it is).
   func GuardTransport(base http.RoundTripper) http.RoundTripper
   func AddressAllowed(ip net.IP) bool
   type Options struct {
@@ -92,6 +95,8 @@ Every task's requirements implicitly include these. Spec text is quoted verbatim
       AllowPrivate        bool          // trusted (operator) addresses only
       SameOriginRedirects int           // 0 = never follow a redirect
   }
+  // NewClient: AllowPrivate false -> a clone of http.DefaultTransport with Proxy = nil, wrapped by GuardTransport;
+  // AllowPrivate true -> a clone keeping http.ProxyFromEnvironment, no guard.
   func NewClient(opts Options) *http.Client
   // Get GETs rawURL with the given Accept header ("" = none); non-200 -> ErrStatus; more than maxBytes -> ErrTooLarge.
   // contentType is the response header value.
@@ -122,6 +127,10 @@ func TestGet_SameOriginRedirectFollowed(t *testing.T)    // A "/a" -> "/b" on A,
 func TestGet_NoRedirectsWhenZero(t *testing.T)           // SameOriginRedirects 0, same-origin 302 -> ErrStatus
 func TestGet_ErrorNeverCarriesURL(t *testing.T)          // blocked and unreachable URLs with "?secret=x": err.Error() does not contain "secret"; errors.As(err, new(*url.Error)) is false
 func TestGet_SendsAccept(t *testing.T)                   // accept "application/json" -> server sees that Accept header
+func TestNewClient_GuardedIgnoresProxy(t *testing.T)     // t.Setenv("HTTPS_PROXY"/"HTTP_PROXY", counting proxy): guarded client's *http.Transport has Proxy == nil; a guarded Get of a blocked host -> ErrBlockedAddress and proxy hits == 0; AllowPrivate client's Proxy != nil
+func TestGuard_HostResolvingPrivateRefused(t *testing.T) // lookupIPAddr seam returns [10.0.0.5] for "intranet.test": Get("http://intranet.test/") -> ErrBlockedAddress, dial seam never called
+func TestGuard_RebindingRefusedAtDial(t *testing.T)      // lookupIPAddr returns [93.184.216.34] on call 1, [127.0.0.1] on call 2; dial seam records targets and fails:
+                                                         // Get #1 dialed "93.184.216.34:80" (the checked IP, never the name); Get #2 -> ErrBlockedAddress, dial seam not called again
 ```
 
 - [ ] **Step 2: Run to verify they fail**
@@ -129,9 +138,9 @@ func TestGet_SendsAccept(t *testing.T)                   // accept "application/
 Run: `go test ./internal/infra/safefetch/`
 Expected: FAIL (package does not exist / undefined names).
 
-- [ ] **Step 3: Implement `safefetch.go`** with the signatures above. Move the guard code from `simplefin/client.go` unchanged in behaviour (same reserved CIDRs, same "dial the checked address" rule, same `checkedRoundTripper` fallback). `NewClient` installs `GuardTransport(http.DefaultTransport)` unless `AllowPrivate`, sets `Timeout`, and a `CheckRedirect` that returns `ErrRedirect` for a different scheme+host+port and `http.ErrUseLastResponse` after `SameOriginRedirects` hops (or immediately when 0). `Get` reads `io.LimitReader(body, maxBytes+1)`.
+- [ ] **Step 3: Implement `safefetch.go`** with the signatures above. Move the guard code from `simplefin/client.go` unchanged in behaviour (same reserved CIDRs, same "dial the checked address" rule, same `checkedRoundTripper` fallback). `NewClient` installs `GuardTransport(http.DefaultTransport)` unless `AllowPrivate`, sets `Timeout`, and a `CheckRedirect` that returns `ErrRedirect` for a different scheme+host+port and `http.ErrUseLastResponse` after `SameOriginRedirects` hops (or immediately when 0). `Get` reads `io.LimitReader(body, maxBytes+1)`. Resolution and dialing go through two unexported package variables, `lookupIPAddr` (default `net.DefaultResolver.LookupIPAddr`) and `dialContext` (default a `net.Dialer` with a 10 s timeout), so tests can script a rebinding resolver.
 
-- [ ] **Step 4: Switch SimpleFIN** — `simplefin.New` keeps its own `http.Client` (60 s, never follows redirects) and only replaces `guardTransport(c.Transport)` with `safefetch.GuardTransport(c.Transport)`. `Options.AllowPrivateHosts` keeps meaning exactly what it means today and is not read by anything else.
+- [ ] **Step 4: Switch SimpleFIN** — `simplefin.New` keeps its own `http.Client` (60 s, never follows redirects) and only replaces `guardTransport(c.Transport)` with `safefetch.GuardTransport(c.Transport)`. `Options.AllowPrivateHosts` keeps meaning exactly what it means today and is not read by anything else. SimpleFIN's proxy behaviour is unchanged (its transport keeps `ProxyFromEnvironment`; see Decisions).
 
 - [ ] **Step 5: Run tests**
 
@@ -148,6 +157,8 @@ git commit -m "refactor: Move the SSRF-guarded transport into internal/infra/saf
 ---
 
 ### Task 2: Model types, token scope, principal fields and error codes
+
+Also read: the Global Constraints and Decisions sections at the top of this plan.
 
 **Files:**
 - Create: `internal/model/app.go`, `internal/model/app_test.go`
@@ -351,6 +362,8 @@ git commit -m "feat: Embedded apps model: manifest, permission snapshot, install
 
 ### Task 3: Schema, sqlc queries and the authserver repository
 
+Also read: the Global Constraints and Decisions sections at the top of this plan.
+
 **Files:**
 - Create: `internal/infra/storage/migrations/sqlite/20261208000000.sql`
 - Create: `internal/infra/storage/migrations/pgsql/20261208000000.sql`
@@ -359,6 +372,7 @@ git commit -m "feat: Embedded apps model: manifest, permission snapshot, install
 - Modify: `internal/authserver/repository.go`, `internal/authserver/repo/repo.go`, `repo/sqlite.go`, `repo/pgsql.go`
 - Modify: `internal/authserver/repo/repo_integration_test.go`
 - Modify: `internal/test/fixture/entities.go` (`OAuthClient` app fields, `AccessToken.GrantID`, new `OAuthAppInstall`)
+- Create: `internal/infra/storage/migrations/migration_20261208_test.go`, `internal/infra/storage/migrations/migration_20261208_pgsql_test.go`
 - Modify: `internal/infra/storage/sqliteimport/sqliteimport.go` (`column.isBytea` from `data_type == "bytea"`; such a column keeps its `[]byte` instead of the `string(v)` conversion every other `[]byte` gets today, which would corrupt or refuse the binary logo), `internal/infra/storage/sqliteimport/import_test.go`
 
 **Interfaces:**
@@ -368,6 +382,8 @@ git commit -m "feat: Embedded apps model: manifest, permission snapshot, install
   SetClientApp(ctx context.Context, id vo.Id, app model.OAuthClientApp, logo *model.AppLogo, keepLogo bool) (int64, error) // keepLogo leaves app_logo/app_logo_type untouched
   ClearClientApp(ctx context.Context, id vo.Id) (int64, error)          // all app_* columns NULL
   MarkClientAppChecked(ctx context.Context, id vo.Id, now time.Time) error
+  // ClaimAppCheck stamps app_manifest_checked_at = now only when it is NULL or older than checkedBefore; true when this call won.
+  ClaimAppCheck(ctx context.Context, id vo.Id, checkedBefore, now time.Time) (bool, error)
   ListAppsDueForCheck(ctx context.Context, checkedBefore time.Time) ([]model.OAuthClient, error) // app_origin set and (checked_at NULL or < checkedBefore)
   ListAppOrigins(ctx context.Context) ([]string, error)                  // DISTINCT non-null app_origin
   ListVisibleApps(ctx context.Context, userID vo.Id) ([]model.VisibleApp, error) // embeddable, global or owned by userID, with logo and the user's install row; ORDER BY created_at, id
@@ -432,7 +448,7 @@ PostgreSQL (`20261208000000.sql`): the same statements with `UUID` for `user_id`
 ALTER TABLE users_options ALTER COLUMN value TYPE TEXT;
 ```
 
-Query names to add (both engines, ASCII only, `;` at the end of the last line): `SetOAuthClientApp`, `SetOAuthClientAppKeepLogo`, `ClearOAuthClientApp`, `MarkOAuthClientAppChecked`, `ListOAuthAppsDueForCheck`, `ListOAuthAppOrigins`, `ListVisibleOAuthApps` (LEFT JOIN `oauth_app_installs i ON i.client_id = c.id AND i.user_id = ?`, `WHERE c.app_origin IS NOT NULL AND (c.is_global = true OR c.owner_user_id = ?)`), `FindUserOAuthAppByOrigin`, `GetOAuthGrantApp`, `GetOAuthAppInstall`, `UpsertApprovedOAuthAppInstall`, `SetOAuthAppInstallUninstalled`, `DeleteOAuthAppUninstalledMark`, `DeleteClientOAuthAppApprovals`, `DeleteClientUserOAuthAppApprovals`, `DeleteUserOAuthAppApprovals`, `ListApprovedOAuthAppInstallUsers`, `SetOAuthAppLauncherText`, `DeleteUserOAuthCodes`. Extend `GetOAuthClient`, `ListOAuthClients`, `InsertOAuthCode`, `ConsumeOAuthCode`, `GetOAuthCode` with the new columns (never `app_logo` in the client selects).
+Query names to add (both engines, ASCII only, `;` at the end of the last line): `SetOAuthClientApp`, `SetOAuthClientAppKeepLogo`, `ClearOAuthClientApp`, `MarkOAuthClientAppChecked`, `ClaimOAuthClientAppCheck` (`:execrows`), `ListOAuthAppsDueForCheck`, `ListOAuthAppOrigins`, `ListVisibleOAuthApps` (LEFT JOIN `oauth_app_installs i ON i.client_id = c.id AND i.user_id = ?`, `WHERE c.app_origin IS NOT NULL AND (c.is_global = true OR c.owner_user_id = ?)`), `FindUserOAuthAppByOrigin`, `GetOAuthGrantApp`, `GetOAuthAppInstall`, `UpsertApprovedOAuthAppInstall`, `SetOAuthAppInstallUninstalled`, `DeleteOAuthAppUninstalledMark`, `DeleteClientOAuthAppApprovals`, `DeleteClientUserOAuthAppApprovals`, `DeleteUserOAuthAppApprovals`, `ListApprovedOAuthAppInstallUsers`, `SetOAuthAppLauncherText`, `DeleteUserOAuthCodes`. Extend `GetOAuthClient`, `ListOAuthClients`, `InsertOAuthCode`, `ConsumeOAuthCode`, `GetOAuthCode` with the new columns (never `app_logo` in the client selects).
 
 - [ ] **Step 1: Write the failing repository tests** in `repo_integration_test.go` (run on `dbtest.New(t)`, so `DBTEST_ENGINE` picks the engine)
 
@@ -451,6 +467,15 @@ func TestRepo_DeleteUserApprovalsAndCodes(t *testing.T) // two clients approved 
 func TestRepo_CodeCarriesApprovalID(t *testing.T)   // InsertCode with ApprovalID; GetCode and ConsumeCode return it; nil stays nil
 func TestRepo_GetGrantApp(t *testing.T)             // embeddable client -> origin; plain client -> ""; unknown grant -> NotFound
 func TestRepo_ListAppsDueForCheck(t *testing.T)     // checked 25h ago listed, 1h ago not, never checked listed
+func TestRepo_ClaimAppCheckOnlyOneWins(t *testing.T) // two ClaimAppCheck calls with the same checkedBefore: first true, second false; checked_at == first now
+```
+Upgrade coverage in `internal/infra/storage/migrations/migration_20261208_test.go` and `migration_20261208_pgsql_test.go` (follow `migration_20261129000000_test.go`: migrate to `20261207000000`, seed, migrate to head):
+```go
+func TestMigration20261208_KeepsExistingOAuthRows(t *testing.T) {
+    // seeded before: a client, a grant, a code, an oauth access token with grant_id, a users_options row
+    // after: all rows present and unchanged; client app_* columns NULL; code approval_id NULL; oauth_app_installs empty;
+    // (pgsql) users_options.value accepts a 1900-character value
+}
 ```
 In `internal/infra/storage/sqliteimport/import_test.go` (needs PostgreSQL; CI runs it):
 ```go
@@ -483,6 +508,8 @@ git commit -m "feat: Embedded apps schema: manifest columns, install records, ap
 
 ### Task 4: The invalidation protocol (and the CLI grant-revoker bug fix)
 
+Also read: the Global Constraints and Decisions sections at the top of this plan.
+
 Two commits: first the bug fix to existing behaviour (Steps 1–5), so the PR description can name it on its own; then the invalidation protocol (Steps 6–10).
 
 **Files:**
@@ -507,6 +534,9 @@ Two commits: first the bug fix to existing behaviour (Steps 1–5), so the PR de
   // else ErrAppBusy; before(); DeleteClientCodes(client, scope); DeleteClientApprovals(client, scope);
   // revoke grants (scope's or all) and RevokeOAuthGrantTokens each; after().
   func (s *Service) invalidateApp(ctx context.Context, clientID vo.Id, inv invalidation) (int, error)
+  // errSkipInvalidation, returned by a before hook, means "the situation changed; do nothing": invalidateApp
+  // rolls the attempt back (nothing was written) and returns (0, errSkipInvalidation); callers treat it as success.
+  var errSkipInvalidation = errors.New("invalidation skipped")
   ```
   `DisconnectApp(ctx, id, userID)` = `invalidateApp(id, invalidation{scope: userID})`; `DeleteApp(ctx, id)` = `invalidateApp(id, invalidation{after: DeleteClient})`. Their signatures, return values and errors are unchanged. `RevokeAllForUser(ctx, userID)` (runs inside the reclaim/deactivate transaction, user row already locked) additionally calls `DeleteUserApprovals` and `DeleteUserCodes`; it still returns the revoked grant count.
 
@@ -555,6 +585,7 @@ func TestInvalidate_RetriesWhenAnApprovalForANewUserAppears(t *testing.T) {
 func TestInvalidate_UserScopeKeepsOtherUsers(t *testing.T) // DisconnectApp(&A): A's approval, code and grant gone; B's approval, code and grant intact
 func TestInvalidate_KeepsUninstalledMarks(t *testing.T)    // A has an uninstalled mark; DisconnectApp(nil) leaves it
 func TestInvalidate_BeforeErrorRollsBack(t *testing.T)     // before returns errX: approvals, codes, grants untouched; err is errX
+func TestInvalidate_BeforeSkip(t *testing.T)               // before returns errSkipInvalidation: (0, errSkipInvalidation), approvals, codes, grants untouched, after not called
 func TestRevokeAllForUser_ClearsApprovalsAndCodes(t *testing.T) {
     // inside s.tx.WithTx: approvals on two clients, one uninstalled mark, a code -> approvals gone, mark kept, codes 0, grants revoked
 }
@@ -593,6 +624,8 @@ git commit -m "feat: One invalidation protocol for app approvals, codes and gran
 
 ### Task 5: Manifest fetch, store and refresh; CLI; daily refresh
 
+Also read: the Global Constraints and Decisions sections at the top of this plan.
+
 **Files:**
 - Create: `internal/authserver/manifest.go`, `internal/authserver/manifest_test.go`
 - Create: `internal/authserver/manifest_fetch.go`, `internal/authserver/manifest_fetch_test.go`
@@ -602,7 +635,7 @@ git commit -m "feat: One invalidation protocol for app approvals, codes and gran
 - Modify: `internal/server/server.go` (`Seams.AppManifestFetcher`, `Workers.Apps`, wiring), `internal/serve/serve.go` (`workers.Apps.StartPolling(ctx)`)
 
 **Interfaces:**
-- Consumes: Task 1 `safefetch.NewClient`, `safefetch.Get`, sentinels; Task 2 `model.ParseAppManifest`, `model.NormalizeAppOrigin`, `model.FetchedApp`, `model.AppLogo`, constants; Task 3 `SetClientApp`, `ClearClientApp`, `MarkClientAppChecked`, `ListAppsDueForCheck`, `UpdateGlobalClient`; Task 4 `invalidateApp`; `icons.Names`.
+- Consumes: Task 4 `errSkipInvalidation`; Task 1 `safefetch.NewClient`, `safefetch.Get`, sentinels; Task 2 `model.ParseAppManifest`, `model.NormalizeAppOrigin`, `model.FetchedApp`, `model.AppLogo`, constants; Task 3 `SetClientApp`, `ClearClientApp`, `MarkClientAppChecked`, `ListAppsDueForCheck`, `UpdateGlobalClient`; Task 4 `invalidateApp`; `icons.Names`.
 - Produces (package `authserver`):
   ```go
   type ManifestFetcher interface {
@@ -618,6 +651,7 @@ git commit -m "feat: One invalidation protocol for app approvals, codes and gran
   func (s *Service) ClearAppURL(ctx context.Context, id vo.Id) error              // global only; invalidates; app columns cleared
   // RefreshApp reports whether the permission snapshot changed (approvals and grants were then invalidated).
   func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error)
+  // RefreshDueApps lists due apps, then for each calls ClaimAppCheck(id, now-ManifestRefreshInterval, now) and refreshes only the ones it won.
   func (s *Service) RefreshDueApps(ctx context.Context) int
   const ManifestRefreshInterval = 24 * time.Hour
   const ManifestCheckEvery = time.Hour
@@ -629,14 +663,14 @@ git commit -m "feat: One invalidation protocol for app approvals, codes and gran
 
   HTTP fetcher behaviour: `GET <origin>/.well-known/econumo.json` through `safefetch.Get(ctx, c, url, "application/json", model.AppManifestMaxBytes)` on a client from `safefetch.NewClient(Options{Timeout: 10 * time.Second, AllowPrivate: trusted, SameOriginRedirects: 3})`. Transport failure, blocked address, non-200 or redirect -> `ErrManifestUnavailable`; `ErrTooLarge` or a `ParseAppManifest` error -> `ErrManifestInvalid`. An icon not in `icons.Names` is cleared. When `Logo` is set, fetch it (64 KB, type `image/svg+xml` or `image/png` by media type, PNG signature checked); any logo failure gives `Logo == nil` and no error.
 
-  `RefreshApp`: fetch from the stored origin with `trusted = client.IsGlobal`. On error: `MarkClientAppChecked(now)`, `slog.WarnContext(ctx, "app manifest refresh failed", "client_id", id.String(), "err_type", "unavailable"|"invalid")`, return the error; the stored copy is untouched. On success, the comparison is made under the lock against the stored snapshot re-read there, never against the read taken before the fetch (a concurrent `--app-url` or a second refresher may have moved it): first a transaction holding `LockClient` re-reads the client; if the stored origin is no longer the one fetched, it stops (nothing written); if `Permissions` is unchanged it calls `SetClientApp` (keepLogo when the fetched logo is nil) and commits. Otherwise it rolls back and calls `invalidateApp(id, invalidation{before: re-read and stop if the origin moved, after: SetClientApp})`.
+  `RefreshApp`: fetch from the stored origin with `trusted = client.IsGlobal`. On error: `MarkClientAppChecked(now)`, `slog.WarnContext(ctx, "app manifest refresh failed", "client_id", id.String(), "err_type", "unavailable"|"invalid")`, return the error; the stored copy is untouched. On success, the comparison is made under the lock against the stored snapshot re-read there, never against the read taken before the fetch (a concurrent `--app-url` or a second refresher may have moved it): first a transaction holding `LockClient` re-reads the client; if the stored origin is no longer the one fetched, it stops (nothing written); if `Permissions` is unchanged it calls `SetClientApp` (keepLogo when the fetched logo is nil) and commits. Otherwise it rolls back and calls `invalidateApp(id, invalidation{before: re-read; return errSkipInvalidation if the origin moved, after: SetClientApp})`; `errors.Is(err, errSkipInvalidation)` maps to `(false, nil)`.
 
   CLI usage strings:
   ```
   app:register <name> [<redirect-uri>...] [--app-url <origin>] [--public] [--confidential]
   app:update <id> [--name <name>] [--redirect-uri <uri>]... [--app-url <origin> | --no-app-url | --refresh]
   ```
-  `--app-url` makes redirect URIs optional (the origin is added); `--confidential` without `--app-url`, or `--app-url` with `--no-app-url`/`--refresh` together, is a usage error. `app:list` appends columns `ORIGIN`, `ACCESS`, `FETCHED` (`-` for a non-embeddable app). `app:show` adds lines `Embeddable:` (`yes`/`no`), `Origin:`, `Access:`, `Manifest fetched:`. Audit lines carry ids only (`slog.Info("app-update", "client_id", ..., "refresh", true)`), never the origin.
+  `--app-url` makes redirect URIs optional (the origin is added); `--confidential` without `--app-url`, or `--app-url` with `--no-app-url`/`--refresh` together, is a usage error. `app:list` inserts columns `ORIGIN`, `ACCESS`, `FETCHED` (`-` for a non-embeddable app) immediately before `CONNECTIONS`, which stays the last column so the existing assertions in `TestAppListAndShow` (last field is the connection count) stay unchanged. `app:show` adds lines `Embeddable:` (`yes`/`no`), `Origin:`, `Access:`, `Manifest fetched:`. Audit lines carry ids only (`slog.Info("app-update", "client_id", ..., "refresh", true)`), never the origin.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -656,6 +690,7 @@ func TestSetAppURL_MovesAndInvalidates(t *testing.T)                 // origin r
 func TestClearAppURL_InvalidatesAndStopsEmbedding(t *testing.T)      // App == nil; RedirectURIs unchanged; grants revoked
 func TestSetAppURL_RefusesUserApp(t *testing.T)                      // errors.Is(err, ErrAppNotGlobal)
 func TestRefreshDueApps_OnlyDue(t *testing.T)                        // checked 25h ago refreshed, 1h ago skipped; returns 1
+func TestRefreshDueApps_TwoProcessesFetchOnce(t *testing.T)          // two Services over one DB, one counting fetcher, both run RefreshDueApps concurrently: fetcher called once for the due app
 
 // manifest_fetch_test.go (httptest on 127.0.0.1, trusted=true unless stated)
 func TestHTTPFetcher_ReadsManifestAndPNGLogo(t *testing.T)    // Logo.Type == model.AppLogoPNG, Data equal
@@ -672,7 +707,7 @@ func TestHTTPFetcher_RedirectToOtherOriginIsUnavailable(t *testing.T)
 func TestAppRegisterWithAppURL(t *testing.T)        // exit 0; "client_secret: none"; app:show prints "Embeddable: yes", "Origin: http://127.0.0.1:<port>", "Access: write"
 func TestAppUpdateRefreshAndNoAppURL(t *testing.T)  // --refresh exit 0 after the served name changes (app:show shows new fetched time); --no-app-url -> "Embeddable: no"
 func TestAppRegisterConfidentialNeedsAppURL(t *testing.T) // exit != 0, usage on stderr, no client stored
-func TestAppListShowsOriginColumns(t *testing.T)    // header contains "ORIGIN", "ACCESS", "FETCHED"
+func TestAppListShowsOriginColumns(t *testing.T)    // header contains "ORIGIN", "ACCESS", "FETCHED" and its last field is "CONNECTIONS"; an embeddable row's last field is its connection count
 ```
 
 - [ ] **Step 2: Run to verify they fail**
@@ -697,6 +732,8 @@ git commit -m "feat: Fetch, store and refresh app manifests; app:register/app:up
 ---
 
 ### Task 6: `write` scope, token-to-app resolution, the app-access table and its guard
+
+Also read: the Global Constraints and Decisions sections at the top of this plan.
 
 **Files:**
 - Create: `internal/web/middleware/appaccess.go`, `internal/web/middleware/appaccess_test.go`
@@ -742,8 +779,9 @@ git commit -m "feat: Fetch, store and refresh app manifests; app:register/app:up
      - `(read || write) && p.AppOrigin != "" && r.Method == POST && r.URL.Path == AppLauncherPath`
      - `write && p.AppOrigin != "" && AppAccessRoutes[r.Method+" "+r.URL.Path] == AppAllowed`
      A `write` token is therefore refused on `/mcp`, on every denied or unknown route, and whenever its client is not embeddable.
-  2. Origin check, right after the switch: `(read || write) && p.AppOrigin != ""` and a non-empty `Origin` header that is not exactly `p.AppOrigin` -> deny. Grant-less read tokens and read grants of non-embeddable clients are not app tokens and are unaffected.
-  3. When `p.ClientID != nil`, store it in the context (`ClientIDFromCtx`) and add `client_id` (and `grant_id` from `p.GrantID`) with `reqctx.AddLogAttr` next to `user_id`.
+  0. Attribution first: right after `Authenticate` succeeds, before the scope switch, the readonly 402 and every other early return, add `user_id`, and when set `client_id` (from `p.ClientID`) and `grant_id` (from `p.GrantID`), with `reqctx.AddLogAttr`, so a refused or 402 request of an OAuth token is attributed on the operation line.
+  2. Origin check, right after the switch, for every scope (`read`, `write` and `mcp` alike): when `p.AppOrigin != ""` and the `Origin` header is non-empty and not exactly `p.AppOrigin` -> deny. Principals without an app origin (sessions, PATs, grant-less read tokens, grants of non-embeddable clients) are unaffected.
+  3. When `p.ClientID != nil`, store it in the context (`ClientIDFromCtx`).
   The 402 rule and the idempotency guard (full scope only) are unchanged, so a `write` token of a readonly user gets 402 on app-allowed POSTs.
 
   **The app-access table (complete; every route registered today; `A` = app-allowed, `D` = app-denied).** Routes added by Tasks 7–9 are added there, all `D`.
@@ -753,8 +791,10 @@ git commit -m "feat: Fetch, store and refresh app manifests; app:register/app:up
   | account | `POST create-account`, `POST update-account`, `POST delete-account`, `GET get-account-list`, `POST move-account`, `POST create-folder`, `POST update-folder`, `POST hide-folder`, `POST show-folder`, `POST replace-folder`, `GET get-folder-list`, `POST move-folder` | A | |
   | account | `POST grant-access`, `POST accept-access`, `POST decline-access`, `POST revoke-access` | D | shares access |
   | authserver | `GET get-authorization-request`, `POST approve-authorization`, `POST decline-authorization`, `GET get-connected-app-list`, `POST revoke-connected-app` | D | every authserver route |
-  | budget | `POST create-budget`, `POST update-budget`, `POST delete-budget`, `POST clone-budget`, `POST archive-budget`, `POST unarchive-budget`, `POST reset-budget`, `GET get-budget`, `GET get-budget-list`, `GET get-budget-plan`, `GET get-transaction-list`, `POST create-folder`, `POST update-folder`, `POST delete-folder`, `POST move-folder`, `POST create-envelope`, `POST update-envelope`, `POST delete-envelope`, `POST remove-account`, `POST change-element-currency`, `POST set-limit`, `POST move-element`, `GET get-comment-list`, `POST create-comment`, `POST update-comment`, `POST delete-comment` | A | |
+  | budget | `POST create-budget`, `POST delete-budget`, `POST archive-budget`, `POST unarchive-budget`, `POST reset-budget`, `GET get-budget`, `GET get-budget-list`, `GET get-budget-plan`, `GET get-transaction-list`, `POST create-folder`, `POST update-folder`, `POST delete-folder`, `POST move-folder`, `POST create-envelope`, `POST update-envelope`, `POST delete-envelope`, `POST remove-account`, `POST change-element-currency`, `POST set-limit`, `POST move-element`, `GET get-comment-list`, `POST create-comment`, `POST update-comment`, `POST delete-comment` | A | |
   | budget | `POST grant-access`, `POST accept-access`, `POST revoke-access`, `POST decline-access` | D | shares access |
+  | budget | `POST update-budget` | D | **Judgement call:** its `accountIds` can add the caller's own private accounts to a shared budget (`internal/budget/crud.go` `planOwnMembership`, `savings_flag.go` `addMember`), which is a share, like `add-account` |
+  | budget | `POST clone-budget` | D | **Judgement call:** the copy creates budget access grants for the source's other participants (`internal/budget/clone.go`), which delegates access |
   | budget | `POST add-account` | D | **Judgement call:** adding an account to a shared budget shows its transactions to the budget's other members, which is a share; `remove-account` only narrows sharing, so it stays allowed |
   | report | `GET /api/v1/report/get-flow-report`, `GET /api/v1/report/get-net-worth-report` | A | |
   | category | `POST create-category`, `POST update-category`, `POST archive-category`, `POST unarchive-category`, `POST delete-category`, `POST merge-category`, `POST move-category`, `POST sort-category-list`, `GET get-category-list` | A | |
@@ -787,7 +827,7 @@ git commit -m "feat: Fetch, store and refresh app manifests; app:register/app:up
   | user | `POST update-analytics`, `POST update-ai`, `POST update-ai-suggestions` | D | analytics and AI privacy switches |
   | user | `POST update-last-seen-version`, `POST update-onboarding`, `POST complete-onboarding` | D | shell state and onboarding flow |
 
-  Paths in the table are `/api/v1/<feature>/<action>` with the feature shown in the first column (`import` routes are under `/api/v1/import/`, `report` routes as written). Totals: 231 routes today (desktop included), 145 allowed, 86 denied (the implementer re-counts from the scan; the guard is the authority).
+  Paths in the table are `/api/v1/<feature>/<action>` with the feature shown in the first column (`import` routes are under `/api/v1/import/`, `report` routes as written). Totals: 231 routes today (desktop included), 143 allowed, 88 denied (the implementer re-counts from the scan; the guard is the authority).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -809,6 +849,8 @@ func TestAuth_AppTokenOriginCheck(t *testing.T) {
     // read, AppOrigin "" (grant-less), Origin "https://anything.test" on GET /api/v1/tag/get-tag-list -> 200
 }
 func TestAuth_AppTokenContextAndLog(t *testing.T) // ClientIDFromCtx == principal's; reqctx.LogAttrs contains client_id and grant_id
+func TestAuth_RefusedOAuthRequestIsAttributed(t *testing.T) // ctx with reqctx.WithLogAttrs: write token on POST /api/v1/user/update-password -> 401 AND LogAttrs has user_id, client_id, grant_id; readonly write token on an allowed POST -> 402 AND the same attrs
+func TestAuth_MCPTokenOriginCheck(t *testing.T)    // AuthWith(AllowMCPScope: true), mcp principal with AppOrigin "https://notes.example.test": POST /mcp with Origin "https://evil.example.test" -> 401; with no Origin -> 200; mcp principal without AppOrigin and any Origin -> 200
 func TestAuth_WriteTokenOfReadonlyUserGets402(t *testing.T) // Level readonly, write+AppOrigin, POST /api/v1/tag/create-tag -> 402
 func TestAuth_WriteTokenHasNoIdempotencyGuard(t *testing.T) // idempotency provider wired; write POST with Idempotency-Key twice -> both reach the handler
 
@@ -869,6 +911,8 @@ git commit -m "feat: write token scope behind a reviewed default-deny app-access
 
 ### Task 7: Install lifecycle routes
 
+Also read: the Global Constraints and Decisions sections at the top of this plan.
+
 **Files:**
 - Create: `internal/authserver/install.go`, `internal/authserver/install_test.go`
 - Create: `internal/authserver/api/apps.go` (handlers with Swagger blocks)
@@ -925,7 +969,7 @@ git commit -m "feat: write token scope behind a reviewed default-deny app-access
   POST /api/v1/authserver/approve-app       -> model.AppView
   POST /api/v1/authserver/set-app-order     -> model.AppEmptyResult
   ```
-  Handlers read `tokenID` from `middleware.TokenIDFromCtx`. Swagger: `@Tags AuthServer`, 200/400/401/500 on every route, 402 on every POST, 429 on `preview-app`, `install-app`, `update-app`.
+  Handlers read `tokenID` from `middleware.TokenIDFromCtx`. Swagger: `@Tags AuthServer`, 200/400/401/500 on every route; 402 only on `preview-app`, `install-app`, `update-app` (the ordinary writes); NO 402 on `approve-app`, `uninstall-app`, `set-app-order`, which join `ReadonlyAllowedPaths` (`TestGuard_EveryRestrictedPostDocuments402` rejects a 402 there); 429 on `preview-app`, `install-app`, `update-app`.
 
   Behaviour the tests pin:
   - Disabled server (`!Enabled()`): `ListUserApps` returns `[]`; every other method returns `CodeAuthServerDisabled`.
@@ -966,7 +1010,7 @@ func TestSetAppOrder_KeepsVisibleOnly(t *testing.T)         // ids [foreign app,
 func TestAppEndpoints_RequireAuth(t *testing.T) // every new route without a token -> 401
 func TestAppEndpoints_RefusePersonalToken(t *testing.T) // stubCreds.IsLiveSession false -> 401 "Invalid access token" on get-app-list and approve-app
 
-// internal/user/apps_order_test.go: TestAppOrderRoundTrip (50 ids stored and read back in order)
+// internal/user/apps_order_test.go: TestAppOrderRoundTrip (dbtest.New, so it runs on PostgreSQL under DBTEST_ENGINE=postgresql in CI: 50 UUIDs, 1849 characters, stored and read back in order; would fail on the old VARCHAR(256))
 // internal/config/config_test.go: TestLoad_AppsUserInstall (unset -> AppsUserInstallDisabled true; "true" -> false; "maybe" -> error)
 ```
 apiparity (`catalogue_apps.go`; the first call's `Setup` runs `SeedEmbeddedApp(t, h)` from `fixture_apps.go`, which inserts the global embeddable client `AppGlobalClientID = "e1000000-0000-0000-0000-000000000003"` named "Notes", origin `https://notes.example.test`, access `write`, a 67-byte PNG logo; the stub fetcher serves `https://calendar.example.test` (access `read`), fails `https://down.example.test` as unavailable and `https://broken.example.test` as invalid):
@@ -1016,11 +1060,14 @@ git commit -m "feat: App install lifecycle routes (list, preview, install, updat
 
 ### Task 8: `issue-app-code` and the exchange extension
 
+Also read: the Global Constraints and Decisions sections at the top of this plan.
+
 **Files:**
 - Create: `internal/authserver/appcode.go`, `internal/authserver/appcode_test.go`
 - Modify: `internal/authserver/token.go` (`exchange`)
 - Modify: `internal/authserver/api/apps.go`, `internal/authserver/api/routes.go`
 - Modify: `internal/web/middleware/auth.go` (`ReadonlyAllowedPaths` += `issue-app-code`), `internal/web/middleware/appaccess.go` (`POST /api/v1/authserver/issue-app-code`: `AppDenied`)
+- Create: `internal/server/apps_session_test.go`, `internal/server/apps_race_pgsql_test.go`
 - Modify: `internal/test/apiparity/catalogue_apps.go`, `internal/test/apiparity/normalize.go` (redact a 43-character string value of a JSON `"code"` key), new goldens
 - Regenerate: Swagger docs
 
@@ -1029,7 +1076,7 @@ git commit -m "feat: App install lifecycle routes (list, preview, install, updat
 - Produces:
   ```go
   func (s *Service) IssueAppCode(ctx context.Context, userID, tokenID vo.Id, req model.IssueAppCodeRequest) (model.IssueAppCodeResult, error)
-  // POST /api/v1/authserver/issue-app-code -> model.IssueAppCodeResult (Swagger: 200/400/401/402/429/500)
+  // POST /api/v1/authserver/issue-app-code -> model.IssueAppCodeResult (Swagger: 200/400/401/429/500; no 402: the route is in `ReadonlyAllowedPaths`)
   ```
   `IssueAppCode`: `!Enabled()` -> `CodeAuthServerDisabled`; `!validChallenge` -> field error `codeChallenge` "This value is not valid." `errs.CodeInvalidFormat`; limiter `RateScopeAppCode` keyed by user id; one transaction: `gen := lockLiveSession`, `ShareLockClient` (NotFound -> `CodeAuthServerAppNotFound`), `visibleApp`, `GetInstall`; refuse with `CodeAuthServerAppNotApproved` unless the install is approved, `ApprovalID != nil`, `Approved.Origin == req.Origin` by exact string comparison, and `install.IsApprovedFor(client.App.Manifest.Permissions(client.App.Origin))`; `InsertCode{RedirectURI: Approved.Origin, Scope: Approved.Access, Resource: s.ResourceURL(), CodeChallenge: req.CodeChallenge, ApprovalID, CredentialsGeneration: gen, ExpiresAt: now+CodeTTL}`; `MarkClientUsed`; `reqctx.AddLogAttr(ctx, "client_id", ...)`. A replay simply issues another code.
 
@@ -1057,7 +1104,7 @@ func TestExchange_RefusesCodeAfterReapproval(t *testing.T) // issue under approv
 func TestExchange_EmbeddableUserAppGrantsCoexist(t *testing.T) // user-installed embeddable client: two codes -> two live grants; MaxGlobalGrantsPerUser+1 -> least recently used revoked
 func TestExchange_RedirectFlowCodeOfEmbeddableClientUnchanged(t *testing.T) // ApproveAuthorization for an embeddable global client still grants read/mcp, no install row created
 ```
-apiparity (scenario `apps_code`, Setup seeds Notes plus an approved owner install with a fixed approval id `e3000000-0000-0000-0000-000000000001`):
+apiparity (scenario `apps_code`, Setup seeds Notes plus approved installs for the owner (approval id `e3000000-0000-0000-0000-000000000001`) and for the readonly user (approval id `e3000000-0000-0000-0000-000000000002`); the smoke suite requires every non-`err:` call to answer 2xx, so `issue-app-code-readonly` needs the readonly user's own approval):
 ```
 issue-app-code (owner, Notes, challenge, origin https://notes.example.test) | issue-app-code-replay (owner)
 issue-app-code-readonly (readonly) | err:issue-app-code-not-approved (guest)
@@ -1065,9 +1112,31 @@ err:issue-app-code-origin-mismatch (owner, https://evil.example.test) | err:issu
 err:issue-app-code-bad-challenge (owner, "short")
 ```
 
+Real-token and race integration tests in `internal/server` (real `user.Service` + `authserver.Service` over `server.BuildAPI`'s wiring, no stubs):
+```go
+// apps_session_test.go
+func TestAppSessionRoutes_RealTokens(t *testing.T) {
+    // for each of get-app-list, preview-app, install-app, update-app, uninstall-app, approve-app, set-app-order, issue-app-code:
+    //   a real session token -> not 401 (2xx or a coded 4xx); a real full-scope PAT -> 401 "Invalid access token";
+    //   a real OAuth token (write scope, embeddable grant) -> 401 "Invalid access token"
+}
+func TestAppSessionRoutes_ReclaimBetweenAuthAndLock(t *testing.T) {
+    // Authenticate(session) -> principal; then user reclaim (reset-password flow / AdminChangePassword) commits;
+    // then ApproveApp / IssueAppCode / UninstallApp called with that principal's ids -> 401 "Invalid access token"; no install row, no code, no change
+}
+func TestExchange_LegacyCodeAndRefreshUnchanged(t *testing.T) // redirect-flow code with NULL approval_id exchanges as before; its refresh rotates as before
+// apps_race_pgsql_test.go (skips unless DBTEST_ENGINE=postgresql; CI runs it)
+func TestAppRaces_PostgreSQL(t *testing.T) {
+    // N goroutines each: approve-app, issue-app-code + exchange, RefreshApp with an access change, UninstallApp, user reclaim,
+    // over users A (approved + grant) and B (approved, no grant); run 20 rounds; no deadlock error, no ErrAppBusy past attempts;
+    // final state: no live grant and no code whose approval_id differs from a current approved install's; every live write-scope
+    // access token's grant has a current approval; after the reclaim, A has no approval, no code, no live grant
+}
+```
+
 - [ ] **Step 2: Run to verify they fail**
 
-Run: `go test ./internal/authserver/ -run 'IssueAppCode|Exchange_'`
+Run: `go test ./internal/authserver/ ./internal/server/ -run 'IssueAppCode|Exchange_|AppSessionRoutes|AppRaces'`
 Expected: FAIL.
 
 - [ ] **Step 3: Implement** `IssueAppCode`, the exchange changes, the handler, route, `ReadonlyAllowedPaths` and table entries, the normalizer rule, scenarios; `make swagger`; regenerate and inspect the new goldens.
@@ -1088,10 +1157,13 @@ git commit -m "feat: issue-app-code bound to the approval, and the exchange that
 
 ### Task 9: `set-app-launcher` and the write-token probes
 
+Also read: the Global Constraints and Decisions sections at the top of this plan.
+
 **Files:**
 - Create: `internal/authserver/launcher.go`, `internal/authserver/launcher_test.go`
 - Modify: `internal/authserver/api/apps.go`, `internal/authserver/api/routes.go`, `internal/authserver/api/endpoints_test.go`
 - Modify: `internal/web/middleware/auth.go` (`ReadonlyAllowedPaths` += `set-app-launcher`), `internal/web/middleware/appaccess.go` (`POST /api/v1/authserver/set-app-launcher`: `AppDenied`; admitted only by the explicit exception of Task 6)
+- Create: `internal/test/apiparity/app_write_budget_test.go`
 - Modify: `internal/test/apiparity/fixture_apps.go` (owner write grant + token), `harness.go` (`Auth: "appwrite"`), `apiparity.go` (doc of `Auth`), `catalogue_apps.go`, new goldens
 - Regenerate: Swagger docs
 
@@ -1117,6 +1189,11 @@ func TestSetAppLauncher_RateLimited(t *testing.T)       // limiter fake refuses 
 func TestSetAppLauncher_ClearedByUninstall(t *testing.T) // UninstallApp then reinstall+approve -> LauncherText ""
 // api/endpoints_test.go
 func TestSetAppLauncher_SessionRefused(t *testing.T)     // owner session (no client in context) -> 401 "Invalid access token"
+// internal/test/apiparity/app_write_budget_test.go (real handler, both engines via the harness):
+func TestAppWriteTokenCannotShareBudgets(t *testing.T) {
+    // snapshot budgets_accounts, budgets_access, budgets rows; appwrite POST update-budget {id: Budget1, accountIds: [+owner's private account]} -> 401;
+    // appwrite POST clone-budget {id: Budget1, newId: fresh} -> 401; every snapshotted table unchanged afterwards
+}
 ```
 apiparity (Setup seeds Notes, an approved owner install, grant `AppWriteGrantID` of scope `write` on Notes and the access token `AppWriteToken` with `grant_id`):
 ```
@@ -1127,6 +1204,8 @@ scenario app_write_scope:
   get-account-list (appwrite -> 200) | get-user-data (appwrite -> 200) | create-tag (appwrite -> 200)
   err:get-session-list (appwrite -> 401) | err:update-password (appwrite -> 401)
   err:generate-invite (appwrite -> 401) | err:get-app-list (appwrite -> 401) | err:issue-app-code (appwrite -> 401)
+  err:update-budget-with-account-ids (appwrite, Budget1 with accountIds adding the owner's other account -> 401)
+  err:clone-budget (appwrite -> 401) | get-budget-after (owner: membership as seeded)
 ```
 
 - [ ] **Step 2: Run to verify they fail**
@@ -1151,6 +1230,8 @@ git commit -m "feat: set-app-launcher for an app's own token; write-scope parity
 ---
 
 ### Task 10: CORS for app origins
+
+Also read: the Global Constraints and Decisions sections at the top of this plan.
 
 **Files:**
 - Modify: `internal/web/middleware/middleware.go` (`OriginSet`, `CORSWithApps`; `CORS` delegates), `internal/web/middleware/middleware_test.go`
@@ -1215,6 +1296,8 @@ git commit -m "feat: CORS for embeddable app origins on /api/v1"
 
 ### Task 11: Rules, docs and the smoke suite
 
+Also read: the Global Constraints and Decisions sections at the top of this plan.
+
 **Files:**
 - Modify: `CLAUDE.md` (section "MCP endpoint and OAuth server"; section "Configuration")
 - Modify: `docs/regression-test-plan.md` (new section `## 12c. Embedded apps (platform, server only)` after 12b)
@@ -1257,3 +1340,4 @@ Raised as questions during planning and settled by the designer:
 3. The CLI grant revoker (`SetMCPGrantRevoker` was never wired in `internal/cli/container.go`, so `user:change-password` and `user:deactivate` from the CLI left OAuth grants alive) is fixed in this PR as its own commit with its own test, to be named in the PR description as a bug fix to existing behaviour (Task 4, Steps 1–5).
 4. The app-access table keeps the planner's judgement calls (`budget/add-account`, onboarding and `system/get-update-info` denied; `notification/get-notification-list`, the import queue/rules/suggestions and `transaction/import-transaction-list` allowed); each is marked **Judgement call** with its reason in the table (Task 6).
 5. `revoke-connected-app` on a grant whose client is embeddable also clears the user's approval for that client and deletes their outstanding codes through `invalidateApp` scoped to that user and client, so a revoke really ends access; request/response shape and existing goldens unchanged (Task 4).
+6. The additive `clientId` and `isEmbeddable` fields on `get-connected-app-list` are implemented in PR 2 (backend and SPA together), not in this PR, so its goldens stay unchanged here.
