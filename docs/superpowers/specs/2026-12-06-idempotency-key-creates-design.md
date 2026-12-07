@@ -1,10 +1,11 @@
 # Idempotency-Key on every create; retire operation_requests_ids (#461) — design
 
-Status: design, round 2 (after Codex review round 1). Frontend and backend always ship together. Issue: econumo/econumo#461.
+Status: design, round 3 (after Codex review rounds 1-2). Frontend and backend always ship together. Issue: econumo/econumo#461.
 
 ## Goal
 
-One dedup mechanism for writes: `Idempotency-Key` (middleware + `idempotency_keys`). The body-`id`
+One dedup mechanism for the former body-`id` creates (the eleven `OperationGuard.Claim` callers;
+account-folder and debt creates already mint ids and are untouched): `Idempotency-Key` (middleware + `idempotency_keys`). The body-`id`
 claim (`port.OperationGuard`, `internal/infra/operation`, the category repo's own guard,
 table `operation_requests_ids`) is retired. No client-supplied value becomes an entity id on the
 paths touched here.
@@ -74,17 +75,25 @@ composite endpoint sets its own resource after its nested calls, inside its tran
 | import-queued-event | the created transaction id, after `UpdateLink` (as the child does today) |
 | CSV import chunk | `""` (none); the chunk result is not one resource |
 | onboarding steps | `""` |
-| ingest/sync/retry/reimport/account-link | unchanged (ingest uses `ingest` scope tokens, unguarded) |
+| `link-account` (map a card), `retry-event`, `reimport-link`, Apple Wallet ingest with a full-scope token | `""`, set after the nested creates (their 200 is a source/run/event, not one transaction) |
+| SimpleFIN sync, rule apply (several commits) | unchanged; deferred with the middleware hardening |
 
 No `OwnIdempotency` mark (round 1 showed it cannot say which transaction completed a request and
 would drop the queue's existing pin).
 
-### D2 import-queued-event gets its own concurrency guard
+### D2 Import links: lock and re-read before any transition
 
-Without the shared body id, two overlapping submissions can both read `queued` and create two
-transactions. The link moves out of `queued`/`skipped` with a conditional transition (lock the
-link row, or `UPDATE ... WHERE status IN ('queued','skipped')` and refuse on 0 rows) in the same
-transaction as the create, so the loser rolls back with `import.link_not_queued`.
+Without the shared body id, two overlapping `import-queued-event` submissions can both read
+`queued` and create two transactions; and a skip, card map or card ignore that read the link
+earlier can overwrite a committed `linked` with a stale `skipped`, making the event importable
+again. Rule for every writer that moves a link (import-queued-event, skip/unskip, link-account's
+placement loop, ignore-account's skip loop): inside its transaction, take a row lock on the link
+(new `Repository.LockLink(ctx, id)`, `SELECT ... FOR UPDATE` on PostgreSQL; the SQLite engine
+already serialises writers, as `recurring` `LockRow` does) and re-read it BEFORE writing anything
+else (applied labels included, whose `(link_id, label_id)` key would otherwise 500 the loser).
+A single-link endpoint whose re-read status no longer qualifies refuses with
+`import.link_not_queued`; a bulk loop skips that link. Links are locked in id order. Tests use two
+synchronised PostgreSQL connections, both interleavings (import vs import, import vs skip).
 
 ### D3 post-recurring
 
@@ -113,9 +122,21 @@ ids above in this PR.
 
 Each site in the reuse table gets a stable `idempotencyKey` for the life of the form/pending
 operation (`writeConfig({ idempotencyKey })`), and treats a 409 replay as success:
-- recurring create / post-recurring / import-queued-event: on replay, invalidate the affected
-  queries (recurring list, transactions, accounts, import queue) and close as if saved; the 409
-  has no `item`/`accounts`/`nextPaymentAt`.
+- recurring create / post-recurring (dialog) / import-queued-event: the form remembers the
+  payload it last sent under its key. On a replay (`replayOf(err)?.resourceId`):
+  - payload unchanged → success;
+  - payload edited since → apply the edit to the committed entity (`update-recurring` /
+    `update-transaction` on `resourceId`) with a fresh key, then success. Never report the edited
+    values as saved without that update.
+  - either way run the SAME invalidations as the acknowledged success path (recurring, budget
+    upcoming figures, low-balance warnings, transactions, accounts; for import also queue, source
+    history, sources, suggestions), factored into one function each hook's `onSuccess` and the
+    replay path call; the replay path never feeds the 409 envelope to code reading `item`,
+    `accounts` or `nextPaymentAt`.
+- recurring quick Post (Account page, Inbox Due section, global search): one pending key per
+  occurrence, shared by the three entry points: a module-level map keyed by
+  `(recurringId, nextPaymentAt shown)`, minted on first tap, dropped on a 2xx or a replay, kept on
+  a lost answer. A replay is success with the same invalidations.
 - comments: key scoped to (budget, element, period, text); on 200 replace the optimistic row with
   `data.item`; on replay refetch the thread; Edit/Delete of a row disabled until it has its
   server id.
@@ -123,7 +144,10 @@ operation (`writeConfig({ idempotencyKey })`), and treats a 409 replay as succes
   as today (archived / merged / deleted handling unchanged). Payee, rule and acceptance keep
   distinct keys (the store is keyed by user + key only).
 - csvImport `ensureAccounts`: drop `requestId`, keep its key.
-- onboarding: drop `ops`/`claimedElsewhere`; persisted drafts with `ops` still load.
+- onboarding: drop `ops`/`claimedElsewhere`; persisted drafts with `ops` still load. A step's
+  key lives with the draft step; a 409 replay is success: refetch the user (step shows done) and
+  re-call the step with a fresh key when the screen needs its returned mappings (the server
+  answers a done step with 200 and the current mappings).
 - ordinary transaction create keeps its local form id (it keys the offline queue), which the
   wire adapter already strips.
 
@@ -151,12 +175,18 @@ onboarding wording, recurring "idempotent on the client transaction id"), regres
   back and a resend with the same key is processed.
 - post-recurring: replay of a non-final and of the final post → 409 with the transaction id; fresh
   key on a completed series → `recurring.completed`.
-- import-queued-event: two overlapping submissions → one transaction, link linked to it; read
-  failure after commit → resend with the same key → 409 with the transaction id.
+- import-queued-event: two overlapping submissions, and import vs skip, on two PostgreSQL
+  connections → one transaction, link linked to it; read failure after commit → resend with the
+  same key → 409 with the transaction id.
+- link-account / retry-event / reimport-link with a key: replay → 409 with no child resource.
+- SPA: lost answer then edited form → replay → update call with the edit; quick Post tapped twice
+  across Account and Inbox → one key.
 - comments: replay → 409 with the comment id; legacy foreign body id ignored.
 - onboarding: each step without id, replay after commit (fresh key → 200; same key → 409),
   concurrent tabs write once.
-- apiparity: the harness gets per-call keys where scenarios now depend on them; comment scenarios
+- apiparity: the harness gets per-call keys where scenarios now depend on them; retry scenarios
+  reuse the key on purpose and assert the exact 409, the original id and the stored count before
+  normalisation (an `err:` label alone would accept a 200); comment scenarios
   capture returned ids; onboarding "blank id" scenarios must not complete the step and empty the
   later positive scenario. Counts never shrink.
 - Vitest for each SPA site in D6.
@@ -169,6 +199,12 @@ onboarding wording, recurring "idempotent on the client transaction id"), regres
   two concurrent same-key requests → the loser gets a 500 (no duplicate write); a request that
   commits several transactions (rule apply, SimpleFIN sync) records the key in the first one.
 - An optional stable key for MCP write tools.
+
+## Verification owed by the table-drop follow-up
+
+A retained key with a null resource across the upgrade; editing a comment created before it;
+booting the preceding guard-free binary on the dropped schema on both engines; `data:import-sqlite`
+refusing a mismatched migration set, then importing a migrated copy.
 
 ## Accepted risks
 
