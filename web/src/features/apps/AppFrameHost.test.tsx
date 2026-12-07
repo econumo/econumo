@@ -524,6 +524,20 @@ test('two app routes before a re-render are not echoed back', () => {
   expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'route', path: '/c' }, 'https://app.test')
 })
 
+test('after the app reports A, B, A and only the last A renders, Back to B is sent', () => {
+  const { rerender } = renderHost()
+  const post = spyPost()
+  fromFrame({ type: 'ready' })
+  post.mockClear()
+  fromFrame({ type: 'route', path: '/a' })
+  fromFrame({ type: 'route', path: '/b' })
+  fromFrame({ type: 'route', path: '/a' })
+  rerender({ path: '/a' })
+  expect(postedTypes(post)).toEqual([])
+  rerender({ path: '/b' })
+  expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'route', path: '/b' }, 'https://app.test')
+})
+
 test('appAppOpen is not fired again after Try again', async () => {
   renderHost()
   spyPost()

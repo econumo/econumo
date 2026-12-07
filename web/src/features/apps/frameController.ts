@@ -182,15 +182,17 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
       if (disposed) {
         return
       }
-      if (!firstLoadSeen) {
-        firstLoadSeen = true
+      const first = !firstLoadSeen
+      firstLoadSeen = true
+      if (first && !readyHere && !inFlight) {
         return
       }
-      // Every later load may be a new document: whatever was asked for before
-      // it is dropped. A ready received just before this load still counts, so
-      // a document that announced itself early may authorize without a new
-      // ready; an authorize sent between that ready and the load loses its
-      // answer, and the reference client asks again when no code arrives.
+      // A load may be a new document, even the first one seen: a document can
+      // say ready and authorize, then navigate before its own load fires.
+      // Whatever was asked for before the load is dropped. A ready received
+      // just before it still counts, so a document that announced itself early
+      // may authorize without a new ready; an authorize sent before the load
+      // loses its answer, and the reference client asks again.
       startGeneration(readyHere)
     },
     sendTheme(theme) {

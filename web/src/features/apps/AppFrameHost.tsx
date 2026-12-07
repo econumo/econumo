@@ -226,7 +226,7 @@ export function AppFrameHost({ app, surface, path, onAppRoute, onRefusal, classN
   useEffect(() => {
     // The app may report several routes before the shell renders them; each
     // is its own, and what it reported before the one rendered is stale.
-    const reported = appRoutesRef.current.indexOf(path)
+    const reported = appRoutesRef.current.lastIndexOf(path)
     if (reported >= 0) {
       appRoutesRef.current = appRoutesRef.current.slice(reported + 1)
       return

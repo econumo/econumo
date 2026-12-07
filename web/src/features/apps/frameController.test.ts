@@ -227,7 +227,6 @@ test('a document that says ready and authorize, then navigates away before its f
   const { controller, pending, codes, deps } = setup()
   controller.handleMessage(msg({ type: 'ready' }))
   controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
-  controller.frameLoaded()
   const before = controller.generation
   controller.frameLoaded()
   expect(controller.generation).toBeGreaterThan(before)
@@ -238,13 +237,22 @@ test('a document that says ready and authorize, then navigates away before its f
   expect(deps.onTimeout).not.toHaveBeenCalled()
 })
 
-test('ready before the first load keeps the generation, and authorize after the load succeeds', async () => {
+test('a first load with nothing received keeps the generation and the never-ready timer', async () => {
+  vi.useFakeTimers()
+  const { controller, deps } = setup()
+  const gen = controller.generation
+  await vi.advanceTimersByTimeAsync(FRAME_READY_TIMEOUT_MS - 1000)
+  controller.frameLoaded()
+  expect(controller.generation).toBe(gen)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(deps.onTimeout).toHaveBeenCalledTimes(1)
+})
+
+test('ready before the first load: authorize after the load succeeds without a second ready', async () => {
   vi.useFakeTimers()
   const { controller, pending, codes, deps } = setup()
   controller.handleMessage(msg({ type: 'ready' }))
-  const gen = controller.generation
   controller.frameLoaded()
-  expect(controller.generation).toBe(gen)
   controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
   pending[0].resolve({ code: 'k' })
   await vi.advanceTimersByTimeAsync(0)
