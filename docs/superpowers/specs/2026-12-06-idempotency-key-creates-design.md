@@ -1,6 +1,6 @@
 # Idempotency-Key on every create; retire operation_requests_ids (#461) — design
 
-Status: design, round 2 (after Codex review round 1). Issue: econumo/econumo#461.
+Status: design, round 2 (after Codex review round 1). Frontend and backend always ship together. Issue: econumo/econumo#461.
 
 ## Goal
 
@@ -105,30 +105,36 @@ terminal handling. Replay with a fresh key → 200 with the step done; replay wi
 → 409 (the SPA already refetches on any error). Server tests that expect a body id used by another
 step to block a step are converted.
 
-### D6 SPA: stable keys where an id was reused; keep sending legacy body ids this release
+### D6 SPA: stop sending body ids; stable keys where an id was reused
 
-- The SPA **keeps sending** the body ids it sends today, so a rollback to the previous binary (which
-  still requires them) keeps working. The follow-up PR (with the table drop) stops sending them.
-- Each site in the table above gets a stable `idempotencyKey` for the life of the form/pending
-  operation (`writeConfig({ idempotencyKey })`), and treats a 409 replay as success:
-  - recurring create / post-recurring / import-queued-event: on replay, invalidate the affected
-    queries (recurring list, transactions, accounts, import queue) and close as if saved; the 409
-    has no `item`/`accounts`/`nextPaymentAt`.
-  - comments: key scoped to (budget, element, period, text); on 200 replace the optimistic row with
-    `data.item`; on replay refetch the thread; Edit/Delete of a row disabled until it has its
-    server id.
-  - suggested payee: `opId` becomes the key; on replay refetch the owner's payee list and resolve
-    as today (archived / merged / deleted handling unchanged). Payee, rule and acceptance keep
-    distinct keys (the store is keyed by user + key only).
-  - onboarding: drop `claimedElsewhere`; persisted drafts with `ops` still load.
+The binary embeds the SPA it ships with (Dmitry, 2026-12-06: frontend and backend always ship
+together), so there is no old-SPA/new-server window to design for. The SPA stops sending the body
+ids above in this PR.
+
+Each site in the reuse table gets a stable `idempotencyKey` for the life of the form/pending
+operation (`writeConfig({ idempotencyKey })`), and treats a 409 replay as success:
+- recurring create / post-recurring / import-queued-event: on replay, invalidate the affected
+  queries (recurring list, transactions, accounts, import queue) and close as if saved; the 409
+  has no `item`/`accounts`/`nextPaymentAt`.
+- comments: key scoped to (budget, element, period, text); on 200 replace the optimistic row with
+  `data.item`; on replay refetch the thread; Edit/Delete of a row disabled until it has its
+  server id.
+- suggested payee: `opId` becomes the key; on replay refetch the owner's payee list and resolve
+  as today (archived / merged / deleted handling unchanged). Payee, rule and acceptance keep
+  distinct keys (the store is keyed by user + key only).
+- csvImport `ensureAccounts`: drop `requestId`, keep its key.
+- onboarding: drop `ops`/`claimedElsewhere`; persisted drafts with `ops` still load.
+- ordinary transaction create keeps its local form id (it keys the offline queue), which the
+  wire adapter already strips.
 
 ### D7 Retire the guard code (this PR), drop the table (follow-up)
 
 This PR deletes `internal/infra/operation`, `port.OperationGuard`, the category repo's guard
 methods and adapters, `query/{sqlite,pgsql}/operations.sql` (regenerate sqlc) and every
 constructor argument. The table stays, so the previous binary still runs on the new schema.
-Follow-up PR: migration above `20261207000000` dropping the table on both engines, SPA stops
-sending body ids, upgrade/rollback check.
+Follow-up PR: migration above `20261207000000` dropping the table on both engines, with an
+upgrade check. It waits one deploy because a rollback to a binary that still claims ids would fail
+every create on a database without the table.
 
 ### D8 MCP, CORS, docs
 
@@ -166,6 +172,4 @@ onboarding wording, recurring "idempotent on the client transaction id"), regres
 
 ## Accepted risks
 
-- A tab still running a pre-change SPA (until the service worker updates it) reuses body ids with
-  fresh keys in the sites above: a lost answer + Save again can create a duplicate there.
 - A cross-origin client older than v1.8.0 fails CORS preflight (decision 7).
