@@ -69,12 +69,35 @@ func (s *Service) RevokeConnectedApp(ctx context.Context, userID, grantID vo.Id)
 		return grantNotFound()
 	}
 	reqctx.AddLogAttr(ctx, "grant_id", grantID.String())
-	_, err = s.revokeGrant(ctx, g.UserID, grantID, s.clock.Now())
+	c, err := s.repo.GetClient(ctx, g.ClientID)
+	if err != nil {
+		if _, ok := errs.AsNotFound(err); ok {
+			return grantNotFound()
+		}
+		return err
+	}
+	if c.App == nil {
+		_, err = s.revokeGrant(ctx, g.UserID, grantID, s.clock.Now())
+		return err
+	}
+	// An embedded app keeps running on any sibling grant or a fresh code, so the
+	// revoke ends all of the user's access to it, approval included.
+	_, err = s.invalidateApp(ctx, g.ClientID, invalidation{scope: &userID, actor: &userID})
+	if _, ok := errs.AsNotFound(err); ok {
+		return grantNotFound()
+	}
 	return err
 }
 
-// RevokeAllForUser runs inside the reclaim/deactivate transaction, whose own
-// token sweep already revokes every oauth access token.
+// RevokeAllForUser runs inside the reclaim/deactivate transaction, which holds
+// the user row lock and whose own token sweep already revokes every oauth
+// access token.
 func (s *Service) RevokeAllForUser(ctx context.Context, userID vo.Id) (int64, error) {
+	if _, err := s.repo.DeleteUserApprovals(ctx, userID); err != nil {
+		return 0, err
+	}
+	if _, err := s.repo.DeleteUserCodes(ctx, userID); err != nil {
+		return 0, err
+	}
 	return s.repo.RevokeUserGrants(ctx, userID, s.clock.Now())
 }

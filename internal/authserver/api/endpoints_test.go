@@ -231,3 +231,38 @@ func TestConnectedAppEndpoints(t *testing.T) {
 		t.Fatalf("second revoke: %d", status)
 	}
 }
+
+func TestRevokeConnectedApp_EmbeddableEndpoint(t *testing.T) {
+	h := newHarness(t, appURL)
+	grantID := h.connect(t)
+	repo := authrepo.NewRepo(h.db.Engine, h.db.TX)
+	ctx := context.Background()
+	grant, err := repo.GetGrant(ctx, vo.MustParseId(grantID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	app := model.OAuthClientApp{Origin: "https://reports.example.test", FetchedAt: now,
+		Manifest: model.AppManifest{Version: 1, Name: "Reports", Access: model.TokenScopeRead, Page: "/"}}
+	if n, err := repo.SetClientApp(ctx, grant.ClientID, app, nil, false); err != nil || n != 1 {
+		t.Fatalf("SetClientApp = %d %v", n, err)
+	}
+	approval := vo.NewId()
+	if err := repo.UpsertApprovedInstall(ctx, &model.OAuthAppInstall{UserID: grant.UserID, ClientID: grant.ClientID, State: model.AppInstallApproved,
+		Approved:   &model.AppPermissions{Origin: app.Origin, Access: model.TokenScopeRead},
+		ApprovalID: &approval, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+
+	status, env := h.do(t, "POST", "/api/v1/authserver/revoke-connected-app", h.user, map[string]any{"id": grantID})
+	if status != 200 || string(env.Data) != "{}" {
+		t.Fatalf("revoke: %d %s", status, env.raw)
+	}
+	status, env = h.do(t, "GET", "/api/v1/authserver/get-connected-app-list", h.user, nil)
+	if status != 200 || string(env.Data) != "[]" {
+		t.Fatalf("list after revoke: %d %s", status, env.raw)
+	}
+	if _, err := repo.GetInstall(ctx, grant.UserID, grant.ClientID); err == nil {
+		t.Fatal("the revoke must clear the app approval")
+	}
+}

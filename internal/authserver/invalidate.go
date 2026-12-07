@@ -1,0 +1,201 @@
+package authserver
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+type invalidation struct {
+	// scope limits the invalidation to one user; nil means every user with a
+	// grant or an approval of the client.
+	scope *vo.Id
+	// actor, the caller of a user route, is locked even when it holds no grant
+	// or approval.
+	actor *vo.Id
+	// before runs under the locks once the user set is confirmed, before
+	// anything is dropped; errSkipInvalidation rolls the attempt back.
+	before func(ctx context.Context) error
+	// after runs under the locks once codes, approvals, grants and their tokens are gone.
+	after func(ctx context.Context) error
+}
+
+// errSkipInvalidation, returned by a before hook, means the situation changed
+// and nothing is to be done: invalidateApp rolls back and returns it.
+var errSkipInvalidation = errors.New("invalidation skipped")
+
+// deleteAppAttempts bounds how often invalidateApp starts over because a user
+// it had not locked got a grant or an approval before it took the client lock.
+const deleteAppAttempts = 5
+
+var errAffectedUsersChanged = errors.New("grants or approvals for unlocked users appeared")
+
+// invalidateApp drops the client's outstanding codes and approvals and revokes
+// its grants with their access tokens, in one transaction, and returns how
+// many live grants it revoked.
+//
+// Revoking a grant's tokens, like minting a code or a grant, needs its user's
+// row lock, taken before the client lock (the order approve and exchange use).
+// A user who got a grant or an approval after the users were read cannot be
+// locked once the client lock is held without inverting that order, so the
+// attempt rolls back and starts over with that user locked too. The client
+// lock closes the race with a concurrent exchange: its grant either commits
+// before the lock and is revoked here, or comes after and finds its code gone.
+func (s *Service) invalidateApp(ctx context.Context, clientID vo.Id, inv invalidation) (int, error) {
+	var users []vo.Id
+	if inv.actor != nil {
+		users = addUsers(users, *inv.actor)
+	}
+	if inv.scope != nil {
+		users = addUsers(users, *inv.scope)
+	} else {
+		grants, err := s.repo.ListClientGrants(ctx, clientID)
+		if err != nil {
+			return 0, err
+		}
+		approved, err := s.repo.ListApprovedInstallUsers(ctx, clientID)
+		if err != nil {
+			return 0, err
+		}
+		users = addUsers(users, affectedUsers(grants, approved)...)
+	}
+	for range deleteAppAttempts {
+		revoked, seen, err := s.invalidateAttempt(ctx, clientID, inv, users)
+		if !errors.Is(err, errAffectedUsersChanged) {
+			return revoked, err
+		}
+		users = addUsers(users, seen...)
+	}
+	return 0, ErrAppBusy
+}
+
+// invalidateAttempt returns errAffectedUsersChanged with the users read under
+// the client lock when one of them is outside users.
+func (s *Service) invalidateAttempt(ctx context.Context, clientID vo.Id, inv invalidation, users []vo.Id) (int, []vo.Id, error) {
+	revoked := 0
+	var seen []vo.Id
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		revoked, seen = 0, nil
+		if err := s.lockUsersAndClient(ctx, clientID, users); err != nil {
+			return err
+		}
+		grants, err := s.repo.ListClientGrants(ctx, clientID)
+		if err != nil {
+			return err
+		}
+		if inv.scope == nil {
+			approved, err := s.repo.ListApprovedInstallUsers(ctx, clientID)
+			if err != nil {
+				return err
+			}
+			seen = affectedUsers(grants, approved)
+			if slices.ContainsFunc(seen, func(u vo.Id) bool { return !slices.ContainsFunc(users, u.Equal) }) {
+				return errAffectedUsersChanged
+			}
+		}
+		if inv.before != nil {
+			if err := inv.before(ctx); err != nil {
+				return err
+			}
+		}
+		if _, err := s.repo.DeleteClientCodes(ctx, clientID, inv.scope); err != nil {
+			return err
+		}
+		if _, err := s.repo.DeleteClientApprovals(ctx, clientID, inv.scope); err != nil {
+			return err
+		}
+		if revoked, err = s.revokeGrants(ctx, clientID, inv.scope, grants, s.clock.Now()); err != nil {
+			return err
+		}
+		if inv.after != nil {
+			return inv.after(ctx)
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, seen, err
+	}
+	return revoked, nil, nil
+}
+
+// revokeGrants revokes the grants read under the lock, only scope's when it is
+// set, then for the whole client sweeps up any grant the read missed.
+func (s *Service) revokeGrants(ctx context.Context, clientID vo.Id, scope *vo.Id, current []model.OAuthGrant, now time.Time) (int, error) {
+	revoked := 0
+	for _, g := range current {
+		if scope != nil && !g.UserID.Equal(*scope) {
+			continue
+		}
+		n, err := s.repo.RevokeGrant(ctx, g.ID, now)
+		if err != nil {
+			return 0, err
+		}
+		if n == 0 {
+			continue
+		}
+		if err := s.creds.RevokeOAuthGrantTokens(ctx, g.ID); err != nil {
+			return 0, err
+		}
+		if g.IsLive(now) {
+			revoked++
+		}
+	}
+	if scope != nil {
+		return revoked, nil
+	}
+	missed, err := s.repo.RevokeClientGrants(ctx, clientID, now)
+	if err != nil {
+		return 0, err
+	}
+	for _, g := range missed {
+		if err := s.creds.RevokeOAuthGrantTokens(ctx, g); err != nil {
+			return 0, err
+		}
+		// Committed after the read, so it is new.
+		revoked++
+	}
+	return revoked, nil
+}
+
+func (s *Service) lockUsersAndClient(ctx context.Context, id vo.Id, users []vo.Id) error {
+	for _, u := range users {
+		if _, err := s.creds.LockForOAuth(ctx, u); err != nil {
+			if _, ok := errs.AsNotFound(err); ok {
+				return errs.NewNotFound("user not found")
+			}
+			return err
+		}
+	}
+	if err := s.repo.LockClient(ctx, id); err != nil {
+		if _, ok := errs.AsNotFound(err); ok {
+			return appNotFound()
+		}
+		return err
+	}
+	return nil
+}
+
+func affectedUsers(grants []model.OAuthGrant, approved []vo.Id) []vo.Id {
+	users := slices.Clone(approved)
+	for _, g := range grants {
+		users = append(users, g.UserID)
+	}
+	return users
+}
+
+// addUsers keeps users sorted by id and free of duplicates: the lock order.
+func addUsers(users []vo.Id, more ...vo.Id) []vo.Id {
+	for _, u := range more {
+		if !slices.ContainsFunc(users, u.Equal) {
+			users = append(users, u)
+		}
+	}
+	slices.SortFunc(users, func(a, b vo.Id) int { return strings.Compare(a.String(), b.String()) })
+	return users
+}

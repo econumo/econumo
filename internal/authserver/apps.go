@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -211,190 +210,20 @@ func (s *Service) RotateAppSecret(ctx context.Context, id vo.Id) (string, error)
 }
 
 // DisconnectApp revokes the app's grants and drops its outstanding
-// authorization codes, only userID's when it is set, and returns how many live
-// grants it revoked. It locks like DeleteApp: the grants' users, then the
-// client. An exchange consumes its code under the client lock too, so a code
-// it read before then is either dropped here or its grant commits first and is
-// revoked here. A consent given after this commits is a new connection.
+// authorization codes and approvals, only userID's when it is set, and returns
+// how many live grants it revoked. A consent given after this commits is a new
+// connection.
 func (s *Service) DisconnectApp(ctx context.Context, id vo.Id, userID *vo.Id) (int, error) {
 	if _, err := s.getApp(ctx, id); err != nil {
 		return 0, err
 	}
-	var users []vo.Id
-	if userID != nil {
-		users = []vo.Id{*userID}
-	} else {
-		grants, err := s.repo.ListClientGrants(ctx, id)
-		if err != nil {
-			return 0, err
-		}
-		users = addGrantUsers(nil, grants)
-	}
-	for range deleteAppAttempts {
-		revoked, more, err := s.disconnectApp(ctx, id, users, userID)
-		if !errors.Is(err, errGrantUsersChanged) {
-			return revoked, err
-		}
-		users = addGrantUsers(users, more)
-	}
-	return 0, ErrAppBusy
+	return s.invalidateApp(ctx, id, invalidation{scope: userID})
 }
-
-func (s *Service) disconnectApp(ctx context.Context, id vo.Id, users []vo.Id, userID *vo.Id) (int, []model.OAuthGrant, error) {
-	revoked := 0
-	var current []model.OAuthGrant
-	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		revoked, current = 0, nil
-		if err := s.lockUsersAndClient(ctx, id, users); err != nil {
-			return err
-		}
-		if _, err := s.repo.DeleteClientCodes(ctx, id, userID); err != nil {
-			return err
-		}
-		now := s.clock.Now()
-		var err error
-		if current, err = s.repo.ListClientGrants(ctx, id); err != nil {
-			return err
-		}
-		if userID == nil && hasUnlockedUser(current, users) {
-			return errGrantUsersChanged
-		}
-		for _, g := range current {
-			if userID != nil && !g.UserID.Equal(*userID) {
-				continue
-			}
-			n, err := s.repo.RevokeGrant(ctx, g.ID, now)
-			if err != nil {
-				return err
-			}
-			if n == 0 {
-				continue
-			}
-			if err := s.creds.RevokeOAuthGrantTokens(ctx, g.ID); err != nil {
-				return err
-			}
-			if g.IsLive(now) {
-				revoked++
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return 0, current, err
-	}
-	return revoked, current, nil
-}
-
-func (s *Service) lockUsersAndClient(ctx context.Context, id vo.Id, users []vo.Id) error {
-	for _, u := range users {
-		if _, err := s.creds.LockForOAuth(ctx, u); err != nil {
-			if _, ok := errs.AsNotFound(err); ok {
-				return errs.NewNotFound("user not found")
-			}
-			return err
-		}
-	}
-	if err := s.repo.LockClient(ctx, id); err != nil {
-		if _, ok := errs.AsNotFound(err); ok {
-			return appNotFound()
-		}
-		return err
-	}
-	return nil
-}
-
-func hasUnlockedUser(grants []model.OAuthGrant, users []vo.Id) bool {
-	for _, g := range grants {
-		if !slices.ContainsFunc(users, g.UserID.Equal) {
-			return true
-		}
-	}
-	return false
-}
-
-// deleteAppAttempts bounds how often DeleteApp and DisconnectApp start over
-// because a grant for a user they had not locked appeared before they took the
-// client lock.
-const deleteAppAttempts = 5
-
-var errGrantUsersChanged = errors.New("grants for unlocked users appeared")
 
 // DeleteApp revokes every grant and its access tokens, then deletes the client.
-// The client row lock closes the race with a concurrent code exchange: its
-// grant INSERT either commits before the lock and is revoked here, or fails its
-// foreign key once the client is gone.
-//
-// Revoking a grant's tokens needs its user's row lock, taken before the client
-// lock (the order approve and exchange use). A grant committed for another user
-// after the users were read cannot have its user locked once the client lock is
-// held without inverting that order, so the attempt rolls back and starts over
-// with that user locked too.
 func (s *Service) DeleteApp(ctx context.Context, id vo.Id) (int, error) {
-	grants, err := s.repo.ListClientGrants(ctx, id)
-	if err != nil {
-		return 0, err
-	}
-	users := addGrantUsers(nil, grants)
-	for range deleteAppAttempts {
-		revoked, more, err := s.deleteApp(ctx, id, users)
-		if !errors.Is(err, errGrantUsersChanged) {
-			return revoked, err
-		}
-		users = addGrantUsers(users, more)
-	}
-	return 0, ErrAppBusy
-}
-
-func addGrantUsers(users []vo.Id, grants []model.OAuthGrant) []vo.Id {
-	for _, g := range grants {
-		if !slices.ContainsFunc(users, g.UserID.Equal) {
-			users = append(users, g.UserID)
-		}
-	}
-	slices.SortFunc(users, func(a, b vo.Id) int { return strings.Compare(a.String(), b.String()) })
-	return users
-}
-
-// deleteApp returns errGrantUsersChanged with the grants read under the client
-// lock when one of them belongs to a user outside users.
-func (s *Service) deleteApp(ctx context.Context, id vo.Id, users []vo.Id) (int, []model.OAuthGrant, error) {
-	revoked := 0
-	var current []model.OAuthGrant
-	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		revoked, current = 0, nil
-		if err := s.lockUsersAndClient(ctx, id, users); err != nil {
-			return err
-		}
-		now := s.clock.Now()
-		var err error
-		current, err = s.repo.ListClientGrants(ctx, id)
-		if err != nil {
-			return err
-		}
-		if hasUnlockedUser(current, users) {
-			return errGrantUsersChanged
-		}
-		ids, err := s.repo.RevokeClientGrants(ctx, id, now)
-		if err != nil {
-			return err
-		}
-		for _, g := range ids {
-			if err := s.creds.RevokeOAuthGrantTokens(ctx, g); err != nil {
-				return err
-			}
-			// A grant missing from the list was committed after it was read, so it is new.
-			i := slices.IndexFunc(current, func(c model.OAuthGrant) bool { return c.ID.Equal(g) })
-			if i < 0 || current[i].IsLive(now) {
-				revoked++
-			}
-		}
-		if _, err := s.repo.DeleteClient(ctx, id); err != nil {
-			return err
-		}
-		return nil
-	})
-	if err != nil {
-		return 0, current, err
-	}
-	return revoked, current, nil
+	return s.invalidateApp(ctx, id, invalidation{after: func(ctx context.Context) error {
+		_, err := s.repo.DeleteClient(ctx, id)
+		return err
+	}})
 }
