@@ -82,6 +82,11 @@ func main() {
 		printUsage(os.Stdout)
 		os.Exit(0)
 
+	case cli.WebPushKeyCommand:
+		// Before the default branch: no .env, no database and no logging,
+		// so the key is printed and nothing else is written anywhere.
+		os.Exit(cli.RunWebPushKey(os.Stdout, os.Stderr))
+
 	default:
 		// Management commands (the resource:action set, e.g. user:create). Apply
 		// verbosity (-v/-vv/-vvv/-q) FIRST so it also governs the startup logs (.env
