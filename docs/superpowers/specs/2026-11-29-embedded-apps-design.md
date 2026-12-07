@@ -47,6 +47,9 @@ Two steps were agreed:
   mockups made from the running app.
 - There is an audit log so the user can see what apps do. Everything is stored, reads
   included; the user is shown each write and a daily summary of reads.
+- An app can send the user notifications, delivered through the channels the user set up
+  for Econumo's own notifications. The user can stop an app's notifications on that app's
+  settings page in Econumo.
 - Shares are created from inside Econumo (share's page surface).
 - An app uses its own token. The frame is given something by the shell that the app
   validates on its end; the choice made is a one-time code the app redeems with Econumo
@@ -69,6 +72,8 @@ Everything else in this document is the designer's call unless marked otherwise.
   to per-area permissions is a change of table and consent text, not of mechanism.
 - A user can see what each app did with their data: every change, and a daily summary of
   what it read. This covers every OAuth app, MCP clients included.
+- An app can notify the user through Econumo's notification channels, and the user can
+  switch that off per app.
 - The shell-to-app contract is small, versioned and identical for all frames.
 - share.econumo.com can be embedded. It is the acceptance case.
 
@@ -349,6 +354,48 @@ Built as its own step after the access classification, which it depends on.
   only, app-denied.
 - One new table on both engines; `enginecompare` covers the list.
 
+### Notifications from apps
+
+Built as its own step, after `feature/low-balance-notifications` is merged: that branch
+adds the `notification` feature this section extends (settings with a daily time range, the
+Inbox as the authoritative list, one external channel per installation chosen by
+`ECONUMO_NOTIFY_URL` with Telegram first, verified destinations, a `Sender` per provider,
+and a leased worker that delivers inside the user's time range).
+
+- **Sending.** `POST /api/v1/notification/send-app-notification`, called by the app with its
+  own token (`read` or `write`; an explicit exception like `set-app-launcher`):
+  `{id, text, path?, expiresAt?}`. `text` is plain, at most 200 characters. `path` is a
+  path inside the app, opened at `/apps/:appId/<path>`. `id` is the app's own key: sending
+  the same id again replaces the text of a notification not yet dismissed and sends
+  nothing twice. `POST clear-app-notification {id}` withdraws one (the event passed).
+- **Where it goes.** The same places as Econumo's own notifications, under the same user
+  settings: an "Apps" section in the Inbox (the app's logo and name, the text, tap opens
+  the app at `path`, dismissable), counted in the Inbox badge; and a copy to the user's
+  connected external channel, sent only inside their time range, as plain text with the
+  app's name and a link to Econumo. The Inbox switch on the Notifications page applies to
+  app notifications as it does to low-balance warnings.
+- **The user's control.** Each app's settings page in Econumo has a "Notifications" switch,
+  on by default. Off: `send-app-notification` is accepted and dropped (the app is not told,
+  so it cannot nag about it), and that app's entries leave the Inbox. The Notifications
+  page lists the apps that may notify, each linking to its switch.
+- **Asked for up front.** The manifest gains `"notifications": true`; only such an app may
+  send, and the approval screen then adds "Send you notifications". A manifest refresh
+  that turns it on asks the user again, like an access change.
+- **Limits.** A per-user, per-app rate limit on sends (own scope); at most 20 undismissed
+  notifications per user per app, the oldest dropped; a default lifetime of 7 days, at most
+  30. Uninstalling an app removes its notifications. A notification never reorders
+  launchers and does not set the launcher mark; the app pushes that itself.
+- **Readonly users** keep receiving them; the two routes join `ReadonlyAllowedPaths`.
+- **Storage and delivery.** The branch's `notifications` rows are specific to low-balance
+  warnings (account and payment columns, text computed at send time), while an app
+  notification is stored text with a client id. The plan decides between widening that
+  table and a sibling table; either way the destinations, the deliveries, the worker, the
+  time range and the `Sender` are reused, not duplicated, and the Inbox list route returns
+  both kinds.
+- **Activity log.** Sends are recorded like any other app request ("Notification: sent").
+- **No content from Econumo's data** is added to the message by Econumo; the text is the
+  app's own. The AI allowlist is not involved.
+
 ### Routes (all under `/api/v1/authserver/`)
 
 | Route | Purpose |
@@ -365,8 +412,9 @@ Built as its own step after the access classification, which it depends on.
 
 - Every route in the table except `set-app-launcher` accepts only a `session` token of
   scope `full`; a PAT or an OAuth token gets the frozen 401. `model.Principal` carries no
-  token kind today (a full-scope PAT is indistinguishable from a session), so the kind is
-  added to the principal and checked in the handler. These routes are app-denied.
+  token kind, so the handler asks by token id, as `approve-authorization` already does
+  through `Credentials.IsTokenLive` (true only for a live session token). These routes are
+  app-denied.
 - `issue-app-code` is sent WITHOUT an `Idempotency-Key`: it is not a retried write, a replay
   must return a code and not 409, and a key per call would fill `idempotency_keys`. It
   takes the user row lock and captures the generation like `approve-authorization`.
@@ -485,7 +533,7 @@ This goes in `docs/apps.md`.
   show `OfflineNotice`.
 - Regression plan: new section for Apps (global app appears, first-run approval for read
   and for write, approval asked again after an access change, launcher on desktop, rail and phone, page, settings,
-  install by address with approval, uninstall of a custom and of a global app, reinstall, the activity list after an app's write and after its reads, offline, readonly, app lock, phone 📱).
+  install by address with approval, uninstall of a custom and of a global app, reinstall, an app notification in the Inbox and in the external channel and the per-app switch, the activity list after an app's write and after its reads, offline, readonly, app lock, phone 📱).
 - `CLAUDE.md`: the MCP/OAuth section gains the install record, silent sign-in, the `write` scope and its
   route classification and the manifest; Configuration gains the new variable.
 - Logging: `client_id` and `grant_id` on the operation line; never the origin's query or the
@@ -496,6 +544,7 @@ This goes in `docs/apps.md`.
 - The exact option name and shape for the apps order.
 - The sets of activity subjects and verbs, proposed in the plan with the classification
   table, and which handlers report the id of the thing they changed.
+- For app notifications: widening the `notifications` table or a sibling table.
 - The list query that merges write rows with per-day read summaries under one cursor.
 - Whether the manifest is validated by a hand-written `Validate()` in `model` (expected).
 - Wording of the consent text and of every new string.
