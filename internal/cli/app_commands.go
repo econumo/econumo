@@ -17,10 +17,10 @@ import (
 )
 
 const (
-	usageAppRegister     = "app:register <name> <redirect-uri>... [--public]"
+	usageAppRegister     = "app:register <name> [<redirect-uri>...] [--app-url <origin>] [--public] [--confidential]"
 	usageAppList         = "app:list [--global] [--user]"
 	usageAppShow         = "app:show <id>"
-	usageAppUpdate       = "app:update <id> [--name <name>] [--redirect-uri <uri>]..."
+	usageAppUpdate       = "app:update <id> [--name <name>] [--redirect-uri <uri>]... [--app-url <origin> | --no-app-url | --refresh]"
 	usageAppMakeGlobal   = "app:make-global <id>"
 	usageAppRotateSecret = "app:rotate-secret <id>"
 	usageAppDisconnect   = "app:disconnect <id> [--user <user-id>]"
@@ -35,7 +35,7 @@ func appCommands() []command {
 		{name: "app:register", summary: "Register a global OAuth app: " + usageAppRegister, run: runAppRegister},
 		{name: "app:list", summary: "List OAuth apps: " + usageAppList, run: runAppList},
 		{name: "app:show", summary: "Show an OAuth app and its connections: " + usageAppShow, run: runAppShow},
-		{name: "app:update", summary: "Rename a global app or replace its redirect URIs: " + usageAppUpdate, run: runAppUpdate},
+		{name: "app:update", summary: "Rename a global app, replace its redirect URIs or change its app URL: " + usageAppUpdate, run: runAppUpdate},
 		{name: "app:make-global", summary: "Turn a user app into a global one: " + usageAppMakeGlobal, run: runAppMakeGlobal},
 		{name: "app:rotate-secret", summary: "Replace a confidential app's secret: " + usageAppRotateSecret, run: runAppRotateSecret},
 		{name: "app:disconnect", summary: "Revoke an app's connections: " + usageAppDisconnect, run: runAppDisconnect},
@@ -99,20 +99,31 @@ func singleAppID(args []string, usage string) (vo.Id, error) {
 	return parseAppID(pos[0])
 }
 
+// With --app-url the app is public unless --confidential, and its origin
+// joins the redirect URIs; without it, confidential unless --public.
 func runAppRegister(ctx context.Context, c *container, args []string) error {
-	pos, flags, err := parseAppArgs(args, []string{"public"}, nil)
+	pos, flags, err := parseAppArgs(args, []string{"public", "confidential"}, []string{"app-url"})
 	if err != nil {
 		return err
 	}
-	if len(pos) < 2 {
+	appURLs := flags["app-url"]
+	public, confidential := len(flags["public"]) > 0, len(flags["confidential"]) > 0
+	embeddable := len(appURLs) > 0
+	if len(pos) < 1 || len(appURLs) > 1 || (public && confidential) || (!embeddable && (confidential || len(pos) < 2)) {
 		return usageErr(usageAppRegister)
 	}
-	public := len(flags["public"]) > 0
-	client, secret, err := c.apps.RegisterGlobalApp(ctx, pos[0], pos[1:], public)
+	var client model.OAuthClient
+	var secret string
+	if embeddable {
+		public = !confidential
+		client, secret, err = c.apps.RegisterEmbeddableApp(ctx, pos[0], appURLs[0], pos[1:], confidential)
+	} else {
+		client, secret, err = c.apps.RegisterGlobalApp(ctx, pos[0], pos[1:], public)
+	}
 	if err != nil {
 		return err
 	}
-	slog.Info("app-register", "client_id", client.ID.String(), "public", public)
+	slog.Info("app-register", "client_id", client.ID.String(), "public", public, "embeddable", embeddable)
 	fmt.Printf("App %q registered (global).\n", client.Name)
 	fmt.Printf("client_id: %s\n", client.ID)
 	if public {
@@ -144,7 +155,7 @@ func runAppList(ctx context.Context, c *container, args []string) error {
 		return err
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tKIND\tNAME\tREDIRECT\tOWNER\tCREATED\tLAST USED\tCONNECTIONS")
+	fmt.Fprintln(w, "ID\tKIND\tNAME\tREDIRECT\tOWNER\tCREATED\tLAST USED\tORIGIN\tACCESS\tFETCHED\tCONNECTIONS")
 	for _, a := range apps {
 		if (a.Client.IsGlobal && !wantGlobal) || (!a.Client.IsGlobal && !wantUser) {
 			continue
@@ -155,8 +166,9 @@ func runAppList(ctx context.Context, c *container, args []string) error {
 				redirect = host
 			}
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", a.Client.ID, appKind(a.Client), a.Client.Name, redirect,
-			appOwner(a.Client), formatTime(a.Client.CreatedAt), appLastUsed(a), appConnections(a))
+		origin, access, fetched := appEmbedding(a.Client)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", a.Client.ID, appKind(a.Client), a.Client.Name, redirect,
+			appOwner(a.Client), formatTime(a.Client.CreatedAt), appLastUsed(a), origin, access, fetched, appConnections(a))
 	}
 	return w.Flush()
 }
@@ -185,6 +197,15 @@ func runAppShow(ctx context.Context, c *container, args []string) error {
 	if err := w.Flush(); err != nil {
 		return err
 	}
+	embeddable := "no"
+	if a.Client.App != nil {
+		embeddable = "yes"
+	}
+	origin, access, fetched := appEmbedding(a.Client)
+	fmt.Printf("Embeddable: %s\n", embeddable)
+	fmt.Printf("Origin: %s\n", origin)
+	fmt.Printf("Access: %s\n", access)
+	fmt.Printf("Manifest fetched: %s\n", fetched)
 	fmt.Println("Redirect URIs:")
 	for _, u := range a.Client.RedirectURIs {
 		fmt.Printf("  %s\n", u)
@@ -202,28 +223,68 @@ func runAppShow(ctx context.Context, c *container, args []string) error {
 	return w.Flush()
 }
 
+// runAppUpdate changes the app URL first, so that a fetch that fails leaves
+// the name and redirect URIs untouched too.
 func runAppUpdate(ctx context.Context, c *container, args []string) error {
-	pos, flags, err := parseAppArgs(args, nil, []string{"name", "redirect-uri"})
+	pos, flags, err := parseAppArgs(args, []string{"no-app-url", "refresh"}, []string{"name", "redirect-uri", "app-url"})
 	if err != nil {
 		return err
 	}
-	names, uris := flags["name"], flags["redirect-uri"]
-	if len(pos) != 1 || len(names) > 1 || (len(names) == 0 && len(uris) == 0) {
+	names, uris, appURLs := flags["name"], flags["redirect-uri"], flags["app-url"]
+	setURL, clearURL, refresh := len(appURLs) > 0, len(flags["no-app-url"]) > 0, len(flags["refresh"]) > 0
+	appOps := 0
+	for _, on := range []bool{setURL, clearURL, refresh} {
+		if on {
+			appOps++
+		}
+	}
+	if len(pos) != 1 || len(names) > 1 || len(appURLs) > 1 || appOps > 1 || (len(names) == 0 && len(uris) == 0 && appOps == 0) {
 		return usageErr(usageAppUpdate)
 	}
 	id, err := parseAppID(pos[0])
 	if err != nil {
 		return err
 	}
-	var name *string
-	if len(names) == 1 {
-		name = &names[0]
+	attrs := []any{"client_id", id.String()}
+	changed := false
+	switch {
+	case setURL:
+		err = c.apps.SetAppURL(ctx, id, appURLs[0])
+		attrs = append(attrs, "app_url", "set")
+	case clearURL:
+		err = c.apps.ClearAppURL(ctx, id)
+		attrs = append(attrs, "app_url", "cleared")
+	case refresh:
+		changed, err = c.apps.RefreshApp(ctx, id)
+		attrs = append(attrs, "refresh", true, "permissions_changed", changed)
 	}
-	if err := c.apps.UpdateGlobalApp(ctx, id, name, uris); err != nil {
+	if err != nil {
 		return err
 	}
-	slog.Info("app-update", "client_id", id.String())
+	if len(names) > 0 || len(uris) > 0 {
+		if len(uris) > 0 && setURL {
+			// The app's origin stays among the redirect URIs the operator lists.
+			a, err := c.apps.GetApp(ctx, id)
+			if err != nil {
+				return err
+			}
+			if a.Client.App != nil && !slices.Contains(uris, a.Client.App.Origin) {
+				uris = append(uris, a.Client.App.Origin)
+			}
+		}
+		var name *string
+		if len(names) == 1 {
+			name = &names[0]
+		}
+		if err := c.apps.UpdateGlobalApp(ctx, id, name, uris); err != nil {
+			return err
+		}
+	}
+	slog.Info("app-update", attrs...)
 	fmt.Printf("App %s updated.\n", id)
+	if setURL || clearURL || changed {
+		fmt.Println("Its approvals and connections were revoked: users approve the app again.")
+	}
 	return nil
 }
 
@@ -299,6 +360,15 @@ func runAppDelete(ctx context.Context, c *container, args []string) error {
 	slog.Info("app-delete", "client_id", id.String(), "grants", n)
 	fmt.Printf("App %s deleted (%d connection(s) revoked).\n", id, n)
 	return nil
+}
+
+// appEmbedding returns the origin, access and manifest fetch time, "-" each
+// for an app that is not embeddable.
+func appEmbedding(c model.OAuthClient) (origin, access, fetched string) {
+	if c.App == nil {
+		return "-", "-", "-"
+	}
+	return c.App.Origin, string(c.App.Manifest.Access), formatTime(c.App.FetchedAt)
 }
 
 func appKind(c model.OAuthClient) string {

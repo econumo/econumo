@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -565,5 +566,120 @@ func TestCLIReclaimAndDeactivateRevokeOAuthGrants(t *testing.T) {
 	}
 	if !revoked(seedGrantB) {
 		t.Fatal("deactivate must revoke the user's grant")
+	}
+}
+
+// serveManifest serves an app manifest on a loopback origin; the name it
+// serves can be changed between requests.
+func serveManifest(t *testing.T, name string) (origin string, setName func(string)) {
+	t.Helper()
+	var current atomic.Value
+	current.Store(name)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != model.AppManifestPath {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"version":1,"name":"` + current.Load().(string) + `","access":"write","page":"/"}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, func(n string) { current.Store(n) }
+}
+
+func TestAppRegisterWithAppURL(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	origin, _ := serveManifest(t, "Notes")
+	code, stdout, stderr := runApp(t, "app:register", "Notes", "--app-url", origin)
+	if code != 0 || !strings.Contains(stdout, "client_secret: none") {
+		t.Fatalf("app:register = %d %q %q", code, stdout, stderr)
+	}
+	id := clientID(t, stdout)
+	var uris string
+	if err := db.QueryRow(`SELECT redirect_uris FROM oauth_clients WHERE id = ?`, id).Scan(&uris); err != nil || uris != `["`+origin+`"]` {
+		t.Fatalf("redirect_uris %s %v", uris, err)
+	}
+	code, stdout, _ = runApp(t, "app:show", id)
+	for _, want := range []string{"Embeddable: yes", "Origin: " + origin, "Access: write", "Manifest fetched: "} {
+		if code != 0 || !strings.Contains(stdout, want) {
+			t.Errorf("app:show lacks %q:\n%s", want, stdout)
+		}
+	}
+}
+
+func TestAppUpdateRefreshAndNoAppURL(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	origin, setName := serveManifest(t, "Notes")
+	_, stdout, _ := runApp(t, "app:register", "Notes", "--app-url", origin, "--confidential")
+	id := clientID(t, stdout)
+	if _, err := db.Exec(`UPDATE oauth_clients SET app_manifest_fetched_at = '2026-01-01 00:00:00' WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	setName("Notes 2")
+
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	if code, _, stderr := runApp(t, "app:update", id, "--refresh"); code != 0 {
+		t.Fatalf("--refresh = %d %q", code, stderr)
+	}
+	var manifest string
+	if err := db.QueryRow(`SELECT app_manifest FROM oauth_clients WHERE id = ?`, id).Scan(&manifest); err != nil || !strings.Contains(manifest, `"Notes 2"`) {
+		t.Fatalf("manifest %s %v", manifest, err)
+	}
+	_, stdout, _ = runApp(t, "app:show", id)
+	if !strings.Contains(stdout, "Manifest fetched: ") || strings.Contains(stdout, "2026-01-01 00:00:00") {
+		t.Fatalf("fetched time not renewed:\n%s", stdout)
+	}
+	if !strings.Contains(logs.String(), "app-update") || !strings.Contains(logs.String(), "refresh=true") || strings.Contains(logs.String(), "127.0.0.1") {
+		t.Fatalf("audit line: %s", logs.String())
+	}
+
+	if code, _, stderr := runApp(t, "app:update", id, "--no-app-url"); code != 0 {
+		t.Fatalf("--no-app-url = %d %q", code, stderr)
+	}
+	_, stdout, _ = runApp(t, "app:show", id)
+	if !strings.Contains(stdout, "Embeddable: no") {
+		t.Fatalf("app:show:\n%s", stdout)
+	}
+	if code, _, stderr := runApp(t, "app:update", id, "--refresh", "--no-app-url"); code != 1 || !strings.Contains(stderr, "app:update") {
+		t.Fatalf("two app options = %d %q", code, stderr)
+	}
+}
+
+func TestAppRegisterConfidentialNeedsAppURL(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	code, _, stderr := runApp(t, "app:register", "X", "https://a.example.test/cb", "--confidential")
+	if code == 0 || !strings.Contains(stderr, "app:register") {
+		t.Fatalf("--confidential without --app-url = %d %q", code, stderr)
+	}
+	if n := countClients(t, db); n != 0 {
+		t.Fatalf("rows written: %d", n)
+	}
+}
+
+func TestAppListShowsOriginColumns(t *testing.T) {
+	appDB(t, cliEnvDB(t))
+	origin, _ := serveManifest(t, "Notes")
+	_, stdout, _ := runApp(t, "app:register", "Notes", "--app-url", origin)
+	id := clientID(t, stdout)
+	if code, _, _ := runApp(t, "app:register", "Share", "https://share.example.test/cb"); code != 0 {
+		t.Fatal("register")
+	}
+	code, stdout, _ := runApp(t, "app:list")
+	if code != 0 {
+		t.Fatalf("app:list = %d", code)
+	}
+	lines := strings.Split(strings.TrimSpace(stdout), "\n")
+	header := strings.Fields(lines[0])
+	if !slices.Contains(header, "ORIGIN") || !slices.Contains(header, "ACCESS") || !slices.Contains(header, "FETCHED") || header[len(header)-1] != "CONNECTIONS" {
+		t.Fatalf("header: %q", lines[0])
+	}
+	for _, l := range lines[1:] {
+		f := strings.Fields(l)
+		if f[0] == id && (!strings.Contains(l, origin) || !strings.Contains(l, " write ") || f[len(f)-1] != "0") {
+			t.Fatalf("embeddable row: %q", l)
+		}
 	}
 }

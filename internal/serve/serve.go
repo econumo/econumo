@@ -104,6 +104,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	}
 	updates.StartPolling(ctx)
 	workers.Rates.StartPolling(ctx)
+	workers.Apps.StartPolling(ctx)
 
 	// The notification worker writes, sends and long-polls: it stops with ctx
 	// (or a listener failure) and is awaited before the deferred DB close, so a

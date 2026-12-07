@@ -1,0 +1,427 @@
+package authserver
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	authrepo "github.com/econumo/econumo/internal/authserver/repo"
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/vo"
+	"github.com/econumo/econumo/internal/test/fixture"
+)
+
+const notesOrigin = "https://notes.example.test"
+
+type fetchCall struct {
+	origin  string
+	trusted bool
+}
+
+// fakeFetcher answers per origin. hook, when set, runs once before the answer
+// is returned, outside the mutex, so it may re-enter the fetcher.
+type fakeFetcher struct {
+	mu    sync.Mutex
+	calls []fetchCall
+	apps  map[string]model.FetchedApp
+	err   error
+	hook  func()
+}
+
+func newFakeFetcher() *fakeFetcher { return &fakeFetcher{apps: map[string]model.FetchedApp{}} }
+
+func (f *fakeFetcher) serve(origin string, m model.AppManifest, logo *model.AppLogo) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.apps[origin] = model.FetchedApp{Origin: origin, Manifest: m, Logo: logo}
+}
+
+func (f *fakeFetcher) FetchManifest(_ context.Context, origin string, trusted bool) (model.FetchedApp, error) {
+	f.mu.Lock()
+	f.calls = append(f.calls, fetchCall{origin, trusted})
+	hook := f.hook
+	f.hook = nil
+	app, ok := f.apps[origin]
+	err := f.err
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	if err != nil {
+		return model.FetchedApp{}, err
+	}
+	if !ok {
+		return model.FetchedApp{}, ErrManifestUnavailable
+	}
+	return app, nil
+}
+
+func (f *fakeFetcher) callCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.calls)
+}
+
+func (f *fakeFetcher) lastCall() fetchCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls[len(f.calls)-1]
+}
+
+func notesManifest(name string, access model.TokenScope, notifications bool) model.AppManifest {
+	return model.AppManifest{Version: 1, Name: name, Access: access, Page: "/", Notifications: notifications}
+}
+
+func registerNotes(t *testing.T, s *Service, f *fakeFetcher) vo.Id {
+	t.Helper()
+	f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+	c, _, err := s.RegisterEmbeddableApp(ctx, "Notes", notesOrigin, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c.ID
+}
+
+func approveNotes(t *testing.T, s *Service, user, client vo.Id) vo.Id {
+	t.Helper()
+	now, approval := s.clock.Now(), vo.NewId()
+	if err := s.repo.UpsertApprovedInstall(ctx, &model.OAuthAppInstall{UserID: user, ClientID: client, State: model.AppInstallApproved,
+		Approved:   &model.AppPermissions{Origin: notesOrigin, Access: model.TokenScopeRead},
+		ApprovalID: &approval, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	return approval
+}
+
+type notesFixture struct {
+	s       *Service
+	f       *fakeFetcher
+	clock   *fixedClock
+	client  vo.Id
+	user    vo.Id
+	grant   vo.Id
+	hasCode func() bool
+}
+
+func newNotesFixture(t *testing.T) notesFixture {
+	t.Helper()
+	s, _, clock, db := newTestServiceDB(t)
+	f := newFakeFetcher()
+	s.SetManifestFetcher(f)
+	user := newUser(t, db, fixture.User{})
+	client := registerNotes(t, s, f)
+	insertAppCode(t, s, user, client, approveNotes(t, s, user, client))
+	grant := insertGrant(t, s, user, client, clock.Now(), nil)
+	return notesFixture{s: s, f: f, clock: clock, client: client, user: user, grant: grant,
+		hasCode: func() bool { return codeCount(t, db, user) == 1 }}
+}
+
+func (n notesFixture) stored(t *testing.T) *model.OAuthClient {
+	t.Helper()
+	c, err := n.s.repo.GetClient(ctx, n.client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func captureWarnings(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
+
+func TestRegisterEmbeddableApp_PublicWithOrigin(t *testing.T) {
+	s, _, _, _ := newTestService(t)
+	f := newFakeFetcher()
+	s.SetManifestFetcher(f)
+	f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeWrite, false), nil)
+	c, secret, err := s.RegisterEmbeddableApp(ctx, "Notes", "notes.example.test/some/path", []string{"https://notes.example.test/cb"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if secret != "" || f.lastCall() != (fetchCall{notesOrigin, true}) {
+		t.Fatalf("secret %q, fetch %+v", secret, f.lastCall())
+	}
+	got, err := s.repo.GetClient(ctx, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.IsGlobal || got.SecretHash != nil || got.App == nil || got.App.Origin != notesOrigin ||
+		got.App.Manifest.Access != model.TokenScopeWrite || got.App.CheckedAt == nil {
+		t.Fatalf("stored %+v app %+v", got, got.App)
+	}
+	if !slices.Equal(got.RedirectURIs, []string{"https://notes.example.test/cb", notesOrigin}) {
+		t.Fatalf("redirect URIs %v", got.RedirectURIs)
+	}
+}
+
+func TestRegisterEmbeddableApp_Confidential(t *testing.T) {
+	s, _, _, _ := newTestService(t)
+	f := newFakeFetcher()
+	s.SetManifestFetcher(f)
+	f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+	c, secret, err := s.RegisterEmbeddableApp(ctx, "Notes", notesOrigin, nil, true)
+	if err != nil || secret == "" {
+		t.Fatalf("secret %q err %v", secret, err)
+	}
+	got, err := s.repo.GetClient(ctx, c.ID)
+	if err != nil || got.SecretHash == nil || *got.SecretHash != hashSecret(secret) {
+		t.Fatalf("stored %+v err %v", got, err)
+	}
+}
+
+func TestRegisterEmbeddableApp_FetchFailsStoresNothing(t *testing.T) {
+	s, _, _, _ := newTestService(t)
+	s.SetManifestFetcher(newFakeFetcher())
+	if _, _, err := s.RegisterEmbeddableApp(ctx, "Notes", notesOrigin, nil, false); !errors.Is(err, ErrManifestUnavailable) {
+		t.Fatalf("err = %v", err)
+	}
+	if apps, err := s.ListApps(ctx); err != nil || len(apps) != 0 {
+		t.Fatalf("apps %v err %v", apps, err)
+	}
+}
+
+func TestRefreshApp_SilentChangeKeepsApprovals(t *testing.T) {
+	n := newNotesFixture(t)
+	n.f.serve(notesOrigin, notesManifest("Notes 2", model.TokenScopeRead, false), nil)
+	n.clock.Advance(time.Hour)
+	changed, err := n.s.RefreshApp(ctx, n.client)
+	if err != nil || changed {
+		t.Fatalf("changed %v err %v", changed, err)
+	}
+	if !isApproved(t, n.s, n.user, n.client) || isRevoked(t, n.s, n.grant) || !n.hasCode() {
+		t.Fatal("a silent change dropped an approval, a code or a grant")
+	}
+	c := n.stored(t)
+	if c.App.Manifest.Name != "Notes 2" || !c.App.FetchedAt.Equal(n.clock.Now()) || c.App.CheckedAt == nil || !c.App.CheckedAt.Equal(n.clock.Now()) {
+		t.Fatalf("stored app %+v", c.App)
+	}
+}
+
+func TestRefreshApp_AccessChangeInvalidates(t *testing.T) {
+	n := newNotesFixture(t)
+	n.f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeWrite, false), nil)
+	changed, err := n.s.RefreshApp(ctx, n.client)
+	if err != nil || !changed {
+		t.Fatalf("changed %v err %v", changed, err)
+	}
+	if isApproved(t, n.s, n.user, n.client) || !isRevoked(t, n.s, n.grant) || n.hasCode() {
+		t.Fatal("approval, code or grant survived an access change")
+	}
+	if c := n.stored(t); c.App.Manifest.Access != model.TokenScopeWrite {
+		t.Fatalf("stored access %q", c.App.Manifest.Access)
+	}
+}
+
+func TestRefreshApp_NotificationsChangeInvalidates(t *testing.T) {
+	n := newNotesFixture(t)
+	n.f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, true), nil)
+	changed, err := n.s.RefreshApp(ctx, n.client)
+	if err != nil || !changed {
+		t.Fatalf("changed %v err %v", changed, err)
+	}
+	if _, err := n.s.repo.GetInstall(ctx, n.user, n.client); !isNotFound(err) {
+		t.Fatalf("install still there: %v", err)
+	}
+	if !isRevoked(t, n.s, n.grant) {
+		t.Fatal("grant survived")
+	}
+}
+
+func TestRefreshApp_FailureKeepsCopyAndWarns(t *testing.T) {
+	n := newNotesFixture(t)
+	logs := captureWarnings(t)
+	before := n.stored(t).App
+	n.f.err = ErrManifestInvalid
+	n.clock.Advance(time.Hour)
+	if _, err := n.s.RefreshApp(ctx, n.client); !errors.Is(err, ErrManifestInvalid) {
+		t.Fatalf("err = %v", err)
+	}
+	after := n.stored(t).App
+	if after.Manifest.Name != before.Manifest.Name || !after.FetchedAt.Equal(before.FetchedAt) || after.CheckedAt == nil || !after.CheckedAt.Equal(n.clock.Now()) {
+		t.Fatalf("before %+v after %+v", before, after)
+	}
+	if !isApproved(t, n.s, n.user, n.client) || isRevoked(t, n.s, n.grant) {
+		t.Fatal("a failed refresh invalidated")
+	}
+	out := logs.String()
+	if !strings.Contains(out, "level=WARN") || !strings.Contains(out, n.client.String()) || !strings.Contains(out, "err_type=invalid") {
+		t.Fatalf("log: %s", out)
+	}
+	if strings.Contains(out, "notes.example.test") {
+		t.Fatalf("the origin reached the log: %s", out)
+	}
+}
+
+func TestRefreshApp_UserAppIsUntrusted(t *testing.T) {
+	s, _, clock, db := newTestServiceDB(t)
+	f := newFakeFetcher()
+	s.SetManifestFetcher(f)
+	owner := newUser(t, db, fixture.User{})
+	id := vo.NewId()
+	if err := s.repo.InsertClient(ctx, &model.OAuthClient{ID: id, Name: "Mine", RedirectURIs: []string{notesOrigin}, CreatedAt: clock.Now(), OwnerUserID: &owner}); err != nil {
+		t.Fatal(err)
+	}
+	now := clock.Now()
+	if _, err := s.repo.SetClientApp(ctx, id, model.OAuthClientApp{Origin: notesOrigin, Manifest: notesManifest("Mine", model.TokenScopeRead, false), FetchedAt: now, CheckedAt: &now}, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	f.serve(notesOrigin, notesManifest("Mine", model.TokenScopeRead, false), nil)
+	if _, err := s.RefreshApp(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if f.lastCall() != (fetchCall{notesOrigin, false}) {
+		t.Fatalf("fetch %+v", f.lastCall())
+	}
+}
+
+func TestRefreshApp_LogoFailureKeepsPreviousLogo(t *testing.T) {
+	n := newNotesFixture(t)
+	png := &model.AppLogo{Type: model.AppLogoPNG, Data: []byte("\x89PNG\r\n\x1a\nlogo")}
+	n.f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, false), png)
+	if _, err := n.s.RefreshApp(ctx, n.client); err != nil {
+		t.Fatal(err)
+	}
+	n.f.serve(notesOrigin, notesManifest("Notes 2", model.TokenScopeRead, false), nil)
+	if _, err := n.s.RefreshApp(ctx, n.client); err != nil {
+		t.Fatal(err)
+	}
+	apps, err := n.s.repo.ListVisibleApps(ctx, n.user)
+	if err != nil || len(apps) != 1 {
+		t.Fatalf("apps %v err %v", apps, err)
+	}
+	if apps[0].Logo == nil || !bytes.Equal(apps[0].Logo.Data, png.Data) || apps[0].Client.App.Manifest.Name != "Notes 2" {
+		t.Fatalf("logo %+v app %+v", apps[0].Logo, apps[0].Client.App)
+	}
+}
+
+func TestRefreshApp_OriginMovedMeanwhileWritesNothing(t *testing.T) {
+	n := newNotesFixture(t)
+	const moved = "https://moved.example.test"
+	n.f.serve(moved, notesManifest("Moved", model.TokenScopeRead, false), nil)
+	n.f.serve(notesOrigin, notesManifest("Stale", model.TokenScopeWrite, false), nil)
+	n.f.hook = func() {
+		if err := n.s.SetAppURL(ctx, n.client, moved); err != nil {
+			t.Error(err)
+		}
+	}
+	changed, err := n.s.RefreshApp(ctx, n.client)
+	if err != nil || changed {
+		t.Fatalf("changed %v err %v", changed, err)
+	}
+	if c := n.stored(t); c.App.Origin != moved || c.App.Manifest.Name != "Moved" {
+		t.Fatalf("stored app %+v", c.App)
+	}
+}
+
+func TestSetAppURL_MovesAndInvalidates(t *testing.T) {
+	n := newNotesFixture(t)
+	const moved = "https://moved.example.test"
+	n.f.serve(moved, notesManifest("Moved", model.TokenScopeRead, false), nil)
+	if err := n.s.SetAppURL(ctx, n.client, moved+"/path"); err != nil {
+		t.Fatal(err)
+	}
+	c := n.stored(t)
+	if c.App.Origin != moved || c.App.Manifest.Name != "Moved" || !slices.Equal(c.RedirectURIs, []string{moved}) {
+		t.Fatalf("stored %+v app %+v", c, c.App)
+	}
+	if f := n.f.lastCall(); f != (fetchCall{moved, true}) {
+		t.Fatalf("fetch %+v", f)
+	}
+	if isApproved(t, n.s, n.user, n.client) || !isRevoked(t, n.s, n.grant) || n.hasCode() {
+		t.Fatal("approval, code or grant survived a move")
+	}
+}
+
+func TestClearAppURL_InvalidatesAndStopsEmbedding(t *testing.T) {
+	n := newNotesFixture(t)
+	if err := n.s.ClearAppURL(ctx, n.client); err != nil {
+		t.Fatal(err)
+	}
+	c := n.stored(t)
+	if c.App != nil || !slices.Equal(c.RedirectURIs, []string{notesOrigin}) {
+		t.Fatalf("stored %+v", c)
+	}
+	if isApproved(t, n.s, n.user, n.client) || !isRevoked(t, n.s, n.grant) {
+		t.Fatal("approval or grant survived")
+	}
+}
+
+func TestSetAppURL_RefusesUserApp(t *testing.T) {
+	s, _, clock, db := newTestServiceDB(t)
+	f := newFakeFetcher()
+	s.SetManifestFetcher(f)
+	f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+	owner := newUser(t, db, fixture.User{})
+	id := vo.NewId()
+	if err := s.repo.InsertClient(ctx, &model.OAuthClient{ID: id, Name: "Mine", RedirectURIs: []string{"https://mine.example.test/cb"}, CreatedAt: clock.Now(), OwnerUserID: &owner}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetAppURL(ctx, id, notesOrigin); !errors.Is(err, ErrAppNotGlobal) {
+		t.Fatalf("SetAppURL = %v", err)
+	}
+	if err := s.ClearAppURL(ctx, id); !errors.Is(err, ErrAppNotGlobal) {
+		t.Fatalf("ClearAppURL = %v", err)
+	}
+	if f.callCount() != 0 {
+		t.Fatal("a user app's address was fetched")
+	}
+}
+
+func TestRefreshDueApps_OnlyDue(t *testing.T) {
+	s, _, clock, _ := newTestServiceDB(t)
+	f := newFakeFetcher()
+	s.SetManifestFetcher(f)
+	f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+	due, _, err1 := s.RegisterEmbeddableApp(ctx, "Due", notesOrigin, nil, false)
+	clock.Advance(24 * time.Hour)
+	fresh, _, err2 := s.RegisterEmbeddableApp(ctx, "Fresh", notesOrigin, nil, false)
+	if err1 != nil || err2 != nil {
+		t.Fatal(err1, err2)
+	}
+	clock.Advance(time.Hour)
+	calls := f.callCount()
+	if n := s.RefreshDueApps(ctx); n != 1 {
+		t.Fatalf("refreshed %d", n)
+	}
+	if f.callCount() != calls+1 {
+		t.Fatalf("fetches %d", f.callCount()-calls)
+	}
+	got, _ := s.repo.GetClient(ctx, due.ID)
+	other, _ := s.repo.GetClient(ctx, fresh.ID)
+	if !got.App.CheckedAt.Equal(clock.Now()) || other.App.CheckedAt.Equal(clock.Now()) {
+		t.Fatalf("checked: due %v fresh %v", got.App.CheckedAt, other.App.CheckedAt)
+	}
+}
+
+func TestRefreshDueApps_TwoProcessesFetchOnce(t *testing.T) {
+	s, creds, clock, db := newTestServiceDB(t)
+	f := newFakeFetcher()
+	s.SetManifestFetcher(f)
+	f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+	if _, _, err := s.RegisterEmbeddableApp(ctx, "Notes", notesOrigin, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	clock.Advance(25 * time.Hour)
+	other := NewService(authrepo.NewRepo(db.Engine, db.TX), creds, db.TX, clock, nil, testURL)
+	other.SetManifestFetcher(f)
+	calls := f.callCount()
+	var wg sync.WaitGroup
+	for _, svc := range []*Service{s, other} {
+		wg.Go(func() { svc.RefreshDueApps(ctx) })
+	}
+	wg.Wait()
+	if got := f.callCount() - calls; got != 1 {
+		t.Fatalf("fetched %d times", got)
+	}
+}

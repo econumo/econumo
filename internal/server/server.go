@@ -158,11 +158,15 @@ type Seams struct {
 	// so tests can connect a chat without the network or the worker.
 	Telegram    telegram.Client
 	TelegramBot *telegram.Bot
+	// AppManifestFetcher replaces the HTTP fetcher of embedded apps'
+	// manifests and logos (nil = the real one).
+	AppManifestFetcher appauthserver.ManifestFetcher
 }
 
 type Workers struct {
 	Rates         *appcurrency.RateUpdater
 	Notifications *appnotification.Worker
+	Apps          *appauthserver.ManifestRefresher
 }
 
 // OnboardingService returns the onboarding service wired exactly as serve wires
@@ -361,6 +365,11 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 
 	authSrv := appauthserver.NewService(authserverrepo.NewRepo(cfg.DatabaseDriver, txm), userSvc, txm, clk, authLimiter, cfg.AppURL)
 	userSvc.SetMCPGrantRevoker(authSrv)
+	if seams.AppManifestFetcher != nil {
+		authSrv.SetManifestFetcher(seams.AppManifestFetcher)
+	} else {
+		authSrv.SetManifestFetcher(appauthserver.NewHTTPManifestFetcher(nil))
+	}
 	if cfg.AppURL != "" && !authSrv.Enabled() {
 		slog.Warn("mcp oauth disabled: ECONUMO_URL must be an https origin with no path (plain http only on a loopback host)")
 	}
@@ -766,7 +775,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		SPAVersionRef:      version.Ref(),
 		SPAAnalytics:       version.AnalyticsEnabled(),
 		InstanceID:         instanceID,
-	}), adminHandler, Workers{Rates: rateUpdater, Notifications: notificationWorker}, nil
+	}), adminHandler, Workers{Rates: rateUpdater, Notifications: notificationWorker, Apps: appauthserver.NewManifestRefresher(authSrv)}, nil
 }
 
 type pinger struct{ db *sql.DB }

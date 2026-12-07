@@ -1,0 +1,311 @@
+package authserver
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"slices"
+	"time"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+const (
+	ManifestRefreshInterval = 24 * time.Hour
+	ManifestCheckEvery      = time.Hour
+)
+
+var ErrAppNotEmbeddable = errors.New("the app has no app URL")
+
+func (s *Service) SetManifestFetcher(f ManifestFetcher) { s.fetcher = f }
+
+func (s *Service) fetchApp(ctx context.Context, origin string, trusted bool) (model.FetchedApp, error) {
+	if s.fetcher == nil {
+		return model.FetchedApp{}, ErrManifestUnavailable
+	}
+	return s.fetcher.FetchManifest(ctx, origin, trusted)
+}
+
+func isNotFound(err error) bool {
+	_, ok := errs.AsNotFound(err)
+	return ok
+}
+
+func storedApp(origin string, f model.FetchedApp, now time.Time) model.OAuthClientApp {
+	return model.OAuthClientApp{Origin: origin, Manifest: f.Manifest, HasLogo: f.Logo != nil, FetchedAt: now, CheckedAt: &now}
+}
+
+// withOrigin replaces the previous origin in the redirect URIs with origin, or
+// adds it.
+func withOrigin(uris []string, previous, origin string) []string {
+	out := make([]string, 0, len(uris)+1)
+	for _, u := range uris {
+		if previous != "" && u == previous {
+			u = origin
+		}
+		if !slices.Contains(out, u) {
+			out = append(out, u)
+		}
+	}
+	if !slices.Contains(out, origin) {
+		out = append(out, origin)
+	}
+	return out
+}
+
+// RegisterEmbeddableApp registers a global app that the shell embeds from
+// appURL, public unless confidential; it returns the raw secret, "" for a
+// public app. Nothing is stored unless the manifest was fetched and is valid.
+func (s *Service) RegisterEmbeddableApp(ctx context.Context, name, appURL string, redirectURIs []string, confidential bool) (model.OAuthClient, string, error) {
+	name, err := globalName(name)
+	if err != nil {
+		return model.OAuthClient{}, "", err
+	}
+	origin, err := model.NormalizeAppOrigin(appURL)
+	if err != nil {
+		return model.OAuthClient{}, "", err
+	}
+	uris := withOrigin(redirectURIs, "", origin)
+	if oe := checkRedirectURIs(uris); oe != nil {
+		return model.OAuthClient{}, "", plain(oe)
+	}
+	fetched, err := s.fetchApp(ctx, origin, true)
+	if err != nil {
+		return model.OAuthClient{}, "", err
+	}
+	now := s.clock.Now().UTC()
+	app := storedApp(origin, fetched, now)
+	c := model.OAuthClient{ID: vo.NewId(), Name: name, RedirectURIs: uris, CreatedAt: now, IsGlobal: true}
+	var raw string
+	if confidential {
+		r, hash, err := newSecret()
+		if err != nil {
+			return model.OAuthClient{}, "", err
+		}
+		raw, c.SecretHash = r, &hash
+	}
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.repo.InsertClient(ctx, &c); err != nil {
+			return err
+		}
+		_, err := s.repo.SetClientApp(ctx, c.ID, app, fetched.Logo, false)
+		return err
+	})
+	if err != nil {
+		return model.OAuthClient{}, "", err
+	}
+	c.App = &app
+	return c, raw, nil
+}
+
+// SetAppURL points a global app at a new address, replacing its previous
+// origin among the redirect URIs. Every approval and grant is invalidated:
+// what users consented to was the previous app.
+func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) error {
+	origin, err := model.NormalizeAppOrigin(appURL)
+	if err != nil {
+		return err
+	}
+	c, err := s.getApp(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !c.IsGlobal {
+		return ErrAppNotGlobal
+	}
+	fetched, err := s.fetchApp(ctx, origin, true)
+	if err != nil {
+		return err
+	}
+	now := s.clock.Now().UTC()
+	var current *model.OAuthClient
+	_, err = s.invalidateApp(ctx, id, invalidation{
+		before: func(ctx context.Context) error {
+			cur, err := s.getApp(ctx, id)
+			if err != nil {
+				return err
+			}
+			if !cur.IsGlobal {
+				return ErrAppNotGlobal
+			}
+			current = cur
+			return nil
+		},
+		after: func(ctx context.Context) error {
+			previous := ""
+			if current.App != nil {
+				previous = current.App.Origin
+			}
+			uris := withOrigin(current.RedirectURIs, previous, origin)
+			if oe := checkRedirectURIs(uris); oe != nil {
+				return plain(oe)
+			}
+			if _, err := s.repo.UpdateGlobalClient(ctx, id, current.Name, uris); err != nil {
+				return err
+			}
+			_, err := s.repo.SetClientApp(ctx, id, storedApp(origin, fetched, now), fetched.Logo, false)
+			return err
+		},
+	})
+	return err
+}
+
+// ClearAppURL stops embedding a global app and invalidates its approvals and
+// grants; the redirect URIs are left alone. An app that is not embeddable is
+// left untouched, its grants included.
+func (s *Service) ClearAppURL(ctx context.Context, id vo.Id) error {
+	c, err := s.getApp(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !c.IsGlobal {
+		return ErrAppNotGlobal
+	}
+	if c.App == nil {
+		return nil
+	}
+	_, err = s.invalidateApp(ctx, id, invalidation{
+		before: func(ctx context.Context) error {
+			cur, err := s.getApp(ctx, id)
+			if err != nil {
+				return err
+			}
+			if !cur.IsGlobal {
+				return ErrAppNotGlobal
+			}
+			if cur.App == nil {
+				return errSkipInvalidation
+			}
+			return nil
+		},
+		after: func(ctx context.Context) error {
+			_, err := s.repo.ClearClientApp(ctx, id)
+			return err
+		},
+	})
+	if errors.Is(err, errSkipInvalidation) {
+		return nil
+	}
+	return err
+}
+
+// RefreshApp reports whether the permission snapshot changed (approvals and
+// grants were then invalidated). A failed fetch keeps the stored copy and only
+// stamps the check time.
+func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
+	c, err := s.getApp(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	if c.App == nil {
+		return false, ErrAppNotEmbeddable
+	}
+	origin := c.App.Origin
+	fetched, err := s.fetchApp(ctx, origin, c.IsGlobal)
+	now := s.clock.Now().UTC()
+	if err != nil {
+		if merr := s.repo.MarkClientAppChecked(ctx, id, now); merr != nil {
+			return false, merr
+		}
+		errType := "unavailable"
+		if errors.Is(err, ErrManifestInvalid) {
+			errType = "invalid"
+		}
+		slog.WarnContext(ctx, "app manifest refresh failed", "client_id", id.String(), "err_type", errType)
+		return false, err
+	}
+	perms := fetched.Manifest.Permissions(origin)
+	store := func(ctx context.Context) error {
+		_, err := s.repo.SetClientApp(ctx, id, storedApp(origin, fetched, now), fetched.Logo, fetched.Logo == nil)
+		return err
+	}
+	// Compared against the copy re-read under the client lock, not against c:
+	// a concurrent --app-url or another refresher may have moved it meanwhile.
+	stale := func(ctx context.Context) (moved, changed bool, err error) {
+		cur, err := s.getApp(ctx, id)
+		if err != nil {
+			return false, false, err
+		}
+		if cur.App == nil || cur.App.Origin != origin {
+			return true, false, nil
+		}
+		return false, cur.App.Manifest.Permissions(origin) != perms, nil
+	}
+	changed := false
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.repo.LockClient(ctx, id); err != nil {
+			return err
+		}
+		moved, diff, err := stale(ctx)
+		if err != nil || moved {
+			return err
+		}
+		if diff {
+			changed = true
+			return nil
+		}
+		return store(ctx)
+	})
+	if err != nil || !changed {
+		if isNotFound(err) {
+			return false, appNotFound()
+		}
+		return false, err
+	}
+	_, err = s.invalidateApp(ctx, id, invalidation{
+		before: func(ctx context.Context) error {
+			moved, diff, err := stale(ctx)
+			if err != nil {
+				return err
+			}
+			// Another refresher may have applied the same change and users
+			// approved it since: theirs are not to be dropped again.
+			if moved || !diff {
+				return errSkipInvalidation
+			}
+			return nil
+		},
+		after: store,
+	})
+	if errors.Is(err, errSkipInvalidation) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// RefreshDueApps refreshes the apps whose last check is older than
+// ManifestRefreshInterval, each only after claiming it, so that of several
+// processes one fetches. It returns how many it refreshed.
+func (s *Service) RefreshDueApps(ctx context.Context) int {
+	now := s.clock.Now().UTC()
+	cutoff := now.Add(-ManifestRefreshInterval)
+	due, err := s.repo.ListAppsDueForCheck(ctx, cutoff)
+	if err != nil {
+		slog.WarnContext(ctx, "app manifest refresh: listing due apps failed", "err", err)
+		return 0
+	}
+	refreshed := 0
+	for _, c := range due {
+		if ctx.Err() != nil {
+			break
+		}
+		won, err := s.repo.ClaimAppCheck(ctx, c.ID, cutoff, now)
+		if err != nil {
+			slog.WarnContext(ctx, "app manifest refresh: claim failed", "client_id", c.ID.String(), "err", err)
+			continue
+		}
+		if !won {
+			continue
+		}
+		_, err = s.RefreshApp(ctx, c.ID)
+		switch {
+		case err == nil:
+			refreshed++
+		case !errors.Is(err, ErrManifestUnavailable) && !errors.Is(err, ErrManifestInvalid):
+			slog.WarnContext(ctx, "app manifest refresh: store failed", "client_id", c.ID.String(), "err", err)
+		}
+	}
+	return refreshed
+}

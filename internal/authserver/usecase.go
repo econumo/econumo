@@ -35,6 +35,7 @@ type Service struct {
 	clock   port.Clock
 	limiter Limiter
 	issuer  string
+	fetcher ManifestFetcher
 
 	hkMu   sync.Mutex
 	hkLast time.Time
