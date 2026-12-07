@@ -28,6 +28,10 @@ type fakeLease struct {
 	// hangRenew makes Renew block until its context ends, like a stalled
 	// database call.
 	hangRenew bool
+	// onRenew runs at the start of every Renew whose context is still live,
+	// which liveRenews counts.
+	onRenew    func()
+	liveRenews int
 }
 
 func (l *fakeLease) Acquire(context.Context, string, time.Time) (int64, bool, error) {
@@ -44,6 +48,12 @@ func (l *fakeLease) Acquire(context.Context, string, time.Time) (int64, bool, er
 
 func (l *fakeLease) Renew(ctx context.Context, _ string, gen int64, _ time.Time) (bool, error) {
 	l.mu.Lock()
+	if ctx.Err() == nil {
+		l.liveRenews++
+		if l.onRenew != nil {
+			l.onRenew()
+		}
+	}
 	if l.hangRenew {
 		l.mu.Unlock()
 		<-ctx.Done()
@@ -440,6 +450,58 @@ func TestWorker_HungRenewsStopTheLoops(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if _, p := e.client.calls(); p != polls {
 		t.Fatalf("still polling after renews hung past the lease: polls %d -> %d", polls, p)
+	}
+}
+
+// steppedClock moves only when a test steps it.
+type steppedClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *steppedClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *steppedClock) step(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = c.t.Add(d)
+}
+
+// A renew that stalls past the lease's duration loses the lease as soon as it
+// returns, judged by the clock after it, not one renew interval later.
+func TestWorker_StalledRenewJudgedByTheClockAfterIt(t *testing.T) {
+	db := dbtest.New(t)
+	clock := &steppedClock{t: tgNow}
+	lease := &fakeLease{}
+	svc := notification.NewService(notification.Deps{
+		Repo:         notificationrepo.NewRepo(db.Engine, db.TX),
+		Destinations: notificationrepo.NewDestinationRepo(db.Engine, db.TX),
+		Users:        newFakeUsers(), Tx: db.TX, Clock: clock,
+	})
+	w := notification.NewWorker(svc, lease, nil, clock, "w1")
+	// lease duration 10 x 5 ms
+	w.SetTimingsForTest(5*time.Millisecond, time.Minute)
+	lease.renewErr = errors.New("database unreachable")
+	// runs under lease.mu: the renew hangs for a whole lease duration, and no
+	// later acquire succeeds
+	lease.onRenew = func() {
+		lease.refuse = true
+		clock.step(50 * time.Millisecond)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := w.Start(ctx)
+	defer func() { cancel(); <-done }()
+	eventually(t, "a re-acquire after the lease was lost", func() bool { a, _ := lease.counts(); return a >= 2 })
+	lease.mu.Lock()
+	renews := lease.liveRenews
+	lease.mu.Unlock()
+	if renews != 1 {
+		t.Fatalf("renews before the lease was dropped = %d, want 1", renews)
 	}
 }
 

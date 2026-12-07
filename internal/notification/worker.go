@@ -129,11 +129,13 @@ func (w *Worker) hold(ctx context.Context, generation int64) {
 			w.release(generation)
 			return
 		case <-t.C:
-			now := w.clock.Now()
+			started := w.clock.Now()
 			// A hung renew must count toward the lease-loss rule like a failed one.
 			rctx, cancel := context.WithTimeout(hctx, w.renewEvery)
-			ok, err := w.lease.Renew(rctx, w.owner, generation, now)
+			ok, err := w.lease.Renew(rctx, w.owner, generation, started)
 			cancel()
+			// judged after the renew returns: it may have stalled to its timeout
+			now := w.clock.Now()
 			switch {
 			case err != nil:
 				if hctx.Err() != nil {
@@ -147,7 +149,8 @@ func (w *Worker) hold(ctx context.Context, generation int64) {
 					lost()
 				}
 			case ok:
-				lastRenewed = now
+				// the lease's new expiry counts from the time sent with the renew
+				lastRenewed = started
 			default:
 				slog.Info("notification worker lease lost")
 				lost()
