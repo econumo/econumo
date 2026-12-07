@@ -61,6 +61,9 @@ func (s *Service) PostRecurringTransaction(ctx context.Context, userID vo.Id, re
 		if aerr := s.checkWriteAccess(ctx, userID, read.AccountID); aerr != nil {
 			return aerr
 		}
+		if oerr := checkOccurrence(req.ExpectedNextPaymentAt, read.NextPaymentAt); oerr != nil {
+			return oerr
+		}
 		if read.IsCompleted() {
 			return s.refusePostOfCompleted(ctx, req.Id)
 		}
@@ -87,6 +90,9 @@ func (s *Service) PostRecurringTransaction(ctx context.Context, userID vo.Id, re
 		rt, gerr = s.repo.GetByID(ctx, rtID)
 		if gerr != nil {
 			return gerr
+		}
+		if oerr := checkOccurrence(req.ExpectedNextPaymentAt, rt.NextPaymentAt); oerr != nil {
+			return oerr
 		}
 		if rt.IsCompleted() {
 			return errCompleted()

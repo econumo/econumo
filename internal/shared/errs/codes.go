@@ -110,6 +110,7 @@ const (
 
 	CodeRecurringCompleted             = "recurring.completed"
 	CodeRecurringEndsBeforeNextPayment = "recurring.ends_before_next_payment"
+	CodeRecurringOccurrenceMoved       = "recurring.occurrence_moved"
 
 	CodeUserReportPeriodInvalid       = "user.report_period_invalid"
 	CodeUserLanguageInvalid           = "user.language_invalid"
@@ -276,6 +277,7 @@ var AllCodes = []string{
 
 	CodeRecurringCompleted,
 	CodeRecurringEndsBeforeNextPayment,
+	CodeRecurringOccurrenceMoved,
 
 	CodeUserReportPeriodInvalid,
 	CodeUserLanguageInvalid,

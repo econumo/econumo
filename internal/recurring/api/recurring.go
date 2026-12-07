@@ -93,7 +93,7 @@ func (h *Handlers) DeleteRecurringTransaction(w http.ResponseWriter, r *http.Req
 // PostRecurringTransaction handles POST /api/v1/recurring/post-recurring-transaction (auth).
 //
 // @Summary     Post a recurring transaction
-// @Description Materializes one instance of a recurring transaction template as a real transaction and advances its schedule. Idempotent on the request id.
+// @Description Materializes one instance of a recurring transaction template as a real transaction and advances its schedule. Idempotent on the request id. When expectedNextPaymentAt is sent and differs from the template's stored next payment, nothing is posted and the field error expectedNextPaymentAt (recurring.occurrence_moved) is returned.
 // @Tags        Recurring
 // @Accept      json
 // @Produce     json
@@ -112,7 +112,7 @@ func (h *Handlers) PostRecurringTransaction(w http.ResponseWriter, r *http.Reque
 // SkipRecurringTransaction handles POST /api/v1/recurring/skip-recurring-transaction (auth).
 //
 // @Summary     Skip a recurring transaction
-// @Description Advances a recurring transaction template's schedule without posting a transaction.
+// @Description Advances a recurring transaction template's schedule without posting a transaction. When expectedNextPaymentAt is sent and differs from the template's stored next payment, nothing changes and the field error expectedNextPaymentAt (recurring.occurrence_moved) is returned.
 // @Tags        Recurring
 // @Accept      json
 // @Produce     json

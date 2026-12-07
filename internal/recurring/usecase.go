@@ -127,6 +127,21 @@ func errCompleted() error {
 	return &errs.ValidationError{Msg: "recurring.completed", MsgCode: errs.CodeRecurringCompleted}
 }
 
+func errOccurrenceMoved() error {
+	return errs.NewValidation("Validation failed", errs.FieldError{
+		Key: "expectedNextPaymentAt", Message: "This payment was already posted or skipped.", Code: errs.CodeRecurringOccurrenceMoved,
+	})
+}
+
+// checkOccurrence refuses when the caller shows an occurrence other than the
+// stored one: the post or skip it meant was already done meanwhile.
+func checkOccurrence(expected *string, stored time.Time) error {
+	if expected == nil || *expected == "" || *expected == stored.Format(datetime.Layout) {
+		return nil
+	}
+	return errOccurrenceMoved()
+}
+
 func idStr(id *vo.Id) *string {
 	if id == nil {
 		return nil

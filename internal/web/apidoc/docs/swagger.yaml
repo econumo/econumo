@@ -3189,6 +3189,11 @@ definitions:
         type: string
       description:
         type: string
+      expectedNextPaymentAt:
+        description: |-
+          ExpectedNextPaymentAt is the occurrence the caller shows; a stored
+          nextPaymentAt that differs refuses the post. Omitted or "" means no check.
+        type: string
       id:
         type: string
       labelIds:
@@ -3619,6 +3624,9 @@ definitions:
     type: object
   model.SkipRecurringTransactionRequest:
     properties:
+      expectedNextPaymentAt:
+        description: 'ExpectedNextPaymentAt: see PostRecurringTransactionRequest.'
+        type: string
       id:
         type: string
     type: object
@@ -12196,6 +12204,9 @@ paths:
       - application/json
       description: Materializes one instance of a recurring transaction template as
         a real transaction and advances its schedule. Idempotent on the request id.
+        When expectedNextPaymentAt is sent and differs from the template's stored
+        next payment, nothing is posted and the field error expectedNextPaymentAt
+        (recurring.occurrence_moved) is returned.
       parameters:
       - description: Post recurring transaction request
         in: body
@@ -12241,7 +12252,9 @@ paths:
       consumes:
       - application/json
       description: Advances a recurring transaction template's schedule without posting
-        a transaction.
+        a transaction. When expectedNextPaymentAt is sent and differs from the template's
+        stored next payment, nothing changes and the field error expectedNextPaymentAt
+        (recurring.occurrence_moved) is returned.
       parameters:
       - description: Skip recurring transaction request
         in: body

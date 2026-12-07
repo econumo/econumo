@@ -184,6 +184,9 @@ type PostRecurringTransactionRequest struct {
 	// validated (parses, exists, owned by the account owner) by the transaction
 	// create path, not here — same rule as CreateTransactionRequest.LabelIds.
 	LabelIds *[]string `json:"labelIds"`
+	// ExpectedNextPaymentAt is the occurrence the caller shows; a stored
+	// nextPaymentAt that differs refuses the post. Omitted or "" means no check.
+	ExpectedNextPaymentAt *string `json:"expectedNextPaymentAt,omitempty"`
 }
 
 // Validate enforces NotBlank on recurringId/id/type/amount/accountId/date.
@@ -191,7 +194,7 @@ func (r PostRecurringTransactionRequest) Validate() error {
 	return validateNotBlank([]blankCheck{
 		{"recurringId", r.RecurringId}, {"id", r.Id}, {"type", r.Type},
 		{"amount", r.Amount.String()}, {"accountId", r.AccountId}, {"date", r.Date},
-	}, nil)
+	}, expectedNextPaymentAtErrors(r.ExpectedNextPaymentAt))
 }
 
 // PostRecurringTransactionResult is the post response: {item, accounts, nextPaymentAt}.
@@ -234,11 +237,23 @@ type UncompleteRecurringTransactionResult struct {
 // SkipRecurringTransactionRequest is the skip-recurring-transaction body.
 type SkipRecurringTransactionRequest struct {
 	Id string `json:"id"`
+	// ExpectedNextPaymentAt: see PostRecurringTransactionRequest.
+	ExpectedNextPaymentAt *string `json:"expectedNextPaymentAt,omitempty"`
 }
 
 // Validate enforces id NotBlank.
 func (r SkipRecurringTransactionRequest) Validate() error {
-	return validateNotBlank([]blankCheck{{"id", r.Id}}, nil)
+	return validateNotBlank([]blankCheck{{"id", r.Id}}, expectedNextPaymentAtErrors(r.ExpectedNextPaymentAt))
+}
+
+func expectedNextPaymentAtErrors(v *string) []errs.FieldError {
+	if v == nil || *v == "" {
+		return nil
+	}
+	if _, err := time.Parse(datetime.Layout, *v); err != nil {
+		return []errs.FieldError{{Key: "expectedNextPaymentAt", Message: "This value is not a valid datetime.", Code: errs.CodeInvalidDatetime}}
+	}
+	return nil
 }
 
 // SkipRecurringTransactionResult is the skip response: {item}.

@@ -3086,7 +3086,8 @@
     },
     "recurring": {
       "completed": "Ta transakcja cykliczna została zakończona.",
-      "ends_before_next_payment": "Data zakończenia musi przypadać w dniu następnej płatności lub później."
+      "ends_before_next_payment": "Data zakończenia musi przypadać w dniu następnej płatności lub później.",
+      "occurrence_moved": "Ta płatność została już zaksięgowana lub pominięta."
     },
     "user": {
       "report_period_invalid": "Nieprawidłowy okres raportu.",

@@ -3086,7 +3086,8 @@
     },
     "recurring": {
       "completed": "Cette transaction récurrente est terminée.",
-      "ends_before_next_payment": "La date de fin doit être le jour du prochain paiement ou après."
+      "ends_before_next_payment": "La date de fin doit être le jour du prochain paiement ou après.",
+      "occurrence_moved": "Ce paiement a déjà été validé ou ignoré."
     },
     "user": {
       "report_period_invalid": "La période du rapport est incorrecte.",

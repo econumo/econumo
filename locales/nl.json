@@ -3086,7 +3086,8 @@
     },
     "recurring": {
       "completed": "Deze terugkerende transactie is beëindigd.",
-      "ends_before_next_payment": "De einddatum moet op of na de volgende betaling liggen."
+      "ends_before_next_payment": "De einddatum moet op of na de volgende betaling liggen.",
+      "occurrence_moved": "Deze betaling is al geboekt of overgeslagen."
     },
     "user": {
       "report_period_invalid": "De rapportageperiode is onjuist.",
