@@ -26,7 +26,7 @@ import { prepareStatementUpload, readsAsTable, routeFile, STATEMENT_ACCEPT, TABL
 import { StatementConsent } from './StatementConsent'
 import { useStatementRead } from './useStatementRead'
 import { useStatementsOffered } from './useStatementsOffered'
-import { buildUpload, prepareRows, pruneFixes, type RowFix, type StepId, type WizardAnswers } from './prepare'
+import { buildUpload, countsAsFailed, prepareRows, pruneFixes, type RowFix, type StepId, type WizardAnswers } from './prepare'
 import { newAccountIconSuggester } from '@/features/iconSuggestion/newAccount'
 import { ensureAccounts, mergeRetry, runChunks, type ImportResult } from './upload'
 import { stepSummary } from './stepSummary'
@@ -414,7 +414,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     try {
       const upload = buildUpload(rows, current)
       if (accountId) upload.fields.accountId = accountId
-      const skipped = rows.filter((row) => row.status === 'skipped' && row.reason !== 'user_skipped')
+      const skipped = rows.filter(countsAsFailed)
       const result = await runChunks(upload, importTransactionList, { skipped, onProgress: (done, total) => setProgress({ done, total }) })
       reportRun(result)
       lastRun.current = { upload, result }

@@ -1,4 +1,4 @@
-import type { PreparedRow, WizardAnswers } from './prepare'
+import { INITIAL_AI, type PreparedRow, type WizardAnswers } from './prepare'
 import type { AccountDto } from '@/api/dto/account'
 import type { ColumnProfile } from './columns'
 import { claimPicked, firstDistinct, hasGuess, missingAnswer, newAccountFolderId, releaseTakenExtras, unusedColumns, visibleSteps, writableAccounts } from './wizard'
@@ -9,6 +9,7 @@ const answers = (patch: Partial<WizardAnswers>): WizardAnswers => ({
   amount: { mode: 'single', column: 1, inColumn: null, outColumn: null, flip: false, sep: '.' },
   description: 2,
   extras: { payee: null, category: null, tag: null, labels: null, labelsSeparator: ';' },
+  ai: { ...INITIAL_AI },
   ...patch,
 })
 

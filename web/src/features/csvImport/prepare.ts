@@ -1,4 +1,6 @@
+import type { ClassifyBy, ClassifyEntityDto, ClassifyRefDto, ClassifyRowResultDto } from '@/api/dto/imports'
 import { signedAmount, type DecimalSeparator } from './amounts'
+import type { Classification } from './classify'
 import { parseDateCell, type DateOrder, type ParsedDate } from './dates'
 import type { ParsedFile } from './parse'
 
@@ -45,9 +47,29 @@ export interface WizardAnswers {
   }
   description: number | null
   extras: { payee: number | null; category: number | null; tag: number | null; labels: number | null; labelsSeparator: string }
+  ai: AiChoices
 }
 
-export type RowFix = { date?: string; amount?: string } | 'skip'
+/** what the user asked the AI for; `payees` with a payee column treats the column as the bank's merchant text */
+export interface AiChoices {
+  categories: boolean
+  newCategories: boolean
+  payees: boolean
+  newPayees: boolean
+}
+
+/** what a file starts with: payees matched, nothing else asked of the AI */
+export const INITIAL_AI: AiChoices = { categories: false, newCategories: false, payees: true, newPayees: false }
+
+/** `importAnyway`: a row a skip rule matched is imported all the same */
+export type RowFix = { date?: string; amount?: string; importAnyway?: boolean } | 'skip'
+
+/** a classification applied to the rows: `ai` are the choices as asked (masked by what is offered);
+    `result` is absent while the answer is pending or after it failed, when the rules are unknown */
+export interface ClassifyOverlay {
+  ai: AiChoices
+  result?: Classification
+}
 
 export type StepId = 'file' | 'account' | 'date' | 'amount' | 'category' | 'description' | 'payee' | 'extras' | 'preview'
 
@@ -56,7 +78,7 @@ export interface PreparedRow {
   fileRow: number
   raw: string
   status: 'ok' | 'skipped'
-  reason: 'no_date' | 'no_amount' | 'no_account' | 'too_many_labels' | 'user_skipped' | null
+  reason: 'no_date' | 'no_amount' | 'no_account' | 'too_many_labels' | 'user_skipped' | 'rule_skipped' | null
   date: string | null
   time: string | null
   amount: string | null
@@ -66,7 +88,20 @@ export interface PreparedRow {
   category: string
   tag: string
   labels: string
+  // set by a classification: an existing entity goes up by id, the name above is only shown
+  categoryId?: string
+  payeeId?: string
+  tagId?: string
+  /** labels a rule gave a row of a file without a labels column; kept as a list so no name is split */
+  labelRefs?: ClassifyRefDto[]
+  filledBy?: { category?: ClassifyBy; payee?: ClassifyBy; tag?: 'rule'; labels?: 'rule' }
 }
+
+/** a row left out the import reports as failed: neither the user nor one of their skip rules chose to leave it out */
+export const countsAsFailed = (row: PreparedRow) => row.status === 'skipped' && row.reason !== 'user_skipped' && row.reason !== 'rule_skipped'
+
+/** the payee column holds the bank's merchant text for the rules and the AI, not payee names */
+export const payeeIsMerchantText = (answers: WizardAnswers, ai: AiChoices) => answers.extras.payee !== null && ai.payees
 
 const PLAIN_DECIMAL = /^-?\d+(\.\d+)?$/
 
@@ -119,14 +154,25 @@ function readRow(row: string[], answers: WizardAnswers): { date: ParsedDate | nu
   return { date, amount, account: accountName }
 }
 
+export const isBlankRow = (row: string[]) => row.every((c) => c.trim() === '')
+
 const fileRowOf = (file: ParsedFile, index: number) => file.rowLines[index] ?? index + 2
 
-export function prepareRows(file: ParsedFile, answers: WizardAnswers, fixes: ReadonlyMap<number, RowFix>): PreparedRow[] {
-  const { account } = answers
+/** the key a row is classified by: its index among the file's rows */
+export const classifyKey = (index: number) => String(index)
+
+export function prepareRows(
+  file: ParsedFile,
+  answers: WizardAnswers,
+  fixes: ReadonlyMap<number, RowFix>,
+  classification?: ClassifyOverlay,
+): PreparedRow[] {
+  const { account, extras } = answers
   const result: PreparedRow[] = []
+  const merchantPayee = classification !== undefined && payeeIsMerchantText(answers, classification.ai)
 
   file.rows.forEach((row, i) => {
-    if (row.every((c) => c.trim() === '')) return
+    if (isBlankRow(row)) return
     const fileRow = fileRowOf(file, i)
     const fix = fixes.get(fileRow)
     const typed = fix === 'skip' ? undefined : fix
@@ -144,7 +190,10 @@ export function prepareRows(file: ParsedFile, answers: WizardAnswers, fixes: Rea
     else if (labels !== '' && splitLabels(labels, answers.extras.labelsSeparator).length > MAX_LABELS) reason = 'too_many_labels'
     if (reason !== null && fix === 'skip') reason = 'user_skipped'
 
-    result.push({
+    const classified = classification?.result?.byKey.get(classifyKey(i))
+    if (reason === null && classified?.skip && !typed?.importAnyway) reason = 'rule_skipped'
+
+    const prepared: PreparedRow = {
       fileRow,
       raw: file.rawLines[i] ?? '',
       status: reason === null ? 'ok' : 'skipped',
@@ -158,9 +207,45 @@ export function prepareRows(file: ParsedFile, answers: WizardAnswers, fixes: Rea
       category: cell(row, answers.extras.category),
       tag: cell(row, answers.extras.tag),
       labels,
-    })
+    }
+    if (classification) applyClassification(prepared, classified, extras, merchantPayee)
+    result.push(prepared)
   })
   return result
+}
+
+// The classification fills only a role the file has no column for, except a payee column read
+// as merchant text: there a row nothing matched has no payee, never the bank's raw text.
+function applyClassification(row: PreparedRow, classified: ClassifyRowResultDto | undefined, extras: WizardAnswers['extras'], merchantPayee: boolean) {
+  const filledBy: NonNullable<PreparedRow['filledBy']> = {}
+  const entity = (found: ClassifyEntityDto | null): { name: string; id?: string; by: ClassifyBy } | null => {
+    if (!found) return null
+    if (found.id) return { name: found.name, id: found.id, by: found.by }
+    return found.isNew ? { name: found.name, by: found.by } : null
+  }
+  const category = extras.category === null ? entity(classified?.category ?? null) : null
+  if (category) {
+    row.category = category.name
+    if (category.id) row.categoryId = category.id
+    filledBy.category = category.by
+  }
+  if (extras.payee === null || merchantPayee) {
+    const payee = entity(classified?.payee ?? null)
+    row.payee = payee?.name ?? ''
+    if (payee?.id) row.payeeId = payee.id
+    if (payee) filledBy.payee = payee.by
+  }
+  if (extras.tag === null && classified?.tag) {
+    row.tag = classified.tag.name
+    row.tagId = classified.tag.id
+    filledBy.tag = 'rule'
+  }
+  const labels = classified?.labels ?? []
+  if (extras.labels === null && labels.length > 0) {
+    row.labelRefs = labels
+    filledBy.labels = 'rule'
+  }
+  if (Object.keys(filledBy).length > 0) row.filledBy = filledBy
 }
 
 /** The fixes without what the rows now read on their own: a typed value the file's cell
@@ -179,10 +264,11 @@ export function pruneFixes(file: ParsedFile, answers: WizardAnswers, fixes: Read
     if (fix === 'skip') {
       if (own.date !== null && own.amount !== null && (answers.account?.kind !== 'column' || own.account !== null)) kept = null
     } else {
+      // "Import anyway" is about the row's skip rule, not its cells: it stays
       const next = { ...fix }
       if (own.date !== null) delete next.date
       if (own.amount !== null) delete next.amount
-      if (next.date === undefined && next.amount === undefined) kept = null
+      if (next.date === undefined && next.amount === undefined && !next.importAnyway) kept = null
       else if (next.date !== fix.date || next.amount !== fix.amount) kept = next
     }
     if (kept === fix) continue
@@ -226,29 +312,64 @@ export function summarize(rows: PreparedRow[]): {
   }
 }
 
-type UploadColumn = 'date' | 'amount' | 'account' | 'description' | 'payee' | 'category' | 'tag' | 'labels'
+type UploadColumn =
+  | 'date'
+  | 'amount'
+  | 'account'
+  | 'description'
+  | 'payee'
+  | 'category'
+  | 'tag'
+  | 'labels'
+  | 'categoryId'
+  | 'payeeId'
+  | 'tagId'
+  | 'labelIds'
 
+// An existing category, payee, tag or label goes up by id; the name columns carry the file's own
+// names and the new names the import creates. Rows a skip rule left out are not sent.
 export function buildUpload(
   rows: PreparedRow[],
   answers: WizardAnswers,
 ): { header: string[]; rows: string[][]; fileRows: number[]; mapping: Record<string, string | null>; fields: Record<string, string> } {
   const { extras } = answers
+  const ok = rows.filter((row) => row.status === 'ok')
+  const named = (pick: (row: PreparedRow) => boolean) => ok.some(pick)
   const mapped: Record<UploadColumn, boolean> = {
     date: true,
     amount: true,
     account: answers.account?.kind === 'column',
     description: answers.description !== null,
-    payee: extras.payee !== null,
-    category: extras.category !== null,
+    payee: extras.payee !== null || named((row) => row.payee !== '' && !row.payeeId),
+    category: extras.category !== null || named((row) => row.category !== '' && !row.categoryId),
     tag: extras.tag !== null,
     labels: extras.labels !== null,
+    categoryId: named((row) => !!row.categoryId),
+    payeeId: named((row) => !!row.payeeId),
+    tagId: named((row) => !!row.tagId),
+    labelIds: named((row) => (row.labelRefs?.length ?? 0) > 0),
   }
   const header = (Object.keys(mapped) as UploadColumn[]).filter((column) => mapped[column])
-  const ok = rows.filter((row) => row.status === 'ok')
 
   const value = (row: PreparedRow, column: UploadColumn): string => {
-    if (column === 'date') return row.time ? `${row.date} ${row.time}` : (row.date ?? '')
-    return row[column] ?? ''
+    switch (column) {
+      case 'date':
+        return row.time ? `${row.date} ${row.time}` : (row.date ?? '')
+      case 'category':
+        return row.categoryId ? '' : row.category
+      case 'payee':
+        return row.payeeId ? '' : row.payee
+      case 'tag':
+        return row.tagId ? '' : row.tag
+      case 'categoryId':
+      case 'payeeId':
+      case 'tagId':
+        return row[column] ?? ''
+      case 'labelIds':
+        return (row.labelRefs ?? []).map((label) => label.id).join(',')
+      default:
+        return row[column] ?? ''
+    }
   }
 
   const mappedOrNull = (column: UploadColumn) => (mapped[column] ? column : null)
@@ -264,6 +385,7 @@ export function buildUpload(
     tag: mappedOrNull('tag'),
     labels: mappedOrNull('labels'),
   }
+  for (const column of ['categoryId', 'payeeId', 'tagId', 'labelIds'] as const) if (mapped[column]) mapping[column] = column
 
   const fields: Record<string, string> = {}
   if (answers.account?.kind === 'existing') fields.accountId = answers.account.accountId

@@ -1,0 +1,242 @@
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { delay, http, HttpResponse } from 'msw'
+import type { ReactNode } from 'react'
+import type { ClassifyRowsRequestDto, ClassifyRowsResultDto } from '@/api/dto/imports'
+import { coreHandlers, fixtureAccounts, fixtureUser } from '@/test/fixtures'
+import { server } from '@/test/msw'
+import { parseCsvText, type ParsedFile } from './parse'
+import { INITIAL_AI, type RowFix, type WizardAnswers } from './prepare'
+import { useClassify, useClassifyOffered } from './useClassify'
+
+const FILE = parseCsvText('Date,Amount,Details,Memo\n2026-01-02,-5.50,Coffee,a\n2026-01-03,100.00,Salary,b\n')
+const noFixes: ReadonlyMap<number, RowFix> = new Map()
+
+function answers(overrides: Partial<WizardAnswers> = {}): WizardAnswers {
+  return {
+    account: { kind: 'existing', accountId: 'a1' },
+    date: { column: 0, order: 'ymd' },
+    amount: { mode: 'single', column: 1, inColumn: null, outColumn: null, flip: false, sep: '.' },
+    description: 2,
+    extras: { payee: null, category: null, tag: null, labels: null, labelsSeparator: ';' },
+    ai: { ...INITIAL_AI },
+    ...overrides,
+  }
+}
+
+const sharedOwner = { id: 'u2', avatar: 'face:emerald', name: 'Bo' }
+const shared = (id: string, role: 'admin' | 'user') => ({
+  ...fixtureAccounts[0],
+  id,
+  name: `Shared ${role}`,
+  owner: sharedOwner,
+  sharedAccess: [{ user: { id: fixtureUser.id, name: 'Ada', avatar: 'face:emerald' }, role, isAccepted: 1 }],
+})
+
+function wrapper() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+}
+
+const resultOf = (req: ClassifyRowsRequestDto, over: Partial<ClassifyRowsResultDto> = {}): ClassifyRowsResultDto => ({
+  rows: req.rows.map((row) => ({
+    key: row.key,
+    skip: false,
+    skipRuleId: null,
+    category: { id: `cat-${row.text}`, name: row.text, by: 'rule', isNew: false },
+    payee: null,
+    tag: null,
+    labels: [],
+  })),
+  aiSkipped: '',
+  aiCapped: 0,
+  canCreate: true,
+  ...over,
+})
+
+const ok = (data: ClassifyRowsResultDto) => HttpResponse.json({ success: true, message: '', data })
+
+function recordRequests(answer: (req: ClassifyRowsRequestDto, n: number) => Promise<Response> | Response = (req) => ok(resultOf(req))) {
+  const seen: ClassifyRowsRequestDto[] = []
+  server.use(
+    http.post('*/api/v1/import/classify-rows', async ({ request }) => {
+      const req = (await request.json()) as ClassifyRowsRequestDto
+      seen.push(req)
+      return answer(req, seen.length)
+    }),
+  )
+  return seen
+}
+
+beforeEach(() => {
+  window.econumoConfig = { AI_ENABLED: true }
+  server.use(...coreHandlers({ accounts: [...fixtureAccounts, shared('s-user', 'user'), shared('s-admin', 'admin')] }))
+})
+
+describe('useClassifyOffered', () => {
+  it('offers nothing for accounts from a column, rules alone without AI', async () => {
+    const column = answers({ account: { kind: 'column', column: 3, currencyColumn: null, currencyId: 'cur-usd', overrides: {}, currencies: {} } })
+    const { result } = renderHook(() => useClassifyOffered(column), { wrapper: wrapper() })
+    await waitFor(() => expect(result.current).toEqual({ rules: false, ai: false, create: false }))
+
+    window.econumoConfig = {}
+    const { result: noAi } = renderHook(() => useClassifyOffered(answers()), { wrapper: wrapper() })
+    await waitFor(() => expect(noAi.current).toEqual({ rules: true, ai: false, create: true }))
+  })
+
+  it('asks no AI while the user is unknown, nor with Auto-categorize off', async () => {
+    server.use(
+      http.get('*/api/v1/user/get-user-data', async () => {
+        await delay('infinite')
+        return HttpResponse.json({})
+      }),
+    )
+    const { result } = renderHook(() => useClassifyOffered(answers({ account: { kind: 'new', name: 'X', currencyId: 'cur-usd' } })), { wrapper: wrapper() })
+    expect(result.current).toEqual({ rules: true, ai: false, create: true })
+
+    server.use(
+      http.get('*/api/v1/user/get-user-data', () =>
+        HttpResponse.json({ success: true, message: '', data: { user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai_suggest_fill', value: '0' }] } } }),
+      ),
+    )
+    const { result: off } = renderHook(() => useClassifyOffered(answers()), { wrapper: wrapper() })
+    await waitFor(() => expect(off.current.create).toBe(true))
+    expect(off.current.ai).toBe(false)
+  })
+
+  it('creates nothing on an account shared with a user role, and does as its admin', async () => {
+    let current = answers()
+    const { result, rerender } = renderHook(() => useClassifyOffered(current), { wrapper: wrapper() })
+    await waitFor(() => expect(result.current).toEqual({ rules: true, ai: true, create: true }))
+    current = answers({ account: { kind: 'existing', accountId: 's-user' } })
+    rerender()
+    expect(result.current).toEqual({ rules: true, ai: true, create: false })
+    current = answers({ account: { kind: 'existing', accountId: 's-admin' } })
+    rerender()
+    expect(result.current).toEqual({ rules: true, ai: true, create: true })
+  })
+})
+
+describe('useClassify', () => {
+  const render = (initial: { file?: ParsedFile; answers?: WizardAnswers } = {}) => {
+    let props = { file: initial.file ?? FILE, answers: initial.answers ?? answers(), fixes: noFixes }
+    const hook = renderHook(() => useClassify(props.file, props.answers, props.fixes), { wrapper: wrapper() })
+    return {
+      ...hook,
+      update: (next: Partial<typeof props>) => {
+        props = { ...props, ...next }
+        hook.rerender()
+      },
+    }
+  }
+
+  it('classifies the rows once the inputs are known and refetches when inputs change', async () => {
+    const releases: (() => void)[] = []
+    const seen = recordRequests(
+      (req) =>
+        new Promise((resolve) => {
+          releases.push(() => resolve(ok(resultOf(req))))
+        }),
+    )
+    const hook = render()
+    await waitFor(() => expect(seen).toHaveLength(1))
+    expect(hook.result.current.status).toBe('loading')
+    expect(seen[0].rows.map((r) => r.text)).toEqual(['Coffee', 'Salary'])
+
+    hook.update({ answers: answers({ description: 3 }) })
+    expect(hook.result.current.status).toBe('loading')
+    await waitFor(() => expect(seen).toHaveLength(2))
+    expect(seen[1].rows.map((r) => r.text)).toEqual(['a', 'b'])
+    expect(seen[1].runId).not.toBe(seen[0].runId)
+
+    // the superseded answer lands late and is never applied
+    act(() => releases[0]())
+    await new Promise((r) => setTimeout(r, 20))
+    expect(hook.result.current.status).toBe('loading')
+    act(() => releases[1]())
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    expect(hook.result.current.data?.byKey.get('0')?.category?.name).toBe('a')
+
+    // an answer that changes nothing the server reads asks nothing again
+    hook.update({ fixes: new Map([[2, { importAnyway: true }]]) })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(seen).toHaveLength(2)
+    expect(hook.result.current.status).toBe('done')
+  })
+
+  it('sends the chunks one after another under one runId and merges them', async () => {
+    const lines = Array.from({ length: 501 }, (_, i) => `2026-01-02,-1.00,Shop ${i},m`).join('\n')
+    const file = parseCsvText(`Date,Amount,Details,Memo\n${lines}\n`)
+    let inFlight = 0
+    let overlapped = false
+    const seen = recordRequests(async (req, n) => {
+      inFlight++
+      if (inFlight > 1) overlapped = true
+      await delay(5)
+      inFlight--
+      return ok(resultOf(req, { aiCapped: n, aiSkipped: n === 2 ? 'limited' : '', canCreate: true }))
+    })
+    const { result } = render({ file })
+    await waitFor(() => expect(result.current.status).toBe('done'))
+    expect(seen.map((r) => r.rows.length)).toEqual([500, 1])
+    expect(new Set(seen.map((r) => r.runId)).size).toBe(1)
+    expect(overlapped).toBe(false)
+    expect(result.current.data?.byKey.size).toBe(501)
+    expect(result.current.data?.byKey.get('500')?.category?.name).toBe('Shop 500')
+    expect(result.current.data).toMatchObject({ aiCapped: 3, aiSkipped: 'limited', canCreate: true })
+  })
+
+  it('stops a superseded run before its next chunk', async () => {
+    const lines = Array.from({ length: 501 }, (_, i) => `2026-01-02,-1.00,Shop ${i},m`).join('\n')
+    const file = parseCsvText(`Date,Amount,Details,Memo\n${lines}\n`)
+    let release: () => void = () => {}
+    const seen = recordRequests((req, n) =>
+      n === 1 ? new Promise((resolve) => (release = () => resolve(ok(resultOf(req))))) : ok(resultOf(req)),
+    )
+    const hook = render({ file })
+    await waitFor(() => expect(seen).toHaveLength(1))
+    hook.update({ answers: answers({ description: 3 }) })
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    act(() => release())
+    await new Promise((r) => setTimeout(r, 30))
+    // the new run's two chunks; the old run never sent its second
+    expect(seen.map((r) => [r.rows[0].text, r.rows.length])).toEqual([
+      ['Shop 0', 500],
+      ['m', 500],
+      ['m', 1],
+    ])
+  })
+
+  it('a failed request is failed with no rules, and Retry asks again under a new runId', async () => {
+    const seen = recordRequests((req, n) => (n === 1 ? HttpResponse.json({ success: false, message: 'boom', code: 0 }, { status: 500 }) : ok(resultOf(req))))
+    const { result } = render()
+    await waitFor(() => expect(result.current.status).toBe('failed'))
+    expect(result.current.data).toBeUndefined()
+    act(() => result.current.retry())
+    expect(result.current.status).toBe('loading')
+    await waitFor(() => expect(result.current.status).toBe('done'))
+    expect(seen).toHaveLength(2)
+    expect(seen[1].runId).not.toBe(seen[0].runId)
+  })
+
+  it('keeps the rules when the AI failed, and offers Retry', async () => {
+    const seen = recordRequests((req) => ok(resultOf(req, { aiSkipped: 'failed' })))
+    const { result } = render()
+    await waitFor(() => expect(result.current.status).toBe('done'))
+    expect(result.current.data?.aiSkipped).toBe('failed')
+    expect(result.current.data?.byKey.get('0')?.category?.id).toBe('cat-Coffee')
+    act(() => result.current.retry())
+    await waitFor(() => expect(seen).toHaveLength(2))
+  })
+
+  it('asks nothing for accounts from a column', async () => {
+    const seen = recordRequests()
+    const { result } = render({
+      answers: answers({ account: { kind: 'column', column: 3, currencyColumn: null, currencyId: 'cur-usd', overrides: {}, currencies: {} } }),
+    })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(result.current.status).toBe('idle')
+    expect(result.current.overlay).toBeUndefined()
+    expect(seen).toHaveLength(0)
+  })
+})

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { parseCsvText } from './parse'
-import { buildUpload, prepareRows, pruneFixes, summarize } from './prepare'
-import type { PreparedRow, RowFix, WizardAnswers } from './prepare'
+import type { ClassifyRowResultDto } from '@/api/dto/imports'
+import type { Classification } from './classify'
+import { buildUpload, countsAsFailed, INITIAL_AI, prepareRows, pruneFixes, summarize } from './prepare'
+import type { ClassifyOverlay, PreparedRow, RowFix, WizardAnswers } from './prepare'
 
 function answers(overrides: Partial<WizardAnswers> = {}): WizardAnswers {
   return {
@@ -10,6 +12,7 @@ function answers(overrides: Partial<WizardAnswers> = {}): WizardAnswers {
     amount: { mode: 'single', column: 1, inColumn: null, outColumn: null, flip: false, sep: ',' },
     description: 2,
     extras: { payee: null, category: null, tag: null, labels: null, labelsSeparator: ';' },
+    ai: { ...INITIAL_AI },
     ...overrides,
   }
 }
@@ -284,5 +287,153 @@ describe('buildUpload', () => {
   it('leaves the account id of a new account to the caller', () => {
     const a = answers({ account: { kind: 'new', name: 'Bank', currencyId: 'cur' } })
     expect(buildUpload([row({})], a).fields).toEqual({ labelsSeparator: ';' })
+  })
+})
+
+const classified = (key: string, over: Partial<ClassifyRowResultDto> = {}): ClassifyRowResultDto => ({
+  key,
+  skip: false,
+  skipRuleId: null,
+  category: null,
+  payee: null,
+  tag: null,
+  labels: [],
+  ...over,
+})
+
+function overlay(rows: ClassifyRowResultDto[] | null, ai: Partial<WizardAnswers['ai']> = {}): ClassifyOverlay {
+  const result: Classification | undefined =
+    rows === null ? undefined : { byKey: new Map(rows.map((r) => [r.key, r])), aiSkipped: '', aiCapped: 0, canCreate: true }
+  return { ai: { ...INITIAL_AI, ...ai }, result }
+}
+
+// rows keyed by their index among the file's rows
+const SHOPS = 'Datum;Betrag;Text;Shop;Kat\n04.03.2026;-4,50;KAFFEE 123;Starbucks NYC;Food\n05.03.2026;-9,00;Rewe 77;Rewe Markt;\n06.03.2026;1,00;Old export;Export;\n'
+const withShop = answers({ extras: { payee: 3, category: null, tag: null, labels: null, labelsSeparator: ';' } })
+
+describe('prepareRows with a classification', () => {
+  it('leaves out a row a skip rule matched unless it is imported anyway', () => {
+    const file = parseCsvText(SHOPS)
+    const o = overlay([classified('2', { skip: true, skipRuleId: 'r1' })])
+    expect(prepareRows(file, answers(), noFixes, o)[2]).toMatchObject({ status: 'skipped', reason: 'rule_skipped' })
+    expect(prepareRows(file, answers(), new Map([[4, { importAnyway: true }]]), o)[2]).toMatchObject({ status: 'ok', reason: null })
+    expect(countsAsFailed(prepareRows(file, answers(), noFixes, o)[2])).toBe(false)
+    // without a classification, today's rows
+    expect(prepareRows(file, answers(), noFixes)[2]).toMatchObject({ status: 'ok' })
+  })
+
+  it('fills the roles the file has no column for, by id, marked by who filled them', () => {
+    const rows = prepareRows(
+      parseCsvText(SHOPS),
+      answers(),
+      noFixes,
+      overlay([
+        classified('0', {
+          category: { id: 'c1', name: 'Coffee', by: 'ai', isNew: false },
+          payee: { id: 'p1', name: 'Starbucks', by: 'rule', isNew: false },
+          tag: { id: 't1', name: 'Trip' },
+          labels: [{ id: 'l1', name: 'Home;Office' }],
+        }),
+        classified('1', { category: { id: null, name: 'Groceries', by: 'ai', isNew: true } }),
+      ]),
+    )
+    expect(rows[0]).toMatchObject({
+      category: 'Coffee',
+      categoryId: 'c1',
+      payee: 'Starbucks',
+      payeeId: 'p1',
+      tag: 'Trip',
+      tagId: 't1',
+      labels: '',
+      labelRefs: [{ id: 'l1', name: 'Home;Office' }],
+      filledBy: { category: 'ai', payee: 'rule', tag: 'rule', labels: 'rule' },
+    })
+    expect(rows[1]).toMatchObject({ category: 'Groceries', filledBy: { category: 'ai' } })
+    expect(rows[1].categoryId).toBeUndefined()
+    expect(rows[2].filledBy).toBeUndefined()
+  })
+
+  it('never touches a category column in the file', () => {
+    const a = answers({ extras: { payee: null, category: 4, tag: null, labels: null, labelsSeparator: ';' } })
+    const [first, second] = prepareRows(parseCsvText(SHOPS), a, noFixes, overlay([classified('0', { category: { id: 'c1', name: 'Coffee', by: 'rule', isNew: false } }), classified('1', { category: { id: 'c2', name: 'Groceries', by: 'rule', isNew: false } })]))
+    expect(first).toMatchObject({ category: 'Food' })
+    expect(first.categoryId).toBeUndefined()
+    expect(second.category).toBe('')
+  })
+
+  it('reads a payee column as merchant text with Match on: an unmatched row has no payee, never the raw cell', () => {
+    const file = parseCsvText(SHOPS)
+    const matched = overlay([classified('0', { payee: { id: 'p1', name: 'Starbucks', by: 'ai', isNew: false } })], { payees: true })
+    const rows = prepareRows(file, withShop, noFixes, matched)
+    expect(rows.map((r) => r.payee)).toEqual(['Starbucks', '', ''])
+    // pending or failed: rules unknown, and still no raw cell
+    expect(prepareRows(file, withShop, noFixes, overlay(null, { payees: true })).map((r) => r.payee)).toEqual(['', '', ''])
+    // Match off, or the AI not offered (masked off): the column's names, as today
+    expect(prepareRows(file, withShop, noFixes, overlay(null, { payees: false })).map((r) => r.payee)).toEqual(['Starbucks NYC', 'Rewe Markt', 'Export'])
+    expect(prepareRows(file, withShop, noFixes).map((r) => r.payee)).toEqual(['Starbucks NYC', 'Rewe Markt', 'Export'])
+  })
+})
+
+describe('pruneFixes and Import anyway', () => {
+  it('keeps Import anyway on a row that reads on its own', () => {
+    const file = parseCsvText(SHOPS)
+    const fixes = new Map<number, RowFix>([[4, { importAnyway: true }], [3, { amount: '-1', importAnyway: true }]])
+    expect([...pruneFixes(file, answers(), fixes)]).toEqual([
+      [4, { importAnyway: true }],
+      [3, { importAnyway: true }],
+    ])
+  })
+})
+
+describe('buildUpload with a classification', () => {
+  const file = parseCsvText(SHOPS)
+
+  it('sends existing entities by id and only new names by name', () => {
+    const rows = prepareRows(
+      file,
+      answers(),
+      noFixes,
+      overlay([
+        classified('0', {
+          category: { id: 'c1', name: 'Coffee', by: 'ai', isNew: false },
+          payee: { id: null, name: 'Starbucks', by: 'ai', isNew: true },
+          tag: { id: 't1', name: 'Trip' },
+          labels: [
+            { id: 'l1', name: 'Home;Office' },
+            { id: 'l2', name: 'Work' },
+          ],
+        }),
+        classified('1', { category: { id: null, name: 'Groceries', by: 'ai', isNew: true }, payee: { id: 'p2', name: 'Rewe', by: 'rule', isNew: false } }),
+      ]),
+    )
+    const upload = buildUpload(rows, answers())
+    expect(upload.header).toEqual(['date', 'amount', 'description', 'payee', 'category', 'categoryId', 'payeeId', 'tagId', 'labelIds'])
+    expect(upload.rows).toEqual([
+      ['2026-03-04', '-4.50', 'KAFFEE 123', 'Starbucks', '', 'c1', '', 't1', 'l1,l2'],
+      ['2026-03-05', '-9.00', 'Rewe 77', '', 'Groceries', '', 'p2', '', ''],
+      ['2026-03-06', '1.00', 'Old export', '', '', '', '', '', ''],
+    ])
+    expect(upload.mapping).toMatchObject({ category: 'category', payee: 'payee', tag: null, labels: null, categoryId: 'categoryId', payeeId: 'payeeId', tagId: 'tagId', labelIds: 'labelIds' })
+  })
+
+  it('sends a name a classification never made, and no id columns without ids', () => {
+    const rows = prepareRows(file, answers(), noFixes, overlay([classified('0', { category: { id: null, name: 'Ghost', by: 'ai', isNew: false } })]))
+    const upload = buildUpload(rows, answers())
+    expect(upload.header).toEqual(['date', 'amount', 'description'])
+    expect(upload.mapping).not.toHaveProperty('categoryId')
+  })
+
+  it('leaves out rows a skip rule matched, and they are not failures', () => {
+    const o = overlay([classified('1', { skip: true, skipRuleId: 'r1' })])
+    const rows = prepareRows(file, answers(), noFixes, o)
+    expect(buildUpload(rows, answers()).fileRows).toEqual([2, 4])
+    expect(rows.filter(countsAsFailed)).toEqual([])
+    expect(buildUpload(prepareRows(file, answers(), new Map([[3, { importAnyway: true }]]), o), answers()).fileRows).toEqual([2, 3, 4])
+  })
+
+  it('with Match on and the classification failed, uploads an empty payee column, not the raw text', () => {
+    const upload = buildUpload(prepareRows(file, withShop, noFixes, overlay(null, { payees: true })), withShop)
+    expect(upload.header).toContain('payee')
+    expect(upload.rows.map((r) => r[upload.header.indexOf('payee')])).toEqual(['', '', ''])
   })
 })

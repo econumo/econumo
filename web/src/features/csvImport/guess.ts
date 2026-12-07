@@ -2,7 +2,7 @@ import { detectDecimalSeparator } from './amounts'
 import { detectDateOrder, localeDateOrder } from './dates'
 import { withAccountCurrencies } from './fileCurrency'
 import type { ParsedFile } from './parse'
-import type { AccountChoice, Role, StepId, WizardAnswers } from './prepare'
+import { INITIAL_AI, type AccountChoice, type Role, type StepId, type WizardAnswers } from './prepare'
 
 // The headers an Econumo export writes: fixed English names in every UI language.
 const EXPORT_COLUMNS = {
@@ -55,6 +55,7 @@ function exportAnswers(file: ParsedFile, ctx: GuessContext): WizardAnswers {
       labels: at(EXPORT_COLUMNS.labels),
       labelsSeparator: ';',
     },
+    ai: { ...INITIAL_AI },
   }
 }
 
@@ -71,6 +72,7 @@ export function initialAnswers(file: ParsedFile, ctx: GuessContext): WizardAnswe
     amount: { mode: 'single', column: null, inColumn: null, outColumn: null, flip: false, sep: '.' },
     description: null,
     extras: { payee: null, category: null, tag: null, labels: null, labelsSeparator: ';' },
+    ai: { ...INITIAL_AI },
   }
 }
 

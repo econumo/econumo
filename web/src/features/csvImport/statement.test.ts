@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { prepareRows, type WizardAnswers } from './prepare'
+import { INITIAL_AI, prepareRows, type WizardAnswers } from './prepare'
 import { prepareStatementUpload, readsAsTable, routeFile, statementAnswers, statementKind, statementToParsed, type StatementInfo } from './statement'
 import type { CurrencyListItemDto } from '@/api/dto/currency'
 import { MAX_FILE_SIZE, parseCsvText } from './parse'
@@ -12,6 +12,7 @@ const start: WizardAnswers = {
   amount: { mode: 'dual', column: null, inColumn: 1, outColumn: 2, flip: true, sep: ',' },
   description: null,
   extras: { payee: null, category: null, tag: null, labels: null, labelsSeparator: ';' },
+  ai: { ...INITIAL_AI },
 }
 const info: StatementInfo = { kind: 'pdf', currency: 'USD', complete: true, rows: 2 }
 const cur = (over: Partial<CurrencyListItemDto>): CurrencyListItemDto => ({
