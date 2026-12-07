@@ -185,7 +185,7 @@ type PostRecurringTransactionRequest struct {
 	// create path, not here — same rule as CreateTransactionRequest.LabelIds.
 	LabelIds *[]string `json:"labelIds"`
 	// ExpectedNextPaymentAt is the occurrence the caller shows; a stored
-	// nextPaymentAt that differs refuses the post. Omitted or "" means no check.
+	// nextPaymentAt that differs refuses the post. Omitted means no check.
 	ExpectedNextPaymentAt *string `json:"expectedNextPaymentAt,omitempty"`
 }
 
@@ -237,7 +237,7 @@ type UncompleteRecurringTransactionResult struct {
 // SkipRecurringTransactionRequest is the skip-recurring-transaction body.
 type SkipRecurringTransactionRequest struct {
 	Id string `json:"id"`
-	// ExpectedNextPaymentAt: see PostRecurringTransactionRequest.
+	// ExpectedNextPaymentAt is the occurrence the caller shows; a stored nextPaymentAt that differs refuses the skip. Omitted means no check.
 	ExpectedNextPaymentAt *string `json:"expectedNextPaymentAt,omitempty"`
 }
 
@@ -247,7 +247,7 @@ func (r SkipRecurringTransactionRequest) Validate() error {
 }
 
 func expectedNextPaymentAtErrors(v *string) []errs.FieldError {
-	if v == nil || *v == "" {
+	if v == nil {
 		return nil
 	}
 	if _, err := time.Parse(datetime.Layout, *v); err != nil {

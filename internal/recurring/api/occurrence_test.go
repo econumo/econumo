@@ -77,8 +77,11 @@ func TestPost_OccurrenceCheck(t *testing.T) {
 		h := newHarness(t)
 		tok := h.token(t)
 		item := createTemplate(t, h, tok)
-		status, env := h.do(t, http.MethodPost, postRoute, tok, postWithExpected(item.ID, "0197c500-0000-7000-8000-000000000004", "2026-08-31"))
-		assertFieldError(t, status, env, "expectedNextPaymentAt", invalidDatetimeEN)
+		for i, bad := range []string{"2026-08-31", ""} {
+			opID := []string{"0197c500-0000-7000-8000-000000000004", "0197c500-0000-7000-8000-000000000014"}[i]
+			status, env := h.do(t, http.MethodPost, postRoute, tok, postWithExpected(item.ID, opID, bad))
+			assertFieldError(t, status, env, "expectedNextPaymentAt", invalidDatetimeEN)
+		}
 		if n := h.postedCount(t, item.ID); n != 0 {
 			t.Fatalf("posted transactions = %d, want 0", n)
 		}
@@ -141,8 +144,10 @@ func TestSkip_OccurrenceCheck(t *testing.T) {
 		h := newHarness(t)
 		tok := h.token(t)
 		item := createTemplate(t, h, tok)
-		status, env := h.do(t, http.MethodPost, skipRoute, tok, skipBody(item.ID, "tomorrow"))
-		assertFieldError(t, status, env, "expectedNextPaymentAt", invalidDatetimeEN)
+		for _, bad := range []string{"tomorrow", ""} {
+			status, env := h.do(t, http.MethodPost, skipRoute, tok, skipBody(item.ID, bad))
+			assertFieldError(t, status, env, "expectedNextPaymentAt", invalidDatetimeEN)
+		}
 		h.assertTemplateState(t, tok, item.ID, firstOccurrence, false)
 	})
 	t.Run("completed series", func(t *testing.T) {

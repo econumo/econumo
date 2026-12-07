@@ -21022,7 +21022,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "expectedNextPaymentAt": {
-                    "description": "ExpectedNextPaymentAt is the occurrence the caller shows; a stored\nnextPaymentAt that differs refuses the post. Omitted or \"\" means no check.",
+                    "description": "ExpectedNextPaymentAt is the occurrence the caller shows; a stored\nnextPaymentAt that differs refuses the post. Omitted means no check.",
                     "type": "string"
                 },
                 "id": {
@@ -21673,7 +21673,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "expectedNextPaymentAt": {
-                    "description": "ExpectedNextPaymentAt: see PostRecurringTransactionRequest.",
+                    "description": "ExpectedNextPaymentAt is the occurrence the caller shows; a stored nextPaymentAt that differs refuses the skip. Omitted means no check.",
                     "type": "string"
                 },
                 "id": {

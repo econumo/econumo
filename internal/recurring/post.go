@@ -82,8 +82,9 @@ func (s *Service) PostRecurringTransaction(ctx context.Context, userID vo.Id, re
 		// share-lock the category, payee and tag: a delete or merge of one of
 		// those locks it first and then cascades onto the template, so locking
 		// the template first would deadlock against it. The schedule advances
-		// from the row read under the lock, and a series completed meanwhile
-		// rolls the whole post back, the created transaction included.
+		// from the row read under the lock, and an occurrence posted or skipped
+		// meanwhile, or a series completed meanwhile, rolls the whole post back,
+		// the created transaction included.
 		if lerr := s.repo.LockRow(ctx, rtID); lerr != nil {
 			return lerr
 		}

@@ -136,7 +136,7 @@ func errOccurrenceMoved() error {
 // checkOccurrence refuses when the caller shows an occurrence other than the
 // stored one: the post or skip it meant was already done meanwhile.
 func checkOccurrence(expected *string, stored time.Time) error {
-	if expected == nil || *expected == "" || *expected == stored.Format(datetime.Layout) {
+	if expected == nil || *expected == stored.Format(datetime.Layout) {
 		return nil
 	}
 	return errOccurrenceMoved()
