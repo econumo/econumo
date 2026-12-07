@@ -64,9 +64,16 @@ function serviceWorker(): Plugin {
   }
 }
 
-// An unset variable stays `undefined` in the bundle so the callers' fallbacks apply.
-function defineValue(v: string | undefined): string {
-  return v === undefined ? 'undefined' : JSON.stringify(v)
+// Only set variables are defined: vitest copies an `import.meta.env.*` define
+// onto the env object, where a literal `undefined` would become the string
+// "undefined" and defeat the callers' fallbacks.
+function buildEnvDefines(): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const name of ['ECONUMO_VERSION', 'ECONUMO_COMMIT']) {
+    const v = process.env[name]
+    if (v !== undefined) out[`import.meta.env.`] = JSON.stringify(v)
+  }
+  return out
 }
 
 export default defineConfig({
@@ -77,10 +84,7 @@ export default defineConfig({
   // ECONUMO_ is not an env prefix: it would ship server credentials in the
   // dev shell (ECONUMO_NOTIFY_*, ECONUMO_AI_DSN) into client modules.
   envPrefix: ['VITE_', 'WEBSITE_'],
-  define: {
-    'import.meta.env.ECONUMO_VERSION': defineValue(process.env.ECONUMO_VERSION),
-    'import.meta.env.ECONUMO_COMMIT': defineValue(process.env.ECONUMO_COMMIT),
-  },
+  define: buildEnvDefines(),
   server: {
     port: 9000,
     fs: { allow: ['..'] },
