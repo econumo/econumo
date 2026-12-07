@@ -3228,6 +3228,14 @@
     }
   },
   "apps": {
+    "page": {
+      "settings": "App settings",
+      "missing": "This app isn't installed.",
+      "uninstalled": "You uninstalled this app. Install it again to open it.",
+      "install": "Install",
+      "listFailed": "Your apps couldn't be loaded.",
+      "unavailable": "Apps aren't available on this server."
+    },
     "frame": {
       "failed": "The app couldn't be opened.",
       "timeout": "The app didn't respond.",

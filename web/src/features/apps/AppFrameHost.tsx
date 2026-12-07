@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils'
 import type { AppRefusal } from './errors'
 import { createFrameController, type FrameBinding, type FrameController, type FrameControllerDeps } from './frameController'
 import { setLauncherOverride } from './launcherStore'
-import { appFrameSrc, FRAME_SANDBOX, isShellOrigin, type AppSurface, type AppTheme, type InitPayload } from './protocol'
+import { appFrameSrc, FRAME_SANDBOX, isShellOrigin, shellOrigins, type AppSurface, type AppTheme, type InitPayload } from './protocol'
 import { endAppsSession } from './session'
 import { useSessionSnapshot } from './sessionSnapshot'
 
@@ -40,16 +40,6 @@ const APP_ROUTES_KEPT = 20
 
 function surfacePathOf(app: AppDto, surface: AppSurface): string {
   return surface === 'page' ? app.page : app.settings
-}
-
-function shellOrigins(): string[] {
-  const origins = [window.location.origin]
-  try {
-    origins.push(new URL(backendHost()).origin)
-  } catch {
-    // an unparsable backend host is no origin an app could share
-  }
-  return origins
 }
 
 interface FrameInstanceProps {

@@ -3,6 +3,8 @@ import * as appsApi from '@/api/apps'
 import type { AppAccess, AppDto, AppPreviewDto, ApproveAppDto, InstallAppDto } from '@/api/dto/apps'
 import type { Id } from '@/api/types'
 import { queryKeys } from '@/app/queryKeys'
+import { RouterPage } from '@/app/router-pages'
+import { isOnboardingCompleted, useUserData } from '@/features/user/queries'
 import { toastWriteError } from '@/lib/apiError'
 import { appsAvailable } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -52,6 +54,13 @@ export function useApp(appId: Id | undefined, opts?: { fresh?: boolean }): { que
   const query = useQuery({ ...appListOptions(), refetchOnMount: opts?.fresh ? 'always' : true })
   const app = appId === undefined ? undefined : query.data?.find((a) => a.id === appId)
   return { query, app }
+}
+
+// On a phone the launcher list is `/`, except while getting started takes its
+// place there; then it is `/?menu=1`, as in ApplicationLayout.
+export function useLauncherListPath(): string {
+  const { data: user } = useUserData()
+  return user !== undefined && !isOnboardingCompleted(user) ? `${RouterPage.HOME}?menu=1` : RouterPage.HOME
 }
 
 export function usePreviewApp(): UseMutationResult<AppPreviewDto, unknown, string> {

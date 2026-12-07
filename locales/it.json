@@ -3228,6 +3228,14 @@
     }
   },
   "apps": {
+    "page": {
+      "settings": "Impostazioni dell'app",
+      "missing": "Questa app non è installata.",
+      "uninstalled": "Hai disinstallato questa app. Installala di nuovo per aprirla.",
+      "install": "Installa",
+      "listFailed": "Non è stato possibile caricare le tue app.",
+      "unavailable": "Le app non sono disponibili su questo server."
+    },
     "frame": {
       "failed": "Non è stato possibile aprire l'app.",
       "timeout": "L'app non ha risposto.",

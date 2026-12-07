@@ -1,3 +1,5 @@
+import { backendHost } from '@/lib/config'
+
 export const APP_PATH_MAX = 200
 export const LAUNCHER_TEXT_MAX = 40
 export const LAUNCHER_RAW_MAX = 1000
@@ -130,6 +132,16 @@ export function appFrameSrc(origin: string, path: string): string | null {
 
 export function isShellOrigin(origin: string, shellOrigins: readonly string[]): boolean {
   return shellOrigins.includes(origin)
+}
+
+export function shellOrigins(): string[] {
+  const origins = [window.location.origin]
+  try {
+    origins.push(new URL(backendHost()).origin)
+  } catch {
+    // an unparsable backend host is no origin an app could share
+  }
+  return origins
 }
 
 function isRecord(data: unknown): data is Record<string, unknown> {

@@ -3228,6 +3228,14 @@
     }
   },
   "apps": {
+    "page": {
+      "settings": "Paramètres de l'application",
+      "missing": "Cette application n'est pas installée.",
+      "uninstalled": "Vous avez désinstallé cette application. Installez-la à nouveau pour l'ouvrir.",
+      "install": "Installer",
+      "listFailed": "Vos applications n'ont pas pu être chargées.",
+      "unavailable": "Les applications ne sont pas disponibles sur ce serveur."
+    },
     "frame": {
       "failed": "L'application n'a pas pu être ouverte.",
       "timeout": "L'application n'a pas répondu.",

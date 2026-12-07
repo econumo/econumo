@@ -3228,6 +3228,14 @@
     }
   },
   "apps": {
+    "page": {
+      "settings": "应用设置",
+      "missing": "此应用未安装。",
+      "uninstalled": "您已卸载此应用。请重新安装后再打开。",
+      "install": "安装",
+      "listFailed": "无法加载您的应用。",
+      "unavailable": "此服务器不支持应用。"
+    },
     "frame": {
       "failed": "无法打开该应用。",
       "timeout": "该应用没有响应。",

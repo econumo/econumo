@@ -3228,6 +3228,14 @@
     }
   },
   "apps": {
+    "page": {
+      "settings": "Definições da aplicação",
+      "missing": "Esta aplicação não está instalada.",
+      "uninstalled": "Desinstalou esta aplicação. Instale-a novamente para a abrir.",
+      "install": "Instalar",
+      "listFailed": "Não foi possível carregar as suas aplicações.",
+      "unavailable": "As aplicações não estão disponíveis neste servidor."
+    },
     "frame": {
       "failed": "Não foi possível abrir a aplicação.",
       "timeout": "A aplicação não respondeu.",

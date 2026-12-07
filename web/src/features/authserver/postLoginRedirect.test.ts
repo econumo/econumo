@@ -1,5 +1,13 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { clearPostLoginRedirect, rememberPostLoginRedirect, takePostLoginRedirect } from './postLoginRedirect'
+import { RouterPage } from '@/app/router-pages'
+import { appSearchParams } from '@/features/apps/protocol'
+import { clearPostLoginRedirect, rebuildAppDeepLink, rememberPostLoginRedirect, takePostLoginRedirect } from './postLoginRedirect'
+
+const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
+
+function plant(path: string): void {
+  sessionStorage.setItem('econumo.postLoginRedirect', JSON.stringify({ path, at: Date.now() }))
+}
 
 beforeEach(() => {
   sessionStorage.clear()
@@ -37,4 +45,73 @@ test('survives corrupt storage', () => {
   expect(takePostLoginRedirect()).toBe('/')
   sessionStorage.setItem('econumo.postLoginRedirect', JSON.stringify({ path: 'https://evil.test', at: Date.now() }))
   expect(takePostLoginRedirect()).toBe('/')
+})
+
+test('remembers an app deep link with a valid p', () => {
+  rememberPostLoginRedirect(`/apps/${ID}?p=%2Fx`)
+  expect(takePostLoginRedirect()).toBe(`/apps/${ID}?p=%2Fx`)
+})
+
+test('remembers an app deep link without p', () => {
+  rememberPostLoginRedirect(`/apps/${ID}`)
+  expect(takePostLoginRedirect()).toBe(`/apps/${ID}`)
+})
+
+test.each([
+  '/apps/x',
+  `/apps/${ID}?p=%2F%2Fevil.test`,
+  `/apps/${ID}?p=%2Fa&p=%2Fb`,
+  `/apps/${ID}?q=1`,
+  `/apps/${ID}?p=%2Fx&q=1`,
+  `/apps/${ID}#x`,
+  `/apps/${ID}#`,
+  `/apps/${ID}/more`,
+  `/apps/x/../${ID}`,
+  `/apps/%2e%2e/${ID}`,
+  `/settings/apps/${ID}`,
+  `/apps/${ID}?p=%2Fa%2F..%2Fb`,
+])('does not remember %s', (path) => {
+  expect(rebuildAppDeepLink(path)).toBeNull()
+  rememberPostLoginRedirect(path)
+  expect(sessionStorage.getItem('econumo.postLoginRedirect')).toBeNull()
+  plant(path)
+  expect(takePostLoginRedirect()).toBe('/')
+})
+
+test.each([
+  `https://evil.test/apps/${ID}`,
+  `//evil.test/apps/${ID}`,
+  `/\\evil.test/apps/${ID}`,
+  `\\\\evil.test/apps/${ID}`,
+  `/\t/evil.test/apps/${ID}`,
+  `/\n/evil.test/apps/${ID}`,
+  `javascript:/apps/${ID}`,
+  `/apps/${ID}?p=%2Fx\\y`,
+  '',
+  '/',
+])('refuses %j when storing and when taking', (path) => {
+  expect(rebuildAppDeepLink(path)).toBeNull()
+  rememberPostLoginRedirect(path)
+  expect(sessionStorage.getItem('econumo.postLoginRedirect')).toBeNull()
+  plant(path)
+  expect(takePostLoginRedirect()).toBe('/')
+})
+
+test('take returns the rebuilt destination, not the stored string', () => {
+  const upper = ID.toUpperCase()
+  plant(`/apps/${upper}?p=/x`)
+  const expected = `${RouterPage.APP(upper)}?${appSearchParams('/x').toString()}`
+  expect(expected).toBe(`/apps/${upper}?p=%2Fx`)
+  expect(takePostLoginRedirect()).toBe(expected)
+})
+
+test('remember stores the rebuilt destination', () => {
+  rememberPostLoginRedirect(`/apps/${ID}?p=/x`)
+  const stored = JSON.parse(sessionStorage.getItem('econumo.postLoginRedirect') ?? '{}') as { path?: string }
+  expect(stored.path).toBe(`/apps/${ID}?p=%2Fx`)
+})
+
+test('the consent route is still remembered as before', () => {
+  rememberPostLoginRedirect('/oauth/authorize?client_id=a&redirect_uri=https%3A%2F%2Fc.test%2Fcb')
+  expect(takePostLoginRedirect()).toBe('/oauth/authorize?client_id=a&redirect_uri=https%3A%2F%2Fc.test%2Fcb')
 })

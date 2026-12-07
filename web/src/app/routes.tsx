@@ -42,6 +42,7 @@ import { BudgetPage } from '@/features/budgets/BudgetPage'
 import { ReportsPage } from '@/features/reports/ReportsPage'
 import { ConnectedAppsPage } from '@/features/authserver/ConnectedAppsPage'
 import { ConsentPage } from '@/features/authserver/ConsentPage'
+import { AppPage } from '@/features/apps/AppPage'
 import { isSimpleFINImportEnabled } from '@/lib/config'
 
 export function createRouter() {
@@ -71,6 +72,7 @@ export function createRouter() {
                 { path: '/budget', element: <BudgetPage key="budget" mode="budget" /> },
                 { path: '/plan', element: <BudgetPage key="plan" mode="plan" /> },
                 { path: '/reports', element: <ReportsPage /> },
+                { path: '/apps/:appId', element: <AppPage /> },
                 { path: '/onboarding', element: <OnboardingPage /> },
                 { path: '/settings', element: <SettingsPage /> },
                 { path: '/settings/profile', element: <ProfilePage /> },

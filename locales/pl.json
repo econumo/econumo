@@ -3228,6 +3228,14 @@
     }
   },
   "apps": {
+    "page": {
+      "settings": "Ustawienia aplikacji",
+      "missing": "Ta aplikacja nie jest zainstalowana.",
+      "uninstalled": "Odinstalowano tę aplikację. Zainstaluj ją ponownie, aby ją otworzyć.",
+      "install": "Zainstaluj",
+      "listFailed": "Nie udało się wczytać Twoich aplikacji.",
+      "unavailable": "Aplikacje nie są dostępne na tym serwerze."
+    },
     "frame": {
       "failed": "Nie udało się otworzyć aplikacji.",
       "timeout": "Aplikacja nie odpowiedziała.",
