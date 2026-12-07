@@ -665,8 +665,9 @@ func TestPostRecurringAfterTheFinalPayment(t *testing.T) {
 
 	status, resp = h.do(http.MethodPost, recurringPath, token, newKey(t), postBody(rtID, accountID, "2026-08-31 00:00:00"))
 	wantStatus(t, status, resp, http.StatusBadRequest)
-	if fields, _ := resp["errors"].(map[string]any); fields["expectedNextPaymentAt"] == nil {
-		t.Fatalf("stale occurrence errors = %v, want expectedNextPaymentAt", resp["errors"])
+	fields, _ := resp["errors"].(map[string]any)
+	if msgs, _ := fields["expectedNextPaymentAt"].([]any); len(msgs) != 1 || msgs[0] != "This payment was already posted or skipped." {
+		t.Fatalf("stale occurrence errors = %v, want the occurrence_moved message on expectedNextPaymentAt", resp["errors"])
 	}
 	for _, expected := range []string{"2026-09-30 00:00:00", ""} {
 		status, resp = h.do(http.MethodPost, recurringPath, token, newKey(t), postBody(rtID, accountID, expected))

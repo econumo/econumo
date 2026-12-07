@@ -19,6 +19,7 @@ func init() {
 			// fresh id and OwnerAccount is left as it was.
 			{Label: "create-account-ignores-body-id", Method: "POST", Path: "/api/v1/account/create-account", Auth: "owner",
 				Body: map[string]any{"id": OwnerAccount, "name": "Fresh", "icon": "wallet", "currencyId": USD, "folderId": OwnerFolder}},
+			{Label: "get-account-list-after-create", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "owner"},
 		}
 	}})
 
