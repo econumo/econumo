@@ -18066,6 +18066,9 @@ const docTemplate = `{
         "model.ConnectedAppResult": {
             "type": "object",
             "properties": {
+                "clientId": {
+                    "type": "string"
+                },
                 "clientName": {
                     "type": "string"
                 },
@@ -18074,6 +18077,9 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "isEmbeddable": {
+                    "type": "boolean"
                 },
                 "isGlobal": {
                     "type": "boolean"

@@ -52,6 +52,7 @@ func (s *Service) ListConnectedApps(ctx context.Context, userID vo.Id) ([]model.
 		out = append(out, model.ConnectedAppResult{
 			ID: r.Grant.ID.String(), ClientName: r.ClientName, RedirectHost: host, IsLoopback: loopback, IsGlobal: r.ClientIsGlobal,
 			CreatedAt: r.Grant.CreatedAt.UTC().Format(datetime.Layout), LastUsedAt: r.Grant.LastUsedAt.UTC().Format(datetime.Layout),
+			ClientID: r.Grant.ClientID.String(), IsEmbeddable: r.ClientIsEmbeddable,
 		})
 	}
 	return out, nil

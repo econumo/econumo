@@ -223,7 +223,7 @@ func TestRuntimeConfigOverrides(t *testing.T) {
 	// the dist file), so every key is present: the ones explicitly set above,
 	// plus every other key at its default (LILTAG_CONFIG_URL, LILTAG_CACHE_TTL,
 	// INSTANCE_ID, VERSION, VERSION_LABEL, VERSION_REF, PRODUCT_ANALYTICS, IMPORT_MATCHER).
-	want := `window.econumoConfig = {"AI_DECISIONS_ENABLED":false,"AI_ENABLED":false,"ALLOW_CUSTOM_API":false,"ALLOW_REGISTRATION":false,"APP_MODE":"server","BILLING_URL":"https://pay.example.test/cloud/","DESKTOP_EXECUTABLE":"","DESKTOP_MCP_URL":"","FEEDBACK":true,"IMPORT_APPLE_WALLET":true,"IMPORT_MATCHER":{"matchDays":0,"tipDays":0,"tipTolerancePct":0,"tokenMinLength":0},"IMPORT_SIMPLEFIN":true,"INSTANCE_ID":"","LILTAG_CACHE_TTL":0,"LILTAG_CONFIG_URL":"/liltag-config.json","MCP_URL":"https://econumo.example.test/mcp","PASSWORD_LOGIN":true,"PRODUCT_ANALYTICS":false,"VERSION":null,"VERSION_LABEL":null,"VERSION_REF":""};`
+	want := `window.econumoConfig = {"AI_DECISIONS_ENABLED":false,"AI_ENABLED":false,"ALLOW_CUSTOM_API":false,"ALLOW_REGISTRATION":false,"APPS":false,"APPS_USER_INSTALL":false,"APP_MODE":"server","BILLING_URL":"https://pay.example.test/cloud/","DESKTOP_EXECUTABLE":"","DESKTOP_MCP_URL":"","FEEDBACK":true,"IMPORT_APPLE_WALLET":true,"IMPORT_MATCHER":{"matchDays":0,"tipDays":0,"tipTolerancePct":0,"tokenMinLength":0},"IMPORT_SIMPLEFIN":true,"INSTANCE_ID":"","LILTAG_CACHE_TTL":0,"LILTAG_CONFIG_URL":"/liltag-config.json","MCP_URL":"https://econumo.example.test/mcp","PASSWORD_LOGIN":true,"PRODUCT_ANALYTICS":false,"VERSION":null,"VERSION_LABEL":null,"VERSION_REF":""};`
 	if !strings.Contains(body, want) {
 		t.Fatalf("config body missing %q:\n%s", want, body)
 	}
@@ -575,6 +575,32 @@ func TestServedConfig_DesktopMode(t *testing.T) {
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %s:\n%s", want, body)
+		}
+	}
+}
+
+func TestConfig_AppsFlags(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "econumo-config.js"), []byte("window.econumoConfig={};"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		deps router.Deps
+		want string
+	}{
+		{"enabled", router.Deps{AppsEnabled: true}, `"APPS":true,"APPS_USER_INSTALL":true,`},
+		{"user install off", router.Deps{AppsEnabled: true, Cfg: config.Config{AppsUserInstallDisabled: true}}, `"APPS":true,"APPS_USER_INSTALL":false,`},
+		{"disabled", router.Deps{}, `"APPS":false,"APPS_USER_INSTALL":false,`},
+	} {
+		tc.deps.SPA = os.DirFS(dir)
+		srv := httptest.NewServer(router.New(tc.deps))
+		resp := get(t, srv, http.MethodGet, "/econumo-config.js")
+		body := readBody(t, resp)
+		resp.Body.Close()
+		srv.Close()
+		if !strings.Contains(body, tc.want) {
+			t.Errorf("%s: want %s in %s", tc.name, tc.want, body)
 		}
 	}
 }

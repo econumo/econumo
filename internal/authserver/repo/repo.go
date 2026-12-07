@@ -350,7 +350,9 @@ func (r *Repo) ListUnrevokedGrants(ctx context.Context, userID vo.Id) ([]model.C
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, model.ConnectedGrant{Grant: *g, ClientName: row.Name, RedirectURIs: uris, ClientIsGlobal: row.IsGlobal})
+		out = append(out, model.ConnectedGrant{Grant: *g, ClientName: row.Name, RedirectURIs: uris, ClientIsGlobal: row.IsGlobal,
+			ClientIsEmbeddable: row.AppOrigin != nil,
+		})
 	}
 	return out, nil
 }

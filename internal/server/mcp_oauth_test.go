@@ -329,3 +329,18 @@ func TestMCPOAuth_DisabledStopsAdmittingIssuedOAuthTokens(t *testing.T) {
 		t.Fatalf("a PAT must keep working with oauth off: %d %v", status, out)
 	}
 }
+
+func TestApps_ServedConfigFlags(t *testing.T) {
+	for _, tc := range []struct{ appURL, want string }{
+		{"https://econumo.example.test/", `"APPS":true,"APPS_USER_INSTALL":true,`},
+		{"", `"APPS":false,"APPS_USER_INSTALL":false,`},
+		{"http://econumo.lan", `"APPS":false,"APPS_USER_INSTALL":false,`},
+	} {
+		h := buildOAuthTestAPI(t, tc.appURL)
+		resp := oauthDo(t, h, "GET", "/econumo-config.js", "")
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != 200 || !strings.Contains(string(body), tc.want) {
+			t.Errorf("appURL %q: %d, want %s in %s", tc.appURL, resp.StatusCode, tc.want, body)
+		}
+	}
+}

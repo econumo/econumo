@@ -77,6 +77,8 @@ type ConnectedAppResult struct {
 	IsGlobal     bool   `json:"isGlobal"`
 	CreatedAt    string `json:"createdAt"`
 	LastUsedAt   string `json:"lastUsedAt"`
+	ClientID     string `json:"clientId"`
+	IsEmbeddable bool   `json:"isEmbeddable"`
 }
 
 type RevokeConnectedAppRequest struct {

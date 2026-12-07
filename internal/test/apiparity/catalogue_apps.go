@@ -81,6 +81,7 @@ func init() {
 				Body: map[string]any{"text": "Dinner tonight"}},
 			{Label: "err:set-app-launcher-too-long", Method: "POST", Path: base + "set-app-launcher", Auth: "appwrite",
 				Body: map[string]any{"text": strings.Repeat("a", 41)}},
+			{Label: "get-connected-app-list", Method: "GET", Path: base + "get-connected-app-list", Auth: "owner"},
 		}
 	}})
 

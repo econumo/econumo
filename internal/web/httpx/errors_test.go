@@ -272,3 +272,61 @@ func TestWriteErrorAccessDeniedWithoutCodeKeepsLiteral(t *testing.T) {
 		t.Errorf("code-less 403 must keep its literal message: %s", rec.Body.String())
 	}
 }
+
+func writeErrorBody(t *testing.T, wrap bool, err error) *httptest.ResponseRecorder {
+	t.Helper()
+	var h http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		WriteError(r.Context(), w, err)
+	})
+	if wrap {
+		h = WithMessageCode(h)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/", nil))
+	return rec
+}
+
+func notApprovedErr() error {
+	return &errs.ValidationError{Msg: "This app needs your approval before it can open.", MsgCode: errs.CodeAuthServerAppNotApproved}
+}
+
+func TestWriteError_MessageCodeUnderWithMessageCode(t *testing.T) {
+	rec := writeErrorBody(t, true, notApprovedErr())
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status %d", rec.Code)
+	}
+	want := `{"success":false,"message":"This app needs your approval before it can open.","code":400,"errors":{},"messageCode":"authserver.app_not_approved"}` + "\n"
+	if rec.Body.String() != want {
+		t.Fatalf("body %s", rec.Body.String())
+	}
+}
+
+func TestWriteError_NoMessageCodeWithoutWrapper(t *testing.T) {
+	rec := writeErrorBody(t, false, notApprovedErr())
+	want := `{"success":false,"message":"This app needs your approval before it can open.","code":400,"errors":{}}` + "\n"
+	if rec.Body.String() != want {
+		t.Fatalf("body %s", rec.Body.String())
+	}
+}
+
+func TestWriteError_NoMessageCodeForFieldErrors(t *testing.T) {
+	rec := writeErrorBody(t, true, &errs.ValidationError{
+		Msg: "x", MsgCode: errs.CodeAuthServerAppNotApproved,
+		Fields: []errs.FieldError{{Key: "url", Message: "Bad"}},
+	})
+	if strings.Contains(rec.Body.String(), "messageCode") || !strings.Contains(rec.Body.String(), `"message":"Form validation error"`) {
+		t.Fatalf("body %s", rec.Body.String())
+	}
+}
+
+func TestWriteError_NoMessageCodeOn401And429(t *testing.T) {
+	for _, err := range []error{
+		&errs.UnauthorizedError{Msg: "Invalid access token"},
+		&errs.TooManyRequestsError{Msg: "Too many attempts. Try again later."},
+	} {
+		rec := writeErrorBody(t, true, err)
+		if strings.Contains(rec.Body.String(), "messageCode") {
+			t.Fatalf("%T: body %s", err, rec.Body.String())
+		}
+	}
+}

@@ -4587,13 +4587,13 @@ the `/oauth/token` exchange. There is no app UI in this release.
 - [ ] `app:register Notes --app-url https://<app>:0443` stores the origin
       `https://<app>` (no port), and the app's CORS preflight and code exchange
       work.
-- [ ] With `ECONUMO_APPS_USER_INSTALL` unset, `POST /api/v1/authserver/preview-app`
+- [ ] With `ECONUMO_APPS_USER_INSTALL=false`, `POST /api/v1/authserver/preview-app`
       answers "Installing apps by address is not available on this server.";
-      with it `true`, an address on a private network (for example
+      with it unset (on by default), an address on a private network (for example
       `https://192.168.1.10`) answers "Econumo couldn't load this app. Check the
       address and try again." and no request reaches that host.
 - [ ] Install an app by address with `ECONUMO_APPS_USER_INSTALL=true` and get
-      its token, then restart with the variable unset: `get-app-list` lists only
+      its token, then restart with it `false`: `get-app-list` lists only
       the official apps; `approve-app`, `issue-app-code` and `update-app` for it
       answer "App not found."; its token answers 401 "Invalid access token"; a
       CORS preflight from its origin gets no `Access-Control-Allow-Origin`;

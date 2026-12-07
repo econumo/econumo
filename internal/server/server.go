@@ -782,6 +782,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	return router.New(router.Deps{
 		Cfg:                cfg,
 		MCPURL:             mcpURL,
+		AppsEnabled:        authSrv.Enabled(),
 		DB:                 pinger{db},
 		RegisterAPI:        registerAPI,
 		SupportedLanguages: i18n.Supported,

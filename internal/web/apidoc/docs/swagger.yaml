@@ -797,12 +797,16 @@ definitions:
     type: object
   model.ConnectedAppResult:
     properties:
+      clientId:
+        type: string
       clientName:
         type: string
       createdAt:
         type: string
       id:
         type: string
+      isEmbeddable:
+        type: boolean
       isGlobal:
         type: boolean
       isLoopback:

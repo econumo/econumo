@@ -131,6 +131,10 @@ type Deps struct {
 	// Connected apps UI instead of advertising an address that cannot work.
 	MCPURL string
 
+	// AppsEnabled is merged as APPS (the OAuth server is enabled), and with
+	// user install on as APPS_USER_INSTALL.
+	AppsEnabled bool
+
 	// AppOrigins are the origins of embeddable apps, which get the CORS answer
 	// of a configured ECONUMO_CORS_ALLOW_ORIGIN entry on /api/v1/. Nil = none.
 	AppOrigins middleware.OriginSet
@@ -265,6 +269,8 @@ func New(deps Deps) http.Handler {
 		// Desktop mode has no network address an iPhone could post to.
 		"IMPORT_APPLE_WALLET": !deps.Cfg.AppleWalletDisabled,
 		"APP_MODE":            appMode,
+		"APPS":                deps.AppsEnabled,
+		"APPS_USER_INSTALL":   deps.AppsEnabled && !deps.Cfg.AppsUserInstallDisabled,
 		// The desktop app's own loopback MCP endpoint (the OAuth server's
 		// MCP_URL stays empty there) and the binary path MCP clients launch.
 		"DESKTOP_MCP_URL":    desktopMCPURL,

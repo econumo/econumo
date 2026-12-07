@@ -355,7 +355,7 @@ the quick-start subset. Non-obvious points:
   one boot WARN, `decision_model` refused). Unset = AI off.
 - `ECONUMO_IMPORT_SIMPLEFIN` (default on) switches the SimpleFIN provider; Apple Wallet import
   is always on. `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS` lifts the SimpleFIN SSRF guard.
-- `ECONUMO_APPS_USER_INSTALL` (default off in this release) lets users install apps by
+- `ECONUMO_APPS_USER_INSTALL` (default on) lets users install apps by
   address (at most 50 each, `authserver.too_many_apps`); stored inverted as
   `AppsUserInstallDisabled`, so a zero `config.Config` (tests, apiparity) has it on. Off
   leaves only global apps: an app installed by address is kept but unlisted, not approvable,

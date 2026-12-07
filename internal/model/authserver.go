@@ -56,8 +56,9 @@ func (g *OAuthGrant) IsLive(now time.Time) bool { return g.RevokedAt == nil && g
 
 // ConnectedGrant is a grant joined with its client, for the Settings list.
 type ConnectedGrant struct {
-	Grant          OAuthGrant
-	ClientName     string
-	RedirectURIs   []string
-	ClientIsGlobal bool
+	Grant              OAuthGrant
+	ClientName         string
+	RedirectURIs       []string
+	ClientIsGlobal     bool
+	ClientIsEmbeddable bool
 }

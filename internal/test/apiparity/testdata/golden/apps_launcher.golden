@@ -10,3 +10,6 @@
 == err:set-app-launcher-too-long POST /api/v1/authserver/set-app-launcher [appwrite] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"text":["This value is too long."]}}
 
+== get-connected-app-list GET /api/v1/authserver/get-connected-app-list [owner] -> 200
+{"success":true,"message":"","data":[{"id":"e2000000-0000-0000-0000-000000000002","clientName":"Notes","redirectHost":"notes.example.test","isLoopback":false,"isGlobal":true,"createdAt":"<datetime>","lastUsedAt":"<datetime>","clientId":"e1000000-0000-0000-0000-000000000003","isEmbeddable":true},{"id":"e2000000-0000-0000-0000-000000000001","clientName":"Claude","redirectHost":"claude.ai","isLoopback":false,"isGlobal":false,"createdAt":"<datetime>","lastUsedAt":"<datetime>","clientId":"e1000000-0000-0000-0000-000000000001","isEmbeddable":false}]}
+

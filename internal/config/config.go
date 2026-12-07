@@ -328,7 +328,7 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	c.SimpleFINDisabled = !simpleFIN
-	appsUserInstall, err := getBoolStrict("ECONUMO_APPS_USER_INSTALL", false)
+	appsUserInstall, err := getBoolStrict("ECONUMO_APPS_USER_INSTALL", true)
 	if err != nil {
 		return Config{}, err
 	}
