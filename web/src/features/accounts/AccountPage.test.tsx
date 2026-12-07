@@ -769,7 +769,10 @@ it('anchors on the asked-for day offline without waiting for a sync', async () =
     amount: '120.00', amountRecipient: '120.00', categoryId: 'cat-food', description: 'electricity',
     payeeId: null, tagId: null, date: '2099-12-12 00:00:00', recurringId: null,
   }
-  const { router } = renderPageWithRouter('/account/a1', [future, ...fixtureTransactions])
+  // a later payment puts another month above the asked-for one, so an
+  // unanchored list (which reads the topmost month) is told apart
+  const later = { ...future, id: 't-later', description: 'rent', date: '2100-01-20 00:00:00' }
+  const { router } = renderPageWithRouter('/account/a1', [later, future, ...fixtureTransactions])
   await screen.findByTestId('tx-t-future')
   await act(() => router.navigate('/'))
   await screen.findByText('HOME')
@@ -777,5 +780,32 @@ it('anchors on the asked-for day offline without waiting for a sync', async () =
   onTestFinished(() => act(() => onlineManager.setOnline(true)))
   await act(() => router.navigate('/account/a1', { state: { date: '2099-12-12' } }))
   await screen.findByTestId('tx-t-future')
-  expect(await within(screen.getByRole('banner')).findByRole('button', { name: 'Jump to month' })).toHaveTextContent('December 2099')
+  await waitFor(() =>
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Jump to month' })).toHaveTextContent('December 2099'),
+  )
+})
+
+it('anchors on the asked-for day when the connection drops during the sync', async () => {
+  mockViewport(false)
+  const future = {
+    id: 't-future', author: fixtureOwner, type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: '120.00', amountRecipient: '120.00', categoryId: 'cat-food', description: 'electricity',
+    payeeId: null, tagId: null, date: '2099-12-12 00:00:00', recurringId: null,
+  }
+  const later = { ...future, id: 't-later', description: 'rent', date: '2100-01-20 00:00:00' }
+  const { router } = renderPageWithRouter('/account/a1', [later, future, ...fixtureTransactions])
+  await screen.findByTestId('tx-t-future')
+  await act(() => router.navigate('/'))
+  await screen.findByText('HOME')
+  // the account list never answers, so the sync is still running when the
+  // connection drops
+  server.use(http.get('*/api/v1/account/get-account-list', () => new Promise<never>(() => {})))
+  await act(() => router.navigate('/account/a1', { state: { date: '2099-12-12' } }))
+  await screen.findByTestId('tx-t-future')
+  expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Jump to month' })).toHaveTextContent('January 2100')
+  act(() => onlineManager.setOnline(false))
+  onTestFinished(() => act(() => onlineManager.setOnline(true)))
+  await waitFor(() =>
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Jump to month' })).toHaveTextContent('December 2099'),
+  )
 })

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { onlineManager, useQueryClient } from '@tanstack/react-query'
 import { formatDate } from '@/lib/datetime'
 import { ChevronLeft, GripVertical, MoreVertical, Plus, Settings2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -112,14 +112,22 @@ export function AccountPage() {
   useEffect(() => {
     if (!targetKey) return
     let live = true
+    const synced = () => {
+      if (live) setSyncedFor(targetKey)
+    }
     // the sync compares stored revisions with the account list's, so that list
     // must be reread too, not taken from a still-fresh cache
     void queryClient.invalidateQueries({ queryKey: queryKeys.accounts, exact: true, refetchType: 'none' })
-    void queryClient.refetchQueries({ queryKey: queryKeys.transactions, exact: true }).finally(() => {
-      if (live) setSyncedFor(targetKey)
+    void queryClient.refetchQueries({ queryKey: queryKeys.transactions, exact: true }).finally(synced)
+    // offline the refetch is paused and settles only once back online, so the
+    // cached rows are all there is to aim at
+    if (!onlineManager.isOnline() || queryClient.getQueryState(queryKeys.transactions)?.fetchStatus === 'paused') synced()
+    const unsubscribe = onlineManager.subscribe((online) => {
+      if (!online) synced()
     })
     return () => {
       live = false
+      unsubscribe()
     }
   }, [targetKey, queryClient])
   const historyReady = recurringList !== undefined && (!targetKey || syncedFor === targetKey)
