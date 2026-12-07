@@ -606,7 +606,9 @@
         "by_ai": "{count} 笔由 AI",
         "rule_mark": "由您的规则设置",
         "import_anyway": "仍然导入",
-        "skip_again": "重新跳过"
+        "skip_again": "重新跳过",
+        "edited": "已编辑",
+        "keep_account": "保留此行的账户（{name}）"
       },
       "skipped": {
         "no_date": "没有可识别的日期",

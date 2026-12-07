@@ -1,7 +1,7 @@
 import type { ClassifyAiSkipped, ClassifyBy, ClassifyRowInputDto, ClassifyRowResultDto, ClassifyRowsRequestDto, ClassifyRowsResultDto } from '@/api/dto/imports'
 import { isNegative } from '@/lib/decimal'
 import type { ParsedFile } from './parse'
-import { classifyKey, isBlankRow, prepareRows, type AiChoices, type PreparedRow, type RowFix, type WizardAnswers } from './prepare'
+import { classifyKey, isBlankRow, prepareRows, withoutEdits, type AiChoices, type PreparedRow, type RowFix, type WizardAnswers } from './prepare'
 
 /** what the import may ask for: rules once the file goes into one account, the AI when the
     user allows it, new names when the user may add to the account owner's lists */
@@ -59,7 +59,8 @@ const runes = (s: string, max: number) => {
 const encodedSize = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length
 
 /** The requests that classify the file's readable rows, keyed by their index among the file's
-    rows. Only a row's type and texts go: never its amount or date. [] when no row has text. */
+    rows. Only a row's type and texts go: never its amount or date. [] when no row has text.
+    A row's edit is applied over the answer later, so an edited row is asked like any other. */
 export function classifyChunks(
   file: ParsedFile,
   answers: WizardAnswers,
@@ -70,7 +71,8 @@ export function classifyChunks(
   const ai = effectiveAi(answers, offered)
   const indices = file.rows.flatMap((row, i) => (isBlankRow(row) ? [] : [i]))
   const inputs: ClassifyRowInputDto[] = []
-  prepareRows(file, answers, fixes).forEach((row, k) => {
+  // the rows as the file reads them: an edit changes no request, and the user's own values never reach the server here
+  prepareRows(file, answers, withoutEdits(fixes)).forEach((row, k) => {
     if (row.status !== 'ok' || row.amount === null) return
     const text = runes(row.description, MAX_TEXT)
     // the rules match the payee field on it whatever the AI is asked; the server reads it as merchant text

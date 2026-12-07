@@ -606,7 +606,9 @@
         "by_ai": "{count} durch KI",
         "rule_mark": "Durch Ihre Regel festgelegt",
         "import_anyway": "Trotzdem importieren",
-        "skip_again": "Wieder überspringen"
+        "skip_again": "Wieder überspringen",
+        "edited": "Bearbeitet",
+        "keep_account": "Konto dieser Zeile behalten ({name})"
       },
       "skipped": {
         "no_date": "Kein lesbares Datum",

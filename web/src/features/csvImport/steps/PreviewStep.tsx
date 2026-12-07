@@ -1,5 +1,4 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
 import { ListChecks, Loader2, Sparkles } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ClassifyBy } from '@/api/dto/imports'
@@ -9,6 +8,8 @@ import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAccounts } from '@/features/accounts/queries'
+import { useCategories, useLabels, usePayees, useTags } from '@/features/classifications/queries'
+import { TransactionForm, type DraftOptions } from '@/features/transactions/TransactionDialog'
 import { useUserData } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { pluralPick } from '@/lib/plural'
@@ -17,9 +18,10 @@ import { cn } from '@/lib/utils'
 import { formatDay, formatShortDay, formatSigned, useAccountView, type AccountView } from '../accountView'
 import { parseAmountCell, type DecimalSeparator } from '../amounts'
 import { filledCounts } from '../classify'
-import { summarize, type PreparedRow, type RowFix, type StepId } from '../prepare'
-import { existingCodes, nameKey, writableAccounts, type LoadedWizardState, type StepBodyProps } from '../wizard'
-import { useNameResolution, type NameInFile, type ResolvedNames } from '../ownerLists'
+import { compactFix, summarize, type PreparedRow, type RowFix } from '../prepare'
+import { draftOfRow, mergeRowEdit, proposedNames, type EditLists } from '../rowEdit'
+import { goesToImportAccount, nameKey, writableAccounts, type LoadedWizardState, type StepBodyProps } from '../wizard'
+import { useNameResolution, useRowOwner, type NameInFile, type ResolvedNames } from '../ownerLists'
 
 // rows shown before "show more"; rows that will be left out are always shown, so none needs hunting for
 const PAGE = 100
@@ -45,85 +47,73 @@ function Pending({ className }: { className?: string }) {
   return <Skeleton aria-hidden data-pending className={cn('inline-block h-3 w-14 align-middle motion-reduce:animate-none', className)} />
 }
 
-/** a value in the list that opens the step that shapes it */
-function StepLink({ step, goTo, className, label, children }: { step: StepId; goTo: (step: StepId) => void; className?: string; label?: string; children: ReactNode }) {
-  return (
-    <button type="button" aria-label={label} onClick={() => goTo(step)} className={cn('min-w-0 cursor-pointer text-left underline-offset-2 hover:underline', className)}>
-      {children}
-    </button>
-  )
-}
-
-function TransactionRow({ row, names, account, perRow, goTo, setFix, pending }: {
+function TransactionRow({ row, names, account, perRow, onEdit, setFix, pending }: {
   row: PreparedRow
   /** what of the row's names lands: a name the import leaves out is not shown */
   names: ResolvedNames | undefined
   account: AccountView
   perRow: boolean
-  goTo: (step: StepId) => void
+  /** opens the row editor */
+  onEdit: () => void
   setFix: SetFix
   /** the classification is running: an empty payee or category may still be filled in */
   pending: boolean
 }) {
   const { t, i18n } = useTranslation()
-  // back under the skip rule; a typed date or amount stays
-  const skipAgain = () =>
-    setFix((fix) => {
-      if (fix === undefined || fix === 'skip') return fix
-      const rest = { ...fix }
-      delete rest.importAnyway
-      return rest.date || rest.amount ? rest : undefined
-    })
+  // back under the skip rule; a typed date or amount and the row's edit stay
+  const skipAgain = () => setFix((fix) => (fix === undefined || fix === 'skip' ? fix : compactFix({ ...fix, importAnyway: false })))
   const signed = row.amount === null ? null : formatSigned(row.amount, account.currency)
-  // each value opens the step that shapes it
-  const details: { step: StepId; text: string; by?: ClassifyBy; pending?: boolean }[] = [
-    ...(perRow && account.name ? [{ step: 'account' as const, text: account.name }] : []),
+  const details: { text: string; by?: ClassifyBy; pending?: boolean }[] = [
+    // a row moved to another account says where it goes
+    ...((perRow || row.accountId) && account.name ? [{ text: account.name }] : []),
     ...(names
       ? [
-          { step: 'payee' as const, text: names.payee, by: row.filledBy?.payee, pending: pending && names.payee === '' },
-          { step: 'category' as const, text: names.category, by: row.filledBy?.category, pending: pending && names.category === '' },
-          { step: 'extras' as const, text: names.tag, by: row.filledBy?.tag },
-          ...names.labels.map((text) => ({ step: 'extras' as const, text, by: row.filledBy?.labels })),
+          { text: names.payee, by: row.filledBy?.payee, pending: pending && names.payee === '' && !row.edited },
+          { text: names.category, by: row.filledBy?.category, pending: pending && names.category === '' && !row.edited },
+          { text: names.tag, by: row.filledBy?.tag },
+          ...names.labels.map((text) => ({ text, by: row.filledBy?.labels })),
         ]
       : []),
   ].filter((d) => d.text !== '' || d.pending)
   const fullDate = row.date === null ? '' : [formatDay(row.date, i18n.language), row.time].filter(Boolean).join(' ')
   return (
-    <li className="flex items-center gap-3 border-b border-border px-3 py-2.5 last:border-0" title={row.raw}>
-      <StepLink step="date" goTo={goTo} label={fullDate} className="w-14 shrink-0 text-xs whitespace-nowrap text-muted-foreground">
-        {row.date === null ? null : formatShortDay(row.date, i18n.language)}
-      </StepLink>
-      <div className="flex min-w-0 flex-1 flex-col items-start">
-        <StepLink step="description" goTo={goTo} className="max-w-full truncate text-sm">
-          {row.description || <span className="text-muted-foreground">{t('transactions.import_wizard.preview.no_description')}</span>}
-        </StepLink>
-        {details.length > 0 ? (
-          <span className="block max-w-full truncate text-xs text-muted-foreground">
-            {details.map((d, i) => (
-              <span key={i}>
-                {i > 0 ? ' · ' : null}
-                {d.pending ? (
-                  <Pending />
-                ) : (
-                  <StepLink step={d.step} goTo={goTo} className="inline">
-                    {d.text}
-                  </StepLink>
-                )}
-                <FilledMark by={d.by} />
-              </span>
-            ))}
+    <li className="flex items-center border-b border-border last:border-0" title={row.raw}>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={onEdit}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2.5 text-left hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+      >
+        <span title={fullDate} className="w-14 shrink-0 text-xs whitespace-nowrap text-muted-foreground">
+          {row.date === null ? null : formatShortDay(row.date, i18n.language)}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col items-start">
+          <span className="flex max-w-full items-center gap-1.5">
+            <span className="truncate text-sm">
+              {row.description || <span className="text-muted-foreground">{t('transactions.import_wizard.preview.no_description')}</span>}
+            </span>
+            {row.edited ? (
+              <span className="shrink-0 rounded-md bg-muted px-1.5 text-xs text-muted-foreground">{t('transactions.import_wizard.preview.edited')}</span>
+            ) : null}
           </span>
-        ) : null}
-      </div>
+          {details.length > 0 ? (
+            <span className="block max-w-full truncate text-xs text-muted-foreground">
+              {details.map((d, i) => (
+                <span key={i}>
+                  {i > 0 ? ' · ' : null}
+                  {d.pending ? <Pending /> : d.text}
+                  <FilledMark by={d.by} />
+                </span>
+              ))}
+            </span>
+          ) : null}
+        </span>
+        {signed ? <span className={cn('shrink-0 text-sm tabular-nums', signed.income && 'text-income')}>{signed.text}</span> : null}
+      </button>
       {row.importedAnyway ? (
-        <Button type="button" variant="ghost" className="h-8 shrink-0 px-2 text-xs" onClick={skipAgain}>
+        <Button type="button" variant="ghost" className="mr-2 h-8 shrink-0 px-2 text-xs" onClick={skipAgain}>
           {t('transactions.import_wizard.preview.skip_again')}
         </Button>
-      ) : null}
-      {signed ? (
-        <StepLink step="amount" goTo={goTo} className={cn('shrink-0 text-sm tabular-nums', signed.income && 'text-income')}>
-          {signed.text}
-        </StepLink>
       ) : null}
     </li>
   )
@@ -170,11 +160,7 @@ function AmountFix({ sep, onSave }: { sep: DecimalSeparator; onSave: (amount: st
 function ProblemRow({ row, sep, setFix }: { row: PreparedRow; sep: DecimalSeparator; setFix: SetFix }) {
   const { t } = useTranslation()
   const dateId = useId()
-  const typed = (patch: { date?: string; amount?: string }) =>
-    setFix((fix) => {
-      const next = { ...(fix === 'skip' ? {} : fix), ...patch }
-      return next.date || next.amount ? next : undefined
-    })
+  const typed = (patch: { date?: string; amount?: string }) => setFix((fix) => compactFix({ ...(fix === 'skip' ? {} : fix), ...patch }))
   const canFix = row.reason === 'no_date' || row.reason === 'no_amount'
   // the row's typed date or amount stays: only the skip rule is overridden
   const importAnyway = () => setFix((fix) => ({ ...(fix === 'skip' || fix === undefined ? {} : fix), importAnyway: true }))
@@ -311,6 +297,8 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
   const { rows, answers } = state
   const accountView = useAccountView(answers)
   const resolution = useNameResolution(rows, answers)
+  const ownerOf = useRowOwner(answers)
+  const [editing, setEditing] = useState<number | null>(null)
   const summary = useMemo(() => summarize(rows), [rows])
   const [limit, setLimit] = useState(PAGE)
   const perRow = answers.account?.kind === 'column'
@@ -322,7 +310,7 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
     return [...ok, ...rows.filter((row) => row.status !== 'ok')]
   }, [rows])
   const visible = useMemo(() => ordered.filter((row, i) => i < limit || row.status === 'skipped'), [ordered, limit])
-  const existingNames = useMemo(() => existingCodes(writableAccounts(accounts, user?.id)), [accounts, user?.id])
+  const writable = useMemo(() => writableAccounts(accounts, user?.id), [accounts, user?.id])
   const count = summary.total - summary.skipped
 
   const setFix = (fileRow: number): SetFix => (update) =>
@@ -350,13 +338,24 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
     return { label, value: String(names.length), note }
   }
   // the accounts the import lands in; a single answer is one account, a column names one per distinct name
+  // a row the user moved counts the account it goes to; the import's own account counts while a row still goes there
   const accountNames: Pick<NameInFile, 'outcome'>[] = (() => {
     const choice = answers.account
-    if (choice?.kind === 'new') return [{ outcome: 'new' }]
-    if (choice?.kind === 'existing') return [{ outcome: 'existing' }]
-    if (choice?.kind !== 'column') return []
-    const keys = new Set(rows.flatMap((row) => (row.status === 'ok' && row.account !== null ? [nameKey(row.account)] : [])))
-    return [...keys].map((key) => ({ outcome: existingNames.has(key) ? 'existing' : 'new' }) as const)
+    const outcomes = new Map<string, NameInFile['outcome']>()
+    const home = !rows.some((row) => row.status === 'ok' && row.accountId) || rows.some(goesToImportAccount)
+    if (choice?.kind === 'new' && home) outcomes.set('new', 'new')
+    if (choice?.kind === 'existing' && home) outcomes.set(choice.accountId, 'existing')
+    for (const row of rows) {
+      if (row.status !== 'ok') continue
+      if (row.accountId) outcomes.set(row.accountId, 'existing')
+      else if (choice?.kind === 'column' && row.account !== null) {
+        const key = nameKey(row.account)
+        const found = writable.find((a) => nameKey(a.name) === key)
+        if (found) outcomes.set(found.id, 'existing')
+        else outcomes.set(`name:${key}`, 'new')
+      }
+    }
+    return [...outcomes.values()].map((outcome) => ({ outcome }))
   })()
   const classifying = state.classify?.status === 'loading'
   const tiles: { label: string; value: string; note?: string; pending?: boolean }[] = [
@@ -414,7 +413,7 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
                 names={resolution.byRow.get(row.fileRow)}
                 account={accountView(row)}
                 perRow={perRow}
-                goTo={goTo}
+                onEdit={() => setEditing(row.fileRow)}
                 setFix={setFix(row.fileRow)}
                 pending={classifying}
               />
@@ -433,6 +432,75 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
       <button type="button" className="self-start text-sm text-primary underline-offset-2 hover:underline" onClick={looksWrong}>
         {t('transactions.import_wizard.preview.looks_wrong')}
       </button>
+      {editing !== null ? (
+        // keyed by the row: the form reads its starting values once, and a date edit that moves the row keeps it open
+        <RowEditor
+          key={editing}
+          row={rows.find((row) => row.fileRow === editing && row.status === 'ok')}
+          rows={rows}
+          resolution={resolution.byRow}
+          state={state}
+          ownerOf={ownerOf}
+          keepLabel={(row) => accountView({ ...row, accountId: undefined }).name}
+          setFix={setFix(editing)}
+          onDone={() => setEditing(null)}
+        />
+      ) : null}
     </div>
   )
+}
+
+function RowEditor({ row, rows, resolution, state, ownerOf, keepLabel, setFix, onDone }: {
+  row: PreparedRow | undefined
+  rows: PreparedRow[]
+  resolution: ReadonlyMap<number, ResolvedNames>
+  state: LoadedWizardState
+  ownerOf: ReturnType<typeof useRowOwner>
+  keepLabel: (row: PreparedRow) => string | null
+  setFix: SetFix
+  onDone: () => void
+}) {
+  const { t } = useTranslation()
+  const { data: user } = useUserData()
+  const { data: accounts = [] } = useAccounts()
+  const { data: categories = [] } = useCategories()
+  const { data: payees = [] } = usePayees()
+  const { data: tags = [] } = useTags()
+  const { data: labels = [] } = useLabels()
+  const lists: EditLists = useMemo(() => ({ categories, payees, tags, labels }), [categories, payees, tags, labels])
+  const fix = state.fixes.get(row?.fileRow ?? -1)
+  const edit = fix === undefined || fix === 'skip' ? undefined : fix.edit
+  // read once, as the form reads its values once
+  const [draft] = useState<DraftOptions | null>(() => {
+    if (!row) return null
+    const initial = draftOfRow(row, resolution.get(row.fileRow), ownerOf(row).ownerId, lists)
+    const home = { ...row, accountId: undefined }
+    const homeOwner = ownerOf(home)
+    return {
+      initial,
+      accounts: writableAccounts(accounts, user?.id),
+      keepAccount: {
+        label: t('transactions.import_wizard.preview.keep_account', { name: keepLabel(home) ?? '' }),
+        ownerUserId: homeOwner.ownerId,
+        canCreate: !homeOwner.readOnly,
+      },
+      lists,
+      proposed: proposedNames(rows, resolution, state.answers.extras.labelsSeparator),
+      onSave: (values) => {
+        const merged = mergeRowEdit(edit, initial, values, lists)
+        if (!merged.changed) return
+        setFix((current) => compactFix({ ...(current === undefined || current === 'skip' ? {} : current), edit: merged.edit }))
+        trackEvent(METRICS.TRANSACTION_IMPORT_ROW_EDIT)
+      },
+      onUndo: edit
+        ? () => setFix((current) => (current === undefined || current === 'skip' ? current : compactFix({ ...current, edit: undefined })))
+        : undefined,
+    }
+  })
+  // the row is no longer one that will be imported (an answer changed under it): nothing to edit
+  useEffect(() => {
+    if (!draft) onDone()
+  }, [draft, onDone])
+  if (!draft) return null
+  return <TransactionForm params={{}} onDone={onDone} draft={draft} />
 }

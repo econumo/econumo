@@ -206,11 +206,15 @@ export function newAccountFolderId(folders: FolderDto[] | undefined): string | n
   return ordered.find((f) => f.isVisible === 1)?.id ?? null
 }
 
-/** whether importing makes an account: a new one, or a name on imported rows the user has no account by */
+/** a row that lands where the import's account answer sends it: imported, and not moved to another account by the user */
+export const goesToImportAccount = (row: PreparedRow) => row.status === 'ok' && !row.accountId
+
+/** whether importing makes an account: a new one, or a name on imported rows the user has no account by;
+    rows the user moved to an existing account need none */
 export function makesAccount(answers: WizardAnswers, rows: PreparedRow[], existing: ReadonlySet<string>): boolean {
-  if (answers.account?.kind === 'new') return true
+  if (answers.account?.kind === 'new') return rows.some(goesToImportAccount)
   if (answers.account?.kind !== 'column') return false
-  return rows.some((row) => row.status === 'ok' && row.account !== null && !existing.has(nameKey(row.account)))
+  return rows.some((row) => goesToImportAccount(row) && row.account !== null && !existing.has(nameKey(row.account)))
 }
 
 // The open step stays listed: Extra details losing its last free column while it is open

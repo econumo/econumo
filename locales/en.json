@@ -606,7 +606,9 @@
         "by_ai": "{count} by AI",
         "rule_mark": "Set by your rule",
         "import_anyway": "Import anyway",
-        "skip_again": "Skip again"
+        "skip_again": "Skip again",
+        "edited": "Edited",
+        "keep_account": "Keep this row’s account ({name})"
       },
       "skipped": {
         "no_date": "No readable date",

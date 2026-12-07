@@ -37,6 +37,7 @@ import { WizardShell, type ShellStep } from './WizardShell'
 import {
   claimPicked,
   distinctNames,
+  goesToImportAccount,
   hasGuess,
   makesAccount,
   missingAnswer,
@@ -420,7 +421,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
       }
     }
     const existing = new Set(writableAccounts(accountList, user?.id).map((a) => nameKey(a.name)))
-    const importedNames = new Set(rows.flatMap((row) => (row.status === 'ok' && row.account ? [nameKey(row.account)] : [])))
+    const importedNames = new Set(rows.flatMap((row) => (goesToImportAccount(row) && row.account ? [nameKey(row.account)] : [])))
     // only accounts the imported rows name: a name found only on left-out rows makes none
     const names =
       current.account?.kind === 'column'
@@ -436,7 +437,10 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
         folderId = madeFolder.current
       }
       const iconFor = newAccountIconSuggester(queryClient, (id) => currencyList.find((c) => c.id === id)?.code ?? null)
-      accountId = (await ensureAccounts(current, created.current, existing, names, folderId, iconFor)).accountId
+      // every row moved to an existing account: the new account would stay empty
+      if (current.account?.kind !== 'new' || rows.some(goesToImportAccount)) {
+        accountId = (await ensureAccounts(current, created.current, existing, names, folderId, iconFor)).accountId
+      }
     } catch (error) {
       trackEvent(METRICS.TRANSACTION_IMPORT_FAIL, { failed: importCount })
       setImportError(apiErrorMessage(error))

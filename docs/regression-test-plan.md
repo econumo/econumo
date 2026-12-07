@@ -1043,8 +1043,8 @@ navigation (single-pane vs sidebar).
       out, e.g. "Left out (shared account)", is not shown), and the signed amount with the account's currency
       (income green with +). A long file shows its first 100 rows plus every
       row that will be left out, then "Show N more rows". Hovering a row shows
-      the file's original line. Each value opens the step that shapes it (the account's
-      name Account, the payee Payee, the category Category, the tag and labels Tags & labels);
+      the file's original line. A row is one button: clicking or tapping it (or Enter on it)
+      opens the row editor (below); the steps open from the step list only;
       "Something looks wrong?" opens Date (Account for an Econumo export). The
       Import button reads "Import N transactions" (the same N as the tile) and
       stays inside its button on a 390 px phone, wrapping to two lines when the
@@ -1222,6 +1222,28 @@ navigation (single-pane vs sidebar).
       `Café`) reads correctly with a Russian browser too. A UTF-8 file with a
       BOM reads the same as without. A semicolon file whose memo cells are
       quoted over several lines with commas inside still splits on `;`.
+- [ ] **Edit a row on Check** 📱: tapping a row opens "Edit row" (on a phone the same
+      full-screen sheet as the transaction dialog) prefilled with exactly what Check shows:
+      Expense/Income only (no Transfer), "Keep this row’s account (Name)" as the account plus every
+      account you can write to, the date, the amount as shown (`5.50`), the description, the
+      category, payee, tag and labels (tag and labels for income too). Names the import creates
+      are offered with a "New" mark, and typing a new one adds it, only where you may add to that
+      account owner's lists (not on a shared account with the user role). Cancel changes nothing
+      and leaves the wizard on Check. Save shows the edited values on the row with an "Edited" mark
+      (no AI/rule mark on the fields you changed; a rule's tag you left keeps its mark); a new day
+      moves the row in the list, the Import count is unchanged, and nothing is sent to the server
+      (no request in DevTools → Network until Import; the edited description never goes to
+      classify-rows). Saving without a change marks nothing. Opening the row again offers "Undo edit",
+      which gives back the row exactly as before. After Import the transaction has the edited
+      values; the other rows are unchanged and keep the file's order.
+- [ ] **Edit a row: account and type** 📱: moving a row to another account shows that account's
+      name on the row and its currency on the amount, counts it in the Accounts tile, clears the
+      category, payee, tag and labels when the account belongs to someone else (pick new ones from
+      that owner's lists), and after Import only that row is in the other account; with "A new
+      account" and every row moved, no new account is made. Switching Expense/Income flips the sign
+      on Check and clears the category; an edited category is dropped from the row (on Check and on
+      import) once "Flip the signs" turns the row to the other type. An edit made on a row that first
+      needed a typed date stays after going to another step and changing an answer.
 - [ ] Check lists the transactions newest first, rows of one day in file order
       (also for a PDF statement whose sections come out of date order), and the
       left-out rows after them in file order; the imported transactions are the
@@ -1255,8 +1277,9 @@ navigation (single-pane vs sidebar).
       as left out with "Skipped by your rule" and "Import anyway"; the Import count
       leaves them out and they are not imported. "Import anyway" on one brings that
       row into the list and the count, and it is imported; "Skip again" on that
-      row puts it back under the rule; a row brought back shows the category and
-      payee the rules or the AI gave it. Leaving Check for another step keeps the
+      row puts it back under the rule ("Skip again" opens no editor, and an edit made to the row
+      comes back with it on the next "Import anyway"); a row brought back shows the category and
+      payee the rules or the AI gave it, unless the edit set them. Leaving Check for another step keeps the
       step list's "N transactions ready · M left out" equal to Check's. The result dialog does
       not count rule-skipped rows as failed.
 - [ ] **AI on a file import** 📱 (server with `ECONUMO_AI_DSN`, "Auto-categorize"

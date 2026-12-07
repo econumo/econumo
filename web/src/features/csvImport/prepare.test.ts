@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { parseCsvText } from './parse'
 import type { ClassifyRowResultDto } from '@/api/dto/imports'
 import type { Classification } from './classify'
-import { buildUpload, countsAsFailed, INITIAL_AI, prepareRows, pruneFixes, summarize } from './prepare'
-import type { ClassifyOverlay, PreparedRow, RowFix, WizardAnswers } from './prepare'
+import { buildUpload, compactFix, countsAsFailed, INITIAL_AI, prepareRows, pruneFixes, summarize, withoutEdits } from './prepare'
+import type { ClassifyOverlay, PreparedRow, RowEdit, RowFix, WizardAnswers } from './prepare'
 
 function answers(overrides: Partial<WizardAnswers> = {}): WizardAnswers {
   return {
@@ -492,5 +492,165 @@ describe('buildUpload with a classification', () => {
     const upload = buildUpload(prepareRows(file, withShop, noFixes, overlay(null, { payees: true })), withShop)
     expect(upload.header).toContain('payee')
     expect(upload.rows.map((r) => r[upload.header.indexOf('payee')])).toEqual(['', '', ''])
+  })
+})
+
+describe('row edits', () => {
+  // SHOPS: rows 2 (KAFFEE, -4,50), 3 (Rewe, -9,00), 4 (Old export, 1,00)
+  const file = parseCsvText(SHOPS)
+  const rules = overlay([
+    classified('0', {
+      category: { id: 'c1', name: 'Coffee', by: 'ai', isNew: false },
+      payee: { id: 'p1', name: 'Starbucks', by: 'rule', isNew: false },
+      tag: { id: 't1', name: 'Trip' },
+      labels: [{ id: 'l1', name: 'Home' }],
+    }),
+  ])
+  const editOf = (edit: RowEdit, more: Exclude<RowFix, 'skip'> = {}) => new Map<number, RowFix>([[2, { ...more, edit }]])
+
+  it('prepareRows applies an edit over the AI and rule values, keeping a rule tag the user did not change', () => {
+    const edit: RowEdit = {
+      description: 'Flat white',
+      category: { newName: 'Treats', kind: 'expense' },
+      payee: { id: 'p9', name: 'Cafe Nero' },
+    }
+    const [row] = prepareRows(file, answers(), editOf(edit), rules)
+    expect(row).toMatchObject({
+      description: 'Flat white',
+      category: 'Treats',
+      payee: 'Cafe Nero',
+      payeeId: 'p9',
+      tag: 'Trip',
+      tagId: 't1',
+      labelRefs: [{ id: 'l1', name: 'Home' }],
+      filledBy: { tag: 'rule', labels: 'rule' },
+      edited: true,
+    })
+    expect(row.categoryId).toBeUndefined()
+  })
+
+  it('edited fields survive a re-classification', () => {
+    const edit: RowEdit = { category: { id: 'c7', name: 'Snacks', kind: 'expense' }, payee: null }
+    const again = overlay([
+      classified('0', { category: { id: 'c2', name: 'Restaurants', by: 'ai', isNew: false }, payee: { id: 'p2', name: 'Costa', by: 'ai', isNew: false } }),
+    ])
+    for (const o of [rules, again]) {
+      const [row] = prepareRows(file, answers(), editOf(edit), o)
+      expect(row).toMatchObject({ category: 'Snacks', categoryId: 'c7', payee: '' })
+      expect(row.payeeId).toBeUndefined()
+    }
+  })
+
+  it('undo edit restores the row', () => {
+    const typed = { importAnyway: true }
+    const edited = prepareRows(file, answers(), editOf({ amount: '3', type: 'income', tag: null, labels: [] }, typed), rules)[0]
+    expect(edited).toMatchObject({ amount: '3', tag: '', edited: true })
+    // what Undo edit does to the row's fix: only the edit goes
+    const undone = new Map<number, RowFix>([[2, compactFix({ ...typed, edit: undefined }) as RowFix]])
+    expect(undone.get(2)).toEqual({ importAnyway: true })
+    expect(prepareRows(file, answers(), undone, rules)[0]).toEqual(prepareRows(file, answers(), noFixes, rules)[0])
+  })
+
+  it('reads the signed amount from the type and the magnitude, and a new day keeps the row time', () => {
+    const timed = parseCsvText('Datum;Betrag;Text\n04.03.2026 14:05;-4,50;Kaffee\n')
+    const at = (edit: RowEdit) => prepareRows(timed, answers(), editOf(edit))[0]
+    expect(at({ type: 'income' }).amount).toBe('4.5')
+    expect(at({ amount: '12.5' }).amount).toBe('-12.5')
+    expect(at({ type: 'income', amount: '2' }).amount).toBe('2')
+    expect(at({ date: '2026-03-01' })).toMatchObject({ date: '2026-03-01', time: '14:05:00' })
+  })
+
+  it('drops an edited category once the amount turns the row to the other type, on Check and in the upload', () => {
+    const edit: RowEdit = { category: { id: 'c7', name: 'Snacks', kind: 'expense' } }
+    expect(prepareRows(file, answers(), editOf(edit))[0]).toMatchObject({ category: 'Snacks', categoryId: 'c7' })
+    const flipped = answers({ amount: { ...answers().amount, flip: true } })
+    const rows = prepareRows(file, flipped, editOf(edit))
+    expect(rows[0]).toMatchObject({ amount: '4.50', category: '' })
+    expect(rows[0].categoryId).toBeUndefined()
+    expect(buildUpload(rows, flipped).header).not.toContain('categoryId')
+    // a classified category goes with a type the user changed, a proposed name too
+    expect(prepareRows(file, answers(), editOf({ type: 'income' }), rules)[0]).toMatchObject({ category: '', amount: '4.5' })
+    expect(prepareRows(file, flipped, editOf({ category: { newName: 'Treats', kind: 'expense' } }))[0].category).toBe('')
+  })
+
+  it('leaves a row that is left out to the inline fixes', () => {
+    const broken = parseCsvText('Datum;Betrag;Text\nirgendwann;-4,50;Kaffee\n')
+    const [row] = prepareRows(broken, answers(), editOf({ description: 'Mine' }))
+    expect(row).toMatchObject({ status: 'skipped', reason: 'no_date', description: 'Kaffee' })
+    expect(row.edited).toBeUndefined()
+  })
+
+  it('withoutEdits keeps the typed fixes and drops only the edits', () => {
+    const fixes = new Map<number, RowFix>([
+      [2, { edit: { description: 'x' } }],
+      [3, { date: '2026-03-05', edit: { amount: '1' } }],
+      [4, 'skip'],
+    ])
+    expect([...withoutEdits(fixes)]).toEqual([
+      [3, { date: '2026-03-05' }],
+      [4, 'skip'],
+    ])
+    expect(withoutEdits(noFixes)).toBe(noFixes)
+  })
+
+  it('pruneFixes keeps an edit, also on a row that first needed a typed date', () => {
+    const late = parseCsvText('Datum;Betrag;Text;Datum2\nirgendwann;-4,50;Kaffee;05.03.2026\n')
+    const fixes = new Map<number, RowFix>([[2, { date: '2026-03-09', edit: { description: 'Mine' } }]])
+    const pruned = pruneFixes(late, answers({ date: { column: 3, order: 'dmy' } }), fixes)
+    expect(pruned.get(2)).toEqual({ edit: { description: 'Mine' } })
+    expect(prepareRows(late, answers({ date: { column: 3, order: 'dmy' } }), pruned)[0]).toMatchObject({ date: '2026-03-05', description: 'Mine' })
+  })
+})
+
+describe('buildUpload with row edits', () => {
+  const file = parseCsvText(SHOPS)
+  const noDescription = answers({ description: null })
+
+  it('names the account only on rows the user moved; the others keep the import account', () => {
+    const fixes = new Map<number, RowFix>([[3, { edit: { accountId: 'acc-2' } }]])
+    const rows = prepareRows(file, answers(), fixes)
+    expect(rows[1].accountId).toBe('acc-2')
+    const upload = buildUpload(rows, answers())
+    expect(upload.header).toContain('accountId')
+    expect(upload.rows.map((r) => r[upload.header.indexOf('accountId')])).toEqual(['', 'acc-2', ''])
+    expect(upload.mapping.accountId).toBe('accountId')
+    expect(upload.fields.accountId).toBe('acc-1')
+    expect(buildUpload(prepareRows(file, answers(), noFixes), answers()).mapping).not.toHaveProperty('accountId')
+  })
+
+  it('uploads an edited description of a file without a description column', () => {
+    const fixes = new Map<number, RowFix>([[2, { edit: { description: 'Flat white' } }]])
+    const upload = buildUpload(prepareRows(file, noDescription, fixes), noDescription)
+    expect(upload.mapping.description).toBe('description')
+    expect(upload.rows.map((r) => r[upload.header.indexOf('description')])).toEqual(['Flat white', '', ''])
+  })
+
+  it('sends edited existing names by id and new ones by name, labels in both columns', () => {
+    const fixes = new Map<number, RowFix>([
+      [
+        2,
+        {
+          edit: {
+            category: { newName: 'Treats', kind: 'expense' },
+            payee: { id: 'p9', name: 'Cafe Nero' },
+            tag: { newName: 'Trip' },
+            labels: [{ id: 'l1', name: 'Home' }, { newName: 'Work' }],
+          },
+        },
+      ],
+    ])
+    const upload = buildUpload(prepareRows(file, answers(), fixes), answers())
+    const cell = (column: string) => upload.rows[0][upload.header.indexOf(column)]
+    expect(upload.mapping).toMatchObject({ category: 'category', tag: 'tag', labels: 'labels', payeeId: 'payeeId', labelIds: 'labelIds' })
+    expect([cell('category'), cell('payeeId'), cell('tag'), cell('labels'), cell('labelIds')]).toEqual(['Treats', 'p9', 'Trip', 'Work', 'l1'])
+    expect(cell('payee')).toBeUndefined()
+  })
+
+  it('clearing every label clears both cells', () => {
+    const o = overlay([classified('0', { labels: [{ id: 'l1', name: 'Home' }] })])
+    const fixes = new Map<number, RowFix>([[2, { edit: { labels: [] } }]])
+    const upload = buildUpload(prepareRows(file, answers(), fixes, o), answers())
+    expect(upload.header).not.toContain('labelIds')
+    expect(upload.header).not.toContain('labels')
   })
 })

@@ -144,15 +144,12 @@ export function resolveNames(
   return { byRow, names: { category: listOf('category'), payee: listOf('payee'), tag: listOf('tag'), labels: listOf('labels') } }
 }
 
-/** `resolveNames` under the current answers, with the lists the app already holds */
-export function useNameResolution(rows: PreparedRow[], answers: WizardAnswers): NameResolution {
+/** whose lists a row's names resolve in under the current answers: the owner of the account it
+    lands in, the one the user moved it to first */
+export function useRowOwner(answers: WizardAnswers): (row: PreparedRow) => RowOwner {
   const { data: user } = useUserData()
   const { data: accounts = [] } = useAccounts()
-  const { data: categories = [] } = useCategories()
-  const { data: payees = [] } = usePayees()
-  const { data: tags = [] } = useTags()
-  const { data: labels = [] } = useLabels()
-  const { account, extras } = answers
+  const { account } = answers
   const meId = user?.id ?? ''
 
   return useMemo(() => {
@@ -165,17 +162,31 @@ export function useNameResolution(rows: PreparedRow[], answers: WizardAnswers): 
             readOnly: target.owner.id !== meId && target.sharedAccess.find((a) => a.user.id === meId)?.role !== 'admin',
           }
     const fixed = account?.kind === 'existing' ? ownerOfAccount(accounts.find((a) => a.id === account.accountId)) : ownerOfAccount(undefined)
-    const ownerOf = (row: PreparedRow): RowOwner => {
+    return (row: PreparedRow): RowOwner => {
+      if (row.accountId) return ownerOfAccount(accounts.find((a) => a.id === row.accountId))
       if (account?.kind !== 'column' || row.account === null) return fixed
       const key = nameKey(row.account)
       return ownerOfAccount(writable.find((a) => nameKey(a.name) === key))
     }
+  }, [account, accounts, user?.id, meId])
+}
+
+/** `resolveNames` under the current answers, with the lists the app already holds */
+export function useNameResolution(rows: PreparedRow[], answers: WizardAnswers): NameResolution {
+  const { data: categories = [] } = useCategories()
+  const { data: payees = [] } = usePayees()
+  const { data: tags = [] } = useTags()
+  const { data: labels = [] } = useLabels()
+  const ownerOf = useRowOwner(answers)
+  const { labelsSeparator } = answers.extras
+
+  return useMemo(() => {
     const listsOf = (ownerId: string): OwnerNames => ({
       categories: new Set(categories.filter((c) => c.ownerUserId === ownerId).map((c) => categoryKey(c.type, c.name))),
       payees: new Set(payees.filter((p) => p.ownerUserId === ownerId).map((p) => nameKey(p.name))),
       tags: new Set(tags.filter((t) => t.ownerUserId === ownerId).map((t) => nameKey(t.name))),
       labels: new Set(labels.filter((l) => l.ownerUserId === ownerId).map((l) => nameKey(l.name))),
     })
-    return resolveNames(rows, extras.labelsSeparator, ownerOf, listsOf)
-  }, [rows, account, extras.labelsSeparator, accounts, categories, payees, tags, labels, user?.id, meId])
+    return resolveNames(rows, labelsSeparator, ownerOf, listsOf)
+  }, [rows, labelsSeparator, ownerOf, categories, payees, tags, labels])
 }

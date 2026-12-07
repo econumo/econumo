@@ -1,4 +1,6 @@
+import type { CategoryType } from '@/api/dto/category'
 import type { ClassifyBy, ClassifyEntityDto, ClassifyRefDto, ClassifyRowResultDto } from '@/api/dto/imports'
+import { abs, isNegative, isZero } from '@/lib/decimal'
 import { signedAmount, type DecimalSeparator } from './amounts'
 import type { Classification } from './classify'
 import { parseDateCell, type DateOrder, type ParsedDate } from './dates'
@@ -61,8 +63,28 @@ export interface AiChoices {
 /** what a file starts with: payees matched, nothing else asked of the AI */
 export const INITIAL_AI: AiChoices = { categories: false, newCategories: false, payees: true, newPayees: false }
 
+/** an existing entity of the row owner's (its name kept for Check), or a name the import creates */
+export type RowEditPick = { id: string; name: string } | { newName: string }
+
+/** what the user changed on a row in the row editor, only the fields they changed */
+export interface RowEdit {
+  type?: CategoryType
+  /** the row goes to this account instead of the import's */
+  accountId?: string
+  /** the day, "YYYY-MM-DD"; the row keeps its own time */
+  date?: string
+  /** a positive decimal; the sign is the type's */
+  amount?: string
+  description?: string
+  /** `kind`: the type the category was picked for */
+  category?: (RowEditPick & { kind: CategoryType }) | null
+  payee?: RowEditPick | null
+  tag?: RowEditPick | null
+  labels?: RowEditPick[]
+}
+
 /** `importAnyway`: a row a skip rule matched is imported all the same */
-export type RowFix = { date?: string; amount?: string; importAnyway?: boolean } | 'skip'
+export type RowFix = { date?: string; amount?: string; importAnyway?: boolean; edit?: RowEdit } | 'skip'
 
 /** a classification applied to the rows: `ai` are the choices as asked (masked by what is offered);
     `result` is absent while the answer is pending or after it failed, when the rules are unknown */
@@ -97,6 +119,10 @@ export interface PreparedRow {
   filledBy?: { category?: ClassifyBy; payee?: ClassifyBy; tag?: 'rule'; labels?: 'rule' }
   /** a skip rule matched the row and the user imports it all the same */
   importedAnyway?: true
+  /** the user changed the row in the row editor */
+  edited?: true
+  /** the account the user moved the row to, instead of the import's */
+  accountId?: string
 }
 
 /** a row left out the import reports as failed: neither the user nor one of their skip rules chose to leave it out */
@@ -163,6 +189,29 @@ const fileRowOf = (file: ParsedFile, index: number) => file.rowLines[index] ?? i
 /** the key a row is classified by: its index among the file's rows */
 export const classifyKey = (index: number) => String(index)
 
+/** the fixes without the row edits: what the rows read before the user edited any */
+export function withoutEdits(fixes: ReadonlyMap<number, RowFix>): ReadonlyMap<number, RowFix> {
+  if (![...fixes.values()].some((fix) => fix !== 'skip' && fix.edit)) return fixes
+  return new Map(
+    [...fixes].flatMap(([fileRow, fix]): [number, RowFix][] => {
+      if (fix === 'skip' || !fix.edit) return [[fileRow, fix]]
+      const rest = { ...fix }
+      delete rest.edit
+      return Object.keys(rest).length > 0 ? [[fileRow, rest]] : []
+    }),
+  )
+}
+
+/** the fix with only its parts set, or undefined when nothing of it is left */
+export function compactFix(fix: Exclude<RowFix, 'skip'>): RowFix | undefined {
+  const next: Exclude<RowFix, 'skip'> = {}
+  if (fix.date) next.date = fix.date
+  if (fix.amount) next.amount = fix.amount
+  if (fix.importAnyway) next.importAnyway = true
+  if (fix.edit && Object.keys(fix.edit).length > 0) next.edit = fix.edit
+  return Object.keys(next).length > 0 ? next : undefined
+}
+
 export function prepareRows(
   file: ParsedFile,
   answers: WizardAnswers,
@@ -212,6 +261,7 @@ export function prepareRows(
     }
     if (reason === null && classified?.skip) prepared.importedAnyway = true
     if (classification) applyClassification(prepared, classified, extras, merchantPayee, classification.result?.canCreate ?? false)
+    if (prepared.status === 'ok' && typed?.edit) applyEdit(prepared, typed.edit, extras.labelsSeparator)
     result.push(prepared)
   })
   return result
@@ -262,6 +312,66 @@ function applyClassification(row: PreparedRow, classified: ClassifyRowResultDto 
   if (Object.keys(filledBy).length > 0) row.filledBy = filledBy
 }
 
+const kindOf = (amount: string | null): CategoryType => (amount !== null && isNegative(amount) ? 'expense' : 'income')
+
+// The user's edit wins over the file, the rules and the AI. A category is kept only while it is
+// of the row's final type: the edit's own kind, or the kind the classification was asked for.
+function applyEdit(row: PreparedRow, edit: RowEdit, labelsSeparator: string) {
+  const before = kindOf(row.amount)
+  const filledBy = { ...row.filledBy }
+  if (edit.accountId) row.accountId = edit.accountId
+  if (edit.date) row.date = edit.date
+  if (edit.description !== undefined) row.description = edit.description
+  if ((edit.type !== undefined || edit.amount !== undefined) && row.amount !== null) {
+    const magnitude = edit.amount ?? abs(row.amount)
+    row.amount = (edit.type ?? before) === 'expense' && !isZero(magnitude) ? `-${magnitude}` : magnitude
+  }
+  const after = kindOf(row.amount)
+  const setPick = (pick: RowEditPick | null, set: (name: string, id: string | undefined) => void) => {
+    if (pick === null) set('', undefined)
+    else if ('id' in pick) set(pick.name, pick.id)
+    else set(pick.newName, undefined)
+  }
+  if (edit.category !== undefined) {
+    delete filledBy.category
+    setPick(edit.category !== null && edit.category.kind === after ? edit.category : null, (name, id) => {
+      row.category = name
+      if (id) row.categoryId = id
+      else delete row.categoryId
+    })
+  } else if (after !== before && filledBy.category) {
+    delete filledBy.category
+    row.category = ''
+    delete row.categoryId
+  }
+  if (edit.payee !== undefined) {
+    delete filledBy.payee
+    setPick(edit.payee, (name, id) => {
+      row.payee = name
+      if (id) row.payeeId = id
+      else delete row.payeeId
+    })
+  }
+  if (edit.tag !== undefined) {
+    delete filledBy.tag
+    setPick(edit.tag, (name, id) => {
+      row.tag = name
+      if (id) row.tagId = id
+      else delete row.tagId
+    })
+  }
+  if (edit.labels !== undefined) {
+    delete filledBy.labels
+    const refs = edit.labels.flatMap((pick) => ('id' in pick ? [{ id: pick.id, name: pick.name }] : []))
+    if (refs.length > 0) row.labelRefs = refs
+    else delete row.labelRefs
+    row.labels = edit.labels.flatMap((pick) => ('newName' in pick ? [pick.newName] : [])).join(labelsSeparator || ';')
+  }
+  if (Object.keys(filledBy).length > 0) row.filledBy = filledBy
+  else delete row.filledBy
+  row.edited = true
+}
+
 /** The fixes without what the rows now read on their own: a typed value the file's cell
     replaced, or a skip of a row that is readable again. Dropped rather than ignored, so a
     later answer change that breaks the row again does not bring the stale value back.
@@ -278,11 +388,11 @@ export function pruneFixes(file: ParsedFile, answers: WizardAnswers, fixes: Read
     if (fix === 'skip') {
       if (own.date !== null && own.amount !== null && (answers.account?.kind !== 'column' || own.account !== null)) kept = null
     } else {
-      // "Import anyway" is about the row's skip rule, not its cells: it stays
+      // "Import anyway" is about the row's skip rule, and an edit about the user's values, not its cells: they stay
       const next = { ...fix }
       if (own.date !== null) delete next.date
       if (own.amount !== null) delete next.amount
-      if (next.date === undefined && next.amount === undefined && !next.importAnyway) kept = null
+      if (next.date === undefined && next.amount === undefined && !next.importAnyway && !next.edit) kept = null
       else if (next.date !== fix.date || next.amount !== fix.amount) kept = next
     }
     if (kept === fix) continue
@@ -339,6 +449,7 @@ type UploadColumn =
   | 'payeeId'
   | 'tagId'
   | 'labelIds'
+  | 'accountId'
 
 // An existing category, payee, tag or label goes up by id; the name columns carry the file's own
 // names and the new names the import creates. Rows a skip rule left out are not sent.
@@ -353,15 +464,17 @@ export function buildUpload(
     date: true,
     amount: true,
     account: answers.account?.kind === 'column',
-    description: answers.description !== null,
+    description: answers.description !== null || named((row) => row.description !== ''),
     payee: extras.payee !== null || named((row) => row.payee !== '' && !row.payeeId),
     category: extras.category !== null || named((row) => row.category !== '' && !row.categoryId),
-    tag: extras.tag !== null,
-    labels: extras.labels !== null,
+    tag: extras.tag !== null || named((row) => row.tag !== '' && !row.tagId),
+    labels: extras.labels !== null || named((row) => row.labels !== ''),
     categoryId: named((row) => !!row.categoryId),
     payeeId: named((row) => !!row.payeeId),
     tagId: named((row) => !!row.tagId),
     labelIds: named((row) => (row.labelRefs?.length ?? 0) > 0),
+    // only a row the user moved names its account; every other row keeps the import's destination
+    accountId: named((row) => !!row.accountId),
   }
   const header = (Object.keys(mapped) as UploadColumn[]).filter((column) => mapped[column])
 
@@ -378,6 +491,7 @@ export function buildUpload(
       case 'categoryId':
       case 'payeeId':
       case 'tagId':
+      case 'accountId':
         return row[column] ?? ''
       case 'labelIds':
         return (row.labelRefs ?? []).map((label) => label.id).join(',')
@@ -399,7 +513,7 @@ export function buildUpload(
     tag: mappedOrNull('tag'),
     labels: mappedOrNull('labels'),
   }
-  for (const column of ['categoryId', 'payeeId', 'tagId', 'labelIds'] as const) if (mapped[column]) mapping[column] = column
+  for (const column of ['categoryId', 'payeeId', 'tagId', 'labelIds', 'accountId'] as const) if (mapped[column]) mapping[column] = column
 
   const fields: Record<string, string> = {}
   if (answers.account?.kind === 'existing') fields.accountId = answers.account.accountId

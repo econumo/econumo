@@ -606,7 +606,9 @@
         "by_ai": "{count} door AI",
         "rule_mark": "Ingesteld door uw regel",
         "import_anyway": "Toch importeren",
-        "skip_again": "Weer overslaan"
+        "skip_again": "Weer overslaan",
+        "edited": "Bewerkt",
+        "keep_account": "Rekening van deze regel behouden ({name})"
       },
       "skipped": {
         "no_date": "Geen leesbare datum",

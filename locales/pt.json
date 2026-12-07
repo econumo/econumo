@@ -606,7 +606,9 @@
         "by_ai": "{count} pela IA",
         "rule_mark": "Definido pela sua regra",
         "import_anyway": "Importar mesmo assim",
-        "skip_again": "Voltar a ignorar"
+        "skip_again": "Voltar a ignorar",
+        "edited": "Editada",
+        "keep_account": "Manter a conta desta linha ({name})"
       },
       "skipped": {
         "no_date": "Sem data legível",

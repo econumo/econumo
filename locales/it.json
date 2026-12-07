@@ -606,7 +606,9 @@
         "by_ai": "{count} dall’IA",
         "rule_mark": "Impostato dalla tua regola",
         "import_anyway": "Importa comunque",
-        "skip_again": "Salta di nuovo"
+        "skip_again": "Salta di nuovo",
+        "edited": "Modificata",
+        "keep_account": "Mantieni il conto di questa riga ({name})"
       },
       "skipped": {
         "no_date": "Nessuna data leggibile",

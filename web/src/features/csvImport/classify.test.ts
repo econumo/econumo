@@ -38,6 +38,17 @@ describe('classifyChunks', () => {
     expect(JSON.stringify(chunk)).not.toMatch(/2026|5\.50|100\.00/)
   })
 
+  it('asks the same of an edited row as of the file: an edit never reaches the server here', () => {
+    const file = parseCsvText('Date,Amount,Details,Shop\n2026-01-02,-5.50,Coffee,Cafe\n2026-01-04,100.00,Salary,Acme\n')
+    const withShop = answers({ extras: { payee: 3, category: null, tag: null, labels: null, labelsSeparator: ';' } })
+    const edited = new Map<number, RowFix>([
+      [2, { edit: { description: 'my distinctive memo', type: 'income', amount: '9', category: { newName: 'Treats', kind: 'income' }, payee: { newName: 'Mine' } } }],
+    ])
+    const chunks = classifyChunks(file, withShop, edited, all)
+    expect(chunks).toEqual(classifyChunks(file, withShop, noFixes, all))
+    expect(JSON.stringify(chunks)).not.toMatch(/distinctive|Treats|Mine/)
+  })
+
   it('keeps the file-row index across a blank row', () => {
     const file = {
       ...parseCsvText('Date,Amount,Details\n2026-01-02,-1.00,A\n'),

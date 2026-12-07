@@ -38,6 +38,9 @@ function withAiDecisions(roles: Record<string, string>) {
 }
 const BANK_ROLES = { date: 'Booking date', amount: 'Amount', description: 'Details' }
 
+// what Check's list of rows shows
+const checkText = () => screen.queryByRole('list', { name: 'Transactions to add' })?.textContent ?? ''
+
 function renderWizard(props: { initialFile?: File; onClose?: () => void; client?: QueryClient } = {}) {
   const queryClient = props.client ?? new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(
@@ -197,18 +200,15 @@ it('picking the description as the date moves it: Description is left empty', as
   expect(screen.getByRole('button', { name: /^Description/ })).toHaveAccessibleDescription('Not chosen yet')
 })
 
-it('on Check each value of a row opens the step that shapes it', async () => {
+it('on Check a row is one button (it opens the row editor); the steps open from the step list', async () => {
   renderWizard({ initialFile: csv(EXPORT, 'econumo.csv') })
   const user = userEvent.setup()
   await screen.findByRole('heading', { name: 'Here is what will be added' })
-  const opens = async (value: string, heading: string) => {
-    await user.click(screen.getByRole('button', { name: /^Check/ }))
-    await user.click(within(await screen.findByRole('list', { name: /transactions/i })).getByRole('button', { name: value }))
-    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
-  }
-  await opens('Food', 'How are the payments sorted?')
-  await opens('Cafe', 'Who was paid, or who paid you?')
-  await opens('Cash', 'Which account are these transactions from?')
+  const list = within(await screen.findByRole('list', { name: /transactions/i }))
+  for (const item of list.getAllByRole('listitem')) expect(within(item).getAllByRole('button')).toHaveLength(1)
+  expect(checkText()).toContain('Food')
+  await user.click(screen.getByRole('button', { name: /^Category/ }))
+  expect(screen.getByRole('heading', { name: 'How are the payments sorted?' })).toBeInTheDocument()
 })
 
 it('Category and Payee left as None never block Import', async () => {
@@ -1401,10 +1401,10 @@ describe('rules and AI', () => {
 
     act(() => releases[0]())
     await new Promise((r) => setTimeout(r, 30))
-    expect(screen.queryByRole('button', { name: 'Old' })).not.toBeInTheDocument()
+    expect(checkText()).not.toContain('Old')
     expect(importButton()).toBeDisabled()
     act(() => releases[1]())
-    expect(await screen.findByRole('button', { name: 'Newer' })).toBeInTheDocument()
+    await waitFor(() => expect(checkText()).toContain('Newer'))
     expect(importButton()).toBeEnabled()
   })
 
@@ -1420,10 +1420,10 @@ describe('rules and AI', () => {
     await new Promise((r) => setTimeout(r, 30))
     expect(seen).toHaveLength(0)
     await user.click(screen.getByRole('button', { name: /^Check/ }))
-    expect(await screen.findByRole('button', { name: 'Food' })).toBeInTheDocument()
+    await waitFor(() => expect(checkText()).toContain('Food'))
     await user.click(screen.getByRole('button', { name: /^Date/ }))
     await user.click(screen.getByRole('button', { name: /^Check/ }))
-    expect(await screen.findByRole('button', { name: 'Food' })).toBeInTheDocument()
+    await waitFor(() => expect(checkText()).toContain('Food'))
     expect(seen).toHaveLength(1)
   })
 
@@ -1433,12 +1433,12 @@ describe('rules and AI', () => {
     renderWizard({ initialFile: csv(BANK) })
     const user = userEvent.setup()
     await toCheckWithNewAccount(user)
-    expect(await screen.findByRole('button', { name: 'Acme' })).toBeInTheDocument()
+    await waitFor(() => expect(checkText()).toContain('Acme'))
     const classified = () => vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.TRANSACTION_IMPORT_CLASSIFY)
     expect(classified()).toEqual([[METRICS.TRANSACTION_IMPORT_CLASSIFY, { rules: true, ai: true, rulesCount: '1-9', aiCount: '1-9' }]])
     await user.click(screen.getByRole('button', { name: /^Date/ }))
     await user.click(screen.getByRole('button', { name: /^Check/ }))
-    await screen.findByRole('button', { name: 'Acme' })
+    await waitFor(() => expect(checkText()).toContain('Acme'))
     expect(classified()).toHaveLength(1)
   })
 
@@ -1458,7 +1458,7 @@ describe('rules and AI', () => {
     await user.click(screen.getByRole('button', { name: /^Category/ }))
     expect(screen.queryByRole('radio', { name: 'Match my categories with AI' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^Check/ }))
-    expect(await screen.findByRole('button', { name: 'Food' })).toBeInTheDocument()
+    await waitFor(() => expect(checkText()).toContain('Food'))
     expect(seen[0].options).toEqual({ aiCategories: false, newCategories: false, aiPayees: false, newPayees: false })
   })
 
