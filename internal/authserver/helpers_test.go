@@ -29,6 +29,8 @@ type fakeCreds struct {
 	deadTokens map[vo.Id]bool
 	purged     []time.Time
 	scopes     map[string]model.TokenScope // issued token -> scope
+	// liveSessions holds the token ids IsLiveSession accepts.
+	liveSessions map[vo.Id]bool
 }
 
 func (f *fakeCreds) LockForOAuth(_ context.Context, u vo.Id) (int64, error) {
@@ -39,6 +41,9 @@ func (f *fakeCreds) LockForOAuth(_ context.Context, u vo.Id) (int64, error) {
 }
 func (f *fakeCreds) IsTokenLive(_ context.Context, _, tokenID vo.Id) (bool, error) {
 	return !f.deadTokens[tokenID], nil
+}
+func (f *fakeCreds) IsLiveSession(_ context.Context, _, tokenID vo.Id) (bool, error) {
+	return f.liveSessions[tokenID], nil
 }
 func (f *fakeCreds) PurgeDeadOAuthTokens(_ context.Context, cutoff time.Time) (int64, error) {
 	f.purged = append(f.purged, cutoff)

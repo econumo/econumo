@@ -1,0 +1,6 @@
+== err:preview-app-disabled POST /api/v1/authserver/preview-app [owner] -> 400
+{"success":false,"message":"Installing apps by address is not available on this server.","code":400,"errors":{}}
+
+== err:install-app-disabled POST /api/v1/authserver/install-app [owner] -> 400
+{"success":false,"message":"Installing apps by address is not available on this server.","code":400,"errors":{}}
+

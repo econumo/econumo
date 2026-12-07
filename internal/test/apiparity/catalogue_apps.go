@@ -1,0 +1,51 @@
+package apiparity
+
+// Embedded apps: the install lifecycle against the seeded global Notes app and
+// the stub fetcher's Calendar app, which the owner installs by address.
+func init() {
+	const base = "/api/v1/authserver/"
+	notes := func(access string) map[string]any {
+		return map[string]any{"id": AppGlobalClientID, "origin": AppNotesOrigin, "access": access, "notifications": false}
+	}
+	register(Scenario{Name: "apps_lifecycle", Calls: func() []Call {
+		var calendarID string
+		calendar := map[string]any{"id": &calendarID}
+		return []Call{
+			{Label: "get-app-list", Method: "GET", Path: base + "get-app-list", Auth: "owner", Setup: SeedEmbeddedApp},
+			{Label: "err:get-app-list-read-token", Method: "GET", Path: base + "get-app-list", Auth: "read"},
+			{Label: "approve-app", Method: "POST", Path: base + "approve-app", Auth: "owner", Body: notes("write")},
+			{Label: "err:approve-app-snapshot-mismatch", Method: "POST", Path: base + "approve-app", Auth: "owner", Body: notes("read")},
+			{Label: "approve-app-readonly", Method: "POST", Path: base + "approve-app", Auth: "readonly", Body: notes("write")},
+			{Label: "preview-app", Method: "POST", Path: base + "preview-app", Auth: "owner", Body: map[string]any{"url": AppCalendarOrigin}},
+			{Label: "err:preview-app-readonly", Method: "POST", Path: base + "preview-app", Auth: "readonly", Body: map[string]any{"url": AppCalendarOrigin}},
+			{Label: "err:preview-app-unavailable", Method: "POST", Path: base + "preview-app", Auth: "owner", Body: map[string]any{"url": AppDownOrigin}},
+			{Label: "err:preview-app-invalid", Method: "POST", Path: base + "preview-app", Auth: "owner", Body: map[string]any{"url": AppBrokenOrigin}},
+			{Label: "err:preview-app-blank-url", Method: "POST", Path: base + "preview-app", Auth: "owner", Body: map[string]any{"url": ""}},
+			{Label: "install-app", Method: "POST", Path: base + "install-app", Auth: "owner",
+				Body: map[string]any{"url": AppCalendarOrigin, "access": "read"}, CaptureIDInto: &calendarID, CapturePath: "data.id"},
+			{Label: "install-app-again-returns-existing", Method: "POST", Path: base + "install-app", Auth: "owner",
+				Body: map[string]any{"url": AppCalendarOrigin, "access": "read"}},
+			{Label: "err:install-app-changed", Method: "POST", Path: base + "install-app", Auth: "owner",
+				Body: map[string]any{"url": AppCalendarOrigin, "access": "write"}},
+			{Label: "update-app", Method: "POST", Path: base + "update-app", Auth: "owner", Body: calendar},
+			{Label: "err:update-app-global", Method: "POST", Path: base + "update-app", Auth: "owner", Body: map[string]any{"id": AppGlobalClientID}},
+			{Label: "set-app-order", Method: "POST", Path: base + "set-app-order", Auth: "owner",
+				Body: map[string]any{"ids": []any{&calendarID, AppGlobalClientID}}},
+			{Label: "get-app-list-ordered", Method: "GET", Path: base + "get-app-list", Auth: "owner"},
+			{Label: "uninstall-app-global", Method: "POST", Path: base + "uninstall-app", Auth: "owner", Body: map[string]any{"id": AppGlobalClientID}},
+			{Label: "get-app-list-after-uninstall", Method: "GET", Path: base + "get-app-list", Auth: "owner"},
+			{Label: "install-app-by-id", Method: "POST", Path: base + "install-app", Auth: "owner", Body: map[string]any{"id": AppGlobalClientID}},
+			{Label: "err:uninstall-app-foreign", Method: "POST", Path: base + "uninstall-app", Auth: "guest", Body: calendar},
+			{Label: "uninstall-app-user-app", Method: "POST", Path: base + "uninstall-app", Auth: "owner", Body: calendar},
+			{Label: "get-app-list-guest", Method: "GET", Path: base + "get-app-list", Auth: "guest"},
+		}
+	}})
+
+	register(Scenario{Name: "apps_user_install_disabled", AppsUserInstallOff: true, Calls: func() []Call {
+		return []Call{
+			{Label: "err:preview-app-disabled", Method: "POST", Path: base + "preview-app", Auth: "owner", Body: map[string]any{"url": AppCalendarOrigin}},
+			{Label: "err:install-app-disabled", Method: "POST", Path: base + "install-app", Auth: "owner",
+				Body: map[string]any{"url": AppCalendarOrigin, "access": "read"}},
+		}
+	}})
+}

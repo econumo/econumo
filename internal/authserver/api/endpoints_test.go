@@ -31,11 +31,17 @@ const (
 	verifier    = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 )
 
-type stubCreds struct{ issued int }
+type stubCreds struct {
+	issued     int
+	notSession bool
+}
 
 func (c *stubCreds) LockForOAuth(context.Context, vo.Id) (int64, error)      { return 0, nil }
 func (c *stubCreds) IsTokenLive(context.Context, vo.Id, vo.Id) (bool, error) { return true, nil }
-func (c *stubCreds) RevokeOAuthGrantTokens(context.Context, vo.Id) error     { return nil }
+func (c *stubCreds) IsLiveSession(context.Context, vo.Id, vo.Id) (bool, error) {
+	return !c.notSession, nil
+}
+func (c *stubCreds) RevokeOAuthGrantTokens(context.Context, vo.Id) error { return nil }
 func (c *stubCreds) PurgeDeadOAuthTokens(context.Context, time.Time) (int64, error) {
 	return 0, nil
 }
@@ -49,10 +55,11 @@ type realClock struct{}
 func (realClock) Now() time.Time { return time.Now() }
 
 type harness struct {
-	srv  *httptest.Server
-	svc  *authserver.Service
-	db   *dbtest.DB
-	user string
+	srv   *httptest.Server
+	svc   *authserver.Service
+	db    *dbtest.DB
+	user  string
+	creds *stubCreds
 }
 
 type envelope struct {
@@ -67,14 +74,15 @@ func newHarness(t *testing.T, appURL string) *harness {
 	t.Helper()
 	db := dbtest.NewSQLite(t)
 	user := fixture.New(t, db).User(fixture.User{})
-	svc := authserver.NewService(authrepo.NewRepo(db.Engine, db.TX), &stubCreds{}, db.TX, realClock{}, nil, appURL)
+	creds := &stubCreds{}
+	svc := authserver.NewService(authrepo.NewRepo(db.Engine, db.TX), creds, db.TX, realClock{}, nil, appURL)
 	h := router.New(router.Deps{
 		Cfg:         config.Config{CORSAllowedOrigins: []string{"*"}},
 		RegisterAPI: handlerauthserver.RegisterAPI(handlerauthserver.NewHandlers(svc), authstub.Authenticator{}),
 	})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &harness{srv: srv, svc: svc, db: db, user: user}
+	return &harness{srv: srv, svc: svc, db: db, user: user, creds: creds}
 }
 
 func (h *harness) do(t *testing.T, method, path, token string, body any) (int, envelope) {
@@ -264,5 +272,49 @@ func TestRevokeConnectedApp_EmbeddableEndpoint(t *testing.T) {
 	}
 	if _, err := repo.GetInstall(ctx, grant.UserID, grant.ClientID); err == nil {
 		t.Fatal("the revoke must clear the app approval")
+	}
+}
+
+var appRoutes = []struct{ method, path string }{
+	{"GET", "/api/v1/authserver/get-app-list"},
+	{"POST", "/api/v1/authserver/preview-app"},
+	{"POST", "/api/v1/authserver/install-app"},
+	{"POST", "/api/v1/authserver/update-app"},
+	{"POST", "/api/v1/authserver/uninstall-app"},
+	{"POST", "/api/v1/authserver/approve-app"},
+	{"POST", "/api/v1/authserver/set-app-order"},
+}
+
+func TestAppEndpoints_RequireAuth(t *testing.T) {
+	h := newHarness(t, appURL)
+	for _, r := range appRoutes {
+		var body any
+		if r.method == "POST" {
+			body = map[string]any{}
+		}
+		if status, env := h.do(t, r.method, r.path, "", body); status != 401 {
+			t.Errorf("%s %s: %d %s", r.method, r.path, status, env.raw)
+		}
+	}
+}
+
+func TestAppEndpoints_RefusePersonalToken(t *testing.T) {
+	h := newHarness(t, appURL)
+	if status, env := h.do(t, "GET", "/api/v1/authserver/get-app-list", h.user, nil); status != 200 || string(env.Data) != "[]" {
+		t.Fatalf("session: %d %s", status, env.raw)
+	}
+	h.creds.notSession = true
+	approve := map[string]any{"id": "00000000-0000-0000-0000-00000000dead", "origin": "https://notes.example.test", "access": "read"}
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{"GET", "/api/v1/authserver/get-app-list", nil},
+		{"POST", "/api/v1/authserver/approve-app", approve},
+	} {
+		status, env := h.do(t, c.method, c.path, h.user, c.body)
+		if status != 401 || env.Message != "Invalid access token" {
+			t.Errorf("%s: %d %s", c.path, status, env.raw)
+		}
 	}
 }

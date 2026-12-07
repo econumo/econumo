@@ -36,6 +36,9 @@ type Service struct {
 	limiter Limiter
 	issuer  string
 	fetcher ManifestFetcher
+	order   AppOrderStore
+	// userInstall lets users install apps by their address (ECONUMO_APPS_USER_INSTALL).
+	userInstall bool
 
 	hkMu   sync.Mutex
 	hkLast time.Time
@@ -69,6 +72,9 @@ func secureIssuer(appURL string) string {
 	}
 	return scheme + "://" + host
 }
+
+func (s *Service) SetUserInstall(enabled bool)       { s.userInstall = enabled }
+func (s *Service) SetAppOrderStore(st AppOrderStore) { s.order = st }
 
 func (s *Service) Enabled() bool       { return s.issuer != "" }
 func (s *Service) Issuer() string      { return s.issuer }

@@ -46,6 +46,13 @@ var AppAccessRoutes = map[string]AppAccess{
 	"POST /api/v1/authserver/decline-authorization":    AppDenied,
 	"GET /api/v1/authserver/get-connected-app-list":    AppDenied,
 	"POST /api/v1/authserver/revoke-connected-app":     AppDenied,
+	"GET /api/v1/authserver/get-app-list":              AppDenied,
+	"POST /api/v1/authserver/preview-app":              AppDenied,
+	"POST /api/v1/authserver/install-app":              AppDenied,
+	"POST /api/v1/authserver/update-app":               AppDenied,
+	"POST /api/v1/authserver/uninstall-app":            AppDenied,
+	"POST /api/v1/authserver/approve-app":              AppDenied,
+	"POST /api/v1/authserver/set-app-order":            AppDenied,
 
 	"POST /api/v1/budget/create-budget": AppAllowed,
 	// Its accountIds can add the caller's private accounts to a shared budget,

@@ -62,6 +62,9 @@ type Config struct {
 	// zero Config in tests keeps SimpleFIN on. Apple Wallet import, import
 	// rules, the queue and run history are always on.
 	SimpleFINDisabled bool
+	// AppsUserInstallDisabled is ECONUMO_APPS_USER_INSTALL inverted, so a zero
+	// Config in tests lets users install apps by their address.
+	AppsUserInstallDisabled bool
 	// FeedbackDisabled is ECONUMO_FEEDBACK (default true) inverted, so a zero
 	// Config in tests keeps the in-app feedback form on.
 	FeedbackDisabled      bool
@@ -325,6 +328,11 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	c.SimpleFINDisabled = !simpleFIN
+	appsUserInstall, err := getBoolStrict("ECONUMO_APPS_USER_INSTALL", false)
+	if err != nil {
+		return Config{}, err
+	}
+	c.AppsUserInstallDisabled = !appsUserInstall
 	feedback, err := getBoolStrict("ECONUMO_FEEDBACK", true)
 	if err != nil {
 		return Config{}, err

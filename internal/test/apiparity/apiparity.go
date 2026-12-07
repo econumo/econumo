@@ -73,14 +73,21 @@ type Scenario struct {
 	Calls func() []Call
 	// Telegram runs the scenario with a fake Telegram bot (WithTelegram).
 	Telegram bool
+	// AppsUserInstallOff runs the scenario with ECONUMO_APPS_USER_INSTALL off
+	// (WithAppsUserInstallOff); the harness otherwise lets users install apps.
+	AppsUserInstallOff bool
 }
 
 // HarnessOptions are the NewHarness options this scenario needs.
 func (s Scenario) HarnessOptions() []HarnessOption {
+	var opts []HarnessOption
 	if s.Telegram {
-		return []HarnessOption{WithTelegram()}
+		opts = append(opts, WithTelegram())
 	}
-	return nil
+	if s.AppsUserInstallOff {
+		opts = append(opts, WithAppsUserInstallOff())
+	}
+	return opts
 }
 
 var catalogue []Scenario

@@ -1,0 +1,467 @@
+package authserver
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/reqctx"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+func coded(msg, code string) error { return &errs.ValidationError{Msg: msg, MsgCode: code} }
+
+func serverDisabled() error {
+	return coded("Connecting apps is not available on this server.", errs.CodeAuthServerDisabled)
+}
+
+func userAppNotFound() error { return coded("App not found.", errs.CodeAuthServerAppNotFound) }
+
+func manifestChanged() error {
+	return coded("The app changed since you looked at it. Review it again.", errs.CodeAuthServerManifestChanged)
+}
+
+func fetchError(err error) error {
+	switch {
+	case errors.Is(err, ErrManifestUnavailable):
+		return coded("Econumo couldn't load this app. Check the address and try again.", errs.CodeAuthServerManifestUnavailable)
+	case errors.Is(err, ErrManifestInvalid):
+		return coded("This address doesn't serve a valid Econumo app.", errs.CodeAuthServerManifestInvalid)
+	case isNotFound(err), errors.Is(err, ErrAppNotEmbeddable):
+		return userAppNotFound()
+	}
+	return err
+}
+
+func (s *Service) requireLiveSession(ctx context.Context, userID, tokenID vo.Id) error {
+	live, err := s.creds.IsLiveSession(ctx, userID, tokenID)
+	if err != nil {
+		return err
+	}
+	if !live {
+		return errs.NewUnauthorized("Invalid access token")
+	}
+	return nil
+}
+
+// lockLiveSession checks the session under the user row lock, which a reclaim
+// takes before it revokes the sessions.
+func (s *Service) lockLiveSession(ctx context.Context, userID, tokenID vo.Id) (int64, error) {
+	gen, err := s.creds.LockForOAuth(ctx, userID)
+	if err != nil {
+		return 0, err
+	}
+	if err := s.requireLiveSession(ctx, userID, tokenID); err != nil {
+		return 0, err
+	}
+	return gen, nil
+}
+
+// appRoute is the session check first, so that nothing, a fetch included,
+// happens for a personal or OAuth token.
+func (s *Service) appRoute(ctx context.Context, userID, tokenID vo.Id) error {
+	if err := s.requireLiveSession(ctx, userID, tokenID); err != nil {
+		return err
+	}
+	if !s.Enabled() {
+		return serverDisabled()
+	}
+	return nil
+}
+
+func (s *Service) visibleApp(ctx context.Context, userID, clientID vo.Id) (*model.OAuthClient, error) {
+	c, err := s.repo.GetClient(ctx, clientID)
+	if isNotFound(err) {
+		return nil, userAppNotFound()
+	}
+	if err != nil {
+		return nil, err
+	}
+	if c.App == nil || !c.IsGlobal && (c.OwnerUserID == nil || !c.OwnerUserID.Equal(userID)) {
+		return nil, userAppNotFound()
+	}
+	return c, nil
+}
+
+func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OAuthAppInstall, lang string) model.AppView {
+	m := c.App.Manifest
+	v := model.AppView{
+		ID: c.ID.String(), Name: m.LocalizedName(lang), Description: m.LocalizedDescription(lang), Icon: m.Icon,
+		Origin: c.App.Origin, Page: m.Page, Settings: m.Settings, Website: m.Website, Access: string(m.Access),
+		Notifications: m.Notifications, IsGlobal: c.IsGlobal, IsInstalled: true,
+		IsApproved: in.IsApprovedFor(m.Permissions(c.App.Origin)),
+	}
+	if logo != nil {
+		v.Logo = logo.DataURL()
+	}
+	if in != nil {
+		v.LauncherText = in.LauncherText
+		v.IsInstalled = in.State != model.AppInstallUninstalled
+	}
+	return v
+}
+
+func (s *Service) viewApp(ctx context.Context, userID, clientID vo.Id) (model.AppView, error) {
+	apps, err := s.repo.ListVisibleApps(ctx, userID)
+	if err != nil {
+		return model.AppView{}, err
+	}
+	for _, a := range apps {
+		if a.Client.ID.Equal(clientID) {
+			return s.appView(a.Client, a.Logo, a.Install, reqctx.Language(ctx)), nil
+		}
+	}
+	return model.AppView{}, userAppNotFound()
+}
+
+func (s *Service) countAppInstall(ctx context.Context, userID vo.Id) error {
+	if s.limiter == nil {
+		return nil
+	}
+	if err := s.limiter.Allow(ctx, RateScopeAppInstall, userID.String()); err != nil {
+		return err
+	}
+	return s.limiter.Reserve(RateScopeAppInstall, userID.String())
+}
+
+// fetchUserApp is the start of a preview and of an install by address. A
+// user-supplied address is never trusted, even when it is a global app's.
+func (s *Service) fetchUserApp(ctx context.Context, userID vo.Id, raw string) (string, model.FetchedApp, error) {
+	if !s.userInstall {
+		return "", model.FetchedApp{}, coded("Installing apps by address is not available on this server.", errs.CodeAuthServerAppInstallDisabled)
+	}
+	if err := s.countAppInstall(ctx, userID); err != nil {
+		return "", model.FetchedApp{}, err
+	}
+	origin, err := model.NormalizeAppOrigin(raw)
+	if err != nil {
+		return "", model.FetchedApp{}, coded("This address doesn't serve a valid Econumo app.", errs.CodeAuthServerManifestInvalid)
+	}
+	fetched, err := s.fetchApp(ctx, origin, false)
+	if err != nil {
+		return "", model.FetchedApp{}, fetchError(err)
+	}
+	return origin, fetched, nil
+}
+
+func (s *Service) existingApp(ctx context.Context, userID vo.Id, origin string) (*model.OAuthClient, error) {
+	c, err := s.repo.FindUserAppByOrigin(ctx, userID, origin)
+	if isNotFound(err) {
+		return nil, nil
+	}
+	return c, err
+}
+
+func (s *Service) ListUserApps(ctx context.Context, userID, tokenID vo.Id) ([]model.AppView, error) {
+	if err := s.requireLiveSession(ctx, userID, tokenID); err != nil {
+		return nil, err
+	}
+	out := []model.AppView{}
+	if !s.Enabled() {
+		return out, nil
+	}
+	apps, err := s.repo.ListVisibleApps(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	var order []string
+	if s.order != nil {
+		if order, err = s.order.GetAppOrder(ctx, userID); err != nil {
+			return nil, err
+		}
+	}
+	lang := reqctx.Language(ctx)
+	placed := make([]bool, len(apps))
+	place := func(i int) {
+		placed[i] = true
+		out = append(out, s.appView(apps[i].Client, apps[i].Logo, apps[i].Install, lang))
+	}
+	for _, raw := range order {
+		for i, a := range apps {
+			if !placed[i] && a.Client.ID.String() == raw {
+				place(i)
+			}
+		}
+	}
+	for i := range apps {
+		if !placed[i] {
+			place(i)
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) PreviewApp(ctx context.Context, userID, tokenID vo.Id, req model.PreviewAppRequest) (model.AppPreviewResult, error) {
+	if err := s.appRoute(ctx, userID, tokenID); err != nil {
+		return model.AppPreviewResult{}, err
+	}
+	origin, fetched, err := s.fetchUserApp(ctx, userID, req.URL)
+	if err != nil {
+		return model.AppPreviewResult{}, err
+	}
+	lang, m := reqctx.Language(ctx), fetched.Manifest
+	res := model.AppPreviewResult{Origin: origin, Name: m.LocalizedName(lang), Description: m.LocalizedDescription(lang),
+		Icon: m.Icon, Website: m.Website, Access: string(m.Access), Notifications: m.Notifications}
+	if fetched.Logo != nil {
+		res.Logo = fetched.Logo.DataURL()
+	}
+	existing, err := s.existingApp(ctx, userID, origin)
+	if err != nil {
+		return model.AppPreviewResult{}, err
+	}
+	if existing != nil {
+		res.ExistingID = existing.ID.String()
+	}
+	return res, nil
+}
+
+// InstallApp puts a global app back on the user's launcher (by id) or adds and
+// approves the app at an address (by url). The approval is of the snapshot the
+// user was shown, compared against what is fetched now.
+func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req model.InstallAppRequest) (model.AppView, error) {
+	if err := s.appRoute(ctx, userID, tokenID); err != nil {
+		return model.AppView{}, err
+	}
+	if strings.TrimSpace(req.ID) != "" {
+		id := vo.MustParseId(req.ID)
+		reqctx.AddLogAttr(ctx, "client_id", id.String())
+		if err := s.putBackGlobal(ctx, userID, tokenID, id); err != nil {
+			return model.AppView{}, err
+		}
+		return s.viewApp(ctx, userID, id)
+	}
+	origin, fetched, err := s.fetchUserApp(ctx, userID, req.URL)
+	if err != nil {
+		return model.AppView{}, err
+	}
+	perms := fetched.Manifest.Permissions(origin)
+	if perms != (model.AppPermissions{Origin: origin, Access: model.TokenScope(req.Access), Notifications: req.Notifications}) {
+		return model.AppView{}, manifestChanged()
+	}
+	var existing *model.OAuthClient
+	if existing, err = s.existingApp(ctx, userID, origin); err != nil {
+		return model.AppView{}, err
+	}
+	var id vo.Id
+	if existing == nil {
+		err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+			if _, err := s.lockLiveSession(ctx, userID, tokenID); err != nil {
+				return err
+			}
+			if existing, err = s.existingApp(ctx, userID, origin); err != nil || existing != nil {
+				return err
+			}
+			id, err = s.insertUserApp(ctx, userID, origin, fetched, perms)
+			return err
+		})
+		if err != nil {
+			return model.AppView{}, err
+		}
+	}
+	if existing != nil {
+		id = existing.ID
+		if existing.IsGlobal {
+			if err := s.putBackGlobal(ctx, userID, tokenID, id); err != nil {
+				return model.AppView{}, err
+			}
+		}
+	}
+	reqctx.AddLogAttr(ctx, "client_id", id.String())
+	return s.viewApp(ctx, userID, id)
+}
+
+func (s *Service) insertUserApp(ctx context.Context, userID vo.Id, origin string, fetched model.FetchedApp, perms model.AppPermissions) (vo.Id, error) {
+	now := s.clock.Now().UTC()
+	c := model.OAuthClient{ID: vo.NewId(), Name: fetched.Manifest.Name, RedirectURIs: []string{origin}, CreatedAt: now,
+		LastUsedAt: &now, OwnerUserID: &userID}
+	if err := s.repo.InsertClient(ctx, &c); err != nil {
+		return vo.Id{}, err
+	}
+	if err := s.repo.ShareLockClient(ctx, c.ID); err != nil {
+		return vo.Id{}, err
+	}
+	if _, err := s.repo.SetClientApp(ctx, c.ID, storedApp(origin, fetched, now), fetched.Logo, false); err != nil {
+		return vo.Id{}, err
+	}
+	approval := vo.NewId()
+	return c.ID, s.repo.UpsertApprovedInstall(ctx, &model.OAuthAppInstall{UserID: userID, ClientID: c.ID, State: model.AppInstallApproved,
+		Approved: &perms, ApprovalID: &approval, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now})
+}
+
+// putBackGlobal drops the user's uninstalled mark of a global app.
+func (s *Service) putBackGlobal(ctx context.Context, userID, tokenID, id vo.Id) error {
+	return s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if _, err := s.lockLiveSession(ctx, userID, tokenID); err != nil {
+			return err
+		}
+		if err := s.repo.ShareLockClient(ctx, id); err != nil {
+			return fetchError(err)
+		}
+		c, err := s.visibleApp(ctx, userID, id)
+		if err != nil {
+			return err
+		}
+		if !c.IsGlobal {
+			return userAppNotFound()
+		}
+		_, err = s.repo.DeleteUninstalledMark(ctx, userID, id)
+		return err
+	})
+}
+
+// UpdateUserApp fetches a user app's manifest again; a changed permission
+// snapshot clears its approval.
+func (s *Service) UpdateUserApp(ctx context.Context, userID, tokenID vo.Id, req model.AppIDRequest) (model.AppView, error) {
+	if err := s.appRoute(ctx, userID, tokenID); err != nil {
+		return model.AppView{}, err
+	}
+	id := vo.MustParseId(req.ID)
+	reqctx.AddLogAttr(ctx, "client_id", id.String())
+	c, err := s.visibleApp(ctx, userID, id)
+	if err != nil {
+		return model.AppView{}, err
+	}
+	if c.IsGlobal {
+		return model.AppView{}, coded("Official apps are updated by the server.", errs.CodeAuthServerAppGlobal)
+	}
+	if err := s.countAppInstall(ctx, userID); err != nil {
+		return model.AppView{}, err
+	}
+	if _, err := s.RefreshApp(ctx, id); err != nil {
+		return model.AppView{}, fetchError(err)
+	}
+	return s.viewApp(ctx, userID, id)
+}
+
+// UninstallApp ends the user's access to the app: a user app is deleted, a
+// global one is marked uninstalled for this user only. Which of the two is
+// decided again under the locks, since the operator can make an app global
+// meanwhile.
+func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req model.AppIDRequest) (model.AppEmptyResult, error) {
+	if err := s.appRoute(ctx, userID, tokenID); err != nil {
+		return model.AppEmptyResult{}, err
+	}
+	id := vo.MustParseId(req.ID)
+	reqctx.AddLogAttr(ctx, "client_id", id.String())
+	for range deleteAppAttempts {
+		c, err := s.visibleApp(ctx, userID, id)
+		if err != nil {
+			return model.AppEmptyResult{}, err
+		}
+		global := c.IsGlobal
+		inv := invalidation{actor: &userID, before: func(ctx context.Context) error {
+			if err := s.requireLiveSession(ctx, userID, tokenID); err != nil {
+				return err
+			}
+			cur, err := s.visibleApp(ctx, userID, id)
+			if err != nil {
+				return err
+			}
+			if cur.IsGlobal != global {
+				return errSkipInvalidation
+			}
+			return nil
+		}}
+		if global {
+			inv.scope = &userID
+			inv.after = func(ctx context.Context) error {
+				return s.repo.SetInstallUninstalled(ctx, userID, id, s.clock.Now().UTC())
+			}
+		} else {
+			inv.after = func(ctx context.Context) error {
+				_, err := s.repo.DeleteClient(ctx, id)
+				return err
+			}
+		}
+		_, err = s.invalidateApp(ctx, id, inv)
+		if errors.Is(err, errSkipInvalidation) {
+			continue
+		}
+		if isNotFound(err) {
+			return model.AppEmptyResult{}, userAppNotFound()
+		}
+		return model.AppEmptyResult{}, err
+	}
+	return model.AppEmptyResult{}, ErrAppBusy
+}
+
+// ApproveApp records the user's consent to the snapshot they were shown. It
+// holds the client's share lock, so an invalidation either runs before and the
+// snapshot no longer matches, or runs after and drops this approval too. A
+// readonly user may approve either access: approving changes no data.
+func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req model.ApproveAppRequest) (model.AppView, error) {
+	if err := s.appRoute(ctx, userID, tokenID); err != nil {
+		return model.AppView{}, err
+	}
+	id := vo.MustParseId(req.ID)
+	reqctx.AddLogAttr(ctx, "client_id", id.String())
+	origin, err := model.NormalizeAppOrigin(req.Origin)
+	if err != nil {
+		return model.AppView{}, manifestChanged()
+	}
+	want := model.AppPermissions{Origin: origin, Access: model.TokenScope(req.Access), Notifications: req.Notifications}
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if _, err := s.lockLiveSession(ctx, userID, tokenID); err != nil {
+			return err
+		}
+		if err := s.repo.ShareLockClient(ctx, id); err != nil {
+			return fetchError(err)
+		}
+		c, err := s.visibleApp(ctx, userID, id)
+		if err != nil {
+			return err
+		}
+		in, err := s.repo.GetInstall(ctx, userID, id)
+		if isNotFound(err) {
+			in, err = nil, nil
+		}
+		if err != nil {
+			return err
+		}
+		if in != nil && in.State == model.AppInstallUninstalled {
+			return coded("Install this app first.", errs.CodeAuthServerAppNotInstalled)
+		}
+		if c.App.Manifest.Permissions(c.App.Origin) != want {
+			return manifestChanged()
+		}
+		if in.IsApprovedFor(want) {
+			return nil
+		}
+		now, approval := s.clock.Now().UTC(), vo.NewId()
+		return s.repo.UpsertApprovedInstall(ctx, &model.OAuthAppInstall{UserID: userID, ClientID: id, State: model.AppInstallApproved,
+			Approved: &want, ApprovalID: &approval, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now})
+	})
+	if err != nil {
+		return model.AppView{}, err
+	}
+	return s.viewApp(ctx, userID, id)
+}
+
+// SetAppOrder stores the launcher order, keeping only apps the user sees.
+func (s *Service) SetAppOrder(ctx context.Context, userID, tokenID vo.Id, req model.SetAppOrderRequest) (model.AppEmptyResult, error) {
+	if err := s.appRoute(ctx, userID, tokenID); err != nil {
+		return model.AppEmptyResult{}, err
+	}
+	apps, err := s.repo.ListVisibleApps(ctx, userID)
+	if err != nil {
+		return model.AppEmptyResult{}, err
+	}
+	ids := []string{}
+	for _, raw := range req.IDs {
+		id, err := vo.ParseId(raw)
+		if err != nil {
+			continue
+		}
+		for _, a := range apps {
+			if a.Client.ID.Equal(id) {
+				ids = append(ids, id.String())
+			}
+		}
+	}
+	if s.order == nil {
+		return model.AppEmptyResult{}, nil
+	}
+	return model.AppEmptyResult{}, s.order.SetAppOrder(ctx, userID, ids)
+}

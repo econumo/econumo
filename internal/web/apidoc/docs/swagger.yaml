@@ -240,6 +240,68 @@ definitions:
       payment:
         $ref: '#/definitions/vo.FlexString'
     type: object
+  model.AppEmptyResult:
+    type: object
+  model.AppIDRequest:
+    properties:
+      id:
+        type: string
+    type: object
+  model.AppPreviewResult:
+    properties:
+      access:
+        type: string
+      description:
+        type: string
+      existingId:
+        description: '"" when the caller has no app at this origin'
+        type: string
+      icon:
+        type: string
+      logo:
+        type: string
+      name:
+        type: string
+      notifications:
+        type: boolean
+      origin:
+        type: string
+      website:
+        type: string
+    type: object
+  model.AppView:
+    properties:
+      access:
+        type: string
+      description:
+        type: string
+      icon:
+        type: string
+      id:
+        type: string
+      isApproved:
+        type: boolean
+      isGlobal:
+        type: boolean
+      isInstalled:
+        type: boolean
+      launcherText:
+        type: string
+      logo:
+        type: string
+      name:
+        type: string
+      notifications:
+        type: boolean
+      origin:
+        type: string
+      page:
+        type: string
+      settings:
+        type: string
+      website:
+        type: string
+    type: object
   model.ApplyImportRuleRequest:
     properties:
       includeEdited:
@@ -259,6 +321,17 @@ definitions:
         type: integer
       updated:
         type: integer
+    type: object
+  model.ApproveAppRequest:
+    properties:
+      access:
+        type: string
+      id:
+        type: string
+      notifications:
+        type: boolean
+      origin:
+        type: string
     type: object
   model.ArchiveBudgetRequest:
     properties:
@@ -2317,6 +2390,17 @@ definitions:
       status:
         type: string
     type: object
+  model.InstallAppRequest:
+    properties:
+      access:
+        type: string
+      id:
+        type: string
+      notifications:
+        type: boolean
+      url:
+        type: string
+    type: object
   model.LabelResult:
     properties:
       createdAt:
@@ -3221,6 +3305,11 @@ definitions:
       nextPaymentAt:
         type: string
     type: object
+  model.PreviewAppRequest:
+    properties:
+      url:
+        type: string
+    type: object
   model.PreviewImportRuleRequest:
     properties:
       action:
@@ -3564,6 +3653,13 @@ definitions:
       userAgent:
         description: '"" when the login sent no User-Agent'
         type: string
+    type: object
+  model.SetAppOrderRequest:
+    properties:
+      ids:
+        items:
+          type: string
+        type: array
     type: object
   model.SetImportCredentialKeyRequest:
     properties:
@@ -5251,6 +5347,49 @@ paths:
       summary: Update a folder
       tags:
       - Account
+  /api/v1/authserver/approve-app:
+    post:
+      consumes:
+      - application/json
+      description: Records the user's approval of the origin, access and notifications
+        they were shown; refused with authserver.manifest_changed when the app's stored
+        ones differ. A session token only.
+      parameters:
+      - description: Approval
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.ApproveAppRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppView'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Approve an app
+      tags:
+      - AuthServer
   /api/v1/authserver/approve-authorization:
     post:
       consumes:
@@ -5337,6 +5476,42 @@ paths:
       security:
       - Bearer: []
       summary: Decline an MCP authorization request
+      tags:
+      - AuthServer
+  /api/v1/authserver/get-app-list:
+    get:
+      description: Returns the embedded apps the caller sees (official ones and the
+        ones they installed by address), in their launcher order. A session token
+        only.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.AppView'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: List apps
       tags:
       - AuthServer
   /api/v1/authserver/get-authorization-request:
@@ -5441,6 +5616,107 @@ paths:
       summary: List connected apps
       tags:
       - AuthServer
+  /api/v1/authserver/install-app:
+    post:
+      consumes:
+      - application/json
+      description: Puts an official app back on the launcher (id), or installs and
+        approves the app at an address (url) with the access and notifications the
+        user was shown. A session token only.
+      parameters:
+      - description: Install request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.InstallAppRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppView'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Install an app
+      tags:
+      - AuthServer
+  /api/v1/authserver/preview-app:
+    post:
+      consumes:
+      - application/json
+      description: Fetches the app's manifest and returns what the install screen
+        shows. Stores nothing. A session token only.
+      parameters:
+      - description: App address
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.PreviewAppRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppPreviewResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Preview an app by its address
+      tags:
+      - AuthServer
   /api/v1/authserver/revoke-connected-app:
     post:
       consumes:
@@ -5481,6 +5757,142 @@ paths:
       security:
       - Bearer: []
       summary: Revoke a connected app
+      tags:
+      - AuthServer
+  /api/v1/authserver/set-app-order:
+    post:
+      consumes:
+      - application/json
+      description: Stores the launcher order; ids of apps the user does not see are
+        dropped. A session token only.
+      parameters:
+      - description: App ids in launcher order
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.SetAppOrderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppEmptyResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Order the app launcher
+      tags:
+      - AuthServer
+  /api/v1/authserver/uninstall-app:
+    post:
+      consumes:
+      - application/json
+      description: 'Ends the user''s access to the app: its approval, codes and connections
+        go. An app installed by address is deleted; an official one stays available
+        to install again. A session token only.'
+      parameters:
+      - description: App id
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.AppIDRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppEmptyResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Uninstall an app
+      tags:
+      - AuthServer
+  /api/v1/authserver/update-app:
+    post:
+      consumes:
+      - application/json
+      description: Fetches the manifest of an app the user installed by address again.
+        A change to its access, notifications or origin clears the approval. A session
+        token only.
+      parameters:
+      - description: App id
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.AppIDRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppView'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Update an app
       tags:
       - AuthServer
   /api/v1/budget/accept-access:

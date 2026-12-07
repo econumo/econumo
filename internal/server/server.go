@@ -279,6 +279,11 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		// No per-key cap: dynamic client registration is anonymous. Only
 		// the per-IP per-minute cap applies.
 		appauthserver.RateScopeRegister: 0,
+		// Each preview, install by address or update fetches the app's address.
+		appauthserver.RateScopeAppInstall: 20,
+		appauthserver.RateScopeAppCode:    120,
+		// Keyed by user and app.
+		appauthserver.RateScopeAppLauncher: 120,
 	}
 	limiterIPExempt := map[string]bool{
 		// One user's own limit could fill the cap for a household behind one IP, and
@@ -290,6 +295,9 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		apponboarding.RateScopeIcons:          true,
 		apponboarding.RateScopeSuggestIcon:    true,
 		apptransaction.RateScopeImportColumns: true,
+		appauthserver.RateScopeAppInstall:     true,
+		appauthserver.RateScopeAppCode:        true,
+		appauthserver.RateScopeAppLauncher:    true,
 	}
 	// Ceilings per email address across all client IPs, above the per-address-and-IP
 	// limits. Reset and confirm-email take a 6-digit code, so their guess budget stays
@@ -365,6 +373,8 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 
 	authSrv := appauthserver.NewService(authserverrepo.NewRepo(cfg.DatabaseDriver, txm), userSvc, txm, clk, authLimiter, cfg.AppURL)
 	userSvc.SetMCPGrantRevoker(authSrv)
+	authSrv.SetUserInstall(!cfg.AppsUserInstallDisabled)
+	authSrv.SetAppOrderStore(userSvc)
 	if seams.AppManifestFetcher != nil {
 		authSrv.SetManifestFetcher(seams.AppManifestFetcher)
 	} else {

@@ -1,0 +1,160 @@
+package api
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/vo"
+	"github.com/econumo/econumo/internal/web/endpoint"
+	"github.com/econumo/econumo/internal/web/middleware"
+)
+
+func tokenID(ctx context.Context) vo.Id {
+	id, _ := middleware.TokenIDFromCtx(ctx)
+	return id
+}
+
+// GetAppList handles GET /api/v1/authserver/get-app-list.
+//
+// @Summary     List apps
+// @Description Returns the embedded apps the caller sees (official ones and the ones they installed by address), in their launcher order. A session token only.
+// @Tags        AuthServer
+// @Produce     json
+// @Success     200 {object} apidoc.JsonResponseOk{data=[]model.AppView}
+// @Failure     400 {object} apidoc.JsonResponseError
+// @Failure     401 {object} apidoc.JsonResponseUnauthorized
+// @Failure     500 {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/authserver/get-app-list [get]
+func (h *Handlers) GetAppList(w http.ResponseWriter, r *http.Request) {
+	endpoint.HandleNoBody(w, r, func(ctx context.Context, userID vo.Id) ([]model.AppView, error) {
+		return h.svc.ListUserApps(ctx, userID, tokenID(ctx))
+	})
+}
+
+// PreviewApp handles POST /api/v1/authserver/preview-app.
+//
+// @Summary     Preview an app by its address
+// @Description Fetches the app's manifest and returns what the install screen shows. Stores nothing. A session token only.
+// @Tags        AuthServer
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.PreviewAppRequest true "App address"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.AppPreviewResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     402     {object} apidoc.JsonResponseError
+// @Failure     429     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/authserver/preview-app [post]
+func (h *Handlers) PreviewApp(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.PreviewAppRequest) (model.AppPreviewResult, error) {
+		return h.svc.PreviewApp(ctx, userID, tokenID(ctx), req)
+	})
+}
+
+// InstallApp handles POST /api/v1/authserver/install-app.
+//
+// @Summary     Install an app
+// @Description Puts an official app back on the launcher (id), or installs and approves the app at an address (url) with the access and notifications the user was shown. A session token only.
+// @Tags        AuthServer
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.InstallAppRequest true "Install request"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.AppView}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     402     {object} apidoc.JsonResponseError
+// @Failure     429     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/authserver/install-app [post]
+func (h *Handlers) InstallApp(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.InstallAppRequest) (model.AppView, error) {
+		return h.svc.InstallApp(ctx, userID, tokenID(ctx), req)
+	})
+}
+
+// UpdateApp handles POST /api/v1/authserver/update-app.
+//
+// @Summary     Update an app
+// @Description Fetches the manifest of an app the user installed by address again. A change to its access, notifications or origin clears the approval. A session token only.
+// @Tags        AuthServer
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.AppIDRequest true "App id"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.AppView}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     402     {object} apidoc.JsonResponseError
+// @Failure     429     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/authserver/update-app [post]
+func (h *Handlers) UpdateApp(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.AppIDRequest) (model.AppView, error) {
+		return h.svc.UpdateUserApp(ctx, userID, tokenID(ctx), req)
+	})
+}
+
+// UninstallApp handles POST /api/v1/authserver/uninstall-app.
+//
+// @Summary     Uninstall an app
+// @Description Ends the user's access to the app: its approval, codes and connections go. An app installed by address is deleted; an official one stays available to install again. A session token only.
+// @Tags        AuthServer
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.AppIDRequest true "App id"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.AppEmptyResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/authserver/uninstall-app [post]
+func (h *Handlers) UninstallApp(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.AppIDRequest) (model.AppEmptyResult, error) {
+		return h.svc.UninstallApp(ctx, userID, tokenID(ctx), req)
+	})
+}
+
+// ApproveApp handles POST /api/v1/authserver/approve-app.
+//
+// @Summary     Approve an app
+// @Description Records the user's approval of the origin, access and notifications they were shown; refused with authserver.manifest_changed when the app's stored ones differ. A session token only.
+// @Tags        AuthServer
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.ApproveAppRequest true "Approval"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.AppView}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/authserver/approve-app [post]
+func (h *Handlers) ApproveApp(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.ApproveAppRequest) (model.AppView, error) {
+		return h.svc.ApproveApp(ctx, userID, tokenID(ctx), req)
+	})
+}
+
+// SetAppOrder handles POST /api/v1/authserver/set-app-order.
+//
+// @Summary     Order the app launcher
+// @Description Stores the launcher order; ids of apps the user does not see are dropped. A session token only.
+// @Tags        AuthServer
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.SetAppOrderRequest true "App ids in launcher order"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.AppEmptyResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/authserver/set-app-order [post]
+func (h *Handlers) SetAppOrder(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.SetAppOrderRequest) (model.AppEmptyResult, error) {
+		return h.svc.SetAppOrder(ctx, userID, tokenID(ctx), req)
+	})
+}

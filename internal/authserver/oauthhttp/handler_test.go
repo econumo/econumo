@@ -33,6 +33,9 @@ type fakeCreds struct{ issued int }
 
 func (f *fakeCreds) LockForOAuth(context.Context, vo.Id) (int64, error)      { return 0, nil }
 func (f *fakeCreds) IsTokenLive(context.Context, vo.Id, vo.Id) (bool, error) { return true, nil }
+func (f *fakeCreds) IsLiveSession(context.Context, vo.Id, vo.Id) (bool, error) {
+	return true, nil
+}
 func (f *fakeCreds) PurgeDeadOAuthTokens(context.Context, time.Time) (int64, error) {
 	return 0, nil
 }

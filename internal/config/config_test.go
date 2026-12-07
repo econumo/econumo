@@ -1318,3 +1318,22 @@ func TestLoad_NotifyCheckInterval(t *testing.T) {
 		})
 	}
 }
+
+func TestLoad_AppsUserInstall(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/test.sqlite")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.AppsUserInstallDisabled {
+		t.Error("installing apps by address must default off")
+	}
+	t.Setenv("ECONUMO_APPS_USER_INSTALL", "true")
+	if cfg, err = Load(); err != nil || cfg.AppsUserInstallDisabled {
+		t.Errorf("explicit true must enable it: %v", err)
+	}
+	t.Setenv("ECONUMO_APPS_USER_INSTALL", "maybe")
+	if _, err := Load(); err == nil {
+		t.Error("malformed ECONUMO_APPS_USER_INSTALL must fail at boot")
+	}
+}

@@ -158,6 +158,7 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		AdminToken: "0123456789abcdef0123456789abcdef",
 		BillingURL: "https://pay.example.test/cloud/",
 	}
+	cfg.AppsUserInstallDisabled = hc.appsUserInstallOff
 
 	Seed(t, db)
 
@@ -172,6 +173,8 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		OAuthHTTPClient: &http.Client{Transport: fakeIDP.Transport(), Timeout: 10 * time.Second},
 		// get-billing-access reaches the stub portal, never the network.
 		BillingHTTPClient: &http.Client{Transport: billingAccessStub{key: cfg.AdminToken}},
+		// App manifests come from the stub, never the network.
+		AppManifestFetcher: stubManifestFetcher{},
 	}
 	if hc.telegram {
 		bot := ParityBot
@@ -194,7 +197,7 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 // ParityBot is the bot a WithTelegram harness reports as known.
 var ParityBot = telegram.Bot{ID: 4242, Username: "econumo_parity_bot"}
 
-type harnessConfig struct{ telegram bool }
+type harnessConfig struct{ telegram, appsUserInstallOff bool }
 
 // HarnessOption adjusts what NewHarness builds for one scenario.
 type HarnessOption func(*harnessConfig)
@@ -202,6 +205,11 @@ type HarnessOption func(*harnessConfig)
 // WithTelegram gives the server a fake Telegram client and a known bot, so
 // connecting a chat is available. Without it the harness has no bot at all.
 func WithTelegram() HarnessOption { return func(c *harnessConfig) { c.telegram = true } }
+
+// WithAppsUserInstallOff turns installing apps by their address off.
+func WithAppsUserInstallOff() HarnessOption {
+	return func(c *harnessConfig) { c.appsUserInstallOff = true }
+}
 
 // Engine reports which engine ("sqlite" | "postgresql") this harness runs over.
 func (h *Harness) Engine() string { return h.engine }
