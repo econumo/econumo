@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -284,6 +285,18 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 			break
 		}
 	}
+	// The snapshot closed before this transaction: the rule turned off, the
+	// account hidden or its write access lost since then counts as covered,
+	// as the snapshot itself would have read it.
+	if uncovered {
+		eligible, err := s.stillEligible(ctx, n.UserID, n.AccountID)
+		if err != nil {
+			return nil, err
+		}
+		if !eligible {
+			found, uncovered = uncoveredOn{}, false
+		}
+	}
 	// The stored date can be stale: a payment redated from the past into the
 	// future since the last reconciliation is judged by the fresh occurrence.
 	date := n.PaymentDate
@@ -325,6 +338,25 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 		},
 		msg: Message{Text: text},
 	}, nil
+}
+
+// stillEligible is readInputs' recipient check for one account: an active
+// user with the rule on who can still write to the account outside their
+// hidden folders.
+func (s *Service) stillEligible(ctx context.Context, userID, accountID vo.Id) (bool, error) {
+	active, err := s.users.IsActive(ctx, userID)
+	if err != nil || !active {
+		return false, err
+	}
+	ns, err := s.users.NotifySettings(ctx, userID)
+	if err != nil || !ns.LowBalance {
+		return false, err
+	}
+	watched, err := s.accounts.WatchedAccounts(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(watched, func(a WatchedAccount) bool { return a.ID.Equal(accountID) }), nil
 }
 
 func (s *Service) messageFacts(ctx context.Context, n *model.Notification, view recipientView) (MessageFacts, error) {

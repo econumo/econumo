@@ -505,7 +505,10 @@ than a day are deleted.
   the opening balance and the window could see different commits); the claim
   transaction then checks that the locked row still has the same user,
   account and identity, and otherwise puts the delivery back for the next
-  pass.
+  pass. Because the snapshot closed before the claim, the claim transaction
+  also re-checks the recipient (active, rule on, account still among the ones
+  they can write to outside hidden folders); a recipient who lost any of that
+  in the gap is treated as covered (the row resolves, nothing is sent).
 - Outcomes:
   - confirmed `200`: `sent` (status write fenced by `claim_id`; if that write
     fails it is retried in memory, never re-sent);

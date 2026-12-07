@@ -82,6 +82,8 @@ type dispatchEnv struct {
 	fences int
 	// failFence makes the numbered fence call (1-based) fail.
 	failFence map[int]error
+	// onFence runs at the numbered fence call (1-based), before it answers.
+	onFence map[int]func()
 }
 
 func newDispatchEnv(t *testing.T) *dispatchEnv {
@@ -93,6 +95,7 @@ func newDispatchEnv(t *testing.T) *dispatchEnv {
 		names:     &namingFacts{fakeFacts: h.facts, labels: map[vo.Id]notification.PaymentLabel{}},
 		clock:     &movingClock{},
 		failFence: map[int]error{},
+		onFence:   map[int]func(){},
 	}
 	h.svc = notification.NewService(notification.Deps{
 		Repo: h.repo, Destinations: h.tg.r, Users: h.users, Clock: e.clock, TelegramAvailable: true,
@@ -105,6 +108,9 @@ func newDispatchEnv(t *testing.T) *dispatchEnv {
 
 func (e *dispatchEnv) fence(context.Context) error {
 	e.fences++
+	if hook := e.onFence[e.fences]; hook != nil {
+		hook()
+	}
 	return e.failFence[e.fences]
 }
 
@@ -265,6 +271,46 @@ func TestDispatch_TopUpBetweenPromotionAndSendResolves(t *testing.T) {
 	}
 	if d := e.delivery(n.ID); d.Status != model.DeliveryPending || d.Attempts != 0 {
 		t.Fatalf("delivery = %+v, want parked", d)
+	}
+}
+
+// The recipient stops being eligible after the dispatch snapshot was read and
+// before the claim: the claim transaction re-checks and nothing is sent.
+func TestDispatch_EligibilityLostAfterTheSnapshotDoesNotSend(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		flip func(e *dispatchEnv)
+	}{
+		{name: "rule off", flip: func(e *dispatchEnv) {
+			ns := model.DefaultNotifySettings()
+			ns.LowBalance = false
+			e.users.settings[e.user] = ns
+		}},
+		{name: "account no longer watched", flip: func(e *dispatchEnv) {
+			e.facts.watched[e.user] = nil
+		}},
+		{name: "user deactivated", flip: func(e *dispatchEnv) {
+			e.users.inactive[e.user] = true
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newDispatchEnv(t)
+			n, _, _ := e.promoted()
+			// Fence calls: 1 expires claims, 2 opens the claim transaction,
+			// which runs after the snapshot was read.
+			e.onFence[2] = func() { tc.flip(e) }
+
+			e.dispatch(e.at(2026, 12, 5, 10, 6))
+			if e.client.attempts() != 0 {
+				t.Fatal("sent to a recipient who is no longer eligible")
+			}
+			if got := e.get(n.ID); got.State != model.NotificationResolved {
+				t.Fatalf("state = %s, want resolved", got.State)
+			}
+			if d := e.delivery(n.ID); d.Status != model.DeliveryPending || d.Attempts != 0 {
+				t.Fatalf("delivery = %+v, want parked", d)
+			}
+		})
 	}
 }
 
