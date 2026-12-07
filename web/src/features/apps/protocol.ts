@@ -153,8 +153,10 @@ export function parseAppMessage(data: unknown): AppMessage | null {
       }
       return { type: 'route', path, replace: replace === true }
     }
-    case 'navigate':
-      return typeof data.to === 'string' ? { type: 'navigate', to: data.to } : null
+    case 'navigate': {
+      const to = typeof data.to === 'string' ? navigateTarget(data.to) : null
+      return to === null ? null : { type: 'navigate', to }
+    }
     case 'launcher': {
       const { text } = data
       if (typeof text !== 'string' || text.length > LAUNCHER_RAW_MAX) {
@@ -181,7 +183,7 @@ export function acceptAppMessage(
   if (expected.source === null || event.source !== expected.source) {
     return null
   }
-  if (expected.origin === '' || event.origin !== expected.origin) {
+  if (!isCanonicalAppOrigin(expected.origin) || event.origin !== expected.origin) {
     return null
   }
   return parseAppMessage(event.data)
@@ -192,7 +194,7 @@ export function navigateTarget(to: string): string | null {
 }
 
 export function cleanLauncherText(raw: string): string {
-  return Array.from(raw.replace(INVISIBLE_ALL, '').trim()).slice(0, LAUNCHER_TEXT_MAX).join('')
+  return Array.from(raw.replace(INVISIBLE_ALL, '').trim()).slice(0, LAUNCHER_TEXT_MAX).join('').trim()
 }
 
 export function isSafeLogo(logo: string): boolean {

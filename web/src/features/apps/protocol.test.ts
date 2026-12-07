@@ -106,6 +106,8 @@ test.each<[string, unknown]>([
   ['no econumo', { type: 'ready' }],
   ['econumo 2', { econumo: 2, type: 'ready' }],
   ["econumo '1'", { econumo: '1', type: 'ready' }],
+  ['econumo true', { econumo: true, type: 'ready' }],
+  ['type only under a parsed __proto__ key', JSON.parse('{"econumo":1,"__proto__":{"type":"ready"}}')],
   ['shell type init', { econumo: 1, type: 'init' }],
   ['shell type code', { econumo: 1, type: 'code', codeChallenge: 'a'.repeat(43), code: 'c' }],
   ['shell type theme', { econumo: 1, type: 'theme', theme: 'dark' }],
@@ -121,6 +123,10 @@ test.each<[string, unknown]>([
   ['route without path', { econumo: 1, type: 'route' }],
   ["route replace 'yes'", { econumo: 1, type: 'route', path: '/x', replace: 'yes' }],
   ['navigate to 5', { econumo: 1, type: 'navigate', to: 5 }],
+  ['navigate to /settings', { econumo: 1, type: 'navigate', to: '/settings' }],
+  ['navigate to /settings/profile/sessions', { econumo: 1, type: 'navigate', to: '/settings/profile/sessions' }],
+  ['navigate to //evil.test', { econumo: 1, type: 'navigate', to: '//evil.test' }],
+  ['navigate to /budget?x=1', { econumo: 1, type: 'navigate', to: '/budget?x=1' }],
   ['launcher text 7', { econumo: 1, type: 'launcher', text: 7 }],
   ['launcher text of 1001 chars', { econumo: 1, type: 'launcher', text: 'x'.repeat(LAUNCHER_RAW_MAX + 1) }],
   ['authorize challenge of 42', { econumo: 1, type: 'authorize', codeChallenge: 'a'.repeat(42) }],
@@ -144,6 +150,14 @@ test('acceptAppMessage needs the expected origin and the same window', () => {
   expect(acceptAppMessage({ data, origin: '', source: frame }, { origin: '', source: frame })).toBeNull()
 })
 
+test.each(['null', 'https://app.test/', 'https://APP.test', 'http://app.test', 'https://app.test:443', 'app.test'])(
+  'acceptAppMessage refuses a non-canonical expected origin %s even when the event matches it',
+  (origin) => {
+    const frame = {} as MessageEventSource
+    expect(acceptAppMessage({ data: { econumo: 1, type: 'ready' }, origin, source: frame }, { origin, source: frame })).toBeNull()
+  },
+)
+
 test.each(['/', '/budget', '/plan', '/reports', '/inbox', '/account/0190c4c2-7a3b-7c8d-9e0f-123456789abc',
   '/account/0190C4C2-7A3B-7C8D-9E0F-123456789ABC'])('navigateTarget allows %s', (to) => {
   expect(navigateTarget(to)).toBe(to)
@@ -164,6 +178,11 @@ test('cleanLauncherText removes control and format characters and cuts to 40 cod
   expect(cleanLauncherText('😀'.repeat(50))).toBe('😀'.repeat(40))
   expect(cleanLauncherText('a​b\n')).toBe('ab')
   expect(cleanLauncherText('')).toBe('')
+})
+
+test('cleanLauncherText leaves no trailing space when the cut ends on one', () => {
+  expect(cleanLauncherText('x'.repeat(39) + ' yz')).toBe('x'.repeat(39))
+  expect(parseAppMessage({ econumo: 1, type: 'launcher', text: 'x'.repeat(39) + '  y' })).toEqual({ type: 'launcher', text: 'x'.repeat(39) })
 })
 
 test('isSafeLogo accepts only base64 png or svg data URLs', () => {
