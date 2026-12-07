@@ -30,9 +30,8 @@ device re-enrol on its next start.
 
 ## Rollout (test, beta, production)
 
-1. Generate one key per environment with `econumo notify:webpush-key`, and store
-   `ECONUMO_NOTIFY_WEBPUSH_KEY` in that environment's persistent env file or secret store
-   (never regenerated on deploy).
+1. Generate one key per environment with `econumo notify:webpush-key` and keep it as
+   described under "Keep the key".
 2. BEFORE the deploy that carries web push, on every edge/production installation replace
    `ECONUMO_NOTIFY_URL=telegram://<token>@telegram` with `ECONUMO_NOTIFY_TELEGRAM_TOKEN=<token>`.
    A leftover non-empty `ECONUMO_NOTIFY_URL` fails boot.
@@ -53,5 +52,3 @@ device re-enrol on its next start.
 
 - The desktop app never offers web push; the key is ignored there.
 - Push can run next to Telegram (`docs/telegram-setup.md`).
-- `ECONUMO_NOTIFY_URL` was replaced by `ECONUMO_NOTIFY_TELEGRAM_TOKEN`; a leftover
-  non-empty `ECONUMO_NOTIFY_URL` fails boot.
