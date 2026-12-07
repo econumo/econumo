@@ -63,7 +63,9 @@ export function PushRow() {
       default: return t('notifications.settings.push_connected_on', { date: date(d.connectedAt) })
     }
   }
-  const others = channel?.devices.filter((d) => !d.thisSession) ?? []
+  // This session's rows stay listed unless the top line already shows the device as on, so one
+  // that is signed out, expired or needs repair can still be removed, even with push off on the server.
+  const listed = channel?.devices.filter((d) => !(device.on && d.id === device.remembered?.deviceId)) ?? []
 
   let line: string | null = null
   let action: { label: string; run: () => void; disabled: boolean } | null = null
@@ -105,19 +107,30 @@ export function PushRow() {
       {device.denied || device.permission === 'denied' ? (
         <p className="text-xs text-muted-foreground">{t('notifications.settings.push_denied')}</p>
       ) : null}
-      {others.map((d) => (
-        <div key={d.id} data-testid={`push-device-${d.id}`} className="flex items-center justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate text-sm">{d.label}</span>
-            <span className="text-xs text-muted-foreground">
-              {stateText(d)}
-            </span>
+      {listed.map((d) => {
+        const own = d.id === device.remembered?.deviceId
+        return (
+          <div key={d.id} data-testid={`push-device-${d.id}`} className="flex items-center justify-between gap-4">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="truncate text-sm">{d.label}</span>
+              <span className="text-xs text-muted-foreground">
+                {stateText(d)}
+              </span>
+            </div>
+            {own ? (
+              device.pending ? null : (
+                <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!usable} onClick={device.turnOff}>
+                  {t('notifications.settings.push_turn_off')}
+                </Button>
+              )
+            ) : (
+              <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!usable || removing === d.id} onClick={() => { void remove(d) }}>
+                {t('notifications.settings.push_remove')}
+              </Button>
+            )}
           </div>
-          <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!usable || removing === d.id} onClick={() => { void remove(d) }}>
-            {t('notifications.settings.push_remove')}
-          </Button>
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
 }

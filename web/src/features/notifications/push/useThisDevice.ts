@@ -21,11 +21,21 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
       return
     }
     let live = true
-    void workerSupportsPush().then((ok) => {
-      if (live) setWorkerOk(ok)
-    })
+    let latest = 0
+    const check = () => {
+      const run = ++latest
+      void workerSupportsPush().then((ok) => {
+        if (live && run === latest) setWorkerOk(ok)
+      })
+    }
+    check()
+    // the first visit after a deploy is still controlled by the old worker, which never answers;
+    // the new one takes over seconds later
+    const container = navigator.serviceWorker as ServiceWorkerContainer | undefined
+    container?.addEventListener('controllerchange', check)
     return () => {
       live = false
+      container?.removeEventListener('controllerchange', check)
     }
   }, [support])
 

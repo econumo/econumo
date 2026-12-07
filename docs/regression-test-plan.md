@@ -4587,6 +4587,12 @@ phone signed in as the same user.
       it opens the app, which asks for the PIN or pattern before showing anything.
 - [ ] Remove on another device's row in the list deletes that device (it
       leaves the list on both devices) and no warning is pushed to it afterwards.
+- [ ] 📱 This device's own row while it is not on (e.g. "Needs to be turned on again" after a
+      key rotation, also with push turned off on the server) is listed with its state and Turn
+      off, which removes it; no Turn off shows while "Checking…". Any other row of this sign-in
+      is listed with its state and Remove.
+- [ ] 📱 First visit after a deploy that ships a new service worker: the Push row's Turn on
+      becomes usable within seconds, once the new worker takes over, without a reload.
 - [ ] Telegram connected, two push devices on: a warning arrives once on Telegram and
       once on each device, and not again on later checks. With a device removed or signed
       out it gets nothing.

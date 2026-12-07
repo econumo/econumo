@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
@@ -87,6 +87,29 @@ describe('PushRow', () => {
     expect(screen.getByRole('button', { name: 'Turn on' })).toBeDisabled()
   })
 
+  it('checks the worker again when a new one takes control, and stops listening on unmount', async () => {
+    const container = new EventTarget()
+    Object.defineProperty(navigator, 'serviceWorker', { value: container, configurable: true })
+    try {
+      vi.mocked(workerSupportsPush).mockResolvedValue(false)
+      const view = renderWith(<PushRow />)
+      await waitFor(() => expect(screen.getByText("This browser can't show notifications.")).toBeInTheDocument())
+      expect(screen.getByRole('button', { name: 'Turn on' })).toBeDisabled()
+
+      vi.mocked(workerSupportsPush).mockResolvedValue(true)
+      container.dispatchEvent(new Event('controllerchange'))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Turn on' })).toBeEnabled())
+      expect(screen.queryByText("This browser can't show notifications.")).toBeNull()
+
+      const calls = vi.mocked(workerSupportsPush).mock.calls.length
+      view.unmount()
+      container.dispatchEvent(new Event('controllerchange'))
+      expect(workerSupportsPush).toHaveBeenCalledTimes(calls)
+    } finally {
+      Reflect.deleteProperty(navigator, 'serviceWorker')
+    }
+  })
+
   it('shows On with Turn off for this device and fires the event only on success', async () => {
     writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
     channel!.devices = [device({ id: 'd1', thisSession: true })]
@@ -138,6 +161,43 @@ describe('PushRow', () => {
     await waitFor(() => expect(off).toBeEnabled())
     expect(screen.queryByRole('button', { name: /Turn on/ })).toBeNull()
     expect(screen.getByRole('button', { name: 'Remove' })).toBeEnabled()
+  })
+
+  it('lists a row of this session that is not the remembered device, with its state and Remove', async () => {
+    writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
+    channel!.devices = [device({ id: 'd1', thisSession: true }), device({ id: 'd3', thisSession: true, state: 'expired' })]
+    renderWith(<PushRow />)
+    expect(await screen.findByText('On')).toBeInTheDocument()
+    expect(screen.queryByTestId('push-device-d1')).toBeNull()
+    const row = await screen.findByTestId('push-device-d3')
+    expect(row).toHaveTextContent('Not reachable')
+    await waitFor(() => expect(within(row).getByRole('button', { name: 'Remove' })).toBeEnabled())
+    expect(screen.getAllByRole('button', { name: 'Turn off' })).toHaveLength(1)
+  })
+
+  it('lists the remembered device needing repair with Turn off while push is off on the server', async () => {
+    writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
+    channel = { ...channel!, available: false, publicKey: '', devices: [device({ id: 'd1', thisSession: true, state: 'repair' })] }
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    const row = await screen.findByTestId('push-device-d1')
+    expect(row).toHaveTextContent('Needs to be turned on again')
+    expect(within(row).queryByRole('button', { name: 'Remove' })).toBeNull()
+    const off = within(row).getByRole('button', { name: 'Turn off' })
+    await waitFor(() => expect(off).toBeEnabled())
+    expect(screen.getAllByRole('button', { name: 'Turn off' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: /Turn on/ })).toBeNull()
+    await user.click(off)
+    await waitFor(() => expect(turnOffPush).toHaveBeenCalledTimes(1))
+  })
+
+  it('offers no Turn off for the remembered device while an enrolment is pending', async () => {
+    writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' }, pending: { opId: 'op1', startedAt: 1 } })
+    channel!.devices = [device({ id: 'd1', thisSession: true, state: 'repair' }), device({})]
+    renderWith(<PushRow />)
+    expect(await screen.findByTestId('push-device-d1')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Remove' })).toBeEnabled())
+    expect(screen.queryByRole('button', { name: 'Turn off' })).toBeNull()
   })
 
   it('shows the iOS and denied texts', async () => {
