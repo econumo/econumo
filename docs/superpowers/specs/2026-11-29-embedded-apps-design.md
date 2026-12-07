@@ -713,14 +713,20 @@ attempt is bound to the session token, user id, backend, client, origin, surface
 unique mount generation; all are re-checked before a code is requested and again before
 it is delivered. A frame is torn down, and its pending hand-off dropped, on sign-out, a
 session change in another tab (today only the app lock triggers a reload there), the app
-lock, navigation away, an iframe reload, and a manifest or approval change. React
+lock, navigation away, and a manifest or approval change. When the iframe itself loads
+again (the app navigated inside its frame), the element stays: the pending hand-off is
+dropped and a new generation starts, so only the handshake repeats. Tearing the frame
+down there would restart a multi-page app on every page change. A session change in
+another tab removes the frame and shows a notice with Reload; nothing reloads by itself. React
 StrictMode mounts twice: authorize requests are correlated to the generation, and a
 duplicate `ready` never mints a second code. Retry makes a new generation.
 
 **The message dispatcher.** A message is acted on only if it is an object with
 `econumo === 1`, a known `type` for its direction, a valid payload, `event.origin` equal
 to the approved origin and `event.source` equal to the current frame's window. Only
-`authorize` obtains a credential. `ready` initializes. `route` updates the current app's
+`authorize` obtains a credential, one request in flight per generation, and the `code`
+reply echoes the app's `codeChallenge` so the app can tie it to its own attempt. `ready`
+initializes; a repeated `ready` re-sends `init` and never requests a code. `route` updates the current app's
 `p`. `navigate` goes through an explicit allowlist. `launcher` changes only this app's
 text in this tab, cut to 40 characters with control characters removed. The shell never
 forwards API calls and never accepts a client, user or origin named by the app. `title`,
