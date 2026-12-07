@@ -1241,3 +1241,103 @@ func TestLoad_Affiliates(t *testing.T) {
 		}
 	}
 }
+
+func TestLoad_NotifyURL(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	for _, tc := range []struct {
+		name, value string
+		want        Notify
+		wantErr     string
+	}{
+		{name: "unset", value: ""},
+		{name: "blank", value: "  "},
+		{name: "telegram", value: "telegram://123:SENTINEL-_X@telegram", want: Notify{Provider: NotifyTelegram, TelegramToken: "123:SENTINEL-_X"}},
+		{name: "telegram trailing slash", value: "telegram://123:SENTINELX@telegram/", want: Notify{Provider: NotifyTelegram, TelegramToken: "123:SENTINELX"}},
+		{name: "bad token", value: "telegram://SENTINELSECRET@telegram", wantErr: "malformed bot token"},
+		{name: "bad token chars", value: "telegram://123:SENTINEL.SECRET@telegram", wantErr: "malformed bot token"},
+		{name: "missing token", value: "telegram://telegram", wantErr: "bot token is missing"},
+		{name: "chats", value: "telegram://123:SENTINELSECRET@telegram?chats=SENTINELCHAT", wantErr: "chats is not supported"},
+		{name: "unknown param", value: "telegram://123:SENTINELSECRET@telegram?SENTINELKEY=SENTINELVAL", wantErr: "unknown parameter"},
+		{name: "other host", value: "telegram://123:SENTINELSECRET@SENTINELHOST", wantErr: "expected telegram://"},
+		{name: "path", value: "telegram://123:SENTINELSECRET@telegram/SENTINELPATH", wantErr: "expected telegram://"},
+		{name: "unknown scheme", value: "smtp://user:SENTINELSECRET@mail.example", wantErr: `unsupported notification channel "smtp"`},
+		{name: "bare token", value: "123:SENTINELSECRET", wantErr: "not a valid URL"},
+		{name: "malformed", value: "telegram://123:SENTINELSECRET@telegram/%zz", wantErr: "not a valid URL"},
+		{name: "no scheme", value: "//123:SENTINELSECRET@telegram", wantErr: "scheme is missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ECONUMO_NOTIFY_URL", tc.value)
+			c, err := Load()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Load: %v", err)
+				}
+				if c.Notify != tc.want {
+					t.Fatalf("Notify = %+v, want %+v", c.Notify, tc.want)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("accepted")
+			}
+			if !strings.Contains(err.Error(), "ECONUMO_NOTIFY_URL") || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error = %q, want it to name the variable and %q", err, tc.wantErr)
+			}
+			if strings.Contains(err.Error(), "SENTINEL") || strings.Contains(err.Error(), "123") {
+				t.Fatalf("error leaks the value: %v", err)
+			}
+		})
+	}
+}
+
+func TestLoad_AppURLErrorIsValueFree(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	t.Setenv("ECONUMO_URL", "ftp://user:SENTINELSECRET@x")
+	_, err := Load()
+	if err == nil {
+		t.Fatal("ftp URL accepted")
+	}
+	if strings.Contains(err.Error(), "SENTINELSECRET") {
+		t.Fatalf("error leaks the value: %v", err)
+	}
+}
+
+func TestLoad_NotifyCheckInterval(t *testing.T) {
+	for _, tc := range []struct {
+		name, value string
+		want        time.Duration
+		wantErr     bool
+	}{
+		{name: "default", value: "", want: time.Hour},
+		{name: "blank", value: "  ", want: time.Hour},
+		{name: "minutes", value: "15m", want: 15 * time.Minute},
+		{name: "minimum", value: "1m", want: time.Minute},
+		{name: "maximum", value: "1h", want: time.Hour},
+		{name: "maximum in minutes", value: "60m", want: time.Hour},
+		{name: "below minimum", value: "59s", wantErr: true},
+		{name: "zero", value: "0s", wantErr: true},
+		{name: "negative", value: "-5m", wantErr: true},
+		{name: "above maximum", value: "61m", wantErr: true},
+		{name: "a day", value: "24h", wantErr: true},
+		{name: "malformed", value: "SENTINEL", wantErr: true},
+		{name: "bare number", value: "60", wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+			t.Setenv("ECONUMO_NOTIFY_CHECK_INTERVAL", tc.value)
+			c, err := Load()
+			if !tc.wantErr {
+				if err != nil || c.NotifyCheckInterval != tc.want {
+					t.Fatalf("interval = %v, err = %v, want %v", c.NotifyCheckInterval, err, tc.want)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("accepted")
+			}
+			if !strings.Contains(err.Error(), "ECONUMO_NOTIFY_CHECK_INTERVAL") || strings.Contains(err.Error(), tc.value) {
+				t.Fatalf("error = %q, want the variable name and no value", err)
+			}
+		})
+	}
+}

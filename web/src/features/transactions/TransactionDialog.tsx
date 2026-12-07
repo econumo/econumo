@@ -58,6 +58,7 @@ import type { TransactionType } from '@/api/dto/transaction'
 import { useFormErrors } from '@/hooks/useFormErrors'
 import { TransactionDatePicker } from './TransactionDatePicker'
 import { clearTransactionDraftOf, useTransactionDraft } from './transactionDraft'
+import { clipNote, noteCounter } from './note'
 import { DEFAULT_ICON, type ClassificationKind } from '@/lib/classificationKind'
 import type { Id } from '@/api/types'
 import {
@@ -696,11 +697,14 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
       <CardField label={t('transactions.modal.form.description.label')} htmlFor="tx-description">
         <Textarea
           id="tx-description"
-          className={`${cardFieldControlClass} min-h-16 resize-none`}
+          className={`${cardFieldControlClass} min-h-16 max-h-48 resize-none overflow-y-auto`}
           placeholder={t('transactions.modal.form.description.placeholder')}
           value={form.description}
-          onChange={(e) => patch({ description: e.target.value })}
+          onChange={(e) => patch({ description: clipNote(e.target.value) })}
         />
+        {noteCounter(form.description) ? (
+          <span className="self-end text-xs tabular-nums text-muted-foreground">{noteCounter(form.description)}</span>
+        ) : null}
       </CardField>
     </form>
 

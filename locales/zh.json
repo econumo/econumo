@@ -737,6 +737,7 @@
           "weekly": "每周",
           "biweekly": "每 2 周",
           "monthly": "每月",
+          "bimonthly": "每 2 个月",
           "quarterly": "每季度",
           "yearly": "每年",
           "none": "在指定日期前归还"
@@ -900,6 +901,7 @@
       "weekly": "每周",
       "biweekly": "每 2 周",
       "monthly": "每月",
+      "bimonthly": "每 2 个月",
       "quarterly": "每 3 个月",
       "yearly": "每年"
     },
@@ -939,6 +941,7 @@
       "reason_unknown": "服务器拒绝了此更改。"
     },
     "sections": {
+      "low_balance": "余额不足",
       "due": "计划交易",
       "sharing": "共享",
       "sync": "同步问题",
@@ -947,6 +950,11 @@
       "failed_writes": "未保存",
       "skipped": "已跳过（{count}）",
       "suggested_rules": "建议的规则"
+    },
+    "low_balance": {
+      "tomorrow": "明天",
+      "needed": "请您存入 {amount}",
+      "dismiss": "忽略"
     },
     "due": {
       "overdue": "已逾期 · {date}",
@@ -2213,10 +2221,13 @@
       "rename": "重命名",
       "duplicate": "复制",
       "name_label": "标签页名称",
-      "limit": "最多 {count} 个标签页"
+      "limit": "最多 {count} 个标签页",
+      "versus": "{later} 对比 {earlier}"
     },
     "kind": {
-      "networth": "净资产"
+      "networth": "净资产",
+      "spending": "支出",
+      "cashflow": "现金流"
     },
     "list": {
       "choose": "选择报表",
@@ -2228,15 +2239,18 @@
       "networth_caption": "今天",
       "networth_up": "今年增加 {amount}",
       "networth_down": "今年减少 {amount}",
-      "networth_flat": "今年没有变化"
+      "networth_flat": "今年没有变化",
+      "spending_q": "我的钱花在哪里，变化如何？",
+      "cashflow_q": "我的收入多于支出吗？",
+      "spent_caption": "{year} 年支出",
+      "saved_caption": "{year} 年结余",
+      "overspent_caption": "{year} 年超支",
+      "saved_rate": "占收入的 {rate}%"
     },
     "period": {
       "quarter": "{year}第{quarter}季度"
     },
     "networth": {
-      "period_1y": "1年",
-      "period_3y": "3年",
-      "period_all": "全部",
       "chart": "净资产图表",
       "col_start": "期初",
       "col_now": "当前",
@@ -2249,6 +2263,7 @@
       "period_1y_words": "过去一年",
       "period_3y_words": "过去 3 年",
       "period_all_words": "自开始以来",
+      "period_thisYear_words": "今年",
       "range_words": "自 {from} 以来",
       "clear_range": "清除选择",
       "show_transactions": "查看 {name} 的交易",
@@ -2260,9 +2275,109 @@
       "total": "合计"
     },
     "insight": {
-      "empty": "还没有交易"
+      "empty": "还没有交易",
+      "spending_top": "{name} 最多：{amount}，占总额的 {share}%",
+      "networth_up": "期间增加 {amount}",
+      "networth_down": "期间减少 {amount}",
+      "networth_flat": "期间没有变化"
     },
-    "updated_at": "更新于 {time}"
+    "updated_at": "更新于 {time}",
+    "filters": {
+      "period": "期间",
+      "period_thisYear": "今年",
+      "period_last12": "最近 12 个月",
+      "period_last3y": "最近 3 年",
+      "period_all": "全部",
+      "period_custom": "自定义",
+      "from": "从",
+      "to": "到",
+      "step": "步长",
+      "step_month": "月",
+      "step_quarter": "季度",
+      "step_year": "年",
+      "group_by": "分组方式",
+      "group_category": "类别",
+      "group_payee": "收款人",
+      "group_tag": "标签"
+    },
+    "spending": {
+      "headline": "摘要",
+      "show_transactions": "查看交易",
+      "transaction_period": "选择交易时段",
+      "mode": "视图",
+      "mode_overTime": "随时间变化",
+      "mode_compare": "按年对比",
+      "side": "类型",
+      "side_expense": "支出",
+      "side_income": "收入",
+      "spent_in": "{period} 支出",
+      "earned_in": "{period} 收入",
+      "vs": "对比 {period}",
+      "new_activity": "新增",
+      "other": "其他",
+      "no_payee": "无收款人",
+      "no_tag": "无标签",
+      "total": "合计",
+      "projected": "估算",
+      "label_plan_note": "计划金额适用于整行预算。",
+      "planned": "计划",
+      "legend": "图例",
+      "chart": "图表",
+      "show_all": "显示所有行",
+      "later_year": "较晚年份",
+      "earlier_year": "较早年份",
+      "versus": "对比",
+      "col_name": "名称",
+      "col_change": "变化",
+      "col_avg": "月均",
+      "expand": "展开 {name} 的组成",
+      "collapse": "收起 {name} 的组成",
+      "show_more": "再显示 {count} 项",
+      "show_less": "收起",
+      "projected_note": "* 虚线轮廓表示根据已结束月份估算的 {period} 总额。",
+      "compare_note": "两个年份都只取 {period}，以便同期对比。",
+      "hint_select": "点按某一行或柱子，图表只显示该行。",
+      "hint_drill": "点按柱子查看相应交易。",
+      "breakdown": "构成",
+      "trend": "趋势",
+      "details": "明细",
+      "earlier": "上个期间",
+      "annual_change": "同比变化",
+      "to_date": "截至目前",
+      "incomplete_history": "历史数据不足，无法比较此时段。"
+    },
+    "cashflow": {
+      "view": "视图",
+      "view_bars": "柱状",
+      "view_flow": "流向",
+      "col_period": "期间",
+      "income": "收入",
+      "available": "可用",
+      "spent": "已支出",
+      "saved": "结余",
+      "spending": "支出",
+      "net_saved": "净结余",
+      "transfers_in": "转入",
+      "transfers_out": "转出",
+      "chart": "现金流图表",
+      "flow_chart": "资金流向",
+      "from_balance": "动用余额",
+      "to_savings": "转入储蓄账户",
+      "stayed": "留在日常账户",
+      "other_income": "其他收入",
+      "flow_note": "流向图涵盖整个期间：收入从何而来、去向何处。",
+      "caption_saved": "结余",
+      "caption_overspent": "超支",
+      "only_transfers": "此期间只有转账",
+      "so_far": "{period}（截至目前）",
+      "remaining": "转账后剩余",
+      "refunds": "{name} 退款",
+      "other_refunds": "其他退款"
+    },
+    "drill": {
+      "unsupported": "这些交易无法在此列出。请打开预算页面查看。",
+      "deleted_accounts": "已删除账户的交易计入报表，但不在此处列出。"
+    }
   },
   "classifications": {
     "common": {
@@ -2785,6 +2900,77 @@
       "done": "完成"
     }
   },
+  "desktop": {
+    "ai_connect": {
+      "text": "在这台电脑上将 Claude Desktop、Claude Code 或其他 AI 应用连接到 Econumo。创建令牌，并将现成的设置粘贴到应用中。",
+      "create": "创建令牌",
+      "failed": "无法创建令牌。请重试。",
+      "token_once": "请立即复制令牌:它只显示一次。",
+      "token_label": "令牌",
+      "claude_desktop": "Claude Desktop:将以下内容添加到其配置文件",
+      "claude_desktop_hint": "在 Claude Desktop 中打开“设置”、“开发者”、“编辑配置”,添加此代码块并重启应用。",
+      "claude_code": "Claude Code:运行此命令",
+      "other_url": "其他应用:地址",
+      "other_header": "其他应用:请求头",
+      "revoke_link": "在“个人令牌”中撤销令牌",
+      "copy": "复制",
+      "copied": "已复制"
+    }
+  },
+  "profiles": {
+    "choose_title": "谁在使用 Econumo？",
+    "add": "添加用户",
+    "loading": "正在加载用户…",
+    "load_failed": "无法加载用户。",
+    "retry": "重试",
+    "too_many": "尝试次数过多，请稍后再试。",
+    "too_many_in": "尝试次数过多，请在 {minutes} 分钟后重试。",
+    "open_failed": "无法以 {name} 的身份登录。请重试。",
+    "tile": {
+      "open": "以 {name} 的身份登录",
+      "open_locked": "以 {name} 的身份登录，需要密码",
+      "opening": "正在登录…"
+    },
+    "create": {
+      "first_title": "创建用户",
+      "add_title": "添加用户",
+      "email_help": "此地址仅在您以后迁移到服务器时用作身份标识。Econumo 从不向其发送邮件。",
+      "password_label": "密码（可选）",
+      "password_help": "如果忘记密码，只能通过“终端”重置。",
+      "action": "创建用户",
+      "pending": "正在创建用户…",
+      "failed": "无法创建用户。请重试。"
+    },
+    "password": {
+      "title": "以 {name} 的身份登录",
+      "action": "登录",
+      "pending": "正在登录…",
+      "required": "请输入密码。",
+      "wrong": "密码错误，请重试。"
+    },
+    "set_password": {
+      "title": "设置密码",
+      "action": "设置密码",
+      "pending": "正在设置密码…",
+      "done": "密码已设置。",
+      "failed": "无法设置您的密码，请重试。"
+    },
+    "remove_password": {
+      "title": "移除密码？",
+      "body": "使用这台电脑的任何人都可以一键以您的身份登录。",
+      "action": "移除密码",
+      "pending": "正在移除密码…",
+      "done": "密码已移除。",
+      "wrong": "当前密码错误，请重试。",
+      "failed": "无法移除您的密码，请重试。"
+    },
+    "password_form": {
+      "current_required": "请输入当前密码。",
+      "new_required": "请输入新密码。",
+      "confirm_required": "请确认新密码。",
+      "mismatch": "两次输入的密码不一致。"
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "此值不能为空。",
@@ -2964,6 +3150,14 @@
       "verification_code_expired": "验证码已过期。",
       "email_unchanged": "新邮箱与当前邮箱相同。",
       "password_login_disabled": "密码登录已停用"
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram 暂时不可用，请稍后再试。",
+      "session_required": "请在您已登录的 Econumo 应用中连接 Telegram。",
+      "pairing_not_found": "此连接请求已过期，请重新连接 Telegram。",
+      "pairing_code_invalid": "验证码不正确。",
+      "not_found": "此通知已不存在。",
+      "channel_unsupported": "不支持此通知渠道。"
     }
   },
   "emails": {
@@ -3010,6 +3204,66 @@
       "heading": "已移除登录方式",
       "body": "您的 {provider} 账户刚刚已与您的 Econumo 账户解除关联，现在无法再用于登录。",
       "note": "如果这不是您本人的操作，请修改密码并在设置中检查已关联的账户。"
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "您的 Econumo 验证码：{code}。请在 Econumo 中输入以完成连接。",
+      "expired": "此链接已过期。请打开 Econumo 获取新链接。",
+      "connected": "已连接到 Econumo。通知将发送到此聊天。",
+      "help": "此机器人发送来自 Econumo 的通知。如需连接，请打开 Econumo，进入设置 > 通知。发送 /stop 可断开此聊天。",
+      "stopped": "此聊天已断开连接。Econumo 将不再向这里发送通知。"
+    },
+    "lowBalance": {
+      "message": "{account} 的余额即将不足。\n{name}：{amount}，{date}到期。\n请您存入 {needed} 以支付这笔款项。",
+      "transfer": "转账",
+      "transferTo": "转账至 {account}",
+      "payment": "付款",
+      "openInbox": "打开收件箱：{url}",
+      "today": "今天",
+      "tomorrow": "明天",
+      "date": "{month}{day}日",
+      "months": {
+        "jan": "1月",
+        "feb": "2月",
+        "mar": "3月",
+        "apr": "4月",
+        "may": "5月",
+        "jun": "6月",
+        "jul": "7月",
+        "aug": "8月",
+        "sep": "9月",
+        "oct": "10月",
+        "nov": "11月",
+        "dec": "12月"
+      }
+    },
+    "settings": {
+      "menu_item": "通知",
+      "title": "通知",
+      "about": "当某个账户的钱不足以支付即将到来的付款时，Econumo 会提醒你。",
+      "range": "通知发送时间：从",
+      "range_from": "开始时间",
+      "range_to": "结束时间",
+      "range_and": "到",
+      "range_hint": "按你所在的时区。",
+      "what_to_notify": "通知内容",
+      "channels": "渠道",
+      "inbox": "收件箱",
+      "telegram": "Telegram",
+      "telegram_connect": "连接 Telegram",
+      "telegram_open": "打开 Telegram",
+      "telegram_waiting": "打开 Telegram 并点击“开始”。机器人会发送一个验证码，请在此处输入。",
+      "telegram_code_prompt": "输入 Telegram 发送给 {name} 的验证码",
+      "telegram_code_label": "验证码",
+      "telegram_confirm": "确认",
+      "telegram_connected": "已连接",
+      "telegram_reconnect_needed": "需要重新连接",
+      "telegram_reconnect_hint": "Telegram 机器人已更换。请重新连接 Telegram，以继续在那里接收通知。",
+      "telegram_disconnect": "断开连接",
+      "telegram_disconnect_question": "断开 Telegram？Econumo 将不再向此聊天发送通知。",
+      "low_balance": "余额不足",
+      "low_balance_hint": "某个账户不足以支付即将到来的付款"
     }
   }
 }

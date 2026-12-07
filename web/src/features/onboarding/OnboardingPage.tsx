@@ -67,7 +67,7 @@ export function OnboardingPage() {
   const finishWaiting = useRef(false)
   const autoCompleted = useRef(false)
   // where a completion lands, kept so the Finish retry after a failure goes there too
-  const landing = useRef<string>(RouterPage.BUDGET)
+  const landing = useRef<string>(RouterPage.PLAN)
 
   const finish = useCallback(async () => {
     if (resultShown.current) {

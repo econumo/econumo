@@ -12,10 +12,8 @@ import type { NetWorthAccountDto } from '@/api/dto/report'
 import { Button } from '@/components/ui/button'
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import type { ChartConfig } from '@/components/ui/chart'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
 import { useUserData } from '@/features/user/queries'
-import { useIsPhone } from '@/hooks/useIsPhone'
 import { add, cmp, isNegative, isZero, round, sub } from '@/lib/decimal'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { netWorthGroupOf } from './reportMath'
@@ -23,26 +21,41 @@ import { netWorthQueryArgs } from './reportPeriod'
 import { usePeriodLabels } from './usePeriodLabels'
 import { useNetWorthReport, useReportBudgets } from './queries'
 import { compactNumber, signedMoney, useMoney } from './reportFormat'
+import { useReportFit } from './useReportFit'
 import { ReportUpdatedAt } from './ReportUpdatedAt'
-import { LINE, NAME_COL } from '@/features/budgets/monthLayout'
+import { NAME_COL } from '@/features/budgets/monthLayout'
 import { addMonths } from '@/features/budgets/planMath'
 import { ReportTransactionsDialog } from './ReportTransactionsDialog'
 import type { AccountsDrill } from './ReportTransactionsDialog'
-import { useReportTabs } from './reportTabs'
+import { ReportFilters, ScopePicker } from './ReportFilters'
+import { AXIS_TICK, GRID } from './chartTheme'
+import { DetailsHeading, ReportCard, ReportHeadline } from './ReportLayout'
+import { TooltipBox } from './ReportTooltip'
+import type { TooltipEntry } from './ReportTooltip'
 import type { ReportParams, ReportTab } from './reportTabs'
 
-const PRESETS = [
-  { value: 'last12', key: 'reports.networth.period_1y' },
-  { value: 'last3y', key: 'reports.networth.period_3y' },
-  { value: 'all', key: 'reports.networth.period_all' },
-] as const
+// the change line names a preset's window in words; any other period by its first month
+const PERIOD_WORDS: Partial<Record<ReportParams['period'], string>> = {
+  thisYear: 'reports.networth.period_thisYear_words',
+  last12: 'reports.networth.period_1y_words',
+  last3y: 'reports.networth.period_3y_words',
+  all: 'reports.networth.period_all_words',
+}
 const MINE = 'mine'
-const COL = 'w-24 shrink-0 justify-end text-right tabular-nums whitespace-nowrap sm:w-28 flex'
+// figure columns as wide as their longest amount, aligned across rows (each row a subgrid);
+// the name takes the rest down to a floor (it holds the account rows' indent), below which the amounts get shorter (useReportFit)
+const TABLE = 'grid gap-x-3 sm:gap-x-6'
+const COLS = 'grid-cols-[minmax(8.5rem,1fr)_repeat(2,max-content)] sm:grid-cols-[minmax(8rem,1fr)_repeat(3,max-content)]'
+// compact is the last step: the name gives up its floor before the table scrolls
+const COLS_COMPACT = 'grid-cols-[minmax(5.5rem,1fr)_repeat(2,max-content)] sm:grid-cols-[minmax(6rem,1fr)_repeat(3,max-content)]'
+const ROW = 'group/line col-span-full grid grid-cols-subgrid items-center pr-2.5 pl-2'
+const COL = 'flex justify-end text-right tabular-nums whitespace-nowrap sm:min-w-20'
 const STROKE = 'var(--primary)'
 // calm, ordered by size: the biggest band gets the first colour
 const BANDS = ['#a78bfa', '#7dd3fc', '#6ee7b7', '#fcd34d', '#f9a8d4', '#cbd5e1']
 
-const changeClass = (v: string) => (isZero(v) ? 'text-muted-foreground' : isNegative(v) ? 'text-expense' : 'text-income')
+// coloured by the sign as shown: a change too small to show stays muted
+const changeClass = (shown: string) => (shown.startsWith('+') ? 'text-income' : shown.startsWith('−') ? 'text-expense' : 'text-muted-foreground')
 // another member's unshared everyday accounts: one nameless sum per owner
 const isEverydaySum = (a: NetWorthAccountDto) => a.id === `everyday-${a.ownerUserId}`
 const allZero = (a: NetWorthAccountDto) => a.balances.every((b) => isZero(b))
@@ -66,71 +79,29 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
   const { t, i18n } = useTranslation()
   const labels = usePeriodLabels()
   const p = tab.params
-  const setParams = (patch: Partial<ReportParams>) => useReportTabs.getState().setParams(tab.id, patch)
   const report = useNetWorthReport(netWorthQueryArgs(p))
   const money = useMoney(report.data?.currencyId)
-  // on a phone the table's two figure columns hold whole amounts, so they never run together
-  const isPhone = useIsPhone()
-  const wholeMoney = useMoney(report.data?.currencyId, { whole: true })
-  const cellMoney = isPhone ? wholeMoney : money
   const compact = useMemo(() => compactNumber(i18n.language), [i18n.language])
   const { data: user } = useUserData()
-  const { data: accounts } = useAccounts()
+  const accountsQuery = useAccounts()
+  const accounts = accountsQuery.data
   const { data: budgets } = useReportBudgets()
-  const { data: folders } = useFolders()
+  const foldersQuery = useFolders()
+  const folders = foldersQuery.data
   const [open, setOpen] = useState<Set<string>>(new Set())
   // a dragged range of months (a refetch can move their indices); `key` ignores it
   // on a tab whose scope or period just changed from elsewhere
-  const rangeKey = `${p.budgetId ?? MINE}|${p.period}`
+  const rangeKey = `${p.budgetId ?? MINE}|${p.period}|${p.from ?? ''}|${p.to ?? ''}`
   const [range, setRange] = useState<{ key: string; a: string; b: string } | null>(null)
+  // a range belongs to the period it was dragged on: changing the period drops it for good
+  if (range && range.key !== rangeKey) setRange(null)
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [drill, setDrill] = useState<AccountsDrill | null>(null)
-  const preset = PRESETS.find((o) => o.value === p.period) ?? PRESETS[1]
-
-  const scopePicker = (budgets ?? []).length === 0 ? null : (
-    <Select
-      value={p.budgetId ?? MINE}
-      onValueChange={(v) => {
-        const budgetId = v === MINE ? null : v
-        setRange(null)
-        setParams({ budgetId })
-        trackEvent(METRICS.REPORTS_CHANGE_SCOPE, { scope: budgetId ? 'budget' : 'mine' })
-      }}
-    >
-      <SelectTrigger
-        aria-label={t('reports.list.scope')}
-        className="h-7 w-auto gap-1 border-0 bg-transparent px-1.5 text-sm text-muted-foreground shadow-none hover:text-foreground dark:bg-transparent"
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent align="end">
-        <SelectItem value={MINE}>{t('reports.list.scope_mine')}</SelectItem>
-        {(budgets ?? []).map((b) => (
-          <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
-
-  const periodPicker = (
-    <div role="radiogroup" aria-label={t('reports.networth.period')} className="flex gap-0.5 text-xs">
-      {PRESETS.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={preset.value === o.value}
-          onClick={() => {
-            if (preset.value === o.value) return
-            setRange(null)
-            setParams({ period: o.value })
-            trackEvent(METRICS.REPORTS_CHANGE_PERIOD, { period: o.value })
-          }}
-          className={`rounded-md px-2 py-0.5 ${preset.value === o.value ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground'}`}
-        >
-          {t(o.key)}
-        </button>
-      ))}
+  const scopePicker = <ScopePicker tab={tab} onChange={() => setRange(null)} />
+  const controls = (
+    <div className="flex flex-col gap-1">
+      <ReportFilters tab={tab} calendar />
+      <ReportUpdatedAt query={report} />
     </div>
   )
 
@@ -210,15 +181,26 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
       }
       return next
     })
+  // a window too narrow for the amounts (big numbers in a currency like IRR) steps down
+  // until the table fits its width, and scrolls past the last step
+  const { fit, ref: fitRef, money: cellMoney, whole: wholeMoney, compact: compactMoney } = useReportFit(report.data?.currencyId, `${report.dataUpdatedAt}|${accountsQuery.dataUpdatedAt}|${foldersQuery.dataUpdatedAt}|${me}|${p.budgetId}|${lo}-${hi}|${[...open].join()}`)
+  // with compact amounts the names have the least room: a phone's account rows give up most of their indent
+  const childIndent = fit === 2 ? 'pl-5 sm:pl-12' : 'pl-9 sm:pl-12'
   // Lines styled like the Budget/Plan rows: rounded hover, no rules between rows.
   const figures = (l: Line, muted = false) => {
-    // whole amounts on a phone: the change is taken from the rounded figures, so the row adds up
-    const change = isPhone ? sub(round(l.now, 0), round(l.start, 0)) : l.change
+    // whole amounts: the change is taken from the rounded figures, so the row adds up
+    const change = fit === 1 ? sub(round(l.now, 0), round(l.start, 0)) : l.change
+    // a shortened amount keeps the exact one on hover
+    const cell = (v: string, signed = false) => {
+      const text = signed ? signedMoney(v, cellMoney) : cellMoney(v)
+      return { children: text, title: fit === 0 ? undefined : signed ? signedMoney(l.change, money) : money(v) }
+    }
+    const changeCell = cell(change, true)
     return (
       <>
-        <span role="cell" className={`hidden ${COL} text-muted-foreground sm:flex`}>{cellMoney(l.start)}</span>
-        <span role="cell" className={`${COL} ${muted ? '' : 'text-foreground'}`}>{cellMoney(l.now)}</span>
-        <span role="cell" className={`${COL} ${changeClass(change)}`}>{signedMoney(change, cellMoney)}</span>
+        <span role="cell" className={`hidden ${COL} text-muted-foreground sm:flex`} {...cell(l.start)} />
+        <span role="cell" className={`${COL} ${muted ? '' : 'text-foreground'}`} {...cell(l.now)} />
+        <span role="cell" className={`${COL} ${changeClass(changeCell.children)}`} {...changeCell} />
       </>
     )
   }
@@ -226,7 +208,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
     const isOpen = open.has(g.line.id)
     if (g.accounts.length === 0) {
       return [
-        <div key={g.line.id} role="row" className={`${LINE} min-h-10 rounded-md py-1.5 pl-6 hover:bg-accent/50`}>
+        <div key={g.line.id} role="row" className={`${ROW} min-h-10 rounded-md py-1.5 pl-6 hover:bg-accent/50`}>
           <span role="cell" className={NAME_COL}>{g.line.icon}<span className="truncate">{g.line.name}</span></span>
           {figures(g.line)}
         </div>,
@@ -237,7 +219,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
         key={g.line.id}
         role="row"
         onClick={() => toggle(g.line.id)}
-        className={`${LINE} min-h-10 cursor-pointer rounded-md py-1.5 hover:bg-accent/50`}
+        className={`${ROW} min-h-10 cursor-pointer rounded-md py-1.5 hover:bg-accent/50`}
       >
         <span role="cell" className={NAME_COL}>
           <button
@@ -271,7 +253,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
                 key={`${g.line.id}-${acc.id}`}
                 role="row"
                 onClick={show}
-                className={`${LINE} min-h-8 rounded-md py-1 pl-12 text-sm text-muted-foreground hover:bg-accent/50 ${show ? 'cursor-pointer' : ''}`}
+                className={`${ROW} min-h-8 rounded-md py-1 ${childIndent} text-sm text-muted-foreground hover:bg-accent/50 ${show ? 'cursor-pointer' : ''}`}
               >
                 <span role="cell" className={NAME_COL}>
                   {acc.icon}
@@ -353,6 +335,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
     value: { label: t('reports.networth.total'), color: STROKE },
     ...Object.fromEntries(bands.map((b, bi) => [`b${bi}`, { label: b.name, color: colorOf(b.id) }])),
   }
+  const showTable = !unavailable && !report.isPending && !!data && shown.length > 0
   const hasNegative = total.some((v) => isNegative(v))
   const dim = report.isPlaceholderData ? 'opacity-60 transition-opacity' : ''
   const indexOf = (s: MouseHandlerDataParam) => {
@@ -364,24 +347,23 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
 
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-3">
-        <section aria-label={t('reports.networth.headline')} className={`flex min-w-0 flex-col ${dim}`}>
-          {/* the months the figures cover, the whole window or the dragged range; the space holds the line while loading */}
-          <span className="text-sm text-muted-foreground">{drillRange ? labels.range([drillRange[0], drillRange[1]]) : '\u00a0'}</span>
-          <span className="text-2xl tabular-nums sm:text-3xl">{data ? money(totalLine.now) : unavailable ? '\u00a0' : '…'}</span>
-          {data && n > 1 ? (
-            <span className="text-sm">
-              <span className={changeClass(totalLine.change)}>{signedMoney(totalLine.change, money)}</span>{' '}
-              <span className="text-muted-foreground">
-                {selected ? t('reports.networth.range_words', { from: labels.month(data.months[lo]) }) : t(`${preset.key}_words`)}
-              </span>
-            </span>
-          ) : null}
-        </section>
-        {scopePicker}
-      </div>
-      <ReportUpdatedAt query={report} />
+    <div className="flex flex-col gap-4">
+      <ReportCard>
+      <ReportHeadline
+        label={t('reports.networth.headline')}
+        className={dim}
+        scope={scopePicker}
+        // the months the figures cover, the whole window or the dragged range; the space holds the line while loading
+        caption={drillRange ? labels.range([drillRange[0], drillRange[1]]) : '\u00a0'}
+        amount={data ? [money(totalLine.now), wholeMoney(totalLine.now), compactMoney(totalLine.now)] : unavailable ? '\u00a0' : '…'}
+        context={data && n > 1 ? (
+          <>
+            <span className={changeClass(signedMoney(totalLine.change, money))}>{signedMoney(totalLine.change, money)}</span>{' '}
+            {selected || !PERIOD_WORDS[p.period] ? t('reports.networth.range_words', { from: labels.month(data.months[lo]) }) : t(PERIOD_WORDS[p.period]!)}
+          </>
+        ) : null}
+      />
+      {controls}
 
       {unavailable ? (
         <OfflineUnavailable />
@@ -390,16 +372,14 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
       ) : report.isError && !data ? (
         <p className="text-sm text-muted-foreground">{t('common.app.error')}</p>
       ) : shown.length === 0 ? (
-        // the period stays switchable: an empty 1y window may hide balances All would show
-        <div className="flex flex-col gap-1">
-          <div className="flex justify-end">{periodPicker}</div>
-          <p className="py-6 text-sm text-muted-foreground">{t('reports.networth.empty')}</p>
-        </div>
+        // the period stays switchable above: an empty year may hide balances All would show
+        <p className="py-6 text-sm text-muted-foreground">{t('reports.networth.empty')}</p>
       ) : (
         <>
-          <figure aria-label={t('reports.networth.chart')} className={`-mt-2 flex flex-col gap-2 ${dim}`}>
-            {/* the row the presets already hold, so the range's button moves nothing below */}
-            <div className="flex min-h-6 items-center justify-between gap-2">
+          <figure aria-label={t('reports.networth.chart')} className={`flex flex-col gap-2 ${dim}`}>
+            {/* the row a step holds in the other reports, so the range's button moves nothing below;
+                a range needs a mouse to drag, so touch screens get no empty row */}
+            <div className={`min-h-6 items-center justify-between gap-2 ${selected ? 'flex' : 'hidden [@media(hover:hover)]:flex'}`}>
               {selected ? (
                 <Button
                   variant="outline"
@@ -423,7 +403,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
                 <span />
               )}
               {selected && drillRange ? (
-                // a selected range takes the presets' place; it names the months whose transactions make the change
+                // a selected range names the months whose transactions make the change
                 <span className="flex h-6 items-center gap-0.5 rounded-md bg-primary/15 pl-2 pr-0.5 text-xs text-primary">
                   {labels.range([drillRange[0], drillRange[1]])}
                   <button
@@ -436,7 +416,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
                   </button>
                 </span>
               ) : (
-                periodPicker
+                <span />
               )}
             </div>
             {/* a click focuses the chart's svg or one of its layers, and browsers (Safari) frame it */}
@@ -465,37 +445,23 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
                 }}
                 onMouseLeave={() => setDragFrom(null)}
               >
-                <CartesianGrid vertical={false} strokeOpacity={0.5} />
-                <XAxis dataKey="label" tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={40} />
-                <YAxis width={40} tickLine={false} axisLine={false} tickFormatter={compact} />
+                <CartesianGrid {...GRID} />
+                <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={40} />
+                <YAxis width="auto" tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={compact} />
                 {selected ? (
                   <ReferenceArea x1={chartData[Math.max(lo - chartFrom, 0)].label} x2={chartData[hi - chartFrom].label} fill={STROKE} fillOpacity={0.08} stroke={STROKE} strokeOpacity={0.3} />
                 ) : null}
                 {hasNegative ? <ReferenceLine y={0} stroke="var(--muted-foreground)" strokeOpacity={0.6} /> : null}
                 <ChartTooltip
                   cursor={{ stroke: 'var(--muted-foreground)', strokeDasharray: '3 3' }}
-                  content={({ active, payload }) => {
-                    if (!active || !payload?.length) return null
-                    const row = payload[0].payload as Record<string, number | string>
-                    return (
-                      <div className="min-w-40 rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-sm">
-                        <div className="mb-1 text-muted-foreground">{row.label}</div>
-                        {bands.map((b, bi) => (
-                          <div key={b.id} className="flex items-center justify-between gap-3 text-muted-foreground">
-                            <span className="flex items-center gap-1.5">
-                              <span className="size-2 rounded-full" style={{ background: colorOf(b.id) }} />
-                              {b.name}
-                            </span>
-                            <span className="tabular-nums">{money(String(row[`b${bi}`]))}</span>
-                          </div>
-                        ))}
-                        <div className="mt-1 flex items-center justify-between gap-3 border-t pt-1">
-                          <span>{t('reports.networth.total')}</span>
-                          <span className="tabular-nums">{money(String(row.value))}</span>
-                        </div>
-                      </div>
-                    )
-                  }}
+                  content={(props) => (
+                    <TooltipBox
+                      {...(props as { active?: boolean; payload?: readonly TooltipEntry[] })}
+                      money={(v) => money(v)}
+                      series={bands.map((b, bi) => ({ id: `b${bi}`, name: b.name, color: colorOf(b.id) }))}
+                      total={(d) => ({ label: t('reports.networth.total'), value: money(String(d.value)) })}
+                    />
+                  )}
                 />
                 <defs>
                   <linearGradient id="nw-fill" x1="0" y1="0" x2="0" y2="1">
@@ -511,24 +477,29 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
               <p className="hidden text-right text-xs text-muted-foreground [@media(hover:hover)]:block">{t('reports.networth.drag_hint')}</p>
             )}
           </figure>
-
-          <div role="table" aria-label={t('reports.list.networth_q')} className={`-mx-2 flex flex-col ${dim}`}>
-            <div role="row" className={`${LINE} pb-1 text-xs text-muted-foreground`}>
+        </>
+      )}
+      </ReportCard>
+      {showTable ? (
+          <section className="min-w-0">
+          <DetailsHeading>{t('reports.spending.details')}</DetailsHeading>
+          <div ref={fitRef} role="table" aria-label={t('reports.list.networth_q')} className={`-mx-2 ${TABLE} ${fit === 2 ? `overflow-x-auto ${COLS_COMPACT}` : COLS} ${dim}`}>
+            <div role="row" className={`${ROW} pb-1 text-xs text-muted-foreground`}>
               <span role="columnheader" className={NAME_COL} />
               <span role="columnheader" className={`hidden ${COL} sm:flex`}>{t('reports.networth.col_start')}</span>
               <span role="columnheader" className={COL}>{t('reports.networth.col_now')}</span>
               <span role="columnheader" className={COL}>{t('reports.networth.col_change')}</span>
             </div>
             {p.budgetId ? personRows : folderRows}
-            <div className="mt-1 border-t pt-1">
-              <div role="row" className={`${LINE} min-h-10 rounded-md py-1.5 pl-6 text-[15px] hover:bg-accent/50`}>
+            <div className="col-span-full mt-1 grid grid-cols-subgrid border-t pt-1">
+              <div role="row" className={`${ROW} min-h-10 rounded-md py-1.5 pl-6 text-[15px] hover:bg-accent/50`}>
                 <span role="cell" className={NAME_COL}>{totalLine.name}</span>
                 {figures(totalLine)}
               </div>
             </div>
           </div>
-        </>
-      )}
+          </section>
+      ) : null}
       {drill && drillRange ? (
         <ReportTransactionsDialog
           budgetId={p.budgetId}

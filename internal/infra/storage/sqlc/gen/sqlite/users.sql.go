@@ -210,6 +210,176 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) error {
 	return err
 }
 
+const listActiveUserIDs = `-- name: ListActiveUserIDs :many
+SELECT id FROM users WHERE is_active = TRUE ORDER BY created_at, id
+`
+
+func (q *Queries) ListActiveUserIDs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveUserIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActiveUserIDsWithWritableAccounts = `-- name: ListActiveUserIDsWithWritableAccounts :many
+SELECT u.id FROM users u
+WHERE u.is_active = 1
+AND NOT EXISTS (
+  SELECT 1 FROM users_options o
+  WHERE o.user_id = u.id AND o.name = 'notify_low_balance' AND o.value = '0')
+AND (
+  EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = u.id AND a.is_deleted = 0)
+  OR EXISTS (
+    SELECT 1 FROM accounts_access aa JOIN accounts a ON a.id = aa.account_id
+    WHERE aa.user_id = u.id AND aa.is_accepted = 1 AND aa.role IN (0, 1) AND a.is_deleted = 0))
+ORDER BY u.id
+`
+
+// Active users who own a live account or hold an accepted admin/user grant on
+// one (the transaction feature's write-access rule): low balance recipients.
+// A user who turned the warnings off is left out; their open rows still
+// resolve through the notification feature's own list.
+func (q *Queries) ListActiveUserIDsWithWritableAccounts(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveUserIDsWithWritableAccounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listConnectableUserIDs = `-- name: ListConnectableUserIDs :many
+SELECT id FROM users WHERE is_active = TRUE AND email_verified = TRUE ORDER BY created_at, id
+`
+
+// Auto-connect candidates: an unverified address is connected only once it
+// is verified.
+func (q *Queries) ListConnectableUserIDs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listConnectableUserIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMarketingUsers = `-- name: ListMarketingUsers :many
+SELECT u.id, u.email, u.name, u.language, u.is_active, u.email_verified, u.access_level, u.access_until, u.created_at, t.last_used_at, o.value AS onboarding
+FROM users u
+LEFT JOIN access_tokens t ON t.id = (
+    SELECT n.id FROM access_tokens n
+    WHERE n.user_id = u.id AND n.kind = 'session'
+    ORDER BY n.last_used_at DESC, n.id DESC
+    LIMIT 1
+)
+LEFT JOIN users_options o ON o.user_id = u.id AND o.name = 'onboarding'
+WHERE u.id > ?1
+ORDER BY u.id
+LIMIT ?2
+`
+
+type ListMarketingUsersParams struct {
+	AfterUserID string
+	RowLimit    int64
+}
+
+type ListMarketingUsersRow struct {
+	ID            string
+	Email         string
+	Name          string
+	Language      string
+	IsActive      bool
+	EmailVerified bool
+	AccessLevel   string
+	AccessUntil   *time.Time
+	CreatedAt     time.Time
+	LastUsedAt    *time.Time
+	Onboarding    *string
+}
+
+// The newest session is joined by its id from one ordered LIMIT 1 lookup per
+// user (not MAX, which types as an untyped value, and not a NOT EXISTS self
+// join, which rescans the user's tokens per candidate). Ties on last_used_at
+// fall to the higher token id.
+func (q *Queries) ListMarketingUsers(ctx context.Context, arg ListMarketingUsersParams) ([]ListMarketingUsersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMarketingUsers, arg.AfterUserID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMarketingUsersRow{}
+	for rows.Next() {
+		var i ListMarketingUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.Name,
+			&i.Language,
+			&i.IsActive,
+			&i.EmailVerified,
+			&i.AccessLevel,
+			&i.AccessUntil,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+			&i.Onboarding,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserEmailsOldestFirst = `-- name: ListUserEmailsOldestFirst :many
 SELECT id, email FROM users ORDER BY created_at, id
 `

@@ -737,6 +737,7 @@
           "weekly": "co tydzień",
           "biweekly": "co 2 tygodnie",
           "monthly": "co miesiąc",
+          "bimonthly": "co 2 miesiące",
           "quarterly": "co kwartał",
           "yearly": "co rok",
           "none": "zwrot do określonej daty"
@@ -900,6 +901,7 @@
       "weekly": "Co tydzień",
       "biweekly": "Co 2 tygodnie",
       "monthly": "Co miesiąc",
+      "bimonthly": "Co 2 miesiące",
       "quarterly": "Co 3 miesiące",
       "yearly": "Co rok"
     },
@@ -939,6 +941,7 @@
       "reason_unknown": "Serwer odrzucił tę zmianę."
     },
     "sections": {
+      "low_balance": "Niskie saldo",
       "due": "Zaplanowane transakcje",
       "sharing": "Udostępnianie",
       "sync": "Problemy z synchronizacją",
@@ -947,6 +950,11 @@
       "failed_writes": "Niezapisane",
       "skipped": "Pominięte ({count})",
       "suggested_rules": "Sugerowane reguły"
+    },
+    "low_balance": {
+      "tomorrow": "Jutro",
+      "needed": "Dodaj {amount}, aby pokryć tę płatność",
+      "dismiss": "Odrzuć"
     },
     "due": {
       "overdue": "Zaległe · {date}",
@@ -2213,10 +2221,13 @@
       "rename": "Zmień nazwę",
       "duplicate": "Duplikuj",
       "name_label": "Nazwa karty",
-      "limit": "Maksymalnie {count} kart"
+      "limit": "Maksymalnie {count} kart",
+      "versus": "{later} vs {earlier}"
     },
     "kind": {
-      "networth": "Wartość netto"
+      "networth": "Wartość netto",
+      "spending": "Wydatki",
+      "cashflow": "Przepływy"
     },
     "list": {
       "choose": "Wybierz raport",
@@ -2228,15 +2239,18 @@
       "networth_caption": "dziś",
       "networth_up": "Wzrost o {amount} w tym roku",
       "networth_down": "Spadek o {amount} w tym roku",
-      "networth_flat": "Bez zmian w tym roku"
+      "networth_flat": "Bez zmian w tym roku",
+      "spending_q": "Na co wydaję pieniądze i jak to się zmienia?",
+      "cashflow_q": "Czy zarabiam więcej, niż wydaję?",
+      "spent_caption": "wydano w {year}",
+      "saved_caption": "zaoszczędzono w {year}",
+      "overspent_caption": "wydano za dużo w {year}",
+      "saved_rate": "{rate}% dochodu"
     },
     "period": {
       "quarter": "{quarter} kw. {year}"
     },
     "networth": {
-      "period_1y": "1 r.",
-      "period_3y": "3 l.",
-      "period_all": "Wszystko",
       "chart": "Wykres majątku",
       "col_start": "Początek",
       "col_now": "Teraz",
@@ -2249,6 +2263,7 @@
       "period_1y_words": "w ostatnim roku",
       "period_3y_words": "w ostatnich 3 latach",
       "period_all_words": "od początku",
+      "period_thisYear_words": "w tym roku",
       "range_words": "od {from}",
       "clear_range": "Wyczyść zaznaczenie",
       "show_transactions": "Pokaż transakcje: {name}",
@@ -2260,9 +2275,109 @@
       "total": "Razem"
     },
     "insight": {
-      "empty": "Brak transakcji"
+      "empty": "Brak transakcji",
+      "spending_top": "Najwięcej: {name}, {amount}, {share}% całości",
+      "networth_up": "Wzrost o {amount} w okresie",
+      "networth_down": "Spadek o {amount} w okresie",
+      "networth_flat": "Bez zmian w okresie"
     },
-    "updated_at": "Zaktualizowano {time}"
+    "updated_at": "Zaktualizowano {time}",
+    "filters": {
+      "period": "Okres",
+      "period_thisYear": "Ten rok",
+      "period_last12": "Ostatnie 12 miesięcy",
+      "period_last3y": "Ostatnie 3 lata",
+      "period_all": "Cały okres",
+      "period_custom": "Własny",
+      "from": "Od",
+      "to": "Do",
+      "step": "Krok",
+      "step_month": "Miesiąc",
+      "step_quarter": "Kwartał",
+      "step_year": "Rok",
+      "group_by": "Grupuj według",
+      "group_category": "Kategoria",
+      "group_payee": "Odbiorca",
+      "group_tag": "Tag"
+    },
+    "spending": {
+      "headline": "Podsumowanie",
+      "show_transactions": "Pokaż transakcje",
+      "transaction_period": "Wybierz okres transakcji",
+      "mode": "Widok",
+      "mode_overTime": "W czasie",
+      "mode_compare": "Porównaj lata",
+      "side": "Rodzaj",
+      "side_expense": "Wydatki",
+      "side_income": "Przychody",
+      "spent_in": "Wydano: {period}",
+      "earned_in": "Zarobiono: {period}",
+      "vs": "wobec {period}",
+      "new_activity": "Nowe",
+      "other": "Wszystko inne",
+      "no_payee": "Bez odbiorcy",
+      "no_tag": "Bez tagu",
+      "total": "Razem",
+      "projected": "Szacunek",
+      "label_plan_note": "Planowane kwoty dotyczą całego wiersza budżetu.",
+      "planned": "Plan",
+      "legend": "Legenda",
+      "chart": "Wykres",
+      "show_all": "Pokaż wszystkie wiersze",
+      "later_year": "Późniejszy rok",
+      "earlier_year": "Wcześniejszy rok",
+      "versus": "vs",
+      "col_name": "Nazwa",
+      "col_change": "Zmiana",
+      "col_avg": "Średnio miesięcznie",
+      "expand": "Pokaż, z czego składa się {name}",
+      "collapse": "Ukryj, z czego składa się {name}",
+      "show_more": "Pokaż jeszcze {count}",
+      "show_less": "Pokaż mniej",
+      "projected_note": "* Przerywany obrys pokazuje szacunek dla okresu {period} na podstawie zakończonych miesięcy.",
+      "compare_note": "Oba lata obejmują tylko {period}, więc porównanie jest uczciwe.",
+      "hint_select": "Dotknij wiersza lub słupka, aby pokazać tylko ten wiersz.",
+      "hint_drill": "Dotknij słupka, aby zobaczyć jego transakcje.",
+      "breakdown": "Podział",
+      "trend": "Trend",
+      "details": "Szczegóły",
+      "earlier": "Wcześniejszy okres",
+      "annual_change": "Zmiana rok do roku",
+      "to_date": "Do dziś",
+      "incomplete_history": "Brakuje wcześniejszych danych do porównania tego okresu."
+    },
+    "cashflow": {
+      "view": "Widok",
+      "view_bars": "Słupki",
+      "view_flow": "Przepływ",
+      "col_period": "Okres",
+      "income": "Przychody",
+      "available": "Dostępne",
+      "spent": "Wydano",
+      "saved": "Zaoszczędzono",
+      "spending": "Wydatki",
+      "net_saved": "Oszczędności netto",
+      "transfers_in": "Przelewy przychodzące",
+      "transfers_out": "Przelewy wychodzące",
+      "chart": "Wykres przepływów pieniężnych",
+      "flow_chart": "Przepływ pieniędzy",
+      "from_balance": "Z salda",
+      "to_savings": "Przeniesione na konta oszczędnościowe",
+      "stayed": "Zostało na kontach codziennych",
+      "other_income": "Inne przychody",
+      "flow_note": "Przepływ obejmuje cały okres: skąd pochodziły przychody i dokąd trafiły.",
+      "caption_saved": "zaoszczędzono",
+      "caption_overspent": "wydano za dużo",
+      "only_transfers": "W tym okresie tylko przelewy",
+      "so_far": "{period}, dotychczas",
+      "remaining": "Zostało po przelewach",
+      "refunds": "Zwroty: {name}",
+      "other_refunds": "Inne zwroty"
+    },
+    "drill": {
+      "unsupported": "Tych transakcji nie można tu wyświetlić. Otwórz stronę Budżetu, aby je zobaczyć.",
+      "deleted_accounts": "Transakcje usuniętych kont są uwzględnione w raporcie, ale nie są tu wyświetlane."
+    }
   },
   "classifications": {
     "common": {
@@ -2785,6 +2900,77 @@
       "done": "Gotowe"
     }
   },
+  "desktop": {
+    "ai_connect": {
+      "text": "Połącz Claude Desktop, Claude Code lub inną aplikację AI z Econumo na tym komputerze. Utwórz token i wklej gotowe ustawienia do aplikacji.",
+      "create": "Utwórz token",
+      "failed": "Nie udało się utworzyć tokenu. Spróbuj ponownie.",
+      "token_once": "Skopiuj token teraz: jest widoczny tylko raz.",
+      "token_label": "Token",
+      "claude_desktop": "Claude Desktop: dodaj to do pliku konfiguracji",
+      "claude_desktop_hint": "W Claude Desktop otwórz Ustawienia, Programista, Edytuj konfigurację, dodaj ten blok i uruchom aplikację ponownie.",
+      "claude_code": "Claude Code: uruchom to polecenie",
+      "other_url": "Inne aplikacje: adres",
+      "other_header": "Inne aplikacje: nagłówek",
+      "revoke_link": "Unieważnij tokeny w Tokenach osobistych",
+      "copy": "Kopiuj",
+      "copied": "Skopiowano"
+    }
+  },
+  "profiles": {
+    "choose_title": "Kto korzysta z Econumo?",
+    "add": "Dodaj użytkownika",
+    "loading": "Wczytywanie użytkowników…",
+    "load_failed": "Nie udało się wczytać użytkowników.",
+    "retry": "Spróbuj ponownie",
+    "too_many": "Zbyt wiele prób. Spróbuj ponownie później.",
+    "too_many_in": "Zbyt wiele prób. Spróbuj ponownie za {minutes} min.",
+    "open_failed": "Nie udało się zalogować jako {name}. Spróbuj ponownie.",
+    "tile": {
+      "open": "Zaloguj się jako {name}",
+      "open_locked": "Zaloguj się jako {name}, wymagane hasło",
+      "opening": "Logowanie…"
+    },
+    "create": {
+      "first_title": "Utwórz użytkownika",
+      "add_title": "Dodaj użytkownika",
+      "email_help": "Ten adres identyfikuje Cię tylko wtedy, gdy później przeniesiesz się na serwer. Econumo nigdy nie wysyła na niego wiadomości.",
+      "password_label": "Hasło (opcjonalne)",
+      "password_help": "Jeśli zapomnisz hasła, zresetujesz je tylko w Terminalu.",
+      "action": "Utwórz użytkownika",
+      "pending": "Tworzenie użytkownika…",
+      "failed": "Nie udało się utworzyć użytkownika. Spróbuj ponownie."
+    },
+    "password": {
+      "title": "Zaloguj się jako {name}",
+      "action": "Zaloguj się",
+      "pending": "Logowanie…",
+      "required": "Wpisz hasło.",
+      "wrong": "Nieprawidłowe hasło. Spróbuj ponownie."
+    },
+    "set_password": {
+      "title": "Ustaw hasło",
+      "action": "Ustaw hasło",
+      "pending": "Ustawianie hasła…",
+      "done": "Hasło ustawione.",
+      "failed": "Nie udało się ustawić hasła. Spróbuj ponownie."
+    },
+    "remove_password": {
+      "title": "Usunąć hasło?",
+      "body": "Każdy, kto korzysta z tego komputera, zaloguje się jako Ty jednym kliknięciem.",
+      "action": "Usuń hasło",
+      "pending": "Usuwanie hasła…",
+      "done": "Hasło usunięte.",
+      "wrong": "Nieprawidłowe obecne hasło. Spróbuj ponownie.",
+      "failed": "Nie udało się usunąć hasła. Spróbuj ponownie."
+    },
+    "password_form": {
+      "current_required": "Wpisz obecne hasło.",
+      "new_required": "Wpisz nowe hasło.",
+      "confirm_required": "Potwierdź nowe hasło.",
+      "mismatch": "Hasła nie są takie same."
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "Ta wartość nie powinna być pusta.",
@@ -2964,6 +3150,14 @@
       "verification_code_expired": "Kod wygasł.",
       "email_unchanged": "Nowy adres e-mail jest taki sam jak obecny.",
       "password_login_disabled": "Logowanie hasłem jest wyłączone"
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram jest teraz niedostępny. Spróbuj ponownie później.",
+      "session_required": "Połącz Telegram z aplikacji Econumo, w której jesteś zalogowany.",
+      "pairing_not_found": "Ta prośba o połączenie wygasła. Połącz Telegram ponownie.",
+      "pairing_code_invalid": "Kod jest nieprawidłowy.",
+      "not_found": "To powiadomienie już nie istnieje.",
+      "channel_unsupported": "Ten kanał powiadomień nie jest obsługiwany."
     }
   },
   "emails": {
@@ -3010,6 +3204,66 @@
       "heading": "Usunięto metodę logowania",
       "body": "Twoje konto {provider} zostało właśnie odłączone od konta Econumo i nie może już służyć do logowania.",
       "note": "Jeśli to nie Ty, zmień hasło i sprawdź powiązane konta w Ustawieniach."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "Twój kod Econumo: {code}. Wpisz go w Econumo, aby dokończyć łączenie.",
+      "expired": "Ten link wygasł. Otwórz Econumo, aby uzyskać nowy.",
+      "connected": "Połączono z Econumo. Powiadomienia będą przychodzić na ten czat.",
+      "help": "Ten bot wysyła powiadomienia z Econumo. Aby go połączyć, otwórz Econumo i przejdź do Ustawienia, Powiadomienia. Wyślij /stop, aby odłączyć ten czat.",
+      "stopped": "Ten czat został odłączony. Econumo nie będzie już wysyłać tu powiadomień."
+    },
+    "lowBalance": {
+      "message": "Niskie saldo na koncie {account} wkrótce.\n{name}: {amount}, termin: {date}.\nDodaj {needed}, aby pokryć tę płatność.",
+      "transfer": "Przelew",
+      "transferTo": "Przelew na {account}",
+      "payment": "Płatność",
+      "openInbox": "Otwórz skrzynkę: {url}",
+      "today": "dziś",
+      "tomorrow": "jutro",
+      "date": "{day} {month}",
+      "months": {
+        "jan": "sty",
+        "feb": "lut",
+        "mar": "mar",
+        "apr": "kwi",
+        "may": "maj",
+        "jun": "cze",
+        "jul": "lip",
+        "aug": "sie",
+        "sep": "wrz",
+        "oct": "paź",
+        "nov": "lis",
+        "dec": "gru"
+      }
+    },
+    "settings": {
+      "menu_item": "Powiadomienia",
+      "title": "Powiadomienia",
+      "about": "Econumo ostrzega, gdy na koncie zabraknie pieniędzy na nadchodzącą płatność.",
+      "range": "Wysyłaj powiadomienia od",
+      "range_from": "Początek",
+      "range_to": "Koniec",
+      "range_and": "do",
+      "range_hint": "W Twojej strefie czasowej.",
+      "what_to_notify": "O czym powiadamiać",
+      "channels": "Kanały",
+      "inbox": "Skrzynka odbiorcza",
+      "telegram": "Telegram",
+      "telegram_connect": "Połącz z Telegramem",
+      "telegram_open": "Otwórz Telegram",
+      "telegram_waiting": "Otwórz Telegram i naciśnij Start. Bot wyśle Ci kod, który wpiszesz tutaj.",
+      "telegram_code_prompt": "Wpisz kod, który Telegram wysłał do {name}",
+      "telegram_code_label": "Kod",
+      "telegram_confirm": "Potwierdź",
+      "telegram_connected": "Połączono",
+      "telegram_reconnect_needed": "Wymagane ponowne połączenie",
+      "telegram_reconnect_hint": "Bot Telegrama się zmienił. Połącz Telegram ponownie, aby dalej otrzymywać tam powiadomienia.",
+      "telegram_disconnect": "Rozłącz",
+      "telegram_disconnect_question": "Rozłączyć Telegram? Econumo przestanie wysyłać powiadomienia na ten czat.",
+      "low_balance": "Niskie saldo",
+      "low_balance_hint": "Na koncie zabraknie pieniędzy na nadchodzącą płatność"
     }
   }
 }

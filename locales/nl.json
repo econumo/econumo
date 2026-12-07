@@ -737,6 +737,7 @@
           "weekly": "elke week",
           "biweekly": "elke 2 weken",
           "monthly": "elke maand",
+          "bimonthly": "elke 2 maanden",
           "quarterly": "elk kwartaal",
           "yearly": "elk jaar",
           "none": "terugbetalen vóór een datum"
@@ -900,6 +901,7 @@
       "weekly": "Wekelijks",
       "biweekly": "Elke 2 weken",
       "monthly": "Maandelijks",
+      "bimonthly": "Elke 2 maanden",
       "quarterly": "Elke 3 maanden",
       "yearly": "Jaarlijks"
     },
@@ -939,6 +941,7 @@
       "reason_unknown": "De server heeft deze wijziging geweigerd."
     },
     "sections": {
+      "low_balance": "Laag saldo",
       "due": "Geplande transacties",
       "sharing": "Gedeeld",
       "sync": "Synchronisatieproblemen",
@@ -947,6 +950,11 @@
       "failed_writes": "Niet opgeslagen",
       "skipped": "Overgeslagen ({count})",
       "suggested_rules": "Voorgestelde regels"
+    },
+    "low_balance": {
+      "tomorrow": "Morgen",
+      "needed": "Stort {amount} om dit te dekken",
+      "dismiss": "Negeren"
     },
     "due": {
       "overdue": "Achterstallig · {date}",
@@ -2213,10 +2221,13 @@
       "rename": "Hernoemen",
       "duplicate": "Dupliceren",
       "name_label": "Naam van tabblad",
-      "limit": "Maximaal {count} tabbladen"
+      "limit": "Maximaal {count} tabbladen",
+      "versus": "{later} vs {earlier}"
     },
     "kind": {
-      "networth": "Nettovermogen"
+      "networth": "Nettovermogen",
+      "spending": "Uitgaven",
+      "cashflow": "Kasstroom"
     },
     "list": {
       "choose": "Kies een rapport",
@@ -2228,15 +2239,18 @@
       "networth_caption": "vandaag",
       "networth_up": "{amount} meer dit jaar",
       "networth_down": "{amount} minder dit jaar",
-      "networth_flat": "Geen verandering dit jaar"
+      "networth_flat": "Geen verandering dit jaar",
+      "spending_q": "Waar geef ik geld aan uit, en hoe verandert dat?",
+      "cashflow_q": "Verdien ik meer dan ik uitgeef?",
+      "spent_caption": "uitgegeven in {year}",
+      "saved_caption": "gespaard in {year}",
+      "overspent_caption": "te veel uitgegeven in {year}",
+      "saved_rate": "{rate}% van het inkomen"
     },
     "period": {
       "quarter": "K{quarter} {year}"
     },
     "networth": {
-      "period_1y": "1 j",
-      "period_3y": "3 j",
-      "period_all": "Alles",
       "chart": "Vermogensgrafiek",
       "col_start": "Begin",
       "col_now": "Nu",
@@ -2249,6 +2263,7 @@
       "period_1y_words": "in het afgelopen jaar",
       "period_3y_words": "in de afgelopen 3 jaar",
       "period_all_words": "sinds het begin",
+      "period_thisYear_words": "dit jaar",
       "range_words": "sinds {from}",
       "clear_range": "Selectie wissen",
       "show_transactions": "Transacties van {name} tonen",
@@ -2260,9 +2275,109 @@
       "total": "Totaal"
     },
     "insight": {
-      "empty": "Nog geen transacties"
+      "empty": "Nog geen transacties",
+      "spending_top": "{name} is de grootste: {amount}, {share}% van het totaal",
+      "networth_up": "{amount} meer in deze periode",
+      "networth_down": "{amount} minder in deze periode",
+      "networth_flat": "Geen verandering in deze periode"
     },
-    "updated_at": "Bijgewerkt {time}"
+    "updated_at": "Bijgewerkt {time}",
+    "filters": {
+      "period": "Periode",
+      "period_thisYear": "Dit jaar",
+      "period_last12": "Laatste 12 maanden",
+      "period_last3y": "Laatste 3 jaar",
+      "period_all": "Alles",
+      "period_custom": "Aangepast",
+      "from": "Van",
+      "to": "Tot",
+      "step": "Stap",
+      "step_month": "Maand",
+      "step_quarter": "Kwartaal",
+      "step_year": "Jaar",
+      "group_by": "Groeperen op",
+      "group_category": "Categorie",
+      "group_payee": "Begunstigde",
+      "group_tag": "Tag"
+    },
+    "spending": {
+      "headline": "Samenvatting",
+      "show_transactions": "Transacties tonen",
+      "transaction_period": "Kies de periode voor transacties",
+      "mode": "Weergave",
+      "mode_overTime": "In de tijd",
+      "mode_compare": "Jaren vergelijken",
+      "side": "Soort",
+      "side_expense": "Uitgaven",
+      "side_income": "Inkomsten",
+      "spent_in": "Uitgegeven in {period}",
+      "earned_in": "Ontvangen in {period}",
+      "vs": "t.o.v. {period}",
+      "new_activity": "Nieuw",
+      "other": "Al het andere",
+      "no_payee": "Geen begunstigde",
+      "no_tag": "Geen tag",
+      "total": "Totaal",
+      "projected": "Schatting",
+      "label_plan_note": "Geplande bedragen gelden voor de hele budgetregel.",
+      "planned": "Gepland",
+      "legend": "Legenda",
+      "chart": "Grafiek",
+      "show_all": "Alle rijen tonen",
+      "later_year": "Later jaar",
+      "earlier_year": "Eerder jaar",
+      "versus": "vs.",
+      "col_name": "Naam",
+      "col_change": "Verandering",
+      "col_avg": "Maandgemiddelde",
+      "expand": "Tonen waaruit {name} bestaat",
+      "collapse": "Verbergen waaruit {name} bestaat",
+      "show_more": "Nog {count} tonen",
+      "show_less": "Minder tonen",
+      "projected_note": "* De stippellijn toont de schatting voor {period} op basis van volledige maanden.",
+      "compare_note": "Beide jaren beslaan alleen {period}, zodat je gelijke perioden vergelijkt.",
+      "hint_select": "Tik op een rij of balk om alleen die rij te tonen.",
+      "hint_drill": "Tik op een balk om de transacties te zien.",
+      "breakdown": "Verdeling",
+      "trend": "Verloop",
+      "details": "Details",
+      "earlier": "Vorige periode",
+      "annual_change": "Verschil met vorig jaar",
+      "to_date": "Tot nu toe",
+      "incomplete_history": "Er zijn te weinig eerdere gegevens om deze periode te vergelijken."
+    },
+    "cashflow": {
+      "view": "Weergave",
+      "view_bars": "Staven",
+      "view_flow": "Stroom",
+      "col_period": "Periode",
+      "income": "Inkomsten",
+      "available": "Beschikbaar",
+      "spent": "Uitgegeven",
+      "saved": "Gespaard",
+      "spending": "Uitgaven",
+      "net_saved": "Netto gespaard",
+      "transfers_in": "Inkomende overboekingen",
+      "transfers_out": "Uitgaande overboekingen",
+      "chart": "Kasstroomgrafiek",
+      "flow_chart": "Geldstroom",
+      "from_balance": "Uit het saldo",
+      "to_savings": "Naar spaarrekeningen",
+      "stayed": "Op betaalrekeningen gebleven",
+      "other_income": "Overige inkomsten",
+      "flow_note": "De stroom beslaat de hele periode: waar de inkomsten vandaan kwamen en waar ze heen gingen.",
+      "caption_saved": "gespaard",
+      "caption_overspent": "te veel uitgegeven",
+      "only_transfers": "Alleen overboekingen in deze periode",
+      "so_far": "{period}, tot nu toe",
+      "remaining": "Over na overboekingen",
+      "refunds": "Terugbetalingen: {name}",
+      "other_refunds": "Overige terugbetalingen"
+    },
+    "drill": {
+      "unsupported": "Deze transacties kunnen hier niet worden getoond. Open de Budget-pagina om ze te zien.",
+      "deleted_accounts": "Transacties van verwijderde rekeningen tellen mee in het rapport, maar staan hier niet in de lijst."
+    }
   },
   "classifications": {
     "common": {
@@ -2785,6 +2900,77 @@
       "done": "Klaar"
     }
   },
+  "desktop": {
+    "ai_connect": {
+      "text": "Verbind Claude Desktop, Claude Code of een andere AI-app met Econumo op deze computer. Maak een token aan en plak de kant-en-klare instellingen in de app.",
+      "create": "Token aanmaken",
+      "failed": "Het token kon niet worden aangemaakt. Probeer het opnieuw.",
+      "token_once": "Kopieer het token nu: het wordt maar één keer getoond.",
+      "token_label": "Token",
+      "claude_desktop": "Claude Desktop: voeg dit toe aan het configuratiebestand",
+      "claude_desktop_hint": "Open in Claude Desktop Instellingen, Ontwikkelaar, Configuratie bewerken, voeg dit blok toe en start de app opnieuw op.",
+      "claude_code": "Claude Code: voer dit commando uit",
+      "other_url": "Andere apps: adres",
+      "other_header": "Andere apps: header",
+      "revoke_link": "Tokens intrekken bij Persoonlijke tokens",
+      "copy": "Kopiëren",
+      "copied": "Gekopieerd"
+    }
+  },
+  "profiles": {
+    "choose_title": "Wie gebruikt Econumo?",
+    "add": "Gebruiker toevoegen",
+    "loading": "Gebruikers laden…",
+    "load_failed": "Kan de gebruikers niet laden.",
+    "retry": "Opnieuw proberen",
+    "too_many": "Te veel pogingen. Probeer het later opnieuw.",
+    "too_many_in": "Te veel pogingen. Probeer het over {minutes} min. opnieuw.",
+    "open_failed": "Kan niet inloggen als {name}. Probeer het opnieuw.",
+    "tile": {
+      "open": "Inloggen als {name}",
+      "open_locked": "Inloggen als {name}, wachtwoord vereist",
+      "opening": "Inloggen…"
+    },
+    "create": {
+      "first_title": "Maak een gebruiker aan",
+      "add_title": "Gebruiker toevoegen",
+      "email_help": "Dit adres identificeert u alleen als u later naar een server overstapt. Econumo stuurt er nooit e-mail naartoe.",
+      "password_label": "Wachtwoord (optioneel)",
+      "password_help": "Als u uw wachtwoord vergeet, kunt u het alleen via Terminal opnieuw instellen.",
+      "action": "Gebruiker aanmaken",
+      "pending": "Gebruiker aanmaken…",
+      "failed": "Kan de gebruiker niet aanmaken. Probeer het opnieuw."
+    },
+    "password": {
+      "title": "Inloggen als {name}",
+      "action": "Inloggen",
+      "pending": "Inloggen…",
+      "required": "Voer uw wachtwoord in.",
+      "wrong": "Onjuist wachtwoord. Probeer het opnieuw."
+    },
+    "set_password": {
+      "title": "Wachtwoord instellen",
+      "action": "Wachtwoord instellen",
+      "pending": "Wachtwoord instellen…",
+      "done": "Wachtwoord ingesteld.",
+      "failed": "Uw wachtwoord kon niet worden ingesteld. Probeer het opnieuw."
+    },
+    "remove_password": {
+      "title": "Wachtwoord verwijderen?",
+      "body": "Iedereen die deze computer gebruikt, kan dan met één klik als u inloggen.",
+      "action": "Wachtwoord verwijderen",
+      "pending": "Wachtwoord verwijderen…",
+      "done": "Wachtwoord verwijderd.",
+      "wrong": "Onjuist huidig wachtwoord. Probeer het opnieuw.",
+      "failed": "Uw wachtwoord kon niet worden verwijderd. Probeer het opnieuw."
+    },
+    "password_form": {
+      "current_required": "Voer uw huidige wachtwoord in.",
+      "new_required": "Voer een nieuw wachtwoord in.",
+      "confirm_required": "Bevestig uw nieuwe wachtwoord.",
+      "mismatch": "De wachtwoorden komen niet overeen."
+    }
+  },
   "errors": {
     "common": {
       "is_blank": "Deze waarde mag niet leeg zijn.",
@@ -2964,6 +3150,14 @@
       "verification_code_expired": "De code is verlopen.",
       "email_unchanged": "Het nieuwe e-mailadres is hetzelfde als uw huidige e-mailadres.",
       "password_login_disabled": "Inloggen met een wachtwoord is uitgeschakeld"
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram is op dit moment niet beschikbaar. Probeer het later opnieuw.",
+      "session_required": "Koppel Telegram vanuit de Econumo-app waarin u bent ingelogd.",
+      "pairing_not_found": "Dit koppelverzoek is verlopen. Koppel Telegram opnieuw.",
+      "pairing_code_invalid": "De code is onjuist.",
+      "not_found": "Deze melding bestaat niet meer.",
+      "channel_unsupported": "Dit meldingskanaal wordt niet ondersteund."
     }
   },
   "emails": {
@@ -3010,6 +3204,66 @@
       "heading": "Aanmeldmethode verwijderd",
       "body": "Uw {provider}-account is zojuist ontkoppeld van uw Econumo-account en kan niet meer worden gebruikt om in te loggen.",
       "note": "Als u dit niet was, wijzig dan uw wachtwoord en controleer de gekoppelde accounts in Instellingen."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "Uw Econumo-code: {code}. Voer deze in Econumo in om het koppelen af te ronden.",
+      "expired": "Deze link is verlopen. Open Econumo om een nieuwe te krijgen.",
+      "connected": "Gekoppeld aan Econumo. Meldingen komen voortaan in deze chat binnen.",
+      "help": "Deze bot verstuurt meldingen van Econumo. Open Econumo en ga naar Instellingen, Meldingen om hem te koppelen. Stuur /stop om deze chat te ontkoppelen.",
+      "stopped": "Deze chat is ontkoppeld. Econumo stuurt hier geen meldingen meer."
+    },
+    "lowBalance": {
+      "message": "Laag saldo op komst op {account}.\n{name}: {amount}, te betalen {date}.\nStort {needed} om dit te dekken.",
+      "transfer": "Overboeking",
+      "transferTo": "Overboeking naar {account}",
+      "payment": "Betaling",
+      "openInbox": "Open de inbox: {url}",
+      "today": "vandaag",
+      "tomorrow": "morgen",
+      "date": "op {day} {month}",
+      "months": {
+        "jan": "jan",
+        "feb": "feb",
+        "mar": "mrt",
+        "apr": "apr",
+        "may": "mei",
+        "jun": "jun",
+        "jul": "jul",
+        "aug": "aug",
+        "sep": "sep",
+        "oct": "okt",
+        "nov": "nov",
+        "dec": "dec"
+      }
+    },
+    "settings": {
+      "menu_item": "Meldingen",
+      "title": "Meldingen",
+      "about": "Econumo waarschuwt u wanneer een rekening niet genoeg geld heeft voor een komende betaling.",
+      "range": "Meldingen sturen tussen",
+      "range_from": "Begin",
+      "range_to": "Einde",
+      "range_and": "en",
+      "range_hint": "In uw tijdzone.",
+      "what_to_notify": "Waarover melden",
+      "channels": "Kanalen",
+      "inbox": "Postvak IN",
+      "telegram": "Telegram",
+      "telegram_connect": "Telegram koppelen",
+      "telegram_open": "Telegram openen",
+      "telegram_waiting": "Open Telegram en tik op Start. De bot stuurt u een code die u hier invoert.",
+      "telegram_code_prompt": "Voer de code in die Telegram naar {name} heeft gestuurd",
+      "telegram_code_label": "Code",
+      "telegram_confirm": "Bevestigen",
+      "telegram_connected": "Gekoppeld",
+      "telegram_reconnect_needed": "Opnieuw koppelen nodig",
+      "telegram_reconnect_hint": "De Telegram-bot is gewijzigd. Koppel Telegram opnieuw om daar meldingen te blijven ontvangen.",
+      "telegram_disconnect": "Ontkoppelen",
+      "telegram_disconnect_question": "Telegram ontkoppelen? Econumo stuurt dan geen meldingen meer naar deze chat.",
+      "low_balance": "Laag saldo",
+      "low_balance_hint": "Een rekening kan een komende betaling niet dekken"
     }
   }
 }

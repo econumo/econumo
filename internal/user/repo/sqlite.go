@@ -39,8 +39,20 @@ func (sqliteQuerier) SetUserEmail(ctx context.Context, db backend.DBTX, p setEma
 	return sqlitegen.New(db).SetUserEmail(ctx, p)
 }
 
+func (sqliteQuerier) ListActiveUserIDsWithWritableAccounts(ctx context.Context, db backend.DBTX) ([]string, error) {
+	return sqlitegen.New(db).ListActiveUserIDsWithWritableAccounts(ctx)
+}
+
 func (sqliteQuerier) ListUserIDs(ctx context.Context, db backend.DBTX) ([]string, error) {
 	return sqlitegen.New(db).ListUserIDs(ctx)
+}
+
+func (sqliteQuerier) ListActiveUserIDs(ctx context.Context, db backend.DBTX) ([]string, error) {
+	return sqlitegen.New(db).ListActiveUserIDs(ctx)
+}
+
+func (sqliteQuerier) ListConnectableUserIDs(ctx context.Context, db backend.DBTX) ([]string, error) {
+	return sqlitegen.New(db).ListConnectableUserIDs(ctx)
 }
 
 func (sqliteQuerier) ListUserIDsMissingOption(ctx context.Context, db backend.DBTX, name string) ([]string, error) {
@@ -93,6 +105,10 @@ func (sqliteQuerier) UpdateUserEmailIfPasswordlessAndGeneration(ctx context.Cont
 
 func (sqliteQuerier) UpdateUserEmailIfGeneration(ctx context.Context, db backend.DBTX, p emailGenParams) (int64, error) {
 	return sqlitegen.New(db).UpdateUserEmailIfGeneration(ctx, p)
+}
+
+func (sqliteQuerier) ListMarketingUsers(ctx context.Context, db backend.DBTX, afterUserID string, limit int) ([]marketingRow, error) {
+	return sqlitegen.New(db).ListMarketingUsers(ctx, sqlitegen.ListMarketingUsersParams{AfterUserID: afterUserID, RowLimit: int64(limit)})
 }
 
 func (sqliteQuerier) ListAffiliateUsers(ctx context.Context, db backend.DBTX, program string, since time.Time, afterUserID string, limit int) ([]affiliateRow, error) {

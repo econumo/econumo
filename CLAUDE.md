@@ -114,7 +114,7 @@ internal/
     api/                 HTTP handlers + routes.go (RegisterAPI)
     mcp/                 MCP tools (ten features)
   infra/                 storage (sqlc, migrations), operation, idempotency, auth, clock, ai,
-                         mailer, i18n, ratelimit, oidc, instance, txrevision, txorder, handoff
+                         mailer, i18n, ratelimit, oidc, instance, txrevision, txorder, handoff, telegram
   web/                   HTTP edge infra: middleware, router, httpx (envelope), endpoint, spa,
                          apidoc, mcp
   server/                composition root: server.BuildAPI wires every feature (binary AND
@@ -122,10 +122,12 @@ internal/
   cli/ config/ logging/ version/ test/
 ```
 
-Features (18): `account`, `admin`, `authserver`, `budget`, `category`, `connection`,
-`currency`, `debt`, `imports`, `label`, `oauth`, `onboarding`, `payee`, `recurring`, `system`,
-`tag`, `transaction`, `user`. `authserver` is Econumo as an OAuth SERVER for MCP clients;
-`oauth` is Econumo as a CLIENT of Google/Apple/OIDC. `imports` (not `import`, a keyword) keeps
+Features (20): `account`, `admin`, `authserver`, `budget`, `category`, `connection`,
+`currency`, `debt`, `desktop`, `imports`, `label`, `notification`, `oauth`, `onboarding`, `payee`, `recurring`,
+`system`, `tag`, `transaction`, `user`. `desktop` holds the `/api/v1/desktop` routes, the
+per-launch key check and thin handlers; credential use cases stay in `user`. `authserver` is
+Econumo as an OAuth SERVER for MCP clients; `oauth` is Econumo as a CLIENT of
+Google/Apple/OIDC. `imports` (not `import`, a keyword) keeps
 each provider in a subpackage (`applewallet`, `simplefin`) registered in
 `internal/server/server.go`. Reports are hosted by `budget` (`report_*.go`).
 
@@ -213,7 +215,8 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   nothing user-specific.
 - **App lock** (`web/src/features/appLock`, spec `2026-11-11-app-lock-design.md`): a per-device
   PIN or pattern, frontend only, never sent to the server, no biometrics. The gate is in
-  `RequireAuth`, which renders `LockScreen` instead of its outlet.
+  `RequireAuth`, which renders `LockScreen` instead of its outlet. Hidden in desktop mode:
+  no Settings row, its route goes home, and a stored lock is ignored.
 - **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, spec
   `2026-11-01-onboarding-day-0-design.md`): steps `import`, `categories`, `accounts`, `plan`,
   then client-side `home_screen` and `connect`. The client is thin: each of
@@ -229,9 +232,12 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   `classify-rows`' answers into the upload.
 - **Analytics** (`web/src/lib/analytics.ts`, the only file naming the vendor): identified
   only (nothing is sent without a session), hashed user id, synthetic `$host` so a
-  self-hosted hostname never appears in a payload. Gated by the per-user `analytics` option
+  self-hosted hostname never appears in a payload. Sent only by official builds: CI's publish
+  workflows, `desktop-mac.yml` and `ship-dist` stamp `-X …version.Analytics=on` (served as `PRODUCT_ANALYTICS`,
+  checked on the artifact by `.github/scripts/check-analytics-build.sh`); every other build
+  sends nothing. Then gated by the per-user `analytics` option
   (`update-analytics`). The per-user `ai` option (`update-ai`) is the AI opt-out.
-- **Other surfaces**: Reports (`/reports`, net worth), the sidebar "What's new" card
+- **Other surfaces**: Reports (`/reports`: net worth, spending and cash flow; `get-flow-report`'s budget scope reuses `BuildBudgetPlan`, so it equals the Plan), the sidebar "What's new" card
   (`features/whatsNew`, driven by `last_seen_version`), the feedback form
   (`features/feedback`, posted from the browser).
 
@@ -285,10 +291,18 @@ the quick-start subset. Non-obvious points:
   the issuer of the MCP OAuth server.
 - `ECONUMO_PASSWORD_LOGIN=false` refuses every password flow with
   `user.password_login_disabled` and requires at least one provider slot.
+- `ECONUMO_AUTO_CONNECT` (default off): every new user (sign-up, provider sign-in,
+  `user:create`) is connected, in its creating transaction, to every active user with a
+  verified email. A sign-up still behind `ECONUMO_EMAIL_VERIFICATION` is connected only
+  when its email is verified (confirm-email, reset-password, `user:verify-email`), in that
+  transaction. Each transaction sees only committed users, so on PostgreSQL two
+  overlapping sign-ups or verifications can miss each other; `connection:connect-all`
+  connects existing users and repairs such pairs.
 - `ECONUMO_TRIAL`: trial days for self-registered users (`0` = permanent full access); after
   it they are `readonly` (HTTP 402 on writes).
 - `ECONUMO_ADMIN_PORT` + `ECONUMO_ADMIN_TOKEN`: a second, private listener for the payment
-  portal (`/admin/set-access`, `/admin/user-context`, `/admin/affiliate-users`), never on the public mux. The token
+  portal (`/admin/set-access`, `/admin/user-context`, `/admin/affiliate-users`,
+  `/admin/marketing-users`), never on the public mux. The token
   (random, at least 32 chars) is also the HMAC key for billing links (`ECONUMO_BILLING_URL`),
   `econumo://` AI gateway tokens and the `econumo-access:v1` bearer of the server's
   `get-access` call to billing (`GET /api/v1/user/get-billing-access`, cached per user).
@@ -300,6 +314,12 @@ the quick-start subset. Non-obvious points:
   all-or-nothing. Apple's key is a file path (`_PRIVATE_KEY_FILE`).
   `ECONUMO_OIDC_TRUST_EMAIL` treats the custom issuer's email as verified. See
   `docs/oidc-setup.md`.
+- `ECONUMO_NOTIFY_URL`: the installation's one external notification channel, a
+  shoutrrr-style URL; only `telegram://<bot-token>@telegram` is built (no `chats`: users link
+  their own chat in Settings), any other scheme fails boot; unset = Inbox only. Telegram is
+  polling only (a bot with a webhook answers 409 and linking becomes unavailable), private
+  chats only; one worker per database under a 2-minute lease, released on shutdown; every
+  account is re-checked each `ECONUMO_NOTIFY_CHECK_INTERVAL` (default `1h`, 1m to 1h: the narrowest range is one hour). Guide `docs/telegram-setup.md`.
 - `MAILER_DSN`: empty = console transport (stdout); `resend://<key>`, `smtp://` (STARTTLS
   required), `smtps://`. Parse errors never echo the DSN.
 - `ECONUMO_AI_DSN`: `openrouter://<key>@host` or `econumo://`
@@ -368,10 +388,12 @@ DEBUG transport line. Enrich the operation line with `reqctx.AddLogAttr(ctx, key
 ```
 user:create|change-email|change-password|activate|deactivate|verify-email|set-access|show
 currency:update-rates|show-rate-gaps|backfill-rates|add
+connection:connect-all      # link every active verified user to every other (what ECONUMO_AUTO_CONNECT does for new users)
 token:purge [days]
 data:remove-salt            # decrypt legacy salted emails; run with the old salt still set
 data:import-sqlite [--force] <sqlite-path>   # copy a SQLite database into PostgreSQL
 app:register|list|show|update|make-global|rotate-secret|disconnect|delete   # MCP OAuth clients
+icons:reassign --categories (<email>|--all) [--dry-run]   # AI re-picks category icons
 migration:*                 # idempotent boot steps, also runnable by hand
 ```
 
@@ -387,6 +409,9 @@ global app and prints its secret once. CLI-created users never get a trial.
 - **Auth**: `Authorization: Bearer <token>`. Public routes: login, register, remind-password,
   reset-password, confirm-email, resend-verification-code, `/api/doc`, `/api/doc.json`, and
   the six public `oauth` routes.
+- **Desktop routes**: `/api/v1/desktop/*` is mounted only in desktop mode, behind
+  `X-Econumo-Desktop-Key` (a per-launch key passed to the window in the URL fragment), checked
+  before the body or bearer.
 - **Read-only access**: a `readonly` caller gets HTTP 402 on any `POST` outside the
   middleware's allowlist (account security actions, `update-analytics`, `update-ai`,
   `update-ai-suggestions`, `update-last-seen-version`, declining or approving a `read` authorization). `GET` is never
@@ -526,6 +551,25 @@ Specs: `2026-11-13-debts-on-elements-design.md` (the current model),
 - SPA: reached from the element's row menu; the only way in is `DebtReviewScreen` (tabs
   Overview, Balance, Settings, Danger zone).
 
+### Low balance notifications (`internal/notification`, `internal/infra/telegram`)
+
+Spec `2026-12-04-low-balance-notifications-design.md`. Warns every user with WRITE access
+(the owner, or an accepted admin/user share: the transactions' write rule; read-only members
+are never told) when an account (not deleted, not in THAT user's hidden folders) cannot cover
+an upcoming payment (unposted recurring payments and transactions entered in advance). Each
+recipient has their own row, rule, range of hours (`notify_from`/`notify_to`, default 9-22),
+Inbox switch (`notify_inbox`: off hides the list only), timezone, dismissal and message;
+the look-ahead is fixed at 3 days; a share revoked or
+made read-only resolves that member's rows. A warning needs two checks at least 4 minutes
+apart; it lands in the Inbox "Low balance" section and, when linked, as at most one Telegram
+message (an ambiguous send is never retried). One external channel per installation, chosen
+by the operator (`ECONUMO_NOTIFY_URL`, Telegram only so far; the cloud will use web push, not
+Telegram). Notification copy is channel-neutral: a channel is named only in its own row and
+messages (the Telegram message links the Inbox only while that user's Inbox switch is on).
+Telegram linking is a 6-digit code and
+needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it. Readonly
+users keep these settings and warnings.
+
 ### Transaction import (`internal/imports`)
 
 Spec `2026-08-15-transaction-import-design.md`. 34 routes under `/api/v1/import/`; no MCP
@@ -635,3 +679,13 @@ and `internal/transaction/suggest_columns.go`.
   `deployment/docker/Dockerfile`.
 - Self-hosting: root `docker-compose.yml` + `.env.example`; Docker-free:
   `docs/run-without-docker.md` (`make release-binaries` builds the same artifacts).
+- **Desktop app** (spec `2026-12-01-desktop-app-design.md`, guide `docs/desktop.md`):
+  `cmd/desktop` runs the server on `127.0.0.1` in desktop mode inside a native shell: Cocoa/WebKit
+  on macOS (`shell_darwin.{go,m}`, the only cgo in the repo), Win32 + WebView2 on Windows
+  (`shell_windows.go`, pure Go via `wailsapp/go-webview2`; spec
+  `2026-12-05-desktop-windows-design.md`); other platforms build a stub. Mac: `make desktop-mac`
+  / `desktop-mac-dmg` on a Mac or the manual `desktop-mac.yml`; Windows: `make desktop-windows`
+  (NSIS per-user installer, any OS) or the manual `desktop-windows.yml` (build + smoke on a
+  Windows runner). Signing only from env vars and secrets; never attached to releases or R2. Desktop mode (`config.ApplyDesktopMode`) forces, among others,
+  `AllowRegistration=false` and `AutoConnect=true`; users are profiles on one computer (spec
+  `2026-12-02-desktop-profiles-design.md`).

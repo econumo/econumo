@@ -23,12 +23,24 @@ import (
 
 // Config is the fully-resolved application configuration.
 type Config struct {
+	// Mode is ECONUMO_MODE: ModeServer (default) or ModeDesktop, the
+	// single-user local app (see ApplyDesktopMode).
+	Mode string
+	// AppleWalletDisabled has no environment variable: desktop mode sets it
+	// because Apple Wallet pushes need a server reachable from the phone.
+	AppleWalletDisabled bool
+	// DesktopExecutable is set by cmd/desktop, never from the environment.
+	DesktopExecutable string
+	// DesktopKey is set by cmd/desktop per launch, never from the environment.
+	DesktopKey string
+
 	// Database
 	DatabaseURL    string // DSN passed to the selected Backend; its scheme picks the engine
 	DatabaseDriver string // "sqlite" | "postgresql" — DERIVED from DatabaseURL's scheme
 
 	// Econumo behavior
 	CurrencyBase      string // default "USD"
+	AutoConnect       bool   // ECONUMO_AUTO_CONNECT: every new user is connected to every active user
 	AllowRegistration bool   // ECONUMO_ALLOW_REGISTRATION: self-service sign-up (password and provider); with password login disabled it governs provider sign-up only
 	// PasswordLoginDisabled is ECONUMO_PASSWORD_LOGIN=false: no email+password
 	// sign-in, registration or recovery. Inverted so a zero Config keeps passwords on.
@@ -71,6 +83,11 @@ type Config struct {
 	BillingURL string                  // ECONUMO_BILLING_URL: payment portal; empty disables billing
 	Affiliates []model.AffiliateCookie // ECONUMO_AFFILIATES: program:cookie pairs, in priority order; captured on new accounts only together with BillingURL
 	AppURL     string                  // ECONUMO_URL: this instance's public URL; when set, appended as a link to every email
+
+	Notify Notify // ECONUMO_NOTIFY_URL: the one external notification channel; zero = Inbox only
+	// NotifyCheckInterval is ECONUMO_NOTIFY_CHECK_INTERVAL, how often the worker
+	// re-checks every user's accounts; zero (a hand-built Config) means the default.
+	NotifyCheckInterval time.Duration
 
 	// OAuth / OIDC provider slots (see docs/superpowers/specs/2026-09-07-oauth-login-design.md §3).
 	// A slot is enabled when every required variable is set; a partial slot fails at boot.
@@ -207,6 +224,9 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	c.DatabaseDriver = driver
+	if err := loadMode(&c); err != nil {
+		return Config{}, err
+	}
 
 	// The mail transport is likewise derived from a single scheme-prefixed DSN.
 	// An empty MAILER_DSN is valid (the console transport), so this only errors on
@@ -314,6 +334,11 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	c.FeedbackDisabled = !feedback
+	autoConnect, err := getBoolStrict("ECONUMO_AUTO_CONNECT", false)
+	if err != nil {
+		return Config{}, err
+	}
+	c.AutoConnect = autoConnect
 
 	// Strict parse: a typo must fail at boot rather than silently opening the
 	// server's private network to a user-supplied bridge URL.
@@ -371,11 +396,20 @@ func Load() (Config, error) {
 	if v := os.Getenv("ECONUMO_URL"); v != "" {
 		u, err := url.Parse(v)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return Config{}, fmt.Errorf("ECONUMO_URL: not an absolute http(s) URL: %q", v)
+			return Config{}, errors.New("ECONUMO_URL: not an absolute http(s) URL")
 		}
 		// Unlike ECONUMO_BILLING_URL this carries no signed token, so plain http
 		// stays allowed for LAN self-hosters.
 		c.AppURL = v
+	}
+
+	n, err := parseNotifyURL(os.Getenv("ECONUMO_NOTIFY_URL"))
+	if err != nil {
+		return Config{}, err
+	}
+	c.Notify = n
+	if c.NotifyCheckInterval, err = parseNotifyCheckInterval(os.Getenv("ECONUMO_NOTIFY_CHECK_INTERVAL")); err != nil {
+		return Config{}, err
 	}
 
 	if err := loadOAuth(&c); err != nil {
@@ -442,6 +476,11 @@ func Load() (Config, error) {
 	// startup; it is intentionally NOT required here because config.Load is also
 	// the CLI's composition entry point, and those commands never bind a port.
 	// Only DATABASE_URL is universally required.
+	if c.Desktop() {
+		if err := ApplyDesktopMode(&c); err != nil {
+			return Config{}, err
+		}
+	}
 	return c, nil
 }
 
@@ -491,6 +530,7 @@ func parseProxyRange(v string) (netip.Prefix, error) {
 
 var (
 	clientIPHeaderRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+	telegramTokenRe  = regexp.MustCompile(`^[0-9]+:[A-Za-z0-9_-]+$`)
 )
 
 // loadOAuth reads the three provider slots. A slot is all-or-nothing: the

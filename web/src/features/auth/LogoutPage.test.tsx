@@ -11,6 +11,7 @@ import { resetTransactionStoreForTests } from '@/lib/transactionStore'
 import { addChange } from '@/features/pendingWrites/queue'
 import { loadPendingWrites, mutate, resetPendingWritesForTests } from '@/features/pendingWrites/store'
 import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY } from '@/features/appLock/keys'
+import { METRICS, trackEvent } from '@/lib/metrics'
 import { LogoutPage } from './LogoutPage'
 
 // Tracks real call order (not just "was called") so a refactor that moves
@@ -251,5 +252,33 @@ describe('the app lock', () => {
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
     expect(localStorage.getItem(APP_LOCK_CONFIG_KEY)).toBeNull()
     expect(localStorage.getItem(APP_LOCK_ATTEMPTS_KEY)).toBeNull()
+  })
+})
+
+describe('switching profile in the desktop app', () => {
+  beforeEach(() => {
+    window.econumoConfig = { APP_MODE: 'desktop' }
+    sessionStorage.setItem('econumo.desktopKey', 'key-1')
+    vi.mocked(trackEvent).mockClear()
+    server.use(http.post('*/api/v1/user/logout-user', () => HttpResponse.json({ success: true, message: '', data: {} })))
+    setToken('tok', 'u1')
+  })
+
+  afterEach(() => {
+    sessionStorage.clear()
+  })
+
+  it('signs out, counts a log out and lands on the profile chooser', async () => {
+    renderPage()
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/profiles'))
+    expect(localStorage.getItem('token')).toBeNull()
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_LOGOUT)
+    expect(order).toEqual(['trackEvent', 'resetAnalyticsIdentity', 'removeToken'])
+  })
+
+  it('a window without the desktop key goes to the sign-in page', async () => {
+    sessionStorage.clear()
+    renderPage()
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
   })
 })

@@ -6,6 +6,14 @@ WHERE id = ?;
 -- name: ListUserIDs :many
 SELECT id FROM users;
 
+-- name: ListActiveUserIDs :many
+SELECT id FROM users WHERE is_active = TRUE ORDER BY created_at, id;
+
+-- name: ListConnectableUserIDs :many
+-- Auto-connect candidates: an unverified address is connected only once it
+-- is verified.
+SELECT id FROM users WHERE is_active = TRUE AND email_verified = TRUE ORDER BY created_at, id;
+
 -- name: InsertUser :exec
 INSERT INTO users (id, identifier, email, name, avatar, password, salt, algorithm, created_at, updated_at, is_active)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
@@ -93,3 +101,38 @@ SELECT id FROM users WHERE email = sqlc.arg(email);
 
 -- name: SetUserEmail :exec
 UPDATE users SET email = sqlc.arg(email) WHERE id = sqlc.arg(id);
+
+-- name: ListActiveUserIDsWithWritableAccounts :many
+-- Active users who own a live account or hold an accepted admin/user grant on
+-- one (the transaction feature's write-access rule): low balance recipients.
+-- A user who turned the warnings off is left out; their open rows still
+-- resolve through the notification feature's own list.
+SELECT u.id FROM users u
+WHERE u.is_active = 1
+AND NOT EXISTS (
+  SELECT 1 FROM users_options o
+  WHERE o.user_id = u.id AND o.name = 'notify_low_balance' AND o.value = '0')
+AND (
+  EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = u.id AND a.is_deleted = 0)
+  OR EXISTS (
+    SELECT 1 FROM accounts_access aa JOIN accounts a ON a.id = aa.account_id
+    WHERE aa.user_id = u.id AND aa.is_accepted = 1 AND aa.role IN (0, 1) AND a.is_deleted = 0))
+ORDER BY u.id;
+
+-- name: ListMarketingUsers :many
+-- The newest session is joined by its id from one ordered LIMIT 1 lookup per
+-- user (not MAX, which types as an untyped value, and not a NOT EXISTS self
+-- join, which rescans the user's tokens per candidate). Ties on last_used_at
+-- fall to the higher token id.
+SELECT u.id, u.email, u.name, u.language, u.is_active, u.email_verified, u.access_level, u.access_until, u.created_at, t.last_used_at, o.value AS onboarding
+FROM users u
+LEFT JOIN access_tokens t ON t.id = (
+    SELECT n.id FROM access_tokens n
+    WHERE n.user_id = u.id AND n.kind = 'session'
+    ORDER BY n.last_used_at DESC, n.id DESC
+    LIMIT 1
+)
+LEFT JOIN users_options o ON o.user_id = u.id AND o.name = 'onboarding'
+WHERE u.id > sqlc.arg(after_user_id)
+ORDER BY u.id
+LIMIT sqlc.arg(row_limit);

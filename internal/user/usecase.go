@@ -55,6 +55,8 @@ type Service struct {
 	identityEmails        IdentityEmailLister
 	aiSuggestions         AISuggestionClearer
 	mcpGrants             MCPGrantRevoker
+	notificationChannels  NotificationChannels
+	autoConnect           UserConnector
 	appVersion            string
 }
 
@@ -128,6 +130,12 @@ func (s *Service) SetOAuthReclaimer(r OAuthReclaimer) { s.oauthGrants = r }
 // SetMCPGrantRevoker installs the MCP OAuth server's grant revocation for the
 // reclaim and deactivation cascades, wired after construction like the above.
 func (s *Service) SetMCPGrantRevoker(r MCPGrantRevoker) { s.mcpGrants = r }
+
+func (s *Service) SetNotificationChannels(n NotificationChannels) { s.notificationChannels = n }
+
+// EnableAutoConnect (ECONUMO_AUTO_CONNECT) makes every newly created user a
+// connection of every active user, in the transaction that saves the account.
+func (s *Service) EnableAutoConnect(c UserConnector) { s.autoConnect = c }
 
 // SetIdentityEmailLister installs the oauth feature's linked-address lookup for
 // the change-email notice, wired after construction like the two above.

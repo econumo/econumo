@@ -13,6 +13,16 @@ var Version = "dev"
 // revision the go toolchain records when it builds inside a git checkout.
 var Commit = ""
 
+// Analytics is "on" only in the builds GitHub CI publishes through ship (and
+// a local ship-dist for the dev channel). Every other build (go run, demos,
+// self-hosters building from source) sends no product analytics, so dev
+// traffic never reaches the collector.
+var Analytics = ""
+
+func AnalyticsEnabled() bool {
+	return Analytics == "on"
+}
+
 // Ref identifies the exact build, "" when unknown. Every dev build reports the
 // same Version, so the SPA keys its caches on Version plus Ref: a dev deploy
 // must not restore what an older build cached.

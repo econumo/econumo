@@ -5,7 +5,10 @@
 // parity suite (sqlite-vs-pgsql byte equality, `make test`).
 package apiparity
 
-import "net/url"
+import (
+	"net/url"
+	"testing"
+)
 
 // Call is one request in a scenario plus a label for diff messages.
 type Call struct {
@@ -56,6 +59,10 @@ type Call struct {
 	// response instead ("data.snapshots.1.id": a number indexes an array),
 	// for an id the response nests deeper than data.item.id.
 	CapturePath string
+
+	// Setup, when set, runs against the harness right before the request: for
+	// state no API call can create (a Telegram pairing the bot would make).
+	Setup func(t *testing.T, h *Harness)
 }
 
 // Scenario returns the ordered list of calls to replay. Calls is a func (not a
@@ -64,6 +71,16 @@ type Call struct {
 type Scenario struct {
 	Name  string
 	Calls func() []Call
+	// Telegram runs the scenario with a fake Telegram bot (WithTelegram).
+	Telegram bool
+}
+
+// HarnessOptions are the NewHarness options this scenario needs.
+func (s Scenario) HarnessOptions() []HarnessOption {
+	if s.Telegram {
+		return []HarnessOption{WithTelegram()}
+	}
+	return nil
 }
 
 var catalogue []Scenario

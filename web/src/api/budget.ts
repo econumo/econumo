@@ -188,6 +188,7 @@ export async function changeElementCurrency(form: { budgetId: Id; elementId: Id;
 }
 
 export interface BudgetTransactionsParams {
+  reportRow?: boolean
   budgetId: Id
   periodStart: string
   categoryId?: Id
@@ -210,6 +211,7 @@ export async function getBudgetTransactions(params: BudgetTransactionsParams): P
   if (params.tagId) query.set('tagId', params.tagId)
   if (params.envelopeId) query.set('envelopeId', params.envelopeId)
   if (params.uncategorized) query.set('uncategorized', '1')
+  if (params.reportRow) query.set('reportRow', '1')
   if (params.labelId) query.set('labelId', params.labelId)
   if (params.transfers) query.set('transfers', '1')
   if (params.income) query.set('income', '1')

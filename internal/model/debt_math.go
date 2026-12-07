@@ -127,6 +127,8 @@ func debtDay(t time.Time) time.Time {
 
 func scheduleMonths(s RecurringSchedule) int {
 	switch s {
+	case RecurringScheduleBimonthly:
+		return 2
 	case RecurringScheduleQuarterly:
 		return 3
 	case RecurringScheduleYearly:
@@ -334,6 +336,8 @@ func periodsPerYear(s RecurringSchedule) float64 {
 		return 52
 	case RecurringScheduleBiweekly:
 		return 26
+	case RecurringScheduleBimonthly:
+		return 6
 	case RecurringScheduleQuarterly:
 		return 4
 	case RecurringScheduleYearly:

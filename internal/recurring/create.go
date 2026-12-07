@@ -20,6 +20,9 @@ func (s *Service) CreateRecurringTransaction(ctx context.Context, userID vo.Id, 
 	if err != nil {
 		return nil, err
 	}
+	if err := model.ValidateDescription(st.Description); err != nil {
+		return nil, err
+	}
 	sourceTxID, err := parseOptID(req.SourceTransactionId)
 	if err != nil {
 		return nil, err

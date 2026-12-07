@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { onlineManager, useQueryClient } from '@tanstack/react-query'
 import { formatDate } from '@/lib/datetime'
 import { ChevronLeft, GripVertical, MoreVertical, Plus, Settings2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useParams } from 'react-router'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import type { RecurringDto } from '@/api/dto/recurring'
 import { Button } from '@/components/ui/button'
 import { SearchInput } from '@/components/SearchInput'
@@ -17,6 +18,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { usePendingOps } from '@/features/pendingWrites/hooks'
 import { useUiStore } from '@/app/uiStore'
 import { RouterPage } from '@/app/router-pages'
+import { queryKeys } from '@/app/queryKeys'
 import { useAccounts } from './queries'
 import { TransactionHistory } from './TransactionHistory'
 import { HistoryDragProvider, SortableHistoryEntry } from './HistoryDrag'
@@ -35,6 +37,11 @@ import { ViewTransactionDialog } from '@/features/transactions/ViewTransactionDi
 import { canTouchTransaction } from '@/features/transactions/canTouchTransaction'
 import { canWriteToAccount } from '@/features/connections/shared'
 
+export interface AccountPageState {
+  /** a day (Y-m-d) the page first scrolls to instead of today */
+  date?: string
+}
+
 export function AccountPage() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
@@ -42,6 +49,8 @@ export function AccountPage() {
   const online = useOnline()
   const pendingOps = usePendingOps()
   const { id } = useParams()
+  const targetDate = (useLocation().state as AccountPageState | null)?.date
+  const queryClient = useQueryClient()
   const { data: accounts } = useAccounts()
   const { data: user } = useUserData()
   const deleteTransaction = useDeleteTransaction()
@@ -92,6 +101,36 @@ export function AccountPage() {
   // on them finds the boundary.
   const todayKey = formatDate(new Date())
   const anchorIndex = entries.findIndex((e) => e.kind === 'separator' && e.day <= todayKey)
+  // a day asked for by the link that opened the page (an Inbox warning about a
+  // post-dated payment), which the today anchor would leave above the fold
+  const targetIndex = targetDate && search === '' ? entries.findIndex((e) => e.kind === 'separator' && e.day <= targetDate) : -1
+  // the first scroll happens once: aiming at a day must wait for a sync made
+  // after the link was followed, since a still-fresh cache can predate the
+  // payment it points at
+  const targetKey = targetDate ? `${id}|${targetDate}` : null
+  const [syncedFor, setSyncedFor] = useState<string | null>(null)
+  useEffect(() => {
+    if (!targetKey) return
+    let live = true
+    const synced = () => {
+      if (live) setSyncedFor(targetKey)
+    }
+    // the sync compares stored revisions with the account list's, so that list
+    // must be reread too, not taken from a still-fresh cache
+    void queryClient.invalidateQueries({ queryKey: queryKeys.accounts, exact: true, refetchType: 'none' })
+    void queryClient.refetchQueries({ queryKey: queryKeys.transactions, exact: true }).finally(synced)
+    // offline the refetch is paused and settles only once back online, so the
+    // cached rows are all there is to aim at
+    if (!onlineManager.isOnline() || queryClient.getQueryState(queryKeys.transactions)?.fetchStatus === 'paused') synced()
+    const unsubscribe = onlineManager.subscribe((online) => {
+      if (!online) synced()
+    })
+    return () => {
+      live = false
+      unsubscribe()
+    }
+  }, [targetKey, queryClient])
+  const historyReady = recurringList !== undefined && (!targetKey || syncedFor === targetKey)
 
   // The interval trailing a recurring row's title, as on the settings list. A
   // virtual row carries its template; a posted one resolves it by recurringId,
@@ -272,7 +311,8 @@ export function AccountPage() {
         key={`${account.id}:${search}`}
         entries={entries}
         anchorIndex={anchorIndex}
-        ready={recurringList !== undefined}
+        initialIndex={targetIndex >= 0 ? targetIndex : undefined}
+        ready={historyReady}
         navigationTarget={historyNavigationTarget}
       >
           {(entry) =>

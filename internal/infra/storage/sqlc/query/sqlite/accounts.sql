@@ -75,3 +75,18 @@ SELECT id FROM accounts WHERE user_id = ? ORDER BY id;
 -- it was read, or that was deleted, is left alone and nothing is written.
 UPDATE accounts SET icon = ?, updated_at = ?
 WHERE id = ? AND user_id = ? AND icon = ? AND is_deleted = FALSE;
+
+-- name: ListWatchedAccounts :many
+-- The live accounts the user may write to (owned, or an accepted admin/user
+-- grant: the transaction feature's write-access rule) outside the user's
+-- hidden folders: the accounts low balance warnings watch for this user.
+SELECT a.id, a.currency_id, a.user_id, a.name, a.type, a.icon, a.is_deleted, a.created_at, a.updated_at, a.transactions_revision
+FROM accounts a
+WHERE a.is_deleted = 0
+  AND (a.user_id = ?1 OR EXISTS (
+    SELECT 1 FROM accounts_access aa
+    WHERE aa.account_id = a.id AND aa.user_id = ?1 AND aa.is_accepted = 1 AND aa.role IN (0, 1)))
+  AND NOT EXISTS (
+    SELECT 1 FROM accounts_folders af JOIN folders f ON f.id = af.folder_id
+    WHERE af.account_id = a.id AND f.user_id = ?1 AND f.is_visible = 0)
+ORDER BY a.created_at, a.id;

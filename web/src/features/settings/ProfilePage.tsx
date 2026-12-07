@@ -5,9 +5,8 @@ import { Link, useNavigate } from 'react-router'
 import { Input } from '@/components/ui/input'
 import { CardField, cardFieldControlClass } from '@/components/CardField'
 import { LanguageDialog } from '@/components/LanguageDialog'
-import { getLocaleOptions, isAiDecisionsEnabled, isAiEnabled, mcpUrl } from '@/lib/config'
+import { getLocaleOptions, isAiDecisionsEnabled, isAiEnabled, isDesktop, mcpUrl } from '@/lib/config'
 import i18n from '@/app/i18n'
-import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { CurrencyField } from '@/features/currencies/CurrencyField'
 import { AvatarPickerDialog } from '@/components/AvatarPickerDialog'
 import { UserCard } from '@/components/UserCard'
@@ -28,6 +27,10 @@ import { ThemeDialog } from './ThemeDialog'
 import { themePreference } from '@/lib/theme'
 import { useTheme } from 'next-themes'
 import { activeConfig } from '@/features/appLock/config'
+import { hasDesktopProfiles } from '@/lib/desktopKey'
+import { SignOutDialog } from './SignOutDialog'
+import { SetPasswordDialog } from './SetPasswordDialog'
+import { RemovePasswordDialog } from './RemovePasswordDialog'
 
 
 export function ProfilePage() {
@@ -56,10 +59,16 @@ export function ProfilePage() {
   const [avatarOpen, setAvatarOpen] = useState(false)
   const [savedVisible, setSavedVisible] = useState(false)
   const [recoveryOpen, setRecoveryOpen] = useState(false)
+  const desktop = isDesktop()
   const savedTimer = useRef<number | null>(null)
   const hasPassword = user?.hasPassword !== false
   const passwordLogin = usePasswordLoginAvailable()
-  const connectedAppsAvailable = mcpUrl() !== ''
+  const connectedAppsAvailable = mcpUrl() !== '' || desktop
+  const profiles = hasDesktopProfiles()
+  const [setPasswordOpen, setSetPasswordOpen] = useState(false)
+  const [removePasswordOpen, setRemovePasswordOpen] = useState(false)
+  const setPasswordRow = useRef<HTMLButtonElement>(null)
+  const passwordRemoved = useRef(false)
 
   useEffect(() => {
     if (user) {
@@ -222,19 +231,62 @@ export function ProfilePage() {
           <ChevronRight className="size-4 text-muted-foreground" />
         </button>
       ) : null}
+      <Link
+        to={RouterPage.SETTINGS_NOTIFICATIONS}
+        className="mt-2 flex w-full max-w-md items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
+      >
+        {t('notifications.settings.menu_item')}
+        <ChevronRight className="size-4 text-muted-foreground" />
+      </Link>
 
       <p className="px-1 pb-1 pt-4 text-xs font-medium uppercase text-muted-foreground">
         {t('user.page.settings.profile.groups.security')}
       </p>
       <div className="flex max-w-md flex-col gap-2">
-        <Link
-          to={RouterPage.SETTINGS_CHANGE_EMAIL}
-          className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
-        >
-          {t('user.page.settings.profile.change_email.menu_item')}
-          <ChevronRight className="size-4 text-muted-foreground" />
-        </Link>
-        {!passwordLogin ? null : hasPassword ? (
+        {desktop ? null : (
+          <Link
+            to={RouterPage.SETTINGS_CHANGE_EMAIL}
+            className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
+          >
+            {t('user.page.settings.profile.change_email.menu_item')}
+            <ChevronRight className="size-4 text-muted-foreground" />
+          </Link>
+        )}
+        {!passwordLogin ? null : profiles ? (
+          user ? (
+            hasPassword ? (
+              <>
+                <Link
+                  to={RouterPage.SETTINGS_CHANGE_PASSWORD}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
+                >
+                  {t('user.page.settings.profile.change_password.menu_item')}
+                  <ChevronRight className="size-4 text-muted-foreground" />
+                </Link>
+                <button
+                  type="button"
+                  className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-left text-sm hover:bg-econumo-hover disabled:opacity-50"
+                  disabled={!online}
+                  onClick={() => setRemovePasswordOpen(true)}
+                >
+                  {t('profiles.remove_password.action')}
+                  <ChevronRight className="size-4 text-muted-foreground" />
+                </button>
+              </>
+            ) : (
+              <button
+                ref={setPasswordRow}
+                type="button"
+                className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-left text-sm hover:bg-econumo-hover disabled:opacity-50"
+                disabled={!online}
+                onClick={() => setSetPasswordOpen(true)}
+              >
+                {t('profiles.set_password.title')}
+                <ChevronRight className="size-4 text-muted-foreground" />
+              </button>
+            )
+          ) : null
+        ) : hasPassword ? (
           <Link
             to={RouterPage.SETTINGS_CHANGE_PASSWORD}
             className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
@@ -242,7 +294,7 @@ export function ProfilePage() {
             {t('user.page.settings.profile.change_password.menu_item')}
             <ChevronRight className="size-4 text-muted-foreground" />
           </Link>
-        ) : (
+        ) : desktop ? null : (
           <button
             type="button"
             className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-left text-sm hover:bg-econumo-hover disabled:opacity-50"
@@ -267,16 +319,18 @@ export function ProfilePage() {
           {t('user.page.settings.profile.sessions.menu_item')}
           <ChevronRight className="size-4 text-muted-foreground" />
         </Link>
-        <Link
-          to={RouterPage.SETTINGS_APP_LOCK}
-          className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
-        >
-          {t('appLock.settings.menu_item')}
-          <span className="flex items-center gap-2 text-xs text-muted-foreground">
-            {activeConfig() ? t('appLock.settings.on') : t('appLock.settings.off')}
-            <ChevronRight className="size-4" />
-          </span>
-        </Link>
+        {desktop ? null : (
+          <Link
+            to={RouterPage.SETTINGS_APP_LOCK}
+            className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
+          >
+            {t('appLock.settings.menu_item')}
+            <span className="flex items-center gap-2 text-xs text-muted-foreground">
+              {activeConfig() ? t('appLock.settings.on') : t('appLock.settings.off')}
+              <ChevronRight className="size-4" />
+            </span>
+          </Link>
+        )}
         <Link
           to={RouterPage.SETTINGS_TOKENS}
           className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
@@ -324,16 +378,29 @@ export function ProfilePage() {
         <RecoveryDialog open onClose={() => setRecoveryOpen(false)} onSuccess={() => navigate(RouterPage.LOGOUT, { state: { keepPendingWrites: true } })} email={user?.email} />
       ) : null}
 
-      <ConfirmDialog
-        open={logoutOpen}
-        onClose={() => setLogoutOpen(false)}
-        onConfirm={() => navigate(RouterPage.LOGOUT)}
-        title={t('auth.sign_out.title')}
-        question={t('auth.sign_out.question')}
-        confirmLabel={t('auth.sign_out.action.logout')}
-        cancelLabel={t('auth.sign_out.action.cancel')}
-        offlineOk
-      />
+      <SignOutDialog open={logoutOpen} onClose={() => setLogoutOpen(false)} />
+
+      {profiles ? (
+        <>
+          <SetPasswordDialog open={setPasswordOpen} onClose={() => setSetPasswordOpen(false)} />
+          <RemovePasswordDialog
+            open={removePasswordOpen}
+            onClose={() => setRemovePasswordOpen(false)}
+            onRemoved={() => {
+              passwordRemoved.current = true
+              setRemovePasswordOpen(false)
+            }}
+            onCloseAutoFocus={(e) => {
+              // The row that opened the dialog is gone; its replacement takes focus.
+              if (passwordRemoved.current) {
+                passwordRemoved.current = false
+                e.preventDefault()
+                setPasswordRow.current?.focus()
+              }
+            }}
+          />
+        </>
+      ) : null}
     </SettingsShell>
   )
 }

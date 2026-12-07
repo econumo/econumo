@@ -3,6 +3,7 @@ import { MutationCache, QueryClient, onlineManager } from '@tanstack/react-query
 import { toast } from 'sonner'
 import { queryKeys } from '@/app/queryKeys'
 import { apiErrorMessage } from './apiError'
+import { isDesktop } from './config'
 
 declare module '@tanstack/react-query' {
   interface Register {
@@ -35,6 +36,7 @@ export function retryPolicy(failureCount: number, error: unknown): boolean {
 // is a mutation, so a successful mutation of any kind marks the reports stale;
 // an inactive report only refetches when it is next shown.
 export function invalidateReports(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: queryKeys.reportFlow })
   void client.invalidateQueries({ queryKey: queryKeys.reportNetWorth })
 }
 
@@ -48,7 +50,13 @@ export function invalidateAfterWrite(client: QueryClient): void {
 export function createAppQueryClient() {
   // The manager assumes online until the first browser event, so an app opened
   // with no network would retry every read forever.
-  onlineManager.setOnline(navigator.onLine !== false)
+  if (isDesktop()) {
+    // The server is a local process: a browser offline event says nothing about it.
+    onlineManager.setOnline(true)
+    onlineManager.setEventListener(() => () => {})
+  } else {
+    onlineManager.setOnline(navigator.onLine !== false)
+  }
   const client: QueryClient = new QueryClient({
     mutationCache: new MutationCache({
       onSuccess: (_data, _variables, _context, mutation) => {

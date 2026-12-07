@@ -6,6 +6,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -77,9 +78,33 @@ func (h *Handlers) UserContext(w http.ResponseWriter, r *http.Request) {
 }
 
 const (
-	defaultAffiliateLimit = 500
-	maxAffiliateLimit     = 500
+	defaultPageLimit = 500
+	maxPageLimit     = 500
 )
+
+// page reads the keyset cursor shared by the list routes: afterUserId (optional)
+// and limit (1-500, default 500).
+func page(q url.Values) (string, int, error) {
+	limit := defaultPageLimit
+	if raw := q.Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > maxPageLimit {
+			return "", 0, errs.NewValidation("Form validation error",
+				errs.FieldError{Key: "limit", Message: "This value should be between 1 and 500."})
+		}
+		limit = n
+	}
+	after := q.Get("afterUserId")
+	if after != "" {
+		id, err := vo.ParseId(after)
+		if err != nil {
+			return "", 0, errs.NewValidation("Form validation error",
+				errs.FieldError{Key: "afterUserId", Message: "Invalid user id"})
+		}
+		after = id.String()
+	}
+	return after, limit, nil
+}
 
 func (h *Handlers) AffiliateUsers(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -101,27 +126,26 @@ func (h *Handlers) AffiliateUsers(w http.ResponseWriter, r *http.Request) {
 			errs.FieldError{Key: "since", Message: "Invalid date"}))
 		return
 	}
-	limit := defaultAffiliateLimit
-	if raw := q.Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > maxAffiliateLimit {
-			h.writeErr(r.Context(), w, errs.NewValidation("Form validation error",
-				errs.FieldError{Key: "limit", Message: "This value should be between 1 and 500."}))
-			return
-		}
-		limit = n
-	}
-	after := q.Get("afterUserId")
-	if after != "" {
-		id, err := vo.ParseId(after)
-		if err != nil {
-			h.writeErr(r.Context(), w, errs.NewValidation("Form validation error",
-				errs.FieldError{Key: "afterUserId", Message: "Invalid user id"}))
-			return
-		}
-		after = id.String()
+	after, limit, err := page(q)
+	if err != nil {
+		h.writeErr(r.Context(), w, err)
+		return
 	}
 	res, err := h.svc.AffiliateUsers(r.Context(), program, since, after, limit)
+	if err != nil {
+		h.writeErr(r.Context(), w, err)
+		return
+	}
+	httpx.OK(w, res)
+}
+
+func (h *Handlers) MarketingUsers(w http.ResponseWriter, r *http.Request) {
+	after, limit, err := page(r.URL.Query())
+	if err != nil {
+		h.writeErr(r.Context(), w, err)
+		return
+	}
+	res, err := h.svc.MarketingUsers(r.Context(), after, limit)
 	if err != nil {
 		h.writeErr(r.Context(), w, err)
 		return

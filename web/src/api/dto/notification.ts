@@ -1,0 +1,86 @@
+import type { Id } from '../types'
+
+/** whole hours: notifications are shown and sent in [from:00, to:00) of the user's time zone */
+export interface NotificationRangeDto {
+  from: number
+  to: number
+}
+
+export interface NotificationToggleDto {
+  enabled: boolean
+}
+
+/** update-settings writes every field together */
+export interface UpdateNotificationSettingsDto {
+  from: number
+  to: number
+  lowBalance: boolean
+  inbox: boolean
+}
+
+export interface ChannelPendingLinkDto {
+  id: Id
+  displayName: string
+  expiresAt: string
+}
+
+/** every channel entry: the provider decides the rest of its fields */
+export interface NotificationChannelBaseDto {
+  provider: string
+  /** toggle: switched with update-settings; link: connected through the *-channel-link routes */
+  kind: string
+}
+
+export interface InboxChannelDto extends NotificationChannelBaseDto {
+  provider: 'inbox'
+  kind: 'toggle'
+  toggleable: boolean
+  /** off: get-notification-list returns no items */
+  enabled: boolean
+}
+
+export interface TelegramChannelDto extends NotificationChannelBaseDto {
+  provider: 'telegram'
+  kind: 'link'
+  available: boolean
+  /** the server has not reached the bot yet: available and reconnectNeeded are not settled */
+  checking: boolean
+  connected: boolean
+  reconnectNeeded: boolean
+  displayName: string
+  connectedAt: string
+  pending: ChannelPendingLinkDto | null
+}
+
+/** a provider this build does not know yet arrives as the base shape and is not shown */
+export type NotificationChannelDto = InboxChannelDto | TelegramChannelDto | NotificationChannelBaseDto
+
+export interface NotificationSettingsDto {
+  range: NotificationRangeDto
+  lowBalance: NotificationToggleDto
+  /** the Inbox first, then the external channels the server offers or the user still has a link to */
+  channels: NotificationChannelDto[]
+}
+
+export interface ChannelLinkDto {
+  provider: string
+  /** what the user opens to continue, for providers that have one */
+  url?: string
+  expiresAt: string
+}
+
+export interface NotificationDto {
+  id: Id
+  kind: 'low_balance'
+  accountId: Id
+  accountName: string
+  currencyId: Id
+  paymentKind: 'transaction' | 'recurring'
+  paymentId: Id
+  paymentDate: string
+  nameKind: 'payment' | 'transfer'
+  /** null: a transfer to an account the caller can't see, shown as "Transfer" */
+  name: string | null
+  amount: string
+  needed: string
+}

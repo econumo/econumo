@@ -1,0 +1,200 @@
+package apiparity
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/econumo/econumo/internal/model"
+	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+// notification_settings: defaults, an update read back, out-of-range and
+// inverted-range refusals, and a readonly caller allowed to change the settings (the route is
+// on the read-only allowlist). The harness has no bot token, so the channels
+// list holds the Inbox alone.
+func init() {
+	register(Scenario{Name: "notification_settings", Calls: func() []Call {
+		return []Call{
+			{Label: "get-settings-defaults", Method: "GET", Path: "/api/v1/notification/get-settings", Auth: "owner", Body: map[string]any{}},
+			{Label: "update-settings", Method: "POST", Path: "/api/v1/notification/update-settings", Auth: "owner",
+				Body: map[string]any{"from": 7, "to": 20, "lowBalance": false, "inbox": false}},
+			{Label: "get-settings-after-update", Method: "GET", Path: "/api/v1/notification/get-settings", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:update-settings-out-of-range", Method: "POST", Path: "/api/v1/notification/update-settings", Auth: "owner",
+				Body: map[string]any{"from": 4, "to": 24, "lowBalance": true, "inbox": true}},
+			{Label: "err:update-settings-start-not-before-end", Method: "POST", Path: "/api/v1/notification/update-settings", Auth: "owner",
+				Body: map[string]any{"from": 12, "to": 12, "lowBalance": true, "inbox": true}},
+			{Label: "update-settings-readonly", Method: "POST", Path: "/api/v1/notification/update-settings", Auth: "readonly",
+				Body: map[string]any{"from": 5, "to": 6, "lowBalance": true, "inbox": true}},
+		}
+	}})
+}
+
+// notification_channels: without a bot token connecting is unavailable, but
+// confirm, cancel and disconnect still answer (a stored link can always be
+// revoked); the Inbox and unknown providers are refused on every route; a
+// readonly caller is allowed through on every route.
+func init() {
+	register(Scenario{Name: "notification_channels", Calls: func() []Call {
+		const verificationID = "01900000-0000-7000-8000-00000000a001"
+		tg := func(extra map[string]any) map[string]any {
+			body := map[string]any{"provider": "telegram"}
+			for k, v := range extra {
+				body[k] = v
+			}
+			return body
+		}
+		return []Call{
+			{Label: "err:start-channel-link-unavailable", Method: "POST", Path: "/api/v1/notification/start-channel-link", Auth: "owner", Body: tg(nil)},
+			{Label: "err:start-channel-link-blank", Method: "POST", Path: "/api/v1/notification/start-channel-link", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:start-channel-link-inbox", Method: "POST", Path: "/api/v1/notification/start-channel-link", Auth: "owner",
+				Body: map[string]any{"provider": "inbox"}},
+			{Label: "err:start-channel-link-unknown", Method: "POST", Path: "/api/v1/notification/start-channel-link", Auth: "owner",
+				Body: map[string]any{"provider": "carrier-pigeon"}},
+			{Label: "err:confirm-channel-link-blank", Method: "POST", Path: "/api/v1/notification/confirm-channel-link", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:confirm-channel-link-unknown-provider", Method: "POST", Path: "/api/v1/notification/confirm-channel-link", Auth: "owner",
+				Body: map[string]any{"provider": "carrier-pigeon", "verificationId": verificationID, "code": "123456"}},
+			{Label: "err:confirm-channel-link-unknown-verification", Method: "POST", Path: "/api/v1/notification/confirm-channel-link", Auth: "owner",
+				Body: tg(map[string]any{"verificationId": verificationID, "code": "123456"})},
+			{Label: "err:cancel-channel-link-blank", Method: "POST", Path: "/api/v1/notification/cancel-channel-link", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:cancel-channel-link-unknown-provider", Method: "POST", Path: "/api/v1/notification/cancel-channel-link", Auth: "owner",
+				Body: map[string]any{"provider": "carrier-pigeon", "verificationId": verificationID}},
+			{Label: "cancel-channel-link-none", Method: "POST", Path: "/api/v1/notification/cancel-channel-link", Auth: "owner",
+				Body: tg(map[string]any{"verificationId": verificationID})},
+			{Label: "err:disconnect-channel-blank", Method: "POST", Path: "/api/v1/notification/disconnect-channel", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:disconnect-channel-unknown-provider", Method: "POST", Path: "/api/v1/notification/disconnect-channel", Auth: "owner",
+				Body: map[string]any{"provider": "carrier-pigeon"}},
+			{Label: "disconnect-channel-none", Method: "POST", Path: "/api/v1/notification/disconnect-channel", Auth: "owner", Body: tg(nil)},
+			{Label: "err:start-channel-link-readonly", Method: "POST", Path: "/api/v1/notification/start-channel-link", Auth: "readonly", Body: tg(nil)},
+			{Label: "err:confirm-channel-link-readonly", Method: "POST", Path: "/api/v1/notification/confirm-channel-link", Auth: "readonly",
+				Body: tg(map[string]any{"verificationId": verificationID, "code": "123456"})},
+			{Label: "cancel-channel-link-readonly", Method: "POST", Path: "/api/v1/notification/cancel-channel-link", Auth: "readonly",
+				Body: tg(map[string]any{"verificationId": verificationID})},
+			{Label: "disconnect-channel-readonly", Method: "POST", Path: "/api/v1/notification/disconnect-channel", Auth: "readonly", Body: tg(nil)},
+		}
+	}})
+}
+
+const (
+	parityPairingID = "40000000-0000-4000-8000-00000000a001"
+	parityChallenge = "246810"
+)
+
+// seedOwnerPairing stands in for the bot's /start: the owner's pending pairing
+// with a known challenge, hashed the way the notification feature stores it.
+func seedOwnerPairing(t *testing.T, h *Harness) {
+	t.Helper()
+	ctx := context.Background()
+	var gen int64
+	if err := h.db.Raw.QueryRowContext(ctx, h.db.Rebind(`SELECT credentials_generation FROM users WHERE id = ?`), OwnerID).Scan(&gen); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(parityPairingID + ":" + parityChallenge))
+	if _, err := h.db.Raw.ExecContext(ctx, h.db.Rebind(`INSERT INTO notification_verifications
+		(id, user_id, provider, stage, secret_hash, address, sender_instance_id, display_name, attempts, credentials_generation, expires_at)
+		VALUES (?, ?, 'telegram', 'challenge', ?, '5001', ?, 'Parity Chat', 0, ?, ?)`),
+		parityPairingID, OwnerID, hex.EncodeToString(sum[:]), strconv.FormatInt(ParityBot.ID, 10), gen, ClockTime.Add(10*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// notification_channel_link: with a known bot, telegram is listed and
+// connecting is available; start-channel-link returns the deep link (its start
+// code redacted); a wrong challenge is refused and counted, the right one
+// connects the chat, the spent verification is gone, and disconnect removes
+// the link again.
+func init() {
+	register(Scenario{Name: "notification_channel_link", Telegram: true, Calls: func() []Call {
+		confirm := func(code string) map[string]any {
+			return map[string]any{"provider": "telegram", "verificationId": parityPairingID, "code": code}
+		}
+		return []Call{
+			{Label: "get-settings-available", Method: "GET", Path: "/api/v1/notification/get-settings", Auth: "owner", Body: map[string]any{}},
+			{Label: "start-channel-link", Method: "POST", Path: "/api/v1/notification/start-channel-link", Auth: "owner",
+				Body: map[string]any{"provider": "telegram"}},
+			{Label: "get-settings-pending", Method: "GET", Path: "/api/v1/notification/get-settings", Auth: "owner", Body: map[string]any{},
+				Setup: seedOwnerPairing},
+			{Label: "err:confirm-channel-link-wrong-code", Method: "POST", Path: "/api/v1/notification/confirm-channel-link", Auth: "owner",
+				Body: confirm("000000")},
+			{Label: "confirm-channel-link", Method: "POST", Path: "/api/v1/notification/confirm-channel-link", Auth: "owner",
+				Body: confirm(parityChallenge)},
+			{Label: "get-settings-connected", Method: "GET", Path: "/api/v1/notification/get-settings", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:confirm-channel-link-spent", Method: "POST", Path: "/api/v1/notification/confirm-channel-link", Auth: "owner",
+				Body: confirm(parityChallenge)},
+			{Label: "disconnect-channel", Method: "POST", Path: "/api/v1/notification/disconnect-channel", Auth: "owner",
+				Body: map[string]any{"provider": "telegram"}},
+			{Label: "get-settings-disconnected", Method: "GET", Path: "/api/v1/notification/get-settings", Auth: "owner", Body: map[string]any{}},
+		}
+	}})
+}
+
+const (
+	parityOwnerWarningID = "40000000-0000-4000-8000-00000000b001"
+	parityGuestWarningID = "40000000-0000-4000-8000-00000000b002"
+)
+
+// seedWarnings stands in for the reconciler: an active warning on the owner's
+// Txn1 (an expense from Cash) and one belonging to the guest. The list
+// projects the account again, so Txn1 is made a real uncovered payment:
+// entered two days ago, dated tomorrow, larger than the balance.
+func seedWarnings(t *testing.T, h *Harness) {
+	t.Helper()
+	repo := notificationrepo.NewRepo(h.db.Engine, h.db.TX)
+	day := ClockTime.UTC().Truncate(24*time.Hour).AddDate(0, 0, 1)
+	activated := ClockTime.Add(-time.Hour)
+	if _, err := h.db.Raw.ExecContext(context.Background(),
+		h.db.Rebind(`UPDATE transactions SET amount = ?, spent_at = ?, created_at = ? WHERE id = ?`),
+		"1012.50000000", day.Format(time.DateTime), ClockTime.Add(-48*time.Hour).Format(time.DateTime), Txn1); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []struct{ id, user, account, payment string }{
+		{parityOwnerWarningID, OwnerID, OwnerAccount, Txn1},
+		{parityGuestWarningID, GuestID, SharedAccount, Txn2},
+	} {
+		amount, needed := vo.NewDecimal("12.5"), vo.NewDecimal("2.345")
+		if err := repo.Insert(context.Background(), &model.Notification{
+			ID: vo.MustParseId(w.id), UserID: vo.MustParseId(w.user), AccountID: vo.MustParseId(w.account),
+			Kind: model.NotificationKindLowBalance, State: model.NotificationActive,
+			PaymentKind: model.PaymentKindTransaction, PaymentID: vo.MustParseId(w.payment),
+			PaymentDate: &day, Amount: &amount, Needed: &needed,
+			FirstSeenAt: activated.Add(-5 * time.Minute), ActivatedAt: &activated, UpdatedAt: activated,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// notification_list: the owner's active warning is listed with its account,
+// currency and payee name, and the amounts the projection finds now (not the
+// stored ones) at the currency's precision; with the Inbox switch off the
+// list is empty and turning it back on lists the warning again; another
+// user's warning cannot be dismissed; a dismissal is final and repeatable;
+// a readonly caller reaches dismiss (not found here, never 402).
+func init() {
+	register(Scenario{Name: "notification_list", Calls: func() []Call {
+		return []Call{
+			{Label: "get-notification-list", Method: "GET", Path: "/api/v1/notification/get-notification-list", Auth: "owner", Body: map[string]any{},
+				Setup: seedWarnings},
+			{Label: "update-settings-inbox-off", Method: "POST", Path: "/api/v1/notification/update-settings", Auth: "owner",
+				Body: map[string]any{"from": 9, "to": 22, "lowBalance": true, "inbox": false}},
+			{Label: "get-notification-list-inbox-off", Method: "GET", Path: "/api/v1/notification/get-notification-list", Auth: "owner", Body: map[string]any{}},
+			{Label: "update-settings-inbox-on", Method: "POST", Path: "/api/v1/notification/update-settings", Auth: "owner",
+				Body: map[string]any{"from": 9, "to": 22, "lowBalance": true, "inbox": true}},
+			{Label: "get-notification-list-inbox-on", Method: "GET", Path: "/api/v1/notification/get-notification-list", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:dismiss-notification-blank", Method: "POST", Path: "/api/v1/notification/dismiss-notification", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:dismiss-notification-foreign", Method: "POST", Path: "/api/v1/notification/dismiss-notification", Auth: "owner",
+				Body: map[string]any{"id": parityGuestWarningID}},
+			{Label: "dismiss-notification", Method: "POST", Path: "/api/v1/notification/dismiss-notification", Auth: "owner",
+				Body: map[string]any{"id": parityOwnerWarningID}},
+			{Label: "dismiss-notification-again", Method: "POST", Path: "/api/v1/notification/dismiss-notification", Auth: "owner",
+				Body: map[string]any{"id": parityOwnerWarningID}},
+			{Label: "get-notification-list-after-dismiss", Method: "GET", Path: "/api/v1/notification/get-notification-list", Auth: "owner", Body: map[string]any{}},
+			{Label: "err:dismiss-notification-readonly-unknown", Method: "POST", Path: "/api/v1/notification/dismiss-notification", Auth: "readonly",
+				Body: map[string]any{"id": parityOwnerWarningID}},
+		}
+	}})
+}

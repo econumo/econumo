@@ -8,7 +8,7 @@ import (
 )
 
 func TestMarkSavingsMembers_FlagsOnlyOwnMembers(t *testing.T) {
-	h := newNetWorthHarness(t)
+	h := newReportHarness(t)
 	sav := h.f.Account(fixture.Account{UserID: h.user, Name: "Deposit"})
 	outside := h.f.Account(fixture.Account{UserID: h.user, Name: "Not a member"})
 	other := h.f.User(fixture.User{Name: "Other", Email: "other@networth.test"})
@@ -49,7 +49,7 @@ func TestMarkSavingsMembers_FlagsOnlyOwnMembers(t *testing.T) {
 }
 
 func TestMarkSavingsMembers_SkipsDeletedMembers(t *testing.T) {
-	h := newNetWorthHarness(t)
+	h := newReportHarness(t)
 	gone := h.f.Account(fixture.Account{UserID: h.user, Name: "Gone"})
 	b := h.budget(t, "2026-01-01 00:00:00", h.acct, gone)
 	h.exec(t, "UPDATE accounts SET is_deleted = ? WHERE id = ?", true, gone)

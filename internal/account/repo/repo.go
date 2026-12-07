@@ -50,6 +50,7 @@ type balanceResult struct {
 type querier interface {
 	GetAccount(ctx context.Context, db backend.DBTX, id string) (accountRow, error)
 	ListAvailableAccounts(ctx context.Context, db backend.DBTX, userID string) ([]accountRow, error)
+	ListWatchedAccounts(ctx context.Context, db backend.DBTX, userID string) ([]accountRow, error)
 	ListDeletedAccounts(ctx context.Context, db backend.DBTX) ([]accountRow, error)
 	ListAccountIDsByOwner(ctx context.Context, db backend.DBTX, userID string) ([]string, error)
 	CountAvailableAccounts(ctx context.Context, db backend.DBTX, userID string) (int64, error)
@@ -149,6 +150,24 @@ func (r *Repo) ReplaceIcon(ctx context.Context, id, ownerID vo.Id, from, to stri
 
 func (r *Repo) ListAvailable(ctx context.Context, userID vo.Id) ([]*model.Account, error) {
 	rows, err := r.q.ListAvailableAccounts(ctx, r.db(ctx), userID.String())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*model.Account, 0, len(rows))
+	for _, row := range rows {
+		a, herr := hydrateAccount(row)
+		if herr != nil {
+			return nil, herr
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+// ListWatched returns the live accounts the user may write to (owned, or an
+// accepted admin/user grant) outside the user's hidden folders.
+func (r *Repo) ListWatched(ctx context.Context, userID vo.Id) ([]*model.Account, error) {
+	rows, err := r.q.ListWatchedAccounts(ctx, r.db(ctx), userID.String())
 	if err != nil {
 		return nil, err
 	}

@@ -397,9 +397,9 @@ function movedElsewhere(before: number | undefined, after: number): boolean {
   return before !== undefined && before !== RELOAD_REVISION && before !== after
 }
 
-// What a transaction write changes besides the transaction list.
+// What a transaction write changes besides the transaction list, the low balance warnings included.
 export function invalidateBudgetViews(queryClient: QueryClient): void {
-  for (const queryKey of [queryKeys.budget, queryKeys.debts, queryKeys.budgetPlan, queryKeys.budgetTransactions]) {
+  for (const queryKey of [queryKeys.budget, queryKeys.debts, queryKeys.budgetPlan, queryKeys.budgetTransactions, queryKeys.notifications]) {
     void queryClient.invalidateQueries({ queryKey })
   }
 }

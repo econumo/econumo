@@ -4,6 +4,8 @@
 package model
 
 import (
+	"time"
+
 	"github.com/econumo/econumo/internal/shared/errs"
 )
 
@@ -56,4 +58,37 @@ type AdminAffiliateUser struct {
 	Affiliate     string `json:"affiliate"`
 	AffiliateCode string `json:"affiliateCode"`
 	CreatedAt     string `json:"createdAt"`
+}
+
+// AdminMarketingUserRecord is a users row as stored, before the access level is
+// collapsed against a clock. LastActiveAt is the newest session's last use.
+type AdminMarketingUserRecord struct {
+	ID            string
+	Email         string
+	Name          string
+	Language      string
+	IsActive      bool
+	EmailVerified bool
+	AccessLevel   AccessLevel
+	AccessUntil   *time.Time
+	CreatedAt     time.Time
+	LastActiveAt  *time.Time
+	Onboarding    string
+}
+
+// AdminMarketingUser is one contact for the marketing sync. AccessLevel is the
+// EFFECTIVE level; Onboarding is "completed", "in_progress", or "" for an
+// account that predates onboarding.
+type AdminMarketingUser struct {
+	UserId        string `json:"userId"`
+	Email         string `json:"email"`
+	Name          string `json:"name"`
+	Language      string `json:"language"`
+	IsActive      int    `json:"isActive"`
+	EmailVerified int    `json:"emailVerified"`
+	AccessLevel   string `json:"accessLevel"`
+	AccessUntil   string `json:"accessUntil"`
+	CreatedAt     string `json:"createdAt"`
+	LastActiveAt  string `json:"lastActiveAt"`
+	Onboarding    string `json:"onboarding"`
 }

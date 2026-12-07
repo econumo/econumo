@@ -264,13 +264,13 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 A screen reader announces the page heading "Getting started" and each
       step with its state ("Import, done", "Categories, skipped"); each phone
       bar segment is a comfortable (24px tall) tap target.
-- [ ] Answering the last open step completes onboarding and lands on
-      `/budget`; the sidebar onboarding link disappears; `/` now renders the
-      budget (and on a phone the nav list again).
+- [ ] Answering the last open step completes onboarding and lands on the
+      Plan (`/plan`); the sidebar onboarding link disappears; `/` now renders
+      the budget (and on a phone the nav list again).
 - [ ] "Complete setup" (top right) skips every open step, completes
-      onboarding and lands on `/budget`.
+      onboarding and lands on the Plan (`/plan`).
 - [ ] A user whose every visible step is already done or skipped (answered
-      on another device) is completed on arrival and lands on `/budget`; if
+      on another device) is completed on arrival and lands on `/plan`; if
       that request fails, the error shows with a Finish button that retries.
 - [ ] 📱 On a phone, the menu button at the top left of Getting started opens
       the navigation list (Settings, accounts, logout reachable) without
@@ -306,7 +306,8 @@ navigation (single-pane vs sidebar).
       comes back as a normal row. Save and continue is disabled only when no category
       would be left at all (every row archived or removed and nothing new).
       Categories the user already has (after an import) are listed with their
-      name read-only (no trash button, no checkbox) and an Archive button
+      name read-only (no trash button, no checkbox), a tappable icon ("Change
+      icon") that opens the icon picker, and an Archive button
       ("Archive {name}"; icon only on a phone, "Archive" next to it from a
       tablet width up); archived ones (also the user's earlier archived
       categories) read muted, "Archived" next to the name from a tablet width,
@@ -317,7 +318,11 @@ navigation (single-pane vs sidebar).
       a duplicate. Save and continue sends `archive`/`restore` in `save-categories` only for
       the rows flipped against the server (flipping a row twice sends
       nothing); after it the archived ones are gone from the category pickers
-      and restored ones are back. The defaults are, for
+      and restored ones are back. An icon picked for an existing category goes
+      out as `icons` (only when it differs from the server's) and shows on the
+      Categories settings page after Save and continue and a reload; an
+      archived row's icon is not tappable, and archiving a row drops its pick.
+      The defaults are, for
       expenses, Groceries, Housing, Utilities, Transport, Eating out, Health,
       Shopping, Entertainment, Kids, Pets, Subscriptions and, for income,
       Salary, Bonus, Other income (translated in every UI language).
@@ -335,10 +340,13 @@ navigation (single-pane vs sidebar).
       no savings switch or details expander (a cash-like name picks the cash
       icon; a savings-like name picks nothing special, and no icon makes the
       account a savings account); tapping a new row's icon opens the icon picker, the chosen icon is kept when the name changes and is
-      used for the created account, and an existing account's icon is not
-      tappable; "Add account" adds a row. Accounts the user already has are
-      listed first with their name locked and their balance and currency
-      editable, each with an Archive button (an archive box; "Archive" next to
+      used for the created account; "Add account" adds a row. Accounts the user
+      already has are listed first with their name locked and their icon,
+      balance and currency editable (tapping the icon opens the icon picker;
+      the pick goes out as `icons` in `save-accounts` and shows on Accounts
+      after Save and continue, also when the same account's currency or
+      balance changed; an archived account's icon is not tappable), each with
+      an Archive button (an archive box; "Archive" next to
       it from a tablet width up); an archived one (also an account already in
       a hidden folder) reads muted with "Archived" instead of its balance and
       a Restore button. Save and continue sends `hide`/`unhide` in `save-accounts`
@@ -583,10 +591,10 @@ navigation (single-pane vs sidebar).
       https://bridge.simplefin.org/ in a new tab); AI assistants with the MCP address and a Copy button
       (no link). The page's top-right "Complete setup" is hidden on this step; the step's own
       "Complete setup" marks Connect done, skips every other open step, completes onboarding and
-      opens the budget. Having any import source ticks Connect. A user who answered the former
+      opens the Plan. Having any import source ticks Connect. A user who answered the former
       Apple Wallet step sees Connect with that answer. When Categories and Accounts are both done,
       a "Set up …" link first skips every other open step and completes onboarding, then opens
-      that settings page (not `/budget`); otherwise it only opens the page. If completing fails,
+      that settings page (not `/plan`); otherwise it only opens the page. If completing fails,
       the error shows, nothing navigates, and Finish then
       opens that settings page. Install instructions render as a grouped rounded card
       with dividers and icon tiles.
@@ -818,6 +826,26 @@ navigation (single-pane vs sidebar).
 - [ ] Preview dialog: read-only cards; edit/delete hidden when the caller lacks
       write access (see sharing suite); "make recurring" pre-fills the
       recurring dialog.
+- [ ] 📱 Long multi-line note with links (over 255 characters, e.g. several
+      pasted shop links on separate lines): saves on SQLite and PostgreSQL
+      alike (no Internal Server Error, nothing in the Inbox's "Not saved"),
+      and the same for a recurring payment's note. The account list shows at most two lines of it; the
+      preview's Notes card shows each line as its own paragraph with a blank
+      line between them (typed blank lines add no more), scrolls inside the card
+      when taller than about 10 lines, and shows each link shortened
+      (`amazon.ca/dp/B09HV6VS38`) as a tappable link opening the full
+      address in a new tab.
+- [ ] 📱 Notes cap (Add/Edit transaction and recurring payment): the Notes
+      field grows to about 8 lines, then scrolls inside its card; typing or
+      pasting stops at 2000 characters (a paste is cut there; an emoji counts
+      as one), and a "1800 / 2000" style counter shows from 1800 characters.
+      A new or changed note over 2000 characters sent by another client (API,
+      MCP) is refused with "This value is too long." on description; a CSV
+      import keeps the first 2000 characters of a longer note. A note already
+      longer than 2000 (saved before the cap on SQLite) stays: editing other
+      fields of that transaction or recurring payment saves, Apple Wallet /
+      SimpleFIN updates of it still apply, and posting such a recurring payment
+      keeps the first 2000 characters.
 - [ ] Future-dated transaction shows above the "today" separator and does not
       count toward "balance as of end of today" — including one dated exactly
       00:00 tomorrow (SQLite AND PostgreSQL).
@@ -830,13 +858,13 @@ navigation (single-pane vs sidebar).
       (source · card · merchant amount currency · posted time).
 - [ ] **CSV import wizard** 📱 (Settings → Data → Import & export → Import
       CSV, or Getting started's Import step): titled "Import transactions".
-      On a desktop it is one wide dialog in two panes: on the left the title
-      with ✕, the file (name and "N rows"; before a file "No file yet"), the
+      On a desktop it is one wide dialog in two panes: on the left the title,
+      the file (name and "N rows"; before a file "No file yet"), the
       steps Account, Date, Amount, Category, Description, Payee, Extra
       details, Check and import as a vertical list, and at the bottom "N
       transactions ready · M left out"; on the right "Step 2 of 8 · Date" ("of
       7" when Tags & labels is skipped), the step's question as a
-      heading, its answers, and Back / Continue (Import on the last step;
+      heading with ✕ at the dialog's top-right corner, its answers, and Back / Continue (Import on the last step;
       no Back on Account). Your file accepts a .csv picked or dropped; a file
       over 10 MB says "This file is larger than 10 MB", an empty one "This file
       is empty", a non-CSV one "This file couldn't be read as a spreadsheet
@@ -2069,6 +2097,12 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       the top of the future block where the next occurrence now sits.
 - [ ] Month-end clamping (31st → Feb 28 → Mar 31) is long-horizon — covered by
       unit tests; in a manual run just note the next-date math looks right.
+- [ ] 📱 The Repeats picker offers "Every 2 months" between Monthly and Every
+      3 months. Making a transaction dated Aug 17 recurring with it pre-fills
+      the next payment as Oct 17; posting it moves the next payment two months
+      on, and the rule reads "Every 2 months" in Settings → Recurring and on
+      the account page row. A debt's Repeats picker offers "every 2 months"
+      too, with dues two months apart.
 - [ ] Edit and delete a rule; delete asks for confirmation; posted transactions
       survive rule deletion.
 - [ ] 📱 Editing a rule whose next payment is in another month, the date
@@ -2281,7 +2315,10 @@ and on tablet/phone only with a hardware keyboard.
 - [ ] 📱 The main menu's "Budget & Plan" link opens the view last opened on
       this device (/budget or /plan), also after a reload, with the month
       last shown there. Opening the app at / (the home-screen icon, the
-      logo) shows that same view and does not reset the link to Budget. The selected month is shared by both views: pick a
+      logo) shows that same view and does not reset the link to Budget. A
+      browser that never opened either view (fresh profile, cleared site
+      data) opens the Plan at / and the link points to /plan; on a phone that
+      is the same month view as Budget. The selected month is shared by both views: pick a
       month in the strip on /budget (or page with ‹ › on /plan), switch
       Budget ↔ Plan (and back), and the same month is still selected.
 - [ ] Budget view (desktop and tablet) uses the phone's order: Income
@@ -3720,6 +3757,22 @@ a second budget member account in USD, before running these.
 - [ ] Analytics: creating (converting from the budget), editing, deleting, marking paid off, reopening and
       opening the Past debts list each fire their event once; saving terms on a debt that was not set up
       fires the "finish setup" event once (and not the edit event).
+- [ ] Budget view with large numbers (a budget in IDR or IRR with plans and spending in
+      the billions), desktop at 1440px and ~1100px with the sidebar open: Budget, Spent
+      and Available never touch or overlap (Total and savings rows included); each column
+      is as wide as its widest amount and lines up on every line. When even that leaves
+      too little room for the names, the whole table shows whole amounts, then short ones
+      ("20.9B"); widening the window brings the exact amounts back.
+- [ ] 📱 The same budget on a phone (390px): no figure is cut at the card's edge; the
+      rows show whole amounts (or short ones) and the names keep a few letters; a folded
+      Savings or Income total larger than every row still lines up and never touches.
+      A row's sheet shows Budget, Spent and Available side by side, or one per line with
+      every digit when they do not fit side by side.
+- [ ] Plan grid with large numbers: a cell's small spent figure turns short ("20.9B",
+      then "21B") before it is cut, its exact amount in the tooltip; the plan figure never
+      shrinks; widening the window or dragging the name column narrower brings the exact
+      figure back. Spent figures and the totals rows show the currency's decimals only
+      (no "…54000001" float noise).
 
 ## 10. Budget lifecycle & list
 
@@ -3753,19 +3806,20 @@ a second budget member account in USD, before running these.
 
 ## 10a. Reports
 
-- [ ] The report list offers "Am I getting richer or poorer?" and "Suggest a
-      report"; Suggest a report opens the feedback form on the feature-request
-      type (no card when `ECONUMO_FEEDBACK=false`) 📱
+- [ ] The report list offers "What do I spend money on?", "Do I earn more than I
+      spend?", "Am I getting richer or poorer?" and "Suggest a report"; Suggest a report opens the feedback
+      form on the feature-request type (no card when `ECONUMO_FEEDBACK=false`) 📱
 - [ ] **Entry point**: Reports is a chart icon right before the sync button in the
       sidebar footer (expanded, collapsed rail, and the phone menu); there is no
       Reports entry under Budget & Plan 📱
 
-Seed at least two years of transactions on several accounts, and a budget
-shared with a partner.
+Seed at least two years of transactions over several categories, a payee, a
+tag, and a budget with a planned limit on one category.
 
 - [ ] **Tabs**: Reports opens on the FIRST tab, whichever was active last
       time. "+" adds a New tab (report list) in the active tab's scope;
-      double-click renames (a blank name goes back to the report's name);
+      double-click renames (blank name goes back to the generated title:
+      report name, then the selected row and "2026 vs 2025" in Compare);
       close removes it and a last closed tab leaves one New tab; drag
       reorders; Duplicate copies a tab next to it. At 12 tabs "+" is
       disabled with "Up to 12 tabs". Desktop tabs are underlined text like
@@ -3773,21 +3827,212 @@ shared with a partner.
       tab's width (the field grows only as the name does).
 - [ ] Tabs are per user and per device: another user on the same browser
       sees only their own tabs; a tab whose budget was deleted or unshared
-      falls back to My accounts. A tab left on a report this build does not
-      offer (a beta's Spending or Cash flow) is gone, without an error.
+      falls back to My accounts.
 - [ ] 📱 Phone: tabs are pills; long-press a pill (or Shift+click) opens the
       Rename / Duplicate / Close menu; the back arrow returns home.
-- [ ] Report list: the scope picker lists My accounts and every budget;
-      the Net worth card shows this year's figures for that scope; picking it
-      turns the tab into the report in the same scope.
+- [ ] **One layout for every report** (Net worth, Spending, Cash flow), top to
+      bottom: the question; the headline (what it covers, a large exact
+      amount with cents, one line of context) with the scope as a quiet
+      "{budget} ▾" at the top right (its own row above the headline at
+      390px); the filter row (the period dropdown, plus Expenses / Income and
+      Group by where they apply) with "Updated …" under it when cached; the
+      chart views as underlined tabs with icons (Spending: Breakdown / Trend /
+      Compare years; Cash flow: Bars / Flow, desktop only); Month / Quarter /
+      Year as small chips at the chart's top right (arrow keys move them, a
+      chosen step is kept). The headline, filters, views and chart sit in one
+      rounded card (Spending's look, light and dark); "Details" and its table
+      follow below it, outside the card. Axis labels read clearly in dark mode. Choosing any card
+      from the list opens its report on This year, as the card quotes it. A
+      custom period falls back to This year when the scope changes. 📱
+- [ ] **Long numbers, every report** (a user in IRR with amounts in the
+      billions, at 390px and in a ~1100px window): every table (Net worth,
+      Spending Details and a selected row's periods, Cash flow) shows exact
+      amounts while they fit, then whole ones, then short ones ("26.7B IRR"),
+      the whole table at one level; a phone starts at whole amounts; hovering
+      a shortened amount shows the exact one; at whole amounts a row's
+      Change / Saved is taken from the rounded figures, so it adds up.
+      Spending's Breakdown amounts turn short instead of wrapping, and each
+      headline figure steps down only when it would not fit on its line.
+      Nothing overlaps or runs off the screen. 📱
+- [ ] A first visit starts in My accounts, including for a user with a default
+      budget. Choose Family or My accounts on the list and open Spending. The
+      filter, groups and figures use that scope. An ended budget's Spending
+      card shows spending in its last reporting year and labels that year.
+- [ ] A new user with no transactions sees “No transactions yet” on both
+      report cards and inside Spending. The console stays clear on login and
+      opening Reports in light and dark mode. 📱
+- [ ] Spending counts transactions through today. A future-dated expense is
+      absent from both the actual and the My accounts drill until its day.
+- [ ] A new Spending tab opens on This year and Breakdown. The top five
+      groups and Everything else show a capped bar alongside a compact amount,
+      share and change cluster. Breakdown amounts and changes use whole units
+      (the headline gives exact amounts, as every report's does).
+      Expanding Everything else lists the remaining groups. Income increases
+      are green and expense increases are red. 📱
+- [ ] Select a partner’s Groceries in a shared budget. Its owner name appears
+      beside the category in Breakdown, Details, the selected chip, legend,
+      chart tooltip and generated tab title. The two totals match their own
+      Plan rows. Selecting a nested category preserves its parent. 📱
+- [ ] **Trend** stacks the top five groups and Everything else. A segment or
+      legend chip selects its group. Automatic steps are monthly through 36
+      months and quarterly beyond. A manual step survives period changes
+      and reopening the tab.
+- [ ] The headline and Details use the same comparison. This year uses the
+      same months last year. Other fixed ranges use the preceding equal-length
+      period. When the last month is open, both stop after the same number
+      of days in that budget month. The headline gives the signed exact
+      change, percent in parentheses and one localized comparison range ending
+      at the earlier cutoff. A shifted budget uses its actual start day.
+      Later transactions are excluded from each drill. An incomplete baseline
+      uses the two most recent complete January–December years inside the range
+      when available, in budget scope too: months before the budget's start count,
+      as they do in the range total, and the later year's December reporting
+      period must have closed. The headline keeps the
+      range total, Breakdown keeps range shares, and their changes and the
+      two Details columns compare the named years. With fewer than two full
+      years, the history note and dashes remain. An unchanged amount has a neutral dash,
+      activity from zero is marked New, and bases under one currency unit have
+      no percentage. Details shows exact amounts while they fit (see Long
+      numbers). 📱
+- [ ] Previous-period history is available when the first matching transaction
+      touching the scope falls in or before the baseline’s first reporting
+      month. A subsequent month with no matches contributes zero. Verify the
+      same cutoff in Compare years and the selected row’s annual changes.
+- [ ] Select Business and Reimbursable in either scope. All three views,
+      estimates and drills include any matching transaction once, including
+      a charge with both labels. Check a tagged category child, an envelope
+      and an income row against their budget transaction lists. Plans disappear
+      with an explanation. Clearing Labels restores the unfiltered report.
+- [ ] 📱 At 390px the filter controls scroll in one row. The Labels sheet
+      finds archived labels by search and shows checked items. The closed
+      control shows the selection compactly. Reopen a tab named “Business +1”,
+      delete a label and verify that the remaining selection survives. Offline,
+      previously opened label combinations use their own cached results.
+- [ ] In Trend, a running month shows its actual with a dashed outline,
+      an asterisk and “To date” in the caption and tooltip. Paying rent on
+      the first never produces a monthly estimate, including offline. 📱
+- [ ] A running quarter or year can show a dashed estimate only after a full
+      reporting month ends. Future months use the average of the completed
+      months. An open month already above that average keeps its actual.
+      Check the estimate caption and tooltip, the first month of a quarter,
+      a clipped start and a budget ending before the bucket ends. The
+      headline and Details always show actuals. Previously cached day-scaled
+      estimates fall back to actuals. 📱
+- [ ] The period presets include This year, Last 12 months, Last 3 years,
+      All time and Custom. Range labels and chart ticks follow the UI
+      language. From cannot follow To and To cannot be in the future.
+- [ ] **Details** lists all groups and defaults to the largest absolute change
+      when a comparison exists. Sort either way by name, earlier or later
+      amount, change or monthly average. Only the active header shows its arrow
+      at rest and announces its direction. Hover and keyboard focus reveal an
+      inactive header’s arrow and Enter sorts it. Folder membership and expanded
+      children are preserved. At 390 px, amounts and changes remain visible. 📱
+- [ ] Select a row. Details switches to its chronological chart periods with
+      actual amount, change from the same months one year earlier, and a plan
+      at month step where available. Activate a period using touch or keyboard
+      to open its matching transactions. The chip’s × restores all groups. 📱
+- [ ] Switching Expenses / Income clears the selection. Category / Payee /
+      Tag grouping is available in My accounts. Unassigned payees and tags
+      have translated names. Budget scope uses the budget’s own rows.
+- [ ] **Compare years** pairs monthly bars, earlier grey and later in colour.
+      Set a custom range ending in August or open a budget that ended in
+      August in a past year. Compare uses matching months in both years,
+      including a custom start within the same year. The headline, both
+      table columns and either bar’s drill use those months. The unfinished
+      month is outlined and its tooltip says “To date”. Compare a nonadjacent
+      year and verify the detail periods still use the year immediately before. 📱
+- [ ] **Planned line**: in a budget scope, with one budget row selected and
+      Month step, a dashed "Planned" line follows the row's plan with gaps
+      in months without a plan; it is absent in My accounts, with no row
+      selected, and in Quarter / Year step.
+- [ ] **Budget scope matches Plan**: for one budget row and month, the
+      Spending amount in the monthly chart tooltip equals the
+      Plan actual for that row and month;
+      months before the budget start are shown too.
+- [ ] **Drill-down**: with a row selected, "Show transactions" next to the
+      row chip (reachable with Tab + Enter) opens its transactions for the
+      period shown. Its adjacent menu opens transactions for a single
+      bucket in either comparison year using the keyboard. Closing the dialog
+      returns focus to its trigger. Tapping a bar (Over time) or a
+      month bar of either year (Compare) opens that row's transactions for
+      the bar's months, newest first, grouped by day. Budget scope lists
+      what the Budget page lists for the row (a partner's transactions
+      included, read-only; income Uncategorized too); My accounts lists my own accounts' matching
+      transactions only. When a deleted account of mine has transactions in
+      the bar, the listed amounts add up to less than the bar and a muted
+      note says that transactions of deleted accounts are counted in the
+      report but not listed. A transaction opens its preview; edit and delete
+      work from there, and the report figures refresh after the write.
+- [ ] Light and dark theme: bars, outline, planned line, change colours and
+      table stay readable. 📱 At 390px the controls wrap, the chart fits
+      the width and the table shows Name, the later period and Change %.
+- [ ] **Cash flow, layout**: the answer comes first, as on Net worth: the
+      period ("Jan – Dec 2026"), then the amount large ("13,379.36 $ saved";
+      red "… overspent" when spending is higher), then "N% of income" (left
+      out when overspent or there is no income) with the Income and Spent
+      totals. Layout as in "One layout for every report": the period in the
+      filter row, Bars / Flow as tabs, the step at the chart's top right. A
+      period with only transfers says
+      "Only transfers in this period". Amounts show cents. 📱
+- [ ] Choosing the Cash flow card opens it on This year, by month (the
+      months the card quotes); an existing Cash flow tab keeps its settings.
+      A budget that ended in a past year opens on its last reporting year,
+      as Spending does.
+- [ ] **Cash flow, Bars**: per step bucket, income (green) above the zero
+      line, spending (orange) below, and a thin dashed "Net saved" line with
+      no dots (a dot appears on the hovered bucket only). The running bucket
+      is drawn as Spending draws it: faded with a dashed outline, and "* To
+      date" under the legend chips (Income, Spending, Net saved). The tooltip names
+      the bucket's months ("Dec 2026 so far" for the running one) with its
+      exact Income, Spent and signed Saved.
+- [ ] Cash flow table: one row per bucket, newest first: Period, Income,
+      Spent, Saved (green "+", red "−" for a month that spent more than it
+      earned). "Transferred in / out" columns appear only when money moved
+      in or out of the scope's accounts (hidden at 390px). The running
+      bucket ends in "*"; nothing is projected. "Show N more" after 12 rows.
+- [ ] **Cash flow matches Plan**: in a budget scope, Month step, the Income
+      and Spent of one month equal the Plan page's income and expense row
+      totals for that month (an account's opening balance appears as
+      Uncategorized income in its creation month on both screens).
+- [ ] **Flow (Sankey)**, desktop only: Bars / Flow switch; Flow draws the
+      top 5 income rows (+ "Other income") and "Transferred in" into the
+      hub, then out to the top 5 expense rows (+ "Everything else"), the
+      same rows, colours and Everything else total as Spending's Breakdown
+      for the period; in a budget another member's row carries their name
+      ("Salary · Sam"),
+      "Transferred out" and what was left; transfer nodes appear only when
+      non-zero. What was left reads "Saved" and equals the headline when no
+      transfer crossed the scope, and "Remaining after transfers" when one
+      did. In a budget with savings members it splits into "Moved to
+      savings accounts" and "Stayed in everyday accounts"; a budget where
+      nothing moved to savings (no savings members, or none with money
+      moved in) shows one node. When the outflows are higher than the
+      inflows, a "From balance" source covers the gap and nothing is shown
+      as saved. A category whose refunds exceed its spending in the period
+      feeds the hub as "{name} refunds" (an income row below zero leaves it),
+      so Saved still equals income minus spending. The hub reads "Income"
+      (equal to the headline Income) when only income feeds it, "Available"
+      otherwise. In Flow, Month / Quarter / Year sits at the right of the
+      Details heading, as it sets only the table's rows; Group by (My
+      accounts) regroups the rows.
+- [ ] A quarter or year cut by a Custom period is named by the months it
+      covers in the table and on the chart ("Feb – Mar 2026", not "Q1 2026").
+- [ ] Offline, a Cash flow or Spending tab switched to a scope or period
+      never loaded on this device says the data isn't available without a
+      connection, never the previous scope's figures.
+- [ ] 📱 At 390px the Bars / Flow switch is not shown, a tab left in Flow
+      on desktop opens as Bars, and the chart and four table columns fit
+      the width. Light and dark theme: bars, line, Sankey labels and links
+      stay readable.
 - [ ] **Net worth**: one line for the total with a soft fill under it (no
       stacked colours, no legend); hovering a month shows each folder (My
       accounts) or person (budget) with its amount and the Total at the
-      bottom. Period buttons 1y / 3y / All sit small on the chart's top-right
-      corner; the scope picker is a quiet "{budget} ▾" top-right. The headline
+      bottom. The period is the shared dropdown (This year, Last 12 months,
+      Last 3 years, All time, Custom). The headline
       shows the months the period covers (e.g. "Jan 2024 – Nov 2026"), the
-      latest total, and "+/-{amount} in the last year /
-      in the last 3 years / since the start". All's label and chart start at
+      latest total, and "+/-{amount} this year / in the last year /
+      in the last 3 years / since the start" (a custom period: "since <the
+      month before>"). All's label and chart start at
       the month of the first transaction, and its change and Start column count
       from zero, so the change equals the latest total. Amounts show cents.
 - [ ] Net worth's latest total counts transactions through the end of today in
@@ -3814,8 +4059,8 @@ shared with a partner.
       report's latest total.
 - [ ] Net worth, desktop: before any selection a quiet hint under the chart
       reads "Drag across the chart to pick a period" (not on touch screens).
-      Dragging across the chart shades the range; a chip with × takes the
-      place of 1y/3y/All and names the months whose transactions make the
+      Dragging across the chart shades the range; a chip with × at the
+      chart's top right names the months whose transactions make the
       change ("Apr – Dec 2025", the Transactions list's own title). The
       headline names the same months, then the balance at their end and the change "since
       <the month before>"; a Transactions button appears under it, in the same
@@ -3837,7 +4082,8 @@ shared with a partner.
       savings account opens, a partner's included (the budget's own
       transaction list, as on the Budget page); "Everyday accounts" and
       person rows do not. In My accounts an account that is not in my
-      account list is not clickable.
+      account list is not clickable. A transaction dated after today is not
+      listed, as the balance does not count it yet.
 - [ ] Net worth "All" reaching back before the instance's first stored
       currency rate: a foreign-currency account (e.g. RUB in a CAD budget) is
       converted at the earliest rate in those months, never shown at face
@@ -3853,14 +4099,28 @@ shared with a partner.
       carries a muted "Updated {date and time}" line under its filters; it
       goes away after the next successful load. Reports longer than 36
       months (e.g. All time over several years) are not kept for an offline
-      start, shorter ones are.
+      start, shorter ones are. Switching offline to an uncached Spending
+      period shows OfflineUnavailable. Returning to the cached period
+      restores its figures. 📱
 - [ ] All time over more than 20 years of history shows the last 240
       months instead of an error; a Custom range longer than 240 months is
       refused.
 - [ ] 📱 Net worth on a phone: the table's Now and Change show whole amounts
       (no cents, the currency kept, e.g. "+48,450 CA$") and never run into
       each other; Change equals Now minus Start as shown; the headline keeps
-      cents.
+      cents. With amounts too big even for that (a user in IRR with balances
+      in the billions) they show short, e.g. "371.4B IRR", the names keep
+      at least a few letters, and nothing overlaps or scrolls sideways.
+- [ ] Net worth on desktop with large numbers (a user whose currency is AMD,
+      IDR or IRR, balances in the billions), in a ~1100px window with the
+      sidebar open and at 768px: Start, Now and Change never overlap or
+      spill into the name; each column is as wide as its longest amount and
+      lines up across rows. When the exact amounts do not fit, the table
+      shows whole amounts, then short ones ("371.4B IRR"); hovering a
+      shortened amount shows the exact one. Widening the window brings the
+      exact amounts back, with no flicker. A change too small to show reads
+      "0.00" in grey, never a red "−0.00". In Russian the chart's value
+      axis shows whole labels ("450 млрд"), not a clipped "млрд".
 - [ ] 📱 At 390px the Net worth header fits, the chart fits the width and
       the list shows the name, Now and Change; light and dark theme keep the
       line, the fill and the change colours readable.
@@ -3876,6 +4136,23 @@ User C sees none of it.
       after repeated bad codes (429 toast).
 - [ ] Delete the connection (confirm) → shared grants are revoked on both
       sides.
+- [ ] With `ECONUMO_AUTO_CONNECT=true` (separate boot): a new sign-up, a user
+      created by a first provider sign-in and one made with `user:create` each
+      appear at once in every existing active user's Settings → Shared access
+      list and in their account/budget share pickers, and see those users in
+      theirs; a deactivated user is not connected. With it unset or `false`, a
+      new user starts with no connections, as before.
+- [ ] With `ECONUMO_AUTO_CONNECT=true` and `ECONUMO_EMAIL_VERIFICATION=true`:
+      a new sign-up does not appear in any existing user's Shared access list
+      (nor they in its) until it enters the emailed code; right after
+      confirming, it is connected to every active verified user. A second
+      sign-up that has not confirmed yet is not connected to anyone, and
+      `connection:connect-all` leaves it out too.
+- [ ] `connection:connect-all` on a server with unconnected active users prints
+      "Connected N new pair(s)" (N = the pairs that were missing) and every
+      active user then lists every other one; deactivated users and users who
+      have not verified their email are left out.
+      A second run prints "Connected 0 new pair(s)".
 
 **Account sharing**
 - [ ] A shares an account with B (`guest`, then upgrade to `user`, `admin`):
@@ -4092,6 +4369,14 @@ User C sees none of it.
       "ingest" token (created via "Configure on this iPhone" or the API) is
       rejected with 401 on every non-import route and accepted on
       `import/ingest-apple-wallet-event`.
+- [ ] Analytics come only from official builds (the `edge`/`dev`/`latest` ship
+      channels and the release image): `/econumo-config.js` carries
+      `"PRODUCT_ANALYTICS":true` there, and the analytics checks below run on
+      such a build. A local build (`go run`, `make go-build`,
+      `make release-binaries`, a self-built image, the desktop app) serves
+      `"PRODUCT_ANALYTICS":false` and, signed in with analytics on in Settings,
+      loads no `twillingate.js` and sends nothing to `t.econumo.com` (DevTools →
+      Network); a billing link from such a build carries no `#a=` fragment.
 - [ ] Analytics reach the collector for signed-in sessions only (DevTools →
       Network, filter `t.econumo.com`): the login/register pages load neither
       `twillingate.js` nor send any request; after login the SDK script loads
@@ -4418,6 +4703,91 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       their next tool call still works.
 - [ ] `user:deactivate` for the account makes every connected app's next call
       fail.
+
+## 12b. Notifications (low balance)
+
+Settings → Profile → Preferences → Notifications (`/settings/profile/notifications`). Telegram
+items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no webhook (see
+`docs/telegram-setup.md`).
+
+- [ ] 📱 The page shows, top to bottom: "Send notifications between [09:00 or 9 AM, in the browser's clock style]
+      and [22:00 or 10 PM]" (time zone note under it), "What to notify about" with one
+      "Low balance" toggle ("An account can't cover an upcoming payment"), then
+      "Channels" with an Inbox toggle and the Telegram row. The intro and the
+      time zone note name no channel ("... won't have enough money for an
+      upcoming payment." / "In your time zone."). There is no look-ahead setting. The layout fits the phone without horizontal
+      scrolling.
+- [ ] 📱 The start offers 05:00-22:00; the end offers only hours after the start,
+      up to 23:00. Choosing a start at or after the end moves the end to the
+      next hour. Each change is saved at once and survives a reload.
+- [ ] Inbox toggle off: the Low balance section disappears from the Inbox and
+      the badge stops counting it (other Inbox items stay); Telegram messages
+      still arrive. Turning it back on shows the current warnings at once.
+- [ ] The Channels section shows only the channels the server lists, the
+      Inbox first: without a bot token and without a stored link the Telegram
+      row is not shown; with a stored link it is shown with Disconnect even
+      when the server cannot connect.
+- [ ] Connect shows an "Open Telegram" link; tapping it opens the bot, Start
+      makes the bot send a 6-digit code, entering it in Settings shows Connected.
+- [ ] Cancel during pairing returns to the Connect state.
+- [ ] A pairing that expired or was replaced (Connect again elsewhere) shows a
+      notice and the user can start over; 5 wrong codes drop the pairing.
+- [ ] A personal access token cannot link Telegram; a session can.
+- [ ] Disconnect removes the link; password reset, `user:change-password` and
+      `user:deactivate` also disconnect it.
+- [ ] A bot with a webhook set makes linking unavailable (no Connect offered).
+- [ ] With the Settings page open while the server restarts (or right after
+      the bot token changes, or a bot is configured for the first time), the
+      Telegram row updates by itself within about 30 seconds once the server
+      reaches the bot: Connect appears, or a link made with the old bot changes
+      to "Reconnect needed", with no reload or window switch.
+- [ ] After the bot token in `ECONUMO_NOTIFY_URL` changes to another bot, a stored link
+      shows "Reconnect needed" with the bot-changed hint, Connect Telegram and
+      Disconnect; no messages go to the old chat, and connecting again shows
+      Connected.
+- [ ] An account the user can write to that cannot cover an unposted recurring payment (or a
+      transaction entered in advance) due today or in the next 3 days gets an
+      Inbox "Low balance" warning after two checks at least 4 minutes apart (the checks run every
+      `ECONUMO_NOTIFY_CHECK_INTERVAL`, 1 h by default, so allow up to two intervals),
+      above Due, counted in the Inbox badge, with the needed amount in red.
+- [ ] Every payment after which the balance is below zero warns, with what
+      must be moved in to cover it and everything before it: an account at 60
+      with payments of 70 then 20 warns for both (needs 10, then 30). An
+      account whose balance from rows dated before today is below zero (a
+      credit card at -1200 with a monthly 15 subscription) never warns, even
+      after a later top-up (owner decision, 2026-12-06).
+- [ ] 📱 Tapping the warning opens the account on the payment's day (or the
+      recurring editor for a recurring payment, also when tapped right after
+      the Inbox opens on a slow connection or when the recurring payment was
+      created on another device a minute ago); Dismiss removes it.
+- [ ] With Telegram connected, the warning arrives as one message (with an
+      "Open the Inbox" link only while the Inbox toggle is on) and is not
+      sent again on later checks; posting the recurring payment does not send it
+      again.
+- [ ] Topping up the account resolves the warning: it leaves the Inbox as soon
+      as the Inbox refetches (reopen it), without waiting for the next check.
+      Moving the payment more than 3 days ahead does the same;
+      editing its amount or moving it to another day within the window shows
+      the new date, amount and needed amount right away.
+- [ ] A recurring transfer whose recipient account was deleted never shows a
+      warning.
+- [ ] A warning is not promoted to the Inbox or sent before the range start
+      or at/after the range end in the user's time zone; one found outside the
+      range waits for the next start.
+- [ ] Shared account: share an account with one user as "Manage transactions"
+      (or "Full control") and with another as "View only". A payment the
+      account cannot cover warns the owner AND the write member, each in their
+      own Inbox (and Telegram, if connected) on their own range and time zone; the "View only" member gets nothing. Dismissing it as one of
+      them leaves the other's warning; the member hiding the account in a
+      hidden folder removes only their own warning. Changing the member to
+      "View only" or revoking the share removes their warning and no Telegram
+      message goes to them. A member who leaves the shared account (Decline in
+      account settings) no longer sees its warnings in the Inbox.
+- [ ] Accounts the user can only read, deleted accounts and accounts in the
+      user's hidden folders never produce a warning.
+- [ ] A readonly user can change these settings and still gets warnings.
+- [ ] Turning the Low balance toggle off stops new warnings and Telegram
+      messages.
 
 ## 13. Cross-cutting & platform
 
@@ -4873,6 +5243,162 @@ A dedicated pass on Mobile (375×812) and Tablet (768×1024):
       and in-place cell editing are desktop-only, as expected).
 - [ ] Toolbar buttons collapse labels to icons without overflow; no horizontal
       page scrolling anywhere.
+
+---
+
+## 14a. Desktop app (macOS and Windows shells)
+
+Run in the desktop app (`APP_MODE` is `desktop`); a server install must be unchanged.
+Every item applies to both shells unless marked Windows; the Windows-only ones are at the end.
+
+- [ ] No service worker is registered in the desktop app; a server install
+      still registers it in production builds.
+- [ ] The app never shows the offline notice or the no-connection icon, and
+      writes stay enabled when the machine has no network.
+- [ ] The install banner and the Settings "Install the app" prompts do not
+      appear.
+- [ ] The app window opens on the user list, never on Sign in / Sign up:
+      visiting `/login` or `/register` there lands on it, and so does a
+      signed-out visit to any app page.
+- [ ] First run (no users): "Create a user" with Name, Email (helper:
+      only an identity for a later move to a server, no email is sent) and
+      "Password (optional)" (helper: a forgotten password is reset only from
+      Terminal), shown in the card itself with no dialog, no Cancel and no
+      user list. "Create user" with the password
+      left empty opens the app as the new user at once; the next launch shows
+      its row without a lock. With a password of fewer than 8 characters the
+      form refuses it; a taken email shows the server's "User already exists".
+- [ ] With users: "Who is using Econumo?" lists the active users one under
+      another (a row each: a round avatar, the name, a lock icon on a user
+      with a password, a chevron), oldest first, with a quiet full-width
+      "Add user" (a plain +, no circle) below a divider under the list, on
+      wide and narrow windows alike. The logo, heading and rows hang from a
+      fixed top position (on a wide window): opening a row, a wrong password
+      or another message grows the card downward and never moves them. In dark
+      mode the card stands out from a darker page.
+- [ ] With a row or Add user focused, Up and Down move focus between the rows
+      and Add user (stopping at the ends); in the password field they move
+      the cursor as usual.
+- [ ] Add user opens an "Add user" dialog over the list (the list stays
+      visible behind it) with the same Name, Email, Password (optional)
+      fields and helpers, and "Cancel" and "Create user" in the dialog's
+      action row, the cursor in Name (a window narrower than 640px shows it as
+      a bottom sheet instead, with the actions pinned to its bottom and no
+      field focused on arrival). Enter in a field submits like "Create user".
+      Tab stays inside the dialog. Cancel, Escape, the close button and a
+      click outside each close it without creating anything, with focus back
+      on Add user; reopening it shows empty fields. Creating a user
+      there opens the app as the new user at once; a taken email shows
+      "User already exists" inside the dialog.
+- [ ] Clicking a user without a password signs in with one click (it shows
+      "Signing in…" and a spinner in place of its chevron, the row at full
+      strength while the others are disabled).
+- [ ] Clicking a locked user expands its row in place (the row under the
+      pointer does not move): the row becomes one light purple surface with a
+      purple border, its chevron turns down, and the other rows and Add user
+      stay as they were (no fading). Under the name a
+      full-width field reading "Password", already focused, with a show/hide
+      eye and a yellow arrow square at its right end inside the field (named
+      "Sign in" for a screen reader), also in a 390px-wide window. Tab goes
+      from the field to the eye (with a visible focus ring) and on to the
+      arrow. Enter signs in like the arrow; while signing in the arrow spins
+      and cannot be pressed again. The arrow or Enter with the field empty
+      shows "Enter your password." and sends nothing. A wrong password shows
+      "Incorrect password. Try again." under the field, with one red outline
+      around the field and its arrow (also in dark mode), and clears it; the
+      right one opens the app. Escape, or clicking the row again, collapses
+      it with focus on the row; clicking another locked user collapses the
+      first and expands that one. After
+      too many wrong passwords: "Too many attempts. Try again in N min."
+      under the field, and the row refuses to send until then, also after
+      collapsing and reopening it; other users still open.
+- [ ] `http://127.0.0.1:<port>` opened in an ordinary browser tab (no desktop
+      key) shows the email + password sign-in instead of the user list,
+      and `/profiles` there goes to it.
+- [ ] That sign-in page has no "Forgot password?" button.
+- [ ] Settings -> Personal settings has no "Change email" row.
+- [ ] Settings and Settings -> Personal settings read "Log out", with the
+      same "Log out" confirm dialog as a server; confirming lands on "Who is
+      using Econumo?" (not Sign in), and no data of the user that was left
+      shows on the way.
+- [ ] A user without a password shows a "Set a password" row (and no Change
+      or Remove password). It opens a dialog with New password, Confirm new
+      password and the Terminal helper; empty fields say "Enter a new password."
+      / "Confirm your new password.", a short one says the password needs at
+      least 8 characters, different ones say "The passwords don't match.".
+      "Set password" saves, says "Password set.", the rows become "Change
+      password" and "Remove password", and the user's tile on the chooser
+      gets a lock icon and asks for the password.
+- [ ] A user with a password shows "Change password" and "Remove password".
+      Remove password asks for the current password ("Enter your current
+      password." when empty; a wrong one says "Incorrect current password. Try
+      again." and clears the field) and warns that anyone on this computer can
+      then sign in as the user with one click. Removing says "Password
+      removed.", focus lands on the new "Set a password" row, and the chooser
+      tile signs in with one click.
+- [ ] Settings has no App lock row, visiting `/settings/profile/app-lock` lands
+      on the home page, and the app never shows the lock screen, even after
+      leaving the window or restarting, and even with a lock turned on by an
+      earlier build.
+- [ ] Settings has no "Shared access" row, and visiting
+      `/settings/connections` lands on the home page. Sharing an account or a
+      budget still offers every other user.
+- [ ] In an ordinary browser tab on the app's address (no desktop key),
+      Settings keeps "Log out" (it lands on the email sign-in) and shows no Set
+      a password or Remove password row.
+- [ ] Settings -> Data has no Apple Wallet row and the Getting started Connect
+      step does not offer Apple Wallet, even on a Mac.
+- [ ] Settings -> Personal settings -> Connected apps and the Getting started
+      Connect step offer "Create a token": it shows the token once, the Claude
+      Desktop config, the Claude Code command and the URL + header, each with a
+      Copy button; the new token is listed in Settings -> Personal tokens, where
+      it can be revoked. Under `econumo serve` with `ECONUMO_MODE=desktop` (no
+      app executable) the Claude Desktop config is left out; the rest stays.
+- [ ] With the app quit, Claude Desktop's next Econumo tool call answers
+      "Econumo is not running. Open the Econumo app and try again."; after the
+      app is reopened (even on a new port) the next call works without
+      restarting Claude Desktop. While the app is still starting (before its
+      window appears) a call answers the same "not running" message.
+- [ ] The dmg built by the Desktop (macOS) workflow sends analytics: events
+      carry `app_mode` `desktop` (and `server` on a server install from an
+      official build). A local `make desktop-run` or a dmg built by hand
+      serves `"PRODUCT_ANALYTICS":false` and sends nothing to `t.econumo.com`.
+- [ ] When a newer release is published, the desktop app shows the same
+      "Econumo <version> is out" sidebar notice and Settings row as a server;
+      clicking it opens the release notes on econumo.com in the default
+      browser, not inside the app window.
+- [ ] Windows: `Econumo-Setup-<version>.exe` installs without an admin
+      prompt into `%LOCALAPPDATA%\Programs\Econumo`, adds an "Econumo"
+      Start menu entry (and a desktop shortcut only when its checkbox on the
+      last page is ticked) and lists Econumo under Settings -> Apps ->
+      Installed apps with its icon and version. "Open Econumo" on the last
+      page starts it.
+- [ ] Windows: the window opens on the user list, sharp on a 150% scaled
+      display; the data lives in `%LOCALAPPDATA%\Econumo` (database, port,
+      logs, backups, `WebView2`). Quitting and reopening keeps the user
+      signed in.
+- [ ] Windows: Ctrl+C / Ctrl+V and the right-click menu work in text fields;
+      a CSV export lands in Downloads with Edge's download bubble; the CSV
+      import's file picker opens; What's new and the SimpleFIN bridge link
+      open in the default browser, as does any `target=_blank` link, and the
+      window stays on the app.
+- [ ] Windows: closing the window quits Econumo (no process left, the
+      `listening` file gone); starting it again from the Start menu while it
+      runs brings the open window forward instead of a second copy, and
+      a launch while the first copy is still starting quits silently;
+      starting it again right after closing the window (while the closing
+      copy is still stopping its server) opens a new window once that copy
+      has quit (within about 10 s), rather than doing nothing.
+- [ ] Windows: running a newer installer while Econumo is open asks to close
+      Econumo and quit any AI app that uses it (such as Claude Desktop), then
+      retry; with the window closed but Claude Desktop still running, Retry
+      keeps asking until Claude Desktop is quit; after that the upgrade
+      completes and the data is kept. Uninstalling removes the program, shortcuts and the Installed apps
+      entry, says where the data stays, and leaves `%LOCALAPPDATA%\Econumo`.
+- [ ] Windows: `Econumo.exe help` in a cmd window prints the usage there,
+      while `Econumo.exe version > v.txt` puts the version in `v.txt` and
+      nothing on screen; the Claude Desktop config in "Connect an AI app" names
+      `C:\\Users\\...\\Econumo.exe` with escaped backslashes and works.
 
 ---
 

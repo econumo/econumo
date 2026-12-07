@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { isDesktop } from '@/lib/config'
 import { setSignInListener } from '@/lib/storage'
 import { activeConfig, readConfig, resetAttempts, type AppLockConfig } from './config'
 import { APP_LOCK_CONFIG_KEY, APP_LOCK_FRESH_KEY, APP_LOCK_SEEN_KEY } from './keys'
@@ -269,7 +270,7 @@ function listen(target: EventTarget, type: string, handler: (event: Event) => vo
 // Runs once, before the first render (main.tsx), so the first frame is
 // already the lock screen; nothing reads storage at module load.
 export function initAppLock(): void {
-  if (initialized) {
+  if (initialized || isDesktop()) {
     return
   }
   initialized = true
