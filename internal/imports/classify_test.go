@@ -90,8 +90,31 @@ func TestClassify_SkipRuleFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := res.Rows[0]
-	if !r.Skip || r.SkipRuleID == nil || *r.SkipRuleID != skip || r.Category != nil {
+	// skipped, and still classified so "Import anyway" brings it back categorized
+	if !r.Skip || r.SkipRuleID == nil || *r.SkipRuleID != skip || entityID(r.Category) != v.coffee {
 		t.Fatalf("row = %+v", r)
+	}
+}
+
+func TestClassify_SkippedRowsGetAIAnswers(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	seedVocab(h, userA)
+	h.f.ImportRule(fixture.ImportRule{UserID: userA, Action: "skip", MatchField: "description", MatchValue: "transfer"})
+	f.answers["expense:Transfer Shop"] = fileAns{cat: "Coffee"}
+	res := classifyWith(t, h, userA, nil, aiCategories, expenseRow("0", "Transfer Shop"))
+	if r := res.Rows[0]; !r.Skip || r.Category == nil || r.Category.By != "ai" {
+		t.Fatalf("row = %+v", r)
+	}
+}
+
+func TestClassify_NothingAskedCountsNothing(t *testing.T) {
+	h, f, facts := classifyAISetup(t)
+	l := &countingLimiter{allow: map[string]int{}, reserve: map[string]int{}}
+	h.withClassifyLimiter(l, f, facts)
+	// no categories, none new allowed, no payees asked: the AI has nothing to do
+	res := classifyWith(t, h, userA, nil, aiCategories, expenseRow("0", "Starbucks"))
+	if l.reserve[imports.RateScopeClassify] != 0 || len(f.calls) != 0 || res.AISkipped != "" {
+		t.Fatalf("reserve %d, calls %d, aiSkipped %q", l.reserve[imports.RateScopeClassify], len(f.calls), res.AISkipped)
 	}
 }
 

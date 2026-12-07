@@ -11,6 +11,7 @@ import (
 
 	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -92,39 +93,52 @@ func TestCountClassifyRun_SmallReasksAreNotChunks(t *testing.T) {
 	}
 }
 
-func TestCountClassifyRun_ProviderCallBudget(t *testing.T) {
-	l := &runLimiter{}
+type capLimiter struct{ allow, reserve, max int }
+
+func (l *capLimiter) Allow(context.Context, string, string) error {
+	l.allow++
+	if l.reserve >= l.max {
+		return errs.NewTooManyRequests("over")
+	}
+	return nil
+}
+func (l *capLimiter) Reserve(string, string) error { l.reserve++; return nil }
+
+func TestClassifySpend_CountsAtTheFirstCallAndRecountsASpentBudget(t *testing.T) {
+	l := &capLimiter{max: 2}
 	s := &Service{limiter: l, clk: &fixedClock{time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}}
 	caller, run := vo.NewId(), vo.NewId().String()
-	if err := s.countClassifyRun(context.Background(), caller, run, 1, true); err != nil {
-		t.Fatal(err)
+	ctx := context.Background()
+	c := &classifyAI{s: s, caller: caller, runID: run, pending: 1, fresh: true}
+	if l.reserve != 0 {
+		t.Fatal("nothing is counted before a provider call")
 	}
-	c := &classifyAI{s: s, caller: caller, runID: run}
 	for i := range classifyRunChats {
-		if err := c.spend(false); err != nil {
+		if err := c.spend(ctx, false); err != nil {
 			t.Fatalf("chat %d: %v", i, err)
 		}
 	}
-	if err := c.spend(false); !errors.Is(err, errClassifyBudget) {
-		t.Fatalf("chat past the budget: %v", err)
+	if l.reserve != 1 {
+		t.Fatalf("the first call counts once: reserve %d", l.reserve)
 	}
 	for range classifyRunParts {
-		if err := c.spend(true); err != nil {
+		if err := c.spend(ctx, true); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := c.spend(true); !errors.Is(err, errClassifyBudget) {
-		t.Fatalf("part past the budget: %v", err)
+	// the count's chats are spent: the 13th takes a new count and goes on
+	if err := c.spend(ctx, false); err != nil || l.reserve != 2 {
+		t.Fatalf("past the chat budget: reserve %d, err %v", l.reserve, err)
 	}
-	if c.outcome(errClassifyBudget) != model.ClassifyAISkippedLimited {
-		t.Fatal("a spent budget reads as limited")
+	for range classifyRunChats - 1 {
+		if err := c.spend(ctx, false); err != nil {
+			t.Fatal(err)
+		}
 	}
-	// the run's next request counts again, with a fresh budget
-	if err := s.countClassifyRun(context.Background(), caller, run, 1, true); err != nil || l.reserve != 2 {
-		t.Fatalf("after a spent budget: reserve %d, err %v", l.reserve, err)
-	}
-	if err := c.spend(false); err != nil {
-		t.Fatalf("new count's budget: %v", err)
+	// the limiter refuses the next count: the request stops as limited
+	err := c.spend(ctx, false)
+	if c.outcome(err) != model.ClassifyAISkippedLimited || l.reserve != 2 {
+		t.Fatalf("over the limit: %v, reserve %d", err, l.reserve)
 	}
 }
 

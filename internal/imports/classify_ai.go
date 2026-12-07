@@ -69,7 +69,7 @@ type classifyGroup struct {
 	answered        bool
 	categorySettled bool
 	payeeSettled    bool
-	// sent: the request counted with this group pending, so it goes to the provider
+	// sent: the group went to the provider in this request
 	sent     bool
 	category *model.ClassifyEntity
 	payee    *model.ClassifyEntity
@@ -94,6 +94,11 @@ type classifyAI struct {
 	// sent counts the provider attempts made (a decision part counts when
 	// its request is built)
 	sent int
+	// pending, fresh: what the request asks, for its count; counted: the
+	// count is taken
+	pending int
+	fresh   bool
+	counted bool
 }
 
 func (s *Service) classifyWithAI(ctx context.Context, caller, owner vo.Id, canCreate bool, req model.ClassifyRowsRequest, out *model.ClassifyRowsResult) error {
@@ -133,18 +138,9 @@ func (s *Service) classifyWithAI(ctx context.Context, caller, owner vo.Id, canCr
 		applyGroups(groups, req.Options, out)
 		return nil
 	}
-	if err := s.countClassifyRun(ctx, caller, req.RunID, pending, fresh); err != nil {
-		if _, limited := errs.AsTooManyRequests(err); limited {
-			out.AISkipped = model.ClassifyAISkippedLimited
-		} else {
-			out.AISkipped = c.outcome(err)
-		}
-		applyGroups(groups, req.Options, out)
-		return nil
-	}
-	for _, g := range groups {
-		g.sent = !g.answered || (g.needPayee && !g.payeeSettled)
-	}
+	// counted against the rate limit at the first provider call, so a request
+	// that ends up asking nothing (nothing to pick) costs nothing
+	c.pending, c.fresh = pending, fresh
 	var payees []model.ImportNamed
 	if req.Options.AIPayees {
 		if payees, err = s.entities.PayeesByOwner(ctx, owner); err != nil {
@@ -227,8 +223,8 @@ func classifyGroups(rows []model.ClassifyRowInput, results []model.ClassifyRowRe
 	capped := 0
 	for i, row := range rows {
 		res := results[i]
-		needCategory := opts.AICategories && !res.Skip && res.Category == nil
-		needPayee := opts.AIPayees && !res.Skip && res.Payee == nil
+		needCategory := opts.AICategories && res.Category == nil
+		needPayee := opts.AIPayees && res.Payee == nil
 		if !needCategory && !needPayee {
 			continue
 		}
@@ -442,7 +438,7 @@ func (c *classifyAI) outcome(err error) string {
 	if errors.Is(err, errClassifyOff) {
 		return model.ClassifyAISkippedOff
 	}
-	if errors.Is(err, errClassifyBudget) {
+	if _, limited := errs.AsTooManyRequests(err); limited || errors.Is(err, errClassifyBudget) {
 		return model.ClassifyAISkippedLimited
 	}
 	slog.Warn("import classify failed", append([]any{"user_id", c.caller.String(), "owner_id", c.owner.String()}, ai.LogAttrs(err)...)...)
@@ -450,8 +446,16 @@ func (c *classifyAI) outcome(err error) string {
 }
 
 // spend takes one provider call (a chat call, or a decision part) from the
-// run's count; with its budget spent the request stops as limited.
-func (c *classifyAI) spend(decision bool) error {
+// run's count. The request's first call takes the count itself; a count whose
+// call budget is spent is replaced by a new one, so a long file never stops
+// short of the rate limit, and a refused count stops the request as limited.
+func (c *classifyAI) spend(ctx context.Context, decision bool) error {
+	if !c.counted {
+		if err := c.s.countClassifyRun(ctx, c.caller, c.runID, c.pending, c.fresh); err != nil {
+			return err
+		}
+		c.counted = true
+	}
 	r := &c.s.classifyRuns
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -460,15 +464,15 @@ func (c *classifyAI) spend(decision bool) error {
 	if !ok {
 		return errClassifyBudget
 	}
-	if decision {
-		if run.parts >= classifyRunParts {
-			return errClassifyBudget
+	if (decision && run.parts >= classifyRunParts) || (!decision && run.chats >= classifyRunChats) {
+		if err := c.s.countAttempt(ctx, RateScopeClassify, c.caller); err != nil {
+			return err
 		}
+		run = classifyRun{at: c.s.clk.Now(), chunks: 1, memo: run.memo}
+	}
+	if decision {
 		run.parts++
 	} else {
-		if run.chats >= classifyRunChats {
-			return errClassifyBudget
-		}
 		run.chats++
 	}
 	r.seen[key] = run
@@ -481,7 +485,7 @@ func (c *classifyAI) complete(ctx context.Context, system, user string) (string,
 	if err := c.check(ctx); err != nil {
 		return "", err
 	}
-	if err := c.spend(false); err != nil {
+	if err := c.spend(ctx, false); err != nil {
 		return "", err
 	}
 	c.sent++
@@ -492,7 +496,7 @@ func (c *classifyAI) complete(ctx context.Context, system, user string) (string,
 	if err := c.check(ctx); err != nil {
 		return "", err
 	}
-	if err := c.spend(false); err != nil {
+	if err := c.spend(ctx, false); err != nil {
 		return "", err
 	}
 	c.sent++
@@ -532,6 +536,9 @@ func (c *classifyAI) askCategories(ctx context.Context, groups []*classifyGroup,
 			var offered []string
 			if wantCategory {
 				listed, offered = categories, c.coined[income]
+			}
+			for _, g := range batch {
+				g.sent = true
 			}
 			system, user, keys := buildClassifyPrompt(merchants, income, listed, offered, allowNew, c.language)
 			reply, err := c.complete(ctx, system, user)
@@ -691,13 +698,16 @@ func (c *classifyAI) askPayees(ctx context.Context, groups []*classifyGroup, pay
 	if len(items) == 0 || !ask || c.s.decider == nil {
 		return nil
 	}
+	for _, g := range byKey {
+		g.sent = true
+	}
 	req, keys := buildFilePayeeDecision(items, c.language)
 	latch := &decisionLatch{}
 	stateFor := latch.stateFor(req.State, func(ctx context.Context) error {
 		if err := c.check(ctx); err != nil {
 			return err
 		}
-		if err := c.spend(true); err != nil {
+		if err := c.spend(ctx, true); err != nil {
 			return err
 		}
 		c.sent++

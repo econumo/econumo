@@ -47,11 +47,11 @@ func classifyRow(rs ruleSet, names map[vo.Id]string, row model.ClassifyRowInput)
 			ev.Payee = p
 		}
 	}
+	// a skipped row is still classified: "Import anyway" brings it back with its answers
 	if id := rs.skip(ev); id != nil {
 		res.Skip = true
 		skipID := id.String()
 		res.SkipRuleID = &skipID
-		return res
 	}
 	cls := rs.classify(ev)
 	entity := func(id *vo.Id) *model.ClassifyEntity {
