@@ -39,6 +39,9 @@ type Repository interface {
 // removes a destination first skips its pending deliveries.
 type DestinationRepository interface {
 	Destinations(ctx context.Context, userID vo.Id, provider string) ([]model.Destination, error)
+	// DestinationRefs lists the user's destinations of the providers without
+	// decoding their data, so an unreadable row never fails a promotion.
+	DestinationRefs(ctx context.Context, userID vo.Id, providers []string) ([]DestinationRef, error)
 	// Destination answers nil when the id is gone.
 	Destination(ctx context.Context, id vo.Id) (*model.Destination, error)
 	DestinationByAddress(ctx context.Context, provider, senderInstanceID, address string) (*model.Destination, error)
@@ -63,6 +66,11 @@ type DestinationRepository interface {
 	RevokeUser(ctx context.Context, userID vo.Id) error
 }
 
+type DestinationRef struct {
+	ID       vo.Id
+	Provider string
+}
+
 type Lease interface {
 	Acquire(ctx context.Context, owner string, now time.Time) (generation int64, ok bool, err error)
 	Renew(ctx context.Context, owner string, generation int64, now time.Time) (bool, error)
@@ -71,6 +79,13 @@ type Lease interface {
 	// Fence runs inside the caller's write transaction and holds the lease row
 	// until COMMIT, so a takeover cannot land between the check and the writes.
 	Fence(ctx context.Context, owner string, generation int64, now time.Time) error
+}
+
+// LeaseHold is the lease this process holds: Fence checks it inside a write
+// transaction, Generation tells outcomes produced under it from older ones.
+type LeaseHold struct {
+	Generation int64
+	Fence      func(context.Context) error
 }
 
 var ErrLeaseLost = errors.New("notification worker lease lost")

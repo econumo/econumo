@@ -4,6 +4,7 @@ package notification
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"github.com/econumo/econumo/internal/infra/telegram"
@@ -50,11 +51,10 @@ type Service struct {
 	client            telegram.Client
 	bot               *botState
 	background        func(func())
-	senders           map[string]Sender
-	linkers           map[string]channelLinker
-	// provider is the installation's delivery provider: warnings get one
-	// delivery per destination of it.
-	provider   string
+	// senders are the offered delivery providers: a warning gets one
+	// delivery per destination of each.
+	senders    map[string]Sender
+	linkers    map[string]channelLinker
 	inboxURL   string
 	unrecorded *unrecordedOutcomes
 }
@@ -83,7 +83,6 @@ func NewService(d Deps) *Service {
 		bot:               &botState{},
 		background:        d.Background,
 		senders:           map[string]Sender{},
-		provider:          model.ProviderTelegram,
 		inboxURL:          InboxURL(d.AppURL),
 		unrecorded:        &unrecordedOutcomes{},
 	}
@@ -95,6 +94,26 @@ func NewService(d Deps) *Service {
 		s.background = func(f func()) { go f() }
 	}
 	return s
+}
+
+// providerOrder fixes the order of the dispatch loops and of promotion.
+var providerOrder = []string{model.ProviderWebPush, model.ProviderTelegram}
+
+func (s *Service) Providers() []string {
+	out := make([]string, 0, len(s.senders))
+	for _, p := range providerOrder {
+		if s.senders[p] != nil {
+			out = append(out, p)
+		}
+	}
+	var rest []string
+	for p := range s.senders {
+		if !slices.Contains(providerOrder, p) {
+			rest = append(rest, p)
+		}
+	}
+	slices.Sort(rest)
+	return append(out, rest...)
 }
 
 // SetBot records the bot getMe reported; until then connecting is unavailable.

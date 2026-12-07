@@ -2,6 +2,7 @@ package notification_test
 
 import (
 	"context"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -114,6 +115,14 @@ func (f *fakeTelegram) Destinations(_ context.Context, userID vo.Id, provider st
 	}
 	return []model.Destination{{ID: l.ID, UserID: l.UserID, Provider: provider, Address: str(l.ChatID),
 		SenderInstanceID: str(l.BotID), DisplayName: l.DisplayName, ConnectedAt: l.ConnectedAt}}, nil
+}
+
+func (f *fakeTelegram) DestinationRefs(_ context.Context, userID vo.Id, providers []string) ([]notification.DestinationRef, error) {
+	l := f.links[userID]
+	if l == nil || !slices.Contains(providers, model.ProviderTelegram) {
+		return nil, nil
+	}
+	return []notification.DestinationRef{{ID: l.ID, Provider: model.ProviderTelegram}}, nil
 }
 
 func (f *fakeTelegram) Verification(_ context.Context, userID vo.Id, provider string, stage model.VerificationStage) (*model.Verification, error) {

@@ -47,6 +47,29 @@ func (r *DestinationRepo) Destinations(ctx context.Context, userID vo.Id, provid
 	return out, nil
 }
 
+func (r *DestinationRepo) DestinationRefs(ctx context.Context, userID vo.Id, providers []string) ([]notification.DestinationRef, error) {
+	if len(providers) == 0 {
+		return nil, nil
+	}
+	raw, err := json.Marshal(providers)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.q.ListNotificationDestinationRefsByUser(ctx, r.db(ctx), sqlitegen.ListNotificationDestinationRefsByUserParams{UserID: userID.String(), Providers: string(raw)})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]notification.DestinationRef, 0, len(rows))
+	for _, row := range rows {
+		id, err := vo.ParseId(row.ID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, notification.DestinationRef{ID: id, Provider: row.Provider})
+	}
+	return out, nil
+}
+
 func (r *DestinationRepo) Destination(ctx context.Context, id vo.Id) (*model.Destination, error) {
 	return optionalDestination(r.q.GetNotificationDestination(ctx, r.db(ctx), id.String()))
 }
@@ -260,8 +283,12 @@ func hydrateDestination(row sqlitegen.NotificationDestination) (model.Destinatio
 		return model.Destination{}, err
 	}
 	data, err := decodeDestinationData(row.Data)
+	corrupt := false
 	if err != nil {
-		return model.Destination{}, err
+		if row.Provider != model.ProviderWebPush {
+			return model.Destination{}, err
+		}
+		data, corrupt = model.DestinationData{}, true
 	}
 	return model.Destination{
 		ID:               id,
@@ -272,6 +299,7 @@ func hydrateDestination(row sqlitegen.NotificationDestination) (model.Destinatio
 		DisplayName:      row.DisplayName,
 		Data:             data,
 		ConnectedAt:      row.ConnectedAt,
+		Corrupt:          corrupt,
 	}, nil
 }
 

@@ -4,6 +4,14 @@ FROM notification_destinations
 WHERE user_id = $1 AND provider = $2
 ORDER BY connected_at, id;
 
+-- name: ListNotificationDestinationRefsByUser :many
+-- providers is a JSON array of provider names. Only ids and providers: data
+-- is never decoded here.
+SELECT id, provider
+FROM notification_destinations
+WHERE user_id = sqlc.arg(user_id) AND provider IN (SELECT jsonb_array_elements_text(CAST(sqlc.arg(providers)::text AS jsonb)))
+ORDER BY connected_at, id;
+
 -- name: GetNotificationDestination :one
 SELECT id, user_id, provider, address, sender_instance_id, display_name, data, connected_at
 FROM notification_destinations

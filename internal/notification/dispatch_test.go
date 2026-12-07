@@ -84,6 +84,24 @@ type dispatchEnv struct {
 	failFence map[int]error
 	// onFence runs at the numbered fence call (1-based), before it answers.
 	onFence map[int]func()
+	// gen is the lease generation the env dispatches under.
+	gen int64
+	// finishErr fails the service's non-pending FinishDelivery writes for a
+	// destination, standing in for an outcome write that keeps failing.
+	finishErr map[vo.Id]error
+}
+
+// hookedRepo fails the outcome writes listed in the env's finishErr.
+type hookedRepo struct {
+	notification.Repository
+	e *dispatchEnv
+}
+
+func (r hookedRepo) FinishDelivery(ctx context.Context, d model.Delivery) error {
+	if err := r.e.finishErr[d.DestinationID]; err != nil && d.Status != model.DeliveryPending {
+		return err
+	}
+	return r.Repository.FinishDelivery(ctx, d)
 }
 
 func newDispatchEnv(t *testing.T) *dispatchEnv {
@@ -96,9 +114,11 @@ func newDispatchEnv(t *testing.T) *dispatchEnv {
 		clock:     &movingClock{},
 		failFence: map[int]error{},
 		onFence:   map[int]func(){},
+		gen:       1,
+		finishErr: map[vo.Id]error{},
 	}
 	h.svc = notification.NewService(notification.Deps{
-		Repo: h.repo, Destinations: h.tg.r, Users: h.users, Clock: e.clock, TelegramAvailable: true,
+		Repo: hookedRepo{Repository: h.repo, e: e}, Destinations: h.tg.r, Users: h.users, Clock: e.clock, TelegramAvailable: true,
 		Tx: h.db.TX, Accounts: e.names, Transactions: e.names, Recurring: e.names,
 		TelegramClient: e.client, AppURL: "https://user:secret@econumo.example/app?x=1",
 	})
@@ -114,12 +134,28 @@ func (e *dispatchEnv) fence(context.Context) error {
 	return e.failFence[e.fences]
 }
 
-// dispatch runs one poll at now; the clock reads now until a test moves it.
-func (e *dispatchEnv) dispatch(now time.Time) {
+func (e *dispatchEnv) lease() notification.LeaseHold {
+	return notification.LeaseHold{Generation: e.gen, Fence: e.fence}
+}
+
+// maintain runs one maintenance pass at now.
+func (e *dispatchEnv) maintain(now time.Time) {
 	e.t.Helper()
 	e.clock.t = now
-	if err := e.svc.DispatchOnce(e.ctx, now, e.fence); err != nil {
-		e.t.Fatalf("DispatchOnce at %s: %v", now, err)
+	if err := e.svc.MaintainOnce(e.ctx, now, e.lease()); err != nil {
+		e.t.Fatalf("MaintainOnce at %s: %v", now, err)
+	}
+}
+
+// dispatch runs one maintenance pass and one poll of every provider at now;
+// the clock reads now until a test moves it.
+func (e *dispatchEnv) dispatch(now time.Time) {
+	e.t.Helper()
+	e.maintain(now)
+	for _, p := range e.svc.Providers() {
+		if err := e.svc.DispatchOnce(e.ctx, p, now, e.lease()); err != nil {
+			e.t.Fatalf("DispatchOnce(%s) at %s: %v", p, now, err)
+		}
 	}
 }
 
@@ -380,7 +416,7 @@ func TestDispatch_OutcomeRecordedAfterShutdownCancels(t *testing.T) {
 
 	at := e.at(2026, 12, 5, 10, 6)
 	e.clock.t = at
-	_ = e.svc.DispatchOnce(ctx, at, e.fence)
+	_ = e.svc.DispatchOnce(ctx, model.ProviderTelegram, at, e.lease())
 	if d := e.delivery(n.ID); d.Status != model.DeliveryPending || d.Attempts != 1 || d.ErrorKind != "temporary" {
 		t.Fatalf("delivery = %+v, want pending after a temporary failure", d)
 	}
@@ -579,9 +615,10 @@ func TestDispatch_SentWriteFailureNeverResends(t *testing.T) {
 func TestDispatch_LeaseLostStops(t *testing.T) {
 	e := newDispatchEnv(t)
 	n, _, _ := e.promoted()
-	e.failFence[2] = notification.ErrLeaseLost
+	// Fence call 1 opens the claim transaction.
+	e.failFence[1] = notification.ErrLeaseLost
 	e.clock.t = e.at(2026, 12, 5, 10, 6)
-	if err := e.svc.DispatchOnce(e.ctx, e.at(2026, 12, 5, 10, 6), e.fence); !errors.Is(err, notification.ErrLeaseLost) {
+	if err := e.svc.DispatchOnce(e.ctx, model.ProviderTelegram, e.at(2026, 12, 5, 10, 6), e.lease()); !errors.Is(err, notification.ErrLeaseLost) {
 		t.Fatalf("err = %v, want ErrLeaseLost", err)
 	}
 	if d := e.delivery(n.ID); e.client.attempts() != 0 || d.Status != model.DeliveryPending {
@@ -596,11 +633,11 @@ func TestDispatch_WaitsForTheBot(t *testing.T) {
 		Repo: e.repo, Destinations: e.tg.r, Users: e.users, Clock: fixedClock{}, TelegramAvailable: true,
 		Tx: e.db.TX, Accounts: e.names, Transactions: e.names, Recurring: e.names, TelegramClient: e.client,
 	})
-	if err := e.svc.DispatchOnce(e.ctx, e.at(2026, 12, 5, 10, 6), e.fence); !errors.Is(err, notification.ErrBotUnknown) {
+	if err := e.svc.DispatchOnce(e.ctx, model.ProviderTelegram, e.at(2026, 12, 5, 10, 6), e.lease()); !errors.Is(err, notification.ErrBotUnknown) {
 		t.Fatalf("err = %v, want ErrBotUnknown", err)
 	}
 	noToken := notification.NewService(notification.Deps{Repo: e.repo, Destinations: e.tg.r, Users: e.users, Tx: e.db.TX})
-	if err := noToken.DispatchOnce(e.ctx, e.at(2026, 12, 5, 10, 6), e.fence); err != nil {
+	if err := noToken.DispatchOnce(e.ctx, model.ProviderTelegram, e.at(2026, 12, 5, 10, 6), e.lease()); err != nil {
 		t.Fatalf("no token: %v", err)
 	}
 	if d := e.delivery(n.ID); e.client.attempts() != 0 || d.Status != model.DeliveryPending {
@@ -677,9 +714,10 @@ func TestDispatch_LateSentWriteAfterClaimExpiry(t *testing.T) {
 	e := newDispatchEnv(t)
 	n, _, _ := e.promoted()
 	// Fence calls: 1 expire, 2 claim, 3 outcome (fails); next poll: 4 retry
-	// (fails), 5 expire; next poll: 6 retry.
+	// (fails), 5 expire, 6 the dispatcher's retry (fails); next poll: 7 retry.
 	e.failFence[3] = errors.New("database gone")
 	e.failFence[4] = errors.New("database still gone")
+	e.failFence[6] = errors.New("database still gone")
 
 	e.dispatch(e.at(2026, 12, 5, 10, 6))
 	e.dispatch(e.at(2026, 12, 5, 10, 20))
@@ -716,4 +754,265 @@ func TestDispatch_SendsOnlyInsideTheRange(t *testing.T) {
 	if e.client.attempts() != 1 || e.delivery(n.ID).Status != model.DeliverySent {
 		t.Fatalf("not sent at the range start: attempts=%d", e.client.attempts())
 	}
+}
+
+// deliveryTo is the notification's delivery bound to destination.
+func (e *dispatchEnv) deliveryTo(notificationID, destination vo.Id) model.Delivery {
+	e.t.Helper()
+	for _, d := range e.deliveries(notificationID) {
+		if d.DestinationID.Equal(destination) {
+			return d
+		}
+	}
+	e.t.Fatalf("no delivery of %s to %s", notificationID, destination)
+	return model.Delivery{}
+}
+
+func (e *dispatchEnv) insertDelivery(notificationID vo.Id, dest model.Destination, next time.Time) {
+	e.t.Helper()
+	if err := e.repo.InsertDelivery(e.ctx, model.Delivery{
+		NotificationID: notificationID, DestinationID: dest.ID, Provider: dest.Provider,
+		Status: model.DeliveryPending, NextAttemptAt: next,
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// A blocked answer whose delivery was claimed by someone else since records
+// nothing and leaves the destination alone.
+func TestRecordOutcome_LostClaimTouchesNoDestination(t *testing.T) {
+	e := newDispatchEnv(t)
+	n, _, link := e.promoted()
+	e.client.QueueSendError(telegram.ErrBlocked)
+	// Fence calls: 1 expire, 2 claim, 3 outcome (fails).
+	e.failFence[3] = errors.New("outcome write failed")
+	e.dispatch(e.at(2026, 12, 5, 10, 6))
+	if _, err := e.db.Raw.ExecContext(e.ctx, e.db.Rebind("UPDATE notification_deliveries SET claim_id = ? WHERE notification_id = ?"), "taken", n.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	before := e.delivery(n.ID)
+
+	e.maintain(e.at(2026, 12, 5, 10, 7))
+	if d := e.delivery(n.ID); d.Status != before.Status || d.Status != model.DeliverySending || d.Attempts != before.Attempts ||
+		d.ClaimID != "taken" || d.ErrorKind != before.ErrorKind || !d.NextAttemptAt.Equal(before.NextAttemptAt) || d.SentAt != nil {
+		t.Fatalf("delivery = %+v, want unchanged %+v", d, before)
+	}
+	if l, err := e.tg.Link(e.ctx, e.user); err != nil || l == nil || !l.ID.Equal(link.ID) {
+		t.Fatalf("link = %+v, %v", l, err)
+	}
+	e.maintain(e.at(2026, 12, 5, 10, 8))
+	if e.client.attempts() != 1 {
+		t.Fatalf("send attempts = %d, want 1", e.client.attempts())
+	}
+}
+
+// An outcome produced under one lease generation and written under the next
+// records the delivery's result but changes nothing on the destination.
+func TestRecordOutcome_OlderGenerationRecordsWithoutEffect(t *testing.T) {
+	e := newDispatchEnv(t)
+	n, _, link := e.promoted()
+	e.client.QueueSendError(telegram.ErrBlocked)
+	// Fence calls: 1 expire, 2 claim, 3 outcome (fails).
+	e.failFence[3] = errors.New("outcome write failed")
+	e.dispatch(e.at(2026, 12, 5, 10, 6))
+
+	e.gen = 2
+	// Fence calls: 4 retry (fails), 5 expire.
+	e.failFence[4] = errors.New("outcome write still failing")
+	e.maintain(e.at(2026, 12, 5, 10, 20))
+	if d := e.delivery(n.ID); d.Status != model.DeliveryUnknown || d.ClaimID == "" {
+		t.Fatalf("delivery after the claim expired = %+v, want unknown with its claim", d)
+	}
+	e.maintain(e.at(2026, 12, 5, 10, 21))
+	if d := e.delivery(n.ID); d.Status != model.DeliveryFailed || d.ErrorKind != "blocked" || d.Attempts != 1 {
+		t.Fatalf("delivery = %+v, want the blocked result recorded", d)
+	}
+	if l, err := e.tg.Link(e.ctx, e.user); err != nil || l == nil || !l.ID.Equal(link.ID) {
+		t.Fatalf("link removed under a newer generation: %+v, %v", l, err)
+	}
+	if e.client.attempts() != 1 {
+		t.Fatalf("send attempts = %d, want 1", e.client.attempts())
+	}
+}
+
+// A delivery whose destination still has an unwritten outcome waits for it,
+// without a send, so the effects on one destination land in send order.
+func TestDispatch_OutcomesApplyInOrder(t *testing.T) {
+	e := newDispatchEnv(t)
+	e.shortOfRent()
+	e.addTx(model.TransactionTypeExpense, "10", date(2026, 12, 8), date(2026, 12, 1))
+	e.link()
+	e.reconcile(e.at(2026, 12, 5, 10, 0))
+	e.reconcile(e.at(2026, 12, 5, 10, 5))
+	// Fence calls: 1 expire, 2 first claim, 3 its outcome (fails), 4 the
+	// second delivery's park.
+	e.failFence[3] = errors.New("outcome write failed")
+	at := e.at(2026, 12, 5, 10, 6)
+
+	e.dispatch(at)
+	if e.client.attempts() != 1 {
+		t.Fatalf("send attempts = %d, want 1", e.client.attempts())
+	}
+	statuses := map[model.DeliveryStatus]int{}
+	for _, n := range e.rows() {
+		d := e.delivery(n.ID)
+		statuses[d.Status]++
+		if d.Status == model.DeliveryPending && (d.Attempts != 0 || !d.NextAttemptAt.Equal(at.Add(time.Minute))) {
+			t.Fatalf("parked delivery = %+v", d)
+		}
+	}
+	if statuses[model.DeliverySending] != 1 || statuses[model.DeliveryPending] != 1 {
+		t.Fatalf("statuses = %v, want one awaiting its write and one parked", statuses)
+	}
+
+	e.dispatch(at.Add(time.Minute))
+	if e.client.attempts() != 2 {
+		t.Fatalf("send attempts = %d, want 2", e.client.attempts())
+	}
+	for _, n := range e.rows() {
+		if d := e.delivery(n.ID); d.Status != model.DeliverySent || d.Attempts != 1 {
+			t.Fatalf("delivery = %+v, want sent once", d)
+		}
+	}
+}
+
+// One device whose outcome write keeps failing never stops the others, even
+// when more than a batch of its rows come first.
+func TestDispatch_FailingWriteDoesNotBlockOthers(t *testing.T) {
+	t.Run("same and next tick", func(t *testing.T) {
+		e := newDispatchEnv(t)
+		sender := &pushSender{}
+		e.svc.UseSenderForTest(sender)
+		x, y := e.connectDevice(testPush, "x"), e.connectDevice(testPush, "y")
+		e.finishErr[x.ID] = errors.New("write for x fails")
+		e.shortOfRent()
+		e.addTx(model.TransactionTypeExpense, "10", date(2026, 12, 8), date(2026, 12, 1))
+		e.reconcile(e.at(2026, 12, 5, 10, 0))
+		e.reconcile(e.at(2026, 12, 5, 10, 5))
+		at := e.at(2026, 12, 5, 10, 6)
+
+		e.dispatch(at)
+		if sender.sentTo("x") != 1 || sender.sentTo("y") != 2 {
+			t.Fatalf("sent x=%d y=%d, want 1 and 2", sender.sentTo("x"), sender.sentTo("y"))
+		}
+		var sending, parked int
+		for _, n := range e.rows() {
+			if d := e.deliveryTo(n.ID, y.ID); d.Status != model.DeliverySent {
+				t.Fatalf("y delivery = %+v", d)
+			}
+			switch d := e.deliveryTo(n.ID, x.ID); {
+			case d.Status == model.DeliverySending:
+				sending++
+			case d.Status == model.DeliveryPending && d.Attempts == 0 && d.NextAttemptAt.Equal(at.Add(time.Minute)):
+				parked++
+			default:
+				t.Fatalf("x delivery = %+v", d)
+			}
+		}
+		if sending != 1 || parked != 1 {
+			t.Fatalf("x deliveries: sending %d, parked %d", sending, parked)
+		}
+
+		e.addTx(model.TransactionTypeExpense, "5", date(2026, 12, 8), date(2026, 12, 1))
+		e.reconcile(e.at(2026, 12, 5, 10, 7))
+		e.reconcile(e.at(2026, 12, 5, 10, 12))
+		e.dispatch(e.at(2026, 12, 5, 10, 12))
+		if sender.sentTo("x") != 1 || sender.sentTo("y") != 3 {
+			t.Fatalf("sent x=%d y=%d, want 1 and 3", sender.sentTo("x"), sender.sentTo("y"))
+		}
+		for _, n := range e.rows() {
+			if d := e.deliveryTo(n.ID, y.ID); d.Status != model.DeliverySent {
+				t.Fatalf("y delivery = %+v", d)
+			}
+		}
+	})
+	t.Run("more than a batch waits", func(t *testing.T) {
+		e := newDispatchEnv(t)
+		sender := &pushSender{}
+		e.svc.UseSenderForTest(sender)
+		for range 61 {
+			e.addTx(model.TransactionTypeExpense, "10", date(2026, 12, 7), date(2026, 12, 1))
+		}
+		e.reconcile(e.at(2026, 12, 5, 10, 0))
+		e.reconcile(e.at(2026, 12, 5, 10, 5))
+		rows := e.rows()
+		if len(rows) != 61 {
+			t.Fatalf("rows = %d, want 61", len(rows))
+		}
+		x, y := e.connectDevice(testPush, "x"), e.connectDevice(testPush, "y")
+		e.finishErr[x.ID] = errors.New("write for x fails")
+		at := e.at(2026, 12, 5, 10, 6)
+		e.insertDelivery(rows[0].ID, x, at)
+		e.dispatch(at)
+		if sender.sentTo("x") != 1 {
+			t.Fatalf("sent to x = %d, want 1", sender.sentTo("x"))
+		}
+		for _, n := range rows[1:] {
+			e.insertDelivery(n.ID, x, at.Add(30*time.Second))
+		}
+		e.insertDelivery(rows[0].ID, y, at.Add(40*time.Second))
+
+		tick := at.Add(time.Minute)
+		e.dispatch(tick)
+		if sender.sentTo("y") != 0 {
+			t.Fatal("y sent in the first tick: the batch did not fill with x's rows")
+		}
+		e.dispatch(tick)
+		if sender.sentTo("y") != 1 || sender.sentTo("x") != 1 {
+			t.Fatalf("sent x=%d y=%d, want 1 and 1", sender.sentTo("x"), sender.sentTo("y"))
+		}
+		if d := e.deliveryTo(rows[0].ID, y.ID); d.Status != model.DeliverySent {
+			t.Fatalf("y delivery = %+v", d)
+		}
+		for _, n := range rows[1:] {
+			if d := e.deliveryTo(n.ID, x.ID); d.Status != model.DeliveryPending || d.Attempts != 0 || !d.NextAttemptAt.Equal(tick.Add(time.Minute)) {
+				t.Fatalf("x delivery = %+v, want parked", d)
+			}
+		}
+	})
+}
+
+func TestDispatch_NotAttemptedWaitsUntilDeadline(t *testing.T) {
+	logs := captureWarnings(t)
+	e := newDispatchEnv(t)
+	sender := &pushSender{errs: map[string]error{"d": notification.ErrSendNotAttempted}}
+	e.svc.UseSenderForTest(sender)
+	e.connectDevice(testPush, "d")
+	e.shortOfRent()
+	n := e.promote()
+
+	e.dispatch(e.at(2026, 12, 5, 10, 6))
+	d := e.delivery(n.ID)
+	if sender.attempts() != 1 || d.Status != model.DeliveryPending || d.Attempts != 0 || !d.NextAttemptAt.Equal(n.ActivatedAt.Add(24*time.Hour)) {
+		t.Fatalf("attempts=%d delivery=%+v, want pending until the deadline", sender.attempts(), d)
+	}
+	if got := countMessage(logs.warnings(), "notification send failed"); got != 0 {
+		t.Fatalf("send failure warnings = %d, want 0", got)
+	}
+}
+
+func TestDispatch_RetryBeyondLifetimeExpires(t *testing.T) {
+	t.Run("retry after past the lifetime", func(t *testing.T) {
+		e := newDispatchEnv(t)
+		sender := &pushSender{errs: map[string]error{"d": notification.SendRetryAfter{After: 2 * time.Hour}}}
+		e.svc.UseSenderForTest(sender)
+		e.connectDevice(testPush, "d")
+		e.shortOfRent()
+		n := e.promote()
+
+		e.dispatch(e.at(2026, 12, 6, 9, 5))
+		if d := e.delivery(n.ID); sender.attempts() != 1 || d.Status != model.DeliverySkipped || d.ErrorKind != "expired" || d.Attempts != 1 {
+			t.Fatalf("attempts=%d delivery=%+v", sender.attempts(), d)
+		}
+	})
+	t.Run("telegram temporary inside the lifetime", func(t *testing.T) {
+		e := newDispatchEnv(t)
+		n, _, _ := e.promoted()
+		e.client.QueueSendError(telegram.ErrTemporary)
+		at := e.at(2026, 12, 5, 11, 5)
+		e.dispatch(at)
+		if d := e.delivery(n.ID); d.Status != model.DeliveryPending || d.ErrorKind != "temporary" || !d.NextAttemptAt.Equal(at.Add(time.Minute)) {
+			t.Fatalf("delivery = %+v", d)
+		}
+	})
 }

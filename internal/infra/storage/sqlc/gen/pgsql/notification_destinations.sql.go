@@ -351,6 +351,48 @@ func (q *Queries) ListNotificationDestinationIDsByAddress(ctx context.Context, a
 	return items, nil
 }
 
+const listNotificationDestinationRefsByUser = `-- name: ListNotificationDestinationRefsByUser :many
+SELECT id, provider
+FROM notification_destinations
+WHERE user_id = $1 AND provider IN (SELECT jsonb_array_elements_text(CAST($2::text AS jsonb)))
+ORDER BY connected_at, id
+`
+
+type ListNotificationDestinationRefsByUserParams struct {
+	UserID    string
+	Providers string
+}
+
+type ListNotificationDestinationRefsByUserRow struct {
+	ID       string
+	Provider string
+}
+
+// providers is a JSON array of provider names. Only ids and providers: data
+// is never decoded here.
+func (q *Queries) ListNotificationDestinationRefsByUser(ctx context.Context, arg ListNotificationDestinationRefsByUserParams) ([]ListNotificationDestinationRefsByUserRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNotificationDestinationRefsByUser, arg.UserID, arg.Providers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListNotificationDestinationRefsByUserRow{}
+	for rows.Next() {
+		var i ListNotificationDestinationRefsByUserRow
+		if err := rows.Scan(&i.ID, &i.Provider); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNotificationDestinationsByUser = `-- name: ListNotificationDestinationsByUser :many
 SELECT id, user_id, provider, address, sender_instance_id, display_name, data, connected_at
 FROM notification_destinations

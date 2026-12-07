@@ -124,6 +124,10 @@ func (sqliteQuerier) ListNotificationDestinationsByUser(ctx context.Context, db 
 	return sqlitegen.New(db).ListNotificationDestinationsByUser(ctx, p)
 }
 
+func (sqliteQuerier) ListNotificationDestinationRefsByUser(ctx context.Context, db backend.DBTX, p sqlitegen.ListNotificationDestinationRefsByUserParams) ([]sqlitegen.ListNotificationDestinationRefsByUserRow, error) {
+	return sqlitegen.New(db).ListNotificationDestinationRefsByUser(ctx, p)
+}
+
 func (sqliteQuerier) GetNotificationDestination(ctx context.Context, db backend.DBTX, v string) (sqlitegen.NotificationDestination, error) {
 	return sqlitegen.New(db).GetNotificationDestination(ctx, v)
 }

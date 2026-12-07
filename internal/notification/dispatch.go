@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -30,17 +29,44 @@ const (
 
 var sendBackoff = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour}
 
+// effect is what an outcome changes on its destination, besides the
+// delivery row.
+type effect int
+
+const (
+	effectNone effect = iota
+	effectRemove
+	effectMarkExpired
+	effectBumpFailures
+	effectResetFailures
+)
+
 // outcome is a send result still to be written. A message that was handed to
-// Telegram is never sent again, so a failed write is kept and retried.
+// the provider is never sent again, so a failed write is kept and retried.
+// generation is the lease generation the send ran under.
 type outcome struct {
-	d       model.Delivery
-	userID  vo.Id
-	blocked bool
+	d          model.Delivery
+	userID     vo.Id
+	effect     effect
+	generation int64
 }
 
 type unrecordedOutcomes struct {
 	mu   sync.Mutex
 	list []outcome
+}
+
+func (q *unrecordedOutcomes) add(o outcome) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.list = append(q.list, o)
+}
+
+// holds is whether an outcome for the destination is still to be written.
+func (q *unrecordedOutcomes) holds(destinationID vo.Id) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return slices.ContainsFunc(q.list, func(o outcome) bool { return o.d.DestinationID.Equal(destinationID) })
 }
 
 type sendJob struct {
@@ -49,11 +75,12 @@ type sendJob struct {
 	msg Message
 }
 
-// DispatchOnce sends the deliveries due at now, each claimed right before its
-// send in a transaction that starts with fence and re-checks the warning
-// against a projection read just before, at the clock's current time.
-func (s *Service) DispatchOnce(ctx context.Context, now time.Time, fence func(context.Context) error) error {
-	sender := s.senders[s.provider]
+// DispatchOnce sends provider's deliveries due at now, each claimed right
+// before its send in a transaction that starts with the lease fence and
+// re-checks the warning against a projection read just before, at the
+// clock's current time.
+func (s *Service) DispatchOnce(ctx context.Context, provider string, now time.Time, lease LeaseHold) error {
+	sender := s.senders[provider]
 	if sender == nil {
 		return nil
 	}
@@ -61,19 +88,10 @@ func (s *Service) DispatchOnce(ctx context.Context, now time.Time, fence func(co
 	if !known {
 		return ErrBotUnknown
 	}
-	if err := s.retryOutcomes(ctx, fence); err != nil {
+	if err := s.retryOutcomes(ctx, lease); err != nil {
 		return err
 	}
-	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		if err := fence(ctx); err != nil {
-			return err
-		}
-		return s.repo.ExpireClaims(ctx, now)
-	})
-	if err != nil {
-		return err
-	}
-	due, err := s.repo.DueDeliveries(ctx, sender.Provider(), now, dispatchBatch)
+	due, err := s.repo.DueDeliveries(ctx, provider, now, dispatchBatch)
 	if err != nil {
 		return err
 	}
@@ -81,7 +99,7 @@ func (s *Service) DispatchOnce(ctx context.Context, now time.Time, fence func(co
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		stop, err := s.dispatchOne(ctx, sender, instance, d, s.timeNow(now), fence)
+		stop, err := s.dispatchOne(ctx, sender, instance, d, s.timeNow(now), lease)
 		if errors.Is(err, ErrLeaseLost) || ctx.Err() != nil {
 			return err
 		}
@@ -107,13 +125,18 @@ func (s *Service) timeNow(fallback time.Time) time.Time {
 // dispatchOne claims, sends and records one delivery at now. stop is true
 // after a result that says the next send would fail too (rate limit,
 // network or a send that timed out).
-func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance string, d model.Delivery, now time.Time, fence func(context.Context) error) (stop bool, err error) {
+func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance string, d model.Delivery, now time.Time, lease LeaseHold) (stop bool, err error) {
+	// Read before the claim transaction: the queue's lock is held across
+	// fenced writes, so taking it inside one could deadlock on the lease row.
+	if s.unrecorded.holds(d.DestinationID) {
+		return false, s.park(ctx, d, now, lease)
+	}
 	claimID := vo.NewId().String()
 	var job *sendJob
 	snap, err := s.readDispatchSnapshot(ctx, d.NotificationID, now)
 	if err == nil {
 		err = s.tx.WithTx(ctx, func(ctx context.Context) error {
-			if err := fence(ctx); err != nil {
+			if err := lease.Fence(ctx); err != nil {
 				return err
 			}
 			ok, err := s.repo.ClaimDelivery(ctx, d.NotificationID, d.DestinationID, claimID, now, now.Add(claimDuration))
@@ -126,7 +149,7 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance strin
 		})
 	}
 	if err != nil && !errors.Is(err, ErrLeaseLost) && ctx.Err() == nil {
-		if derr := s.deferFailing(ctx, d, now, fence); derr != nil {
+		if derr := s.deferFailing(ctx, d, now, lease); derr != nil {
 			return false, errors.Join(err, derr)
 		}
 	}
@@ -139,53 +162,119 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance strin
 	cancel()
 	now = s.timeNow(now)
 
-	o := outcome{d: job.d, userID: job.r.UserID}
+	o := outcome{d: job.d, userID: job.r.UserID, generation: lease.Generation}
 	o.d.Attempts++
-	var retryAfter *telegram.RetryAfterError
+	var retryAfter SendRetryAfter
+	warn := sendErr != nil
 	switch {
 	case sendErr == nil:
 		sentAt := now
 		o.d.Status, o.d.SentAt, o.d.ErrorKind = model.DeliverySent, &sentAt, ""
-	case errors.Is(sendErr, telegram.ErrBlocked):
-		o.d.Status, o.d.ErrorKind, o.blocked = model.DeliveryFailed, "blocked", true
-	case errors.Is(sendErr, telegram.ErrPermanent):
-		o.d.Status, o.d.ErrorKind = model.DeliveryFailed, "permanent"
-	case errors.As(sendErr, &retryAfter), errors.Is(sendErr, telegram.ErrTemporary):
-		wait := sendBackoff[min(o.d.Attempts, len(sendBackoff))-1]
-		if retryAfter != nil && retryAfter.After > wait {
-			wait = retryAfter.After
+	case errors.As(sendErr, &retryAfter):
+		retryLater(&o, job.msg, now, retryAfter.After)
+		stop = true
+	case errors.Is(sendErr, ErrSendNotAttempted):
+		o.d.Attempts--
+		o.d.Status, o.d.NextAttemptAt = model.DeliveryPending, job.msg.Deadline
+		warn = false
+	case errors.Is(sendErr, ErrSendForbidden):
+		o.d.Status, o.d.ErrorKind, o.effect = model.DeliveryFailed, "permanent", effectBumpFailures
+	case errors.Is(sendErr, ErrSendGone):
+		o.d.Status, o.d.ErrorKind, o.effect = model.DeliveryFailed, "blocked", effectRemove
+		if job.r.Provider == model.ProviderWebPush {
+			o.effect = effectMarkExpired
 		}
-		o.d.Status, o.d.ErrorKind, o.d.NextAttemptAt = model.DeliveryPending, "temporary", now.Add(wait)
+	case errors.Is(sendErr, ErrSendPermanent):
+		o.d.Status, o.d.ErrorKind = model.DeliveryFailed, "permanent"
+	case errors.Is(sendErr, ErrSendTemporary):
+		retryLater(&o, job.msg, now, 0)
 		stop = true
 	default:
 		o.d.Status, o.d.ErrorKind = model.DeliveryUnknown, "unknown"
 		stop = true
 	}
-	if sendErr != nil {
-		slog.Warn("notification send failed", "notification_id", o.d.NotificationID.String(), "user_id", o.userID.String(), "err_type", telegramErrType(sendErr))
+	if warn {
+		logSendFailure(o, job.r, sendErr)
 	}
 
 	// Detached so a shutdown during the send still records it: a row left
 	// `sending` becomes unknown after the restart and is never sent.
 	writeCtx, cancelWrite := context.WithTimeout(context.WithoutCancel(ctx), outcomeWriteTimeout)
-	err = s.recordOutcome(writeCtx, o, fence)
+	err = s.recordOutcome(writeCtx, o, lease)
 	cancelWrite()
 	if err != nil {
-		s.unrecorded.mu.Lock()
-		s.unrecorded.list = append(s.unrecorded.list, o)
-		s.unrecorded.mu.Unlock()
+		s.unrecorded.add(o)
 		return stop, err
 	}
 	return stop, nil
 }
 
+// retryLater backs a temporary failure off, or gives up on a delivery whose
+// next attempt would come too late to be worth sending.
+func retryLater(o *outcome, msg Message, now time.Time, after time.Duration) {
+	wait := max(sendBackoff[min(o.d.Attempts, len(sendBackoff))-1], after)
+	if !now.Add(wait).Before(msg.Lifetime) {
+		o.d.Status, o.d.ErrorKind = model.DeliverySkipped, "expired"
+		return
+	}
+	o.d.Status, o.d.ErrorKind, o.d.NextAttemptAt = model.DeliveryPending, "temporary", now.Add(wait)
+}
+
+func logSendFailure(o outcome, r Recipient, err error) {
+	if r.Provider == model.ProviderTelegram {
+		slog.Warn("notification send failed", "notification_id", o.d.NotificationID.String(), "user_id", o.userID.String(), "err_type", telegramErrType(err))
+		return
+	}
+	attrs := []any{"destination_id", r.DestinationID.String(), "err_type", sendErrType(err)}
+	var status SendStatus
+	if errors.As(err, &status) {
+		attrs = append(attrs, "http_status", status.HTTPStatus())
+	}
+	slog.Warn("notification send failed", attrs...)
+}
+
+func sendErrType(err error) string {
+	for _, c := range []struct {
+		target error
+		name   string
+	}{
+		{ErrSendForbidden, "forbidden"},
+		{ErrSendGone, "gone"},
+		{ErrSendPermanent, "permanent"},
+		{ErrSendTemporary, "temporary"},
+	} {
+		if errors.Is(err, c.target) {
+			return c.name
+		}
+	}
+	return "unknown"
+}
+
+// park moves a delivery whose destination still has an unwritten outcome
+// off the head of the due list without a send, so that outcome's effect
+// lands first and the rows behind it are not held up.
+func (s *Service) park(ctx context.Context, d model.Delivery, now time.Time, lease LeaseHold) error {
+	claimID := vo.NewId().String()
+	return s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := lease.Fence(ctx); err != nil {
+			return err
+		}
+		ok, err := s.repo.ClaimDelivery(ctx, d.NotificationID, d.DestinationID, claimID, now, now.Add(claimDuration))
+		if err != nil || !ok {
+			return err
+		}
+		d.ClaimID, d.Status, d.NextAttemptAt = claimID, model.DeliveryPending, now.Add(parkRecheck)
+		return s.repo.FinishDelivery(ctx, d)
+	})
+}
+
 // deferFailing moves a delivery whose checks failed (the claim transaction
 // rolled back) to a later attempt, so a row that keeps failing cannot hold
 // the head of the due list.
-func (s *Service) deferFailing(ctx context.Context, d model.Delivery, now time.Time, fence func(context.Context) error) error {
+func (s *Service) deferFailing(ctx context.Context, d model.Delivery, now time.Time, lease LeaseHold) error {
 	claimID := vo.NewId().String()
 	return s.tx.WithTx(ctx, func(ctx context.Context) error {
-		if err := fence(ctx); err != nil {
+		if err := lease.Fence(ctx); err != nil {
 			return err
 		}
 		ok, err := s.repo.ClaimDelivery(ctx, d.NotificationID, d.DestinationID, claimID, now, now.Add(claimDuration))
@@ -336,13 +425,14 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 		inboxURL = ""
 	}
 	text := RenderLowBalance(s.language(ctx, n.UserID), facts, inboxURL)
+	lifetime := n.ActivatedAt.Add(deliveryLifetime)
 	return &sendJob{
 		d: d,
 		r: Recipient{
 			UserID: n.UserID, DestinationID: dest.ID, Provider: dest.Provider,
-			Address: dest.Address, SenderInstanceID: dest.SenderInstanceID,
+			Address: dest.Address, SenderInstanceID: dest.SenderInstanceID, Data: dest.Data,
 		},
-		msg: Message{Text: text},
+		msg: Message{Text: text, Lifetime: lifetime, Deadline: lifetime},
 	}, nil
 }
 
@@ -408,40 +498,59 @@ func nextWindowCheck(view recipientView, now time.Time) time.Time {
 	return start
 }
 
-// recordOutcome writes a send result fenced by the delivery's claim. A 403
-// removes only the destination the delivery was bound to, if it still
-// exists.
-func (s *Service) recordOutcome(ctx context.Context, o outcome, fence func(context.Context) error) error {
+// recordOutcome writes a send result fenced by the delivery's claim. A lost
+// claim ends it: the delivery belongs to a later attempt and the destination
+// is left alone.
+func (s *Service) recordOutcome(ctx context.Context, o outcome, lease LeaseHold) error {
 	return s.tx.WithTx(ctx, func(ctx context.Context) error {
-		if err := fence(ctx); err != nil {
+		if err := lease.Fence(ctx); err != nil {
 			return err
 		}
 		err := s.repo.FinishDelivery(ctx, o.d)
 		if errors.Is(err, ErrClaimLost) {
 			slog.Warn("notification delivery claim lost", "notification_id", o.d.NotificationID.String(), "user_id", o.userID.String())
-		} else if err != nil {
-			return err
-		}
-		if !o.blocked {
 			return nil
 		}
-		dest, err := s.destinations.Destination(ctx, o.d.DestinationID)
-		if err != nil || dest == nil || !dest.UserID.Equal(o.userID) {
+		if err != nil {
 			return err
 		}
-		return s.destinations.RemoveDestination(ctx, dest.ID)
+		// Produced under an older lease: another process may have changed the
+		// destination since, so only the delivery's result is recorded.
+		if o.generation != lease.Generation {
+			return nil
+		}
+		return s.applyEffect(ctx, o)
 	})
 }
 
-// retryOutcomes writes the results whose first write failed. They stay in
-// memory until written; the message is never sent again.
-func (s *Service) retryOutcomes(ctx context.Context, fence func(context.Context) error) error {
+// applyEffect changes only the destination the delivery was bound to, and
+// only while it still belongs to the delivery's user.
+func (s *Service) applyEffect(ctx context.Context, o outcome) error {
+	if o.effect == effectNone {
+		return nil
+	}
+	dest, err := s.destinations.Destination(ctx, o.d.DestinationID)
+	if err != nil || dest == nil || !dest.UserID.Equal(o.userID) {
+		return err
+	}
+	if o.effect == effectRemove {
+		return s.destinations.RemoveDestination(ctx, dest.ID)
+	}
+	// effectMarkExpired, effectBumpFailures and effectResetFailures change
+	// the web push device's data, which no destination carries yet.
+	return nil
+}
+
+// retryOutcomes writes the results whose first write failed, in the order
+// they were produced. They stay in memory until written; the message is never
+// sent again.
+func (s *Service) retryOutcomes(ctx context.Context, lease LeaseHold) error {
 	s.unrecorded.mu.Lock()
 	defer s.unrecorded.mu.Unlock()
 	var kept []outcome
 	var firstErr error
 	for _, o := range s.unrecorded.list {
-		if err := s.recordOutcome(ctx, o, fence); err != nil {
+		if err := s.recordOutcome(ctx, o, lease); err != nil {
 			kept = append(kept, o)
 			if firstErr == nil {
 				firstErr = err

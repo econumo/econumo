@@ -48,6 +48,7 @@ const (
 	NotifyToDef         = 22
 
 	ProviderTelegram = "telegram"
+	ProviderWebPush  = "webpush"
 )
 
 // NotifySettings are a user's notification settings. From and To are whole
@@ -108,6 +109,9 @@ type Destination struct {
 	DisplayName      string
 	Data             DestinationData
 	ConnectedAt      time.Time
+	// Corrupt: the stored data did not decode and Data is zero. Only a web
+	// push row is read this way, so one bad device never fails a list.
+	Corrupt bool
 }
 
 // DestinationData holds a provider's extras for one destination. Telegram

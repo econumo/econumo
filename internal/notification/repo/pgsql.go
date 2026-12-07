@@ -166,6 +166,18 @@ func (pgsqlQuerier) ListNotificationDestinationsByUser(ctx context.Context, db b
 	return out, nil
 }
 
+func (pgsqlQuerier) ListNotificationDestinationRefsByUser(ctx context.Context, db backend.DBTX, p sqlitegen.ListNotificationDestinationRefsByUserParams) ([]sqlitegen.ListNotificationDestinationRefsByUserRow, error) {
+	xs, err := pgsqlgen.New(db).ListNotificationDestinationRefsByUser(ctx, pgsqlgen.ListNotificationDestinationRefsByUserParams(p))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]sqlitegen.ListNotificationDestinationRefsByUserRow, len(xs))
+	for i, x := range xs {
+		out[i] = sqlitegen.ListNotificationDestinationRefsByUserRow(x)
+	}
+	return out, nil
+}
+
 func (pgsqlQuerier) GetNotificationDestination(ctx context.Context, db backend.DBTX, v string) (sqlitegen.NotificationDestination, error) {
 	x, err := pgsqlgen.New(db).GetNotificationDestination(ctx, v)
 	return sqlitegen.NotificationDestination(x), err

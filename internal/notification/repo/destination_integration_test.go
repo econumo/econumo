@@ -326,3 +326,57 @@ func TestPurge_DropsExpiredVerifications(t *testing.T) {
 		t.Fatalf("expired challenge kept: %+v", got)
 	}
 }
+
+func (e env) corruptPushRow(t *testing.T) model.Destination {
+	t.Helper()
+	d := e.destination(e.userID, model.ProviderWebPush, "https://push.example/bad", "")
+	mustNoErr(t, e.dest.ConnectDestination(context.Background(), d, nil))
+	if _, err := e.db.Raw.ExecContext(context.Background(), e.db.Rebind("UPDATE notification_destinations SET data = ? WHERE id = ?"), "not json", d.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func TestDestinationRefs_NoDecode(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	bad := e.corruptPushRow(t)
+	tg := e.destination(e.userID, model.ProviderTelegram, "7", "1")
+	mustNoErr(t, e.dest.ConnectDestination(ctx, tg, nil))
+	other := e.destination(e.userID, "testpush", "x", "")
+	mustNoErr(t, e.dest.ConnectDestination(ctx, other, nil))
+
+	refs, err := e.dest.DestinationRefs(ctx, e.userID, []string{model.ProviderWebPush, model.ProviderTelegram})
+	mustNoErr(t, err)
+	got := map[vo.Id]string{}
+	for _, r := range refs {
+		got[r.ID] = r.Provider
+	}
+	if len(refs) != 2 || got[bad.ID] != model.ProviderWebPush || got[tg.ID] != model.ProviderTelegram {
+		t.Fatalf("refs = %+v", refs)
+	}
+	if refs, err := e.dest.DestinationRefs(ctx, e.userID, nil); err != nil || len(refs) != 0 {
+		t.Fatalf("no providers: refs = %+v, err = %v", refs, err)
+	}
+}
+
+func TestDestinations_CorruptPushRowListed(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	bad := e.corruptPushRow(t)
+	healthy := e.destination(e.userID, model.ProviderWebPush, "https://push.example/ok", "")
+	healthy.ConnectedAt = t0.Add(time.Minute)
+	mustNoErr(t, e.dest.ConnectDestination(ctx, healthy, nil))
+
+	got, err := e.dest.Destinations(ctx, e.userID, model.ProviderWebPush)
+	mustNoErr(t, err)
+	if len(got) != 2 || got[0].ID != bad.ID || !got[0].Corrupt || got[0].Data != (model.DestinationData{}) ||
+		got[1].ID != healthy.ID || got[1].Corrupt {
+		t.Fatalf("destinations = %+v", got)
+	}
+	one, err := e.dest.Destination(ctx, bad.ID)
+	mustNoErr(t, err)
+	if one == nil || !one.Corrupt {
+		t.Fatalf("destination = %+v", one)
+	}
+}

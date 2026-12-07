@@ -30,7 +30,8 @@ const (
 
 var workerBackoff = []time.Duration{5 * time.Second, 30 * time.Second, time.Minute, 5 * time.Minute}
 
-// Worker runs the reconciler, the dispatcher and the Telegram poller while
+// Worker runs the reconciler, the dispatchers, their maintenance and the
+// Telegram poller while
 // this process holds the worker lease, so only one process per database does.
 type Worker struct {
 	svc    *Service
@@ -112,9 +113,13 @@ func (w *Worker) hold(ctx context.Context, generation int64) {
 	fence := func(ctx context.Context) error {
 		return w.lease.Fence(ctx, w.owner, generation, w.clock.Now())
 	}
+	lease := LeaseHold{Generation: generation, Fence: fence}
 	var wg sync.WaitGroup
 	wg.Go(func() { w.reconcileLoop(hctx, fence, lost) })
-	wg.Go(func() { w.dispatchLoop(hctx, fence, lost) })
+	wg.Go(func() { w.maintainLoop(hctx, lease, lost) })
+	for _, provider := range w.svc.Providers() {
+		wg.Go(func() { w.dispatchLoop(hctx, provider, lease, lost) })
+	}
 	if w.poller != nil {
 		wg.Go(func() { w.pollLoop(hctx, fence, lost) })
 	}
@@ -217,11 +222,31 @@ func (w *Worker) reconcileAll(ctx context.Context, fence func(context.Context) e
 	return true
 }
 
-func (w *Worker) dispatchLoop(ctx context.Context, fence func(context.Context) error, lost func()) {
+// maintainLoop runs even with no sender configured: claims left by a
+// provider no longer offered still have to expire.
+func (w *Worker) maintainLoop(ctx context.Context, lease LeaseHold, lost func()) {
 	t := time.NewTicker(w.dispatchEvery)
 	defer t.Stop()
 	for {
-		err := w.svc.DispatchOnce(ctx, w.clock.Now(), fence)
+		err := w.svc.MaintainOnce(ctx, w.clock.Now(), lease)
+		if !w.handled(ctx, err, lost, "notification maintenance failed") {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// dispatchLoop sends one provider's deliveries; a sender whose instance is
+// not known yet idles only its own loop.
+func (w *Worker) dispatchLoop(ctx context.Context, provider string, lease LeaseHold, lost func()) {
+	t := time.NewTicker(w.dispatchEvery)
+	defer t.Stop()
+	for {
+		err := w.svc.DispatchOnce(ctx, provider, w.clock.Now(), lease)
 		if !errors.Is(err, ErrBotUnknown) && !w.handled(ctx, err, lost, "notification dispatch failed") {
 			return
 		}

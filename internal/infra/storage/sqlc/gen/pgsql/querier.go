@@ -496,6 +496,9 @@ type Querier interface {
 	ListNotificationDeliveries(ctx context.Context, notificationID string) ([]NotificationDelivery, error)
 	// Every sender instance and user: an address belongs to one destination.
 	ListNotificationDestinationIDsByAddress(ctx context.Context, arg ListNotificationDestinationIDsByAddressParams) ([]string, error)
+	// providers is a JSON array of provider names. Only ids and providers: data
+	// is never decoded here.
+	ListNotificationDestinationRefsByUser(ctx context.Context, arg ListNotificationDestinationRefsByUserParams) ([]ListNotificationDestinationRefsByUserRow, error)
 	ListNotificationDestinationsByUser(ctx context.Context, arg ListNotificationDestinationsByUserParams) ([]NotificationDestination, error)
 	ListNotificationsByUser(ctx context.Context, userID string) ([]Notification, error)
 	// states is a JSON array of state names.

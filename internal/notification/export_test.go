@@ -40,5 +40,9 @@ func (s *Service) SetPollConflictForTest(on bool) { s.setPollConflict(on) }
 // stand in a provider whose users hold several destinations.
 func (s *Service) UseSenderForTest(snd Sender) {
 	s.senders = map[string]Sender{snd.Provider(): snd}
-	s.provider = snd.Provider()
 }
+
+// AddSenderForTest offers snd's provider next to the configured ones.
+func (s *Service) AddSenderForTest(snd Sender) { s.senders[snd.Provider()] = snd }
+
+var NewTelegramSenderForTest = newTelegramSender

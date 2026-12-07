@@ -2,10 +2,11 @@ package notification_test
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sync"
 	"testing"
 
-	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/notification"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -13,32 +14,72 @@ import (
 
 const testPush = "testpush"
 
-// pushSender stands in for a multi-device provider (web push later): it has
-// no sender instance and fails the addresses listed in errs.
+// pushSender stands in for a multi-device provider: it has no sender instance
+// and fails the addresses listed in errs. provider defaults to testPush.
 type pushSender struct {
-	mu   sync.Mutex
-	errs map[string]error
-	sent []notification.Recipient
+	provider string
+	unknown  bool
+	mu       sync.Mutex
+	errs     map[string]error
+	sent     []notification.Recipient
+	msgs     []notification.Message
+	calls    int
 }
 
-func (*pushSender) Provider() string               { return testPush }
-func (*pushSender) SenderInstance() (string, bool) { return "", true }
+func (p *pushSender) Provider() string {
+	if p.provider == "" {
+		return testPush
+	}
+	return p.provider
+}
 
-func (p *pushSender) Send(_ context.Context, r notification.Recipient, _ notification.Message) error {
+func (p *pushSender) SenderInstance() (string, bool) { return "", !p.unknown }
+
+func (p *pushSender) Send(_ context.Context, r notification.Recipient, m notification.Message) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.calls++
 	if err := p.errs[r.Address]; err != nil {
 		return err
 	}
 	p.sent = append(p.sent, r)
+	p.msgs = append(p.msgs, m)
 	return nil
+}
+
+func (p *pushSender) sentTo(address string) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	n := 0
+	for _, r := range p.sent {
+		if r.Address == address {
+			n++
+		}
+	}
+	return n
+}
+
+func (p *pushSender) attempts() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.calls
+}
+
+// connectDevice stores a destination of provider for the env's user.
+func (e *dispatchEnv) connectDevice(provider, address string) model.Destination {
+	e.t.Helper()
+	d := model.Destination{ID: vo.NewId(), UserID: e.user, Provider: provider, Address: address, ConnectedAt: date(2026, 12, 1)}
+	if err := e.tg.r.ConnectDestination(e.ctx, d, nil); err != nil {
+		e.t.Fatal(err)
+	}
+	return d
 }
 
 // Two devices of one user get one delivery each, and each outcome is its
 // own: the phone's success and the laptop's 403 do not touch each other.
 func TestDispatch_SeveralDestinationsDeliverIndependently(t *testing.T) {
 	e := newDispatchEnv(t)
-	sender := &pushSender{errs: map[string]error{"laptop": telegram.ErrBlocked}}
+	sender := &pushSender{errs: map[string]error{"laptop": notification.ErrSendGone}}
 	e.svc.UseSenderForTest(sender)
 	devices := map[string]model.Destination{}
 	for _, address := range []string{"laptop", "phone"} {
@@ -86,5 +127,45 @@ func TestDispatch_SeveralDestinationsDeliverIndependently(t *testing.T) {
 	e.dispatch(e.at(2026, 12, 5, 10, 7))
 	if len(sender.sent) != 1 {
 		t.Fatalf("sent again: %+v", sender.sent)
+	}
+}
+
+// Promotion binds a delivery to every destination of every offered provider,
+// and to none of a provider without a sender.
+func TestPromotion_DeliversToEveryOfferedProvider(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		providers []string
+		want      map[string]int
+	}{
+		{"push and telegram", []string{model.ProviderWebPush, model.ProviderTelegram}, map[string]int{model.ProviderWebPush: 2, model.ProviderTelegram: 1}},
+		{"telegram only", []string{model.ProviderTelegram}, map[string]int{model.ProviderTelegram: 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newDispatchEnv(t)
+			e.svc = notification.NewService(notification.Deps{
+				Repo: e.repo, Destinations: e.tg.r, Users: e.users, Clock: e.clock,
+				Tx: e.db.TX, Accounts: e.names, Transactions: e.names, Recurring: e.names,
+			})
+			for _, p := range tc.providers {
+				e.svc.AddSenderForTest(&pushSender{provider: p})
+			}
+			if got := e.svc.Providers(); !slices.Equal(got, tc.providers) {
+				t.Fatalf("providers = %v, want %v", got, tc.providers)
+			}
+			e.connectDevice(model.ProviderWebPush, "https://push.example/phone")
+			e.connectDevice(model.ProviderWebPush, "https://push.example/laptop")
+			e.link()
+
+			e.shortOfRent()
+			n := e.promote()
+			got := map[string]int{}
+			for _, d := range e.deliveries(n.ID) {
+				got[d.Provider]++
+			}
+			if !maps.Equal(got, tc.want) {
+				t.Fatalf("deliveries per provider = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
