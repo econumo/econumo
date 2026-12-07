@@ -236,7 +236,8 @@ in `docs/full.env.example`.
 `--no-app-url` clear every user's approval of the app and revoke its grants in the same
 transaction: the next tap asks again with the new facts. Every other change (names, logo,
 paths) applies silently. The shell therefore never posts a code to an
-origin, or for an access, the user did not approve.
+origin, or for an access, the user did not approve. "Access" here means the whole
+permission snapshot: origin, `access` and `notifications` (see Hardening rules).
 
 ### Installed, initialized, uninstalled
 
@@ -277,8 +278,8 @@ origin, or for an access, the user did not approve.
   as scope, and the current `credentials_generation`; redirect URI is the manifest origin.
   Same lifetime and single use as today's codes.
 - The app redeems the code at `/oauth/token` with `redirect_uri` = its origin and its PKCE
-  verifier (plus its secret if it has one). The existing exchange runs unchanged and yields
-  a normal grant with a rotating refresh token.
+  verifier (plus its secret if it has one), and receives a normal grant with a rotating
+  refresh token. The exchange is extended deliberately, see Hardening rules.
 - A user's grants for one embeddable app coexist under the existing cap
   (`MaxGlobalGrantsPerUser`, least recently used retired), for user-installed apps too, so a
   browser-only app open on a phone and a desktop does not knock itself out. A server-backed
@@ -367,7 +368,7 @@ and a leased worker that delivers inside the user's time range).
 - **Sending.** `POST /api/v1/notification/send-app-notification`, called by the app with its
   own token (`read` or `write`; an explicit exception like `set-app-launcher`):
   `{id, text, path?, expiresAt?}`. `text` is plain, at most 200 characters. `path` is a
-  path inside the app, opened at `/apps/:appId/<path>`. `id` is the app's own key: sending
+  path inside the app, opened at `/apps/:appId?p=<path>`. `id` is the app's own key: sending
   the same id again replaces the text of a notification not yet dismissed and sends
   nothing twice. `POST clear-app-notification {id}` withdraws one (the event passed).
 - **Where it goes.** The same places as Econumo's own notifications, under the same user
@@ -413,8 +414,11 @@ and a leased worker that delivers inside the user's time range).
   identity that makes a repeat an update, timestamps, expiry) and keeps kind-specific
   facts apart from it: for a warning the account and payment, for an app the client, the
   app's id for the notification, the text and the path. Destinations, deliveries, the
-  worker, the time range and the `Sender` are used as they are, and the Inbox list route
-  returns both kinds.
+  worker's lease, the time range and the `Sender` are kept; the worker itself becomes
+  kind-aware (see Hardening rules). App notifications are listed by their own route,
+  `get-app-notification-list`; `get-notification-list` keeps returning low-balance
+  warnings only, because SPA bundles already loaded in browsers treat every item of that
+  list as a low-balance warning.
 - **Activity log.** Sends are recorded like any other app request ("Notification: sent").
 - **No content from Econumo's data** is added to the message by Econumo; the text is the
   app's own. The AI allowlist is not involved.
@@ -436,8 +440,9 @@ and a leased worker that delivers inside the user's time range).
 
 - Every route in the table except `set-app-launcher` accepts only a `session` token of
   scope `full`; a PAT or an OAuth token gets the frozen 401. `model.Principal` carries no
-  token kind, so the handler asks by token id, as `approve-authorization` already does
-  through `Credentials.IsTokenLive` (true only for a live session token). These routes are
+  token kind, so the handler asks by token id through the user feature's `IsLiveSession`
+  (NOT `IsTokenLive`, which is true for a personal token too), under the user row lock for
+  the routes that write an approval or mint a code. These routes are
   app-denied.
 - `issue-app-code` is sent WITHOUT an `Idempotency-Key`: it is not a retried write, a replay
   must return a code and not 409, and a key per call would fill `idempotency_keys`. It
@@ -450,7 +455,9 @@ and a leased worker that delivers inside the user's time range).
   and `set-app-launcher`
   join `ReadonlyAllowedPaths`
   unconditionally, so an expired trial keeps its apps and can still approve one. A `write`
-  token held for a readonly user is harmless: the middleware answers its POSTs with 402.
+  token held for a readonly user cannot write: every route in `ReadonlyAllowedPaths` is
+  app-denied (apart from the app's own launcher and notification routes), and the
+  middleware answers its other POSTs with 402.
   `preview-app`, `install-app` and `update-app` are ordinary writes (402 for readonly).
 - Per-user rate limits on `issue-app-code`, on `set-app-launcher` and on `preview-app` with `install-app` (own
   scopes).
@@ -489,12 +496,14 @@ and a leased worker that delivers inside the user's time range).
     stored in a user option; new apps go to the end. A dot never reorders.
   - Every launcher is Econumo's own component; nothing in it comes from the app but the
     name, the logo copy, the text and the dot Econumo computes.
-- **Page.** `/apps/:appId/*` renders, inside the normal layout, a slim Econumo header (the
+- **Page.** `/apps/:appId` renders, inside the normal layout, a slim Econumo header (the
   app's logo and name, a gear linking to its settings page; on phones also the usual back
-  arrow) and the frame filling the rest. The rest of the
-  path is passed to the app and kept in sync (see `route`), so reload, back and deep links
-  work. Without a valid approval, this route shows the approval screen.
-- **Settings.** `/settings/apps/:appId` renders the settings frame under a header that
+  arrow) and the frame filling the rest. The app's own path travels
+  in a query parameter (`/apps/:appId?p=<path>`), not in the URL path, because the service
+  worker does not serve the shell for paths that look like files; it is passed to the app
+  and kept in sync (see `route`), so reload, back and deep links work. Without a valid approval, this route shows the approval screen.
+- **Settings.** `/settings/apps/:appId` renders the settings frame (only with a valid
+  approval; without one, the header and the approval prompt) under a header that
   carries the app's name, its access in words, Uninstall and, for a user-installed app,
   Check for updates. An app with no settings surface gets the header alone. `/settings/apps`
   lists installed apps, then global apps the user uninstalled (with Install), and holds the
@@ -551,6 +560,126 @@ This goes in `docs/apps.md`.
 - An open frame's `launcher` message updates the row at once for this tab; it is not
   stored. The app is expected to push the same value.
 - Uninstall and a cleared approval drop the stored values.
+
+### Hardening rules (Codex review of 2026-12-07, against the code after #552)
+
+These take precedence over anything above that reads differently.
+
+**Permission snapshot.** The consent-bearing facts of a manifest are its origin, `access`
+and `notifications`. The install record stores the snapshot the user approved. Preview and
+install compare the whole snapshot; a refresh that changes any part of it invalidates
+approvals. Every check below is against the stored snapshot, never the live manifest.
+
+**Codes are bound to what was approved.**
+- `issue-app-code` takes the app id, the PKCE challenge and the origin of the frame the
+  shell is about to post to. It is refused unless that origin equals the approved one and
+  the approval is current. The shell drops a response that arrives after the frame was
+  unmounted or the user changed, so a stale tab cannot receive a code for a moved app.
+- A code row carries the approval it was issued under. The exchange refuses a code whose
+  approval is no longer current, so nothing issued before an invalidation can turn into a
+  grant after it.
+- Invalidating an approval (manifest change, uninstall, `app:disconnect`, `app:delete`,
+  reclaim, deactivate) deletes the user's outstanding codes for that client and revokes the
+  grants and tokens in one transaction, serialized against minting.
+- Lock order stays users before client. A manifest refresh that invalidates cannot simply
+  extend `UpdateGlobalApp`, which locks the client first: it follows `DisconnectApp`'s
+  protocol (collect the affected users, lock them in id order, then the client, re-read,
+  retry if the set grew), and the set now includes users who have an approval but no grant.
+
+**Exchange and scopes, extended on purpose.**
+- Grants of an embeddable client coexist under `MaxGlobalGrantsPerUser` whether or not the
+  client is global; an ordinary self-registered client keeps today's replacement.
+- The OAuth token insert accepts `write`; the gate that drops OAuth tokens when the OAuth
+  server is disabled recognises it; `write` never becomes a scope a personal token can
+  have; the redirect consent flow's scope selection is unchanged.
+
+**The write boundary is a reviewed table, default deny.** The plan contains the complete
+method-and-path table for Dmitry to read before the PR is marked ready. A route not in it
+is denied, and the guard requires every registered route, conditional ones included (the
+desktop routes the parity scanner skips today), to be classified exactly once. Denied
+without discussion, besides sign-in and security: anything that delegates or shares access
+(connections, account and budget access grants and invites), import credentials and
+provider setup (not only `ingest-*`), billing links, notification settings and channel
+controls, the analytics and AI privacy switches, every `authserver` and `oauth` route.
+
+**Notifications need the approved capability.** `send-app-notification` and
+`clear-app-notification` require a current approved install whose snapshot has
+notifications, for the token's own user and client; a grant from the redirect flow alone
+cannot notify. User and client always come from the token. Ids are namespaced by user and
+client. No destination or identity is ever taken from the request.
+
+**Notification details.**
+- Reusing an id: while a notification is waiting, a repeat updates it. After the user
+  dismissed it, the id stays dismissed until its expiry, so it cannot come back. After the
+  app withdrew it or it expired or was evicted, the id is free again.
+- Turning "Send notifications" off cancels that app's pending deliveries.
+- An external copy is attempted only until the earlier of the notification's expiry and the
+  dispatcher's existing 24-hour delivery lifetime.
+- The worker becomes kind-aware in the universal-table step: reconciliation, eligibility,
+  expiry and rendering are per kind (today reconciliation resolves every active row absent
+  from the payment projection, and dispatch renders a low-balance message unconditionally).
+  Kept as they are: lease fencing, destination and sender identity, the
+  delivery-before-notification lock order, and terminal outcomes for ambiguous sends.
+- The universal migration keeps every notification AND every delivery row with its id and
+  state, using the migrator's foreign-key-safe rebuild; an upgrade test seeds every state.
+  A lost delivery row would send a message twice.
+
+**Manifest and path limits.** Name at most 60 characters, description 200, translations
+only for the 11 known languages, the document at most 64 KB. Every path (manifest, `route`,
+`navigate`, a notification's `path`) starts with `/`, has no scheme, host, backslash, `..`
+segment or control character, and is at most 200 characters. The approval screen has the
+same protection against a click landing on a button that just appeared as the existing
+consent page.
+
+**Guarded fetching is shared infrastructure.** The SSRF-safe transport moves out of the
+SimpleFIN provider into `internal/infra` (a feature cannot import another feature), and is
+used for manifests, logos and every refresh. SimpleFIN's private-host override does not
+apply to apps.
+
+**Frontend and wire compatibility.**
+- `get-connected-app-list` keeps its shape: ids are grants. Grouping by app is done in the
+  SPA from additive fields (`clientId`, `isEmbeddable`).
+- The apps list lives under its own query root so it can be persisted for offline
+  launchers; the `authserver` root stays unpersisted, and codes and consent state are never
+  cached.
+- `issue-app-code` is exempt from the SPA's Idempotency-Key interceptor.
+
+**Activity log scope.**
+- REST: every request with an OAuth token, including those refused by the scope gate or
+  with 402; the auth middleware attributes them before its early returns. A request to an
+  app-denied or unclassified route is recorded as refused under a generic action.
+- MCP: tool calls only. Protocol traffic (initialize, list, prompts) is not activity. A
+  tool that answers with a tool-error result is `refused` even though HTTP says 200, so
+  the outcome comes from per-tool instrumentation, without changing tool schemas or
+  goldens.
+- A ceiling on requests per OAuth grant (own rate-limit scope, new variable in
+  `docs/full.env.example`, generous default) bounds the log's growth; there is no general
+  API throttle today. The purge runs on a timer, not as a side effect of token exchanges.
+
+**App developers' identity guidance (`docs/apps.md`).** A page can forge `init`, so a
+server-backed app must treat `issuer` as untrusted input: accept only a canonical https
+origin, refuse redirects and private addresses when it calls the issuer, and tie issuer,
+client id, verifier and the returned code to one authorization attempt.
+
+## Build order
+
+A stack of pull requests, each green in CI and safe to deploy alone, since `main` is
+production. Each goes through its own plan, plan review and agent review.
+
+1. **Platform backend.** Schema, guarded fetching, CLI, install lifecycle, the route
+   classification and its guard, session checks, codes and their invalidation, CORS.
+   Ships dark: `ECONUMO_APPS_USER_INSTALL` defaults OFF in this PR and no global app has a
+   manifest, so nothing is reachable. Existing OAuth behaviour and goldens unchanged.
+2. **Platform frontend.** Settings → Apps, the approval screen, launchers, the app page and
+   frame handshake, `docs/apps.md`. Turns the user-install default ON. No notification
+   switches, permission lines or dots yet.
+3. **Activity log.** Storage, attribution, REST and MCP instrumentation, the request
+   ceiling, the purge and the UI together.
+4. **Universal notifications table.** The migration and the kind-aware worker with
+   low-balance as its only kind. Existing JSON, goldens and delivery history unchanged.
+   No app rows, no send route.
+5. **Notifications from apps.** The manifest capability and its approval line, send and
+   clear, the Inbox section, the two switches, delivery, the dot.
 
 ### Rules of the repository
 
