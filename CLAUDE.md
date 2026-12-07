@@ -420,8 +420,9 @@ global app and prints its secret once. CLI-created users never get a trial.
   an additive `resourceId`. A non-2xx releases the key unless the handler pinned it
   (`reqctx.PinIdempotency`: create/update/delete-transaction, `set-limit`, accept-suggestion,
   create-account/category/label/payee/tag/currency/recurring, post-recurring, create-comment).
-  Creates never take an id from the body (the server mints it; a body `id` is ignored) and record
-  the new id for the replay's `resourceId`; onboarding steps, CSV import chunks and other
+  Those creates ignore a body `id` (the server mints it) and record the new id for the replay's
+  `resourceId` (create-budget, clone-budget, folder, envelope and import-rule creates still take
+  an entity id from the body); onboarding steps, CSV import chunks and other
   writes with no resource replay without one. Absent key = no guard (MCP, other clients).
 - **Errors** are rendered in the caller's language when they carry a catalogue code
   (`internal/shared/errs/codes.go`); code-less errors keep literal English.
