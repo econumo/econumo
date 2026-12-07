@@ -3053,7 +3053,8 @@
       "manifest_unavailable": "Econumo 无法加载此应用。请检查地址后重试。",
       "manifest_invalid": "此地址未提供有效的 Econumo 应用。",
       "manifest_changed": "自您查看后，此应用已更改。请重新查看。",
-      "too_many_apps": "已安装的应用数量已达上限。请卸载一个后再添加。"
+      "too_many_apps": "已安装的应用数量已达上限。请卸载一个后再添加。",
+      "app_busy": "此应用正在更新。请稍后重试。"
     },
     "oauth": {
       "provider_not_configured": "登录提供方未配置",

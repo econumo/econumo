@@ -34,11 +34,16 @@ const (
 type stubCreds struct {
 	issued     int
 	notSession bool
+	// onSession runs inside IsLiveSession with its context.
+	onSession func(ctx context.Context)
 }
 
 func (c *stubCreds) LockForOAuth(context.Context, vo.Id) (int64, error)      { return 0, nil }
 func (c *stubCreds) IsTokenLive(context.Context, vo.Id, vo.Id) (bool, error) { return true, nil }
-func (c *stubCreds) IsLiveSession(context.Context, vo.Id, vo.Id) (bool, error) {
+func (c *stubCreds) IsLiveSession(ctx context.Context, _, _ vo.Id) (bool, error) {
+	if c.onSession != nil {
+		c.onSession(ctx)
+	}
 	return !c.notSession, nil
 }
 func (c *stubCreds) RevokeOAuthGrantTokens(context.Context, vo.Id) error { return nil }
@@ -325,5 +330,39 @@ func TestSetAppLauncher_SessionRefused(t *testing.T) {
 	status, env := h.do(t, "POST", "/api/v1/authserver/set-app-launcher", h.user, map[string]any{"text": "Hi"})
 	if status != 401 || env.Message != "Invalid access token" {
 		t.Fatalf("%d %s", status, env.raw)
+	}
+}
+
+// An uninstall that keeps finding the app made global or not global again
+// under the locks gives up with a refusal the user can retry, not a 500.
+func TestUninstallApp_BusyIsCoded(t *testing.T) {
+	h := newHarness(t, appURL)
+	ctx := context.Background()
+	owner := vo.MustParseId(h.user)
+	now := time.Now().UTC()
+	client := model.OAuthClient{ID: vo.NewId(), Name: "Busy", RedirectURIs: []string{"https://busy.example.test"}, CreatedAt: now,
+		LastUsedAt: &now, OwnerUserID: &owner}
+	repo := authrepo.NewRepo(h.db.Engine, h.db.TX)
+	if err := repo.InsertClient(ctx, &client); err != nil {
+		t.Fatal(err)
+	}
+	app := model.OAuthClientApp{Origin: "https://busy.example.test", FetchedAt: now,
+		Manifest: model.AppManifest{Version: 1, Name: "Busy", Access: model.TokenScopeRead, Page: "/"}}
+	if _, err := repo.SetClientApp(ctx, client.ID, app, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	// Every session check flips the flag; the one under the locks is rolled
+	// back with its attempt, so each attempt sees it flipped.
+	h.creds.onSession = func(ctx context.Context) {
+		if _, err := h.db.TX.Querier(ctx).ExecContext(ctx, "UPDATE oauth_clients SET is_global = NOT is_global WHERE id = ?", client.ID.String()); err != nil {
+			t.Error(err)
+		}
+	}
+	status, env := h.do(t, "POST", "/api/v1/authserver/uninstall-app", h.user, map[string]any{"id": client.ID.String()})
+	if status != 400 || env.Message != "This app is being updated. Try again in a moment." || !strings.Contains(string(env.raw), `"code"`) {
+		t.Fatalf("%d %s", status, env.raw)
+	}
+	if _, err := repo.GetClient(ctx, client.ID); err != nil {
+		t.Fatalf("the app is gone: %v", err)
 	}
 }

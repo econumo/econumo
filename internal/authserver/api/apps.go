@@ -2,14 +2,25 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
+	"github.com/econumo/econumo/internal/authserver"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/web/endpoint"
 	"github.com/econumo/econumo/internal/web/middleware"
 )
+
+// appBusy turns an app change that kept losing races into a refusal the user
+// can retry; the CLI keeps the plain error.
+func appBusy(err error) error {
+	if errors.Is(err, authserver.ErrAppBusy) {
+		return &errs.ValidationError{Msg: "This app is being updated. Try again in a moment.", MsgCode: errs.CodeAuthServerAppBusy}
+	}
+	return err
+}
 
 func tokenID(ctx context.Context) vo.Id {
 	id, _ := middleware.TokenIDFromCtx(ctx)
@@ -96,7 +107,8 @@ func (h *Handlers) InstallApp(w http.ResponseWriter, r *http.Request) {
 // @Router      /api/v1/authserver/update-app [post]
 func (h *Handlers) UpdateApp(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.AppIDRequest) (model.AppView, error) {
-		return h.svc.UpdateUserApp(ctx, userID, tokenID(ctx), req)
+		v, err := h.svc.UpdateUserApp(ctx, userID, tokenID(ctx), req)
+		return v, appBusy(err)
 	})
 }
 
@@ -116,7 +128,8 @@ func (h *Handlers) UpdateApp(w http.ResponseWriter, r *http.Request) {
 // @Router      /api/v1/authserver/uninstall-app [post]
 func (h *Handlers) UninstallApp(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.AppIDRequest) (model.AppEmptyResult, error) {
-		return h.svc.UninstallApp(ctx, userID, tokenID(ctx), req)
+		v, err := h.svc.UninstallApp(ctx, userID, tokenID(ctx), req)
+		return v, appBusy(err)
 	})
 }
 

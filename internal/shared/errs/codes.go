@@ -174,6 +174,7 @@ const (
 	CodeAuthServerManifestInvalid     = "authserver.manifest_invalid"
 	CodeAuthServerManifestChanged     = "authserver.manifest_changed"
 	CodeAuthServerTooManyApps         = "authserver.too_many_apps"
+	CodeAuthServerAppBusy             = "authserver.app_busy"
 
 	CodeNotificationTelegramUnavailable = "notification.telegram_unavailable"
 	CodeNotificationSessionRequired     = "notification.session_required"
@@ -335,6 +336,7 @@ var AllCodes = []string{
 	CodeAuthServerManifestInvalid,
 	CodeAuthServerManifestChanged,
 	CodeAuthServerTooManyApps,
+	CodeAuthServerAppBusy,
 
 	CodeDebtPaymentsDontCover,
 	CodeDebtElementNotEligible,

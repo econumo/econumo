@@ -3053,7 +3053,8 @@
       "manifest_unavailable": "Econumo konnte diese App nicht laden. Prüfen Sie die Adresse und versuchen Sie es erneut.",
       "manifest_invalid": "Unter dieser Adresse ist keine gültige Econumo-App verfügbar.",
       "manifest_changed": "Die App hat sich geändert, seit Sie sie angesehen haben. Prüfen Sie sie erneut.",
-      "too_many_apps": "Sie haben die Höchstzahl installierter Apps erreicht. Deinstallieren Sie eine, um eine weitere hinzuzufügen."
+      "too_many_apps": "Sie haben die Höchstzahl installierter Apps erreicht. Deinstallieren Sie eine, um eine weitere hinzuzufügen.",
+      "app_busy": "Diese App wird gerade aktualisiert. Versuchen Sie es gleich noch einmal."
     },
     "oauth": {
       "provider_not_configured": "Der Anbieter für die Anmeldung ist nicht konfiguriert",
