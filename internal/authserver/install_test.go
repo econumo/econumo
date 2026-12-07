@@ -42,13 +42,27 @@ func (f *fakeOrderStore) SetAppOrder(_ context.Context, userID vo.Id, ids []stri
 type countingLimiter struct {
 	err   error
 	calls []string
+	seq   []string
 }
 
 func (l *countingLimiter) Allow(_ context.Context, scope, key string) error {
 	l.calls = append(l.calls, scope+":"+key)
+	l.seq = append(l.seq, "allow "+scope+":"+key)
 	return l.err
 }
-func (l *countingLimiter) Reserve(string, string) error { return nil }
+func (l *countingLimiter) Reserve(scope, key string) error {
+	l.seq = append(l.seq, "reserve "+scope+":"+key)
+	return nil
+}
+
+// allowedAndReserved fails unless the limiter was read once and then charged
+// once, both under key.
+func (l *countingLimiter) allowedAndReserved(t *testing.T, key string) {
+	t.Helper()
+	if want := []string{"allow " + key, "reserve " + key}; !slices.Equal(l.seq, want) {
+		t.Fatalf("limiter calls %v, want %v", l.seq, want)
+	}
+}
 
 type appsFixture struct {
 	s     *Service

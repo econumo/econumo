@@ -64,6 +64,17 @@ func TestSetAppLauncher_OtherUsersInstallUntouched(t *testing.T) {
 	}
 }
 
+func TestSetAppLauncher_ChargesTheRateLimit(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.approvedNotes(t)
+	l := &countingLimiter{}
+	a.s.limiter = l
+	if _, err := a.s.SetAppLauncher(ctx, a.user, notes, model.SetAppLauncherRequest{Text: "Hi"}); err != nil {
+		t.Fatal(err)
+	}
+	l.allowedAndReserved(t, RateScopeAppLauncher+":"+a.user.String()+":"+notes.String())
+}
+
 func TestSetAppLauncher_RateLimited(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.approvedNotes(t)

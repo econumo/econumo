@@ -188,6 +188,17 @@ func TestIssueAppCode_ReplayIssuesAnotherCode(t *testing.T) {
 	}
 }
 
+func TestIssueAppCode_ChargesTheRateLimit(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.approvedNotes(t)
+	l := &countingLimiter{}
+	a.s.limiter = l
+	if _, err := a.s.IssueAppCode(ctx, a.user, session, appCodeReq(notes, notesOrigin)); err != nil {
+		t.Fatal(err)
+	}
+	l.allowedAndReserved(t, RateScopeAppCode+":"+a.user.String())
+}
+
 func TestIssueAppCode_RateLimited(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.approvedNotes(t)
