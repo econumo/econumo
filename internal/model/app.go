@@ -191,7 +191,11 @@ func ValidAppPath(p string) bool {
 		path = path[:i]
 	}
 	unescaped, err := url.PathUnescape(path)
-	if err != nil {
+	if err != nil || strings.ContainsFunc(unescaped, isAppInvisible) {
+		return false
+	}
+	// A server or proxy that decodes once more would turn %252e%252e into "..".
+	if twice, err := url.PathUnescape(unescaped); err == nil && hasDotDotSegment(twice) {
 		return false
 	}
 	return !hasDotDotSegment(path) && !hasDotDotSegment(unescaped) && !strings.Contains(unescaped, `\`)

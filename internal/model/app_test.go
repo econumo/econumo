@@ -156,14 +156,14 @@ func TestCleanAppText(t *testing.T) {
 }
 
 func TestValidAppPath(t *testing.T) {
-	ok := []string{"/", "/embed", "/embed?x=1#y", "/a/b.c/d", "/embed?next=/a/../b"}
+	ok := []string{"/", "/embed", "/embed?x=1#y", "/a/b.c/d", "/embed?next=/a/../b", "/a%20b", "/100%25"}
 	for _, p := range ok {
 		if !ValidAppPath(p) {
 			t.Errorf("ValidAppPath(%q) = false, want true", p)
 		}
 	}
 	bad := []string{"", "x", "//h", "/..", "/a/..", "/../a", "/\\", "/a\tb", "/a‮b", "/%2E%2E", "/a/%2e%2e/b",
-		"/a%zz", "https://h.test/x", "/" + strings.Repeat("a", AppPathMax)}
+		"/a%zz", "https://h.test/x", "/%00", "/a%E2%80%AEb", "/%252e%252e/x", "/a/%252E%252E", "/" + strings.Repeat("a", AppPathMax)}
 	for _, p := range bad {
 		if ValidAppPath(p) {
 			t.Errorf("ValidAppPath(%q) = true, want false", p)
