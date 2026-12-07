@@ -14,6 +14,8 @@ var (
 	emptyBrackets  = regexp.MustCompile(`[(\[][^\p{L}\p{Nd}()\[\]]*[)\]]`)
 	decimalNumber  = regexp.MustCompile(`\p{Nd}[\p{Nd}.,]*[.,]\p{Nd}+`)
 	longDigitRun   = regexp.MustCompile(`\p{Nd}{4,}`)
+	cjkDate        = regexp.MustCompile(`\p{Nd}{2,4}\s*年|\p{Nd}{1,2}\s*月(?:\s*\p{Nd}{1,2}\s*[日号])?|\p{Nd}{1,2}\s*[日号]`)
+	numberToken    = regexp.MustCompile(`(?i)^[#№(]?\p{Nd}+(?:st|nd|rd|th|er|e|º|ª)?[.,:;)]?$`)
 	currencyAmount = regexp.MustCompile(`(?i)\p{Sc}\s*` + amountNumber + `|` + amountNumber + `\s*\p{Sc}|\b(?:` + currencyCodes + `)\s*` + amountNumber + `|` + amountNumber + `\s*(?:` + currencyCodes + `)\b`)
 )
 
@@ -36,16 +38,20 @@ const currencyCodes = `ADP|AED|AFN|ALL|AMD|ANG|AOA|ARA|ARS|ATS|AUD|AWG|AZN|BAM|B
 	`ZWG|ZWL`
 
 // merchantText is the only part of a file row that may leave the server for
-// the AI: the description with amounts (a decimal number, or any number next
-// to a currency symbol or code), emails and long digit runs (card and account
-// numbers) removed, so what remains reads as a merchant name.
+// the AI: the description with amounts (any number standing on its own, a
+// decimal number, a number next to a currency symbol or code), dates (numeric,
+// or a month name next to a number), emails and digit runs (card and account
+// numbers) removed, so what remains reads as a merchant name. A number joined
+// to letters ("7-Eleven", "A1") stays: it is part of a name.
 func merchantText(s string) string {
 	// emails and dates go first, whole: a number inside one ("john@usd5.com")
 	// must not be cut out and leave the rest behind
 	s = emailAddress.ReplaceAllString(s, " ")
 	s = isoDate.ReplaceAllString(s, " ")
+	s = cjkDate.ReplaceAllString(s, " ")
 	s = trailingAmount.ReplaceAllString(s, "")
 	s = currencyAmount.ReplaceAllString(s, " ")
+	s = dropNumbersAndDates(s)
 	s = decimalNumber.ReplaceAllString(s, " ")
 	s = longDigitRun.ReplaceAllString(s, " ")
 	s = emptyBrackets.ReplaceAllString(s, " ")
@@ -55,3 +61,66 @@ func merchantText(s string) string {
 	}
 	return s
 }
+
+// dropNumbersAndDates removes every word that is only a number ("50", "#12",
+// "6th", "26.") and every month name next to one ("Nov 26", "6 декабря",
+// "December 6, 2026"): an amount or a date never reaches the AI, even without
+// a currency or a year next to it.
+func dropNumbersAndDates(s string) string {
+	words := strings.Fields(s)
+	drop := make([]bool, len(words))
+	number := func(i int) bool { return i >= 0 && i < len(words) && numberToken.MatchString(words[i]) }
+	connector := func(i int) bool { return i >= 0 && i < len(words) && dateConnectors[strings.ToLower(words[i])] }
+	for i, w := range words {
+		if number(i) {
+			drop[i] = true
+			continue
+		}
+		if !monthNames[strings.ToLower(strings.Trim(w, ".,;:()"))] {
+			continue
+		}
+		// "6 de diciembre de 2026": a connector between the month and its number goes with them
+		for _, side := range []int{-1, 1} {
+			if number(i + side) {
+				drop[i] = true
+			} else if connector(i+side) && number(i+2*side) {
+				drop[i], drop[i+side] = true, true
+			}
+		}
+	}
+	kept := words[:0:0]
+	for i, w := range words {
+		if !drop[i] {
+			kept = append(kept, w)
+		}
+	}
+	return strings.Join(kept, " ")
+}
+
+// dateConnectors join a day or year to its month name ("6 de diciembre", "6 of May").
+var dateConnectors = map[string]bool{"de": true, "del": true, "di": true, "du": true, "of": true}
+
+// monthNames are the month names and their usual short forms in the app's
+// languages (CJK dates are matched by cjkDate), lower-cased; Polish, Russian
+// and Ukrainian also in the genitive a date uses.
+var monthNames = func() map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(`
+		jan feb mar apr may jun jul aug sep sept oct nov dec
+		january february march april june july august september october november december
+		januar jän jänner februar märz mai juni juli oktober okt dezember dez
+		enero ene febrero marzo abril abr mayo junio julio agosto ago septiembre setiembre octubre noviembre diciembre dic
+		janvier janv février fevrier févr fevr mars avril avr juin juillet juil août aout septembre octobre novembre décembre decembre déc
+		gennaio gen febbraio aprile maggio mag giugno giu luglio lug settembre set ottobre ott dicembre
+		januari februari maart mrt mei augustus
+		styczeń stycznia sty luty lutego lut marzec marca kwiecień kwietnia kwi maj maja czerwiec czerwca cze lipiec lipca lip
+		sierpień sierpnia sie wrzesień września wrz październik października paź listopad listopada lis grudzień grudnia gru
+		janeiro fevereiro fev março marco maio junho julho setembro outubro out novembro dezembro
+		январь января янв февраль февраля фев март марта апрель апреля май мая июнь июня июн июль июля июл
+		август августа авг сентябрь сентября сен сент октябрь октября окт ноябрь ноября ноя декабрь декабря дек
+		січень січня січ лютий лютого лют березень березня бер квітень квітня кві травень травня тра червень червня чер
+		липень липня лип серпень серпня сер вересень вересня вер жовтень жовтня жов листопада грудень грудня`) {
+		m[w] = true
+	}
+	return m
+}()

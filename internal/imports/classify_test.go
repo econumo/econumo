@@ -587,13 +587,13 @@ func classifyCaseNewCategoryReused(t *testing.T) {
 	h.entities.categories[uid] = append(h.entities.categories[uid], model.ImportNamed{ID: old, Name: "Old stuff", OwnerID: userA, Archived: true})
 	var rows []model.ClassifyRowInput
 	for i := 1; i <= 101; i++ {
-		rows = append(rows, expenseRow(fmt.Sprint(i), fmt.Sprintf("Shop %d", i)))
+		rows = append(rows, expenseRow(fmt.Sprint(i), named("Shop", i)))
 	}
-	f.answers["expense:Shop 1"] = fileAns{newCat: "Health"}
-	f.answers["expense:Shop 2"] = fileAns{newCat: " health "}
-	f.answers["expense:Shop 3"] = fileAns{newCat: "old  STUFF"}
-	f.answers["expense:Shop 4"] = fileAns{newCat: "coffee"}
-	f.answers["expense:Shop 101"] = fileAns{cat: "Health"}
+	f.answers["expense:"+named("Shop", 1)] = fileAns{newCat: "Health"}
+	f.answers["expense:"+named("Shop", 2)] = fileAns{newCat: " health "}
+	f.answers["expense:"+named("Shop", 3)] = fileAns{newCat: "old  STUFF"}
+	f.answers["expense:"+named("Shop", 4)] = fileAns{newCat: "coffee"}
+	f.answers["expense:"+named("Shop", 101)] = fileAns{cat: "Health"}
 	res := classifyWith(t, h, userA, nil, model.ClassifyOptions{AICategories: true, NewCategories: true}, rows...)
 	for _, i := range []int{0, 1, 100} {
 		if c := res.Rows[i].Category; c == nil || c.ID != nil || c.Name != "Health" || !c.IsNew {
@@ -882,9 +882,9 @@ func classifyCaseMerchantCap(t *testing.T) {
 	seedVocab(h, userA)
 	var rows []model.ClassifyRowInput
 	for i := 1; i <= 301; i++ {
-		rows = append(rows, expenseRow(fmt.Sprint(i), fmt.Sprintf("Shop %d", i)))
+		rows = append(rows, expenseRow(fmt.Sprint(i), named("Shop", i)))
 	}
-	rows = append(rows, expenseRow("again", "SHOP 301"), incomeRow("income", "shop 1"), expenseRow("blank", "123456"))
+	rows = append(rows, expenseRow("again", strings.ToUpper(named("Shop", 301))), incomeRow("income", strings.ToLower(named("Shop", 1))), expenseRow("blank", "123456"))
 	res := classifyWith(t, h, userA, nil, aiCategories, rows...)
 	if res.AICapped != 2 || res.AISkipped != "" {
 		t.Fatalf("aiCapped = %d, aiSkipped = %q", res.AICapped, res.AISkipped)
@@ -901,7 +901,7 @@ func classifyCaseMerchantCap(t *testing.T) {
 			t.Errorf("a call carries %d merchants", len(p.Rows))
 		}
 		for _, r := range p.Rows {
-			if strings.EqualFold(r.Text, "Shop 301") {
+			if strings.EqualFold(r.Text, named("Shop", 301)) {
 				t.Error("a merchant beyond the cap reached the AI")
 			}
 		}
@@ -971,7 +971,7 @@ func classifyCaseRunBudget(t *testing.T) {
 	// chunks of more than ten merchants; nothing is answered, so each asks again
 	var rows []model.ClassifyRowInput
 	for i := range 11 {
-		rows = append(rows, expenseRow(fmt.Sprint(i), fmt.Sprintf("Shop %d", i)))
+		rows = append(rows, expenseRow(fmt.Sprint(i), named("Shop", i)))
 	}
 	for i := 0; i < 5; i++ {
 		classifyWith(t, h, userA, nil, aiCategories, rows...)
@@ -1022,7 +1022,7 @@ func classifyCaseCappedOnlyWhenAIRan(t *testing.T) {
 	seedVocab(h, userA)
 	var rows []model.ClassifyRowInput
 	for i := 1; i <= 302; i++ {
-		rows = append(rows, expenseRow(fmt.Sprint(i), fmt.Sprintf("Shop %d", i)))
+		rows = append(rows, expenseRow(fmt.Sprint(i), named("Shop", i)))
 	}
 	h.withClassifyLimiter(denyScope(imports.RateScopeClassify), f, facts)
 	if res := classifyWith(t, h, userA, nil, aiCategories, rows...); res.AISkipped != "limited" || res.AICapped != 0 {
@@ -1170,7 +1170,7 @@ func classifyCaseRunAnswersTakeNoPlaceUnderTheCap(t *testing.T) {
 	classifyWith(t, h, userA, nil, aiCategories, expenseRow("a", "Shop A"))
 	var rows []model.ClassifyRowInput
 	for i := range 300 {
-		rows = append(rows, expenseRow(fmt.Sprint(i), fmt.Sprintf("New %d", i)))
+		rows = append(rows, expenseRow(fmt.Sprint(i), named("New", i)))
 	}
 	rows = append(rows, expenseRow("late", "SHOP A"))
 	res := classifyWith(t, h, userA, nil, aiCategories, rows...)
@@ -1211,7 +1211,7 @@ func classifyCaseSmallAsksCannotAmplify(t *testing.T) {
 	// new rows one by one: the count's provider-call budget runs out and the run counts again
 	before := reserved()
 	for i := range 13 {
-		classifyRun(t, h, userA, nil, "0b000000-0000-0000-0000-00000000000b", aiCategories, expenseRow(fmt.Sprint(i), fmt.Sprintf("Fresh %d", i)))
+		classifyRun(t, h, userA, nil, "0b000000-0000-0000-0000-00000000000b", aiCategories, expenseRow(fmt.Sprint(i), named("Fresh", i)))
 	}
 	if reserved()-before != 2 {
 		t.Fatalf("13 single new rows: %d counts, want 2 (12 calls per count)", reserved()-before)
@@ -1294,4 +1294,14 @@ func classifySetup(t *testing.T) *harness {
 	h.svc = imports.NewService(repo, h.accounts, h.conv, h.txns, h.txns, h.entities, nil, db.TX, clock{now}, imports.DefaultMatcherConfig())
 	registerParsers(h.svc)
 	return h
+}
+
+// named is a merchant text unique per i without a number in it: the merchant
+// text drops numbers standing on their own ("Shop 12" would read "Shop").
+func named(prefix string, i int) string {
+	var b []byte
+	for n := i + 1; n > 0; n = (n - 1) / 26 {
+		b = append([]byte{byte('a' + (n-1)%26)}, b...)
+	}
+	return prefix + " " + string(b)
 }
