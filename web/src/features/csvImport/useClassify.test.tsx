@@ -438,6 +438,28 @@ describe('useClassify', () => {
     await waitFor(() => expect(aborted).toBe(true))
   })
 
+  it('a chunk that fails keeps the earlier chunks’ answers; Retry asks only for the rest, under the same run', async () => {
+    const lines = Array.from({ length: 501 }, (_, i) => `2026-01-02,-1.00,Shop ${i},m`).join('\n')
+    const file = parseCsvText(`Date,Amount,Details,Memo\n${lines}\n`)
+    let n = 0
+    const seen = recordRequests((req) => {
+      n++
+      return n === 2 ? HttpResponse.json({ success: false, message: 'boom', code: 0 }, { status: 500 }) : ok(resultOf(req))
+    })
+    const hook = render({ file })
+    await waitFor(() => expect(hook.result.current.status).toBe('failed'))
+    expect(hook.result.current.data?.byKey.size).toBe(500)
+    expect(hook.result.current.data?.byKey.get('0')?.category?.name).toBe('Shop 0')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(seen).toHaveLength(2)
+    act(() => hook.result.current.retry())
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    expect(seen).toHaveLength(3)
+    expect(seen[2].rows.map((r) => r.text)).toEqual(['Shop 500'])
+    expect(seen[2].runId).toBe(seen[0].runId)
+    expect(hook.result.current.data?.byKey.size).toBe(501)
+  })
+
   it('leaving Check mid-run and coming back starts no new run', async () => {
     let release: () => void = () => {}
     const seen = recordRequests((req) => new Promise((resolve) => (release = () => resolve(ok(resultOf(req))))))

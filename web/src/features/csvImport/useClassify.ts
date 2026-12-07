@@ -147,12 +147,14 @@ export function useClassify(
         }
       } catch {
         if (controller.signal.aborted) return
-        // under the rows as they are now: a row fixed meanwhile must not leave Check waiting for a run that ended
+        // a request lost to going offline is no failure: it is asked again once back online. Otherwise
+        // the run is failed for the rows still unanswered, as they are now (a row fixed meanwhile must
+        // not leave Check waiting for a run that ended); the chunks that came back keep their answers
         if (!latest.current.paused) {
-          setFailure({ ...target, delta: latest.current.delta })
-          return
+          const now = latest.current
+          const rest = now.pending.filter((row) => landed.get(row.key) !== now.inputs.get(row.key))
+          setFailure({ ...target, delta: JSON.stringify(rest) })
         }
-        // a request lost to going offline is no failure: it is asked again once back online
       } finally {
         if (running.current?.controller === controller) running.current = null
         setInFlight((cur) => (cur?.controller === controller ? null : cur))
@@ -166,9 +168,11 @@ export function useClassify(
       })
     }
     void go()
-  }, [base, delta, paused])
+  }, [base, delta, paused, failure])
 
-  const retry = useMemo(() => () => setAttempt((n) => n + 1), [])
+  // a run failed partway asks again only for its unanswered rows, under the same run; otherwise Retry is a new run
+  const partial = failure !== null && sameBase(failure, base) && failure.delta === delta && ans !== null
+  const retry = useMemo(() => (partial ? () => setFailure(null) : () => setAttempt((n) => n + 1)), [partial])
   const data = useMemo(() => {
     if (!ans) return undefined
     const byKey = new Map([...ans.data.byKey].filter(([key]) => inputs.has(key) && ans.inputs.get(key) === inputs.get(key)))
