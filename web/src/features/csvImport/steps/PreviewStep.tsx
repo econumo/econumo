@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils'
 import { formatDay, formatShortDay, formatSigned, useAccountView, type AccountView } from '../accountView'
 import { parseAmountCell, type DecimalSeparator } from '../amounts'
 import { filledCounts } from '../classify'
-import { compactFix, prepareRows, summarize, withoutEdits, type PreparedRow, type RowEdit, type RowFix } from '../prepare'
+import { compactFix, prepareRows, summarize, type PreparedRow, type RowEdit, type RowFix } from '../prepare'
 import { draftOfRow, mergeRowEdit, ownNames, proposedNames, type EditLists } from '../rowEdit'
 import { goesToImportAccount, nameKey, writableAccounts, type LoadedWizardState, type StepBodyProps } from '../wizard'
 import { useNameResolution, useRowOwner, type NameInFile, type ResolvedNames } from '../ownerLists'
@@ -495,11 +495,15 @@ function RowEditor({ row, rows, resolution, state, ownerOf, keepLabel, homeAccou
     const homeId = homeAccountId(home)
     const { labelsSeparator } = state.answers.extras
     // the row as it reads without its edit: what a field saved back to its own value is compared with
-    const unedited = edit ? withoutEdits(new Map([[row.fileRow, fix as RowFix]])) : null
-    const baseRow = unedited
-      ? (prepareRows(state.file, state.answers, new Map([...state.fixes, ...unedited]), state.classify?.overlay).find((r) => r.fileRow === row.fileRow) ?? row)
-      : row
-    const base = unedited ? draftOfRow(baseRow, ownNames(baseRow, labelsSeparator), ownerOf(baseRow).ownerId, lists) : initial
+    let base = initial
+    if (edit && fix !== undefined && fix !== 'skip') {
+      const baseFixes = new Map(state.fixes)
+      const rest = compactFix({ ...fix, edit: undefined })
+      if (rest === undefined) baseFixes.delete(row.fileRow)
+      else baseFixes.set(row.fileRow, rest)
+      const baseRow = prepareRows(state.file, state.answers, baseFixes, state.classify?.overlay).find((r) => r.fileRow === row.fileRow) ?? row
+      base = draftOfRow(baseRow, ownNames(baseRow, labelsSeparator), ownerOf(baseRow).ownerId, lists)
+    }
     return {
       initial,
       accounts: writableAccounts(accounts, user?.id),
@@ -524,10 +528,11 @@ function RowEditor({ row, rows, resolution, state, ownerOf, keepLabel, homeAccou
         : undefined,
     }
   })
-  // the row is no longer one that will be imported (an answer changed under it): nothing to edit
+  // the row is no longer one that will be imported (an answer or a rule's answer changed under it): nothing to edit
+  const gone = !draft || !row
   useEffect(() => {
-    if (!draft) onDone()
-  }, [draft, onDone])
-  if (!draft) return null
+    if (gone) onDone()
+  }, [gone, onDone])
+  if (gone) return null
   return <TransactionForm params={{}} onDone={onDone} draft={draft} />
 }

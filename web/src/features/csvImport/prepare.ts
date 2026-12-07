@@ -333,6 +333,9 @@ function applyEdit(row: PreparedRow, edit: RowEdit, labelsSeparator: string) {
   if (edit.description !== undefined) row.description = edit.description
   if ((edit.type !== undefined || edit.amount !== undefined) && row.amount !== null) {
     const magnitude = edit.amount ?? abs(row.amount)
+    // An amount of 0 has no type: it is stored as income whatever the edit says. The editor refuses a
+    // type change at 0, so this is only a row whose cell an answer changed to 0 after it was edited;
+    // its category then has to be of the income kind, like any other 0 row's.
     row.amount = (edit.type ?? before) === 'expense' && !isZero(magnitude) ? `-${magnitude}` : magnitude
   }
   const after = kindOf(row.amount)

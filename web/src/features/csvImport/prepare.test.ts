@@ -551,6 +551,12 @@ describe('row edits', () => {
     expect(prepareRows(file, answers(), undone, rules)[0]).toEqual(prepareRows(file, answers(), noFixes, rules)[0])
   })
 
+  it('a row of 0 stays income whatever type its edit holds, with an income category only', () => {
+    const zero = parseCsvText('Datum;Betrag;Text\n04.03.2026;0;Fee\n')
+    const [row] = prepareRows(zero, answers(), editOf({ type: 'expense', category: { id: 'c7', name: 'Fees', kind: 'expense' } }))
+    expect(row).toMatchObject({ amount: '0', category: '', edited: true })
+  })
+
   it('reads the signed amount from the type and the magnitude, and a new day keeps the row time', () => {
     const timed = parseCsvText('Datum;Betrag;Text\n04.03.2026 14:05;-4,50;Kaffee\n')
     const at = (edit: RowEdit) => prepareRows(timed, answers(), editOf(edit))[0]
