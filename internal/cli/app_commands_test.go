@@ -636,12 +636,17 @@ func TestAppUpdateRefreshAndNoAppURL(t *testing.T) {
 		t.Fatalf("audit line: %s", logs.String())
 	}
 
-	if code, _, stderr := runApp(t, "app:update", id, "--no-app-url"); code != 0 {
-		t.Fatalf("--no-app-url = %d %q", code, stderr)
+	code, stdout, stderr := runApp(t, "app:update", id, "--no-app-url")
+	if code != 0 || !strings.Contains(stdout, "approvals and connections were revoked") {
+		t.Fatalf("--no-app-url = %d %q %q", code, stdout, stderr)
 	}
 	_, stdout, _ = runApp(t, "app:show", id)
 	if !strings.Contains(stdout, "Embeddable: no") {
 		t.Fatalf("app:show:\n%s", stdout)
+	}
+	code, stdout, stderr = runApp(t, "app:update", id, "--no-app-url")
+	if code != 0 || !strings.Contains(stdout, "has no app URL") || strings.Contains(stdout, "revoked") {
+		t.Fatalf("second --no-app-url = %d %q %q", code, stdout, stderr)
 	}
 	if code, _, stderr := runApp(t, "app:update", id, "--refresh", "--no-app-url"); code != 1 || !strings.Contains(stderr, "app:update") {
 		t.Fatalf("two app options = %d %q", code, stderr)
@@ -681,5 +686,30 @@ func TestAppListShowsOriginColumns(t *testing.T) {
 		if f[0] == id && (!strings.Contains(l, origin) || !strings.Contains(l, " write ") || f[len(f)-1] != "0") {
 			t.Fatalf("embeddable row: %q", l)
 		}
+	}
+}
+
+func TestAppUpdateInvalidNameChangesNothing(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	origin, _ := serveManifest(t, "Notes")
+	other, _ := serveManifest(t, "Other")
+	_, stdout, _ := runApp(t, "app:register", "Notes", "--app-url", origin)
+	id := clientID(t, stdout)
+	row := func() string {
+		var name, uris, appOrigin string
+		if err := db.QueryRow(`SELECT name, redirect_uris, app_origin FROM oauth_clients WHERE id = ?`, id).Scan(&name, &uris, &appOrigin); err != nil {
+			t.Fatal(err)
+		}
+		return name + "|" + uris + "|" + appOrigin
+	}
+	before := row()
+	if code, _, _ := runApp(t, "app:update", id, "--app-url", other, "--name", strings.Repeat("a", 101)); code != 1 {
+		t.Fatalf("invalid name = %d", code)
+	}
+	if code, _, _ := runApp(t, "app:update", id, "--app-url", other, "--redirect-uri", "http://example.com/cb"); code != 1 {
+		t.Fatalf("invalid redirect URI = %d", code)
+	}
+	if got := row(); got != before {
+		t.Fatalf("a refused update changed the row: %s -> %s", before, got)
 	}
 }

@@ -223,8 +223,9 @@ func runAppShow(ctx context.Context, c *container, args []string) error {
 	return w.Flush()
 }
 
-// runAppUpdate changes the app URL first, so that a fetch that fails leaves
-// the name and redirect URIs untouched too.
+// runAppUpdate validates every argument before changing anything, and changes
+// the app URL first, so that a fetch that fails leaves the name and redirect
+// URIs untouched too.
 func runAppUpdate(ctx context.Context, c *container, args []string) error {
 	pos, flags, err := parseAppArgs(args, []string{"no-app-url", "refresh"}, []string{"name", "redirect-uri", "app-url"})
 	if err != nil {
@@ -245,44 +246,53 @@ func runAppUpdate(ctx context.Context, c *container, args []string) error {
 	if err != nil {
 		return err
 	}
+	var name *string
+	if len(names) == 1 {
+		name = &names[0]
+	}
+	if setURL {
+		origin, err := model.NormalizeAppOrigin(appURLs[0])
+		if err != nil {
+			return err
+		}
+		// The app's origin stays among the redirect URIs the operator lists.
+		if len(uris) > 0 && !slices.Contains(uris, origin) {
+			uris = append(uris, origin)
+		}
+	}
+	if err := appauthserver.ValidateGlobalAppUpdate(name, uris); err != nil {
+		return err
+	}
 	attrs := []any{"client_id", id.String()}
-	changed := false
+	revoked, wasEmbeddable := false, true
 	switch {
 	case setURL:
-		err = c.apps.SetAppURL(ctx, id, appURLs[0])
-		attrs = append(attrs, "app_url", "set")
+		revoked, err = c.apps.SetAppURL(ctx, id, appURLs[0])
+		attrs = append(attrs, "app_url", "set", "revoked", revoked)
 	case clearURL:
-		err = c.apps.ClearAppURL(ctx, id)
-		attrs = append(attrs, "app_url", "cleared")
+		revoked, err = c.apps.ClearAppURL(ctx, id)
+		wasEmbeddable = revoked
+		attrs = append(attrs, "app_url", "cleared", "revoked", revoked)
 	case refresh:
-		changed, err = c.apps.RefreshApp(ctx, id)
-		attrs = append(attrs, "refresh", true, "permissions_changed", changed)
+		revoked, err = c.apps.RefreshApp(ctx, id)
+		attrs = append(attrs, "refresh", true, "revoked", revoked)
 	}
 	if err != nil {
 		return err
 	}
 	if len(names) > 0 || len(uris) > 0 {
-		if len(uris) > 0 && setURL {
-			// The app's origin stays among the redirect URIs the operator lists.
-			a, err := c.apps.GetApp(ctx, id)
-			if err != nil {
-				return err
-			}
-			if a.Client.App != nil && !slices.Contains(uris, a.Client.App.Origin) {
-				uris = append(uris, a.Client.App.Origin)
-			}
-		}
-		var name *string
-		if len(names) == 1 {
-			name = &names[0]
-		}
 		if err := c.apps.UpdateGlobalApp(ctx, id, name, uris); err != nil {
 			return err
 		}
 	}
 	slog.Info("app-update", attrs...)
-	fmt.Printf("App %s updated.\n", id)
-	if setURL || clearURL || changed {
+	if !wasEmbeddable {
+		fmt.Printf("App %s has no app URL; nothing to clear.\n", id)
+	}
+	if wasEmbeddable || len(names) > 0 || len(uris) > 0 {
+		fmt.Printf("App %s updated.\n", id)
+	}
+	if revoked {
 		fmt.Println("Its approvals and connections were revoked: users approve the app again.")
 	}
 	return nil

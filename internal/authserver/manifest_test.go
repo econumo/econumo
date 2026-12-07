@@ -311,7 +311,7 @@ func TestRefreshApp_OriginMovedMeanwhileWritesNothing(t *testing.T) {
 	n.f.serve(moved, notesManifest("Moved", model.TokenScopeRead, false), nil)
 	n.f.serve(notesOrigin, notesManifest("Stale", model.TokenScopeWrite, false), nil)
 	n.f.hook = func() {
-		if err := n.s.SetAppURL(ctx, n.client, moved); err != nil {
+		if _, err := n.s.SetAppURL(ctx, n.client, moved); err != nil {
 			t.Error(err)
 		}
 	}
@@ -328,8 +328,8 @@ func TestSetAppURL_MovesAndInvalidates(t *testing.T) {
 	n := newNotesFixture(t)
 	const moved = "https://moved.example.test"
 	n.f.serve(moved, notesManifest("Moved", model.TokenScopeRead, false), nil)
-	if err := n.s.SetAppURL(ctx, n.client, moved+"/path"); err != nil {
-		t.Fatal(err)
+	if revoked, err := n.s.SetAppURL(ctx, n.client, moved+"/path"); err != nil || !revoked {
+		t.Fatalf("revoked %v err %v", revoked, err)
 	}
 	c := n.stored(t)
 	if c.App.Origin != moved || c.App.Manifest.Name != "Moved" || !slices.Equal(c.RedirectURIs, []string{moved}) {
@@ -343,10 +343,74 @@ func TestSetAppURL_MovesAndInvalidates(t *testing.T) {
 	}
 }
 
+// A client with no app URL has no approvals: its grants come from the redirect
+// consent flow and survive an app URL being attached. Moving the app later
+// changes what users approved.
+func TestSetAppURL_AttachingKeepsRedirectGrants(t *testing.T) {
+	s, creds, clock, db := newTestServiceDB(t)
+	f := newFakeFetcher()
+	s.SetManifestFetcher(f)
+	user := newUser(t, db, fixture.User{})
+	client := insertGlobalClient(t, s, clock.Now(), "https://claude.ai/api/mcp/auth_callback")
+	insertAppCode(t, s, user, client, vo.NewId())
+	grant := insertGrant(t, s, user, client, clock.Now(), nil)
+	f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+
+	revoked, err := s.SetAppURL(ctx, client, notesOrigin)
+	if err != nil || revoked {
+		t.Fatalf("revoked %v err %v", revoked, err)
+	}
+	if isRevoked(t, s, grant) || len(creds.revoked) != 0 || codeCount(t, db, user) != 1 {
+		t.Fatalf("attaching an app URL invalidated: tokens %v", creds.revoked)
+	}
+	c, err := s.repo.GetClient(ctx, client)
+	if err != nil || c.App == nil || c.App.Origin != notesOrigin ||
+		!slices.Equal(c.RedirectURIs, []string{"https://claude.ai/api/mcp/auth_callback", notesOrigin}) {
+		t.Fatalf("stored %+v err %v", c, err)
+	}
+
+	const moved = "https://moved.example.test"
+	f.serve(moved, notesManifest("Notes", model.TokenScopeRead, false), nil)
+	if revoked, err := s.SetAppURL(ctx, client, moved); err != nil || !revoked {
+		t.Fatalf("move: revoked %v err %v", revoked, err)
+	}
+	if !isRevoked(t, s, grant) || codeCount(t, db, user) != 0 || len(creds.revoked) == 0 {
+		t.Fatal("moving the app kept a grant or a code")
+	}
+}
+
+func TestSetAppURL_SameSnapshotKeepsApprovals(t *testing.T) {
+	n := newNotesFixture(t)
+	n.f.serve(notesOrigin, notesManifest("Renamed", model.TokenScopeRead, false), nil)
+	if revoked, err := n.s.SetAppURL(ctx, n.client, notesOrigin); err != nil || revoked {
+		t.Fatalf("revoked %v err %v", revoked, err)
+	}
+	if !isApproved(t, n.s, n.user, n.client) || isRevoked(t, n.s, n.grant) || !n.hasCode() {
+		t.Fatal("an unchanged snapshot invalidated")
+	}
+	if c := n.stored(t); c.App.Manifest.Name != "Renamed" {
+		t.Fatalf("stored %+v", c.App)
+	}
+}
+
+func TestClearAppURL_NotEmbeddableIsNoop(t *testing.T) {
+	s, creds, clock, db := newTestServiceDB(t)
+	s.SetManifestFetcher(newFakeFetcher())
+	user := newUser(t, db, fixture.User{})
+	client := insertGlobalClient(t, s, clock.Now(), "https://claude.ai/api/mcp/auth_callback")
+	grant := insertGrant(t, s, user, client, clock.Now(), nil)
+	if cleared, err := s.ClearAppURL(ctx, client); err != nil || cleared {
+		t.Fatalf("cleared %v err %v", cleared, err)
+	}
+	if isRevoked(t, s, grant) || len(creds.revoked) != 0 {
+		t.Fatal("clearing nothing revoked a grant")
+	}
+}
+
 func TestClearAppURL_InvalidatesAndStopsEmbedding(t *testing.T) {
 	n := newNotesFixture(t)
-	if err := n.s.ClearAppURL(ctx, n.client); err != nil {
-		t.Fatal(err)
+	if cleared, err := n.s.ClearAppURL(ctx, n.client); err != nil || !cleared {
+		t.Fatalf("cleared %v err %v", cleared, err)
 	}
 	c := n.stored(t)
 	if c.App != nil || !slices.Equal(c.RedirectURIs, []string{notesOrigin}) {
@@ -367,10 +431,10 @@ func TestSetAppURL_RefusesUserApp(t *testing.T) {
 	if err := s.repo.InsertClient(ctx, &model.OAuthClient{ID: id, Name: "Mine", RedirectURIs: []string{"https://mine.example.test/cb"}, CreatedAt: clock.Now(), OwnerUserID: &owner}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetAppURL(ctx, id, notesOrigin); !errors.Is(err, ErrAppNotGlobal) {
+	if _, err := s.SetAppURL(ctx, id, notesOrigin); !errors.Is(err, ErrAppNotGlobal) {
 		t.Fatalf("SetAppURL = %v", err)
 	}
-	if err := s.ClearAppURL(ctx, id); !errors.Is(err, ErrAppNotGlobal) {
+	if _, err := s.ClearAppURL(ctx, id); !errors.Is(err, ErrAppNotGlobal) {
 		t.Fatalf("ClearAppURL = %v", err)
 	}
 	if f.callCount() != 0 {

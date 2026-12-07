@@ -101,70 +101,109 @@ func (s *Service) RegisterEmbeddableApp(ctx context.Context, name, appURL string
 }
 
 // SetAppURL points a global app at a new address, replacing its previous
-// origin among the redirect URIs. Every approval and grant is invalidated:
-// what users consented to was the previous app.
-func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) error {
+// origin among the redirect URIs. Approvals and grants are invalidated only
+// when the app already had an address and the permission snapshot users
+// approved (origin, access, notifications) changes: a client that had none has
+// no approvals, and its grants come from the redirect consent flow. It
+// reports whether it invalidated.
+func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) (bool, error) {
 	origin, err := model.NormalizeAppOrigin(appURL)
 	if err != nil {
-		return err
+		return false, err
 	}
 	c, err := s.getApp(ctx, id)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !c.IsGlobal {
-		return ErrAppNotGlobal
+		return false, ErrAppNotGlobal
 	}
 	fetched, err := s.fetchApp(ctx, origin, true)
 	if err != nil {
-		return err
+		return false, err
 	}
 	now := s.clock.Now().UTC()
+	perms := fetched.Manifest.Permissions(origin)
+	// current is read under the client lock; needsInvalidation decides on it.
 	var current *model.OAuthClient
-	_, err = s.invalidateApp(ctx, id, invalidation{
-		before: func(ctx context.Context) error {
-			cur, err := s.getApp(ctx, id)
-			if err != nil {
-				return err
-			}
-			if !cur.IsGlobal {
-				return ErrAppNotGlobal
-			}
-			current = cur
-			return nil
-		},
-		after: func(ctx context.Context) error {
-			previous := ""
-			if current.App != nil {
-				previous = current.App.Origin
-			}
-			uris := withOrigin(current.RedirectURIs, previous, origin)
-			if oe := checkRedirectURIs(uris); oe != nil {
-				return plain(oe)
-			}
-			if _, err := s.repo.UpdateGlobalClient(ctx, id, current.Name, uris); err != nil {
-				return err
-			}
-			_, err := s.repo.SetClientApp(ctx, id, storedApp(origin, fetched, now), fetched.Logo, false)
+	reread := func(ctx context.Context) (needsInvalidation bool, err error) {
+		cur, err := s.getApp(ctx, id)
+		if err != nil {
+			return false, err
+		}
+		if !cur.IsGlobal {
+			return false, ErrAppNotGlobal
+		}
+		current = cur
+		return cur.App != nil && cur.App.Manifest.Permissions(cur.App.Origin) != perms, nil
+	}
+	store := func(ctx context.Context) error {
+		previous := ""
+		if current.App != nil {
+			previous = current.App.Origin
+		}
+		uris := withOrigin(current.RedirectURIs, previous, origin)
+		if oe := checkRedirectURIs(uris); oe != nil {
+			return plain(oe)
+		}
+		if _, err := s.repo.UpdateGlobalClient(ctx, id, current.Name, uris); err != nil {
 			return err
-		},
-	})
-	return err
+		}
+		_, err := s.repo.SetClientApp(ctx, id, storedApp(origin, fetched, now), fetched.Logo, false)
+		return err
+	}
+	// A concurrent change can flip the verdict between the two transactions;
+	// each attempt decides again under the lock.
+	for range deleteAppAttempts {
+		invalidate := false
+		err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+			if err := s.repo.LockClient(ctx, id); err != nil {
+				return err
+			}
+			needs, err := reread(ctx)
+			if err != nil || needs {
+				invalidate = needs
+				return err
+			}
+			return store(ctx)
+		})
+		if isNotFound(err) {
+			return false, appNotFound()
+		}
+		if err != nil || !invalidate {
+			return false, err
+		}
+		_, err = s.invalidateApp(ctx, id, invalidation{
+			before: func(ctx context.Context) error {
+				needs, err := reread(ctx)
+				if err == nil && !needs {
+					return errSkipInvalidation
+				}
+				return err
+			},
+			after: store,
+		})
+		if !errors.Is(err, errSkipInvalidation) {
+			return err == nil, err
+		}
+	}
+	return false, ErrAppBusy
 }
 
 // ClearAppURL stops embedding a global app and invalidates its approvals and
-// grants; the redirect URIs are left alone. An app that is not embeddable is
-// left untouched, its grants included.
-func (s *Service) ClearAppURL(ctx context.Context, id vo.Id) error {
+// grants; the redirect URIs are left alone. It reports whether there was an
+// app URL to clear: an app that is not embeddable is left untouched, its
+// grants included.
+func (s *Service) ClearAppURL(ctx context.Context, id vo.Id) (bool, error) {
 	c, err := s.getApp(ctx, id)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !c.IsGlobal {
-		return ErrAppNotGlobal
+		return false, ErrAppNotGlobal
 	}
 	if c.App == nil {
-		return nil
+		return false, nil
 	}
 	_, err = s.invalidateApp(ctx, id, invalidation{
 		before: func(ctx context.Context) error {
@@ -186,9 +225,9 @@ func (s *Service) ClearAppURL(ctx context.Context, id vo.Id) error {
 		},
 	})
 	if errors.Is(err, errSkipInvalidation) {
-		return nil
+		return false, nil
 	}
-	return err
+	return err == nil, err
 }
 
 // RefreshApp reports whether the permission snapshot changed (approvals and

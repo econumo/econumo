@@ -114,6 +114,22 @@ func (s *Service) liveGrants(ctx context.Context, clientID vo.Id) ([]model.OAuth
 	return slices.DeleteFunc(all, func(g model.OAuthGrant) bool { return !g.IsLive(now) }), nil
 }
 
+// ValidateGlobalAppUpdate checks UpdateGlobalApp's arguments without writing
+// anything, for a caller that must refuse before its other changes.
+func ValidateGlobalAppUpdate(name *string, redirectURIs []string) error {
+	if name != nil {
+		if _, err := globalName(*name); err != nil {
+			return err
+		}
+	}
+	if len(redirectURIs) > 0 {
+		if oe := checkRedirectURIs(redirectURIs); oe != nil {
+			return plain(oe)
+		}
+	}
+	return nil
+}
+
 // UpdateGlobalApp leaves the name unchanged when name is nil and the redirect
 // URIs when redirectURIs is empty. The read and the write share the client row
 // lock, so a concurrent change to the field left alone is not overwritten.
