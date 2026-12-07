@@ -594,6 +594,7 @@
         "ai_limited": "L’IA è in pausa per un po’ dopo molte richieste. Le tue regole sono state applicate.",
         "ai_failed": "L’IA non è riuscita a categorizzare questa volta. Le tue regole sono state applicate.",
         "ai_off": "L’IA non viene usata per questo conto. Le tue regole sono state applicate.",
+        "ai_off_payee_column": "L’IA non viene usata per questo conto. Le tue regole sono state applicate e la colonna dei beneficiari viene importata come nomi dei beneficiari.",
         "ai_capped": "{count} riga non è stata categorizzata dall’IA: il file ha troppi esercenti diversi. | {count} righe non sono state categorizzate dall’IA: il file ha troppi esercenti diversi.",
         "filled": "Compilato automaticamente: {list}",
         "by_rules": "{count} dalle tue regole",

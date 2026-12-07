@@ -594,6 +594,7 @@
         "ai_limited": "La IA está en pausa un rato tras muchas solicitudes. Se aplicaron tus reglas.",
         "ai_failed": "La IA no pudo categorizar esta vez. Se aplicaron tus reglas.",
         "ai_off": "La IA no se usa en esta cuenta. Se aplicaron tus reglas.",
+        "ai_off_payee_column": "La IA no se usa en esta cuenta. Se aplicaron tus reglas y la columna de beneficiarios se importa como nombres de beneficiarios.",
         "ai_capped": "La IA no categorizó {count} fila: el archivo tiene demasiados comercios distintos. | La IA no categorizó {count} filas: el archivo tiene demasiados comercios distintos.",
         "filled": "Rellenado automáticamente: {list}",
         "by_rules": "{count} por tus reglas",

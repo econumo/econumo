@@ -594,6 +594,7 @@
         "ai_limited": "AI is paused for a while after many requests. Your rules were applied.",
         "ai_failed": "AI couldn’t categorize this time. Your rules were applied.",
         "ai_off": "AI isn’t used for this account. Your rules were applied.",
+        "ai_off_payee_column": "AI isn’t used for this account. Your rules were applied, and the payee column is imported as payee names.",
         "ai_capped": "{count} row wasn’t categorized by AI: the file has too many different merchants. | {count} rows weren’t categorized by AI: the file has too many different merchants.",
         "filled": "Filled in automatically: {list}",
         "by_rules": "{count} by your rules",

@@ -594,6 +594,7 @@
         "ai_limited": "AI pauzeert even na veel verzoeken. Uw regels zijn toegepast.",
         "ai_failed": "AI kon deze keer niet categoriseren. Uw regels zijn toegepast.",
         "ai_off": "Voor deze rekening wordt geen AI gebruikt. Uw regels zijn toegepast.",
+        "ai_off_payee_column": "Voor deze rekening wordt geen AI gebruikt. Uw regels zijn toegepast en de kolom met begunstigden wordt als namen van begunstigden geïmporteerd.",
         "ai_capped": "{count} regel is niet door AI gecategoriseerd: het bestand bevat te veel verschillende handelaren. | {count} regels zijn niet door AI gecategoriseerd: het bestand bevat te veel verschillende handelaren.",
         "filled": "Automatisch ingevuld: {list}",
         "by_rules": "{count} door uw regels",

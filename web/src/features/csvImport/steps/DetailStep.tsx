@@ -6,7 +6,7 @@ import { useAccounts } from '@/features/accounts/queries'
 import { useCategories } from '@/features/classifications/queries'
 import { useUserData } from '@/features/user/queries'
 import { isNegative } from '@/lib/decimal'
-import { aiAvailable, effectiveAi, type ClassifyOffered } from '../classify'
+import { aiAvailable, categoryAiAvailable, effectiveAi, type ClassifyOffered } from '../classify'
 import { ColumnChoices } from '../ColumnChoices'
 import { columnTags, fromName } from '../columnLabels'
 import { candidates } from '../candidates'
@@ -37,7 +37,7 @@ function DetailStep({
   const likely = candidates(role, state.profiles, answers)
   const available = aiAvailable(answers, offered)
   // with the AI on offer, "no category" is a choice to make (leave empty or match), so the list shows until it is made
-  const categoryAi = role === 'category' && available
+  const categoryAi = role === 'category' && categoryAiAvailable(answers, offered)
   const open = choosing || !hasGuess(role, state) || (categoryAi && column === null && !state.touched.has(role))
   const examples = firstDistinct(state.rows, (row) => row[role])
   const ai = effectiveAi(answers, offered)

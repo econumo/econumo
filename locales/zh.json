@@ -594,6 +594,7 @@
         "ai_limited": "请求过多，AI 暂停一段时间。已应用您的规则。",
         "ai_failed": "AI 这次未能分类。已应用您的规则。",
         "ai_off": "此账户不使用 AI。已应用您的规则。",
+        "ai_off_payee_column": "此账户不使用 AI。已应用您的规则，收款人列将作为收款人名称导入。",
         "ai_capped": "{count} 行未由 AI 分类：文件中的不同商户太多。",
         "filled": "已自动填写：{list}",
         "by_rules": "{count} 笔由您的规则",

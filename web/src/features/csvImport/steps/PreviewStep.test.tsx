@@ -698,6 +698,20 @@ describe('rules and AI on Check', () => {
     expect(screen.getByText('Done · 1 by your rules')).toBeInTheDocument()
   })
 
+  it('with the AI not used, a payee column is read as names again and imported as such', async () => {
+    onClassify(answerBy({}, { aiSkipped: 'off' }))
+    const posted = onImport()
+    renderWizard('Date,Amount,Details,Shop\n2026-01-02,-5.50,CARD 1,Starbucks NYC\n', { date: 'Date', amount: 'Amount', description: 'Details', payee: 'Shop' })
+    const user = userEvent.setup()
+    await openCheck(user)
+    expect(screen.getByText('AI isn’t used for this account. Your rules were applied, and the payee column is imported as payee names.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'CARD 1' }).closest('li')).toHaveTextContent('Starbucks NYC')
+    await user.click(importButton())
+    await waitFor(() => expect(posted).toHaveLength(1))
+    const [header, row] = posted[0].trim().split('\n')
+    expect(row.split(',')[header.split(',').indexOf('payee')]).toBe('Starbucks NYC')
+  })
+
   it('while the answer is pending, a banner says what runs and the empty payees, categories and their tiles are placeholders', async () => {
     let release: () => void = () => {}
     onClassify((req) => new Promise((resolve) => (release = () => resolve(answerBy({ 'COFFEE SHOP': { category: { id: 'c1', name: 'Food', by: 'rule', isNew: false } } })(req)))))

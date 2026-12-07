@@ -594,6 +594,7 @@
         "ai_limited": "AI ma chwilę przerwy po wielu zapytaniach. Zastosowano Twoje reguły.",
         "ai_failed": "AI tym razem nie skategoryzowało transakcji. Zastosowano Twoje reguły.",
         "ai_off": "AI nie jest używane dla tego konta. Zastosowano Twoje reguły.",
+        "ai_off_payee_column": "AI nie jest używane dla tego konta. Zastosowano Twoje reguły, a kolumna odbiorców zostanie zaimportowana jako nazwy odbiorców.",
         "ai_capped": "{count} wiersz nie został skategoryzowany przez AI: plik ma zbyt wielu różnych sprzedawców. | {count} wiersze nie zostały skategoryzowane przez AI: plik ma zbyt wielu różnych sprzedawców. | {count} wierszy nie zostało skategoryzowanych przez AI: plik ma zbyt wielu różnych sprzedawców.",
         "filled": "Uzupełniono automatycznie: {list}",
         "by_rules": "{count} według Twoich reguł",

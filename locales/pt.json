@@ -594,6 +594,7 @@
         "ai_limited": "A IA está em pausa durante algum tempo após muitos pedidos. As suas regras foram aplicadas.",
         "ai_failed": "A IA não conseguiu categorizar desta vez. As suas regras foram aplicadas.",
         "ai_off": "A IA não é usada nesta conta. As suas regras foram aplicadas.",
+        "ai_off_payee_column": "A IA não é usada nesta conta. As suas regras foram aplicadas e a coluna de beneficiários é importada como nomes de beneficiários.",
         "ai_capped": "{count} linha não foi categorizada pela IA: o ficheiro tem demasiados comerciantes diferentes. | {count} linhas não foram categorizadas pela IA: o ficheiro tem demasiados comerciantes diferentes.",
         "filled": "Preenchido automaticamente: {list}",
         "by_rules": "{count} pelas suas regras",

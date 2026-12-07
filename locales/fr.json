@@ -594,6 +594,7 @@
         "ai_limited": "L’IA est en pause un moment après de nombreuses demandes. Vos règles ont été appliquées.",
         "ai_failed": "L’IA n’a pas pu catégoriser cette fois. Vos règles ont été appliquées.",
         "ai_off": "L’IA n’est pas utilisée pour ce compte. Vos règles ont été appliquées.",
+        "ai_off_payee_column": "L’IA n’est pas utilisée pour ce compte. Vos règles ont été appliquées, et la colonne des bénéficiaires est importée comme noms de bénéficiaires.",
         "ai_capped": "{count} ligne n’a pas été catégorisée par l’IA : le fichier compte trop de commerçants différents. | {count} lignes n’ont pas été catégorisées par l’IA : le fichier compte trop de commerçants différents.",
         "filled": "Rempli automatiquement : {list}",
         "by_rules": "{count} par vos règles",

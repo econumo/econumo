@@ -1280,7 +1280,10 @@ navigation (single-pane vs sidebar).
       a left-out row on Check (typing its missing amount) sends only that row
       (network tab: one row, the same `runId`); the other rows keep their answers
       on screen while it is filled in, and Import waits for it. Retry starts a new
-      `runId`. In a file over 500 rows, a merchant in the second part is not asked
+      `runId`. A failed request after another row was fixed meanwhile shows the
+      failure with Retry (Import not held). Changing the description column on Check
+      asks every row again and the notices (too many merchants) are counted once.
+      In a file over 500 rows, a merchant in the second part is not asked
       about again when the first part answered it, and a new category coined for the
       first part is reused (same spelling) in the second. With "Create new categories" on, a missing
       category comes as a new name in the style of the existing list and is created
@@ -1319,12 +1322,17 @@ navigation (single-pane vs sidebar).
       too many different merchants." With the account owner's AI or
       "Auto-categorize" switched off on the server side while the wizard offered
       the AI, Check says "AI isn’t used for this account. Your rules were applied."
-      and the step list never reads "Matched with AI".
+      and the step list never reads "Matched with AI"; with a payee column chosen it
+      adds "…and the payee column is imported as payee names", and the column's
+      names show on Check and are imported.
 - [ ] **AI options off** 📱: offline, with AI off in Settings, with
       "Auto-categorize" off, for a read-only user, or for a file whose accounts
-      come from a column, or with neither a description nor a payee column chosen,
+      come from a column, or with neither a description nor a payee column chosen
+      (a payee column alone offers category matching only while "Match my payees
+      with AI" is on),
       the Category and Payee steps show no AI options and the step list reads
-      "None" (never "Matched with AI"). Going offline on Check keeps its answer and
+      "None" (never "Matched with AI"; also offline before Check has an answer).
+      Going offline on Check keeps its answer and
       disables Retry; for accounts from a column Check sends no
       `classify-rows` request (network tab).
 - [ ] **Shared account file import** 📱: importing into an account another user

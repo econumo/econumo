@@ -231,7 +231,7 @@ function ProblemRow({ row, sep, setFix }: { row: PreparedRow; sep: DecimalSepara
 
 const DONE_SHOWN_MS = 3000
 
-function ClassifyNotices({ classify, rows }: { classify: NonNullable<LoadedWizardState['classify']>; rows: PreparedRow[] }) {
+function ClassifyNotices({ classify, rows, payeeColumn }: { classify: NonNullable<LoadedWizardState['classify']>; rows: PreparedRow[]; payeeColumn: boolean }) {
   const { t, i18n } = useTranslation()
   const online = useOnline()
   const k = (key: string) => t(`transactions.import_wizard.preview.${key}`)
@@ -251,7 +251,7 @@ function ClassifyNotices({ classify, rows }: { classify: NonNullable<LoadedWizar
       {k('retry')}
     </Button>
   )
-  const aiAsked = classify.overlay !== undefined && (classify.overlay.ai.categories || classify.overlay.ai.payees)
+  const aiAsked = classify.asked !== undefined && (classify.asked.categories || classify.asked.payees)
   if (classify.status === 'loading') {
     const { progress } = classify
     return (
@@ -290,7 +290,7 @@ function ClassifyNotices({ classify, rows }: { classify: NonNullable<LoadedWizar
       ) : data.aiSkipped === 'limited' ? (
         <InfoBox>{k('ai_limited')}</InfoBox>
       ) : data.aiSkipped === 'off' && aiAsked ? (
-        <InfoBox>{k('ai_off')}</InfoBox>
+        <InfoBox>{k(payeeColumn && classify.asked?.payees ? 'ai_off_payee_column' : 'ai_off')}</InfoBox>
       ) : null}
       {data.aiCapped > 0 ? <InfoBox>{pluralPick(k('ai_capped'), data.aiCapped, i18n.language)}</InfoBox> : null}
       {justDone ? (
@@ -372,7 +372,7 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
       {state.statement && !state.statement.complete ? (
         <InfoBox>{pluralPick(t('transactions.import_wizard.statement.incomplete'), state.statement.rows, i18n.language)}</InfoBox>
       ) : null}
-      {state.classify ? <ClassifyNotices classify={state.classify} rows={rows} /> : null}
+      {state.classify ? <ClassifyNotices classify={state.classify} rows={rows} payeeColumn={answers.extras.payee !== null} /> : null}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {tiles.map((tile) => (
           <div key={tile.label} className="min-w-0 rounded-xl bg-econumo-card px-3 py-2.5">
