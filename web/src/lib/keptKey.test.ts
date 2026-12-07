@@ -116,6 +116,18 @@ it.each([
   expect(kk.key()).toBe(first)
 })
 
+it('a resend under a kept key that gets no answer leaves the first refusal standing', async () => {
+  const keys = serve(network, refusal, network)
+  const kk = new KeptKey()
+  const first = kk.key()
+  await sendWithKeptKey(kk, send)
+  const answer = await sendWithKeptKey(kk, send)
+  expect(answer.kind).toBe('refused')
+  expect(answer.kind === 'refused' && (answer.error as { response?: { status?: number } }).response?.status).toBe(400)
+  expect(keys).toEqual([first, first, first])
+  expect(kk.kept).toBe(true)
+})
+
 it('records only the edits made from the first unanswered attempt on', async () => {
   let release: (() => void) | null = null
   server.use(http.post(URL, () => new Promise<Response>((resolve) => { release = () => resolve(HttpResponse.error()) })))
