@@ -1,6 +1,6 @@
 # Idempotency-Key on every create; retire operation_requests_ids (#461) — design
 
-Status: design, round 4 (after Codex review rounds 1-3). Frontend and backend always ship together. Issue: econumo/econumo#461.
+Status: design, round 5 (after Codex review rounds 1-4). Frontend and backend always ship together. Issue: econumo/econumo#461.
 
 ## Goal
 
@@ -127,15 +127,18 @@ ids above in this PR.
 
 Each site in the reuse table gets a stable `idempotencyKey` for the life of the form/pending
 operation (`writeConfig({ idempotencyKey })`), and treats a 409 replay as success:
-- recurring create / post-recurring (dialog) / import-queued-event: the form binds its key to an
-  immutable copy of the payload it FIRST sent under that key. On a replay
-  (`replayOf(err)?.resourceId`):
-  - current form equals that first payload → success;
-  - otherwise the first payload is what was saved, not the edit. The SPA never writes the edit
+- recurring create / post-recurring (dialog) / import-queued-event: a key is bound to an immutable
+  copy of the payload first sent under it. The key is **unresolved** while no answer has settled
+  it (network error, timeout, 5xx); any other answer resolves it (2xx, 409 replay, or a 4xx
+  refusal, after which the server has released the key and the next Save mints a new key with the
+  current payload). Rules:
+  - a retry under an unresolved key always sends the frozen first payload, never the edited form;
+  - on its 2xx or 409 replay, if the form still equals the frozen payload → success;
+  - otherwise the frozen payload is what was saved, not the edit. The SPA never writes the edit
     behind the user's back: it tells them their first save went through, and reopens the saved
-    entity (fetched fresh from the server: the recurring template, or the created transaction)
-    in its edit form with the fields they changed since the first payload filled in on top of
-    the fresh values. Saving that is an ordinary update with its own key.
+    entity (fetched fresh: the recurring template, or the created transaction) in its edit form
+    with the fields they changed since the frozen payload filled in on top of the fresh values.
+    Saving that is an ordinary update with its own key.
   - either way run the SAME invalidations as the acknowledged success path (recurring, budget
     upcoming figures, low-balance warnings, transactions, accounts; for import also queue, source
     history, sources, suggestions), factored into one function each hook's `onSuccess` and the
@@ -144,10 +147,10 @@ operation (`writeConfig({ idempotencyKey })`), and treats a 409 replay as succes
 - recurring quick Post (Account page, Inbox Due section, global search): one key per occurrence,
   shared by the three entry points and kept across reloads: a small persisted map (localStorage,
   cleared on logout with the other user caches) keyed by `(recurringId, nextPaymentAt shown)`,
-  minted on the first tap. An entry is released only when a refetched recurring list shows that
-  template's `nextPaymentAt` past the stored occurrence (or the template gone or completed), not on
-  the 409 itself, so any entry point still showing the old occurrence re-sends the same key and
-  gets a replay. A replay is success with the same invalidations.
+  minted on the first tap. Entries are never released by a refetch: they expire 30 days after
+  creation (well inside the server's 90-day key retention), so any view still showing an old
+  occurrence, a restored cache after reload included, re-sends that occurrence's key and gets a
+  replay. A replay is success with the same invalidations.
 - comments: key scoped to (budget, element, period, text); on 200 replace the optimistic row with
   `data.item`; on replay refetch the thread; Edit/Delete of a row disabled until it has its
   server id.
@@ -190,8 +193,9 @@ onboarding wording, recurring "idempotent on the client transaction id"), regres
   connections → one transaction, link linked to it; read failure after commit → resend with the
   same key → 409 with the transaction id.
 - link-account / retry-event / reimport-link with a key: replay → 409 with no child resource.
-- SPA: lost answer, edit, lost answer again, Save → replay → the saved entity reopens with the
-  edit pending, nothing written; reload with a lost quick Post → same key; quick Post tapped twice
+- SPA: no answer, edit, Save → the frozen payload is re-sent; on 200 or 409 the saved entity
+  reopens with the edit pending, nothing else written; a 4xx refusal → next Save uses a new key
+  and the edited payload; reload with a lost quick Post → same key; quick Post tapped twice
   across Account and Inbox → one key.
 - comments: replay → 409 with the comment id; legacy foreign body id ignored.
 - onboarding: each step without id, replay after commit (fresh key → 200; same key → 409),
@@ -205,6 +209,9 @@ onboarding wording, recurring "idempotent on the client transaction id"), regres
 
 ## Out of scope (follow-up issues)
 
+- A recurring edit form submits the `nextPaymentAt` it displayed, so a post from another session
+  while the form is open is rewound by its Save. This is true of every recurring edit today; the
+  recovery reopen in D6 inherits it rather than adding it.
 - Import link races that exist today independently of this change: concurrent `reimport-link`
   (delete-and-recreate with the same id) and `unlink-account` clearing `event_id` of a link another
   request just linked.
