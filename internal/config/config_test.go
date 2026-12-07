@@ -1319,6 +1319,34 @@ func TestLoad_NotifyWebPushKey(t *testing.T) {
 	}
 }
 
+// Desktop mode ignores the web push key, so neither the key nor its https
+// origin rule fails the boot there; a leftover ECONUMO_NOTIFY_URL still does.
+func TestLoad_DesktopIgnoresWebPushKey(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	t.Setenv("ECONUMO_MODE", "desktop")
+	raw, _ := testWebPushKey(t)
+	for _, tc := range []struct{ key, appURL string }{
+		{raw, ""},
+		{raw, "http://localhost:8181"},
+		{"zz", ""},
+	} {
+		t.Setenv("ECONUMO_NOTIFY_WEBPUSH_KEY", tc.key)
+		t.Setenv("ECONUMO_URL", tc.appURL)
+		c, err := Load()
+		if err != nil {
+			t.Fatalf("key %q, ECONUMO_URL=%q: %v", tc.key, tc.appURL, err)
+		}
+		if c.Notify.WebPush() || c.Notify.WebPushKey != nil {
+			t.Fatalf("key %q, ECONUMO_URL=%q: web push kept in desktop mode", tc.key, tc.appURL)
+		}
+	}
+
+	t.Setenv("ECONUMO_NOTIFY_URL", "https://notify.example.test")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "ECONUMO_NOTIFY_TELEGRAM_TOKEN") {
+		t.Fatalf("leftover ECONUMO_NOTIFY_URL in desktop mode: err = %v", err)
+	}
+}
+
 func TestLoad_AppURLErrorIsValueFree(t *testing.T) {
 	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
 	t.Setenv("ECONUMO_URL", "ftp://user:SENTINELSECRET@x")

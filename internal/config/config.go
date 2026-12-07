@@ -390,6 +390,12 @@ func Load() (Config, error) {
 	}
 
 	webPushKey := strings.TrimSpace(os.Getenv("ECONUMO_NOTIFY_WEBPUSH_KEY"))
+	// Desktop mode drops the key, so neither it nor its https origin rule may
+	// fail the boot.
+	if c.Desktop() && webPushKey != "" {
+		slog.Info("webpush key ignored in desktop mode")
+		webPushKey = ""
+	}
 	if v := os.Getenv("ECONUMO_URL"); v != "" {
 		u, err := url.Parse(v)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

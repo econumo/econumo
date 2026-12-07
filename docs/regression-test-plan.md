@@ -4619,7 +4619,8 @@ phone signed in as the same user.
       Telegram, if set), and sign-out works as usual. The same https server opened over plain
       http (not a secure context) shows the row as "This browser can't show notifications."
       with no Turn on.
-- [ ] Desktop app: no Push notifications row.
+- [ ] Desktop app: no Push notifications row, also when `ECONUMO_NOTIFY_WEBPUSH_KEY` is set
+      with no https `ECONUMO_URL`: the app starts and the key is ignored.
 - [ ] Boot with a leftover `ECONUMO_NOTIFY_URL` (non-empty) fails with an error naming
       `ECONUMO_NOTIFY_TELEGRAM_TOKEN`.
 
