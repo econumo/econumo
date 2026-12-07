@@ -3,6 +3,7 @@ import type { ComponentType } from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import i18n from '@/app/i18n'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureEur, fixtureUsd } from '@/test/fixtures'
 import { ImportWizard } from '../ImportWizard'
@@ -381,16 +382,76 @@ it('counts the rows whose date cannot be read', () => {
   expect(screen.getByText('2 rows have no readable date and will be skipped')).toBeInTheDocument()
 })
 
-it('one amount column shows how spending looks with a switch to flip it; separate columns hide the switch', async () => {
+it('one amount column asks how the file writes spending; separate columns hide the question', async () => {
   render(<StepHarness text={'Date,Amount,In,Out\n2026-01-02,-4.50,,4.50\n'} Step={AmountStep} roles={{ amount: 'Amount' }} onSet={vi.fn()} />)
   const user = userEvent.setup()
-  expect(screen.getByText('Spending shows as: −100.00')).toBeInTheDocument()
-  await user.click(screen.getByRole('switch', { name: 'Flip the signs' }))
-  expect(screen.getByText('Spending shows as: 100.00')).toBeInTheDocument()
+  expect(screen.getByRole('radiogroup', { name: 'How does your file write spending?' })).toBeInTheDocument()
   await user.click(screen.getByRole('radio', { name: 'Money in and money out' }))
-  expect(screen.queryByRole('switch', { name: 'Flip the signs' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('radiogroup', { name: 'How does your file write spending?' })).not.toBeInTheDocument()
   expect(screen.getByRole('radiogroup', { name: 'Which of these is money in?' })).toBeInTheDocument()
-  expect(screen.getByRole('radiogroup', { name: 'Which of these is money out?' })).toBeInTheDocument()
+})
+
+const signText = 'Date,Amount\n2026-01-02,-15.99\n2026-01-03,83.76\n2026-01-04,-2.00\n'
+
+it('the sign question starts on "With a minus" and shows the first negative and positive of the file', () => {
+  render(<StepHarness text={signText} Step={AmountStep} roles={{ amount: 'Amount' }} onSet={vi.fn()} />)
+  expect(screen.getByRole('radio', { name: /With a minus/ })).toBeChecked()
+  expect(screen.getByRole('radio', { name: /Without a minus/ })).not.toBeChecked()
+  expect(screen.getByRole('radio', { name: /With a minus/ })).toHaveAccessibleName(/−15\.99 is spending, 83\.76 is income/)
+  expect(screen.getByRole('radio', { name: /Without a minus/ })).toHaveAccessibleName(/83\.76 is spending, −15\.99 is income/)
+})
+
+it('choosing "Without a minus" flips the setting and the "Will import as" line follows live', async () => {
+  const onSet = vi.fn()
+  render(<StepHarness text={signText} Step={AmountStep} roles={{ amount: 'Amount' }} onSet={onSet} />)
+  const user = userEvent.setup()
+  const line = () => screen.getByText(/Will import as:/)
+  expect(line()).toHaveTextContent('Will import as: −15.99 spending · +83.76 income')
+  await user.click(screen.getByRole('radio', { name: /Without a minus/ }))
+  expect(onSet).toHaveBeenLastCalledWith('amount', { amount: expect.objectContaining({ flip: true }) })
+  expect(line()).toHaveTextContent('Will import as: +15.99 income · −83.76 spending')
+  await user.click(screen.getByRole('radio', { name: /With a minus/ }))
+  expect(onSet).toHaveBeenLastCalledWith('amount', { amount: expect.objectContaining({ flip: false }) })
+  expect(line()).toHaveTextContent('Will import as: −15.99 spending · +83.76 income')
+  expect(within(line()).getByText('+83.76')).toHaveClass('text-income')
+  expect(within(line()).getByText('−15.99')).not.toHaveClass('text-income')
+})
+
+it('a file with no negative amounts shows only the positive example and a hint', () => {
+  render(<StepHarness text={'Date,Amount\n2026-01-02,15.99\n2026-01-03,3.00\n'} Step={AmountStep} roles={{ amount: 'Amount' }} onSet={vi.fn()} />)
+  expect(screen.getByRole('radio', { name: /With a minus/ })).toHaveAccessibleName(/15\.99 is income/)
+  expect(screen.getByRole('radio', { name: /Without a minus/ })).toHaveAccessibleName(/15\.99 is spending/)
+  expect(screen.getByText("All amounts in your file are positive. If they're payments, pick Without a minus.")).toBeInTheDocument()
+  expect(screen.getByText(/Will import as:/)).toHaveTextContent('Will import as: +15.99 income')
+})
+
+it('the hint goes away once "Without a minus" is picked', async () => {
+  render(<StepHarness text={'Date,Amount\n2026-01-02,15.99\n'} Step={AmountStep} roles={{ amount: 'Amount' }} onSet={vi.fn()} />)
+  await userEvent.setup().click(screen.getByRole('radio', { name: /Without a minus/ }))
+  expect(screen.queryByText(/All amounts in your file are positive/)).not.toBeInTheDocument()
+})
+
+it('examples come from rows that will be imported, not from skipped ones', () => {
+  render(<StepHarness text={'Date,Amount\nsoon,-99.00\n2026-01-02,-5.00\n2026-01-03,7.00\n'} Step={AmountStep} roles={{ date: 'Date', amount: 'Amount' }} onSet={vi.fn()} />)
+  expect(screen.getByRole('radio', { name: /With a minus/ })).toHaveAccessibleName(/−5\.00 is spending, 7\.00 is income/)
+  expect(screen.getByText(/Will import as:/)).toHaveTextContent('Will import as: −5.00 spending · +7.00 income')
+})
+
+it('the all-positive hint looks at skipped rows too', () => {
+  render(<StepHarness text={'Date,Amount\nsoon,-99.00\n2026-01-02,5.00\n'} Step={AmountStep} roles={{ date: 'Date', amount: 'Amount' }} onSet={vi.fn()} />)
+  expect(screen.queryByText(/All amounts in your file are positive/)).not.toBeInTheDocument()
+})
+
+it('long amounts keep every digit in the examples', () => {
+  render(<StepHarness text={'Date,Amount\n2026-01-02,-12345678901234567.89\n2026-01-03,1.00\n'} Step={AmountStep} roles={{ amount: 'Amount' }} onSet={vi.fn()} />)
+  expect(screen.getByRole('radio', { name: /With a minus/ })).toHaveAccessibleName(/−12,345,678,901,234,567\.89 is spending/)
+})
+
+it('a file with no positive amounts shows only the negative example, without the hint', () => {
+  render(<StepHarness text={'Date,Amount\n2026-01-02,-15.99\n2026-01-03,-3.00\n'} Step={AmountStep} roles={{ amount: 'Amount' }} onSet={vi.fn()} />)
+  expect(screen.getByRole('radio', { name: /With a minus/ })).toHaveAccessibleName(/−15\.99 is spending/)
+  expect(screen.getByRole('radio', { name: /Without a minus/ })).toHaveAccessibleName(/−15\.99 is income/)
+  expect(screen.queryByText(/All amounts in your file are positive/)).not.toBeInTheDocument()
 })
 
 it('with separate columns, each side picks its own column, and either side can be left without one', async () => {
@@ -425,20 +486,27 @@ it('rows whose amount cannot be read are a quiet note, not a warning', () => {
   expect(screen.getByText('1 row has no readable amount and will be skipped')).toHaveClass('text-muted-foreground')
 })
 
-it('spending is shown as a round example, not a value from the file', async () => {
-  render(<StepHarness text={'Date,Amount\n2026-01-02,12.00\n2026-01-03,-1\n'} Step={AmountStep} roles={{ amount: 'Amount' }} onSet={vi.fn()} />)
-  const user = userEvent.setup()
-  expect(screen.getByText('Spending shows as: −100.00')).toBeInTheDocument()
-  await user.click(screen.getByRole('switch', { name: 'Flip the signs' }))
-  expect(screen.getByText('Spending shows as: 100.00')).toBeInTheDocument()
+it('the sign examples read the file in its own decimal notation and show it in the UI language', async () => {
+  await i18n.changeLanguage('de')
+  try {
+    render(<StepHarness text={'Datum;Betrag\n03.11.2026;-12,50\n05.11.2026;2.500,00\n'} Step={AmountStep} roles={{ amount: 'Betrag' }} onSet={vi.fn()} />)
+    expect(screen.getByRole('radio', { name: /−12,50 .*2\.500,00/ })).toBeInTheDocument()
+  } finally {
+    await i18n.changeLanguage('en')
+  }
 })
 
-it('the spending example is written in the file’s decimal notation', async () => {
-  render(<StepHarness text={'Datum;Betrag\n03.11.2026;-12,50\n05.11.2026;2.500,00\n'} Step={AmountStep} roles={{ amount: 'Betrag' }} onSet={vi.fn()} />)
+it('each sign example carries the currency of its own row', async () => {
+  server.use(...coreHandlers({ currencies: [fixtureUsd, fixtureEur] }))
   const user = userEvent.setup()
-  expect(screen.getByText('Spending shows as: −100,00')).toBeInTheDocument()
-  await user.click(screen.getByRole('switch', { name: 'Flip the signs' }))
-  expect(screen.getByText('Spending shows as: 100,00')).toBeInTheDocument()
+  renderWizard(
+    'transaction_id,account_name,account_currency,category,description,tag,labels,payee,amount,date\n' +
+      'a1,Trip,USD,Food,,,,Shop,-4.5,2026-11-08 14:05:09\n' +
+      'a2,Home,EUR,Pay,,,,Boss,100,2026-11-07 09:00:00\n',
+  )
+  await user.click(await screen.findByRole('button', { name: /^Amount/ }))
+  const withMinus = await screen.findByRole('radio', { name: /With a minus/ })
+  expect(withMinus).toHaveAccessibleName(expect.stringContaining(`−4.50 ${fixtureUsd.symbol} is spending, 100.00 ${fixtureEur.symbol} is income`))
 })
 
 it('the description step lists no names from the file', () => {

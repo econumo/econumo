@@ -190,7 +190,7 @@ function readRow(row: string[], answers: WizardAnswers): { date: ParsedDate | nu
 
 export const isBlankRow = (row: string[]) => row.every((c) => c.trim() === '')
 
-const fileRowOf = (file: ParsedFile, index: number) => file.rowLines[index] ?? index + 2
+export const fileRowOf = (file: ParsedFile, index: number) => file.rowLines[index] ?? index + 2
 
 /** the key a row is classified by: its index among the file's rows */
 export const classifyKey = (index: number) => String(index)

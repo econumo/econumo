@@ -895,8 +895,8 @@ navigation (single-pane vs sidebar).
       disabled on Account with no option answered and on Date or Amount with
       no part picked, and on Account with a new account still unnamed, until
       answered (pressing it right after typing a name goes on). A step with a complete answer opens on it, not its list:
-      Amount the AI read opens on "−5.50 · +100.00 …" from “amount”. Open questions (date order, decimal separator, "Spending
-      shows as" with Flip the signs, Labels' separator) and the grey
+      Amount the AI read opens on "−5.50 · +100.00 …" from “amount”. Open questions (date order, decimal separator, "How does
+      your file write spending?", Labels' separator) and the grey
       skipped-rows notes stay visible under the answer. Change answers
       nothing. Change puts the choices IN PLACE of the answer row (the answer is not
       shown twice), with the question
@@ -995,10 +995,14 @@ navigation (single-pane vs sidebar).
       readings (−1.5 and −1500, in the UI language's number format) as choices; the choice moves every amount on
       Check. A file with `250,00` or `2.500,00` asks nothing.
 - [ ] Flip signs: a file that writes spending as positive (`12.50` for a
-      purchase): Amount shows "Spending shows as: −100.00", a fixed example in
-      the file's decimal notation (a decimal-comma file shows `−100,00`), and
-      `100.00` once flipped; turning on "Flip the signs" makes that row −12.50 on Check and
-      income positive; the ✓ answer shows the first three signed amounts as
+      purchase): Amount asks "How does your file write spending?" with
+      "With a minus" (default) and "Without a minus", each illustrated with the
+      file's own first negative and first positive value (a decimal-comma file
+      reads `−12,50` correctly); "Will import as:" shows the two values after the
+      choice, spending with a minus, income green with a plus, and updates as
+      you switch. A file with no negative amounts shows only the positive
+      example and the hint to pick Without a minus. Choosing "Without a minus"
+      makes that row −12.50 on Check and income positive; the ✓ answer shows the first three signed amounts as
       they will be added (income green). In the choices, "One amount, minus
       for spending" / "Money in and money out" switch how the file shows
       money. With "Money in and money out" there is no switch: money in
