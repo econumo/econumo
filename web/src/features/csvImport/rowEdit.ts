@@ -146,10 +146,11 @@ export function mergeRowEdit(prev: RowEdit | undefined, initial: DraftValues, sa
   return { edit, changed }
 }
 
-/** The fixes with every edit's existing names dropped where the row's owner is no longer the one
-    they were picked from (the Account answer changed): ids of one owner's lists mean nothing in
-    another's. New names stay, created in the new owner's lists. A moved row keeps its account and
-    its picks. Returns `fixes` itself when nothing changes. */
+/** The fixes with every edit's existing entries turned into names where the row's owner is no
+    longer the one they were picked from (the Account answer changed): ids of one owner's lists mean
+    nothing in another's, so the user's choice carries over by name, found or created in the new
+    owner's lists as the create right allows. A moved row keeps its account and its picks. Returns
+    `fixes` itself when nothing changes. */
 export function reownEdits(fixes: ReadonlyMap<number, RowFix>, ownerOf: (fileRow: number) => string | undefined): ReadonlyMap<number, RowFix> {
   let next: Map<number, RowFix> | null = null
   for (const [fileRow, fix] of fixes) {
@@ -157,15 +158,20 @@ export function reownEdits(fixes: ReadonlyMap<number, RowFix>, ownerOf: (fileRow
     const owner = ownerOf(fileRow)
     if (owner === undefined || owner === fix.edit.ownerId) continue
     const edit: RowEdit = { ...fix.edit, ownerId: owner }
-    for (const field of ['category', 'payee', 'tag'] as const) {
-      const pick = edit[field]
-      if (pick && 'id' in pick) delete edit[field]
+    const byName = (pick: RowEditPick): RowEditPick | null => ('id' in pick ? (pick.name.trim() === '' ? null : { newName: pick.name }) : pick)
+    if (edit.category) {
+      const pick = byName(edit.category)
+      if (pick) edit.category = { ...pick, kind: edit.category.kind }
+      else delete edit.category
     }
-    if (edit.labels) {
-      const kept = edit.labels.filter((pick) => !('id' in pick))
-      if (kept.length < edit.labels.length && kept.length === 0) delete edit.labels
-      else edit.labels = kept
+    for (const field of ['payee', 'tag'] as const) {
+      const value = edit[field]
+      if (!value) continue
+      const pick = byName(value)
+      if (pick) edit[field] = pick
+      else delete edit[field]
     }
+    if (edit.labels) edit.labels = edit.labels.flatMap((pick) => byName(pick) ?? [])
     next ??= new Map(fixes)
     const compact = compactFix({ ...fix, edit })
     if (compact === undefined) next.delete(fileRow)

@@ -444,7 +444,7 @@ describe('editing a row', () => {
     expect(screen.queryByRole('button', { name: 'Add tag or label' })).not.toBeInTheDocument()
   }, 20000)
 
-  it('an Account answer that gives the row another owner drops the existing names the edit picked', async () => {
+  it('an Account answer that gives the row another owner carries the edit’s picks over by name, never by the old owner’s id', async () => {
     server.use(...coreHandlers({ accounts: [fixtureAccounts[0], shared('admin')] }))
     const posted = onUpload()
     renderWizard('Date,Amount,Details\n2026-01-02,-5.50,Coffee\n2026-01-03,-3.00,Tea\n')
@@ -464,11 +464,13 @@ describe('editing a row', () => {
     await user.click(screen.getByRole('button', { name: /^Check/ }))
     await screen.findByRole('heading', { name: 'Here is what will be added' })
     await waitFor(() => expect(screen.queryByText(/^Finding categories and payees/)).not.toBeInTheDocument())
-    expect(rowOf('Coffee')).not.toHaveTextContent('Food')
+    // made in the new owner's lists: the user may add to them as an admin
+    expect(rowOf('Coffee')).toHaveTextContent('Food')
     await user.click(importButton())
     await waitFor(() => expect(posted).toHaveLength(1))
     expect(posted[0].split('\n')[0]).not.toContain('categoryId')
     expect(posted[0]).not.toContain('cat-food')
+    expect(cellOf(posted[0], 'Coffee', 'category')).toBe('Food')
   }, 30000)
 
   it('Escape in the editor leaves the wizard on Check', async () => {

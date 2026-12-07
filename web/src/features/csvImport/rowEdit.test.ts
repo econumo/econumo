@@ -118,10 +118,18 @@ describe('reownEdits', () => {
     [4, { edit: { accountId: 'a2', category: { id: 'c9', name: 'Rent', kind: 'expense' }, ownerId: 'u2' } }],
   ])
 
-  it('drops the ids of an owner the row no longer has and keeps the new names; a moved row keeps everything', () => {
+  it('carries the picks of an owner the row no longer has over by name; a moved row keeps everything', () => {
     const next = reownEdits(fixes, () => 'u2')
-    expect(next.get(2)).toEqual({ edit: { description: 'x', payee: { newName: 'Cafe' }, labels: [{ newName: 'work' }], ownerId: 'u2' } })
-    expect(next.has(3)).toBe(false)
+    expect(next.get(2)).toEqual({
+      edit: {
+        description: 'x',
+        category: { newName: 'Food', kind: 'expense' },
+        payee: { newName: 'Cafe' },
+        labels: [{ newName: 'health' }, { newName: 'work' }],
+        ownerId: 'u2',
+      },
+    })
+    expect(next.get(3)).toEqual({ edit: { tag: { newName: 'vacation' }, ownerId: 'u2' } })
     expect(next.get(4)).toBe(fixes.get(4))
   })
 

@@ -1250,8 +1250,8 @@ navigation (single-pane vs sidebar).
       import) once "Flip the signs" turns the row to the other type. An edit made on a row that first
       needed a typed date stays after going to another step and changing an answer, and "Skip this
       row" then "Don't skip" on an edited row that became left out keeps the edit. Changing the
-      Account answer to another owner's account drops the existing category, payee, tag and labels
-      the edit picked (new names stay). A field set back to the row's own value no longer counts as
+      Account answer to another owner's account carries the category, payee, tag and labels the edit
+      picked over by name (found or made in the new owner's lists; left out where you may not add). A field set back to the row's own value no longer counts as
       edited. A new label typed as `work; trip` becomes the two labels work and trip.
 - [ ] Check lists the transactions newest first, rows of one day in file order
       (also for a PDF statement whose sections come out of date order), and the
