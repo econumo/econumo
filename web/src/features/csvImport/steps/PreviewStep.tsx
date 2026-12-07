@@ -18,8 +18,8 @@ import { cn } from '@/lib/utils'
 import { formatDay, formatShortDay, formatSigned, useAccountView, type AccountView } from '../accountView'
 import { parseAmountCell, type DecimalSeparator } from '../amounts'
 import { filledCounts } from '../classify'
-import { compactFix, summarize, type PreparedRow, type RowFix } from '../prepare'
-import { draftOfRow, mergeRowEdit, proposedNames, type EditLists } from '../rowEdit'
+import { compactFix, prepareRows, summarize, withoutEdits, type PreparedRow, type RowEdit, type RowFix } from '../prepare'
+import { draftOfRow, mergeRowEdit, ownNames, proposedNames, type EditLists } from '../rowEdit'
 import { goesToImportAccount, nameKey, writableAccounts, type LoadedWizardState, type StepBodyProps } from '../wizard'
 import { useNameResolution, useRowOwner, type NameInFile, type ResolvedNames } from '../ownerLists'
 
@@ -47,8 +47,10 @@ function Pending({ className }: { className?: string }) {
   return <Skeleton aria-hidden data-pending className={cn('inline-block h-3 w-14 align-middle motion-reduce:animate-none', className)} />
 }
 
-function TransactionRow({ row, names, account, perRow, onEdit, setFix, pending }: {
+function TransactionRow({ row, edit, names, account, perRow, onEdit, setFix, pending }: {
   row: PreparedRow
+  /** what the user changed on the row: a field they set is not waiting for the classification */
+  edit: RowEdit | undefined
   /** what of the row's names lands: a name the import leaves out is not shown */
   names: ResolvedNames | undefined
   account: AccountView
@@ -68,8 +70,8 @@ function TransactionRow({ row, names, account, perRow, onEdit, setFix, pending }
     ...((perRow || row.accountId) && account.name ? [{ text: account.name }] : []),
     ...(names
       ? [
-          { text: names.payee, by: row.filledBy?.payee, pending: pending && names.payee === '' && !row.edited },
-          { text: names.category, by: row.filledBy?.category, pending: pending && names.category === '' && !row.edited },
+          { text: names.payee, by: row.filledBy?.payee, pending: pending && names.payee === '' && edit?.payee === undefined },
+          { text: names.category, by: row.filledBy?.category, pending: pending && names.category === '' && edit?.category === undefined },
           { text: names.tag, by: row.filledBy?.tag },
           ...names.labels.map((text) => ({ text, by: row.filledBy?.labels })),
         ]
@@ -201,11 +203,11 @@ function ProblemRow({ row, sep, setFix }: { row: PreparedRow; sep: DecimalSepara
           ) : null}
           {row.reason === 'no_amount' ? <AmountFix sep={sep} onSave={(amount) => typed({ amount })} /> : null}
           {canFix ? (
-            <Button type="button" variant="ghost" className="h-9" onClick={() => setFix(() => 'skip')}>
+            <Button type="button" variant="ghost" className="h-9" onClick={() => setFix((fix) => (fix !== undefined && fix !== 'skip' && fix.edit ? { skip: true, edit: fix.edit } : 'skip'))}>
               {t('transactions.import_wizard.preview.skip_row')}
             </Button>
           ) : (
-            <Button type="button" variant="ghost" className="h-9" onClick={() => setFix(() => undefined)}>
+            <Button type="button" variant="ghost" className="h-9" onClick={() => setFix((fix) => (fix === undefined || fix === 'skip' ? undefined : compactFix({ ...fix, skip: undefined })))}>
               {t('transactions.import_wizard.preview.unskip_row')}
             </Button>
           )}
@@ -313,6 +315,11 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
   const writable = useMemo(() => writableAccounts(accounts, user?.id), [accounts, user?.id])
   const count = summary.total - summary.skipped
 
+  const editOf = (fileRow: number) => {
+    const fix = state.fixes.get(fileRow)
+    return fix === undefined || fix === 'skip' ? undefined : fix.edit
+  }
+
   const setFix = (fileRow: number): SetFix => (update) =>
     setFixes((prev) => {
       const next = new Map(prev)
@@ -410,6 +417,7 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
               <TransactionRow
                 key={row.fileRow}
                 row={row}
+                edit={editOf(row.fileRow)}
                 names={resolution.byRow.get(row.fileRow)}
                 account={accountView(row)}
                 perRow={perRow}
@@ -442,6 +450,12 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
           state={state}
           ownerOf={ownerOf}
           keepLabel={(row) => accountView({ ...row, accountId: undefined }).name}
+          homeAccountId={(row) => {
+            const choice = answers.account
+            if (choice?.kind === 'existing') return choice.accountId
+            if (choice?.kind === 'column' && row.account !== null) return writable.find((a) => nameKey(a.name) === nameKey(row.account ?? ''))?.id
+            return undefined
+          }}
           setFix={setFix(editing)}
           onDone={() => setEditing(null)}
         />
@@ -450,13 +464,15 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
   )
 }
 
-function RowEditor({ row, rows, resolution, state, ownerOf, keepLabel, setFix, onDone }: {
+function RowEditor({ row, rows, resolution, state, ownerOf, keepLabel, homeAccountId, setFix, onDone }: {
   row: PreparedRow | undefined
   rows: PreparedRow[]
   resolution: ReadonlyMap<number, ResolvedNames>
   state: LoadedWizardState
   ownerOf: ReturnType<typeof useRowOwner>
   keepLabel: (row: PreparedRow) => string | null
+  /** the existing account the row goes to without a move, if any */
+  homeAccountId: (row: PreparedRow) => string | undefined
   setFix: SetFix
   onDone: () => void
 }) {
@@ -476,6 +492,14 @@ function RowEditor({ row, rows, resolution, state, ownerOf, keepLabel, setFix, o
     const initial = draftOfRow(row, resolution.get(row.fileRow), ownerOf(row).ownerId, lists)
     const home = { ...row, accountId: undefined }
     const homeOwner = ownerOf(home)
+    const homeId = homeAccountId(home)
+    const { labelsSeparator } = state.answers.extras
+    // the row as it reads without its edit: what a field saved back to its own value is compared with
+    const unedited = edit ? withoutEdits(new Map([[row.fileRow, fix as RowFix]])) : null
+    const baseRow = unedited
+      ? (prepareRows(state.file, state.answers, new Map([...state.fixes, ...unedited]), state.classify?.overlay).find((r) => r.fileRow === row.fileRow) ?? row)
+      : row
+    const base = unedited ? draftOfRow(baseRow, ownNames(baseRow, labelsSeparator), ownerOf(baseRow).ownerId, lists) : initial
     return {
       initial,
       accounts: writableAccounts(accounts, user?.id),
@@ -485,9 +509,12 @@ function RowEditor({ row, rows, resolution, state, ownerOf, keepLabel, setFix, o
         canCreate: !homeOwner.readOnly,
       },
       lists,
-      proposed: proposedNames(rows, resolution, state.answers.extras.labelsSeparator),
-      onSave: (values) => {
-        const merged = mergeRowEdit(edit, initial, values, lists)
+      proposed: proposedNames(rows, resolution, labelsSeparator),
+      onSave: (saved) => {
+        // the row's own account picked by name is no move
+        const values = saved.accountId !== null && saved.accountId === homeId ? { ...saved, accountId: null } : saved
+        const destination = values.accountId === null ? homeOwner.ownerId : ownerOf({ ...row, accountId: values.accountId }).ownerId
+        const merged = mergeRowEdit(edit, initial, values, { lists, base, labelsSeparator, ownerId: destination })
         if (!merged.changed) return
         setFix((current) => compactFix({ ...(current === undefined || current === 'skip' ? {} : current), edit: merged.edit }))
         trackEvent(METRICS.TRANSACTION_IMPORT_ROW_EDIT)

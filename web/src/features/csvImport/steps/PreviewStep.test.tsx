@@ -398,6 +398,79 @@ describe('editing a row', () => {
     expect(posted[0]).not.toContain('Treats')
   }, 20000)
 
+  const shared = (role: 'admin' | 'user') => ({
+    id: 'a-shared', owner: { id: 'u2', avatar: 'face:amber', name: 'Bo' }, folderId: 'f1', name: 'Shared', position: 9,
+    currency: fixtureAccounts[0].currency, balance: '10', type: 1, icon: 'wallet',
+    sharedAccess: [{ user: { id: 'u1', avatar: 'face:emerald', name: 'Ada' }, role, isAccepted: 1 }], transactionsRevision: 1,
+  })
+  async function intoAccount(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
+    await screen.findByRole('heading', { name: /Which account/ })
+    await user.click(within(await screen.findByRole('radiogroup', { name: 'Account' })).getByRole('radio', { name }))
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    await screen.findByRole('heading', { name: 'Here is what will be added' })
+    await waitFor(() => expect(screen.queryByText(/^Finding categories and payees/)).not.toBeInTheDocument())
+  }
+  async function newCategory(user: ReturnType<typeof userEvent.setup>, text: string, name: string) {
+    await user.click(rowButton(text))
+    await editor()
+    await screen.findByRole('combobox', { name: 'account' })
+    await user.click(screen.getByRole('combobox', { name: 'Category' }))
+    await user.keyboard(name)
+  }
+
+  it('a new name from the editor goes up as a name column where the user may add to the owner’s lists', async () => {
+    server.use(...coreHandlers({ accounts: [fixtureAccounts[0], shared('user')] }))
+    const posted = onUpload()
+    renderWizard('Date,Amount,Details\n2026-01-02,-5.50,Coffee\n')
+    const user = userEvent.setup()
+    await intoAccount(user, /^Cash/)
+    await newCategory(user, 'Coffee', 'Treats')
+    await user.click(await screen.findByRole('option', { name: 'Add «Treats»' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await closed()
+    await user.click(importButton())
+    await waitFor(() => expect(posted).toHaveLength(1))
+    expect(cellOf(posted[0], 'Coffee', 'category')).toBe('Treats')
+  }, 20000)
+
+  it('on a shared account the user may not add to, the editor offers no new name', async () => {
+    server.use(...coreHandlers({ accounts: [fixtureAccounts[0], shared('user')] }))
+    renderWizard('Date,Amount,Details\n2026-01-02,-5.50,Coffee\n')
+    const user = userEvent.setup()
+    await intoAccount(user, /^Shared/)
+    await newCategory(user, 'Coffee', 'Treats')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByRole('option', { name: 'Add «Treats»' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add tag or label' })).not.toBeInTheDocument()
+  }, 20000)
+
+  it('an Account answer that gives the row another owner drops the existing names the edit picked', async () => {
+    server.use(...coreHandlers({ accounts: [fixtureAccounts[0], shared('admin')] }))
+    const posted = onUpload()
+    renderWizard('Date,Amount,Details\n2026-01-02,-5.50,Coffee\n2026-01-03,-3.00,Tea\n')
+    const user = userEvent.setup()
+    await intoAccount(user, /^Cash/)
+    await user.click(rowButton('Coffee'))
+    await editor()
+    await user.click(screen.getByRole('combobox', { name: 'Category' }))
+    await user.click(await screen.findByRole('option', { name: 'Food' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await closed()
+    expect(rowOf('Coffee')).toHaveTextContent('Food')
+    await user.click(screen.getByRole('button', { name: /^Account/ }))
+    const change = screen.queryByRole('button', { name: 'Change' })
+    if (change) await user.click(change)
+    await user.click(within(await screen.findByRole('radiogroup', { name: 'Account' })).getByRole('radio', { name: /^Shared/ }))
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    await screen.findByRole('heading', { name: 'Here is what will be added' })
+    await waitFor(() => expect(screen.queryByText(/^Finding categories and payees/)).not.toBeInTheDocument())
+    expect(rowOf('Coffee')).not.toHaveTextContent('Food')
+    await user.click(importButton())
+    await waitFor(() => expect(posted).toHaveLength(1))
+    expect(posted[0].split('\n')[0]).not.toContain('categoryId')
+    expect(posted[0]).not.toContain('cat-food')
+  }, 30000)
+
   it('Escape in the editor leaves the wizard on Check', async () => {
     renderWizard(PROBLEMS)
     const user = userEvent.setup()
@@ -461,6 +534,15 @@ describe('editing a row', () => {
     await user.click(screen.getByRole('button', { name: /^Check/ }))
     await screen.findByRole('heading', { name: 'Here is what will be added' })
     await waitFor(() => expect(screen.queryByText(/^Finding categories and payees/)).not.toBeInTheDocument())
+    // the row's own account picked by name is no move
+    await user.click(rowButton('Tea'))
+    await editor()
+    await createRight()
+    await user.click(screen.getByRole('combobox', { name: 'account' }))
+    await user.click(await screen.findByRole('option', { name: /^Cash/ }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await closed()
+    expect(rowOf('Tea')).not.toHaveTextContent('Edited')
     await user.click(rowButton('Tea'))
     await editor()
     await createRight()

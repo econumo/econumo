@@ -5,8 +5,8 @@ import type { LabelDto } from '@/api/dto/label'
 import type { PayeeDto } from '@/api/dto/payee'
 import type { TagDto } from '@/api/dto/tag'
 import type { DraftValues } from '@/features/transactions/rowDraft'
-import type { PreparedRow } from './prepare'
-import { draftOfRow, mergeRowEdit, proposedNames, type EditLists } from './rowEdit'
+import { compactFix, type PreparedRow, type RowFix } from './prepare'
+import { draftOfRow, mergeRowEdit, proposedNames, reownEdits, type EditLists } from './rowEdit'
 
 const lists: EditLists = {
   categories: fixtureCategories as CategoryDto[],
@@ -69,27 +69,64 @@ describe('draftOfRow', () => {
 })
 
 describe('mergeRowEdit', () => {
+  // the row before any edit: a Food expense of 4.50 on 4 March
+  const base: DraftValues = { ...initial, payee: null, labels: [{ id: 'label1' }] }
+  const ctx = { lists, base, labelsSeparator: ';', ownerId: 'u1' }
+
   it('keeps only what changed, over the earlier edit; the same amount or day is no change', () => {
-    const same = mergeRowEdit({ description: 'earlier' }, initial, { ...initial, amount: '4.5', date: '2026-03-04 00:00:00' }, lists)
-    expect(same).toEqual({ edit: { description: 'earlier' }, changed: false })
-    const next = mergeRowEdit({ description: 'earlier' }, initial, { ...initial, date: '2026-03-01 00:00:00', payee: { id: 'p1' }, labels: [] }, lists)
-    expect(next).toEqual({ edit: { description: 'earlier', date: '2026-03-01', payee: { id: 'p1', name: 'Grocer' }, labels: [] }, changed: true })
+    const same = mergeRowEdit({ description: 'earlier' }, { ...initial, description: 'earlier' }, { ...initial, description: 'earlier', amount: '4.5', date: '2026-03-04 00:00:00' }, ctx)
+    expect(same).toEqual({ edit: { description: 'earlier', ownerId: 'u1' }, changed: false })
+    const next = mergeRowEdit({ description: 'earlier' }, { ...initial, description: 'earlier' }, { ...initial, description: 'earlier', date: '2026-03-01 00:00:00', payee: { id: 'p1' }, labels: [] }, ctx)
+    expect(next).toEqual({ edit: { description: 'earlier', date: '2026-03-01', payee: { id: 'p1', name: 'Grocer' }, labels: [], ownerId: 'u1' }, changed: true })
+  })
+
+  it('a field set back to the row’s own value is no longer edited', () => {
+    const edited = { ...initial, description: 'Latte', category: { newName: 'Treats' } }
+    const back = mergeRowEdit({ description: 'Latte', category: { newName: 'Treats', kind: 'expense' } }, edited, initial, ctx)
+    expect(back).toEqual({ edit: { ownerId: 'u1' }, changed: true })
+    expect(compactFix({ edit: back.edit })).toBeUndefined()
   })
 
   it('a category keeps the type it was picked for', () => {
-    const { edit } = mergeRowEdit(undefined, initial, { ...initial, type: 'income', category: { newName: 'Bonus' } }, lists)
-    expect(edit).toEqual({ type: 'income', category: { newName: 'Bonus', kind: 'income' } })
+    const { edit } = mergeRowEdit(undefined, initial, { ...initial, type: 'income', category: { newName: 'Bonus' } }, ctx)
+    expect(edit).toEqual({ type: 'income', category: { newName: 'Bonus', kind: 'income' }, ownerId: 'u1' })
   })
 
-  it('a moved row keeps all four picks as saved; keeping the account again drops the move', () => {
-    const moved = mergeRowEdit(undefined, initial, { ...initial, accountId: 'a2' }, lists)
+  it('a typed label name holding the separator goes as its parts, once each', () => {
+    const { edit } = mergeRowEdit(undefined, initial, { ...initial, labels: [{ id: 'label1' }, { newName: 'work; trip ;work' }, { newName: 'Trip' }] }, ctx)
+    expect(edit.labels).toEqual([{ id: 'label1', name: 'health' }, { newName: 'work' }, { newName: 'trip' }])
+  })
+
+  it('a moved row keeps all four picks as saved; moved back, the ones left empty go and the user’s picks stay', () => {
+    const moved = mergeRowEdit(undefined, initial, { ...initial, accountId: 'a2' }, { ...ctx, ownerId: 'u2' })
     expect(moved).toEqual({
-      edit: { accountId: 'a2', category: { id: 'cat-food', name: 'Food', kind: 'expense' }, payee: null, tag: null, labels: [{ id: 'label1', name: 'health' }] },
+      edit: { accountId: 'a2', category: { id: 'cat-food', name: 'Food', kind: 'expense' }, payee: null, tag: null, labels: [{ id: 'label1', name: 'health' }], ownerId: 'u2' },
       changed: true,
     })
-    const back = mergeRowEdit(moved.edit, { ...initial, accountId: 'a2' }, initial, lists)
+    const atMove = { ...initial, accountId: 'a2', category: { newName: 'Treats' }, payee: null, tag: null, labels: [] }
+    const prev = mergeRowEdit(undefined, initial, atMove, { ...ctx, ownerId: 'u2' }).edit
+    const back = mergeRowEdit(prev, atMove, { ...atMove, accountId: null }, ctx)
     expect(back.changed).toBe(true)
-    expect(back.edit.accountId).toBeUndefined()
+    expect(back.edit).toEqual({ category: { newName: 'Treats', kind: 'expense' }, ownerId: 'u1' })
+  })
+})
+
+describe('reownEdits', () => {
+  const fixes = new Map<number, RowFix>([
+    [2, { edit: { description: 'x', category: { id: 'cat-food', name: 'Food', kind: 'expense' }, payee: { newName: 'Cafe' }, labels: [{ id: 'label1', name: 'health' }, { newName: 'work' }], ownerId: 'u1' } }],
+    [3, { edit: { tag: { id: 'tag1', name: 'vacation' }, ownerId: 'u1' } }],
+    [4, { edit: { accountId: 'a2', category: { id: 'c9', name: 'Rent', kind: 'expense' }, ownerId: 'u2' } }],
+  ])
+
+  it('drops the ids of an owner the row no longer has and keeps the new names; a moved row keeps everything', () => {
+    const next = reownEdits(fixes, () => 'u2')
+    expect(next.get(2)).toEqual({ edit: { description: 'x', payee: { newName: 'Cafe' }, labels: [{ newName: 'work' }], ownerId: 'u2' } })
+    expect(next.has(3)).toBe(false)
+    expect(next.get(4)).toBe(fixes.get(4))
+  })
+
+  it('returns the same map under the same owner', () => {
+    expect(reownEdits(fixes, () => 'u1')).toBe(fixes)
   })
 })
 

@@ -1241,11 +1241,18 @@ navigation (single-pane vs sidebar).
 - [ ] **Edit a row: account and type** 📱: moving a row to another account shows that account's
       name on the row and its currency on the amount, counts it in the Accounts tile, clears the
       category, payee, tag and labels when the account belongs to someone else (pick new ones from
-      that owner's lists), and after Import only that row is in the other account; with "A new
+      that owner's lists) and keeps them on another account of the same owner; picking the row's own
+      account by name is no move (no "Edited"); choosing "Keep this row’s account" again lets the
+      fields left empty at the move fill in from the rules and AI again, and after Import only that
+      row is in the other account; with "A new
       account" and every row moved, no new account is made. Switching Expense/Income flips the sign
       on Check and clears the category; an edited category is dropped from the row (on Check and on
       import) once "Flip the signs" turns the row to the other type. An edit made on a row that first
-      needed a typed date stays after going to another step and changing an answer.
+      needed a typed date stays after going to another step and changing an answer, and "Skip this
+      row" then "Don't skip" on an edited row that became left out keeps the edit. Changing the
+      Account answer to another owner's account drops the existing category, payee, tag and labels
+      the edit picked (new names stay). A field set back to the row's own value no longer counts as
+      edited. A new label typed as `work; trip` becomes the two labels work and trip.
 - [ ] Check lists the transactions newest first, rows of one day in file order
       (also for a PDF statement whose sections come out of date order), and the
       left-out rows after them in file order; the imported transactions are the

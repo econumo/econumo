@@ -589,6 +589,17 @@ describe('row edits', () => {
     expect(row.edited).toBeUndefined()
   })
 
+  it('Skip this row on an edited row keeps the edit; once the row reads again, the skip goes and the edit applies', () => {
+    const broken = parseCsvText('Datum;Betrag;Text;Datum2\nirgendwann;-4,50;Kaffee;05.03.2026\n')
+    const fixes = new Map<number, RowFix>([[2, { skip: true, edit: { description: 'Mine' } }]])
+    expect(prepareRows(broken, answers(), fixes)[0]).toMatchObject({ status: 'skipped', reason: 'user_skipped' })
+    expect(pruneFixes(broken, answers(), fixes)).toBe(fixes)
+    const readable = answers({ date: { column: 3, order: 'dmy' } })
+    const pruned = pruneFixes(broken, readable, fixes)
+    expect(pruned.get(2)).toEqual({ edit: { description: 'Mine' } })
+    expect(prepareRows(broken, readable, pruned)[0]).toMatchObject({ status: 'ok', description: 'Mine', edited: true })
+  })
+
   it('withoutEdits keeps the typed fixes and drops only the edits', () => {
     const fixes = new Map<number, RowFix>([
       [2, { edit: { description: 'x' } }],

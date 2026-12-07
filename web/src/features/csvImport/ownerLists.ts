@@ -3,14 +3,12 @@ import type { CategoryType } from '@/api/dto/category'
 import { useAccounts } from '@/features/accounts/queries'
 import { useCategories, useLabels, usePayees, useTags } from '@/features/classifications/queries'
 import { useUserData } from '@/features/user/queries'
-import { isNegative } from '@/lib/decimal'
-import { splitLabels, type PreparedRow, type WizardAnswers } from './prepare'
+import { kindOf, splitLabels, type PreparedRow, type WizardAnswers } from './prepare'
 import { nameKey, writableAccounts } from './wizard'
 
 // A category is found within its kind, as the server does: an income row (an amount that is
 // not negative) naming the expense category "Food" gets an income "Food" of its own.
 export const categoryKey = (type: CategoryType, name: string) => `${type}:${nameKey(name)}`
-const rowKind = (row: PreparedRow): CategoryType => (row.amount !== null && isNegative(row.amount) ? 'expense' : 'income')
 
 export type NameRole = 'category' | 'payee' | 'tag' | 'labels'
 
@@ -91,7 +89,7 @@ export function resolveNames(
       lists = { categories: new Set(base.categories), payees: new Set(base.payees), tags: new Set(base.tags), labels: new Set(base.labels) }
       working.set(ownerId, lists)
     }
-    const kind = rowKind(row)
+    const kind = kindOf(row.amount)
     // `known`: the row carries the entity's id, which goes up whatever the lists here hold
     const resolve = (role: NameRole, name: string, own: Set<string>, ownKey: string, other: Set<string> | null, known = false): boolean => {
       const key = nameKey(name)
@@ -146,10 +144,10 @@ export function resolveNames(
 
 /** whose lists a row's names resolve in under the current answers: the owner of the account it
     lands in, the one the user moved it to first */
-export function useRowOwner(answers: WizardAnswers): (row: PreparedRow) => RowOwner {
+export function useRowOwner(answers: WizardAnswers | null): (row: PreparedRow) => RowOwner {
   const { data: user } = useUserData()
   const { data: accounts = [] } = useAccounts()
-  const { account } = answers
+  const account = answers?.account ?? null
   const meId = user?.id ?? ''
 
   return useMemo(() => {

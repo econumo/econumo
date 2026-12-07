@@ -81,10 +81,16 @@ export interface RowEdit {
   payee?: RowEditPick | null
   tag?: RowEditPick | null
   labels?: RowEditPick[]
+  /** whose lists the edit's ids were picked from: the row's owner when it was saved */
+  ownerId?: string
 }
 
-/** `importAnyway`: a row a skip rule matched is imported all the same */
-export type RowFix = { date?: string; amount?: string; importAnyway?: boolean; edit?: RowEdit } | 'skip'
+/** `importAnyway`: a row a skip rule matched is imported all the same; `skip`: a left-out row the
+    user skipped that keeps its edit (plain 'skip' when it has none) */
+export type RowFix = { date?: string; amount?: string; importAnyway?: boolean; skip?: true; edit?: RowEdit } | 'skip'
+
+/** the user chose to leave the row out */
+export const isSkipFix = (fix: RowFix | undefined) => fix === 'skip' || (fix !== undefined && fix.skip === true)
 
 /** a classification applied to the rows: `ai` are the choices as asked (masked by what is offered);
     `result` is absent while the answer is pending or after it failed, when the rules are unknown */
@@ -208,7 +214,9 @@ export function compactFix(fix: Exclude<RowFix, 'skip'>): RowFix | undefined {
   if (fix.date) next.date = fix.date
   if (fix.amount) next.amount = fix.amount
   if (fix.importAnyway) next.importAnyway = true
-  if (fix.edit && Object.keys(fix.edit).length > 0) next.edit = fix.edit
+  if (fix.skip) next.skip = true
+  // an edit holding nothing but the owner it was made under changes nothing
+  if (fix.edit && Object.keys(fix.edit).some((key) => key !== 'ownerId')) next.edit = fix.edit
   return Object.keys(next).length > 0 ? next : undefined
 }
 
@@ -239,7 +247,7 @@ export function prepareRows(
     else if (amount === null) reason = 'no_amount'
     else if (account?.kind === 'column' && accountName === null) reason = 'no_account'
     else if (labels !== '' && splitLabels(labels, answers.extras.labelsSeparator).length > MAX_LABELS) reason = 'too_many_labels'
-    if (reason !== null && fix === 'skip') reason = 'user_skipped'
+    if (reason !== null && isSkipFix(fix)) reason = 'user_skipped'
 
     const classified = classification?.result?.byKey.get(classifyKey(i))
     if (reason === null && classified?.skip && !typed?.importAnyway) reason = 'rule_skipped'
@@ -312,7 +320,8 @@ function applyClassification(row: PreparedRow, classified: ClassifyRowResultDto 
   if (Object.keys(filledBy).length > 0) row.filledBy = filledBy
 }
 
-const kindOf = (amount: string | null): CategoryType => (amount !== null && isNegative(amount) ? 'expense' : 'income')
+/** the type a signed amount is: a negative one is spending */
+export const kindOf = (amount: string | null): CategoryType => (amount !== null && isNegative(amount) ? 'expense' : 'income')
 
 // The user's edit wins over the file, the rules and the AI. A category is kept only while it is
 // of the row's final type: the edit's own kind, or the kind the classification was asked for.
@@ -384,16 +393,17 @@ export function pruneFixes(file: ParsedFile, answers: WizardAnswers, fixes: Read
     const row = file.rows[indexOf.get(fileRow) ?? -1]
     if (!row) continue
     const own = readRow(row, answers)
+    const readable = own.date !== null && own.amount !== null && (answers.account?.kind !== 'column' || own.account !== null)
     let kept: RowFix | null = fix
     if (fix === 'skip') {
-      if (own.date !== null && own.amount !== null && (answers.account?.kind !== 'column' || own.account !== null)) kept = null
+      if (readable) kept = null
     } else {
       // "Import anyway" is about the row's skip rule, and an edit about the user's values, not its cells: they stay
       const next = { ...fix }
       if (own.date !== null) delete next.date
       if (own.amount !== null) delete next.amount
-      if (next.date === undefined && next.amount === undefined && !next.importAnyway && !next.edit) kept = null
-      else if (next.date !== fix.date || next.amount !== fix.amount) kept = next
+      if (readable) delete next.skip
+      if (next.date !== fix.date || next.amount !== fix.amount || next.skip !== fix.skip) kept = compactFix(next) ?? null
     }
     if (kept === fix) continue
     pruned ??= new Map(fixes)

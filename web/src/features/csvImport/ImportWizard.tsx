@@ -29,6 +29,8 @@ import { useStatementsOffered } from './useStatementsOffered'
 import { buildUpload, countsAsFailed, prepareRows, pruneFixes, withoutEdits, type RowFix, type StepId, type WizardAnswers } from './prepare'
 import { countBucket, filledCounts } from './classify'
 import { useClassify } from './useClassify'
+import { useRowOwner } from './ownerLists'
+import { reownEdits } from './rowEdit'
 import { newAccountIconSuggester } from '@/features/iconSuggestion/newAccount'
 import { ensureAccounts, mergeRetry, runChunks, type ImportResult } from './upload'
 import { stepSummary } from './stepSummary'
@@ -294,12 +296,26 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     if (loaded && answers) setFixes((prev) => pruneFixes(loaded.file, answers, prev))
   }, [loaded, answers])
 
+  // an edit's existing names belong to the owner they were picked from: an Account answer that
+  // gives the row another owner leaves only its new names
+  const ownerOfRow = useRowOwner(answers)
   // what the file says under the answers: the steps before Check show it, without the user's row edits
   const fileRows = useMemo(() => (loaded && answers ? prepareRows(loaded.file, answers, withoutEdits(fixes)) : []), [loaded, answers, fixes])
   // asked when Check is open, so nothing of the file goes to the server before the user has seen the
   // options; off Check an answer that still matches stays, so every count agrees with Check
   // a closed wizard asks nothing and stops what it sent (the dialog stays mounted while closed)
   const classify = useClassify(open ? (loaded?.file ?? null) : null, answers, fixes, step !== 'preview')
+  const ownersKnown = user !== undefined && accountsQuery.data !== undefined
+  useEffect(() => {
+    if (!ownersKnown) return
+    const byRow = new Map(fileRows.map((row) => [row.fileRow, row]))
+    setFixes((prev) =>
+      reownEdits(prev, (fileRow) => {
+        const row = byRow.get(fileRow)
+        return row ? ownerOfRow(row).ownerId : undefined
+      }),
+    )
+  }, [fileRows, ownerOfRow, ownersKnown])
   // what Check shows and the upload sends, from the same classification
   const rows = useMemo(() => (loaded && answers ? prepareRows(loaded.file, answers, fixes, classify.overlay) : []), [loaded, answers, fixes, classify.overlay])
   // once per run, on its first full answer: a fixed row asked later is not a new classification
