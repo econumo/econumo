@@ -27,11 +27,10 @@ Two steps were agreed:
 - If an installed app has no valid approval when the user taps it, for whatever reason,
   Econumo asks them to approve it again. This one path serves global apps on first run and
   apps whose approval was lost or revoked.
-- An app can register three surfaces: a **launcher** (sidebar entry), a **page** (frame) and
-  a **settings** view (frame).
-- The launcher is drawn by Econumo, never framed: a button that may be an icon alone, with a
-  little customization (name, an optional notification mark, an optional short text). Its
-  format must leave room for more customization later. Tapping it loads the app's frame.
+- An app has three surfaces: a **launcher** (sidebar entry), a **page** (frame) and a
+  **settings** view (frame).
+- The launcher is drawn by Econumo, never framed: the logo, the name, an optional
+  notification mark and an optional short text. Tapping it loads the app's frame.
 - When a user connects an app, the app asks for access: **read-only or full write**. Start
   with these two levels; move to per-area permissions later.
 - Apps may call Econumo's API from their server and from the browser.
@@ -44,7 +43,7 @@ Two steps were agreed:
 - Users can install apps by address by default; it is their choice.
 - Launchers have one form, the big slot that looks like an account: an "Apps" group under
   the account folders, each app drawn like an account (row on desktop, tile on phones).
-  No small icon launchers. The user rearranges the list in the Apps settings. Settled on
+  There are no small icon launchers. The user rearranges the list in the Apps settings. Settled on
   mockups made from the running app.
 - Shares are created from inside Econumo (share's page surface).
 - An app uses its own token. The frame is given something by the shell that the app
@@ -74,7 +73,7 @@ Everything else in this document is the designer's call unless marked otherwise.
 - User-made or AI-generated apps, and storing or serving app code (step 2).
 - Per-area permissions ("see accounts, add transactions") and per-account limits. Prepared
   for, not built. Until they exist a calendar can only ask for `read`, which carries
-  transactions; whether the household is the user's accepted connections is still open.
+  transactions. What "the household" is belongs to that step.
 - Widening today's `read` scope. It stays the nine `GET` paths of
   `middleware.ReadScopePaths` (so it does not include budgets); an app that needs more asks
   for `write` until per-area permissions exist.
@@ -173,9 +172,10 @@ https://<app origin>/.well-known/econumo.json
 - The app's **origin is the address the manifest was fetched from**; it is not a field.
   `logo`, `page` and `settings` are paths on that origin. `page` is required. Origins are
   https (http only on loopback).
-- `logo` is an SVG or PNG. Econumo's server downloads it with the manifest (size and type
-  limits), keeps a copy and serves that copy from its own origin as an image with a strict
-  content type, so the browser never contacts the app for it and an SVG cannot run script.
+- `logo` is an SVG or PNG of at most 64 KB. Econumo's server downloads it with the manifest
+  (size and type checked), keeps a copy and returns it inside `get-app-list` as a data URL
+  shown in an `<img>`, so the browser never contacts the app for it, an SVG cannot run
+  script, no public image route is needed, and the logo is there offline.
   `icon` (a catalogue name) is used when there is no usable logo.
 - `description` appears on the approval screen and on Settings → Apps.
 - `access` is `read` or `write`. An unknown value or version is refused. It is a single
@@ -194,7 +194,7 @@ WARN with the client id; it never disables the app.
 **Global apps** are tied to their address by the operator:
 
 ```
-app:register --app-url <https origin> ...     # fetches the manifest, registers a global app
+app:register <name> --app-url <https origin>  # fetches the manifest, registers a global app
 app:update <id> --app-url <https origin>      # make an existing app embeddable, or move it
 app:update <id> --refresh
 app:update <id> --no-app-url                  # the app stops being embeddable
@@ -202,13 +202,18 @@ app:update <id> --no-app-url                  # the app stops being embeddable
 
 `app:show` and `app:list` print whether an app is embeddable, its origin, its access and
 when the manifest was last fetched. Operator-registered addresses are trusted and skip the
-private-address guard, so a self-hoster can run an app on their LAN.
+private-address guard, so a self-hoster can run an app on their LAN. The app's origin is
+added to the client's redirect URIs; the command's other arguments work as today. An
+embeddable client is public (PKCE, no secret) unless the operator registers it with one: a
+browser-only app cannot keep a secret, and an app serving many Econumo instances would need
+one per instance.
 
 **User-installed apps.** On Settings → Apps the user enters an address. Econumo's server
 fetches its manifest through the SSRF guard (https only, size and time limits, no redirects
 to another host) and validates it. The user is shown the approval screen for what was
 fetched; approving stores a non-global client owned by that user, visible only to them,
-together with its approved install record, in one transaction. Declining stores nothing.
+together with its approved install record, in one transaction, and marks the client used
+so the unused-client purge leaves it alone. Declining stores nothing.
 Installing an app the user already has returns the existing one. Background refreshes of
 user-installed apps go through the same guard. Installs are rate-limited per user, and
 gated by `ECONUMO_APPS_USER_INSTALL` (default on; off leaves only global apps), documented
@@ -230,28 +235,30 @@ origin, or for an access, the user did not approve.
   the user's first run.
 - **Tapping a launcher with no valid approval shows Econumo's approval screen in place of
   the frame**, whatever the reason: a global app never run, an approval cleared by a manifest
-  change, by revoking the app on the Connected apps page or by a reclaim. The screen
+  change or by a reclaim. The screen
   shows the name, "Official" for a global app or the origin's host for a user-installed
   one, the description, and what the access means in words (read: accounts, transactions, categories, tags,
-  payees, currencies and your profile; write: everything you can do in Econumo except your
+  labels, currencies and your profile; write: everything you can do in Econumo except your
   sign-in and security settings). Approve records the approval and loads the frame; Not now
-  returns to the previous page. There is no redirect and no code exchange, because the
-  party receiving tokens is Econumo's own shell.
+  returns to the previous page. Approval involves no redirect; the app gets its tokens
+  afterwards by redeeming a code (see Install record and grants). A readonly user may
+  approve an app of either access: a `write` token cannot write for them anyway.
 - A token the app lost or let expire is not the user's problem: while the approval stands,
   the app asks for a code and redeems it, with no prompt.
 - **Uninstall** works on any app and always revokes every grant and token the user has for
   it, a standalone connection to the same app included.
-  For a user-installed app it also deletes the client. For a global app it records the app
-  as uninstalled for that user (a user option), which removes the launcher; the app stays
+  For a user-installed app it also deletes the client. For a global app it sets the install record
+  to uninstalled, which removes the launcher; the app stays
   listed on Settings → Apps under available apps, and installing it again puts the launcher
-  back, to be approved on the next tap. There is no separate hide or disconnect.
+  back, to be approved on the next tap. There is no separate hide or disconnect: on the
+  Connected apps page an embeddable app's row offers Uninstall, not Revoke.
 
 ### Install record and grants
 
 - New table (both engines), one row per user per app: state (approved, uninstalled), the
   access and origin that were approved, timestamps. It is the user's approval, the
-  "uninstalled" mark for a global app, and what the code route checks. The sidebar order
-  stays a user option.
+  "uninstalled" mark for a global app, and what the code route checks. The launcher
+  order is a user option.
 - New route `issue-app-code` (below) returns a standard authorization code for an approved
   install: bound to the client, the user, the frame's PKCE challenge, the approved access
   as scope, and the current `credentials_generation`; redirect URI is the manifest origin.
@@ -259,11 +266,15 @@ origin, or for an access, the user did not approve.
 - The app redeems the code at `/oauth/token` with `redirect_uri` = its origin and its PKCE
   verifier (plus its secret if it has one). The existing exchange runs unchanged and yields
   a normal grant with a rotating refresh token.
-- One live grant per user per embeddable app: an exchange replaces the user's earlier grants
-  for that app, global apps included (an exception to the coexistence rule, which exists
-  for clients like Claude that have no manifest). The app keeps the newest tokens per user.
-- The Connected apps page lists these grants as it does today. Revoking there also clears
-  the approval, so the next tap asks again.
+- A user's grants for one embeddable app coexist under the existing cap
+  (`MaxGlobalGrantsPerUser`, least recently used retired), for user-installed apps too, so a
+  browser-only app open on a phone and a desktop does not knock itself out. A server-backed
+  app keeps the newest tokens per user.
+- The redirect consent flow is unchanged for an embeddable client (share's standalone
+  site): it grants `read` or `mcp` as today, never `write`, and neither needs nor creates
+  an install record. Its grants are among those Uninstall revokes. A standalone site that
+  registered itself as a different client is a different app to Econumo and is untouched.
+- The Connected apps page lists these grants as it does today, grouped under the app.
 - Reclaim and deactivate revoke grants as today and clear the user's approvals.
   `app:disconnect` and `app:delete` clear approvals with the grants.
 
@@ -282,36 +293,37 @@ origin, or for an access, the user did not approve.
   guard test (in the manner of the apiparity route guard) that fails when a registered route
   is in neither list. In the per-area step each app-allowed entry gains an area and a level.
 - An app's writes are ordinary writes: they bump revisions, appear on the user's other
-  devices, are refused with 402 for a `readonly` user, and carry no idempotency guard unless
-  the app sends a key.
+  devices, are refused with 402 for a `readonly` user, and carry no idempotency guard (the guard
+  applies to `full`-scope tokens only; extending it to apps is not part of this step).
 - The operation log line of a request made with an app token carries `client_id`.
 
 ### Routes (all under `/api/v1/authserver/`)
 
 | Route | Purpose |
 |---|---|
-| `GET get-app-list` | the caller's apps (global and own): id, localized name and description, logo URL (Econumo's copy) or icon, origin, surfaces, launcher mark and text, access, `isGlobal`, `isInstalled`, `isApproved` |
+| `GET get-app-list` | the caller's apps (global and own): id, localized name and description, logo (Econumo's copy, inline as a data URL) or icon, origin, surfaces, launcher mark and text, access, `isGlobal`, `isInstalled`, `isApproved` |
 | `POST preview-app` | fetch a manifest from an address and return it; stores nothing |
 | `POST install-app` | by address: fetch again, refuse if origin or access differ from what was previewed, store the client and its approved install record. By id: put a global app back |
 | `POST update-app` | refetch an app's manifest now ("Check for updates"; user-installed apps, owner only) |
-| `GET get-app-logo` | Econumo's copy of an app's logo, as an image |
-| `POST uninstall-app` | revoke the user's grants and tokens for the app; delete a user-installed client, or mark a global app uninstalled for the caller |
+| `POST uninstall-app` | revoke the user's grants and tokens for the app; delete a user-installed client, or set a global app's install record to uninstalled |
+| `POST set-app-order` | the caller's order of launchers |
 | `POST approve-app` | record the approval of an installed app (idempotent) |
 | `POST issue-app-code` | `{id, codeChallenge}` → `{code}` for an approved install; a coded error when there is no valid approval, which the shell answers with the approval screen |
 | `POST set-app-launcher` | called by the APP with its own token: `{mark, text}` for the token's user and client |
 
-- `approve-app` and `issue-app-code` accept only a `session` token of scope `full`; a PAT or
-  an OAuth token gets the frozen 401. `model.Principal` carries no token kind today (a
-  full-scope PAT is indistinguishable from a session), so the kind is added to the principal
-  and checked in the handler. Every other route in the table except `get-app-list` follows the
-  same rule. All of these are app-denied.
+- Every route in the table except `set-app-launcher` accepts only a `session` token of
+  scope `full`; a PAT or an OAuth token gets the frozen 401. `model.Principal` carries no
+  token kind today (a full-scope PAT is indistinguishable from a session), so the kind is
+  added to the principal and checked in the handler. These routes are app-denied.
 - `issue-app-code` is sent WITHOUT an `Idempotency-Key`: it is not a retried write, a replay
   must return a code and not 409, and a key per call would fill `idempotency_keys`. It
   takes the user row lock and captures the generation like `approve-authorization`.
 - `set-app-launcher` is admitted for a `read` or `write` token of an embeddable app and for
-  nothing else (not a session). It writes only the caller's own launcher state: `mark`
+  nothing else (not a session): an explicit exception in the scope gate, since `read`
+  otherwise admits only `GET`, and in the app-denied rule for `authserver`. It writes only the caller's own launcher state: `mark`
   boolean, `text` up to 40 characters, plain text. It is allowed for a readonly user.
-- `approve-app`, `uninstall-app` and `issue-app-code` join `ReadonlyAllowedPaths`
+- `approve-app`, `uninstall-app`, `issue-app-code`, `set-app-order` and `set-app-launcher`
+  join `ReadonlyAllowedPaths`
   unconditionally, so an expired trial keeps its apps and can still approve one. A `write`
   token held for a readonly user is harmless: the middleware answers its POSTs with 402.
   `preview-app`, `install-app` and `update-app` are ordinary writes (402 for readonly).
@@ -325,7 +337,8 @@ origin, or for an access, the user did not approve.
   embeddable app (global, or installed by anyone) gets the same CORS answer a configured
   `ECONUMO_CORS_ALLOW_ORIGIN` entry gets today: the origin reflected with `Vary: Origin`
   and the frozen method, header and max-age values. Preflights carry no token, so the
-  decision is by origin alone, from an in-memory set kept in step with the manifests.
+  decision is by origin alone, from an in-memory set reloaded from the database at most
+  once a minute (CLI commands run in another process, so there is nothing to notify).
 - This grants no access by itself: every route still needs a bearer token, and an app
   token is still limited by its scope and the app-denied list.
 - Defence in depth: a request made with an app token that carries an `Origin` header other
@@ -375,7 +388,7 @@ origin and accepts messages only from the frame's own window with that origin.
 | From | Type | Payload |
 |---|---|---|
 | app | `ready` | none; the app is listening |
-| shell | `init` | `issuer`, `userId`, `surface` (`page`/`settings`), `path`, `language`, `theme` (`light`/`dark`), `timezone` |
+| shell | `init` | `issuer`, `clientId`, `userId`, `surface` (`page`/`settings`), `path`, `language`, `theme` (`light`/`dark`), `timezone` |
 | shell | `theme`, `language` | the new value |
 | shell | `route` | `path`, when the user navigates the shell (back/forward) |
 | app | `route` | `path`; the shell replaces its own URL |
@@ -394,9 +407,12 @@ reference client of about a hundred lines.
 token, and keys its users by `(issuer, user id)`. `userId` in `init` is a hint, never proof
 (anything in a message can be forged in the user's own browser): an app that keeps its own
 session uses it only to notice that a different user is looking and to ask for a code. An
-app with no reliable session in the frame (Safari) asks for a code on every open. The app
-must only trust issuers it has been configured for, because any Econumo instance can
-register the app and assert its own user ids. This goes in `docs/apps.md`.
+app with no reliable session in the frame (Safari) asks for a code on every open.
+`clientId` in `init` is the id this Econumo instance gave the app, needed for the exchange;
+it differs per instance. An app serving one instance checks `issuer` against its
+configuration. An app serving many treats each issuer as a separate tenant: an instance
+can only vouch for its own users, so nothing one instance asserts reaches another's data.
+This goes in `docs/apps.md`.
 
 ### Launcher content
 
@@ -416,7 +432,7 @@ register the app and assert its own user ids. This goes in `docs/apps.md`.
 - Offline: install, uninstall, approve and update read `useOnline`; the routed pages
   show `OfflineNotice`.
 - Regression plan: new section for Apps (global app appears, first-run approval for read
-  and for write, approval asked again after a revoke, launcher forms, page, settings,
+  and for write, approval asked again after an access change, launcher on desktop, rail and phone, page, settings,
   install by address with approval, uninstall of a custom and of a global app, reinstall, offline, readonly, app lock, phone 📱).
 - `CLAUDE.md`: the MCP/OAuth section gains the install record, silent sign-in, the `write` scope and its
   route classification and the manifest; Configuration gains the new variable.
@@ -425,7 +441,7 @@ register the app and assert its own user ids. This goes in `docs/apps.md`.
 
 ## Left to the builder
 
-- The exact option names and shapes for the apps order and uninstalled global apps.
+- The exact option name and shape for the apps order.
 - Whether the manifest is validated by a hand-written `Validate()` in `model` (expected).
 - Wording of the consent text and of every new string.
 - The install table's exact columns and name.
