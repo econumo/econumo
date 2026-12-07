@@ -349,8 +349,10 @@ with its own settings entry and routes; the pairing routes
   - `taken`: the endpoint belongs to ANOTHER user (no owner revealed); the SPA
     unsubscribes, subscribes afresh (a new endpoint) and retries once.
     Nothing written.
-  - `replacedGone`: `replaces` is set but names no device of this user (it
-    was removed); nothing written; the SPA forgets the device (automatic
+  - `replacedGone`: `replaces` is set, names no device of this user (it
+    was removed), and this user holds no row for this endpoint (a row for
+    it means an earlier attempt of this same enrollment committed, so the
+    request proceeds); nothing written; the SPA forgets the device (automatic
     repair never re-creates a removed device).
   - `ok` with `device`: same endpoint already held by this user with the same
     keys, session and instance: updated in place (label; `failures`,
@@ -363,12 +365,12 @@ with its own settings entry and routes; the pairing routes
   an id are `replaces` and a cap victim removed. Zero rows (another user's
   enrollment won the endpoint between the check and the insert) rolls the
   whole transaction back, the caller's own old row included, and answers
-  `taken`. The
-  new or kept device id is recorded as the request's idempotency resource,
-  so a replay (HTTP 409 with `resourceId`, the existing mechanism) tells the
-  SPA its device id; a replay with no `resourceId` (a non-`ok` result whose
-  response was lost) makes the SPA refetch settings and decide again with a
-  new key.
+  `taken`. The add is idempotent by endpoint: sending the same subscription
+  again answers `ok` with the device it created (in place when the session is
+  the same, re-bound to the caller's session otherwise), so the SPA recovers
+  a lost answer by sending the same subscription again with a new
+  `Idempotency-Key`. The new or kept device id is still recorded as the
+  request's idempotency resource (the existing mechanism).
 - `POST /api/v1/notification/remove-channel-device`: `{provider, deviceId}`,
   scoped to the caller; an unknown id succeeds (idempotent). Any full-scope
   token (removal only reduces delivery, like `disconnect-channel`). Deletes by
@@ -458,9 +460,17 @@ is refused at the request boundary when that is no longer the stored token or
 the API host is no longer the page's origin; after every await an operation
 stops if the token changed, and a subscription it created meanwhile is
 unsubscribed by that operation. Before every `add-channel-device` the SPA
-stores a pending enrollment `{endpointHash, replaces, idempotencyKey}`;
-Subscription health finishes it first (same key; a 409 replay's `resourceId`
-is adopted only once fresh settings list it).
+stores a pending enrollment `{opId, endpointHash?, replaces?, startedAt}`;
+an enrollment publishes its result only while the stored pending still
+carries its `opId` (a sign-out or Turn off that forgot it wins: the
+enrollment then unsubscribes what it created). Subscription health finishes
+a pending enrollment first by sending the same live subscription again
+(with the key that subscription was made with), only while the live
+subscription's hash equals the pending hash and the pending is under one
+hour old; otherwise the pending is dropped and its subscription
+unsubscribed. Turn off first finishes a pending enrollment the same way, so
+it removes the device that enrollment created; the settings row offers Turn
+off only when no enrollment is pending.
 
 ### Subscription health (after sign-in/app start, and on opening Settings)
 
@@ -486,9 +496,6 @@ successful add (`endpointHash` a local SHA-256 of the endpoint, never sent).
    `add-channel-device` with `replaces: <remembered id>`. `replacedGone`
    means it was removed meanwhile: forget it and unsubscribe; only a manual
    Turn on enrolls again.
-4. A 409 replay whose `resourceId` is listed with `thisSession: false` (the
-   same user signed in again before the lost answer was replayed) is
-   re-enrolled under the current session with that id as `replaces`.
 
 ## Prompt ("default on the cloud")
 
@@ -508,6 +515,9 @@ remains).
 
 ## Accepted edge cases (from review)
 
+- A first Turn on whose answer was lost, and whose device was removed from
+  another device within the hour before this device replayed it, comes back
+  (the replay cannot tell it from a new opt-in); the user removes it again.
 - A push the push service already accepted before a sign-out can still be
   delivered and shown afterwards (the server cannot recall it).
 - Shared browser: while user A's session is still live (A did not sign out,
@@ -556,8 +566,11 @@ and the VAPID key.
   title in `notifications`).
 - Offline: new controls read `useOnline`.
 - Env vars documented; CLAUDE.md updated.
-- Logging: no endpoint, key, payload or label in application output (logs,
-  errors, API responses); outcomes log destination id and outcome class only.
+- Logging: no endpoint, subscription key, VAPID private key, payload or label
+  in logs or errors, and no endpoint, subscription key or payload in API
+  responses (the device label goes only to its owner in the device list; the
+  VAPID public key is public). A push outcome WARN carries the destination
+  id, the outcome class and, for an HTTP answer, its status.
   Tests use sentinel endpoint/keys and assert they never appear there.
   Database server logs are outside this guarantee (see Data).
 
