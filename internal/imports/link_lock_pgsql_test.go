@@ -242,3 +242,24 @@ func TestImportLinkImportWaitsForAnotherImport(t *testing.T) {
 		})
 	}
 }
+
+// Ignoring the card skips its queued taps; a tap imported while the ignore
+// waited for its lock is no longer queued and keeps its transaction.
+func TestImportLinkIgnoreCardLeavesAnImportedTap(t *testing.T) {
+	h, linkID, label := queuedTap(t)
+	ignore := func(ctx context.Context, svc *imports.Service) error {
+		_, err := svc.IgnoreAccount(ctx, vo.MustParseId(userA), model.ImportAccountActionRequest{SourceId: source, ExternalAccountId: "Apple Card"})
+		return err
+	}
+	importErr, ignoreErr, early := raceOnLink(t, h, importAction(linkID, label), ignore)
+	if importErr != nil {
+		t.Fatalf("import: %v", importErr)
+	}
+	if early {
+		t.Fatalf("the ignore returned (err=%v) while the import was still open", ignoreErr)
+	}
+	if ignoreErr != nil {
+		t.Fatalf("ignore: %v", ignoreErr)
+	}
+	wantOneImport(t, h, linkID, label)
+}

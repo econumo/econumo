@@ -158,9 +158,10 @@ type Seams struct {
 	// so tests can connect a chat without the network or the worker.
 	Telegram    telegram.Client
 	TelegramBot *telegram.Bot
-	// AccountLists, when set, wraps the account list a feature reads for its
-	// response after its write committed (feature: "imports"), so a test can
-	// fail that read alone: a failure between COMMIT and the response.
+	// AccountLists, when set, wraps every account list read of a feature
+	// (feature: "imports": the response after a manual import commits and the
+	// background suggestion job), so a test can fail those reads alone, e.g.
+	// a failure between COMMIT and the response.
 	AccountLists func(feature string, read AccountListRead) AccountListRead
 }
 
