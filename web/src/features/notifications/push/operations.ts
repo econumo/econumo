@@ -1,4 +1,4 @@
-import { isCancel } from 'axios'
+import { isAxiosError, isCancel } from 'axios'
 import { onlineManager } from '@tanstack/react-query'
 import { v7 as uuidv7 } from 'uuid'
 import { addChannelDevice, getPushSettings, removeChannelDevice, type PushAuth } from '@/api/notification'
@@ -21,7 +21,7 @@ export type PushChannelRead = { ok: true; channel: WebPushChannelDto | null } | 
 const LOCK = 'econumo-push'
 const PENDING_TTL_MS = 60 * 60 * 1000
 
-/** 'error': the answer never arrived, so the pending enrolment is kept for a replay */
+/** 'error': the answer never arrived or may change on a retry, so the pending enrolment is kept for a replay */
 type EnrollOutcome = 'on' | 'failed' | 'error'
 
 interface Attempt {
@@ -36,6 +36,12 @@ export class PushOperationFailed extends Error {
     super('push operation failed')
     this.name = 'PushOperationFailed'
   }
+}
+
+/** The server refused the enrolment itself: a replay of the same request gets the same answer. */
+function refused(e: unknown): boolean {
+  const status = isAxiosError(e) ? e.response?.status : undefined
+  return status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429
 }
 
 function current(ctx: PushContext): boolean {
@@ -234,7 +240,7 @@ async function enrollInner(
         await unsubscribeHash(a.hash)
         return 'failed'
       }
-      if (e instanceof PushOperationFailed) {
+      if (e instanceof PushOperationFailed || refused(e)) {
         await dropAttempt(ctx, a)
         return 'failed'
       }

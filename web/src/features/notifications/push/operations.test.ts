@@ -62,6 +62,8 @@ let srv: {
   onSettings?: () => void
   loseNext: number
   addNetworkError: boolean
+  /** HTTP statuses the next add-channel-device calls answer, one each */
+  addStatuses: number[]
   addGate: Promise<void> | null
   removeFails: boolean
   removeGate: Promise<void> | null
@@ -190,7 +192,7 @@ function settingsFor(user: string, token: string) {
 
 function installServer() {
   srv = {
-    key: KEY1, available: true, noChannel: false, devices: [], n: 0, forced: [], loseNext: 0, addNetworkError: false,
+    key: KEY1, available: true, noChannel: false, devices: [], n: 0, forced: [], loseNext: 0, addNetworkError: false, addStatuses: [],
     addGate: null, removeFails: false, removeGate: null, adds: [], removes: [], settingsReads: 0,
   }
   server.use(
@@ -207,6 +209,10 @@ function installServer() {
       const { user, token } = userOf(request)
       srv.adds.push({ body, idem: request.headers.get('Idempotency-Key'), auth: request.headers.get('Authorization'), stateAtPost: readPushState('u1') })
       if (srv.addNetworkError) return HttpResponse.error()
+      const status = srv.addStatuses.shift()
+      if (status) {
+        return HttpResponse.json({ success: false, message: 'refused', code: status, errors: { subscription: ['refused'] } }, { status })
+      }
       if (srv.beforeAdd) {
         srv.beforeAdd()
         srv.beforeAdd = undefined
@@ -378,6 +384,29 @@ describe('turnOnPush', () => {
     expect(state().remembered?.deviceId).toBe('d1')
   })
 
+  test('a refused POST (4xx) drops the pending and unsubscribes, with no replay', async () => {
+    srv.addStatuses = [400]
+    expect(await turnOnPush(ctx, granted())).toBe('failed')
+    expect(srv.adds).toHaveLength(1)
+    expect(pm.unsubscribed).toEqual(['https://push.example/ep1'])
+    expect(pm.current).toBeNull()
+    expect(state()).toEqual({})
+    await repairPush(ctx)
+    expect(srv.adds).toHaveLength(1)
+  })
+
+  test.each([503, 429, 408])('a %d answer keeps the pending for a replay', async (status) => {
+    srv.addStatuses = [status]
+    expect(await turnOnPush(ctx, granted())).toBe('failed')
+    expect(state().pending?.endpointHash).toBe(await endpointHash('https://push.example/ep1'))
+    expect(pm.unsubscribed).toEqual([])
+    expect(pm.current).not.toBeNull()
+    await repairPush(ctx)
+    expect(srv.adds).toHaveLength(2)
+    expect(srv.adds[1].body.subscription.endpoint).toBe('https://push.example/ep1')
+    expect(state().remembered?.deviceId).toBe('d1')
+  })
+
   test('the permission prompt is awaited outside the push lock', async () => {
     let answer!: (p: NotificationPermission) => void
     const op = turnOnPush(ctx, new Promise<NotificationPermission>((r) => {
@@ -463,6 +492,29 @@ describe('pending replay', () => {
     expect(pm.subscribed).toHaveLength(1)
     expect(pm.unsubscribed).toEqual([])
     expect(state()).toEqual({ remembered: { deviceId: 'd1', endpointHash: await endpointHash('https://push.example/ep1') } })
+  })
+
+  test('a replay the server refuses (4xx) drops the pending and unsubscribes', async () => {
+    srv.loseNext = 1
+    expect(await turnOnPush(ctx, granted())).toBe('failed')
+    srv.addStatuses = [400]
+    await repairPush(ctx)
+    expect(srv.adds).toHaveLength(2)
+    expect(pm.unsubscribed).toEqual(['https://push.example/ep1'])
+    expect(pm.current).toBeNull()
+    expect(state().pending).toBeUndefined()
+    await repairPush(ctx)
+    expect(srv.adds).toHaveLength(2)
+  })
+
+  test('a replay answered 503 keeps the pending', async () => {
+    srv.loseNext = 1
+    expect(await turnOnPush(ctx, granted())).toBe('failed')
+    srv.addStatuses = [503]
+    await repairPush(ctx)
+    expect(srv.adds).toHaveLength(2)
+    expect(pm.unsubscribed).toEqual([])
+    expect(state().pending?.endpointHash).toBe(await endpointHash('https://push.example/ep1'))
   })
 
   test('a pending older than an hour is dropped and its subscription unsubscribed, no POST', async () => {

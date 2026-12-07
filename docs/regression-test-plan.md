@@ -4571,6 +4571,10 @@ phone signed in as the same user.
       on a second device with "Connected <date>". Turn off removes it from that list.
       With the permission blocked in the browser, Turn on shows "Notifications are
       blocked for Econumo in this browser ...".
+- [ ] Turn on refused by the server (e.g. a browser whose push service host is not on the
+      server's list, answered 400): the row shows an error and offers Turn on again, not
+      "Checking…", and the refused request is not sent again on the next app start. An answer
+      that never arrives, a 408, 429 or 5xx keeps "Checking…" and is retried.
 - [ ] 📱 A device that can push, has not asked yet and has not enabled push shows a one-line
       prompt with Not now and Turn on, above the Low balance warnings in the Inbox (when there is
       one) or on the Notifications page; Turn on enrols the device. The prompt shows once per
