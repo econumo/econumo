@@ -1,6 +1,6 @@
 # Idempotency-Key on every create; retire operation_requests_ids (#461) — design
 
-Status: design, round 7 (after Codex review rounds 1-6). Frontend and backend always ship together. Issue: econumo/econumo#461.
+Status: design, round 8 (after Codex review rounds 1-7). Frontend and backend always ship together. Issue: econumo/econumo#461.
 
 ## Goal
 
@@ -144,29 +144,25 @@ ids above in this PR.
 
 Each site in the reuse table gets a stable `idempotencyKey` for the life of the form/pending
 operation (`writeConfig({ idempotencyKey })`), and treats a 409 replay as success:
-- recurring create / post-recurring (dialog) / import-queued-event: a key is bound to an immutable
-  copy of the payload first sent under it. After an attempt with no settled answer the key is
-  **unresolved**. Answers:
-  - no answer, 5xx (an overlapping duplicate loses the key's unique insert with a 500 and writes
-    nothing), or a refusal issued before the key lookup (401, 402 read-only, 429): the key stays
-    unresolved;
-  - 2xx or 409 replay: resolved, see below;
-  - a refusal from the handler (400/403/404 envelope, issued after the lookup) under an
-    unresolved key: an overlapping first attempt may have committed while this one waited on a
-    lock (`import.link_not_queued`, `recurring.occurrence_moved`), so the SPA confirms it with
-    ONE automatic resend of the frozen payload under the same key. A 409 then resolves as a
-    replay; the same refusal again is genuine: resolved as a refusal, shown as today, and the next
-    Save mints a new key with the current payload. A refusal of a key's first ever attempt is
-    resolved at once.
-  The unresolved state lives as long as the form; a form closed by navigation loses it (accepted
-  risk below). Rules:
-  - a retry under an unresolved key always sends the frozen first payload, never the edited form;
-  - on its 2xx or 409 replay, if the form still equals the frozen payload → success;
-  - otherwise the frozen payload is what was saved, not the edit. The SPA never writes the edit
-    behind the user's back: it tells them their first save went through, and reopens the saved
-    entity (fetched fresh: the recurring template, or the created transaction) in its edit form
-    with the fields they changed since the frozen payload filled in on top of the fresh values.
-    Saving that is an ordinary update with its own key.
+- recurring create / post-recurring (dialog) / import-queued-event: the form holds one key. While
+  no attempt has gone unanswered, a handler refusal (a 4xx after the key lookup) lets the next
+  Save mint a new key, as today. Once any attempt under the key has no settled answer (no answer,
+  5xx, or a refusal issued before the key lookup: 401, 402 read-only, 429), the form keeps that
+  key for the rest of its life: the server can never be shown not to commit that attempt later,
+  and the kept key is what makes a late commit visible. Rules under a kept key:
+  - every Save sends the CURRENT form under the kept key. A 2xx saved exactly that payload.
+  - a 409 replay means an earlier attempt under the key committed, with whatever payload it
+    carried. The SPA fetches the committed entity fresh by `resourceId` (the recurring template,
+    or the created transaction). Form equal to it → success. Otherwise it never writes the
+    difference behind the user's back: it tells them an earlier save went through and reopens that
+    entity in its edit form with the form's differing fields filled in on top of the fresh values;
+    saving that is an ordinary update with its own key.
+  - a handler refusal under a kept key may be caused by the earlier attempt having landed while
+    this one waited on a lock (`import.link_not_queued`, `recurring.occurrence_moved`), so the
+    SPA makes ONE automatic resend under the same key: a 409 follows the replay rule; otherwise
+    the refusal is shown, and the key is still kept.
+  - the kept key lives as long as the form; a form closed by navigation loses it (accepted risk
+    below).
   - either way run the SAME invalidations as the acknowledged success path (recurring, budget
     upcoming figures, low-balance warnings, transactions, accounts; for import also queue, source
     history, sources, suggestions), factored into one function each hook's `onSuccess` and the
@@ -219,10 +215,11 @@ onboarding wording, recurring "idempotent on the client transaction id"), regres
   connections → one transaction, link linked to it; read failure after commit → resend with the
   same key → 409 with the transaction id.
 - link-account / retry-event / reimport-link with a key: replay → 409 with no child resource.
-- SPA: no answer, edit, Save → the frozen payload is re-sent; on 200 or 409 the saved entity
-  reopens with the edit pending, nothing else written; a handler 4xx refusal → next Save uses a new
-  key and the edited payload; 402 after a lost answer keeps the key; a handler refusal
-  under an unresolved key triggers one same-key resend (409 → replay path); final-payment stale tap
+- SPA: no answer, edit, Save → the current payload under the kept key; 200 → done; 409 → fetch
+  by resourceId, equal → done, different → reopen with the edit pending, nothing else written; a
+  handler 4xx with no unanswered attempt → next Save uses a new key; 402 after a lost answer keeps
+  the key; a handler refusal under a kept key triggers one same-key resend (409 → replay path) and
+  the key stays kept; final-payment stale tap
   → `occurrence_moved` (field `expectedNextPaymentAt`), not `recurring.completed`; quick Post tapped twice, or
   from Account then Inbox, or after a reload on a stale cache → one transaction, the second read
   as done via `occurrence_moved` or the replay.
@@ -260,7 +257,7 @@ refusing a mismatched migration set, then importing a migrated copy.
 
 ## Accepted risks
 
-- A form's unresolved key does not outlive the form: a session expiring mid-save (the 401
+- A form's kept key does not outlive the form: a session expiring mid-save (the 401
   redirects to sign-in) or a page reload, followed by a fresh Save of the same form, can duplicate
   a recurring template or a comment whose first save had landed. Recurring posts and queued
   imports stay safe through the occurrence check and the link lock.
