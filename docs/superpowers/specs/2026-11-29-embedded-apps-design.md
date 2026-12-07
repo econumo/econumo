@@ -644,6 +644,19 @@ apply to apps.
   cached.
 - `issue-app-code` is exempt from the SPA's Idempotency-Key interceptor.
 
+**Decided while planning PR 1.**
+- `approve-app` carries the snapshot the user was shown (origin, access, notifications) and
+  is refused when it differs from the stored one, so a refresh between rendering the
+  approval screen and the click cannot make the user approve facts they never saw.
+- `revoke-connected-app` on a grant of an embeddable client also clears the user's approval
+  of that app and their outstanding codes, so a revoke really ends access. The route's
+  shape does not change.
+- The launcher order is the `apps_order` user option; `users_options.value` becomes `TEXT`
+  on PostgreSQL to hold it.
+- The CLI's `user:change-password` and `user:deactivate` did not revoke OAuth grants (the
+  CLI container never wired the grant revoker), contrary to the documented behaviour. PR 1
+  fixes that, because those commands must also clear app approvals.
+
 **Activity log scope.**
 - REST: every request with an OAuth token, including those refused by the scope gate or
   with 402; the auth middleware attributes them before its early returns. A request to an
