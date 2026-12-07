@@ -658,6 +658,9 @@ func TestRepo_ListVisibleApps(t *testing.T) {
 	e.setApp(foreign, testApp("https://foreign.test", nil, e.now), nil)
 	approval := e.approve(user, own, "https://own.test")
 	e.approve(other, global, "https://global.test")
+	if n, err := e.r.SetLauncherText(e.ctx, user, own, "4 due", e.now); err != nil || n != 1 {
+		t.Fatalf("SetLauncherText = %d %v", n, err)
+	}
 
 	list, err := e.r.ListVisibleApps(e.ctx, user)
 	if err != nil || len(list) != 2 {
@@ -672,6 +675,11 @@ func TestRepo_ListVisibleApps(t *testing.T) {
 	}
 	if _, ok := byID[plain]; ok {
 		t.Fatal("a non-embeddable client must not be listed")
+	}
+	wantInstall, _ := e.r.GetInstall(e.ctx, user, own)
+	wantClient, _ := e.r.GetClient(e.ctx, own)
+	if o := byID[own]; !reflect.DeepEqual(o.Install, wantInstall) || !reflect.DeepEqual(o.Client, *wantClient) {
+		t.Fatalf("joined rows differ from the direct reads:\n%+v\n%+v\n%+v\n%+v", o.Install, wantInstall, o.Client, *wantClient)
 	}
 }
 
