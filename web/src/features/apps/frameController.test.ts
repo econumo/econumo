@@ -1,0 +1,377 @@
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
+import type { IssueAppCodeDto, IssueAppCodeResultDto } from '@/api/dto/apps'
+import type { AppRefusal } from './errors'
+import { createFrameController, sameBinding, type FrameBinding, type FrameControllerDeps } from './frameController'
+import { FRAME_READY_TIMEOUT_MS, type InitPayload, type ShellMessage } from './protocol'
+
+const binding: FrameBinding = { token: 't1', userId: 'u1', backend: 'https://e.test', appId: 'a1', origin: 'https://app.test', surface: 'page' }
+const frame = {} as MessageEventSource
+const C1 = 'a'.repeat(43)
+const C2 = 'b'.repeat(43)
+const initPayload: InitPayload = {
+  issuer: 'https://e.test', clientId: 'a1', userId: 'u1', surface: 'page', path: '/', language: 'en', theme: 'light', timezone: 'UTC',
+}
+
+const msg = (data: object, over: Partial<{ origin: string; source: MessageEventSource | null }> = {}) => ({
+  data: { econumo: 1, ...data },
+  origin: 'https://app.test',
+  source: frame,
+  ...over,
+})
+
+interface Deferred {
+  req: IssueAppCodeDto
+  resolve(v: IssueAppCodeResultDto): void
+  reject(e: unknown): void
+}
+
+function coded(messageCode?: string, status = 400): AxiosError {
+  const data = messageCode === undefined ? { success: false, message: 'x', code: 400, errors: {} } : { success: false, message: 'x', code: 400, errors: {}, messageCode }
+  const response = { status, data, statusText: '', headers: {}, config: { headers: new AxiosHeaders() } } as AxiosResponse
+  return new AxiosError('refused', 'ERR_BAD_REQUEST', undefined, undefined, response)
+}
+
+function setup(over: Partial<FrameControllerDeps> = {}) {
+  const posted: ShellMessage[] = []
+  const pending: Deferred[] = []
+  let live: FrameBinding | null = binding
+  let win: MessageEventSource | null = frame
+  const deps = {
+    post: vi.fn((m: ShellMessage) => { posted.push(m) }),
+    frameWindow: () => win,
+    liveBinding: () => live,
+    issueCode: vi.fn((req: IssueAppCodeDto) => new Promise<IssueAppCodeResultDto>((resolve, reject) => {
+      pending.push({ req, resolve, reject })
+    })),
+    initPayload: () => initPayload,
+    onRoute: vi.fn(),
+    onNavigate: vi.fn(),
+    onLauncher: vi.fn(),
+    onFirstReady: vi.fn(),
+    onRefusal: vi.fn<(r: AppRefusal) => void>(),
+    onTimeout: vi.fn(),
+    ...over,
+  }
+  const controller = createFrameController(binding, deps)
+  return {
+    controller,
+    deps,
+    posted,
+    pending,
+    setLive: (b: FrameBinding | null) => { live = b },
+    setWindow: (w: MessageEventSource | null) => { win = w },
+    codes: () => posted.filter((m) => m.type === 'code'),
+  }
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 0))
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+test('ready posts init with the live payload', () => {
+  const { controller, posted } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  expect(posted).toEqual([{ econumo: 1, type: 'init', ...initPayload }])
+})
+
+test('a duplicate ready re-sends init and never requests a code', () => {
+  const { controller, posted, deps } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'ready' }))
+  expect(posted.filter((m) => m.type === 'init')).toHaveLength(2)
+  expect(deps.issueCode).not.toHaveBeenCalled()
+})
+
+test('authorize issues one code bound to the binding and delivers it with the echoed challenge', async () => {
+  const { controller, deps, pending, codes } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  expect(deps.issueCode).toHaveBeenCalledWith({ id: 'a1', codeChallenge: C1, origin: 'https://app.test' })
+  pending[0].resolve({ code: 'k' })
+  await flush()
+  expect(codes()).toEqual([{ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }])
+})
+
+test('an authorize before ready is ignored', () => {
+  const { controller, deps } = setup()
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  expect(deps.issueCode).not.toHaveBeenCalled()
+})
+
+test('a second authorize while one is in flight is ignored', () => {
+  const { controller, deps } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C2 }))
+  expect(deps.issueCode).toHaveBeenCalledTimes(1)
+})
+
+test('a repeated challenge already answered in this generation is ignored', async () => {
+  const { controller, deps, pending } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  pending[0].resolve({ code: 'k' })
+  await flush()
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  expect(deps.issueCode).toHaveBeenCalledTimes(1)
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C2 }))
+  expect(deps.issueCode).toHaveBeenCalledTimes(2)
+})
+
+test('a code that arrives after dispose is dropped', async () => {
+  const { controller, pending, codes, deps } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  controller.dispose()
+  pending[0].resolve({ code: 'k' })
+  await flush()
+  expect(codes()).toEqual([])
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.sendTheme('dark')
+  expect(deps.post).toHaveBeenCalledTimes(1)
+})
+
+test('a refusal that arrives after dispose is dropped', async () => {
+  const { controller, pending, codes, deps } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  controller.dispose()
+  pending[0].reject(coded('authserver.app_not_approved'))
+  await flush()
+  expect(codes()).toEqual([])
+  expect(deps.onRefusal).not.toHaveBeenCalled()
+})
+
+test('a code that arrives after the session changed is dropped', async () => {
+  const { controller, pending, codes, setLive } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  setLive({ ...binding, token: 't2' })
+  pending[0].resolve({ code: 'k' })
+  await flush()
+  expect(codes()).toEqual([])
+})
+
+test('no code is requested when the binding already changed', () => {
+  const { controller, deps, setLive } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  setLive({ ...binding, userId: 'u2' })
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  setLive(null)
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  expect(deps.issueCode).not.toHaveBeenCalled()
+})
+
+test('a code that arrives after a frame reload is dropped', async () => {
+  const { controller, pending, codes } = setup()
+  const first = controller.generation
+  controller.frameLoaded()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  controller.frameLoaded()
+  expect(controller.generation).toBeGreaterThan(first)
+  pending[0].resolve({ code: 'k' })
+  await flush()
+  expect(codes()).toEqual([])
+})
+
+test('a second document that sends ready and authorize before its load recovers', async () => {
+  const { controller, deps, pending, posted, codes } = setup()
+  controller.frameLoaded()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  const first = controller.generation
+  controller.handleMessage(msg({ type: 'ready' }))
+  const second = controller.generation
+  expect(second).toBeGreaterThan(first)
+  expect(posted.filter((m) => m.type === 'init')).toHaveLength(2)
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C2 }))
+  expect(deps.issueCode).toHaveBeenLastCalledWith({ id: 'a1', codeChallenge: C2, origin: 'https://app.test' })
+  controller.frameLoaded()
+  expect(controller.generation).toBe(second)
+  pending[0].resolve({ code: 'k1' })
+  await flush()
+  expect(codes()).toEqual([])
+  pending[1].resolve({ code: 'k2' })
+  await flush()
+  expect(codes()).toEqual([{ econumo: 1, type: 'code', codeChallenge: C2, code: 'k2' }])
+})
+
+test('the never-ready timer follows the current generation', () => {
+  vi.useFakeTimers()
+  const { controller, deps } = setup()
+  controller.frameLoaded()
+  vi.advanceTimersByTime(FRAME_READY_TIMEOUT_MS - 1000)
+  controller.frameLoaded()
+  vi.advanceTimersByTime(FRAME_READY_TIMEOUT_MS - 1000)
+  expect(deps.onTimeout).not.toHaveBeenCalled()
+  vi.advanceTimersByTime(1000)
+  expect(deps.onTimeout).toHaveBeenCalledTimes(1)
+})
+
+test('ready stops the never-ready timer and dispose drops it', () => {
+  vi.useFakeTimers()
+  const a = setup()
+  a.controller.handleMessage(msg({ type: 'ready' }))
+  vi.advanceTimersByTime(FRAME_READY_TIMEOUT_MS * 2)
+  expect(a.deps.onTimeout).not.toHaveBeenCalled()
+  const b = setup()
+  b.controller.dispose()
+  vi.advanceTimersByTime(FRAME_READY_TIMEOUT_MS * 2)
+  expect(b.deps.onTimeout).not.toHaveBeenCalled()
+})
+
+test('an uncoded 400 (invalid) on the code request is reported as invalid with no code message', async () => {
+  const { controller, pending, codes, deps } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  pending[0].reject(coded())
+  await flush()
+  expect(deps.onRefusal).toHaveBeenCalledWith('invalid')
+  expect(codes()).toEqual([])
+})
+
+test('a code is not delivered when the frame window changed', async () => {
+  const { controller, pending, codes, setWindow } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  setWindow({} as MessageEventSource)
+  pending[0].resolve({ code: 'k' })
+  await flush()
+  expect(codes()).toEqual([])
+})
+
+test('not_approved posts the code error and reports the refusal', async () => {
+  const { controller, pending, codes, deps } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  pending[0].reject(coded('authserver.app_not_approved'))
+  await flush()
+  expect(codes()).toEqual([{ econumo: 1, type: 'code', codeChallenge: C1, error: 'not_approved' }])
+  expect(deps.onRefusal).toHaveBeenCalledWith('not_approved')
+})
+
+test.each<[string, AxiosError | Error, AppRefusal, boolean]>([
+  ['manifest_changed', coded('authserver.manifest_changed'), 'manifest_changed', true],
+  ['not_found', coded('authserver.app_not_found'), 'not_found', false],
+  ['not_installed', coded('authserver.app_not_installed'), 'not_installed', false],
+  ['busy', coded('authserver.app_busy'), 'busy', false],
+  ['failed', new Error('network'), 'failed', false],
+])('%s is reported, with a code message only for manifest_changed', async (_name, err, refusal, posts) => {
+  const { controller, pending, codes, deps } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  pending[0].reject(err)
+  await flush()
+  expect(deps.onRefusal).toHaveBeenCalledWith(refusal)
+  expect(codes()).toEqual(posts ? [{ econumo: 1, type: 'code', codeChallenge: C1, error: 'not_approved' }] : [])
+})
+
+test('a refusal after the session changed is dropped', async () => {
+  const { controller, pending, codes, deps, setLive } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  setLive({ ...binding, token: 't2' })
+  pending[0].reject(coded('authserver.app_not_approved'))
+  await flush()
+  expect(codes()).toEqual([])
+  expect(deps.onRefusal).not.toHaveBeenCalled()
+})
+
+test('messages from another origin or another window do nothing', () => {
+  const { controller, deps } = setup()
+  const other = {} as MessageEventSource
+  for (const data of [{ type: 'ready' }, { type: 'navigate', to: '/budget' }, { type: 'route', path: '/x' }, { type: 'launcher', text: 'x' }]) {
+    controller.handleMessage(msg(data, { origin: 'https://evil.test' }))
+    controller.handleMessage(msg(data, { source: other }))
+    controller.handleMessage(msg(data, { source: null }))
+  }
+  expect(deps.post).not.toHaveBeenCalled()
+  expect(deps.onNavigate).not.toHaveBeenCalled()
+  expect(deps.onRoute).not.toHaveBeenCalled()
+  expect(deps.onLauncher).not.toHaveBeenCalled()
+  expect(deps.onFirstReady).not.toHaveBeenCalled()
+})
+
+test('navigate inside the allowlist calls onNavigate; outside it does nothing', () => {
+  const { controller, deps } = setup()
+  controller.handleMessage(msg({ type: 'navigate', to: '/budget' }))
+  controller.handleMessage(msg({ type: 'navigate', to: '/settings/profile/sessions' }))
+  controller.handleMessage(msg({ type: 'navigate', to: '//evil.test' }))
+  expect(deps.onNavigate).toHaveBeenCalledTimes(1)
+  expect(deps.onNavigate).toHaveBeenCalledWith('/budget')
+})
+
+test('launcher text is cleaned and capped before onLauncher', () => {
+  const { controller, deps } = setup()
+  controller.handleMessage(msg({ type: 'launcher', text: 'a\u0000b' + 'x'.repeat(60) }))
+  expect(deps.onLauncher).toHaveBeenCalledWith('ab' + 'x'.repeat(38))
+})
+
+test('route calls onRoute with replace false unless the app says true', () => {
+  const { controller, deps } = setup()
+  controller.handleMessage(msg({ type: 'route', path: '/a' }))
+  controller.handleMessage(msg({ type: 'route', path: '/b', replace: true }))
+  expect(vi.mocked(deps.onRoute).mock.calls).toEqual([['/a', false], ['/b', true]])
+})
+
+test('the settings surface ignores route', () => {
+  const posted: ShellMessage[] = []
+  const onRoute = vi.fn()
+  const settings = { ...binding, surface: 'settings' as const }
+  const c = createFrameController(settings, {
+    ...setup().deps,
+    post: (m) => { posted.push(m) },
+    liveBinding: () => settings,
+    onRoute,
+  })
+  c.handleMessage(msg({ type: 'ready' }))
+  c.handleMessage(msg({ type: 'route', path: '/a' }))
+  c.sendRoute('/b')
+  expect(onRoute).not.toHaveBeenCalled()
+  expect(posted.filter((m) => m.type === 'route')).toEqual([])
+})
+
+test('theme, language and route are posted only after init', () => {
+  const { controller, posted } = setup()
+  controller.sendTheme('dark')
+  controller.sendLanguage('ru')
+  controller.sendRoute('/b')
+  expect(posted).toEqual([])
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.sendTheme('dark')
+  controller.sendLanguage('ru')
+  controller.sendRoute('/b')
+  expect(posted.slice(1)).toEqual([
+    { econumo: 1, type: 'theme', theme: 'dark' },
+    { econumo: 1, type: 'language', language: 'ru' },
+    { econumo: 1, type: 'route', path: '/b' },
+  ])
+})
+
+test('onFirstReady fires once per controller, not per generation', () => {
+  const { controller, deps } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.frameLoaded()
+  controller.frameLoaded()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'ready' }))
+  expect(deps.onFirstReady).toHaveBeenCalledTimes(1)
+})
+
+test('two controllers never share a generation', () => {
+  const a = setup().controller
+  const b = setup().controller
+  expect(a.generation).not.toBe(b.generation)
+})
+
+test('sameBinding needs two equal bindings', () => {
+  expect(sameBinding(binding, { ...binding })).toBe(true)
+  expect(sameBinding(null, null)).toBe(false)
+  expect(sameBinding(binding, null)).toBe(false)
+  for (const key of Object.keys(binding) as (keyof FrameBinding)[]) {
+    expect(sameBinding(binding, { ...binding, [key]: 'x' })).toBe(false)
+  }
+})

@@ -26,6 +26,7 @@ let heartbeat: ReturnType<typeof setInterval> | null = null
 let cover: HTMLDivElement | null = null
 let reloadPage: () => void = () => window.location.reload()
 const removers: Array<() => void> = []
+const beforeReload = new Set<() => void>()
 
 export function clearFreshMarker(): void {
   try {
@@ -231,6 +232,28 @@ function ownerOf(raw: string | null): string | null {
 // that is locked or showing data reloads and boots into whatever the new state
 // is (unlocked, locked, or the login page); any change to the lock reloads a
 // locked tab, while an unlocked one just reads the new settings.
+// An embedded app's frame must be gone, and its pending sign-in code dropped,
+// before the page that held it reloads.
+export function onBeforeAppLockReload(fn: () => void): () => void {
+  beforeReload.add(fn)
+  return () => {
+    beforeReload.delete(fn)
+  }
+}
+
+function reloadTab(): void {
+  for (const fn of [...beforeReload]) {
+    fn()
+  }
+  reloadPage()
+}
+
+// Whether this tab reloads by itself when another tab changes who is signed
+// in; without the lock initialized (desktop mode) nothing listens.
+export function appLockReloadsOnSessionChange(): boolean {
+  return initialized && (useLockStore.getState().locked || lockSeen || readConfig() !== null)
+}
+
 function onStorage(event: StorageEvent): void {
   if (event.storageArea !== null && event.storageArea !== localStorage) {
     return
@@ -238,7 +261,7 @@ function onStorage(event: StorageEvent): void {
   const locked = useLockStore.getState().locked
   if (event.key === null) {
     if (locked || lockSeen) {
-      reloadPage()
+      reloadTab()
     }
     return
   }
@@ -251,14 +274,14 @@ function onStorage(event: StorageEvent): void {
     // A locked tab's lock screen was drawn from the old config (PIN or
     // pattern, its length, owner); it boots again from the new one.
     if (locked && event.oldValue !== event.newValue) {
-      reloadPage()
+      reloadTab()
     }
     return
   }
   const sessionChanged =
     event.key === 'token' || (event.key === 'sessionUserId' && event.oldValue !== null && event.oldValue !== event.newValue)
   if (sessionChanged && (locked || lockSeen || readConfig() !== null)) {
-    reloadPage()
+    reloadTab()
   }
 }
 

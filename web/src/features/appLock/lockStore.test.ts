@@ -1,7 +1,17 @@
 import { act, renderHook } from '@testing-library/react'
 import { setToken } from '@/lib/storage'
 import { readAttempts, recordFailedAttempt, writeConfig } from './config'
-import { initAppLock, lock, PRIVACY_COVER_ID, resetAppLockForTests, unlock, useAppLock, useLockStore } from './lockStore'
+import {
+  appLockReloadsOnSessionChange,
+  initAppLock,
+  lock,
+  onBeforeAppLockReload,
+  PRIVACY_COVER_ID,
+  resetAppLockForTests,
+  unlock,
+  useAppLock,
+  useLockStore,
+} from './lockStore'
 import { signIn, testConfig } from './testUtils'
 
 let visibility: DocumentVisibilityState = 'visible'
@@ -355,5 +365,49 @@ describe('other tabs', () => {
     initAppLock()
     storageEvent('sessionUserId', null, 'u1')
     expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('runs the before-reload listeners first, and no longer once removed', () => {
+    configure()
+    initAppLock()
+    unlock()
+    const order: string[] = []
+    reload.mockImplementation(() => order.push('reload'))
+    const remove = onBeforeAppLockReload(() => order.push('frame'))
+    storageEvent('token', 'tok', null)
+    expect(order).toEqual(['frame', 'reload'])
+    remove()
+    storageEvent('token', 'tok', 'tok2')
+    expect(order).toEqual(['frame', 'reload', 'reload'])
+  })
+
+  it('a session change without any lock runs no before-reload listener', () => {
+    signIn('u1')
+    initAppLock()
+    const listener = vi.fn()
+    const remove = onBeforeAppLockReload(listener)
+    storageEvent('token', 'tok', 'tok2')
+    expect(listener).not.toHaveBeenCalled()
+    remove()
+  })
+})
+
+describe('appLockReloadsOnSessionChange', () => {
+  it('is true with a configured lock, a lock seen, or while locked', () => {
+    configure()
+    initAppLock()
+    expect(appLockReloadsOnSessionChange()).toBe(true)
+    unlock()
+    localStorage.removeItem('econumo.appLock')
+    expect(appLockReloadsOnSessionChange()).toBe(true)
+  })
+
+  it('is false without any lock, and before the lock is initialized', () => {
+    signIn('u1')
+    initAppLock()
+    expect(appLockReloadsOnSessionChange()).toBe(false)
+    resetAppLockForTests({ reload })
+    configure()
+    expect(appLockReloadsOnSessionChange()).toBe(false)
   })
 })

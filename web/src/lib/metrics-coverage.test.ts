@@ -7,9 +7,7 @@ import { METRICS } from './metrics'
 // accumulating silently. The converse (a feature shipping without an event)
 // can't be caught mechanically — every new user-facing feature must add and
 // fire a METRICS entry (see the frontend architecture notes in CLAUDE.md).
-const NOT_WIRED: Record<string, string> = {
-  APP_OPEN: 'fired by the frame host (Task 4)',
-}
+const NOT_WIRED: Record<string, string> = {}
 
 const sources = import.meta.glob('/src/**/*.{ts,tsx}', {
   eager: true,

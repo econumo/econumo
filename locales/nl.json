@@ -3226,5 +3226,15 @@
       "low_balance": "Laag saldo",
       "low_balance_hint": "Een rekening kan een komende betaling niet dekken"
     }
+  },
+  "apps": {
+    "frame": {
+      "failed": "De app kon niet worden geopend.",
+      "timeout": "De app reageerde niet.",
+      "retry": "Opnieuw proberen",
+      "sessionChanged": "U bent in een ander tabblad in- of uitgelogd.",
+      "reload": "Opnieuw laden",
+      "sameOrigin": "Deze app kan niet worden geopend: hij gebruikt het adres van Econumo zelf."
+    }
   }
 }

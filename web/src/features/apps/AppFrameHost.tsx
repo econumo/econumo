@@ -1,0 +1,330 @@
+import { useEffect, useRef, useState, type JSX } from 'react'
+import { flushSync } from 'react-dom'
+import { useNavigate } from 'react-router'
+import { useTranslation } from 'react-i18next'
+import { useTheme } from 'next-themes'
+import { useQueryClient } from '@tanstack/react-query'
+import { issueAppCode } from '@/api/apps'
+import type { AppDto } from '@/api/dto/apps'
+import { CoinLoader } from '@/components/CoinLoader'
+import { Button } from '@/components/ui/button'
+import { onBeforeAppLockReload, useLockStore } from '@/features/appLock/lockStore'
+import { useUserData } from '@/features/user/queries'
+import { useOnline } from '@/hooks/useOnline'
+import { appsIssuer, backendHost } from '@/lib/config'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import { getSessionUserId, getToken } from '@/lib/storage'
+import { cn } from '@/lib/utils'
+import type { AppRefusal } from './errors'
+import { createFrameController, type FrameBinding, type FrameController, type FrameControllerDeps } from './frameController'
+import { setLauncherOverride } from './launcherStore'
+import { appFrameSrc, FRAME_SANDBOX, isShellOrigin, type AppSurface, type AppTheme, type InitPayload } from './protocol'
+import { endAppsSession } from './session'
+import { useSessionSnapshot } from './sessionSnapshot'
+
+type PageRefusal = 'not_approved' | 'manifest_changed' | 'not_found' | 'not_installed'
+
+export interface AppFrameHostProps {
+  app: AppDto
+  surface: AppSurface
+  path: string
+  onAppRoute?: (path: string, replace: boolean) => void
+  onRefusal: (refusal: PageRefusal) => void
+  className?: string
+}
+
+type HostState = 'starting' | 'ready' | 'timeout' | 'failed' | 'session_changed' | 'reloading' | 'gone'
+
+const PAGE_REFUSALS: readonly AppRefusal[] = ['not_approved', 'manifest_changed', 'not_found', 'not_installed']
+
+function surfacePathOf(app: AppDto, surface: AppSurface): string {
+  return surface === 'page' ? app.page : app.settings
+}
+
+function shellOrigins(): string[] {
+  const origins = [window.location.origin]
+  try {
+    origins.push(new URL(backendHost()).origin)
+  } catch {
+    // an unparsable backend host is no origin an app could share
+  }
+  return origins
+}
+
+interface FrameInstanceProps {
+  src: string
+  title: string
+  visible: boolean
+  deps: Omit<FrameControllerDeps, 'post' | 'frameWindow'>
+  liveBinding: () => FrameBinding | null
+  controllerRef: { current: FrameController | null }
+}
+
+function FrameInstance({ src, title, visible, deps, liveBinding, controllerRef }: FrameInstanceProps) {
+  const iframeRef = useRef<HTMLIFrameElement>(null)
+  const depsRef = useRef(deps)
+  depsRef.current = deps
+
+  useEffect(() => {
+    const binding = liveBinding()
+    if (binding === null) {
+      return
+    }
+    const d = () => depsRef.current
+    const controller = createFrameController(binding, {
+      post: (message) => iframeRef.current?.contentWindow?.postMessage(message, binding.origin),
+      frameWindow: () => iframeRef.current?.contentWindow ?? null,
+      liveBinding,
+      issueCode: (req) => d().issueCode(req),
+      initPayload: () => d().initPayload(),
+      onRoute: (path, replace) => d().onRoute(path, replace),
+      onNavigate: (to) => d().onNavigate(to),
+      onLauncher: (text) => d().onLauncher(text),
+      onFirstReady: () => d().onFirstReady(),
+      onRefusal: (refusal) => {
+        controller.dispose()
+        d().onRefusal(refusal)
+      },
+      onTimeout: () => {
+        controller.dispose()
+        d().onTimeout()
+      },
+    })
+    controllerRef.current = controller
+    const onMessage = (event: MessageEvent) => controller.handleMessage(event)
+    window.addEventListener('message', onMessage)
+    return () => {
+      window.removeEventListener('message', onMessage)
+      controller.dispose()
+      if (controllerRef.current === controller) {
+        controllerRef.current = null
+      }
+    }
+    // One controller per mount: later values reach it through refs and live reads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  return (
+    <iframe
+      ref={iframeRef}
+      src={src}
+      title={title}
+      sandbox={FRAME_SANDBOX}
+      referrerPolicy="no-referrer"
+      onLoad={() => controllerRef.current?.frameLoaded()}
+      className={cn('h-full w-full border-0', !visible && 'invisible')}
+    />
+  )
+}
+
+export function AppFrameHost({ app, surface, path, onAppRoute, onRefusal, className }: AppFrameHostProps): JSX.Element {
+  const { t, i18n } = useTranslation()
+  const { resolvedTheme } = useTheme()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const online = useOnline()
+  const user = useUserData()
+  const session = useSessionSnapshot()
+
+  const [mount] = useState(() => ({
+    app,
+    token: getToken(),
+    src: appFrameSrc(app.origin, path),
+    sameOrigin: isShellOrigin(app.origin, shellOrigins()),
+  }))
+  const userCandidate = getSessionUserId() ?? user.data?.id ?? null
+  const [mountUserId, setMountUserId] = useState<string | null>(userCandidate)
+  if (mountUserId === null && userCandidate !== null) {
+    setMountUserId(userCandidate)
+  }
+  const [state, setState] = useState<HostState>('starting')
+  const [attempt, setAttempt] = useState(0)
+
+  const theme: AppTheme = resolvedTheme === 'dark' ? 'dark' : 'light'
+  const controllerRef = useRef<FrameController | null>(null)
+  const lastAppRouteRef = useRef<string | null>(null)
+  const latest = useRef({ app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, surface })
+  latest.current = { app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, surface }
+
+  function effectiveUserId(): string | null {
+    return getSessionUserId() ?? latest.current.mountUserId
+  }
+
+  function sessionChangedSinceMount(): boolean {
+    const userId = getSessionUserId()
+    return getToken() !== mount.token || (userId !== null && userId !== latest.current.mountUserId)
+  }
+
+  function liveBinding(): FrameBinding | null {
+    const current = latest.current.app
+    const token = getToken()
+    const userId = effectiveUserId()
+    if (token === null || userId === null || useLockStore.getState().locked) {
+      return null
+    }
+    const was = mount.app
+    if (!current.isInstalled || !current.isApproved || current.id !== was.id || current.origin !== was.origin
+      || current.access !== was.access || current.notifications !== was.notifications
+      || surfacePathOf(current, surface) !== surfacePathOf(was, surface)) {
+      return null
+    }
+    return { token, userId, backend: backendHost(), appId: current.id, origin: current.origin, surface }
+  }
+
+  const reloadingRef = useRef(false)
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.storageArea !== null && event.storageArea !== localStorage) {
+        return
+      }
+      if (event.key !== null && event.key !== 'token' && event.key !== 'sessionUserId') {
+        return
+      }
+      if (!sessionChangedSinceMount()) {
+        return
+      }
+      endAppsSession(queryClient)
+      controllerRef.current?.dispose()
+      setState(reloadingRef.current ? 'reloading' : 'session_changed')
+    }
+    const removeReloadListener = onBeforeAppLockReload(() => {
+      if (sessionChangedSinceMount()) {
+        endAppsSession(queryClient)
+      }
+      controllerRef.current?.dispose()
+      reloadingRef.current = true
+      flushSync(() => setState('reloading'))
+    })
+    const unsubscribeLock = useLockStore.subscribe((s) => {
+      if (s.locked) {
+        controllerRef.current?.dispose()
+      }
+    })
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      removeReloadListener()
+      unsubscribeLock()
+    }
+    // Registered for the host's lifetime; reads go through refs and storage.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    controllerRef.current?.sendTheme(theme)
+  }, [theme])
+
+  useEffect(() => {
+    controllerRef.current?.sendLanguage(i18n.language)
+  }, [i18n.language])
+
+  useEffect(() => {
+    if (lastAppRouteRef.current === path) {
+      lastAppRouteRef.current = null
+      return
+    }
+    lastAppRouteRef.current = null
+    controllerRef.current?.sendRoute(path)
+  }, [path])
+
+  const deps: FrameInstanceProps['deps'] = {
+    liveBinding,
+    issueCode: issueAppCode,
+    initPayload: (): InitPayload => ({
+      issuer: appsIssuer(),
+      clientId: latest.current.app.id,
+      userId: effectiveUserId() ?? '',
+      surface,
+      path: latest.current.path,
+      language: latest.current.language,
+      theme: latest.current.theme,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    }),
+    onRoute: (appPath, replace) => {
+      lastAppRouteRef.current = appPath
+      latest.current.onAppRoute?.(appPath, replace)
+    },
+    onNavigate: (to) => {
+      void navigate(to)
+    },
+    onLauncher: (text) => setLauncherOverride(latest.current.app.id, text),
+    onFirstReady: () => {
+      trackEvent(METRICS.APP_OPEN, { surface, access: latest.current.app.access, global: latest.current.app.isGlobal })
+      setState('ready')
+    },
+    onRefusal: (refusal) => {
+      if ((PAGE_REFUSALS as readonly string[]).includes(refusal)) {
+        setState('gone')
+        latest.current.onRefusal(refusal as PageRefusal)
+        return
+      }
+      setState('failed')
+    },
+    onTimeout: () => setState('timeout'),
+  }
+
+  const retry = () => {
+    setAttempt((n) => n + 1)
+    setState('starting')
+  }
+
+  if (mount.sameOrigin) {
+    return <Notice className={className} text={t('apps.frame.sameOrigin')} />
+  }
+  if (state === 'reloading') {
+    return <div className={className} />
+  }
+  const sessionChanged = state === 'session_changed' || session.token !== mount.token
+    || (session.userId !== null && mountUserId !== null && session.userId !== mountUserId)
+  if (sessionChanged) {
+    return (
+      <Notice className={className} text={t('apps.frame.sessionChanged')}>
+        <Button variant="outline" onClick={() => window.location.reload()}>{t('apps.frame.reload')}</Button>
+      </Notice>
+    )
+  }
+  if (state === 'gone') {
+    return <div className={className} />
+  }
+  if (mount.src === null || state === 'failed' || state === 'timeout') {
+    return (
+      <Notice className={className} text={t(state === 'timeout' ? 'apps.frame.timeout' : 'apps.frame.failed')}>
+        <Button variant="outline" disabled={!online} onClick={retry}>{t('apps.frame.retry')}</Button>
+      </Notice>
+    )
+  }
+  if (mountUserId === null || mount.token === null) {
+    return (
+      <div className={cn('flex h-full w-full items-center justify-center', className)}>
+        <CoinLoader />
+      </div>
+    )
+  }
+  return (
+    <div className={cn('relative h-full w-full', className)}>
+      <FrameInstance
+        key={attempt}
+        src={mount.src}
+        title={app.name}
+        visible={state === 'ready'}
+        deps={deps}
+        liveBinding={liveBinding}
+        controllerRef={controllerRef}
+      />
+      {state === 'starting' && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <CoinLoader />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Notice({ text, className, children }: { text: string; className?: string; children?: JSX.Element }) {
+  return (
+    <div className={cn('flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center', className)}>
+      <p className="text-sm text-muted-foreground">{text}</p>
+      {children}
+    </div>
+  )
+}

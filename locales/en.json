@@ -3226,5 +3226,15 @@
       "low_balance": "Low balance",
       "low_balance_hint": "An account can't cover an upcoming payment"
     }
+  },
+  "apps": {
+    "frame": {
+      "failed": "The app couldn't be opened.",
+      "timeout": "The app didn't respond.",
+      "retry": "Try again",
+      "sessionChanged": "You signed in or out in another tab.",
+      "reload": "Reload",
+      "sameOrigin": "This app can't be opened: it uses Econumo's own address."
+    }
   }
 }

@@ -3226,5 +3226,15 @@
       "low_balance": "余额不足",
       "low_balance_hint": "某个账户不足以支付即将到来的付款"
     }
+  },
+  "apps": {
+    "frame": {
+      "failed": "无法打开该应用。",
+      "timeout": "该应用没有响应。",
+      "retry": "重试",
+      "sessionChanged": "您在另一个标签页中登录或退出了。",
+      "reload": "重新加载",
+      "sameOrigin": "无法打开此应用：它使用的是 Econumo 自己的地址。"
+    }
   }
 }

@@ -3226,5 +3226,15 @@
       "low_balance": "Niedriger Kontostand",
       "low_balance_hint": "Ein Konto kann eine anstehende Zahlung nicht decken"
     }
+  },
+  "apps": {
+    "frame": {
+      "failed": "Die App konnte nicht geöffnet werden.",
+      "timeout": "Die App hat nicht geantwortet.",
+      "retry": "Erneut versuchen",
+      "sessionChanged": "Sie haben sich in einem anderen Tab an- oder abgemeldet.",
+      "reload": "Neu laden",
+      "sameOrigin": "Diese App kann nicht geöffnet werden: Sie verwendet die Adresse von Econumo selbst."
+    }
   }
 }

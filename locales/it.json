@@ -3226,5 +3226,15 @@
       "low_balance": "Saldo basso",
       "low_balance_hint": "Un conto non può coprire un pagamento in arrivo"
     }
+  },
+  "apps": {
+    "frame": {
+      "failed": "Non è stato possibile aprire l'app.",
+      "timeout": "L'app non ha risposto.",
+      "retry": "Riprova",
+      "sessionChanged": "Hai effettuato l'accesso o sei uscito in un'altra scheda.",
+      "reload": "Ricarica",
+      "sameOrigin": "Questa app non può essere aperta: usa l'indirizzo stesso di Econumo."
+    }
   }
 }

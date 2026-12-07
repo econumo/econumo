@@ -3226,5 +3226,15 @@
       "low_balance": "Solde bas",
       "low_balance_hint": "Un compte ne peut pas couvrir un paiement à venir"
     }
+  },
+  "apps": {
+    "frame": {
+      "failed": "L'application n'a pas pu être ouverte.",
+      "timeout": "L'application n'a pas répondu.",
+      "retry": "Réessayer",
+      "sessionChanged": "Vous vous êtes connecté ou déconnecté dans un autre onglet.",
+      "reload": "Recharger",
+      "sameOrigin": "Cette application ne peut pas être ouverte : elle utilise l'adresse d'Econumo elle-même."
+    }
   }
 }

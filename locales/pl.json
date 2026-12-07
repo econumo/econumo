@@ -3226,5 +3226,15 @@
       "low_balance": "Niskie saldo",
       "low_balance_hint": "Na koncie zabraknie pieniędzy na nadchodzącą płatność"
     }
+  },
+  "apps": {
+    "frame": {
+      "failed": "Nie udało się otworzyć aplikacji.",
+      "timeout": "Aplikacja nie odpowiedziała.",
+      "retry": "Spróbuj ponownie",
+      "sessionChanged": "Zalogowano się lub wylogowano w innej karcie.",
+      "reload": "Odśwież",
+      "sameOrigin": "Tej aplikacji nie można otworzyć: używa adresu samego Econumo."
+    }
   }
 }
