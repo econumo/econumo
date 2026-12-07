@@ -32,9 +32,16 @@ const (
 	// again, not a chunk: up to classifyRunSmallAsks of them ride on the count
 	classifyRunSmall     = 10
 	classifyRunSmallAsks = 50
+	// one count pays for at most this many provider calls; past them the
+	// request stops as limited and the run's next request counts again
+	classifyRunChats = 12
+	classifyRunParts = 12
 )
 
-var errClassifyOff = errors.New("ai switched off")
+var (
+	errClassifyOff    = errors.New("ai switched off")
+	errClassifyBudget = errors.New("run call budget spent")
+)
 
 // fillStopped: the user is readonly, opted out of AI, or turned
 // Auto-categorize off. Sending a file's rows to pick categories is what
@@ -62,8 +69,10 @@ type classifyGroup struct {
 	answered        bool
 	categorySettled bool
 	payeeSettled    bool
-	category        *model.ClassifyEntity
-	payee           *model.ClassifyEntity
+	// sent: the request counted with this group pending, so it goes to the provider
+	sent     bool
+	category *model.ClassifyEntity
+	payee    *model.ClassifyEntity
 }
 
 // classifyAI is one request's AI part. Every outbound provider attempt goes
@@ -73,6 +82,7 @@ type classifyAI struct {
 	s         *Service
 	once      OnceCompleter
 	caller    vo.Id
+	runID     string
 	owner     vo.Id
 	opts      model.ClassifyOptions
 	canCreate bool
@@ -96,8 +106,9 @@ func (s *Service) classifyWithAI(ctx context.Context, caller, owner vo.Id, canCr
 		out.AISkipped = c.outcome(err)
 		return nil
 	}
+	c.runID = req.RunID
 	memo := s.classifyMemo(caller, req.RunID, owner, req.Options, canCreate)
-	groups, capped := classifyGroups(req.Rows, out.Rows, req.Options, func(k string) bool { _, ok := memo.answers[k]; return ok })
+	groups, capped := classifyGroups(req.Rows, out.Rows, req.Options, memo.settles)
 	reqctx.AddLogAttr(ctx, "ai_merchants", len(groups))
 	if len(groups) == 0 {
 		out.AISkipped = ""
@@ -114,7 +125,7 @@ func (s *Service) classifyWithAI(ctx context.Context, caller, owner vo.Id, canCr
 			c.cats.coined[income][categoryNameKey(name)] = name
 		}
 	}
-	pending := c.reuse(groups, memo)
+	pending, fresh := c.reuse(groups, memo)
 	defer s.rememberClassify(caller, req.RunID, memo, groups, c.coined)
 	if pending == 0 {
 		out.AISkipped = ""
@@ -122,7 +133,7 @@ func (s *Service) classifyWithAI(ctx context.Context, caller, owner vo.Id, canCr
 		applyGroups(groups, req.Options, out)
 		return nil
 	}
-	if err := s.countClassifyRun(ctx, caller, req.RunID, pending); err != nil {
+	if err := s.countClassifyRun(ctx, caller, req.RunID, pending, fresh); err != nil {
 		if _, limited := errs.AsTooManyRequests(err); limited {
 			out.AISkipped = model.ClassifyAISkippedLimited
 		} else {
@@ -130,6 +141,9 @@ func (s *Service) classifyWithAI(ctx context.Context, caller, owner vo.Id, canCr
 		}
 		applyGroups(groups, req.Options, out)
 		return nil
+	}
+	for _, g := range groups {
+		g.sent = !g.answered || (g.needPayee && !g.payeeSettled)
 	}
 	var payees []model.ImportNamed
 	if req.Options.AIPayees {
@@ -158,10 +172,11 @@ func (s *Service) classifyWithAI(ctx context.Context, caller, owner vo.Id, canCr
 }
 
 // reuse puts on the groups what the run's earlier chunks settled for the same
-// (type, merchant text) and returns how many groups still need the AI. An
-// answer given without the categories listed cannot serve a category need.
-func (c *classifyAI) reuse(groups []*classifyGroup, memo *classifyMemo) int {
-	pending := 0
+// (type, merchant text) and returns how many groups still need the AI, and
+// whether none of those was ever sent before in the run (fresh). An answer
+// given without the categories listed cannot serve a category need.
+func (c *classifyAI) reuse(groups []*classifyGroup, memo *classifyMemo) (pending int, fresh bool) {
+	fresh = true
 	for _, g := range groups {
 		if a, ok := memo.answers[g.memoKey]; ok && (!g.needCategory || a.categorySettled) {
 			g.answer, g.answered, g.categorySettled = a.answer, true, a.categorySettled
@@ -176,9 +191,12 @@ func (c *classifyAI) reuse(groups []*classifyGroup, memo *classifyMemo) int {
 		}
 		if !g.answered || (g.needPayee && !g.payeeSettled) {
 			pending++
+			if memo.asked[g.memoKey] {
+				fresh = false
+			}
 		}
 	}
-	return pending
+	return pending, fresh
 }
 
 func applyGroups(groups []*classifyGroup, opts model.ClassifyOptions, out *model.ClassifyRowsResult) {
@@ -198,10 +216,11 @@ func applyGroups(groups []*classifyGroup, opts model.ClassifyOptions, out *model
 // classifyGroups groups the rows the rules left a wanted field empty on by
 // (merchant text, type). The first classifyMaxMerchants distinct texts,
 // counted case-insensitively across both types in row order, go to the AI;
-// capped counts the rows of the texts beyond. A text the run already answered
-// (known) takes no place under the cap: its answer is reused, not asked. A row
-// whose merchant text is empty after sanitizing keeps its rules only.
-func classifyGroups(rows []model.ClassifyRowInput, results []model.ClassifyRowResult, opts model.ClassifyOptions, known func(memoKey string) bool) ([]*classifyGroup, int) {
+// capped counts the rows of the texts beyond. A row the run's earlier answers
+// fully settle (settled) takes no place under the cap: its answer is reused,
+// nothing is asked. A row whose merchant text is empty after sanitizing keeps
+// its rules only.
+func classifyGroups(rows []model.ClassifyRowInput, results []model.ClassifyRowResult, opts model.ClassifyOptions, settled func(memoKey string, needCategory, needPayee bool) bool) ([]*classifyGroup, int) {
 	byKey := map[string]*classifyGroup{}
 	texts := map[string]bool{}
 	var groups []*classifyGroup
@@ -225,7 +244,7 @@ func classifyGroups(rows []model.ClassifyRowInput, results []model.ClassifyRowRe
 		}
 		fold := strings.ToLower(text)
 		k := row.Type + "\x00" + fold
-		if !texts[fold] && !known(k) {
+		if !texts[fold] && !settled(k, needCategory, needPayee) {
 			if len(texts) >= classifyMaxMerchants {
 				capped++
 				continue
@@ -252,7 +271,7 @@ func classifyGroups(rows []model.ClassifyRowInput, results []model.ClassifyRowRe
 // classifyRunChunks chunks (classifyRunSmallAsks small re-asks) and
 // classifyRunMerchants merchants; past any, the run counts again, so reusing a run id cannot skip the limit. A refused
 // chunk changes nothing, so the next one asks again.
-func (s *Service) countClassifyRun(ctx context.Context, caller vo.Id, runID string, merchants int) error {
+func (s *Service) countClassifyRun(ctx context.Context, caller vo.Id, runID string, merchants int, fresh bool) error {
 	key := classifyRunKey(caller, runID)
 	now := s.clk.Now()
 	r := &s.classifyRuns
@@ -263,8 +282,9 @@ func (s *Service) countClassifyRun(ctx context.Context, caller vo.Id, runID stri
 			delete(r.seen, k)
 		}
 	}
-	small := merchants <= classifyRunSmall
-	if run, ok := r.seen[key]; ok && run.merchants+merchants <= classifyRunMerchants &&
+	// only a few merchants the run never sent before: a fixed row, never a way to ask answered ones again
+	small := fresh && merchants <= classifyRunSmall
+	if run, ok := r.seen[key]; ok && run.merchants+merchants <= classifyRunMerchants && run.chats < classifyRunChats && run.parts < classifyRunParts &&
 		((small && run.small+1 <= classifyRunSmallAsks) || (!small && run.chunks+1 <= classifyRunChunks)) {
 		if small {
 			run.small++
@@ -310,7 +330,9 @@ type classifyRuns struct {
 type classifyRun struct {
 	at                       time.Time
 	chunks, small, merchants int
-	memo                     *classifyMemo
+	// chats, parts: the provider calls made on this count
+	chats, parts int
+	memo         *classifyMemo
 }
 
 // classifyMemo is what a run's chunks settled, so a later chunk neither asks
@@ -323,6 +345,14 @@ type classifyMemo struct {
 	canCreate bool
 	coined    map[bool][]string
 	answers   map[string]classifyMemoAnswer
+	// asked: the (type, text) keys the run sent to the provider, answered or not
+	asked map[string]bool
+}
+
+// settles: the run's answer for memoKey serves every need the row has.
+func (m *classifyMemo) settles(memoKey string, needCategory, needPayee bool) bool {
+	a, ok := m.answers[memoKey]
+	return ok && (!needCategory || a.categorySettled) && (!needPayee || a.payeeSettled)
 }
 
 type classifyMemoAnswer struct {
@@ -335,7 +365,7 @@ type classifyMemoAnswer struct {
 // classifyMemo is a copy of the run's memo, or an empty one when the run
 // has none for this context; provider calls run without the lock held.
 func (s *Service) classifyMemo(caller vo.Id, runID string, owner vo.Id, opts model.ClassifyOptions, canCreate bool) *classifyMemo {
-	out := &classifyMemo{owner: owner, opts: opts, canCreate: canCreate, coined: map[bool][]string{}, answers: map[string]classifyMemoAnswer{}}
+	out := &classifyMemo{owner: owner, opts: opts, canCreate: canCreate, coined: map[bool][]string{}, answers: map[string]classifyMemoAnswer{}, asked: map[string]bool{}}
 	r := &s.classifyRuns
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -354,6 +384,9 @@ func (s *Service) classifyMemo(caller vo.Id, runID string, owner vo.Id, opts mod
 		a.payee = cloneEntity(a.payee)
 		out.answers[k] = a
 	}
+	for k := range m.asked {
+		out.asked[k] = true
+	}
 	return out
 }
 
@@ -363,6 +396,9 @@ func (s *Service) classifyMemo(caller vo.Id, runID string, owner vo.Id, opts mod
 func (s *Service) rememberClassify(caller vo.Id, runID string, memo *classifyMemo, groups []*classifyGroup, coined map[bool][]string) {
 	memo.coined = coined
 	for _, g := range groups {
+		if g.sent {
+			memo.asked[g.memoKey] = true
+		}
 		if !g.answered {
 			continue
 		}
@@ -406,8 +442,37 @@ func (c *classifyAI) outcome(err error) string {
 	if errors.Is(err, errClassifyOff) {
 		return model.ClassifyAISkippedOff
 	}
+	if errors.Is(err, errClassifyBudget) {
+		return model.ClassifyAISkippedLimited
+	}
 	slog.Warn("import classify failed", append([]any{"user_id", c.caller.String(), "owner_id", c.owner.String()}, ai.LogAttrs(err)...)...)
 	return model.ClassifyAISkippedFailed
+}
+
+// spend takes one provider call (a chat call, or a decision part) from the
+// run's count; with its budget spent the request stops as limited.
+func (c *classifyAI) spend(decision bool) error {
+	r := &c.s.classifyRuns
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := classifyRunKey(c.caller, c.runID)
+	run, ok := r.seen[key]
+	if !ok {
+		return errClassifyBudget
+	}
+	if decision {
+		if run.parts >= classifyRunParts {
+			return errClassifyBudget
+		}
+		run.parts++
+	} else {
+		if run.chats >= classifyRunChats {
+			return errClassifyBudget
+		}
+		run.chats++
+	}
+	r.seen[key] = run
+	return nil
 }
 
 // complete is one chat call; the schema-less retry after a rejected schema is
@@ -416,12 +481,18 @@ func (c *classifyAI) complete(ctx context.Context, system, user string) (string,
 	if err := c.check(ctx); err != nil {
 		return "", err
 	}
+	if err := c.spend(false); err != nil {
+		return "", err
+	}
 	c.sent++
 	reply, err := c.once.CompleteOnce(ctx, c.caller.String(), system, user, classifySchema)
 	if !errors.Is(err, ai.ErrSchemaRejected) {
 		return reply, err
 	}
 	if err := c.check(ctx); err != nil {
+		return "", err
+	}
+	if err := c.spend(false); err != nil {
 		return "", err
 	}
 	c.sent++
@@ -624,6 +695,9 @@ func (c *classifyAI) askPayees(ctx context.Context, groups []*classifyGroup, pay
 	latch := &decisionLatch{}
 	stateFor := latch.stateFor(req.State, func(ctx context.Context) error {
 		if err := c.check(ctx); err != nil {
+			return err
+		}
+		if err := c.spend(true); err != nil {
 			return err
 		}
 		c.sent++

@@ -243,7 +243,7 @@ func TestAIEvalClassifyFile(t *testing.T) {
 				rows[i] = model.ClassifyRowInput{Key: "r" + string(rune('A'+i)), Type: typ, Text: c.text}
 			}
 			opts := model.ClassifyOptions{AICategories: true, NewCategories: allowNew}
-			groups, _ := classifyGroups(rows, make([]model.ClassifyRowResult, len(rows)), opts, func(string) bool { return false })
+			groups, _ := classifyGroups(rows, make([]model.ClassifyRowResult, len(rows)), opts, func(string, bool, bool) bool { return false })
 			c := &classifyAI{s: svc, once: rec, caller: owner, owner: owner, opts: opts, canCreate: true, language: lang.Code}
 			if err := c.askCategories(evalContext(t), groups, append(expenseList, incomeList...)); err != nil {
 				t.Errorf("%s: %v", lang.Code, err)

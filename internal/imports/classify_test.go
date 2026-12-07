@@ -1156,3 +1156,39 @@ func TestClassify_RunAnswersTakeNoPlaceUnderTheCap(t *testing.T) {
 		t.Errorf("aiCapped = %d, want 0", res.AICapped)
 	}
 }
+
+func TestClassify_SmallAsksCannotAmplify(t *testing.T) {
+	h, f, facts := classifyAISetup(t)
+	seedVocab(h, userA)
+	l := &countingLimiter{allow: map[string]int{}, reserve: map[string]int{}}
+	h.withClassifyLimiter(l, f, facts)
+	reserved := func() int { return l.reserve[imports.RateScopeClassify] }
+
+	f.answers["expense:PHILZ"] = fileAns{cat: "Coffee"}
+	classifyWith(t, h, userA, nil, aiCategories, expenseRow("0", "PHILZ"))
+	for range 5 {
+		if res := classifyWith(t, h, userA, nil, aiCategories, expenseRow("0", "PHILZ")); res.Rows[0].Category == nil {
+			t.Fatal("the run's answer is reused")
+		}
+	}
+	if reserved() != 1 || len(f.calls) != 1 {
+		t.Fatalf("the same answered row asked again: reserve %d, calls %d, want 1 and 1", reserved(), len(f.calls))
+	}
+
+	// a row the AI left unanswered, asked again and again, is charged as a chunk each time
+	for range 6 {
+		classifyWith(t, h, userA, nil, aiCategories, expenseRow("1", "GHOST"))
+	}
+	if reserved() < 2 {
+		t.Fatalf("re-asking a sent merchant rode for free: reserve %d", reserved())
+	}
+
+	// new rows one by one: the count's provider-call budget runs out and the run counts again
+	before := reserved()
+	for i := range 13 {
+		classifyRun(t, h, userA, nil, "0b000000-0000-0000-0000-00000000000b", aiCategories, expenseRow(fmt.Sprint(i), fmt.Sprintf("Fresh %d", i)))
+	}
+	if reserved()-before != 2 {
+		t.Fatalf("13 single new rows: %d counts, want 2 (12 calls per count)", reserved()-before)
+	}
+}

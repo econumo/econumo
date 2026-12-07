@@ -30,7 +30,7 @@ func TestCountClassifyRun_Budgets(t *testing.T) {
 	caller, run := vo.NewId(), vo.NewId().String()
 	count := func(n int) {
 		t.Helper()
-		if err := s.countClassifyRun(context.Background(), caller, run, n); err != nil {
+		if err := s.countClassifyRun(context.Background(), caller, run, n, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -59,29 +59,72 @@ func TestCountClassifyRun_SmallReasksAreNotChunks(t *testing.T) {
 	l := &runLimiter{}
 	s := &Service{limiter: l, clk: &fixedClock{time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}}
 	caller, run := vo.NewId(), vo.NewId().String()
-	count := func(n int) {
+	count := func(n int, fresh bool) {
 		t.Helper()
-		if err := s.countClassifyRun(context.Background(), caller, run, n); err != nil {
+		if err := s.countClassifyRun(context.Background(), caller, run, n, fresh); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for range classifyRunChunks {
-		count(classifyRunSmall + 1)
+		count(classifyRunSmall+1, true)
 	}
-	// fixed rows asked one by one after the run's chunks ride on its count
+	// fixed rows the run never sent, asked one by one after its chunks, ride on its count
 	for range classifyRunSmallAsks {
-		count(1)
+		count(1, true)
 	}
 	if l.reserve != 1 {
 		t.Fatalf("chunks then small re-asks: reserve %d, want 1", l.reserve)
 	}
-	count(1)
+	count(1, true)
 	if l.reserve != 2 {
 		t.Fatalf("past the small re-ask budget: reserve %d, want a new count", l.reserve)
 	}
-	count(classifyRunSmall + 1)
+	// a small request with a merchant the run sent before is a chunk (the new count holds no chunk yet)
+	for range classifyRunChunks {
+		count(1, false)
+	}
 	if l.reserve != 2 {
-		t.Fatalf("the new count covers chunks again: reserve %d", l.reserve)
+		t.Fatalf("within the chunks: reserve %d", l.reserve)
+	}
+	count(1, false)
+	if l.reserve != 3 {
+		t.Fatalf("a re-ask of a sent merchant is charged as a chunk: reserve %d, want 3", l.reserve)
+	}
+}
+
+func TestCountClassifyRun_ProviderCallBudget(t *testing.T) {
+	l := &runLimiter{}
+	s := &Service{limiter: l, clk: &fixedClock{time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}}
+	caller, run := vo.NewId(), vo.NewId().String()
+	if err := s.countClassifyRun(context.Background(), caller, run, 1, true); err != nil {
+		t.Fatal(err)
+	}
+	c := &classifyAI{s: s, caller: caller, runID: run}
+	for i := range classifyRunChats {
+		if err := c.spend(false); err != nil {
+			t.Fatalf("chat %d: %v", i, err)
+		}
+	}
+	if err := c.spend(false); !errors.Is(err, errClassifyBudget) {
+		t.Fatalf("chat past the budget: %v", err)
+	}
+	for range classifyRunParts {
+		if err := c.spend(true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.spend(true); !errors.Is(err, errClassifyBudget) {
+		t.Fatalf("part past the budget: %v", err)
+	}
+	if c.outcome(errClassifyBudget) != model.ClassifyAISkippedLimited {
+		t.Fatal("a spent budget reads as limited")
+	}
+	// the run's next request counts again, with a fresh budget
+	if err := s.countClassifyRun(context.Background(), caller, run, 1, true); err != nil || l.reserve != 2 {
+		t.Fatalf("after a spent budget: reserve %d, err %v", l.reserve, err)
+	}
+	if err := c.spend(false); err != nil {
+		t.Fatalf("new count's budget: %v", err)
 	}
 }
 
@@ -117,5 +160,22 @@ func TestDecisionLatch_StopsAfterAFailedPart(t *testing.T) {
 	}
 	if checks != int(n) {
 		t.Fatalf("checks = %d, parts sent = %d", checks, n)
+	}
+}
+
+func TestClassifyGroups_OnlyFullySettledRowsSkipTheCap(t *testing.T) {
+	var rows []model.ClassifyRowInput
+	for i := range classifyMaxMerchants {
+		rows = append(rows, model.ClassifyRowInput{Key: strconv.Itoa(i), Type: "expense", Text: "New " + strconv.Itoa(i)})
+	}
+	rows = append(rows, model.ClassifyRowInput{Key: "late", Type: "expense", Text: "Known"})
+	memo := &classifyMemo{answers: map[string]classifyMemoAnswer{"expense\x00known": {categorySettled: true}}}
+	results := make([]model.ClassifyRowResult, len(rows))
+	if _, capped := classifyGroups(rows, results, model.ClassifyOptions{AICategories: true}, memo.settles); capped != 0 {
+		t.Errorf("a settled category need took a place under the cap: capped %d", capped)
+	}
+	// the payee need is not settled: the row is asked, so it counts under the cap
+	if _, capped := classifyGroups(rows, results, model.ClassifyOptions{AICategories: true, AIPayees: true}, memo.settles); capped != 1 {
+		t.Errorf("an unsettled payee need skipped the cap: capped %d", capped)
 	}
 }
