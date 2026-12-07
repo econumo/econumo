@@ -40,6 +40,7 @@ type querier interface {
 	InsertNotificationDelivery(ctx context.Context, db backend.DBTX, p sqlitegen.InsertNotificationDeliveryParams) error
 	ClaimNotificationDelivery(ctx context.Context, db backend.DBTX, p sqlitegen.ClaimNotificationDeliveryParams) (int64, error)
 	FinishNotificationDelivery(ctx context.Context, db backend.DBTX, p sqlitegen.FinishNotificationDeliveryParams) (int64, error)
+	HoldNotificationDelivery(ctx context.Context, db backend.DBTX, p sqlitegen.HoldNotificationDeliveryParams) error
 	ListDueNotificationDeliveries(ctx context.Context, db backend.DBTX, p sqlitegen.ListDueNotificationDeliveriesParams) ([]sqlitegen.NotificationDelivery, error)
 	ExpireNotificationClaims(ctx context.Context, db backend.DBTX, v *time.Time) error
 	SkipPendingDeliveriesForDestination(ctx context.Context, db backend.DBTX, v string) error
@@ -299,6 +300,15 @@ func (r *Repo) FinishDelivery(ctx context.Context, d model.Delivery) error {
 		return notification.ErrClaimLost
 	}
 	return nil
+}
+
+func (r *Repo) HoldDelivery(ctx context.Context, notificationID, destinationID vo.Id, now, until time.Time) error {
+	return r.q.HoldNotificationDelivery(ctx, r.db(ctx), sqlitegen.HoldNotificationDeliveryParams{
+		NextAttemptAt:   until,
+		NotificationID:  notificationID.String(),
+		DestinationID:   destinationID.String(),
+		NextAttemptAt_2: now,
+	})
 }
 
 func (r *Repo) DueDeliveries(ctx context.Context, provider string, now time.Time, limit int) ([]model.Delivery, error) {

@@ -302,6 +302,29 @@ func (q *Queries) GetNotificationDelivery(ctx context.Context, arg GetNotificati
 	return i, err
 }
 
+const holdNotificationDelivery = `-- name: HoldNotificationDelivery :exec
+UPDATE notification_deliveries SET next_attempt_at = ?
+WHERE notification_id = ? AND destination_id = ? AND status = 'pending' AND next_attempt_at <= ?
+`
+
+type HoldNotificationDeliveryParams struct {
+	NextAttemptAt   time.Time
+	NotificationID  string
+	DestinationID   string
+	NextAttemptAt_2 time.Time
+}
+
+// Only a row still due moves: one rescheduled meanwhile keeps its own time.
+func (q *Queries) HoldNotificationDelivery(ctx context.Context, arg HoldNotificationDeliveryParams) error {
+	_, err := q.db.ExecContext(ctx, holdNotificationDelivery,
+		arg.NextAttemptAt,
+		arg.NotificationID,
+		arg.DestinationID,
+		arg.NextAttemptAt_2,
+	)
+	return err
+}
+
 const insertNotification = `-- name: InsertNotification :exec
 INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

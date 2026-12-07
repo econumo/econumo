@@ -2,6 +2,7 @@ package notification_test
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"sync"
@@ -213,8 +214,9 @@ func TestDispatch_PushFailureStopsOnlyItsService(t *testing.T) {
 	}
 }
 
-// After a push service fails, its other devices are not tried in that tick
-// and their rows stay due exactly as they were.
+// After a push service fails, its other devices are not tried in that tick:
+// their rows wait for the failing row's next attempt, with no attempt
+// counted and nothing else changed.
 func TestDispatch_PushFailureHoldsTheSameService(t *testing.T) {
 	first, second := "https://one.push.example/a", "https://one.push.example/b"
 	e, sender, n, a, b := pushBatch(t, first, second, map[string]error{
@@ -226,20 +228,99 @@ func TestDispatch_PushFailureHoldsTheSameService(t *testing.T) {
 	if sender.attempts() != 1 {
 		t.Fatalf("attempts = %d, want 1", sender.attempts())
 	}
-	if d := e.deliveryTo(n, a.ID); d.Status != model.DeliveryPending || d.ErrorKind != "temporary" || d.Attempts != 1 {
-		t.Fatalf("failed delivery = %+v", d)
+	failed := e.deliveryTo(n, a.ID)
+	if failed.Status != model.DeliveryPending || failed.ErrorKind != "temporary" || failed.Attempts != 1 {
+		t.Fatalf("failed delivery = %+v", failed)
 	}
 	d := e.deliveryTo(n, b.ID)
 	if d.Status != model.DeliveryPending || d.Attempts != 0 || d.ClaimID != "" || d.ClaimUntil != nil ||
-		d.ErrorKind != before.ErrorKind || !d.NextAttemptAt.Equal(before.NextAttemptAt) || d.SentAt != nil {
-		t.Fatalf("held delivery = %+v, want unchanged %+v", d, before)
+		d.ErrorKind != before.ErrorKind || d.SentAt != nil {
+		t.Fatalf("held delivery = %+v, want only its next attempt moved from %+v", d, before)
+	}
+	if !d.NextAttemptAt.After(before.NextAttemptAt) || !d.NextAttemptAt.Equal(failed.NextAttemptAt) {
+		t.Fatalf("held next attempt = %s, want the failing row's %s", d.NextAttemptAt, failed.NextAttemptAt)
 	}
 
+	e.dispatch(d.NextAttemptAt.Add(-time.Second))
+	if sender.attempts() != 1 {
+		t.Fatalf("attempts before the held time = %d, want 1", sender.attempts())
+	}
 	sender.mu.Lock()
-	delete(sender.errs, second)
+	clear(sender.errs)
 	sender.mu.Unlock()
-	e.dispatch(e.at(2026, 12, 5, 10, 7))
+	e.dispatch(d.NextAttemptAt)
 	if sender.sentTo(second) != 1 {
-		t.Fatalf("held device sent %d times on the next tick, want 1", sender.sentTo(second))
+		t.Fatalf("held device sent %d times at its next attempt, want 1", sender.sentTo(second))
+	}
+}
+
+// Rows held for a failing push service leave the head of the due list, so a
+// full batch of them cannot keep another service's row out of the batch.
+func TestDispatch_HeldRowsDoNotStarveOtherServices(t *testing.T) {
+	e := newDispatchEnv(t)
+	sender := &pushSender{provider: model.ProviderWebPush, errs: map[string]error{}}
+	e.svc.UseSenderForTest(sender)
+	var failing []model.Destination
+	for i := range 60 {
+		address := fmt.Sprintf("https://one.push.example/%d", i)
+		sender.errs[address] = notification.ErrSendTemporary
+		failing = append(failing, e.connectDevice(model.ProviderWebPush, address))
+	}
+	other := e.connectDevice(model.ProviderWebPush, "https://two.push.example/b")
+	e.shortOfRent()
+	n := e.promote()
+	behind := e.deliveryTo(n.ID, other.ID).NextAttemptAt.Add(time.Minute)
+	if _, err := e.db.Raw.ExecContext(e.ctx, e.db.Rebind("UPDATE notification_deliveries SET next_attempt_at = ? WHERE notification_id = ? AND destination_id = ?"),
+		behind, n.ID.String(), other.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+
+	start := behind.Add(time.Second)
+	for tick := range 2 {
+		if sender.sentTo(other.Address) > 0 {
+			break
+		}
+		e.dispatch(start.Add(time.Duration(tick) * 5 * time.Second))
+	}
+	if sender.sentTo(other.Address) != 1 {
+		t.Fatalf("other service sent %d times in the first two ticks, want 1 (attempts %d)", sender.sentTo(other.Address), sender.attempts())
+	}
+
+	attempted := 0
+	for _, dest := range failing {
+		d := e.deliveryTo(n.ID, dest.ID)
+		if d.Status != model.DeliveryPending {
+			t.Fatalf("failing service's delivery = %+v", d)
+		}
+		if d.Attempts > 0 {
+			attempted++
+			continue
+		}
+		if d.ClaimID != "" || d.ErrorKind != "" || d.SentAt != nil || !d.NextAttemptAt.After(start) {
+			t.Fatalf("held delivery = %+v, want only a later next attempt", d)
+		}
+	}
+	if attempted != 2 {
+		t.Fatalf("failing service attempted %d times in two ticks, want one per tick", attempted)
+	}
+}
+
+// A held row whose lifetime ends before its service's next attempt is
+// skipped as expired rather than held past it.
+func TestDispatch_HeldRowPastItsLifetimeExpires(t *testing.T) {
+	first, second := "https://one.push.example/a", "https://one.push.example/b"
+	later := notification.SendRetryAfter{After: 2 * time.Hour}
+	e, sender, n, a, b := pushBatch(t, first, second, map[string]error{first: later, second: later})
+	lifetimeEnd := e.get(n).ActivatedAt.Add(24 * time.Hour)
+
+	e.dispatch(lifetimeEnd.Add(-time.Hour))
+	if sender.attempts() != 1 {
+		t.Fatalf("attempts = %d, want 1", sender.attempts())
+	}
+	if d := e.deliveryTo(n, a.ID); d.Status != model.DeliverySkipped || d.ErrorKind != "expired" {
+		t.Fatalf("failed delivery = %+v", d)
+	}
+	if d := e.deliveryTo(n, b.ID); d.Status != model.DeliverySkipped || d.ErrorKind != "expired" || d.Attempts != 0 {
+		t.Fatalf("held delivery = %+v, want skipped as expired with no attempt", d)
 	}
 }

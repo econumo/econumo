@@ -98,6 +98,10 @@ func (pgsqlQuerier) FinishNotificationDelivery(ctx context.Context, db backend.D
 	return pgsqlgen.New(db).FinishNotificationDelivery(ctx, pgsqlgen.FinishNotificationDeliveryParams(p))
 }
 
+func (pgsqlQuerier) HoldNotificationDelivery(ctx context.Context, db backend.DBTX, p sqlitegen.HoldNotificationDeliveryParams) error {
+	return pgsqlgen.New(db).HoldNotificationDelivery(ctx, pgsqlgen.HoldNotificationDeliveryParams(p))
+}
+
 func (pgsqlQuerier) ListDueNotificationDeliveries(ctx context.Context, db backend.DBTX, p sqlitegen.ListDueNotificationDeliveriesParams) ([]sqlitegen.NotificationDelivery, error) {
 	rows, err := pgsqlgen.New(db).ListDueNotificationDeliveries(ctx, pgsqlgen.ListDueNotificationDeliveriesParams{Provider: p.Provider, NextAttemptAt: p.NextAttemptAt, Limit: int32(p.Limit)})
 	if err != nil {

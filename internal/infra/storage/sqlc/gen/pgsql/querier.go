@@ -332,6 +332,8 @@ type Querier interface {
 	// Bulk visibility over the GLOBAL currencies (customs keep their per-row
 	// preference). The two exclusion slots carry the base and profile ids.
 	HideGlobalCurrencies(ctx context.Context, arg HideGlobalCurrenciesParams) error
+	// Only a row still due moves: one rescheduled meanwhile keeps its own time.
+	HoldNotificationDelivery(ctx context.Context, arg HoldNotificationDeliveryParams) error
 	// Access-token queries (access_tokens). See the sqlite sibling for the flow;
 	// liveness is evaluated in the app layer, not SQL.
 	// See the sqlite sibling.

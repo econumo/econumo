@@ -80,6 +80,10 @@ func (sqliteQuerier) FinishNotificationDelivery(ctx context.Context, db backend.
 	return sqlitegen.New(db).FinishNotificationDelivery(ctx, p)
 }
 
+func (sqliteQuerier) HoldNotificationDelivery(ctx context.Context, db backend.DBTX, p sqlitegen.HoldNotificationDeliveryParams) error {
+	return sqlitegen.New(db).HoldNotificationDelivery(ctx, p)
+}
+
 func (sqliteQuerier) ListDueNotificationDeliveries(ctx context.Context, db backend.DBTX, p sqlitegen.ListDueNotificationDeliveriesParams) ([]sqlitegen.NotificationDelivery, error) {
 	return sqlitegen.New(db).ListDueNotificationDeliveries(ctx, p)
 }
