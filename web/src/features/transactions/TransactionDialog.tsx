@@ -231,14 +231,24 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
       const pending = pendingNameOf(value) !== null
       return (pending ? nextCanCreate : sameOwner) ? value : null
     }
-    patch({
-      accountId: id,
+    const picks = {
       categoryId: keep(form.categoryId),
       payeeId: keep(form.payeeId),
       tagId: keep(form.tagId),
       labelIds: form.labelIds.filter((value) => keep(value) !== null),
-    })
+    }
+    // Back on the owner the row opened with: a field the trip away emptied gets the row's own value
+    // again, so only what the user changed reads as an edit.
+    if (!sameOwner && draftInitial && nextOwner === draftOwnerOf(draftInitial.accountId)) {
+      if (form.type === draftInitial.type) picks.categoryId ??= draftInitial.categoryId
+      picks.payeeId ??= draftInitial.payeeId
+      picks.tagId ??= draftInitial.tagId
+      if (picks.labelIds.length === 0) picks.labelIds = draftInitial.labelIds
+    }
+    patch({ accountId: id, ...picks })
   }
+  const draftOwnerOf = (accountId: Id | null) =>
+    accountId === KEEP_ACCOUNT ? draft?.keepAccount?.ownerUserId : draft?.accounts.find((a) => a.id === accountId)?.owner.id
 
   // a typed name some row already carries picks that row (either kind, case aside)
   const addPendingName = (kind: ClassificationKind, name: string) => {

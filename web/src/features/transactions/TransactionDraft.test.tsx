@@ -434,3 +434,18 @@ it('a name typed while moved goes back home with the row where the user may crea
   expect(onSave.mock.calls[0][0]).toMatchObject({ accountId: null, category: { newName: 'Treats' } })
   expectNoWrites()
 })
+
+it('a trip to another owner’s account and back before saving changes nothing the user did not touch', async () => {
+  const user = userEvent.setup()
+  const start: DraftValues = { ...initial, accountId: null }
+  const { onSave } = renderDraft({ initial: start, keepAccount: { label: 'This row’s account', ownerUserId: 'u1', canCreate: true } }, [sharedAccount('admin')])
+  await openHeading()
+  await waitForCreateRight()
+  await user.click(screen.getByRole('combobox', { name: 'account' }))
+  await user.click(await screen.findByRole('option', { name: /^Shared/ }))
+  await user.click(screen.getByRole('combobox', { name: 'account' }))
+  await user.click(await screen.findByRole('option', { name: 'This row’s account' }))
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(onSave.mock.calls[0][0]).toEqual(start)
+  expectNoWrites()
+})
