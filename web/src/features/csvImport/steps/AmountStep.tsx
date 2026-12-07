@@ -19,20 +19,26 @@ type Amount = WizardAnswers['amount']
 type Sample = { value: string; row: PreparedRow | null }
 type SignSamples = { negative: Sample | null; positive: Sample | null }
 
-// the first readable negative and positive value of the chosen column, as absolute decimals with the row each came from (its account sets the currency): the file's own amounts illustrate the question
+// the first negative and positive value of the chosen column, as absolute decimals with the row each came from (its account sets the currency).
+// Rows that will be imported come first: a skipped row's amount would illustrate nothing; they only stand in when no row is importable.
 function signSamples(file: ParsedFile, amount: Amount, rows: PreparedRow[]): SignSamples {
   const samples: SignSamples = { negative: null, positive: null }
   if (amount.mode !== 'single' || amount.column === null) return samples
   const byFileRow = new Map(rows.map((row) => [row.fileRow, row]))
-  for (const [i, cells] of file.rows.entries()) {
-    const cell = (cells[amount.column] ?? '').trim()
-    const parsed = cell === '' ? null : parseAmountCell(cell, amount.sep)
-    if (parsed === null || !/[1-9]/.test(parsed)) continue
-    const row = byFileRow.get(fileRowOf(file, i)) ?? null
-    if (parsed.startsWith('-')) samples.negative ??= { value: parsed.slice(1), row }
-    else samples.positive ??= { value: parsed, row }
-    if (samples.negative !== null && samples.positive !== null) break
+  const scan = (accept: (row: PreparedRow | null) => boolean) => {
+    for (const [i, cells] of file.rows.entries()) {
+      const cell = (cells[amount.column!] ?? '').trim()
+      const parsed = cell === '' ? null : parseAmountCell(cell, amount.sep)
+      if (parsed === null || !/[1-9]/.test(parsed)) continue
+      const row = byFileRow.get(fileRowOf(file, i)) ?? null
+      if (!accept(row)) continue
+      if (parsed.startsWith('-')) samples.negative ??= { value: parsed.slice(1), row }
+      else samples.positive ??= { value: parsed, row }
+      if (samples.negative !== null && samples.positive !== null) return
+    }
   }
+  scan((row) => row !== null && row.reason === null)
+  if (samples.negative === null && samples.positive === null) scan(() => true)
   return samples
 }
 
@@ -197,7 +203,7 @@ function SignQuestion({ id, samples, flip, accountView, onChange }: { id: string
   const render = (sample: Sample | null, negative: boolean): string | null => {
     if (sample === null) return null
     const currency = accountView(sample.row).currency
-    const number = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: currency?.fractionDigits ?? 2, maximumFractionDigits: 20 }).format(Number(sample.value))
+    const number = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: currency?.fractionDigits ?? 2, maximumFractionDigits: 20 }).format(sample.value as `${number}`)
     return `${negative ? '−' : ''}${number}${currency ? ` ${currency.symbol}` : ''}`
   }
   const { negative, positive } = samples
@@ -241,7 +247,7 @@ function SignQuestion({ id, samples, flip, accountView, onChange }: { id: string
           )
         })}
       </RadioGroup>
-      {negative === null ? <div className="text-xs text-muted-foreground">{t(key('sign_all_positive'))}</div> : null}
+      {negative === null && !flip ? <div className="text-xs text-muted-foreground">{t(key('sign_all_positive'))}</div> : null}
       <div className="text-sm" aria-live="polite">
         {t(key('sign_result'))}{' '}
         {imported.map((item, index) => (

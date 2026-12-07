@@ -425,6 +425,23 @@ it('a file with no negative amounts shows only the positive example and a hint',
   expect(screen.getByText(/Will import as:/)).toHaveTextContent('Will import as: +15.99 income')
 })
 
+it('the hint goes away once "Without a minus" is picked', async () => {
+  render(<StepHarness text={'Date,Amount\n2026-01-02,15.99\n'} Step={AmountStep} roles={{ amount: 'Amount' }} onSet={vi.fn()} />)
+  await userEvent.setup().click(screen.getByRole('radio', { name: /Without a minus/ }))
+  expect(screen.queryByText(/All amounts in your file are positive/)).not.toBeInTheDocument()
+})
+
+it('examples come from rows that will be imported, not from skipped ones', () => {
+  render(<StepHarness text={'Date,Amount\nsoon,-99.00\n2026-01-02,-5.00\n2026-01-03,7.00\n'} Step={AmountStep} roles={{ date: 'Date', amount: 'Amount' }} onSet={vi.fn()} />)
+  expect(screen.getByRole('radio', { name: /With a minus/ })).toHaveAccessibleName(/−5\.00 is spending, 7\.00 is income/)
+  expect(screen.getByText(/Will import as:/)).toHaveTextContent('Will import as: −5.00 spending · +7.00 income')
+})
+
+it('long amounts keep every digit in the examples', () => {
+  render(<StepHarness text={'Date,Amount\n2026-01-02,-12345678901234567.89\n2026-01-03,1.00\n'} Step={AmountStep} roles={{ amount: 'Amount' }} onSet={vi.fn()} />)
+  expect(screen.getByRole('radio', { name: /With a minus/ })).toHaveAccessibleName(/−12,345,678,901,234,567\.89 is spending/)
+})
+
 it('a file with no positive amounts shows only the negative example, without the hint', () => {
   render(<StepHarness text={'Date,Amount\n2026-01-02,-15.99\n2026-01-03,-3.00\n'} Step={AmountStep} roles={{ amount: 'Amount' }} onSet={vi.fn()} />)
   expect(screen.getByRole('radio', { name: /With a minus/ })).toHaveAccessibleName(/−15\.99 is spending/)
@@ -484,8 +501,7 @@ it('each sign example carries the currency of its own row', async () => {
   )
   await user.click(await screen.findByRole('button', { name: /^Amount/ }))
   const withMinus = await screen.findByRole('radio', { name: /With a minus/ })
-  const escape = (symbol: string) => symbol.replace(/[$]/g, '\\$&')
-  expect(withMinus).toHaveAccessibleName(new RegExp('−4\\.50 ' + escape(fixtureUsd.symbol) + ' is spending, 100\\.00 ' + escape(fixtureEur.symbol) + ' is income'))
+  expect(withMinus).toHaveAccessibleName(expect.stringContaining(`−4.50 ${fixtureUsd.symbol} is spending, 100.00 ${fixtureEur.symbol} is income`))
 })
 
 it('the description step lists no names from the file', () => {
