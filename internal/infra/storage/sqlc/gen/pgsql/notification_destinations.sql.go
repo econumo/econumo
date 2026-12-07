@@ -116,6 +116,24 @@ func (q *Queries) DeleteNotificationDestination(ctx context.Context, id string) 
 	return err
 }
 
+const deleteNotificationDestinationIfData = `-- name: DeleteNotificationDestinationIfData :execrows
+DELETE FROM notification_destinations WHERE id = $1 AND data = $2
+`
+
+type DeleteNotificationDestinationIfDataParams struct {
+	ID   string
+	Data string
+}
+
+// A compare-and-set delete: a row whose data changed since it was read stays.
+func (q *Queries) DeleteNotificationDestinationIfData(ctx context.Context, arg DeleteNotificationDestinationIfDataParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteNotificationDestinationIfData, arg.ID, arg.Data)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteNotificationDestinationOfUser = `-- name: DeleteNotificationDestinationOfUser :exec
 DELETE FROM notification_destinations
 WHERE id = $1 AND user_id = $2 AND provider = $3
@@ -485,6 +503,46 @@ func (q *Queries) ListNotificationDestinationRefsByUser(ctx context.Context, arg
 	for rows.Next() {
 		var i ListNotificationDestinationRefsByUserRow
 		if err := rows.Scan(&i.ID, &i.Provider); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNotificationDestinationsByProvider = `-- name: ListNotificationDestinationsByProvider :many
+SELECT id, user_id, provider, address, sender_instance_id, display_name, data, connected_at
+FROM notification_destinations
+WHERE provider = $1
+ORDER BY id
+`
+
+// Every user's: the inactive device sweep reads the data as stored.
+func (q *Queries) ListNotificationDestinationsByProvider(ctx context.Context, provider string) ([]NotificationDestination, error) {
+	rows, err := q.db.QueryContext(ctx, listNotificationDestinationsByProvider, provider)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NotificationDestination{}
+	for rows.Next() {
+		var i NotificationDestination
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Provider,
+			&i.Address,
+			&i.SenderInstanceID,
+			&i.DisplayName,
+			&i.Data,
+			&i.ConnectedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

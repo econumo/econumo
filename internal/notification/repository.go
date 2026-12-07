@@ -71,6 +71,16 @@ type DestinationRepository interface {
 	// writes nothing. updated is false when the row is gone or nothing was
 	// written.
 	UpdateDestinationData(ctx context.Context, id vo.Id, fn func(d model.DestinationData, corrupt bool) (next model.DestinationData, label *string, write bool)) (updated bool, err error)
+	// ListDestinationsByProvider lists every user's destinations of the
+	// provider with their data as stored; a web push row whose data does not
+	// decode is listed Corrupt.
+	ListDestinationsByProvider(ctx context.Context, provider string) ([]StoredDestination, error)
+	// StoredDestination answers nil when the id is gone.
+	StoredDestination(ctx context.Context, id vo.Id) (*StoredDestination, error)
+	// DeleteDestinationIfData skips the destination's pending deliveries and
+	// deletes it only while its data is still rawData; otherwise both are
+	// rolled back and deleted is false.
+	DeleteDestinationIfData(ctx context.Context, id vo.Id, rawData string) (deleted bool, err error)
 	// PutVerification replaces the user's verification of the same provider
 	// and stage only.
 	PutVerification(ctx context.Context, v model.Verification) error
@@ -85,6 +95,13 @@ type DestinationRepository interface {
 	// RevokeUser skips the pending deliveries of all the user's destinations
 	// and deletes those destinations and every verification of the user.
 	RevokeUser(ctx context.Context, userID vo.Id) error
+}
+
+// StoredDestination carries the data column as stored, for a delete
+// conditioned on it.
+type StoredDestination struct {
+	model.Destination
+	RawData string
 }
 
 type DestinationRef struct {

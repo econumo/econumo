@@ -204,6 +204,22 @@ func (pgsqlQuerier) DeleteNotificationDestination(ctx context.Context, db backen
 	return pgsqlgen.New(db).DeleteNotificationDestination(ctx, v)
 }
 
+func (pgsqlQuerier) ListNotificationDestinationsByProvider(ctx context.Context, db backend.DBTX, provider string) ([]sqlitegen.NotificationDestination, error) {
+	xs, err := pgsqlgen.New(db).ListNotificationDestinationsByProvider(ctx, provider)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]sqlitegen.NotificationDestination, len(xs))
+	for i, x := range xs {
+		out[i] = sqlitegen.NotificationDestination(x)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) DeleteNotificationDestinationIfData(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationDestinationIfDataParams) (int64, error) {
+	return pgsqlgen.New(db).DeleteNotificationDestinationIfData(ctx, pgsqlgen.DeleteNotificationDestinationIfDataParams(p))
+}
+
 func (pgsqlQuerier) DeleteNotificationDestinationsByUser(ctx context.Context, db backend.DBTX, v string) error {
 	return pgsqlgen.New(db).DeleteNotificationDestinationsByUser(ctx, v)
 }

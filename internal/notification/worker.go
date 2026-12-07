@@ -118,7 +118,7 @@ func (w *Worker) hold(ctx context.Context, generation int64) {
 	}
 	lease := LeaseHold{Generation: generation, Fence: fence}
 	var wg sync.WaitGroup
-	wg.Go(func() { w.reconcileLoop(hctx, fence, lost) })
+	wg.Go(func() { w.reconcileLoop(hctx, lease, lost) })
 	wg.Go(func() { w.maintainLoop(hctx, lease, lost) })
 	for _, provider := range w.svc.Providers() {
 		wg.Go(func() { w.dispatchLoop(hctx, provider, lease, lost) })
@@ -178,16 +178,19 @@ func (w *Worker) release(generation int64) {
 	}
 }
 
-func (w *Worker) reconcileLoop(ctx context.Context, fence func(context.Context) error, lost func()) {
+func (w *Worker) reconcileLoop(ctx context.Context, lease LeaseHold, lost func()) {
 	var lastPurge time.Time
 	t := time.NewTicker(w.reconcileEvery)
 	defer t.Stop()
 	for {
-		if !w.reconcileAll(ctx, fence, lost) {
+		if !w.reconcileAll(ctx, lease.Fence, lost) {
+			return
+		}
+		if !w.handled(ctx, w.svc.SweepDevices(ctx, w.clock.Now(), lease), lost, "notification device sweep failed") {
 			return
 		}
 		if now := w.clock.Now(); lastPurge.IsZero() || now.Sub(lastPurge) >= w.purgeEvery {
-			err := w.svc.purge(ctx, now, fence)
+			err := w.svc.purge(ctx, now, lease.Fence)
 			if !w.handled(ctx, err, lost, "notification purge failed") {
 				return
 			}

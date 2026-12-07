@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/notification"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/fixture"
 )
@@ -509,5 +510,88 @@ func TestUpdateDestinationData_Label(t *testing.T) {
 	got, _ = e.dest.Destination(ctx, d.ID)
 	if got == nil || got.DisplayName != "Mac" || !got.Data.Expired || calls != 2 {
 		t.Fatalf("destination = %+v, calls = %d", got, calls)
+	}
+}
+
+func (e env) rawData(t *testing.T, id vo.Id) string {
+	t.Helper()
+	var raw string
+	mustNoErr(t, e.db.Raw.QueryRowContext(context.Background(), e.db.Rebind("SELECT data FROM notification_destinations WHERE id = ?"), id.String()).Scan(&raw))
+	return raw
+}
+
+// A delete against data that changed since it was read removes nothing and
+// leaves the pending deliveries pending, on its own and nested in a caller's
+// transaction that commits.
+func TestDeleteDestinationIfData_StaleData(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	d := e.pushDevice(t, model.DestinationData{P256dh: "p", Auth: "a", SessionID: "s", Failures: 3})
+	warning := e.pendingFor(t, d)
+	stale := e.rawData(t, d.ID)
+	e.setRawData(t, d.ID, `{"p256dh":"p","auth":"a","sessionId":"s"}`)
+
+	check := func(name string) {
+		t.Helper()
+		if got, err := e.dest.Destination(ctx, d.ID); err != nil || got == nil {
+			t.Fatalf("%s: destination gone: %v", name, err)
+		}
+		if status, _, found := e.deliveryState(t, warning); !found || status != string(model.DeliveryPending) {
+			t.Fatalf("%s: delivery %q found=%v, want pending", name, status, found)
+		}
+	}
+	deleted, err := e.dest.DeleteDestinationIfData(ctx, d.ID, stale)
+	if err != nil || deleted {
+		t.Fatalf("deleted=%v err=%v, want nothing deleted", deleted, err)
+	}
+	check("alone")
+	mustNoErr(t, e.db.TX.WithTx(ctx, func(ctx context.Context) error {
+		deleted, err := e.dest.DeleteDestinationIfData(ctx, d.ID, stale)
+		if err != nil || deleted {
+			t.Fatalf("nested: deleted=%v err=%v, want nothing deleted", deleted, err)
+		}
+		return nil
+	}))
+	check("nested")
+
+	deleted, err = e.dest.DeleteDestinationIfData(ctx, d.ID, e.rawData(t, d.ID))
+	if err != nil || !deleted {
+		t.Fatalf("current data: deleted=%v err=%v", deleted, err)
+	}
+	if got, err := e.dest.Destination(ctx, d.ID); err != nil || got != nil {
+		t.Fatalf("destination kept: %+v %v", got, err)
+	}
+	if status, _, found := e.deliveryState(t, warning); !found || status != string(model.DeliverySkipped) {
+		t.Fatalf("delivery %q found=%v, want skipped", status, found)
+	}
+}
+
+func TestListDestinationsByProvider_EveryUserRawAndCorrupt(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	other := vo.MustParseId(e.f.User(fixture.User{Email: "other@example.test"}))
+	mine := e.pushDevice(t, model.DestinationData{P256dh: "p", Auth: "a", SessionID: "s"})
+	theirs := e.destination(other, model.ProviderWebPush, "https://push.example/theirs", "v1:x")
+	mustNoErr(t, e.dest.ConnectDestination(ctx, theirs, nil))
+	bad := e.corruptPushRow(t)
+	mustNoErr(t, e.dest.ConnectDestination(ctx, e.destination(e.userID, model.ProviderTelegram, "7", "1"), nil))
+
+	rows, err := e.dest.ListDestinationsByProvider(ctx, model.ProviderWebPush)
+	mustNoErr(t, err)
+	got := map[vo.Id]notification.StoredDestination{}
+	for _, r := range rows {
+		got[r.ID] = r
+	}
+	if len(rows) != 3 || got[mine.ID].RawData != e.rawData(t, mine.ID) || got[mine.ID].Data.SessionID != "s" ||
+		!got[theirs.ID].UserID.Equal(other) || !got[bad.ID].Corrupt || got[bad.ID].RawData != "not json" {
+		t.Fatalf("rows = %+v", rows)
+	}
+	one, err := e.dest.StoredDestination(ctx, bad.ID)
+	mustNoErr(t, err)
+	if one == nil || !one.Corrupt || one.RawData != "not json" {
+		t.Fatalf("stored destination = %+v", one)
+	}
+	if one, err := e.dest.StoredDestination(ctx, vo.NewId()); err != nil || one != nil {
+		t.Fatalf("missing: %+v %v", one, err)
 	}
 }

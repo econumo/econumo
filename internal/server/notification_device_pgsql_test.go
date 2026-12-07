@@ -51,6 +51,8 @@ type pausingDestinations struct {
 	afterLookup func()
 	afterInsert func()
 	afterRemove func()
+	afterReread func()
+	afterDelete func()
 }
 
 func (r *pausingDestinations) PushDestinationByAddress(ctx context.Context, address string) (*model.Destination, error) {
@@ -75,6 +77,22 @@ func (r *pausingDestinations) RemoveDestinationOfUser(ctx context.Context, userI
 		fireHook(&r.afterRemove)
 	}
 	return err
+}
+
+func (r *pausingDestinations) StoredDestination(ctx context.Context, id vo.Id) (*appnotification.StoredDestination, error) {
+	d, err := r.DestinationRepository.StoredDestination(ctx, id)
+	if err == nil {
+		fireHook(&r.afterReread)
+	}
+	return d, err
+}
+
+func (r *pausingDestinations) DeleteDestinationIfData(ctx context.Context, id vo.Id, rawData string) (bool, error) {
+	deleted, err := r.DestinationRepository.DeleteDestinationIfData(ctx, id, rawData)
+	if err == nil {
+		fireHook(&r.afterDelete)
+	}
+	return deleted, err
 }
 
 type deviceLockSide struct {

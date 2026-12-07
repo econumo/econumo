@@ -97,6 +97,8 @@ type Querier interface {
 	DeleteNotificationChallengesForAddress(ctx context.Context, arg DeleteNotificationChallengesForAddressParams) error
 	DeleteNotificationCursor(ctx context.Context, arg DeleteNotificationCursorParams) error
 	DeleteNotificationDestination(ctx context.Context, id string) error
+	// A compare-and-set delete: a row whose data changed since it was read stays.
+	DeleteNotificationDestinationIfData(ctx context.Context, arg DeleteNotificationDestinationIfDataParams) (int64, error)
 	DeleteNotificationDestinationOfUser(ctx context.Context, arg DeleteNotificationDestinationOfUserParams) error
 	DeleteNotificationDestinationsByUser(ctx context.Context, userID string) error
 	DeleteNotificationDestinationsOfUserProvider(ctx context.Context, arg DeleteNotificationDestinationsOfUserProviderParams) error
@@ -507,6 +509,8 @@ type Querier interface {
 	// providers is a JSON array of provider names. Only ids and providers: data
 	// is never decoded here.
 	ListNotificationDestinationRefsByUser(ctx context.Context, arg ListNotificationDestinationRefsByUserParams) ([]ListNotificationDestinationRefsByUserRow, error)
+	// Every user's: the inactive device sweep reads the data as stored.
+	ListNotificationDestinationsByProvider(ctx context.Context, provider string) ([]NotificationDestination, error)
 	ListNotificationDestinationsByUser(ctx context.Context, arg ListNotificationDestinationsByUserParams) ([]NotificationDestination, error)
 	ListNotificationsByUser(ctx context.Context, userID string) ([]Notification, error)
 	// states is a JSON array of state names.

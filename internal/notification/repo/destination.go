@@ -251,6 +251,67 @@ func (r *DestinationRepo) OldestDestinations(ctx context.Context, userID vo.Id, 
 	return out, nil
 }
 
+func (r *DestinationRepo) ListDestinationsByProvider(ctx context.Context, provider string) ([]notification.StoredDestination, error) {
+	rows, err := r.q.ListNotificationDestinationsByProvider(ctx, r.db(ctx), provider)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]notification.StoredDestination, 0, len(rows))
+	for _, row := range rows {
+		d, err := hydrateDestination(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, notification.StoredDestination{Destination: d, RawData: row.Data})
+	}
+	return out, nil
+}
+
+func (r *DestinationRepo) StoredDestination(ctx context.Context, id vo.Id) (*notification.StoredDestination, error) {
+	row, err := r.q.GetNotificationDestination(ctx, r.db(ctx), id.String())
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	d, err := hydrateDestination(row)
+	if err != nil {
+		return nil, err
+	}
+	return &notification.StoredDestination{Destination: d, RawData: row.Data}, nil
+}
+
+// errDataChanged rolls back the skips of a delete whose row no longer
+// carries the data it was conditioned on.
+var errDataChanged = errors.New("notification destination data changed")
+
+// DeleteDestinationIfData skips before it deletes, the order every removal
+// takes, so it never deadlocks with a concurrent removal on PostgreSQL.
+func (r *DestinationRepo) DeleteDestinationIfData(ctx context.Context, id vo.Id, rawData string) (bool, error) {
+	err := r.tx.WithTx(ctx, func(ctx context.Context) error {
+		db := r.db(ctx)
+		if err := r.q.SkipPendingDeliveriesForDestination(ctx, db, id.String()); err != nil {
+			return err
+		}
+		n, err := r.q.DeleteNotificationDestinationIfData(ctx, db, sqlitegen.DeleteNotificationDestinationIfDataParams{ID: id.String(), Data: rawData})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return errDataChanged
+		}
+		return nil
+	})
+	if errors.Is(err, errDataChanged) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (r *DestinationRepo) remove(ctx context.Context, db backend.DBTX, id string) error {
 	if err := r.q.SkipPendingDeliveriesForDestination(ctx, db, id); err != nil {
 		return err

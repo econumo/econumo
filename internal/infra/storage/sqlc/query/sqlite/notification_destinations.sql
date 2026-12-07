@@ -32,6 +32,17 @@ SELECT id FROM notification_destinations WHERE provider = ? AND address = ? ORDE
 UPDATE notification_destinations SET data = sqlc.arg(new_data), display_name = sqlc.arg(new_display_name)
 WHERE id = sqlc.arg(id) AND data = sqlc.arg(old_data) AND display_name = sqlc.arg(old_display_name);
 
+-- name: ListNotificationDestinationsByProvider :many
+-- Every user's: the inactive device sweep reads the data as stored.
+SELECT id, user_id, provider, address, sender_instance_id, display_name, data, connected_at
+FROM notification_destinations
+WHERE provider = ?
+ORDER BY id;
+
+-- name: DeleteNotificationDestinationIfData :execrows
+-- A compare-and-set delete: a row whose data changed since it was read stays.
+DELETE FROM notification_destinations WHERE id = sqlc.arg(id) AND data = sqlc.arg(data);
+
 -- name: InsertNotificationDestination :exec
 INSERT INTO notification_destinations (id, user_id, provider, address, sender_instance_id, display_name, data, connected_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?);
