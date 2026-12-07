@@ -10,7 +10,10 @@ import (
 	"github.com/econumo/econumo/internal/shared/port"
 )
 
-const AppOriginReload = time.Minute
+const (
+	AppOriginReload        = time.Minute
+	appOriginReloadTimeout = 5 * time.Second
+)
 
 func (s *Service) AppOrigins(ctx context.Context) ([]string, error) {
 	return s.repo.ListAppOrigins(ctx)
@@ -24,8 +27,9 @@ type AppOriginSource interface {
 // cross-origin API request, so it reads the database at most once per
 // AppOriginReload.
 type AppOriginCache struct {
-	src   AppOriginSource
-	clock port.Clock
+	src           AppOriginSource
+	clock         port.Clock
+	reloadTimeout time.Duration
 
 	// reload admits one reloader; requests arriving meanwhile answer from the
 	// current set instead of queueing behind the database.
@@ -38,7 +42,7 @@ type AppOriginCache struct {
 }
 
 func NewAppOriginCache(src AppOriginSource, clock port.Clock) *AppOriginCache {
-	return &AppOriginCache{src: src, clock: clock}
+	return &AppOriginCache{src: src, clock: clock, reloadTimeout: appOriginReloadTimeout}
 }
 
 func (c *AppOriginCache) HasOrigin(ctx context.Context, origin string) bool {
@@ -66,8 +70,12 @@ func (c *AppOriginCache) due() bool {
 
 // A failed reload keeps the previous set (none before the first success, so
 // no app origin is allowed) and waits a full interval before the next try.
+// The reload outlives a cancelled request but not a hung database: it holds
+// the reload lock, so without its own deadline no reload would run again.
 func (c *AppOriginCache) load(ctx context.Context) {
-	origins, err := c.src.AppOrigins(context.WithoutCancel(ctx))
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.reloadTimeout)
+	defer cancel()
+	origins, err := c.src.AppOrigins(rctx)
 	now := c.clock.Now()
 	if err != nil {
 		slog.WarnContext(ctx, "app origin reload failed", "err_type", fmt.Sprintf("%T", err))

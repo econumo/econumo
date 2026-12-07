@@ -130,3 +130,47 @@ func TestAppOriginCache_RequestsDoNotQueueBehindReload(t *testing.T) {
 		t.Fatal("a second reload ran concurrently")
 	}
 }
+
+// hangingOriginSource answers once, then hangs until its context is done.
+type hangingOriginSource struct {
+	calls int
+}
+
+func (s *hangingOriginSource) AppOrigins(ctx context.Context) ([]string, error) {
+	s.calls++
+	if s.calls == 1 {
+		return []string{"https://notes.example"}, nil
+	}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestAppOriginCache_HungReloadTimesOut(t *testing.T) {
+	src := &hangingOriginSource{}
+	clock := &fixedClock{t: time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)}
+	c := NewAppOriginCache(src, clock)
+	c.reloadTimeout = 20 * time.Millisecond
+	if !c.HasOrigin(context.Background(), "https://notes.example") {
+		t.Fatal("app origin not allowed")
+	}
+
+	clock.Advance(AppOriginReload + time.Second)
+	done := make(chan bool, 1)
+	go func() { done <- c.HasOrigin(context.Background(), "https://notes.example") }()
+	select {
+	case ok := <-done:
+		if !ok {
+			t.Fatal("a timed-out reload dropped the previous set")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the reload ignored its deadline")
+	}
+	if c.HasOrigin(context.Background(), "https://notes.example"); src.calls != 2 {
+		t.Fatalf("source calls=%d, want 2: a timed-out reload waits the interval", src.calls)
+	}
+	clock.Advance(AppOriginReload + time.Second)
+	c.HasOrigin(context.Background(), "https://notes.example")
+	if src.calls != 3 {
+		t.Fatalf("source calls=%d, want 3: the next interval reloads again", src.calls)
+	}
+}
