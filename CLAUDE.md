@@ -199,19 +199,19 @@ is `internal/test/mcpparity/`.
   `revoke-connected-app` on its grant) runs ONE `invalidateApp`: codes, approvals, grants and
   tokens in one transaction, users locked in id order, then the client. Attaching an app URL
   to a client that had none revokes nothing.
-- Silent sign-in: `issue-app-code` (no Idempotency-Key, a replay must return a code) mints a
-  code bound to the approved origin and `approval_id`; the exchange refuses a code whose
-  approval is no longer current. Every app route takes only a live `session` token
-  (`IsLiveSession`, checked before the disabled-server check), except `set-app-launcher`,
-  which takes the app's own token.
+- Silent sign-in: `issue-app-code` (its caller sends no `Idempotency-Key`: the server exempts
+  nothing, and a replay must return a code) mints a code bound to the approved origin and
+  `approval_id`; the exchange refuses a code whose approval is no longer current. Every app
+  route takes only a live `session` token (`IsLiveSession`, checked before the
+  disabled-server check), except `set-app-launcher`, which takes the app's own token.
 - Scope `write` (OAuth only, never a PAT) is admitted only on routes `middleware.AppAccessRoutes`
   allows: default deny, no account-security, sharing, billing or authserver route. Every new
   `/api/v1` route must be classified there (guard
   `internal/test/apiparity/app_access_guard_test.go`). An app token with an `Origin` header
   other than its app's gets the frozen 401.
-- CORS: `/api/v1/` answers every embeddable client's origin like an `ECONUMO_CORS_ALLOW_ORIGIN`
-  entry; the set (`authserver.AppOriginCache`) reloads at most once a minute with a 5 s
-  limit and fails closed.
+- CORS: only while the OAuth server is enabled, `/api/v1/` answers every embeddable client's
+  origin like an `ECONUMO_CORS_ALLOW_ORIGIN` entry; the set (`authserver.AppOriginCache`)
+  reloads at most once a minute with a 5 s limit and fails closed.
 
 ### Frontend
 
@@ -449,8 +449,9 @@ global app and prints its secret once. CLI-created users never get a trial.
   before the body or bearer.
 - **Read-only access**: a `readonly` caller gets HTTP 402 on any `POST` outside the
   middleware's allowlist (account security actions, `update-analytics`, `update-ai`,
-  `update-ai-suggestions`, `update-last-seen-version`, declining or approving a `read` authorization). `GET` is never
-  restricted.
+  `update-ai-suggestions`, `update-last-seen-version`, declining or approving a `read`
+  authorization, the app routes `approve-app`, `uninstall-app`, `issue-app-code`, `set-app-order`,
+  `set-app-launcher`). `GET` is never restricted.
 - **`Idempotency-Key`** (`internal/web/middleware/idempotency.go`): the SPA sends a UUIDv7 on
   every `POST`. The server checks the table BEFORE the handler and records the key inside the
   request's own DB transaction. A replay answers HTTP 409 with `common.operation_locked` and
@@ -468,7 +469,8 @@ global app and prints its secret once. CLI-created users never get a trial.
 - Opaque bearer tokens, stored as `hex(sha256(token))` in `access_tokens`. Kinds: `session`
   (sliding 30 days, touched at most every 5 minutes), `personal` (PAT, fixed optional expiry,
   shown once), `oauth` (MCP OAuth server). Scopes: `full`, `ingest` (PAT that may only call
-  `/api/v1/import/ingest-*`), `mcp`, `read`. There is no token refresh for sessions.
+  `/api/v1/import/ingest-*`), `mcp`, `read`, `write` (OAuth only, embedded apps, never a
+  personal token). There is no token refresh for sessions.
 - The `user` feature owns authentication; the middleware seam is
   `middleware.TokenAuthenticator`.
 - **Revocation**: `update-password` rotates the credential and revokes the OTHER sessions,
