@@ -8,6 +8,8 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import type { NotificationSettingsDto, PushDeviceDto, WebPushChannelDto } from '@/api/dto/notification'
 import { PushRow } from './PushRow'
 import { PushPromptCard } from './PushPromptCard'
+import { resetPushChannelForTests } from './push/usePushChannel'
+import { queryKeys } from '@/app/queryKeys'
 import { turnOffPush, turnOnPush } from './push/operations'
 import { writePushState } from './push/store'
 import { pushSupport, workerSupportsPush } from './push/support'
@@ -31,12 +33,13 @@ function body(): NotificationSettingsDto {
   return { range: { from: 9, to: 22 }, lowBalance: { enabled: true }, channels: channel ? [channel] : [] }
 }
 
-function renderWith(ui: React.ReactNode) {
-  return render(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>)
+function renderWith(ui: React.ReactNode, client = new QueryClient()) {
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
 }
 
 beforeEach(() => {
   localStorage.clear()
+  resetPushChannelForTests()
   setToken('tok', 'u1')
   onlineManager.setOnline(true)
   reads = 0
@@ -160,16 +163,71 @@ describe('PushRow', () => {
     renderWith(<PushRow />)
     await waitFor(() => expect(reads).toBe(0))
     expect(await screen.findByRole('button', { name: 'Remove' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Turn off' })).toBeDisabled()
+  })
+
+  it('keeps Turn on visible but disabled offline', async () => {
+    renderWith(<PushRow />)
+    const button = await screen.findByRole('button', { name: 'Turn on' })
+    await waitFor(() => expect(reads).toBe(1))
+    await waitFor(() => expect(button).toBeEnabled())
+    onlineManager.setOnline(false)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Turn on' })).toBeDisabled())
+  })
+
+  it('shows On after Turn on in the prompt card, without a remount', async () => {
+    const user = userEvent.setup()
+    vi.mocked(turnOnPush).mockImplementation(async () => {
+      writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
+      channel = { ...channel!, devices: [device({ id: 'd1', thisSession: true })] }
+      return 'on'
+    })
+    renderWith(<><PushPromptCard /><PushRow /></>)
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Turn on' })).toHaveLength(2))
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Turn on' })[0]).toBeEnabled())
+    await user.click(screen.getAllByRole('button', { name: 'Turn on' })[0])
+    expect(await screen.findByText('On')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Turn off' })).toBeInTheDocument()
   })
 })
 
 describe('PushPromptCard', () => {
-  it('is hidden while the read is in flight and when it fails', async () => {
-    server.use(http.get('*/api/v1/notification/get-settings', () => HttpResponse.json({}, { status: 500 })))
+  it('is hidden while the read is in flight', async () => {
+    server.use(http.get('*/api/v1/notification/get-settings', () => new Promise(() => {})))
     renderWith(<PushPromptCard />)
     await new Promise((r) => setTimeout(r, 50))
     expect(screen.queryByText('Get warnings on this device')).toBeNull()
     expect(localStorage.getItem('econumo.push.offered')).toBeNull()
+  })
+
+  it.each([
+    ['fails', () => HttpResponse.json({}, { status: 500 })],
+    ['answers available: false', () => HttpResponse.json({ success: true, message: '', data: { ...body(), channels: [{ ...channel!, available: false }] } })],
+  ])('ignores persisted settings saying available when the guarded read %s', async (_n, answer) => {
+    server.use(http.get('*/api/v1/notification/get-settings', answer))
+    const client = new QueryClient()
+    client.setQueryData(queryKeys.notificationSettings, body())
+    renderWith(<PushPromptCard />, client)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText('Get warnings on this device')).toBeNull()
+    expect(localStorage.getItem('econumo.push.offered')).toBeNull()
+  })
+
+  it('ignores an optimistic settings update while no guarded read succeeded', async () => {
+    server.use(http.get('*/api/v1/notification/get-settings', () => HttpResponse.json({}, { status: 500 })))
+    const client = new QueryClient()
+    renderWith(<PushPromptCard />, client)
+    client.setQueryData(queryKeys.notificationSettings, body())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText('Get warnings on this device')).toBeNull()
+    expect(localStorage.getItem('econumo.push.offered')).toBeNull()
+  })
+
+  it('makes no request when it was offered before', async () => {
+    localStorage.setItem('econumo.push.offered', '1')
+    renderWith(<PushPromptCard />)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reads).toBe(0)
   })
 
   it.each([

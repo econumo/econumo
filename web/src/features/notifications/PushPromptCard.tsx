@@ -7,18 +7,15 @@ import { isPushOffered, markPushOffered } from './push/store'
 import { useThisDevice } from './push/useThisDevice'
 import { usePushChannel } from './push/usePushChannel'
 
-export function PushPromptCard() {
+function Card() {
   const { t } = useTranslation()
   const online = useOnline()
   const { held, refresh } = usePushChannel()
   const channel = held?.channel
   const device = useThisDevice(channel, refresh)
-  // read once: the flag is set by this very card's first render and must not hide it again
-  const [offeredBefore] = useState(isPushOffered)
   const [dismissed, setDismissed] = useState(false)
 
   const visible = !dismissed
-    && !offeredBefore
     && !!channel
     && channel.available
     && channel.publicKey !== ''
@@ -54,4 +51,10 @@ export function PushPromptCard() {
       </div>
     </div>
   )
+}
+
+export function PushPromptCard() {
+  // read once: the flag is set by this very card's first render and must not hide it again
+  const [offeredBefore] = useState(isPushOffered)
+  return offeredBefore ? null : <Card />
 }

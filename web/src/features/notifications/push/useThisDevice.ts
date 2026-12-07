@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import i18n from '@/app/i18n'
 import type { WebPushChannelDto } from '@/api/dto/notification'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { PushOperationFailed, turnOffPush, turnOnPush } from './operations'
+import { turnOffPush, turnOnPush } from './operations'
 import { readPushState } from './store'
 import { pushSupport, workerSupportsPush } from './support'
 import { usePushContext } from './usePushContext'
@@ -53,6 +53,7 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
         if (result === 'failed') toast.error(i18n.t('common.app.error'))
         if (result === 'on') trackEvent(METRICS.NOTIFICATION_CHANNEL_CONNECT, { provider: 'webpush' })
       })
+      .catch(() => toast.error(i18n.t('common.app.error')))
       .finally(() => {
         setBusy(false)
         void settle()
@@ -66,9 +67,7 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
     setBusy(true)
     void turnOffPush(ctx)
       .then(() => trackEvent(METRICS.NOTIFICATION_CHANNEL_DISCONNECT, { provider: 'webpush' }))
-      .catch((err: unknown) => {
-        if (err instanceof PushOperationFailed) toast.error(i18n.t('common.app.error'))
-      })
+      .catch(() => toast.error(i18n.t('common.app.error')))
       .finally(() => {
         setBusy(false)
         void settle()

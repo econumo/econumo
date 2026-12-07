@@ -14,12 +14,6 @@ import { usePushChannel } from './push/usePushChannel'
 const rowClass = 'flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-3.5'
 const buttonClass = 'shrink-0 text-econumo-link'
 
-const STATE_KEYS = {
-  signedOut: 'notifications.settings.push_state_signed_out',
-  expired: 'notifications.settings.push_state_expired',
-  repair: 'notifications.settings.push_state_repair',
-} as const
-
 export function PushRow() {
   const { t, i18n } = useTranslation()
   const online = useOnline()
@@ -40,7 +34,7 @@ export function PushRow() {
   }, [pendingId, ctx?.userId, ctx?.token, online])
 
   const usable = !!ctx && !!channel && online && !device.busy
-  const canEnrol = usable && channel.available && channel.publicKey !== ''
+  const canEnrol = !!channel && channel.available && channel.publicKey !== ''
 
   const remove = async (d: PushDeviceDto) => {
     if (!ctx || !usable) {
@@ -61,6 +55,14 @@ export function PushRow() {
   }
 
   const date = (value: string) => new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short', year: 'numeric' }).format(parseDateTime(value))
+  const stateText = (d: PushDeviceDto): string => {
+    switch (d.state) {
+      case 'signedOut': return t('notifications.settings.push_state_signed_out')
+      case 'expired': return t('notifications.settings.push_state_expired')
+      case 'repair': return t('notifications.settings.push_state_repair')
+      default: return t('notifications.settings.push_connected_on', { date: date(d.connectedAt) })
+    }
+  }
   const others = channel?.devices.filter((d) => !d.thisSession) ?? []
 
   let line: string | null = null
@@ -78,11 +80,10 @@ export function PushRow() {
     line = t('notifications.settings.push_checking')
     action = canEnrol ? { label: t('notifications.settings.push_turn_on'), run: device.turnOn, disabled: true } : null
   } else if (canEnrol) {
-    const again = !!device.remembered
     action = {
-      label: t(again ? 'notifications.settings.push_turn_on_again' : 'notifications.settings.push_turn_on'),
+      label: device.remembered ? t('notifications.settings.push_turn_on_again') : t('notifications.settings.push_turn_on'),
       run: device.turnOn,
-      disabled: !device.workerOk,
+      disabled: !usable || !device.workerOk,
     }
     if (!device.workerOk) line = t('notifications.settings.push_unsupported')
   }
@@ -109,7 +110,7 @@ export function PushRow() {
           <div className="flex min-w-0 flex-col gap-0.5">
             <span className="truncate text-sm">{d.label}</span>
             <span className="text-xs text-muted-foreground">
-              {d.state === 'active' ? t('notifications.settings.push_connected_on', { date: date(d.connectedAt) }) : t(STATE_KEYS[d.state])}
+              {stateText(d)}
             </span>
           </div>
           <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!usable || removing === d.id} onClick={() => { void remove(d) }}>

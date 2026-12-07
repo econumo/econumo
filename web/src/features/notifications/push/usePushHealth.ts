@@ -1,12 +1,13 @@
 import { useEffect } from 'react'
 import { useOnline } from '@/hooks/useOnline'
 import { repairPush } from './operations'
+import { refreshPushChannel } from './usePushChannel'
 import { usePushContext } from './usePushContext'
 import { readPushState } from './store'
 import { pushSupport } from './support'
 
 // Fires nothing to analytics: a repair is not something the person did.
-export function usePushHealth(onDone?: () => void): void {
+export function usePushHealth(): void {
   const ctx = usePushContext()
   const online = useOnline()
   const userId = ctx?.userId
@@ -20,8 +21,6 @@ export function usePushHealth(onDone?: () => void): void {
     if (!s.remembered && !s.pending && !s.pendingRemoval) {
       return
     }
-    void repairPush({ userId, token }).then(onDone, onDone)
-    // onDone is a callback of the caller, not a trigger
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void repairPush({ userId, token }).finally(() => { void refreshPushChannel() })
   }, [userId, token, online])
 }

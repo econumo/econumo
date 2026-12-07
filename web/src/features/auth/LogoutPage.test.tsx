@@ -101,12 +101,14 @@ it('cleans push up before logout with the captured user and token, and again aft
   expect(calls).toEqual(['signOutPush:u1:tok:tok', 'logout', 'local:u1:h1:'])
 })
 
-it('still logs out when the push cleanup is bounded out', async () => {
-  vi.mocked(signOutPush).mockResolvedValueOnce([])
+it('still logs out when the push cleanup never answers', async () => {
+  const actual = await vi.importActual<typeof import('@/features/notifications/push/operations')>('@/features/notifications/push/operations')
+  vi.mocked(signOutPush).mockImplementationOnce((ctx) => actual.signOutPush(ctx, 50))
+  vi.mocked(signOutPushLocal).mockImplementationOnce(() => new Promise(() => {}))
   server.use(http.post('*/api/v1/user/logout-user', () => HttpResponse.json({ success: true, message: '', data: {} })))
   setToken('tok', 'u1')
   renderPage()
-  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'), { timeout: 4000 })
   expect(localStorage.getItem('token')).toBeNull()
 })
 

@@ -1,41 +1,71 @@
-import { renderHook, act } from '@testing-library/react'
+import { renderHook, act, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
+import { server } from '@/test/msw'
 import { setToken } from '@/lib/storage'
-import { METRICS, trackEvent } from '@/lib/metrics'
+import { trackEvent } from '@/lib/metrics'
 import { usePushHealth } from './usePushHealth'
-import { repairPush } from './operations'
-import { writePushState } from './store'
+import { resetPushChannelForTests, usePushChannel } from './usePushChannel'
+import { readPushState, writePushState } from './store'
 
-vi.mock('./operations', () => ({ repairPush: vi.fn(async () => {}) }))
-vi.mock('./support', () => ({ pushSupport: () => 'supported' }))
+vi.mock('./support', () => ({ pushSupport: () => 'supported', workerSupportsPush: async () => true }))
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
 
 function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
 }
 
+let reads = 0
+
+function define(target: object, name: string, value: unknown) {
+  Object.defineProperty(target, name, { value, configurable: true, writable: true })
+}
+
 beforeEach(() => {
   localStorage.clear()
-  vi.mocked(repairPush).mockClear()
+  resetPushChannelForTests()
+  reads = 0
+  vi.mocked(trackEvent).mockClear()
   onlineManager.setOnline(true)
   setToken('tok', 'u1')
+  define(navigator, 'locks', { request: (_name: string, fn: () => Promise<unknown>) => fn() })
+  define(navigator, 'serviceWorker', { getRegistration: async () => undefined })
+  server.use(http.get('*/api/v1/notification/get-settings', () => {
+    reads++
+    return HttpResponse.json({ success: true, message: '', data: { range: { from: 9, to: 22 }, lowBalance: { enabled: true }, channels: [{ provider: 'webpush', kind: 'device', available: true, publicKey: 'K', devices: [] }] } })
+  }))
 })
 
-it('asks for nothing without push state', () => {
-  renderHook(() => usePushHealth(), { wrapper })
-  expect(repairPush).not.toHaveBeenCalled()
+afterEach(() => {
+  delete (navigator as unknown as Record<string, unknown>).locks
+  delete (navigator as unknown as Record<string, unknown>).serviceWorker
 })
 
-it('repairs a remembered device once per start and again on coming online, without an event', async () => {
-  writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
+it('asks for nothing without push state', async () => {
   renderHook(() => usePushHealth(), { wrapper })
-  expect(repairPush).toHaveBeenCalledTimes(1)
-  expect(repairPush).toHaveBeenCalledWith({ userId: 'u1', token: 'tok' })
-  act(() => onlineManager.setOnline(false))
-  expect(repairPush).toHaveBeenCalledTimes(1)
-  act(() => onlineManager.setOnline(true))
-  expect(repairPush).toHaveBeenCalledTimes(2)
+  await new Promise((r) => setTimeout(r, 30))
+  expect(reads).toBe(0)
+})
+
+it('really repairs a remembered device, refreshes the shared channel, and fires no event', async () => {
+  writePushState('u1', { remembered: { deviceId: 'gone', endpointHash: 'h' } })
+  const { result } = renderHook(() => { usePushHealth(); return usePushChannel() }, { wrapper })
+  // the repair's own read and the channel's mount read, then the refresh after the repair
+  await waitFor(() => expect(readPushState('u1').remembered).toBeUndefined())
+  await waitFor(() => expect(reads).toBeGreaterThanOrEqual(3))
+  expect(result.current.held?.channel?.publicKey).toBe('K')
   expect(trackEvent).not.toHaveBeenCalled()
-  expect(METRICS.NOTIFICATION_CHANNEL_CONNECT).toBeDefined()
+})
+
+it('repairs once per start and again on coming online', async () => {
+  writePushState('u1', { remembered: { deviceId: 'gone', endpointHash: 'h' } })
+  renderHook(() => usePushHealth(), { wrapper })
+  await waitFor(() => expect(readPushState('u1').remembered).toBeUndefined())
+  const before = reads
+  writePushState('u1', { remembered: { deviceId: 'gone2', endpointHash: 'h' } })
+  act(() => onlineManager.setOnline(false))
+  act(() => onlineManager.setOnline(true))
+  await waitFor(() => expect(reads).toBeGreaterThan(before))
+  await waitFor(() => expect(readPushState('u1').remembered).toBeUndefined())
 })

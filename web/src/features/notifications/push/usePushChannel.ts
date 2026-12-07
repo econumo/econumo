@@ -1,38 +1,44 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect } from 'react'
+import { create } from 'zustand'
 import type { WebPushChannelDto } from '@/api/dto/notification'
 import { getToken } from '@/lib/storage'
 import { fetchPushChannel } from './operations'
 
 export interface HeldPushChannel {
   channel: WebPushChannelDto | null
+  token: string
 }
 
-// Memory only: a persisted copy of the settings could say push is available when the guarded read
-// would not.
-export function usePushChannel(): { held: HeldPushChannel | undefined; refresh: () => Promise<void> } {
-  const [held, setHeld] = useState<HeldPushChannel | undefined>(undefined)
-  const seq = useRef(0)
-  const alive = useRef(true)
+// Memory only, shared by every holder on a page: a persisted copy of the settings could say push is
+// available when the guarded read would not.
+const useStore = create<{ held: HeldPushChannel | undefined }>(() => ({ held: undefined }))
 
-  const refresh = useCallback(async () => {
-    const token = getToken()
-    if (!token) {
-      return
-    }
-    const mine = ++seq.current
-    const result = await fetchPushChannel({ token })
-    if (alive.current && mine === seq.current && result.ok && getToken() === token) {
-      setHeld({ channel: result.channel })
-    }
-  }, [])
+let seq = 0
+
+export async function refreshPushChannel(): Promise<void> {
+  const token = getToken()
+  if (!token) {
+    return
+  }
+  const mine = ++seq
+  const result = await fetchPushChannel({ token })
+  if (mine === seq && result.ok && getToken() === token) {
+    useStore.setState({ held: { channel: result.channel, token } })
+  }
+}
+
+export function resetPushChannelForTests(): void {
+  seq++
+  useStore.setState({ held: undefined })
+}
+
+export function usePushChannel(): { held: HeldPushChannel | undefined; refresh: () => Promise<void> } {
+  const stored = useStore((s) => s.held)
+  const held = stored && stored.token === getToken() ? stored : undefined
 
   useEffect(() => {
-    alive.current = true
-    void refresh()
-    return () => {
-      alive.current = false
-    }
-  }, [refresh])
+    void refreshPushChannel()
+  }, [])
 
-  return { held, refresh }
+  return { held, refresh: refreshPushChannel }
 }
