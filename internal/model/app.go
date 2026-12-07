@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -27,6 +28,8 @@ const (
 	AppPathMax          = 200
 	AppLauncherTextMax  = 40
 	AppOrderMax         = 50
+	// A user at the AppOrderMax install cap also sees every official app.
+	AppOrderRequestMax = 200
 
 	AppLogoSVG = "image/svg+xml"
 	AppLogoPNG = "image/png"
@@ -224,15 +227,18 @@ func NormalizeAppOrigin(raw string) (string, error) {
 	if !validAppHost(host) {
 		return "", invalid
 	}
-	var defaultPort string
+	if ip, err := netip.ParseAddr(host); err == nil {
+		host = ip.String()
+	}
+	var defaultPort int
 	switch u.Scheme {
 	case "https":
-		defaultPort = "443"
+		defaultPort = 443
 	case "http":
 		if !isAppLoopbackHost(host) {
 			return "", invalid
 		}
-		defaultPort = "80"
+		defaultPort = 80
 	default:
 		return "", invalid
 	}
@@ -245,7 +251,7 @@ func NormalizeAppOrigin(raw string) (string, error) {
 		if err != nil || n < 1 || n > 65535 {
 			return "", invalid
 		}
-		if port != defaultPort {
+		if n != defaultPort {
 			hostPort += ":" + strconv.Itoa(n)
 		}
 	} else if strings.HasSuffix(u.Host, ":") {

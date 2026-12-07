@@ -106,6 +106,57 @@ func TestTimezoneTrackingAuthenticator_ReadScopeWritesNothing(t *testing.T) {
 	}
 }
 
+type stubGrantApp struct{}
+
+func (stubGrantApp) GrantApp(context.Context, vo.Id) (vo.Id, string, error) {
+	return vo.NewId(), "https://app.example.test", nil
+}
+
+func TestTimezoneTrackingAuthenticator_WriteScopeWritesNothing(t *testing.T) {
+	db := dbtest.NewSQLite(t)
+	uid := vo.MustParseId(fixture.New(t, db).User(fixture.User{}))
+	userSvc := newTimezoneTestUserSvc(t, db)
+	if err := userSvc.PersistTimezone(context.Background(), uid, "Asia/Tokyo"); err != nil {
+		t.Fatal(err)
+	}
+	loc, err := time.LoadLocation("Europe/Amsterdam")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := reqctx.WithExplicitLocation(context.Background(), loc)
+	grant := vo.NewId()
+	write := grantScopeAuthenticator{fixedScopeAuthenticator{uid, model.TokenScopeWrite}, &grant}
+
+	if _, err := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(write, userSvc, nil), false, stubGrantApp{}).Authenticate(ctx, "t"); err == nil {
+		t.Fatal("a write token must be refused while the OAuth server is off")
+	}
+	if _, err := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(write, userSvc, nil), true, stubGrantApp{}).Authenticate(ctx, "t"); err != nil {
+		t.Fatal(err)
+	}
+	if tz, _ := userSvc.GetTimezone(context.Background(), uid); tz != "Asia/Tokyo" {
+		t.Fatalf("a write token persisted timezone %q", tz)
+	}
+
+	session := fixedScopeAuthenticator{uid, model.TokenScopeFull}
+	if _, err := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(session, userSvc, nil), true, stubGrantApp{}).Authenticate(ctx, "t"); err != nil {
+		t.Fatal(err)
+	}
+	if tz, _ := userSvc.GetTimezone(context.Background(), uid); tz != "Europe/Amsterdam" {
+		t.Fatalf("session timezone = %q, want Europe/Amsterdam", tz)
+	}
+}
+
+type grantScopeAuthenticator struct {
+	fixedScopeAuthenticator
+	grant *vo.Id
+}
+
+func (a grantScopeAuthenticator) Authenticate(ctx context.Context, token string) (model.Principal, error) {
+	p, err := a.fixedScopeAuthenticator.Authenticate(ctx, token)
+	p.GrantID = a.grant
+	return p, err
+}
+
 // runTimezoneFallback runs the middleware over ctx and reports the timezone
 // the wrapped handler observed via reqctx.Location.
 func runTimezoneFallback(t *testing.T, users *appuser.Service, ctx context.Context) string {

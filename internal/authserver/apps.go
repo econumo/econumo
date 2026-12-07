@@ -170,6 +170,9 @@ func (s *Service) UpdateGlobalApp(ctx context.Context, id vo.Id, name *string, r
 			uris = slices.Clone(redirectURIs)
 			if c.App != nil && !slices.Contains(uris, c.App.Origin) {
 				uris = append(uris, c.App.Origin)
+				if oe := checkRedirectURIs(uris); oe != nil {
+					return plain(oe)
+				}
 			}
 		}
 		n, err := s.repo.UpdateGlobalClient(ctx, id, newName, uris)

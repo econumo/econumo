@@ -187,6 +187,12 @@ func TestNormalizeAppOrigin(t *testing.T) {
 		"https://xn--e1a.test":                   "https://xn--e1a.test",
 		"localhost:9000":                         "https://localhost:9000",
 		"https://share.example.test/embed?x=1#y": "https://share.example.test",
+		"https://h.test:0443":                    "https://h.test",
+		"https://h.test:08443":                   "https://h.test:8443",
+		"http://localhost:080":                   "http://localhost",
+		"https://[2001:db8::0001]":               "https://[2001:db8::1]",
+		"https://[2001:DB8:0:0::1]:443":          "https://[2001:db8::1]",
+		"http://[0:0:0:0:0:0:0:1]":               "http://[::1]",
 	}
 	for in, want := range ok {
 		got, err := NormalizeAppOrigin(in)

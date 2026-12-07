@@ -103,7 +103,7 @@ type SetAppOrderRequest struct {
 }
 
 func (r SetAppOrderRequest) Validate() error {
-	if len(r.IDs) > AppOrderMax {
+	if len(r.IDs) > AppOrderRequestMax {
 		return appValidation(tooLongField("ids"))
 	}
 	seen := make(map[vo.Id]bool, len(r.IDs))

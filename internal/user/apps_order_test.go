@@ -20,11 +20,11 @@ func TestAppOrderRoundTrip(t *testing.T) {
 	if got, err := svc.GetAppOrder(ctx, uid); err != nil || len(got) != 0 {
 		t.Fatalf("unset = %v, %v", got, err)
 	}
-	ids := make([]string, model.AppOrderMax)
+	ids := make([]string, model.AppOrderRequestMax)
 	for i := range ids {
 		ids[i] = vo.NewId().String()
 	}
-	if n := len(strings.Join(ids, ",")); n != 1849 {
+	if n := len(strings.Join(ids, ",")); n != 7399 {
 		t.Fatalf("joined length %d", n)
 	}
 	for _, want := range [][]string{ids, ids[:2], nil} {

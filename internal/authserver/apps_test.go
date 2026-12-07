@@ -3,6 +3,7 @@ package authserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -240,6 +241,30 @@ func TestUpdateGlobalApp(t *testing.T) {
 	}
 	if _, ok := errs.AsNotFound(s.UpdateGlobalApp(ctx, vo.NewId(), &name, nil)); !ok {
 		t.Fatal("unknown id must be NotFound")
+	}
+}
+
+func TestUpdateGlobalApp_EmbeddableOriginCountsTowardTheLimit(t *testing.T) {
+	s, _, _, _ := newTestService(t)
+	id := embeddableApp(t, s)
+	uris := func(n int) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = fmt.Sprintf("https://a.test/cb%d", i)
+		}
+		return out
+	}
+	if err := s.UpdateGlobalApp(ctx, id, nil, uris(10)); err == nil || err.Error() != "between 1 and 10 redirect_uris are required" {
+		t.Fatalf("ten URIs without the origin: err = %v", err)
+	}
+	if got, _ := s.repo.GetClient(ctx, id); !slices.Equal(got.RedirectURIs, []string{appOrigin}) {
+		t.Fatalf("a refused update changed the row: %v", got.RedirectURIs)
+	}
+	if err := s.UpdateGlobalApp(ctx, id, nil, uris(9)); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.repo.GetClient(ctx, id); !slices.Equal(got.RedirectURIs, append(uris(9), appOrigin)) {
+		t.Fatalf("redirect URIs = %v", got.RedirectURIs)
 	}
 }
 

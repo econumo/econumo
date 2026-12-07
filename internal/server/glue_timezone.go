@@ -42,9 +42,10 @@ func (a *timezoneTrackingAuthenticator) Authenticate(ctx context.Context, token 
 	if err != nil || !reqctx.IsLocationExplicit(ctx) {
 		return p, err
 	}
-	// A read token promises to change nothing, and this runs before the scope
-	// check, so it would also write on a request that ends in a 401.
-	if p.Scope == model.TokenScopeRead {
+	// This runs before the scope gate, so an app token would also write on a
+	// request that ends in a 401; a read token promises to change nothing, and
+	// an embedded app's write access does not extend to account settings.
+	if p.Scope == model.TokenScopeRead || p.Scope == model.TokenScopeWrite {
 		return p, nil
 	}
 	tz := reqctx.Location(ctx).String()

@@ -126,8 +126,9 @@ func TestSetAppOrderRequest_Validate(t *testing.T) {
 		want *appFieldWant
 	}{
 		{"empty", SetAppOrderRequest{}, nil},
-		{"max", SetAppOrderRequest{IDs: ids(AppOrderMax)}, nil},
-		{"too many", SetAppOrderRequest{IDs: ids(AppOrderMax + 1)}, &appFieldWant{"ids", errs.CodeTooLong, msgTooLong}},
+		{"installed cap plus official apps", SetAppOrderRequest{IDs: ids(51)}, nil},
+		{"max", SetAppOrderRequest{IDs: ids(200)}, nil},
+		{"too many", SetAppOrderRequest{IDs: ids(201)}, &appFieldWant{"ids", errs.CodeTooLong, msgTooLong}},
 		{"bad uuid", SetAppOrderRequest{IDs: []string{vo.NewId().String(), "nope"}}, &appFieldWant{"ids", errs.CodeInvalidUUID, msgUUID}},
 		{"duplicate", SetAppOrderRequest{IDs: dup}, &appFieldWant{"ids", errs.CodeInvalidFormat, msgFormat}},
 	}
