@@ -46,3 +46,13 @@ test('offered flag', () => {
 test('endpointHash is SHA-256 hex', async () => {
   expect(await endpointHash('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
 })
+
+test('malformed fields are dropped one by one', () => {
+  const k = 'econumo.push.' + location.origin + '.u1'
+  localStorage.setItem(k, JSON.stringify({ remembered: 5, pending: { opId: 'o', startedAt: 'x' }, pendingRemoval: 'd1' }))
+  expect(readPushState('u1')).toEqual({ pendingRemoval: 'd1' })
+  localStorage.setItem(k, JSON.stringify({ remembered: { deviceId: 'd', endpointHash: 1 }, pending: { opId: 'o', startedAt: 1, replaces: 'r', endpointHash: 'h' }, pendingRemoval: 7 }))
+  expect(readPushState('u1')).toEqual({ pending: { opId: 'o', startedAt: 1, replaces: 'r', endpointHash: 'h' } })
+  localStorage.setItem(k, '[1]')
+  expect(readPushState('u1')).toEqual({})
+})

@@ -25,10 +25,36 @@ function key(userId: string): string {
   return `econumo.push.${window.location.origin}.${userId}`
 }
 
+const isStr = (v: unknown): v is string => typeof v === 'string'
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+function validated(raw: unknown): PushState {
+  if (!isObj(raw)) {
+    return {}
+  }
+  const out: PushState = {}
+  const { remembered, pending, pendingRemoval } = raw
+  if (isObj(remembered) && isStr(remembered.deviceId) && isStr(remembered.endpointHash)) {
+    out.remembered = { deviceId: remembered.deviceId, endpointHash: remembered.endpointHash }
+  }
+  if (
+    isObj(pending) && isStr(pending.opId) && typeof pending.startedAt === 'number' && Number.isFinite(pending.startedAt)
+    && (pending.endpointHash === undefined || isStr(pending.endpointHash))
+    && (pending.replaces === undefined || isStr(pending.replaces))
+  ) {
+    out.pending = { opId: pending.opId, startedAt: pending.startedAt }
+    if (pending.endpointHash !== undefined) out.pending.endpointHash = pending.endpointHash as string
+    if (pending.replaces !== undefined) out.pending.replaces = pending.replaces as string
+  }
+  if (isStr(pendingRemoval)) {
+    out.pendingRemoval = pendingRemoval
+  }
+  return out
+}
+
 export function readPushState(userId: string): PushState {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(key(userId)) ?? '{}')
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as PushState) : {}
+    return validated(JSON.parse(localStorage.getItem(key(userId)) ?? '{}'))
   } catch {
     return {}
   }

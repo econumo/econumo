@@ -92,4 +92,18 @@ describe('workerSupportsPush', () => {
     worker((p) => p.postMessage({ push: 1 }))
     expect(await workerSupportsPush(200)).toBe(true)
   })
+  test('the default timeout is 2000 ms', async () => {
+    vi.useFakeTimers()
+    try {
+      worker(null)
+      let result: boolean | undefined
+      void workerSupportsPush().then((r) => { result = r })
+      await vi.advanceTimersByTimeAsync(1999)
+      expect(result).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(result).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
