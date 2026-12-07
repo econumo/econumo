@@ -15,7 +15,7 @@ import (
 
 func mustCreateLabel(t *testing.T, ctx context.Context, svc *applabel.Service, owner vo.Id, name string) model.LabelResult {
 	t.Helper()
-	res, err := svc.CreateLabel(ctx, owner, model.CreateLabelRequest{Id: vo.NewId().String(), Name: name})
+	res, err := svc.CreateLabel(ctx, owner, model.CreateLabelRequest{Name: name})
 	if err != nil {
 		t.Fatalf("CreateLabel(%q): %v", name, err)
 	}

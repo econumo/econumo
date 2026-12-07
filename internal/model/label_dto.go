@@ -26,16 +26,12 @@ type LabelResult struct {
 // label added in the context of a shared account belongs to the account OWNER,
 // not the caller.
 type CreateLabelRequest struct {
-	Id        string  `json:"id"`
 	Name      string  `json:"name"`
 	AccountId *string `json:"accountId"`
 }
 
 func (r CreateLabelRequest) Validate() error {
 	var fields []errs.FieldError
-	if strings.TrimSpace(r.Id) == "" {
-		fields = append(fields, errs.FieldError{Key: "id", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
-	}
 	if strings.TrimSpace(r.Name) == "" {
 		fields = append(fields, errs.FieldError{Key: "name", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
 	}

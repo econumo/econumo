@@ -26,14 +26,17 @@ func fieldKeys(err error) []string {
 func TestCreateRecurringTransactionRequest_Validate(t *testing.T) {
 	err := model.CreateRecurringTransactionRequest{}.Validate()
 	keys := strings.Join(fieldKeys(err), ",")
-	for _, want := range []string{"id", "type", "amount", "accountId", "schedule", "nextPaymentAt"} {
+	if strings.Contains(","+keys+",", ",id,") {
+		t.Fatalf("create has no id to validate: %q", keys)
+	}
+	for _, want := range []string{"type", "amount", "accountId", "schedule", "nextPaymentAt"} {
 		if !strings.Contains(keys, want) {
 			t.Fatalf("missing field error %q in %q", want, keys)
 		}
 	}
 
 	ok := model.CreateRecurringTransactionRequest{
-		Id: "0197b7e0-0000-7000-8000-000000000001", Type: "expense", Amount: vo.NewFlexString("50"),
+		Type: "expense", Amount: vo.NewFlexString("50"),
 		AccountId: "0197b7e0-0000-7000-8000-000000000002",
 		Schedule:  "monthly", NextPaymentAt: "2026-08-01 00:00:00",
 	}
@@ -68,7 +71,10 @@ func TestCreateRecurringTransactionRequest_Validate(t *testing.T) {
 func TestPostRecurringTransactionRequest_Validate(t *testing.T) {
 	err := model.PostRecurringTransactionRequest{}.Validate()
 	keys := strings.Join(fieldKeys(err), ",")
-	for _, want := range []string{"recurringId", "id", "type", "amount", "accountId", "date"} {
+	if strings.Contains(","+keys+",", ",id,") {
+		t.Fatalf("post has no id to validate: %q", keys)
+	}
+	for _, want := range []string{"recurringId", "type", "amount", "accountId", "date"} {
 		if !strings.Contains(keys, want) {
 			t.Fatalf("missing field error %q in %q", want, keys)
 		}
@@ -123,7 +129,7 @@ func TestUpdateRequest_EndsAtChange(t *testing.T) {
 func TestRecurringRequests_ValidateEndsAt(t *testing.T) {
 	base := func() model.CreateRecurringTransactionRequest {
 		return model.CreateRecurringTransactionRequest{
-			Id: "0197b7e0-0000-7000-8000-000000000001", Type: "expense", Amount: vo.NewFlexString("50"),
+			Type: "expense", Amount: vo.NewFlexString("50"),
 			AccountId: "0197b7e0-0000-7000-8000-000000000002",
 			Schedule:  "monthly", NextPaymentAt: "2026-08-01 00:00:00",
 		}

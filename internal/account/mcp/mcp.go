@@ -64,7 +64,6 @@ func Register(svc *appaccount.Service) webmcp.Register {
 					balance = "0"
 				}
 				res, err := svc.CreateAccount(ctx, userID, model.CreateAccountRequest{
-					Id:         vo.NewId().String(), // operation id; the service mints the entity id
 					Name:       in.Name,
 					CurrencyId: in.CurrencyID,
 					Balance:    vo.NewFlexString(balance),

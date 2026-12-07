@@ -1,5 +1,5 @@
-// Create use case: create an account (idempotent on the request id), optionally
-// seeding its balance via a correction transaction, and place it in a folder.
+// Create use case: create an account, optionally seeding its balance via a
+// correction transaction, and place it in a folder.
 package account
 
 import (
@@ -16,24 +16,15 @@ import (
 
 // CreateAccount creates an account for the current user and returns {item}.
 //
-// The request `id` is the OPERATION/idempotency id, NOT the entity id: a FRESH
-// UUIDv7 is minted for the account, and req.Id is used only to Claim/MarkHandled
-// the operation guard.
-//
-// Steps inside one tx: claim the operation id (idempotency); compute the
-// position (max accounts_options.position for the user, else count of available
-// accounts); create the account + its accounts_options row; place it in a folder
-// (the requested one, which must be owned by the user, or a freshly-created
-// default folder when this is the user's first account); if the requested balance is
-// non-zero, write a balance-correction transaction dated at the account's
-// creation time; mark the operation handled. Returns {item} only (no accounts
-// list).
+// Steps inside one tx: compute the position (max accounts_options.position for
+// the user, else count of available accounts); create the account + its
+// accounts_options row; place it in a folder (the requested one, which must be
+// owned by the user, or a freshly-created default folder when this is the user's
+// first account); if the requested balance is non-zero, write a
+// balance-correction transaction dated at the account's creation time; record
+// the account id on the Idempotency-Key. Returns {item} only (no accounts list).
 func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.CreateAccountRequest) (*model.CreateAccountResult, error) {
-	opID, err := vo.ParseId(req.Id)
-	if err != nil {
-		return nil, err
-	}
-	id := vo.NewId() // fresh entity id (UUIDv7); req.Id is the operation id only
+	id := vo.NewId()
 	name, err := newAccountName(req.Name)
 	if err != nil {
 		return nil, err
@@ -56,14 +47,6 @@ func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.Cre
 		correction *model.CorrectionResult
 	)
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		already, cerr := s.ops.Claim(ctx, opID, s.clock.Now())
-		if cerr != nil {
-			return cerr
-		}
-		if already {
-			return &errs.ValidationError{Msg: "Operation is locked", MsgCode: errs.CodeOperationLocked}
-		}
-
 		key, perr := s.nextAccountKey(ctx, userID)
 		if perr != nil {
 			return perr
@@ -130,9 +113,6 @@ func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.Cre
 			}
 		}
 
-		if merr := s.ops.MarkHandled(ctx, opID, now); merr != nil {
-			return merr
-		}
 		// A client whose response was lost resends the same Idempotency-Key and learns
 		// the account's id from the replay; pinned because the reads below can still fail
 		// after the account is committed.

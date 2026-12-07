@@ -43,31 +43,23 @@ func labelFixture(t *testing.T, db *dbtest.DB) *fixture.Builder {
 	return f
 }
 
-func TestCreateLabelIsIdempotentOnOperationID(t *testing.T) {
+func TestCreateLabelEachCallCreates(t *testing.T) {
 	db := dbtest.New(t)
 	labelFixture(t, db)
 	svc := newLabelSvc(t, db)
 	ctx := context.Background()
 	owner := vo.MustParseId(labelOwnerID)
 
-	opID := vo.NewId().String()
-
-	if _, err := svc.CreateLabel(ctx, owner, model.CreateLabelRequest{Id: opID, Name: "Groceries"}); err != nil {
+	first, err := svc.CreateLabel(ctx, owner, model.CreateLabelRequest{Name: "Groceries"})
+	if err != nil {
 		t.Fatalf("first CreateLabel: %v", err)
 	}
-
-	// Same operation id, different name: must still be rejected as locked, not
-	// as a duplicate-name error - the idempotency check runs first.
-	_, err := svc.CreateLabel(ctx, owner, model.CreateLabelRequest{Id: opID, Name: "Different Name"})
-	if err == nil {
-		t.Fatal("want error for a repeated operation id, got nil")
+	second, err := svc.CreateLabel(ctx, owner, model.CreateLabelRequest{Name: "Different Name"})
+	if err != nil {
+		t.Fatalf("second CreateLabel: %v", err)
 	}
-	ve, ok := errs.AsValidation(err)
-	if !ok {
-		t.Fatalf("want *ValidationError, got %v (%T)", err, err)
-	}
-	if ve.Msg != "Operation is locked" || ve.MsgCode != errs.CodeOperationLocked {
-		t.Errorf("want %q/%q, got %q/%q", "Operation is locked", errs.CodeOperationLocked, ve.Msg, ve.MsgCode)
+	if first.Item.Id == second.Item.Id {
+		t.Errorf("both creates returned id %q", first.Item.Id)
 	}
 }
 
@@ -78,11 +70,11 @@ func TestCreateLabelRejectsDuplicateNamePerOwner(t *testing.T) {
 	ctx := context.Background()
 	owner := vo.MustParseId(labelOwnerID)
 
-	if _, err := svc.CreateLabel(ctx, owner, model.CreateLabelRequest{Id: vo.NewId().String(), Name: "Groceries"}); err != nil {
+	if _, err := svc.CreateLabel(ctx, owner, model.CreateLabelRequest{Name: "Groceries"}); err != nil {
 		t.Fatalf("first CreateLabel: %v", err)
 	}
 
-	_, err := svc.CreateLabel(ctx, owner, model.CreateLabelRequest{Id: vo.NewId().String(), Name: "Groceries"})
+	_, err := svc.CreateLabel(ctx, owner, model.CreateLabelRequest{Name: "Groceries"})
 	if err == nil {
 		t.Fatal("want error for a duplicate name, got nil")
 	}
@@ -96,7 +88,7 @@ func TestCreateLabelRejectsDuplicateNamePerOwner(t *testing.T) {
 
 	// A different owner may reuse the same name (per-owner uniqueness only).
 	other := vo.MustParseId(labelOtherID)
-	if _, err := svc.CreateLabel(ctx, other, model.CreateLabelRequest{Id: vo.NewId().String(), Name: "Groceries"}); err != nil {
+	if _, err := svc.CreateLabel(ctx, other, model.CreateLabelRequest{Name: "Groceries"}); err != nil {
 		t.Fatalf("other owner's CreateLabel should not collide: %v", err)
 	}
 }
@@ -113,7 +105,7 @@ func TestCreateLabelForSharedAccountAssignsOwner(t *testing.T) {
 	caller := vo.MustParseId(labelOtherID)
 
 	res, err := svc.CreateLabel(ctx, caller, model.CreateLabelRequest{
-		Id: vo.NewId().String(), Name: "Reimbursable", AccountId: &acctID,
+		Name: "Reimbursable", AccountId: &acctID,
 	})
 	if err != nil {
 		t.Fatalf("CreateLabel: %v", err)
@@ -127,7 +119,7 @@ func TestCreateLabelForSharedAccountAssignsOwner(t *testing.T) {
 	f.User(fixture.User{ID: strangerID, Name: "Stranger"})
 	stranger := vo.MustParseId(strangerID)
 	_, err = svc.CreateLabel(ctx, stranger, model.CreateLabelRequest{
-		Id: vo.NewId().String(), Name: "Denied", AccountId: &acctID,
+		Name: "Denied", AccountId: &acctID,
 	})
 	if err == nil {
 		t.Fatal("want AccessDenied for a caller with no grant on the account, got nil")
@@ -157,7 +149,7 @@ func TestCreateLabelNameLengthBoundaries(t *testing.T) {
 		if got := len([]rune(c.name)); (got < 3 || got > 64) != c.wantErr {
 			t.Fatalf("test setup bug: name %q has %d runes, wantErr=%v", c.name, got, c.wantErr)
 		}
-		_, err := svc.CreateLabel(ctx, owner, model.CreateLabelRequest{Id: vo.NewId().String(), Name: c.name})
+		_, err := svc.CreateLabel(ctx, owner, model.CreateLabelRequest{Name: c.name})
 		if c.wantErr {
 			if err == nil {
 				t.Errorf("name %q (%d runes): want error, got nil", c.name, len([]rune(c.name)))
@@ -196,7 +188,7 @@ func TestCreateLabelRejectsNameTakenByTag(t *testing.T) {
 	owner := vo.MustParseId(labelOwnerID)
 
 	_, err := svc.CreateLabel(ctx, owner, model.CreateLabelRequest{
-		Id: vo.NewId().String(), Name: "trip",
+		Name: "trip",
 	})
 	if err == nil {
 		t.Fatal("want name-taken-by-tag rejected, got nil error")
@@ -215,14 +207,14 @@ func TestCreateLabelRejectsCaseVariantName(t *testing.T) {
 	owner := vo.MustParseId(labelOwnerID)
 
 	_, err := svc.CreateLabel(ctx, owner, model.CreateLabelRequest{
-		Id: vo.NewId().String(), Name: "Trip",
+		Name: "Trip",
 	})
 	if err != nil {
 		t.Fatalf("first create: %v", err)
 	}
 
 	_, err = svc.CreateLabel(ctx, owner, model.CreateLabelRequest{
-		Id: vo.NewId().String(), Name: "trip",
+		Name: "trip",
 	})
 	if err == nil {
 		t.Fatal("want case-variant name rejected, got nil error")

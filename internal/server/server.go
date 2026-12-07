@@ -163,10 +163,23 @@ type Seams struct {
 	// background suggestion job), so a test can fail those reads alone, e.g.
 	// a failure between COMMIT and the response.
 	AccountLists func(feature string, read AccountListRead) AccountListRead
+	// CategoryLists, when set, wraps the category list read that builds the
+	// category write responses (create-category's item position among them), so
+	// a test can fail it after the write commits.
+	CategoryLists func(read CategoryListRead) CategoryListRead
 }
 
 // AccountListRead is the account list a response embeds.
 type AccountListRead func(ctx context.Context, userID vo.Id) ([]model.AccountResult, error)
+
+// CategoryListRead is the category list the category write responses read.
+type CategoryListRead func(ctx context.Context, userID string) ([]model.CategoryViewRow, error)
+
+type categoryListOverride struct{ read CategoryListRead }
+
+func (r categoryListOverride) CategoryListView(ctx context.Context, userID string) ([]model.CategoryViewRow, error) {
+	return r.read(ctx, userID)
+}
 
 type Workers struct {
 	Rates         *appcurrency.RateUpdater
@@ -385,7 +398,11 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 
 	categoryRepo := categoryrepo.NewRepo(cfg.DatabaseDriver, txm)
 	categoryReadRepo := categoryrepo.NewReadRepo(cfg.DatabaseDriver, txm)
-	categorySvc := appcategory.NewService(categoryRepo, txm, categoryRepo, clk, categoryReadRepo, accountAccessResolver, classificationMerger)
+	var categoryWriteRead appcategory.ReadModel = categoryReadRepo
+	if seams.CategoryLists != nil {
+		categoryWriteRead = categoryListOverride{read: seams.CategoryLists(categoryReadRepo.CategoryListView)}
+	}
+	categorySvc := appcategory.NewService(categoryRepo, txm, categoryRepo, clk, categoryWriteRead, accountAccessResolver, classificationMerger)
 	categoryReadSvc := appcategory.NewReadService(categoryReadRepo)
 	categoryHandlers := handlercategory.NewHandlers(categorySvc, categoryReadSvc)
 

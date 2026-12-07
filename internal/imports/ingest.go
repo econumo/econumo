@@ -472,7 +472,7 @@ func (s *Service) place(ctx context.Context, src *model.ImportSource, ev model.I
 		description = nil
 	}
 	res, err := s.txns.CreateTransaction(ctx, src.UserID, model.CreateTransactionRequest{
-		Id: vo.NewId().String(), Type: ev.Type.Alias(), Amount: vo.NewFlexString(r.amount), AccountId: r.accountID.String(),
+		Type: ev.Type.Alias(), Amount: vo.NewFlexString(r.amount), AccountId: r.accountID.String(),
 		Date: at.Format(datetime.Layout), Description: description,
 		CategoryId: idString2(c.CategoryID), PayeeId: idString2(c.PayeeID), TagId: idString2(c.TagID), LabelIds: idStrings(c.LabelIDs),
 	})

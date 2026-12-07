@@ -36,7 +36,7 @@ func (h *Handlers) GetRecurringTransactionList(w http.ResponseWriter, r *http.Re
 // CreateRecurringTransaction handles POST /api/v1/recurring/create-recurring-transaction (auth).
 //
 // @Summary     Create a recurring transaction
-// @Description Creates a recurring transaction template. Idempotent on the request id.
+// @Description Creates a recurring transaction template. A repeated Idempotency-Key answers HTTP 409 with the created template id as resourceId.
 // @Tags        Recurring
 // @Accept      json
 // @Produce     json
@@ -93,7 +93,7 @@ func (h *Handlers) DeleteRecurringTransaction(w http.ResponseWriter, r *http.Req
 // PostRecurringTransaction handles POST /api/v1/recurring/post-recurring-transaction (auth).
 //
 // @Summary     Post a recurring transaction
-// @Description Materializes one instance of a recurring transaction template as a real transaction and advances its schedule. Idempotent on the request id. When expectedNextPaymentAt is sent and differs from the template's stored next payment, nothing is posted and the field error expectedNextPaymentAt (recurring.occurrence_moved) is returned.
+// @Description Materializes one instance of a recurring transaction template as a real transaction and advances its schedule. A repeated Idempotency-Key answers HTTP 409 with the posted transaction id as resourceId. When expectedNextPaymentAt is sent and differs from the template's stored next payment, nothing is posted and the field error expectedNextPaymentAt (recurring.occurrence_moved) is returned.
 // @Tags        Recurring
 // @Accept      json
 // @Produce     json

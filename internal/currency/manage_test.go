@@ -183,7 +183,7 @@ func TestCreateCurrency_HappyPath(t *testing.T) {
 	repo := newFakeManageRepo()
 	svc := newManageSvc(repo, &fakeOps{}, manageNow)
 	uid := vo.MustParseId(manageMeID)
-	req := model.CreateCurrencyRequest{Id: vo.NewId().String(), Code: "pts", Name: "Points", Rate: strPtr("1")}
+	req := model.CreateCurrencyRequest{Code: "pts", Name: "Points", Rate: strPtr("1")}
 
 	res, err := svc.CreateCurrency(context.Background(), uid, req)
 	if err != nil {
@@ -219,7 +219,7 @@ func TestCreateCurrency_StoresFixedRate(t *testing.T) {
 	repo := newFakeManageRepo()
 	svc := newManageSvc(repo, &fakeOps{}, manageNow)
 	uid := vo.MustParseId(manageMeID)
-	req := model.CreateCurrencyRequest{Id: vo.NewId().String(), Code: "pts", Name: "Points", Rate: strPtr("1.5")}
+	req := model.CreateCurrencyRequest{Code: "pts", Name: "Points", Rate: strPtr("1.5")}
 
 	res, err := svc.CreateCurrency(context.Background(), uid, req)
 	if err != nil {
@@ -236,7 +236,7 @@ func TestCreateCurrency_MissingRate(t *testing.T) {
 	repo := newFakeManageRepo()
 	svc := newManageSvc(repo, &fakeOps{}, manageNow)
 	uid := vo.MustParseId(manageMeID)
-	req := model.CreateCurrencyRequest{Id: vo.NewId().String(), Code: "pts", Name: "Points"}
+	req := model.CreateCurrencyRequest{Code: "pts", Name: "Points"}
 
 	_, err := svc.CreateCurrency(context.Background(), uid, req)
 	v, ok := errs.AsValidation(err)
@@ -252,7 +252,7 @@ func TestCreateCurrency_BadCode(t *testing.T) {
 			repo := newFakeManageRepo()
 			svc := newManageSvc(repo, &fakeOps{}, manageNow)
 			uid := vo.MustParseId(manageMeID)
-			req := model.CreateCurrencyRequest{Id: vo.NewId().String(), Code: code, Name: "X", Rate: strPtr("1")}
+			req := model.CreateCurrencyRequest{Code: code, Name: "X", Rate: strPtr("1")}
 
 			_, err := svc.CreateCurrency(context.Background(), uid, req)
 			v, ok := errs.AsValidation(err)
@@ -269,7 +269,7 @@ func TestCreateCurrency_DuplicateOwnCode(t *testing.T) {
 	repo.records["own-pts"] = model.CurrencyRecord{ID: "own-pts", Code: "PTS", Symbol: "PTS", UserID: strPtr(manageMeID)}
 	svc := newManageSvc(repo, &fakeOps{}, manageNow)
 	uid := vo.MustParseId(manageMeID)
-	req := model.CreateCurrencyRequest{Id: vo.NewId().String(), Code: "pts", Name: "Points", Rate: strPtr("1")}
+	req := model.CreateCurrencyRequest{Code: "pts", Name: "Points", Rate: strPtr("1")}
 
 	_, err := svc.CreateCurrency(context.Background(), uid, req)
 	v, ok := errs.AsValidation(err)
@@ -284,7 +284,7 @@ func TestCreateCurrency_CollidesWithGlobalCode(t *testing.T) {
 	repo.records["global-usd"] = model.CurrencyRecord{ID: "global-usd", Code: "USD", Symbol: "$"}
 	svc := newManageSvc(repo, &fakeOps{}, manageNow)
 	uid := vo.MustParseId(manageMeID)
-	req := model.CreateCurrencyRequest{Id: vo.NewId().String(), Code: "usd", Name: "US Dollar", Rate: strPtr("1")}
+	req := model.CreateCurrencyRequest{Code: "usd", Name: "US Dollar", Rate: strPtr("1")}
 
 	_, err := svc.CreateCurrency(context.Background(), uid, req)
 	v, ok := errs.AsValidation(err)
@@ -298,7 +298,7 @@ func TestCreateCurrency_NameLength(t *testing.T) {
 	repo := newFakeManageRepo()
 	svc := newManageSvc(repo, &fakeOps{}, manageNow)
 	uid := vo.MustParseId(manageMeID)
-	req := model.CreateCurrencyRequest{Id: vo.NewId().String(), Code: "pts", Name: strings.Repeat("a", 65), Rate: strPtr("1")}
+	req := model.CreateCurrencyRequest{Code: "pts", Name: strings.Repeat("a", 65), Rate: strPtr("1")}
 
 	_, err := svc.CreateCurrency(context.Background(), uid, req)
 	v, ok := errs.AsValidation(err)
@@ -312,7 +312,7 @@ func TestCreateCurrency_SymbolLength(t *testing.T) {
 	repo := newFakeManageRepo()
 	svc := newManageSvc(repo, &fakeOps{}, manageNow)
 	uid := vo.MustParseId(manageMeID)
-	req := model.CreateCurrencyRequest{Id: vo.NewId().String(), Code: "pts", Name: "Points", Symbol: strPtr(strings.Repeat("a", 13)), Rate: strPtr("1")}
+	req := model.CreateCurrencyRequest{Code: "pts", Name: "Points", Symbol: strPtr(strings.Repeat("a", 13)), Rate: strPtr("1")}
 
 	_, err := svc.CreateCurrency(context.Background(), uid, req)
 	v, ok := errs.AsValidation(err)
@@ -327,7 +327,7 @@ func TestCreateCurrency_NameLength_MultibyteWithinLimit(t *testing.T) {
 	svc := newManageSvc(repo, &fakeOps{}, manageNow)
 	uid := vo.MustParseId(manageMeID)
 	name := strings.Repeat("я", 33)
-	req := model.CreateCurrencyRequest{Id: vo.NewId().String(), Code: "pts", Name: name, Rate: strPtr("1")}
+	req := model.CreateCurrencyRequest{Code: "pts", Name: name, Rate: strPtr("1")}
 
 	res, err := svc.CreateCurrency(context.Background(), uid, req)
 	if err != nil {
@@ -343,7 +343,7 @@ func TestCreateCurrency_SymbolLength_MultibyteWithinLimit(t *testing.T) {
 	svc := newManageSvc(repo, &fakeOps{}, manageNow)
 	uid := vo.MustParseId(manageMeID)
 	symbol := "₽₽₽₽₽"
-	req := model.CreateCurrencyRequest{Id: vo.NewId().String(), Code: "pts", Name: "Points", Symbol: strPtr(symbol), Rate: strPtr("1")}
+	req := model.CreateCurrencyRequest{Code: "pts", Name: "Points", Symbol: strPtr(symbol), Rate: strPtr("1")}
 
 	res, err := svc.CreateCurrency(context.Background(), uid, req)
 	if err != nil {
@@ -359,7 +359,7 @@ func TestCreateCurrency_FractionDigitsRange(t *testing.T) {
 		repo := newFakeManageRepo()
 		svc := newManageSvc(repo, &fakeOps{}, manageNow)
 		uid := vo.MustParseId(manageMeID)
-		req := model.CreateCurrencyRequest{Id: vo.NewId().String(), Code: "pts", Name: "Points", FractionDigits: intPtr(d), Rate: strPtr("1")}
+		req := model.CreateCurrencyRequest{Code: "pts", Name: "Points", FractionDigits: intPtr(d), Rate: strPtr("1")}
 
 		_, err := svc.CreateCurrency(context.Background(), uid, req)
 		v, ok := errs.AsValidation(err)
@@ -376,7 +376,7 @@ func TestCreateCurrency_BadRate(t *testing.T) {
 			repo := newFakeManageRepo()
 			svc := newManageSvc(repo, &fakeOps{}, manageNow)
 			uid := vo.MustParseId(manageMeID)
-			req := model.CreateCurrencyRequest{Id: vo.NewId().String(), Code: "pts", Name: "Points", Rate: strPtr(rate)}
+			req := model.CreateCurrencyRequest{Code: "pts", Name: "Points", Rate: strPtr(rate)}
 
 			_, err := svc.CreateCurrency(context.Background(), uid, req)
 			v, ok := errs.AsValidation(err)
@@ -388,24 +388,21 @@ func TestCreateCurrency_BadRate(t *testing.T) {
 	}
 }
 
-func TestCreateCurrency_DuplicateOperation(t *testing.T) {
+func TestCreateCurrency_EachCallCreates(t *testing.T) {
 	repo := newFakeManageRepo()
-	ops := &fakeOps{}
-	svc := newManageSvc(repo, ops, manageNow)
+	svc := newManageSvc(repo, &fakeOps{}, manageNow)
 	uid := vo.MustParseId(manageMeID)
-	opID := vo.NewId().String()
-	req := model.CreateCurrencyRequest{Id: opID, Code: "pts", Name: "Points", Rate: strPtr("1")}
 
-	if _, err := svc.CreateCurrency(context.Background(), uid, req); err != nil {
+	first, err := svc.CreateCurrency(context.Background(), uid, model.CreateCurrencyRequest{Code: "pts", Name: "Points", Rate: strPtr("1")})
+	if err != nil {
 		t.Fatalf("first CreateCurrency: %v", err)
 	}
-	_, err := svc.CreateCurrency(context.Background(), uid, req)
-	v, ok := errs.AsValidation(err)
-	if !ok {
-		t.Fatalf("err = %v, want *ValidationError", err)
+	second, err := svc.CreateCurrency(context.Background(), uid, model.CreateCurrencyRequest{Code: "mls", Name: "Miles", Rate: strPtr("1")})
+	if err != nil {
+		t.Fatalf("second CreateCurrency: %v", err)
 	}
-	if v.Msg != "Operation is locked" {
-		t.Errorf("Msg = %q, want %q", v.Msg, "Operation is locked")
+	if first.Item.Id == second.Item.Id {
+		t.Errorf("both creates returned id %q", first.Item.Id)
 	}
 }
 

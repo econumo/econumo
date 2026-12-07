@@ -7,14 +7,11 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
 func (s *Service) CreateRecurringTransaction(ctx context.Context, userID vo.Id, req model.CreateRecurringTransactionRequest) (*model.CreateRecurringTransactionResult, error) {
-	opID, err := vo.ParseId(req.Id)
-	if err != nil {
-		return nil, err
-	}
 	st, err := s.buildState(req.Type, req.AccountId, req.AccountRecipientId, req.Amount.String(),
 		req.CategoryId, req.PayeeId, req.TagId, req.Description, req.Schedule, req.NextPaymentAt)
 	if err != nil {
@@ -39,13 +36,6 @@ func (s *Service) CreateRecurringTransaction(ctx context.Context, userID vo.Id, 
 			return aerr
 		}
 		now := s.clock.Now()
-		already, cerr := s.ops.Claim(ctx, opID, now)
-		if cerr != nil {
-			return cerr
-		}
-		if already {
-			return &errs.ValidationError{Msg: "Operation is locked", MsgCode: errs.CodeOperationLocked}
-		}
 		st.CreatedAt = now
 		if !st.Type.IsTransfer() {
 			ownerID, operr := s.accounts.AccountOwner(ctx, st.AccountID)
@@ -80,7 +70,9 @@ func (s *Service) CreateRecurringTransaction(ctx context.Context, userID vo.Id, 
 				return lerr
 			}
 		}
-		return s.ops.MarkHandled(ctx, opID, now)
+		reqctx.SetIdempotencyResource(ctx, created.ID.String())
+		reqctx.PinIdempotency(ctx)
+		return nil
 	}); err != nil {
 		return nil, err
 	}

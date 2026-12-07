@@ -84,7 +84,7 @@ func createExpense(t *testing.T, svc *apptransaction.Service, userID vo.Id, acco
 		date += " 00:00:00"
 	}
 	res, err := svc.CreateTransaction(context.Background(), userID, model.CreateTransactionRequest{
-		Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("10.00"),
+		Type: "expense", Amount: vo.NewFlexString("10.00"),
 		AccountId: accountID, CategoryId: &categoryID, Date: date,
 	})
 	if err != nil {
@@ -347,7 +347,7 @@ func TestBulkUpdateTransactions_AlreadyCategoryless_UnrelatedFieldUpdate_Succeed
 	svc := newWriteService(t, db)
 	uid := mustID(t, userID)
 	createRes, err := svc.CreateTransaction(context.Background(), uid, model.CreateTransactionRequest{
-		Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("10.00"),
+		Type: "expense", Amount: vo.NewFlexString("10.00"),
 		AccountId: accountID, Date: "2024-04-01 00:00:00",
 	})
 	if err != nil {
@@ -393,7 +393,7 @@ func TestBulkUpdateTransactions_CategoryOnTransfer_Rejected(t *testing.T) {
 	svc := newWriteService(t, db)
 	uid := mustID(t, userID)
 	transferRes, err := svc.CreateTransaction(context.Background(), uid, model.CreateTransactionRequest{
-		Id: vo.NewId().String(), Type: "transfer", Amount: vo.NewFlexString("5.00"),
+		Type: "transfer", Amount: vo.NewFlexString("5.00"),
 		AccountId: accountID, AccountRecipientId: &accountID2, Date: "2024-04-01 00:00:00",
 	})
 	if err != nil {

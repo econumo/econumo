@@ -52,7 +52,6 @@ type SharedAccess struct {
 // CreateAccountRequest is the create-account body. balance defaults to 0; icon
 // has a value-object (non-empty) check tier-2.
 type CreateAccountRequest struct {
-	Id         string        `json:"id"`
 	Name       string        `json:"name"`
 	CurrencyId string        `json:"currencyId"`
 	Balance    vo.FlexString `json:"balance" swaggertype:"string"`
@@ -60,14 +59,14 @@ type CreateAccountRequest struct {
 	FolderId   string        `json:"folderId"`
 }
 
-// Validate enforces tier-1 NotBlank on id, name, currencyId, icon. folderId is
+// Validate enforces tier-1 NotBlank on name, currencyId, icon. folderId is
 // resolved tier-2 in the service: a blank folderId is accepted for a user's very
 // first account (a default folder is created), but rejected once folders exist.
 // The 3-64 name and decimal balance invariants are re-checked tier-2.
 func (r CreateAccountRequest) Validate() error {
 	var fields []errs.FieldError
 	for _, f := range []struct{ key, val string }{
-		{"id", r.Id}, {"name", r.Name}, {"currencyId", r.CurrencyId},
+		{"name", r.Name}, {"currencyId", r.CurrencyId},
 		{"icon", r.Icon},
 	} {
 		if strings.TrimSpace(f.val) == "" {

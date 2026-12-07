@@ -17,7 +17,7 @@ var _ = apidoc.JsonResponseError{}
 // CreateCategory handles POST /api/v1/category/create-category (auth).
 //
 // @Summary     Create a category
-// @Description Creates a category for the authenticated user. Idempotent on the request id.
+// @Description Creates a category for the authenticated user. A repeated Idempotency-Key answers HTTP 409 with the created category id as resourceId.
 // @Tags        Category
 // @Accept      json
 // @Produce     json
@@ -31,8 +31,11 @@ var _ = apidoc.JsonResponseError{}
 // @Router      /api/v1/category/create-category [post]
 func (h *Handlers) CreateCategory(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.CreateCategoryRequest) (*model.CreateCategoryResult, error) {
-		reqctx.AddLogAttr(ctx, "category_id", req.Id)
-		return h.svc.CreateCategory(ctx, userID, req)
+		res, err := h.svc.CreateCategory(ctx, userID, req)
+		if err == nil {
+			reqctx.AddLogAttr(ctx, "category_id", res.Item.Id)
+		}
+		return res, err
 	})
 }
 

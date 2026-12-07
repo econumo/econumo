@@ -170,7 +170,7 @@ func (s *Service) SaveCategories(ctx context.Context, userID vo.Id, req model.On
 			}
 			icon := strings.TrimSpace(row.Icon)
 			res, cerr := s.steps.Categories.CreateCategory(ctx, userID, model.CreateCategoryRequest{
-				Id: vo.NewId().String(), Name: name, Type: row.Type, Icon: &icon,
+				Name: name, Type: row.Type, Icon: &icon,
 			})
 			if cerr != nil {
 				return cerr
@@ -418,7 +418,6 @@ func (s *Service) SaveAccounts(ctx context.Context, userID vo.Id, req model.Onbo
 				balance = "0"
 			}
 			res, cerr := s.steps.Accounts.CreateAccount(ctx, userID, model.CreateAccountRequest{
-				Id:         vo.NewId().String(),
 				Name:       strings.TrimSpace(row.Name),
 				CurrencyId: strings.TrimSpace(row.CurrencyId),
 				Balance:    vo.NewFlexString(balance),

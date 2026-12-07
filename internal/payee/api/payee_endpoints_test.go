@@ -22,7 +22,7 @@ func createReq(id, name string) map[string]any {
 }
 
 // createPayee calls the create-payee endpoint and returns the minted entity id
-// from the response, which is NOT equal to the operation/idempotency opID.
+// from the response, which is NOT the ignored body id opID.
 func createPayee(t *testing.T, h *harness, token, opID, name string) string {
 	t.Helper()
 	_, env := h.do(t, http.MethodPost, "/api/v1/payee/create-payee", token, createReq(opID, name))
@@ -165,16 +165,27 @@ func TestCreatePayee_NoToken_401(t *testing.T) {
 	}
 }
 
-func TestCreatePayee_DuplicateId_Idempotency_400(t *testing.T) {
+func TestCreatePayee_BodyIdIgnored(t *testing.T) {
 	h := newHarness(t)
 	token := h.issueToken(t)
-
-	if st, env := h.do(t, http.MethodPost, "/api/v1/payee/create-payee", token, createReq(payeeID1, "First")); st != http.StatusOK {
-		t.Fatalf("first create status = %d; body: %s", st, env.raw)
+	created := func(env envelope) string {
+		return mustUnmarshal[struct {
+			Item struct {
+				Id string `json:"id"`
+			} `json:"item"`
+		}](t, env.Data).Item.Id
 	}
-	status, env := h.do(t, http.MethodPost, "/api/v1/payee/create-payee", token, createReq(payeeID1, "Other"))
-	if status != http.StatusBadRequest {
-		t.Fatalf("duplicate-id create status = %d, want 400; body: %s", status, env.raw)
+	st, first := h.do(t, http.MethodPost, "/api/v1/payee/create-payee", token, createReq(payeeID1, "First"))
+	if st != http.StatusOK {
+		t.Fatalf("first create = %d; body: %s", st, first.raw)
+	}
+	st, second := h.do(t, http.MethodPost, "/api/v1/payee/create-payee", token, createReq(payeeID1, "Other"))
+	if st != http.StatusOK {
+		t.Fatalf("second create with the same body id = %d, want 200; body: %s", st, second.raw)
+	}
+	a, b := created(first), created(second)
+	if a == b || a == payeeID1 || b == payeeID1 {
+		t.Fatalf("ids = %s, %s; want two fresh ids, neither the body id %s", a, b, payeeID1)
 	}
 }
 

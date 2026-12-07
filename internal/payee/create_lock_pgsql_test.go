@@ -79,7 +79,7 @@ func TestCreatePayee_ConcurrentSameNameLeavesOnePayee(t *testing.T) {
 	second := make(chan error, 1)
 	repo.hook = func() {
 		go func() {
-			_, err := svc2.CreatePayee(ctx, owner, model.CreatePayeeRequest{Id: vo.NewId().String(), Name: "Whole Foods"})
+			_, err := svc2.CreatePayee(ctx, owner, model.CreatePayeeRequest{Name: "Whole Foods"})
 			second <- err
 		}()
 		// Give the competing create its chance to commit inside the window.
@@ -90,7 +90,7 @@ func TestCreatePayee_ConcurrentSameNameLeavesOnePayee(t *testing.T) {
 		case <-time.After(2 * time.Second):
 		}
 	}
-	if _, err := svc.CreatePayee(ctx, owner, model.CreatePayeeRequest{Id: vo.NewId().String(), Name: "Whole Foods"}); err != nil {
+	if _, err := svc.CreatePayee(ctx, owner, model.CreatePayeeRequest{Name: "Whole Foods"}); err != nil {
 		t.Fatalf("first CreatePayee: %v", err)
 	}
 	var secondErr error

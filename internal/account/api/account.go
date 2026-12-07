@@ -16,7 +16,7 @@ var _ = apidoc.JsonResponseError{}
 // CreateAccount handles POST /api/v1/account/create-account (auth).
 //
 // @Summary     Create an account
-// @Description Creates an account (idempotent on the request id), optionally seeding its balance, in the given folder.
+// @Description Creates an account, optionally seeding its balance, in the given folder. A repeated Idempotency-Key answers HTTP 409 with the created account id as resourceId.
 // @Tags        Account
 // @Accept      json
 // @Produce     json
@@ -30,8 +30,11 @@ var _ = apidoc.JsonResponseError{}
 // @Router      /api/v1/account/create-account [post]
 func (h *Handlers) CreateAccount(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.CreateAccountRequest) (*model.CreateAccountResult, error) {
-		reqctx.AddLogAttr(ctx, "account_id", req.Id)
-		return h.svc.CreateAccount(ctx, userID, req)
+		res, err := h.svc.CreateAccount(ctx, userID, req)
+		if err == nil {
+			reqctx.AddLogAttr(ctx, "account_id", res.Item.Id)
+		}
+		return res, err
 	})
 }
 

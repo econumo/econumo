@@ -119,7 +119,7 @@ func raceOnLink(t *testing.T, h *harness, first, second linkAction) (firstErr, s
 func importAction(linkID string, labelIDs ...string) linkAction {
 	return func(ctx context.Context, svc *imports.Service) error {
 		_, err := svc.ImportQueuedEvent(ctx, vo.MustParseId(userA), model.ImportQueuedEventRequest{LinkId: linkID, Transaction: model.CreateTransactionRequest{
-			Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: "2026-08-20 10:42:03", LabelIds: labelIDs,
+			Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: "2026-08-20 10:42:03", LabelIds: labelIDs,
 		}})
 		return err
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/port"
+	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -138,10 +139,6 @@ func toCurrencyResult(rec model.CurrencyRecord, scope string) model.CurrencyList
 }
 
 func (s *ManageService) CreateCurrency(ctx context.Context, userID vo.Id, req model.CreateCurrencyRequest) (*model.CreateCurrencyResult, error) {
-	opID, err := vo.ParseId(req.Id)
-	if err != nil {
-		return nil, err
-	}
 	code, err := validateCodeField(req.Code, "code")
 	if err != nil {
 		return nil, err
@@ -177,13 +174,6 @@ func (s *ManageService) CreateCurrency(ctx context.Context, userID vo.Id, req mo
 	}
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		now := s.clock.Now()
-		already, cerr := s.ops.Claim(ctx, opID, now)
-		if cerr != nil {
-			return cerr
-		}
-		if already {
-			return &errs.ValidationError{Msg: "Operation is locked", MsgCode: errs.CodeOperationLocked}
-		}
 		dupOwn, cerr := s.repo.OwnerCodeExists(ctx, uid, code)
 		if cerr != nil {
 			return cerr
@@ -200,7 +190,9 @@ func (s *ManageService) CreateCurrency(ctx context.Context, userID vo.Id, req mo
 		if serr := s.repo.InsertUserCurrency(ctx, rec); serr != nil {
 			return serr
 		}
-		return s.ops.MarkHandled(ctx, opID, now)
+		reqctx.SetIdempotencyResource(ctx, rec.ID)
+		reqctx.PinIdempotency(ctx)
+		return nil
 	}); err != nil {
 		return nil, err
 	}

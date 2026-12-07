@@ -55,7 +55,7 @@ func TestCreateTagRejectsNameTakenByLabel(t *testing.T) {
 	owner := vo.MustParseId(tagOwnerID)
 
 	_, err := svc.CreateTag(ctx, owner, model.CreateTagRequest{
-		Id: vo.NewId().String(), Name: "trip",
+		Name: "trip",
 	})
 	if err == nil {
 		t.Fatal("want name-taken-by-label rejected, got nil error")
@@ -74,14 +74,14 @@ func TestCreateTagRejectsCaseVariantName(t *testing.T) {
 	owner := vo.MustParseId(tagOwnerID)
 
 	_, err := svc.CreateTag(ctx, owner, model.CreateTagRequest{
-		Id: vo.NewId().String(), Name: "Trip",
+		Name: "Trip",
 	})
 	if err != nil {
 		t.Fatalf("first create: %v", err)
 	}
 
 	_, err = svc.CreateTag(ctx, owner, model.CreateTagRequest{
-		Id: vo.NewId().String(), Name: "trip",
+		Name: "trip",
 	})
 	if err == nil {
 		t.Fatal("want case-variant name rejected, got nil error")

@@ -118,20 +118,14 @@ func TestPost_CompletedSeriesRefused(t *testing.T) {
 		t.Fatalf("post status=%d body=%s", status, env.raw)
 	}
 
-	// A replay of the final post still answers the operation lock, not "ended".
-	status, env := h.do(t, http.MethodPost, postRoute, tok, postFinal(item.ID, lastOp))
-	assertValidationDenied(t, status, env, "Operation is locked")
-
-	status, env = h.do(t, http.MethodPost, postRoute, tok, postFinal(item.ID, "0197c401-0000-7000-8000-000000000014"))
-	assertValidationDenied(t, status, env, completedMsg)
-
-	// The refused post left no claim behind: the id is still usable.
-	status, env = h.do(t, http.MethodPost, "/api/v1/transaction/create-transaction", tok, map[string]any{
-		"id": "0197c401-0000-7000-8000-000000000014", "type": "expense", "amount": "1",
-		"accountId": accountID, "categoryId": catID, "date": "2026-08-31 00:00:00",
-	})
-	if status != http.StatusOK {
-		t.Fatalf("operation id was claimed by the refused post: status=%d body=%s", status, env.raw)
+	// The body id is no guard: a second post of the final payment, even with the
+	// same id, is refused as an ended series and posts nothing.
+	for _, op := range []string{lastOp, "0197c401-0000-7000-8000-000000000014"} {
+		status, env := h.do(t, http.MethodPost, postRoute, tok, postFinal(item.ID, op))
+		assertValidationDenied(t, status, env, completedMsg)
+	}
+	if n := h.postedCount(t, item.ID); n != 1 {
+		t.Fatalf("posted transactions = %d, want only the final one", n)
 	}
 }
 

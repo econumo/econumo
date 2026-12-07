@@ -56,12 +56,12 @@ func TestClassificationNamesAreOneNamespace(t *testing.T) {
 
 	// A tag name blocks a label of the same name (case-insensitively).
 	if _, err := tagSvc.CreateTag(ctx, owner, model.CreateTagRequest{
-		Id: vo.NewId().String(), Name: "Travel",
+		Name: "Travel",
 	}); err != nil {
 		t.Fatalf("CreateTag: %v", err)
 	}
 	_, err := labelSvc.CreateLabel(ctx, owner, model.CreateLabelRequest{
-		Id: vo.NewId().String(), Name: "travel",
+		Name: "travel",
 	})
 	if err == nil {
 		t.Fatal("want the label create blocked by the existing tag name, got nil error")
@@ -72,12 +72,12 @@ func TestClassificationNamesAreOneNamespace(t *testing.T) {
 
 	// And the reverse: a label name blocks a tag of the same name.
 	if _, err := labelSvc.CreateLabel(ctx, owner, model.CreateLabelRequest{
-		Id: vo.NewId().String(), Name: "Reimbursable",
+		Name: "Reimbursable",
 	}); err != nil {
 		t.Fatalf("CreateLabel: %v", err)
 	}
 	_, err = tagSvc.CreateTag(ctx, owner, model.CreateTagRequest{
-		Id: vo.NewId().String(), Name: "reimbursable",
+		Name: "reimbursable",
 	})
 	if err == nil {
 		t.Fatal("want the tag create blocked by the existing label name, got nil error")
