@@ -24,6 +24,10 @@ const (
 	classifyDecisionPart = 100
 	classifyAITimeout    = 75 * time.Second
 	classifyRunTTL       = 10 * time.Minute
+	// one rate-limit count covers a run's first chunks up to these budgets;
+	// a run reused beyond them counts again
+	classifyRunChunks    = 4
+	classifyRunMerchants = 2000
 )
 
 var errClassifyOff = errors.New("ai switched off")
@@ -63,6 +67,9 @@ type classifyAI struct {
 	canCreate bool
 	language  string
 	unknown   int
+	// sent counts the provider attempts made (a decision part counts when
+	// its request is built)
+	sent int
 }
 
 func (s *Service) classifyWithAI(ctx context.Context, caller, owner vo.Id, canCreate bool, req model.ClassifyRowsRequest, out *model.ClassifyRowsResult) error {
@@ -76,13 +83,12 @@ func (s *Service) classifyWithAI(ctx context.Context, caller, owner vo.Id, canCr
 		return nil
 	}
 	groups, capped := classifyGroups(req.Rows, out.Rows, req.Options)
-	out.AICapped = capped
 	reqctx.AddLogAttr(ctx, "ai_merchants", len(groups))
 	if len(groups) == 0 {
 		out.AISkipped = ""
 		return nil
 	}
-	if err := s.countClassifyRun(ctx, caller, req.RunID); err != nil {
+	if err := s.countClassifyRun(ctx, caller, req.RunID, len(groups)); err != nil {
 		if _, limited := errs.AsTooManyRequests(err); limited {
 			out.AISkipped = model.ClassifyAISkippedLimited
 			return nil
@@ -109,6 +115,9 @@ func (s *Service) classifyWithAI(ctx context.Context, caller, owner vo.Id, canCr
 		}
 	}
 	ai.LogUnknownKeys(caller.String(), "classify", c.unknown)
+	if c.sent > 0 {
+		out.AICapped = capped
+	}
 	out.AISkipped = ""
 	if stop != nil {
 		out.AISkipped = c.outcome(stop)
@@ -176,9 +185,12 @@ func classifyGroups(rows []model.ClassifyRowInput, results []model.ClassifyRowRe
 }
 
 // countClassifyRun counts a wizard classification once against the rate
-// limit: its chunks share a run id, and only the first one the limiter allows
-// is counted. A refused chunk is not remembered, so the next one asks again.
-func (s *Service) countClassifyRun(ctx context.Context, caller vo.Id, runID string) error {
+// limit: its chunks share a run id, and the chunks after the first one the
+// limiter allows ride on its count while the run stays within
+// classifyRunChunks chunks and classifyRunMerchants merchants; past either,
+// the run counts again, so reusing a run id cannot skip the limit. A refused
+// chunk changes nothing, so the next one asks again.
+func (s *Service) countClassifyRun(ctx context.Context, caller vo.Id, runID string, merchants int) error {
 	if id, err := vo.ParseId(strings.TrimSpace(runID)); err == nil {
 		runID = id.String()
 	}
@@ -187,29 +199,37 @@ func (s *Service) countClassifyRun(ctx context.Context, caller vo.Id, runID stri
 	r := &s.classifyRuns
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for k, at := range r.seen {
-		if now.Sub(at) >= classifyRunTTL {
+	for k, run := range r.seen {
+		if now.Sub(run.at) >= classifyRunTTL {
 			delete(r.seen, k)
 		}
 	}
-	if _, ok := r.seen[key]; ok {
+	if run, ok := r.seen[key]; ok && run.chunks+1 <= classifyRunChunks && run.merchants+merchants <= classifyRunMerchants {
+		run.chunks++
+		run.merchants += merchants
+		r.seen[key] = run
 		return nil
 	}
 	if err := s.countAttempt(ctx, RateScopeClassify, caller); err != nil {
 		return err
 	}
 	if r.seen == nil {
-		r.seen = map[string]time.Time{}
+		r.seen = map[string]classifyRun{}
 	}
-	r.seen[key] = now
+	r.seen[key] = classifyRun{at: now, chunks: 1, merchants: merchants}
 	return nil
 }
 
-// classifyRuns remembers, per caller, the run ids already counted, for
-// classifyRunTTL.
+// classifyRuns remembers, per caller and run id, the chunks and merchants
+// the run's last count covers, for classifyRunTTL from that count.
 type classifyRuns struct {
 	mu   sync.Mutex
-	seen map[string]time.Time
+	seen map[string]classifyRun
+}
+
+type classifyRun struct {
+	at                time.Time
+	chunks, merchants int
 }
 
 // check re-reads both users' switches; the owner's language is the prompt's,
@@ -250,6 +270,7 @@ func (c *classifyAI) complete(ctx context.Context, system, user string) (string,
 	if err := c.check(ctx); err != nil {
 		return "", err
 	}
+	c.sent++
 	reply, err := c.once.CompleteOnce(ctx, c.caller.String(), system, user, classifySchema)
 	if !errors.Is(err, ai.ErrSchemaRejected) {
 		return reply, err
@@ -257,6 +278,7 @@ func (c *classifyAI) complete(ctx context.Context, system, user string) (string,
 	if err := c.check(ctx); err != nil {
 		return "", err
 	}
+	c.sent++
 	return c.once.CompleteOnce(ctx, c.caller.String(), system, user, nil)
 }
 
@@ -444,19 +466,15 @@ func (c *classifyAI) askPayees(ctx context.Context, groups []*classifyGroup, pay
 		return nil
 	}
 	req, keys := buildFilePayeeDecision(items, c.language)
-	var (
-		mu   sync.Mutex
-		stop error
-	)
-	stateFor := func(ctx context.Context, _ []string) (any, bool) {
-		mu.Lock()
-		defer mu.Unlock()
-		if stop == nil {
-			stop = c.check(ctx)
+	latch := &decisionLatch{}
+	stateFor := latch.stateFor(req.State, func(ctx context.Context) error {
+		if err := c.check(ctx); err != nil {
+			return err
 		}
-		return req.State, stop == nil
-	}
-	answers, err := ai.DecideAllParts(ctx, c.s.decider, c.caller.String(), req, classifyDecisionPart, stateFor)
+		c.sent++
+		return nil
+	})
+	answers, err := ai.DecideAllParts(ctx, latchedDecider{c.s.decider, latch}, c.caller.String(), req, classifyDecisionPart, stateFor)
 	picks, noneOf, unknown := readPayeeAnswers(answers, candidates, keys)
 	c.unknown += unknown
 	for k, id := range picks {
@@ -465,10 +483,57 @@ func (c *classifyAI) askPayees(ctx context.Context, groups []*classifyGroup, pay
 	for k := range noneOf {
 		byKey[k].payee = newPayee(byKey[k])
 	}
-	if stop != nil {
+	if stop := latch.err(); stop != nil {
 		return stop
 	}
 	return err
+}
+
+// decisionLatch stops a request's decision parts once one failed or the
+// switches were found off: the parts after it are never sent.
+type decisionLatch struct {
+	mu   sync.Mutex
+	stop error
+}
+
+func (l *decisionLatch) set(err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.stop == nil {
+		l.stop = err
+	}
+}
+
+func (l *decisionLatch) err() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.stop
+}
+
+// stateFor is DecideAllParts' state function: a part is built only while
+// nothing stopped the request and check passes.
+func (l *decisionLatch) stateFor(state any, check func(context.Context) error) func(context.Context, []string) (any, bool) {
+	return func(ctx context.Context, _ []string) (any, bool) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.stop == nil {
+			l.stop = check(ctx)
+		}
+		return state, l.stop == nil
+	}
+}
+
+type latchedDecider struct {
+	d     Decider
+	latch *decisionLatch
+}
+
+func (d latchedDecider) Decide(ctx context.Context, userID string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
+	answers, err := d.d.Decide(ctx, userID, req)
+	if err != nil {
+		d.latch.set(err)
+	}
+	return answers, err
 }
 
 func aiEntity(id, name string) *model.ClassifyEntity {

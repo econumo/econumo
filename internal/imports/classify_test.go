@@ -936,3 +936,88 @@ func TestClassify_NoRowTextInLogs(t *testing.T) {
 		}
 	}
 }
+
+func TestClassify_RunBudget(t *testing.T) {
+	h, f, facts := classifyAISetup(t)
+	seedVocab(h, userA)
+	l := &countingLimiter{allow: map[string]int{}, reserve: map[string]int{}}
+	h.withClassifyLimiter(l, f, facts)
+	for i := 0; i < 5; i++ {
+		classifyWith(t, h, userA, nil, aiCategories, expenseRow("0", "PHILZ"))
+	}
+	if l.reserve[imports.RateScopeClassify] != 2 || len(f.calls) != 5 {
+		t.Fatalf("five chunks of one run: reserve %d, calls %d, want 2 and 5", l.reserve[imports.RateScopeClassify], len(f.calls))
+	}
+}
+
+func TestClassify_DecisionPartGuarded(t *testing.T) {
+	t.Run("caller", func(t *testing.T) {
+		h, f, facts := classifyAISetup(t)
+		v := seedVocab(h, userA)
+		h.payee(t, userA, "Philz Coffee")
+		h.payee(t, userA, "Philz Tea")
+		f.answers["expense:PHILZ"] = fileAns{cat: "Coffee", merchants: []string{"Philz"}}
+		f.choices["PHILZ"] = fileChoice{payee: "Philz Coffee", confidence: 0.9}
+		f.onCall = func(n int) { facts[userA] = ownerFact{fillOff: true} }
+		res := classifyWith(t, h, userA, nil, aiAll, expenseRow("0", "PHILZ"))
+		if len(f.chats()) != 1 || len(f.decisions()) != 0 || res.AISkipped != "off" {
+			t.Fatalf("calls = %+v, aiSkipped = %q", f.calls, res.AISkipped)
+		}
+		if entityID(res.Rows[0].Category) != v.coffee || res.Rows[0].Payee != nil {
+			t.Fatalf("row = %+v", res.Rows[0])
+		}
+	})
+	t.Run("owner", func(t *testing.T) {
+		h, f, facts := classifyAISetup(t)
+		v := seedVocab(h, userB)
+		h.payee(t, userB, "Philz Coffee")
+		h.payee(t, userB, "Philz Tea")
+		h.accounts.shared = true
+		f.answers["expense:PHILZ"] = fileAns{cat: "Coffee", merchants: []string{"Philz"}}
+		f.choices["PHILZ"] = fileChoice{payee: "Philz Coffee", confidence: 0.9}
+		f.onCall = func(n int) { facts[userB] = ownerFact{aiOff: true} }
+		res := classifyWith(t, h, userA, strp(acctB), aiAll, expenseRow("0", "PHILZ"))
+		if len(f.chats()) != 1 || len(f.decisions()) != 0 || res.AISkipped != "off" {
+			t.Fatalf("calls = %+v, aiSkipped = %q", f.calls, res.AISkipped)
+		}
+		if entityID(res.Rows[0].Category) != v.coffee || res.Rows[0].Payee != nil {
+			t.Fatalf("row = %+v", res.Rows[0])
+		}
+	})
+}
+
+func TestClassify_CappedOnlyWhenAIRan(t *testing.T) {
+	h, f, facts := classifyAISetup(t)
+	seedVocab(h, userA)
+	var rows []model.ClassifyRowInput
+	for i := 1; i <= 302; i++ {
+		rows = append(rows, expenseRow(fmt.Sprint(i), fmt.Sprintf("Shop %d", i)))
+	}
+	h.withClassifyLimiter(denyScope(imports.RateScopeClassify), f, facts)
+	if res := classifyWith(t, h, userA, nil, aiCategories, rows...); res.AISkipped != "limited" || res.AICapped != 0 {
+		t.Fatalf("limited: %q, capped %d", res.AISkipped, res.AICapped)
+	}
+	h.withClassifyLimiter(brokenClassifyLimiter{}, f, facts)
+	if res := classifyWith(t, h, userA, nil, aiCategories, rows...); res.AISkipped != "failed" || res.AICapped != 0 {
+		t.Fatalf("limiter down: %q, capped %d", res.AISkipped, res.AICapped)
+	}
+	h.withClassifyLimiter(nil, f, facts)
+	facts[userA] = ownerFact{fillOff: true}
+	if res := classifyWith(t, h, userA, nil, aiCategories, rows...); res.AISkipped != "off" || res.AICapped != 0 {
+		t.Fatalf("off: %q, capped %d", res.AISkipped, res.AICapped)
+	}
+	if len(f.calls) != 0 {
+		t.Fatalf("calls = %d", len(f.calls))
+	}
+	facts[userA] = ownerFact{}
+	if res := classifyWith(t, h, userA, nil, aiCategories, rows...); res.AICapped != 2 {
+		t.Fatalf("ran: capped %d", res.AICapped)
+	}
+}
+
+type brokenClassifyLimiter struct{}
+
+func (brokenClassifyLimiter) Allow(context.Context, string, string) error {
+	return errors.New("limiter down")
+}
+func (brokenClassifyLimiter) Reserve(string, string) error { return nil }

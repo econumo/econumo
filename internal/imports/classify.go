@@ -103,4 +103,3 @@ func (s *Service) classifyOwner(ctx context.Context, caller vo.Id, rawAccountID 
 	canCreate, err = s.accounts.HasAdminGrant(ctx, accountID, caller)
 	return owner, canCreate, err
 }
-
