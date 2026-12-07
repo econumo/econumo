@@ -151,8 +151,12 @@ export function useDisconnectChannel() {
 }
 
 // A 404 is an older server without the route: asking again cannot help.
+function isNotFound(error: unknown): boolean {
+  return isAxiosError(error) && error.response?.status === 404
+}
+
 function notificationListRetry(failureCount: number, error: unknown): boolean {
-  return !(isAxiosError(error) && error.response?.status === 404) && retryPolicy(failureCount, error)
+  return !isNotFound(error) && retryPolicy(failureCount, error)
 }
 
 export function useNotificationList() {
@@ -161,7 +165,7 @@ export function useNotificationList() {
     queryFn: notificationApi.getNotificationList,
     refetchOnWindowFocus: true,
     // paused while the app is in the background (refetchIntervalInBackground is off)
-    refetchInterval: 60_000,
+    refetchInterval: (query) => (isNotFound(query.state.error) ? false : 60_000),
     retry: notificationListRetry,
   })
 }
