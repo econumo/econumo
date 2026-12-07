@@ -31,10 +31,12 @@ and push on two phones gets three copies of a warning, one per destination.
   devices, each removable.
 - On the cloud web push is the default channel: listed first, and offered once
   per device (see Prompt).
-- A push on a device with App lock on shows a generic text; otherwise the full
-  warning (decided 2026-12-06, option C). Details never show on a device
-  signed in as someone else.
-- Delivery stays at most once per destination for every provider.
+- A push to a device with App lock on carries only a generic text; otherwise
+  the full warning (decided 2026-12-06, option C).
+- At most one logical send per (warning, destination) for every provider: a
+  send that may have reached the provider is never repeated by Econumo. (A
+  push service may itself redeliver one accepted message when a device's
+  acknowledgement is lost, RFC 8030 section 6.2; that is outside Econumo.)
 
 ## Non-goals
 
@@ -52,16 +54,17 @@ and push on two phones gets three copies of a warning, one per destination.
 ## Anti-goals
 
 - The server POSTing to an arbitrary client-supplied URL (SSRF).
-- A push with financial details shown on a device after its user signed out
-  there, or while another user is signed in there.
-- Warning details on the lock screen of a device with App lock on.
+- A push with financial details sent to a device after its user signed out
+  there.
+- Warning details in a push to a device whose App lock is on.
 - A push shown outside the notification window because the push service held
   it while the device was offline.
 - The VAPID private key, a subscription's `auth` secret or `p256dh` key, or an
   endpoint URL in logs, errors or API responses (the endpoint is a capability
   URL).
 - One user able to silence another user's device.
-- Breaking a server without push configured: the channel is not listed.
+- Breaking a server without push configured, or App lock and sign-out on a
+  plain-http server: push code never runs where push is not offered.
 
 ## Approaches
 
@@ -82,12 +85,27 @@ unreleased `ECONUMO_NOTIFY_URL`.
 device; it cannot turn itself on (the browser asks for permission only after a
 tap).
 
+Where option C is decided (my call after review). Two ways were considered:
+
+- *Device decides*: the payload always carries the full text and the service
+  worker hides it when App lock is on, from a flag the page mirrors into Cache
+  Storage. Rejected after two review rounds: the flag must be kept in step
+  across tabs, old tabs from an earlier build, sign-in/out and user switches,
+  and every gap shows details; it also drags Cache Storage into App lock and
+  sign-out on plain-http servers, where they must keep working.
+- *Server decides (chosen)*: each push device stores `hideDetails`; the server
+  renders the generic text for it. The SPA reports the App lock state for its
+  own device when push is turned on, whenever App lock changes, and on every
+  start (Subscription health). The payload holds only what may be shown; the
+  worker just shows it. The accepted gap: a tab running an older build that
+  changes App lock does not report it until a current build starts on that
+  device.
+
 Ambiguous sends (my call after review): web push could retry a send whose
-result is unknown, relying on `Topic` and the notification `tag` to dedupe,
-but WebKit shows same-tag notifications separately on iOS (WebKit bug 258922),
-so a retry can show twice on the main target device. Web push therefore keeps
-the base spec's rule: a send that may have reached the push service is never
-retried.
+result is unknown, relying on the notification `tag` to dedupe, but WebKit
+shows same-tag notifications separately on iOS (WebKit bug 258922), so a retry
+can show twice on the main target device. Web push therefore keeps the base
+spec's rule: a send that may have reached the push service is never retried.
 
 ## Configuration
 
@@ -121,22 +139,29 @@ retried.
   (`DestinationRefs`), never decodes destination `data`, so one unreadable
   record cannot roll back an activation.
 - **Dispatch**: one non-overlapping loop per configured sender, all under the
-  same worker lease and cancelled together on lease loss. A loop whose sender
-  instance is not known yet (Telegram before `getMe`) idles without blocking
-  the others; claim expiry and outcome retries run per provider. `getMe`, the
-  update cursor and polling stay Telegram-only.
+  same worker lease and cancelled together on lease loss. Each pass first does
+  its maintenance (claim expiry, outcome retries for its provider), then, if
+  its sender instance is not known yet (Telegram before `getMe`), idles
+  without blocking the others. `getMe`, the update cursor and polling stay
+  Telegram-only. `multidest_test.go`'s mixed case changes to expect a delivery
+  for Telegram and for each push device.
 - The **send job** carries everything the sender needs, decoded from the exact
   claimed destination in the claim step: recipient (address, keys, sender
-  instance), the notification id, the recipient's language-rendered texts, the
+  instance, `hideDetails`), the notification id, the rendered texts, the
   warned account id and the delivery deadline. A destination whose `data`
   cannot be decoded fails only that delivery (`permanent`).
 - **Outcome classes** (sender errors): `permanent`, `temporary` (with optional
-  retry-after), `unknown`, `gone` (the destination no longer exists: Telegram
-  403 `blocked`, web push 404/410). `gone` fails the delivery and removes the
-  destination only while the delivery is still bound to it.
-- **A lost claim ends outcome processing** (no destination removal, no status
-  write) for every provider; today `recordOutcome` logs `ErrClaimLost` and
-  continues.
+  retry-after), `unknown`, `gone` (the address no longer exists: Telegram 403
+  `blocked`, web push 404/410). For Telegram `gone` removes the destination
+  (unchanged); for web push it marks the device `expired` (below). Either
+  only while the delivery is still bound to that destination id.
+- **A lost claim ends outcome processing** for every provider: no destination
+  change, no status write (today `recordOutcome` logs `ErrClaimLost` and
+  continues). Destination-side effects of an outcome (removal, `expired`,
+  failure count) are written in the lease-fenced outcome transaction, so an
+  outcome queued under an old lease generation and replayed later changes
+  nothing on the destination; a known success may still be recorded on the
+  delivery (base spec).
 - An expired `sending` claim becomes `unknown` for every provider (unchanged).
 - `singleDestinationProviders` stays `{telegram}`.
 - The Inbox, the check, the window and the 24-hour delivery lifetime are
@@ -157,33 +182,50 @@ sent to (its deliveries are skipped) and is listed as needing repair.
 - `display_name`: a short device label the SPA derives from the user agent
   ("iPhone", "Mac · Safari", "Windows · Chrome"; at most 64 runes, plain
   text). Stored only here.
-- `data` JSON: `{p256dh, auth, sessionId, failures}`: `p256dh` (65-byte
-  uncompressed point) and `auth` (16 bytes) base64url; `sessionId` the access
-  token row id of the session the device is bound to; `failures` the count of
-  consecutive `permanent` outcomes (reset on a sent one).
-- At most 10 per user: adding an 11th NEW device removes the user's least
-  recently connected one (its pending deliveries skipped).
+- `data` JSON: `{p256dh, auth, sessionId, hideDetails, failures,
+  inactiveSince}`: `p256dh` (65-byte uncompressed point) and `auth` (16 bytes)
+  base64url; `sessionId` the access token row id of the session the device is
+  bound to; `hideDetails` the device's App lock state as last reported;
+  `failures` consecutive `permanent` outcomes (reset on a sent one);
+  `inactiveSince` when the device was first seen inactive (below), absent
+  while active.
+- Every change of keys, session or sender instance makes a NEW destination id
+  (the old row is removed, its pending deliveries skipped), so an outcome of a
+  send claimed under the old row can never touch the repaired device. Only
+  `display_name`, `hideDetails`, `failures` and `inactiveSince` change in
+  place.
+- At most 10 per user, counted after any `replaces` removal: adding an 11th
+  device removes the user's least recently connected one (its pending
+  deliveries skipped).
 
-### Bound to a session
+### Device state
 
-A push destination is bound to the session that turned it on (or last
-repaired it). It is sent to only while that session is a live session of the
-user: the claim step reads the token row (plain read, inside the claim
-transaction). Contract, as for Telegram disconnect: no send STARTS after the
-claim step saw the session revoked or expired; a send claimed just before a
-revocation commits may still complete. The device side closes that gap for
-privacy: sign-out removes the device's worker binding first (below), so a late
-push shows the generic text.
+A push device is `active`, or inactive for one of these reasons, each listed
+in Settings and never sent to (its deliveries are skipped at claim):
 
-A destination whose session is no longer live is **paused**: not sent to
-(deliveries skipped at claim), listed as "Signed out" with Remove. Signing in
-again on that device repairs it automatically (Subscription health), so a
-password change elsewhere or session expiry does not silently end push on a
-phone the user still uses. A sweep, independent of warning eligibility and
-provider configuration, deletes push destinations paused for more than 90
-days (re-checking the exact destination and session in the fenced deletion
-transaction), and destinations of a provider no longer configured are kept
-(they stay removable) until the same 90-day rule.
+- `signedOut`: its session is no longer a live session of the user (sign-out
+  elsewhere, password change, expiry after 30 days unused).
+- `expired`: the push service answered 404/410.
+- `repair`: another sender instance (key rotated) or `failures >= 3`.
+
+Signing in again on the device, or opening the app there, repairs it
+automatically (Subscription health), so a password change elsewhere or a
+refreshed subscription does not silently end push on a phone the user still
+uses.
+
+Liveness is checked in the claim step by reading the token row inside the
+claim transaction. **That read is the cutoff**: a revocation that commits
+after it does not stop that one send (seconds; the base spec's contract for
+Telegram disconnect). Explicit sign-out also unsubscribes the browser first
+(below), so nothing reaches the device after the user signs out there.
+
+A sweep, independent of warning eligibility and provider configuration, runs
+with each reconciliation: for every push destination it sets `inactiveSince`
+the first time it sees it inactive (a token row already purged counts as
+not live, observed now), clears it when the device is active again, and
+deletes devices inactive for more than 90 days (re-checking the exact
+destination inside the fenced deletion transaction). Devices of a provider no
+longer configured are listed (removable) and follow the same rule.
 
 `RevokeAllForUser` (reclaim, deactivate) still deletes every destination of
 the user, push included (provider-independent, wired in the server and CLI as
@@ -211,83 +253,69 @@ classified sentinels carrying no URL, body or key.
   16-byte salt (never the VAPID key). One RFC 8188 record, record size 4096,
   keyid = the ephemeral public key (65 bytes), plaintext followed by the
   `0x02` last-record delimiter. Payload at most 3,000 bytes of JSON; a longer
-  one drops `body` first (the generic texts always fit).
+  one drops `body` (the generic text always fits).
 - `Content-Encoding: aes128gcm`, `Content-Type: application/octet-stream`.
 - `Authorization: vapid t=<JWT>, k=<public key base64url>`. JWT header
   `{"typ":"JWT","alg":"ES256"}`, claims `{aud: <endpoint origin, serialized
   scheme://host>, exp: now+12h, sub: ECONUMO_URL}`. One token per audience is
   cached and reused until 1 h before its expiry (Apple asks senders not to
   refresh more often than hourly).
-- `TTL`: floor of the seconds until the EARLIER of the recipient's window
-  close today (`to` hour, their timezone) and the delivery deadline
-  (`activatedAt + 24h`). Under 60 s left: the attempt is not made; the
-  delivery waits for the next window (or expires) like one outside the window.
-  TTL bounds the push service's retention; transit and OS presentation are
-  outside it.
-- `Urgency: high`. `Topic`: unpadded base64url of the notification id's 16
-  bytes (22 chars).
+- `TTL`, computed immediately before the POST: floor of the seconds until the
+  EARLIER of the recipient's window close today (`to` hour, their timezone)
+  and the delivery deadline (`activatedAt + 24h`). Under 60 s left: no
+  attempt; the delivery waits for the next window (or expires) like one
+  outside the window. TTL bounds the push service's retention only; transit
+  and OS presentation are outside it.
+- `Urgency: high`. No `Topic` (nothing is retried, and it would expose the
+  warning id to push services across devices).
 
 ### Response classes
 
 "Sent" means accepted by the push service.
 
-- `201` (RFC 8030), also `200`/`202` (vendor compatibility): sent.
+- `201` (RFC 8030), also `200`/`202` (vendor compatibility): sent. Any other
+  `2xx`: `unknown`.
 - `404`, `410`: `gone`.
 - `429`, `503`: `temporary`, honouring `Retry-After` (delay-seconds or
-  HTTP-date) when it falls inside the delivery lifetime.
+  HTTP-date); a retry time past the delivery deadline expires the delivery.
 - Failures known to precede transmission (DNS, refused connection, TLS
   handshake, the checked dial refusing an address): `temporary` (backoff 1 m,
   5 m, 15 m, then hourly).
 - `408`, other `5xx`, a timeout or connection loss after the request was
   written: `unknown` (never retried; see Approaches).
-- A redirect, `400`, `401`, `403`, `413` and any other `4xx`: `permanent`.
-  After 3 consecutive `permanent` outcomes the device is listed as needing
-  repair (`failures >= 3`); the next sent one resets it.
+- A redirect, `400`, `401`, `403`, `413` and any other `4xx`: `permanent`;
+  each increments the device's `failures` (an encoding bug on our side shows
+  as every device in `repair`, which a repair cannot fix but makes visible).
 
 ### Payload and the service worker
 
-The payload (JSON, rendered at send time in the recipient's language):
+The payload (JSON, rendered at send time in the recipient's language), full:
 
 ```json
-{"v":1,"tag":"<notification id>","device":"<destination id>",
- "title":"Low balance","body":"Checking needs 40.00 EUR more to cover Electricity (120.00 EUR) on 12 Dec.",
- "genericTitle":"Econumo","genericBody":"An account can't cover an upcoming payment.",
- "url":"/accounts/<warned account id>"}
+{"v":1,"tag":"<notification id>","title":"Low balance",
+ "body":"Checking needs 40.00 EUR more to cover Electricity (120.00 EUR) on 12 Dec.",
+ "url":"/account/<warned account id>"}
 ```
 
-The URL is the warned account's page (the same place an Inbox row opens),
+and for a device with `hideDetails`:
+
+```json
+{"v":1,"tag":"<notification id>","title":"Econumo",
+ "body":"An account can't cover an upcoming payment.","url":"/"}
+```
+
+The full URL is the warned account's page (the route an Inbox row opens),
 whatever the recipient's Inbox switch.
 
 `web/sw/sw.js` gains, each with all work inside `event.waitUntil()`:
 
-- `push`: parse the payload; read the worker binding (below); show the full
-  `title`/`body` only when the binding exists, its `deviceId` equals the
-  payload's `device`, and its `hideDetails` is false; otherwise the generic
-  texts. A payload that is empty, unreadable or of an unknown version shows
-  worker-owned fallback text (English "Econumo" / "Open Econumo to see what's
-  new."), because iOS requires every push to show a notification.
-  `showNotification(title, {body, tag, icon, badge, data: {url}})`.
+- `push`: parse the payload and `showNotification(title, {body, tag, icon,
+  badge, data: {url}})`. A payload that is empty, unreadable or of an unknown
+  version shows worker-owned fallback text (English "Econumo" / "Open Econumo
+  to see what's new." with url `/`), because iOS requires every push to show a
+  notification.
 - `notificationclick`: close it; focus an open app window and navigate it to
   `data.url` (same origin only, else `/`), or open a new window there.
-- `activate` keeps the binding's cache (`econumo-push-binding`) out of the
-  cache sweep.
-
-### Worker binding (option C and shared devices)
-
-App lock lives in localStorage, which a worker cannot read. The page keeps one
-Cache Storage entry `econumo-push-binding`: `{deviceId, hideDetails}`.
-
-- It is written (`hideDetails` from the App lock state of the signed-in user
-  read at that moment) when this device's push is turned on or repaired, and
-  rewritten whenever App lock is set, changed or removed. After each write the
-  page re-reads the App lock state; if it changed meanwhile it writes again
-  (check-write-recheck, so concurrent tabs converge on the restrictive state).
-- Enabling App lock awaits the write of `hideDetails: true` before reporting
-  success.
-- It is DELETED, awaited, before anything else on: sign-out, a forced 401
-  logout (`web/src/api/client.ts`), turning push off on this device, and
-  when the health check finds this device is not the user's.
-- Missing or unreadable entry = generic text (fail closed).
 
 ## API
 
@@ -302,38 +330,51 @@ with its own settings entry and routes; the pairing routes
   Entry: `{provider: "webpush", kind: "device", available, publicKey,
   devices: [{id, label, connectedAt, state}]}`. `available` and a non-empty
   `publicKey` only when the server offers push; stored devices are listed
-  (removable) either way. `state` is `active`, `signedOut` (session not
-  live), `repair` (another sender instance, or `failures >= 3`).
+  (removable) either way. `state`: `active`, `signedOut`, `expired`, `repair`.
+  Listing reads only id, label, connectedAt and the state inputs; a device
+  whose `data` cannot be decoded is listed as `repair` and stays removable,
+  and nothing about it fails the settings read (which `update-settings` also
+  returns).
 - `POST /api/v1/notification/add-channel-device`: `{provider: "webpush",
   publicKey, subscription: {endpoint, keys: {p256dh, auth}}, label,
-  replaces?}`. Session token only, under the user row lock with the live
-  session re-check (the `start-channel-link` rule). Validates: `publicKey`
-  equals the server's current key (else `notification.push_key_changed`, the
-  SPA refetches settings and subscribes again); the endpoint (above);
-  `p256dh` decodes with `ecdh.P256().NewPublicKey`; `auth` decodes to exactly
-  16 bytes; the label. Then, in one transaction:
-  - same endpoint held by ANOTHER user: refused with
-    `notification.push_device_taken` (no owner revealed); the SPA unsubscribes,
-    subscribes afresh (a new endpoint) and retries once;
-  - same endpoint held by this user: updated in place (keys, label, session,
-    sender instance, `failures` reset), keeping its id, `connectedAt` and
-    pending deliveries; an identical repeat returns the same entry
-    (idempotent);
-  - otherwise inserted (cap applies);
-  - `replaces` (a device id of this user, other than the result): removed,
-    its pending deliveries skipped.
-  Inserts use `ON CONFLICT DO NOTHING` and the decisions above are taken
-  under the user row lock, so no unique-violation error carries the endpoint
-  or keys into a database log. Returns the device entry.
+  hideDetails, replaces?}`. Session token only, under the user row lock with
+  the live session re-check (the `start-channel-link` rule). Validation
+  errors (field errors) for a malformed endpoint (allowlist), `p256dh` that
+  does not decode with `ecdh.P256().NewPublicKey`, `auth` not exactly 16
+  bytes, a bad label. Otherwise it answers 200 with
+  `{result, device?}`, where `result` is machine-readable:
+  - `keyChanged`: `publicKey` differs from the server's current key; the SPA
+    refetches settings and subscribes again. Nothing written.
+  - `taken`: the endpoint belongs to ANOTHER user (no owner revealed); the SPA
+    unsubscribes, subscribes afresh (a new endpoint) and retries once.
+    Nothing written.
+  - `replacedGone`: `replaces` is set but names no device of this user (it
+    was removed); nothing written; the SPA forgets the device (automatic
+    repair never re-creates a removed device).
+  - `ok` with `device`: same endpoint already held by this user with the same
+    keys, session and instance: updated in place (label, `hideDetails`,
+    `failures` and `inactiveSince` reset), same id; otherwise the old row of
+    that endpoint (if any) and the `replaces` device are removed and a new one
+    inserted (cap applied after the removals).
+  Inserts use `ON CONFLICT DO NOTHING` after the decisions taken under the
+  user row lock. The new or kept device id is recorded as the request's
+  idempotency resource, so a replay (HTTP 409 with `resourceId`, the
+  existing mechanism) tells the SPA its device id.
+- `POST /api/v1/notification/update-channel-device`: `{provider, deviceId,
+  hideDetails}`, scoped to the caller, any full-scope token; unknown id
+  succeeds. Sets `hideDetails` in place.
 - `POST /api/v1/notification/remove-channel-device`: `{provider, deviceId}`,
   scoped to the caller; an unknown id succeeds (idempotent). Any full-scope
-  token (removal only reduces delivery, like `disconnect-channel`).
+  token (removal only reduces delivery, like `disconnect-channel`). Deletes by
+  provider and id without decoding `data`.
 - `disconnect-channel {provider: "webpush"}` removes all the user's push
-  devices (device providers are handled without a linker).
-- Readonly users may call both new routes (`ReadonlyAllowedPaths`). apiparity
-  scenarios for both; goldens use fixed test endpoints and keys.
+  devices (device providers are handled without a linker, without decoding).
+- Readonly users may call the three new routes (`ReadonlyAllowedPaths`).
+  apiparity scenarios for each; goldens use fixed test endpoints and keys.
 
-## Settings page
+## SPA
+
+### Settings page
 
 ```
 Settings -> Profile -> Notifications
@@ -352,87 +393,110 @@ Settings -> Profile -> Notifications
     Telegram   Connected - Dmitry   [Disconnect]
 ```
 
-- "Turn on" (only with an active service worker registration and the
-  Notification and Push APIs present): `Notification.requestPermission()`
-  directly in the tap handler, then `pushManager.subscribe({userVisibleOnly:
-  true, applicationServerKey: publicKey})`, then `add-channel-device`, then the
-  worker binding. Permission denied: the row explains how to allow
-  notifications in the browser settings. "Turn off": delete the binding,
-  `remove-channel-device`, unsubscribe the browser.
+- Push UI runs only when the channel is `available`, the page is a secure
+  context, and the service worker registration is active with the
+  Notification and Push APIs present.
+- "Turn on": `Notification.requestPermission()` directly in the tap handler,
+  then `pushManager.subscribe({userVisibleOnly: true, applicationServerKey:
+  publicKey})`, then `add-channel-device` (with this device's App lock state
+  as `hideDetails`). Permission denied: the row explains how to allow
+  notifications in the browser settings. "Turn off": unsubscribe the browser,
+  then `remove-channel-device`.
 - Unsupported: on iOS outside the Home Screen app, "Add Econumo to your Home
   Screen to get notifications on this iPhone" (detection from
   `lib/platform.ts` / the install prompt); elsewhere "This browser can't show
   notifications". Other devices stay listed and removable.
-- A device in `repair` that is this device shows "Turn on again".
+- This device in a state other than `active` shows "Turn on again"
+  (Subscription health usually fixes it before the user sees it).
 - Copy stays channel-neutral outside the channel's own row.
 - Writes are disabled offline (`useOnline`).
 
+### App lock
+
+When App lock is set or removed on a device that has push turned on for the
+signed-in user, the SPA calls `update-channel-device` with the new state
+(best effort; a failure is retried by the next Subscription health). It does
+not block the App lock change.
+
+### Sign-out
+
+Explicit sign-out, before the existing flow: unsubscribe the browser's push
+subscription if it is the remembered one for this user (local, works
+offline), `remove-channel-device` for the remembered device (best effort,
+never blocks), forget the device. A forced 401 logout changes nothing about
+push: the session is already dead server-side (the device is `signedOut`),
+and signing in again repairs it.
+
+### Subscription health (after sign-in/app start, and on opening Settings)
+
+Runs only with push available (as above), permission `granted`, and a FRESH
+`get-settings` response (not the persisted cache). The device remembers, in
+localStorage keyed by backend and user, `{deviceId, endpointHash}` after a
+successful add (`endpointHash` a local SHA-256 of the endpoint, never sent).
+
+1. No remembered device: nothing; an explicit opt-in is required. A browser
+   subscription without a remembered device is left alone (it may belong to
+   another user of this browser) and is reused if this user turns push on.
+2. Remembered device not listed: it was removed (another device, the cap, the
+   sweep, a reclaim). Forget it; unsubscribe the browser only if its endpoint
+   hash equals the remembered one.
+3. Remembered device listed and not `active`, or the browser subscription's
+   key differs from `publicKey`, or the browser has no subscription, or its
+   endpoint hash differs from the remembered one: unsubscribe the browser's
+   subscription (if any) and subscribe afresh (a resubscription with the same
+   options would return the same, possibly broken, subscription), then
+   `add-channel-device` with `replaces: <remembered id>`. `replacedGone`
+   means it was removed meanwhile: forget it and unsubscribe.
+4. Otherwise, if the listed device's `hideDetails` differs from this device's
+   App lock state, `update-channel-device`.
+
 ## Prompt ("default on the cloud")
 
-The SPA offers push once per browser profile/installation: when the server
-offers it, this device supports it, permission is `default`, this device is
-not turned on, and the device has not been offered before (localStorage key,
-not per user), it shows a card "Get warnings on this device" with [Turn on]
-and [Not now]:
+The SPA offers push once per browser profile/installation: when push is
+available (as above), permission is `default`, this device is not turned on,
+and the device has not been offered before (localStorage key, not per user),
+it shows a card "Get warnings on this device" with [Turn on] and [Not now]:
 
 - at the top of the Inbox's Low balance section when it has at least one
   warning;
 - at the top of the Notifications settings page.
 
-Either button, or turning push on from Settings, marks the device as offered;
-the card never returns (the settings row remains).
-
-## Subscription health (on app start after auth, and on opening Settings)
-
-The device remembers, in localStorage per user, `{deviceId, endpointHash}`
-after a successful add (`endpointHash` is a local SHA-256 of the endpoint,
-never sent). With push offered and permission `granted`:
-
-1. No remembered device: nothing (an explicit opt-in is required). If the
-   browser holds a subscription, leave it (another user of this browser may
-   own it).
-2. Remembered device not in the server's list: it was removed (from another
-   device, the cap, the 90-day sweep or a reclaim). Forget it, delete the
-   binding, unsubscribe the browser. No re-add.
-3. Remembered device listed, and any of: its `state` is not `active`; the
-   browser subscription's key differs from `publicKey`; the browser's
-   endpoint hash differs from the remembered one; the browser has no
-   subscription: subscribe (afresh when the key differs or none exists) and
-   `add-channel-device` with `replaces: <remembered id>` when the endpoint
-   changed; rewrite the binding. This rebinds the device to the current
-   session after a sign-in again (`signedOut` -> `active`).
-4. Otherwise: rewrite the binding if missing (it is cheap and fail-closed).
-
-Explicit sign-out: delete the binding, `remove-channel-device` for the
-remembered device (best effort), forget it, unsubscribe the browser, then the
-existing sign-out. A forced 401 logout deletes the binding but keeps the
-remembered device, so signing in again repairs it (rule 3).
+The first time the card is displayed the device is marked offered: it may stay
+visible until the user leaves that page, then never returns (the settings row
+remains).
 
 ## Analytics
 
-Reuse the existing `appNotificationChannelConnected` /
-`appNotificationChannelDisconnected` events with `provider: "webpush"` (turn
-on / turn off or remove). New key `appNotificationPushPromptDismissed`
-([Not now]).
+Reuse `appNotificationChannelConnected` / `appNotificationChannelDisconnected`
+with `provider: "webpush"` (turn on; turn off or remove). New key
+`appNotificationPushPromptDismissed` ([Not now]).
 
 ## Data
 
 No schema change: `notification_destinations` already holds provider,
 address, sender instance, display name and a `data` JSON column, and
 deliveries are keyed per destination. Provider constant `webpush`. New
-queries: destination refs by user, in-place destination update, the paused
-sweep.
+queries: destination refs by user, device listing without decoding, in-place
+update of the mutable fields, the inactive sweep.
+
+Accepted residual risk: PostgreSQL runs on the simple query protocol (the
+PgBouncer constraint), so a credential-bearing statement that fails could be
+logged with its values by the database server. Those statements are designed
+not to fail (decisions under the user row lock, `ON CONFLICT DO NOTHING`),
+repository errors returned upward carry no values, and the database log
+belongs to the operator, who already holds the same values in the database
+and the VAPID key.
 
 ## Rules the repo requires
 
 - Regression plan: new items for push turn on/off, other-device removal, App
-  lock generic text, another user signed in on the device, sign-out stops
-  pushes, sign-in again resumes them, iOS Home Screen requirement, prompt
-  once, multi-channel copies, key rotation repair; Telegram items updated for
-  the new variable.
-- i18n: new keys in all 11 catalogues (settings rows and states, prompt,
-  errors `push_key_changed` / `push_device_taken`, push title/body/generic
-  texts in `notifications`).
+  lock generic text (turn App lock on after push), sign-out stops pushes, a
+  password change elsewhere and signing in again resumes them, iOS Home
+  Screen requirement, a cold iOS Home Screen receipt and tap opening the
+  account, prompt shown once, multi-channel copies, key rotation repair;
+  Telegram items updated for the new variable.
+- i18n: new keys in all 11 catalogues (settings rows and states, prompt, push
+  title/body and generic texts in `notifications`).
 - Offline: new controls read `useOnline`.
 - Env vars documented; CLAUDE.md updated.
 - Logging: no endpoint, key, payload or label; outcomes log destination id and
