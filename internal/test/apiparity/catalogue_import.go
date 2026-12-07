@@ -385,6 +385,8 @@ func init() {
 				Body: map[string]any{"runId": "nope", "options": options, "rows": rows}},
 			{Label: "err:classify-rows-readonly", Method: "POST", Path: path, Auth: "readonly",
 				Body: map[string]any{"runId": runID, "options": options, "rows": rows}},
+			{Label: "err:classify-rows-foreign-account", Method: "POST", Path: path, Auth: "guest",
+				Body: map[string]any{"runId": runID, "accountId": OwnerAccount, "options": options, "rows": rows}},
 		}
 	}})
 }

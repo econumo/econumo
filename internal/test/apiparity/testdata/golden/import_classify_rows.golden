@@ -13,3 +13,6 @@
 == err:classify-rows-readonly POST /api/v1/import/classify-rows [readonly] -> 402
 {"success":false,"message":"Read-only access. Write operations are disabled.","code":402,"errors":{}}
 
+== err:classify-rows-foreign-account POST /api/v1/import/classify-rows [guest] -> 400
+{"success":false,"message":"Account not found","code":0,"errors":{}}
+

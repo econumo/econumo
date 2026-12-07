@@ -40,7 +40,8 @@ func TestClassifyRows_Handler(t *testing.T) {
 	}
 
 	status, env = call(t, h, "POST", "/api/v1/import/classify-rows", map[string]any{"runId": classifyRun, "accountId": "0a000000-0000-0000-0000-0000000000ff", "options": map[string]any{}, "rows": rows})
-	if status == 200 {
-		t.Fatalf("unknown account answered: %v", env)
+	// the public API answers not-found as a handled 400, never a real 404
+	if status != 400 || env["message"] != "Account not found" || env["code"] != float64(0) {
+		t.Fatalf("unknown account: %d %v", status, env)
 	}
 }
