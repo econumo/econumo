@@ -2,6 +2,7 @@ package repo_test
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
 
@@ -433,7 +434,7 @@ func TestUpdateDestinationData_GivesUpAfterThreeTries(t *testing.T) {
 	calls := 0
 	updated, err := e.dest.UpdateDestinationData(ctx, d.ID, func(cur model.DestinationData, _ bool) (model.DestinationData, *string, bool) {
 		calls++
-		e.setRawData(t, d.ID, `{"sessionId":"s","failures":`+string(rune('0'+calls))+`}`)
+		e.setRawData(t, d.ID, `{"sessionId":"s","failures":`+strconv.Itoa(calls)+`}`)
 		cur.Expired = true
 		return cur, nil, true
 	})

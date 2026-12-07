@@ -652,7 +652,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	webPushClient := seams.WebPush
 	// ECONUMO_URL is the VAPID subject; config requires it with a key.
 	if webPushClient == nil && cfg.Notify.WebPush() && !cfg.Desktop() && cfg.AppURL != "" {
-		webPushClient = webpush.New(webpush.NewSigner(cfg.Notify.WebPushKey, cfg.AppURL, clk.Now), clk.Now)
+		webPushClient = webpush.New(webpush.NewSigner(webPushKey, cfg.AppURL, clk.Now), clk.Now)
 	}
 	notificationNames := NewNotificationNames(payeeRepo, categoryRepo, accountRepo, accountSvc)
 	notificationSvc := appnotification.NewService(appnotification.Deps{

@@ -6,15 +6,11 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/i18n"
+	"github.com/econumo/econumo/internal/infra/webpush"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-const (
-	maxPushPayload = 3000
-	// A push service keeps a message for at least this long or it is not
-	// worth sending.
-	minPushTTL = 60
-)
+const maxPushPayload = 3000
 
 var errPushTooLarge = errors.New("push payload over the size limit")
 
@@ -61,5 +57,5 @@ func encodePush(c PushContent) ([]byte, error) {
 // minimum worth sending.
 func pushTTL(now, deadline time.Time) (int, bool) {
 	secs := int(deadline.Sub(now) / time.Second)
-	return secs, secs >= minPushTTL
+	return secs, secs >= webpush.MinTTL
 }

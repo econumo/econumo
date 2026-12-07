@@ -173,7 +173,7 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance strin
 	case sendErr == nil:
 		sentAt := now
 		o.d.Status, o.d.SentAt, o.d.ErrorKind = model.DeliverySent, &sentAt, ""
-		if job.r.Provider == model.ProviderWebPush && job.r.Data.Failures > 0 {
+		if job.r.Provider == model.ProviderWebPush {
 			o.effect = effectResetFailures
 		}
 	case errors.As(sendErr, &retryAfter):

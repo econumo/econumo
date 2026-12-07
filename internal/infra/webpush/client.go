@@ -16,8 +16,10 @@ import (
 
 const (
 	clientTimeout = 15 * time.Second
-	minTTL        = 60
-	maxDrain      = 4 << 10
+	// MinTTL is the fewest seconds of TTL a push is sent with; below it the
+	// message is not worth sending.
+	MinTTL   = 60
+	maxDrain = 4 << 10
 
 	maxRetryAfterSecs = 7 * 24 * 3600
 )
@@ -104,7 +106,7 @@ func (c *client) Send(ctx context.Context, m Message) error {
 		c.cfg.beforeDo()
 	}
 	ttl := int64(m.Deadline.Sub(c.now()) / time.Second)
-	if ttl < minTTL {
+	if ttl < MinTTL {
 		return ErrNotAttempted
 	}
 
