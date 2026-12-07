@@ -1,6 +1,6 @@
 # Idempotency-Key on every create; retire operation_requests_ids (#461) — design
 
-Status: design, round 6 (after Codex review rounds 1-5). Frontend and backend always ship together. Issue: econumo/econumo#461.
+Status: design, round 7 (after Codex review rounds 1-6). Frontend and backend always ship together. Issue: econumo/econumo#461.
 
 ## Goal
 
@@ -106,6 +106,13 @@ Stop forwarding `req.Id`; `refusePostOfCompleted` becomes `errCompleted()`. A re
 that completed a series is answered 409 by the middleware before the handler. A fresh key against
 a completed series still gets `recurring.completed`.
 
+Precedence when the caller sends `expectedNextPaymentAt`: a value different from the stored
+date answers `recurring.occurrence_moved` even when the series is completed (the final payment's
+stale second tap is "already done", not an error); a completed series whose stored date still
+matches answers `recurring.completed`. The refusal is a field error keyed `expectedNextPaymentAt`
+in the envelope's `errors` map (the frozen envelope has no string code; the field key is how the
+SPA tells it from other 400s).
+
 Occurrence check (compare-and-set): `post-recurring-transaction` and `skip-recurring-transaction`
 take an optional `expectedNextPaymentAt` (`Y-m-d H:i:s`, the occurrence the caller shows). Under
 the template row lock, a value that differs from the stored `nextPaymentAt` refuses the whole
@@ -138,10 +145,21 @@ ids above in this PR.
 Each site in the reuse table gets a stable `idempotencyKey` for the life of the form/pending
 operation (`writeConfig({ idempotencyKey })`), and treats a 409 replay as success:
 - recurring create / post-recurring (dialog) / import-queued-event: a key is bound to an immutable
-  copy of the payload first sent under it. The key is **unresolved** while no answer has settled
-  it (network error, timeout, 5xx); any other answer resolves it (2xx, 409 replay, or a 4xx
-  refusal, after which the server has released the key and the next Save mints a new key with the
-  current payload). Rules:
+  copy of the payload first sent under it. After an attempt with no settled answer the key is
+  **unresolved**. Answers:
+  - no answer, 5xx (an overlapping duplicate loses the key's unique insert with a 500 and writes
+    nothing), or a refusal issued before the key lookup (401, 402 read-only, 429): the key stays
+    unresolved;
+  - 2xx or 409 replay: resolved, see below;
+  - a refusal from the handler (400/403/404 envelope, issued after the lookup) under an
+    unresolved key: an overlapping first attempt may have committed while this one waited on a
+    lock (`import.link_not_queued`, `recurring.occurrence_moved`), so the SPA confirms it with
+    ONE automatic resend of the frozen payload under the same key. A 409 then resolves as a
+    replay; the same refusal again is genuine: resolved as a refusal, shown as today, and the next
+    Save mints a new key with the current payload. A refusal of a key's first ever attempt is
+    resolved at once.
+  The unresolved state lives as long as the form; a form closed by navigation loses it (accepted
+  risk below). Rules:
   - a retry under an unresolved key always sends the frozen first payload, never the edited form;
   - on its 2xx or 409 replay, if the form still equals the frozen payload → success;
   - otherwise the frozen payload is what was saved, not the edit. The SPA never writes the edit
@@ -203,7 +221,9 @@ onboarding wording, recurring "idempotent on the client transaction id"), regres
 - link-account / retry-event / reimport-link with a key: replay → 409 with no child resource.
 - SPA: no answer, edit, Save → the frozen payload is re-sent; on 200 or 409 the saved entity
   reopens with the edit pending, nothing else written; a handler 4xx refusal → next Save uses a new
-  key and the edited payload; 402 after a lost answer keeps the key; quick Post tapped twice, or
+  key and the edited payload; 402 after a lost answer keeps the key; a handler refusal
+  under an unresolved key triggers one same-key resend (409 → replay path); final-payment stale tap
+  → `occurrence_moved` (field `expectedNextPaymentAt`), not `recurring.completed`; quick Post tapped twice, or
   from Account then Inbox, or after a reload on a stale cache → one transaction, the second read
   as done via `occurrence_moved` or the replay.
 - comments: replay → 409 with the comment id; legacy foreign body id ignored.
@@ -239,5 +259,10 @@ booting the preceding guard-free binary on the dropped schema on both engines; `
 refusing a mismatched migration set, then importing a migrated copy.
 
 ## Accepted risks
+
+- A form's unresolved key does not outlive the form: a session expiring mid-save (the 401
+  redirects to sign-in) or a page reload, followed by a fresh Save of the same form, can duplicate
+  a recurring template or a comment whose first save had landed. Recurring posts and queued
+  imports stay safe through the occurrence check and the link lock.
 
 - A cross-origin client older than v1.8.0 fails CORS preflight (decision 7).
