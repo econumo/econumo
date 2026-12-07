@@ -383,6 +383,61 @@ describe('useClassify', () => {
     }
   })
 
+  it('paused, the chunks still queued are not sent; they go under the same run once back', async () => {
+    const lines = Array.from({ length: 501 }, (_, i) => `2026-01-02,-1.00,Shop ${i},m`).join('\n')
+    const file = parseCsvText(`Date,Amount,Details,Memo\n${lines}\n`)
+    const releases: (() => void)[] = []
+    const seen = recordRequests((req) => new Promise((resolve) => releases.push(() => resolve(ok(resultOf(req))))))
+    const hook = render({ file })
+    await waitFor(() => expect(seen).toHaveLength(1))
+    hook.update({ paused: true })
+    act(() => releases[0]())
+    await waitFor(() => expect(hook.result.current.data?.byKey.size).toBe(500))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(seen).toHaveLength(1)
+    hook.update({ paused: false })
+    await waitFor(() => expect(seen).toHaveLength(2))
+    expect(seen[1].rows.map((r) => r.text)).toEqual(['Shop 500'])
+    expect(seen[1].runId).toBe(seen[0].runId)
+    act(() => releases[1]())
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+  })
+
+  it('a request lost while paused (offline) is no failure and is asked again once back', async () => {
+    let n = 0
+    let fail: () => void = () => {}
+    const seen = recordRequests((req) => {
+      n++
+      if (n === 1) return new Promise((resolve) => (fail = () => resolve(HttpResponse.error())))
+      return ok(resultOf(req))
+    })
+    const hook = render()
+    await waitFor(() => expect(seen).toHaveLength(1))
+    hook.update({ paused: true })
+    act(() => fail())
+    await new Promise((r) => setTimeout(r, 30))
+    expect(hook.result.current.status).not.toBe('failed')
+    hook.update({ paused: false })
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    expect(seen).toHaveLength(2)
+  })
+
+  it('no file (the wizard closed) stops the request in flight', async () => {
+    let aborted = false
+    server.use(
+      http.post('*/api/v1/import/classify-rows', async ({ request }) => {
+        request.signal.addEventListener('abort', () => (aborted = true))
+        await delay('infinite')
+        return HttpResponse.json({})
+      }),
+    )
+    const hook = render()
+    await waitFor(() => expect(hook.result.current.status).toBe('loading'))
+    await new Promise((r) => setTimeout(r, 30))
+    hook.update({ file: null })
+    await waitFor(() => expect(aborted).toBe(true))
+  })
+
   it('leaving Check mid-run and coming back starts no new run', async () => {
     let release: () => void = () => {}
     const seen = recordRequests((req) => new Promise((resolve) => (release = () => resolve(ok(resultOf(req))))))

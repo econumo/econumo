@@ -538,6 +538,32 @@ const toCheckWithNewAccount = async (user: ReturnType<typeof userEvent.setup>) =
   await user.click(screen.getByRole('button', { name: /^Check/ }))
 }
 
+it('closing the wizard stops the classification it sent', async () => {
+  withAi(BANK_ROLES)
+  let aborted = false
+  let sent = 0
+  server.use(
+    http.post('*/api/v1/import/classify-rows', async ({ request }) => {
+      sent++
+      request.signal.addEventListener('abort', () => (aborted = true))
+      await delay('infinite')
+      return HttpResponse.json({})
+    }),
+  )
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const tree = (open: boolean) => (
+    <QueryClientProvider client={queryClient}>
+      <ImportWizard open={open} onClose={() => {}} onComplete={vi.fn()} initialFile={csv(BANK)} />
+    </QueryClientProvider>
+  )
+  const { rerender } = render(tree(true))
+  const user = userEvent.setup()
+  await toCheckWithNewAccount(user)
+  await waitFor(() => expect(sent).toBe(1))
+  rerender(tree(false))
+  await waitFor(() => expect(aborted).toBe(true))
+})
+
 // the server invents a folder only for a user who has none and refuses a blank one otherwise
 it('a new account goes into the user’s first folder and the rows into the account the server made', async () => {
   withAi(BANK_ROLES)

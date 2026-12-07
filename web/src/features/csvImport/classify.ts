@@ -111,7 +111,7 @@ export function splitChunks(base: Omit<ClassifyRowsRequestDto, 'rows'>, inputs: 
   return chunks
 }
 
-const SKIPPED_ORDER: ClassifyAiSkipped[] = ['failed', 'limited', 'off']
+const SKIPPED_ORDER: ClassifyAiSkipped[] = ['failed', 'limited']
 
 /** one classification of a file sent in chunks (added to `earlier`, the answers its run already
     has): the AI counts as skipped for the whole file by the worst reason any chunk gave. `fresh`:
@@ -120,10 +120,12 @@ export function mergeClassifications(results: ClassifyRowsResultDto[], earlier?:
   const byKey = new Map(earlier?.byKey)
   for (const result of results) for (const row of result.rows) byKey.set(row.key, { ...row, labels: row.labels ?? [] })
   const notices = fresh ? undefined : earlier
-  const skipped = [notices?.aiSkipped, ...results.map((r) => r.aiSkipped)]
+  const skipped = [...(notices ? [notices.aiSkipped] : []), ...results.map((r) => r.aiSkipped)]
   return {
     byKey,
-    aiSkipped: SKIPPED_ORDER.find((reason) => skipped.includes(reason)) ?? '',
+    // "off" (the server not using the AI) holds for the file only when every answer said so: a later
+    // re-ask turned off must not undo the AI answers the rows already have
+    aiSkipped: SKIPPED_ORDER.find((reason) => skipped.includes(reason)) ?? (skipped.length > 0 && skipped.every((r) => r === 'off') ? 'off' : ''),
     aiCapped: results.reduce((sum, r) => sum + r.aiCapped, notices?.aiCapped ?? 0),
     canCreate: results.every((r) => r.canCreate) && (earlier ? earlier.canCreate : results.length > 0),
   }

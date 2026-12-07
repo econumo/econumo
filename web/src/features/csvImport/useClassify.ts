@@ -98,8 +98,8 @@ export function useClassify(
   const ans = sameBase(answered, base) ? answered : null
   const pending = useMemo(() => rows.filter((row) => ans?.inputs.get(row.key) !== inputs.get(row.key)), [rows, inputs, ans])
   const delta = useMemo(() => JSON.stringify(pending), [pending])
-  const latest = useRef({ base, pending, inputs, chunks, delta, failure })
-  latest.current = { base, pending, inputs, chunks, delta, failure }
+  const latest = useRef({ base, pending, inputs, chunks, delta, failure, paused })
+  latest.current = { base, pending, inputs, chunks, delta, failure, paused }
   const running = useRef<InFlight | null>(null)
   const runIdOf = useRef<(Base & { runId: string }) | null>(null)
 
@@ -133,25 +133,36 @@ export function useClassify(
     setInFlight(flight)
     const go = async () => {
       const results: ClassifyRowsResultDto[] = []
+      // the rows of the requests that came back, as sent
+      const landed = new Map<string, string>()
       try {
         for (const request of requests) {
-          results.push(await classifyRows(request, { signal: controller.signal }))
+          // Check left or the connection lost: the chunks still queued wait for the next run; what came back stays
+          if (latest.current.paused) break
+          const result = await classifyRows(request, { signal: controller.signal })
           if (controller.signal.aborted) return
+          results.push(result)
+          for (const row of request.rows) landed.set(row.key, sent.get(row.key) ?? '')
           setInFlight((cur) => (cur?.controller === controller ? { ...cur, done: results.length } : cur))
         }
       } catch {
+        if (controller.signal.aborted) return
         // under the rows as they are now: a row fixed meanwhile must not leave Check waiting for a run that ended
-        if (!controller.signal.aborted) setFailure({ ...target, delta: latest.current.delta })
-        return
+        if (!latest.current.paused) {
+          setFailure({ ...target, delta: latest.current.delta })
+          return
+        }
+        // a request lost to going offline is no failure: it is asked again once back online
       } finally {
         if (running.current?.controller === controller) running.current = null
         setInFlight((cur) => (cur?.controller === controller ? null : cur))
       }
+      if (results.length === 0) return
       setAnswered((prev) => {
         const earlier = sameBase(prev, target) ? prev : null
         // every row asked again: the notices are this answer's alone, not added to the earlier ones
-        const fresh = earlier !== null && [...earlier.inputs.keys()].every((key) => sent.has(key))
-        return { ...target, runId, inputs: new Map([...(earlier?.inputs ?? []), ...sent]), data: mergeClassifications(results, earlier?.data, fresh) }
+        const fresh = earlier !== null && [...earlier.inputs.keys()].every((key) => landed.has(key))
+        return { ...target, runId, inputs: new Map([...(earlier?.inputs ?? []), ...landed]), data: mergeClassifications(results, earlier?.data, fresh) }
       })
     }
     void go()

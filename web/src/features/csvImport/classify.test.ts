@@ -146,8 +146,17 @@ describe('mergeClassifications', () => {
     expect([...merged.byKey.keys()]).toEqual(['0', '1'])
     expect(merged.byKey.get('1')?.labels).toEqual([])
     expect(merged).toMatchObject({ aiCapped: 5, aiSkipped: 'failed', canCreate: false })
-    expect(mergeClassifications([result({}), result({ aiSkipped: 'off' })]).aiSkipped).toBe('off')
+    // "off" holds for the file only when every answer says so
+    expect(mergeClassifications([result({ aiSkipped: 'off' }), result({ aiSkipped: 'off' })]).aiSkipped).toBe('off')
+    expect(mergeClassifications([result({}), result({ aiSkipped: 'off' })]).aiSkipped).toBe('')
     expect(mergeClassifications([result({})]).aiSkipped).toBe('')
+  })
+
+  it('a re-ask answered "off" keeps the run’s earlier AI answers in play', () => {
+    const earlier = mergeClassifications([result({})])
+    expect(mergeClassifications([result({ aiSkipped: 'off' })], earlier).aiSkipped).toBe('')
+    const allOff = mergeClassifications([result({ aiSkipped: 'off' })])
+    expect(mergeClassifications([result({ aiSkipped: 'off' })], allOff).aiSkipped).toBe('off')
   })
 })
 
