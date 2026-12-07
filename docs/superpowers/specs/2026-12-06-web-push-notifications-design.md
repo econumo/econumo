@@ -371,10 +371,13 @@ with its own settings entry and routes; the pairing routes
     `failures` and `inactiveSince` reset), same id; otherwise the old row of
     that endpoint (if any) and the `replaces` device are removed and a new one
     inserted (cap applied after the removals).
-  The new row is INSERTED FIRST (`ON CONFLICT DO NOTHING RETURNING id`); only
-  when it returned an id are the old row, `replaces` and a cap victim
-  removed. Zero rows (another user's enrollment won the endpoint between the
-  check and the insert) rolls the transaction back and answers `taken`. The
+  Order inside the transaction: if this user already holds the endpoint
+  (read under the user row lock), that row is deleted first; then the new row
+  is inserted (`ON CONFLICT DO NOTHING RETURNING id`); only when it returned
+  an id are `replaces` and a cap victim removed. Zero rows (another user's
+  enrollment won the endpoint between the check and the insert) rolls the
+  whole transaction back, the caller's own old row included, and answers
+  `taken`. The
   new or kept device id is recorded as the request's idempotency resource,
   so a replay (HTTP 409 with `resourceId`, the existing mechanism) tells the
   SPA its device id; a replay with no `resourceId` (a non-`ok` result whose
@@ -424,8 +427,10 @@ Settings -> Profile -> Notifications
   then `pushManager.subscribe({userVisibleOnly: true, applicationServerKey:
   publicKey})`, then `add-channel-device` (with this device's App lock state
   as `hideDetails`). Permission denied: the row explains how to allow
-  notifications in the browser settings. "Turn off": unsubscribe the browser,
-  then `remove-channel-device`.
+  notifications in the browser settings. "Turn off": record the device as
+  turned off locally (the remembered device becomes a pending removal, so
+  Subscription health never re-enrolls it), unsubscribe the browser, then
+  `remove-channel-device`; health retries a pending removal until it lands.
 - Unsupported: on iOS outside the Home Screen app, "Add Econumo to your Home
   Screen to get notifications on this iPhone" (detection from
   `lib/platform.ts` / the install prompt); elsewhere "This browser can't show
@@ -439,7 +444,9 @@ Settings -> Profile -> Notifications
 
 On a device where push is turned on for the signed-in user:
 
-- App lock turned ON: before reporting success, unsubscribe the browser's
+- App lock turned ON (whether or not the server currently offers push, as
+  long as a remembered or pending enrollment exists for this user): before
+  reporting success, unsubscribe the browser's
   subscription (local, works offline) and close this app's displayed
   notifications (`registration.getNotifications()`); then, in the background,
   subscribe afresh and `add-channel-device` with `hideDetails: true` and
@@ -448,15 +455,25 @@ On a device where push is turned on for the signed-in user:
 - App lock turned OFF: `update-channel-device` with `hideDetails: false`
   (best effort; Subscription health retries).
 
-### Sign-out
+### Sign-out and switching users
 
-Explicit sign-out and a forced 401 logout (which may come from a server-side
-failure while the session is still alive), before the rest of the flow:
-unsubscribe the browser's push subscription if it is the remembered one for
-this user (local, works offline) and close this app's displayed
-notifications. Explicit sign-out then also calls `remove-channel-device` for
-the remembered device (best effort, never blocks) and forgets it; a forced
-logout keeps the remembered device, so signing in again repairs it (rule 3).
+"Local cleanup" for a user means: unsubscribe the browser's push
+subscription if its endpoint hash matches that user's remembered or pending
+enrollment (local, works offline), and close this app's displayed
+notifications.
+
+- Explicit sign-out: local cleanup, then `remove-channel-device` for the
+  remembered device (best effort, never blocks), forget it, then the existing
+  flow.
+- Forced 401 logout (which may come from a server-side failure while the
+  session is still alive): the interceptor clears the token only when the
+  401 answered the CURRENT token (a late 401 for an earlier session changes
+  nothing), and queues local cleanup without awaiting it, so it never waits
+  on a push operation holding the lock. The remembered device is kept;
+  signing in again repairs it (rule 3).
+- The stored token replaced by one of a DIFFERENT user without a sign-out (a
+  sign-in tab, an OAuth callback): local cleanup for the previous user runs
+  before the new token is used for push.
 
 ### Scope
 
@@ -466,9 +483,12 @@ two servers. All push operations (turn on/off, App lock changes, sign-out
 cleanup, Subscription health) run under one Web Lock (`econumo-push`) and,
 after every await, stop if the signed-in session token changed, so a late
 response never touches the subscription of the next session or user. Before
-the first `add-channel-device` the SPA stores its `Idempotency-Key` in
-localStorage and reuses it on a retry after a restart; a 409 replay's
-`resourceId` is adopted only once fresh settings list it.
+every `add-channel-device` the SPA stores a pending enrollment
+`{endpointHash, replaces, idempotencyKey}` in localStorage (keyed by backend
+and user); Subscription health finishes a pending enrollment first (same key;
+a 409 replay's `resourceId` is adopted only once fresh settings list it),
+and local cleanup treats it like a remembered device. Network calls inside a
+push operation never hold up the 401 interceptor (above).
 
 ### Subscription health (after sign-in/app start, and on opening Settings)
 
@@ -478,8 +498,9 @@ localStorage keyed by backend and user, `{deviceId, endpointHash}` after a
 successful add (`endpointHash` a local SHA-256 of the endpoint, never sent).
 
 1. No remembered device: nothing; an explicit opt-in is required. A browser
-   subscription without a remembered device is left alone (it may belong to
-   another user of this browser) and is reused if this user turns push on.
+   subscription matching another user's remembered or pending enrollment on
+   this backend is unsubscribed (that user is not signed in here); any other
+   is left alone and reused if this user turns push on.
 2. Remembered device not listed: it was removed (another device, the cap, the
    sweep, a reclaim). Forget it; unsubscribe the browser only if its endpoint
    hash equals the remembered one.
@@ -509,6 +530,19 @@ it shows a card "Get warnings on this device" with [Turn on] and [Not now]:
 The first time the card is displayed the device is marked offered: it may stay
 visible until the user leaves that page, then never returns (the settings row
 remains).
+
+## Accepted edge cases (from review)
+
+- A push the worker is already handling at the instant App lock is turned on
+  or the user signs out may still show (milliseconds; every later one cannot
+  arrive).
+- A detailed notification left on screen across a user switch opens its
+  account URL; the new user gets the app's not-found page for it.
+- A `403` caused by our own VAPID token marks every device for repair; repair
+  is a harmless resubscription, and the state makes the fault visible.
+- An expired push shows the generic fallback, possibly outside the window.
+- A warning promoted while a device is being re-enrolled may miss that
+  device's copy; the warning stays in the Inbox.
 
 ## Analytics
 
