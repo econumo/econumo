@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/ai"
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -38,9 +39,14 @@ func TestCountClassifyRun_Budgets(t *testing.T) {
 	if l.reserve != 1 {
 		t.Fatalf("within the merchant budget: reserve %d", l.reserve)
 	}
+	memo := s.classifyMemo(caller, run, caller, model.ClassifyOptions{AICategories: true}, true)
+	s.rememberClassify(caller, run, memo, []*classifyGroup{{memoKey: "k", answered: true, categorySettled: true}}, map[bool][]string{false: {"Health"}})
 	count(1)
 	if l.reserve != 2 {
 		t.Fatalf("over the merchant budget: reserve %d, want a new count", l.reserve)
+	}
+	if kept := s.classifyMemo(caller, run, caller, model.ClassifyOptions{AICategories: true}, true); len(kept.answers) != 1 || len(kept.coined[false]) != 1 {
+		t.Fatalf("a recount dropped what the run settled: %+v", kept)
 	}
 	clk.t = clk.t.Add(classifyRunTTL)
 	count(1)

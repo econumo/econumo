@@ -845,7 +845,8 @@ func TestClassify_AIFailureKeepsRules(t *testing.T) {
 	}
 
 	f.errAt = map[int]error{len(f.calls): context.DeadlineExceeded}
-	res = classifyWith(t, h, userA, nil, aiCategories, expenseRow("0", "Blue Bottle"), expenseRow("1", "PHILZ"))
+	// a new run: the first run's chunks would reuse PHILZ's answer
+	res = classifyRun(t, h, userA, nil, "0b000000-0000-0000-0000-000000000009", aiCategories, expenseRow("0", "Blue Bottle"), expenseRow("1", "PHILZ"))
 	if res.AISkipped != "failed" || res.Rows[0].Category == nil || res.Rows[1].Category != nil {
 		t.Errorf("timeout: %+v", res)
 	}
@@ -925,7 +926,7 @@ func TestClassify_NoRowTextInLogs(t *testing.T) {
 	logs := captureLog(t)
 	classifyWith(t, h, userA, nil, aiAll, expenseRow("0", "PHILZ CARD 12.50"), incomeRow("1", "ACME PAYROLL"))
 	f.errAt = map[int]error{len(f.calls): &ai.HTTPError{StatusCode: 502, Dialect: "openai"}}
-	classifyWith(t, h, userA, nil, aiAll, expenseRow("0", "PHILZ CARD 12.50"))
+	classifyRun(t, h, userA, nil, "0b000000-0000-0000-0000-000000000009", aiAll, expenseRow("0", "PHILZ CARD 12.50"))
 	out := logs.String()
 	if !strings.Contains(out, "ai reply named unknown keys") || !strings.Contains(out, "import classify failed") {
 		t.Fatalf("log = %s", out)
@@ -1033,5 +1034,101 @@ func TestClassify_PayeeCellIsMerchantTextOnlyWhenMatchingPayees(t *testing.T) {
 	classifyWith(t, h, userA, nil, model.ClassifyOptions{AICategories: true, AIPayees: true}, row)
 	if len(f.calls) != 2 || !strings.Contains(f.calls[1].user, `"text":"My Favourite Cafe"`) || strings.Contains(f.calls[1].user, "PHILZ") {
 		t.Fatalf("matching payees: %+v", f.calls[1])
+	}
+}
+
+func TestClassify_RunChunksReuseAnswersAndNewNames(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	seedVocab(h, userA)
+	f.answers["expense:Shop A"] = fileAns{newCat: "Health"}
+	f.answers["expense:Starbucks"] = fileAns{cat: "Coffee", merchants: []string{"Starbucks"}, wellKnown: true}
+	f.answers["expense:Shop B"] = fileAns{newCat: "health"}
+	first := classifyWith(t, h, userA, nil, aiAll, expenseRow("0", "Shop A"), expenseRow("1", "Starbucks"))
+	if c := first.Rows[0].Category; c == nil || c.Name != "Health" || !c.IsNew {
+		t.Fatalf("chunk 1 = %+v", c)
+	}
+	second := classifyWith(t, h, userA, nil, aiAll, expenseRow("2", "STARBUCKS"), expenseRow("3", "Shop B"))
+	chats := f.chats()
+	if len(chats) != 2 {
+		t.Fatalf("chat calls = %d, want one per chunk", len(chats))
+	}
+	if strings.Contains(strings.ToLower(chats[1].user), "starbucks") {
+		t.Errorf("chunk 2 asked again about a merchant chunk 1 answered: %s", chats[1].user)
+	}
+	if !strings.Contains(chats[1].user, `{"key":"n1","name":"Health"}`) {
+		t.Errorf("chunk 2 is not offered chunk 1's new name: %s", chats[1].user)
+	}
+	if c := second.Rows[0].Category; c == nil || c.Name != "Coffee" || c.By != "ai" {
+		t.Errorf("reused category = %+v", c)
+	}
+	if p := second.Rows[0].Payee; p == nil || p.Name != "Starbucks" || !p.IsNew {
+		t.Errorf("reused payee = %+v", p)
+	}
+	if c := second.Rows[1].Category; c == nil || c.Name != "Health" || !c.IsNew {
+		t.Errorf("chunk 2's new name = %+v, want chunk 1's spelling", c)
+	}
+
+	// everything already answered: no provider call, no count
+	before := len(f.calls)
+	again := classifyWith(t, h, userA, nil, aiAll, expenseRow("4", "Shop A"))
+	if len(f.calls) != before || again.AISkipped != "" || again.Rows[0].Category == nil || again.Rows[0].Category.Name != "Health" {
+		t.Errorf("fully answered chunk: calls %d→%d, %+v", before, len(f.calls), again.Rows[0])
+	}
+}
+
+func TestClassify_RunMemoHoldsOnlyForItsContext(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	seedVocab(h, userA)
+	f.answers["expense:Starbucks"] = fileAns{cat: "Coffee", merchants: []string{"Starbucks"}, wellKnown: true}
+	classifyWith(t, h, userA, nil, aiAll, expenseRow("0", "Starbucks"))
+	classifyWith(t, h, userA, nil, aiCategories, expenseRow("1", "Starbucks"))
+	if n := len(f.chats()); n != 2 {
+		t.Errorf("other options reused the run's answers: chat calls %d", n)
+	}
+}
+
+func TestClassify_RunAnswerWithoutCategoriesIsAskedAgainForOne(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	v := seedVocab(h, userA)
+	// chunk 1: the rule fills the category, so only the payee is asked
+	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchField: "payee", MatchValue: "card", CategoryID: v.coffee})
+	f.answers["expense:Starbucks"] = fileAns{cat: "Coffee", merchants: []string{"Starbucks"}}
+	opts := model.ClassifyOptions{AICategories: true, AIPayees: true}
+	payee := func(key, cell string) model.ClassifyRowInput {
+		r := expenseRow(key, "x")
+		r.Payee = strp(cell)
+		return r
+	}
+	classifyWith(t, h, userA, nil, opts, payee("0", "Starbucks card"))
+	if strings.Contains(f.chats()[0].user, `"Coffee"`) {
+		t.Fatalf("chunk 1 listed categories: %s", f.chats()[0].user)
+	}
+	res := classifyWith(t, h, userA, nil, opts, payee("1", "Starbucks"))
+	if n := len(f.chats()); n != 2 {
+		t.Fatalf("chat calls = %d, want the category asked", n)
+	}
+	if c := res.Rows[0].Category; c == nil || c.Name != "Coffee" {
+		t.Errorf("category = %+v", c)
+	}
+}
+
+func TestClassify_NothingToPickAsksNothing(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	f.answers["expense:Starbucks"] = fileAns{newCat: "Coffee", merchants: []string{"Starbucks"}, wellKnown: true}
+	res := classifyWith(t, h, userA, nil, aiCategories, expenseRow("0", "Starbucks"))
+	if len(f.calls) != 0 || res.Rows[0].Category != nil {
+		t.Fatalf("no categories, none new allowed: calls %d, %+v", len(f.calls), res.Rows[0].Category)
+	}
+	res = classifyRun(t, h, userA, nil, "0b000000-0000-0000-0000-000000000009", model.ClassifyOptions{AICategories: true, AIPayees: true, NewPayees: true}, expenseRow("0", "Starbucks"))
+	chats := f.chats()
+	if len(chats) != 1 || !strings.Contains(chats[0].user, `"categories":[]`) {
+		t.Fatalf("payees still need the merchant names: %+v", chats)
+	}
+	if res.Rows[0].Category != nil || res.Rows[0].Payee == nil || res.Rows[0].Payee.Name != "Starbucks" {
+		t.Errorf("row = %+v", res.Rows[0])
+	}
+	res = classifyRun(t, h, userA, nil, "0b000000-0000-0000-0000-00000000000a", model.ClassifyOptions{AICategories: true, NewCategories: true}, expenseRow("0", "Starbucks"))
+	if c := res.Rows[0].Category; c == nil || c.Name != "Coffee" || !c.IsNew {
+		t.Errorf("with new names allowed the AI is asked: %+v", c)
 	}
 }
