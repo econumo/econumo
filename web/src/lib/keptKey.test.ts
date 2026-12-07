@@ -199,3 +199,9 @@ it('classify reads the status only', () => {
   expect(classify(err())).toBe('unsettled')
   expect(classify(new Error('boom'))).toBe('unsettled')
 })
+
+it('a replay is noted once per key', () => {
+  const kk = new KeptKey()
+  expect(kk.noteReplay()).toBe(true)
+  expect(kk.noteReplay()).toBe(false)
+})

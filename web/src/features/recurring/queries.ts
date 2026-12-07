@@ -5,9 +5,7 @@ import type { Id } from '@/api/types'
 import type { TransactionDto } from '@/api/dto/transaction'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { isAxiosError } from 'axios'
-import { toast } from 'sonner'
-import { apiErrorMessage, apiFieldErrors, toastRefusal } from '@/lib/apiError'
+import { apiFieldErrors, toastRefusal, toastWriteError } from '@/lib/apiError'
 import { invalidateAfterWrite } from '@/lib/appQueryClient'
 import { classify } from '@/lib/keptKey'
 import { beginLocalWrite, noteOwnWrite, patchTransactions } from '@/features/transactions/revisionTracking'
@@ -129,8 +127,8 @@ export function useCreateRecurring() {
     onError: (err) => {
       if (classify(err) === 'replay') {
         refreshAfterHandledRejection(queryClient, invalidateAfterRecurringWrite)
-      } else if (isAxiosError(err) && !err.response) {
-        toast.error(apiErrorMessage(err), { id: 'no-response' })
+      } else if (classify(err) === 'unsettled') {
+        toastWriteError(err)
       }
     },
   })

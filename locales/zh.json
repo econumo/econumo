@@ -147,7 +147,8 @@
     },
     "earlier_save": {
       "reopened": "之前的保存已成功。请检查您最近的更改，然后再次保存。",
-      "unavailable": "之前的保存已成功，但该项目已不可用。"
+      "unavailable": "之前的保存已成功，但该项目已不可用。",
+      "other_user": "已有其他账户登录，因此无法在此保存此表单。"
     },
     "update": {
       "notice": "Econumo {version} 已发布",

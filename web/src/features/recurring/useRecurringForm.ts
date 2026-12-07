@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo } from 'react'
+import { useTrackedForm } from '@/lib/useTrackedForm'
 import { v7 as uuidv7 } from 'uuid'
 import type { AccountDto } from '@/api/dto/account'
 import type { CreateRecurringDto, RecurringSchedule } from '@/api/dto/recurring'
@@ -163,32 +164,8 @@ export function buildRecurringPayload(form: RecurringFormState): CreateRecurring
 
 export type RecurringField = keyof RecurringFormState
 
-const sameField = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-
-/**
- * `edit` is for user actions: it names the fields the action's own control
- * edits, and `onEdit` hears each of them that changed. Values the action
- * derives (a schedule change re-deriving the next payment) are not named.
- * `patch` is for automatic changes and reports nothing. `current` reads the
- * latest state, ahead of a re-render.
- */
 export function useRecurringForm(params: OpenRecurringParams, accounts: AccountDto[], onEdit?: (field: RecurringField) => void) {
-  const [form, setForm] = useState<RecurringFormState>(() => ({ ...initialRecurringFormState(params, accounts), ...params.overlay }))
-  const latest = useRef(form)
-  const apply = (next: RecurringFormState) => {
-    latest.current = next
-    setForm(next)
-  }
-  const patch = (partial: Partial<RecurringFormState>) => apply({ ...latest.current, ...partial })
-  const edit = (change: Partial<RecurringFormState> | ((prev: RecurringFormState) => Partial<RecurringFormState>), fields: RecurringField[]) => {
-    const prev = latest.current
-    const next = { ...prev, ...(typeof change === 'function' ? change(prev) : change) }
-    for (const field of fields) {
-      if (!sameField(prev[field], next[field])) onEdit?.(field)
-    }
-    apply(next)
-  }
-  const current = () => latest.current
+  const { form, patch, edit, current } = useTrackedForm<RecurringFormState>(() => ({ ...initialRecurringFormState(params, accounts), ...params.overlay }), onEdit)
 
   const account = useMemo(() => accounts.find((a) => a.id === form.accountId), [accounts, form.accountId])
   const accountRecipient = useMemo(() => accounts.find((a) => a.id === form.accountRecipientId), [accounts, form.accountRecipientId])

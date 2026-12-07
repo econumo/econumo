@@ -147,7 +147,8 @@
     },
     "earlier_save": {
       "reopened": "Un salvataggio precedente è andato a buon fine. Controlla le ultime modifiche e salva di nuovo.",
-      "unavailable": "Un salvataggio precedente è andato a buon fine, ma l’elemento non è più disponibile."
+      "unavailable": "Un salvataggio precedente è andato a buon fine, ma l’elemento non è più disponibile.",
+      "other_user": "È stato effettuato l'accesso con un altro account, quindi questo modulo non può essere salvato qui."
     },
     "update": {
       "notice": "È disponibile Econumo {version}",

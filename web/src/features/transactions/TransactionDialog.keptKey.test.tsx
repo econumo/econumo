@@ -11,8 +11,16 @@ import { coreHandlers, fixtureAccounts, fixtureCategories, fixtureFolders, fixtu
 import { queryKeys } from '@/app/queryKeys'
 import { useUiStore, type ImportQueuedPrefill } from '@/app/uiStore'
 import { setToken } from '@/lib/storage'
+import { METRICS, trackEvent } from '@/lib/metrics'
 import type { RecurringDto } from '@/api/dto/recurring'
 import { TransactionDialog } from './TransactionDialog'
+
+vi.mock('@/lib/metrics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/metrics')>()),
+  trackEvent: vi.fn(),
+}))
+
+const importsCounted = () => vi.mocked(trackEvent).mock.calls.filter(([event]) => event === METRICS.IMPORT_QUEUE_IMPORT).length
 
 function mockMatchMedia() {
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({
@@ -178,6 +186,8 @@ const reopenedToast = 'An earlier save went through. Check your latest changes a
 const retryToast = 'Something went wrong. Please try again.'
 // the lost answer's own no-response toast reads the same, so count them
 const retryToasts = () => screen.queryAllByText(retryToast).length
+const otherUserToast = "Another account has signed in, so this form can't be saved here."
+const otherUserToasts = () => screen.queryAllByText(otherUserToast).length
 
 beforeEach(async () => {
   localStorage.clear()
@@ -189,6 +199,7 @@ beforeEach(async () => {
   mockMatchMedia()
   useUiStore.setState({ transactionModal: null, switchAccountPrompt: null, rulePrompt: null })
   toast.dismiss()
+  vi.mocked(trackEvent).mockClear()
   await loadPendingWrites('u1')
 })
 
@@ -367,15 +378,15 @@ describe.each<Flow>(['post', 'import'])('%s dialog', (flow) => {
     await user.click(add())
     await waitFor(() => expect(srv.readsSinceReplay).toBeGreaterThan(0))
     setToken('eco_ses_other', 'u2')
-    let shown = retryToasts()
     held.resolve()
-    await waitFor(() => expect(retryToasts()).toBeGreaterThan(shown))
+    await waitFor(() => expect(otherUserToasts()).toBe(1))
     expect(screen.queryByRole('heading', { name: 'Edit transaction' })).toBeNull()
     await waitFor(() => expect(add()).toBeEnabled())
 
-    shown = retryToasts()
+    toast.dismiss()
+    await waitFor(() => expect(otherUserToasts()).toBe(0))
     await user.click(add())
-    await waitFor(() => expect(retryToasts()).toBeGreaterThan(shown))
+    await waitFor(() => expect(otherUserToasts()).toBe(1))
     expect(srv.posts).toHaveLength(2)
   })
 
@@ -455,6 +466,82 @@ it('post dialog: classification cleared by data loading is not an edit', async (
   await waitFor(() => expect(useUiStore.getState().transactionModal).toBeNull())
   expect(srv.rows.size).toBe(1)
   expect(srv.posts.map((p) => p.key)).toEqual([srv.posts[0].key, srv.posts[0].key])
+})
+
+it('queued import: classification cleared by data loading is not an edit', async () => {
+  const srv = serveCreates('import', 'lose')
+  const user = userEvent.setup()
+  const queryClient = renderDialog()
+  open('import')
+  await screen.findByRole('heading', { name: 'Add transaction' })
+  await user.click(screen.getByRole('combobox', { name: 'Category' }))
+  await user.click(await screen.findByRole('option', { name: 'Food' }))
+  await user.click(add())
+  await waitFor(() => expect(add()).toBeEnabled())
+  expect((srv.posts[0].body.transaction as { categoryId: string }).categoryId).toBe('cat-food')
+  // the category turns out to be someone else's, so the form drops it on its own
+  act(() => {
+    queryClient.setQueryData(queryKeys.categories, fixtureCategories.map((c) => (c.id === 'cat-food' ? { ...c, ownerUserId: 'u2' } : c)))
+  })
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Category' })).toHaveValue(''))
+
+  await user.click(add())
+  await waitFor(() => expect(useUiStore.getState().transactionModal).toBeNull())
+  expect(srv.rows.size).toBe(1)
+  expect(srv.posts.map((p) => p.key)).toEqual([srv.posts[0].key, srv.posts[0].key])
+})
+
+it('queued import: an import shown by a replay is counted once per key', async () => {
+  const srv = serveCreates('import', 'lose')
+  const user = userEvent.setup()
+  renderDialog()
+  await lostSave(user, 'import')
+  expect(importsCounted()).toBe(0)
+
+  srv.answerLists(() => HttpResponse.json({ success: true, message: '', data: { revisions: {}, items: [], authors: [] } }))
+  await user.click(add())
+  expect(await screen.findByText('An earlier save went through, but it is no longer available.')).toBeInTheDocument()
+  expect(importsCounted()).toBe(1)
+
+  await waitFor(() => expect(add()).toBeEnabled())
+  await user.click(add())
+  await waitFor(() => expect(srv.replays).toBe(2))
+  await waitFor(() => expect(add()).toBeEnabled())
+  expect(importsCounted()).toBe(1)
+})
+
+it('queued import: a replay that confirms the save counts the import like a direct answer', async () => {
+  serveCreates('import', 'lose')
+  const user = userEvent.setup()
+  renderDialog()
+  await lostSave(user, 'import')
+  await user.click(add())
+  await waitFor(() => expect(useUiStore.getState().transactionModal).toBeNull())
+  expect(importsCounted()).toBe(1)
+})
+
+it('queued import: a direct answer is counted once', async () => {
+  serveCreates('import', 'ok')
+  const user = userEvent.setup()
+  renderDialog()
+  open('import')
+  await screen.findByRole('heading', { name: 'Add transaction' })
+  await user.click(add())
+  await waitFor(() => expect(useUiStore.getState().transactionModal).toBeNull())
+  expect(importsCounted()).toBe(1)
+})
+
+it('post dialog: a lost answer says the save did not go through', async () => {
+  const srv = serveCreates('post', 'drop')
+  const user = userEvent.setup()
+  renderDialog()
+  open('post')
+  await screen.findByRole('heading', { name: 'Add transaction' })
+  await user.click(add())
+  expect(await screen.findByText(retryToast)).toBeInTheDocument()
+  await waitFor(() => expect(add()).toBeEnabled())
+  expect(srv.posts).toHaveLength(1)
+  expect(useUiStore.getState().transactionModal).not.toBeNull()
 })
 
 it('post dialog: a stale occurrence is shown in the form, not as a toast', async () => {

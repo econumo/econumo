@@ -39,6 +39,7 @@ export class KeptKey {
   private attemptEdits: Set<string> | null = null
   private keptEdits = new Set<string>()
   private boundUser: string | null | undefined = undefined
+  private replayNoted = false
 
   key(): string {
     return this.current
@@ -62,6 +63,13 @@ export class KeptKey {
   // from what a late-committed attempt carried.
   edited(): ReadonlySet<string> {
     return this.keptEdits
+  }
+
+  // Every replay under the key confirms the same committed attempt: true the first time only.
+  noteReplay(): boolean {
+    if (this.replayNoted) return false
+    this.replayNoted = true
+    return true
   }
 
   // A session that no longer belongs to the user of the first attempt must not

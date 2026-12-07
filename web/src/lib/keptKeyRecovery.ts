@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { isAxiosError } from 'axios'
 import { toast } from 'sonner'
-import { apiErrorMessage } from '@/lib/apiError'
+import { toastWriteError } from '@/lib/apiError'
 import { normalize } from '@/lib/decimal'
 import { KeptKey, sendWithKeptKey } from '@/lib/keptKey'
 
@@ -19,6 +18,8 @@ export interface SavedLookup<E> {
   find: (id: string) => Promise<E | undefined>
   /** called once the read resolves, so it sees edits made while the request or the read was pending */
   matches: (saved: E) => boolean
+  /** a replay showed the save committed: once per key, whatever the form shows next */
+  onReplayConfirmed?: () => void
 }
 
 export function useKeptKey(): KeptKey {
@@ -32,7 +33,10 @@ export async function saveUnderKeptKey<R, E>(kk: KeptKey, send: (key: string) =>
   const answer = await sendWithKeptKey(kk, send)
   if (answer.kind === 'ok') return { kind: 'saved', result: answer.data }
   if (answer.kind !== 'replay') return answer
-  if (answer.resourceId === null) return { kind: 'unavailable' }
+  if (answer.resourceId === null) {
+    if (kk.noteReplay()) lookup.onReplayConfirmed?.()
+    return { kind: 'unavailable' }
+  }
   let saved: E | undefined
   try {
     saved = await lookup.find(answer.resourceId)
@@ -40,6 +44,7 @@ export async function saveUnderKeptKey<R, E>(kk: KeptKey, send: (key: string) =>
     return { kind: 'check_failed' }
   }
   if (kk.userChanged()) return { kind: 'user_changed' }
+  if (kk.noteReplay()) lookup.onReplayConfirmed?.()
   if (saved === undefined) return { kind: 'unavailable' }
   return lookup.matches(saved) ? { kind: 'saved', result: null } : { kind: 'reopen', saved }
 }
@@ -133,16 +138,15 @@ export function settleSave<R, E>(outcome: SaveOutcome<R, E>, t: (key: string) =>
       toast.error(t('common.earlier_save.unavailable'))
       return
     case 'check_failed':
-    case 'user_changed':
       toast.error(t('common.app.error'))
+      return
+    case 'user_changed':
+      toast.error(t('common.earlier_save.other_user'))
       return
     case 'refused':
       on.refused(outcome.error)
       return
     case 'unsettled':
-      // the hooks toast a lost answer and the API client a 402; an answered 5xx says why here
-      if (isAxiosError(outcome.error) && outcome.error.response && outcome.error.response.status !== 402) {
-        toast.error(apiErrorMessage(outcome.error))
-      }
+      toastWriteError(outcome.error)
   }
 }

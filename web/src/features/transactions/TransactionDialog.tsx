@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { isAxiosError } from 'axios'
 import { toast } from 'sonner'
 import { onlineManager } from '@tanstack/react-query'
-import { apiErrorMessage, apiFieldErrors } from '@/lib/apiError'
+import { apiErrorMessage, apiFieldErrors, toastRefusal } from '@/lib/apiError'
 import { openKey, saveUnderKeptKey, settleSave, useKeptKey } from '@/lib/keptKeyRecovery'
 import { ArrowUpDown, ChevronLeft, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -194,15 +194,16 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
 
   const validate = (): boolean => {
     const next: Record<string, string> = {}
-    const amountError = amountErrors(form.amount, true)
+    const f = current()
+    const amountError = amountErrors(f.amount, true)
     if (amountError) {
       next.amount = amountError
     }
-    if (isTransfer && !form.accountRecipientId) {
+    if (f.type === 'transfer' && !f.accountRecipientId) {
       next.accountRecipientId = t('common.validation.required_field')
     }
     if (crossCurrency) {
-      const recipientError = amountErrors(form.amountRecipient, false)
+      const recipientError = amountErrors(f.amountRecipient, false)
       if (recipientError) {
         next.amountRecipient = recipientError
       }
@@ -216,19 +217,20 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
     const occurrence = apiFieldErrors(err, 'expectedNextPaymentAt')?.[0]
     if (occurrence) {
       setErrors((prev) => ({ ...prev, occurrence }))
-    } else if (isAxiosError(err) && err.response && err.response.status !== 402) {
-      toast.error(apiErrorMessage(err))
+    } else {
+      toastRefusal(err)
     }
   }
 
   // Posting a template and importing a queued row keep one key for the form's life.
-  const saveKept = async (send: (key: string) => Promise<unknown>) => {
+  const saveKept = async (send: (key: string) => Promise<unknown>, onReplayConfirmed?: () => void) => {
     // A late result must not close or replace a form opened since.
     const stillOpen = () => useUiStore.getState().transactionModal === params
     setSaving(true)
     const outcome = await saveUnderKeptKey(kk, send, {
       find: findSavedTransaction,
       matches: (saved) => transactionMatches(current(), saved, kk.edited()),
+      onReplayConfirmed,
     })
     setSaving(false)
     if (!stillOpen()) {
@@ -242,13 +244,17 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
   }
 
   const submit = async () => {
-    if (!validate() || !form.accountId) {
+    if (!validate() || !current().accountId) {
       return
     }
     const payload = buildPayload(current())
     const { importQueued: queuedRow, postRecurring: template } = params
     if (queuedRow) {
-      await saveKept((key) => importQueued.mutateAsync({ payload: { linkId: queuedRow.linkId, transaction: transactionBody(payload) }, idempotencyKey: key }))
+      await saveKept(
+        (key) => importQueued.mutateAsync({ payload: { linkId: queuedRow.linkId, transaction: transactionBody(payload) }, idempotencyKey: key }),
+        // the hook counts an import it saw succeed; one shown by a replay is counted here
+        () => trackEvent(METRICS.IMPORT_QUEUE_IMPORT),
+      )
       return
     }
     if (template) {

@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo } from 'react'
+import { useTrackedForm } from '@/lib/useTrackedForm'
 import { v7 as uuidv7 } from 'uuid'
 import type { AccountDto } from '@/api/dto/account'
 import type { CategoryDto } from '@/api/dto/category'
@@ -337,32 +338,8 @@ export function canChangeAccountData(account: AccountDto | undefined, myUserId: 
 
 export type TransactionField = keyof TransactionFormState
 
-const sameField = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-
-/**
- * `edit` is for user actions: it names the fields the action's own control
- * edits, and `onEdit` hears each of them that changed. Values the action
- * derives (a recipient amount recomputed from the amount) are not named.
- * `patch` is for automatic changes and reports nothing. `current` reads the
- * latest state, ahead of a re-render.
- */
 export function useTransactionForm(params: OpenTransactionParams, accounts: AccountDto[], routeAccountId: Id | null, onEdit?: (field: TransactionField) => void) {
-  const [form, setForm] = useState<TransactionFormState>(() => ({ ...initialFormState(params, accounts, routeAccountId), ...params.overlay }))
-  const latest = useRef(form)
-  const apply = (next: TransactionFormState) => {
-    latest.current = next
-    setForm(next)
-  }
-  const patch = (partial: Partial<TransactionFormState>) => apply({ ...latest.current, ...partial })
-  const edit = (change: Partial<TransactionFormState> | ((prev: TransactionFormState) => Partial<TransactionFormState>), fields: TransactionField[]) => {
-    const prev = latest.current
-    const next = { ...prev, ...(typeof change === 'function' ? change(prev) : change) }
-    for (const field of fields) {
-      if (!sameField(prev[field], next[field])) onEdit?.(field)
-    }
-    apply(next)
-  }
-  const current = () => latest.current
+  const { form, patch, edit, current } = useTrackedForm<TransactionFormState>(() => ({ ...initialFormState(params, accounts, routeAccountId), ...params.overlay }), onEdit)
 
   const account = useMemo(() => accounts.find((a) => a.id === form.accountId), [accounts, form.accountId])
   const accountRecipient = useMemo(() => accounts.find((a) => a.id === form.accountRecipientId), [accounts, form.accountRecipientId])

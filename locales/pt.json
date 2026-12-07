@@ -147,7 +147,8 @@
     },
     "earlier_save": {
       "reopened": "Uma gravação anterior foi concluída. Reveja as últimas alterações e grave novamente.",
-      "unavailable": "Uma gravação anterior foi concluída, mas o item já não está disponível."
+      "unavailable": "Uma gravação anterior foi concluída, mas o item já não está disponível.",
+      "other_user": "Foi iniciada sessão com outra conta, por isso este formulário não pode ser guardado aqui."
     },
     "update": {
       "notice": "O Econumo {version} já está disponível",

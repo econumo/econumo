@@ -147,7 +147,8 @@
     },
     "earlier_save": {
       "reopened": "Un enregistrement précédent a abouti. Vérifiez vos dernières modifications et enregistrez à nouveau.",
-      "unavailable": "Un enregistrement précédent a abouti, mais l’élément n’est plus disponible."
+      "unavailable": "Un enregistrement précédent a abouti, mais l’élément n’est plus disponible.",
+      "other_user": "Un autre compte s'est connecté, ce formulaire ne peut donc pas être enregistré ici."
     },
     "update": {
       "notice": "Econumo {version} est disponible",

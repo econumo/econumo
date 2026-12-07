@@ -150,6 +150,7 @@ const reopenedToast = 'An earlier save went through. Check your latest changes a
 const retryToast = 'Something went wrong. Please try again.'
 // the lost answer's own no-response toast reads the same, so count them
 const retryToasts = () => screen.queryAllByText(retryToast).length
+const otherUserToast = "Another account has signed in, so this form can't be saved here."
 
 beforeEach(() => {
   localStorage.clear()
@@ -454,9 +455,8 @@ it('after another user signs in, Save sends nothing and a replay result is not a
 
   setToken('eco_ses_other', 'u2')
   await user.type(notes(), 'gym')
-  const shown = retryToasts()
   await save(user)
-  await waitFor(() => expect(retryToasts()).toBeGreaterThan(shown))
+  expect(await screen.findByText(otherUserToast)).toBeInTheDocument()
   expect(srv.creates).toHaveLength(1)
   expect(useUiStore.getState().recurringModal).not.toBeNull()
 })
@@ -478,10 +478,9 @@ it('a replay whose check resolves after another user signed in is not applied', 
   await waitFor(() => expect(srv.replays).toBe(1))
   await waitFor(() => expect(srv.readsSinceReplay).toBeGreaterThan(0))
   setToken('eco_ses_other', 'u2')
-  const shown = retryToasts()
   held.resolve()
 
-  await waitFor(() => expect(retryToasts()).toBeGreaterThan(shown))
+  expect(await screen.findByText(otherUserToast)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Update' })).toBeNull()
 })

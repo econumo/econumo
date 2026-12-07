@@ -147,7 +147,8 @@
     },
     "earlier_save": {
       "reopened": "An earlier save went through. Check your latest changes and save again.",
-      "unavailable": "An earlier save went through, but it is no longer available."
+      "unavailable": "An earlier save went through, but it is no longer available.",
+      "other_user": "Another account has signed in, so this form can't be saved here."
     },
     "update": {
       "notice": "Econumo {version} is out",

@@ -92,11 +92,12 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
 
   const validate = (): boolean => {
     const next: Record<string, string> = {}
-    const amountCode = amountError(form.amount, true)
+    const f = current()
+    const amountCode = amountError(f.amount, true)
     if (amountCode) {
       next.amount = t(`common.validation.${amountCode}`)
     }
-    if (isTransfer && !form.accountRecipientId) {
+    if (f.type === 'transfer' && !f.accountRecipientId) {
       next.accountRecipientId = t('common.validation.required_field')
     }
     setErrors(next)
@@ -112,7 +113,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
   }
 
   const submit = async () => {
-    if (!validate() || !form.accountId) {
+    if (!validate() || !current().accountId) {
       return
     }
     const payload = buildRecurringPayload(current())
