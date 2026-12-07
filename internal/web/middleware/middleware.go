@@ -147,6 +147,18 @@ func Recover(next http.Handler) http.Handler {
 // clients, see CLAUDE.md) and are emitted only when an origin is allowed.
 // Preflight OPTIONS requests short-circuit with 200.
 func CORS(origins []string) Middleware {
+	return CORSWithApps(origins, nil)
+}
+
+// OriginSet answers whether an origin belongs to an embeddable app.
+type OriginSet interface {
+	HasOrigin(ctx context.Context, origin string) bool
+}
+
+// CORSWithApps is CORS plus the origins of embeddable apps, which get the
+// static entries' answer on /api/v1/ only. The answer grants nothing by
+// itself: every route still needs a token.
+func CORSWithApps(origins []string, apps OriginSet) Middleware {
 	allowAll := false
 	allowed := make(map[string]struct{}, len(origins))
 	for _, o := range origins {
@@ -168,7 +180,11 @@ func CORS(origins []string) Middleware {
 			case allowAll:
 				h.Set("Access-Control-Allow-Origin", "*")
 			case origin != "":
-				if _, ok := allowed[origin]; ok {
+				_, ok := allowed[origin]
+				if !ok && apps != nil && strings.HasPrefix(r.URL.Path, "/api/v1/") {
+					ok = apps.HasOrigin(r.Context(), origin)
+				}
+				if ok {
 					h.Set("Access-Control-Allow-Origin", origin)
 					h.Add("Vary", "Origin")
 				}

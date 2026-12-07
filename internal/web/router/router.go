@@ -131,6 +131,10 @@ type Deps struct {
 	// Connected apps UI instead of advertising an address that cannot work.
 	MCPURL string
 
+	// AppOrigins are the origins of embeddable apps, which get the CORS answer
+	// of a configured ECONUMO_CORS_ALLOW_ORIGIN entry on /api/v1/. Nil = none.
+	AppOrigins middleware.OriginSet
+
 	// InstanceID is the per-deployment digest merged into the served
 	// econumo-config.js as INSTANCE_ID (instance.ID, resolved by the
 	// composition root against the migrated database). Empty (an unmigrated
@@ -153,7 +157,7 @@ func New(deps Deps) http.Handler {
 		middleware.RequestID,
 		middleware.AccessLog,
 		middleware.Recover,
-		middleware.CORS(deps.Cfg.CORSAllowedOrigins),
+		middleware.CORSWithApps(deps.Cfg.CORSAllowedOrigins, deps.AppOrigins),
 		middleware.Timezone,
 		middleware.Language(deps.SupportedLanguages),
 	)

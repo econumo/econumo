@@ -774,8 +774,10 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		instanceID = ""
 	}
 	mcpURL := ""
+	var appOrigins middleware.OriginSet
 	if authSrv.Enabled() {
 		mcpURL = authSrv.ResourceURL()
+		appOrigins = appauthserver.NewAppOriginCache(authSrv, clk)
 	}
 	return router.New(router.Deps{
 		Cfg:                cfg,
@@ -791,6 +793,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		SPAVersionRef:      version.Ref(),
 		SPAAnalytics:       version.AnalyticsEnabled(),
 		InstanceID:         instanceID,
+		AppOrigins:         appOrigins,
 	}), adminHandler, Workers{Rates: rateUpdater, Notifications: notificationWorker, Apps: appauthserver.NewManifestRefresher(authSrv)}, nil
 }
 
