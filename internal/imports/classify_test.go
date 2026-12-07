@@ -14,10 +14,12 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/imports"
+	importsrepo "github.com/econumo/econumo/internal/imports/repo"
 	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
+	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
 )
 
@@ -49,8 +51,8 @@ func seedVocab(h *harness, owner string) vocab {
 	return v
 }
 
-func TestClassify_RulesOnly(t *testing.T) {
-	h := setup(t)
+func classifyCaseRulesOnly(t *testing.T) {
+	h := classifySetup(t)
 	v := seedVocab(h, userA)
 	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchField: "description", MatchValue: "blue bottle", CategoryID: v.coffee, PayeeID: v.payee, TagID: v.tag, LabelIDs: []string{v.label}})
 	res, err := classifyRows(t, h, userA, nil,
@@ -80,8 +82,8 @@ func TestClassify_RulesOnly(t *testing.T) {
 	}
 }
 
-func TestClassify_SkipRuleFirst(t *testing.T) {
-	h := setup(t)
+func classifyCaseSkipRuleFirst(t *testing.T) {
+	h := classifySetup(t)
 	v := seedVocab(h, userA)
 	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchField: "description", MatchValue: "bottle", CategoryID: v.coffee})
 	skip := h.f.ImportRule(fixture.ImportRule{UserID: userA, Action: "skip", MatchField: "description", MatchValue: "bottle", Priority: 9})
@@ -96,7 +98,7 @@ func TestClassify_SkipRuleFirst(t *testing.T) {
 	}
 }
 
-func TestClassify_SkippedRowsGetAIAnswers(t *testing.T) {
+func classifyCaseSkippedRowsGetAIAnswers(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	seedVocab(h, userA)
 	h.f.ImportRule(fixture.ImportRule{UserID: userA, Action: "skip", MatchField: "description", MatchValue: "transfer"})
@@ -107,7 +109,7 @@ func TestClassify_SkippedRowsGetAIAnswers(t *testing.T) {
 	}
 }
 
-func TestClassify_NothingAskedCountsNothing(t *testing.T) {
+func classifyCaseNothingAskedCountsNothing(t *testing.T) {
 	h, f, facts := classifyAISetup(t)
 	l := &countingLimiter{allow: map[string]int{}, reserve: map[string]int{}}
 	h.withClassifyLimiter(l, f, facts)
@@ -118,8 +120,8 @@ func TestClassify_NothingAskedCountsNothing(t *testing.T) {
 	}
 }
 
-func TestClassify_SourceScopedRuleIgnored(t *testing.T) {
-	h := setup(t)
+func classifyCaseSourceScopedRuleIgnored(t *testing.T) {
+	h := classifySetup(t)
 	v := seedVocab(h, userA)
 	h.f.ImportRule(fixture.ImportRule{UserID: userA, SourceID: source, MatchField: "description", MatchValue: "bottle", CategoryID: v.coffee})
 	h.f.ImportRule(fixture.ImportRule{UserID: userA, Action: "skip", SourceID: source, MatchField: "description", MatchValue: "bottle"})
@@ -132,8 +134,8 @@ func TestClassify_SourceScopedRuleIgnored(t *testing.T) {
 	}
 }
 
-func TestClassify_RuleCategoryTypeMismatch(t *testing.T) {
-	h := setup(t)
+func classifyCaseRuleCategoryTypeMismatch(t *testing.T) {
+	h := classifySetup(t)
 	v := seedVocab(h, userA)
 	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchField: "description", MatchValue: "bottle", CategoryID: v.coffee, PayeeID: v.payee})
 	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchField: "description", MatchValue: "bottle", CategoryID: v.refunds, Priority: 1})
@@ -152,8 +154,8 @@ func TestClassify_RuleCategoryTypeMismatch(t *testing.T) {
 	}
 }
 
-func TestClassify_PayeeFieldRule(t *testing.T) {
-	h := setup(t)
+func classifyCasePayeeFieldRule(t *testing.T) {
+	h := classifySetup(t)
 	v := seedVocab(h, userA)
 	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchField: "external_payee", MatchType: "exact", MatchValue: "BB Coffee", CategoryID: v.coffee})
 	res, err := classifyRows(t, h, userA, nil,
@@ -169,8 +171,8 @@ func TestClassify_PayeeFieldRule(t *testing.T) {
 	}
 }
 
-func TestClassify_SharedAccountUsesOwnerRules(t *testing.T) {
-	h := setup(t)
+func classifyCaseSharedAccountUsesOwnerRules(t *testing.T) {
+	h := classifySetup(t)
 	vA := seedVocab(h, userA)
 	vB := seedVocab(h, userB)
 	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchField: "description", MatchValue: "bottle", CategoryID: vA.coffee})
@@ -196,8 +198,8 @@ func TestClassify_SharedAccountUsesOwnerRules(t *testing.T) {
 	}
 }
 
-func TestClassify_DeletedAccount(t *testing.T) {
-	h := setup(t)
+func classifyCaseDeletedAccount(t *testing.T) {
+	h := classifySetup(t)
 	h.accounts.deleted = true
 	_, err := classifyRows(t, h, userA, strp(acct1), model.ClassifyRowInput{Key: "0", Type: "expense", Text: "x"})
 	var ve *errs.ValidationError
@@ -206,8 +208,8 @@ func TestClassify_DeletedAccount(t *testing.T) {
 	}
 }
 
-func TestClassify_NoWriteAccess(t *testing.T) {
-	h := setup(t)
+func classifyCaseNoWriteAccess(t *testing.T) {
+	h := classifySetup(t)
 	row := model.ClassifyRowInput{Key: "0", Type: "expense", Text: "x"}
 	if _, err := classifyRows(t, h, userA, strp(acctB), row); !isNotFound(err) {
 		t.Fatalf("foreign account: %v", err)
@@ -423,7 +425,7 @@ func (f *fileAI) decisions() []fileAICall {
 
 func classifyAISetup(t *testing.T) (*harness, *fileAI, fakeFacts) {
 	t.Helper()
-	h := setup(t)
+	h := classifySetup(t)
 	f := &fileAI{answers: map[string]fileAns{}, choices: map[string]fileChoice{}, texts: map[string]string{}, errAt: map[int]error{}}
 	facts := fakeFacts{userA: {language: "en", timezone: "America/Los_Angeles"}, userB: {language: "de", timezone: "Europe/Berlin"}}
 	h.svc.SetSuggester(f, facts)
@@ -472,7 +474,7 @@ func entityID(e *model.ClassifyEntity) string {
 	return *e.ID
 }
 
-func TestClassify_AICategories(t *testing.T) {
+func classifyCaseAICategories(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	v := seedVocab(h, userA)
 	f.answers["expense:Starbucks"] = fileAns{cat: "Coffee", merchants: []string{"Starbucks"}, wellKnown: true}
@@ -507,7 +509,7 @@ func TestClassify_AICategories(t *testing.T) {
 	}
 }
 
-func TestClassify_AICategoryTypeMismatch(t *testing.T) {
+func classifyCaseAICategoryTypeMismatch(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	seedVocab(h, userA)
 	f.answers["expense:Starbucks"] = fileAns{cat: "Refunds"}
@@ -522,7 +524,7 @@ func TestClassify_AICategoryTypeMismatch(t *testing.T) {
 	}
 }
 
-func TestClassify_RefundAndPurchaseSameMerchant(t *testing.T) {
+func classifyCaseRefundAndPurchaseSameMerchant(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	v := seedVocab(h, userA)
 	f.answers["expense:Amazon"] = fileAns{cat: "Coffee"}
@@ -536,7 +538,7 @@ func TestClassify_RefundAndPurchaseSameMerchant(t *testing.T) {
 	}
 }
 
-func TestClassify_NewCategoryOnlyWhenAllowed(t *testing.T) {
+func classifyCaseNewCategoryOnlyWhenAllowed(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	seedVocab(h, userA)
 	f.answers["expense:CVS Pharmacy"] = fileAns{newCat: "Health"}
@@ -560,7 +562,7 @@ func TestClassify_NewCategoryOnlyWhenAllowed(t *testing.T) {
 	}
 }
 
-func TestClassify_NewCategoryHiddenWithoutCreateRight(t *testing.T) {
+func classifyCaseNewCategoryHiddenWithoutCreateRight(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	seedVocab(h, userB)
 	h.accounts.shared = true
@@ -577,7 +579,7 @@ func TestClassify_NewCategoryHiddenWithoutCreateRight(t *testing.T) {
 	}
 }
 
-func TestClassify_NewCategoryReused(t *testing.T) {
+func classifyCaseNewCategoryReused(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	seedVocab(h, userA)
 	uid := vo.MustParseId(userA)
@@ -613,7 +615,7 @@ func TestClassify_NewCategoryReused(t *testing.T) {
 	}
 }
 
-func TestClassify_RulesWinOverAI(t *testing.T) {
+func classifyCaseRulesWinOverAI(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	v := seedVocab(h, userA)
 	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchField: "description", MatchValue: "blue bottle", CategoryID: v.coffee, PayeeID: v.payee})
@@ -640,7 +642,7 @@ func TestClassify_RulesWinOverAI(t *testing.T) {
 	}
 }
 
-func TestClassify_PayeeExactAndDecision(t *testing.T) {
+func classifyCasePayeeExactAndDecision(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	v := seedVocab(h, userA)
 	philz := h.payee(t, userA, "Philz Coffee")
@@ -667,7 +669,7 @@ func TestClassify_PayeeExactAndDecision(t *testing.T) {
 	}
 }
 
-func TestClassify_NewPayeeNoCandidates(t *testing.T) {
+func classifyCaseNewPayeeNoCandidates(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	f.answers["expense:STARBUCKS"] = fileAns{merchants: []string{"Starbucks"}, wellKnown: true}
 	f.answers["expense:CORNER CAFE"] = fileAns{merchants: []string{"Corner Cafe"}}
@@ -687,7 +689,7 @@ func TestClassify_NewPayeeNoCandidates(t *testing.T) {
 	}
 }
 
-func TestClassify_NewPayeeLowConfidence(t *testing.T) {
+func classifyCaseNewPayeeLowConfidence(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	h.payee(t, userA, "Starbucks Reserve")
 	f.answers["expense:STARBUCKS"] = fileAns{merchants: []string{"Starbucks"}, wellKnown: true}
@@ -702,7 +704,7 @@ func TestClassify_NewPayeeLowConfidence(t *testing.T) {
 	}
 }
 
-func TestClassify_OwnerOptedOut(t *testing.T) {
+func classifyCaseOwnerOptedOut(t *testing.T) {
 	for name, fact := range map[string]ownerFact{"ai off": {aiOff: true}, "readonly": {readonly: true}, "fill off": {fillOff: true}} {
 		t.Run(name, func(t *testing.T) {
 			h, f, facts := classifyAISetup(t)
@@ -722,7 +724,7 @@ func TestClassify_OwnerOptedOut(t *testing.T) {
 	}
 }
 
-func TestClassify_CallerOptedOut(t *testing.T) {
+func classifyCaseCallerOptedOut(t *testing.T) {
 	h, f, facts := classifyAISetup(t)
 	seedVocab(h, userB)
 	h.accounts.shared = true
@@ -738,7 +740,7 @@ func TestClassify_CallerOptedOut(t *testing.T) {
 	}
 }
 
-func TestClassify_SuggestFillOff(t *testing.T) {
+func classifyCaseSuggestFillOff(t *testing.T) {
 	h, f, facts := classifyAISetup(t)
 	seedVocab(h, userA)
 	facts[userA] = ownerFact{language: "en", fillOff: true}
@@ -749,7 +751,7 @@ func TestClassify_SuggestFillOff(t *testing.T) {
 	}
 }
 
-func TestClassify_SwitchOffBetweenCalls(t *testing.T) {
+func classifyCaseSwitchOffBetweenCalls(t *testing.T) {
 	h, f, facts := classifyAISetup(t)
 	v := seedVocab(h, userA)
 	h.payee(t, userA, "Philz Coffee")
@@ -774,7 +776,7 @@ func TestClassify_SwitchOffBetweenCalls(t *testing.T) {
 	}
 }
 
-func TestClassify_SchemaRetryGuarded(t *testing.T) {
+func classifyCaseSchemaRetryGuarded(t *testing.T) {
 	rejected := fmt.Errorf("%w: %w", ai.ErrSchemaRejected, &ai.HTTPError{StatusCode: 400, Dialect: "openai"})
 	t.Run("retried without the schema", func(t *testing.T) {
 		h, f, _ := classifyAISetup(t)
@@ -802,7 +804,7 @@ func TestClassify_SchemaRetryGuarded(t *testing.T) {
 	})
 }
 
-func TestClassify_RateLimitedOncePerRun(t *testing.T) {
+func classifyCaseRateLimitedOncePerRun(t *testing.T) {
 	h, f, facts := classifyAISetup(t)
 	seedVocab(h, userA)
 	l := &countingLimiter{allow: map[string]int{}, reserve: map[string]int{}}
@@ -841,7 +843,7 @@ func captureLog(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-func TestClassify_AIFailureKeepsRules(t *testing.T) {
+func classifyCaseAIFailureKeepsRules(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	v := seedVocab(h, userA)
 	h.f.ImportRule(fixture.ImportRule{UserID: userA, MatchField: "description", MatchValue: "bottle", CategoryID: v.coffee})
@@ -875,7 +877,7 @@ func TestClassify_AIFailureKeepsRules(t *testing.T) {
 	}
 }
 
-func TestClassify_MerchantCap(t *testing.T) {
+func classifyCaseMerchantCap(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	seedVocab(h, userA)
 	var rows []model.ClassifyRowInput
@@ -910,7 +912,7 @@ func TestClassify_MerchantCap(t *testing.T) {
 	}
 }
 
-func TestClassify_ProviderPayloadSanitized(t *testing.T) {
+func classifyCaseProviderPayloadSanitized(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	seedVocab(h, userA)
 	h.payee(t, userA, "Philz Coffee")
@@ -942,7 +944,7 @@ func TestClassify_ProviderPayloadSanitized(t *testing.T) {
 	}
 }
 
-func TestClassify_NoRowTextInLogs(t *testing.T) {
+func classifyCaseNoRowTextInLogs(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	seedVocab(h, userA)
 	f.answers["expense:PHILZ CARD"] = fileAns{cat: "Nonexistent"}
@@ -961,7 +963,7 @@ func TestClassify_NoRowTextInLogs(t *testing.T) {
 	}
 }
 
-func TestClassify_RunBudget(t *testing.T) {
+func classifyCaseRunBudget(t *testing.T) {
 	h, f, facts := classifyAISetup(t)
 	seedVocab(h, userA)
 	l := &countingLimiter{allow: map[string]int{}, reserve: map[string]int{}}
@@ -979,7 +981,7 @@ func TestClassify_RunBudget(t *testing.T) {
 	}
 }
 
-func TestClassify_DecisionPartGuarded(t *testing.T) {
+func classifyCaseDecisionPartGuarded(t *testing.T) {
 	t.Run("caller", func(t *testing.T) {
 		h, f, facts := classifyAISetup(t)
 		v := seedVocab(h, userA)
@@ -1015,7 +1017,7 @@ func TestClassify_DecisionPartGuarded(t *testing.T) {
 	})
 }
 
-func TestClassify_CappedOnlyWhenAIRan(t *testing.T) {
+func classifyCaseCappedOnlyWhenAIRan(t *testing.T) {
 	h, f, facts := classifyAISetup(t)
 	seedVocab(h, userA)
 	var rows []model.ClassifyRowInput
@@ -1051,7 +1053,7 @@ func (brokenClassifyLimiter) Allow(context.Context, string, string) error {
 }
 func (brokenClassifyLimiter) Reserve(string, string) error { return nil }
 
-func TestClassify_PayeeCellIsMerchantTextOnlyWhenMatchingPayees(t *testing.T) {
+func classifyCasePayeeCellIsMerchantTextOnlyWhenMatchingPayees(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	seedVocab(h, userA)
 	row := model.ClassifyRowInput{Key: "0", Type: "expense", Text: "PHILZ COFFEE 1234567", Payee: strp("My Favourite Cafe")}
@@ -1065,7 +1067,7 @@ func TestClassify_PayeeCellIsMerchantTextOnlyWhenMatchingPayees(t *testing.T) {
 	}
 }
 
-func TestClassify_RunChunksReuseAnswersAndNewNames(t *testing.T) {
+func classifyCaseRunChunksReuseAnswersAndNewNames(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	seedVocab(h, userA)
 	f.answers["expense:Shop A"] = fileAns{newCat: "Health"}
@@ -1104,7 +1106,7 @@ func TestClassify_RunChunksReuseAnswersAndNewNames(t *testing.T) {
 	}
 }
 
-func TestClassify_RunMemoHoldsOnlyForItsContext(t *testing.T) {
+func classifyCaseRunMemoHoldsOnlyForItsContext(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	seedVocab(h, userA)
 	f.answers["expense:Starbucks"] = fileAns{cat: "Coffee", merchants: []string{"Starbucks"}, wellKnown: true}
@@ -1115,7 +1117,7 @@ func TestClassify_RunMemoHoldsOnlyForItsContext(t *testing.T) {
 	}
 }
 
-func TestClassify_RunAnswerWithoutCategoriesIsAskedAgainForOne(t *testing.T) {
+func classifyCaseRunAnswerWithoutCategoriesIsAskedAgainForOne(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	v := seedVocab(h, userA)
 	// chunk 1: the rule fills the category, so only the payee is asked
@@ -1140,7 +1142,7 @@ func TestClassify_RunAnswerWithoutCategoriesIsAskedAgainForOne(t *testing.T) {
 	}
 }
 
-func TestClassify_NothingToPickAsksNothing(t *testing.T) {
+func classifyCaseNothingToPickAsksNothing(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	f.answers["expense:Starbucks"] = fileAns{newCat: "Coffee", merchants: []string{"Starbucks"}, wellKnown: true}
 	res := classifyWith(t, h, userA, nil, aiCategories, expenseRow("0", "Starbucks"))
@@ -1161,7 +1163,7 @@ func TestClassify_NothingToPickAsksNothing(t *testing.T) {
 	}
 }
 
-func TestClassify_RunAnswersTakeNoPlaceUnderTheCap(t *testing.T) {
+func classifyCaseRunAnswersTakeNoPlaceUnderTheCap(t *testing.T) {
 	h, f, _ := classifyAISetup(t)
 	seedVocab(h, userA)
 	f.answers["expense:Shop A"] = fileAns{cat: "Coffee"}
@@ -1180,7 +1182,7 @@ func TestClassify_RunAnswersTakeNoPlaceUnderTheCap(t *testing.T) {
 	}
 }
 
-func TestClassify_SmallAsksCannotAmplify(t *testing.T) {
+func classifyCaseSmallAsksCannotAmplify(t *testing.T) {
 	h, f, facts := classifyAISetup(t)
 	seedVocab(h, userA)
 	l := &countingLimiter{allow: map[string]int{}, reserve: map[string]int{}}
@@ -1214,4 +1216,82 @@ func TestClassify_SmallAsksCannotAmplify(t *testing.T) {
 	if reserved()-before != 2 {
 		t.Fatalf("13 single new rows: %d counts, want 2 (12 calls per count)", reserved()-before)
 	}
+}
+
+// TestClassify runs the classify cases on one migrated database: a database per
+// case made the package too slow on PostgreSQL. Each case gets a fresh harness
+// (fresh fakes and service) on it; the rules a case wrote are removed after it.
+func TestClassify(t *testing.T) {
+	cases := []struct {
+		name string
+		run  func(*testing.T)
+	}{
+		{"RulesOnly", classifyCaseRulesOnly},
+		{"SkipRuleFirst", classifyCaseSkipRuleFirst},
+		{"SkippedRowsGetAIAnswers", classifyCaseSkippedRowsGetAIAnswers},
+		{"NothingAskedCountsNothing", classifyCaseNothingAskedCountsNothing},
+		{"SourceScopedRuleIgnored", classifyCaseSourceScopedRuleIgnored},
+		{"RuleCategoryTypeMismatch", classifyCaseRuleCategoryTypeMismatch},
+		{"PayeeFieldRule", classifyCasePayeeFieldRule},
+		{"SharedAccountUsesOwnerRules", classifyCaseSharedAccountUsesOwnerRules},
+		{"DeletedAccount", classifyCaseDeletedAccount},
+		{"NoWriteAccess", classifyCaseNoWriteAccess},
+		{"AICategories", classifyCaseAICategories},
+		{"AICategoryTypeMismatch", classifyCaseAICategoryTypeMismatch},
+		{"RefundAndPurchaseSameMerchant", classifyCaseRefundAndPurchaseSameMerchant},
+		{"NewCategoryOnlyWhenAllowed", classifyCaseNewCategoryOnlyWhenAllowed},
+		{"NewCategoryHiddenWithoutCreateRight", classifyCaseNewCategoryHiddenWithoutCreateRight},
+		{"NewCategoryReused", classifyCaseNewCategoryReused},
+		{"RulesWinOverAI", classifyCaseRulesWinOverAI},
+		{"PayeeExactAndDecision", classifyCasePayeeExactAndDecision},
+		{"NewPayeeNoCandidates", classifyCaseNewPayeeNoCandidates},
+		{"NewPayeeLowConfidence", classifyCaseNewPayeeLowConfidence},
+		{"OwnerOptedOut", classifyCaseOwnerOptedOut},
+		{"CallerOptedOut", classifyCaseCallerOptedOut},
+		{"SuggestFillOff", classifyCaseSuggestFillOff},
+		{"SwitchOffBetweenCalls", classifyCaseSwitchOffBetweenCalls},
+		{"SchemaRetryGuarded", classifyCaseSchemaRetryGuarded},
+		{"RateLimitedOncePerRun", classifyCaseRateLimitedOncePerRun},
+		{"AIFailureKeepsRules", classifyCaseAIFailureKeepsRules},
+		{"MerchantCap", classifyCaseMerchantCap},
+		{"ProviderPayloadSanitized", classifyCaseProviderPayloadSanitized},
+		{"NoRowTextInLogs", classifyCaseNoRowTextInLogs},
+		{"RunBudget", classifyCaseRunBudget},
+		{"DecisionPartGuarded", classifyCaseDecisionPartGuarded},
+		{"CappedOnlyWhenAIRan", classifyCaseCappedOnlyWhenAIRan},
+		{"PayeeCellIsMerchantTextOnlyWhenMatchingPayees", classifyCasePayeeCellIsMerchantTextOnlyWhenMatchingPayees},
+		{"RunChunksReuseAnswersAndNewNames", classifyCaseRunChunksReuseAnswersAndNewNames},
+		{"RunMemoHoldsOnlyForItsContext", classifyCaseRunMemoHoldsOnlyForItsContext},
+		{"RunAnswerWithoutCategoriesIsAskedAgainForOne", classifyCaseRunAnswerWithoutCategoriesIsAskedAgainForOne},
+		{"NothingToPickAsksNothing", classifyCaseNothingToPickAsksNothing},
+		{"RunAnswersTakeNoPlaceUnderTheCap", classifyCaseRunAnswersTakeNoPlaceUnderTheCap},
+		{"SmallAsksCannotAmplify", classifyCaseSmallAsksCannotAmplify},
+	}
+	shared := setup(t)
+	classifyDB = shared.db
+	t.Cleanup(func() { classifyDB = nil })
+	for _, c := range cases {
+		t.Run(c.name, c.run)
+		shared.db.Exec(t, "DELETE FROM import_rules")
+	}
+}
+
+// classifyDB is the database TestClassify shares among its cases; nil runs a
+// case on a database of its own.
+var classifyDB *dbtest.DB
+
+// classifySetup is setup on the shared classify database: the users, accounts
+// and source setup seeds are already there.
+func classifySetup(t *testing.T) *harness {
+	t.Helper()
+	if classifyDB == nil {
+		return setup(t)
+	}
+	db := classifyDB
+	f := fixture.New(t, db).At(now)
+	repo := importsrepo.NewRepo(db.Engine, db.TX)
+	h := &harness{repo: repo, accounts: &fakeAccounts{db: db}, conv: &fakeConverter{}, txns: &fakeTxns{db: db, builder: f}, entities: newFakeEntities(), lim: &limiter{}, f: f, db: db}
+	h.svc = imports.NewService(repo, h.accounts, h.conv, h.txns, h.txns, h.entities, nil, db.TX, clock{now}, imports.DefaultMatcherConfig())
+	registerParsers(h.svc)
+	return h
 }
