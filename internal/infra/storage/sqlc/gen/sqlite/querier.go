@@ -754,6 +754,7 @@ type Querier interface {
 	// A posted recurring template becomes a transaction: the row keeps its state
 	// and deliveries and only changes identity.
 	RekeyNotification(ctx context.Context, arg RekeyNotificationParams) (int64, error)
+	ReleaseNotificationLease(ctx context.Context, arg ReleaseNotificationLeaseParams) (int64, error)
 	RemoveAccountFromAllFolders(ctx context.Context, accountID string) error
 	RemoveAccountFromFolder(ctx context.Context, arg RemoveAccountFromFolderParams) error
 	RemoveBudgetAccount(ctx context.Context, arg RemoveBudgetAccountParams) error

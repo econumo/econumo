@@ -132,6 +132,11 @@ UPDATE notification_worker_lease
 SET expires_at = $1
 WHERE id = 1 AND owner = $2 AND generation = $3 AND expires_at > $4;
 
+-- name: ReleaseNotificationLease :execrows
+UPDATE notification_worker_lease
+SET expires_at = $1
+WHERE id = 1 AND owner = $2 AND generation = $3;
+
 -- name: FenceNotificationLease :execrows
 -- A write that takes the row lock held until COMMIT: a takeover cannot slip in
 -- between the check and the caller's writes.

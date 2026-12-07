@@ -51,6 +51,18 @@ func (l *Lease) Renew(ctx context.Context, owner string, generation int64, now t
 	return affected == 1, nil
 }
 
+// Release expires the lease the holder still owns so the next process can take
+// it at once; a stale owner or generation changes nothing. The generation is
+// left alone, so the next Acquire still fences this holder out.
+func (l *Lease) Release(ctx context.Context, owner string, generation int64) error {
+	_, err := l.q.ReleaseNotificationLease(ctx, l.tx.Querier(ctx), sqlitegen.ReleaseNotificationLeaseParams{
+		ExpiresAt:  time.Unix(0, 0).UTC(),
+		Owner:      owner,
+		Generation: generation,
+	})
+	return err
+}
+
 func (l *Lease) Fence(ctx context.Context, owner string, generation int64, now time.Time) error {
 	affected, err := l.q.FenceNotificationLease(ctx, l.tx.Querier(ctx), sqlitegen.FenceNotificationLeaseParams{
 		Owner:      owner,

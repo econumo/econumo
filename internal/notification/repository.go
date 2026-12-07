@@ -66,6 +66,8 @@ type DestinationRepository interface {
 type Lease interface {
 	Acquire(ctx context.Context, owner string, now time.Time) (generation int64, ok bool, err error)
 	Renew(ctx context.Context, owner string, generation int64, now time.Time) (bool, error)
+	// Release expires the lease at once if owner still holds this generation.
+	Release(ctx context.Context, owner string, generation int64) error
 	// Fence runs inside the caller's write transaction and holds the lease row
 	// until COMMIT, so a takeover cannot land between the check and the writes.
 	Fence(ctx context.Context, owner string, generation int64, now time.Time) error

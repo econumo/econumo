@@ -24,7 +24,8 @@ const (
 	minPollGap = time.Second
 	// getMeTimeout bounds one getMe: the client has no timeout of its own, so a
 	// stalled connection would otherwise keep linking unavailable for good.
-	getMeTimeout = 15 * time.Second
+	getMeTimeout   = 15 * time.Second
+	releaseTimeout = 2 * time.Second
 )
 
 var workerBackoff = []time.Duration{5 * time.Second, 30 * time.Second, time.Minute, 5 * time.Minute}
@@ -117,6 +118,7 @@ func (w *Worker) hold(ctx context.Context, generation int64) {
 		select {
 		case <-hctx.Done():
 			wg.Wait()
+			w.release(generation)
 			return
 		case <-t.C:
 			now := w.clock.Now()
@@ -143,6 +145,17 @@ func (w *Worker) hold(ctx context.Context, generation int64) {
 				lost()
 			}
 		}
+	}
+}
+
+// release hands the lease back after the loops stopped, so a restarted process
+// takes over at once instead of waiting for expiry. ctx is already done, hence
+// the fresh one.
+func (w *Worker) release(generation int64) {
+	ctx, cancel := context.WithTimeout(context.Background(), releaseTimeout)
+	defer cancel()
+	if err := w.lease.Release(ctx, w.owner, generation); err != nil {
+		slog.Warn("notification worker lease release failed", "err_type", workerErrType(err))
 	}
 }
 

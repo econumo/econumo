@@ -112,6 +112,10 @@ func (sqliteQuerier) RenewNotificationLease(ctx context.Context, db backend.DBTX
 	return sqlitegen.New(db).RenewNotificationLease(ctx, p)
 }
 
+func (sqliteQuerier) ReleaseNotificationLease(ctx context.Context, db backend.DBTX, p sqlitegen.ReleaseNotificationLeaseParams) (int64, error) {
+	return sqlitegen.New(db).ReleaseNotificationLease(ctx, p)
+}
+
 func (sqliteQuerier) FenceNotificationLease(ctx context.Context, db backend.DBTX, p sqlitegen.FenceNotificationLeaseParams) (int64, error) {
 	return sqlitegen.New(db).FenceNotificationLease(ctx, p)
 }

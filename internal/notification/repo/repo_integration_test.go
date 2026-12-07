@@ -460,3 +460,36 @@ func TestLease_FenceAfterTakeover(t *testing.T) {
 		return e.lease.Fence(ctx, "b", genB, takeover)
 	}))
 }
+
+func TestLease_Release(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+
+	genA, ok, err := e.lease.Acquire(ctx, "a", t0)
+	mustNoErr(t, err)
+	if !ok {
+		t.Fatal("A could not acquire a free lease")
+	}
+	mustNoErr(t, e.lease.Release(ctx, "b", genA))
+	mustNoErr(t, e.lease.Release(ctx, "a", genA+1))
+	if _, ok, _ := e.lease.Acquire(ctx, "b", t0.Add(time.Second)); ok {
+		t.Fatal("a release by the wrong owner or generation freed the lease")
+	}
+
+	mustNoErr(t, e.lease.Release(ctx, "a", genA))
+	genB, ok, err := e.lease.Acquire(ctx, "b", t0.Add(time.Second))
+	mustNoErr(t, err)
+	if !ok || genB <= genA {
+		t.Fatalf("B after release: ok=%v genA=%d genB=%d", ok, genA, genB)
+	}
+	err = e.db.TX.WithTx(ctx, func(ctx context.Context) error {
+		return e.lease.Fence(ctx, "a", genA, t0.Add(time.Second))
+	})
+	if !errors.Is(err, notification.ErrLeaseLost) {
+		t.Fatalf("A fence after release and takeover: %v, want ErrLeaseLost", err)
+	}
+	mustNoErr(t, e.lease.Release(ctx, "a", genA))
+	if _, ok, _ := e.lease.Acquire(ctx, "c", t0.Add(2*time.Second)); ok {
+		t.Fatal("stale A release freed B's lease")
+	}
+}

@@ -146,6 +146,10 @@ func (pgsqlQuerier) RenewNotificationLease(ctx context.Context, db backend.DBTX,
 	return pgsqlgen.New(db).RenewNotificationLease(ctx, pgsqlgen.RenewNotificationLeaseParams(p))
 }
 
+func (pgsqlQuerier) ReleaseNotificationLease(ctx context.Context, db backend.DBTX, p sqlitegen.ReleaseNotificationLeaseParams) (int64, error) {
+	return pgsqlgen.New(db).ReleaseNotificationLease(ctx, pgsqlgen.ReleaseNotificationLeaseParams(p))
+}
+
 func (pgsqlQuerier) FenceNotificationLease(ctx context.Context, db backend.DBTX, p sqlitegen.FenceNotificationLeaseParams) (int64, error) {
 	return pgsqlgen.New(db).FenceNotificationLease(ctx, pgsqlgen.FenceNotificationLeaseParams(p))
 }

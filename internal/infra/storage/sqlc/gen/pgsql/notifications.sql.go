@@ -631,6 +631,26 @@ func (q *Queries) RekeyNotification(ctx context.Context, arg RekeyNotificationPa
 	return result.RowsAffected()
 }
 
+const releaseNotificationLease = `-- name: ReleaseNotificationLease :execrows
+UPDATE notification_worker_lease
+SET expires_at = $1
+WHERE id = 1 AND owner = $2 AND generation = $3
+`
+
+type ReleaseNotificationLeaseParams struct {
+	ExpiresAt  time.Time
+	Owner      string
+	Generation int64
+}
+
+func (q *Queries) ReleaseNotificationLease(ctx context.Context, arg ReleaseNotificationLeaseParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, releaseNotificationLease, arg.ExpiresAt, arg.Owner, arg.Generation)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const renewNotificationLease = `-- name: RenewNotificationLease :execrows
 UPDATE notification_worker_lease
 SET expires_at = $1

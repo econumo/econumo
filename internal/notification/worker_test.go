@@ -22,6 +22,7 @@ type fakeLease struct {
 	lost     bool
 	gen      int64
 	acquires int
+	released int
 	fences   int
 	renewErr error
 	// hangRenew makes Renew block until its context ends, like a stalled
@@ -61,6 +62,15 @@ func (l *fakeLease) Fence(_ context.Context, _ string, gen int64, _ time.Time) e
 	l.fences++
 	if l.lost || gen != l.gen {
 		return notification.ErrLeaseLost
+	}
+	return nil
+}
+
+func (l *fakeLease) Release(_ context.Context, _ string, gen int64) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if gen == l.gen {
+		l.released++
 	}
 	return nil
 }
@@ -430,5 +440,39 @@ func TestWorker_HungRenewsStopTheLoops(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if _, p := e.client.calls(); p != polls {
 		t.Fatalf("still polling after renews hung past the lease: polls %d -> %d", polls, p)
+	}
+}
+
+func TestWorker_ReleasesTheLeaseOnStop(t *testing.T) {
+	db := dbtest.New(t)
+	lease := notificationrepo.NewLease(db.Engine, db.TX)
+	svc := notification.NewService(notification.Deps{
+		Repo:         notificationrepo.NewRepo(db.Engine, db.TX),
+		Destinations: notificationrepo.NewDestinationRepo(db.Engine, db.TX),
+		Users:        newFakeUsers(), Tx: db.TX, Clock: fixedClock{tgNow},
+	})
+	w := notification.NewWorker(svc, lease, nil, fixedClock{tgNow}, "w1")
+	w.SetTimingsForTest(5*time.Millisecond, time.Minute)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := w.Start(ctx)
+	other := context.Background()
+	eventually(t, "w1 to hold the lease", func() bool {
+		return db.TX.WithTx(other, func(ctx context.Context) error {
+			return lease.Fence(ctx, "w1", 1, tgNow)
+		}) == nil
+	})
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("worker still running after its context was cancelled")
+	}
+	gen, ok, err := lease.Acquire(other, "w2", tgNow)
+	if err != nil || !ok {
+		t.Fatalf("w2 acquire right after w1 stopped: ok=%v err=%v", ok, err)
+	}
+	if gen < 2 {
+		t.Fatalf("generation %d did not increase past w1's", gen)
 	}
 }
