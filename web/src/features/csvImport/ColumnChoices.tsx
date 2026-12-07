@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { displaySamples, fromName } from './columnLabels'
@@ -17,7 +17,7 @@ interface ColumnChoicesProps {
   /** offers "none of these" as an answer */
   noneLabel?: string
   /** "none of these" split into answers of their own, in place of `noneLabel`'s one */
-  noneChoices?: { key: string; label: string; on: boolean; onSelect: () => void }[]
+  noneChoices?: { key: string; label: string; icon?: ReactNode; on: boolean; onSelect: () => void }[]
   /** nothing was chosen yet: "none of these" is offered but not shown as the pick */
   unanswered?: boolean
   /** said above the list when nothing in the file fits and the whole file is listed */
@@ -126,7 +126,7 @@ export function ColumnChoices({ profiles, label, selected, onSelect, candidates,
             onClick={none.onSelect}
           >
             <Dot on={none.on} />
-            <span className="text-sm">{none.label}</span>
+            <span className="flex items-center gap-1.5 text-sm">{none.icon}{none.label}</span>
           </button>
         ))}
         {others.length > 0 ? (

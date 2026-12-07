@@ -1,3 +1,4 @@
+import { Sparkles } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -5,7 +6,6 @@ import { useAccounts } from '@/features/accounts/queries'
 import { useCategories } from '@/features/classifications/queries'
 import { useUserData } from '@/features/user/queries'
 import { isNegative } from '@/lib/decimal'
-import { cn } from '@/lib/utils'
 import { aiAvailable, effectiveAi, type ClassifyOffered } from '../classify'
 import { ColumnChoices } from '../ColumnChoices'
 import { columnTags, fromName } from '../columnLabels'
@@ -53,7 +53,7 @@ function DetailStep({
   const noneChoices = categoryAi
     ? [
         { key: 'empty', label: k('ai_leave_empty'), on: column === null && !unanswered && !answers.ai.categories, onSelect: noCategory(false) },
-        { key: 'ai', label: k('ai_match'), on: column === null && !unanswered && answers.ai.categories, onSelect: noCategory(true) },
+        { key: 'ai', label: k('ai_match'), icon: <Sparkles aria-hidden className="size-4 text-primary" />, on: column === null && !unanswered && answers.ai.categories, onSelect: noCategory(true) },
       ]
     : undefined
   return (
@@ -95,8 +95,8 @@ function DetailStep({
   )
 }
 
-function OptionLabel({ children, indent = false }: { children: ReactNode; indent?: boolean }) {
-  return <label className={cn('flex cursor-pointer items-start gap-3 text-sm', indent && 'pl-7')}>{children}</label>
+function OptionLabel({ children }: { children: ReactNode }) {
+  return <label className="flex cursor-pointer items-start gap-3 text-sm">{children}</label>
 }
 
 type AiOptionsProps = { answers: AiChoices; create: boolean; onChange: (patch: Partial<AiChoices>) => void }
@@ -109,12 +109,15 @@ function PayeeAiOptions({ answers, create, column, onChange }: AiOptionsProps & 
       <div className="flex flex-col gap-0.5">
         <OptionLabel>
           <Checkbox className="mt-0.5" checked={answers.payees} onCheckedChange={(checked) => onChange({ payees: checked === true })} />
-          {k('ai_match')}
+          <span className="flex items-center gap-1.5">
+            <Sparkles aria-hidden className="size-4 text-primary" />
+            {k('ai_match')}
+          </span>
         </OptionLabel>
         {column && answers.payees ? <p className="pl-7 text-xs text-muted-foreground">{k('ai_column_hint')}</p> : null}
       </div>
       {create ? (
-        <OptionLabel indent>
+        <OptionLabel>
           <Checkbox className="mt-0.5" checked={answers.payees && answers.newPayees} disabled={!answers.payees} onCheckedChange={(checked) => onChange({ newPayees: checked === true })} />
           {k('ai_create')}
         </OptionLabel>
