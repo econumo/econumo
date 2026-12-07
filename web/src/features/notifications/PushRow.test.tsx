@@ -11,7 +11,7 @@ import { PushPromptCard } from './PushPromptCard'
 import { resetPushChannelForTests } from './push/usePushChannel'
 import { queryKeys } from '@/app/queryKeys'
 import { turnOffPush, turnOnPush } from './push/operations'
-import { writePushState } from './push/store'
+import { readPushState, writePushState } from './push/store'
 import { pushSupport, workerSupportsPush } from './push/support'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
@@ -151,6 +151,41 @@ describe('PushRow', () => {
     await user.click(remove)
     await waitFor(() => expect(removed).toEqual({ provider: 'webpush', deviceId: 'd2' }))
     await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_CHANNEL_DISCONNECT, { provider: 'webpush' }))
+  })
+
+  it.each(['unsupported', 'ios-install'] as const)('on a browser %s, removes the remembered device, then forgets it here; the event only on success', async (support) => {
+    vi.mocked(pushSupport).mockReturnValue(support)
+    writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' }, pending: { opId: 'op1', startedAt: 1 } })
+    channel!.devices = [device({ id: 'd1', thisSession: true })]
+    const removed: unknown[] = []
+    let fail = true
+    server.use(http.post('*/api/v1/notification/remove-channel-device', async ({ request }) => {
+      removed.push(await request.json())
+      if (fail) {
+        fail = false
+        return HttpResponse.json({ success: false, message: 'x', code: 0, exceptionType: 'x' }, { status: 500 })
+      }
+      return HttpResponse.json({ success: true, message: '', data: {} })
+    }))
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    const row = await screen.findByTestId('push-device-d1')
+    expect(within(row).queryByRole('button', { name: 'Turn off' })).toBeNull()
+    const remove = within(row).getByRole('button', { name: 'Remove' })
+    await waitFor(() => expect(remove).toBeEnabled())
+
+    await user.click(remove)
+    await waitFor(() => expect(removed).toHaveLength(1))
+    await waitFor(() => expect(within(row).getByRole('button', { name: 'Remove' })).toBeEnabled())
+    expect(trackEvent).not.toHaveBeenCalled()
+    expect(readPushState('u1').remembered?.deviceId).toBe('d1')
+    expect(turnOffPush).not.toHaveBeenCalled()
+
+    await user.click(within(row).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_CHANNEL_DISCONNECT, { provider: 'webpush' }))
+    expect(removed).toEqual([{ provider: 'webpush', deviceId: 'd1' }, { provider: 'webpush', deviceId: 'd1' }])
+    expect(readPushState('u1')).toEqual({})
+    expect(turnOffPush).not.toHaveBeenCalled()
   })
 
   it('with push off on the server hides Turn on but keeps Turn off and Remove', async () => {

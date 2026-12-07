@@ -8,6 +8,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { parseDateTime } from '@/lib/datetime'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { repairPush } from './push/operations'
+import { forgetPushState } from './push/store'
 import { useThisDevice } from './push/useThisDevice'
 import { usePushChannel } from './push/usePushChannel'
 
@@ -34,9 +35,12 @@ export function PushRow() {
   }, [pendingId, ctx?.userId, ctx?.token, online])
 
   const usable = !!ctx && !!channel && online && !device.busy
+  // Turn off needs the push APIs; without them this device's own row is removed like any other,
+  // and the browser can hold no subscription to drop.
+  const native = device.support === 'supported'
   const canEnrol = !!channel && channel.available && channel.publicKey !== ''
 
-  const remove = async (d: PushDeviceDto) => {
+  const remove = async (d: PushDeviceDto, own: boolean) => {
     if (!ctx || !usable) {
       return
     }
@@ -44,6 +48,9 @@ export function PushRow() {
     setBusy(true)
     try {
       await removeChannelDevice({ token: ctx.token }, { provider: 'webpush', deviceId: d.id })
+      if (own) {
+        forgetPushState(ctx.userId)
+      }
       trackEvent(METRICS.NOTIFICATION_CHANNEL_DISCONNECT, { provider: 'webpush' })
     } catch {
       toast.error(t('common.app.error'))
@@ -65,7 +72,7 @@ export function PushRow() {
   }
   // This session's rows stay listed unless the top line already shows the device as on, so one
   // that is signed out, expired or needs repair can still be removed, even with push off on the server.
-  const listed = channel?.devices.filter((d) => !(device.on && d.id === device.remembered?.deviceId)) ?? []
+  const listed = channel?.devices.filter((d) => !(native && device.on && d.id === device.remembered?.deviceId)) ?? []
 
   let line: string | null = null
   let action: { label: string; run: () => void; disabled: boolean } | null = null
@@ -117,14 +124,14 @@ export function PushRow() {
                 {stateText(d)}
               </span>
             </div>
-            {own ? (
+            {own && native ? (
               device.pending ? null : (
                 <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!usable} onClick={device.turnOff}>
                   {t('notifications.settings.push_turn_off')}
                 </Button>
               )
             ) : (
-              <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!usable || removing === d.id} onClick={() => { void remove(d) }}>
+              <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!usable || removing === d.id} onClick={() => { void remove(d, own) }}>
                 {t('notifications.settings.push_remove')}
               </Button>
             )}

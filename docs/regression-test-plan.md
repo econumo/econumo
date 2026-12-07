@@ -4595,6 +4595,10 @@ phone signed in as the same user.
       key rotation, also with push turned off on the server) is listed with its state and Turn
       off, which removes it; no Turn off shows while "Checking…". Any other row of this sign-in
       is listed with its state and Remove.
+- [ ] A browser that can't push (plain-http tab of an https server, or iOS Safari outside the
+      Home Screen) where this sign-in had turned push on: this device's row is listed with
+      Remove (no Turn off); Remove deletes it from the list on every device and clears this
+      browser's push state, and a failed Remove shows an error and keeps the row.
 - [ ] 📱 First visit after a deploy that ships a new service worker: the Push row's Turn on
       becomes usable within seconds, once the new worker takes over, without a reload.
 - [ ] Telegram connected, two push devices on: a warning arrives once on Telegram and
