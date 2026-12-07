@@ -1282,7 +1282,13 @@ navigation (single-pane vs sidebar).
       and hides "Payees in your file"; on Check a row the AI matched shows the
       user's payee, a row nothing matched has no payee (the bank's raw text is
       never created as a payee). Unticking Match brings back the column's values
-      as payee names.
+      as payee names; then a row one of your import rules gives a payee shows the
+      rule's payee (list mark "Set by your rule") instead of the cell, and is imported
+      with it. A file with a category column: a row with an empty category cell
+      that a rule categorizes shows and imports the rule's category; a non-empty
+      cell always wins over the rule. An Econumo export re-imported into one
+      account with the AI on starts with "Match my payees with AI" off: its payee
+      names are imported as they are.
 - [ ] **AI failure and limits on a file import** 📱: with the AI provider
       unreachable, Check shows "AI couldn't categorize this time. Your rules were
       applied." with Retry; rule results still show and Import works. With the

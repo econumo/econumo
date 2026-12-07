@@ -217,8 +217,10 @@ export function prepareRows(
   return result
 }
 
-// The classification fills only a role the file has no column for, except a payee column read
-// as merchant text: there a row nothing matched has no payee, never the bank's raw text.
+// The classification fills a role the file has no column for. With a column: a payee column
+// read as merchant text takes the classification's payee, so a row nothing matched has no payee,
+// never the bank's raw text; a payee column read as names takes a rule's payee over its cell; a
+// category column takes a rule's category only where its cell is empty.
 function applyClassification(row: PreparedRow, classified: ClassifyRowResultDto | undefined, extras: WizardAnswers['extras'], merchantPayee: boolean, canCreate: boolean) {
   const filledBy: NonNullable<PreparedRow['filledBy']> = {}
   const entity = (found: ClassifyEntityDto | null): { name: string; id?: string; by: ClassifyBy } | null => {
@@ -227,7 +229,8 @@ function applyClassification(row: PreparedRow, classified: ClassifyRowResultDto 
     // a new name only where the caller may add to the owner's lists, whatever a row claims
     return found.isNew && canCreate ? { name: found.name, by: found.by } : null
   }
-  const category = extras.category === null ? entity(classified?.category ?? null) : null
+  const byRule = (found: ClassifyEntityDto | null | undefined) => (found?.by === 'rule' ? entity(found) : null)
+  const category = extras.category === null ? entity(classified?.category ?? null) : row.category === '' ? byRule(classified?.category) : null
   if (category) {
     row.category = category.name
     if (category.id) row.categoryId = category.id
@@ -238,6 +241,13 @@ function applyClassification(row: PreparedRow, classified: ClassifyRowResultDto 
     row.payee = payee?.name ?? ''
     if (payee?.id) row.payeeId = payee.id
     if (payee) filledBy.payee = payee.by
+  } else {
+    const payee = byRule(classified?.payee)
+    if (payee) {
+      row.payee = payee.name
+      if (payee.id) row.payeeId = payee.id
+      filledBy.payee = payee.by
+    }
   }
   if (extras.tag === null && classified?.tag) {
     row.tag = classified.tag.name

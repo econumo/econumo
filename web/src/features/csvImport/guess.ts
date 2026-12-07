@@ -55,7 +55,8 @@ function exportAnswers(file: ParsedFile, ctx: GuessContext): WizardAnswers {
       labels: at(EXPORT_COLUMNS.labels),
       labelsSeparator: ';',
     },
-    ai: { ...INITIAL_AI },
+    // an export's payee column holds the user's own payee names, not the bank's text to match
+    ai: { ...INITIAL_AI, payees: false },
   }
 }
 

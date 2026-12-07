@@ -366,12 +366,46 @@ describe('prepareRows with a classification', () => {
     expect(buildUpload(rows, answers()).header).toEqual(['date', 'amount', 'description', 'categoryId'])
   })
 
-  it('never touches a category column in the file', () => {
+  it('a rule category fills an empty category cell only; the AI never touches a category column', () => {
     const a = answers({ extras: { payee: null, category: 4, tag: null, labels: null, labelsSeparator: ';' } })
-    const [first, second] = prepareRows(parseCsvText(SHOPS), a, noFixes, overlay([classified('0', { category: { id: 'c1', name: 'Coffee', by: 'rule', isNew: false } }), classified('1', { category: { id: 'c2', name: 'Groceries', by: 'rule', isNew: false } })]))
-    expect(first).toMatchObject({ category: 'Food' })
-    expect(first.categoryId).toBeUndefined()
-    expect(second.category).toBe('')
+    const rows = prepareRows(
+      parseCsvText(SHOPS),
+      a,
+      noFixes,
+      overlay([
+        classified('0', { category: { id: 'c1', name: 'Coffee', by: 'rule', isNew: false } }),
+        classified('1', { category: { id: 'c2', name: 'Groceries', by: 'rule', isNew: false } }),
+        classified('2', { category: { id: 'c3', name: 'Gifts', by: 'ai', isNew: false } }),
+      ]),
+    )
+    expect(rows[0]).toMatchObject({ category: 'Food' })
+    expect(rows[0].categoryId).toBeUndefined()
+    expect(rows[1]).toMatchObject({ category: 'Groceries', categoryId: 'c2', filledBy: { category: 'rule' } })
+    expect(rows[2].category).toBe('')
+    const upload = buildUpload(rows, a)
+    expect(upload.header).toEqual(['date', 'amount', 'description', 'category', 'categoryId'])
+    expect(upload.rows.map((r) => [r[3], r[4]])).toEqual([['Food', ''], ['', 'c2'], ['', '']])
+  })
+
+  it('a rule payee wins over a payee column read as names', () => {
+    const file = parseCsvText(SHOPS)
+    const o = overlay(
+      [
+        classified('0', { payee: { id: 'p1', name: 'Starbucks', by: 'rule', isNew: false } }),
+        classified('1', { payee: { id: 'p2', name: 'Rewe', by: 'ai', isNew: false } }),
+      ],
+      { payees: false },
+    )
+    const rows = prepareRows(file, withShop, noFixes, o)
+    expect(rows[0]).toMatchObject({ payee: 'Starbucks', payeeId: 'p1', filledBy: { payee: 'rule' } })
+    expect(rows[1]).toMatchObject({ payee: 'Rewe Markt' })
+    expect(rows[1].payeeId).toBeUndefined()
+    const upload = buildUpload(rows, withShop)
+    expect(upload.rows.map((r) => [r[upload.header.indexOf('payee')], r[upload.header.indexOf('payeeId')]])).toEqual([
+      ['', 'p1'],
+      ['Rewe Markt', ''],
+      ['Export', ''],
+    ])
   })
 
   it('reads a payee column as merchant text with Match on: an unmatched row has no payee, never the raw cell', () => {
