@@ -23,6 +23,7 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	appnotification "github.com/econumo/econumo/internal/notification"
 	"github.com/econumo/econumo/internal/server"
+	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
 	appuser "github.com/econumo/econumo/internal/user"
@@ -259,5 +260,47 @@ func TestPushDevice_StorageErrorTextStaysOutOfTheLog(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), sentinel) || strings.Contains(raw, sentinel) {
 		t.Fatalf("the endpoint reached the log or the response:\nlog: %s\nresponse: %s", logs.String(), raw)
+	}
+}
+
+// leakyList fails the device list read with an error quoting an endpoint, as
+// a driver error could.
+type leakyList struct {
+	appnotification.DestinationRepository
+}
+
+const listSentinel = "https://fcm.googleapis.com/fcm/send/sentinel-list-7b3a"
+
+func (r leakyList) Destinations(ctx context.Context, userID vo.Id, provider string) ([]model.Destination, error) {
+	if provider == model.ProviderWebPush {
+		return nil, errors.New("list failed for " + listSentinel)
+	}
+	return r.DestinationRepository.Destinations(ctx, userID, provider)
+}
+
+func TestPushDevice_SettingsListErrorTextStaysOutOfTheLog(t *testing.T) {
+	h := newPushServer(t, func(r appnotification.DestinationRepository) appnotification.DestinationRepository {
+		return leakyList{r}
+	})
+	h.user("push@example.test")
+	token := h.login("push@example.test")
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{"GET", "/api/v1/notification/get-settings", nil},
+		{"POST", "/api/v1/notification/update-settings", map[string]any{"from": 9, "to": 22, "lowBalance": true, "inbox": true}},
+	} {
+		logs := captureLogs(t)
+		status, _, raw := h.do(c.method, c.path, token, newKey(t), c.body)
+		if status != http.StatusInternalServerError {
+			t.Fatalf("%s: status = %d: %s", c.path, status, raw)
+		}
+		if !strings.Contains(logs.String(), "notification device storage") {
+			t.Fatalf("%s: no storage error in the log:\n%s", c.path, logs.String())
+		}
+		if strings.Contains(logs.String(), "sentinel-list-7b3a") || strings.Contains(raw, "sentinel-list-7b3a") {
+			t.Fatalf("%s: the endpoint reached the log or the response:\nlog: %s\nresponse: %s", c.path, logs.String(), raw)
+		}
 	}
 }

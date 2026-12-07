@@ -292,7 +292,7 @@ func (s *Service) pushChannel(ctx context.Context, userID, tokenID vo.Id) (any, 
 	}
 	dests, err := s.destinations.Destinations(ctx, userID, model.ProviderWebPush)
 	if err != nil {
-		return nil, err
+		return nil, deviceStorageError(err)
 	}
 	if !s.pushOffered() && len(dests) == 0 {
 		return nil, nil
@@ -308,7 +308,7 @@ func (s *Service) pushChannel(ctx context.Context, userID, tokenID vo.Id) (any, 
 	for _, d := range dests {
 		state, err := s.deviceState(ctx, userID, d)
 		if err != nil {
-			return nil, err
+			return nil, deviceStorageError(err)
 		}
 		session, perr := vo.ParseId(d.Data.SessionID)
 		ch.Devices = append(ch.Devices, model.PushDevice{
