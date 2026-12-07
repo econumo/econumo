@@ -59,8 +59,11 @@ func Project(in ProjectionInput) []Uncovered {
 	var out []Uncovered
 	running := in.Opening
 	for _, e := range events {
+		before := running
 		running = running.Add(e.Delta)
-		if e.Payment && running.IsNegative() {
+		// Only a payment that crosses zero warns, so an account tracked
+		// negative on purpose (a credit card, a loan) stays quiet.
+		if e.Payment && !before.IsNegative() && running.IsNegative() {
 			out = append(out, Uncovered{
 				Kind: e.Kind, ID: e.ID, DueAtKey: e.DueAtKey, Date: e.Date,
 				Amount: e.Amount, Needed: vo.NewDecimal("0").Sub(running),

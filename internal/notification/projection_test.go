@@ -86,7 +86,6 @@ func TestProject_SpecExample(t *testing.T) {
 		},
 	}, []want{
 		{model.PaymentKindTransaction, tx1, "", day(1), "70", "10"},
-		{model.PaymentKindTransaction, tx2, "", day(1), "20", "30"},
 	})
 }
 
@@ -177,10 +176,9 @@ func TestProject_UsesAccountCurrencyLegs(t *testing.T) {
 		Amount: dec("10"), AmountRecipient: dec("1000"), SpentAt: day(2), CreatedAt: yestNow, SortKey: "a", RecipientSortKey: "a"}
 	check(t, notification.ProjectionInput{
 		Opening: dec("0"),
-		Real:    []notification.RealTx{in, expense(tx3, "90", day(1), yestNow, "b"), out},
+		Real:    []notification.RealTx{in, expense(tx3, "75", day(1), yestNow, "b"), out},
 	}, []want{
-		{model.PaymentKindTransaction, tx3, "", day(1), "90", "10"},
-		{model.PaymentKindTransaction, tx2, "", day(2), "10", "20"},
+		{model.PaymentKindTransaction, tx2, "", day(2), "10", "5"},
 	})
 }
 
@@ -204,26 +202,81 @@ func TestProject_WindowBoundsInOwnerZone(t *testing.T) {
 	r1 := expense(tx1, "10", end, yestNow, "a")
 	r2 := expense(tx2, "10", last.Add(23*time.Hour), yestNow, "a")
 	check(t, notification.ProjectionInput{
+		Opening:   dec("0"),
+		Today:     localToday,
+		Until:     end,
+		Real:      []notification.RealTx{r1},
+		Templates: []*model.RecurringTransaction{template(tmpl1, model.TransactionTypeExpense, "5", end, nil)},
+	}, nil)
+	check(t, notification.ProjectionInput{
 		Opening: dec("0"),
 		Today:   localToday,
 		Until:   end,
-		Real:    []notification.RealTx{r1, r2},
-		Templates: []*model.RecurringTransaction{
-			template(tmpl1, model.TransactionTypeExpense, "5", end, nil),
-			template(tmpl2, model.TransactionTypeExpense, "5", last, nil),
-		},
+		Real:    []notification.RealTx{r2},
 	}, []want{
 		{model.PaymentKindTransaction, tx2, "", last, "10", "10"},
-		{model.PaymentKindRecurring, tmpl2, last.Format(time.DateOnly), last, "5", "15"},
+	})
+	check(t, notification.ProjectionInput{
+		Opening:   dec("0"),
+		Today:     localToday,
+		Until:     end,
+		Templates: []*model.RecurringTransaction{template(tmpl2, model.TransactionTypeExpense, "5", last, nil)},
+	}, []want{
+		{model.PaymentKindRecurring, tmpl2, last.Format(time.DateOnly), last, "5", "5"},
 	})
 }
 
-func TestProject_OverdrawnOpeningNeededIsFullDeficit(t *testing.T) {
+func TestProject_OverdrawnOpeningNeverWarns(t *testing.T) {
 	check(t, notification.ProjectionInput{
 		Opening: dec("-50"),
 		Real:    []notification.RealTx{expense(tx1, "20", day(1), yestNow, "a")},
+	}, nil)
+}
+
+func TestProject_CreditCardTrackedNegativeStaysQuiet(t *testing.T) {
+	check(t, notification.ProjectionInput{
+		Opening:   dec("-1200"),
+		Until:     until(40),
+		Templates: []*model.RecurringTransaction{template(tmpl1, model.TransactionTypeExpense, "15", day(1), nil)},
+	}, nil)
+}
+
+func TestProject_OnlyTheCrossingPaymentWarns(t *testing.T) {
+	check(t, notification.ProjectionInput{
+		Opening: dec("100"),
+		Real: []notification.RealTx{
+			expense(tx1, "80", day(1), yestNow, "a"),
+			expense(tx2, "50", day(2), yestNow, "a"),
+		},
 	}, []want{
-		{model.PaymentKindTransaction, tx1, "", day(1), "20", "70"},
+		{model.PaymentKindTransaction, tx2, "", day(2), "50", "30"},
+	})
+}
+
+func TestProject_CrossingAgainAfterRecoveryWarnsAgain(t *testing.T) {
+	check(t, notification.ProjectionInput{
+		Opening: dec("10"),
+		Real: []notification.RealTx{
+			expense(tx1, "30", day(1), yestNow, "a"),
+			income(tx2, "50", day(2), "a"),
+			expense(tx3, "40", day(3), yestNow, "a"),
+		},
+	}, []want{
+		{model.PaymentKindTransaction, tx1, "", day(1), "30", "20"},
+		{model.PaymentKindTransaction, tx3, "", day(3), "40", "10"},
+	})
+}
+
+func TestProject_PaymentLandingOnZeroIsCovered(t *testing.T) {
+	check(t, notification.ProjectionInput{
+		Opening: dec("0"),
+		Real: []notification.RealTx{
+			income(tx1, "20", day(1), "a"),
+			expense(tx2, "20", day(1), yestNow, "b"),
+			expense(tx3, "5", day(2), yestNow, "a"),
+		},
+	}, []want{
+		{model.PaymentKindTransaction, tx3, "", day(2), "5", "5"},
 	})
 }
 
@@ -239,16 +292,14 @@ func TestProject_ZeroDeltaNeverWarns(t *testing.T) {
 
 func TestProject_TemplatePaymentsOrderedByDueAtThenID(t *testing.T) {
 	check(t, notification.ProjectionInput{
-		Opening: dec("0"),
+		Opening: dec("7"),
 		Real:    []notification.RealTx{expense(tx1, "5", day(1), yestNow, "z")},
 		Templates: []*model.RecurringTransaction{
 			template(tmpl3, model.TransactionTypeExpense, "3", day(1), nil),
 			template(tmpl2, model.TransactionTypeExpense, "2", day(1), nil),
 		},
 	}, []want{
-		{model.PaymentKindTransaction, tx1, "", day(1), "5", "5"},
-		{model.PaymentKindRecurring, tmpl2, day(1).Format(time.DateOnly), day(1), "2", "7"},
-		{model.PaymentKindRecurring, tmpl3, day(1).Format(time.DateOnly), day(1), "3", "10"},
+		{model.PaymentKindRecurring, tmpl3, day(1).Format(time.DateOnly), day(1), "3", "3"},
 	})
 }
 

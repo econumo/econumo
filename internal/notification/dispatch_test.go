@@ -324,6 +324,7 @@ func TestDispatch_TemporaryBacksOff(t *testing.T) {
 func TestDispatch_BlockedRemovesThatLinkOnly(t *testing.T) {
 	e := newDispatchEnv(t)
 	rent := e.shortOfRent()
+	e.addTx(model.TransactionTypeIncome, "70", date(2026, 12, 8), date(2026, 12, 1))
 	gym := e.addTx(model.TransactionTypeExpense, "10", date(2026, 12, 8), date(2026, 12, 1))
 	link := e.link()
 	e.reconcile(e.at(2026, 12, 5, 10, 0))
@@ -561,6 +562,7 @@ func TestDispatch_VisibleTransferNamesRecipient(t *testing.T) {
 func TestDispatch_WindowJudgedPerDelivery(t *testing.T) {
 	e := newDispatchEnv(t)
 	e.shortOfRent()
+	e.addTx(model.TransactionTypeIncome, "70", date(2026, 12, 8), date(2026, 12, 1))
 	e.addTx(model.TransactionTypeExpense, "10", date(2026, 12, 8), date(2026, 12, 1))
 	e.link()
 	e.reconcile(e.at(2026, 12, 5, 10, 0))

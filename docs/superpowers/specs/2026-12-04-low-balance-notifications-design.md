@@ -157,11 +157,19 @@ cover the last included day at 23:59 local and a DST change.
    but created (recipient tz) before today. Money spent today and entered today
    (a coffee, an account's opening-balance correction, which is dated at
    creation) reduces the running balance but is history, not an upcoming
-   payment, and never gets a warning. A payment is **uncovered** when the running balance
-   after it is below zero. Its **needed** amount is `-running balance` after it
-   (uncapped: what must be moved in to cover this payment and everything before
-   it). Acceptance example: opening 60, same day real debits 70 then 20 in sort
-   order: the 70 is uncovered (needs 10), the 20 is uncovered (needs 30).
+   payment, and never gets a warning. A payment is **uncovered** only when it
+   crosses zero: the running balance before it is zero or above and the running
+   balance after it is below zero. A payment that starts from an already
+   negative running balance never warns, so an account tracked negative on
+   purpose (a credit card, a loan) stays quiet, while a checking account warns
+   the moment a payment would overdraw it (owner decision, 2026-12-06). Its
+   **needed** amount is `-running balance` after it (uncapped: what must be
+   moved in to cover this payment and everything before it). A credit that
+   brings the balance back to zero or above re-arms the rule: the next payment
+   that crosses zero warns again. Acceptance example: opening 60, same day real
+   debits 70 then 20 in sort order: the 70 is uncovered (needs 10); the 20
+   starts from -10 and does not warn. An account at -1200 with a monthly 15
+   subscription never warns.
 5. **Overdue template occurrences** (`IsOverdue`, filed today) reduce the
    running balance as day-`today` history debits but never create or reopen a
    warning of their own: the Inbox "Due" section already asks about them.

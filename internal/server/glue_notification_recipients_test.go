@@ -402,6 +402,9 @@ func TestNotificationList_OmitsTransferTemplateToDeletedAccount(t *testing.T) {
 	if err := recurringrepo.NewRepo(e.db.Engine, e.db.TX).Save(ctx, tpl); err != nil {
 		t.Fatal(err)
 	}
+	// Brings the balance back to zero after the template so the real payment
+	// crosses zero again and keeps its own warning.
+	e.f.Transaction(fixture.Transaction{UserID: e.owner, AccountID: e.joint, Type: 1, Amount: "10", SpentAt: "2026-12-07 00:00:00"})
 	e.promote(t)
 	e.clock.t = e.at(10, 6)
 	listed := func() []string {

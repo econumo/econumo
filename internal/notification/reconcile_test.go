@@ -393,6 +393,7 @@ func TestReconcile_ResolvesIneligible(t *testing.T) {
 			h.shortOfRent()
 			active := h.promote()
 			// A second payment still a candidate when the account stops being watched.
+			h.addTx(model.TransactionTypeIncome, "70", date(2026, 12, 8), date(2026, 12, 1))
 			h.addTx(model.TransactionTypeExpense, "30", date(2026, 12, 8), date(2026, 12, 1))
 			h.reconcile(h.at(2026, 12, 5, 10, 6))
 			if len(h.rows()) != 2 {
