@@ -16,9 +16,11 @@ type invalidation struct {
 	scope *vo.Id // nil: every user with a grant or an approval of the client
 	// actor, the caller of a user route, is locked even when it holds no grant
 	// or approval.
-	actor  *vo.Id
-	before func(ctx context.Context) error // under the locks, before anything is dropped
-	after  func(ctx context.Context) error // under the locks, after everything is dropped
+	actor *vo.Id
+	// before runs under the locks once the affected user set is confirmed,
+	// before anything is dropped; after runs once everything is dropped.
+	before func(ctx context.Context) error
+	after  func(ctx context.Context) error
 }
 
 // errSkipInvalidation, returned by a before hook, means the situation changed
@@ -99,13 +101,7 @@ func (s *Service) invalidateAttempt(ctx context.Context, clientID vo.Id, inv inv
 				return err
 			}
 		}
-		if _, err := s.repo.DeleteClientCodes(ctx, clientID, inv.scope); err != nil {
-			return err
-		}
-		if _, err := s.repo.DeleteClientApprovals(ctx, clientID, inv.scope); err != nil {
-			return err
-		}
-		if revoked, err = s.revokeGrants(ctx, clientID, inv.scope, grants, s.clock.Now()); err != nil {
+		if revoked, err = s.dropClientAccess(ctx, clientID, inv.scope, grants, s.clock.Now()); err != nil {
 			return err
 		}
 		if inv.after != nil {
@@ -117,6 +113,18 @@ func (s *Service) invalidateAttempt(ctx context.Context, clientID vo.Id, inv inv
 		return 0, seen, err
 	}
 	return revoked, nil, nil
+}
+
+// dropClientAccess runs under the locks lockUsersAndClient takes; current is
+// the client's grants read under them.
+func (s *Service) dropClientAccess(ctx context.Context, clientID vo.Id, scope *vo.Id, current []model.OAuthGrant, now time.Time) (int, error) {
+	if _, err := s.repo.DeleteClientCodes(ctx, clientID, scope); err != nil {
+		return 0, err
+	}
+	if _, err := s.repo.DeleteClientApprovals(ctx, clientID, scope); err != nil {
+		return 0, err
+	}
+	return s.revokeGrants(ctx, clientID, scope, current, now)
 }
 
 // revokeGrants counts only grants this call revoked; an unscoped run also

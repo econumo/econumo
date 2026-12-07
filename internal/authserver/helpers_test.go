@@ -32,15 +32,15 @@ type fakeCreds struct {
 	// liveSessions holds the token ids IsLiveSession accepts.
 	liveSessions map[vo.Id]bool
 	// onLock runs inside LockForOAuth, like a reclaim committing just before.
-	onLock func()
+	onLock func(ctx context.Context)
 }
 
-func (f *fakeCreds) LockForOAuth(_ context.Context, u vo.Id) (int64, error) {
+func (f *fakeCreds) LockForOAuth(ctx context.Context, u vo.Id) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.locked = append(f.locked, u)
 	if f.onLock != nil {
-		f.onLock()
+		f.onLock(ctx)
 	}
 	return f.gen, nil
 }

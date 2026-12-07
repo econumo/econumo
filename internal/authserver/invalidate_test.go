@@ -312,6 +312,37 @@ func TestRevokeConnectedApp_PlainClientUnchanged(t *testing.T) {
 	}
 }
 
+// The client is made embeddable after RevokeConnectedApp first read it and
+// before it holds the locks: the decision taken under the locks must see it.
+func TestRevokeConnectedApp_BecomesEmbeddableBeforeTheLock(t *testing.T) {
+	s, creds, clock, db := newTestServiceDB(t)
+	user := newUser(t, db, fixture.User{})
+	c, _, err := s.RegisterGlobalApp(ctx, "Reports", []string{appOrigin}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	insertAppCode(t, s, user, c.ID, approveInstall(t, s, user, c.ID))
+	grant := insertGrant(t, s, user, c.ID, clock.Now(), nil)
+	sibling := insertGrant(t, s, user, c.ID, clock.Now(), nil)
+	creds.onLock = func(ctx context.Context) {
+		creds.onLock = nil
+		app := model.OAuthClientApp{Origin: appOrigin, FetchedAt: clock.Now(),
+			Manifest: model.AppManifest{Version: 1, Name: "Reports", Access: model.TokenScopeRead, Page: "/"}}
+		if n, err := s.repo.SetClientApp(ctx, c.ID, app, nil, false); err != nil || n != 1 {
+			t.Errorf("SetClientApp = %d %v", n, err)
+		}
+	}
+	if err := s.RevokeConnectedApp(ctx, user, grant); err != nil {
+		t.Fatal(err)
+	}
+	if isApproved(t, s, user, c.ID) || codeCount(t, db, user) != 0 {
+		t.Fatal("the approval and codes must be gone")
+	}
+	if !isRevoked(t, s, grant) || !isRevoked(t, s, sibling) {
+		t.Fatal("every grant of the user for the app must be revoked")
+	}
+}
+
 func TestInvalidate_DeleteAppWithUninstalledMark(t *testing.T) {
 	f := newAppFixture(t)
 	other := newUser(t, f.db, fixture.User{})

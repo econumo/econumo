@@ -69,20 +69,32 @@ func (s *Service) RevokeConnectedApp(ctx context.Context, userID, grantID vo.Id)
 		return grantNotFound()
 	}
 	reqctx.AddLogAttr(ctx, "grant_id", grantID.String())
-	c, err := s.repo.GetClient(ctx, g.ClientID)
-	if err != nil {
-		if _, ok := errs.AsNotFound(err); ok {
-			return grantNotFound()
+	// Decided on the client read under its lock: an app URL set after an
+	// earlier read must not leave the approval and codes behind.
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.lockUsersAndClient(ctx, g.ClientID, []vo.Id{userID}); err != nil {
+			return err
 		}
+		c, err := s.repo.GetClient(ctx, g.ClientID)
+		if err != nil {
+			return err
+		}
+		now := s.clock.Now()
+		if c.App == nil {
+			if _, err := s.repo.RevokeGrant(ctx, grantID, now); err != nil {
+				return err
+			}
+			return s.creds.RevokeOAuthGrantTokens(ctx, grantID)
+		}
+		// An embedded app keeps running on any sibling grant or a fresh code,
+		// so the revoke ends all of the user's access to it, approval included.
+		grants, err := s.repo.ListClientGrants(ctx, g.ClientID)
+		if err != nil {
+			return err
+		}
+		_, err = s.dropClientAccess(ctx, g.ClientID, &userID, grants, now)
 		return err
-	}
-	if c.App == nil {
-		_, err = s.revokeGrant(ctx, g.UserID, grantID, s.clock.Now())
-		return err
-	}
-	// An embedded app keeps running on any sibling grant or a fresh code, so the
-	// revoke ends all of the user's access to it, approval included.
-	_, err = s.invalidateApp(ctx, g.ClientID, invalidation{scope: &userID, actor: &userID})
+	})
 	if _, ok := errs.AsNotFound(err); ok {
 		return grantNotFound()
 	}

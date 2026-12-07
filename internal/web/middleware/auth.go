@@ -100,16 +100,18 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // restricted owner can still approve a read-only app; the service
 // itself refuses every non-read approval for a restricted caller with the
 // same 402. authserver/approve-app, uninstall-app and set-app-order join
-// too: approving an official app, removing an app's access and ordering the
-// launcher add no data. authserver/issue-app-code joins so a restricted user
-// can still open an approved app: the token it leads to carries the approved
-// access, and a write token's writes still get the 402. authserver/set-app-launcher
-// joins too: the app's text under its own icon adds no data. desktop/set-password and desktop/remove-password join as the
-// profile's own credential operations, like update-password: a database
-// copied from a server may hold a lapsed trial. notification/update-settings joins too: readonly users keep
-// receiving low balance warnings, which change no data, so they keep control
-// over them, including connecting, confirming, cancelling and disconnecting
-// the notification channel they arrive in, and dismissing a warning.
+// too: approving an app, removing an app's access and ordering the launcher
+// add no data. authserver/issue-app-code joins so a restricted user can still
+// open an approved app: the token it leads to carries the approved access,
+// and a write token's writes still get the 402. authserver/set-app-launcher
+// joins too: the app's text under its own icon adds no data.
+// desktop/set-password and desktop/remove-password join as the profile's own
+// credential operations, like update-password: a database copied from a
+// server may hold a lapsed trial. notification/update-settings joins too:
+// readonly users keep receiving low balance warnings, which change no data,
+// so they keep control over them, including connecting, confirming,
+// cancelling and disconnecting the notification channel they arrive in, and
+// dismissing a warning.
 //
 // Exported so a guard test (internal/test/apiparity) can assert every path
 // here is still a real registered route, catching a route rename that would

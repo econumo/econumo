@@ -1,6 +1,7 @@
 package authserver
 
 import (
+	"context"
 	"errors"
 	"net/url"
 	"testing"
@@ -152,7 +153,7 @@ func TestIssueAppCode_RefusesNonSession(t *testing.T) {
 	if u, ok := errs.AsUnauthorized(err); !ok || u.Msg != "Invalid access token" {
 		t.Fatalf("%v, want the frozen 401", err)
 	}
-	a.creds.onLock = func() { delete(a.creds.liveSessions, session) }
+	a.creds.onLock = func(context.Context) { delete(a.creds.liveSessions, session) }
 	_, err = a.s.IssueAppCode(ctx, a.user, session, appCodeReq(notes, notesOrigin))
 	if u, ok := errs.AsUnauthorized(err); !ok || u.Msg != "Invalid access token" {
 		t.Fatalf("revoked before the lock: %v, want the frozen 401", err)

@@ -608,7 +608,7 @@ func TestAppWrites_RecheckSessionUnderTheLock(t *testing.T) {
 	other := a.globalNotesAt(t, "https://other.example.test")
 	a.f.serve("https://new.example.test", notesManifest("New", model.TokenScopeRead, false), nil)
 	clients := clientCount(t, a.db)
-	a.creds.onLock = func() { delete(a.creds.liveSessions, session) }
+	a.creds.onLock = func(context.Context) { delete(a.creds.liveSessions, session) }
 	for name, call := range map[string]func() error{
 		"approve": func() error {
 			_, err := a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: other.String(), Origin: "https://other.example.test", Access: "read"})
