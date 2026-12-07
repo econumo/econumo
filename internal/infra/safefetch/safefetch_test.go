@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -279,5 +280,41 @@ func TestGuard_RebindingRefusedAtDial(t *testing.T) {
 	}
 	if len(dialed) != 1 {
 		t.Fatalf("dialed again after rebinding: %v", dialed)
+	}
+}
+
+// Numeric spellings of 127.0.0.1: Go's own resolver finds no such host, the
+// C library's (cgo) reads them as 127.0.0.1. Either way nothing reaches the
+// loopback server.
+func TestGuard_NumericLoopbackHostsRefused(t *testing.T) {
+	var hits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+	t.Cleanup(srv.Close)
+	_, port, err := net.SplitHostPort(srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	hosts := []string{"2130706433", "0x7f.1", "127.1"}
+	get := func(resolver string) {
+		t.Helper()
+		c := NewClient(Options{Timeout: 5 * time.Second})
+		for _, h := range hosts {
+			if _, _, err := Get(context.Background(), c, "http://"+net.JoinHostPort(h, port)+"/", "", 1024); !errors.Is(err, ErrBlockedAddress) {
+				t.Errorf("%s resolver, %s: err = %v, want ErrBlockedAddress", resolver, h, err)
+			}
+		}
+	}
+	get("system")
+	oldLookup := lookupIPAddr
+	lookupIPAddr = func(_ context.Context, host string) ([]net.IPAddr, error) {
+		if slices.Contains(hosts, host) {
+			return []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}}, nil
+		}
+		return nil, errors.New("unexpected host " + host)
+	}
+	t.Cleanup(func() { lookupIPAddr = oldLookup })
+	get("inet_aton")
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("the loopback server was reached %d times", n)
 	}
 }

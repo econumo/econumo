@@ -109,3 +109,47 @@ func TestApprove_ReadonlyMayApproveReadOnly(t *testing.T) {
 		}
 	}
 }
+
+// write is an embedded app's scope only: asking for it in the redirect consent
+// flow gets what the rest of the request would get.
+func TestRedirectConsent_NeverGrantsWrite(t *testing.T) {
+	for requested, want := range map[string]model.TokenScope{
+		"write":          model.TokenScopeMCP,
+		"write read":     model.TokenScopeRead,
+		"read write":     model.TokenScopeRead,
+		"mcp write":      model.TokenScopeMCP,
+		"write mcp read": model.TokenScopeMCP,
+	} {
+		t.Run(requested, func(t *testing.T) {
+			s, creds, _, user := newTestService(t)
+			c := register(t, s, "Reports", "https://claude.ai/api/mcp/auth_callback")
+			req := authReq(c.ClientID)
+			req.Scope = requested
+			if desc, err := s.DescribeAuthorization(ctx, user, req); err != nil || desc.Scope != string(want) {
+				t.Fatalf("describe = %+v %v", desc, err)
+			}
+			res, err := s.ApproveAuthorization(ctx, user, session, true, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw := mustCode(t, res.RedirectURL)
+			if code, err := s.repo.GetCode(ctx, hashSecret(raw)); err != nil || code.Scope != want {
+				t.Fatalf("stored code = %+v %v", code, err)
+			}
+			tr, err := s.Token(ctx, model.TokenRequest{GrantType: "authorization_code", ClientID: c.ClientID, Code: raw,
+				RedirectURI: req.RedirectURI, CodeVerifier: verifier})
+			if err != nil || tr.Scope != string(want) || creds.scopes[tr.AccessToken] != want {
+				t.Fatalf("exchange = %+v %v", tr, err)
+			}
+		})
+	}
+}
+
+func mustCode(t *testing.T, redirect string) string {
+	t.Helper()
+	u, err := url.Parse(redirect)
+	if err != nil || u.Query().Get("code") == "" {
+		t.Fatalf("no code in %q: %v", redirect, err)
+	}
+	return u.Query().Get("code")
+}

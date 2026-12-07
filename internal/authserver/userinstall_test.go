@@ -252,3 +252,41 @@ func TestRefreshDueApps_GlobalAppsFirst(t *testing.T) {
 		t.Fatalf("fetch order %+v, want the global app first", got)
 	}
 }
+
+func TestAppRoutes_AnotherUsersAppIsNotFound(t *testing.T) {
+	a := newAppsFixture(t)
+	other := newUser(t, a.db, fixture.User{})
+	foreign := a.installCalendar(t, other)
+	id := model.AppIDRequest{ID: foreign.String()}
+	for name, call := range map[string]func() error{
+		"approve-app": func() error {
+			_, err := a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: foreign.String(), Origin: calendarOrigin, Access: "read"})
+			return err
+		},
+		"issue-app-code": func() error {
+			_, err := a.s.IssueAppCode(ctx, a.user, session, appCodeReq(foreign, calendarOrigin))
+			return err
+		},
+		"update-app": func() error {
+			_, err := a.s.UpdateUserApp(ctx, a.user, session, id)
+			return err
+		},
+		"uninstall-app": func() error {
+			_, err := a.s.UninstallApp(ctx, a.user, session, id)
+			return err
+		},
+	} {
+		if err := call(); !hasCode(err, errs.CodeAuthServerAppNotFound) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := a.s.repo.GetClient(ctx, foreign); err != nil {
+		t.Fatalf("the other user's app: %v", err)
+	}
+	if _, err := a.s.repo.GetInstall(ctx, a.user, foreign); !isNotFound(err) {
+		t.Fatalf("an install row was written: %v", err)
+	}
+	if codeCount(t, a.db, a.user) != 0 {
+		t.Fatal("a code was stored")
+	}
+}
