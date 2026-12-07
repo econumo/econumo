@@ -45,8 +45,8 @@ Two steps were agreed:
   the account folders, each app drawn like an account (row on desktop, tile on phones).
   There are no small icon launchers. The user rearranges the list in the Apps settings. Settled on
   mockups made from the running app.
-- There is an audit log so the user can see what apps do: every write an app makes is an
-  entry, reads are summarised per day.
+- There is an audit log so the user can see what apps do. Everything is stored, reads
+  included; the user is shown each write and a daily summary of reads.
 - Shares are created from inside Econumo (share's page surface).
 - An app uses its own token. The frame is given something by the shell that the app
   validates on its end; the choice made is a one-time code the app redeems with Econumo
@@ -310,13 +310,18 @@ Built as its own step after the access classification, which it depends on.
 - **What is recorded.** Every request authenticated by an OAuth token (scopes `mcp`, `read`,
   `write`), so embedded apps and MCP clients such as Claude alike. Never sessions or
   personal tokens. `set-app-launcher` and `/oauth/token` are not activity.
-- **Writes are entries.** One row per write: when, user, client, the app's name at the time,
-  action, outcome (`ok`, `refused` for a handled error, `failed` for a 500), and the id and
-  type of the thing changed where the handler knows it. Refused writes are kept: an app
-  that keeps trying something it may not do is worth seeing.
-- **Reads are summarised.** One row per user, client, action and UTC day, holding a count
-  and the time of the last read, written as an upsert. Storage is bounded however often an
-  app polls.
+- **Every request is a row**, reads and writes alike: when, user, client, the app's name at
+  the time, action, outcome (`ok`, `refused` for a handled error, `failed` for a 500), and
+  the id and type of the thing touched where the handler knows it. Refused requests are
+  kept: an app that keeps trying something it may not do is worth seeing.
+- **Shown as writes in full, reads summarised.** The list gives each write its own entry
+  and folds reads into one entry per app, action and day (the viewer's day, from
+  `X-Timezone`), with a count and the time of the last one. The summary is computed when
+  the list is read; nothing is pre-aggregated, so the presentation can change later
+  without touching what is stored.
+- **Volume.** A polling app writes a row per poll. Growth is bounded by the 90-day purge
+  and by the API's rate limits, the table is indexed for the list (user, time) and for the
+  purge (time), and the purge deletes in batches.
 - **Actions.** Each action is a subject and a verb from two small fixed sets (subjects:
   transaction, account, budget, plan, category, ...; verbs: read, added, changed, deleted,
   moved, merged, archived, ...). For REST they are two more columns of the app-access
@@ -342,7 +347,7 @@ Built as its own step after the access classification, which it depends on.
   read 14 times". Subjects and verbs are catalogue keys in all 11 locales.
 - **Route.** `GET /api/v1/authserver/get-app-activity-list` (optional app id, cursor), session
   only, app-denied.
-- Two new tables on both engines; `enginecompare` covers the list.
+- One new table on both engines; `enginecompare` covers the list.
 
 ### Routes (all under `/api/v1/authserver/`)
 
@@ -491,6 +496,7 @@ This goes in `docs/apps.md`.
 - The exact option name and shape for the apps order.
 - The sets of activity subjects and verbs, proposed in the plan with the classification
   table, and which handlers report the id of the thing they changed.
+- The list query that merges write rows with per-day read summaries under one cursor.
 - Whether the manifest is validated by a hand-written `Validate()` in `model` (expected).
 - Wording of the consent text and of every new string.
 - The install table's exact columns and name.
