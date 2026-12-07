@@ -322,6 +322,16 @@ describe('prepareRows with a classification', () => {
     expect(prepareRows(file, answers(), noFixes)[2]).toMatchObject({ status: 'ok' })
   })
 
+  it('a row imported anyway keeps the category and payee its classification gave', () => {
+    const file = parseCsvText(SHOPS)
+    const o = overlay(
+      [classified('0', { skip: true, skipRuleId: 'r1', category: { id: 'c1', name: 'Coffee', by: 'rule', isNew: false }, payee: { id: 'p1', name: 'Starbucks', by: 'ai', isNew: false } })],
+      { payees: true },
+    )
+    const row = prepareRows(file, withShop, new Map([[2, { importAnyway: true }]]), o)[0]
+    expect(row).toMatchObject({ status: 'ok', category: 'Coffee', categoryId: 'c1', payee: 'Starbucks', payeeId: 'p1' })
+  })
+
   it('fills the roles the file has no column for, by id, marked by who filled them', () => {
     const rows = prepareRows(
       parseCsvText(SHOPS),

@@ -7,7 +7,7 @@ import { coreHandlers, fixtureAccounts, fixtureOwner, fixtureUser } from '@/test
 import { profileColumns } from '../columns'
 import { parseCsvText } from '../parse'
 import { INITIAL_AI, prepareRows, type StepId, type WizardAnswers } from '../prepare'
-import { claimPicked } from '../wizard'
+import { claimPicked, type LoadedWizardState } from '../wizard'
 import { CategoryStep, PayeeStep } from './DetailStep'
 
 const noExtras: WizardAnswers['extras'] = { payee: null, category: null, tag: null, labels: null, labelsSeparator: ';' }
@@ -18,9 +18,11 @@ interface HarnessProps {
   extras?: WizardAnswers['extras']
   description?: number | null
   account?: WizardAnswers['account']
+  /** the classification Check has, if any */
+  classify?: LoadedWizardState['classify']
 }
 
-function Harness({ step, text, extras = noExtras, description = null, account = { kind: 'new', name: 'Main', currencyId: 'cur-usd' } }: HarnessProps) {
+function Harness({ step, text, extras = noExtras, description = null, account = { kind: 'new', name: 'Main', currencyId: 'cur-usd' }, classify }: HarnessProps) {
   const [file] = useState(() => parseCsvText(text))
   const [profiles] = useState(() => profileColumns(file))
   const [touched, setTouched] = useState<ReadonlySet<StepId>>(() => new Set())
@@ -41,7 +43,7 @@ function Harness({ step, text, extras = noExtras, description = null, account = 
   return (
     <>
       <Step
-        state={{ file, fileName: 'a.csv', profiles, answers, touched, fixes: new Map(), rows, isExport: false }}
+        state={{ file, fileName: 'a.csv', profiles, answers, touched, fixes: new Map(), rows, isExport: false, classify }}
         setAnswers={(changed, patch) => {
           setAnswersState((prev) => claimPicked(prev, { ...prev, ...patch }))
           setTouched((prev) => new Set(prev).add(changed))
@@ -277,6 +279,13 @@ describe('AI options', () => {
     // an untick stays: it is not ticked again behind the user's back
     await user.click(screen.getByRole('checkbox', { name: 'Create new categories when none fits' }))
     expect(answersOf().ai).toMatchObject({ categories: true, newCategories: false })
+  })
+
+  it('the server answering that it uses no AI for the account takes the AI options away, as on Check', async () => {
+    const off = { status: 'done' as const, retry: () => {}, data: { byKey: new Map(), aiSkipped: 'off' as const, aiCapped: 0, canCreate: true } }
+    renderStep({ step: 'payee', text: WITH_PAYEE, extras: { ...noExtras, payee: 2 }, classify: off })
+    expect(await screen.findByRole('list', { name: 'Payees in your file' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Match my payees with AI' })).not.toBeInTheDocument()
   })
 
   it('payees are not offered to the AI without the decision model', async () => {

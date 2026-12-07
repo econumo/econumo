@@ -147,8 +147,15 @@ function DetailNames({ role, state }: { role: Detail; state: StepBodyProps['stat
   )
 }
 
+/** what the step offers: the server answering that it uses no AI for the account takes the AI options away, as on Check */
+function useStepOffered(state: StepBodyProps['state']): ClassifyOffered {
+  const offered = useClassifyOffered(state.answers)
+  const off = state.classify?.data?.aiSkipped === 'off'
+  return useMemo(() => (off ? { ...offered, ai: false, payees: false } : offered), [off, offered])
+}
+
 export function CategoryStep(props: StepBodyProps) {
-  const offered = useClassifyOffered(props.state.answers)
+  const offered = useStepOffered(props.state)
   const lacks = useOwnerLacksCategories(props.state.rows, props.state.answers)
   const list = props.state.answers.extras.category !== null ? <DetailNames role="category" state={props.state} /> : null
   return <DetailStep role="category" list={list} offered={offered} ownerLacksCategories={lacks} {...props} />
@@ -172,7 +179,7 @@ function useOwnerLacksCategories(rows: PreparedRow[], answers: WizardAnswers): b
 }
 
 export function PayeeStep(props: StepBodyProps) {
-  const offered = useClassifyOffered(props.state.answers)
+  const offered = useStepOffered(props.state)
   // a column matched to the user's payees holds the bank's text, not payee names to find or create
   const names = props.state.answers.extras.payee !== null && !effectiveAi(props.state.answers, offered).payees
   const list = names ? <DetailNames role="payee" state={props.state} /> : null

@@ -1255,7 +1255,8 @@ navigation (single-pane vs sidebar).
       as left out with "Skipped by your rule" and "Import anyway"; the Import count
       leaves them out and they are not imported. "Import anyway" on one brings that
       row into the list and the count, and it is imported; "Skip again" on that
-      row puts it back under the rule. Leaving Check for another step keeps the
+      row puts it back under the rule; a row brought back shows the category and
+      payee the rules or the AI gave it. Leaving Check for another step keeps the
       step list's "N transactions ready · M left out" equal to Check's. The result dialog does
       not count rule-skipped rows as failed.
 - [ ] **AI on a file import** 📱 (server with `ECONUMO_AI_DSN`, "Auto-categorize"
@@ -1280,7 +1281,11 @@ navigation (single-pane vs sidebar).
       a left-out row on Check (typing its missing amount) sends only that row
       (network tab: one row, the same `runId`); the other rows keep their answers
       on screen while it is filled in, and Import waits for it. Retry starts a new
-      `runId`. A failed request after another row was fixed meanwhile shows the
+      `runId`. Leaving Check (or going offline) while a file over 500 rows is filling
+      in sends no further part until Check is open (and online) again; closing the
+      wizard stops the request in flight (network tab: cancelled). A long file
+      never reads "AI is paused" before the 20 classifications are used up. A failed
+      request after another row was fixed meanwhile shows the
       failure with Retry (Import not held). Changing the description column on Check
       asks every row again and the notices (too many merchants) are counted once.
       In a file over 500 rows, a merchant in the second part is not asked
@@ -1324,7 +1329,9 @@ navigation (single-pane vs sidebar).
       the AI, Check says "AI isn’t used for this account. Your rules were applied."
       and the step list never reads "Matched with AI"; with a payee column chosen it
       adds "…and the payee column is imported as payee names", and the column's
-      names show on Check and are imported.
+      names show on Check and are imported, and the Payee and Category steps show no
+      AI options. A fixed row answered "off" after the file's AI answers keeps those
+      answers and the payee column's mode.
 - [ ] **AI options off** 📱: offline, with AI off in Settings, with
       "Auto-categorize" off, for a read-only user, or for a file whose accounts
       come from a column, or with neither a description nor a payee column chosen
