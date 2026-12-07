@@ -404,3 +404,33 @@ it('an archived entry the row names stays shown, and a proposed name equal to on
   expect(await screen.findByRole('option', { name: 'Food' })).toBeInTheDocument()
   expect(screen.queryByRole('option', { name: /old.*New/i })).not.toBeInTheDocument()
 })
+
+it('a row of 0 cannot change its type: a type needs an amount above 0', async () => {
+  const user = userEvent.setup()
+  const { onSave } = renderDraft({ initial: { ...initial, type: 'income', category: null, amount: '0' } })
+  await openHeading()
+  await user.click(screen.getByRole('radio', { name: 'Expense' }))
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(onSave).not.toHaveBeenCalled()
+  expect(await screen.findByText('Enter a valid number')).toBeInTheDocument()
+})
+
+it('a name typed while moved goes back home with the row where the user may create it', async () => {
+  const user = userEvent.setup()
+  const { onSave } = renderDraft(
+    { initial: { ...initial, accountId: null }, keepAccount: { label: 'This row’s account', ownerUserId: 'u1', canCreate: true } },
+    [sharedAccount('admin')],
+  )
+  await openHeading()
+  await waitForCreateRight()
+  await user.click(screen.getByRole('combobox', { name: 'account' }))
+  await user.click(await screen.findByRole('option', { name: /^Shared/ }))
+  await user.click(screen.getByRole('combobox', { name: 'Category' }))
+  await user.keyboard('Treats')
+  await user.click(await screen.findByRole('option', { name: 'Add «Treats»' }))
+  await user.click(screen.getByRole('combobox', { name: 'account' }))
+  await user.click(await screen.findByRole('option', { name: 'This row’s account' }))
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(onSave.mock.calls[0][0]).toMatchObject({ accountId: null, category: { newName: 'Treats' } })
+  expectNoWrites()
+})

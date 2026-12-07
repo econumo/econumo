@@ -212,7 +212,8 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
       ]
     : chips
 
-  // a draft row on another owner's account takes none of the old owner's picks
+  // A draft row on another owner's account takes none of the old owner's entries; a name created at
+  // import belongs to no one yet and goes along where the user may create it (moving back home too).
   const setDraftAccount = (id: string | null) => {
     if (!draft || id === null) {
       return
@@ -220,20 +221,23 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
     const next = draft.accounts.find((a) => a.id === id)
     const nextOwner = id === KEEP_ACCOUNT ? draft.keepAccount?.ownerUserId : next?.owner.id
     const nextCanCreate = id === KEEP_ACCOUNT ? Boolean(draft.keepAccount?.canCreate) : canChangeAccountData(next, user?.id)
-    if (nextOwner !== ownerId) {
-      patch({ accountId: id, categoryId: null, payeeId: null, tagId: null, labelIds: [] })
-    } else if (!nextCanCreate) {
-      const existingOnly = (value: Id | null) => (pendingNameOf(value) === null ? value : null)
-      patch({
-        accountId: id,
-        categoryId: existingOnly(form.categoryId),
-        payeeId: existingOnly(form.payeeId),
-        tagId: existingOnly(form.tagId),
-        labelIds: form.labelIds.filter((value) => pendingNameOf(value) === null),
-      })
-    } else {
+    const sameOwner = nextOwner === ownerId
+    if (sameOwner && nextCanCreate) {
       patch({ accountId: id })
+      return
     }
+    const keep = (value: Id | null) => {
+      if (value === null) return null
+      const pending = pendingNameOf(value) !== null
+      return (pending ? nextCanCreate : sameOwner) ? value : null
+    }
+    patch({
+      accountId: id,
+      categoryId: keep(form.categoryId),
+      payeeId: keep(form.payeeId),
+      tagId: keep(form.tagId),
+      labelIds: form.labelIds.filter((value) => keep(value) !== null),
+    })
   }
 
   // a typed name some row already carries picks that row (either kind, case aside)
@@ -318,8 +322,9 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
     const amountError = amountErrors(form.amount, true)
     if (amountError) {
       next.amount = amountError
-    } else if (draft && form.amount !== draft.initial.amount && Number(evaluatedAmount(form.amount)) <= 0) {
-      // the type carries the sign, so a typed draft amount is a magnitude; a row of 0 left as it is saves
+    } else if (draft && (form.amount !== draft.initial.amount || form.type !== draft.initial.type) && Number(evaluatedAmount(form.amount)) <= 0) {
+      // the type carries the sign, so a typed draft amount is a magnitude, and a type needs one above 0;
+      // a row of 0 left as it is saves
       next.amount = t('common.validation.invalid_number')
     }
     if (isTransfer && !form.accountRecipientId) {
