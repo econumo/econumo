@@ -119,6 +119,24 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 			}
 			return err
 		}
+		cur, err := s.repo.GetClient(ctx, c.ID)
+		if err != nil {
+			if isNotFound(err) {
+				return errInvalidGrant
+			}
+			return err
+		}
+		if code.ApprovalID != nil {
+			// The rollback puts the code back, but it can never pass this again:
+			// approval ids never repeat, and it expires with CodeTTL.
+			ok, err := s.approvalCurrent(ctx, code, cur)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return errInvalidGrant
+			}
+		}
 		rawRefresh, refreshHash, err := newSecret()
 		if err != nil {
 			return err
@@ -141,9 +159,10 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 		// Re-authorizing a user app replaces the user's earlier connection to
 		// it. A global app's client id is shared by every installation, so
 		// one user's connections from two of them (two Claude accounts) are
-		// separate and stay, up to MaxGlobalGrantsPerUser.
+		// separate and stay, up to MaxGlobalGrantsPerUser; so are an embedded
+		// app's, one per device it is open on.
 		var replaced []vo.Id
-		if c.IsGlobal {
+		if cur.IsGlobal || cur.App != nil {
 			replaced, err = s.retireExcessGrants(ctx, code.UserID, c.ID, g.ID, now)
 		} else {
 			replaced, err = s.repo.RevokeOtherGrants(ctx, code.UserID, c.ID, g.ID, now)
@@ -173,6 +192,20 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 	reqctx.AddLogAttr(ctx, "client_id", c.ID.String())
 	s.housekeeping(ctx, now)
 	return resp, nil
+}
+
+func (s *Service) approvalCurrent(ctx context.Context, code *model.OAuthAuthorizationCode, c *model.OAuthClient) (bool, error) {
+	if c.App == nil || c.App.Origin != code.RedirectURI {
+		return false, nil
+	}
+	in, err := s.repo.GetInstall(ctx, code.UserID, c.ID)
+	if isNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return in.State == model.AppInstallApproved && in.ApprovalID != nil && in.ApprovalID.Equal(*code.ApprovalID), nil
 }
 
 // retireExcessGrants keeps the user's connections to a global app within

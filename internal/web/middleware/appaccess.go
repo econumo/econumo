@@ -53,6 +53,7 @@ var AppAccessRoutes = map[string]AppAccess{
 	"POST /api/v1/authserver/uninstall-app":            AppDenied,
 	"POST /api/v1/authserver/approve-app":              AppDenied,
 	"POST /api/v1/authserver/set-app-order":            AppDenied,
+	"POST /api/v1/authserver/issue-app-code":           AppDenied,
 
 	"POST /api/v1/budget/create-budget": AppAllowed,
 	// Its accountIds can add the caller's private accounts to a shared budget,

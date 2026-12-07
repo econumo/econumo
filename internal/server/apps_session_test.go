@@ -1,0 +1,310 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	appauthserver "github.com/econumo/econumo/internal/authserver"
+	"github.com/econumo/econumo/internal/config"
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/vo"
+	"github.com/econumo/econumo/internal/test/dbtest"
+	appuser "github.com/econumo/econumo/internal/user"
+)
+
+const (
+	rigAppURL    = "https://econumo.example.test"
+	rigNotes     = "https://notes.example.test"
+	rigVerifier  = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+	rigChallenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+	rigCallback  = "https://claude.ai/api/mcp/auth_callback"
+)
+
+// rigFetcher serves the Notes app with the access the test last set.
+type rigFetcher struct {
+	mu     sync.Mutex
+	access model.TokenScope
+}
+
+func (f *rigFetcher) setAccess(a model.TokenScope) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.access = a
+}
+
+func (f *rigFetcher) FetchManifest(_ context.Context, origin string, _ bool) (model.FetchedApp, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return model.FetchedApp{Origin: origin, Manifest: model.AppManifest{Version: 1, Name: "Notes", Access: f.access, Page: "/"}}, nil
+}
+
+// appRig is the real API with the user and authorization-server services as
+// Build wires them, and the operator's Notes app (access write).
+type appRig struct {
+	h       http.Handler
+	users   *appuser.Service
+	auth    *appauthserver.Service
+	db      *dbtest.DB
+	fetcher *rigFetcher
+	notes   vo.Id
+}
+
+func newAppRig(t *testing.T, db *dbtest.DB) *appRig {
+	t.Helper()
+	r := &appRig{db: db, fetcher: &rigFetcher{access: model.TokenScopeWrite}}
+	cfg := config.Config{DatabaseDriver: db.Engine, CurrencyBase: "USD", AllowRegistration: true, AppURL: rigAppURL,
+		RateLimitLogin: 1000, RateLimitRegister: 1000, RateLimitWindow: 15 * time.Minute, RateLimitIP: 100000}
+	h, _, _, err := Build(cfg, db.Raw, Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar), AppManifestFetcher: r.fetcher,
+		captureAuth: func(u *appuser.Service, a *appauthserver.Service) { r.users, r.auth = u, a }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.h = h
+	c, _, err := r.auth.RegisterEmbeddableApp(context.Background(), "Notes", rigNotes, []string{rigCallback}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.notes = c.ID
+	return r
+}
+
+func (r *appRig) do(t *testing.T, method, path, token, contentType, body string) (int, map[string]any) {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	r.h.ServeHTTP(rec, req)
+	var out map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if out == nil {
+		out = map[string]any{"_raw": rec.Body.String()}
+	}
+	return rec.Code, out
+}
+
+func (r *appRig) json(t *testing.T, method, path, token string, body any) (int, map[string]any) {
+	t.Helper()
+	b := ""
+	if body != nil {
+		raw, _ := json.Marshal(body)
+		b = string(raw)
+	}
+	return r.do(t, method, path, token, "application/json", b)
+}
+
+func (r *appRig) token(t *testing.T, form url.Values) (int, map[string]any) {
+	t.Helper()
+	return r.do(t, "POST", "/oauth/token", "", "application/x-www-form-urlencoded", form.Encode())
+}
+
+func (r *appRig) register(t *testing.T, email, password string) {
+	t.Helper()
+	if status, out := r.json(t, "POST", "/api/v1/user/register-user", "", map[string]any{"email": email, "password": password, "name": "Rig"}); status != 200 {
+		t.Fatalf("register-user: %d %v", status, out)
+	}
+}
+
+func (r *appRig) login(t *testing.T, email, password string) string {
+	t.Helper()
+	status, out := r.json(t, "POST", "/api/v1/user/login-user", "", map[string]any{"username": email, "password": password})
+	tok, _ := out["token"].(string)
+	if status != 200 || tok == "" {
+		t.Fatalf("login-user: %d %v", status, out)
+	}
+	return tok
+}
+
+func (r *appRig) principal(t *testing.T, token string) model.Principal {
+	t.Helper()
+	p, err := r.users.Authenticate(context.Background(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func (r *appRig) notesApproval(access model.TokenScope) map[string]any {
+	return map[string]any{"id": r.notes.String(), "origin": rigNotes, "access": string(access), "notifications": false}
+}
+
+func (r *appRig) codeRequest() map[string]any {
+	return map[string]any{"id": r.notes.String(), "codeChallenge": rigChallenge, "origin": rigNotes}
+}
+
+// writeToken approves Notes and exchanges an app code for a real OAuth token.
+func (r *appRig) writeToken(t *testing.T, session string) string {
+	t.Helper()
+	if status, out := r.json(t, "POST", "/api/v1/authserver/approve-app", session, r.notesApproval(model.TokenScopeWrite)); status != 200 {
+		t.Fatalf("approve-app: %d %v", status, out)
+	}
+	status, out := r.json(t, "POST", "/api/v1/authserver/issue-app-code", session, r.codeRequest())
+	data, _ := out["data"].(map[string]any)
+	code, _ := data["code"].(string)
+	if status != 200 || code == "" {
+		t.Fatalf("issue-app-code: %d %v", status, out)
+	}
+	status, out = r.token(t, url.Values{"grant_type": {"authorization_code"}, "client_id": {r.notes.String()}, "code": {code},
+		"redirect_uri": {rigNotes}, "code_verifier": {rigVerifier}, "resource": {rigAppURL + "/mcp"}})
+	access, _ := out["access_token"].(string)
+	if status != 200 || access == "" || out["scope"] != "write" {
+		t.Fatalf("token: %d %v", status, out)
+	}
+	return access
+}
+
+func wantFrozen401(t *testing.T, label string, status int, out map[string]any) {
+	t.Helper()
+	if status != 401 || out["message"] != "Invalid access token" {
+		t.Errorf("%s: %d %v, want the frozen 401", label, status, out)
+	}
+}
+
+func TestAppSessionRoutes_RealTokens(t *testing.T) {
+	r := newAppRig(t, dbtest.New(t))
+	r.register(t, "apps@example.test", "apps-password-1")
+	session := r.login(t, "apps@example.test", "apps-password-1")
+	status, out := r.json(t, "POST", "/api/v1/user/create-personal-token", session, map[string]any{"name": "CLI", "scope": "full"})
+	data, _ := out["data"].(map[string]any)
+	pat, _ := data["token"].(string)
+	if status != 200 || pat == "" {
+		t.Fatalf("create-personal-token: %d %v", status, out)
+	}
+	oauth := r.writeToken(t, session)
+	for name, tok := range map[string]string{"pat": pat, "oauth": oauth} {
+		if status, out := r.json(t, "GET", "/api/v1/account/get-account-list", tok, nil); status != 200 {
+			t.Fatalf("%s is not live: %d %v", name, status, out)
+		}
+	}
+
+	id := map[string]any{"id": r.notes.String()}
+	routes := []struct {
+		method, path string
+		body         any
+		status       int
+	}{
+		{"GET", "get-app-list", nil, 200},
+		{"POST", "preview-app", map[string]any{"url": rigNotes}, 200},
+		{"POST", "install-app", id, 200},
+		{"POST", "update-app", id, 400},
+		{"POST", "approve-app", r.notesApproval(model.TokenScopeWrite), 200},
+		{"POST", "set-app-order", map[string]any{"ids": []string{r.notes.String()}}, 200},
+		{"POST", "issue-app-code", r.codeRequest(), 200},
+		{"POST", "uninstall-app", id, 200},
+	}
+	for _, rt := range routes {
+		for name, tok := range map[string]string{"pat": pat, "oauth": oauth} {
+			status, out := r.json(t, rt.method, "/api/v1/authserver/"+rt.path, tok, rt.body)
+			wantFrozen401(t, rt.path+" with "+name, status, out)
+		}
+	}
+	for _, rt := range routes {
+		if status, out := r.json(t, rt.method, "/api/v1/authserver/"+rt.path, session, rt.body); status != rt.status {
+			t.Errorf("%s with the session: %d %v, want %d", rt.path, status, out, rt.status)
+		}
+	}
+}
+
+// A reclaim that commits after the middleware accepted the session leaves the
+// app writes made with that principal refused and nothing written.
+func TestAppSessionRoutes_ReclaimBetweenAuthAndLock(t *testing.T) {
+	r := newAppRig(t, dbtest.New(t))
+	r.register(t, "reclaim@example.test", "reclaim-password-1")
+	session := r.login(t, "reclaim@example.test", "reclaim-password-1")
+	r.writeToken(t, session)
+	p := r.principal(t, session)
+	ctx := context.Background()
+	if err := r.users.AdminChangePassword(ctx, "reclaim@example.test", "reclaim-password-2"); err != nil {
+		t.Fatal(err)
+	}
+	calls := map[string]func() error{
+		"approve": func() error {
+			_, err := r.auth.ApproveApp(ctx, p.UserID, p.TokenID, model.ApproveAppRequest{ID: r.notes.String(), Origin: rigNotes, Access: "write"})
+			return err
+		},
+		"issue": func() error {
+			_, err := r.auth.IssueAppCode(ctx, p.UserID, p.TokenID, model.IssueAppCodeRequest{ID: r.notes.String(), CodeChallenge: rigChallenge, Origin: rigNotes})
+			return err
+		},
+		"uninstall": func() error {
+			_, err := r.auth.UninstallApp(ctx, p.UserID, p.TokenID, model.AppIDRequest{ID: r.notes.String()})
+			return err
+		},
+	}
+	for name, call := range calls {
+		if u, ok := errs.AsUnauthorized(call()); !ok || u.Msg != "Invalid access token" {
+			t.Errorf("%s: want the frozen 401", name)
+		}
+	}
+	for table, n := range map[string]int{
+		"oauth_app_installs":        r.count(t, "SELECT COUNT(*) FROM oauth_app_installs WHERE user_id = ?", p.UserID),
+		"oauth_authorization_codes": r.count(t, "SELECT COUNT(*) FROM oauth_authorization_codes WHERE user_id = ?", p.UserID),
+		"live oauth_grants":         r.count(t, "SELECT COUNT(*) FROM oauth_grants WHERE user_id = ? AND revoked_at IS NULL", p.UserID),
+	} {
+		if n != 0 {
+			t.Errorf("%s: %d rows left", table, n)
+		}
+	}
+}
+
+func (r *appRig) count(t *testing.T, query string, args ...any) int {
+	t.Helper()
+	for i, a := range args {
+		if id, ok := a.(vo.Id); ok {
+			args[i] = id.String()
+		}
+	}
+	var n int
+	if err := r.db.Raw.QueryRowContext(context.Background(), r.db.Rebind(query), args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestExchange_LegacyCodeAndRefreshUnchanged(t *testing.T) {
+	r := newAppRig(t, dbtest.New(t))
+	r.register(t, "legacy@example.test", "legacy-password-1")
+	session := r.login(t, "legacy@example.test", "legacy-password-1")
+	status, out := r.json(t, "POST", "/api/v1/authserver/approve-authorization", session, map[string]any{
+		"clientId": r.notes.String(), "redirectUri": rigCallback, "responseType": "code", "codeChallenge": rigChallenge,
+		"codeChallengeMethod": "S256", "resource": rigAppURL + "/mcp", "state": "st"})
+	data, _ := out["data"].(map[string]any)
+	redirect, _ := data["redirectUrl"].(string)
+	u, err := url.Parse(redirect)
+	if status != 200 || err != nil || u.Query().Get("code") == "" {
+		t.Fatalf("approve-authorization: %d %v", status, out)
+	}
+	if n := r.count(t, "SELECT COUNT(*) FROM oauth_authorization_codes WHERE approval_id IS NULL"); n != 1 {
+		t.Fatalf("%d redirect-flow codes without an approval", n)
+	}
+	status, out = r.token(t, url.Values{"grant_type": {"authorization_code"}, "client_id": {r.notes.String()}, "code": {u.Query().Get("code")},
+		"redirect_uri": {rigCallback}, "code_verifier": {rigVerifier}, "resource": {rigAppURL + "/mcp"}})
+	refresh, _ := out["refresh_token"].(string)
+	if status != 200 || out["scope"] != "mcp" || refresh == "" {
+		t.Fatalf("exchange: %d %v", status, out)
+	}
+	status, out = r.token(t, url.Values{"grant_type": {"refresh_token"}, "client_id": {r.notes.String()}, "refresh_token": {refresh}})
+	next, _ := out["refresh_token"].(string)
+	if status != 200 || out["scope"] != "mcp" || next == "" || next == refresh {
+		t.Fatalf("refresh: %d %v", status, out)
+	}
+	status, out = r.token(t, url.Values{"grant_type": {"refresh_token"}, "client_id": {r.notes.String()}, "refresh_token": {next}})
+	if status != 200 {
+		t.Fatalf("second refresh: %d %v", status, out)
+	}
+	if n := r.count(t, "SELECT COUNT(*) FROM oauth_app_installs"); n != 0 {
+		t.Fatalf("%d install rows", n)
+	}
+}

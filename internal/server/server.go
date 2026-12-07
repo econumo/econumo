@@ -161,6 +161,9 @@ type Seams struct {
 	// AppManifestFetcher replaces the HTTP fetcher of embedded apps'
 	// manifests and logos (nil = the real one).
 	AppManifestFetcher appauthserver.ManifestFetcher
+	// captureAuth hands tests the user and authorization-server services as
+	// Build wires them.
+	captureAuth func(*appuser.Service, *appauthserver.Service)
 }
 
 type Workers struct {
@@ -379,6 +382,9 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		authSrv.SetManifestFetcher(seams.AppManifestFetcher)
 	} else {
 		authSrv.SetManifestFetcher(appauthserver.NewHTTPManifestFetcher(nil))
+	}
+	if seams.captureAuth != nil {
+		seams.captureAuth(userSvc, authSrv)
 	}
 	if cfg.AppURL != "" && !authSrv.Enabled() {
 		slog.Warn("mcp oauth disabled: ECONUMO_URL must be an https origin with no path (plain http only on a loopback host)")

@@ -41,6 +41,24 @@ func init() {
 		}
 	}})
 
+	register(Scenario{Name: "apps_code", Calls: func() []Call {
+		code := func(origin, challenge string) map[string]any {
+			return map[string]any{"id": AppGlobalClientID, "codeChallenge": challenge, "origin": origin}
+		}
+		const challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+		return []Call{
+			{Label: "issue-app-code", Method: "POST", Path: base + "issue-app-code", Auth: "owner", Setup: SeedApprovedEmbeddedApp,
+				Body: code(AppNotesOrigin, challenge)},
+			{Label: "issue-app-code-replay", Method: "POST", Path: base + "issue-app-code", Auth: "owner", Body: code(AppNotesOrigin, challenge)},
+			{Label: "issue-app-code-readonly", Method: "POST", Path: base + "issue-app-code", Auth: "readonly", Body: code(AppNotesOrigin, challenge)},
+			{Label: "err:issue-app-code-not-approved", Method: "POST", Path: base + "issue-app-code", Auth: "guest", Body: code(AppNotesOrigin, challenge)},
+			{Label: "err:issue-app-code-origin-mismatch", Method: "POST", Path: base + "issue-app-code", Auth: "owner",
+				Body: code("https://evil.example.test", challenge)},
+			{Label: "err:issue-app-code-read-token", Method: "POST", Path: base + "issue-app-code", Auth: "read", Body: code(AppNotesOrigin, challenge)},
+			{Label: "err:issue-app-code-bad-challenge", Method: "POST", Path: base + "issue-app-code", Auth: "owner", Body: code(AppNotesOrigin, "short")},
+		}
+	}})
+
 	register(Scenario{Name: "apps_user_install_disabled", AppsUserInstallOff: true, Calls: func() []Call {
 		return []Call{
 			{Label: "err:preview-app-disabled", Method: "POST", Path: base + "preview-app", Auth: "owner", Body: map[string]any{"url": AppCalendarOrigin}},

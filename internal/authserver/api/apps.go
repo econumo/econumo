@@ -158,3 +158,24 @@ func (h *Handlers) SetAppOrder(w http.ResponseWriter, r *http.Request) {
 		return h.svc.SetAppOrder(ctx, userID, tokenID(ctx), req)
 	})
 }
+
+// IssueAppCode handles POST /api/v1/authserver/issue-app-code.
+//
+// @Summary     Issue an app code
+// @Description Mints a one-time authorization code for an app the user approved, bound to the approved origin and to that approval; the app exchanges it at /oauth/token with redirect_uri set to its origin. Refused with authserver.app_not_approved when there is no current approval for this origin. Sent without an Idempotency-Key: a replay issues another code. A session token only.
+// @Tags        AuthServer
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.IssueAppCodeRequest true "App id, PKCE challenge and the app's origin"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.IssueAppCodeResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     429     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/authserver/issue-app-code [post]
+func (h *Handlers) IssueAppCode(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.IssueAppCodeRequest) (model.IssueAppCodeResult, error) {
+		return h.svc.IssueAppCode(ctx, userID, tokenID(ctx), req)
+	})
+}

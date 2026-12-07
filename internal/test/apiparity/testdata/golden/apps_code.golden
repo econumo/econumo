@@ -1,0 +1,21 @@
+== issue-app-code POST /api/v1/authserver/issue-app-code [owner] -> 200
+{"success":true,"message":"","data":{"code":"<app-code>"}}
+
+== issue-app-code-replay POST /api/v1/authserver/issue-app-code [owner] -> 200
+{"success":true,"message":"","data":{"code":"<app-code>"}}
+
+== issue-app-code-readonly POST /api/v1/authserver/issue-app-code [readonly] -> 200
+{"success":true,"message":"","data":{"code":"<app-code>"}}
+
+== err:issue-app-code-not-approved POST /api/v1/authserver/issue-app-code [guest] -> 400
+{"success":false,"message":"This app needs your approval before it can open.","code":400,"errors":{}}
+
+== err:issue-app-code-origin-mismatch POST /api/v1/authserver/issue-app-code [owner] -> 400
+{"success":false,"message":"This app needs your approval before it can open.","code":400,"errors":{}}
+
+== err:issue-app-code-read-token POST /api/v1/authserver/issue-app-code [read] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
+== err:issue-app-code-bad-challenge POST /api/v1/authserver/issue-app-code [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"codeChallenge":["This value is not valid."]}}
+

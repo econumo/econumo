@@ -9,6 +9,7 @@ import (
 	authserverrepo "github.com/econumo/econumo/internal/authserver/repo"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
+	"github.com/econumo/econumo/internal/test/fixture"
 )
 
 const (
@@ -17,6 +18,9 @@ const (
 	AppCalendarOrigin = "https://calendar.example.test"
 	AppDownOrigin     = "https://down.example.test"
 	AppBrokenOrigin   = "https://broken.example.test"
+
+	AppOwnerApprovalID    = "e3000000-0000-0000-0000-000000000001"
+	AppReadonlyApprovalID = "e3000000-0000-0000-0000-000000000002"
 )
 
 var appNotesLogo = &model.AppLogo{Type: model.AppLogoPNG, Data: append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0}, 59)...)}
@@ -53,5 +57,17 @@ func SeedEmbeddedApp(t *testing.T, h *Harness) {
 			Description: "Shared notes", Access: model.TokenScopeWrite, Page: "/", Settings: "/settings"}}
 	if _, err := repo.SetClientApp(ctx, id, app, appNotesLogo, false); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// SeedApprovedEmbeddedApp adds the Notes app approved by the owner and by the
+// readonly user, each under a fixed approval id.
+func SeedApprovedEmbeddedApp(t *testing.T, h *Harness) {
+	t.Helper()
+	SeedEmbeddedApp(t, h)
+	f := fixture.New(t, h.db)
+	for _, in := range [][2]string{{OwnerID, AppOwnerApprovalID}, {ReadonlyID, AppReadonlyApprovalID}} {
+		f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: in[0], ClientID: AppGlobalClientID, Origin: AppNotesOrigin,
+			Access: string(model.TokenScopeWrite), ApprovalID: in[1]})
 	}
 }
