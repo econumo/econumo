@@ -676,7 +676,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 
 	notificationWorker.SetCheckInterval(cfg.NotifyCheckInterval)
 
-	authn := NewReadScopeGate(NewTimezoneTrackingAuthenticator(userSvc, userSvc, idempotency.NewStore(cfg.DatabaseDriver, txm, clk)), authSrv.Enabled())
+	authn := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(userSvc, userSvc, idempotency.NewStore(cfg.DatabaseDriver, txm, clk)), authSrv.Enabled(), authSrv)
 
 	// Disabled means unrouted: with SimpleFIN off its credential and sync
 	// routes 404.

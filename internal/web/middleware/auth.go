@@ -182,19 +182,39 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 				deny(err)
 				return
 			}
-			// Allowlist, not a denylist: four known scopes (full anywhere; ingest
-			// only under IngestPathPrefix; mcp only on /mcp while OAuth is enabled;
-			// read only on GET of ReadScopePaths),
-			// so an empty or unknown stored scope is rejected everywhere — the repo
-			// read path does not validate the column, so this gate is the only place
-			// that does. The 401 text is identical to a bad token on purpose: an
-			// ingest, mcp or read credential must not reveal that it is valid elsewhere.
+			// Logged before any refusal so a refused or 402 OAuth request is
+			// attributed to its client and grant on the operation line.
+			reqctx.AddLogAttr(r.Context(), "user_id", p.UserID.String())
+			if p.ClientID != nil {
+				reqctx.AddLogAttr(r.Context(), "client_id", p.ClientID.String())
+			}
+			if p.GrantID != nil {
+				reqctx.AddLogAttr(r.Context(), "grant_id", p.GrantID.String())
+			}
+			// Allowlist, not a denylist: full anywhere; ingest only under
+			// IngestPathPrefix; mcp only on /mcp while OAuth is enabled; read only on
+			// GET of ReadScopePaths; an app's read or write token on the launcher;
+			// an app's write token only on routes AppAccessRoutes allows. An empty or
+			// unknown stored scope is rejected everywhere — the repo read path does
+			// not validate the column, so this gate is the only place that does. The
+			// 401 text is identical to a bad token on purpose: a scoped credential
+			// must not reveal that it is valid elsewhere.
+			isApp := p.AppOrigin != ""
 			switch {
 			case p.Scope == model.TokenScopeFull:
 			case p.Scope == model.TokenScopeIngest && strings.HasPrefix(r.URL.Path, IngestPathPrefix):
 			case p.Scope == model.TokenScopeMCP && opts.AllowMCPScope && r.URL.Path == MCPPath:
 			case p.Scope == model.TokenScopeRead && r.Method == http.MethodGet && ReadScopePaths[r.URL.Path]:
+			case (p.Scope == model.TokenScopeRead || p.Scope == model.TokenScopeWrite) && isApp &&
+				r.Method == http.MethodPost && r.URL.Path == AppLauncherPath:
+			case p.Scope == model.TokenScopeWrite && isApp && AppAccessRoutes[r.Method+" "+r.URL.Path] == AppAllowed:
 			default:
+				deny(errs.NewUnauthorized("Invalid access token"))
+				return
+			}
+			// Defence in depth: an app's token used from a page of another origin
+			// is refused, whatever its scope.
+			if origin := r.Header.Get("Origin"); isApp && origin != "" && origin != p.AppOrigin {
 				deny(errs.NewUnauthorized("Invalid access token"))
 				return
 			}
@@ -223,7 +243,9 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 			ctx = context.WithValue(ctx, ctxKeyUserID, userID)
 			ctx = context.WithValue(ctx, ctxKeyTokenID, tokenID)
 			ctx = context.WithValue(ctx, ctxKeyAccessLevel, level)
-			reqctx.AddLogAttr(ctx, "user_id", userID.String())
+			if p.ClientID != nil {
+				ctx = context.WithValue(ctx, ctxKeyClientID, *p.ClientID)
+			}
 			r = r.WithContext(ctx)
 			if store, key, ok := idempotencyGuard(authn, r, p.Scope); ok {
 				serveIdempotent(w, r, next, store, userID, key)

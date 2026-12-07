@@ -35,5 +35,5 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (model.Principal
 		}
 	}
 	u := model.User{AccessLevel: level, AccessUntil: until}
-	return model.Principal{UserID: t.UserID, TokenID: t.ID, Level: u.EffectiveAccessLevel(now), Scope: t.Scope}, nil
+	return model.Principal{UserID: t.UserID, TokenID: t.ID, Level: u.EffectiveAccessLevel(now), Scope: t.Scope, GrantID: t.GrantID}, nil
 }
