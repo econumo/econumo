@@ -401,12 +401,19 @@ and a leased worker that delivers inside the user's time range).
   30. Uninstalling an app removes its notifications. A notification never reorders
   launchers.
 - **Readonly users** keep receiving them; the two routes join `ReadonlyAllowedPaths`.
-- **Storage and delivery.** The branch's `notifications` rows are specific to low-balance
-  warnings (account and payment columns, text computed at send time), while an app
-  notification is stored text with a client id. The plan decides between widening that
-  table and a sibling table; either way the destinations, the deliveries, the worker, the
-  time range and the `Sender` are reused, not duplicated, and the Inbox list route returns
-  both kinds.
+- **Storage and delivery.** Decided: once the branch is merged, the `notifications` table is
+  restructured to be universal, and an app notification is one more kind in it beside the
+  low-balance warning. Today its rows are specific to low-balance warnings (required
+  account and payment columns, text computed at send time). The restructure is the first
+  task of this step: a new migration on both engines, above the branch's (which will
+  already be on `main`, and so in production), with a table rebuild on SQLite, keeping
+  every existing row and the low-balance behaviour byte-identical (its goldens must not
+  move). The universal shape carries what every kind needs (user, kind, state, the
+  identity that makes a repeat an update, timestamps, expiry) and keeps kind-specific
+  facts apart from it: for a warning the account and payment, for an app the client, the
+  app's id for the notification, the text and the path. Destinations, deliveries, the
+  worker, the time range and the `Sender` are used as they are, and the Inbox list route
+  returns both kinds.
 - **Activity log.** Sends are recorded like any other app request ("Notification: sent").
 - **No content from Econumo's data** is added to the message by Econumo; the text is the
   app's own. The AI allowlist is not involved.
@@ -563,7 +570,8 @@ This goes in `docs/apps.md`.
 - The exact option name and shape for the apps order.
 - The sets of activity subjects and verbs, proposed in the plan with the classification
   table, and which handlers report the id of the thing they changed.
-- For app notifications: widening the `notifications` table or a sibling table.
+- The columns of the universal `notifications` table and where the kind-specific facts
+  live (columns, a JSON column or per-kind side tables).
 - The list query that merges write rows with per-day read summaries under one cursor.
 - Whether the manifest is validated by a hand-written `Validate()` in `model` (expected).
 - Wording of the consent text and of every new string.
