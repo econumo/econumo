@@ -224,8 +224,9 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
 - **CSV import** (`web/src/features/csvImport`, spec `2026-11-16-csv-import-wizard-design.md`):
   the step wizard behind Getting started's Import step and Settings → Data; `prepareRows` builds
   both the preview and the upload. With AI on it also reads a PDF, photo or text statement
-  (spec `2026-12-01-statement-file-import-design.md`) after a per-file consent dialog. The mapping also takes `categoryId`, `payeeId`, `tagId` and
-  `labelIds` keys, which carry `classify-rows`' answers into the upload.
+  (spec `2026-12-01-statement-file-import-design.md`) after a per-file consent dialog. The
+  mapping also takes `categoryId`, `payeeId`, `tagId` and `labelIds` keys, which carry
+  `classify-rows`' answers into the upload.
 - **Analytics** (`web/src/lib/analytics.ts`, the only file naming the vendor): identified
   only (nothing is sent without a session), hashed user id, synthetic `$host` so a
   self-hosted hostname never appears in a payload. Gated by the per-user `analytics` option
@@ -527,7 +528,7 @@ Specs: `2026-11-13-debts-on-elements-design.md` (the current model),
 
 ### Transaction import (`internal/imports`)
 
-Spec `2026-08-15-transaction-import-design.md`. 33 routes under `/api/v1/import/`; no MCP
+Spec `2026-08-15-transaction-import-design.md`. 34 routes under `/api/v1/import/`; no MCP
 surface.
 
 - One `import_sources` row per user per provider. Apple Wallet is a push provider (scope
@@ -569,9 +570,9 @@ surface.
 Two kinds of call, each with its own model (`model=` chat, `decision_model=` decisions, via
 OpenRouter). **Chat** (completions): step 1 of the import job (rule suggestions and automatic
 category/payee assignment), `suggest-match-text`, the CSV import wizard's
-`suggest-import-columns`, `read-statement` and `import/classify-rows` (rules plus AI category/payee
-for the rows of a file import; Auto-categorize also covers file imports, and the `ai` and
-`ai_suggest_fill` options gate it as they gate the import job). **Decisions** (`/api/alpha/decisions`, one yes/no or pick-one answer
+`suggest-import-columns`, `read-statement` and `import/classify-rows` (rules plus AI
+category/payee for the rows of a file import; Auto-categorize also covers file imports, and the
+`ai` and `ai_suggest_fill` options gate it as they gate the import job). **Decisions** (`/api/alpha/decisions`, one yes/no or pick-one answer
 per question with a confidence): onboarding savings detection (one 0-1 yes/no probability per
 account, threshold 0.5), icon suggestions while typing plus the onboarding/import icon review
 (one choice per item over the 255-icon catalogue, described in `icons/descriptions.json`,
