@@ -305,7 +305,7 @@
   addChannelDevice(body, idempotencyKey: string): Promise<AddChannelDeviceResult>
   updateChannelDevice(body: {provider:'webpush'; deviceId: string; hideDetails: false}): Promise<{result:'ok'|'notBound'|'gone'}>
   removeChannelDevice(body: {provider:'webpush'; deviceId: string}): Promise<void>
-  // push/store.ts — localStorage, keyed `econumo.push.<backendHost>.<userId>`; `econumo.push.offered` global
+  // push/store.ts — localStorage, keyed `econumo.push.<location.origin>.<userId>` (page origin, never the selected API host); `econumo.push.offered` global
   export interface RememberedDevice { deviceId: string; endpointHash: string }
   export interface PendingEnrollment { endpointHash: string; replaces?: string; idempotencyKey: string }
   export function readPushState(userId: string): { remembered?: RememberedDevice; pending?: PendingEnrollment; pendingRemoval?: string }
@@ -338,7 +338,7 @@
   export async function turnOnPush(ctx: PushContext): Promise<'on'|'denied'|'failed'>
   export async function turnOffPush(ctx: PushContext): Promise<void>
   export async function repairPush(ctx: PushContext, settings: WebPushChannelDto): Promise<void> // Subscription health rules 1-4 + pending enrollment/removal recovery
-  export async function cleanupPushFor(userId: string, opts: { forget: boolean; removeRemote: boolean }): Promise<void> // "local cleanup"
+  export async function cleanupPushFor(userId: string, opts: { forget: boolean; removeRemote: boolean; lock?: boolean }): Promise<void> // "local cleanup"; lock:false skips the Web Lock (forced logout); runs whatever API host is selected
   export async function onAppLockChanged(ctx: PushContext, locked: boolean): Promise<void>
   export interface PushContext { userId: string; token: string; publicKey: string; appLocked: () => boolean }
   ```
@@ -363,7 +363,7 @@
 
 **Files:**
 - Create: `web/src/features/notifications/PushRow.tsx` (+ test), `web/src/features/notifications/PushPromptCard.tsx` (+ test), `web/src/features/notifications/push/usePushHealth.ts`
-- Modify: `web/src/features/notifications/ChannelsSection.tsx` (registry `webpush: PushRow`), `NotificationsPage.tsx` (prompt card on top, health on open), `web/src/features/inbox/LowBalanceSection.tsx` (prompt card when it has warnings), `web/src/api/client.ts` (401: clear only when the failed request's bearer equals `getToken()`; queue `cleanupPushFor(prevUser, {forget:false, removeRemote:false})` without awaiting), `web/src/lib/storage.ts` (`setToken` with a different `userId` than the stored one queues cleanup for the previous user before storing), `web/src/features/auth/LogoutPage.tsx` (explicit sign-out: `await cleanupPushFor(user, {forget:true, removeRemote:true})` before `logout()`, bounded to ~3 s), `web/src/features/appLock/AppLockPage.tsx` (await `onAppLockChanged(true)` before reporting success when enabling; fire `onAppLockChanged(false)` on removal), app start (where other post-auth effects run, e.g. the authenticated layout) runs `usePushHealth`, `web/src/lib/metrics.ts` (`NOTIFICATION_PUSH_PROMPT_DISMISS: 'appNotificationPushPromptDismissed'`), `web/src/lib/offline-coverage.test.ts` lists if needed, `locales/*.json` (`notifications.settings.push_*`, `notifications.prompt.*`)
+- Modify: `web/src/features/notifications/ChannelsSection.tsx` (registry `webpush: PushRow`), `NotificationsPage.tsx` (prompt card on top, health on open), `web/src/features/inbox/LowBalanceSection.tsx` (prompt card when it has warnings), `web/src/api/client.ts` (401: clear only when the failed request's bearer equals `getToken()`, reject at once, and start a forced-logout routine that awaits `cleanupPushFor(prevUser, {forget:false, removeRemote:false, lock:false})` bounded to ~2 s before navigating to sign-in), `web/src/lib/storage.ts` (`setToken` with a different `userId` than the stored one queues cleanup for the previous user before storing), `web/src/features/auth/LogoutPage.tsx` (explicit sign-out: `await cleanupPushFor(user, {forget:true, removeRemote:true})` before `logout()`, bounded to ~3 s), `web/src/features/appLock/AppLockPage.tsx` (await `onAppLockChanged(true)` before reporting success when enabling; fire `onAppLockChanged(false)` on removal), app start (where other post-auth effects run, e.g. the authenticated layout) runs `usePushHealth`, `web/src/lib/metrics.ts` (`NOTIFICATION_PUSH_PROMPT_DISMISS: 'appNotificationPushPromptDismissed'`), `web/src/lib/offline-coverage.test.ts` lists if needed, `locales/*.json` (`notifications.settings.push_*`, `notifications.prompt.*`)
 
 **Interfaces:**
 - Consumes: Tasks 9-10.

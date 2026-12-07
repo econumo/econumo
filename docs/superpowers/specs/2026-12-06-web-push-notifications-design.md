@@ -468,9 +468,12 @@ notifications.
 - Forced 401 logout (which may come from a server-side failure while the
   session is still alive): the interceptor clears the token only when the
   401 answered the CURRENT token (a late 401 for an earlier session changes
-  nothing), and queues local cleanup without awaiting it, so it never waits
-  on a push operation holding the lock. The remembered device is kept;
-  signing in again repairs it (rule 3).
+  nothing) and rejects the request at once. A separate forced-logout routine
+  then runs local cleanup WITHOUT the push lock (unsubscribing and closing
+  notifications are local and idempotent; a push operation holding the lock
+  aborts on its next token check), awaited with a short bound, before the
+  sign-in page is shown. The remembered device is kept; signing in again
+  repairs it (rule 3).
 - The stored token replaced by one of a DIFFERENT user without a sign-out (a
   sign-in tab, an OAuth callback): local cleanup for the previous user runs
   before the new token is used for push.
@@ -479,13 +482,16 @@ notifications.
 
 Push runs only when the API backend is the page's own origin (not a custom
 backend chosen in the SPA), so one browser subscription is never offered to
-two servers. All push operations (turn on/off, App lock changes, sign-out
+two servers. Push state (remembered and pending enrollments, the offered
+flag) is keyed by the PAGE origin and user, and local cleanup runs whatever
+API host is selected at that moment, so changing the host on the sign-in
+page cannot skip retiring an existing subscription. All push operations (turn on/off, App lock changes, sign-out
 cleanup, Subscription health) run under one Web Lock (`econumo-push`) and,
 after every await, stop if the signed-in session token changed, so a late
 response never touches the subscription of the next session or user. Before
 every `add-channel-device` the SPA stores a pending enrollment
-`{endpointHash, replaces, idempotencyKey}` in localStorage (keyed by backend
-and user); Subscription health finishes a pending enrollment first (same key;
+`{endpointHash, replaces, idempotencyKey}` in localStorage (keyed by page
+origin and user); Subscription health finishes a pending enrollment first (same key;
 a 409 replay's `resourceId` is adopted only once fresh settings list it),
 and local cleanup treats it like a remembered device. Network calls inside a
 push operation never hold up the 401 interceptor (above).
