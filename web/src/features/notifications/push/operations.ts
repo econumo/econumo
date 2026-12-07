@@ -46,6 +46,10 @@ function hasLocks(): boolean {
   return typeof navigator !== 'undefined' && 'locks' in navigator && !!navigator.locks
 }
 
+function usable(): boolean {
+  return hasLocks() && pushSupport() === 'supported'
+}
+
 function withLock<T>(fn: () => Promise<T>): Promise<T> {
   return navigator.locks.request(LOCK, fn)
 }
@@ -230,6 +234,10 @@ async function enrollInner(
         await unsubscribeHash(a.hash)
         return 'failed'
       }
+      if (e instanceof PushOperationFailed) {
+        await dropAttempt(ctx, a)
+        return 'failed'
+      }
       return 'error'
     }
     if (!current(ctx) || !ownsPending(ctx.userId, a.opId)) {
@@ -259,7 +267,7 @@ async function enrollInner(
     if (answer.result === 'keyChanged') {
       keyRetried = true
       const fresh = await fetchPushChannel({ token: ctx.token })
-      if (!current(ctx)) {
+      if (!current(ctx) || !ownsPending(ctx.userId, a.opId)) {
         await unsubscribeHash(a.hash)
         return 'failed'
       }
@@ -280,7 +288,7 @@ async function enrollInner(
 
 /**
  * Replays a pending enrolment whose subscription is still live and under an hour old, with the key
- * that subscription was made with; drops any other pending. 'none' when nothing was pending.
+ * that subscription was made with, while push is offered; drops any other pending. 'none' when nothing was pending.
  */
 async function finishPending(ctx: PushContext, channel: WebPushChannelDto | null, resubscribe: boolean): Promise<EnrollOutcome | 'none'> {
   const p = readPushState(ctx.userId).pending
@@ -293,7 +301,7 @@ async function finishPending(ctx: PushContext, channel: WebPushChannelDto | null
     return 'failed'
   }
   const matches = !!p.endpointHash && liveHash === p.endpointHash
-  if (sub && matches && Date.now() - p.startedAt < PENDING_TTL_MS) {
+  if (sub && matches && channel?.available && Date.now() - p.startedAt < PENDING_TTL_MS) {
     const key = toB64url(sub.options.applicationServerKey)
     if (!key) {
       await dropAttempt(ctx, { opId: p.opId, sub, hash: p.endpointHash!, key })
@@ -318,21 +326,21 @@ async function mayEnrollSilently(ctx: PushContext, channel: WebPushChannelDto | 
 }
 
 export async function turnOnPush(ctx: PushContext, permission: Promise<NotificationPermission>): Promise<TurnOnResult> {
-  if (!hasLocks()) {
+  if (!usable()) {
     permission.catch(() => {})
     return 'failed'
   }
+  let granted: NotificationPermission
+  try {
+    granted = await permission
+  } catch {
+    return 'denied'
+  }
+  if (granted !== 'granted') {
+    return 'denied'
+  }
   try {
     return await withLock(async (): Promise<TurnOnResult> => {
-      let granted: NotificationPermission
-      try {
-        granted = await permission
-      } catch {
-        return 'denied'
-      }
-      if (granted !== 'granted') {
-        return 'denied'
-      }
       if (!current(ctx) || !(await workerSupportsPush()) || !current(ctx)) {
         return 'failed'
       }
@@ -374,7 +382,7 @@ async function removeDevice(ctx: PushContext, deviceId: string): Promise<boolean
 
 /** Rejects with PushOperationFailed when the device could not be removed; a retry is left to repairPush. */
 export async function turnOffPush(ctx: PushContext): Promise<void> {
-  if (!hasLocks()) {
+  if (!usable()) {
     return
   }
   const ok = await withLock(async () => {
@@ -407,7 +415,7 @@ export async function turnOffPush(ctx: PushContext): Promise<void> {
 }
 
 export async function repairPush(ctx: PushContext): Promise<void> {
-  if (!hasLocks()) {
+  if (!usable()) {
     return
   }
   try {

@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { addChannelDevice, getPushSettings, removeChannelDevice } from '@/api/notification'
+import { api } from '@/api/client'
+import { PUSH_TIMEOUT_MS, addChannelDevice, getPushSettings, removeChannelDevice } from '@/api/notification'
 import type { AddChannelDeviceBody, NotificationSettingsDto } from '@/api/dto/notification'
 import { backendHost, clearBackendHost, selfHosted } from '@/lib/config'
 import { channelOf } from './queries'
@@ -51,6 +52,22 @@ test('a call after the API host moved to another origin is rejected', async () =
   server.use(http.get('*/api/v1/notification/get-settings', handler))
   await expect(getPushSettings({ token: 'tok1' })).rejects.toThrow()
   expect(handler).not.toHaveBeenCalled()
+})
+
+test('every push call carries the push timeout', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { data: { result: 'taken' } } })
+  const get = vi.spyOn(api, 'get').mockResolvedValue({ data: { data: { channels: [] } } })
+  try {
+    await addChannelDevice({ token: 'tok1' }, body)
+    await removeChannelDevice({ token: 'tok1' }, { provider: 'webpush', deviceId: 'd' })
+    await getPushSettings({ token: 'tok1' })
+    expect(PUSH_TIMEOUT_MS).toBe(15000)
+    expect(post.mock.calls.map((c) => c[2]?.timeout)).toEqual([15000, 15000])
+    expect(get.mock.calls[0][1]?.timeout).toBe(15000)
+  } finally {
+    post.mockRestore()
+    get.mockRestore()
+  }
 })
 
 test('channelOf types the webpush channel', () => {

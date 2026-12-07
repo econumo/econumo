@@ -1,4 +1,6 @@
 import { http, HttpResponse } from 'msw'
+import { AxiosError } from 'axios'
+import { api } from '@/api/client'
 import { onlineManager } from '@tanstack/react-query'
 import { server } from '@/test/msw'
 import { queryClient } from '@/app/queryClient'
@@ -57,6 +59,7 @@ let srv: {
   n: number
   forced: string[]
   beforeAdd?: () => void
+  onSettings?: () => void
   loseNext: number
   addNetworkError: boolean
   addGate: Promise<void> | null
@@ -77,6 +80,7 @@ class FakeSub {
     this.pm = pm
   }
   toJSON() {
+    if (this.pm.noKeys) return { endpoint: this.endpoint }
     return { endpoint: this.endpoint, keys: { p256dh: 'p256dh-' + this.endpoint, auth: 'auth' } }
   }
   async unsubscribe() {
@@ -89,6 +93,7 @@ class FakeSub {
 
 class FakePushManager {
   current: FakeSub | null = null
+  noKeys = false
   n = 0
   subscribed: { endpoint: string; key: string; userVisibleOnly: boolean }[] = []
   unsubscribed: string[] = []
@@ -191,6 +196,9 @@ function installServer() {
   server.use(
     http.get('*/api/v1/notification/get-settings', ({ request }) => {
       srv.settingsReads++
+      const hook = srv.onSettings
+      srv.onSettings = undefined
+      hook?.()
       const { user, token } = userOf(request)
       return envelope(settingsFor(user, token))
     }),
@@ -336,6 +344,54 @@ describe('turnOnPush', () => {
     expect(state()).toEqual({})
   })
 
+  test('keyChanged, then the pending is forgotten during the refetch: stops and unsubscribes its subscription', async () => {
+    srv.beforeAdd = () => {
+      srv.key = KEY2
+      srv.onSettings = () => forgetPushState('u1')
+    }
+    expect(await turnOnPush(ctx, granted())).toBe('failed')
+    expect(srv.adds).toHaveLength(1)
+    expect(pm.subscribed).toHaveLength(1)
+    expect(pm.unsubscribed).toEqual(['https://push.example/ep1'])
+    expect(state()).toEqual({})
+  })
+
+  test('a subscription without keys: terminal, dropped, no POST', async () => {
+    pm.noKeys = true
+    expect(await turnOnPush(ctx, granted())).toBe('failed')
+    expect(srv.adds).toEqual([])
+    expect(pm.current).toBeNull()
+    expect(state()).toEqual({})
+  })
+
+  test('a timed-out POST keeps the pending for a replay', async () => {
+    const post = vi.spyOn(api, 'post').mockImplementationOnce(() => Promise.reject(new AxiosError('timeout of 15000ms exceeded', 'ECONNABORTED')))
+    try {
+      expect(await turnOnPush(ctx, granted())).toBe('failed')
+    } finally {
+      post.mockRestore()
+    }
+    expect(state().pending?.endpointHash).toBe(await endpointHash('https://push.example/ep1'))
+    expect(pm.current).not.toBeNull()
+    await repairPush(ctx)
+    expect(srv.adds).toHaveLength(1)
+    expect(state().remembered?.deviceId).toBe('d1')
+  })
+
+  test('the permission prompt is awaited outside the push lock', async () => {
+    let answer!: (p: NotificationPermission) => void
+    const op = turnOnPush(ctx, new Promise<NotificationPermission>((r) => {
+      answer = r
+    }))
+    let ran = false
+    await navigator.locks.request('econumo-push', async () => {
+      ran = true
+    })
+    expect(ran).toBe(true)
+    answer('granted')
+    expect(await op).toBe('on')
+  })
+
   test('two keyChanged answers: failed', async () => {
     srv.forced = ['keyChanged', 'keyChanged']
     expect(await turnOnPush(ctx, granted())).toBe('failed')
@@ -414,6 +470,16 @@ describe('pending replay', () => {
     await turnOnPush(ctx, granted())
     const s = state()
     writePushState('u1', { ...s, pending: { ...s.pending!, startedAt: Date.now() - 2 * 60 * 60 * 1000 } })
+    await repairPush(ctx)
+    expect(srv.adds).toHaveLength(1)
+    expect(pm.unsubscribed).toEqual(['https://push.example/ep1'])
+    expect(state()).toEqual({})
+  })
+
+  test('push no longer offered: the pending is dropped, not replayed', async () => {
+    srv.loseNext = 1
+    await turnOnPush(ctx, granted())
+    srv.available = false
     await repairPush(ctx)
     expect(srv.adds).toHaveLength(1)
     expect(pm.unsubscribed).toEqual(['https://push.example/ep1'])
@@ -508,6 +574,18 @@ describe('turnOffPush', () => {
     expect(srv.removes.map((r) => r.deviceId)).toEqual(['d1'])
     expect(listed()).toEqual([])
     expect(pm.current).toBeNull()
+    expect(state()).toEqual({})
+  })
+
+  test('push no longer offered: the pending is dropped, then the remembered device removed', async () => {
+    const endpoint = await enrolled()
+    writePushState('u1', { ...state(), pending: { opId: 'o', endpointHash: await endpointHash(endpoint), replaces: 'd1', startedAt: Date.now() } })
+    srv.available = false
+    await turnOffPush(ctx)
+    expect(srv.adds).toHaveLength(1)
+    expect(srv.removes.map((r) => r.deviceId)).toEqual(['d1'])
+    expect(pm.unsubscribed).toEqual([endpoint])
+    expect(listed()).toEqual([])
     expect(state()).toEqual({})
   })
 
@@ -777,6 +855,18 @@ describe('fetchPushChannel', () => {
     expect(await fetchPushChannel({ token: 'stale' })).toEqual({ ok: false })
     expect(srv.settingsReads).toBe(0)
   })
+})
+
+test('a secure page with Web Locks but no PushManager: every function resolves, no request', async () => {
+  writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' }, pending: { opId: 'o', endpointHash: 'h', startedAt: Date.now() }, pendingRemoval: 'd0' })
+  delete (window as unknown as Record<string, unknown>).PushManager
+  expect('locks' in navigator).toBe(true)
+  await expect(turnOnPush(ctx, granted())).resolves.toBe('failed')
+  await expect(turnOffPush(ctx)).resolves.toBeUndefined()
+  await expect(repairPush(ctx)).resolves.toBeUndefined()
+  expect(srv.settingsReads).toBe(0)
+  expect(srv.adds).toEqual([])
+  expect(srv.removes).toEqual([])
 })
 
 test('plain HTTP: every function resolves without push APIs', async () => {

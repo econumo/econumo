@@ -42,21 +42,24 @@ export async function dismissNotification(id: Id): Promise<void> {
   await api.post(apiUrl('/api/v1/notification/dismiss-notification'), { id })
 }
 
+// A push operation holds the push lock while it waits, so no push call may hang indefinitely.
+export const PUSH_TIMEOUT_MS = 15000
+
 /** the token a push call was decided under: the client refuses to send it as any other session */
 export interface PushAuth {
   token: string
 }
 
 export async function addChannelDevice(auth: PushAuth, body: AddChannelDeviceBody): Promise<AddChannelDeviceResult> {
-  const response = await api.post<Envelope<AddChannelDeviceResult>>(apiUrl('/api/v1/notification/add-channel-device'), body, { pushToken: auth.token })
+  const response = await api.post<Envelope<AddChannelDeviceResult>>(apiUrl('/api/v1/notification/add-channel-device'), body, { pushToken: auth.token, timeout: PUSH_TIMEOUT_MS })
   return response.data.data
 }
 
 export async function removeChannelDevice(auth: PushAuth, body: { provider: 'webpush'; deviceId: Id }): Promise<void> {
-  await api.post(apiUrl('/api/v1/notification/remove-channel-device'), body, { pushToken: auth.token })
+  await api.post(apiUrl('/api/v1/notification/remove-channel-device'), body, { pushToken: auth.token, timeout: PUSH_TIMEOUT_MS })
 }
 
 export async function getPushSettings(auth: PushAuth): Promise<NotificationSettingsDto> {
-  const response = await api.get<Envelope<NotificationSettingsDto>>(apiUrl('/api/v1/notification/get-settings'), { pushToken: auth.token })
+  const response = await api.get<Envelope<NotificationSettingsDto>>(apiUrl('/api/v1/notification/get-settings'), { pushToken: auth.token, timeout: PUSH_TIMEOUT_MS })
   return response.data.data
 }
