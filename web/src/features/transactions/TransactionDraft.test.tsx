@@ -449,3 +449,28 @@ it('a trip to another owner’s account and back before saving changes nothing t
   expect(onSave.mock.calls[0][0]).toEqual(start)
   expectNoWrites()
 })
+
+it('after a trip to another owner and back, a pick the user cleared before it or set while away stays as the user left it', async () => {
+  const user = userEvent.setup()
+  const start: DraftValues = { ...initial, accountId: null }
+  const { onSave } = renderDraft(
+    { initial: start, keepAccount: { label: 'This row’s account', ownerUserId: 'u1', canCreate: true } },
+    [sharedAccount('admin')],
+  )
+  await openHeading()
+  await waitForCreateRight()
+  // the label cleared before the trip
+  await user.click(chipOf('health', 'label') as HTMLElement)
+  await user.click(screen.getByRole('combobox', { name: 'account' }))
+  await user.click(await screen.findByRole('option', { name: /^Shared/ }))
+  // a new category typed while away
+  await user.click(screen.getByRole('combobox', { name: 'Category' }))
+  await user.keyboard('Treats')
+  await user.click(await screen.findByRole('option', { name: 'Add «Treats»' }))
+  await user.click(screen.getByRole('combobox', { name: 'account' }))
+  await user.click(await screen.findByRole('option', { name: 'This row’s account' }))
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  // untouched fields come back; the user's own changes stay
+  expect(onSave.mock.calls[0][0]).toEqual({ ...start, category: { newName: 'Treats' }, labels: [] })
+  expectNoWrites()
+})

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isAxiosError } from 'axios'
 import { toast } from 'sonner'
 import { onlineManager } from '@tanstack/react-query'
@@ -76,6 +76,11 @@ export type { DraftOptions, DraftValues, DraftPick, DraftKeepAccount } from './r
 const TYPE_ORDER: TransactionType[] = ['income', 'transfer', 'expense']
 const DRAFT_TYPE_ORDER = TYPE_ORDER.filter((type) => type !== 'transfer')
 
+type DraftPicks = { categoryId: Id | null; payeeId: Id | null; tagId: Id | null; labelIds: Id[] }
+const PICK_FIELDS = ['categoryId', 'payeeId', 'tagId', 'labelIds'] as const
+type DraftTrip = { owner: Id | undefined; type: string; before: DraftPicks; after: DraftPicks; touched: Set<(typeof PICK_FIELDS)[number]> }
+const samePicks = (a: Id | null | Id[], b: Id | null | Id[]) => JSON.stringify(a) === JSON.stringify(b)
+
 /**
  * The transaction form. With `draft` it edits a row that is not a transaction
  * yet (the import wizard's Check step): Save hands the values to `draft.onSave`
@@ -115,6 +120,8 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
   const createPayee = useCreatePayee()
 
   const [draftInitial] = useState(() => (draft ? draftFormState(draft.initial) : undefined))
+  // a draft's trip to another owner's account: what to give back if the row returns
+  const draftTrip = useRef<DraftTrip | null>(null)
   const { form, patch, setType, account, accountRecipient, recomputeRecipientAmount, swapAccounts } = useTransactionForm(
     params,
     visibleAccountsFirst(draft ? draft.accounts : accounts, folders),
@@ -231,24 +238,36 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
       const pending = pendingNameOf(value) !== null
       return (pending ? nextCanCreate : sameOwner) ? value : null
     }
-    const picks = {
+    const picks: DraftPicks = {
       categoryId: keep(form.categoryId),
       payeeId: keep(form.payeeId),
       tagId: keep(form.tagId),
       labelIds: form.labelIds.filter((value) => keep(value) !== null),
     }
-    // Back on the owner the row opened with: a field the trip away emptied gets the row's own value
-    // again, so only what the user changed reads as an edit.
-    if (!sameOwner && draftInitial && nextOwner === draftOwnerOf(draftInitial.accountId)) {
-      if (form.type === draftInitial.type) picks.categoryId ??= draftInitial.categoryId
-      picks.payeeId ??= draftInitial.payeeId
-      picks.tagId ??= draftInitial.tagId
-      if (picks.labelIds.length === 0) picks.labelIds = draftInitial.labelIds
+    const current: DraftPicks = { categoryId: form.categoryId, payeeId: form.payeeId, tagId: form.tagId, labelIds: form.labelIds }
+    const trip = draftTrip.current
+    if (!sameOwner) {
+      if (trip === null) {
+        // leaving the owner: remember the picks as they are, and what the switch leaves of them
+        draftTrip.current = { owner: ownerId, type: form.type, before: current, after: picks, touched: new Set() }
+      } else if (nextOwner === trip.owner) {
+        // Back on that owner: a field only the switches emptied, never touched by the user since,
+        // gets its value from before the trip, so only what the user changed reads as an edit.
+        for (const field of PICK_FIELDS) {
+          if (trip.touched.has(field) || !samePicks(current[field], trip.after[field])) continue
+          if (field === 'categoryId' && form.type !== trip.type) continue
+          Object.assign(picks, { [field]: trip.before[field] })
+        }
+        draftTrip.current = null
+      } else {
+        for (const field of PICK_FIELDS) {
+          if (!samePicks(current[field], trip.after[field])) trip.touched.add(field)
+        }
+        trip.after = picks
+      }
     }
     patch({ accountId: id, ...picks })
   }
-  const draftOwnerOf = (accountId: Id | null) =>
-    accountId === KEEP_ACCOUNT ? draft?.keepAccount?.ownerUserId : draft?.accounts.find((a) => a.id === accountId)?.owner.id
 
   // a typed name some row already carries picks that row (either kind, case aside)
   const addPendingName = (kind: ClassificationKind, name: string) => {
