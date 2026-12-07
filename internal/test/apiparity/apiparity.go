@@ -6,6 +6,8 @@
 package apiparity
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/url"
 	"testing"
 )
@@ -60,9 +62,45 @@ type Call struct {
 	// for an id the response nests deeper than data.item.id.
 	CapturePath string
 
+	// IdempotencyKey is sent as the Idempotency-Key header; empty sends none.
+	IdempotencyKey string
+	// ExpectStatus, when non-zero, replaces the default status check (2xx, or
+	// non-2xx for an "err:" label) with an exact one.
+	ExpectStatus int
+	// ExpectResourceID and ExpectNoResourceID assert the raw response's
+	// resourceId (a replay answer's additive field) before ids are normalised.
+	ExpectResourceID   *string
+	ExpectNoResourceID bool
+
 	// Setup, when set, runs against the harness right before the request: for
 	// state no API call can create (a Telegram pairing the bot would make).
 	Setup func(t *testing.T, h *Harness)
+}
+
+// expectationFailures lists every unmet Expect* field against a raw response.
+func (c Call) expectationFailures(status int, body []byte) []string {
+	var out []string
+	if c.ExpectStatus != 0 && status != c.ExpectStatus {
+		out = append(out, fmt.Sprintf("status %d, want %d", status, c.ExpectStatus))
+	}
+	if c.ExpectResourceID == nil && !c.ExpectNoResourceID {
+		return out
+	}
+	var env struct {
+		ResourceID *string `json:"resourceId"`
+	}
+	_ = json.Unmarshal(body, &env)
+	if c.ExpectResourceID != nil && (env.ResourceID == nil || *env.ResourceID != *c.ExpectResourceID) {
+		got := "<absent>"
+		if env.ResourceID != nil {
+			got = *env.ResourceID
+		}
+		out = append(out, fmt.Sprintf("resourceId %s, want %s", got, *c.ExpectResourceID))
+	}
+	if c.ExpectNoResourceID && env.ResourceID != nil {
+		out = append(out, fmt.Sprintf("resourceId %s, want none", *env.ResourceID))
+	}
+	return out
 }
 
 // Scenario returns the ordered list of calls to replay. Calls is a func (not a
