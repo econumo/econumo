@@ -1120,3 +1120,39 @@ func TestImport_OverridesResolveAmongTheListsOfEachIdSelectedRowOwner(t *testing
 		t.Fatalf("own row = %+v, want none of the other owner's entities", own)
 	}
 }
+
+func TestImport_BlankAccountIdRowsResolveOverridesAmongTheirOwnersLists(t *testing.T) {
+	h := newHarness(t)
+	h.shareAccount(t, roleUser, true)
+	tok := h.token(t)
+	// blank id cells: the rows land by account name, one on the shared owner's account
+	mapping := `{"date":"Date","amount":"Amount","accountId":"AcctId","account":"AcctName"}`
+	csv := "Date,Amount,AcctId,AcctName\n2024-03-01,-10,,Shared\n2024-03-02,-20,,Cash\n"
+	status, env := h.doImport(t, tok, csv, mapping, map[string]string{"categoryId": ownerCatID})
+	if status != http.StatusOK {
+		t.Fatalf("status=%d; body=%s", status, env.raw)
+	}
+	res := mustUnmarshal[importResult](t, env.Data)
+	if res.Imported != 2 || res.Skipped != 0 {
+		t.Fatalf("imported=%d skipped=%d errors=%v, want both rows", res.Imported, res.Skipped, res.Errors)
+	}
+	shared := h.importedItems(t, tok, sharedAcctID)
+	if len(shared) != 1 || shared[0].CategoryID == nil || *shared[0].CategoryID != ownerCatID {
+		t.Fatalf("shared row = %+v, want the shared owner's category", shared)
+	}
+	own := h.importedItems(t, tok, accountID)
+	if len(own) != 1 || own[0].CategoryID != nil {
+		t.Fatalf("own row = %+v, want no category of another owner", own)
+	}
+
+	// the other way round: the caller's category never lands on the shared owner's row
+	status, env = h.doImport(t, tok, "Date,Amount,AcctId,AcctName\n2024-03-03,-30,,Shared\n", mapping, map[string]string{"categoryId": catID})
+	if status != http.StatusOK {
+		t.Fatalf("status=%d; body=%s", status, env.raw)
+	}
+	for _, it := range h.importedItems(t, tok, sharedAcctID) {
+		if it.CategoryID != nil && *it.CategoryID == catID {
+			t.Fatalf("shared row carries the caller's category: %+v", it)
+		}
+	}
+}

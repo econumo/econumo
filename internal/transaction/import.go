@@ -323,7 +323,6 @@ func (s *Service) importRow(
 
 	// account
 	var account model.ImportAccount
-	fromIDCell := false
 	if idCell := fieldValue(row, req.Mapping.AccountID); idCell != "" {
 		a, err := s.accountFromIDCell(ctx, userID, idCell, accountByID)
 		if err != nil {
@@ -333,7 +332,6 @@ func (s *Service) importRow(
 			return errs.NewValidation("Account not found for provided accountId")
 		}
 		account = *a
-		fromIDCell = true
 	} else if overrideStale {
 		return errs.NewValidation("Account not found for provided accountId")
 	} else if overrideAccount != nil {
@@ -412,10 +410,11 @@ func (s *Service) importRow(
 	if err != nil {
 		return err
 	}
-	// A row sent to an account by its id cell takes the request-level
-	// overrides that are its owner's, resolved among that owner's lists; the
-	// others do not apply to it.
-	if fromIDCell {
+	// With an accountId column every row (one sent by its id cell, or one
+	// with a blank cell falling back to the request account or an account
+	// name) takes the request-level overrides that are its owner's, resolved
+	// among that owner's lists; the others do not apply to it.
+	if req.Mapping.AccountID != "" {
 		overrideCategory = raw.named(raw.category, lists.categoryByID, overrideCategory)
 		overridePayee = raw.named(raw.payee, lists.payeeByID, overridePayee)
 		overrideTag = raw.named(raw.tag, lists.tagByID, overrideTag)
@@ -484,7 +483,7 @@ func (s *Service) importRow(
 
 	var labelIDs []vo.Id
 	if overrideLabelIDs != nil {
-		if !fromIDCell && !ownerID.Equal(accountOwnerID) {
+		if req.Mapping.AccountID == "" && !ownerID.Equal(accountOwnerID) {
 			return errs.NewValidation("labelIds override does not apply: the resolved account belongs to a different owner")
 		}
 		labelIDs = overrideLabelIDs
