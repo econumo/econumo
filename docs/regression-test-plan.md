@@ -4572,7 +4572,7 @@ phone signed in as the same user.
       With the permission blocked in the browser, Turn on shows "Notifications are
       blocked for Econumo in this browser ...".
 - [ ] Turn on refused by the server (e.g. a browser whose push service host is not on the
-      server's list, answered 400): the row shows an error and offers Turn on again, not
+      server's list, answered 400): the row shows an error and offers Turn on, not
       "Checking…", and the refused request is not sent again on the next app start. An answer
       that never arrives, a 408, 429 or 5xx keeps "Checking…" and is retried.
 - [ ] 📱 A device that can push, has not asked yet and has not enabled push shows a one-line
@@ -4595,8 +4595,9 @@ phone signed in as the same user.
       key rotation, also with push turned off on the server) is listed with its state and Turn
       off, which removes it; no Turn off shows while "Checking…". Any other row of this sign-in
       is listed with its state and Remove.
-- [ ] A browser that can't push (plain-http tab of an https server, or iOS Safari outside the
-      Home Screen) where this sign-in had turned push on: this device's row is listed with
+- [ ] A browser that turned push on and then lost the push APIs on the same origin and sign-in
+      (e.g. in DevTools, delete `window.PushManager` and reopen Settings → Notifications): the
+      row says "This browser can't show notifications.", and this device's own row is listed with
       Remove (no Turn off); Remove deletes it from the list on every device and clears this
       browser's push state, and a failed Remove shows an error and keeps the row.
 - [ ] 📱 First visit after a deploy that ships a new service worker: the Push row's Turn on
