@@ -2,6 +2,7 @@ package transaction
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -145,6 +146,36 @@ func TestImportIDColumns(t *testing.T) {
 		_, saved := importWithIDs(t, mk(), user, "Amount,CatId,Cat\n-10,,Salary\n10,,Salary\n", m)
 		if saved[0].CategoryID == nil {
 			t.Fatalf("income row should find Salary by name")
+		}
+	})
+	t.Run("a tag id attaches the tag", func(t *testing.T) {
+		imp := mk()
+		tag := vo.NewId().String()
+		imp.tagsByOwner[user.String()] = []model.ImportNamed{{ID: tag, Name: "Trip", OwnerID: user.String()}}
+		_, saved := importWithIDs(t, imp, user, "Amount,TagId\n-10,"+tag+"\n", model.ImportMapping{Amount: "Amount", TagID: "TagId"})
+		if saved[0].TagID == nil || saved[0].TagID.String() != tag {
+			t.Fatalf("tag = %v, want %s", saved[0].TagID, tag)
+		}
+	})
+	t.Run("more label ids than a transaction holds fail the row", func(t *testing.T) {
+		ids := make([]string, maxTransactionLabels+1)
+		for i := range ids {
+			ids[i] = vo.NewId().String()
+		}
+		res, saved := importWithIDs(t, mk(), user, "Amount,LabelIds\n-10,\""+strings.Join(ids, ",")+"\"\n-5,"+l1+"\n", m)
+		if res.Imported != 1 || len(saved) != 1 || len(saved[0].LabelIDs) != 1 {
+			t.Fatalf("res=%+v saved=%d, want only the second row", res, len(saved))
+		}
+	})
+	t.Run("an id wins over a populated name cell", func(t *testing.T) {
+		imp := mk()
+		withNames := model.ImportMapping{Amount: "Amount", CategoryID: "CatId", Category: "Cat", PayeeID: "PayeeId", Payee: "Payee"}
+		_, saved := importWithIDs(t, imp, user, "Amount,CatId,Cat,PayeeId,Payee\n-10,"+food2+",Brand New,"+ownPayee+",Other Shop\n", withNames)
+		if saved[0].CategoryID == nil || saved[0].CategoryID.String() != food2 || saved[0].PayeeID == nil || saved[0].PayeeID.String() != ownPayee {
+			t.Fatalf("category=%v payee=%v", saved[0].CategoryID, saved[0].PayeeID)
+		}
+		if len(imp.createdCategories) != 0 {
+			t.Fatalf("created %v from the name cell", imp.createdCategories)
 		}
 	})
 }
