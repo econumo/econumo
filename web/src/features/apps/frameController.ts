@@ -51,7 +51,8 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
   let disposed = false
   let generation = 0
   let ready = false
-  let loaded = false
+  let readyHere = false
+  let firstLoadSeen = false
   let inFlight = false
   let answered = new Set<string>()
   let firstReadyFired = false
@@ -64,13 +65,16 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
     }
   }
 
-  function startGeneration(): void {
+  function startGeneration(readySeen: boolean): void {
     generation = ++nextGeneration
-    ready = false
-    loaded = false
+    ready = readySeen
+    readyHere = false
     inFlight = false
     answered = new Set()
     stopTimer()
+    if (readySeen) {
+      return
+    }
     timer = setTimeout(() => {
       timer = null
       if (!disposed) {
@@ -88,9 +92,10 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
     // A second ready from the same window is a new document in the frame:
     // whatever the old one asked for must not reach it.
     if (ready) {
-      startGeneration()
+      startGeneration(false)
     }
     ready = true
+    readyHere = true
     stopTimer()
     deps.post({ econumo: 1, type: 'init', ...deps.initPayload() })
     if (!firstReadyFired) {
@@ -139,7 +144,7 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
     deps.post(message)
   }
 
-  startGeneration()
+  startGeneration(false)
 
   return {
     get generation() {
@@ -177,12 +182,16 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
       if (disposed) {
         return
       }
-      if (!loaded) {
-        loaded = true
+      if (!firstLoadSeen) {
+        firstLoadSeen = true
         return
       }
-      startGeneration()
-      loaded = true
+      // Every later load may be a new document: whatever was asked for before
+      // it is dropped. A ready received just before this load still counts, so
+      // a document that announced itself early may authorize without a new
+      // ready; an authorize sent between that ready and the load loses its
+      // answer, and the reference client asks again when no code arrives.
+      startGeneration(readyHere)
     },
     sendTheme(theme) {
       postAfterInit({ econumo: 1, type: 'theme', theme })

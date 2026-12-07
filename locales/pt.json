@@ -3229,12 +3229,12 @@
   },
   "apps": {
     "frame": {
-      "failed": "Não foi possível abrir o aplicativo.",
-      "timeout": "O aplicativo não respondeu.",
+      "failed": "Não foi possível abrir a aplicação.",
+      "timeout": "A aplicação não respondeu.",
       "retry": "Tentar novamente",
       "sessionChanged": "Iniciou ou terminou sessão noutro separador.",
       "reload": "Recarregar",
-      "sameOrigin": "Este aplicativo não pode ser aberto: usa o próprio endereço do Econumo."
+      "sameOrigin": "Esta aplicação não pode ser aberta: usa o próprio endereço do Econumo."
     },
     "approval": {
       "title": "Abrir uma aplicação no Econumo",

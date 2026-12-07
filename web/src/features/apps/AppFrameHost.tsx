@@ -36,6 +36,7 @@ export interface AppFrameHostProps {
 type HostState = 'starting' | 'ready' | 'timeout' | 'failed' | 'session_changed' | 'reloading' | 'gone'
 
 const PAGE_REFUSALS: readonly AppRefusal[] = ['not_approved', 'manifest_changed', 'not_found', 'not_installed']
+const APP_ROUTES_KEPT = 20
 
 function surfacePathOf(app: AppDto, surface: AppSurface): string {
   return surface === 'page' ? app.page : app.settings
@@ -55,12 +56,13 @@ interface FrameInstanceProps {
   src: string
   title: string
   visible: boolean
-  deps: Omit<FrameControllerDeps, 'post' | 'frameWindow'>
+  deps: Omit<FrameControllerDeps, 'post' | 'frameWindow' | 'liveBinding'>
   liveBinding: () => FrameBinding | null
+  onUnbound: () => void
   controllerRef: { current: FrameController | null }
 }
 
-function FrameInstance({ src, title, visible, deps, liveBinding, controllerRef }: FrameInstanceProps) {
+function FrameInstance({ src, title, visible, deps, liveBinding, onUnbound, controllerRef }: FrameInstanceProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const depsRef = useRef(deps)
   depsRef.current = deps
@@ -68,6 +70,7 @@ function FrameInstance({ src, title, visible, deps, liveBinding, controllerRef }
   useEffect(() => {
     const binding = liveBinding()
     if (binding === null) {
+      onUnbound()
       return
     }
     const d = () => depsRef.current
@@ -129,9 +132,9 @@ export function AppFrameHost({ app, surface, path, onAppRoute, onRefusal, classN
   const [mount] = useState(() => ({
     app,
     token: getToken(),
-    src: appFrameSrc(app.origin, path),
     sameOrigin: isShellOrigin(app.origin, shellOrigins()),
   }))
+  const [src, setSrc] = useState(() => appFrameSrc(app.origin, path))
   const userCandidate = getSessionUserId() ?? user.data?.id ?? null
   const [mountUserId, setMountUserId] = useState<string | null>(userCandidate)
   if (mountUserId === null && userCandidate !== null) {
@@ -142,9 +145,10 @@ export function AppFrameHost({ app, surface, path, onAppRoute, onRefusal, classN
 
   const theme: AppTheme = resolvedTheme === 'dark' ? 'dark' : 'light'
   const controllerRef = useRef<FrameController | null>(null)
-  const lastAppRouteRef = useRef<string | null>(null)
-  const latest = useRef({ app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, surface })
-  latest.current = { app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, surface }
+  const appRoutesRef = useRef<string[]>([])
+  const openTrackedRef = useRef(false)
+  const latest = useRef({ app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal })
+  latest.current = { app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal }
 
   function effectiveUserId(): string | null {
     return getSessionUserId() ?? latest.current.mountUserId
@@ -220,16 +224,18 @@ export function AppFrameHost({ app, surface, path, onAppRoute, onRefusal, classN
   }, [i18n.language])
 
   useEffect(() => {
-    if (lastAppRouteRef.current === path) {
-      lastAppRouteRef.current = null
+    // The app may report several routes before the shell renders them; each
+    // is its own, and what it reported before the one rendered is stale.
+    const reported = appRoutesRef.current.indexOf(path)
+    if (reported >= 0) {
+      appRoutesRef.current = appRoutesRef.current.slice(reported + 1)
       return
     }
-    lastAppRouteRef.current = null
+    appRoutesRef.current = []
     controllerRef.current?.sendRoute(path)
   }, [path])
 
   const deps: FrameInstanceProps['deps'] = {
-    liveBinding,
     issueCode: issueAppCode,
     initPayload: (): InitPayload => ({
       issuer: appsIssuer(),
@@ -242,7 +248,7 @@ export function AppFrameHost({ app, surface, path, onAppRoute, onRefusal, classN
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     }),
     onRoute: (appPath, replace) => {
-      lastAppRouteRef.current = appPath
+      appRoutesRef.current = [...appRoutesRef.current, appPath].slice(-APP_ROUTES_KEPT)
       latest.current.onAppRoute?.(appPath, replace)
     },
     onNavigate: (to) => {
@@ -250,7 +256,10 @@ export function AppFrameHost({ app, surface, path, onAppRoute, onRefusal, classN
     },
     onLauncher: (text) => setLauncherOverride(latest.current.app.id, text),
     onFirstReady: () => {
-      trackEvent(METRICS.APP_OPEN, { surface, access: latest.current.app.access, global: latest.current.app.isGlobal })
+      if (!openTrackedRef.current) {
+        openTrackedRef.current = true
+        trackEvent(METRICS.APP_OPEN, { surface, access: latest.current.app.access, global: latest.current.app.isGlobal })
+      }
       setState('ready')
     },
     onRefusal: (refusal) => {
@@ -265,6 +274,7 @@ export function AppFrameHost({ app, surface, path, onAppRoute, onRefusal, classN
   }
 
   const retry = () => {
+    setSrc(appFrameSrc(mount.app.origin, latest.current.path))
     setAttempt((n) => n + 1)
     setState('starting')
   }
@@ -287,7 +297,7 @@ export function AppFrameHost({ app, surface, path, onAppRoute, onRefusal, classN
   if (state === 'gone') {
     return <div className={className} />
   }
-  if (mount.src === null || state === 'failed' || state === 'timeout') {
+  if (src === null || state === 'failed' || state === 'timeout') {
     return (
       <Notice className={className} text={t(state === 'timeout' ? 'apps.frame.timeout' : 'apps.frame.failed')}>
         <Button variant="outline" disabled={!online} onClick={retry}>{t('apps.frame.retry')}</Button>
@@ -305,11 +315,12 @@ export function AppFrameHost({ app, surface, path, onAppRoute, onRefusal, classN
     <div className={cn('relative h-full w-full', className)}>
       <FrameInstance
         key={attempt}
-        src={mount.src}
+        src={src}
         title={app.name}
         visible={state === 'ready'}
         deps={deps}
         liveBinding={liveBinding}
+        onUnbound={() => setState('failed')}
         controllerRef={controllerRef}
       />
       {state === 'starting' && (

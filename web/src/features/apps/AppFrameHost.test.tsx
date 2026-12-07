@@ -472,3 +472,81 @@ test('a path appFrameSrc refuses shows the failed state and no iframe', () => {
   expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
 })
+
+test('refuses an app on the backend origin and renders no iframe', () => {
+  window.econumoConfig = { ALLOW_CUSTOM_API: true }
+  localStorage.setItem('selfHosted', 'true')
+  localStorage.setItem('backendHost', JSON.stringify('https://api.econumo.test'))
+  try {
+    renderHost({ app: { ...app, origin: 'https://api.econumo.test' } })
+    expect(document.querySelector('iframe')).toBeNull()
+    expect(screen.getByText("This app can't be opened: it uses Econumo's own address.")).toBeInTheDocument()
+  } finally {
+    window.econumoConfig = {}
+  }
+})
+
+test('Try again builds the frame from the latest path', () => {
+  vi.useFakeTimers()
+  const { rerender } = renderHost()
+  rerender({ path: '/b' })
+  act(() => { vi.advanceTimersByTime(FRAME_READY_TIMEOUT_MS) })
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(frameEl().getAttribute('src')).toBe('https://app.test/b')
+})
+
+test('Try again recomputes a frame address that could not be built at mount', () => {
+  const { rerender } = renderHost({ path: '/%252e%252e/x' })
+  expect(document.querySelector('iframe')).toBeNull()
+  rerender({ path: '/ok' })
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(frameEl().getAttribute('src')).toBe('https://app.test/ok')
+})
+
+test('a binding already dead at mount shows the failed state, not the loader', () => {
+  renderHost({ app: { ...app, isApproved: false } })
+  expect(document.querySelector('iframe')).toBeNull()
+  expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+test('two app routes before a re-render are not echoed back', () => {
+  const { rerender } = renderHost()
+  const post = spyPost()
+  fromFrame({ type: 'ready' })
+  post.mockClear()
+  fromFrame({ type: 'route', path: '/c' })
+  fromFrame({ type: 'route', path: '/d' })
+  rerender({ path: '/c' })
+  rerender({ path: '/d' })
+  expect(postedTypes(post)).toEqual([])
+  rerender({ path: '/c' })
+  expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'route', path: '/c' }, 'https://app.test')
+})
+
+test('appAppOpen is not fired again after Try again', async () => {
+  renderHost()
+  spyPost()
+  fromFrame({ type: 'ready' })
+  fromFrame({ type: 'authorize', codeChallenge: C1 })
+  pending[0].reject(new Error('network'))
+  await flush()
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  spyPost()
+  fromFrame({ type: 'ready' })
+  expect(frameEl().className).not.toContain('invisible')
+  expect(trackEvent).toHaveBeenCalledTimes(1)
+})
+
+test('unmounting while issue-app-code is pending and then refused reports nothing', async () => {
+  const { unmount, onRefusal } = renderHost()
+  const post = spyPost()
+  fromFrame({ type: 'ready' })
+  fromFrame({ type: 'authorize', codeChallenge: C1 })
+  post.mockClear()
+  unmount()
+  pending[0].reject(notApproved())
+  await flush()
+  expect(post).not.toHaveBeenCalled()
+  expect(onRefusal).not.toHaveBeenCalled()
+})

@@ -228,10 +228,6 @@ function ownerOf(raw: string | null): string | null {
   }
 }
 
-// Another tab never unlocks this one. When it changes who is signed in, a tab
-// that is locked or showing data reloads and boots into whatever the new state
-// is (unlocked, locked, or the login page); any change to the lock reloads a
-// locked tab, while an unlocked one just reads the new settings.
 // An embedded app's frame must be gone, and its pending sign-in code dropped,
 // before the page that held it reloads.
 export function onBeforeAppLockReload(fn: () => void): () => void {
@@ -254,6 +250,10 @@ export function appLockReloadsOnSessionChange(): boolean {
   return initialized && (useLockStore.getState().locked || lockSeen || readConfig() !== null)
 }
 
+// Another tab never unlocks this one. When it changes who is signed in, a tab
+// that is locked or showing data reloads and boots into whatever the new state
+// is (unlocked, locked, or the login page); any change to the lock reloads a
+// locked tab, while an unlocked one just reads the new settings.
 function onStorage(event: StorageEvent): void {
   if (event.storageArea !== null && event.storageArea !== localStorage) {
     return
