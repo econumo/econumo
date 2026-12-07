@@ -33,7 +33,7 @@ func (s *Service) SweepDevices(ctx context.Context, now time.Time, lease LeaseHo
 			return err
 		}
 		if err != nil {
-			slog.Warn("notification device sweep failed", "destination_id", row.ID.String(), "err_type", workerErrType(err))
+			slog.Warn("notification device sweep row failed", "destination_id", row.ID.String(), "err_type", workerErrType(err))
 		}
 	}
 	return nil

@@ -3,6 +3,8 @@ package notification_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -240,4 +242,73 @@ func TestWorker_SweepsDevices(t *testing.T) {
 		got, err := e.dest.Destination(context.Background(), mustID(t, d.ID))
 		return err == nil && got != nil && got.Data.InactiveSince != nil && got.Data.InactiveSince.Equal(tgNow)
 	})
+}
+
+// failFirstWrite fails the first device the sweep writes and passes every
+// other write through.
+type failFirstWrite struct {
+	notification.DestinationRepository
+	err    error
+	failed *string
+}
+
+func (r failFirstWrite) UpdateDestinationData(ctx context.Context, id vo.Id, fn func(model.DestinationData, bool) (model.DestinationData, *string, bool)) (bool, error) {
+	if *r.failed == "" {
+		*r.failed = id.String()
+		return false, r.err
+	}
+	return r.DestinationRepository.UpdateDestinationData(ctx, id, fn)
+}
+
+func TestSweep_RowFailureIsLoggedAndSkipped(t *testing.T) {
+	logs := &attrHandler{lines: map[string][]map[string]any{}}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(logs))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	e := newDeviceEnv(t)
+	a := e.addOK(t, e.alice, e.aliceSes2, newSub(t, "a1"), "One", "")
+	b := e.addOK(t, e.alice, e.aliceSes2, newSub(t, "a2"), "Two", "")
+	delete(e.users.sessions, e.aliceSes2)
+	var failed string
+	svc := e.service(deviceOpts{wrap: func(r notification.DestinationRepository) notification.DestinationRepository {
+		return failFirstWrite{r, errors.New("write failed"), &failed}
+	}})
+
+	sweep(t, svc, tgNow)
+
+	lines := logs.lines["notification device sweep row failed"]
+	if len(lines) != 1 || len(lines[0]) != 2 || lines[0]["destination_id"] != failed || lines[0]["err_type"] == nil {
+		t.Fatalf("warn lines = %v, want one with destination_id %s and err_type only", lines, failed)
+	}
+	marked := 0
+	for _, id := range []string{a.ID, b.ID} {
+		if id == failed {
+			requireActive(t, "failed row", e.inactiveSince(t, id))
+			continue
+		}
+		requireSince(t, "other row", e.inactiveSince(t, id), tgNow)
+		marked++
+	}
+	if marked != 1 {
+		t.Fatalf("failed row %s is neither device", failed)
+	}
+}
+
+func TestSweep_RowLeaseLostStops(t *testing.T) {
+	e := newDeviceEnv(t)
+	a := e.addOK(t, e.alice, e.aliceSes2, newSub(t, "a1"), "One", "")
+	b := e.addOK(t, e.alice, e.aliceSes2, newSub(t, "a2"), "Two", "")
+	delete(e.users.sessions, e.aliceSes2)
+	var failed string
+	svc := e.service(deviceOpts{wrap: func(r notification.DestinationRepository) notification.DestinationRepository {
+		return failFirstWrite{r, fmt.Errorf("fenced: %w", notification.ErrLeaseLost), &failed}
+	}})
+
+	err := svc.SweepDevices(context.Background(), tgNow, openLease)
+	if !errors.Is(err, notification.ErrLeaseLost) {
+		t.Fatalf("err = %v, want the lease lost", err)
+	}
+	for _, id := range []string{a.ID, b.ID} {
+		requireActive(t, "after the lease was lost", e.inactiveSince(t, id))
+	}
 }
