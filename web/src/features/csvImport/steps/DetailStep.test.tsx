@@ -245,7 +245,7 @@ describe('AI options', () => {
   const WITH_PAYEE = 'Date,Amount,Shop\n2026-01-02,-5,grocer\n2026-01-03,-5,Cafe\n'
 
   beforeEach(() => {
-    window.econumoConfig = { AI_ENABLED: true }
+    window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
   })
 
   it('without a category column, "no category" is the choice to leave it empty or match with AI, empty by default', async () => {
@@ -264,6 +264,27 @@ describe('AI options', () => {
     await user.click(screen.getByRole('radio', { name: 'Leave empty' }))
     expect(answersOf().ai).toMatchObject({ categories: false })
     expect(screen.queryByRole('checkbox', { name: 'Create new categories when none fits' })).not.toBeInTheDocument()
+  })
+
+  it('Match starts with Create new categories ticked when the owner has no category of a kind the file has', async () => {
+    server.use(...coreHandlers({ categories: [] }))
+    renderStep({ step: 'category', text: NO_CATEGORY, description: 2 })
+    const user = userEvent.setup()
+    const group = await screen.findByRole('radiogroup', { name: 'Which of these is the category?' })
+    await new Promise((r) => setTimeout(r, 30))
+    await user.click(within(group).getByRole('radio', { name: 'Match my categories with AI' }))
+    expect(answersOf().ai).toMatchObject({ categories: true, newCategories: true })
+    // an untick stays: it is not ticked again behind the user's back
+    await user.click(screen.getByRole('checkbox', { name: 'Create new categories when none fits' }))
+    expect(answersOf().ai).toMatchObject({ categories: true, newCategories: false })
+  })
+
+  it('payees are not offered to the AI without the decision model', async () => {
+    window.econumoConfig = { AI_ENABLED: true }
+    renderStep({ step: 'payee', text: NO_CATEGORY, description: 2 })
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByRole('checkbox', { name: 'Match my payees with AI' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Matched with AI')).not.toBeInTheDocument()
   })
 
   it('Match picked over a category column clears the column', async () => {
@@ -337,7 +358,7 @@ describe('AI options', () => {
     await absent()
     first.unmount()
 
-    window.econumoConfig = { AI_ENABLED: true }
+    window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
     server.use(...coreHandlers({ user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai_suggest_fill', value: '0' }] } }))
     const second = renderStep({ step: 'payee', text: NO_CATEGORY, description: 2 })
     await absent()

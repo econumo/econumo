@@ -78,7 +78,7 @@ const headerRoles = (text: string) =>
   Object.fromEntries(text.split('\n')[0].split(/[,;]/).flatMap((h) => (HEADER_ROLES[h] ? [[HEADER_ROLES[h], h]] : [])))
 
 function renderWizard(text: string, roles: Record<string, string> | null = headerRoles(text)) {
-  window.econumoConfig = { AI_ENABLED: true }
+  window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
   if (roles !== null) server.use(http.get('*/api/v1/transaction/suggest-import-columns', () => ok({ roles })))
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(
@@ -552,6 +552,8 @@ describe('rules and AI on Check', () => {
     const salary = screen.getByRole('button', { name: 'Salary' }).closest('li') as HTMLElement
     expect(within(salary).queryByRole('img')).not.toBeInTheDocument()
     expect(screen.getByText('Filled in automatically: 1 by your rules · 2 by AI')).toBeInTheDocument()
+    // the step list says the payees are matched (the off case below must not)
+    expect(screen.getAllByText('Matched with AI').length).toBeGreaterThan(0)
   })
 
   it('skip rule rows are not uploaded unless imported anyway', async () => {
@@ -660,6 +662,34 @@ describe('rules and AI on Check', () => {
     expect(screen.getByText('2 rows weren’t categorized by AI: the file has too many different merchants.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
     expect(screen.queryByText(/Filled in automatically/)).not.toBeInTheDocument()
+  })
+
+  it('says when the server does not use the AI for the account, and the step list does not claim it', async () => {
+    onClassify(answerBy({ 'COFFEE SHOP': { category: { id: 'c1', name: 'Food', by: 'rule', isNew: false } } }, { aiSkipped: 'off' }))
+    renderWizard(BANK)
+    const user = userEvent.setup()
+    await openCheck(user)
+    expect(screen.getByText('AI isn’t used for this account. Your rules were applied.')).toBeInTheDocument()
+    expect(screen.queryByText('Matched with AI')).not.toBeInTheDocument()
+    expect(screen.getByText('Filled in automatically: 1 by your rules')).toBeInTheDocument()
+  })
+
+  it('shows how far a classification sent in chunks has got', async () => {
+    const lines = Array.from({ length: 501 }, (_, i) => `2026-01-02,-1.00,Shop ${i}`).join('\n')
+    const releases: (() => void)[] = []
+    onClassify((req) => new Promise((resolve) => releases.push(() => resolve(answerBy({})(req)))))
+    renderWizard(`Date,Amount,Details\n${lines}\n`)
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: /Which account|Here is what/ })
+    const name = screen.queryByLabelText('Account name')
+    if (name) await user.type(name, 'statement')
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    expect(await screen.findByText('Filling in categories and payees… (1 of 2)')).toBeInTheDocument()
+    act(() => releases[0]())
+    expect(await screen.findByText('Filling in categories and payees… (2 of 2)')).toBeInTheDocument()
+    await waitFor(() => expect(releases).toHaveLength(2))
+    act(() => releases[1]())
+    await waitFor(() => expect(screen.queryByText(/Filling in categories and payees/)).not.toBeInTheDocument())
   })
 
   it('existing names go up by id and new ones by name', async () => {

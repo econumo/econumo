@@ -64,6 +64,8 @@ export function stepSummary(step: Exclude<StepId, 'file'>, ctx: SummaryContext):
     case 'category':
     case 'payee': {
       if (answers.extras[step] === null) return ctx.ai?.[step === 'category' ? 'categories' : 'payees'] ? k('by_ai') : k('nothing')
+      // a payee column matched to the user's payees is the bank's text, not names to show
+      if (step === 'payee' && ctx.ai?.payees) return k('by_ai')
       const { values } = firstDistinct(rows, (row) => row[step], SUMMARY_NAMES)
       return values.length > 0 ? values.join(' · ') : k('nothing')
     }

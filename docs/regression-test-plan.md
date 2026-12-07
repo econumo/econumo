@@ -1258,13 +1258,23 @@ navigation (single-pane vs sidebar).
       on, online, file into one account, no category column): in the Category
       step's list "The file has no category" is replaced by "Leave empty" (default)
       and "Match my categories with AI"; choosing Match reveals "Create new
-      categories when none fits" (off). The
+      categories when none fits" (off; already ticked when the account's owner has no
+      active category of a kind the file's rows have, e.g. no income categories for
+      a file with income). With a server that has a decision model the
       Payee step offers "Match my payees with AI" (on) and "Create new payees for
-      well-known merchants" (off). Nothing is sent before Check opens; Check shows
+      well-known merchants" (off); without one it offers no payee AI option and a
+      payee column is read as payee names. Nothing is sent before Check opens; Check shows
       "Filling in categories and payees…" with Import disabled, then rows with the
       AI's categories/payees marked by the sparkle ("Set by AI") and the summary
-      "N by your rules · M by AI". Leaving Check and opening it again without
-      changes sends nothing again. With "Create new categories" on, a missing
+      "N by your rules · M by AI". A file over 500 rows shows "Filling in categories
+      and payees… (1 of 2)", then "(2 of 2)". Leaving Check and opening it again
+      without changes (also while it is still filling in) sends nothing again. Fixing
+      a left-out row on Check (typing its missing amount) sends only that row
+      (network tab: one row, the same `runId`); the other rows keep their answers
+      on screen while it is filled in, and Import waits for it. Retry starts a new
+      `runId`. In a file over 500 rows, a merchant in the second part is not asked
+      about again when the first part answered it, and a new category coined for the
+      first part is reused (same spelling) in the second. With "Create new categories" on, a missing
       category comes as a new name in the style of the existing list and is created
       on import with a catalogue icon when "Suggest icons" is on (placeholder icon
       when off); with "Create new payees" on, a well-known merchant (Starbucks)
@@ -1279,7 +1289,8 @@ navigation (single-pane vs sidebar).
       their icons. With "Suggest icons" off both stay on the placeholder.
 - [ ] **Payee column with AI matching** 📱: a file with a payee column and "Match
       my payees with AI" on reads "The column's text is matched to your payees"
-      and hides "Payees in your file"; on Check a row the AI matched shows the
+      and hides "Payees in your file", and the step list's Payee line reads
+      "Matched with AI" (not the column's text); on Check a row the AI matched shows the
       user's payee, a row nothing matched has no payee (the bank's raw text is
       never created as a payee). Unticking Match brings back the column's values
       as payee names; then a row one of your import rules gives a payee shows the
@@ -1297,7 +1308,10 @@ navigation (single-pane vs sidebar).
       After 20 classifications in a short time, Check says "AI is paused for a
       while after many requests. Your rules were applied." A file with more than
       300 different merchants says "N rows weren't categorized by AI: the file has
-      too many different merchants."
+      too many different merchants." With the account owner's AI or
+      "Auto-categorize" switched off on the server side while the wizard offered
+      the AI, Check says "AI isn’t used for this account. Your rules were applied."
+      and the step list never reads "Matched with AI".
 - [ ] **AI options off** 📱: offline, with AI off in Settings, with
       "Auto-categorize" off, for a read-only user, or for a file whose accounts
       come from a column, or with neither a description nor a payee column chosen,

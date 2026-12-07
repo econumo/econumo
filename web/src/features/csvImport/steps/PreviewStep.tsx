@@ -229,7 +229,9 @@ function ClassifyNotices({ classify, rows }: { classify: NonNullable<LoadedWizar
     return (
       <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 aria-hidden className="size-4 animate-spin" />
-        {k('classifying')}
+        {classify.progress
+          ? t('transactions.import_wizard.preview.classifying_progress', { n: Math.min(classify.progress.done + 1, classify.progress.total), total: classify.progress.total })
+          : k('classifying')}
       </p>
     )
   }
@@ -243,6 +245,7 @@ function ClassifyNotices({ classify, rows }: { classify: NonNullable<LoadedWizar
   const { data } = classify
   if (classify.status !== 'done' || !data) return null
   const counts = filledCounts(rows)
+  const aiAsked = classify.overlay !== undefined && (classify.overlay.ai.categories || classify.overlay.ai.payees)
   const parts = [
     ...(counts.rules > 0 ? [t('transactions.import_wizard.preview.by_rules', { count: counts.rules })] : []),
     ...(counts.ai > 0 ? [t('transactions.import_wizard.preview.by_ai', { count: counts.ai })] : []),
@@ -255,6 +258,8 @@ function ClassifyNotices({ classify, rows }: { classify: NonNullable<LoadedWizar
         </InfoBox>
       ) : data.aiSkipped === 'limited' ? (
         <InfoBox>{k('ai_limited')}</InfoBox>
+      ) : data.aiSkipped === 'off' && aiAsked ? (
+        <InfoBox>{k('ai_off')}</InfoBox>
       ) : null}
       {data.aiCapped > 0 ? <InfoBox>{pluralPick(k('ai_capped'), data.aiCapped, i18n.language)}</InfoBox> : null}
       {parts.length > 0 ? <p className="text-sm text-muted-foreground">{t('transactions.import_wizard.preview.filled', { list: parts.join(' · ') })}</p> : null}

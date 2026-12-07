@@ -1,6 +1,10 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Checkbox } from '@/components/ui/checkbox'
+import { useAccounts } from '@/features/accounts/queries'
+import { useCategories } from '@/features/classifications/queries'
+import { useUserData } from '@/features/user/queries'
+import { isNegative } from '@/lib/decimal'
 import { cn } from '@/lib/utils'
 import { aiAvailable, effectiveAi, type ClassifyOffered } from '../classify'
 import { ColumnChoices } from '../ColumnChoices'
@@ -9,13 +13,23 @@ import { candidates } from '../candidates'
 import { AnswerLines, AnswerRow } from '../controls'
 import { NAMES_SHOWN, NamesList } from '../NamesList'
 import { useNameResolution } from '../ownerLists'
-import type { AiChoices } from '../prepare'
+import type { AiChoices, PreparedRow, WizardAnswers } from '../prepare'
 import { useClassifyOffered } from '../useClassify'
 import { firstDistinct, hasGuess, type StepBodyProps } from '../wizard'
 
 type Detail = 'category' | 'payee'
 
-function DetailStep({ role, state, setAnswers, choosing, change, closeChoices, list, offered }: StepBodyProps & { role: Detail; list: ReactNode; offered: ClassifyOffered }) {
+function DetailStep({
+  role,
+  state,
+  setAnswers,
+  choosing,
+  change,
+  closeChoices,
+  list,
+  offered,
+  ownerLacksCategories = false,
+}: StepBodyProps & { role: Detail; list: ReactNode; offered: ClassifyOffered; ownerLacksCategories?: boolean }) {
   const { t, i18n } = useTranslation()
   const k = (key: string) => t(`transactions.import_wizard.${role}.${key}`)
   const { answers } = state
@@ -31,7 +45,9 @@ function DetailStep({ role, state, setAnswers, choosing, change, closeChoices, l
   const setAi = (patch: Partial<AiChoices>) => setAnswers(role, { ai: { ...answers.ai, ...patch } })
   const unanswered = !state.touched.has(role) && column === null && likely.length > 0
   const noCategory = (categories: boolean) => () => {
-    setAnswers(role, { extras: { ...answers.extras, category: null }, ai: { ...answers.ai, categories } })
+    // matching against no categories of a kind the file has finds nothing: new ones start ticked
+    const newCategories = answers.ai.newCategories || (categories && !answers.ai.categories && offered.create && ownerLacksCategories)
+    setAnswers(role, { extras: { ...answers.extras, category: null }, ai: { ...answers.ai, categories, newCategories } })
     closeChoices()
   }
   const noneChoices = categoryAi
@@ -73,7 +89,7 @@ function DetailStep({ role, state, setAnswers, choosing, change, closeChoices, l
           {k('ai_create')}
         </OptionLabel>
       ) : null}
-      {available && role === 'payee' ? <PayeeAiOptions answers={answers.ai} create={offered.create} column={column !== null} onChange={setAi} /> : null}
+      {available && offered.payees && role === 'payee' ? <PayeeAiOptions answers={answers.ai} create={offered.create} column={column !== null} onChange={setAi} /> : null}
       {list}
     </div>
   )
@@ -130,8 +146,26 @@ function DetailNames({ role, state }: { role: Detail; state: StepBodyProps['stat
 
 export function CategoryStep(props: StepBodyProps) {
   const offered = useClassifyOffered(props.state.answers)
+  const lacks = useOwnerLacksCategories(props.state.rows, props.state.answers)
   const list = props.state.answers.extras.category !== null ? <DetailNames role="category" state={props.state} /> : null
-  return <DetailStep role="category" list={list} offered={offered} {...props} />
+  return <DetailStep role="category" list={list} offered={offered} ownerLacksCategories={lacks} {...props} />
+}
+
+/** the account owner has no active category of a kind the file's rows have */
+function useOwnerLacksCategories(rows: PreparedRow[], answers: WizardAnswers): boolean {
+  const { data: user } = useUserData()
+  const { data: accounts = [] } = useAccounts()
+  const categoriesQuery = useCategories()
+  return useMemo(() => {
+    // not read yet is not known to be empty
+    const categories = categoriesQuery.data
+    if (categories === undefined) return false
+    const account = answers.account
+    const ownerId = account?.kind === 'existing' ? accounts.find((a) => a.id === account.accountId)?.owner.id : user?.id
+    if (ownerId === undefined) return false
+    const kinds = new Set(rows.flatMap((row) => (row.status === 'ok' && row.amount !== null ? [isNegative(row.amount) ? 'expense' : 'income'] : [])))
+    return [...kinds].some((kind) => !categories.some((c) => c.ownerUserId === ownerId && c.type === kind && c.isArchived === 0))
+  }, [rows, answers.account, accounts, categoriesQuery.data, user?.id])
 }
 
 export function PayeeStep(props: StepBodyProps) {
