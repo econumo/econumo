@@ -1,6 +1,6 @@
 # Idempotency-Key on every create; retire operation_requests_ids (#461) — design
 
-Status: design, round 9 (after Codex review rounds 1-8). Frontend and backend always ship together. Issue: econumo/econumo#461.
+Status: design, round 10 (after Codex review rounds 1-9). Frontend and backend always ship together. Issue: econumo/econumo#461.
 
 ## Goal
 
@@ -160,9 +160,11 @@ operation (`writeConfig({ idempotencyKey })`), and treats a 409 replay as succes
     fresh values (every untouched field, `nextPaymentAt` included, keeps the fresh server value,
     so a payment posted meanwhile is never rewound); saving that is an ordinary update with its
     own key.
-  - the fetch finds no entity (deleted meanwhile, e.g. from another session): the user is told the
-    save went through and the item has since been deleted; the key is dropped and the form keeps
-    its values, so the next Save creates a new one under a new key.
+  - the fetch finds no entity: it may be deleted, or no longer visible to this user (moved to an
+    account they cannot read), and for a post or import its occurrence or link stays consumed even
+    after a delete. So the user is told the save went through and the item is no longer available;
+    the form keeps its values AND its key (a further Save gets the same answer). Making a
+    replacement is a separate, explicit action: closing the form and starting a new one.
   - a handler refusal under a kept key may be caused by the earlier attempt having landed while
     this one waited on a lock (`import.link_not_queued`, `recurring.occurrence_moved`), so the
     SPA makes ONE automatic resend under the same key: a 2xx finishes the Save as a success, a
