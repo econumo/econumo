@@ -112,6 +112,7 @@ export function TelegramRow() {
   const { data } = useNotificationSettings((query) => {
     const telegram = channelOf(query.state.data, PROVIDER)
     // a link shown as active while checking may turn out to be another bot's
+    // settled: the page's own slow poll is enough
     const idle = telegram?.checking ? CHECKING_POLL_MS : false
     if (telegram && isActive(telegram)) return idle
     // an expired pairing still cached must not stop the wait for a new one

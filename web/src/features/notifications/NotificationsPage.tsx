@@ -39,11 +39,16 @@ function hourOptions(from: number, to: number) {
 
 const fromOptions = hourOptions(NOTIFY_FROM_MIN, NOTIFY_FROM_MAX)
 
+// an open page notices a bot change (Reconnect needed) or a newly configured bot;
+// the Telegram row polls faster while a link, pairing or bot check is under way
+const SETTLED_POLL_MS = 30_000
+const settledPoll = () => SETTLED_POLL_MS
+
 export function NotificationsPage() {
   const { t } = useTranslation()
   const online = useOnline()
   const queryClient = useQueryClient()
-  const settingsQuery = useNotificationSettings()
+  const settingsQuery = useNotificationSettings(settledPoll)
   const offline = useUnavailableOffline(settingsQuery)
   const update = useUpdateNotificationSettings()
   const data = settingsQuery.data

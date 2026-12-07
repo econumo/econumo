@@ -188,11 +188,44 @@ it('keeps asking while the server is still reaching the bot, then shows Connect'
   expect(settingsReads).toBe(readsBefore + 1)
   expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
 
-  // settled: no more polling
+  // settled: only the slow 30 s poll
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(30_000)
+    await vi.advanceTimersByTimeAsync(29_000)
   })
   expect(settingsReads).toBe(readsBefore + 1)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2_000)
+  })
+  expect(settingsReads).toBe(readsBefore + 2)
+})
+
+it('an open page notices a bot change on a settled link within 30 s', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  onTestFinished(() => { vi.useRealTimers() })
+  current = settings({ available: true, connected: true, displayName: 'Dmitry' })
+  renderPage()
+  expect(await screen.findByText('Connected')).toBeInTheDocument()
+
+  current = settings({ available: true, connected: true, reconnectNeeded: true, displayName: 'Dmitry' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(30_100)
+  })
+  expect(await screen.findByText('Reconnect needed')).toBeInTheDocument()
+})
+
+it('an open page notices a newly configured bot within 30 s', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  onTestFinished(() => { vi.useRealTimers() })
+  current = settings()
+  renderPage()
+  expect(await screen.findByRole('switch', lowBalanceSwitch)).toBeInTheDocument()
+  expect(screen.queryByText('Telegram')).not.toBeInTheDocument()
+
+  current = settings({ available: true })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(30_100)
+  })
+  expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
 })
 
 it('a link shown as connected while checking turns into Reconnect needed once the bot is known', async () => {
@@ -247,7 +280,7 @@ it('connect opens the deep link and shows code entry when pending appears', asyn
   expect(settingsReads).toBeGreaterThan(readsAtPending)
 })
 
-it('stops polling ten minutes after the link was created', async () => {
+it('drops the 2 s poll back to the slow one ten minutes after the link was created', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   onTestFinished(() => { vi.useRealTimers() })
   current = settings({ available: true })
@@ -269,7 +302,8 @@ it('stops polling ten minutes after the link was created', async () => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(10_000)
   })
-  expect(settingsReads).toBe(readsAfter)
+  // at most the page's 30 s poll, not five 2 s ones
+  expect(settingsReads - readsAfter).toBeLessThanOrEqual(1)
 })
 
 it('confirm sends the provider, verificationId and code and fires appNotificationChannelConnected', async () => {
@@ -467,7 +501,8 @@ it('drops a pairing back to Connect ten minutes after it appeared', async () => 
   await act(async () => {
     await vi.advanceTimersByTimeAsync(11_000)
   })
-  expect(settingsReads).toBe(reads)
+  // at most the page's 30 s poll, not the 5 s pairing one
+  expect(settingsReads - reads).toBeLessThanOrEqual(1)
 })
 
 it('Connect after a locally expired pairing waits for the new pairing', async () => {

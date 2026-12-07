@@ -4512,10 +4512,10 @@ items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no
       `user:deactivate` also disconnect it.
 - [ ] A bot with a webhook set makes linking unavailable (no Connect offered).
 - [ ] With the Settings page open while the server restarts (or right after
-      the bot token changes), the Telegram row updates by itself within about
-      10 seconds once the server reaches the bot: Connect appears, or a link
-      made with the old bot changes to "Reconnect needed", with no reload or
-      window switch.
+      the bot token changes, or a bot is configured for the first time), the
+      Telegram row updates by itself within about 30 seconds once the server
+      reaches the bot: Connect appears, or a link made with the old bot changes
+      to "Reconnect needed", with no reload or window switch.
 - [ ] After the bot token in `ECONUMO_NOTIFY_URL` changes to another bot, a stored link
       shows "Reconnect needed" with the bot-changed hint, Connect Telegram and
       Disconnect; no messages go to the old chat, and connecting again shows
