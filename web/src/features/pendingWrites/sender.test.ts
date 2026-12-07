@@ -989,7 +989,7 @@ it('a change another tab confirmed refreshes the data here', async () => {
   otherTab.postMessage('changed')
   await vi.waitFor(() => expect(getOps()).toEqual([]))
   otherTab.close()
-  for (const queryKey of [queryKeys.transactions, queryKeys.accounts, queryKeys.budget, queryKeys.budgetPlan]) {
+  for (const queryKey of [queryKeys.transactions, queryKeys.accounts, queryKeys.budget, queryKeys.budgetPlan, queryKeys.notifications]) {
     expect(invalidate).toHaveBeenCalledWith({ queryKey })
   }
 })

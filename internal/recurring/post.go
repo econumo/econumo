@@ -91,6 +91,15 @@ func (s *Service) PostRecurringTransaction(ctx context.Context, userID vo.Id, re
 		if rt.IsCompleted() {
 			return errCompleted()
 		}
+		if s.posted != nil {
+			txID, perr := vo.ParseId(created.Item.Id)
+			if perr != nil {
+				return perr
+			}
+			if perr := s.posted.RecurringPosted(ctx, rtID, rt.NextPaymentAt, txID); perr != nil {
+				return perr
+			}
+		}
 		rt.Advance(s.clock.Now())
 		return s.repo.Save(ctx, rt)
 	}); err != nil {

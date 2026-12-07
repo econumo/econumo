@@ -1,0 +1,140 @@
+package model
+
+import (
+	"time"
+
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+type NotificationKind string
+
+const NotificationKindLowBalance NotificationKind = "low_balance"
+
+type NotificationState string
+
+const (
+	NotificationCandidate NotificationState = "candidate"
+	NotificationActive    NotificationState = "active"
+	NotificationResolved  NotificationState = "resolved"
+	NotificationDismissed NotificationState = "dismissed"
+)
+
+type PaymentKind string
+
+const (
+	PaymentKindTransaction PaymentKind = "transaction"
+	PaymentKindRecurring   PaymentKind = "recurring"
+)
+
+type DeliveryStatus string
+
+const (
+	DeliveryPending DeliveryStatus = "pending"
+	DeliverySending DeliveryStatus = "sending"
+	DeliverySent    DeliveryStatus = "sent"
+	DeliveryUnknown DeliveryStatus = "unknown"
+	DeliveryFailed  DeliveryStatus = "failed"
+	DeliverySkipped DeliveryStatus = "skipped"
+)
+
+const (
+	// NotifyLookAheadDays is fixed: the projection window is [today, today+4).
+	NotifyLookAheadDays = 3
+	NotifyFromMin       = 5
+	NotifyFromMax       = 22
+	NotifyFromDef       = 9
+	NotifyToMin         = 6
+	NotifyToMax         = 23
+	NotifyToDef         = 22
+
+	ProviderTelegram = "telegram"
+)
+
+// NotifySettings are a user's notification settings. From and To are whole
+// hours bounding the send window [From:00, To:00) in the user's timezone.
+type NotifySettings struct {
+	LowBalance bool
+	Inbox      bool
+	From, To   int
+}
+
+func DefaultNotifySettings() NotifySettings {
+	return NotifySettings{LowBalance: true, Inbox: true, From: NotifyFromDef, To: NotifyToDef}
+}
+
+// Notification is one warning identity. DueAtKey is the recurring template's
+// due date (Y-m-d) and "" for a transaction, so the identity is never NULL.
+// Amount, Needed and PaymentDate are cleared by retention while the identity
+// row stays.
+type Notification struct {
+	ID, UserID, AccountID vo.Id
+	Kind                  NotificationKind
+	State                 NotificationState
+	PaymentKind           PaymentKind
+	PaymentID             vo.Id
+	DueAtKey              string
+	PaymentDate           *time.Time
+	Amount, Needed        *vo.DecimalNumber
+	FirstSeenAt           time.Time
+	ActivatedAt           *time.Time
+	ResolvedAt            *time.Time
+	UpdatedAt             time.Time
+}
+
+// Delivery is one warning's message to one destination. Its history outlives
+// the destination: removing a destination skips its pending deliveries.
+type Delivery struct {
+	NotificationID vo.Id
+	DestinationID  vo.Id
+	Provider       string
+	Status         DeliveryStatus
+	Attempts       int
+	NextAttemptAt  time.Time
+	ClaimID        string
+	ClaimUntil     *time.Time
+	ErrorKind      string
+	SentAt         *time.Time
+}
+
+// Destination is one verified address a provider delivers to: a Telegram
+// chat id, later an email address, a phone or a push endpoint. A reconnect
+// makes a new ID. SenderInstanceID is the sending identity it was verified
+// with (Telegram: the bot id), "" for a provider without one.
+type Destination struct {
+	ID, UserID       vo.Id
+	Provider         string
+	Address          string
+	SenderInstanceID string
+	DisplayName      string
+	Data             DestinationData
+	ConnectedAt      time.Time
+}
+
+// DestinationData holds a provider's extras for one destination. Telegram
+// has none; it is stored as a JSON object and decoded strictly.
+type DestinationData struct{}
+
+type VerificationStage string
+
+const (
+	// VerificationToken waits for the deep link to be opened.
+	VerificationToken VerificationStage = "token"
+	// VerificationChallenge waits for the user to type the code into Econumo.
+	VerificationChallenge VerificationStage = "challenge"
+)
+
+// Verification is a link attempt in progress. A user holds at most one per
+// provider and stage. SecretHash is the token's hash at stage token and the
+// challenge salted with ID at stage challenge.
+type Verification struct {
+	ID, UserID       vo.Id
+	Provider         string
+	Stage            VerificationStage
+	SecretHash       string
+	Address          string
+	SenderInstanceID string
+	DisplayName      string
+	Attempts         int
+	Generation       int64
+	ExpiresAt        time.Time
+}

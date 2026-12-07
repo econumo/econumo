@@ -98,12 +98,21 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	slog.Info("migrations applied", "backend", be.Name())
 
 	updates := system.NewService(cfg.CheckUpdates, system.DefaultFeedURL)
-	handler, adminHandler, rateUpdater, err := server.Build(cfg, db, server.Seams{Updates: updates, OAuthProviders: oauthProviders})
+	handler, adminHandler, workers, err := server.Build(cfg, db, server.Seams{Updates: updates, OAuthProviders: oauthProviders})
 	if err != nil {
 		return err
 	}
 	updates.StartPolling(ctx)
-	rateUpdater.StartPolling(ctx)
+	workers.Rates.StartPolling(ctx)
+
+	// The notification worker writes, sends and long-polls: it stops with ctx
+	// (or a listener failure) and is awaited before the deferred DB close, so a
+	// shutdown never renews a lease or sends on a closing pool. Desktop mode
+	// runs it too: without an external channel it still keeps the Inbox
+	// low-balance warnings current.
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	defer stopWorker()
+	notificationsDone := workers.Notifications.Start(workerCtx)
 
 	// newServer applies the shared timeouts: a slow or stalled request body must
 	// not hold a connection/goroutine indefinitely, and WriteTimeout also bounds
@@ -186,8 +195,14 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	stopWorker()
 	for _, s := range servers {
 		_ = s.Shutdown(shutdownCtx)
+	}
+	select {
+	case <-notificationsDone:
+	case <-shutdownCtx.Done():
+		slog.Warn("notification worker did not stop before the shutdown deadline")
 	}
 	return runErr
 }

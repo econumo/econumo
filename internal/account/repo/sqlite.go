@@ -123,6 +123,10 @@ func (sqliteBalance) ListAccountBalancesForUser(ctx context.Context, db backend.
 	return out, nil
 }
 
+func (sqliteQuerier) ListWatchedAccounts(ctx context.Context, db backend.DBTX, userID string) ([]accountRow, error) {
+	return sqlitegen.New(db).ListWatchedAccounts(ctx, userID)
+}
+
 func (sqliteQuerier) ListAccountIDsByOwner(ctx context.Context, db backend.DBTX, userID string) ([]string, error) {
 	return sqlitegen.New(db).ListAccountIDsByOwner(ctx, userID)
 }

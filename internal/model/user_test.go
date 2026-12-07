@@ -513,3 +513,63 @@ func TestUserAISuggestionsDefaultOn(t *testing.T) {
 		t.Fatalf("options = %+v", u.Options)
 	}
 }
+
+func TestUser_NotifySettings_DefaultsWhenAbsent(t *testing.T) {
+	u := &User{}
+	if got := u.NotifySettings(); got != DefaultNotifySettings() {
+		t.Fatalf("got %+v, want %+v", got, DefaultNotifySettings())
+	}
+	if d := DefaultNotifySettings(); !d.LowBalance || !d.Inbox || d.From != 9 || d.To != 22 {
+		t.Fatalf("defaults = %+v", d)
+	}
+}
+
+func TestUser_NotifySettings_InvalidFieldFallsBackAlone(t *testing.T) {
+	str := func(s string) *string { return &s }
+	u := &User{Options: []UserOption{
+		{Name: OptionNotifyLowBalance, Value: str("0")},
+		{Name: OptionNotifyInbox, Value: str("0")},
+		{Name: OptionNotifyFrom, Value: str("4")},
+		{Name: OptionNotifyTo, Value: str("20")},
+	}}
+	if got := u.NotifySettings(); got != (NotifySettings{From: 9, To: 20}) {
+		t.Fatalf("got %+v, want off off 9-20", got)
+	}
+	u.Options[2].Value = str("7")
+	u.Options[3].Value = str("x")
+	if got := u.NotifySettings(); got.From != 7 || got.To != 22 {
+		t.Fatalf("got %+v, want 7-22", got)
+	}
+}
+
+func TestUser_NotifySettings_InvertedRangeReadsAsDefault(t *testing.T) {
+	str := func(s string) *string { return &s }
+	u := &User{Options: []UserOption{
+		{Name: OptionNotifyFrom, Value: str("20")},
+		{Name: OptionNotifyTo, Value: str("10")},
+	}}
+	if got := u.NotifySettings(); got.From != 9 || got.To != 22 {
+		t.Fatalf("got %+v, want 9-22", got)
+	}
+}
+
+func TestUser_SetNotifySettings_AppendsThenUpdates(t *testing.T) {
+	u := &User{}
+	first := NotifySettings{LowBalance: false, Inbox: false, From: 22, To: 23}
+	u.SetNotifySettings(first, seqIDs(t,
+		"00000000-0000-0000-0000-000000000001",
+		"00000000-0000-0000-0000-000000000002",
+		"00000000-0000-0000-0000-000000000003",
+		"00000000-0000-0000-0000-000000000004"), tu0)
+	if len(u.Options) != 4 {
+		t.Fatalf("options = %d, want 4", len(u.Options))
+	}
+	if got := u.NotifySettings(); got != first {
+		t.Fatalf("got %+v", got)
+	}
+	second := NotifySettings{LowBalance: true, Inbox: true, From: 5, To: 6}
+	u.SetNotifySettings(second, func() vo.Id { t.Fatal("no new row expected"); return vo.Id{} }, tu1)
+	if got := u.NotifySettings(); got != second {
+		t.Fatalf("got %+v", got)
+	}
+}

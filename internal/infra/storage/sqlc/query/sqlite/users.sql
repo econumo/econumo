@@ -102,6 +102,23 @@ SELECT id FROM users WHERE email = sqlc.arg(email);
 -- name: SetUserEmail :exec
 UPDATE users SET email = sqlc.arg(email) WHERE id = sqlc.arg(id);
 
+-- name: ListActiveUserIDsWithWritableAccounts :many
+-- Active users who own a live account or hold an accepted admin/user grant on
+-- one (the transaction feature's write-access rule): low balance recipients.
+-- A user who turned the warnings off is left out; their open rows still
+-- resolve through the notification feature's own list.
+SELECT u.id FROM users u
+WHERE u.is_active = 1
+AND NOT EXISTS (
+  SELECT 1 FROM users_options o
+  WHERE o.user_id = u.id AND o.name = 'notify_low_balance' AND o.value = '0')
+AND (
+  EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = u.id AND a.is_deleted = 0)
+  OR EXISTS (
+    SELECT 1 FROM accounts_access aa JOIN accounts a ON a.id = aa.account_id
+    WHERE aa.user_id = u.id AND aa.is_accepted = 1 AND aa.role IN (0, 1) AND a.is_deleted = 0))
+ORDER BY u.id;
+
 -- name: ListMarketingUsers :many
 -- The newest session is joined by its id from one ordered LIMIT 1 lookup per
 -- user (not MAX, which types as an untyped value, and not a NOT EXISTS self

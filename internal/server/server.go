@@ -60,11 +60,15 @@ import (
 	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/infra/ratelimit"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
+	"github.com/econumo/econumo/internal/infra/telegram"
 	applabel "github.com/econumo/econumo/internal/label"
 	handlerlabel "github.com/econumo/econumo/internal/label/api"
 	labelmcp "github.com/econumo/econumo/internal/label/mcp"
 	labelrepo "github.com/econumo/econumo/internal/label/repo"
 	"github.com/econumo/econumo/internal/model"
+	appnotification "github.com/econumo/econumo/internal/notification"
+	handlernotification "github.com/econumo/econumo/internal/notification/api"
+	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
 	appoauth "github.com/econumo/econumo/internal/oauth"
 	handleroauth "github.com/econumo/econumo/internal/oauth/api"
 	oauthrepo "github.com/econumo/econumo/internal/oauth/repo"
@@ -78,6 +82,7 @@ import (
 	handlerrecurring "github.com/econumo/econumo/internal/recurring/api"
 	recurringrepo "github.com/econumo/econumo/internal/recurring/repo"
 	"github.com/econumo/econumo/internal/shared/port"
+	"github.com/econumo/econumo/internal/shared/vo"
 	appsystem "github.com/econumo/econumo/internal/system"
 	handlersystem "github.com/econumo/econumo/internal/system/api"
 	apptag "github.com/econumo/econumo/internal/tag"
@@ -148,6 +153,16 @@ type Seams struct {
 	ImportsJobRunner func(func())
 	// TransactionCompleter replaces the AI provider the CSV column guesser asks.
 	TransactionCompleter apptransaction.Completer
+	// Telegram replaces the Bot API client (nil = the real client when a bot
+	// token is configured) and TelegramBot presets the bot getMe would report,
+	// so tests can connect a chat without the network or the worker.
+	Telegram    telegram.Client
+	TelegramBot *telegram.Bot
+}
+
+type Workers struct {
+	Rates         *appcurrency.RateUpdater
+	Notifications *appnotification.Worker
 }
 
 // OnboardingService returns the onboarding service wired exactly as serve wires
@@ -179,9 +194,10 @@ func BuildAPI(cfg config.Config, db *sql.DB, seams Seams) http.Handler {
 // Build wires the service graph once and returns both edges: the public API
 // handler and the private admin handler. They share one set of services rather
 // than each opening its own, and serve decides whether to listen on the admin
-// one (see cfg.AdminPort/AdminToken). The third return is the in-process
-// currency-rate updater; serve starts its poller, BuildAPI and tests discard it.
-func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handler, *appcurrency.RateUpdater, error) {
+// one (see cfg.AdminPort/AdminToken). The third return holds the background
+// workers; serve starts them, BuildAPI and tests discard them, so Build itself
+// never starts anything.
+func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handler, Workers, error) {
 	clk := seams.Clock
 	if clk == nil {
 		clk = clock.New()
@@ -209,7 +225,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	// runtime as lookup errors.
 	baseID, err := currencyLookup.GetIDByCode(context.Background(), cfg.CurrencyBase)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("ECONUMO_CURRENCY_BASE=%q does not match any global currency; add it first with currency:add", cfg.CurrencyBase)
+		return nil, nil, Workers{}, fmt.Errorf("ECONUMO_CURRENCY_BASE=%q does not match any global currency; add it first with currency:add", cfg.CurrencyBase)
 	}
 	base := model.BaseCurrency{ID: baseID, Code: cfg.CurrencyBase}
 
@@ -319,7 +335,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	billingSvc := appuser.NewBillingService(cfg.BillingURL, handoff.NewSigner(cfg.AdminToken), clk)
 	billingAccessSvc, err := newBillingAccessService(cfg, userRepo, connectionrepo.NewRepo(cfg.DatabaseDriver, txm), clk, seams.BillingHTTPClient)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, Workers{}, err
 	}
 	userHandlers := handleruser.NewHandlers(userSvc, userReadSvc, clk, billingSvc, billingAccessSvc)
 
@@ -327,7 +343,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if oauthProviders == nil {
 		oauthProviders, err = appoauth.ProvidersFromConfig(cfg, seams.OAuthHTTPClient)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, Workers{}, err
 		}
 	}
 	oauthSvc := appoauth.NewService(oauthProviders, NewOAuthUsers(userSvc),
@@ -618,6 +634,39 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	debtSvc.SetElements(NewDebtElements(budgetSvc))
 	debtHandlers := handlerdebt.NewHandlers(debtSvc)
 
+	telegramClient := seams.Telegram
+	if telegramClient == nil && cfg.Notify.Telegram() {
+		telegramClient = telegram.New(cfg.Notify.TelegramToken, nil, "")
+	}
+	notificationNames := NewNotificationNames(payeeRepo, categoryRepo, accountRepo, accountSvc)
+	notificationSvc := appnotification.NewService(appnotification.Deps{
+		Repo:              notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
+		Destinations:      notificationrepo.NewDestinationRepo(cfg.DatabaseDriver, txm),
+		Users:             NewNotificationUsers(userSvc, userRepo),
+		Accounts:          NewNotificationAccounts(accountRepo, accountSvc, currencyLookup),
+		Transactions:      NewNotificationTransactions(transactionRepo, notificationNames),
+		Recurring:         NewNotificationRecurring(recurringRepo, accountRepo, notificationNames),
+		Tx:                txm,
+		Clock:             clk,
+		TelegramAvailable: telegramClient != nil,
+		TelegramClient:    telegramClient,
+		AppURL:            cfg.AppURL,
+	})
+	if seams.TelegramBot != nil {
+		notificationSvc.SetBot(*seams.TelegramBot)
+	}
+	userSvc.SetNotificationChannels(notificationSvc)
+	recurringSvc.SetPostedListener(NewRecurringPostedListener(notificationSvc))
+	notificationHandlers := handlernotification.NewHandlers(notificationSvc)
+	var notificationPoller *appnotification.Poller
+	if telegramClient != nil {
+		notificationPoller = appnotification.NewPoller(notificationSvc)
+	}
+	notificationWorker := appnotification.NewWorker(notificationSvc,
+		notificationrepo.NewLease(cfg.DatabaseDriver, txm), notificationPoller, clk, vo.NewId().String())
+
+	notificationWorker.SetCheckInterval(cfg.NotifyCheckInterval)
+
 	authn := NewReadScopeGate(NewTimezoneTrackingAuthenticator(userSvc, userSvc, idempotency.NewStore(cfg.DatabaseDriver, txm, clk)), authSrv.Enabled())
 
 	// Disabled means unrouted: with SimpleFIN off its credential and sync
@@ -650,6 +699,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		handlerbudget.RegisterAPI(budgetHandlers, authn),
 		handlerdebt.RegisterAPI(debtHandlers, authn),
 		handleronboarding.RegisterAPI(onboardingHandlers, authn),
+		handlernotification.RegisterAPI(notificationHandlers, authn),
 		handlerbudget.RegisterReportAPI(budgetHandlers, authn),
 		importsAPI,
 		handlersystem.RegisterAPI(systemHandlers, authn),
@@ -716,7 +766,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		SPAVersionRef:      version.Ref(),
 		SPAAnalytics:       version.AnalyticsEnabled(),
 		InstanceID:         instanceID,
-	}), adminHandler, rateUpdater, nil
+	}), adminHandler, Workers{Rates: rateUpdater, Notifications: notificationWorker}, nil
 }
 
 type pinger struct{ db *sql.DB }

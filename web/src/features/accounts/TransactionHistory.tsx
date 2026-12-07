@@ -17,9 +17,11 @@ export interface HistoryMonth {
 
 /** Jumping replaces the rendered section instead of mounting every intervening
  * transaction. Sentinels let ordinary scrolling continue in either direction. */
-export function TransactionHistory({ entries, anchorIndex, ready, navigationTarget, children }: {
+export function TransactionHistory({ entries, anchorIndex, initialIndex, ready, navigationTarget, children }: {
   entries: DailyListEntry[]
   anchorIndex: number
+  /** where the first scroll lands instead of the today anchor */
+  initialIndex?: number
   ready: boolean
   /** The account header's month selector slot, above its divider. */
   navigationTarget?: HTMLElement | null
@@ -60,7 +62,7 @@ export function TransactionHistory({ entries, anchorIndex, ready, navigationTarg
     const container = containerRef.current
     if (!container) return
     if (!anchoredRef.current && ready && entries.length > 0) {
-      const index = Math.max(0, anchorIndex)
+      const index = Math.max(0, initialIndex ?? anchorIndex)
       pendingRef.current = { index, offset: 0, align: true }
       anchoredRef.current = true
       setActiveMonth(monthAt(index))
@@ -87,7 +89,7 @@ export function TransactionHistory({ entries, anchorIndex, ready, navigationTarg
     }
     container.scrollTop += row.getBoundingClientRect().top - container.getBoundingClientRect().top - pending.offset
     pendingRef.current = null
-  }, [ready, entries.length, anchorIndex, range, monthAt, rowAt, trailingSpace])
+  }, [ready, entries.length, anchorIndex, initialIndex, range, monthAt, rowAt, trailingSpace])
 
   useEffect(() => {
     const container = containerRef.current

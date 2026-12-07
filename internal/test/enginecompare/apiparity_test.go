@@ -28,11 +28,11 @@ func TestAPIParity_Catalogue(t *testing.T) {
 			var refStatus []int
 			var refBody [][]byte
 			t.Run("sqlite", func(t *testing.T) {
-				h := apiparity.NewHarness(t, dbtest.NewSQLite(t))
+				h := apiparity.NewHarness(t, dbtest.NewSQLite(t), sc.HarnessOptions()...)
 				refStatus, refBody = h.Replay(t, calls)
 			})
 			t.Run("postgresql", func(t *testing.T) {
-				h := apiparity.NewHarness(t, dbtest.NewPostgres(t)) // SKIPs if env unset
+				h := apiparity.NewHarness(t, dbtest.NewPostgres(t), sc.HarnessOptions()...) // SKIPs if env unset
 				pgStatus, pgBody := h.Replay(t, calls)
 				for i := range calls {
 					if pgStatus[i] != refStatus[i] {

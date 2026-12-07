@@ -68,6 +68,7 @@ type harness struct {
 	srv *httptest.Server
 	db  *sql.DB
 	tdb *dbtest.DB
+	svc *apprecurring.Service
 }
 
 func newHarness(t *testing.T) *harness {
@@ -147,7 +148,7 @@ func newHarness(t *testing.T) *harness {
 	h := router.New(router.Deps{Cfg: cfg, DB: nil, RegisterAPI: registerAPI})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &harness{srv: srv, db: db, tdb: tdb}
+	return &harness{srv: srv, db: db, tdb: tdb, svc: recurringSvc}
 }
 
 func (h *harness) token(t *testing.T) string {

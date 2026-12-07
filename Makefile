@@ -300,7 +300,7 @@ go-lint: swagger-check
 # runs; the build pipeline uses this pinned version). `go run <pkg>@<ver>` needs
 # the module cache (network on first use).
 SWAG_VERSION := $(shell go list -m -f '{{.Version}}' github.com/swaggo/swag 2>/dev/null || echo v1.16.6)
-SWAG_INIT     = go run github.com/swaggo/swag/cmd/swag@$(SWAG_VERSION) init -g doc.go -d .,../../user,../../currency,../../account,../../category,../../tag,../../label,../../payee,../../transaction,../../connection,../../budget,../../recurring,../../system,../../imports,../../oauth,../../authserver,../../debt,../../desktop,../../onboarding,../../model --parseInternal --parseDependency
+SWAG_INIT     = go run github.com/swaggo/swag/cmd/swag@$(SWAG_VERSION) init -g doc.go -d .,../../user,../../currency,../../account,../../category,../../tag,../../label,../../payee,../../transaction,../../connection,../../budget,../../recurring,../../system,../../imports,../../oauth,../../authserver,../../debt,../../desktop,../../onboarding,../../notification,../../model --parseInternal --parseDependency
 
 # Regenerate the committed OpenAPI docs from the handler/DTO annotations. This is
 # a prerequisite of go-build / go-run / publish-dev / up so a built artifact never
@@ -356,9 +356,11 @@ test-engines:
 # test in its own schema), so every repository/integration test exercises the
 # real pgsql adapters + generated pgsql queries — the code the sqlite-only smoke
 # gate can't reach. Skips per-test when DATABASE_TEST_PGSQL_URL is unreachable.
+# Every test migrates a fresh schema, so internal/imports alone runs 4-9 minutes
+# on CI's PostgreSQL: the default 10m per-package timeout is too close.
 test-repo-pgsql:
 	CGO_ENABLED=0 DBTEST_ENGINE=pgsql DATABASE_TEST_PGSQL_URL='$(DATABASE_TEST_PGSQL_URL)' \
-		go test -tags enginecompare -count=1 $(shell go list ./internal/... | grep -vE '/sqlc/gen/|/test/enginecompare')
+		go test -tags enginecompare -count=1 -timeout 25m $(shell go list ./internal/... | grep -vE '/sqlc/gen/|/test/enginecompare')
 
 # Release upgrade suite: boots the newest patch of every minor line's published
 # linux binary on an empty database (SQLite, and PostgreSQL at

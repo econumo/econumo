@@ -895,6 +895,7 @@
       "reason_unknown": "El servidor rechazó este cambio."
     },
     "sections": {
+      "low_balance": "Saldo bajo",
       "due": "Transacciones programadas",
       "sharing": "Compartidos",
       "sync": "Problemas de sincronización",
@@ -903,6 +904,11 @@
       "failed_writes": "Sin guardar",
       "skipped": "Omitidos ({count})",
       "suggested_rules": "Reglas sugeridas"
+    },
+    "low_balance": {
+      "tomorrow": "Mañana",
+      "needed": "Añade {amount} para cubrirlo",
+      "dismiss": "Descartar"
     },
     "due": {
       "overdue": "Vencido · {date}",
@@ -3095,6 +3101,14 @@
       "verification_code_expired": "El código ha expirado.",
       "email_unchanged": "El nuevo correo electrónico es el mismo que el actual.",
       "password_login_disabled": "El inicio de sesión con contraseña está desactivado"
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram no está disponible ahora mismo. Inténtalo más tarde.",
+      "session_required": "Conecta Telegram desde la aplicación de Econumo en la que has iniciado sesión.",
+      "pairing_not_found": "Esta solicitud de conexión ha caducado. Vuelve a conectar Telegram.",
+      "pairing_code_invalid": "El código no es correcto.",
+      "not_found": "Esta notificación ya no existe.",
+      "channel_unsupported": "Este canal de notificaciones no es compatible."
     }
   },
   "emails": {
@@ -3141,6 +3155,66 @@
       "heading": "Se eliminó un método de inicio de sesión",
       "body": "Tu cuenta de {provider} acaba de desvincularse de tu cuenta de Econumo y ya no puede usarse para iniciar sesión.",
       "note": "Si no fuiste tú, cambia tu contraseña y revisa las cuentas vinculadas en Configuración."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "Tu código de Econumo: {code}. Introdúcelo en Econumo para terminar la conexión.",
+      "expired": "Este enlace ha caducado. Abre Econumo para obtener uno nuevo.",
+      "connected": "Conectado a Econumo. Las notificaciones llegarán a este chat.",
+      "help": "Este bot envía notificaciones de Econumo. Para conectarlo, abre Econumo y ve a Ajustes, Notificaciones. Envía /stop para desconectar este chat.",
+      "stopped": "Este chat está desconectado. Econumo ya no enviará notificaciones aquí."
+    },
+    "lowBalance": {
+      "message": "Saldo bajo previsto en {account}.\n{name}: {amount}, vence {date}.\nAñade {needed} para cubrirlo.",
+      "transfer": "Transferencia",
+      "transferTo": "Transferencia a {account}",
+      "payment": "Pago",
+      "openInbox": "Abrir la bandeja de entrada: {url}",
+      "today": "hoy",
+      "tomorrow": "mañana",
+      "date": "el {day} {month}",
+      "months": {
+        "jan": "ene",
+        "feb": "feb",
+        "mar": "mar",
+        "apr": "abr",
+        "may": "may",
+        "jun": "jun",
+        "jul": "jul",
+        "aug": "ago",
+        "sep": "sept",
+        "oct": "oct",
+        "nov": "nov",
+        "dec": "dic"
+      }
+    },
+    "settings": {
+      "menu_item": "Notificaciones",
+      "title": "Notificaciones",
+      "about": "Econumo te avisa cuando una cuenta no tendrá suficiente dinero para un pago próximo.",
+      "range": "Enviar notificaciones entre",
+      "range_from": "Inicio",
+      "range_to": "Fin",
+      "range_and": "y",
+      "range_hint": "En tu zona horaria.",
+      "what_to_notify": "Sobre qué avisar",
+      "channels": "Canales",
+      "inbox": "Bandeja de entrada",
+      "telegram": "Telegram",
+      "telegram_connect": "Conectar Telegram",
+      "telegram_open": "Abrir Telegram",
+      "telegram_waiting": "Abre Telegram y pulsa Iniciar. El bot te enviará un código para introducirlo aquí.",
+      "telegram_code_prompt": "Introduce el código que Telegram envió a {name}",
+      "telegram_code_label": "Código",
+      "telegram_confirm": "Confirmar",
+      "telegram_connected": "Conectado",
+      "telegram_reconnect_needed": "Hay que volver a conectar",
+      "telegram_reconnect_hint": "El bot de Telegram ha cambiado. Vuelve a conectar Telegram para seguir recibiendo notificaciones allí.",
+      "telegram_disconnect": "Desconectar",
+      "telegram_disconnect_question": "¿Desconectar Telegram? Econumo dejará de enviar notificaciones a este chat.",
+      "low_balance": "Saldo bajo",
+      "low_balance_hint": "Una cuenta no puede cubrir un pago próximo"
     }
   }
 }

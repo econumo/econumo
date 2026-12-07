@@ -67,6 +67,7 @@ type querier interface {
 	GetUserIDByExactEmail(ctx context.Context, db backend.DBTX, email string) (string, error)
 	SetUserEmail(ctx context.Context, db backend.DBTX, p setEmailParams) error
 	ListUserIDs(ctx context.Context, db backend.DBTX) ([]string, error)
+	ListActiveUserIDsWithWritableAccounts(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListActiveUserIDs(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListConnectableUserIDs(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListUserIDsMissingOption(ctx context.Context, db backend.DBTX, name string) ([]string, error)
@@ -213,6 +214,25 @@ func (r *Repo) ListConnectableUserIDs(ctx context.Context) ([]vo.Id, error) {
 }
 
 func parseIDs(raw []string, err error) ([]vo.Id, error) {
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]vo.Id, 0, len(raw))
+	for _, s := range raw {
+		id, perr := vo.ParseId(s)
+		if perr != nil {
+			return nil, perr
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
+// ListActiveIDsWithWritableAccounts returns the active users that own a live
+// account or hold an accepted admin/user grant on one, except those whose
+// notify_low_balance option is off.
+func (r *Repo) ListActiveIDsWithWritableAccounts(ctx context.Context) ([]vo.Id, error) {
+	raw, err := r.q.ListActiveUserIDsWithWritableAccounts(ctx, r.db(ctx))
 	if err != nil {
 		return nil, err
 	}

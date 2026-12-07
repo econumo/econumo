@@ -895,6 +895,7 @@
       "reason_unknown": "The server did not accept this change."
     },
     "sections": {
+      "low_balance": "Low balance",
       "due": "Scheduled transactions",
       "sharing": "Sharing",
       "sync": "Sync problems",
@@ -903,6 +904,11 @@
       "failed_writes": "Not saved",
       "skipped": "Skipped ({count})",
       "suggested_rules": "Suggested rules"
+    },
+    "low_balance": {
+      "tomorrow": "Tomorrow",
+      "needed": "Add {amount} to cover it",
+      "dismiss": "Dismiss"
     },
     "due": {
       "overdue": "Overdue · {date}",
@@ -3095,6 +3101,14 @@
       "verification_code_expired": "The code is expired",
       "email_unchanged": "The new email is the same as your current email.",
       "password_login_disabled": "Password sign-in is disabled"
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram is not available right now. Try again later.",
+      "session_required": "Connect Telegram from the Econumo app you are signed in to.",
+      "pairing_not_found": "This connection request has expired. Connect Telegram again.",
+      "pairing_code_invalid": "The code is incorrect.",
+      "not_found": "This notification no longer exists.",
+      "channel_unsupported": "This notification channel is not supported."
     }
   },
   "emails": {
@@ -3141,6 +3155,66 @@
       "heading": "Sign-in method removed",
       "body": "Your {provider} account was just unlinked from your Econumo account and can no longer be used to sign in.",
       "note": "If this wasn't you, change your password and review the linked accounts in Settings."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "Your Econumo code: {code}. Enter it in Econumo to finish connecting.",
+      "expired": "This link has expired. Open Econumo to get a new one.",
+      "connected": "Connected to Econumo. Notifications will arrive in this chat.",
+      "help": "This bot sends notifications from Econumo. To connect it, open Econumo and go to Settings, Notifications. Send /stop to disconnect this chat.",
+      "stopped": "This chat is disconnected. Econumo will no longer send notifications here."
+    },
+    "lowBalance": {
+      "message": "Low balance ahead on {account}.\n{name}: {amount}, due {date}.\nAdd {needed} to cover it.",
+      "transfer": "Transfer",
+      "transferTo": "Transfer to {account}",
+      "payment": "Payment",
+      "openInbox": "Open the Inbox: {url}",
+      "today": "today",
+      "tomorrow": "tomorrow",
+      "date": "on {month} {day}",
+      "months": {
+        "jan": "Jan",
+        "feb": "Feb",
+        "mar": "Mar",
+        "apr": "Apr",
+        "may": "May",
+        "jun": "Jun",
+        "jul": "Jul",
+        "aug": "Aug",
+        "sep": "Sep",
+        "oct": "Oct",
+        "nov": "Nov",
+        "dec": "Dec"
+      }
+    },
+    "settings": {
+      "menu_item": "Notifications",
+      "title": "Notifications",
+      "about": "Econumo warns you when an account won't have enough money for an upcoming payment.",
+      "range": "Send notifications between",
+      "range_from": "Start time",
+      "range_to": "End time",
+      "range_and": "and",
+      "range_hint": "In your time zone.",
+      "what_to_notify": "What to notify about",
+      "channels": "Channels",
+      "inbox": "Inbox",
+      "telegram": "Telegram",
+      "telegram_connect": "Connect Telegram",
+      "telegram_open": "Open Telegram",
+      "telegram_waiting": "Open Telegram and press Start. The bot will send you a code to enter here.",
+      "telegram_code_prompt": "Enter the code Telegram sent to {name}",
+      "telegram_code_label": "Code",
+      "telegram_confirm": "Confirm",
+      "telegram_connected": "Connected",
+      "telegram_reconnect_needed": "Reconnect needed",
+      "telegram_reconnect_hint": "The Telegram bot has changed. Connect Telegram again to keep getting notifications there.",
+      "telegram_disconnect": "Disconnect",
+      "telegram_disconnect_question": "Disconnect Telegram? Econumo will stop sending notifications to this chat.",
+      "low_balance": "Low balance",
+      "low_balance_hint": "An account can't cover an upcoming payment"
     }
   }
 }

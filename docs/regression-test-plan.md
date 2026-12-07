@@ -4479,6 +4479,91 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 - [ ] `user:deactivate` for the account makes every connected app's next call
       fail.
 
+## 12b. Notifications (low balance)
+
+Settings → Profile → Preferences → Notifications (`/settings/profile/notifications`). Telegram
+items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no webhook (see
+`docs/telegram-setup.md`).
+
+- [ ] 📱 The page shows, top to bottom: "Send notifications between [09:00 or 9 AM, in the browser's clock style]
+      and [22:00 or 10 PM]" (time zone note under it), "What to notify about" with one
+      "Low balance" toggle ("An account can't cover an upcoming payment"), then
+      "Channels" with an Inbox toggle and the Telegram row. The intro and the
+      time zone note name no channel ("... won't have enough money for an
+      upcoming payment." / "In your time zone."). There is no look-ahead setting. The layout fits the phone without horizontal
+      scrolling.
+- [ ] 📱 The start offers 05:00-22:00; the end offers only hours after the start,
+      up to 23:00. Choosing a start at or after the end moves the end to the
+      next hour. Each change is saved at once and survives a reload.
+- [ ] Inbox toggle off: the Low balance section disappears from the Inbox and
+      the badge stops counting it (other Inbox items stay); Telegram messages
+      still arrive. Turning it back on shows the current warnings at once.
+- [ ] The Channels section shows only the channels the server lists, the
+      Inbox first: without a bot token and without a stored link the Telegram
+      row is not shown; with a stored link it is shown with Disconnect even
+      when the server cannot connect.
+- [ ] Connect shows an "Open Telegram" link; tapping it opens the bot, Start
+      makes the bot send a 6-digit code, entering it in Settings shows Connected.
+- [ ] Cancel during pairing returns to the Connect state.
+- [ ] A pairing that expired or was replaced (Connect again elsewhere) shows a
+      notice and the user can start over; 5 wrong codes drop the pairing.
+- [ ] A personal access token cannot link Telegram; a session can.
+- [ ] Disconnect removes the link; password reset, `user:change-password` and
+      `user:deactivate` also disconnect it.
+- [ ] A bot with a webhook set makes linking unavailable (no Connect offered).
+- [ ] With the Settings page open while the server restarts (or right after
+      the bot token changes, or a bot is configured for the first time), the
+      Telegram row updates by itself within about 30 seconds once the server
+      reaches the bot: Connect appears, or a link made with the old bot changes
+      to "Reconnect needed", with no reload or window switch.
+- [ ] After the bot token in `ECONUMO_NOTIFY_URL` changes to another bot, a stored link
+      shows "Reconnect needed" with the bot-changed hint, Connect Telegram and
+      Disconnect; no messages go to the old chat, and connecting again shows
+      Connected.
+- [ ] An account the user can write to that cannot cover an unposted recurring payment (or a
+      transaction entered in advance) due today or in the next 3 days gets an
+      Inbox "Low balance" warning after two checks at least 4 minutes apart (the checks run every
+      `ECONUMO_NOTIFY_CHECK_INTERVAL`, 1 h by default, so allow up to two intervals),
+      above Due, counted in the Inbox badge, with the needed amount in red.
+- [ ] Every payment after which the balance is below zero warns, with what
+      must be moved in to cover it and everything before it: an account at 60
+      with payments of 70 then 20 warns for both (needs 10, then 30). An
+      account whose balance from rows dated before today is below zero (a
+      credit card at -1200 with a monthly 15 subscription) never warns, even
+      after a later top-up (owner decision, 2026-12-06).
+- [ ] 📱 Tapping the warning opens the account on the payment's day (or the
+      recurring editor for a recurring payment, also when tapped right after
+      the Inbox opens on a slow connection or when the recurring payment was
+      created on another device a minute ago); Dismiss removes it.
+- [ ] With Telegram connected, the warning arrives as one message (with an
+      "Open the Inbox" link only while the Inbox toggle is on) and is not
+      sent again on later checks; posting the recurring payment does not send it
+      again.
+- [ ] Topping up the account resolves the warning: it leaves the Inbox as soon
+      as the Inbox refetches (reopen it), without waiting for the next check.
+      Moving the payment more than 3 days ahead does the same;
+      editing its amount or moving it to another day within the window shows
+      the new date, amount and needed amount right away.
+- [ ] A recurring transfer whose recipient account was deleted never shows a
+      warning.
+- [ ] A warning is not promoted to the Inbox or sent before the range start
+      or at/after the range end in the user's time zone; one found outside the
+      range waits for the next start.
+- [ ] Shared account: share an account with one user as "Manage transactions"
+      (or "Full control") and with another as "View only". A payment the
+      account cannot cover warns the owner AND the write member, each in their
+      own Inbox (and Telegram, if connected) on their own range and time zone; the "View only" member gets nothing. Dismissing it as one of
+      them leaves the other's warning; the member hiding the account in a
+      hidden folder removes only their own warning. Changing the member to
+      "View only" or revoking the share removes their warning and no Telegram
+      message goes to them. A member who leaves the shared account (Decline in
+      account settings) no longer sees its warnings in the Inbox.
+- [ ] Accounts the user can only read, deleted accounts and accounts in the
+      user's hidden folders never produce a warning.
+- [ ] A readonly user can change these settings and still gets warnings.
+- [ ] Turning the Low balance toggle off stops new warnings and Telegram
+      messages.
+
 ## 13. Cross-cutting & platform
 
 - [ ] Dark theme: text inputs, selects, textareas and the amount/plan fields

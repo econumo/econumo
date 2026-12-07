@@ -127,7 +127,7 @@ export function confirmChange(queryClient: QueryClient, change: OpChange, result
 // The tab that held the lock applied the server's answer to its own caches
 // only; here the change just left the overlay, so its result must be read back.
 function refreshAfterOtherTab(queryClient: QueryClient): void {
-  for (const queryKey of [queryKeys.transactions, queryKeys.accounts, queryKeys.budget, queryKeys.debts, queryKeys.budgetPlan, queryKeys.budgetTransactions]) {
+  for (const queryKey of [queryKeys.transactions, queryKeys.accounts, queryKeys.budget, queryKeys.debts, queryKeys.budgetPlan, queryKeys.budgetTransactions, queryKeys.notifications]) {
     void queryClient.invalidateQueries({ queryKey })
   }
   invalidateAfterWrite(queryClient)

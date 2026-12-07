@@ -561,6 +561,13 @@ definitions:
           income and accountId selectors.
         type: string
     type: object
+  model.CancelChannelLinkRequest:
+    properties:
+      provider:
+        type: string
+      verificationId:
+        type: string
+    type: object
   model.CategoryResult:
     properties:
       createdAt:
@@ -691,6 +698,15 @@ definitions:
     properties:
       item:
         $ref: '#/definitions/model.RecurringTransactionResult'
+    type: object
+  model.ConfirmChannelLinkRequest:
+    properties:
+      code:
+        type: string
+      provider:
+        type: string
+      verificationId:
+        type: string
     type: object
   model.ConfirmEmailChangeRequest:
     properties:
@@ -1606,7 +1622,17 @@ definitions:
       eventId:
         type: string
     type: object
+  model.DisconnectChannelRequest:
+    properties:
+      provider:
+        type: string
+    type: object
   model.DismissImportSuggestionRequest:
+    properties:
+      id:
+        type: string
+    type: object
+  model.DismissNotificationRequest:
     properties:
       id:
         type: string
@@ -1910,6 +1936,13 @@ definitions:
     properties:
       item:
         $ref: '#/definitions/model.NetWorthReportResult'
+    type: object
+  model.GetNotificationListResult:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/model.NotificationListItem'
+        type: array
     type: object
   model.GetOptionListResult:
     properties:
@@ -2619,6 +2652,59 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  model.NotificationListItem:
+    properties:
+      accountId:
+        type: string
+      accountName:
+        type: string
+      amount:
+        type: string
+      currencyId:
+        type: string
+      id:
+        type: string
+      kind:
+        type: string
+      name:
+        type: string
+      nameKind:
+        type: string
+      needed:
+        type: string
+      paymentDate:
+        type: string
+      paymentId:
+        type: string
+      paymentKind:
+        type: string
+    type: object
+  model.NotificationRange:
+    properties:
+      from:
+        type: integer
+      to:
+        type: integer
+    type: object
+  model.NotificationSettings:
+    properties:
+      channels:
+        description: |-
+          Channels holds an InboxChannel first, then the external channels the
+          installation offers or the user has a stored destination of.
+        items:
+          type: object
+        type: array
+      lowBalance:
+        $ref: '#/definitions/model.NotificationToggle'
+      range:
+        $ref: '#/definitions/model.NotificationRange'
+    type: object
+  model.NotificationToggle:
+    properties:
+      enabled:
+        type: boolean
     type: object
   model.OnboardingAccountBalance:
     properties:
@@ -3699,6 +3785,20 @@ definitions:
       summary:
         $ref: '#/definitions/model.SpendingReportRow'
     type: object
+  model.StartChannelLinkRequest:
+    properties:
+      provider:
+        type: string
+    type: object
+  model.StartChannelLinkResult:
+    properties:
+      expiresAt:
+        type: string
+      provider:
+        type: string
+      url:
+        type: string
+    type: object
   model.StartOAuthRequest:
     properties:
       client:
@@ -4292,6 +4392,17 @@ definitions:
     properties:
       user:
         $ref: '#/definitions/model.CurrentUserResult'
+    type: object
+  model.UpdateNotificationSettingsRequest:
+    properties:
+      from:
+        type: integer
+      inbox:
+        type: boolean
+      lowBalance:
+        type: boolean
+      to:
+        type: integer
     type: object
   model.UpdateOnboardingRequest:
     properties:
@@ -10485,6 +10596,318 @@ paths:
       summary: Update a label
       tags:
       - Label
+  /api/v1/notification/cancel-channel-link:
+    post:
+      consumes:
+      - application/json
+      description: Drops the caller's pending verification for the provider when it
+        is still the given one; anything else is left as is.
+      parameters:
+      - description: Cancel channel link request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CancelChannelLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseOk'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Cancel a notification channel link
+      tags:
+      - Notification
+  /api/v1/notification/confirm-channel-link:
+    post:
+      consumes:
+      - application/json
+      description: Connects the destination of the caller's pending verification for
+        the provider once the code it delivered matches; five wrong codes drop the
+        verification. Session tokens only.
+      parameters:
+      - description: Confirm channel link request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.ConfirmChannelLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseOk'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Confirm a notification channel link
+      tags:
+      - Notification
+  /api/v1/notification/disconnect-channel:
+    post:
+      consumes:
+      - application/json
+      description: Removes the caller's destinations of the provider and skips their
+        unsent messages. Works even when the installation no longer offers the provider,
+        so a link can always be revoked.
+      parameters:
+      - description: Disconnect channel request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.DisconnectChannelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseOk'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Disconnect a notification channel
+      tags:
+      - Notification
+  /api/v1/notification/dismiss-notification:
+    post:
+      consumes:
+      - application/json
+      description: Hides one of the caller's warnings for good; it is never shown
+        or sent again. Dismissing an already dismissed warning succeeds.
+      parameters:
+      - description: Dismiss notification request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.DismissNotificationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseOk'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Dismiss a notification
+      tags:
+      - Notification
+  /api/v1/notification/get-notification-list:
+    get:
+      description: Returns the caller's active low balance warnings (none while their
+        Inbox switch is off), ordered by payment date, then account name, then id.
+        Amounts are decimal strings in the warned account's currency. nameKind is
+        payment or transfer; name is the payee, else category, else description of
+        a payment (empty when it has none), the recipient account of a transfer, or
+        null for a transfer to an account the caller cannot see. A warning whose payment
+        no longer takes money from an account the caller can write to (owner, or an
+        accepted admin/user share) is left out.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.GetNotificationListResult'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: List notifications
+      tags:
+      - Notification
+  /api/v1/notification/get-settings:
+    get:
+      description: 'Returns the caller''s notification settings (range: the whole
+        hours [from, to) in the caller''s timezone in which notifications are shown
+        and sent; lowBalance: the low balance warning switch) and channels, a list
+        whose entries all carry provider and kind ("toggle" or "link") plus the provider''s
+        own fields. The Inbox comes first: {provider: "inbox", kind: "toggle", toggleable,
+        enabled}, enabled being whether warnings are listed in the Inbox. Then the
+        external channel the installation offers, or that the caller still has a stored
+        destination of (listed so it can be disconnected); others are omitted. telegram:
+        {provider, kind: "link", available, checking, connected, reconnectNeeded,
+        displayName, connectedAt, pending: {id, displayName, expiresAt} or null};
+        available is whether connecting works right now (the bot is known and no other
+        consumer holds its updates), checking is true while that is not settled yet.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.NotificationSettings'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Get notification settings
+      tags:
+      - Notification
+  /api/v1/notification/start-channel-link:
+    post:
+      consumes:
+      - application/json
+      description: 'Starts connecting the given provider (one of the link channels
+        get-settings lists) for the caller and returns what the user opens to continue
+        (telegram: a t.me deep link), valid for 10 minutes; a new start replaces the
+        previous one. An unknown provider, or the Inbox, is refused with notification.channel_unsupported.
+        Session tokens only.'
+      parameters:
+      - description: Start channel link request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.StartChannelLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.StartChannelLinkResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Start connecting a notification channel
+      tags:
+      - Notification
+  /api/v1/notification/update-settings:
+    post:
+      consumes:
+      - application/json
+      description: 'Sets the notification range (whole hours in the caller''s timezone:
+        from 5-22, to 6-23, from before to), the low balance warning switch and the
+        Inbox switch (inbox), all together; returns the refreshed settings.'
+      parameters:
+      - description: Update notification settings request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateNotificationSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.NotificationSettings'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Update notification settings
+      tags:
+      - Notification
   /api/v1/oauth/callback-apple:
     post:
       consumes:

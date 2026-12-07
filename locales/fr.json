@@ -895,6 +895,7 @@
       "reason_unknown": "Le serveur a refusé cette modification."
     },
     "sections": {
+      "low_balance": "Solde insuffisant",
       "due": "Transactions planifiées",
       "sharing": "Partages",
       "sync": "Problèmes de synchronisation",
@@ -903,6 +904,11 @@
       "failed_writes": "Non enregistré",
       "skipped": "Ignorés ({count})",
       "suggested_rules": "Règles suggérées"
+    },
+    "low_balance": {
+      "tomorrow": "Demain",
+      "needed": "Ajoutez {amount} pour le couvrir",
+      "dismiss": "Ignorer"
     },
     "due": {
       "overdue": "En retard · {date}",
@@ -3095,6 +3101,14 @@
       "verification_code_expired": "Le code a expiré.",
       "email_unchanged": "Le nouvel e-mail est identique à votre e-mail actuel.",
       "password_login_disabled": "La connexion par mot de passe est désactivée"
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram n'est pas disponible pour le moment. Réessayez plus tard.",
+      "session_required": "Connectez Telegram depuis l'application Econumo sur laquelle vous êtes connecté.",
+      "pairing_not_found": "Cette demande de connexion a expiré. Connectez Telegram à nouveau.",
+      "pairing_code_invalid": "Le code est incorrect.",
+      "not_found": "Cette notification n'existe plus.",
+      "channel_unsupported": "Ce canal de notification n'est pas pris en charge."
     }
   },
   "emails": {
@@ -3141,6 +3155,66 @@
       "heading": "Méthode de connexion supprimée",
       "body": "Votre compte {provider} vient d’être dissocié de votre compte Econumo et ne peut plus servir à vous connecter.",
       "note": "Si ce n’était pas vous, changez votre mot de passe et vérifiez les comptes associés dans les Paramètres."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "Votre code Econumo : {code}. Saisissez-le dans Econumo pour terminer la connexion.",
+      "expired": "Ce lien a expiré. Ouvrez Econumo pour en obtenir un nouveau.",
+      "connected": "Connecté à Econumo. Les notifications arriveront dans cette discussion.",
+      "help": "Ce bot envoie les notifications d'Econumo. Pour le connecter, ouvrez Econumo et allez dans Paramètres, Notifications. Envoyez /stop pour déconnecter cette discussion.",
+      "stopped": "Cette discussion est déconnectée. Econumo n'y enverra plus de notifications."
+    },
+    "lowBalance": {
+      "message": "Solde insuffisant à venir sur {account}.\n{name} : {amount}, prévu {date}.\nAjoutez {needed} pour le couvrir.",
+      "transfer": "Virement",
+      "transferTo": "Virement vers {account}",
+      "payment": "Paiement",
+      "openInbox": "Ouvrir la boîte de réception : {url}",
+      "today": "aujourd’hui",
+      "tomorrow": "demain",
+      "date": "le {day} {month}",
+      "months": {
+        "jan": "janvier",
+        "feb": "février",
+        "mar": "mars",
+        "apr": "avril",
+        "may": "mai",
+        "jun": "juin",
+        "jul": "juillet",
+        "aug": "août",
+        "sep": "septembre",
+        "oct": "octobre",
+        "nov": "novembre",
+        "dec": "décembre"
+      }
+    },
+    "settings": {
+      "menu_item": "Notifications",
+      "title": "Notifications",
+      "about": "Econumo vous avertit lorsqu'un compte n'aura pas assez d'argent pour un paiement à venir.",
+      "range": "Envoyer les notifications entre",
+      "range_from": "Début",
+      "range_to": "Fin",
+      "range_and": "et",
+      "range_hint": "Dans votre fuseau horaire.",
+      "what_to_notify": "Sujets des notifications",
+      "channels": "Canaux",
+      "inbox": "Boîte de réception",
+      "telegram": "Telegram",
+      "telegram_connect": "Connecter Telegram",
+      "telegram_open": "Ouvrir Telegram",
+      "telegram_waiting": "Ouvrez Telegram et appuyez sur Démarrer. Le bot vous enverra un code à saisir ici.",
+      "telegram_code_prompt": "Saisissez le code envoyé par Telegram à {name}",
+      "telegram_code_label": "Code",
+      "telegram_confirm": "Confirmer",
+      "telegram_connected": "Connecté",
+      "telegram_reconnect_needed": "Reconnexion nécessaire",
+      "telegram_reconnect_hint": "Le bot Telegram a changé. Connectez à nouveau Telegram pour continuer à y recevoir des notifications.",
+      "telegram_disconnect": "Déconnecter",
+      "telegram_disconnect_question": "Déconnecter Telegram ? Econumo n'enverra plus de notifications à ce chat.",
+      "low_balance": "Solde bas",
+      "low_balance_hint": "Un compte ne peut pas couvrir un paiement à venir"
     }
   }
 }

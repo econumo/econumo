@@ -195,3 +195,20 @@ func (s *Service) purgeDeadTokens(ctx context.Context, userID vo.Id, now time.Ti
 	}
 	return nil
 }
+
+// IsLiveSession reports whether tokenID is a live session of userID. It is a
+// plain read: callers that must not race a reclaim call it under the user's
+// row lock, which the reclaim also takes before revoking.
+func (s *Service) IsLiveSession(ctx context.Context, userID, tokenID vo.Id) (bool, error) {
+	if tokenID.IsZero() {
+		return false, nil
+	}
+	t, err := s.tokens.GetByID(ctx, tokenID)
+	if err != nil {
+		if _, ok := errs.AsNotFound(err); ok {
+			return false, nil
+		}
+		return false, err
+	}
+	return t.UserID == userID && t.Kind == model.TokenKindSession && t.IsLive(s.clock.Now()), nil
+}

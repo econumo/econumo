@@ -26,9 +26,9 @@ function history(): DailyListEntry[] {
   }).flat()
 }
 
-function renderHistory(entries = history(), anchorIndex = 0) {
+function renderHistory(entries = history(), anchorIndex = 0, initialIndex?: number) {
   return render(
-    <TransactionHistory entries={entries} anchorIndex={anchorIndex} ready>
+    <TransactionHistory entries={entries} anchorIndex={anchorIndex} initialIndex={initialIndex} ready>
       {(entry) => entry.kind === 'separator'
         ? <span>{entry.day}</span>
         : <span data-testid={`row-${entry.transaction.id}`}>{entry.transaction.date}</span>}
@@ -379,4 +379,17 @@ it('tracks every timeline jump with how it was made, but not plain scrolling or 
   await user.click(marker)
   await user.click(screen.getByRole('button', { name: 'Back to today' }))
   expect(methods()).toEqual(['drag', 'click', 'keyboard', 'picker', 'today'])
+})
+
+it('starts at the asked-for entry instead of today, and Back to today still returns to the anchor', async () => {
+  const user = userEvent.setup()
+  // entry 550 is the separator of the 51st month back: August 2022
+  renderHistory(history(), 0, 550)
+  expect(document.querySelector('[data-history-index="550"]')).toBeInTheDocument()
+  expect(document.querySelector('[data-history-index="0"]')).not.toBeInTheDocument()
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'August 2022')
+  await user.click(screen.getByRole('button', { name: 'Jump to month' }))
+  await user.click(screen.getByRole('button', { name: 'Back to today' }))
+  expect(document.querySelector('[data-history-index="0"]')).toBeInTheDocument()
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'October 2026')
 })

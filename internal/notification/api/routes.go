@@ -1,0 +1,24 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/econumo/econumo/internal/web/middleware"
+	"github.com/econumo/econumo/internal/web/router"
+)
+
+func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator) router.RegisterAPI {
+	return func(mux *http.ServeMux) {
+		authMw := middleware.Auth(authn)
+		auth := func(fn http.HandlerFunc) http.Handler { return authMw(fn) }
+
+		mux.Handle("GET /api/v1/notification/get-settings", auth(h.GetSettings))
+		mux.Handle("POST /api/v1/notification/update-settings", auth(h.UpdateSettings))
+		mux.Handle("POST /api/v1/notification/start-channel-link", auth(h.StartChannelLink))
+		mux.Handle("POST /api/v1/notification/confirm-channel-link", auth(h.ConfirmChannelLink))
+		mux.Handle("POST /api/v1/notification/cancel-channel-link", auth(h.CancelChannelLink))
+		mux.Handle("POST /api/v1/notification/disconnect-channel", auth(h.DisconnectChannel))
+		mux.Handle("GET /api/v1/notification/get-notification-list", auth(h.GetNotificationList))
+		mux.Handle("POST /api/v1/notification/dismiss-notification", auth(h.DismissNotification))
+	}
+}

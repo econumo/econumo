@@ -130,6 +130,15 @@ type MCPGrantRevoker interface {
 	RevokeAllForUser(ctx context.Context, userID vo.Id) (int64, error)
 }
 
+// NotificationChannels is the notification feature's side of an account
+// reclaim or deactivation: it drops the user's Telegram link, link codes and
+// pending pairings and skips their unsent deliveries, in the caller's
+// transaction, so no warning reaches a chat the new owner never confirmed.
+// nil disables the step (tests).
+type NotificationChannels interface {
+	RevokeAllForUser(ctx context.Context, userID vo.Id) error
+}
+
 // IdentityEmailLister is the oauth feature's list of addresses the user's
 // linked providers vouched for. The change-email NOTICE is copied to them so a
 // change requested without the owner's knowledge is noticeable even when their
