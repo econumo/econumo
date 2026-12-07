@@ -65,7 +65,10 @@ func TestAppRaces_PostgreSQL(t *testing.T) {
 	ctx := context.Background()
 	a := &raceUser{email: "race-a@example.test", password: "race-password-0"}
 	b := &raceUser{email: "race-b@example.test", password: "race-password-b"}
-	for _, u := range []*raceUser{a, b} {
+	// C is neither uninstalled nor reclaimed, so its exchanges race only the
+	// refresh and can win.
+	c := &raceUser{email: "race-c@example.test", password: "race-password-c"}
+	for _, u := range []*raceUser{a, b, c} {
 		r.register(t, u.email, u.password)
 	}
 	o := &raceOutcome{ok: map[string]*atomic.Int64{}}
@@ -98,7 +101,7 @@ func TestAppRaces_PostgreSQL(t *testing.T) {
 
 	access := []model.TokenScope{model.TokenScopeWrite, model.TokenScopeRead}
 	for round := range 20 {
-		for _, u := range []*raceUser{a, b} {
+		for _, u := range []*raceUser{a, b, c} {
 			u.session = r.login(t, u.email, u.password)
 			u.p = r.principal(t, u.session)
 			if _, err := r.auth.InstallApp(ctx, u.p.UserID, u.p.TokenID, model.InstallAppRequest{ID: r.notes.String()}); err != nil {
@@ -108,16 +111,28 @@ func TestAppRaces_PostgreSQL(t *testing.T) {
 				t.Fatalf("round %d: approve: %v", round, err)
 			}
 		}
-		issueAndExchange(a)
-		if r.count(t, "SELECT COUNT(*) FROM oauth_grants WHERE user_id = ? AND revoked_at IS NULL", a.p.UserID) == 0 {
-			t.Fatalf("round %d: A has no grant to race", round)
+		res, err := r.auth.IssueAppCode(ctx, a.p.UserID, a.p.TokenID, model.IssueAppCodeRequest{ID: r.notes.String(), CodeChallenge: rigChallenge, Origin: rigNotes})
+		if err != nil {
+			t.Fatalf("round %d: issue: %v", round, err)
 		}
-		r.fetcher.setAccess(access[(round+1)%2])
+		if _, err := r.auth.Token(ctx, model.TokenRequest{GrantType: "authorization_code", ClientID: r.notes.String(), Code: res.Code,
+			RedirectURI: rigNotes, CodeVerifier: rigVerifier, Resource: rigAppURL + "/mcp"}); err != nil {
+			t.Fatalf("round %d: exchange: %v", round, err)
+		}
+		// Every other round the refresh changes the access and invalidates
+		// everything; in the rest it changes nothing, so exchanges can win.
+		r.fetcher.setAccess(access[(round/2+1)%2])
 		newPassword := fmt.Sprintf("race-password-%d", round+1)
 
 		var wg sync.WaitGroup
-		run := func(fn func()) { wg.Go(fn) }
-		for _, u := range []*raceUser{a, b} {
+		start := make(chan struct{})
+		run := func(fn func()) {
+			wg.Go(func() {
+				<-start
+				fn()
+			})
+		}
+		for _, u := range []*raceUser{a, b, c} {
 			run(func() { o.record("approve", approve(u)) })
 			run(func() { issueAndExchange(u) })
 			run(func() { issueAndExchange(u) })
@@ -133,6 +148,7 @@ func TestAppRaces_PostgreSQL(t *testing.T) {
 		run(func() {
 			o.record("reclaim", r.users.AdminChangePassword(ctx, a.email, newPassword))
 		})
+		close(start)
 		wg.Wait()
 		a.password = newPassword
 		if len(o.errs) > 0 {
