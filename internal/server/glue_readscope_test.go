@@ -34,13 +34,13 @@ type idempotencyAuthenticator struct {
 
 func (a idempotencyAuthenticator) IdempotencyStore() middleware.IdempotencyStore { return a.store }
 
-func TestReadScopeGateForwardsIdempotencyStore(t *testing.T) {
+func TestOAuthScopeGate_ForwardsIdempotencyStore(t *testing.T) {
 	store := &nopIdempotencyStore{}
-	gate, ok := NewReadScopeGate(idempotencyAuthenticator{store: store}, true).(middleware.IdempotencyProvider)
+	gate, ok := NewOAuthScopeGate(idempotencyAuthenticator{store: store}, true, &fakeGrantApps{}).(middleware.IdempotencyProvider)
 	if !ok || gate.IdempotencyStore() != middleware.IdempotencyStore(store) {
 		t.Fatal("the gate must forward the inner's idempotency store")
 	}
-	bare, ok := NewReadScopeGate(scopeAuthenticator{}, true).(middleware.IdempotencyProvider)
+	bare, ok := NewOAuthScopeGate(scopeAuthenticator{}, true, &fakeGrantApps{}).(middleware.IdempotencyProvider)
 	if !ok || bare.IdempotencyStore() != nil {
 		t.Fatal("without an inner provider the gate must report no store")
 	}
@@ -55,29 +55,29 @@ func (*nopIdempotencyStore) Insert(context.Context, vo.Id, string, string) error
 func (*nopIdempotencyStore) Delete(context.Context, vo.Id, string) error         { return nil }
 func (*nopIdempotencyStore) MaybePurge(context.Context)                          {}
 
-func TestReadScopeGate(t *testing.T) {
+func TestOAuthScopeGate_ReadScope(t *testing.T) {
 	ctx := context.Background()
 	for _, scope := range []model.TokenScope{model.TokenScopeFull, model.TokenScopeMCP, model.TokenScopeIngest} {
-		p, err := NewReadScopeGate(scopeAuthenticator{scope}, false).Authenticate(ctx, "t")
+		p, err := NewOAuthScopeGate(scopeAuthenticator{scope}, false, &fakeGrantApps{}).Authenticate(ctx, "t")
 		if err != nil || p.Scope != scope {
 			t.Fatalf("disabled gate on %s: %+v %v", scope, p, err)
 		}
 	}
-	_, err := NewReadScopeGate(scopeAuthenticator{model.TokenScopeRead}, false).Authenticate(ctx, "t")
+	_, err := NewOAuthScopeGate(scopeAuthenticator{model.TokenScopeRead}, false, &fakeGrantApps{}).Authenticate(ctx, "t")
 	u, ok := errs.AsUnauthorized(err)
 	if !ok || u.Error() != "Invalid access token" {
 		t.Fatalf("disabled gate must refuse read: %v", err)
 	}
-	p, err := NewReadScopeGate(scopeAuthenticator{model.TokenScopeRead}, true).Authenticate(ctx, "t")
+	p, err := NewOAuthScopeGate(scopeAuthenticator{model.TokenScopeRead}, true, &fakeGrantApps{}).Authenticate(ctx, "t")
 	if err != nil || p.Scope != model.TokenScopeRead {
 		t.Fatalf("enabled gate must pass read: %+v %v", p, err)
 	}
 
-	if _, ok := NewReadScopeGate(scopeAuthenticator{}, true).(middleware.StoredLanguageResolver); ok {
+	if _, ok := NewOAuthScopeGate(scopeAuthenticator{}, true, &fakeGrantApps{}).(middleware.StoredLanguageResolver); ok {
 		t.Fatal("the gate must not claim a language capability its inner lacks")
 	}
 	inner := &languageAuthenticator{}
-	lr, ok := NewReadScopeGate(inner, true).(middleware.StoredLanguageResolver)
+	lr, ok := NewOAuthScopeGate(inner, true, &fakeGrantApps{}).(middleware.StoredLanguageResolver)
 	if !ok {
 		t.Fatal("the gate must forward the inner's language capability")
 	}
@@ -123,7 +123,7 @@ func TestOAuthScopeGate_DropsWriteWhenDisabled(t *testing.T) {
 	requireInvalidToken(t, err)
 	_, err = NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeRead, grant: &grant}, false, apps).Authenticate(context.Background(), "t")
 	requireInvalidToken(t, err)
-	_, err = NewReadScopeGate(scopeAuthenticator{model.TokenScopeWrite}, false).Authenticate(context.Background(), "t")
+	_, err = NewOAuthScopeGate(scopeAuthenticator{model.TokenScopeWrite}, false, &fakeGrantApps{}).Authenticate(context.Background(), "t")
 	requireInvalidToken(t, err)
 	p, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeWrite, grant: &grant}, true, apps).Authenticate(context.Background(), "t")
 	if err != nil || p.Scope != model.TokenScopeWrite {
@@ -181,4 +181,13 @@ func TestOAuthScopeGate_ForwardsCapabilities(t *testing.T) {
 	if _, ok := NewOAuthScopeGate(&languageAuthenticator{}, true, &fakeGrantApps{}).(middleware.StoredLanguageResolver); !ok {
 		t.Fatal("the gate must forward the inner's language capability")
 	}
+}
+
+func TestOAuthScopeGate_RequiresResolver(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("a gate without a grant resolver would skip the app Origin check")
+		}
+	}()
+	NewOAuthScopeGate(scopeAuthenticator{}, true, nil)
 }

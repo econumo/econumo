@@ -30,16 +30,17 @@ type oauthScopeGateWithLanguage struct {
 	lang middleware.StoredLanguageResolver
 }
 
+// NewOAuthScopeGate panics without apps: a gate that cannot resolve grants
+// would admit an app's token from any Origin.
 func NewOAuthScopeGate(inner middleware.TokenAuthenticator, enabled bool, apps GrantAppResolver) middleware.TokenAuthenticator {
+	if apps == nil {
+		panic("server: NewOAuthScopeGate needs a GrantAppResolver")
+	}
 	g := oauthScopeGate{inner: inner, enabled: enabled, apps: apps}
 	if lr, ok := inner.(middleware.StoredLanguageResolver); ok {
 		return &oauthScopeGateWithLanguage{oauthScopeGate: g, lang: lr}
 	}
 	return &g
-}
-
-func NewReadScopeGate(inner middleware.TokenAuthenticator, enabled bool) middleware.TokenAuthenticator {
-	return NewOAuthScopeGate(inner, enabled, nil)
 }
 
 func (g *oauthScopeGate) Authenticate(ctx context.Context, token string) (model.Principal, error) {
@@ -50,7 +51,7 @@ func (g *oauthScopeGate) Authenticate(ctx context.Context, token string) (model.
 	if (p.Scope == model.TokenScopeRead || p.Scope == model.TokenScopeWrite) && !g.enabled {
 		return model.Principal{}, errs.NewUnauthorized("Invalid access token")
 	}
-	if p.GrantID == nil || g.apps == nil {
+	if p.GrantID == nil {
 		return p, nil
 	}
 	// A principal left unresolved would skip the app's Origin check, so any
