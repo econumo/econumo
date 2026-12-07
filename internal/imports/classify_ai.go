@@ -28,6 +28,10 @@ const (
 	// a run reused beyond them counts again
 	classifyRunChunks    = 4
 	classifyRunMerchants = 2000
+	// a request with at most classifyRunSmall merchants is a fixed row asked
+	// again, not a chunk: up to classifyRunSmallAsks of them ride on the count
+	classifyRunSmall     = 10
+	classifyRunSmallAsks = 50
 )
 
 var errClassifyOff = errors.New("ai switched off")
@@ -92,7 +96,8 @@ func (s *Service) classifyWithAI(ctx context.Context, caller, owner vo.Id, canCr
 		out.AISkipped = c.outcome(err)
 		return nil
 	}
-	groups, capped := classifyGroups(req.Rows, out.Rows, req.Options)
+	memo := s.classifyMemo(caller, req.RunID, owner, req.Options, canCreate)
+	groups, capped := classifyGroups(req.Rows, out.Rows, req.Options, func(k string) bool { _, ok := memo.answers[k]; return ok })
 	reqctx.AddLogAttr(ctx, "ai_merchants", len(groups))
 	if len(groups) == 0 {
 		out.AISkipped = ""
@@ -102,7 +107,6 @@ func (s *Service) classifyWithAI(ctx context.Context, caller, owner vo.Id, canCr
 	if err != nil {
 		return err
 	}
-	memo := s.classifyMemo(caller, req.RunID, owner, req.Options, canCreate)
 	c.cats = newClassifyCategories(categories)
 	c.coined = memo.coined
 	for income, names := range c.coined {
@@ -114,6 +118,7 @@ func (s *Service) classifyWithAI(ctx context.Context, caller, owner vo.Id, canCr
 	defer s.rememberClassify(caller, req.RunID, memo, groups, c.coined)
 	if pending == 0 {
 		out.AISkipped = ""
+		out.AICapped = capped
 		applyGroups(groups, req.Options, out)
 		return nil
 	}
@@ -193,9 +198,10 @@ func applyGroups(groups []*classifyGroup, opts model.ClassifyOptions, out *model
 // classifyGroups groups the rows the rules left a wanted field empty on by
 // (merchant text, type). The first classifyMaxMerchants distinct texts,
 // counted case-insensitively across both types in row order, go to the AI;
-// capped counts the rows of the texts beyond. A row whose merchant text is
-// empty after sanitizing keeps its rules only.
-func classifyGroups(rows []model.ClassifyRowInput, results []model.ClassifyRowResult, opts model.ClassifyOptions) ([]*classifyGroup, int) {
+// capped counts the rows of the texts beyond. A text the run already answered
+// (known) takes no place under the cap: its answer is reused, not asked. A row
+// whose merchant text is empty after sanitizing keeps its rules only.
+func classifyGroups(rows []model.ClassifyRowInput, results []model.ClassifyRowResult, opts model.ClassifyOptions, known func(memoKey string) bool) ([]*classifyGroup, int) {
 	byKey := map[string]*classifyGroup{}
 	texts := map[string]bool{}
 	var groups []*classifyGroup
@@ -218,7 +224,8 @@ func classifyGroups(rows []model.ClassifyRowInput, results []model.ClassifyRowRe
 			continue
 		}
 		fold := strings.ToLower(text)
-		if !texts[fold] {
+		k := row.Type + "\x00" + fold
+		if !texts[fold] && !known(k) {
 			if len(texts) >= classifyMaxMerchants {
 				capped++
 				continue
@@ -226,7 +233,6 @@ func classifyGroups(rows []model.ClassifyRowInput, results []model.ClassifyRowRe
 			texts[fold] = true
 		}
 		income := row.Type == model.TransactionTypeIncome.Alias()
-		k := row.Type + "\x00" + fold
 		g := byKey[k]
 		if g == nil {
 			g = &classifyGroup{key: "m" + strconv.Itoa(len(groups)+1), memoKey: k, text: text, income: income}
@@ -243,8 +249,8 @@ func classifyGroups(rows []model.ClassifyRowInput, results []model.ClassifyRowRe
 // countClassifyRun counts a wizard classification once against the rate
 // limit: its chunks share a run id, and the chunks after the first one the
 // limiter allows ride on its count while the run stays within
-// classifyRunChunks chunks and classifyRunMerchants merchants; past either,
-// the run counts again, so reusing a run id cannot skip the limit. A refused
+// classifyRunChunks chunks (classifyRunSmallAsks small re-asks) and
+// classifyRunMerchants merchants; past any, the run counts again, so reusing a run id cannot skip the limit. A refused
 // chunk changes nothing, so the next one asks again.
 func (s *Service) countClassifyRun(ctx context.Context, caller vo.Id, runID string, merchants int) error {
 	key := classifyRunKey(caller, runID)
@@ -257,8 +263,14 @@ func (s *Service) countClassifyRun(ctx context.Context, caller vo.Id, runID stri
 			delete(r.seen, k)
 		}
 	}
-	if run, ok := r.seen[key]; ok && run.chunks+1 <= classifyRunChunks && run.merchants+merchants <= classifyRunMerchants {
-		run.chunks++
+	small := merchants <= classifyRunSmall
+	if run, ok := r.seen[key]; ok && run.merchants+merchants <= classifyRunMerchants &&
+		((small && run.small+1 <= classifyRunSmallAsks) || (!small && run.chunks+1 <= classifyRunChunks)) {
+		if small {
+			run.small++
+		} else {
+			run.chunks++
+		}
 		run.merchants += merchants
 		r.seen[key] = run
 		return nil
@@ -270,7 +282,13 @@ func (s *Service) countClassifyRun(ctx context.Context, caller vo.Id, runID stri
 		r.seen = map[string]classifyRun{}
 	}
 	// a recount keeps what the run's chunks settled
-	r.seen[key] = classifyRun{at: now, chunks: 1, merchants: merchants, memo: r.seen[key].memo}
+	run := classifyRun{at: now, merchants: merchants, memo: r.seen[key].memo}
+	if small {
+		run.small = 1
+	} else {
+		run.chunks = 1
+	}
+	r.seen[key] = run
 	return nil
 }
 
@@ -290,9 +308,9 @@ type classifyRuns struct {
 }
 
 type classifyRun struct {
-	at                time.Time
-	chunks, merchants int
-	memo              *classifyMemo
+	at                       time.Time
+	chunks, small, merchants int
+	memo                     *classifyMemo
 }
 
 // classifyMemo is what a run's chunks settled, so a later chunk neither asks

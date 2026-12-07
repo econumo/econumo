@@ -943,8 +943,13 @@ func TestClassify_RunBudget(t *testing.T) {
 	seedVocab(h, userA)
 	l := &countingLimiter{allow: map[string]int{}, reserve: map[string]int{}}
 	h.withClassifyLimiter(l, f, facts)
+	// chunks of more than ten merchants; nothing is answered, so each asks again
+	var rows []model.ClassifyRowInput
+	for i := range 11 {
+		rows = append(rows, expenseRow(fmt.Sprint(i), fmt.Sprintf("Shop %d", i)))
+	}
 	for i := 0; i < 5; i++ {
-		classifyWith(t, h, userA, nil, aiCategories, expenseRow("0", "PHILZ"))
+		classifyWith(t, h, userA, nil, aiCategories, rows...)
 	}
 	if l.reserve[imports.RateScopeClassify] != 2 || len(f.calls) != 5 {
 		t.Fatalf("five chunks of one run: reserve %d, calls %d, want 2 and 5", l.reserve[imports.RateScopeClassify], len(f.calls))
@@ -1130,5 +1135,24 @@ func TestClassify_NothingToPickAsksNothing(t *testing.T) {
 	res = classifyRun(t, h, userA, nil, "0b000000-0000-0000-0000-00000000000a", model.ClassifyOptions{AICategories: true, NewCategories: true}, expenseRow("0", "Starbucks"))
 	if c := res.Rows[0].Category; c == nil || c.Name != "Coffee" || !c.IsNew {
 		t.Errorf("with new names allowed the AI is asked: %+v", c)
+	}
+}
+
+func TestClassify_RunAnswersTakeNoPlaceUnderTheCap(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	seedVocab(h, userA)
+	f.answers["expense:Shop A"] = fileAns{cat: "Coffee"}
+	classifyWith(t, h, userA, nil, aiCategories, expenseRow("a", "Shop A"))
+	var rows []model.ClassifyRowInput
+	for i := range 300 {
+		rows = append(rows, expenseRow(fmt.Sprint(i), fmt.Sprintf("New %d", i)))
+	}
+	rows = append(rows, expenseRow("late", "SHOP A"))
+	res := classifyWith(t, h, userA, nil, aiCategories, rows...)
+	if c := res.Rows[300].Category; c == nil || c.Name != "Coffee" {
+		t.Errorf("a merchant the run answered, past the cap: %+v", c)
+	}
+	if res.AICapped != 0 {
+		t.Errorf("aiCapped = %d, want 0", res.AICapped)
 	}
 }

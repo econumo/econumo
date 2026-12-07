@@ -55,6 +55,36 @@ func TestCountClassifyRun_Budgets(t *testing.T) {
 	}
 }
 
+func TestCountClassifyRun_SmallReasksAreNotChunks(t *testing.T) {
+	l := &runLimiter{}
+	s := &Service{limiter: l, clk: &fixedClock{time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}}
+	caller, run := vo.NewId(), vo.NewId().String()
+	count := func(n int) {
+		t.Helper()
+		if err := s.countClassifyRun(context.Background(), caller, run, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range classifyRunChunks {
+		count(classifyRunSmall + 1)
+	}
+	// fixed rows asked one by one after the run's chunks ride on its count
+	for range classifyRunSmallAsks {
+		count(1)
+	}
+	if l.reserve != 1 {
+		t.Fatalf("chunks then small re-asks: reserve %d, want 1", l.reserve)
+	}
+	count(1)
+	if l.reserve != 2 {
+		t.Fatalf("past the small re-ask budget: reserve %d, want a new count", l.reserve)
+	}
+	count(classifyRunSmall + 1)
+	if l.reserve != 2 {
+		t.Fatalf("the new count covers chunks again: reserve %d", l.reserve)
+	}
+}
+
 type flakyDecider struct{ calls atomic.Int32 }
 
 func (d *flakyDecider) Decide(ctx context.Context, _ string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
