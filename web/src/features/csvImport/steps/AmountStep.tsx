@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Switch } from '@/components/ui/switch'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import type { CurrencyLike } from '@/lib/money'
 import { pluralPick } from '@/lib/plural'
 import { cn } from '@/lib/utils'
 import { formatSigned, useAccountView } from '../accountView'
@@ -16,10 +17,20 @@ import { hasGuess, missingAnswer, type StepBodyProps } from '../wizard'
 
 type Amount = WizardAnswers['amount']
 
-// a fixed round example in the file's decimal notation: a real value from the file (often "-1") reads oddly
-function spendingExample(amount: Amount): string {
-  const value = `100${amount.sep}00`
-  return amount.flip ? value : `−${value}`
+type SignSamples = { negative: string | null; positive: string | null }
+
+// the first readable negative and positive value of the chosen column, as absolute decimals: the file's own amounts illustrate the question
+function signSamples(file: ParsedFile, amount: Amount): SignSamples {
+  const samples: SignSamples = { negative: null, positive: null }
+  if (amount.mode !== 'single') return samples
+  for (const cell of columnValues(file, amount.column)) {
+    const parsed = parseAmountCell(cell, amount.sep)
+    if (parsed === null || !/[1-9]/.test(parsed)) continue
+    if (parsed.startsWith('-')) samples.negative ??= parsed.slice(1)
+    else samples.positive ??= parsed
+    if (samples.negative !== null && samples.positive !== null) break
+  }
+  return samples
 }
 
 function readAs(value: string, sep: DecimalSeparator, language: string): string {
@@ -37,7 +48,7 @@ const EXAMPLE_ROWS = 3
 
 export function AmountStep({ state, setAnswers, choosing, change, closeChoices, keepChoices }: StepBodyProps) {
   const { t, i18n } = useTranslation()
-  const flipId = useId()
+  const signId = useId()
   const { amount } = state.answers
   const set = (patch: Partial<Amount>) => setAnswers('amount', { amount: { ...amount, ...patch } })
   const accountView = useAccountView(state.answers)
@@ -56,7 +67,8 @@ export function AmountStep({ state, setAnswers, choosing, change, closeChoices, 
 
   const values = useMemo(() => amountValues(state.file, amount), [state.file, amount])
   const separator = useMemo(() => detectDecimalSeparator(values), [values])
-  const spending = amount.mode === 'single' && amount.column !== null ? spendingExample(amount) : null
+  const samples = useMemo(() => signSamples(state.file, amount), [state.file, amount])
+  const asksSign = amount.mode === 'single' && amount.column !== null
   const separatorExample = separator.ambiguous ? separator.example : null
   // every row whose amount reads, also one left out for its date: hasGuess counts the same rows
   const readable = state.rows.filter((row) => row.amount !== null)
@@ -148,7 +160,7 @@ export function AmountStep({ state, setAnswers, choosing, change, closeChoices, 
       {unreadable > 0 && !missing ? (
         <SkippedNote>{pluralPick(t('transactions.import_wizard.amount.skipped'), unreadable, i18n.language)}</SkippedNote>
       ) : null}
-      {separatorExample || spending !== null ? (
+      {separatorExample || asksSign ? (
         <div className="grid gap-5 sm:grid-cols-2">
           {separatorExample ? (
             <Field label={separatorQuestion}>
@@ -163,16 +175,75 @@ export function AmountStep({ state, setAnswers, choosing, change, closeChoices, 
               />
             </Field>
           ) : null}
-          {spending !== null ? (
-            <Field label={t('transactions.import_wizard.amount.spending', { example: spending })} hint={t('transactions.import_wizard.amount.flip_hint')}>
-              <label htmlFor={flipId} className="flex items-center gap-2 text-sm">
-                <Switch id={flipId} checked={amount.flip} onCheckedChange={(flip) => set({ flip })} />
-                {t('transactions.import_wizard.amount.flip')}
-              </label>
-            </Field>
+          {asksSign ? (
+            <div className="sm:col-span-2">
+              <SignQuestion id={signId} samples={samples} flip={amount.flip} currency={accountView(readable[0] ?? null).currency} onChange={(flip) => set({ flip })} />
+            </div>
           ) : null}
         </div>
       ) : null}
+    </div>
+  )
+}
+
+function SignQuestion({ id, samples, flip, currency, onChange }: { id: string; samples: SignSamples; flip: boolean; currency: CurrencyLike | null; onChange: (flip: boolean) => void }) {
+  const { t } = useTranslation()
+  const { negative, positive } = samples
+  if (negative === null && positive === null) return null
+  const key = (name: string) => `transactions.import_wizard.amount.${name}`
+  const shown = (value: string) => formatSigned(value, currency)
+  // the file's own values, written the way each choice reads them
+  const plain = (value: string | null) => (value === null ? null : shown(value).text.replace(/^\+/, ''))
+  const signed = (value: string | null) => (value === null ? null : shown(`-${value}`).text)
+  const example = (spending: string | null, income: string | null) =>
+    spending !== null && income !== null
+      ? t(key('sign_example_both'), { spending, income })
+      : spending !== null
+        ? t(key('sign_example_spending'), { spending })
+        : t(key('sign_example_income'), { income })
+  const withMinus = example(signed(negative), plain(positive))
+  const without = example(plain(positive), signed(negative))
+  // a negative cell is spending unless flipped; a positive one the other way round
+  const imported = [
+    negative !== null ? { spending: !flip, value: flip ? shown(negative) : shown(`-${negative}`) } : null,
+    positive !== null ? { spending: flip, value: flip ? shown(`-${positive}`) : shown(positive) } : null,
+  ].filter((item) => item !== null)
+  const options = [
+    { value: false, label: t(key('sign_minus')), example: withMinus },
+    { value: true, label: t(key('sign_plain')), example: without, hint: t(key('sign_plain_hint')) },
+  ]
+  return (
+    <div className="flex flex-col gap-3">
+      <div id={`${id}-label`} className="text-sm">
+        {t(key('sign_question'))}
+      </div>
+      <RadioGroup aria-labelledby={`${id}-label`} value={flip ? 'plain' : 'minus'} onValueChange={(value) => onChange(value === 'plain')}>
+        {options.map((option) => {
+          const optionId = `${id}-${option.value ? 'plain' : 'minus'}`
+          return (
+            <div key={optionId} className="flex items-start gap-2">
+              <RadioGroupItem id={optionId} value={option.value ? 'plain' : 'minus'} className="mt-0.5" />
+              <label htmlFor={optionId} className="flex cursor-pointer flex-col text-sm">
+                <span>
+                  {option.label} <span className="text-muted-foreground">{option.example}</span>
+                </span>
+                {option.hint ? <span className="text-xs text-muted-foreground">{option.hint}</span> : null}
+              </label>
+            </div>
+          )
+        })}
+      </RadioGroup>
+      {negative === null ? <div className="text-xs text-muted-foreground">{t(key('sign_all_positive'))}</div> : null}
+      <div className="text-sm" aria-live="polite">
+        {t(key('sign_result'))}{' '}
+        {imported.map((item, index) => (
+          <span key={index}>
+            {index > 0 ? ' · ' : null}
+            <span className={cn('tabular-nums', !item.spending && 'text-income')}>{item.value.text}</span>{' '}
+            {t(key(item.spending ? 'sign_spending' : 'sign_income'))}
+          </span>
+        ))}
+      </div>
     </div>
   )
 }
