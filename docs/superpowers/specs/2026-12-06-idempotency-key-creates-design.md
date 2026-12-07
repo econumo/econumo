@@ -1,6 +1,6 @@
 # Idempotency-Key on every create; retire operation_requests_ids (#461) — design
 
-Status: design, round 5 (after Codex review rounds 1-4). Frontend and backend always ship together. Issue: econumo/econumo#461.
+Status: design, round 6 (after Codex review rounds 1-5). Frontend and backend always ship together. Issue: econumo/econumo#461.
 
 ## Goal
 
@@ -106,6 +106,16 @@ Stop forwarding `req.Id`; `refusePostOfCompleted` becomes `errCompleted()`. A re
 that completed a series is answered 409 by the middleware before the handler. A fresh key against
 a completed series still gets `recurring.completed`.
 
+Occurrence check (compare-and-set): `post-recurring-transaction` and `skip-recurring-transaction`
+take an optional `expectedNextPaymentAt` (`Y-m-d H:i:s`, the occurrence the caller shows). Under
+the template row lock, a value that differs from the stored `nextPaymentAt` refuses the whole
+operation (the created transaction rolls back with it) with a new validation code
+`recurring.occurrence_moved` (`errs.CodeRecurringOccurrenceMoved`, all 11 catalogues). The SPA
+always sends it; MCP and other clients may omit it (no check, as today). This, not client key
+bookkeeping, is what stops a stale view (a second entry point, a cache restored after reload, a
+double tap with a fresh key) from posting the next occurrence; a deliberately re-dated template
+posts normally because its stored date matches what the caller shows.
+
 ### D4 create-comment
 
 Server-minted id; the claim, the retry-returns-own-row branch and its re-check go. Foreign-budget
@@ -144,13 +154,9 @@ operation (`writeConfig({ idempotencyKey })`), and treats a 409 replay as succes
     history, sources, suggestions), factored into one function each hook's `onSuccess` and the
     replay path call; the replay path never feeds the 409 envelope to code reading `item`,
     `accounts` or `nextPaymentAt`.
-- recurring quick Post (Account page, Inbox Due section, global search): one key per occurrence,
-  shared by the three entry points and kept across reloads: a small persisted map (localStorage,
-  cleared on logout with the other user caches) keyed by `(recurringId, nextPaymentAt shown)`,
-  minted on the first tap. Entries are never released by a refetch: they expire 30 days after
-  creation (well inside the server's 90-day key retention), so any view still showing an old
-  occurrence, a restored cache after reload included, re-sends that occurrence's key and gets a
-  replay. A replay is success with the same invalidations.
+- recurring quick Post (Account page, Inbox Due section, global search): a key per tap (as today)
+  plus `expectedNextPaymentAt` = the occurrence shown. `recurring.occurrence_moved` (and a replay)
+  mean the occurrence is already handled: refresh with the success invalidations, no error toast.
 - comments: key scoped to (budget, element, period, text); on 200 replace the optimistic row with
   `data.item`; on replay refetch the thread; Edit/Delete of a row disabled until it has its
   server id.
@@ -187,6 +193,8 @@ onboarding wording, recurring "idempotent on the client transaction id"), regres
   names/codes → two entities; no body id → 200.
 - CSV chunk with an inner create: success records no child resource; an injected failure rolls
   back and a resend with the same key is processed.
+- post/skip-recurring with a stale `expectedNextPaymentAt` → `recurring.occurrence_moved`, no
+  transaction left behind; matching or absent value → posts.
 - post-recurring: replay of a non-final and of the final post → 409 with the transaction id; fresh
   key on a completed series → `recurring.completed`.
 - import-queued-event: two overlapping submissions, and import vs skip, on two PostgreSQL
@@ -194,9 +202,10 @@ onboarding wording, recurring "idempotent on the client transaction id"), regres
   same key → 409 with the transaction id.
 - link-account / retry-event / reimport-link with a key: replay → 409 with no child resource.
 - SPA: no answer, edit, Save → the frozen payload is re-sent; on 200 or 409 the saved entity
-  reopens with the edit pending, nothing else written; a 4xx refusal → next Save uses a new key
-  and the edited payload; reload with a lost quick Post → same key; quick Post tapped twice
-  across Account and Inbox → one key.
+  reopens with the edit pending, nothing else written; a handler 4xx refusal → next Save uses a new
+  key and the edited payload; 402 after a lost answer keeps the key; quick Post tapped twice, or
+  from Account then Inbox, or after a reload on a stale cache → one transaction, the second read
+  as done via `occurrence_moved` or the replay.
 - comments: replay → 409 with the comment id; legacy foreign body id ignored.
 - onboarding: each step without id, replay after commit (fresh key → 200; same key → 409),
   concurrent tabs write once.
