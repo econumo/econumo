@@ -36,14 +36,15 @@
 
 ### Task 0: apiparity per-call keys and raw replay assertions
 
-**Files:** `internal/test/apiparity/harness.go` (`Call`, `Harness.Replay`), `internal/test/apiparity/smoke_test.go`.
+**Files:** `internal/test/apiparity/apiparity.go` (`Call`), `internal/test/apiparity/harness.go` (`Harness.Replay`), `internal/test/apiparity/smoke_test.go`.
 
-**Produces:**
-- `Call.IdempotencyKey string` (sent as `Idempotency-Key` when non-empty; empty = header absent, today's behavior).
-- `Call.Expect *RawExpect` with `Status int`, `ResourceIDFrom string` (name of an earlier captured call whose id the replay `resourceId` must equal) and `NoResourceID bool` (asserts absence), checked on the raw response BEFORE UUID normalisation; a failed check fails the test even under `UPDATE_GOLDEN=1`.
-- `Call.Capture string`: stores the raw `data.item.id` (or `data.id` for unwrapped items) under a name so later calls can use `{{name}}` in their path/body.
+**Produces (new `Call` fields, next to the existing `CaptureIDInto`/`PathID`):**
+- `IdempotencyKey string`: sent as `Idempotency-Key` when non-empty; empty = header absent (today's behavior).
+- `ExpectStatus int`: when non-zero it REPLACES the default check (2xx, or non-2xx for an `err:` label) with an exact status check.
+- `ExpectResourceID *string`: when set, the raw response's `resourceId` must equal `*ExpectResourceID` (point it at an earlier call's `CaptureIDInto` variable); `ExpectNoResourceID bool` asserts the field is absent.
+These checks run on the raw response BEFORE UUID normalisation; a mismatch fails the test and stops golden generation before any file is written, also under `UPDATE_GOLDEN=1`. Earlier ids are reused through the existing `CaptureIDInto` / `PathID` mechanism (and the same pointer read when building a later body).
 
-- [ ] Step 1: unit test in `smoke_test.go`: a scenario that creates a tag with key K, replays with K → `Expect{Status:409, ResourceIDFrom:"first"}` passes; a deliberately wrong expectation fails.
+- [ ] Step 1: unit test in `smoke_test.go`: `create-transaction` (it already records its id as the key's resource) with key K and `CaptureIDInto: &first`, then the same request with K → `ExpectStatus: 409, ExpectResourceID: &first` passes; a deliberately wrong expectation fails without writing a golden.
 - [ ] Step 2: implement; existing goldens unchanged (`go test ./internal/test/apiparity/` passes without `UPDATE_GOLDEN`).
 - [ ] Step 3: commit `test: apiparity per-call idempotency keys`.
 
@@ -60,10 +61,10 @@
 - [ ] Step 1: tests (post requests keep a valid legacy `id` until Task 3):
   - post: stale value → 400 with `errors.expectedNextPaymentAt` (exact `en` message), zero transactions, template unchanged; matching → 200; omitted → 200; malformed → 400 field error.
   - post on a completed series: stale → `occurrence_moved`; matching → `recurring.completed`.
-  - extend the mid-post trigger test: the trigger moves `next_payment_at` during the insert (and a variant that also sets `completed_at`); request carries the pre-trigger value → `occurrence_moved`, zero committed transactions, template as the trigger left it.
+  - extend the mid-post trigger test: the trigger moves `next_payment_at` during the insert (and a variant that also sets `completed_at`); request carries the pre-trigger value → `occurrence_moved` field error; the refusal rolls back the trigger's own changes too, so assert the PRE-REQUEST `next_payment_at` and `completed_at`, and zero posted transactions.
   - skip: stale/matching/omitted/malformed, and completed stale/matching, same expectations.
 - [ ] Step 2: run, expect FAIL.
-- [ ] Step 3: implement. Post: compare right after the first read's access check (before the unlocked completed check), and again immediately after the locked re-read, BEFORE the completed check and `RecurringPosted`. Keep the insert-before-lock order. Skip: compare after its locked read, before its completed check.
+- [ ] Step 3: implement. Post: compare right after the first read's access check (before the unlocked completed check), and again immediately after the locked re-read, BEFORE the completed check and `RecurringPosted`. Keep the insert-before-lock order. Skip (`internal/recurring/skip.go`): compare after `checkWriteAccess` (~line 28) and before the `IsCompleted` check (~31).
 - [ ] Step 4: regenerate + inspect + re-run parity goldens; `make swagger`; `go test ./internal/recurring/... ./internal/model ./internal/test/i18ntest ./internal/test/apiparity ./internal/test/mcpparity` PASS; commit.
 
 ### Task 2: Import link lock and composite resources (D2, D1 import rows)
@@ -76,18 +77,18 @@
 
 - [ ] Step 1: tests.
   - pgsql (`TestImportLink…`, build tag as the model file, distinct legacy transaction ids per call so the still-active operation guard cannot decide the outcome): import then skip → skip gets `import.link_not_queued`; skip then import → both succeed (manual import accepts a skipped link); import vs import (same label too) → one success, the other `import.link_not_queued`. In EVERY case: exactly one transaction, its id on the `linked` link, exactly one label association per applicable label.
-  - server harness: fail only the imports feature's `AccountReader.AccountListForUser` (a wrapper on the imports port, NOT `breakAccountList()`, which also breaks the nested transaction create) → first response 500, one committed linked transaction, same-key resend → 409 with `resourceId == link.transaction_id`.
+  - server harness: fail only the imports feature's `AccountReader.AccountListForUser`. `BuildAPI` builds that reader inline (`internal/server/server.go` ~568), so add an optional imports-only reader decorator to the server wiring (a field on the build options/seams that `newIdempotencyHarness` in `internal/server/idempotency_test.go` can set); the decorator overrides ONLY `AccountListForUser` and delegates the rest. Do NOT use `breakAccountList()`, which also breaks the nested transaction create. → first response 500, one committed linked transaction, same-key resend → 409 with `resourceId == link.transaction_id`.
   - server harness, fixtures that really create a child transaction: link-account, retry-event, reimport-link, full-scope Apple Wallet ingest with a key → stored key row resource NULL, replay → 409 with no `resourceId`.
 - [ ] Step 2: run, expect FAIL.
 - [ ] Step 3: implement. Every link writer calls `LockLink` then re-reads the link (`GetLink`) BEFORE any write (labels, transaction, status); the status check uses the re-read row and keeps each endpoint's code (`import.link_not_queued` for import/skip, `import.link_not_skipped` for unskip). Bulk loops (placement, ignore): after the card mapping lock, sort candidate link ids ascending, lock + re-read each, and skip links whose re-read status no longer qualifies. `import-queued-event` calls `SetIdempotencyResource(ctx, transactionID)` after `UpdateLink`; link-account, retry-event, reimport-link and full-scope ingest call `SetIdempotencyResource(ctx, "")` after their nested creates.
-- [ ] Step 4: `go test ./internal/imports/... ./internal/server` PASS; `DBTEST_ENGINE=pgsql go test -tags enginecompare -count=1 -v ./internal/imports -run '^TestImportLink'` PASS (or recorded for CI); regenerate/inspect parity if responses changed; commit.
+- [ ] Step 4: `go test ./internal/imports/... ./internal/server` PASS; `go vet -tags enginecompare ./internal/imports/...`; set `GOFLAGS=-v` on the existing `make test-repo-pgsql` step in `.github/workflows/go-tests.yml` (~158) so CI prints named passes; `DBTEST_ENGINE=pgsql go test -tags enginecompare -count=1 -v ./internal/imports -run '^TestImportLink'` PASS (or recorded for CI); regenerate/inspect parity if responses changed; commit.
 
 ### Task 3: Creates stop claiming (D1)
 
 The `ops` constructor parameters and `port.OperationGuard` stay (unused) until Task 6.
 
 **Files:**
-- Use cases: `internal/{account,category,label,payee,tag}/create.go`, `internal/currency/manage.go`, `internal/recurring/create.go`, `internal/recurring/post.go` (stop forwarding `req.Id`; replace the `refusePostOfCompleted` call with `errCompleted()`; `SetIdempotencyResource(ctx, created.Item.Id)` + `PinIdempotency` after `Save`), `internal/transaction/create.go`.
+- Use cases (each sets `SetIdempotencyResource(ctx, id)` AND `PinIdempotency(ctx)` inside its transaction after the last write, so a failure while building the response after commit keeps the key): `internal/{account,category,label,payee,tag}/create.go`, `internal/currency/manage.go`, `internal/recurring/create.go`, `internal/recurring/post.go` (stop forwarding `req.Id`; replace the `refusePostOfCompleted` call with `errCompleted()`; `SetIdempotencyResource(ctx, created.Item.Id)` + `PinIdempotency` after `Save`), `internal/transaction/create.go`.
 - DTOs in `internal/model/{account,category,label,payee,tag,currency,recurring,transaction}_dto.go`: drop `Id` and its validation from the CREATE requests and `PostRecurringTransactionRequest`; the shared recurring validator keeps id validation for update/skip/delete. Add/adjust `internal/model/*_dto_test.go`.
 - Readers: `internal/account/api/account.go:33` and `internal/category/api/category.go:34` log `res.Item.Id` on success instead of `req.Id`.
 - Literals: `internal/server/glue_transaction.go`, `internal/onboarding/steps.go`, `internal/imports/{ingest,queue}.go`, the six MCP create tools (`internal/{account,category,label,payee,tag,transaction}/mcp/mcp.go`), every test literal.
@@ -98,12 +99,14 @@ The `ops` constructor parameters and `port.OperationGuard` stay (unused) until T
 
 - [ ] Step 1: tests.
   - `idempotency_test.go` table over create-account, -category, -label, -payee, -tag, -currency, -recurring-transaction, -transaction: same key twice → second 409, `resourceId` = first `data.item.id`; two keys, same ignored body `id`, distinct names/codes → two entities, neither with that id; no body `id` → 200.
-  - post-recurring replay (a non-final and the final occurrence) → 409 with the transaction id, one transaction.
+  - post-recurring replay (a non-final and the final occurrence) → 409 with the transaction id, one transaction, one label join (move the assertion of `internal/recurring/api/label_test.go` ~328 here); a fresh key on the now-completed final series → `recurring.completed`.
+  - category post-commit failure: make the post-commit list read fail (seam as in Task 2) → 500; same key → 409 with the stored category id; exactly one row.
   - CSV rollback: inject a `SaveTransaction` failure AFTER the row created a new category (not a malformed row: those are counted as skipped and return 200) → non-2xx, no category, no transaction, no key row; remove the failure, resend the same multipart body + key → 200, one import; resend again → 409 without `resourceId`.
-  - Each former "Operation is locked" test becomes two tests: body id ignored (two entities) and keyed replay (409, one entity). `internal/recurring/api/label_test.go` (~328) still proves one transaction and one label join.
+  - Each former "Operation is locked" test: the feature-level test (service calls, or `api/` harnesses whose authenticator has no idempotency store, e.g. `internal/label/create_test.go` ~55, `internal/recurring/api/harness_test.go` ~145) becomes "body id ignored" (two entities); the keyed-replay assertions live in the real server harness (`internal/server/idempotency_test.go`) above.
+  - Parity: keep the empty create-account request as a 400 for `name`, `currencyId`, `icon` (`negative_paths.golden` ~38, without `id` now); add a separate valid 200 case carrying an ignored `id`.
 - [ ] Step 2: run, expect FAIL.
 - [ ] Step 3: implement.
-- [ ] Step 4: `make swagger`; regenerate/inspect/re-run parity goldens (blank-id error cases disappear from the affected catalogues; keep the scenario count by turning each into a "body id ignored" 200 scenario); `go test ./internal/{account,category,label,payee,tag,currency,recurring,transaction,imports,onboarding}/... ./internal/model ./internal/server ./internal/test/apiparity ./internal/test/mcpparity` PASS; commit.
+- [ ] Step 4: `make swagger`; regenerate/inspect/re-run parity goldens (blank-id error cases disappear from the affected catalogues; keep the scenario count by turning each into a "body id ignored" 200 scenario); `go vet -tags enginecompare ./internal/... && go vet -tags aieval ./internal/...` (tagged tests such as `internal/payee/create_lock_pgsql_test.go` ~82 and `internal/transaction/handedit_pgsql_test.go` ~41 build the removed fields); `go test ./internal/{account,category,label,payee,tag,currency,recurring,transaction,imports,onboarding}/... ./internal/model ./internal/server ./internal/test/apiparity ./internal/test/mcpparity` PASS; commit.
 
 ### Task 4: create-comment mints its id (D4)
 
@@ -120,14 +123,14 @@ The `ops` constructor parameters and `port.OperationGuard` stay (unused) until T
 
 - [ ] Step 1: tests.
   - Add an `idempotencyKey` argument to the onboarding HTTP test helper.
-  - Extend the last-row-fails tests (~473 categories, ~621 accounts, and the finish-import one): after rollback no key row; corrected same-key resend → 200; same key again → 409 without `resourceId`.
+  - Extend the last-row-fails tests (~473 categories, ~621 accounts, and `TestSavePlan_FailureRollsBackAndNoBudgetIsAnError` ~736): after rollback no key row; corrected same-key resend → 200; same key again → 409 without `resourceId`. finish-import gets its own `{}` case (200) and keyed-replay case (409).
   - Fresh key after commit → 200, the step done, row counts unchanged AND the original row-key mappings returned.
-  - The concurrent-tabs test uses distinct keys so the user row lock is what serialises them; one write.
+  - ADD a concurrent-tabs test on PostgreSQL (the dbtest pool has one connection, `internal/test/dbtest/pgsql.go` ~60, so open two one-connection pools as in Task 2, synchronised with a barrier): two save-accounts with distinct keys → both 200 with the original mapping, exactly one row per account.
   - Cross-step tests that relied on another step's body id now assert the id is ignored.
   - Move the newly successful no-`id` case out of the shared validation fixture (~494, import ~218) into its own user so it cannot complete a step another case needs.
 - [ ] Step 2: FAIL.
 - [ ] Step 3: implement: steps stop calling `Ops` (field stays until Task 6); `begin`/`finish` keep the lock, step-done and terminal handling; each step calls `SetIdempotencyResource(ctx, "")`. Parity: isolate blank-id successes from the owner's later writes (own user), keep a same-key 409 case and a fresh-key 200 case.
-- [ ] Step 4: `make swagger`; regenerate/inspect/re-run parity; `go test ./internal/onboarding/... ./internal/model ./internal/server ./internal/test/apiparity` PASS; commit.
+- [ ] Step 4: `make swagger`; regenerate/inspect/re-run parity; `go test ./internal/onboarding/... ./internal/model ./internal/server ./internal/test/apiparity` PASS; `go vet -tags enginecompare ./internal/server/...`; pgsql test PASS or recorded for CI; commit.
 
 ### Task 6: Delete the guard (D7)
 
@@ -149,12 +152,12 @@ The `ops` constructor parameters and `port.OperationGuard` stay (unused) until T
 
 **Files:**
 - Create: `web/src/lib/keptKey.ts`, `web/src/lib/keptKey.test.ts`.
-- Modify: `web/src/api/recurring.ts` (`createRecurring`, `updateRecurring`, `postRecurring`, `skipRecurring` take `WriteOptions`), `web/src/api/dto/recurring.ts`, `web/src/api/imports.ts` (`importQueuedEvent` takes `WriteOptions`), `web/src/api/dto/imports.ts` (~157 nested create), `web/src/features/recurring/{postPayload.ts,postPayload.test.ts,queries.ts}`, `web/src/features/accounts/AccountPage.tsx` (~513), `web/src/features/inbox/DueRecurringSection.tsx` (~66), `web/src/features/search/GlobalSearchDialog.tsx` (~331), their tests.
+- Modify: `web/src/api/recurring.ts` (`createRecurring`, `updateRecurring`, `postRecurring`, `skipRecurring` take `WriteOptions`), `web/src/api/dto/recurring.ts`, `web/src/api/imports.ts` (`importQueuedEvent` takes `WriteOptions`), `web/src/api/dto/imports.ts` (~157 nested create), `web/src/features/recurring/{postPayload.ts,postPayload.test.ts,queries.ts,useRecurringForm.ts}` (`buildRecurringPayload` ~140 returns a create DTO without `id`; the dialog adds `form.id` only for update, `RecurringDialog.tsx` ~108), `web/src/features/transactions/TransactionDialog.tsx` (~223: post passes `expectedNextPaymentAt` from `params.postRecurring.nextPaymentAt`; queued import passes the field-by-field nested payload), `web/src/features/imports/queries.ts` (`useImportQueuedEvent` ~367 invalidations), `web/src/features/accounts/AccountPage.tsx` (~513), `web/src/features/inbox/DueRecurringSection.tsx` (~66), `web/src/features/search/GlobalSearchDialog.tsx` (~331), their tests.
 
 **Produces (`keptKey.ts`):**
 - `type Answer<T> = { kind: 'ok'; data: T } | { kind: 'replay'; resourceId: string | null } | { kind: 'refused'; error: unknown } | { kind: 'unsettled'; error: unknown }`
 - `classify(error): 'replay' | 'refused' | 'unsettled'`: Axios `response.status === 409` → replay (read optional string `response.data.resourceId`); no response, 5xx, 401, 402, 429 → unsettled; other 4xx → refused.
-- `class KeptKey { key(): string; readonly kept: boolean; markEdited(field: string): void; edited(): ReadonlySet<string> }`: mints a UUIDv7 with the client's existing minting helper; after an `unsettled` answer becomes `kept` and from then records edited fields; `refused` while not kept rotates the key; `replay` never rotates.
+- `class KeptKey { key(): string; readonly kept: boolean; beginAttempt(): void; markEdited(field: string): void; edited(): ReadonlySet<string> }`: mints a UUIDv7 with the client's existing minting helper. `beginAttempt()` is called when a send starts; edits marked from then on (also while the request is pending) are recorded for that attempt and retained if it becomes `unsettled` (the key becomes `kept` and keeps recording); if the attempt settles otherwise, the attempt's record is dropped unless the key was already kept; `refused` while not kept rotates the key; `replay` never rotates.
 - `sendWithKeptKey<T>(kk, send: (key: string) => Promise<T>): Promise<Answer<T>>`: under a kept key, a `refused` answer triggers ONE same-key resend (2xx → ok, 409 → replay, else refused, key kept).
 
 **DTO/wire rules:**
@@ -166,9 +169,9 @@ The `ops` constructor parameters and `port.OperationGuard` stay (unused) until T
 - [ ] Step 1: tests.
   - `keptKey.test.ts`: real replay envelope (status 409, localized `message` in a non-English locale, `errors: {}`), with and without `resourceId` → replay, key unchanged, no second send; 402/401/429/5xx/network after send → unsettled and kept; a refusal under a kept key → exactly one resend with the same header, then each of 2xx / 409 / refusal; a refusal while not kept → next `key()` differs.
   - `postPayload.test.ts`: the existing `first.id` assertion becomes "no `id` on the wire", `expectedNextPaymentAt` present.
-  - Quick Post: two taps (Account then Inbox) with different keys on the same occurrence → second answers `occurrence_moved` (`apiFieldErrors(err, 'expectedNextPaymentAt')`) → preview dismissed, success invalidations run, no error toast; a stale preview restored after remount, including the final payment; Global Search's caller the same; a replay 409 → same quiet path. Skip the same.
+  - Quick Post: the msw fixture applies a given occurrence at most once and records each request's `Idempotency-Key` and `expectedNextPaymentAt`; two taps (Account then Inbox) carry different keys and the same date, exactly one transaction is stored; the second answers `occurrence_moved` (`apiFieldErrors(err, 'expectedNextPaymentAt')`) → preview dismissed, success invalidations run, no error toast; a stale preview restored after remount, including the final payment; Global Search's caller the same; a replay 409 → same quiet path. Skip the same.
 - [ ] Step 2: FAIL.
-- [ ] Step 3: implement; one `invalidateAfterRecurringWrite` (recurring, budget upcoming, low-balance, transactions, accounts) and one `invalidateAfterQueuedImport` (those + import queue, source history, sources, suggestions), used by the success handlers (after their cache patches, which stay success-only because they read `item`, `accounts`, `nextPaymentAt`) and by the replay path.
+- [ ] Step 3: implement. The quick callers treat `occurrence_moved` and replay as handled; the post mutation still rejects with the raw error so Task 9's dialog can apply its own rules. One `invalidateAfterRecurringWrite` (recurring, budget upcoming, low-balance, transactions, accounts) and one `invalidateAfterQueuedImport` (those + import queue, source history, sources, suggestions), used by the success handlers (after their cache patches, which stay success-only because they read `item`, `accounts`, `nextPaymentAt`) and by the replay path.
 - [ ] Step 4: vitest (touched + `metrics-coverage`, `offline-coverage`), lint, `tsc -b` PASS; commit.
 
 ### Task 9: SPA dialogs: recurring create, post dialog, queued import (D6)
@@ -179,22 +182,24 @@ The `ops` constructor parameters and `port.OperationGuard` stay (unused) until T
   - no answer → user edits a field → Save sends the CURRENT payload with the SAME header.
   - then 409: fresh read equal on edited fields → success path (dialog closes, invalidations).
   - 409 with the server row differing on an edited field AND an untouched field changed meanwhile (for recurring: an advanced `nextPaymentAt`) → toast, dialog reopened in UPDATE mode on the server id, showing fresh values with only the edited fields overlaid; zero writes on reopen; an explicit Save sends an update with its own new key.
+  - delayed answer: Save pending, the user toggles a label, the request then fails unanswered; the server meanwhile advanced `nextPaymentAt`; Save → 409 → the reopened form holds the toggled label AND the advanced date.
+  - an older recurring-list request held in flight when the 409 arrives does not satisfy the fresh read.
   - 409 and the fresh read succeeds without the id → "saved, no longer available" message, values and key kept; a FAILED fresh read → retry message, values and key kept.
 - [ ] Step 2: FAIL.
-- [ ] Step 3: implement. Fresh read: recurring → `queryClient.fetchQuery` of the recurring list with `staleTime: 0`, find by id; transactions → `await transactionApi.getTransactionList()` and find `resourceId` among the returned rows (not the IndexedDB store, which writes in the background). Only a successful read without a match means unavailable. Reopen by remounting the dialog with a React `key` (or an explicit reset) in update mode with the server id. Mark edited fields from the form's change handler through `KeptKey.markEdited`. New UI keys (both messages) in all 11 catalogues.
+- [ ] Step 3: implement. Fresh read: recurring → `await recurringApi.getRecurringList()` started after the 409 (NOT `fetchQuery`, which can join an in-flight pre-commit fetch), find by id; transactions → `await transactionApi.getTransactionList()` and find `resourceId` among the returned rows (not the IndexedDB store, which writes in the background). Only a successful read without a match means unavailable. Reopen by remounting the dialog with a React `key` (or an explicit reset) in update mode with the server id. Mark edited fields at dispatch time, per field each action actually changes: in `useRecurringForm` (~180) and `useTransactionForm` (~231) the reducer/`patch` entry points diff the next state against the previous one and mark only changed keys (a classification toggle passes the whole form to `patch`, and schedule changes bypass `patch` in `RecurringDialog.tsx` ~146/~286: route both through the marking path). New UI keys (both messages) in all 11 catalogues.
 - [ ] Step 4: vitest, lint, `tsc -b`, `go test ./internal/test/i18ntest` PASS; commit.
 
 ### Task 10: SPA comments, suggested payee, CSV accounts, onboarding, remaining body ids (D6)
 
 **Files:** `web/src/features/budgets/{CommentThread.tsx,queries.ts}` (~820), `web/src/api/budget.ts` (~282), `web/src/features/imports/{queries.ts,RulePromptDialog.tsx}` (~451), `web/src/features/csvImport/upload.ts` (~222), `web/src/features/onboarding/{useDay0.ts,finishImport.ts,draft.ts,onboardingRoutes.test-utils.ts}`, `web/src/features/accounts/AccountDialog.tsx`, `web/src/features/classifications/queries.ts`, `web/src/features/currencies/queries.ts`, matching `web/src/api/*.ts` and DTOs.
 
-Scope of "no body `id`": create-account, -category, -label, -payee, -tag, -currency, -recurring, create-comment, post-recurring, the nested queued-import payload. Budget, clone, budget folder/envelope and import rule creates KEEP their entity ids.
+Scope of "no body `id`": create-account, -category, -label, -payee, -tag, -currency, -recurring, create-comment, post-recurring, the nested queued-import payload, and the four onboarding writes (save-categories, save-accounts, save-plan, finish-import: `web/src/api/onboarding.ts` ~121; finish-import sends `{}`). Budget, clone, budget folder/envelope and import rule creates KEEP their entity ids.
 
 - [ ] Step 1: tests.
   - Comments: one key per pending (budget, element, period, text); pending rows carry an explicit `pending` marker; `createComment` resolves to an unwrapped `BudgetCommentDto` and only the matching pending row is replaced by it; Edit/Delete disabled while pending; a 409 refetches the thread and settles the composer with no rollback and no error toast.
   - Suggested payee: the payee POST loses its answer, the second payee POST gets a real 409 → the owner's payee list is refetched and the payee resolved; both payee attempts share a header; the rule and the acceptance use distinct keys; the rule keeps its entity id.
   - CSV: the serialized create-account body has no `id`; a retry reuses the header.
-  - Onboarding: FIRST change the mock (`onboardingRoutes.test-utils.ts`) to store committed keys per (user, header) and mappings per (step, row), answering a reused header with 409. Then: commit then lost response → same-key resend 409 → awaited user refetch; mappings still needed → fresh-key resend 200 with the mappings; a legacy draft with `ops` loads; remount keeps independent per-step keys.
+  - Onboarding: FIRST change the mock (`onboardingRoutes.test-utils.ts`) to store committed keys per (user, header) and mappings per (step, row), answering a reused header with 409, and make its user GET read the committed `srv.option` so a refetch observes the completed step. Client: replace `ops`/`claimedElsewhere` in `useDay0.ts` (~80) and `draft.ts` with a persisted per-step key passed through `writeConfig`, reading legacy draft data without error; assert the top-level `id` is absent on all four routes. Then: commit then lost response → same-key resend 409 → awaited user refetch; mappings still needed → fresh-key resend 200 with the mappings; a legacy draft with `ops` loads; remount keeps independent per-step keys.
 - [ ] Step 2: FAIL.
 - [ ] Step 3: implement.
 - [ ] Step 4: vitest (touched + `metrics-coverage`, `offline-coverage`), lint, `tsc -b` PASS; commit.
