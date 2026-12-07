@@ -37,6 +37,12 @@ func storedApp(origin string, f model.FetchedApp, now time.Time) model.OAuthClie
 	return model.OAuthClientApp{Origin: origin, Manifest: f.Manifest, HasLogo: f.Logo != nil, FetchedAt: now, CheckedAt: &now}
 }
 
+// keepLogo: a logo that failed to download keeps the previous copy, but a
+// manifest that no longer names one clears it.
+func keepLogo(f model.FetchedApp) bool {
+	return f.Logo == nil && f.Manifest.Logo != ""
+}
+
 // withOrigin replaces the previous origin in the redirect URIs with origin, or
 // adds it.
 func withOrigin(uris []string, previous, origin string) []string {
@@ -149,7 +155,8 @@ func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) (bool,
 		if _, err := s.repo.UpdateGlobalClient(ctx, id, current.Name, uris); err != nil {
 			return err
 		}
-		_, err := s.repo.SetClientApp(ctx, id, storedApp(origin, fetched, now), fetched.Logo, false)
+		keep := current.App != nil && current.App.Origin == origin && keepLogo(fetched)
+		_, err := s.repo.SetClientApp(ctx, id, storedApp(origin, fetched, now), fetched.Logo, keep)
 		return err
 	}
 	// A concurrent change can flip the verdict between the two transactions;
@@ -257,7 +264,7 @@ func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
 	}
 	perms := fetched.Manifest.Permissions(origin)
 	store := func(ctx context.Context) error {
-		_, err := s.repo.SetClientApp(ctx, id, storedApp(origin, fetched, now), fetched.Logo, fetched.Logo == nil)
+		_, err := s.repo.SetClientApp(ctx, id, storedApp(origin, fetched, now), fetched.Logo, keepLogo(fetched))
 		return err
 	}
 	// Compared against the copy re-read under the client lock, not against c:

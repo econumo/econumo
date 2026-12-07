@@ -292,17 +292,69 @@ func TestRefreshApp_LogoFailureKeepsPreviousLogo(t *testing.T) {
 	if _, err := n.s.RefreshApp(ctx, n.client); err != nil {
 		t.Fatal(err)
 	}
+	n.f.serve(notesOrigin, withLogo(notesManifest("Notes 2", model.TokenScopeRead, false)), nil)
+	if _, err := n.s.RefreshApp(ctx, n.client); err != nil {
+		t.Fatal(err)
+	}
+	if logo, name := n.listedLogo(t); logo == nil || !bytes.Equal(logo.Data, png.Data) || name != "Notes 2" {
+		t.Fatalf("logo %+v name %q", logo, name)
+	}
+}
+
+func TestRefreshApp_DroppedLogoIsCleared(t *testing.T) {
+	n := newNotesFixture(t)
+	png := &model.AppLogo{Type: model.AppLogoPNG, Data: []byte("\x89PNG\r\n\x1a\nlogo")}
+	n.f.serve(notesOrigin, withLogo(notesManifest("Notes", model.TokenScopeRead, false)), png)
+	if _, err := n.s.RefreshApp(ctx, n.client); err != nil {
+		t.Fatal(err)
+	}
 	n.f.serve(notesOrigin, notesManifest("Notes 2", model.TokenScopeRead, false), nil)
 	if _, err := n.s.RefreshApp(ctx, n.client); err != nil {
 		t.Fatal(err)
 	}
+	if logo, name := n.listedLogo(t); logo != nil || name != "Notes 2" {
+		t.Fatalf("a manifest without a logo kept %+v (name %q)", logo, name)
+	}
+}
+
+func TestSetAppURL_Logo(t *testing.T) {
+	png := &model.AppLogo{Type: model.AppLogoPNG, Data: []byte("\x89PNG\r\n\x1a\nlogo")}
+	for name, tc := range map[string]struct {
+		manifest model.AppManifest
+		keep     bool
+	}{
+		"fetch failed": {withLogo(notesManifest("Notes", model.TokenScopeRead, false)), true},
+		"dropped":      {notesManifest("Notes", model.TokenScopeRead, false), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			n := newNotesFixture(t)
+			n.f.serve(notesOrigin, withLogo(notesManifest("Notes", model.TokenScopeRead, false)), png)
+			if _, err := n.s.SetAppURL(ctx, n.client, notesOrigin); err != nil {
+				t.Fatal(err)
+			}
+			n.f.serve(notesOrigin, tc.manifest, nil)
+			if _, err := n.s.SetAppURL(ctx, n.client, notesOrigin); err != nil {
+				t.Fatal(err)
+			}
+			if logo, _ := n.listedLogo(t); (logo != nil) != tc.keep {
+				t.Fatalf("logo %+v, want kept %v", logo, tc.keep)
+			}
+		})
+	}
+}
+
+func withLogo(m model.AppManifest) model.AppManifest {
+	m.Logo = "/logo.png"
+	return m
+}
+
+func (n notesFixture) listedLogo(t *testing.T) (*model.AppLogo, string) {
+	t.Helper()
 	apps, err := n.s.repo.ListVisibleApps(ctx, n.user)
 	if err != nil || len(apps) != 1 {
 		t.Fatalf("apps %v err %v", apps, err)
 	}
-	if apps[0].Logo == nil || !bytes.Equal(apps[0].Logo.Data, png.Data) || apps[0].Client.App.Manifest.Name != "Notes 2" {
-		t.Fatalf("logo %+v app %+v", apps[0].Logo, apps[0].Client.App)
-	}
+	return apps[0].Logo, apps[0].Client.App.Manifest.Name
 }
 
 func TestRefreshApp_OriginMovedMeanwhileWritesNothing(t *testing.T) {
