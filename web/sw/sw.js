@@ -6,6 +6,7 @@ const { buildHash, files } = self.__ECONUMO_SW__
 const SHELL_URL = '/'
 const CONFIG_URL = '/econumo-config.js'
 const PREFIX = 'econumo-'
+const PUSH_ICON = '/icons/android-chrome-192x192-precomposed.png'
 const SHELL = `${PREFIX}shell-${buildHash}`
 // Stored by the page that booted with it (rememberRunningConfig in
 // serviceWorker.ts), in a cache that outlives every worker, and only ever read
@@ -37,15 +38,26 @@ self.addEventListener('activate', (event) => {
 })
 
 self.addEventListener('message', (event) => {
+  const reply = event.ports?.[0]
   if (event.data?.type === 'refresh') {
-    const reply = event.ports?.[0]
     event.waitUntil(
       refresh().then(
         () => reply?.postMessage({ ok: true }),
         () => reply?.postMessage({ ok: false }),
       ),
     )
+  } else if (event.data?.type === 'capabilities') {
+    reply?.postMessage({ push: 1 })
   }
+})
+
+self.addEventListener('push', (event) => {
+  event.waitUntil(showPush(event.data))
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  event.waitUntil(openApp(event.notification.data?.url))
 })
 
 self.addEventListener('fetch', (event) => {
@@ -207,4 +219,50 @@ async function networkFirst(event, cacheKey) {
     keep(event, files.includes(pathname) ? SHELL : RUNTIME, cacheKey, response)
   }
   return response
+}
+
+// A same-origin path as a URL, else the app root.
+function internalUrl(value) {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) {
+    return new URL('/', self.location.origin)
+  }
+  const url = new URL(value, self.location.origin)
+  return url.origin === self.location.origin ? url : new URL('/', self.location.origin)
+}
+
+// The server localizes the title; the fallback is English because the worker
+// has no language and a push it cannot read must still show something.
+async function usablePush(data) {
+  try {
+    const p = JSON.parse(await data.text())
+    const fresh = typeof p?.expires === 'number' && Date.now() / 1000 <= p.expires
+    const path = typeof p?.url === 'string' && p.url.startsWith('/') && !p.url.startsWith('//')
+    if (p?.v === 1 && typeof p.title === 'string' && typeof p.tag === 'string' && fresh && path) {
+      return p
+    }
+  } catch {}
+  return undefined
+}
+
+async function showPush(data) {
+  const p = data ? await usablePush(data) : undefined
+  const url = internalUrl(p?.url)
+  const options = { data: { url: url.pathname + url.search + url.hash }, icon: PUSH_ICON, badge: PUSH_ICON }
+  if (!p) {
+    await self.registration.showNotification('Econumo', { body: "Open Econumo to see what's new.", ...options })
+    return
+  }
+  await self.registration.showNotification(p.title, { ...(p.body ? { body: p.body } : {}), tag: p.tag, ...options })
+}
+
+async function openApp(value) {
+  const url = internalUrl(value)
+  const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  const client = clients.find((c) => new URL(c.url).origin === self.location.origin)
+  if (client) {
+    await client.focus()
+    await client.navigate(url.href)
+    return
+  }
+  await self.clients.openWindow(url.pathname + url.search + url.hash)
 }
