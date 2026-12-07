@@ -353,6 +353,19 @@ describe('prepareRows with a classification', () => {
     expect(rows[2].filledBy).toBeUndefined()
   })
 
+  it('drops new names when the server says the caller may not create', () => {
+    const o = overlay([
+      classified('0', { category: { id: null, name: 'Groceries', by: 'ai', isNew: true }, payee: { id: null, name: 'Starbucks', by: 'ai', isNew: true } }),
+      classified('1', { category: { id: 'c1', name: 'Food', by: 'rule', isNew: false } }),
+    ])
+    o.result!.canCreate = false
+    const rows = prepareRows(parseCsvText(SHOPS), answers(), noFixes, o)
+    expect(rows[0]).toMatchObject({ category: '', payee: '' })
+    expect(rows[0].filledBy).toBeUndefined()
+    expect(rows[1]).toMatchObject({ category: 'Food', categoryId: 'c1' })
+    expect(buildUpload(rows, answers()).header).toEqual(['date', 'amount', 'description', 'categoryId'])
+  })
+
   it('never touches a category column in the file', () => {
     const a = answers({ extras: { payee: null, category: 4, tag: null, labels: null, labelsSeparator: ';' } })
     const [first, second] = prepareRows(parseCsvText(SHOPS), a, noFixes, overlay([classified('0', { category: { id: 'c1', name: 'Coffee', by: 'rule', isNew: false } }), classified('1', { category: { id: 'c2', name: 'Groceries', by: 'rule', isNew: false } })]))

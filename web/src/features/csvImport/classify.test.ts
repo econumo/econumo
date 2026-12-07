@@ -56,15 +56,16 @@ describe('classifyChunks', () => {
     expect(chunk.rows).toEqual([{ key: '0', type: 'income', text: 'Broken', payee: null }])
   })
 
-  it('sends the payee cell only as merchant text, cut to what the server takes', () => {
+  it('sends a chosen payee cell for the rules, Match or not, cut to what the server takes', () => {
     const file = parseCsvText(`Date,Amount,Details,Shop\n2026-01-02,-5.50,${'d'.repeat(600)},${'p'.repeat(300)}\n`)
     const withPayee = answers({ extras: { payee: 3, category: null, tag: null, labels: null, labelsSeparator: ';' } })
     const [row] = classifyChunks(file, withPayee, noFixes, all)[0].rows
     expect(row.text).toHaveLength(500)
     expect(row.payee).toHaveLength(200)
-    // names, not merchant text: Match unticked, or the AI not offered
-    expect(classifyChunks(file, { ...withPayee, ai: { ...INITIAL_AI, payees: false } }, noFixes, all)[0].rows[0].payee).toBeNull()
-    expect(classifyChunks(file, withPayee, noFixes, { ...all, ai: false })[0].rows[0].payee).toBeNull()
+    // Match unticked, or the AI not offered: the rules still match the payee field
+    expect(classifyChunks(file, { ...withPayee, ai: { ...INITIAL_AI, payees: false } }, noFixes, all)[0].rows[0].payee).toBe('p'.repeat(200))
+    expect(classifyChunks(file, withPayee, noFixes, { ...all, ai: false })[0].rows[0].payee).toBe('p'.repeat(200))
+    expect(classifyChunks(file, answers(), noFixes, all)[0].rows[0].payee).toBeNull()
   })
 
   it('masks the options by what is offered', () => {

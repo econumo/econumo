@@ -1,7 +1,7 @@
 import type { ClassifyAiSkipped, ClassifyRowInputDto, ClassifyRowResultDto, ClassifyRowsRequestDto, ClassifyRowsResultDto } from '@/api/dto/imports'
 import { isNegative } from '@/lib/decimal'
 import type { ParsedFile } from './parse'
-import { classifyKey, isBlankRow, payeeIsMerchantText, prepareRows, type AiChoices, type RowFix, type WizardAnswers } from './prepare'
+import { classifyKey, isBlankRow, prepareRows, type AiChoices, type RowFix, type WizardAnswers } from './prepare'
 
 /** what the import may ask for: rules once the file goes into one account, the AI when the
     user allows it, new names when the user may add to the account owner's lists */
@@ -56,13 +56,13 @@ export function classifyChunks(
 ): ClassifyRowsRequestDto[] {
   if (!offered.rules || (answers.account?.kind !== 'new' && answers.account?.kind !== 'existing')) return []
   const ai = effectiveAi(answers, offered)
-  const merchantPayee = payeeIsMerchantText(answers, ai)
   const indices = file.rows.flatMap((row, i) => (isBlankRow(row) ? [] : [i]))
   const inputs: ClassifyRowInputDto[] = []
   prepareRows(file, answers, fixes).forEach((row, k) => {
     if (row.status !== 'ok' || row.amount === null) return
     const text = runes(row.description, MAX_TEXT)
-    const payee = merchantPayee && row.payee !== '' ? runes(row.payee, MAX_PAYEE) : null
+    // the rules match the payee field on it whatever the AI is asked; the server reads it as merchant text
+    const payee = answers.extras.payee !== null && row.payee !== '' ? runes(row.payee, MAX_PAYEE) : null
     if (text === '' && payee === null) return
     inputs.push({ key: classifyKey(indices[k]), type: isNegative(row.amount) ? 'expense' : 'income', text, payee })
   })

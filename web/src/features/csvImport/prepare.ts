@@ -208,7 +208,7 @@ export function prepareRows(
       tag: cell(row, answers.extras.tag),
       labels,
     }
-    if (classification) applyClassification(prepared, classified, extras, merchantPayee)
+    if (classification) applyClassification(prepared, classified, extras, merchantPayee, classification.result?.canCreate ?? false)
     result.push(prepared)
   })
   return result
@@ -216,12 +216,13 @@ export function prepareRows(
 
 // The classification fills only a role the file has no column for, except a payee column read
 // as merchant text: there a row nothing matched has no payee, never the bank's raw text.
-function applyClassification(row: PreparedRow, classified: ClassifyRowResultDto | undefined, extras: WizardAnswers['extras'], merchantPayee: boolean) {
+function applyClassification(row: PreparedRow, classified: ClassifyRowResultDto | undefined, extras: WizardAnswers['extras'], merchantPayee: boolean, canCreate: boolean) {
   const filledBy: NonNullable<PreparedRow['filledBy']> = {}
   const entity = (found: ClassifyEntityDto | null): { name: string; id?: string; by: ClassifyBy } | null => {
     if (!found) return null
     if (found.id) return { name: found.name, id: found.id, by: found.by }
-    return found.isNew ? { name: found.name, by: found.by } : null
+    // a new name only where the caller may add to the owner's lists, whatever a row claims
+    return found.isNew && canCreate ? { name: found.name, by: found.by } : null
   }
   const category = extras.category === null ? entity(classified?.category ?? null) : null
   if (category) {
