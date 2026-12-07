@@ -37,6 +37,14 @@ Two steps were agreed:
 - Apps may call Econumo's API from their server and from the browser.
 - There is a contract for apps: a manifest the app keeps available at all times, from which
   Econumo loads its URLs, logo and the rest.
+- Uninstalling an app also ends the user's standalone connection to it.
+- A global app the user uninstalled stays in the same Apps section and comes back with one
+  click.
+- Every app has a settings page in Econumo: its settings frame plus the uninstall action.
+- Users can install apps by address by default; it is their choice.
+- Launchers go into **slots** in different places of the shell, to be designed properly,
+  redesigning the sidebar if that is what it takes: an icon slot, a text slot (a row like
+  Budget), and possibly a widget slot. Not settled yet; see Launcher slots.
 - Shares are created from inside Econumo (share's page surface).
 - An app uses its own token. The frame is given something by the shell that the app
   validates on its end; the choice made is a one-time code the app redeems with Econumo
@@ -327,12 +335,16 @@ origin, or for an access, the user did not approve.
 
 ### Shell
 
-- **Sidebar.** A section below the main navigation and above the account tree lists the
-  user's installed apps. Each row is Econumo's own component: logo or icon,
-  name (omitted for `display: icon`; such rows sit side by side), optional mark (a dot),
-  optional short text (one line, truncated by the shell, at most 40 characters kept, `full`
-  rows only). In the collapsed rail: icon with the dot. The user can reorder rows; stored in
-  a user option. On phones the section is part of the sidebar shown on the home screen.
+- **Launcher slots.** NOT SETTLED: to be designed with mockups before this document is
+  approved. The sidebar today already has three kinds of place, which are the candidates:
+  the text rows at the top (where Budget is), the icon buttons in the footer (where Reports
+  is), and the card area above the footer (where What's new appears). Whatever the layout,
+  these hold: every launcher is Econumo's own component fed by the manifest and the pushed
+  mark and text; a slot defines what it can show (icon slot: logo and mark; text slot: logo,
+  name, mark, short text; widget slot: to be defined); the manifest states which slot kinds
+  an app supports and the user decides where each app goes; the collapsed rail and the
+  phone layout are part of the design. `launcher.display` in the manifest above is a
+  placeholder for that.
 - **Page.** `/apps/:appId/*` renders the frame inside the normal layout. The rest of the
   path is passed to the app and kept in sync (see `route`), so reload, back and deep links
   work. Without a valid approval, this route shows the approval screen.
@@ -416,9 +428,5 @@ register the app and assert its own user ids. This goes in `docs/apps.md`.
 
 ## Open questions for Dmitry
 
-1. Uninstalling an embedded app also ends a standalone connection to the same app, because
-   there is one grant per user per app. Say so if share's standalone site should survive it.
-2. Sidebar placement: below navigation and above accounts is a guess.
-3. User installs on the cloud instance: on by default here. A user-installed app can ask for
-   write access to that user's own data after their approval; turn the default off if the
-   cloud should carry only your apps at first.
+1. Launcher slots: which slots exist, where they sit on desktop, in the collapsed rail and
+   on phones, what the widget slot may show, and how a user moves an app between them.
