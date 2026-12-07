@@ -8,7 +8,7 @@ import { queryClient } from '@/app/queryClient'
 import { queryKeys } from '@/app/queryKeys'
 import { navigateTo } from '@/app/routerRef'
 import { resetAnalyticsIdentity } from '@/lib/analytics'
-import { endAppsSession } from '@/features/apps/queries'
+import { endAppsSession } from '@/features/apps/session'
 
 export const api = axios.create()
 

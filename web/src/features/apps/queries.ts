@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
 import * as appsApi from '@/api/apps'
 import type { AppAccess, AppDto, AppPreviewDto, ApproveAppDto, InstallAppDto } from '@/api/dto/apps'
 import type { Id } from '@/api/types'
@@ -8,8 +8,9 @@ import { appsAvailable } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getToken, hasToken } from '@/lib/storage'
 import { SessionChangedError } from './errors'
-import { clearLauncherOverride, resetLauncherOverrides } from './launcherStore'
-import { dropQueuedPersistedApps } from './persist'
+import { clearLauncherOverride } from './launcherStore'
+
+export { endAppsSession } from './session'
 
 export const APPS_REFETCH_MS = 60_000
 
@@ -51,13 +52,6 @@ export function useApp(appId: Id | undefined, opts?: { fresh?: boolean }): { que
   const query = useQuery({ ...appListOptions(), refetchOnMount: opts?.fresh ? 'always' : true })
   const app = appId === undefined ? undefined : query.data?.find((a) => a.id === appId)
   return { query, app }
-}
-
-export function endAppsSession(client: QueryClient): void {
-  void client.cancelQueries({ queryKey: queryKeys.apps })
-  client.removeQueries({ queryKey: queryKeys.apps })
-  dropQueuedPersistedApps()
-  resetLauncherOverrides()
 }
 
 export function usePreviewApp(): UseMutationResult<AppPreviewDto, unknown, string> {

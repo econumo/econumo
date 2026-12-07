@@ -2,7 +2,7 @@ import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-q
 import * as userApi from '@/api/user'
 import type { UserLoginItemDto } from '@/api/dto/user'
 import { refreshAuthMethodFlags } from '@/api/oauth'
-import { endAppsSession } from '@/features/apps/queries'
+import { endAppsSession } from '@/features/apps/session'
 import { clearPersistedQueryCache } from '@/lib/queryPersist'
 import { primeSessionAnalytics } from '@/lib/sessionAnalytics'
 import { setToken } from '@/lib/storage'

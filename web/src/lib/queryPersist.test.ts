@@ -11,7 +11,7 @@ import { rememberedEmail } from './config'
 import { createKey, loadStoredKey } from './importCrypto'
 import { QUERY_CACHE_KEY, clearPersistedQueryCache, createPersistOptions } from './queryPersist'
 import { removeToken } from './storage'
-import { endAppsSession } from '@/features/apps/queries'
+import { endAppsSession } from '@/features/apps/session'
 import { STORE_TIMEOUT_MS, loadBuckets, putBuckets, putSnapshot, resetTransactionStoreForTests, storeBuster, tryLoadStored, type Bucket } from './transactionStore'
 
 function defaultRetry(): (failureCount: number, error: unknown) => boolean {
