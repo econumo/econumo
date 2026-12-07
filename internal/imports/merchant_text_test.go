@@ -34,6 +34,8 @@ func TestMerchantText(t *testing.T) {
 		{"symbol and decimals", "Cafe €3,40", "Cafe"},
 		{"no currency next to it", "Route 66 Inn", "Route 66 Inn"},
 		{"code word without a number", "USD Exchange", "USD Exchange"},
+		{"email holding a code and digit", "pay john.doe@usd5.com", "pay"},
+		{"email holding an amount, then an amount", "Refund jane@eur10.de 12 EUR", "Refund"},
 	}
 	for _, tc := range cases {
 		if got := merchantText(tc.in); got != tc.want {

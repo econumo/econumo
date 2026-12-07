@@ -40,10 +40,12 @@ const currencyCodes = `ADP|AED|AFN|ALL|AMD|ANG|AOA|ARA|ARS|ATS|AUD|AWG|AZN|BAM|B
 // to a currency symbol or code), emails and long digit runs (card and account
 // numbers) removed, so what remains reads as a merchant name.
 func merchantText(s string) string {
-	s = trailingAmount.ReplaceAllString(s, "")
-	s = currencyAmount.ReplaceAllString(s, " ")
+	// emails and dates go first, whole: a number inside one ("john@usd5.com")
+	// must not be cut out and leave the rest behind
 	s = emailAddress.ReplaceAllString(s, " ")
 	s = isoDate.ReplaceAllString(s, " ")
+	s = trailingAmount.ReplaceAllString(s, "")
+	s = currencyAmount.ReplaceAllString(s, " ")
 	s = decimalNumber.ReplaceAllString(s, " ")
 	s = longDigitRun.ReplaceAllString(s, " ")
 	s = emptyBrackets.ReplaceAllString(s, " ")
