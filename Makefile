@@ -213,9 +213,10 @@ test-engines:
 # test in its own schema), so every repository/integration test exercises the
 # real pgsql adapters + generated pgsql queries — the code the sqlite-only smoke
 # gate can't reach. Skips per-test when DATABASE_TEST_PGSQL_URL is unreachable.
+# a database per test is slow on PostgreSQL: internal/imports alone is near the default 10 minutes
 test-repo-pgsql:
 	CGO_ENABLED=0 DBTEST_ENGINE=pgsql DATABASE_TEST_PGSQL_URL='$(DATABASE_TEST_PGSQL_URL)' \
-		go test -tags enginecompare -count=1 $(shell go list ./internal/... | grep -vE '/sqlc/gen/|/test/enginecompare')
+		go test -tags enginecompare -count=1 -timeout 20m $(shell go list ./internal/... | grep -vE '/sqlc/gen/|/test/enginecompare')
 
 # Release upgrade suite: boots the newest patch of every minor line's published
 # linux binary on an empty database (SQLite, and PostgreSQL at
