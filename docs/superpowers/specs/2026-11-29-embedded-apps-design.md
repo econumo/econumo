@@ -687,6 +687,108 @@ server-backed app must treat `issuer` as untrusted input: accept only a canonica
 origin, refuse redirects and private addresses when it calls the issuer, and tie issuer,
 client id, verifier and the returned code to one authorization attempt.
 
+### Frontend rules (Codex review of 2026-12-07 for pull request 2, against the backend as built)
+
+These take precedence over the Shell and contract sections above where they differ.
+
+**The API is the one pull request 1 built**, not the sketches above: `AppView` has `page`,
+`settings`, `launcherText` and boolean flags (no `surfaces` object, no dot yet);
+`preview-app {url}` returns the canonical origin and an `existingId`; `install-app` takes
+`{id}` or `{url, access, notifications}` and the SPA sends the preview's canonical origin
+as `url`, so editing the field cannot change what is approved; `approve-app {id, origin,
+access, notifications}`; `issue-app-code {id, codeChallenge, origin}`; `set-app-order
+{ids}`. A duplicate install can return an existing, still unapproved app: follow the
+returned flags. `notifications` travels in snapshots but has no UI in this step.
+
+**Telling refusals apart.** The app routes' refusals (`app_not_approved`,
+`manifest_changed`, `app_not_found`, `app_not_installed`, `app_busy`, `too_many_apps`) all
+arrive as HTTP 400 with translated text. The SPA must never compare translated messages or
+treat every 400 as a lost approval. The plan finds how the SPA tells coded errors apart
+today and uses it; if there is no such mechanism, the app routes' errors gain an additive
+`messageCode` field, existing fields unchanged. Each refusal has its own transition:
+approve again, refresh and review, gone or uninstalled, validation, rate limit, retry.
+
+**A frame belongs to one user, one app and one mount.** Each frame and each authorization
+attempt is bound to the session token, user id, backend, client, origin, surface and a
+unique mount generation; all are re-checked before a code is requested and again before
+it is delivered. A frame is torn down, and its pending hand-off dropped, on sign-out, a
+session change in another tab (today only the app lock triggers a reload there), the app
+lock, navigation away, an iframe reload, and a manifest or approval change. React
+StrictMode mounts twice: authorize requests are correlated to the generation, and a
+duplicate `ready` never mints a second code. Retry makes a new generation.
+
+**The message dispatcher.** A message is acted on only if it is an object with
+`econumo === 1`, a known `type` for its direction, a valid payload, `event.origin` equal
+to the approved origin and `event.source` equal to the current frame's window. Only
+`authorize` obtains a credential. `ready` initializes. `route` updates the current app's
+`p`. `navigate` goes through an explicit allowlist. `launcher` changes only this app's
+text in this tab, cut to 40 characters with control characters removed. The shell never
+forwards API calls and never accepts a client, user or origin named by the app. `title`,
+`resize` and `focus` requests do not exist. Everything else does nothing.
+
+**Navigation.**
+- `navigate` is an allowlist of exact shell destinations with their permitted parameters
+  (home, an account, budget, plan, reports, inbox), not "anything inside the layout": the
+  layout also holds security and settings routes and other apps.
+- `p` is built with `URLSearchParams`, never by concatenation or by resolving against the
+  shell's origin, and obeys the path rules after decoding, on `route` messages and on
+  direct links alike.
+- The frame survives changes of `p`; a `route` from the shell is not echoed back.
+  A `route` from the app replaces the URL (`replace: true` only when the app says so;
+  default is push, so Back steps through the app's pages).
+- A signed-out deep link to an app is remembered through sign-in, as narrowly validated
+  as the OAuth consent redirect is today.
+
+**The approval screen** reuses the consent page's protection (visible and focused, real
+pointer movement or key input, the 500 ms delay, disarm on blur), restarted whenever the
+facts on screen change. It submits exactly the snapshot it shows; after
+`manifest_changed` it shows the new facts and asks again. No app message can approve or
+install. The approval replaces the frame, it is never shown over it.
+
+**The frame.** `sandbox="allow-scripts allow-same-origin allow-forms allow-popups
+allow-downloads"`: scripts run; the app keeps its own origin and storage; forms submit;
+popups open and stay sandboxed (no `allow-popups-to-escape-sandbox`); downloads work;
+no top navigation. A frame on the shell's own origin is refused outright (scripts plus
+same-origin would be the shell). The shell's header, title and size are its own. Logos
+are bounded `<img>` elements with a broken-image and catalogue-icon fallback, never
+inline SVG, HTML or `<object>`.
+
+**Offline and persistence.** The apps list has its own query root and is persisted for
+launchers: metadata and logos only, never preview or consent state, codes, verifiers or
+transient launcher text. A cached `isApproved` never authorizes a live frame; a frame
+needs a fresh list. Logos (up to 50 at 64 KB) must not crowd the shared snapshot: the
+plan sets a size policy. Sign-out clears the cache and a late response must not refill it.
+
+**Page states.** Loading; app missing; global app uninstalled (offer Install); not
+approved (approval screen); offline; list or code request failed (Retry); frame never
+ready after 10 seconds (Retry). Another tab uninstalling an app is noticed on focus,
+reconnect and the list's refetch, and removes the live frame. Phones: full-height frame
+with its own scrolling, safe areas, a Back that always has somewhere to go. The settings
+frame is not capped to the settings column's width. The shell sends the resolved light or
+dark theme and follows the OS.
+
+**Backend additions in pull request 2.**
+- `get-connected-app-list` gains `clientId` and `isEmbeddable`; grant ids stay. The page
+  groups an embeddable app's rows by client and offers Uninstall (`uninstall-app` with the
+  client id); ordinary rows keep Revoke.
+- The runtime config says whether apps exist at all and whether installing by address is
+  on, so an empty list is not ambiguous.
+- `ECONUMO_APPS_USER_INSTALL` defaults ON: config, its test, `docs/full.env.example` and
+  `CLAUDE.md` together.
+
+**Readonly users** get 402 on preview, install and update; approve, uninstall, order and
+code issue work. The approval screen has its own copy; it does not reuse the redirect
+consent's readonly text.
+
+**Repo rules for this step.** Analytics at the shared success points: install, approve,
+uninstall, open, update, reorder (no activity event yet); properties are access, global
+and surface only, never name, origin, launcher text or `p`. Every write, dragging
+included, reads `useOnline`; both offline guards pass. Keys in all 11 locales. Regression
+plan gets this step's outcomes and corrects the existing Connected apps assertions for
+embeddable clients. `docs/apps.md` shows app-owned PKCE, `redirect_uri` equal to the
+app's origin, the token exchange made without the shell's bearer, correlation of one
+attempt, and the issuer guidance.
+
 ## Build order
 
 A stack of pull requests, each green in CI and safe to deploy alone, since `main` is
