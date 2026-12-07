@@ -464,7 +464,14 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
   )
 }
 
-function RowEditor({ row, rows, resolution, state, ownerOf, keepLabel, homeAccountId, setFix, onDone }: {
+// The editor reads its options and starting values once: it opens when the accounts and the
+// owners' lists are in, never on lists still loading.
+function RowEditor(props: Parameters<typeof RowEditorForm>[0]) {
+  const loading = [useAccounts(), useCategories(), usePayees(), useTags(), useLabels()].some((query) => query.isPending)
+  return loading ? null : <RowEditorForm {...props} />
+}
+
+function RowEditorForm({ row, rows, resolution, state, ownerOf, keepLabel, homeAccountId, setFix, onDone }: {
   row: PreparedRow | undefined
   rows: PreparedRow[]
   resolution: ReadonlyMap<number, ResolvedNames>
@@ -521,7 +528,9 @@ function RowEditor({ row, rows, resolution, state, ownerOf, keepLabel, homeAccou
         const merged = mergeRowEdit(edit, initial, values, { lists, base, labelsSeparator, ownerId: destination })
         if (!merged.changed) return
         setFix((current) => compactFix({ ...(current === undefined || current === 'skip' ? {} : current), edit: merged.edit }))
-        trackEvent(METRICS.TRANSACTION_IMPORT_ROW_EDIT)
+        // a save that brings the row back to its own values leaves no edit: nothing was edited
+        const stored = compactFix({ edit: merged.edit })
+        if (stored !== undefined && stored !== 'skip' && JSON.stringify(stored.edit) !== JSON.stringify(edit)) trackEvent(METRICS.TRANSACTION_IMPORT_ROW_EDIT)
       },
       onUndo: edit
         ? () => setFix((current) => (current === undefined || current === 'skip' ? current : compactFix({ ...current, edit: undefined })))

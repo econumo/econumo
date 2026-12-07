@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { readMultipart, server } from '@/test/msw'
 import { api } from '@/api/client'
-import { coreHandlers, fixtureAccounts, fixtureUser } from '@/test/fixtures'
+import { coreHandlers, fixtureAccounts, fixtureLabels, fixtureUser } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { cancelAiRefresh } from '@/features/onboarding/finishImport'
 import { ImportResultDialog } from '@/features/transactions/ImportResultDialog'
@@ -385,6 +385,45 @@ describe('editing a row', () => {
     await waitFor(() => expect(posted).toHaveLength(1))
     expect(cellOf(posted[0], 'Coffee', 'amount')).toBe('-5.50')
   }, 30000)
+
+  it('the editor opens once the owners’ lists are in, with every existing label', async () => {
+    let release: () => void = () => {}
+    const labelsIn = new Promise<void>((resolve) => (release = resolve))
+    server.use(
+      http.get('*/api/v1/label/get-label-list', async () => {
+        await labelsIn
+        return ok({ items: fixtureLabels })
+      }),
+    )
+    renderWizard(PROBLEMS)
+    const user = userEvent.setup()
+    await openCheck(user)
+    await user.click(rowButton('Coffee'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByRole('heading', { name: 'Edit row' })).not.toBeInTheDocument()
+    act(() => release())
+    await editor()
+    expect(screen.getAllByRole('checkbox', { name: /^health/ }).some((el) => el.getAttribute('data-kind') === 'label')).toBe(true)
+  }, 20000)
+
+  it('a save that brings the row back to its own values is no edit and fires no metric', async () => {
+    renderWizard(PROBLEMS)
+    const user = userEvent.setup()
+    await openCheck(user)
+    await user.click(rowButton('Coffee'))
+    await editor()
+    await user.click(screen.getByRole('radio', { name: 'Income' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await closed()
+    expect(rowEdits()).toHaveLength(1)
+    await user.click(rowButton('Coffee'))
+    await editor()
+    await user.click(screen.getByRole('radio', { name: 'Expense' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await closed()
+    expect(rowOf('Coffee')).not.toHaveTextContent('Edited')
+    expect(rowEdits()).toHaveLength(1)
+  }, 20000)
 
   it('Undo edit gives the row back as it was', async () => {
     renderWizard(PROBLEMS)
