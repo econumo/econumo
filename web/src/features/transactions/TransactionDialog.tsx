@@ -177,17 +177,21 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
   const offeredNames = (proposed: string[], chosen: (Id | null)[], existing: { name: string }[]) =>
     draft ? pendingNames(canEditData ? proposed : [], chosen, existing) : []
   const pendingOption = (name: string) => ({ value: pendingValue(name), label: name, icon: 'pending', note: newMark })
+  // a draft row may name an archived entry the import finds by name: it stays shown while chosen, as an attached chip does
+  const ownedCategories = ownedBy(categories).filter((c) => c.type === form.type)
+  const chosenArchived = <T extends { id: Id }>(owned: T[], shown: T[], id: Id | null) =>
+    draft && id ? owned.filter((row) => row.id === id && !shown.some((s) => s.id === id)) : []
   const categoryChoices = [
-    ...currentCategories.map((c) => ({ value: c.id, label: c.name, icon: c.icon || 'pending' })),
+    ...[...currentCategories, ...chosenArchived(ownedCategories, currentCategories, form.categoryId)].map((c) => ({ value: c.id, label: c.name, icon: c.icon || 'pending' })),
     ...offeredNames(
       (draft?.proposed.categories ?? []).filter((c) => c.income === (form.type === 'income')).map((c) => c.name),
       [form.categoryId],
-      currentCategories,
+      ownedCategories,
     ).map(pendingOption),
   ]
   const payeeChoices = [
-    ...currentPayees.map((p) => ({ value: p.id, label: p.name })),
-    ...offeredNames(draft?.proposed.payees ?? [], [form.payeeId], currentPayees).map((name) => ({ ...pendingOption(name), icon: undefined })),
+    ...[...currentPayees, ...chosenArchived(ownedBy(payees), currentPayees, form.payeeId)].map((p) => ({ value: p.id, label: p.name })),
+    ...offeredNames(draft?.proposed.payees ?? [], [form.payeeId], ownedBy(payees)).map((name) => ({ ...pendingOption(name), icon: undefined })),
   ]
   // tags and labels share one namespace: a name either kind holds is not proposed again
   const ownedTagsAndLabels = [...ownedBy(tags), ...ownedBy(labels)]

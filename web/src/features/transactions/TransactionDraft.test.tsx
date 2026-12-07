@@ -388,3 +388,19 @@ it('offers a hidden-folder account only to a search of three characters', async 
   expect(await screen.findByRole('option', { name: /Under the mattress.*Hidden folder/ })).toBeInTheDocument()
   expectNoWrites()
 })
+
+it('an archived entry the row names stays shown, and a proposed name equal to one is not new', async () => {
+  const user = userEvent.setup()
+  renderDraft({
+    initial: { ...initial, category: { id: 'cat-archived' } },
+    proposed: { categories: [{ name: 'old', income: false }], payees: [], tags: [], labels: [] },
+  })
+  await openHeading()
+  await waitForCreateRight()
+  const picker = screen.getByRole('combobox', { name: 'Category' })
+  await waitFor(() => expect((picker as HTMLInputElement).value).toBe('Old'))
+  await user.click(picker)
+  await user.clear(picker)
+  expect(await screen.findByRole('option', { name: 'Food' })).toBeInTheDocument()
+  expect(screen.queryByRole('option', { name: /old.*New/i })).not.toBeInTheDocument()
+})
