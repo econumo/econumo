@@ -603,7 +603,8 @@ navigation (single-pane vs sidebar).
       same step with the same rows and creates nothing twice. With the network
       cut (DevTools offline) Save and continue shows an error and stays on the step;
       back online, Save and continue again creates each row once; a step whose request
-      landed but whose answer was lost shows done after the user reloads.
+      landed but whose answer was lost shows done after the user reloads, and Save and continue
+      on it moves on with the saved rows (no duplicates, no error).
 - [ ] An invalid balance in a row with no name does not block Save and continue; Skip is
       disabled while a save is running.
 - [ ] Balances follow the UI language: in English "2,500" saves 2500 and
@@ -1538,6 +1539,12 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       field is cleared. Picking another payee in the editor saves the rule with that payee and
       creates none. With the network dropped right after tapping Save and Save tapped again,
       Settings → Payees shows ONE "Starbucks".
+- [ ] Queued import double submit 📱: tapping Save twice quickly on a queued row, or Save from two
+      tabs, creates ONE transaction; the row reads imported and is gone from the queue, with no
+      error toast. Skipping it from another tab meanwhile never also imports it.
+- [ ] Suggested payee after a lost answer 📱: with the network dropped after Save on a suggested
+      row that adds a new payee, tapping Save again once online leaves ONE payee of that name in
+      Settings → Payees and the rule saved with it.
 - [ ] Suggested rule retry 📱: when Save created the rule but the accept failed (an error
       toast), Cancel, reopen the row and Save again: Import rules shows ONE rule for it, and an
       edited match on the retry is saved into that same rule.
@@ -1940,6 +1947,16 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       on, and the rule reads "Every 2 months" in Settings → Recurring and on
       the account page row. A debt's Repeats picker offers "every 2 months"
       too, with dues two months apart.
+- [ ] 📱 Recurring double tap and stale tap: tapping Post twice quickly on a due row (account
+      page, Inbox Due, global search) creates ONE transaction and moves the schedule on once, no
+      error toast. Post the same occurrence from a second tab or device first, then tap Post on the
+      stale row (including a rule's final occurrence): no second transaction, no "completed" error;
+      the row refreshes and disappears.
+- [ ] 📱 Recurring dialog lost answer: with the network dropped right after Save on a new rule
+      (or Post in the review dialog), Save again once online: ONE rule (or one posted transaction).
+      If the first attempt landed, edit a field before the second Save: the dialog says an earlier
+      save went through and reopens the rule in edit mode with only that edited field on top of the
+      saved values; saving it is an ordinary update.
 - [ ] Edit and delete a rule; delete asks for confirmation; posted transactions
       survive rule deletion.
 - [ ] 📱 Editing a rule whose next payment is in another month, the date
@@ -2859,6 +2876,8 @@ and on tablet/phone only with a hardware keyboard.
 - [ ] 📱 A comment's time reads short, like "Sep 29, 6:42 PM" (no seconds),
       in the thread and in the hover preview; a comment from an earlier year
       also names the year.
+- [ ] 📱 Comment retry: with the network dropped right after Post, Post again once online: the
+      thread shows ONE comment, with Edit and Delete enabled only once it has its server id.
 - [ ] Edit your own comment: the text updates and "(edited)" appears.
 - [ ] Desktop: a comment's pencil (edit) and bin (delete) icons appear only
       while the pointer is over that comment (or it has keyboard focus); 📱 on a

@@ -405,7 +405,6 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	categoryReadSvc := appcategory.NewReadService(categoryReadRepo)
 	categoryHandlers := handlercategory.NewHandlers(categorySvc, categoryReadSvc)
 
-	// Shared operation guard built here, reused by payee/account/transaction.
 	tagRepo := tagrepo.NewRepo(cfg.DatabaseDriver, txm)
 	tagReadRepo := tagrepo.NewReadRepo(cfg.DatabaseDriver, txm)
 	tagSvc := apptag.NewService(tagRepo, txm, clk, tagReadRepo, accountAccessResolver, classificationMerger)
