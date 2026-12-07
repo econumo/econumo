@@ -45,6 +45,8 @@ Two steps were agreed:
   the account folders, each app drawn like an account (row on desktop, tile on phones).
   There are no small icon launchers. The user rearranges the list in the Apps settings. Settled on
   mockups made from the running app.
+- There is an audit log so the user can see what apps do: every write an app makes is an
+  entry, reads are summarised per day.
 - Shares are created from inside Econumo (share's page surface).
 - An app uses its own token. The frame is given something by the shell that the app
   validates on its end; the choice made is a one-time code the app redeems with Econumo
@@ -65,6 +67,8 @@ Everything else in this document is the designer's call unless marked otherwise.
   every app.
 - Every API route is classified for app access, enforced by a guard test, so the later move
   to per-area permissions is a change of table and consent text, not of mechanism.
+- A user can see what each app did with their data: every change, and a daily summary of
+  what it read. This covers every OAuth app, MCP clients included.
 - The shell-to-app contract is small, versioned and identical for all frames.
 - share.econumo.com can be embedded. It is the acceptance case.
 
@@ -77,6 +81,8 @@ Everything else in this document is the designer's call unless marked otherwise.
 - Widening today's `read` scope. It stays the nine `GET` paths of
   `middleware.ReadScopePaths` (so it does not include budgets); an app that needs more asks
   for `write` until per-area permissions exist.
+- An audit log of the user's own sessions and personal tokens, exporting the log, and
+  alerts on app activity.
 - Apps as widgets on dashboards or inside existing screens.
 - Custom dashboards and custom transaction fields (separate work).
 - The changes inside share and the new apps themselves (other repositories).
@@ -297,6 +303,47 @@ origin, or for an access, the user did not approve.
   applies to `full`-scope tokens only; extending it to apps is not part of this step).
 - The operation log line of a request made with an app token carries `client_id`.
 
+### Activity log
+
+Built as its own step after the access classification, which it depends on.
+
+- **What is recorded.** Every request authenticated by an OAuth token (scopes `mcp`, `read`,
+  `write`), so embedded apps and MCP clients such as Claude alike. Never sessions or
+  personal tokens. `set-app-launcher` and `/oauth/token` are not activity.
+- **Writes are entries.** One row per write: when, user, client, the app's name at the time,
+  action, outcome (`ok`, `refused` for a handled error, `failed` for a 500), and the id and
+  type of the thing changed where the handler knows it. Refused writes are kept: an app
+  that keeps trying something it may not do is worth seeing.
+- **Reads are summarised.** One row per user, client, action and UTC day, holding a count
+  and the time of the last read, written as an upsert. Storage is bounded however often an
+  app polls.
+- **Actions.** Each action is a subject and a verb from two small fixed sets (subjects:
+  transaction, account, budget, plan, category, ...; verbs: read, added, changed, deleted,
+  moved, merged, archived, ...). For REST they are two more columns of the app-access
+  classification table, so the guard test that requires every route to be classified also
+  requires every app-allowed route to have an action. For `/mcp` they come from the tool:
+  each registered tool declares its subject and verb, with a guard in `mcpparity` style
+  that every tool has one; a tool's read-only annotation decides read or write.
+- **No content.** Rows hold ids and codes only: no request bodies, amounts, names or text
+  from the user's data, the same rule as the logs. The app's name is the one exception.
+- **Never in the way.** Recording happens after the response is decided, in its own
+  statement; a failure to record logs a WARN and changes nothing for the caller.
+- **Lifetime.** Rows are purged after 90 days by the existing housekeeping. They carry no
+  foreign key to the client and keep the app's name, so the activity of an uninstalled or
+  deleted app stays visible until it ages out. Deleting the user deletes their rows.
+- **Shared data.** Activity belongs to the user whose token made the request, including
+  changes it made on accounts and budgets shared with them. Other members do not see it.
+- **Where the user sees it.** An Activity section on each app's settings page, and one
+  combined list at `/settings/apps/activity`, newest first, filterable by app; the
+  Connected apps page links to it for clients that have no settings page. An entry reads
+  "Subject: verb" ("Transaction: added"), which composes in every language without
+  grammatical agreement, with the time, the app, the outcome when it is not `ok`, and a
+  link to the thing when it still exists and has a page. A read summary reads "Transactions:
+  read 14 times". Subjects and verbs are catalogue keys in all 11 locales.
+- **Route.** `GET /api/v1/authserver/get-app-activity-list` (optional app id, cursor), session
+  only, app-denied.
+- Two new tables on both engines; `enginecompare` covers the list.
+
 ### Routes (all under `/api/v1/authserver/`)
 
 | Route | Purpose |
@@ -427,13 +474,13 @@ This goes in `docs/apps.md`.
 
 ### Rules of the repository
 
-- Analytics: `appAppInstall`, `appAppUninstall`, `appAppApprove`, `appAppOpen` (with the surface), fired in the shared hooks. The property is the app's
+- Analytics: `appAppActivityView`, `appAppInstall`, `appAppUninstall`, `appAppApprove`, `appAppOpen` (with the surface), fired in the shared hooks. The property is the app's
   access and whether it is global, never its name or origin.
 - Offline: install, uninstall, approve and update read `useOnline`; the routed pages
   show `OfflineNotice`.
 - Regression plan: new section for Apps (global app appears, first-run approval for read
   and for write, approval asked again after an access change, launcher on desktop, rail and phone, page, settings,
-  install by address with approval, uninstall of a custom and of a global app, reinstall, offline, readonly, app lock, phone 📱).
+  install by address with approval, uninstall of a custom and of a global app, reinstall, the activity list after an app's write and after its reads, offline, readonly, app lock, phone 📱).
 - `CLAUDE.md`: the MCP/OAuth section gains the install record, silent sign-in, the `write` scope and its
   route classification and the manifest; Configuration gains the new variable.
 - Logging: `client_id` and `grant_id` on the operation line; never the origin's query or the
@@ -442,6 +489,8 @@ This goes in `docs/apps.md`.
 ## Left to the builder
 
 - The exact option name and shape for the apps order.
+- The sets of activity subjects and verbs, proposed in the plan with the classification
+  table, and which handlers report the id of the thing they changed.
 - Whether the manifest is validated by a hand-written `Validate()` in `model` (expected).
 - Wording of the consent text and of every new string.
 - The install table's exact columns and name.
