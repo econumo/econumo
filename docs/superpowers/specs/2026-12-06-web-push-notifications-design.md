@@ -500,7 +500,7 @@ push operation never hold up the 401 interceptor (above).
 
 Runs only with push available (as above), permission `granted`, and a FRESH
 `get-settings` response (not the persisted cache). The device remembers, in
-localStorage keyed by backend and user, `{deviceId, endpointHash}` after a
+localStorage keyed by page origin and user, `{deviceId, endpointHash}` after a
 successful add (`endpointHash` a local SHA-256 of the endpoint, never sent).
 
 1. No remembered device: nothing; an explicit opt-in is required. A browser
