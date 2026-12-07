@@ -145,6 +145,10 @@
         }
       }
     },
+    "earlier_save": {
+      "reopened": "An earlier save went through. Check your latest changes and save again.",
+      "unavailable": "An earlier save went through, but it is no longer available."
+    },
     "update": {
       "notice": "Econumo {version} is out",
       "dismiss": "Dismiss"

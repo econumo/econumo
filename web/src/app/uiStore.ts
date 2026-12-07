@@ -7,6 +7,8 @@ import type { RecurringDto } from '@/api/dto/recurring'
 import type { TransactionPrefill, TransactionType } from '@/api/dto/transaction'
 import type { Id } from '@/api/types'
 import type { RuleDiff } from '@/lib/importMatch'
+import type { RecurringFormState } from '@/features/recurring/useRecurringForm'
+import type { TransactionFormState } from '@/features/transactions/useTransactionForm'
 
 // a queued import row being turned into a transaction: the dialog opens
 // prefilled with the bank's data and, on save, posts import-queued-event
@@ -30,6 +32,8 @@ export interface OpenTransactionParams {
   // recurringId sent alongside the created transaction)
   postRecurring?: RecurringDto
   importQueued?: ImportQueuedPrefill
+  /** a recovered save reopened for edit: the user's edits laid over `transaction` */
+  overlay?: Partial<TransactionFormState>
 }
 
 export interface OpenAccountParams {
@@ -43,6 +47,8 @@ export interface OpenRecurringParams {
   recurring?: RecurringDto
   fromTransaction?: TransactionPrefill
   accountId?: Id
+  /** a recovered save reopened for edit: the user's edits laid over `recurring` */
+  overlay?: Partial<RecurringFormState>
 }
 
 /** a new debt; an existing one is opened on its review screen (`openDebtDetails`) */

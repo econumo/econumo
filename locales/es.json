@@ -145,6 +145,10 @@
         }
       }
     },
+    "earlier_save": {
+      "reopened": "Un guardado anterior se completó. Revisa tus últimos cambios y vuelve a guardar.",
+      "unavailable": "Un guardado anterior se completó, pero ya no está disponible."
+    },
     "update": {
       "notice": "Ya está disponible Econumo {version}",
       "dismiss": "Descartar"

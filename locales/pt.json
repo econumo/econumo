@@ -145,6 +145,10 @@
         }
       }
     },
+    "earlier_save": {
+      "reopened": "Uma gravação anterior foi concluída. Reveja as últimas alterações e grave novamente.",
+      "unavailable": "Uma gravação anterior foi concluída, mas o item já não está disponível."
+    },
     "update": {
       "notice": "O Econumo {version} já está disponível",
       "dismiss": "Dispensar"

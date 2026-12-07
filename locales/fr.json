@@ -145,6 +145,10 @@
         }
       }
     },
+    "earlier_save": {
+      "reopened": "Un enregistrement précédent a abouti. Vérifiez vos dernières modifications et enregistrez à nouveau.",
+      "unavailable": "Un enregistrement précédent a abouti, mais l’élément n’est plus disponible."
+    },
     "update": {
       "notice": "Econumo {version} est disponible",
       "dismiss": "Masquer"

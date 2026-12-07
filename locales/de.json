@@ -145,6 +145,10 @@
         }
       }
     },
+    "earlier_save": {
+      "reopened": "Ein früheres Speichern war erfolgreich. Prüfen Sie Ihre letzten Änderungen und speichern Sie erneut.",
+      "unavailable": "Ein früheres Speichern war erfolgreich, der Eintrag ist aber nicht mehr verfügbar."
+    },
     "update": {
       "notice": "Econumo {version} ist verfügbar",
       "dismiss": "Ausblenden"

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { isAxiosError } from 'axios'
 import { toast } from 'sonner'
 import { onlineManager } from '@tanstack/react-query'
-import { apiErrorMessage } from '@/lib/apiError'
+import { apiErrorMessage, apiFieldErrors } from '@/lib/apiError'
+import { openKey, saveUnderKeptKey, settleSave, useKeptKey } from '@/lib/keptKeyRecovery'
 import { ArrowUpDown, ChevronLeft, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useMatch, useParams } from 'react-router'
@@ -16,8 +17,7 @@ import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDia
 import { formatDate, parseDateTime, formatDateTime, dayKey } from '@/lib/datetime'
 import { moneyFormat } from '@/lib/money'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { isNotEmpty, isValidDecimalNumber, isValidFormula, isValidNumber, isValidCategoryName, isValidPayeeName } from '@/lib/validation'
-import { tryNormalize } from '@/lib/decimal'
+import { isValidCategoryName, isValidPayeeName } from '@/lib/validation'
 import { useUiStore } from '@/app/uiStore'
 import { useOnline } from '@/hooks/useOnline'
 import type { OpenTransactionParams } from '@/app/uiStore'
@@ -49,9 +49,10 @@ import {
   categoryOptions,
   canChangeAccountData,
   classificationChips,
-  evaluatedAmount,
+  amountError,
   toggleClassification,
 } from './useTransactionForm'
+import { findSavedTransaction, transactionMatches, transactionOverlay } from './transactionRecovery'
 import { ClassificationChips } from './ClassificationChips'
 import { EntitySelect } from './EntitySelect'
 import { SelectCard } from './SelectCard'
@@ -90,12 +91,16 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
   const createCategory = useCreateCategory()
   const createPayee = useCreatePayee()
 
-  const { form, patch, setType, account, accountRecipient, recomputeRecipientAmount, swapAccounts } = useTransactionForm(
+  const openTransactionModal = useUiStore((s) => s.openTransactionModal)
+  const kk = useKeptKey()
+  const { form, patch, edit, current, setType, account, accountRecipient, recomputeRecipientAmount, swapAccounts } = useTransactionForm(
     params,
     visibleAccountsFirst(accounts, folders),
     routeAccountId ?? null,
+    (field) => kk.markEdited(field),
   )
   const { errors, setErrors, clear: clearError } = useFormErrors<Record<string, string | undefined>>()
+  const [saving, setSaving] = useState(false)
   const [addTagOpen, setAddTagOpen] = useState(false)
   // prefilled forms can simply be opened again from where they came from
   const draft = useTransactionDraft(form, !params.transaction && !params.postRecurring && !params.importQueued)
@@ -149,54 +154,42 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
     if (isTransfer) {
       // also when editing: a stale recipient amount would silently keep the
       // recipient account's balance unchanged (Vue recomputed unconditionally)
-      patch({ amount, amountRecipient: recomputeRecipientAmount(amount, account, accountRecipient, exchangeFn) })
+      edit({ amount, amountRecipient: recomputeRecipientAmount(amount, account, accountRecipient, exchangeFn) }, ['amount'])
     } else {
-      patch({ amount })
+      edit({ amount }, ['amount'])
     }
   }
 
   const setRecipientAccount = (id: string | null) => {
     clearError('accountRecipientId')
     const recipient = accounts.find((a) => a.id === id)
-    patch({
-      accountRecipientId: id,
-      // also when editing: the saved recipient amount is for the OLD
-      // destination (and possibly its currency), so re-derive it
-      amountRecipient: recomputeRecipientAmount(form.amount, account, recipient, exchangeFn),
-    })
+    edit(
+      {
+        accountRecipientId: id,
+        // also when editing: the saved recipient amount is for the OLD
+        // destination (and possibly its currency), so re-derive it
+        amountRecipient: recomputeRecipientAmount(form.amount, account, recipient, exchangeFn),
+      },
+      ['accountRecipientId'],
+    )
   }
 
   const setSenderAccount = (id: string | null) => {
     const sender = accounts.find((a) => a.id === id)
-    patch({
-      accountId: id,
-      // the recipient amount is derived from the SENDER's currency too — a
-      // stale value would silently mis-fund the recipient on a currency change
-      amountRecipient: recomputeRecipientAmount(form.amount, sender, accountRecipient, exchangeFn),
-    })
+    edit(
+      {
+        accountId: id,
+        // the recipient amount is derived from the SENDER's currency too — a
+        // stale value would silently mis-fund the recipient on a currency change
+        amountRecipient: recomputeRecipientAmount(form.amount, sender, accountRecipient, exchangeFn),
+      },
+      ['accountId'],
+    )
   }
 
   const amountErrors = (raw: string, withFormula: boolean): string | null => {
-    if (!isNotEmpty(raw)) {
-      return t('common.validation.required_field')
-    }
-    if (withFormula) {
-      if (!isValidFormula(raw)) {
-        return t('common.validation.invalid_formula')
-      }
-      const evaluated = evaluatedAmount(raw)
-      if (tryNormalize(evaluated) === null) {
-        return t('common.validation.invalid_number')
-      }
-      return null
-    }
-    if (!isValidNumber(raw)) {
-      return t('common.validation.invalid_number')
-    }
-    if (!isValidDecimalNumber(raw)) {
-      return t('common.validation.invalid_decimal_number')
-    }
-    return null
+    const code = amountError(raw, withFormula)
+    return code ? t(`common.validation.${code}`) : null
   }
 
   const validate = (): boolean => {
@@ -218,17 +211,53 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
     return Object.keys(next).length === 0
   }
 
+  const showRefusal = (err: unknown) => {
+    // a stale occurrence: the payment was posted or skipped already, which the post hook has refreshed
+    const occurrence = apiFieldErrors(err, 'expectedNextPaymentAt')?.[0]
+    if (occurrence) {
+      setErrors((prev) => ({ ...prev, occurrence }))
+    } else if (isAxiosError(err) && err.response && err.response.status !== 402) {
+      toast.error(apiErrorMessage(err))
+    }
+  }
+
+  // Posting a template and importing a queued row keep one key for the form's life.
+  const saveKept = async (send: (key: string) => Promise<unknown>) => {
+    // A late result must not close or replace a form opened since.
+    const stillOpen = () => useUiStore.getState().transactionModal === params
+    setSaving(true)
+    const outcome = await saveUnderKeptKey(kk, send, {
+      find: findSavedTransaction,
+      matches: (saved) => transactionMatches(current(), saved, kk.edited()),
+    })
+    setSaving(false)
+    if (!stillOpen()) {
+      return
+    }
+    settleSave(outcome, t, {
+      saved: onDone,
+      reopen: (saved) => openTransactionModal({ transaction: saved, overlay: transactionOverlay(current(), saved, kk.edited()) }),
+      refused: showRefusal,
+    })
+  }
+
   const submit = async () => {
     if (!validate() || !form.accountId) {
       return
     }
-    const payload = buildPayload(form)
+    const payload = buildPayload(current())
+    const { importQueued: queuedRow, postRecurring: template } = params
+    if (queuedRow) {
+      await saveKept((key) => importQueued.mutateAsync({ payload: { linkId: queuedRow.linkId, transaction: transactionBody(payload) }, idempotencyKey: key }))
+      return
+    }
+    if (template) {
+      setErrors((prev) => ({ ...prev, occurrence: undefined }))
+      await saveKept((key) => postRecurring.mutateAsync({ payload: dialogPostPayload(payload, template), idempotencyKey: key }))
+      return
+    }
     try {
-      if (params.importQueued) {
-        await importQueued.mutateAsync({ payload: { linkId: params.importQueued.linkId, transaction: transactionBody(payload) } })
-      } else if (params.postRecurring) {
-        await postRecurring.mutateAsync({ payload: dialogPostPayload(payload, params.postRecurring) })
-      } else if (form.isNew) {
+      if (form.isNew) {
         await createTransaction.mutateAsync(payload)
         clearTransactionDraftOf(form.id)
         if (isTransfer && payload.accountRecipientId && payload.accountRecipientId !== accountPageId) {
@@ -291,7 +320,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
   const dateOnly = dayKey(form.date)
   // these two post to the server directly: only add/edit of a transaction queues
   const needsNetwork = Boolean(params.postRecurring || params.importQueued)
-  const pending = createTransaction.isPending || updateTransaction.isPending || postRecurring.isPending || importQueued.isPending
+  const pending = saving || createTransaction.isPending || updateTransaction.isPending || postRecurring.isPending || importQueued.isPending
   // posting a template creates an ordinary transaction (prefilled from it), so
   // it reads as the regular add dialog rather than a mode of its own
   const addsARow = form.isNew || queuedOp?.kind === 'tx-create'
@@ -351,17 +380,23 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
             onClick={() => {
               const d = parseDateTime(form.date)
               d.setHours(d.getHours() - 24)
-              patch({ date: formatDateTime(d) })
+              edit({ date: formatDateTime(d) }, ['date'])
             }}
           >
             <ChevronLeft className="size-4" />
           </Button>
           <TransactionDatePicker value={dateOnly} onChange={(day) => {
-            patch({ date: `${formatDate(day)} 00:00:00` })
+            edit({ date: `${formatDate(day)} 00:00:00` }, ['date'])
             trackEvent(METRICS.TRANSACTION_DATE_SELECT)
           }} />
         </span>
       </div>
+
+      {errors.occurrence ? (
+        <p role="alert" className="text-sm text-destructive">
+          {errors.occurrence}
+        </p>
+      ) : null}
 
       {draft.offer ? (
         <div role="status" className="flex items-center gap-2 rounded-lg bg-econumo-card pl-3 text-sm">
@@ -400,7 +435,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
               aria-label="account"
               title={t('transactions.modal.form.account.label')}
               value={form.accountId}
-              onChange={(id) => patch({ accountId: id })}
+              onChange={(id) => edit({ accountId: id }, ['accountId'])}
               options={accounts.map(accountToOption)}
             />
           </div>
@@ -438,7 +473,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
                 value={form.amountRecipient}
                 onChange={(e) => {
                   clearError('amountRecipient')
-                  patch({ amountRecipient: e.target.value })
+                  edit({ amountRecipient: e.target.value }, ['amountRecipient'])
                 }}
               />
             </CardField>
@@ -484,7 +519,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
               <EntitySelect
                 aria-label={t('transactions.modal.form.category.label')}
                 value={form.categoryId}
-                onChange={(id) => patch({ categoryId: id })}
+                onChange={(id) => edit({ categoryId: id }, ['categoryId'])}
                 options={currentCategories.map((c) => ({ value: c.id, label: c.name, icon: c.icon || 'pending' }))}
                 clearable
                 onCreate={
@@ -492,7 +527,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
                     ? (name) => {
                         createCategory.mutate(
                           { name, type: form.type as 'expense' | 'income', accountId: form.accountId ?? undefined, ownerUserId: ownerId },
-                          { onSuccess: (item) => patch({ categoryId: item.id }) },
+                          { onSuccess: (item) => edit({ categoryId: item.id }, ['categoryId']) },
                         )
                       }
                     : undefined
@@ -505,7 +540,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
               <EntitySelect
                 aria-label={t(`transactions.modal.form.payee.${form.type}`)}
                 value={form.payeeId}
-                onChange={(id) => patch({ payeeId: id })}
+                onChange={(id) => edit({ payeeId: id }, ['payeeId'])}
                 options={currentPayees.map((p) => ({ value: p.id, label: p.name }))}
                 clearable
                 onCreate={
@@ -513,7 +548,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
                     ? (name) => {
                         createPayee.mutate(
                           { name, accountId: form.accountId ?? undefined, ownerUserId: ownerId },
-                          { onSuccess: (item) => patch({ payeeId: item.id }) },
+                          { onSuccess: (item) => edit({ payeeId: item.id }, ['payeeId']) },
                         )
                       }
                     : undefined
@@ -525,7 +560,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
           {isExpense ? (
             <CardField label={t('accounts.page.preview_transaction_modal.tags.label')}>
               <div className="flex items-center gap-2">
-                <ClassificationChips chips={chips} onToggle={(chip) => patch(toggleClassification(form, chip.kind, chip.id))} />
+                <ClassificationChips chips={chips} onToggle={(chip) => edit((prev) => toggleClassification(prev, chip.kind, chip.id), [chip.kind === 'tag' ? 'tagId' : 'labelIds'])} />
                 {canEditData && online ? (
                   <button
                     type="button"
@@ -549,7 +584,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
           className={`${cardFieldControlClass} min-h-16 max-h-48 resize-none overflow-y-auto`}
           placeholder={t('transactions.modal.form.description.placeholder')}
           value={form.description}
-          onChange={(e) => patch({ description: clipNote(e.target.value) })}
+          onChange={(e) => edit({ description: clipNote(e.target.value) }, ['description'])}
         />
         {noteCounter(form.description) ? (
           <span className="self-end text-xs tabular-nums text-muted-foreground">{noteCounter(form.description)}</span>
@@ -565,7 +600,11 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
         onCreated={(kind, item) => {
           // the create hooks resolve an existing name to that row instead of
           // creating a duplicate, so the id may already be attached
-          patch(kind === 'tag' ? { tagId: item.id } : { labelIds: form.labelIds.includes(item.id) ? form.labelIds : [...form.labelIds, item.id] })
+          if (kind === 'tag') {
+            edit({ tagId: item.id }, ['tagId'])
+          } else {
+            edit((prev) => ({ labelIds: prev.labelIds.includes(item.id) ? prev.labelIds : [...prev.labelIds, item.id] }), ['labelIds'])
+          }
         }}
       />
     </ResponsiveDialog>
@@ -580,5 +619,5 @@ export function TransactionDialog() {
     return null
   }
 
-  return <TransactionForm params={params} onDone={close} />
+  return <TransactionForm key={openKey(params)} params={params} onDone={close} />
 }

@@ -1542,6 +1542,10 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
 - [ ] Queued import double submit 📱: tapping Save twice quickly on a queued row, or Save from two
       tabs, creates ONE transaction; the row reads imported and is gone from the queue, with no
       error toast. Skipping it from another tab meanwhile never also imports it.
+- [ ] Queued import lost answer 📱: with the network dropped right after Save on a queued row, edit
+      the notes and Save again once online: ONE transaction. If the first attempt landed, the
+      dialog says an earlier save went through and reopens that transaction in edit mode with the
+      new notes on top; Update saves them.
 - [ ] Suggested payee after a lost answer 📱: with the network dropped after Save on a suggested
       row that adds a new payee, tapping Save again once online leaves ONE payee of that name in
       Settings → Payees and the rule saved with it.
@@ -1956,7 +1960,11 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       (or Post in the review dialog), Save again once online: ONE rule (or one posted transaction).
       If the first attempt landed, edit a field before the second Save: the dialog says an earlier
       save went through and reopens the rule in edit mode with only that edited field on top of the
-      saved values; saving it is an ordinary update.
+      saved values; saving it is an ordinary update. If the saved item was deleted meanwhile, the
+      dialog says it is no longer available and stays open.
+- [ ] 📱 Review dialog on a stale occurrence: open Post for a due rule, post the same occurrence
+      from another tab, then tap Add: the dialog shows "This payment was already posted or
+      skipped." above the form, with no error toast and no second transaction.
 - [ ] Edit and delete a rule; delete asks for confirmation; posted transactions
       survive rule deletion.
 - [ ] 📱 Editing a rule whose next payment is in another month, the date

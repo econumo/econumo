@@ -145,6 +145,10 @@
         }
       }
     },
+    "earlier_save": {
+      "reopened": "Wcześniejsze zapisanie się powiodło. Sprawdź ostatnie zmiany i zapisz ponownie.",
+      "unavailable": "Wcześniejsze zapisanie się powiodło, ale ten element nie jest już dostępny."
+    },
     "update": {
       "notice": "Econumo {version} jest już dostępne",
       "dismiss": "Ukryj"

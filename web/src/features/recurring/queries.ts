@@ -5,7 +5,9 @@ import type { Id } from '@/api/types'
 import type { TransactionDto } from '@/api/dto/transaction'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { apiFieldErrors, toastRefusal } from '@/lib/apiError'
+import { isAxiosError } from 'axios'
+import { toast } from 'sonner'
+import { apiErrorMessage, apiFieldErrors, toastRefusal } from '@/lib/apiError'
 import { invalidateAfterWrite } from '@/lib/appQueryClient'
 import { classify } from '@/lib/keptKey'
 import { beginLocalWrite, noteOwnWrite, patchTransactions } from '@/features/transactions/revisionTracking'
@@ -82,7 +84,7 @@ export function isOccurrenceHandled(err: unknown): boolean {
 
 // The handled outcomes reject the mutation, which skips the app-wide
 // after-write invalidation, so they run it here.
-function refreshHandledOccurrence(queryClient: QueryClient, invalidateFeature: (queryClient: QueryClient) => void): void {
+function refreshAfterHandledRejection(queryClient: QueryClient, invalidateFeature: (queryClient: QueryClient) => void): void {
   invalidateFeature(queryClient)
   invalidateAfterWrite(queryClient)
 }
@@ -120,6 +122,16 @@ export function useCreateRecurring() {
         )
       }
       invalidateAfterRecurringWrite(queryClient)
+    },
+    // A replay rejects the mutation, which skips the success refresh and the
+    // app-wide one. Having an onError also turns off the app-wide no-response
+    // toast, so it is shown here.
+    onError: (err) => {
+      if (classify(err) === 'replay') {
+        refreshAfterHandledRejection(queryClient, invalidateAfterRecurringWrite)
+      } else if (isAxiosError(err) && !err.response) {
+        toast.error(apiErrorMessage(err), { id: 'no-response' })
+      }
     },
   })
 }
@@ -161,7 +173,7 @@ export function useSkipRecurring() {
     },
     onError: (err) => {
       if (isOccurrenceHandled(err)) {
-        refreshHandledOccurrence(queryClient, invalidateAfterRecurringSkip)
+        refreshAfterHandledRejection(queryClient, invalidateAfterRecurringSkip)
         return
       }
       toastRefusal(err)
@@ -234,7 +246,7 @@ export function usePostRecurring({ toastRefusals = true }: { toastRefusals?: boo
     },
     onError: (err) => {
       if (isOccurrenceHandled(err)) {
-        refreshHandledOccurrence(queryClient, invalidateAfterRecurringWrite)
+        refreshAfterHandledRejection(queryClient, invalidateAfterRecurringWrite)
         return
       }
       if (toastRefusals) toastRefusal(err)

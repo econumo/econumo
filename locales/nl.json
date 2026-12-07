@@ -145,6 +145,10 @@
         }
       }
     },
+    "earlier_save": {
+      "reopened": "Een eerdere opslag is gelukt. Controleer uw laatste wijzigingen en sla opnieuw op.",
+      "unavailable": "Een eerdere opslag is gelukt, maar het item is niet meer beschikbaar."
+    },
     "update": {
       "notice": "Econumo {version} is beschikbaar",
       "dismiss": "Sluiten"
