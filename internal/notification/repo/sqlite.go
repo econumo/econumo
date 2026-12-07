@@ -207,3 +207,35 @@ func (sqliteQuerier) DeleteNotificationCursor(ctx context.Context, db backend.DB
 func (sqliteQuerier) SkipPendingDeliveriesForUserDestinations(ctx context.Context, db backend.DBTX, v string) error {
 	return sqlitegen.New(db).SkipPendingDeliveriesForUserDestinations(ctx, v)
 }
+
+func (sqliteQuerier) GetPushDestinationByAddress(ctx context.Context, db backend.DBTX, address string) (sqlitegen.NotificationDestination, error) {
+	return sqlitegen.New(db).GetPushDestinationByAddress(ctx, address)
+}
+
+func (sqliteQuerier) InsertNotificationDestinationIfAbsent(ctx context.Context, db backend.DBTX, p sqlitegen.InsertNotificationDestinationIfAbsentParams) (string, error) {
+	return sqlitegen.New(db).InsertNotificationDestinationIfAbsent(ctx, p)
+}
+
+func (sqliteQuerier) SkipPendingDeliveriesForUserDestination(ctx context.Context, db backend.DBTX, p sqlitegen.SkipPendingDeliveriesForUserDestinationParams) error {
+	return sqlitegen.New(db).SkipPendingDeliveriesForUserDestination(ctx, p)
+}
+
+func (sqliteQuerier) DeleteNotificationDestinationOfUser(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationDestinationOfUserParams) error {
+	return sqlitegen.New(db).DeleteNotificationDestinationOfUser(ctx, p)
+}
+
+func (sqliteQuerier) SkipPendingDeliveriesForUserProvider(ctx context.Context, db backend.DBTX, p sqlitegen.SkipPendingDeliveriesForUserProviderParams) error {
+	return sqlitegen.New(db).SkipPendingDeliveriesForUserProvider(ctx, p)
+}
+
+func (sqliteQuerier) DeleteNotificationDestinationsOfUserProvider(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationDestinationsOfUserProviderParams) error {
+	return sqlitegen.New(db).DeleteNotificationDestinationsOfUserProvider(ctx, p)
+}
+
+func (sqliteQuerier) CountNotificationDestinationsOfUser(ctx context.Context, db backend.DBTX, p sqlitegen.CountNotificationDestinationsOfUserParams) (int64, error) {
+	return sqlitegen.New(db).CountNotificationDestinationsOfUser(ctx, p)
+}
+
+func (sqliteQuerier) ListOldestNotificationDestinationIDs(ctx context.Context, db backend.DBTX, p sqlitegen.ListOldestNotificationDestinationIDsParams) ([]string, error) {
+	return sqlitegen.New(db).ListOldestNotificationDestinationIDs(ctx, p)
+}

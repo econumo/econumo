@@ -401,7 +401,7 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 			return skip("signedOut")
 		case dest.Data.Expired:
 			return skip("expired")
-		case dest.Data.Failures >= pushRepairFailures || dest.Data.P256dh == "" || dest.Data.Auth == "":
+		case pushNeedsRepair(dest.Data):
 			return skip("repair")
 		}
 	}

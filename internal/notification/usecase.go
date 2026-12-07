@@ -64,6 +64,11 @@ type Service struct {
 	linkers    map[string]channelLinker
 	inboxURL   string
 	unrecorded *unrecordedOutcomes
+	// pushKey is the VAPID key while push is offered, nil otherwise; devices
+	// stored under another pushInstance need repair.
+	pushKey      *ecdsa.PrivateKey
+	pushInstance string
+	desktop      bool
 }
 
 // botState is what getMe and getUpdates last reported. The worker writes it,
@@ -92,6 +97,7 @@ func NewService(d Deps) *Service {
 		senders:           map[string]Sender{},
 		inboxURL:          InboxURL(d.AppURL),
 		unrecorded:        &unrecordedOutcomes{},
+		desktop:           d.Desktop,
 	}
 	s.linkers = map[string]channelLinker{model.ProviderTelegram: telegramLinker{s}}
 	if d.TelegramClient != nil {
@@ -99,6 +105,7 @@ func NewService(d Deps) *Service {
 	}
 	if d.WebPush != nil && d.WebPushKey != nil && !d.Desktop {
 		s.senders[model.ProviderWebPush] = newWebpushSender(d.WebPush, d.WebPushKey)
+		s.pushKey, s.pushInstance = d.WebPushKey, webpush.SenderInstance(d.WebPushKey)
 	}
 	if s.background == nil {
 		s.background = func(f func()) { go f() }

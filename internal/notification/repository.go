@@ -50,6 +50,20 @@ type DestinationRepository interface {
 	// instance or user), then inserts d, all in one transaction.
 	ConnectDestination(ctx context.Context, d model.Destination, displaced []vo.Id) error
 	RemoveDestination(ctx context.Context, id vo.Id) error
+	// PushDestinationByAddress answers the web push destination of the
+	// endpoint under any sender instance, nil when there is none.
+	PushDestinationByAddress(ctx context.Context, address string) (*model.Destination, error)
+	// InsertDestinationIfAbsent inserts d unless its provider and address
+	// already belong to a destination; inserted is false then.
+	InsertDestinationIfAbsent(ctx context.Context, d model.Destination) (inserted bool, err error)
+	// RemoveDestinationOfUser removes the destination only while it is the
+	// user's and of the provider; any other id touches nothing.
+	RemoveDestinationOfUser(ctx context.Context, userID vo.Id, provider string, id vo.Id) error
+	RemoveDestinationsOfUser(ctx context.Context, userID vo.Id, provider string) error
+	CountDestinations(ctx context.Context, userID vo.Id, provider string) (int, error)
+	// OldestDestinations lists up to n of the user's destinations of the
+	// provider, least recently connected first, leaving out except.
+	OldestDestinations(ctx context.Context, userID vo.Id, provider string, except vo.Id, n int) ([]vo.Id, error)
 	// UpdateDestinationData rewrites the data (and, with a label, the display
 	// name) of the destination from fn's answer to the stored row, as a
 	// compare-and-set retried a few times against a newer value. fn gets a

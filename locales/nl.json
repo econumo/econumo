@@ -3108,7 +3108,9 @@
       "pairing_not_found": "Dit koppelverzoek is verlopen. Koppel Telegram opnieuw.",
       "pairing_code_invalid": "De code is onjuist.",
       "not_found": "Deze melding bestaat niet meer.",
-      "channel_unsupported": "Dit meldingskanaal wordt niet ondersteund."
+      "channel_unsupported": "Dit meldingskanaal wordt niet ondersteund.",
+      "device_session_required": "Zet dit aan in de Econumo-app waarin u bent ingelogd.",
+      "push_unavailable": "Pushmeldingen zijn niet beschikbaar op deze server."
     }
   },
   "emails": {

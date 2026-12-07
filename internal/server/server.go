@@ -165,6 +165,10 @@ type Seams struct {
 	// (nil = the configured one).
 	WebPush    webpush.Client
 	WebPushKey *ecdsa.PrivateKey
+	// NotificationDestinations, when set, wraps the notification destination
+	// repository, so a test can fail or pause a write inside the request's
+	// own transaction.
+	NotificationDestinations func(appnotification.DestinationRepository) appnotification.DestinationRepository
 }
 
 type Workers struct {
@@ -655,9 +659,13 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		webPushClient = webpush.New(webpush.NewSigner(webPushKey, cfg.AppURL, clk.Now), clk.Now)
 	}
 	notificationNames := NewNotificationNames(payeeRepo, categoryRepo, accountRepo, accountSvc)
+	var notificationDestinations appnotification.DestinationRepository = notificationrepo.NewDestinationRepo(cfg.DatabaseDriver, txm)
+	if seams.NotificationDestinations != nil {
+		notificationDestinations = seams.NotificationDestinations(notificationDestinations)
+	}
 	notificationSvc := appnotification.NewService(appnotification.Deps{
 		Repo:              notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
-		Destinations:      notificationrepo.NewDestinationRepo(cfg.DatabaseDriver, txm),
+		Destinations:      notificationDestinations,
 		Users:             NewNotificationUsers(userSvc, userRepo),
 		Accounts:          NewNotificationAccounts(accountRepo, accountSvc, currencyLookup),
 		Transactions:      NewNotificationTransactions(transactionRepo, notificationNames),

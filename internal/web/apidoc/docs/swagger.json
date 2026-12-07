@@ -9776,6 +9776,75 @@
                 }
             }
         },
+        "/api/v1/notification/add-channel-device": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Enrolls the browser's push subscription (provider \"webpush\") as a device of the session making the request; session tokens only (notification.device_session_required otherwise), and only while the server offers push (notification.push_unavailable). A malformed or non-push-service endpoint, keys that do not decode, or a label outside 1-64 characters are field errors. Otherwise the answer is 200 with result: \"keyChanged\" (publicKey is not the server's current key; nothing written), \"taken\" (the endpoint belongs to another account; nothing written), \"replacedGone\" (replaces names none of the caller's devices and the caller holds no device of this endpoint; nothing written) or \"ok\" with the device. The add is idempotent by endpoint: the same subscription again answers ok with the device it made (the same id when the session and keys are unchanged). A new device removes the replaced one, and the least recently connected beyond ten.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notification"
+                ],
+                "summary": "Add a push device",
+                "parameters": [
+                    {
+                        "description": "Add channel device request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.AddChannelDeviceRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.AddChannelDeviceResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/notification/cancel-channel-link": {
             "post": {
                 "security": [
@@ -9897,7 +9966,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Removes the caller's destinations of the provider and skips their unsent messages. Works even when the installation no longer offers the provider, so a link can always be revoked.",
+                "description": "Removes the caller's destinations of the provider (webpush: every push device of the caller) and skips their unsent messages. Works even when the installation no longer offers the provider, so a link can always be revoked.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10060,7 +10129,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Returns the caller's notification settings (range: the whole hours [from, to) in the caller's timezone in which notifications are shown and sent; lowBalance: the low balance warning switch) and channels, a list whose entries all carry provider and kind (\"toggle\" or \"link\") plus the provider's own fields. The Inbox comes first: {provider: \"inbox\", kind: \"toggle\", toggleable, enabled}, enabled being whether warnings are listed in the Inbox. Then the external channel the installation offers, or that the caller still has a stored destination of (listed so it can be disconnected); others are omitted. telegram: {provider, kind: \"link\", available, checking, connected, reconnectNeeded, displayName, connectedAt, pending: {id, displayName, expiresAt} or null}; available is whether connecting works right now (the bot is known and no other consumer holds its updates), checking is true while that is not settled yet.",
+                "description": "Returns the caller's notification settings (range: the whole hours [from, to) in the caller's timezone in which notifications are shown and sent; lowBalance: the low balance warning switch) and channels, a list whose entries all carry provider and kind (\"toggle\" or \"link\") plus the provider's own fields. The Inbox comes first: {provider: \"inbox\", kind: \"toggle\", toggleable, enabled}, enabled being whether warnings are listed in the Inbox. Then web push, then the link channels; each external channel is listed when the installation offers it or the caller still has a stored destination of it (listed so it can be removed), others are omitted; web push is never listed by the desktop app. webpush: {provider, kind: \"device\", available, publicKey, devices: [{id, label, connectedAt, state, thisSession}]}; available is whether the server offers push, publicKey its VAPID public key (base64url, empty unless available), state one of active, signedOut (its session ended), expired (the push service dropped it) or repair (subscribe again), thisSession whether the device is bound to the session making this request. telegram: {provider, kind: \"link\", available, checking, connected, reconnectNeeded, displayName, connectedAt, pending: {id, displayName, expiresAt} or null}; available is whether connecting works right now (the bot is known and no other consumer holds its updates), checking is true while that is not settled yet.",
                 "produces": [
                     "application/json"
                 ],
@@ -10085,6 +10154,63 @@
                                     }
                                 }
                             ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/notification/remove-channel-device": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Removes one of the caller's push devices (provider \"webpush\") and skips its unsent messages. An id that names none of the caller's devices changes nothing and still succeeds. Works with any full-scope token, whether or not the server offers push.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notification"
+                ],
+                "summary": "Remove a push device",
+                "parameters": [
+                    {
+                        "description": "Remove channel device request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.RemoveChannelDeviceRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseOk"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
                         }
                     },
                     "401": {
@@ -16565,6 +16691,37 @@
                 }
             }
         },
+        "model.AddChannelDeviceRequest": {
+            "type": "object",
+            "properties": {
+                "label": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "publicKey": {
+                    "type": "string"
+                },
+                "replaces": {
+                    "type": "string"
+                },
+                "subscription": {
+                    "$ref": "#/definitions/model.PushSubscription"
+                }
+            }
+        },
+        "model.AddChannelDeviceResult": {
+            "type": "object",
+            "properties": {
+                "device": {
+                    "$ref": "#/definitions/model.PushDevice"
+                },
+                "result": {
+                    "type": "string"
+                }
+            }
+        },
         "model.AddDebtRateChangeRequest": {
             "type": "object",
             "properties": {
@@ -21149,6 +21306,48 @@
                 }
             }
         },
+        "model.PushDevice": {
+            "type": "object",
+            "properties": {
+                "connectedAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "thisSession": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "model.PushSubscription": {
+            "type": "object",
+            "properties": {
+                "endpoint": {
+                    "type": "string"
+                },
+                "keys": {
+                    "$ref": "#/definitions/model.PushSubscriptionKeys"
+                }
+            }
+        },
+        "model.PushSubscriptionKeys": {
+            "type": "object",
+            "properties": {
+                "auth": {
+                    "type": "string"
+                },
+                "p256dh": {
+                    "type": "string"
+                }
+            }
+        },
         "model.ReconcileDebtRequest": {
             "type": "object",
             "properties": {
@@ -21266,6 +21465,17 @@
             "properties": {
                 "item": {
                     "$ref": "#/definitions/model.MetaResult"
+                }
+            }
+        },
+        "model.RemoveChannelDeviceRequest": {
+            "type": "object",
+            "properties": {
+                "deviceId": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
                 }
             }
         },

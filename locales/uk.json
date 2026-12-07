@@ -3108,7 +3108,9 @@
       "pairing_not_found": "Термін дії запиту на підключення минув. Підключіть Telegram знову.",
       "pairing_code_invalid": "Неправильний код.",
       "not_found": "Це сповіщення більше не існує.",
-      "channel_unsupported": "Цей канал сповіщень не підтримується."
+      "channel_unsupported": "Цей канал сповіщень не підтримується.",
+      "device_session_required": "Увімкніть це в застосунку Econumo, у якому ви ввійшли в акаунт.",
+      "push_unavailable": "Push-сповіщення недоступні на цьому сервері."
     }
   },
   "emails": {

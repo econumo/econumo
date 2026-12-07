@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/econumo/econumo/internal/config"
+	"github.com/econumo/econumo/internal/infra/webpush"
 	"github.com/econumo/econumo/internal/model"
 	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -195,6 +197,84 @@ func init() {
 			{Label: "get-notification-list-after-dismiss", Method: "GET", Path: "/api/v1/notification/get-notification-list", Auth: "owner", Body: map[string]any{}},
 			{Label: "err:dismiss-notification-readonly-unknown", Method: "POST", Path: "/api/v1/notification/dismiss-notification", Auth: "readonly",
 				Body: map[string]any{"id": parityOwnerWarningID}},
+		}
+	}})
+}
+
+// Fixed subscription keys of the parity browsers: a P-256 point and a 16-byte
+// auth secret, so the device rows are the same on every run.
+const (
+	parityP256dh      = "BK_TSrrd5Zc9pqHjDD7ytjeN8RroFNGiqTJO2Y61Iw648MHhwhbmhaqRo0UU_J21O4_VUk0FRFUoh5SYQG9MbSg"
+	parityP256dhOther = "BBLRdbP-qP74B6xbGIk1cgfjLVYwOIabTDRZmmlfMgnEIoUNAojlF_eF-tjn2Ms_QOCZvbu0QZ7ypxHKwVEI-Hk"
+	parityPushAuth    = "Z2w-SBmGd4xMnOL2WqmbFw"
+	parityEndpoint    = "https://fcm.googleapis.com/fcm/send/apiparity-"
+)
+
+// notification_push_devices: with web push offered, get-settings lists the
+// webpush entry with the VAPID public key; a device enrolled from one session
+// is listed as not this session's from another; a stale public key answers
+// keyChanged, another user's endpoint taken, and a replaced device that is
+// not the caller's replacedGone; another user's device id is removed as a
+// no-op; the owner's removal drops it from the list; a readonly user enrols
+// and removes (allowlisted, never 402); a PAT cannot enrol but can remove.
+func init() {
+	register(Scenario{Name: "notification_push_devices", WebPush: true, Calls: func() []Call {
+		key, err := config.ParseWebPushKey(ParityVAPIDKey)
+		if err != nil {
+			panic(err)
+		}
+		pub := webpush.PublicKeyB64(key)
+		add := func(n, label, publicKey, p256dh string, replaces *string) map[string]any {
+			body := map[string]any{
+				"provider": model.ProviderWebPush, "publicKey": publicKey, "label": label,
+				"subscription": map[string]any{"endpoint": parityEndpoint + n,
+					"keys": map[string]any{"p256dh": p256dh, "auth": parityPushAuth}},
+			}
+			if replaces != nil {
+				body["replaces"] = replaces
+			}
+			return body
+		}
+		remove := func(id *string) map[string]any {
+			return map[string]any{"provider": model.ProviderWebPush, "deviceId": id}
+		}
+		const (
+			addPath    = "/api/v1/notification/add-channel-device"
+			removePath = "/api/v1/notification/remove-channel-device"
+			settings   = "/api/v1/notification/get-settings"
+		)
+		var ownerDevice, guestDevice, readonlyDevice, patDevice string
+		return []Call{
+			{Label: "get-settings-push-on", Method: "GET", Path: settings, Auth: "owner", Body: map[string]any{}},
+			{Label: "add-channel-device", Method: "POST", Path: addPath, Auth: "owner",
+				Body: add("1", "Firefox on Linux", pub, parityP256dh, nil), CaptureIDInto: &ownerDevice, CapturePath: "data.device.id"},
+			{Label: "get-settings-this-session", Method: "GET", Path: settings, Auth: "owner", Body: map[string]any{}},
+			{Label: "get-settings-other-session", Method: "GET", Path: settings, Auth: "owner2", Body: map[string]any{}},
+			{Label: "add-channel-device-repeat", Method: "POST", Path: addPath, Auth: "owner",
+				Body: add("1", "Firefox on Linux", pub, parityP256dh, nil)},
+			{Label: "add-channel-device-key-changed", Method: "POST", Path: addPath, Auth: "owner",
+				Body: add("1", "Firefox on Linux", "BOldKeyOldKeyOldKey", parityP256dh, nil)},
+			{Label: "add-channel-device-guest", Method: "POST", Path: addPath, Auth: "guest",
+				Body: add("2", "Safari on iPhone", pub, parityP256dhOther, nil), CaptureIDInto: &guestDevice, CapturePath: "data.device.id"},
+			{Label: "add-channel-device-taken", Method: "POST", Path: addPath, Auth: "owner",
+				Body: add("2", "Chrome on Android", pub, parityP256dh, nil)},
+			{Label: "add-channel-device-replaced-gone", Method: "POST", Path: addPath, Auth: "owner",
+				Body: add("3", "Chrome on Android", pub, parityP256dh, &guestDevice)},
+			{Label: "remove-channel-device-foreign", Method: "POST", Path: removePath, Auth: "guest", Body: remove(&ownerDevice)},
+			{Label: "get-settings-after-foreign-remove", Method: "GET", Path: settings, Auth: "owner", Body: map[string]any{}},
+			{Label: "remove-channel-device", Method: "POST", Path: removePath, Auth: "owner", Body: remove(&ownerDevice)},
+			{Label: "get-settings-after-remove", Method: "GET", Path: settings, Auth: "owner", Body: map[string]any{}},
+			{Label: "err:add-channel-device-blank", Method: "POST", Path: addPath, Auth: "owner", Body: map[string]any{}},
+			{Label: "err:remove-channel-device-blank", Method: "POST", Path: removePath, Auth: "owner", Body: map[string]any{}},
+			{Label: "add-channel-device-readonly", Method: "POST", Path: addPath, Auth: "readonly",
+				Body: add("4", "Edge on Windows", pub, parityP256dh, nil), CaptureIDInto: &readonlyDevice, CapturePath: "data.device.id"},
+			{Label: "remove-channel-device-readonly", Method: "POST", Path: removePath, Auth: "readonly", Body: remove(&readonlyDevice)},
+			{Label: "err:add-channel-device-pat", Method: "POST", Path: addPath, Auth: "pat",
+				Body: add("5", "Script", pub, parityP256dh, nil)},
+			{Label: "add-channel-device-for-pat", Method: "POST", Path: addPath, Auth: "owner",
+				Body: add("5", "Firefox on Linux", pub, parityP256dh, nil), CaptureIDInto: &patDevice, CapturePath: "data.device.id"},
+			{Label: "remove-channel-device-pat", Method: "POST", Path: removePath, Auth: "pat", Body: remove(&patDevice)},
+			{Label: "get-settings-after-pat-remove", Method: "GET", Path: settings, Auth: "owner", Body: map[string]any{}},
 		}
 	}})
 }

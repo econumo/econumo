@@ -3108,7 +3108,9 @@
       "pairing_not_found": "此连接请求已过期，请重新连接 Telegram。",
       "pairing_code_invalid": "验证码不正确。",
       "not_found": "此通知已不存在。",
-      "channel_unsupported": "不支持此通知渠道。"
+      "channel_unsupported": "不支持此通知渠道。",
+      "device_session_required": "请在您已登录的 Econumo 应用中开启此功能。",
+      "push_unavailable": "此服务器不支持推送通知。"
     }
   },
   "emails": {

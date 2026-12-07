@@ -1,7 +1,9 @@
 package server_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -14,6 +16,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/econumo/econumo/internal/config"
+	"github.com/econumo/econumo/internal/infra/storage/backend"
+	"github.com/econumo/econumo/internal/model"
+	appnotification "github.com/econumo/econumo/internal/notification"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
@@ -504,4 +509,136 @@ func TestImportTransactionListReplayImportsOnce(t *testing.T) {
 	if n := h.count("SELECT COUNT(*) FROM transactions WHERE account_id = ?", accountID); n != 2 {
 		t.Fatalf("transactions = %d, want 2", n)
 	}
+}
+
+func (h pushServer) sessionUser() (token, userID string) {
+	h.t.Helper()
+	userID = h.f.User(fixture.User{ID: uuid.NewString()})
+	h.f.DefaultOptions(userID)
+	token = "eco_ses_" + uuid.NewString()
+	exp := time.Now().UTC().Add(24 * time.Hour)
+	h.f.AccessToken(fixture.AccessToken{UserID: userID, Kind: "session", TokenHash: appuser.HashAccessToken(token), UserAgent: "idempotency-test", ExpiresAt: &exp})
+	return token, userID
+}
+
+func (h pushServer) count(query string, args ...any) int {
+	h.t.Helper()
+	var n int
+	if err := h.db.Raw.QueryRow(h.db.Rebind(query), args...).Scan(&n); err != nil {
+		h.t.Fatal(err)
+	}
+	return n
+}
+
+// An add whose answer was lost and is sent again with the same key is
+// refused, and the refusal names the device: new and kept ids alike.
+func TestAddChannelDeviceReplayReturnsTheDeviceId(t *testing.T) {
+	h := newPushServer(t, nil)
+	token, _ := h.sessionUser()
+	body := h.addBody(newPushSub(t, "https://fcm.googleapis.com/fcm/send/replay"), "iPhone")
+	key := newKey(t)
+	status, out, raw := h.do("POST", addDevicePath, token, key, body)
+	if status != http.StatusOK {
+		t.Fatalf("add: %d %s", status, raw)
+	}
+	id := addedDeviceID(t, out)
+	status, out, _ = h.do("POST", addDevicePath, token, key, body)
+	wantReplay(t, status, out)
+	if out["resourceId"] != id {
+		t.Fatalf("resourceId = %v, want %s", out["resourceId"], id)
+	}
+
+	kept := newKey(t)
+	status, out, raw = h.do("POST", addDevicePath, token, kept, body)
+	if status != http.StatusOK || addedDeviceID(t, out) != id {
+		t.Fatalf("same subscription again: %d %s, want ok with %s", status, raw, id)
+	}
+	status, out, _ = h.do("POST", addDevicePath, token, kept, body)
+	wantReplay(t, status, out)
+	if out["resourceId"] != id {
+		t.Fatalf("kept resourceId = %v, want %s", out["resourceId"], id)
+	}
+}
+
+func TestAddChannelDeviceTakenReplayNamesNoResource(t *testing.T) {
+	h := newPushServer(t, nil)
+	owner, _ := h.sessionUser()
+	other, _ := h.sessionUser()
+	sub := newPushSub(t, "https://fcm.googleapis.com/fcm/send/taken")
+	if status, _, raw := h.do("POST", addDevicePath, owner, newKey(t), h.addBody(sub, "Owner")); status != http.StatusOK {
+		t.Fatalf("owner add: %d %s", status, raw)
+	}
+	key := newKey(t)
+	status, out, raw := h.do("POST", addDevicePath, other, key, h.addBody(sub, "Other"))
+	data, _ := out["data"].(map[string]any)
+	if status != http.StatusOK || data["result"] != model.AddDeviceTaken {
+		t.Fatalf("other add: %d %s, want taken", status, raw)
+	}
+	status, out, _ = h.do("POST", addDevicePath, other, key, h.addBody(sub, "Other"))
+	wantReplay(t, status, out)
+	if _, ok := out["resourceId"]; ok {
+		t.Fatalf("taken replay names a resource: %v", out)
+	}
+}
+
+// failCommit fails the request's transaction right before COMMIT, after the
+// device row and the idempotency key were written inside it.
+type failCommit struct {
+	appnotification.DestinationRepository
+	t      *testing.T
+	tx     *backend.TxManager
+	userID string
+	armed  bool
+}
+
+var errForcedCommit = errors.New("forced commit failure")
+
+func (r *failCommit) InsertDestinationIfAbsent(ctx context.Context, d model.Destination) (bool, error) {
+	inserted, err := r.DestinationRepository.InsertDestinationIfAbsent(ctx, d)
+	if err != nil || !r.armed {
+		return inserted, err
+	}
+	r.armed = false
+	r.tx.BeforeCommit(ctx, "failCommit", func(ctx context.Context) error {
+		var devices, keys int
+		q := r.tx.Querier(ctx)
+		if err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM notification_destinations WHERE id = '"+d.ID.String()+"'").Scan(&devices); err != nil {
+			return err
+		}
+		if err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM idempotency_keys WHERE user_id = '"+r.userID+"'").Scan(&keys); err != nil {
+			return err
+		}
+		if devices != 1 || keys != 1 {
+			r.t.Errorf("inside the transaction: devices %d, keys %d, want both written", devices, keys)
+		}
+		return errForcedCommit
+	})
+	return inserted, nil
+}
+
+func TestAddChannelDeviceFailedCommitLeavesNothing(t *testing.T) {
+	var hook *failCommit
+	h := newPushServer(t, func(r appnotification.DestinationRepository) appnotification.DestinationRepository {
+		hook = &failCommit{DestinationRepository: r, t: t}
+		return hook
+	})
+	token, userID := h.sessionUser()
+	hook.tx, hook.userID, hook.armed = backend.NewTxManager(h.db.Raw), userID, true
+	body := h.addBody(newPushSub(t, "https://fcm.googleapis.com/fcm/send/commit"), "iPhone")
+	key := newKey(t)
+	status, _, raw := h.do("POST", addDevicePath, token, key, body)
+	if status != http.StatusInternalServerError {
+		t.Fatalf("status = %d: %s", status, raw)
+	}
+	if n := h.count("SELECT COUNT(*) FROM notification_destinations WHERE user_id = ?", userID); n != 0 {
+		t.Fatalf("devices = %d, want the rollback to remove it", n)
+	}
+	if n := h.count("SELECT COUNT(*) FROM idempotency_keys WHERE user_id = ?", userID); n != 0 {
+		t.Fatalf("keys = %d, want none", n)
+	}
+	status, out, raw := h.do("POST", addDevicePath, token, key, body)
+	if status != http.StatusOK {
+		t.Fatalf("retry: %d %s", status, raw)
+	}
+	addedDeviceID(t, out)
 }

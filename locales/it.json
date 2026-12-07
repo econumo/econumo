@@ -3108,7 +3108,9 @@
       "pairing_not_found": "Questa richiesta di collegamento è scaduta. Collega di nuovo Telegram.",
       "pairing_code_invalid": "Il codice non è corretto.",
       "not_found": "Questa notifica non esiste più.",
-      "channel_unsupported": "Questo canale di notifica non è supportato."
+      "channel_unsupported": "Questo canale di notifica non è supportato.",
+      "device_session_required": "Attivalo nell'app Econumo in cui hai effettuato l'accesso.",
+      "push_unavailable": "Le notifiche push non sono disponibili su questo server."
     }
   },
   "emails": {

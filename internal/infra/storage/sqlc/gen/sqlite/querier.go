@@ -50,6 +50,7 @@ type Querier interface {
 	CountFoldersByUser(ctx context.Context, userID string) (int64, error)
 	CountIdentitiesByUser(ctx context.Context, userID string) (int64, error)
 	CountLabelsByOwner(ctx context.Context, userID string) (int64, error)
+	CountNotificationDestinationsOfUser(ctx context.Context, arg CountNotificationDestinationsOfUserParams) (int64, error)
 	CountPayeesByOwner(ctx context.Context, userID string) (int64, error)
 	CountTagsByOwner(ctx context.Context, userID string) (int64, error)
 	DeleteAccessToken(ctx context.Context, id string) error
@@ -104,7 +105,9 @@ type Querier interface {
 	DeleteNotificationChallengesForAddress(ctx context.Context, arg DeleteNotificationChallengesForAddressParams) error
 	DeleteNotificationCursor(ctx context.Context, arg DeleteNotificationCursorParams) error
 	DeleteNotificationDestination(ctx context.Context, id string) error
+	DeleteNotificationDestinationOfUser(ctx context.Context, arg DeleteNotificationDestinationOfUserParams) error
 	DeleteNotificationDestinationsByUser(ctx context.Context, userID string) error
+	DeleteNotificationDestinationsOfUserProvider(ctx context.Context, arg DeleteNotificationDestinationsOfUserProviderParams) error
 	// A row already keyed by the transaction yields to the recurring row being
 	// rekeyed onto it: the recurring row carries the delivery and dismissal history.
 	DeleteNotificationRekeyConflict(ctx context.Context, arg DeleteNotificationRekeyConflictParams) error
@@ -361,6 +364,8 @@ type Querier interface {
 	// granted via accounts_access), ordered by sort key. The user id is repeated
 	// positionally -> two-field Params struct.
 	GetPayeeListView(ctx context.Context, arg GetPayeeListViewParams) ([]Payee, error)
+	// Every sender instance: a device keeps its endpoint across a key rotation.
+	GetPushDestinationByAddress(ctx context.Context, address string) (NotificationDestination, error)
 	GetRecurringTransactionByID(ctx context.Context, id string) (RecurringTransaction, error)
 	// Write-side queries for the tag module. The read-side query lives in
 	// tag_read.sql to keep the CQRS boundary visible (matching categories.sql vs
@@ -479,6 +484,9 @@ type Querier interface {
 	InsertNotification(ctx context.Context, arg InsertNotificationParams) error
 	InsertNotificationDelivery(ctx context.Context, arg InsertNotificationDeliveryParams) error
 	InsertNotificationDestination(ctx context.Context, arg InsertNotificationDestinationParams) error
+	// Another user's enrolment may take the address between the check and this
+	// insert: no row comes back then.
+	InsertNotificationDestinationIfAbsent(ctx context.Context, arg InsertNotificationDestinationIfAbsentParams) (string, error)
 	InsertNotificationVerification(ctx context.Context, arg InsertNotificationVerificationParams) error
 	// Same generation fence as InsertAccessTokenIfGeneration, for tokens minted
 	// by the MCP OAuth server; grant_id lets a grant revoke drop them all.
@@ -658,6 +666,7 @@ type Querier interface {
 	ListNotificationsByUserStates(ctx context.Context, arg ListNotificationsByUserStatesParams) ([]Notification, error)
 	ListOAuthClientGrants(ctx context.Context, clientID string) ([]OauthGrant, error)
 	ListOAuthClients(ctx context.Context) ([]OauthClient, error)
+	ListOldestNotificationDestinationIDs(ctx context.Context, arg ListOldestNotificationDestinationIDsParams) ([]string, error)
 	ListOpenImportSuggestionLinksByUser(ctx context.Context, userID string) ([]ImportSuggestionLink, error)
 	ListOpenImportSuggestionsByUser(ctx context.Context, userID string) ([]ImportSuggestion, error)
 	// ids is a JSON array of payee ids: one round trip whoever owns them.
@@ -804,7 +813,10 @@ type Querier interface {
 	ShareLockOAuthClient(ctx context.Context, id string) (string, error)
 	ShowGlobalCurrencies(ctx context.Context, userID string) error
 	SkipPendingDeliveriesForDestination(ctx context.Context, destinationID string) error
+	// Ownership is checked here, so a foreign or other-provider id skips nothing.
+	SkipPendingDeliveriesForUserDestination(ctx context.Context, arg SkipPendingDeliveriesForUserDestinationParams) error
 	SkipPendingDeliveriesForUserDestinations(ctx context.Context, userID string) error
+	SkipPendingDeliveriesForUserProvider(ctx context.Context, arg SkipPendingDeliveriesForUserProviderParams) error
 	// Currencies are never removed: accounts.currency_id and transactions.account_id
 	// both cascade, so a DELETE would destroy account and transaction history.
 	SoftDeleteCurrency(ctx context.Context, id string) error

@@ -3108,7 +3108,9 @@
       "pairing_not_found": "Este pedido de ligação expirou. Ligue o Telegram novamente.",
       "pairing_code_invalid": "O código está incorreto.",
       "not_found": "Esta notificação já não existe.",
-      "channel_unsupported": "Este canal de notificações não é suportado."
+      "channel_unsupported": "Este canal de notificações não é suportado.",
+      "device_session_required": "Ative isto na aplicação Econumo em que tem sessão iniciada.",
+      "push_unavailable": "As notificações push não estão disponíveis neste servidor."
     }
   },
   "emails": {

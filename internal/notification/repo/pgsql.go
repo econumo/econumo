@@ -262,3 +262,38 @@ func (pgsqlQuerier) DeleteNotificationCursor(ctx context.Context, db backend.DBT
 func (pgsqlQuerier) SkipPendingDeliveriesForUserDestinations(ctx context.Context, db backend.DBTX, v string) error {
 	return pgsqlgen.New(db).SkipPendingDeliveriesForUserDestinations(ctx, v)
 }
+
+func (pgsqlQuerier) GetPushDestinationByAddress(ctx context.Context, db backend.DBTX, address string) (sqlitegen.NotificationDestination, error) {
+	x, err := pgsqlgen.New(db).GetPushDestinationByAddress(ctx, address)
+	return sqlitegen.NotificationDestination(x), err
+}
+
+func (pgsqlQuerier) InsertNotificationDestinationIfAbsent(ctx context.Context, db backend.DBTX, p sqlitegen.InsertNotificationDestinationIfAbsentParams) (string, error) {
+	return pgsqlgen.New(db).InsertNotificationDestinationIfAbsent(ctx, pgsqlgen.InsertNotificationDestinationIfAbsentParams(p))
+}
+
+func (pgsqlQuerier) SkipPendingDeliveriesForUserDestination(ctx context.Context, db backend.DBTX, p sqlitegen.SkipPendingDeliveriesForUserDestinationParams) error {
+	return pgsqlgen.New(db).SkipPendingDeliveriesForUserDestination(ctx, pgsqlgen.SkipPendingDeliveriesForUserDestinationParams(p))
+}
+
+func (pgsqlQuerier) DeleteNotificationDestinationOfUser(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationDestinationOfUserParams) error {
+	return pgsqlgen.New(db).DeleteNotificationDestinationOfUser(ctx, pgsqlgen.DeleteNotificationDestinationOfUserParams(p))
+}
+
+func (pgsqlQuerier) SkipPendingDeliveriesForUserProvider(ctx context.Context, db backend.DBTX, p sqlitegen.SkipPendingDeliveriesForUserProviderParams) error {
+	return pgsqlgen.New(db).SkipPendingDeliveriesForUserProvider(ctx, pgsqlgen.SkipPendingDeliveriesForUserProviderParams(p))
+}
+
+func (pgsqlQuerier) DeleteNotificationDestinationsOfUserProvider(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationDestinationsOfUserProviderParams) error {
+	return pgsqlgen.New(db).DeleteNotificationDestinationsOfUserProvider(ctx, pgsqlgen.DeleteNotificationDestinationsOfUserProviderParams(p))
+}
+
+func (pgsqlQuerier) CountNotificationDestinationsOfUser(ctx context.Context, db backend.DBTX, p sqlitegen.CountNotificationDestinationsOfUserParams) (int64, error) {
+	return pgsqlgen.New(db).CountNotificationDestinationsOfUser(ctx, pgsqlgen.CountNotificationDestinationsOfUserParams(p))
+}
+
+func (pgsqlQuerier) ListOldestNotificationDestinationIDs(ctx context.Context, db backend.DBTX, p sqlitegen.ListOldestNotificationDestinationIDsParams) ([]string, error) {
+	return pgsqlgen.New(db).ListOldestNotificationDestinationIDs(ctx, pgsqlgen.ListOldestNotificationDestinationIDsParams{
+		UserID: p.UserID, Provider: p.Provider, ExceptID: p.ExceptID, N: int32(p.N),
+	})
+}

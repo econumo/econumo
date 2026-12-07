@@ -3108,7 +3108,9 @@
       "pairing_not_found": "Diese Verbindungsanfrage ist abgelaufen. Verbinden Sie Telegram erneut.",
       "pairing_code_invalid": "Der Code ist falsch.",
       "not_found": "Diese Benachrichtigung existiert nicht mehr.",
-      "channel_unsupported": "Dieser Benachrichtigungskanal wird nicht unterstützt."
+      "channel_unsupported": "Dieser Benachrichtigungskanal wird nicht unterstützt.",
+      "device_session_required": "Schalten Sie dies in der Econumo-App ein, in der Sie angemeldet sind.",
+      "push_unavailable": "Push-Benachrichtigungen sind auf diesem Server nicht verfügbar."
     }
   },
   "emails": {

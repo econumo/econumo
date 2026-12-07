@@ -167,6 +167,90 @@ func (r *DestinationRepo) RemoveDestination(ctx context.Context, id vo.Id) error
 	})
 }
 
+func (r *DestinationRepo) PushDestinationByAddress(ctx context.Context, address string) (*model.Destination, error) {
+	return optionalDestination(r.q.GetPushDestinationByAddress(ctx, r.db(ctx), address))
+}
+
+func (r *DestinationRepo) InsertDestinationIfAbsent(ctx context.Context, d model.Destination) (bool, error) {
+	data, err := encodeDestinationData(d.Data)
+	if err != nil {
+		return false, err
+	}
+	_, err = r.q.InsertNotificationDestinationIfAbsent(ctx, r.db(ctx), sqlitegen.InsertNotificationDestinationIfAbsentParams{
+		ID:               d.ID.String(),
+		UserID:           d.UserID.String(),
+		Provider:         d.Provider,
+		Address:          d.Address,
+		SenderInstanceID: d.SenderInstanceID,
+		DisplayName:      d.DisplayName,
+		Data:             data,
+		ConnectedAt:      d.ConnectedAt,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (r *DestinationRepo) RemoveDestinationOfUser(ctx context.Context, userID vo.Id, provider string, id vo.Id) error {
+	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		db := r.db(ctx)
+		if err := r.q.SkipPendingDeliveriesForUserDestination(ctx, db, sqlitegen.SkipPendingDeliveriesForUserDestinationParams{
+			ID: id.String(), UserID: userID.String(), Provider: provider,
+		}); err != nil {
+			return err
+		}
+		return r.q.DeleteNotificationDestinationOfUser(ctx, db, sqlitegen.DeleteNotificationDestinationOfUserParams{
+			ID: id.String(), UserID: userID.String(), Provider: provider,
+		})
+	})
+}
+
+func (r *DestinationRepo) RemoveDestinationsOfUser(ctx context.Context, userID vo.Id, provider string) error {
+	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		db := r.db(ctx)
+		if err := r.q.SkipPendingDeliveriesForUserProvider(ctx, db, sqlitegen.SkipPendingDeliveriesForUserProviderParams{
+			UserID: userID.String(), Provider: provider,
+		}); err != nil {
+			return err
+		}
+		return r.q.DeleteNotificationDestinationsOfUserProvider(ctx, db, sqlitegen.DeleteNotificationDestinationsOfUserProviderParams{
+			UserID: userID.String(), Provider: provider,
+		})
+	})
+}
+
+func (r *DestinationRepo) CountDestinations(ctx context.Context, userID vo.Id, provider string) (int, error) {
+	n, err := r.q.CountNotificationDestinationsOfUser(ctx, r.db(ctx), sqlitegen.CountNotificationDestinationsOfUserParams{
+		UserID: userID.String(), Provider: provider,
+	})
+	return int(n), err
+}
+
+func (r *DestinationRepo) OldestDestinations(ctx context.Context, userID vo.Id, provider string, except vo.Id, n int) ([]vo.Id, error) {
+	if n <= 0 {
+		return nil, nil
+	}
+	rows, err := r.q.ListOldestNotificationDestinationIDs(ctx, r.db(ctx), sqlitegen.ListOldestNotificationDestinationIDsParams{
+		UserID: userID.String(), Provider: provider, ExceptID: except.String(), N: int64(n),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]vo.Id, 0, len(rows))
+	for _, row := range rows {
+		id, err := vo.ParseId(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
 func (r *DestinationRepo) remove(ctx context.Context, db backend.DBTX, id string) error {
 	if err := r.q.SkipPendingDeliveriesForDestination(ctx, db, id); err != nil {
 		return err
