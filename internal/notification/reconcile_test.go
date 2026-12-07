@@ -659,3 +659,27 @@ func TestReconcile_InboxOffStillPromotesAndDelivers(t *testing.T) {
 		t.Fatalf("deliveries = %+v", ds)
 	}
 }
+
+func TestReconcile_RekeyBetweenReadAndWriteIsLeftForNextPass(t *testing.T) {
+	h := newHarness(t, "America/Vancouver")
+	h.addTx(model.TransactionTypeIncome, "50", date(2026, 12, 1), date(2026, 12, 1))
+	tpl := &model.RecurringTransaction{
+		ID: vo.NewId(), UserID: h.user, Type: model.TransactionTypeExpense, AccountID: h.account,
+		Amount: "80", Schedule: model.RecurringScheduleMonthly, NextPaymentAt: date(2026, 12, 7), ScheduledDay: 7,
+	}
+	h.facts.templates[h.account] = []*model.RecurringTransaction{tpl}
+	h.link()
+	n := h.promote()
+
+	posted := h.addTx(model.TransactionTypeExpense, "90", date(2026, 12, 6), h.at(2026, 12, 5, 10, 30))
+	fence := func(ctx context.Context) error {
+		return h.svc.RecurringPosted(ctx, tpl.ID, tpl.NextPaymentAt, posted)
+	}
+	if err := h.svc.ReconcileUser(h.ctx, h.user, h.at(2026, 12, 5, 11, 5), fence); err != nil {
+		t.Fatal(err)
+	}
+	got := h.state(model.NotificationActive)
+	if got.ID != n.ID || got.PaymentKind != model.PaymentKindTransaction || !got.PaymentID.Equal(posted) {
+		t.Fatalf("row = %+v", got)
+	}
+}

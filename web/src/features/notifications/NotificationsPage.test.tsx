@@ -451,14 +451,14 @@ it('an expired pairing on confirm leaves the server notice above Connect', async
   expect(screen.queryByText(expired)).not.toBeInTheDocument()
 })
 
-it('drops an expired pairing back to Connect at its expiry time', async () => {
+it('drops a pairing back to Connect ten minutes after it appeared', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   onTestFinished(() => { vi.useRealTimers() })
   current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(30_000) } })
   renderPage()
   await screen.findByRole('textbox', { name: 'Code' })
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(31_000)
+    await vi.advanceTimersByTimeAsync(10 * 60_000 + 1_000)
   })
   expect(screen.queryByRole('textbox', { name: 'Code' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
@@ -482,7 +482,7 @@ it('Connect after a locally expired pairing waits for the new pairing', async ()
   renderPage()
   await screen.findByRole('textbox', { name: 'Code' })
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(31_000)
+    await vi.advanceTimersByTimeAsync(10 * 60_000 + 1_000)
   })
   await user.click(screen.getByRole('button', { name: 'Connect Telegram' }))
   await screen.findByRole('link', { name: 'Open Telegram' })
@@ -623,23 +623,23 @@ it('two quick changes each build on the one before', async () => {
   ])
 })
 
-it('the deep link is offered until the expiry the server gave it', async () => {
+it('the deep link is offered for ten minutes measured on this device', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   onTestFinished(() => { vi.useRealTimers() })
   current = settings({ available: true })
   server.use(
-    http.post('*/api/v1/notification/start-channel-link', () => ok({ provider: 'telegram', url: 'https://t.me/b?start=s', expiresAt: utcIn(3 * 60_000) })),
+    http.post('*/api/v1/notification/start-channel-link', () => ok({ provider: 'telegram', url: 'https://t.me/b?start=s', expiresAt: utcIn(10 * 60_000) })),
   )
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   renderPage()
   await user.click(await screen.findByRole('button', { name: 'Connect Telegram' }))
   await screen.findByRole('link', { name: 'Open Telegram' })
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(150_000)
+    await vi.advanceTimersByTimeAsync(9 * 60_000)
   })
   expect(screen.getByRole('link', { name: 'Open Telegram' })).toBeInTheDocument()
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(40_000)
+    await vi.advanceTimersByTimeAsync(70_000)
   })
   expect(screen.queryByRole('link', { name: 'Open Telegram' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
@@ -666,4 +666,31 @@ it('shows no Inbox row when the server lists none', async () => {
   renderPage()
   expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
   expect(screen.queryByRole('switch', { name: 'Inbox' })).not.toBeInTheDocument()
+})
+
+it('keeps the link and the code entry while the device clock runs 30 minutes ahead of the server', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  onTestFinished(() => { vi.useRealTimers() })
+  current = settings({ available: true })
+  server.use(
+    http.post('*/api/v1/notification/start-channel-link', () => ok({ provider: 'telegram', url: 'https://t.me/b?start=f', expiresAt: utcIn(600_000 - 30 * 60_000) })),
+  )
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: 'Connect Telegram' }))
+  await screen.findByRole('link', { name: 'Open Telegram' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000)
+  })
+  expect(screen.getByRole('link', { name: 'Open Telegram' })).toBeInTheDocument()
+
+  current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000 - 30 * 60_000) } })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000)
+  })
+  expect(await screen.findByRole('textbox', { name: 'Code' })).toBeInTheDocument()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000)
+  })
+  expect(screen.getByRole('textbox', { name: 'Code' })).toBeInTheDocument()
 })

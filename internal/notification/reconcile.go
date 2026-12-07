@@ -98,13 +98,22 @@ func (s *Service) UsersToReconcile(ctx context.Context) ([]vo.Id, error) {
 func (s *Service) ReconcileUser(ctx context.Context, userID vo.Id, now time.Time, fence func(ctx context.Context) error) error {
 	var view recipientView
 	var inputs []ProjectionInput
+	var snapshotRows []*model.Notification
 	err := s.tx.WithReadSnapshot(ctx, func(ctx context.Context) error {
 		var rerr error
 		view, inputs, rerr = s.readInputs(ctx, userID, now, nil)
+		if rerr != nil {
+			return rerr
+		}
+		snapshotRows, rerr = s.repo.ListForUser(ctx, userID)
 		return rerr
 	})
 	if err != nil {
 		return err
+	}
+	rowsAtRead := make(map[string]identity, len(snapshotRows))
+	for _, r := range snapshotRows {
+		rowsAtRead[r.ID.String()] = identityOf(r)
 	}
 
 	found := map[identity]uncoveredOn{}
@@ -124,7 +133,7 @@ func (s *Service) ReconcileUser(ctx context.Context, userID vo.Id, now time.Time
 		if err := fence(ctx); err != nil {
 			return err
 		}
-		return s.apply(ctx, userID, now, view, found, order)
+		return s.apply(ctx, userID, now, view, found, order, rowsAtRead)
 	})
 }
 
@@ -270,7 +279,7 @@ func setFacts(n *model.Notification, found uncoveredOn, now time.Time) bool {
 // apply runs inside the fenced write transaction. Each row about to change is
 // locked and re-read first: Save rewrites every column, so a dismiss or a
 // posting rekey committed since the list must not be overwritten.
-func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view recipientView, found map[identity]uncoveredOn, order []identity) error {
+func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view recipientView, found map[identity]uncoveredOn, order []identity, rowsAtRead map[string]identity) error {
 	rows, err := s.repo.ListForUser(ctx, userID)
 	if err != nil {
 		return err
@@ -278,6 +287,12 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 	seen := map[identity]bool{}
 	for _, listed := range rows {
 		seen[identityOf(listed)] = true
+		if was, ok := rowsAtRead[listed.ID.String()]; ok && was != identityOf(listed) {
+			// Rekeyed since the projection was read: it knows nothing of the
+			// new identity, and the old one must not get a fresh candidate.
+			seen[was] = true
+			continue
+		}
 		f, ok := found[identityOf(listed)]
 		if decide(listed, f, ok, now, view) == keep {
 			continue
@@ -293,7 +308,10 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 		if err != nil {
 			return err
 		}
-		seen[identityOf(n)] = true
+		if identityOf(n) != identityOf(listed) {
+			seen[identityOf(n)] = true
+			continue
+		}
 		f, ok = found[identityOf(n)]
 		switch decide(n, f, ok, now, view) {
 		case deleteCandidate:

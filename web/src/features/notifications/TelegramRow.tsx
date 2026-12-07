@@ -6,7 +6,6 @@ import { Input } from '@/components/ui/input'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
-import { parseUtcDateTime } from '@/lib/datetime'
 import type { ChannelPendingLinkDto, TelegramChannelDto } from '@/api/dto/notification'
 import { channelOf, useCancelChannelLink, useConfirmChannelLink, useDisconnectChannel, useNotificationSettings, useStartChannelLink } from './queries'
 
@@ -18,6 +17,8 @@ const PENDING_POLL_MS = 5_000
 // the server is still reaching the bot (restart, new token, 409): Connect and Reconnect needed are not settled
 const CHECKING_POLL_MS = 10_000
 const CODE_LENGTH = 6
+// the server's lifetime of a link code and of a pairing
+const CODE_LIFETIME_MS = 10 * 60_000
 
 const rowClass = 'flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-3.5'
 
@@ -130,7 +131,6 @@ export function TelegramRow() {
   const telegram = channelOf(data, PROVIDER)
   const active = telegram ? isActive(telegram) : false
   const pendingId = telegram?.pending?.id
-  const pendingExpiresAt = telegram?.pending?.expiresAt
   const livePendingId = pendingId && pendingId !== expiredPairingId ? pendingId : null
   // a pairing or a link replaces the wait: the deep link was used (or another device finished)
   useEffect(() => {
@@ -138,13 +138,13 @@ export function TelegramRow() {
   }, [livePendingId, active])
 
   useEffect(() => {
-    if (!pendingId || !pendingExpiresAt) return
+    if (!pendingId) return
     const timer = window.setTimeout(() => {
       setExpiredPairingId(pendingId)
       setFailure({ pairingId: pendingId, message: t('errors.notification.pairing_not_found') })
-    }, Math.max(0, parseUtcDateTime(pendingExpiresAt).getTime() - Date.now()))
+    }, CODE_LIFETIME_MS)
     return () => window.clearTimeout(timer)
-  }, [pendingId, pendingExpiresAt, t])
+  }, [pendingId, t])
 
   if (!telegram) return null
   const pending = telegram.pending && telegram.pending.id !== expiredPairingId ? telegram.pending : null
@@ -155,9 +155,10 @@ export function TelegramRow() {
   const connect = () => {
     setFailure(null)
     startLink.mutate(PROVIDER, {
-      // the server's expiry, so a slow response does not outlive the code
-      onSuccess: ({ url, expiresAt }) => {
-        if (url) setLink({ url, until: parseUtcDateTime(expiresAt).getTime() })
+      // measured on this device from the response: the server's expiry is UTC
+      // and a skewed device clock would hide a valid link at once
+      onSuccess: ({ url }) => {
+        if (url) setLink({ url, until: Date.now() + CODE_LIFETIME_MS })
       },
     })
   }
