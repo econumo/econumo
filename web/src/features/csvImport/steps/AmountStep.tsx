@@ -17,13 +17,15 @@ import { hasGuess, missingAnswer, type StepBodyProps } from '../wizard'
 type Amount = WizardAnswers['amount']
 
 type Sample = { value: string; row: PreparedRow | null }
-type SignSamples = { negative: Sample | null; positive: Sample | null }
+// anyNegative looks at every readable amount, skipped rows included: the all-positive hint is about the file, not the rows that survive
+type SignSamples = { negative: Sample | null; positive: Sample | null; anyNegative: boolean }
 
 // the first negative and positive value of the chosen column, as absolute decimals with the row each came from (its account sets the currency).
 // Rows that will be imported come first: a skipped row's amount would illustrate nothing; they only stand in when no row is importable.
 function signSamples(file: ParsedFile, amount: Amount, rows: PreparedRow[]): SignSamples {
-  const samples: SignSamples = { negative: null, positive: null }
+  const samples: SignSamples = { negative: null, positive: null, anyNegative: false }
   if (amount.mode !== 'single' || amount.column === null) return samples
+  samples.anyNegative = columnValues(file, amount.column).some((cell) => parseAmountCell(cell, amount.sep)?.startsWith('-') && /[1-9]/.test(parseAmountCell(cell, amount.sep) ?? ''))
   const byFileRow = new Map(rows.map((row) => [row.fileRow, row]))
   const scan = (accept: (row: PreparedRow | null) => boolean) => {
     for (const [i, cells] of file.rows.entries()) {
@@ -247,7 +249,7 @@ function SignQuestion({ id, samples, flip, accountView, onChange }: { id: string
           )
         })}
       </RadioGroup>
-      {negative === null && !flip ? <div className="text-xs text-muted-foreground">{t(key('sign_all_positive'))}</div> : null}
+      {!samples.anyNegative && !flip ? <div className="text-xs text-muted-foreground">{t(key('sign_all_positive'))}</div> : null}
       <div className="text-sm" aria-live="polite">
         {t(key('sign_result'))}{' '}
         {imported.map((item, index) => (

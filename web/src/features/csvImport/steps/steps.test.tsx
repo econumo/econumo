@@ -437,6 +437,11 @@ it('examples come from rows that will be imported, not from skipped ones', () =>
   expect(screen.getByText(/Will import as:/)).toHaveTextContent('Will import as: −5.00 spending · +7.00 income')
 })
 
+it('the all-positive hint looks at skipped rows too', () => {
+  render(<StepHarness text={'Date,Amount\nsoon,-99.00\n2026-01-02,5.00\n'} Step={AmountStep} roles={{ date: 'Date', amount: 'Amount' }} onSet={vi.fn()} />)
+  expect(screen.queryByText(/All amounts in your file are positive/)).not.toBeInTheDocument()
+})
+
 it('long amounts keep every digit in the examples', () => {
   render(<StepHarness text={'Date,Amount\n2026-01-02,-12345678901234567.89\n2026-01-03,1.00\n'} Step={AmountStep} roles={{ amount: 'Amount' }} onSet={vi.fn()} />)
   expect(screen.getByRole('radio', { name: /With a minus/ })).toHaveAccessibleName(/−12,345,678,901,234,567\.89 is spending/)
