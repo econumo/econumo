@@ -14,6 +14,8 @@ window.econumoConfig = {
   INSTANCE_ID: '',
   BILLING_URL: '',
   MCP_URL: '',
+  APPS: false,
+  APPS_USER_INSTALL: false,
   AI_ENABLED: false,
   AI_DECISIONS_ENABLED: false,
   IMPORT_SIMPLEFIN: false,

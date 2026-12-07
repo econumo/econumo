@@ -8,6 +8,7 @@ import { queryClient } from '@/app/queryClient'
 import { queryKeys } from '@/app/queryKeys'
 import { navigateTo } from '@/app/routerRef'
 import { resetAnalyticsIdentity } from '@/lib/analytics'
+import { endAppsSession } from '@/features/apps/queries'
 
 export const api = axios.create()
 
@@ -24,6 +25,15 @@ export function writeConfig(opts?: WriteOptions): AxiosRequestConfig {
   }
 }
 
+// A code request is not a retried write: a replay must return a code, not 409,
+// and a key per call would only fill idempotency_keys.
+export const NO_IDEMPOTENCY_KEY_PATHS: readonly string[] = ['/api/v1/authserver/issue-app-code']
+
+function wantsIdempotencyKey(url: string | undefined): boolean {
+  const path = url ?? ''
+  return !NO_IDEMPOTENCY_KEY_PATHS.some((p) => path.endsWith(p))
+}
+
 api.interceptors.request.use((config) => {
   config.headers.Accept = 'application/json'
   const token = getToken()
@@ -32,7 +42,7 @@ api.interceptors.request.use((config) => {
   }
   config.headers['Accept-Language'] = locale()
   config.headers['X-Timezone'] = Intl.DateTimeFormat().resolvedOptions().timeZone
-  if (config.method === 'post' && !config.headers.has('Idempotency-Key')) {
+  if (config.method === 'post' && !config.headers.has('Idempotency-Key') && wantsIdempotencyKey(config.url)) {
     config.headers.set('Idempotency-Key', uuidv7())
   }
   return config
@@ -60,6 +70,7 @@ api.interceptors.response.use(
       // analytics module state would otherwise survive and misattribute the
       // next person's login/register events on a shared browser.
       resetAnalyticsIdentity()
+      endAppsSession(queryClient)
       navigateTo('/login?reason=expired')
     }
     if (status === 402) {

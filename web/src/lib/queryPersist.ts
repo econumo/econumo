@@ -10,7 +10,8 @@ import { resetRevisions, seedRevisions } from '@/features/transactions/revisionT
 import { clearTransactionDraft } from '@/features/transactions/transactionDraft'
 import { assemble, hasRevisions } from '@/features/transactions/sync'
 import { CACHE_MAX_AGE_MS } from './appQueryClient'
-import { getSessionUserId, hasToken } from './storage'
+import { persistedAppsEpoch, trimPersistedApps } from '@/features/apps/persist'
+import { getSessionUserId, getToken, hasToken } from './storage'
 import { forgetKey } from './importCrypto'
 import { clearTransactions, deleteBuckets, putSnapshot, storeBuster, storeEpoch, tryLoadStored, type StoredTransactions } from './transactionStore'
 
@@ -105,6 +106,26 @@ function sessionOwner(): string | null {
   return hasToken() ? getSessionUserId() : null
 }
 
+interface QueuedSession {
+  token: string | null
+  appsEpoch: number
+}
+
+// Both writes are throttled, so the session a snapshot was queued under is
+// checked again when it is written: a list queued before a sign-out or a user
+// switch must not land afterwards.
+const queuedSessions = new WeakMap<PersistedClient, QueuedSession>()
+
+function queueSession(client: PersistedClient): void {
+  queuedSessions.set(client, { token: getToken(), appsEpoch: persistedAppsEpoch() })
+}
+
+function fencedForWrite(client: PersistedClient): PersistedClient {
+  const queued = queuedSessions.get(client)
+  const queuedToken = queued && queued.appsEpoch === persistedAppsEpoch() ? queued.token : null
+  return trimPersistedApps(client, { queuedToken, currentToken: getToken() })
+}
+
 function withTransactionRestore(inner: Persister, maxAge: number, buster: string, throttleTime: number): Persister {
   // The IndexedDB copy is written at most once per throttleTime: the provider
   // hands over a snapshot on every cache change.
@@ -116,11 +137,12 @@ function withTransactionRestore(inner: Persister, maxAge: number, buster: string
     latest = null
     const owner = sessionOwner()
     if (client && owner) {
-      void putSnapshot(owner, client, storeEpoch())
+      void putSnapshot(owner, fencedForWrite(client), storeEpoch())
     }
   }
   return {
     persistClient: (client) => {
+      queueSession(client)
       latest = client
       timer ??= setTimeout(copyToStore, throttleTime)
       return inner.persistClient(client)
@@ -181,7 +203,12 @@ export function createPersistOptions({ throttleTime = 1000 }: { throttleTime?: n
   const buster = storeBuster()
   return {
     persister: withTransactionRestore(
-      createSyncStoragePersister({ storage: window.localStorage, key: QUERY_CACHE_KEY, throttleTime }),
+      createSyncStoragePersister({
+        storage: window.localStorage,
+        key: QUERY_CACHE_KEY,
+        throttleTime,
+        serialize: (client) => JSON.stringify(fencedForWrite(client)),
+      }),
       CACHE_MAX_AGE_MS,
       buster,
       throttleTime,

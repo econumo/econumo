@@ -39,6 +39,7 @@ export const queryKeys = {
   importLocalKey: ['importLocalKey'] as const,
   notificationSettings: ['notificationSettings'] as const,
   notifications: ['notifications'] as const,
+  apps: ['apps'] as const,
 }
 
 export const TEN_MINUTES = 10 * 60_000

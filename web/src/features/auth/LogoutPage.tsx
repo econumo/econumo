@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router'
 import { logout } from '@/api/user'
+import { queryClient } from '@/app/queryClient'
+import { endAppsSession } from '@/features/apps/queries'
 import { clearPendingWrites } from '@/features/pendingWrites/store'
 import { resetAnalyticsIdentity } from '@/lib/analytics'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -32,6 +34,7 @@ export function LogoutPage() {
     started.current = true
     const signOutLocally = () => {
       removeToken()
+      endAppsSession(queryClient)
       if (!keepAppLock) {
         clearConfig()
       }

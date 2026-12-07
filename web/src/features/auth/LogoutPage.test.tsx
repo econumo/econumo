@@ -12,6 +12,8 @@ import { addChange } from '@/features/pendingWrites/queue'
 import { loadPendingWrites, mutate, resetPendingWritesForTests } from '@/features/pendingWrites/store'
 import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY } from '@/features/appLock/keys'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { queryClient } from '@/app/queryClient'
+import { setLauncherOverride, useLauncherOverrides } from '@/features/apps/launcherStore'
 import { LogoutPage } from './LogoutPage'
 
 // Tracks real call order (not just "was called") so a refactor that moves
@@ -95,6 +97,17 @@ it('calls logout, purges the token and redirects to /login', async () => {
   // identity reset has to land strictly between the tracked event and the
   // token removal that follows it.
   expect(order).toEqual(['trackEvent', 'resetAnalyticsIdentity', 'removeToken'])
+})
+
+it('ends the apps session: the apps queries and launcher overrides are gone', async () => {
+  server.use(http.post('*/api/v1/user/logout-user', () => HttpResponse.json({ success: true, message: '', data: {} })))
+  setToken('tok')
+  queryClient.setQueryData(['apps'], [{ id: 'a1' }])
+  setLauncherOverride('a1', '3 new')
+  renderPage()
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
+  expect(queryClient.getQueryCache().findAll({ queryKey: ['apps'] })).toEqual([])
+  expect(useLauncherOverrides.getState().texts).toEqual({})
 })
 
 it('still redirects to /login when IndexedDB never answers', async () => {

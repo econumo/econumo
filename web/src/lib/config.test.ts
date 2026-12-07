@@ -1,4 +1,4 @@
-import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable } from './config'
+import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, appsAvailable, appsIssuer, isAppInstallByAddressEnabled } from './config'
 
 beforeEach(() => {
   localStorage.clear()
@@ -159,5 +159,38 @@ describe('desktop keys', () => {
     window.econumoConfig = { DESKTOP_MCP_URL: 'http://127.0.0.1:8181/mcp', DESKTOP_EXECUTABLE: '/Applications/Econumo.app/x' }
     expect(desktopMcpUrl()).toBe('http://127.0.0.1:8181/mcp')
     expect(desktopExecutable()).toBe('/Applications/Econumo.app/x')
+  })
+})
+
+describe('apps', () => {
+  it('appsAvailable needs APPS and an MCP_URL for this backend', () => {
+    window.econumoConfig = { APPS: true, MCP_URL: 'https://m.test/mcp' }
+    expect(appsAvailable()).toBe(true)
+    window.econumoConfig = { APPS: false, MCP_URL: 'https://m.test/mcp' }
+    expect(appsAvailable()).toBe(false)
+    window.econumoConfig = { APPS: true, MCP_URL: '' }
+    expect(appsAvailable()).toBe(false)
+    window.econumoConfig = { ALLOW_CUSTOM_API: true, APPS: true, MCP_URL: 'https://m.test/mcp' }
+    selfHosted(true)
+    backendHost('https://other.example.test')
+    expect(appsAvailable()).toBe(false)
+  })
+
+  it('appsIssuer is the origin of MCP_URL', () => {
+    window.econumoConfig = { APPS: true, MCP_URL: 'https://m.test/mcp' }
+    expect(appsIssuer()).toBe('https://m.test')
+    window.econumoConfig = { APPS: false, MCP_URL: 'https://m.test/mcp' }
+    expect(appsIssuer()).toBe('')
+  })
+
+  it('install by address needs APPS_USER_INSTALL too', () => {
+    window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: 'https://m.test/mcp' }
+    expect(isAppInstallByAddressEnabled()).toBe(true)
+    window.econumoConfig = { APPS: true, APPS_USER_INSTALL: false, MCP_URL: 'https://m.test/mcp' }
+    expect(isAppInstallByAddressEnabled()).toBe(false)
+    window.econumoConfig = { APPS: false, APPS_USER_INSTALL: true, MCP_URL: 'https://m.test/mcp' }
+    expect(isAppInstallByAddressEnabled()).toBe(false)
+    window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: '' }
+    expect(isAppInstallByAddressEnabled()).toBe(false)
   })
 })

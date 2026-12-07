@@ -21,6 +21,8 @@ export interface EconumoConfig {
   PRODUCT_ANALYTICS?: boolean
   BILLING_URL?: string
   MCP_URL?: string
+  APPS?: boolean
+  APPS_USER_INSTALL?: boolean
   APP_MODE?: 'server' | 'desktop'
   IMPORT_APPLE_WALLET?: boolean
   DESKTOP_MCP_URL?: string
@@ -175,6 +177,28 @@ export function mcpUrl(): string {
   } catch {
     return ''
   }
+}
+
+// Apps need the OAuth server of the backend this tab talks to, so a tab
+// pointed at another backend has none, as for Connected apps.
+export function appsAvailable(): boolean {
+  return window.econumoConfig?.APPS === true && mcpUrl() !== ''
+}
+
+// MCP_URL is the issuer plus /mcp.
+export function appsIssuer(): string {
+  if (!appsAvailable()) {
+    return ''
+  }
+  try {
+    return new URL(mcpUrl()).origin
+  } catch {
+    return ''
+  }
+}
+
+export function isAppInstallByAddressEnabled(): boolean {
+  return appsAvailable() && window.econumoConfig?.APPS_USER_INSTALL === true
 }
 
 export function isAiEnabled(): boolean {

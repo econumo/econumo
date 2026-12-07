@@ -2,6 +2,7 @@ import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-q
 import * as userApi from '@/api/user'
 import type { UserLoginItemDto } from '@/api/dto/user'
 import { refreshAuthMethodFlags } from '@/api/oauth'
+import { endAppsSession } from '@/features/apps/queries'
 import { clearPersistedQueryCache } from '@/lib/queryPersist'
 import { primeSessionAnalytics } from '@/lib/sessionAnalytics'
 import { setToken } from '@/lib/storage'
@@ -21,6 +22,7 @@ export async function startSession(queryClient: QueryClient, session: UserLoginI
   // finances nor the ones still in memory (no reload since a 401 sent the
   // previous user here) may reach them. Same order as the oauth exchange.
   await queryClient.cancelQueries()
+  endAppsSession(queryClient)
   await clearPersistedQueryCache()
   queryClient.clear()
   setToken(session.token, session.user.id)

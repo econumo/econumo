@@ -1,0 +1,93 @@
+import { hashKey } from '@tanstack/react-query'
+import type { PersistedClient } from '@tanstack/react-query-persist-client'
+import type { AppDto } from '@/api/dto/apps'
+import { PERSISTED_LOGOS_BUDGET_CHARS, PERSISTED_LOGO_MAX_CHARS, trimPersistedApps } from './persist'
+
+const session = { queuedToken: 't1', currentToken: 't1' }
+
+function logo(chars: number): string {
+  const prefix = 'data:image/png;base64,'
+  return prefix + 'A'.repeat(chars - prefix.length)
+}
+
+function app(i: number, logoChars: number): AppDto {
+  return {
+    id: `a${i}`, name: `App ${i}`, description: '', logo: logo(logoChars), icon: 'apps', origin: `https://a${i}.example.test`,
+    page: '/', settings: '', website: '', access: 'read', notifications: false, launcherText: '',
+    isGlobal: false, isInstalled: true, isApproved: true,
+  }
+}
+
+function client(apps: AppDto[]): PersistedClient {
+  const query = (key: readonly unknown[], data: unknown) => ({
+    queryKey: key, queryHash: hashKey(key), state: { data, status: 'success' },
+  })
+  return {
+    buster: 'b', timestamp: 1,
+    clientState: {
+      mutations: [],
+      queries: [query(['accounts'], [{ id: 'acc' }]), query(['apps'], apps), query(['user'], { id: 'u1' })],
+    },
+  } as unknown as PersistedClient
+}
+
+const appsOf = (c: PersistedClient) => c.clientState.queries.find((q) => q.queryKey[0] === 'apps')?.state.data as AppDto[] | undefined
+
+test('keeps small logos in list order within the budget', () => {
+  const apps = Array.from({ length: 10 }, (_, i) => app(i, 4096))
+  expect(appsOf(trimPersistedApps(client(apps), session))!.map((a) => a.logo)).toEqual(apps.map((a) => a.logo))
+})
+
+test('drops a logo larger than PERSISTED_LOGO_MAX_CHARS', () => {
+  const apps = [app(0, 87_000), app(1, PERSISTED_LOGO_MAX_CHARS), app(2, PERSISTED_LOGO_MAX_CHARS + 1)]
+  const kept = appsOf(trimPersistedApps(client(apps), session))!
+  expect(kept.map((a) => a.logo.length)).toEqual([0, PERSISTED_LOGO_MAX_CHARS, 0])
+  expect(kept.map((a) => a.name)).toEqual(['App 0', 'App 1', 'App 2'])
+})
+
+test('fifty 16 KB logos stay under the budget', () => {
+  const apps = Array.from({ length: 50 }, (_, i) => app(i, PERSISTED_LOGO_MAX_CHARS))
+  const kept = appsOf(trimPersistedApps(client(apps), session))!
+  const total = kept.reduce((sum, a) => sum + a.logo.length, 0)
+  expect(total).toBeLessThanOrEqual(PERSISTED_LOGOS_BUDGET_CHARS)
+  expect(kept.slice(0, 8).every((a) => a.logo.length === PERSISTED_LOGO_MAX_CHARS)).toBe(true)
+  expect(kept.slice(8).every((a) => a.logo === '')).toBe(true)
+})
+
+test('a small logo after the budget ran out of room for a large one is still kept', () => {
+  const apps = [...Array.from({ length: 7 }, (_, i) => app(i, PERSISTED_LOGO_MAX_CHARS)), app(7, 16_000), app(8, 16_384), app(9, 300)]
+  const kept = appsOf(trimPersistedApps(client(apps), session))!
+  expect(kept.map((a) => a.logo.length).slice(7)).toEqual([16_000, 0, 300])
+})
+
+test('leaves every other query and the in-memory list untouched', () => {
+  const apps = [app(0, 87_000), app(1, 100)]
+  const input = client(apps)
+  const before = JSON.stringify(input)
+  const out = trimPersistedApps(input, session)
+  expect(JSON.stringify(input)).toBe(before)
+  expect(apps[0].logo.length).toBe(87_000)
+  expect(out).not.toBe(input)
+  const [accounts, outApps, user] = out.clientState.queries
+  expect(accounts).toBe(input.clientState.queries[0])
+  expect(user).toBe(input.clientState.queries[2])
+  expect(outApps).not.toBe(input.clientState.queries[1])
+})
+
+test('drops the apps query without a token or when the snapshot was queued under another one', () => {
+  const input = client([app(0, 100)])
+  for (const s of [
+    { queuedToken: 't1', currentToken: null },
+    { queuedToken: null, currentToken: null },
+    { queuedToken: 't1', currentToken: 't2' },
+    { queuedToken: null, currentToken: 't1' },
+  ]) {
+    const out = trimPersistedApps(input, s)
+    expect(out.clientState.queries.map((q) => q.queryKey[0])).toEqual(['accounts', 'user'])
+  }
+})
+
+test('a snapshot without the apps query comes back as it was', () => {
+  const input = { buster: 'b', timestamp: 1, clientState: { mutations: [], queries: [] } } as PersistedClient
+  expect(trimPersistedApps(input, session)).toBe(input)
+})

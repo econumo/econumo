@@ -10,6 +10,8 @@ import { resetDbForTests } from './db'
 import { rememberedEmail } from './config'
 import { createKey, loadStoredKey } from './importCrypto'
 import { QUERY_CACHE_KEY, clearPersistedQueryCache, createPersistOptions } from './queryPersist'
+import { removeToken } from './storage'
+import { endAppsSession } from '@/features/apps/queries'
 import { STORE_TIMEOUT_MS, loadBuckets, putBuckets, putSnapshot, resetTransactionStoreForTests, storeBuster, tryLoadStored, type Bucket } from './transactionStore'
 
 function defaultRetry(): (failureCount: number, error: unknown) => boolean {
@@ -356,4 +358,106 @@ it('never persists an AI match-text answer', () => {
 it("never persists billing's subscription view", () => {
   const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
   expect(should({ queryKey: ['billingAccess'], state: { status: 'success' } })).toBe(false)
+})
+
+describe('the apps list in the persisted snapshot', () => {
+  const bigLogo = 'data:image/png;base64,' + 'A'.repeat(87_000)
+  const smallLogo = 'data:image/png;base64,AAAA'
+  const apps = [
+    { id: 'a1', name: 'Big', logo: bigLogo },
+    { id: 'a2', name: 'Small', logo: smallLogo },
+  ]
+
+  beforeEach(() => {
+    localStorage.clear()
+    window.econumoConfig = {}
+    globalThis.indexedDB = new IDBFactory()
+    resetDbForTests()
+    resetTransactionStoreForTests()
+    localStorage.setItem('token', 'eco_ses_test')
+    localStorage.setItem('sessionUserId', fixtureUser.id)
+  })
+
+  afterEach(() => vi.useRealTimers())
+
+  function snapshotOf(options: ReturnType<typeof createPersistOptions>, queryClient: QueryClient) {
+    return { buster: options.buster, timestamp: Date.now(), clientState: dehydrate(queryClient, options.dehydrateOptions) }
+  }
+
+  type Stored = { clientState: { queries: { queryKey: unknown[]; state: { data: unknown } }[] } }
+  const roots = (stored: Stored | undefined) => stored?.clientState.queries.map((q) => q.queryKey[0]) ?? []
+  const fromLocalStorage = () => JSON.parse(localStorage.getItem(QUERY_CACHE_KEY) ?? 'null') as Stored | undefined
+
+  it('the persisted snapshot holds the apps list with trimmed logos and never the authserver root', async () => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['apps'], apps)
+    queryClient.setQueryData(['authserver', 'connected-apps'], [{ id: 'g1' }])
+    queryClient.setQueryData(['user'], fixtureUser)
+    const options = createPersistOptions({ throttleTime: 0 })
+    await options.persister.persistClient(snapshotOf(options, queryClient))
+
+    await waitFor(() => expect(fromLocalStorage()).toBeTruthy())
+    const stored = fromLocalStorage()!
+    expect(roots(stored).sort()).toEqual(['apps', 'user'])
+    const persistedApps = stored.clientState.queries.find((q) => q.queryKey[0] === 'apps')!.state.data as typeof apps
+    expect(persistedApps.map((a) => a.logo)).toEqual(['', smallLogo])
+    // the in-memory list keeps every logo
+    expect(queryClient.getQueryData<typeof apps>(['apps'])![0].logo).toBe(bigLogo)
+
+    await waitFor(async () => expect(roots((await tryLoadStored())?.snapshot as Stored | undefined).sort()).toEqual(['apps', 'user']))
+    const copy = (await tryLoadStored())!.snapshot as Stored
+    expect((copy.clientState.queries.find((q) => q.queryKey[0] === 'apps')!.state.data as typeof apps).map((a) => a.logo)).toEqual(['', smallLogo])
+  })
+
+  it('a throttled persist queued before sign-out never writes the apps snapshot afterwards', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['apps'], apps)
+    queryClient.setQueryData(['user'], fixtureUser)
+    const options = createPersistOptions({ throttleTime: 1000 })
+    await options.persister.persistClient(snapshotOf(options, queryClient))
+
+    endAppsSession(queryClient)
+    removeToken()
+    await clearPersistedQueryCache()
+    // a late list response cannot refill the cache: the session it was asked for is gone
+    queryClient.setQueryData(['apps'], undefined)
+    vi.advanceTimersByTime(1500)
+    vi.useRealTimers()
+
+    expect(roots(fromLocalStorage())).not.toContain('apps')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(roots((await tryLoadStored())?.snapshot as Stored | undefined)).not.toContain('apps')
+  })
+
+  it('a persist queued before endAppsSession drops the apps query even under the same token', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['apps'], apps)
+    queryClient.setQueryData(['user'], fixtureUser)
+    const options = createPersistOptions({ throttleTime: 1000 })
+    await options.persister.persistClient(snapshotOf(options, queryClient))
+
+    endAppsSession(queryClient)
+    vi.advanceTimersByTime(1500)
+    vi.useRealTimers()
+
+    expect(roots(fromLocalStorage())).toEqual(['user'])
+    await waitFor(async () => expect(roots((await tryLoadStored())?.snapshot as Stored | undefined)).toEqual(['user']))
+  })
+
+  it('a persist queued under one user is not written with its apps after a switch to another', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['apps'], apps)
+    queryClient.setQueryData(['user'], fixtureUser)
+    const options = createPersistOptions({ throttleTime: 1000 })
+    await options.persister.persistClient(snapshotOf(options, queryClient))
+
+    localStorage.setItem('token', 'eco_ses_other')
+    vi.advanceTimersByTime(1500)
+    vi.useRealTimers()
+
+    expect(roots(fromLocalStorage())).toEqual(['user'])
+  })
 })
