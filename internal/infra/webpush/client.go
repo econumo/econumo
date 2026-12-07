@@ -180,13 +180,13 @@ func (c *client) retryAfter(v string) (time.Duration, bool) {
 		if secs < 0 {
 			return 0, false
 		}
-		// Capped so the conversion cannot overflow; any wait this long is
-		// past every delivery deadline anyway.
+		// Capped (both forms) so the conversion cannot overflow; any wait
+		// this long is past every delivery deadline anyway.
 		return time.Duration(min(secs, maxRetryAfterSecs)) * time.Second, true
 	}
 	at, err := http.ParseTime(v)
 	if err != nil {
 		return 0, false
 	}
-	return max(at.Sub(c.now()), 0), true
+	return min(max(at.Sub(c.now()), 0), maxRetryAfterSecs*time.Second), true
 }

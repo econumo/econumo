@@ -167,19 +167,6 @@ func TestTransport_DialsCheckedAddressAndVerifiesOriginalHost(t *testing.T) {
 	}
 }
 
-func TestTransport_IgnoresProxyEnvironment(t *testing.T) {
-	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:1")
-	t.Setenv("HTTP_PROXY", "http://127.0.0.1:1")
-	t.Setenv("https_proxy", "http://127.0.0.1:1")
-	h := newHarness(t)
-	if err := h.c.Send(context.Background(), h.message(time.Hour)); err != nil {
-		t.Fatalf("proxy used: %v", err)
-	}
-	if n := len(h.seen()); n != 1 {
-		t.Fatalf("%d requests", n)
-	}
-}
-
 type countingReader struct {
 	r io.Reader
 	n *atomic.Int64

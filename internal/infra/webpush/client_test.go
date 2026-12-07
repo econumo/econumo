@@ -170,6 +170,7 @@ func TestClient_Classification(t *testing.T) {
 		retryAfter time.Duration
 	}
 	httpDate := h.clock.now().Add(2 * time.Minute).Format(http.TimeFormat)
+	farDate := h.clock.now().AddDate(1, 0, 0).Format(http.TimeFormat)
 	cases := []struct {
 		name   string
 		status int
@@ -184,6 +185,7 @@ func TestClient_Classification(t *testing.T) {
 		{"410", 410, nil, want{class: ErrGone}},
 		{"429 seconds", 429, map[string]string{"Retry-After": "30"}, want{class: ErrTemporary, retryAfter: 30 * time.Second}},
 		{"429 date", 429, map[string]string{"Retry-After": httpDate}, want{class: ErrTemporary, retryAfter: 2 * time.Minute}},
+		{"429 far date", 429, map[string]string{"Retry-After": farDate}, want{class: ErrTemporary, retryAfter: 7 * 24 * time.Hour}},
 		{"429 bare", 429, nil, want{class: ErrTemporary}},
 		{"503 retry", 503, map[string]string{"Retry-After": "45"}, want{class: ErrTemporary, retryAfter: 45 * time.Second}},
 		{"503 bare", 503, nil, want{class: ErrUnknown}},
