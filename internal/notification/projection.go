@@ -56,14 +56,16 @@ func Project(in ProjectionInput) []Uncovered {
 	events := projectEvents(in)
 	sort.SliceStable(events, func(i, j int) bool { return eventLess(events[i], events[j]) })
 
+	// An account that opens below zero is tracked negative on purpose (a credit
+	// card, a loan) and never warns.
+	if in.Opening.IsNegative() {
+		return nil
+	}
 	var out []Uncovered
 	running := in.Opening
 	for _, e := range events {
-		before := running
 		running = running.Add(e.Delta)
-		// Only a payment that crosses zero warns, so an account tracked
-		// negative on purpose (a credit card, a loan) stays quiet.
-		if e.Payment && !before.IsNegative() && running.IsNegative() {
+		if e.Payment && running.IsNegative() {
 			out = append(out, Uncovered{
 				Kind: e.Kind, ID: e.ID, DueAtKey: e.DueAtKey, Date: e.Date,
 				Amount: e.Amount, Needed: vo.NewDecimal("0").Sub(running),

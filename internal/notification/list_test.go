@@ -129,18 +129,11 @@ func TestList_OrderAndFields(t *testing.T) {
 		notification.WatchedAccount{ID: euroAccount, Name: "Alpha EUR", CurrencyID: eur})
 	e.facts.digits[euroAccount] = 2
 
-	// Only a payment that takes the balance below zero warns, so each later
-	// payment of an account follows a credit that brings it back to zero.
 	e.addTx(model.TransactionTypeIncome, "20", date(2026, 12, 1), date(2026, 12, 1))
-	e.addTx(model.TransactionTypeIncome, "110.5", date(2026, 12, 8), date(2026, 12, 1))
-	e.harness.facts.txs = append(e.harness.facts.txs, notification.RealTx{
-		ID: vo.NewId(), Type: model.TransactionTypeIncome, AccountID: euroAccount, Amount: vo.NewDecimal("40"),
-		SpentAt: date(2026, 12, 7), CreatedAt: date(2026, 12, 1), SortKey: "a000",
-	})
 	late := e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 7), "120.5", "70.123456")
 	early := e.seed(e.user, euroAccount, model.NotificationActive, model.PaymentKindRecurring, date(2026, 12, 6), "40", "9.999")
 	sameDayAlpha := e.seed(e.user, euroAccount, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 7), "15", "5")
-	lateSecond := e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 8), "10", "1")
+	lateSecond := e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 7), "10", "1")
 	e.seed(e.user, e.account, model.NotificationResolved, model.PaymentKindTransaction, date(2026, 12, 6), "10", "1")
 	e.seed(e.user, e.account, model.NotificationDismissed, model.PaymentKindTransaction, date(2026, 12, 6), "10", "1")
 	e.seed(e.user, e.account, model.NotificationCandidate, model.PaymentKindTransaction, date(2026, 12, 6), "10", "1")
@@ -283,7 +276,6 @@ func TestList_HiddenRecipientNameNull(t *testing.T) {
 	e := newListEnv(t)
 	hidden := e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 6), "120", "70")
 	visible := e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 7), "120", "70")
-	e.addTx(model.TransactionTypeIncome, "120", date(2026, 12, 7), date(2026, 12, 1))
 	savings := "Savings"
 	e.facts.labels[hidden.PaymentID] = notification.PaymentLabel{Kind: notification.NameKindTransfer}
 	e.facts.labels[visible.PaymentID] = notification.PaymentLabel{Kind: notification.NameKindTransfer, Name: &savings}

@@ -4504,11 +4504,12 @@ items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no
       transaction entered in advance) due today or in the next 3 days gets an
       Inbox "Low balance" warning after two checks at least 4 minutes apart,
       above Due, counted in the Inbox badge, with the needed amount in red.
-- [ ] Only the payment that takes the balance from zero or above to below
-      zero warns: an account at 100 with payments of 80 then 50 warns for the
-      50 only (needs 30). An account already below zero (a credit card at
-      -1200 with a monthly 15 subscription) never warns; a payment after a
-      top-up that brought the balance back to zero or above warns again.
+- [ ] Every payment after which the balance is below zero warns, with what
+      must be moved in to cover it and everything before it: an account at 60
+      with payments of 70 then 20 warns for both (needs 10, then 30). An
+      account whose balance from rows dated before today is below zero (a
+      credit card at -1200 with a monthly 15 subscription) never warns, even
+      after a later top-up (owner decision, 2026-12-06).
 - [ ] 📱 Tapping the warning opens the account on the payment's day (or the
       recurring editor for a recurring payment, also when tapped right after
       the Inbox opens on a slow connection or when the recurring payment was
