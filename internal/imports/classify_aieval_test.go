@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unicode"
 
 	"github.com/econumo/econumo/internal/infra/ai"
@@ -229,7 +230,8 @@ func TestAIEvalClassifyFile(t *testing.T) {
 
 		rec := &recordingOnce{inner: provider}
 		owner := vo.NewId()
-		svc := &Service{facts: evalFacts{}}
+		// no limiter: every count is allowed, so the run budget never stops a case
+		svc := &Service{facts: evalFacts{}, clk: &fixedClock{time.Now()}}
 
 		run := func(expense, income []string, allowNew bool) []*classifyGroup {
 			expenseList, _ := evalNamed(expense, false)
@@ -244,8 +246,12 @@ func TestAIEvalClassifyFile(t *testing.T) {
 			}
 			opts := model.ClassifyOptions{AICategories: true, NewCategories: allowNew}
 			groups, _ := classifyGroups(rows, make([]model.ClassifyRowResult, len(rows)), opts, func(string, bool, bool) bool { return false })
-			c := &classifyAI{s: svc, once: rec, caller: owner, owner: owner, opts: opts, canCreate: true, language: lang.Code}
-			if err := c.askCategories(evalContext(t), groups, append(expenseList, incomeList...)); err != nil {
+			list := append(expenseList, incomeList...)
+			c := &classifyAI{
+				s: svc, once: rec, caller: owner, owner: owner, opts: opts, canCreate: true, language: lang.Code,
+				runID: vo.NewId().String(), cats: newClassifyCategories(list), coined: map[bool][]string{}, pending: len(groups), fresh: true,
+			}
+			if err := c.askCategories(evalContext(t), groups, list); err != nil {
 				t.Errorf("%s: %v", lang.Code, err)
 				return nil
 			}
