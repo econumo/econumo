@@ -1237,6 +1237,60 @@ navigation (single-pane vs sidebar).
       category, and so does creating/editing a recurring template that way. An
       older transaction already stored with a mismatched category still saves
       when only its notes/amount/date change.
+- [ ] **Rules on a file import** 📱 (AI off, or "Auto-categorize" off): with an
+      import rule for every source (Settings → Data → Import rules) "description
+      contains COFFEE → category Food, payee Cafe, label Work", a CSV into one
+      account (new or existing) shows on Check "Filled in automatically: N by your
+      rules"; the matching rows show Food, Cafe and Work, each with a small list
+      mark whose tooltip reads "Set by your rule". A rule scoped to one Apple Wallet
+      card or SimpleFIN source does nothing here. The Category and Payee steps show
+      no AI options. After Import the transactions have that Food, Cafe and Work
+      (the rule's own entities, also when another category is named "Food").
+- [ ] **Skip rule on a file import** 📱: a skip rule matching some rows (e.g. an
+      Econumo export's transfers re-imported into one account) lists them on Check
+      as left out with "Skipped by your rule" and "Import anyway"; the Import count
+      leaves them out and they are not imported. "Import anyway" on one brings that
+      row into the list and the count, and it is imported. The result dialog does
+      not count rule-skipped rows as failed.
+- [ ] **AI on a file import** 📱 (server with `ECONUMO_AI_DSN`, "Auto-categorize"
+      on, online, file into one account, no category column): the Category step
+      offers "Leave empty" (default) / "Match my categories with AI" and, under it,
+      "Create new categories when none fits" (off, usable only with Match). The
+      Payee step offers "Match my payees with AI" (on) and "Create new payees for
+      well-known merchants" (off). Nothing is sent before Check opens; Check shows
+      "Filling in categories and payees…" with Import disabled, then rows with the
+      AI's categories/payees marked by the sparkle ("Set by AI") and the summary
+      "N by your rules · M by AI". Leaving Check and opening it again without
+      changes sends nothing again. With "Create new categories" on, a missing
+      category comes as a new name in the style of the existing list and is created
+      on import with a catalogue icon when "Suggest icons" is on (placeholder icon
+      when off); with "Create new payees" on, a well-known merchant (Starbucks)
+      gets a new payee, an unknown one stays empty.
+- [ ] **Payee column with AI matching** 📱: a file with a payee column and "Match
+      my payees with AI" on reads "The column's text is matched to your payees"
+      and hides "Payees in your file"; on Check a row the AI matched shows the
+      user's payee, a row nothing matched has no payee (the bank's raw text is
+      never created as a payee). Unticking Match brings back the column's values
+      as payee names.
+- [ ] **AI failure and limits on a file import** 📱: with the AI provider
+      unreachable, Check shows "AI couldn't categorize this time. Your rules were
+      applied." with Retry; rule results still show and Import works. With the
+      classify request itself failing (server stopped mid-wizard), Check shows
+      "Couldn't categorize automatically." with Retry, and Import still works.
+      After 20 classifications in a short time, Check says "AI is paused for a
+      while after many requests. Your rules were applied." A file with more than
+      300 different merchants says "N rows weren't categorized by AI: the file has
+      too many different merchants."
+- [ ] **AI options off** 📱: offline, with AI off in Settings, with
+      "Auto-categorize" off, for a read-only user, or for a file whose accounts
+      come from a column, the Category and Payee steps show no AI options and the
+      step list reads "None"; for accounts from a column Check sends no
+      `classify-rows` request (network tab).
+- [ ] **Shared account file import** 📱: importing into an account another user
+      owns applies the OWNER's rules and matches the owner's categories/payees; a
+      member with a user grant sees no "Create new…" options and nothing new is
+      created; an admin of the account sees them. With the owner's AI or
+      "Auto-categorize" off, only rules apply.
 - [ ] Upgrade with mismatched data (an income transaction on an expense
       category, an expense on an income category, the same on a recurring
       template): after the first boot, those rows have no category and their

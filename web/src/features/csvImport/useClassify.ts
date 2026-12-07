@@ -39,7 +39,8 @@ export interface ClassifyState {
   overlay?: ClassifyOverlay
 }
 
-type Settled = { key: string; attempt: number; status: 'done' | 'failed'; data?: Classification }
+// `file`: a file picked again is a new read, asked anew even with the same rows (the rules may have changed meanwhile)
+type Settled = { file: ParsedFile; key: string; attempt: number; status: 'done' | 'failed'; data?: Classification }
 
 /** The rules' and the AI's answers for the file's rows, asked again only when what the server
     reads changes. One run sends its chunks one after another under one runId; a run whose inputs
@@ -63,9 +64,14 @@ export function useClassify(file: ParsedFile | null, answers: WizardAnswers | nu
   const [settled, setSettled] = useState<Settled | null>(null)
   const chunksRef = useRef(chunks)
   chunksRef.current = chunks
+  const settledRef = useRef(settled)
+  settledRef.current = settled
 
   useEffect(() => {
-    if (key === '') return
+    if (key === '' || file === null) return
+    // inputs that went away and came back unchanged (Check left and opened again) keep their answer
+    const same = settledRef.current
+    if (same?.file === file && same.key === key && same.attempt === attempt) return
     const controller = new AbortController()
     const runId = uuidv7()
     const run = async () => {
@@ -76,17 +82,17 @@ export function useClassify(file: ParsedFile | null, answers: WizardAnswers | nu
           if (controller.signal.aborted) return
         }
       } catch {
-        if (!controller.signal.aborted) setSettled({ key, attempt, status: 'failed' })
+        if (!controller.signal.aborted) setSettled({ file, key, attempt, status: 'failed' })
         return
       }
-      setSettled({ key, attempt, status: 'done', data: mergeClassifications(results) })
+      setSettled({ file, key, attempt, status: 'done', data: mergeClassifications(results) })
     }
     void run()
     return () => controller.abort()
-  }, [key, attempt])
+  }, [file, key, attempt])
 
   const retry = useMemo(() => () => setAttempt((n) => n + 1), [])
-  const current = settled !== null && settled.key === key && settled.attempt === attempt ? settled : null
+  const current = settled !== null && settled.file === file && settled.key === key && settled.attempt === attempt ? settled : null
   const status: ClassifyState['status'] = waiting && offered.rules ? 'loading' : key === '' ? 'idle' : (current?.status ?? 'loading')
   const data = key === '' ? undefined : current?.data
   const overlay = useMemo(

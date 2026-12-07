@@ -502,7 +502,11 @@
         "status_existing": "您现有的分类",
         "kind_expense": "支出",
         "kind_income": "收入",
-        "kind_both": "收入和支出"
+        "kind_both": "收入和支出",
+        "ai_label": "交易如何获得分类？",
+        "ai_leave_empty": "留空",
+        "ai_match": "用 AI 匹配我的分类",
+        "ai_create": "没有合适的分类时创建新分类"
       },
       "description": {
         "none": "文件中没有描述",
@@ -517,7 +521,10 @@
         "left_out": "不导入收款人。之后可以再添加。",
         "found": "您文件中的收款人",
         "status_new": "新收款人",
-        "status_existing": "您现有的收款人"
+        "status_existing": "您现有的收款人",
+        "ai_match": "用 AI 匹配我的收款人",
+        "ai_create": "为知名商户创建新收款人",
+        "ai_column_hint": "该列的文本会与您的收款人匹配"
       },
       "extras": {
         "title": "你的文件里有标签或标记吗？",
@@ -578,13 +585,25 @@
         "left_out": "不导入",
         "row": "第 {n} 行",
         "list": "将添加的交易",
-        "show_more": "再显示 {count} 行"
+        "show_more": "再显示 {count} 行",
+        "classifying": "正在填写分类和收款人…",
+        "classify_failed": "无法自动分类。",
+        "retry": "重试",
+        "ai_limited": "请求过多，AI 暂停一段时间。已应用您的规则。",
+        "ai_failed": "AI 这次未能分类。已应用您的规则。",
+        "ai_capped": "{count} 行未由 AI 分类：文件中的不同商户太多。",
+        "filled": "已自动填写：{list}",
+        "by_rules": "{count} 笔由您的规则",
+        "by_ai": "{count} 笔由 AI",
+        "rule_mark": "由您的规则设置",
+        "import_anyway": "仍然导入"
       },
       "skipped": {
         "no_date": "没有可识别的日期",
         "no_amount": "没有可识别的金额",
         "no_account": "没有账户名称",
         "user_skipped": "已由你跳过",
+        "rule_skipped": "已由您的规则跳过",
         "unconfirmed": "已发送，但回应丢失：请检查账户",
         "too_many_labels": "标记超过 50 个"
       },
@@ -628,7 +647,8 @@
         "from_account": "来自 {name}",
         "from_accounts": "来自 {name} 和另外 {count} 个账户",
         "nothing": "无",
-        "not_chosen_yet": "尚未选择"
+        "not_chosen_yet": "尚未选择",
+        "by_ai": "由 AI 匹配"
       },
       "from": "来自“{name}”",
       "change": "更改",
@@ -1528,7 +1548,7 @@
             "info_never": "绝不发送：金额、余额、预算计划、日期、备注或描述、您的姓名或电子邮箱。",
             "info_imports_shared": "“建议规则”和“自动分类”使用相同的 AI 请求；两者都关闭时，不会发出这些请求。",
             "suggest_rules_info": "为导入交易没有分类的商户建议一条导入规则。在您保存之前，不会有任何更改。",
-            "suggest_fill_info": "为没有被任何规则分类的新导入交易填写分类和收款人。",
+            "suggest_fill_info": "为没有被任何规则分类的新导入交易以及从文件导入的行填写分类和收款人。",
             "suggest_icons_label": "建议图标",
             "suggest_icons_info": "为您添加或导入时未选择图标的分类、账户或信封挑选图标，并在您输入名称时给出建议。您自己选择的图标永远不会被更改。",
             "info_icon_name": "分类、账户或信封的名称",

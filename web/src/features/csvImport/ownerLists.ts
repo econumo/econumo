@@ -92,10 +92,14 @@ export function resolveNames(
       working.set(ownerId, lists)
     }
     const kind = rowKind(row)
-    const resolve = (role: NameRole, name: string, own: Set<string>, ownKey: string, other: Set<string> | null): boolean => {
+    // `known`: the row carries the entity's id, which goes up whatever the lists here hold
+    const resolve = (role: NameRole, name: string, own: Set<string>, ownKey: string, other: Set<string> | null, known = false): boolean => {
       const key = nameKey(name)
       let outcome: NameOutcome
-      if (own.has(ownKey)) outcome = 'existing'
+      if (known || own.has(ownKey)) {
+        own.add(ownKey)
+        outcome = 'existing'
+      }
       else if (other?.has(key)) outcome = 'taken'
       else if (readOnly) outcome = 'left_out'
       else {
@@ -112,9 +116,12 @@ export function resolveNames(
     }
 
     const resolved: ResolvedNames = { category: '', payee: '', tag: '', labels: [] }
-    if (nameKey(row.category) !== '' && resolve('category', row.category, lists.categories, categoryKey(kind, row.category), null)) resolved.category = row.category
-    if (nameKey(row.payee) !== '' && resolve('payee', row.payee, lists.payees, nameKey(row.payee), null)) resolved.payee = row.payee
-    if (nameKey(row.tag) !== '' && resolve('tag', row.tag, lists.tags, nameKey(row.tag), lists.labels)) resolved.tag = row.tag
+    if (nameKey(row.category) !== '' && resolve('category', row.category, lists.categories, categoryKey(kind, row.category), null, !!row.categoryId)) resolved.category = row.category
+    if (nameKey(row.payee) !== '' && resolve('payee', row.payee, lists.payees, nameKey(row.payee), null, !!row.payeeId)) resolved.payee = row.payee
+    if (nameKey(row.tag) !== '' && resolve('tag', row.tag, lists.tags, nameKey(row.tag), lists.labels, !!row.tagId)) resolved.tag = row.tag
+    for (const label of row.labelRefs ?? []) {
+      if (resolve('labels', label.name, lists.labels, nameKey(label.name), lists.tags, true)) resolved.labels.push(label.name)
+    }
     if (row.labels !== '') {
       for (const label of splitLabels(row.labels, labelsSeparator)) {
         if (resolve('labels', label, lists.labels, nameKey(label), lists.tags)) resolved.labels.push(label)

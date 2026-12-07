@@ -27,6 +27,8 @@ import { StatementConsent } from './StatementConsent'
 import { useStatementRead } from './useStatementRead'
 import { useStatementsOffered } from './useStatementsOffered'
 import { buildUpload, countsAsFailed, prepareRows, pruneFixes, type RowFix, type StepId, type WizardAnswers } from './prepare'
+import { countBucket, filledCounts, type Classification } from './classify'
+import { useClassify } from './useClassify'
 import { newAccountIconSuggester } from '@/features/iconSuggestion/newAccount'
 import { ensureAccounts, mergeRetry, runChunks, type ImportResult } from './upload'
 import { stepSummary } from './stepSummary'
@@ -291,13 +293,45 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     if (loaded && answers) setFixes((prev) => pruneFixes(loaded.file, answers, prev))
   }, [loaded, answers])
 
-  const rows = useMemo(() => (loaded && answers ? prepareRows(loaded.file, answers, fixes) : []), [loaded, answers, fixes])
+  // what the file says under the answers: the steps before Check show it
+  const fileRows = useMemo(() => (loaded && answers ? prepareRows(loaded.file, answers, fixes) : []), [loaded, answers, fixes])
+  // asked when Check is open, so nothing of the file goes to the server before the user has seen the options
+  const classify = useClassify(step === 'preview' ? (loaded?.file ?? null) : null, answers, fixes)
+  // what Check shows and the upload sends, from the same classification
+  const rows = useMemo(
+    () => (loaded && answers && classify.overlay ? prepareRows(loaded.file, answers, fixes, classify.overlay) : fileRows),
+    [loaded, answers, fixes, classify.overlay, fileRows],
+  )
+  const tracked = useRef<Classification | undefined>(undefined)
+  useEffect(() => {
+    const data = classify.data
+    if (!data || tracked.current === data) return
+    tracked.current = data
+    const counts = filledCounts(rows)
+    const asked = classify.overlay !== undefined && (classify.overlay.ai.categories || classify.overlay.ai.payees)
+    trackEvent(METRICS.TRANSACTION_IMPORT_CLASSIFY, {
+      rules: counts.rules > 0 || rows.some((row) => row.reason === 'rule_skipped'),
+      ai: asked && data.aiSkipped === '',
+      rulesCount: countBucket(counts.rules),
+      aiCount: countBucket(counts.ai),
+    })
+  }, [classify.data, classify.overlay, rows])
   const steps = visibleSteps(answers, loaded?.profiles ?? [], step)
   const position = steps.indexOf(step)
   const listed = steps.filter((s): s is Exclude<StepId, 'file'> => s !== 'file')
 
   const state: LoadedWizardState | null =
-    loaded && answers ? { ...loaded, answers, touched, fixes, rows, isExport } : null
+    loaded && answers
+      ? {
+          ...loaded,
+          answers,
+          touched,
+          fixes,
+          rows: step === 'preview' ? rows : fileRows,
+          isExport,
+          classify: classify.offered.rules ? classify : undefined,
+        }
+      : null
 
   const leaveStep = () => {
     if (visited.has(step)) return
@@ -336,6 +370,8 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     state !== null &&
     online &&
     !importing &&
+    // the rows must be the ones the current classification gives
+    classify.status !== 'loading' &&
     !(newAccount && foldersQuery.isPending) &&
     importCount > 0 &&
     !(['account', 'date', 'amount'] as const).some((s) => missingAnswer(s, state.answers))
@@ -461,7 +497,8 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
             ? t('transactions.import_wizard.summary.not_chosen_yet')
             : stepSummary(id, {
                 answers: state.answers,
-                rows,
+                rows: id === 'preview' ? rows : fileRows,
+                ai: classify.overlay?.ai,
                 account: (accountId) => {
                   const found = allAccounts.find((a) => a.id === accountId)
                   return found ? { name: found.name, code: found.currency.code } : null

@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureAccounts, fixtureOwner } from '@/test/fixtures'
+import { coreHandlers, fixtureAccounts, fixtureOwner, fixtureUser } from '@/test/fixtures'
 import { profileColumns } from '../columns'
 import { parseCsvText } from '../parse'
-import { prepareRows, type StepId, type WizardAnswers } from '../prepare'
+import { INITIAL_AI, prepareRows, type StepId, type WizardAnswers } from '../prepare'
 import { claimPicked } from '../wizard'
 import { CategoryStep, PayeeStep } from './DetailStep'
 
@@ -33,6 +33,7 @@ function Harness({ step, text, extras = noExtras, description = null, account = 
         amount: { mode: 'single', column: 1, inColumn: null, outColumn: null, flip: false, sep: '.' },
         description,
         extras,
+        ai: { ...INITIAL_AI },
       }) as WizardAnswers,
   )
   const rows = prepareRows(file, answers, new Map())
@@ -52,24 +53,30 @@ function Harness({ step, text, extras = noExtras, description = null, account = 
         closeChoices={() => setChoosing(false)}
         keepChoices={() => setChoosing(true)}
       />
-      <output aria-label="answers">{JSON.stringify({ description: answers.description, ...answers.extras })}</output>
+      <output aria-label="answers">{JSON.stringify({ description: answers.description, ...answers.extras, ai: answers.ai })}</output>
     </>
   )
 }
 
 function renderStep(props: HarnessProps) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
+  return render(
     <QueryClientProvider client={queryClient}>
       <Harness {...props} />
     </QueryClientProvider>,
   )
 }
 
+
 const answersOf = () => JSON.parse(screen.getByLabelText('answers').textContent ?? '{}')
 
 beforeEach(() => {
+  window.econumoConfig = {}
   server.use(...coreHandlers())
+})
+
+afterEach(() => {
+  onlineManager.setOnline(true)
 })
 
 const linesOf = (from: string) => within(screen.getByText(from).parentElement as HTMLElement).getAllByRole('listitem').map((li) => li.textContent)
@@ -231,4 +238,94 @@ it('into a shared account with a user grant, a payee the owner lacks reads left 
   server.use(...coreHandlers({ accounts: [...fixtureAccounts, sharedAccount('user')] }))
   renderStep({ step: 'payee', text: 'Date,Amount,Shop\n2026-01-02,-5,Cafe\n', extras: { ...noExtras, payee: 2 }, account: { kind: 'existing', accountId: 'shared' } })
   expect(await screen.findByText('Left out (shared account)')).toBeInTheDocument()
+})
+
+describe('AI options', () => {
+  const NO_CATEGORY = 'Date,Amount,Memo\n2026-01-02,-5,Lunch\n'
+  const WITH_PAYEE = 'Date,Amount,Shop\n2026-01-02,-5,grocer\n2026-01-03,-5,Cafe\n'
+
+  beforeEach(() => {
+    window.econumoConfig = { AI_ENABLED: true }
+  })
+
+  it('a file without a category column offers to leave it empty or match with AI, empty by default', async () => {
+    renderStep({ step: 'category', text: NO_CATEGORY, description: 2 })
+    const user = userEvent.setup()
+    const group = await screen.findByRole('radiogroup', { name: 'How should the transactions get categories?' })
+    expect(within(group).getByRole('radio', { name: 'Leave empty' })).toBeChecked()
+    const create = screen.getByRole('checkbox', { name: 'Create new categories when none fits' })
+    expect(create).toBeDisabled()
+    await user.click(within(group).getByRole('radio', { name: 'Match my categories with AI' }))
+    expect(answersOf().ai).toMatchObject({ categories: true, newCategories: false })
+    expect(screen.getByText('Matched with AI')).toBeInTheDocument()
+    expect(create).toBeEnabled()
+    await user.click(create)
+    expect(answersOf().ai).toMatchObject({ categories: true, newCategories: true })
+  })
+
+  it('a chosen category column is used as it is: no AI options', async () => {
+    renderStep({ step: 'category', text: GROUPS, extras: { ...noExtras, category: 3 } })
+    await screen.findByText('from “Group”')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.queryByRole('radio', { name: 'Match my categories with AI' })).not.toBeInTheDocument()
+  })
+
+  it('payees are matched by default and new ones are off; the create box needs matching', async () => {
+    renderStep({ step: 'payee', text: NO_CATEGORY, description: 2 })
+    const user = userEvent.setup()
+    const match = await screen.findByRole('checkbox', { name: 'Match my payees with AI' })
+    const create = screen.getByRole('checkbox', { name: 'Create new payees for well-known merchants' })
+    expect(match).toBeChecked()
+    expect(create).not.toBeChecked()
+    expect(screen.getByText('Matched with AI')).toBeInTheDocument()
+    await user.click(match)
+    expect(answersOf().ai).toMatchObject({ payees: false })
+    expect(create).toBeDisabled()
+    expect(screen.getByText('Your file doesn’t say who was paid. You can add payees later.')).toBeInTheDocument()
+  })
+
+  it('with a payee column, matching reads the column as the bank’s text: no list of payees to create', async () => {
+    renderStep({ step: 'payee', text: WITH_PAYEE, extras: { ...noExtras, payee: 2 } })
+    const user = userEvent.setup()
+    expect(await screen.findByText('The column’s text is matched to your payees')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Payees in your file' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox', { name: 'Match my payees with AI' }))
+    expect(screen.queryByText('The column’s text is matched to your payees')).not.toBeInTheDocument()
+    expect(await screen.findByRole('list', { name: 'Payees in your file' })).toBeInTheDocument()
+  })
+
+  it('no create options where the user may not add to the owner’s lists', async () => {
+    server.use(...coreHandlers({ accounts: [...fixtureAccounts, sharedAccount('user')] }))
+    renderStep({ step: 'payee', text: NO_CATEGORY, description: 2, account: { kind: 'existing', accountId: 'shared' } })
+    expect(await screen.findByRole('checkbox', { name: 'Match my payees with AI' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Create new payees for well-known merchants' })).not.toBeInTheDocument()
+  })
+
+  it('no AI options with AI off for the server, Auto-categorize off, offline, or accounts from a column', async () => {
+    const absent = async () => {
+      await new Promise((r) => setTimeout(r, 30))
+      expect(screen.queryByRole('checkbox', { name: 'Match my payees with AI' })).not.toBeInTheDocument()
+    }
+    window.econumoConfig = {}
+    const first = renderStep({ step: 'payee', text: NO_CATEGORY, description: 2 })
+    await absent()
+    first.unmount()
+
+    window.econumoConfig = { AI_ENABLED: true }
+    server.use(...coreHandlers({ user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai_suggest_fill', value: '0' }] } }))
+    const second = renderStep({ step: 'payee', text: NO_CATEGORY, description: 2 })
+    await absent()
+    second.unmount()
+
+    server.use(...coreHandlers())
+    const third = renderStep({ step: 'payee', text: NO_CATEGORY, description: 2 })
+    expect(await screen.findByRole('checkbox', { name: 'Match my payees with AI' })).toBeInTheDocument()
+    act(() => onlineManager.setOnline(false))
+    expect(screen.queryByRole('checkbox', { name: 'Match my payees with AI' })).not.toBeInTheDocument()
+    third.unmount()
+    act(() => onlineManager.setOnline(true))
+
+    renderStep({ step: 'payee', text: NO_CATEGORY, description: 2, account: { kind: 'column', column: 2, currencyColumn: null, currencyId: 'cur-usd', overrides: {}, currencies: {} } })
+    await absent()
+  })
 })

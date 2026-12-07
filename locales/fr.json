@@ -502,7 +502,11 @@
         "status_existing": "Votre catégorie existante",
         "kind_expense": "dépense",
         "kind_income": "revenu",
-        "kind_both": "revenu et dépense"
+        "kind_both": "revenu et dépense",
+        "ai_label": "Comment les transactions doivent-elles recevoir une catégorie ?",
+        "ai_leave_empty": "Laisser vide",
+        "ai_match": "Associer à mes catégories avec l’IA",
+        "ai_create": "Créer de nouvelles catégories quand aucune ne convient"
       },
       "description": {
         "none": "Le fichier n’a pas de description",
@@ -517,7 +521,10 @@
         "left_out": "Les bénéficiaires sont ignorés. Vous pourrez les ajouter plus tard.",
         "found": "Bénéficiaires dans votre fichier",
         "status_new": "Nouveau bénéficiaire",
-        "status_existing": "Votre bénéficiaire existant"
+        "status_existing": "Votre bénéficiaire existant",
+        "ai_match": "Associer à mes bénéficiaires avec l’IA",
+        "ai_create": "Créer de nouveaux bénéficiaires pour les commerçants connus",
+        "ai_column_hint": "Le texte de la colonne est associé à vos bénéficiaires"
       },
       "extras": {
         "title": "Votre fichier contient-il des tags ou des étiquettes ?",
@@ -578,13 +585,25 @@
         "left_out": "Écartée",
         "row": "Ligne {n}",
         "list": "Transactions à ajouter",
-        "show_more": "Afficher {count} autre ligne | Afficher {count} autres lignes"
+        "show_more": "Afficher {count} autre ligne | Afficher {count} autres lignes",
+        "classifying": "Remplissage des catégories et des bénéficiaires…",
+        "classify_failed": "Impossible de catégoriser automatiquement.",
+        "retry": "Réessayer",
+        "ai_limited": "L’IA est en pause un moment après de nombreuses demandes. Vos règles ont été appliquées.",
+        "ai_failed": "L’IA n’a pas pu catégoriser cette fois. Vos règles ont été appliquées.",
+        "ai_capped": "{count} ligne n’a pas été catégorisée par l’IA : le fichier compte trop de commerçants différents. | {count} lignes n’ont pas été catégorisées par l’IA : le fichier compte trop de commerçants différents.",
+        "filled": "Rempli automatiquement : {list}",
+        "by_rules": "{count} par vos règles",
+        "by_ai": "{count} par l’IA",
+        "rule_mark": "Défini par votre règle",
+        "import_anyway": "Importer quand même"
       },
       "skipped": {
         "no_date": "Pas de date lisible",
         "no_amount": "Pas de montant lisible",
         "no_account": "Pas de nom de compte",
         "user_skipped": "Ignorée par vous",
+        "rule_skipped": "Ignorée par votre règle",
         "unconfirmed": "Envoyée, mais la réponse s’est perdue : vérifiez le compte",
         "too_many_labels": "Plus de 50 étiquettes"
       },
@@ -628,7 +647,8 @@
         "from_account": "De {name}",
         "from_accounts": "De {name} et {count} autre compte | De {name} et {count} autres comptes",
         "nothing": "Aucun",
-        "not_chosen_yet": "Pas encore choisi"
+        "not_chosen_yet": "Pas encore choisi",
+        "by_ai": "Associé avec l’IA"
       },
       "from": "de « {name} »",
       "change": "Modifier",
@@ -1528,7 +1548,7 @@
             "info_never": "Jamais envoyés : montants, soldes, plans de budget, dates, notes ou descriptions, votre nom ou votre e-mail.",
             "info_imports_shared": "Suggérer des règles et Catégoriser automatiquement utilisent les mêmes requêtes à l’IA ; si les deux sont désactivés, elles ne sont pas faites.",
             "suggest_rules_info": "Propose une règle d’import pour un commerçant dont les transactions importées n’ont pas de catégorie. Rien ne change tant que vous ne l’enregistrez pas.",
-            "suggest_fill_info": "Remplit la catégorie et le bénéficiaire des nouvelles transactions importées qu’aucune règle n’a catégorisées.",
+            "suggest_fill_info": "Remplit la catégorie et le bénéficiaire des nouvelles transactions importées qu’aucune règle n’a catégorisées, et des lignes que vous importez depuis un fichier.",
             "suggest_icons_label": "Suggérer des icônes",
             "suggest_icons_info": "Choisit une icône pour une catégorie, un compte ou une enveloppe que vous ajoutez ou importez sans en choisir une, et en suggère une pendant que vous saisissez son nom. Une icône que vous avez choisie n’est jamais modifiée.",
             "info_icon_name": "le nom de la catégorie, du compte ou de l’enveloppe",

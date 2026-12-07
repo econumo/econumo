@@ -502,7 +502,11 @@
         "status_existing": "Tu categoría existente",
         "kind_expense": "gasto",
         "kind_income": "ingreso",
-        "kind_both": "ingreso y gasto"
+        "kind_both": "ingreso y gasto",
+        "ai_label": "¿Cómo deben obtener categoría las transacciones?",
+        "ai_leave_empty": "Dejar vacío",
+        "ai_match": "Asignar mis categorías con IA",
+        "ai_create": "Crear categorías nuevas cuando ninguna encaje"
       },
       "description": {
         "none": "El archivo no tiene descripción",
@@ -517,7 +521,10 @@
         "left_out": "Los beneficiarios se omiten. Puedes añadirlos más adelante.",
         "found": "Beneficiarios en tu archivo",
         "status_new": "Beneficiario nuevo",
-        "status_existing": "Tu beneficiario existente"
+        "status_existing": "Tu beneficiario existente",
+        "ai_match": "Asignar mis beneficiarios con IA",
+        "ai_create": "Crear beneficiarios nuevos para comercios conocidos",
+        "ai_column_hint": "El texto de la columna se asigna a tus beneficiarios"
       },
       "extras": {
         "title": "¿Tu archivo tiene tags o etiquetas?",
@@ -578,13 +585,25 @@
         "left_out": "Fuera",
         "row": "Fila {n}",
         "list": "Transacciones que se añadirán",
-        "show_more": "Mostrar {count} fila más | Mostrar {count} filas más"
+        "show_more": "Mostrar {count} fila más | Mostrar {count} filas más",
+        "classifying": "Rellenando categorías y beneficiarios…",
+        "classify_failed": "No se pudo categorizar automáticamente.",
+        "retry": "Reintentar",
+        "ai_limited": "La IA está en pausa un rato tras muchas solicitudes. Se aplicaron tus reglas.",
+        "ai_failed": "La IA no pudo categorizar esta vez. Se aplicaron tus reglas.",
+        "ai_capped": "La IA no categorizó {count} fila: el archivo tiene demasiados comercios distintos. | La IA no categorizó {count} filas: el archivo tiene demasiados comercios distintos.",
+        "filled": "Rellenado automáticamente: {list}",
+        "by_rules": "{count} por tus reglas",
+        "by_ai": "{count} por la IA",
+        "rule_mark": "Asignado por tu regla",
+        "import_anyway": "Importar de todos modos"
       },
       "skipped": {
         "no_date": "Sin fecha legible",
         "no_amount": "Sin importe legible",
         "no_account": "Sin nombre de cuenta",
         "user_skipped": "Omitida por ti",
+        "rule_skipped": "Omitida por tu regla",
         "unconfirmed": "Enviada, pero se perdió la respuesta: revisa la cuenta",
         "too_many_labels": "Más de 50 etiquetas"
       },
@@ -628,7 +647,8 @@
         "from_account": "De {name}",
         "from_accounts": "De {name} y {count} cuenta más | De {name} y {count} cuentas más",
         "nothing": "Ninguno",
-        "not_chosen_yet": "Aún sin elegir"
+        "not_chosen_yet": "Aún sin elegir",
+        "by_ai": "Asignado con IA"
       },
       "from": "de «{name}»",
       "change": "Cambiar",
@@ -1528,7 +1548,7 @@
             "info_never": "Nunca se envían: importes, saldos, planes del presupuesto, fechas, notas o descripciones, tu nombre ni tu correo electrónico.",
             "info_imports_shared": "Sugerir reglas y Categorizar automáticamente usan las mismas solicitudes a la IA; con ambas desactivadas, no se hacen.",
             "suggest_rules_info": "Propone una regla de importación para un comercio cuyas transacciones importadas no tienen categoría. Nada cambia hasta que la guardes.",
-            "suggest_fill_info": "Rellena la categoría y el beneficiario de las nuevas transacciones importadas que ninguna regla categorizó.",
+            "suggest_fill_info": "Rellena la categoría y el beneficiario de las nuevas transacciones importadas que ninguna regla categorizó, y de las filas que importas desde un archivo.",
             "suggest_icons_label": "Sugerir iconos",
             "suggest_icons_info": "Elige un icono para una categoría, cuenta o sobre que añades o importas sin elegir uno, y sugiere uno mientras escribes su nombre. Un icono que hayas elegido nunca se cambia.",
             "info_icon_name": "el nombre de la categoría, cuenta o sobre",

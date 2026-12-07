@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { ClassifyRowsResultDto } from '@/api/dto/imports'
-import { CLASSIFY_MAX_BYTES, classifyChunks, effectiveAi, mergeClassifications, type ClassifyOffered } from './classify'
+import { CLASSIFY_MAX_BYTES, classifyChunks, countBucket, effectiveAi, filledCounts, mergeClassifications, type ClassifyOffered } from './classify'
 import { parseCsvText } from './parse'
-import { INITIAL_AI, type RowFix, type WizardAnswers } from './prepare'
+import { INITIAL_AI, type PreparedRow, type RowFix, type WizardAnswers } from './prepare'
 
 function answers(overrides: Partial<WizardAnswers> = {}): WizardAnswers {
   return {
@@ -134,5 +134,26 @@ describe('mergeClassifications', () => {
     expect(merged).toMatchObject({ aiCapped: 5, aiSkipped: 'failed', canCreate: false })
     expect(mergeClassifications([result({}), result({ aiSkipped: 'off' })]).aiSkipped).toBe('off')
     expect(mergeClassifications([result({})]).aiSkipped).toBe('')
+  })
+})
+
+describe('metric counts', () => {
+  it('buckets a count', () => {
+    expect([0, 1, 9, 10, 49, 50, 199, 200, 5000].map(countBucket)).toEqual(['0', '1-9', '1-9', '10-49', '10-49', '50-199', '50-199', '200+', '200+'])
+  })
+
+  it('counts the rows that will be imported a rule or the AI filled something in on', () => {
+    const row = (over: Partial<PreparedRow>): PreparedRow => ({
+      fileRow: 2, raw: '', status: 'ok', reason: null, date: '2026-01-02', time: null, amount: '-1', account: null,
+      description: '', payee: '', category: '', tag: '', labels: '', ...over,
+    })
+    const rows = [
+      row({ filledBy: { category: 'rule', payee: 'ai' } }),
+      row({ filledBy: { labels: 'rule' } }),
+      row({ filledBy: { payee: 'ai' } }),
+      row({ status: 'skipped', reason: 'rule_skipped', filledBy: { category: 'rule' } }),
+      row({}),
+    ]
+    expect(filledCounts(rows)).toEqual({ rules: 2, ai: 2 })
   })
 })

@@ -173,6 +173,7 @@ export const METRICS = {
   TRANSACTION_IMPORT_STATEMENT_READ: 'appTransactionImportStatementRead',
   TRANSACTION_IMPORT_STATEMENT_DECLINED: 'appTransactionImportStatementDeclined',
   TRANSACTION_IMPORT_XLSX_READ: 'appTransactionImportXlsxRead',
+  TRANSACTION_IMPORT_CLASSIFY: 'appTransactionImportClassify',
   TRANSACTION_EXPORT: 'appTransactionExport',
   WRITE_QUEUED: 'appWriteQueued',
   WRITE_RETRIED: 'appWriteRetried',

@@ -502,7 +502,11 @@
         "status_existing": "Your existing category",
         "kind_expense": "expense",
         "kind_income": "income",
-        "kind_both": "income and expense"
+        "kind_both": "income and expense",
+        "ai_label": "How should the transactions get categories?",
+        "ai_leave_empty": "Leave empty",
+        "ai_match": "Match my categories with AI",
+        "ai_create": "Create new categories when none fits"
       },
       "description": {
         "none": "The file has no description",
@@ -517,7 +521,10 @@
         "left_out": "Payees are left out. You can add them later.",
         "found": "Payees in your file",
         "status_new": "New payee",
-        "status_existing": "Your existing payee"
+        "status_existing": "Your existing payee",
+        "ai_match": "Match my payees with AI",
+        "ai_create": "Create new payees for well-known merchants",
+        "ai_column_hint": "The column’s text is matched to your payees"
       },
       "extras": {
         "title": "Does your file have tags or labels?",
@@ -578,13 +585,25 @@
         "left_out": "Left out",
         "row": "Row {n}",
         "list": "Transactions to add",
-        "show_more": "Show {count} more row | Show {count} more rows"
+        "show_more": "Show {count} more row | Show {count} more rows",
+        "classifying": "Filling in categories and payees…",
+        "classify_failed": "Couldn’t categorize automatically.",
+        "retry": "Retry",
+        "ai_limited": "AI is paused for a while after many requests. Your rules were applied.",
+        "ai_failed": "AI couldn’t categorize this time. Your rules were applied.",
+        "ai_capped": "{count} row wasn’t categorized by AI: the file has too many different merchants. | {count} rows weren’t categorized by AI: the file has too many different merchants.",
+        "filled": "Filled in automatically: {list}",
+        "by_rules": "{count} by your rules",
+        "by_ai": "{count} by AI",
+        "rule_mark": "Set by your rule",
+        "import_anyway": "Import anyway"
       },
       "skipped": {
         "no_date": "No readable date",
         "no_amount": "No readable amount",
         "no_account": "No account name",
         "user_skipped": "Skipped by you",
+        "rule_skipped": "Skipped by your rule",
         "unconfirmed": "Sent, but the answer was lost: check the account",
         "too_many_labels": "More than 50 labels"
       },
@@ -628,7 +647,8 @@
         "from_account": "From {name}",
         "from_accounts": "From {name} and {count} more account | From {name} and {count} more accounts",
         "nothing": "None",
-        "not_chosen_yet": "Not chosen yet"
+        "not_chosen_yet": "Not chosen yet",
+        "by_ai": "Matched with AI"
       },
       "from": "from “{name}”",
       "change": "Change",
@@ -1528,7 +1548,7 @@
             "info_never": "Never sent: amounts, balances, budget plans, dates, notes or descriptions, your name or email.",
             "info_imports_shared": "Suggest rules and Auto-categorize use the same AI requests; with both off, these are not made.",
             "suggest_rules_info": "Proposes an import rule for a merchant whose imported transactions have no category. Nothing changes until you save it.",
-            "suggest_fill_info": "Fills in the category and payee of new imported transactions that no rule categorized.",
+            "suggest_fill_info": "Fills in the category and payee of new imported transactions that no rule categorized, and of rows you import from a file.",
             "suggest_icons_label": "Suggest icons",
             "suggest_icons_info": "Picks an icon for a category, account or envelope you add or import without choosing one, and suggests one while you type its name. An icon you picked is never changed.",
             "info_icon_name": "the name of the category, account or envelope",

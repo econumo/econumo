@@ -10,6 +10,7 @@ import { finishImportStep } from '@/features/onboarding/finishImport'
 import { ImportWizard } from './ImportWizard'
 import { xlsxFile } from '@/test/xlsx'
 import { STATEMENT_ACCEPT, TABLE_ACCEPT } from './statement'
+import type { ClassifyRowResultDto, ClassifyRowsRequestDto, ClassifyRowsResultDto } from '@/api/dto/imports'
 
 vi.mock('@/features/onboarding/finishImport', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/onboarding/finishImport')>()
@@ -42,6 +43,12 @@ function renderWizard(props: { initialFile?: File; onClose?: () => void; client?
 }
 
 const currentStep = () => screen.getByRole('navigation').querySelector('[aria-current="step"]')
+
+// Import waits for the rules' answer on Check
+async function clickImport(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled())
+  await user.click(screen.getByRole('button', { name }))
+}
 
 beforeEach(() => {
   localStorage.clear()
@@ -544,7 +551,7 @@ it('a new account goes into the user’s first folder and the rows into the acco
   renderWizard({ initialFile: csv(BANK) })
   const user = userEvent.setup()
   await toCheckWithNewAccount(user)
-  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(accountId).toBe('made-by-server'))
   expect(created).toMatchObject({ name: 'statement', folderId: 'f1' })
   expect(created!.id).not.toBe('made-by-server')
@@ -574,7 +581,7 @@ it('a new account is created with the icon the AI suggests for its name', async 
   renderWizard({ initialFile: csv(BANK) })
   const user = userEvent.setup()
   await toCheckWithNewAccount(user)
-  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(imported).toBe(true))
   expect(asked).toEqual([{ kind: 'account', name: 'statement', currency: expect.any(String) }])
   expect(created).toMatchObject({ name: 'statement', icon: 'account_balance' })
@@ -602,7 +609,7 @@ it('without AI decisions a new account is created on the placeholder and nothing
   renderWizard({ initialFile: csv(BANK) })
   const user = userEvent.setup()
   await toCheckWithNewAccount(user)
-  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(imported).toBe(true))
   expect(asked).toBe(0)
   expect(created).toMatchObject({ name: 'statement', icon: 'radio_button_unchecked' })
@@ -627,7 +634,7 @@ it('a failed icon suggestion still creates the account on the placeholder and im
   renderWizard({ initialFile: csv(BANK) })
   const user = userEvent.setup()
   await toCheckWithNewAccount(user)
-  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(accountId).toBe('made-by-server'))
   expect(created).toMatchObject({ name: 'statement', icon: 'radio_button_unchecked' })
 })
@@ -654,7 +661,7 @@ it('an Econumo export makes each new account in the currency its rows name', asy
     ),
   })
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(made).toHaveLength(1))
   // "Cash" is the user's own account; only WS Cash is made, in CAD
   expect(made[0]).toMatchObject({ name: 'WS Cash', currencyId: 'cur-cad' })
@@ -682,7 +689,7 @@ it('a new account never goes into a hidden folder', async () => {
   renderWizard({ initialFile: csv(BANK) })
   const user = userEvent.setup()
   await toCheckWithNewAccount(user)
-  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(created).toMatchObject({ folderId: 'f2' }))
 })
 
@@ -717,7 +724,7 @@ it('a failed account create reads the accounts and folders again', async () => {
   const user = userEvent.setup()
   await toCheckWithNewAccount(user)
   const before = { ...reads }
-  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await clickImport(user, 'Import 2 transactions')
   expect(await screen.findByRole('alert')).toHaveTextContent('Nope')
   expect(reads.accounts).toBeGreaterThan(before.accounts)
   expect(reads.folders).toBeGreaterThan(before.folders)
@@ -801,7 +808,7 @@ it('a currency added since the currencies were read still names a new account’
   client.setQueryData(queryKeys.currencies, [fixtureUsd, fixtureEur])
   renderWizard({ client, initialFile: PER_ROW('a1,WS Cash,CAD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Import 1 transaction' }))
+  await clickImport(user, 'Import 1 transaction')
   await waitFor(() => expect(made).toHaveLength(1))
   expect(made[0]).toMatchObject({ name: 'WS Cash', currencyId: 'cur-cad' })
 })
@@ -829,7 +836,7 @@ it('with every folder hidden, a new account goes into a visible folder made for 
   )
   renderWizard({ initialFile: PER_ROW('a1,Travel,USD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Import 1 transaction' }))
+  await clickImport(user, 'Import 1 transaction')
   await waitFor(() => expect(made).toHaveLength(1))
   expect(folders).toEqual(['All accounts'])
   expect(made[0]).toMatchObject({ name: 'Travel', folderId: 'f-new' })
@@ -852,7 +859,7 @@ it('rows answered as a replay settle the onboarding import step like imported on
   ))
   renderWizard({ initialFile: csv(EXPORT, 'econumo.csv') })
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(finishImportStep).toHaveBeenCalled())
 })
 
@@ -1242,7 +1249,7 @@ describe('statement files', () => {
     const user = userEvent.setup()
     await user.click(within(await consent()).getByRole('button', { name: 'Read with AI' }))
     await toCheckWithNewAccount(user)
-    await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+    await clickImport(user, 'Import 2 transactions')
     await waitFor(() => expect(made).toHaveLength(1))
     expect(made[0]).toMatchObject({ currencyId: 'cur-usd' })
   })
@@ -1315,5 +1322,137 @@ describe('statement files', () => {
     })
     expect(screen.queryByRole('dialog', { name: 'Read this statement with AI?' })).not.toBeInTheDocument()
     expect(calls.read).toBe(0)
+  })
+})
+
+describe('rules and AI', () => {
+  const answerRows = (req: ClassifyRowsRequestDto, byText: Record<string, Partial<ClassifyRowResultDto>> = {}): ClassifyRowsResultDto => ({
+    rows: req.rows.map((row) => ({ key: row.key, skip: false, skipRuleId: null, category: null, payee: null, tag: null, labels: [], ...byText[row.text] })),
+    aiSkipped: '',
+    aiCapped: 0,
+    canCreate: true,
+  })
+
+  function onClassify(answer: (req: ClassifyRowsRequestDto, n: number) => ClassifyRowsResultDto | Promise<ClassifyRowsResultDto>) {
+    const seen: ClassifyRowsRequestDto[] = []
+    server.use(
+      http.post('*/api/v1/import/classify-rows', async ({ request }) => {
+        const req = (await request.json()) as ClassifyRowsRequestDto
+        seen.push(req)
+        return HttpResponse.json({ success: true, message: '', data: await answer(req, seen.length) })
+      }),
+    )
+    return seen
+  }
+
+  const importButton = () => screen.getByRole('button', { name: /^Import \d+ transactions?$/ })
+  const rule = (name: string) => ({ category: { id: `c-${name}`, name, by: 'rule' as const, isNew: false } })
+
+  it('import waits for the current classification; an answer for an account no longer chosen never lands', async () => {
+    withAi(BANK_ROLES)
+    const releases: (() => void)[] = []
+    const seen = onClassify(
+      (req) => new Promise((resolve) => releases.push(() => resolve(answerRows(req, { Coffee: rule(req.accountId === null ? 'Old' : 'Newer') })))),
+    )
+    renderWizard({ initialFile: csv(BANK) })
+    const user = userEvent.setup()
+    await toCheckWithNewAccount(user)
+    await waitFor(() => expect(seen).toHaveLength(1))
+    expect(screen.getByRole('status')).toHaveTextContent('Filling in categories and payees…')
+    expect(importButton()).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: /^Account/ }))
+    await user.click(screen.getByRole('radio', { name: 'An account I already have' }))
+    await user.click(screen.getByRole('radio', { name: 'Cash' }))
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    await waitFor(() => expect(seen).toHaveLength(2))
+    expect(seen[1].accountId).toBe('a1')
+
+    act(() => releases[0]())
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByRole('button', { name: 'Old' })).not.toBeInTheDocument()
+    expect(importButton()).toBeDisabled()
+    act(() => releases[1]())
+    expect(await screen.findByRole('button', { name: 'Newer' })).toBeInTheDocument()
+    expect(importButton()).toBeEnabled()
+  })
+
+  it('nothing is asked before Check, and Check opened again with the same answers asks nothing again', async () => {
+    withAi(BANK_ROLES)
+    const seen = onClassify((req) => answerRows(req, { Coffee: rule('Food') }))
+    renderWizard({ initialFile: csv(BANK) })
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'Which account are these transactions from?' })
+    await user.click(screen.getByRole('radio', { name: 'A new account' }))
+    await user.type(screen.getByLabelText('Account name'), 'statement')
+    await user.click(screen.getByRole('button', { name: /^Payee/ }))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(seen).toHaveLength(0)
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    expect(await screen.findByRole('button', { name: 'Food' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^Date/ }))
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    expect(await screen.findByRole('button', { name: 'Food' })).toBeInTheDocument()
+    expect(seen).toHaveLength(1)
+  })
+
+  it('the metric counts what Check applies, once per landed answer', async () => {
+    withAi(BANK_ROLES)
+    onClassify((req) => answerRows(req, { Coffee: rule('Food'), Salary: { payee: { id: 'p1', name: 'Acme', by: 'ai', isNew: false } } }))
+    renderWizard({ initialFile: csv(BANK) })
+    const user = userEvent.setup()
+    await toCheckWithNewAccount(user)
+    expect(await screen.findByRole('button', { name: 'Acme' })).toBeInTheDocument()
+    const classified = () => vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.TRANSACTION_IMPORT_CLASSIFY)
+    expect(classified()).toEqual([[METRICS.TRANSACTION_IMPORT_CLASSIFY, { rules: true, ai: true, rulesCount: '1-9', aiCount: '1-9' }]])
+    await user.click(screen.getByRole('button', { name: /^Date/ }))
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    await screen.findByRole('button', { name: 'Acme' })
+    expect(classified()).toHaveLength(1)
+  })
+
+  it('with Auto-categorize off only the rules are asked, and the steps offer no AI', async () => {
+    server.use(
+      ...coreHandlers({ user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai_suggest_fill', value: '0' }] } }),
+    )
+    withAi(BANK_ROLES)
+    const seen = onClassify((req) => answerRows(req, { Coffee: rule('Food') }))
+    renderWizard({ initialFile: csv(BANK) })
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'Which account are these transactions from?' })
+    await user.click(screen.getByRole('radio', { name: 'A new account' }))
+    await user.type(screen.getByLabelText('Account name'), 'statement')
+    await user.click(screen.getByRole('button', { name: /^Payee/ }))
+    expect(screen.queryByRole('checkbox', { name: 'Match my payees with AI' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^Category/ }))
+    expect(screen.queryByRole('radio', { name: 'Match my categories with AI' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    expect(await screen.findByRole('button', { name: 'Food' })).toBeInTheDocument()
+    expect(seen[0].options).toEqual({ aiCategories: false, newCategories: false, aiPayees: false, newPayees: false })
+  })
+
+  it('choosing AI for categories asks for it, and says so in the step list', async () => {
+    withAi(BANK_ROLES)
+    const seen = onClassify((req) => answerRows(req))
+    renderWizard({ initialFile: csv(BANK) })
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'Which account are these transactions from?' })
+    await user.click(screen.getByRole('radio', { name: 'A new account' }))
+    await user.type(screen.getByLabelText('Account name'), 'statement')
+    await user.click(screen.getByRole('button', { name: /^Category/ }))
+    await user.click(screen.getByRole('radio', { name: 'Match my categories with AI' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Create new categories when none fits' }))
+    expect(screen.getByRole('button', { name: 'Category' })).toHaveAccessibleDescription('Matched with AI')
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    await waitFor(() => expect(seen).toHaveLength(1))
+    expect(seen[0].options).toEqual({ aiCategories: true, newCategories: true, aiPayees: true, newPayees: false })
+  })
+
+  it('accounts from a column ask nothing', async () => {
+    const seen = onClassify((req) => answerRows(req))
+    renderWizard({ initialFile: csv(EXPORT, 'econumo.csv') })
+    expect(await screen.findByRole('button', { name: 'Import 2 transactions' })).toBeEnabled()
+    await new Promise((r) => setTimeout(r, 30))
+    expect(seen).toHaveLength(0)
   })
 })

@@ -502,7 +502,11 @@
         "status_existing": "Ihre bestehende Kategorie",
         "kind_expense": "Ausgabe",
         "kind_income": "Einnahme",
-        "kind_both": "Einnahme und Ausgabe"
+        "kind_both": "Einnahme und Ausgabe",
+        "ai_label": "Wie sollen die Buchungen Kategorien erhalten?",
+        "ai_leave_empty": "Leer lassen",
+        "ai_match": "Meinen Kategorien per KI zuordnen",
+        "ai_create": "Neue Kategorien anlegen, wenn keine passt"
       },
       "description": {
         "none": "Die Datei hat keine Beschreibung",
@@ -517,7 +521,10 @@
         "left_out": "Zahlungsempfänger werden weggelassen. Sie können sie später hinzufügen.",
         "found": "Empfänger in Ihrer Datei",
         "status_new": "Neuer Empfänger",
-        "status_existing": "Ihr bestehender Empfänger"
+        "status_existing": "Ihr bestehender Empfänger",
+        "ai_match": "Meinen Empfängern per KI zuordnen",
+        "ai_create": "Neue Empfänger für bekannte Händler anlegen",
+        "ai_column_hint": "Der Text der Spalte wird Ihren Empfängern zugeordnet"
       },
       "extras": {
         "title": "Enthält Ihre Datei Tags oder Labels?",
@@ -578,13 +585,25 @@
         "left_out": "Weggelassen",
         "row": "Zeile {n}",
         "list": "Hinzuzufügende Buchungen",
-        "show_more": "{count} weitere Zeile zeigen | {count} weitere Zeilen zeigen"
+        "show_more": "{count} weitere Zeile zeigen | {count} weitere Zeilen zeigen",
+        "classifying": "Kategorien und Empfänger werden ausgefüllt…",
+        "classify_failed": "Automatisches Kategorisieren ist fehlgeschlagen.",
+        "retry": "Erneut versuchen",
+        "ai_limited": "Die KI pausiert nach vielen Anfragen eine Weile. Ihre Regeln wurden angewendet.",
+        "ai_failed": "Die KI konnte diesmal nicht kategorisieren. Ihre Regeln wurden angewendet.",
+        "ai_capped": "{count} Zeile wurde nicht per KI kategorisiert: Die Datei enthält zu viele verschiedene Händler. | {count} Zeilen wurden nicht per KI kategorisiert: Die Datei enthält zu viele verschiedene Händler.",
+        "filled": "Automatisch ausgefüllt: {list}",
+        "by_rules": "{count} durch Ihre Regeln",
+        "by_ai": "{count} durch KI",
+        "rule_mark": "Durch Ihre Regel festgelegt",
+        "import_anyway": "Trotzdem importieren"
       },
       "skipped": {
         "no_date": "Kein lesbares Datum",
         "no_amount": "Kein lesbarer Betrag",
         "no_account": "Kein Kontoname",
         "user_skipped": "Von Ihnen übersprungen",
+        "rule_skipped": "Durch Ihre Regel übersprungen",
         "unconfirmed": "Gesendet, aber die Antwort ging verloren: Prüfen Sie das Konto",
         "too_many_labels": "Mehr als 50 Labels"
       },
@@ -628,7 +647,8 @@
         "from_account": "Aus {name}",
         "from_accounts": "Aus {name} und {count} weiteren Konto | Aus {name} und {count} weiteren Konten",
         "nothing": "Keine",
-        "not_chosen_yet": "Noch nicht gewählt"
+        "not_chosen_yet": "Noch nicht gewählt",
+        "by_ai": "Per KI zugeordnet"
       },
       "from": "aus „{name}“",
       "change": "Ändern",
@@ -1528,7 +1548,7 @@
             "info_never": "Nie gesendet: Beträge, Salden, Budgetpläne, Datumsangaben, Notizen oder Beschreibungen, Ihr Name oder Ihre E-Mail-Adresse.",
             "info_imports_shared": "„Regeln vorschlagen“ und „Automatisch kategorisieren“ nutzen dieselben KI-Anfragen; sind beide aus, werden diese nicht gestellt.",
             "suggest_rules_info": "Schlägt eine Importregel für einen Händler vor, dessen importierte Buchungen keine Kategorie haben. Nichts ändert sich, bevor Sie sie speichern.",
-            "suggest_fill_info": "Füllt Kategorie und Zahlungsempfänger neuer importierter Buchungen aus, die keine Regel kategorisiert hat.",
+            "suggest_fill_info": "Füllt Kategorie und Zahlungsempfänger neuer importierter Buchungen aus, die keine Regel kategorisiert hat, und von Zeilen, die Sie aus einer Datei importieren.",
             "suggest_icons_label": "Symbole vorschlagen",
             "suggest_icons_info": "Wählt ein Symbol für eine Kategorie, ein Konto oder einen Umschlag, die Sie ohne Symbol anlegen oder importieren, und schlägt eines vor, während Sie den Namen eingeben. Ein Symbol, das Sie gewählt haben, wird nie geändert.",
             "info_icon_name": "der Name der Kategorie, des Kontos oder des Umschlags",

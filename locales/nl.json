@@ -502,7 +502,11 @@
         "status_existing": "Uw bestaande categorie",
         "kind_expense": "uitgave",
         "kind_income": "inkomsten",
-        "kind_both": "inkomsten en uitgave"
+        "kind_both": "inkomsten en uitgave",
+        "ai_label": "Hoe krijgen de transacties een categorie?",
+        "ai_leave_empty": "Leeg laten",
+        "ai_match": "Aan mijn categorieën koppelen met AI",
+        "ai_create": "Nieuwe categorieën aanmaken als er geen past"
       },
       "description": {
         "none": "Het bestand heeft geen omschrijving",
@@ -517,7 +521,10 @@
         "left_out": "Begunstigden worden weggelaten. U kunt ze later toevoegen.",
         "found": "Begunstigden in uw bestand",
         "status_new": "Nieuwe begunstigde",
-        "status_existing": "Uw bestaande begunstigde"
+        "status_existing": "Uw bestaande begunstigde",
+        "ai_match": "Aan mijn begunstigden koppelen met AI",
+        "ai_create": "Nieuwe begunstigden aanmaken voor bekende handelaren",
+        "ai_column_hint": "De tekst van de kolom wordt aan uw begunstigden gekoppeld"
       },
       "extras": {
         "title": "Bevat uw bestand tags of labels?",
@@ -578,13 +585,25 @@
         "left_out": "Weggelaten",
         "row": "Regel {n}",
         "list": "Toe te voegen transacties",
-        "show_more": "Nog {count} regel tonen | Nog {count} regels tonen"
+        "show_more": "Nog {count} regel tonen | Nog {count} regels tonen",
+        "classifying": "Categorieën en begunstigden worden ingevuld…",
+        "classify_failed": "Automatisch categoriseren is niet gelukt.",
+        "retry": "Opnieuw proberen",
+        "ai_limited": "AI pauzeert even na veel verzoeken. Uw regels zijn toegepast.",
+        "ai_failed": "AI kon deze keer niet categoriseren. Uw regels zijn toegepast.",
+        "ai_capped": "{count} regel is niet door AI gecategoriseerd: het bestand bevat te veel verschillende handelaren. | {count} regels zijn niet door AI gecategoriseerd: het bestand bevat te veel verschillende handelaren.",
+        "filled": "Automatisch ingevuld: {list}",
+        "by_rules": "{count} door uw regels",
+        "by_ai": "{count} door AI",
+        "rule_mark": "Ingesteld door uw regel",
+        "import_anyway": "Toch importeren"
       },
       "skipped": {
         "no_date": "Geen leesbare datum",
         "no_amount": "Geen leesbaar bedrag",
         "no_account": "Geen rekeningnaam",
         "user_skipped": "Door u overgeslagen",
+        "rule_skipped": "Overgeslagen door uw regel",
         "unconfirmed": "Verstuurd, maar het antwoord ging verloren: controleer de rekening",
         "too_many_labels": "Meer dan 50 labels"
       },
@@ -628,7 +647,8 @@
         "from_account": "Van {name}",
         "from_accounts": "Van {name} en nog {count} rekening | Van {name} en nog {count} rekeningen",
         "nothing": "Geen",
-        "not_chosen_yet": "Nog niet gekozen"
+        "not_chosen_yet": "Nog niet gekozen",
+        "by_ai": "Gekoppeld met AI"
       },
       "from": "uit ‘{name}’",
       "change": "Wijzigen",
@@ -1528,7 +1548,7 @@
             "info_never": "Nooit verstuurd: bedragen, saldi, budgetplannen, datums, notities of omschrijvingen, uw naam of e-mailadres.",
             "info_imports_shared": "Regels voorstellen en Automatisch categoriseren gebruiken dezelfde AI-verzoeken; staan beide uit, dan worden die niet gedaan.",
             "suggest_rules_info": "Stelt een importregel voor voor een handelaar van wie de geïmporteerde transacties geen categorie hebben. Er verandert niets tot u de regel opslaat.",
-            "suggest_fill_info": "Vult de categorie en begunstigde in van nieuwe geïmporteerde transacties die geen regel heeft gecategoriseerd.",
+            "suggest_fill_info": "Vult de categorie en begunstigde in van nieuwe geïmporteerde transacties die geen regel heeft gecategoriseerd, en van regels die u uit een bestand importeert.",
             "suggest_icons_label": "Pictogrammen voorstellen",
             "suggest_icons_info": "Kiest een pictogram voor een categorie, rekening of envelop die u zonder pictogram toevoegt of importeert, en stelt er een voor terwijl u de naam typt. Een pictogram dat u hebt gekozen, wordt nooit gewijzigd.",
             "info_icon_name": "de naam van de categorie, rekening of envelop",

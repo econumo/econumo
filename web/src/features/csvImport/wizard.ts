@@ -6,6 +6,7 @@ import type { ColumnProfile } from './columns'
 import type { ParsedFile } from './parse'
 import type { StatementInfo } from './statement'
 import type { PreparedRow, Role, RowFix, StepId, WizardAnswers } from './prepare'
+import type { ClassifyState } from './useClassify'
 
 export const STEP_ORDER: StepId[] = ['file', 'account', 'date', 'amount', 'category', 'description', 'payee', 'extras', 'preview']
 
@@ -20,6 +21,8 @@ export interface LoadedWizardState {
   isExport: boolean
   /** read from a statement file through AI, not from a CSV */
   statement?: StatementInfo
+  /** the rules' and the AI's answers Check shows; absent while the import asks none */
+  classify?: Pick<ClassifyState, 'status' | 'data' | 'retry'>
 }
 
 export interface StepBodyProps {

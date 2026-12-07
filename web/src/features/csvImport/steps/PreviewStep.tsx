@@ -1,6 +1,8 @@
 import { useId, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
+import { ListChecks, Loader2, Sparkles } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import type { ClassifyBy } from '@/api/dto/imports'
 import { InfoBox } from '@/components/InfoBox'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,14 +13,29 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { cn } from '@/lib/utils'
 import { formatDay, formatShortDay, formatSigned, useAccountView, type AccountView } from '../accountView'
 import { parseAmountCell, type DecimalSeparator } from '../amounts'
+import { filledCounts } from '../classify'
 import { summarize, type PreparedRow, type RowFix, type StepId } from '../prepare'
-import { existingCodes, nameKey, writableAccounts, type StepBodyProps } from '../wizard'
+import { existingCodes, nameKey, writableAccounts, type LoadedWizardState, type StepBodyProps } from '../wizard'
 import { useNameResolution, type NameInFile, type ResolvedNames } from '../ownerLists'
 
 // rows shown before "show more"; rows that will be left out are always shown, so none needs hunting for
 const PAGE = 100
 
 type SetFix = (update: (fix: RowFix | undefined) => RowFix | undefined) => void
+
+/** who filled a value in: the AI's sparkle, as on imported transactions, or a quiet rule mark */
+function FilledMark({ by }: { by: ClassifyBy | undefined }) {
+  const { t } = useTranslation()
+  if (by === undefined) return null
+  const label = t(by === 'ai' ? 'transactions.ai_assigned' : 'transactions.import_wizard.preview.rule_mark')
+  const Icon = by === 'ai' ? Sparkles : ListChecks
+  return (
+    // the wrapper carries the tooltip: lucide icons take no title prop
+    <span title={label} className="ml-0.5 inline-flex items-center align-[-1px]">
+      <Icon className="size-3" role="img" aria-label={label} />
+    </span>
+  )
+}
 
 /** a value in the list that opens the step that shapes it */
 function StepLink({ step, goTo, className, label, children }: { step: StepId; goTo: (step: StepId) => void; className?: string; label?: string; children: ReactNode }) {
@@ -40,13 +57,14 @@ function TransactionRow({ row, names, account, perRow, goTo }: {
   const { t, i18n } = useTranslation()
   const signed = row.amount === null ? null : formatSigned(row.amount, account.currency)
   // each value opens the step that shapes it
-  const details: { step: StepId; text: string }[] = [
+  const details: { step: StepId; text: string; by?: ClassifyBy }[] = [
     ...(perRow && account.name ? [{ step: 'account' as const, text: account.name }] : []),
     ...(names
       ? [
-          { step: 'payee' as const, text: names.payee },
-          { step: 'category' as const, text: names.category },
-          ...[names.tag, ...names.labels].map((text) => ({ step: 'extras' as const, text })),
+          { step: 'payee' as const, text: names.payee, by: row.filledBy?.payee },
+          { step: 'category' as const, text: names.category, by: row.filledBy?.category },
+          { step: 'extras' as const, text: names.tag, by: row.filledBy?.tag },
+          ...names.labels.map((text) => ({ step: 'extras' as const, text, by: row.filledBy?.labels })),
         ]
       : []),
   ].filter((d) => d.text !== '')
@@ -68,6 +86,7 @@ function TransactionRow({ row, names, account, perRow, goTo }: {
                 <StepLink step={d.step} goTo={goTo} className="inline">
                   {d.text}
                 </StepLink>
+                <FilledMark by={d.by} />
               </span>
             ))}
           </span>
@@ -129,6 +148,8 @@ function ProblemRow({ row, sep, setFix }: { row: PreparedRow; sep: DecimalSepara
       return next.date || next.amount ? next : undefined
     })
   const canFix = row.reason === 'no_date' || row.reason === 'no_amount'
+  // the row's typed date or amount stays: only the skip rule is overridden
+  const importAnyway = () => setFix((fix) => ({ ...(fix === 'skip' || fix === undefined ? {} : fix), importAnyway: true }))
   return (
     <li className="flex flex-col gap-2 border-b border-border bg-econumo-yellow/15 px-3 py-2.5 last:border-0">
       <div className="flex items-start gap-3">
@@ -147,6 +168,13 @@ function ProblemRow({ row, sep, setFix }: { row: PreparedRow; sep: DecimalSepara
           </code>
         </div>
       </div>
+      {row.reason === 'rule_skipped' ? (
+        <div className="flex flex-wrap items-end gap-2 pl-0 sm:pl-[4.25rem]">
+          <Button type="button" variant="ghost" className="h-9" onClick={importAnyway}>
+            {t('transactions.import_wizard.preview.import_anyway')}
+          </Button>
+        </div>
+      ) : null}
       {canFix || row.reason === 'user_skipped' ? (
         <div className="flex flex-wrap items-end gap-2 pl-0 sm:pl-[4.25rem]">
           {row.reason === 'no_date' ? (
@@ -170,6 +198,51 @@ function ProblemRow({ row, sep, setFix }: { row: PreparedRow; sep: DecimalSepara
         </div>
       ) : null}
     </li>
+  )
+}
+
+function ClassifyNotices({ classify, rows }: { classify: NonNullable<LoadedWizardState['classify']>; rows: PreparedRow[] }) {
+  const { t, i18n } = useTranslation()
+  const k = (key: string) => t(`transactions.import_wizard.preview.${key}`)
+  const retry = (
+    <Button type="button" variant="link" className="h-auto p-0 align-baseline" onClick={classify.retry}>
+      {k('retry')}
+    </Button>
+  )
+  if (classify.status === 'loading') {
+    return (
+      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 aria-hidden className="size-4 animate-spin" />
+        {k('classifying')}
+      </p>
+    )
+  }
+  if (classify.status === 'failed') {
+    return (
+      <InfoBox>
+        {k('classify_failed')} {retry}
+      </InfoBox>
+    )
+  }
+  const { data } = classify
+  if (classify.status !== 'done' || !data) return null
+  const counts = filledCounts(rows)
+  const parts = [
+    ...(counts.rules > 0 ? [t('transactions.import_wizard.preview.by_rules', { count: counts.rules })] : []),
+    ...(counts.ai > 0 ? [t('transactions.import_wizard.preview.by_ai', { count: counts.ai })] : []),
+  ]
+  return (
+    <>
+      {data.aiSkipped === 'failed' ? (
+        <InfoBox>
+          {k('ai_failed')} {retry}
+        </InfoBox>
+      ) : data.aiSkipped === 'limited' ? (
+        <InfoBox>{k('ai_limited')}</InfoBox>
+      ) : null}
+      {data.aiCapped > 0 ? <InfoBox>{pluralPick(k('ai_capped'), data.aiCapped, i18n.language)}</InfoBox> : null}
+      {parts.length > 0 ? <p className="text-sm text-muted-foreground">{t('transactions.import_wizard.preview.filled', { list: parts.join(' · ') })}</p> : null}
+    </>
   )
 }
 
@@ -233,6 +306,7 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
       {state.statement && !state.statement.complete ? (
         <InfoBox>{pluralPick(t('transactions.import_wizard.statement.incomplete'), state.statement.rows, i18n.language)}</InfoBox>
       ) : null}
+      {state.classify ? <ClassifyNotices classify={state.classify} rows={rows} /> : null}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {tiles.map((tile) => (
           <div key={tile.label} className="min-w-0 rounded-xl bg-econumo-card px-3 py-2.5">

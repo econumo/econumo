@@ -502,7 +502,11 @@
         "status_existing": "A sua categoria existente",
         "kind_expense": "despesa",
         "kind_income": "receita",
-        "kind_both": "receita e despesa"
+        "kind_both": "receita e despesa",
+        "ai_label": "Como devem as transações receber uma categoria?",
+        "ai_leave_empty": "Deixar vazio",
+        "ai_match": "Associar às minhas categorias com IA",
+        "ai_create": "Criar novas categorias quando nenhuma servir"
       },
       "description": {
         "none": "O ficheiro não tem descrição",
@@ -517,7 +521,10 @@
         "left_out": "Os beneficiários são omitidos. Pode adicioná-los mais tarde.",
         "found": "Beneficiários no seu ficheiro",
         "status_new": "Beneficiário novo",
-        "status_existing": "O seu beneficiário existente"
+        "status_existing": "O seu beneficiário existente",
+        "ai_match": "Associar aos meus beneficiários com IA",
+        "ai_create": "Criar novos beneficiários para comerciantes conhecidos",
+        "ai_column_hint": "O texto da coluna é associado aos seus beneficiários"
       },
       "extras": {
         "title": "O seu ficheiro tem tags ou etiquetas?",
@@ -578,13 +585,25 @@
         "left_out": "De fora",
         "row": "Linha {n}",
         "list": "Transações a adicionar",
-        "show_more": "Mostrar mais {count} linha | Mostrar mais {count} linhas"
+        "show_more": "Mostrar mais {count} linha | Mostrar mais {count} linhas",
+        "classifying": "A preencher categorias e beneficiários…",
+        "classify_failed": "Não foi possível categorizar automaticamente.",
+        "retry": "Tentar novamente",
+        "ai_limited": "A IA está em pausa durante algum tempo após muitos pedidos. As suas regras foram aplicadas.",
+        "ai_failed": "A IA não conseguiu categorizar desta vez. As suas regras foram aplicadas.",
+        "ai_capped": "{count} linha não foi categorizada pela IA: o ficheiro tem demasiados comerciantes diferentes. | {count} linhas não foram categorizadas pela IA: o ficheiro tem demasiados comerciantes diferentes.",
+        "filled": "Preenchido automaticamente: {list}",
+        "by_rules": "{count} pelas suas regras",
+        "by_ai": "{count} pela IA",
+        "rule_mark": "Definido pela sua regra",
+        "import_anyway": "Importar mesmo assim"
       },
       "skipped": {
         "no_date": "Sem data legível",
         "no_amount": "Sem montante legível",
         "no_account": "Sem nome de conta",
         "user_skipped": "Ignorada por si",
+        "rule_skipped": "Ignorada pela sua regra",
         "unconfirmed": "Enviada, mas a resposta perdeu-se: verifique a conta",
         "too_many_labels": "Mais de 50 etiquetas"
       },
@@ -628,7 +647,8 @@
         "from_account": "De {name}",
         "from_accounts": "De {name} e mais {count} conta | De {name} e mais {count} contas",
         "nothing": "Nenhum",
-        "not_chosen_yet": "Ainda por escolher"
+        "not_chosen_yet": "Ainda por escolher",
+        "by_ai": "Associado com IA"
       },
       "from": "de «{name}»",
       "change": "Alterar",
@@ -1528,7 +1548,7 @@
             "info_never": "Nunca enviados: montantes, saldos, planos do orçamento, datas, notas ou descrições, o seu nome ou e-mail.",
             "info_imports_shared": "Sugerir regras e Categorizar automaticamente utilizam os mesmos pedidos à IA; com ambas desligadas, não são feitos.",
             "suggest_rules_info": "Propõe uma regra de importação para um comerciante cujas transações importadas não têm categoria. Nada muda até a guardar.",
-            "suggest_fill_info": "Preenche a categoria e o beneficiário das novas transações importadas que nenhuma regra categorizou.",
+            "suggest_fill_info": "Preenche a categoria e o beneficiário das novas transações importadas que nenhuma regra categorizou, e das linhas que importa a partir de um ficheiro.",
             "suggest_icons_label": "Sugerir ícones",
             "suggest_icons_info": "Escolhe um ícone para uma categoria, conta ou envelope que adiciona ou importa sem escolher um, e sugere um enquanto escreve o nome. Um ícone que tenha escolhido nunca é alterado.",
             "info_icon_name": "o nome da categoria, conta ou envelope",

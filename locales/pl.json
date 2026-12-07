@@ -502,7 +502,11 @@
         "status_existing": "Twoja istniejąca kategoria",
         "kind_expense": "wydatek",
         "kind_income": "przychód",
-        "kind_both": "przychód i wydatek"
+        "kind_both": "przychód i wydatek",
+        "ai_label": "Jak transakcje mają otrzymać kategorie?",
+        "ai_leave_empty": "Zostaw puste",
+        "ai_match": "Dopasuj do moich kategorii za pomocą AI",
+        "ai_create": "Twórz nowe kategorie, gdy żadna nie pasuje"
       },
       "description": {
         "none": "Plik nie ma opisu",
@@ -517,7 +521,10 @@
         "left_out": "Odbiorcy zostaną pominięci. Możesz ich dodać później.",
         "found": "Odbiorcy w Twoim pliku",
         "status_new": "Nowy odbiorca",
-        "status_existing": "Twój istniejący odbiorca"
+        "status_existing": "Twój istniejący odbiorca",
+        "ai_match": "Dopasuj do moich odbiorców za pomocą AI",
+        "ai_create": "Twórz nowych odbiorców dla znanych sprzedawców",
+        "ai_column_hint": "Tekst z kolumny jest dopasowywany do Twoich odbiorców"
       },
       "extras": {
         "title": "Czy Twój plik ma tagi lub etykiety?",
@@ -578,13 +585,25 @@
         "left_out": "Pominięta",
         "row": "Wiersz {n}",
         "list": "Transakcje do dodania",
-        "show_more": "Pokaż jeszcze {count} wiersz | Pokaż jeszcze {count} wiersze | Pokaż jeszcze {count} wierszy"
+        "show_more": "Pokaż jeszcze {count} wiersz | Pokaż jeszcze {count} wiersze | Pokaż jeszcze {count} wierszy",
+        "classifying": "Uzupełnianie kategorii i odbiorców…",
+        "classify_failed": "Nie udało się skategoryzować automatycznie.",
+        "retry": "Spróbuj ponownie",
+        "ai_limited": "AI ma chwilę przerwy po wielu zapytaniach. Zastosowano Twoje reguły.",
+        "ai_failed": "AI tym razem nie skategoryzowało transakcji. Zastosowano Twoje reguły.",
+        "ai_capped": "{count} wiersz nie został skategoryzowany przez AI: plik ma zbyt wielu różnych sprzedawców. | {count} wiersze nie zostały skategoryzowane przez AI: plik ma zbyt wielu różnych sprzedawców. | {count} wierszy nie zostało skategoryzowanych przez AI: plik ma zbyt wielu różnych sprzedawców.",
+        "filled": "Uzupełniono automatycznie: {list}",
+        "by_rules": "{count} według Twoich reguł",
+        "by_ai": "{count} przez AI",
+        "rule_mark": "Ustawione przez Twoją regułę",
+        "import_anyway": "Importuj mimo to"
       },
       "skipped": {
         "no_date": "Brak czytelnej daty",
         "no_amount": "Brak czytelnej kwoty",
         "no_account": "Brak nazwy konta",
         "user_skipped": "Pominięta przez Ciebie",
+        "rule_skipped": "Pominięta przez Twoją regułę",
         "unconfirmed": "Wysłana, ale odpowiedź zaginęła: sprawdź konto",
         "too_many_labels": "Ponad 50 etykiet"
       },
@@ -628,7 +647,8 @@
         "from_account": "Konto {name}",
         "from_accounts": "{name} i jeszcze {count} konto | {name} i jeszcze {count} konta | {name} i jeszcze {count} kont",
         "nothing": "Brak",
-        "not_chosen_yet": "Jeszcze nie wybrano"
+        "not_chosen_yet": "Jeszcze nie wybrano",
+        "by_ai": "Dopasowane przez AI"
       },
       "from": "z „{name}”",
       "change": "Zmień",
@@ -1528,7 +1548,7 @@
             "info_never": "Nigdy nie są wysyłane: kwoty, salda, plany budżetu, daty, notatki ani opisy, twoje imię ani adres e-mail.",
             "info_imports_shared": "Sugerowanie reguł i automatyczna kategoryzacja korzystają z tych samych zapytań do AI; gdy obie są wyłączone, nie są one wysyłane.",
             "suggest_rules_info": "Proponuje regułę importu dla sprzedawcy, którego zaimportowane transakcje nie mają kategorii. Nic się nie zmienia, dopóki jej nie zapiszesz.",
-            "suggest_fill_info": "Uzupełnia kategorię i odbiorcę nowych zaimportowanych transakcji, których nie skategoryzowała żadna reguła.",
+            "suggest_fill_info": "Uzupełnia kategorię i odbiorcę nowych zaimportowanych transakcji, których nie skategoryzowała żadna reguła, oraz wierszy importowanych z pliku.",
             "suggest_icons_label": "Sugeruj ikony",
             "suggest_icons_info": "Wybiera ikonę dla kategorii, konta lub koperty, które dodajesz lub importujesz bez wybrania ikony, i podpowiada ją, gdy wpisujesz nazwę. Ikona, którą wybierzesz, nigdy nie jest zmieniana.",
             "info_icon_name": "nazwę kategorii, konta lub koperty",

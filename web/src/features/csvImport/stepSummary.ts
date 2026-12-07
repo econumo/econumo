@@ -3,7 +3,7 @@ import { pluralPick } from '@/lib/plural'
 import { abs, isNegative } from '@/lib/decimal'
 import { formatDay } from './accountView'
 import { inPhrase, roleLabel } from './columnLabels'
-import type { PreparedRow, StepId, WizardAnswers } from './prepare'
+import type { AiChoices, PreparedRow, StepId, WizardAnswers } from './prepare'
 import { firstDistinct, missingAnswer, nameKey } from './wizard'
 
 const SUMMARY_AMOUNTS = 2
@@ -18,6 +18,8 @@ export interface SummaryContext {
   currencyCode: (id: string) => string | null
   t: TFunction
   language: string
+  /** what the AI is asked for, as the import offers it */
+  ai?: AiChoices
 }
 
 /** a step's answer in plain words, shown under its name in the step list */
@@ -61,7 +63,7 @@ export function stepSummary(step: Exclude<StepId, 'file'>, ctx: SummaryContext):
     }
     case 'category':
     case 'payee': {
-      if (answers.extras[step] === null) return k('nothing')
+      if (answers.extras[step] === null) return ctx.ai?.[step === 'category' ? 'categories' : 'payees'] ? k('by_ai') : k('nothing')
       const { values } = firstDistinct(rows, (row) => row[step], SUMMARY_NAMES)
       return values.length > 0 ? values.join(' · ') : k('nothing')
     }

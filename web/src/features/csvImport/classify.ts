@@ -1,7 +1,7 @@
-import type { ClassifyAiSkipped, ClassifyRowInputDto, ClassifyRowResultDto, ClassifyRowsRequestDto, ClassifyRowsResultDto } from '@/api/dto/imports'
+import type { ClassifyAiSkipped, ClassifyBy, ClassifyRowInputDto, ClassifyRowResultDto, ClassifyRowsRequestDto, ClassifyRowsResultDto } from '@/api/dto/imports'
 import { isNegative } from '@/lib/decimal'
 import type { ParsedFile } from './parse'
-import { classifyKey, isBlankRow, prepareRows, type AiChoices, type RowFix, type WizardAnswers } from './prepare'
+import { classifyKey, isBlankRow, prepareRows, type AiChoices, type PreparedRow, type RowFix, type WizardAnswers } from './prepare'
 
 /** what the import may ask for: rules once the file goes into one account, the AI when the
     user allows it, new names when the user may add to the account owner's lists */
@@ -106,4 +106,19 @@ export function mergeClassifications(results: ClassifyRowsResultDto[]): Classifi
     aiCapped: results.reduce((sum, r) => sum + r.aiCapped, 0),
     canCreate: results.length > 0 && results.every((r) => r.canCreate),
   }
+}
+
+const countFilled = (rows: PreparedRow[], by: ClassifyBy) =>
+  rows.filter((row) => row.status === 'ok' && row.filledBy !== undefined && Object.values(row.filledBy).includes(by)).length
+
+/** how many of the rows that will be imported the rules and the AI filled something in on */
+export const filledCounts = (rows: PreparedRow[]) => ({ rules: countFilled(rows, 'rule'), ai: countFilled(rows, 'ai') })
+
+/** a count as the metric carries it */
+export function countBucket(n: number): string {
+  if (n === 0) return '0'
+  if (n < 10) return '1-9'
+  if (n < 50) return '10-49'
+  if (n < 200) return '50-199'
+  return '200+'
 }

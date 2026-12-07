@@ -119,7 +119,11 @@ describe('useClassifyOffered', () => {
 
 describe('useClassify', () => {
   const render = (initial: { file?: ParsedFile; answers?: WizardAnswers } = {}) => {
-    let props = { file: initial.file ?? FILE, answers: initial.answers ?? answers(), fixes: noFixes }
+    let props: { file: ParsedFile | null; answers: WizardAnswers; fixes: ReadonlyMap<number, RowFix> } = {
+      file: initial.file ?? FILE,
+      answers: initial.answers ?? answers(),
+      fixes: noFixes,
+    }
     const hook = renderHook(() => useClassify(props.file, props.answers, props.fixes), { wrapper: wrapper() })
     return {
       ...hook,
@@ -162,6 +166,30 @@ describe('useClassify', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(seen).toHaveLength(2)
     expect(hook.result.current.status).toBe('done')
+  })
+
+  it('inputs that go away and come back unchanged keep their answer and ask nothing again', async () => {
+    const seen = recordRequests()
+    const hook = render()
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    hook.update({ file: null })
+    expect(hook.result.current.status).toBe('idle')
+    hook.update({ file: FILE })
+    expect(hook.result.current.status).toBe('done')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(seen).toHaveLength(1)
+  })
+
+  it('a file read again is asked again, even with the same rows', async () => {
+    const seen = recordRequests()
+    const hook = render()
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    hook.update({ file: null })
+    hook.update({ file: parseCsvText('Date,Amount,Details,Memo\n2026-01-02,-5.50,Coffee,a\n2026-01-03,100.00,Salary,b\n') })
+    expect(hook.result.current.status).toBe('loading')
+    expect(hook.result.current.data).toBeUndefined()
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    expect(seen).toHaveLength(2)
   })
 
   it('sends the chunks one after another under one runId and merges them', async () => {

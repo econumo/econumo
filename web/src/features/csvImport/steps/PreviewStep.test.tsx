@@ -11,6 +11,7 @@ import { cancelAiRefresh } from '@/features/onboarding/finishImport'
 import { ImportResultDialog } from '@/features/transactions/ImportResultDialog'
 import { ImportWizard, type RetryFailedChunks } from '../ImportWizard'
 import type { ImportResult } from '../upload'
+import type { ClassifyRowResultDto, ClassifyRowsRequestDto, ClassifyRowsResultDto } from '@/api/dto/imports'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
 
@@ -92,7 +93,10 @@ async function openCheck(user: ReturnType<typeof userEvent.setup>) {
   const name = screen.queryByLabelText('Account name')
   if (name) await user.type(name, 'statement')
   await user.click(screen.getByRole('button', { name: /^Check/ }))
-  return screen.findByRole('heading', { name: "Here is what will be added" })
+  const heading = await screen.findByRole('heading', { name: "Here is what will be added" })
+  // Import waits for the rules' answer
+  await waitFor(() => expect(screen.queryByText('Filling in categories and payees…')).not.toBeInTheDocument())
+  return heading
 }
 
 const importButton = () => screen.getByRole('button', { name: /^Import \d+ transactions?$/ })
@@ -485,4 +489,162 @@ it('without an account answer, Import is disabled', async () => {
   await openCheck(user)
   expect(importButton()).toBeDisabled()
   expect(within(screen.getByRole('dialog')).getByRole('button', { name: /^Account.*needs your attention/ })).toHaveAccessibleDescription('Not chosen')
+})
+
+describe('rules and AI on Check', () => {
+  // the server's answer per row, by the row's description
+  const answerBy =
+    (byText: Record<string, Partial<ClassifyRowResultDto>>, over: Partial<ClassifyRowsResultDto> = {}) =>
+    (req: ClassifyRowsRequestDto): ClassifyRowsResultDto => ({
+      rows: req.rows.map((row) => ({ key: row.key, skip: false, skipRuleId: null, category: null, payee: null, tag: null, labels: [], ...byText[row.text] })),
+      aiSkipped: '',
+      aiCapped: 0,
+      canCreate: true,
+      ...over,
+    })
+
+  function onClassify(answer: (req: ClassifyRowsRequestDto, n: number) => ClassifyRowsResultDto | Response | Promise<ClassifyRowsResultDto | Response>) {
+    const seen: ClassifyRowsRequestDto[] = []
+    server.use(
+      http.post('*/api/v1/import/classify-rows', async ({ request }) => {
+        const req = (await request.json()) as ClassifyRowsRequestDto
+        seen.push(req)
+        const answered = await answer(req, seen.length)
+        return answered instanceof Response ? answered : ok(answered)
+      }),
+    )
+    return seen
+  }
+
+  function onImport() {
+    const uploads = captureUploads()
+    const posted: string[] = []
+    server.use(
+      http.post('*/api/v1/account/create-account', async ({ request }) => ok({ item: { id: ((await request.json()) as { id: string }).id } })),
+      http.post('*/api/v1/transaction/import-transaction-list', async () => {
+        posted.push(await uploads[posted.length].text())
+        return ok({ imported: 1, skipped: 0, errors: {} })
+      }),
+    )
+    return posted
+  }
+
+  const BANK = 'Date,Amount,Details\n2026-01-02,-5.50,COFFEE SHOP\n2026-01-03,-12.00,UBER TRIP\n2026-01-04,100.00,Salary\n'
+
+  it('each value says whether a rule or the AI filled it in, and the summary counts them', async () => {
+    onClassify(
+      answerBy({
+        'COFFEE SHOP': {
+          category: { id: 'c1', name: 'Food', by: 'rule', isNew: false },
+          payee: { id: null, name: 'Starbucks', by: 'ai', isNew: true },
+          labels: [{ id: 'l9', name: 'Work; travel' }],
+        },
+        'UBER TRIP': { category: { id: 'c-tr', name: 'Transport', by: 'ai', isNew: false } },
+      }),
+    )
+    renderWizard(BANK)
+    const user = userEvent.setup()
+    await openCheck(user)
+    const coffee = screen.getByRole('button', { name: 'COFFEE SHOP' }).closest('li') as HTMLElement
+    expect(coffee).toHaveTextContent(/Starbucks.*Food.*Work; travel/)
+    expect(within(coffee).getAllByRole('img', { name: 'Set by your rule' })).toHaveLength(2)
+    expect(within(coffee).getByRole('img', { name: 'Set by AI' })).toBeInTheDocument()
+    const salary = screen.getByRole('button', { name: 'Salary' }).closest('li') as HTMLElement
+    expect(within(salary).queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.getByText('Filled in automatically: 1 by your rules · 2 by AI')).toBeInTheDocument()
+  })
+
+  it('skip rule rows are not uploaded unless imported anyway', async () => {
+    const file = 'Date,Amount,Details\n2026-01-02,-5.50,"Coffee\nshop"\n2026-01-03,-3.00,Transfer from savings\n2026-01-04,-1.00,Gum\n'
+    onClassify(answerBy({ 'Transfer from savings': { skip: true, skipRuleId: 'r1' } }))
+    const posted = onImport()
+    renderWizard(file)
+    const user = userEvent.setup()
+    await openCheck(user)
+    const skipped = problemRow('Transfer from savings')
+    expect(skipped).toHaveTextContent('Row 4: Transfer from savings')
+    expect(skipped).toHaveTextContent('Skipped by your rule')
+    expect(screen.getByText('1 will be skipped (Skipped by your rule: 1)')).toBeInTheDocument()
+    expect(importButton()).toHaveTextContent('Import 2 transactions')
+    await user.click(importButton())
+    await waitFor(() => expect(posted).toHaveLength(1))
+    expect(posted[0]).toContain('"Coffee\nshop"')
+    expect(posted[0]).toContain('Gum')
+    expect(posted[0]).not.toContain('Transfer from savings')
+  })
+
+  it('Import anyway brings a row a skip rule matched into the upload', async () => {
+    const file = 'Date,Amount,Details\n2026-01-02,-5.50,"Coffee\nshop"\n2026-01-03,-3.00,Transfer from savings\n2026-01-04,-1.00,Gum\n'
+    const seen = onClassify(answerBy({ 'Transfer from savings': { skip: true, skipRuleId: 'r1' } }))
+    const posted = onImport()
+    renderWizard(file)
+    const user = userEvent.setup()
+    await openCheck(user)
+    await user.click(within(problemRow('Transfer from savings')).getByRole('button', { name: 'Import anyway' }))
+    expect(screen.getByRole('button', { name: 'Transfer from savings' })).toBeInTheDocument()
+    expect(importButton()).toHaveTextContent('Import 3 transactions')
+    await user.click(importButton())
+    await waitFor(() => expect(posted).toHaveLength(1))
+    expect(posted[0]).toContain('Transfer from savings')
+    expect(posted[0]).toContain('"Coffee\nshop"')
+    // overriding the rule asks the server nothing again
+    expect(seen).toHaveLength(1)
+  })
+
+  it('failure keeps rules and offers retry', async () => {
+    const seen = onClassify(
+      answerBy({ 'COFFEE SHOP': { category: { id: 'c1', name: 'Food', by: 'rule', isNew: false } } }, { aiSkipped: 'failed' }),
+    )
+    renderWizard(BANK)
+    const user = userEvent.setup()
+    await openCheck(user)
+    expect(screen.getByText(/AI couldn’t categorize this time\. Your rules were applied\./)).toBeInTheDocument()
+    expect(within(screen.getByRole('button', { name: 'COFFEE SHOP' }).closest('li') as HTMLElement).getByRole('img', { name: 'Set by your rule' })).toBeInTheDocument()
+    expect(importButton()).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(seen).toHaveLength(2))
+    expect(seen[1].runId).not.toBe(seen[0].runId)
+  })
+
+  it('a request that fails says so and offers Retry; the import is not held', async () => {
+    const seen = onClassify((req, n) => (n === 1 ? HttpResponse.json({ success: false, message: 'boom', code: 0 }, { status: 500 }) : answerBy({})(req)))
+    renderWizard(BANK)
+    const user = userEvent.setup()
+    await openCheck(user)
+    expect(await screen.findByText(/Couldn’t categorize automatically\./)).toBeInTheDocument()
+    expect(importButton()).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(screen.queryByText(/Couldn’t categorize automatically\./)).not.toBeInTheDocument())
+    expect(seen).toHaveLength(2)
+  })
+
+  it('says when the AI was paused, and how many rows it left for too many merchants', async () => {
+    onClassify(answerBy({}, { aiSkipped: 'limited', aiCapped: 2 }))
+    renderWizard(BANK)
+    const user = userEvent.setup()
+    await openCheck(user)
+    expect(screen.getByText('AI is paused for a while after many requests. Your rules were applied.')).toBeInTheDocument()
+    expect(screen.getByText('2 rows weren’t categorized by AI: the file has too many different merchants.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Filled in automatically/)).not.toBeInTheDocument()
+  })
+
+  it('existing names go up by id and new ones by name', async () => {
+    onClassify(
+      answerBy({
+        'COFFEE SHOP': { category: { id: 'c1', name: 'Food', by: 'rule', isNew: false }, payee: { id: null, name: 'Starbucks', by: 'ai', isNew: true } },
+      }),
+    )
+    const posted = onImport()
+    renderWizard(BANK)
+    const user = userEvent.setup()
+    await openCheck(user)
+    await user.click(importButton())
+    await waitFor(() => expect(posted).toHaveLength(1))
+    const [header, coffee] = posted[0].trim().split('\n')
+    expect(header.split(',')).toEqual(expect.arrayContaining(['payee', 'categoryId']))
+    expect(header.split(',')).not.toContain('category')
+    expect(coffee).toContain('Starbucks')
+    expect(coffee).toContain('c1')
+  })
 })
