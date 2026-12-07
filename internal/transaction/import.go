@@ -211,30 +211,38 @@ func (s *Service) runImport(ctx context.Context, userID vo.Id, req model.ImportR
 		overrideDate = &d
 	}
 
-	// Override category/payee/tag (resolved by id among owner's entities).
+	// Override category/payee/tag (resolved by id among owner's entities). With
+	// an accountId column a row may land on another owner's account, so an
+	// override that is not the default owner's is kept to be resolved among
+	// the lists of each row's owner instead of failing the whole import.
+	perRowOverrides := req.Mapping.AccountID != ""
 	overrideCategory, ok := resolveOverrideNamed(req.CategoryId, categories)
-	if !ok {
+	if !ok && !perRowOverrides {
 		addImportError(result, "Category not found for provided categoryId", 0)
 		return nil
 	}
 	overridePayee, ok := resolveOverrideNamed(req.PayeeId, payees)
-	if !ok {
+	if !ok && !perRowOverrides {
 		addImportError(result, "Payee not found for provided payeeId", 0)
 		return nil
 	}
 	overrideTag, ok := resolveOverrideNamed(req.TagId, tags)
-	if !ok {
+	if !ok && !perRowOverrides {
 		addImportError(result, "Tag not found for provided tagId", 0)
 		return nil
 	}
 	overrideLabelIDs, ok, labelsTooMany := resolveOverrideLabelIDs(req.LabelIds, labels)
-	if !ok {
+	if !ok && (labelsTooMany || !perRowOverrides) {
 		if labelsTooMany {
 			addImportError(result, fmt.Sprintf("Too many labelIds provided, exceeding the maximum of %d", maxTransactionLabels), 0)
 		} else {
 			addImportError(result, "Label not found for provided labelIds", 0)
 		}
 		return nil
+	}
+	var raw rawOverrides
+	if perRowOverrides {
+		raw = rawOverrides{category: trimPtr(req.CategoryId), payee: trimPtr(req.PayeeId), tag: trimPtr(req.TagId), labels: trimPtr(req.LabelIds)}
 	}
 	labelsSeparator := req.LabelsSeparator
 	if labelsSeparator == "" {
@@ -272,7 +280,7 @@ func (s *Service) runImport(ctx context.Context, userID vo.Id, req model.ImportR
 	for i, row := range records {
 		rowNumber := i + 2
 		if rerr := s.importRow(ctx, userID, accountOwnerID, rights, req, dualMode, row, rowNumber,
-			overrideAccount, overrideStale, overrideDate, overrideCategory, overridePayee, overrideTag, overrideLabelIDs, overrideDescription, labelsSeparator,
+			overrideAccount, overrideStale, overrideDate, overrideCategory, overridePayee, overrideTag, overrideLabelIDs, raw, overrideDescription, labelsSeparator,
 			accountByName, accountByID, listsByOwner, result, &pending); rerr != nil {
 			// Row-level error: record + skip, continue.
 			addImportError(result, rerr.Error(), rowNumber)
@@ -306,7 +314,7 @@ func (s *Service) importRow(
 	ctx context.Context, userID, accountOwnerID vo.Id, rights *createRights, req model.ImportRequest, dualMode bool,
 	row map[string]string, rowNumber int,
 	overrideAccount *model.ImportAccount, overrideStale bool, overrideDate *time.Time,
-	overrideCategory, overridePayee, overrideTag *model.ImportNamed, overrideLabelIDs []vo.Id, overrideDescription *string,
+	overrideCategory, overridePayee, overrideTag *model.ImportNamed, overrideLabelIDs []vo.Id, raw rawOverrides, overrideDescription *string,
 	labelsSeparator string,
 	accountByName *nameCache, accountByID map[string]*model.ImportAccount, listsByOwner map[string]*ownerLists, result *model.ImportResult,
 	pending *[]*model.Transaction,
@@ -404,22 +412,14 @@ func (s *Service) importRow(
 	if err != nil {
 		return err
 	}
-	// The request-level overrides were resolved among the lists of the
-	// override account's owner; a row sent to another account by its id cell
-	// drops the ones that are not that owner's.
+	// A row sent to an account by its id cell takes the request-level
+	// overrides that are its owner's, resolved among that owner's lists; the
+	// others do not apply to it.
 	if fromIDCell {
-		if overrideCategory != nil && overrideCategory.OwnerID != ownerID.String() {
-			overrideCategory = nil
-		}
-		if overridePayee != nil && overridePayee.OwnerID != ownerID.String() {
-			overridePayee = nil
-		}
-		if overrideTag != nil && overrideTag.OwnerID != ownerID.String() {
-			overrideTag = nil
-		}
-		if overrideLabelIDs != nil && !ownerID.Equal(accountOwnerID) {
-			overrideLabelIDs = nil
-		}
+		overrideCategory = raw.named(raw.category, lists.categoryByID, overrideCategory)
+		overridePayee = raw.named(raw.payee, lists.payeeByID, overridePayee)
+		overrideTag = raw.named(raw.tag, lists.tagByID, overrideTag)
+		overrideLabelIDs = raw.labelIDs(lists.labelByID, overrideLabelIDs)
 	}
 	var categoryID, payeeID, tagID *vo.Id
 	if overrideCategory != nil {
@@ -484,7 +484,7 @@ func (s *Service) importRow(
 
 	var labelIDs []vo.Id
 	if overrideLabelIDs != nil {
-		if !ownerID.Equal(accountOwnerID) {
+		if !fromIDCell && !ownerID.Equal(accountOwnerID) {
 			return errs.NewValidation("labelIds override does not apply: the resolved account belongs to a different owner")
 		}
 		labelIDs = overrideLabelIDs
@@ -745,6 +745,52 @@ func (s *Service) listsForOwner(ctx context.Context, ownerID vo.Id, byOwner map[
 
 // trimPtr returns the trimmed pointee, or "" when nil/blank (a blank override is
 // treated the same as absent).
+// rawOverrides are the request-level override ids as sent, kept when an
+// accountId column lets rows land on accounts of different owners.
+type rawOverrides struct {
+	category, payee, tag, labels string
+}
+
+// named is the override among one owner's entities; nil when it is not theirs.
+// Without raw ids (no accountId column) the override resolved up front stays.
+func (r rawOverrides) named(id string, byID map[string]model.ImportNamed, resolved *model.ImportNamed) *model.ImportNamed {
+	if r == (rawOverrides{}) {
+		return resolved
+	}
+	if id == "" {
+		return nil
+	}
+	if it, ok := byID[normalizeID(id)]; ok {
+		return &it
+	}
+	return nil
+}
+
+// labelIDs are the labels override's ids that are the owner's, deduplicated.
+func (r rawOverrides) labelIDs(byID map[string]model.ImportNamed, resolved []vo.Id) []vo.Id {
+	if r == (rawOverrides{}) {
+		return resolved
+	}
+	if r.labels == "" {
+		return nil
+	}
+	var out []vo.Id
+	seen := map[string]bool{}
+	for _, piece := range strings.Split(r.labels, ",") {
+		it, ok := byID[normalizeID(piece)]
+		if !ok || seen[it.ID] {
+			continue
+		}
+		id, err := vo.ParseId(it.ID)
+		if err != nil {
+			continue
+		}
+		seen[it.ID] = true
+		out = append(out, id)
+	}
+	return out
+}
+
 func trimPtr(p *string) string {
 	if p == nil {
 		return ""

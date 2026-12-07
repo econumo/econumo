@@ -1097,3 +1097,26 @@ func TestImport_RowRedirectedByIdDropsThePayeeAndTagOverridesOfTheDefaultAccount
 		t.Fatalf("default-account row = %+v, want the payee and tag overrides", own)
 	}
 }
+
+func TestImport_OverridesResolveAmongTheListsOfEachIdSelectedRowOwner(t *testing.T) {
+	h := newHarness(t)
+	h.shareAccount(t, roleUser, true)
+	tok := h.token(t)
+	csv := "Date,Amount,AcctId\n2024-03-01,-10," + sharedAcctID + "\n2024-03-02,-20," + accountID + "\n"
+	status, env := h.doImport(t, tok, csv, accountIDMapping, map[string]string{"categoryId": ownerCatID, "payeeId": ownerPayeeID})
+	if status != http.StatusOK {
+		t.Fatalf("status=%d; body=%s", status, env.raw)
+	}
+	res := mustUnmarshal[importResult](t, env.Data)
+	if res.Imported != 2 || res.Skipped != 0 {
+		t.Fatalf("imported=%d skipped=%d errors=%v, want the shared owner's overrides accepted", res.Imported, res.Skipped, res.Errors)
+	}
+	shared := h.importedItems(t, tok, sharedAcctID)
+	if len(shared) != 1 || shared[0].CategoryID == nil || *shared[0].CategoryID != ownerCatID || shared[0].PayeeID == nil || *shared[0].PayeeID != ownerPayeeID {
+		t.Fatalf("shared row = %+v, want the shared owner's category and payee", shared)
+	}
+	own := h.importedItems(t, tok, accountID)
+	if len(own) != 1 || own[0].CategoryID != nil || own[0].PayeeID != nil {
+		t.Fatalf("own row = %+v, want none of the other owner's entities", own)
+	}
+}
