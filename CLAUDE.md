@@ -174,13 +174,44 @@ is `internal/test/mcpparity/`.
   paths in `middleware.ReadScopePaths`. Everything else gets the frozen 401.
 - Access tokens are `eco_oat_` rows, fixed 1 h; refresh tokens rotate, a replay of an old one
   revokes the grant (the most recent one within 60 s is only refused). A new code exchange
-  replaces the user's other grants for that client, except for a global app, whose grants
-  for one user coexist (two Claude accounts on one Econumo account) up to
-  `MaxGlobalGrantsPerUser`, beyond which the least recently used one is revoked.
+  replaces the user's other grants for that client, except for a global or embeddable app,
+  whose grants for one user coexist (two Claude accounts on one Econumo account, one embedded
+  app per device; redirect-flow and app grants share the cap) up to `MaxGlobalGrantsPerUser`,
+  beyond which the least recently used one is revoked.
 - A self-registered app belongs to its first approver (`authserver.app_not_yours` for anyone
   else, checked before the redirect URI); global apps come from the CLI's `app:register`.
-- The reclaim (`reset-password`, `user:change-password`) and `user:deactivate` revoke every
-  grant; `update-password` keeps them, like PATs.
+- The reclaim (`reset-password`, `user:change-password`) and `user:deactivate` (API and CLI)
+  revoke every grant and clear app approvals; `update-password` keeps them, like PATs.
+
+**Embedded apps** (spec `2026-11-29-embedded-apps-design.md`; routes in
+`internal/authserver/api/routes.go`): an OAuth client with an app URL is embeddable.
+
+- Manifest at `<origin>/.well-known/econumo.json`, validated by `model.ParseAppManifest`; the
+  re-marshalled copy (and logo) is stored on `oauth_clients`, refreshed daily by a poller (an
+  atomic claim per app) and by `app:update --refresh`; a failed fetch keeps the old copy. A
+  global (operator) app's address is trusted; every user address goes through
+  `internal/infra/safefetch` (SSRF guard, no proxy; SimpleFIN's private-host override never
+  applies). Apps exist only via `app:register|update --app-url` or a user install.
+- `oauth_app_installs`: one row per (user, client), `approved` (the approved permission
+  snapshot = origin + `access` + `notifications`, and a fresh UUIDv7 `approval_id`) or
+  `uninstalled`. Checks read the stored snapshot, never the live manifest. A change of an
+  approved snapshot (refresh, uninstall, `app:disconnect|delete`, reclaim, deactivate,
+  `revoke-connected-app` on its grant) runs ONE `invalidateApp`: codes, approvals, grants and
+  tokens in one transaction, users locked in id order, then the client. Attaching an app URL
+  to a client that had none revokes nothing.
+- Silent sign-in: `issue-app-code` (no Idempotency-Key, a replay must return a code) mints a
+  code bound to the approved origin and `approval_id`; the exchange refuses a code whose
+  approval is no longer current. Every app route takes only a live `session` token
+  (`IsLiveSession`, checked before the disabled-server check), except `set-app-launcher`,
+  which takes the app's own token.
+- Scope `write` (OAuth only, never a PAT) is admitted only on routes `middleware.AppAccessRoutes`
+  allows: default deny, no account-security, sharing, billing or authserver route. Every new
+  `/api/v1` route must be classified there (guard
+  `internal/test/apiparity/app_access_guard_test.go`). An app token with an `Origin` header
+  other than its app's gets the frozen 401.
+- CORS: `/api/v1/` answers every embeddable client's origin like an `ECONUMO_CORS_ALLOW_ORIGIN`
+  entry; the set (`authserver.AppOriginCache`) reloads at most once a minute with a 5 s
+  limit and fails closed.
 
 ### Frontend
 
@@ -324,6 +355,9 @@ the quick-start subset. Non-obvious points:
   one boot WARN, `decision_model` refused). Unset = AI off.
 - `ECONUMO_IMPORT_SIMPLEFIN` (default on) switches the SimpleFIN provider; Apple Wallet import
   is always on. `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS` lifts the SimpleFIN SSRF guard.
+- `ECONUMO_APPS_USER_INSTALL` (default off in this release) lets users install apps by
+  address; stored inverted as `AppsUserInstallDisabled`, so a zero `config.Config` (tests,
+  apiparity) has it on. Operator apps (`app:register --app-url`) work either way.
 - Rate limits (`ECONUMO_RATE_LIMIT_*`) are in-memory. **No limit may be shared by unrelated
   callers**: email-keyed limits count per address AND client IP under a per-address ceiling;
   `ECONUMO_RATE_LIMIT_IP` is per endpoint per client IP. The client IP comes from

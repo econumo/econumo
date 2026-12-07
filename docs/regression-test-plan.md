@@ -4564,6 +4564,51 @@ items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no
 - [ ] Turning the Low balance toggle off stops new warnings and Telegram
       messages.
 
+## 12c. Embedded apps (platform, server only)
+
+Needs `ECONUMO_URL` set as in 12a and a small static site serving
+`/.well-known/econumo.json` (the app). Requests go straight to the API with a
+session token (`login`), or with the app's own token from `issue-app-code` and
+the `/oauth/token` exchange. There is no app UI in this release.
+
+- [ ] `app:register Notes --app-url https://<app>` prints `client_secret: none`;
+      `app:show <id>` prints `Embeddable: yes`, the origin, the access and the
+      "Manifest fetched" time; `app:list` has the ORIGIN, ACCESS and FETCHED
+      columns. An unreachable or invalid address fails and stores no app.
+- [ ] `app:update <id> --refresh` after the app changes only its name keeps
+      users' approvals (the next `issue-app-code` still returns a code); after it
+      changes `access`, the next `issue-app-code` answers "This app needs your
+      approval before it can open." and the app's existing tokens answer 401.
+- [ ] `app:update <id> --app-url` on an MCP client that had no app URL keeps
+      its connected apps working; `app:update <id> --redirect-uri ...` on an
+      embeddable app keeps its origin among the redirect URIs.
+- [ ] With `ECONUMO_APPS_USER_INSTALL` unset, `POST /api/v1/authserver/preview-app`
+      answers "Installing apps by address is not available on this server.";
+      with it `true`, an address on a private network (for example
+      `https://192.168.1.10`) answers "Econumo couldn't load this app. Check the
+      address and try again." and no request reaches that host.
+- [ ] The app routes (`get-app-list`, `issue-app-code`, `approve-app`, ...)
+      called with a personal access token or an OAuth token answer 401 "Invalid
+      access token"; `issue-app-code` sent twice without an `Idempotency-Key`
+      returns a code both times.
+- [ ] A `write` app token answers 401 on `user/update-password`,
+      `user/get-session-list`, `connection/generate-invite` and `/mcp`, and 200
+      on `tag/create-tag`; with an `Origin` header other than the app's origin
+      it answers 401 everywhere; for a user whose trial lapsed its writes answer
+      402.
+- [ ] A CORS preflight to `/api/v1/...` from the app's origin is answered with
+      that origin reflected (and `Vary: Origin`); from any other origin it is
+      not; an origin listed in `ECONUMO_CORS_ALLOW_ORIGIN` behaves as before. A
+      newly registered app's origin is answered within about a minute.
+- [ ] `user:change-password` and `user:deactivate` from the CLI revoke the
+      user's connected apps (MCP clients included; they did not before) and
+      clear app approvals: the next `issue-app-code` answers "This app needs
+      your approval before it can open."
+- [ ] `revoke-connected-app` on a grant of an embeddable app also clears that
+      user's approval: the next `issue-app-code` for the app answers "This app
+      needs your approval before it can open." Revoking an ordinary MCP
+      client's grant behaves as before.
+
 ## 13. Cross-cutting & platform
 
 - [ ] Dark theme: text inputs, selects, textareas and the amount/plan fields
