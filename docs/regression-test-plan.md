@@ -985,6 +985,11 @@ navigation (single-pane vs sidebar).
       on Check and in the ✓ answer above it. Unreadable dates are counted in grey ("1 row has
       no readable date and will be skipped"); unreadable amounts likewise on
       Amount, rows with no account name on Account's per-row option.
+- [ ] Dates with month names (`26 Nov 2026`, `26-Nov-2026`, `Nov 26, 2026`,
+      `26 ноября 2026`, `26 novembre 2026`, `2026年11月26日`, optional time): the
+      column is read as dates, Date asks no day/month question, and no row
+      is left out as "no readable date"; `31 Feb 2026` or an unknown month
+      word still is.
 - [ ] Decimal separator: a column whose values never settle it (only
       `-1,500` or `1.500` style values) asks "How much is -1,500?" with its two
       readings (−1.5 and −1500, in the UI language's number format) as choices; the choice moves every amount on
