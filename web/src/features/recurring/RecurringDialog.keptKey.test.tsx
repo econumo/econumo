@@ -10,7 +10,6 @@ import { coreHandlers, fixtureAccounts, fixtureCategories, fixtureFolders, fixtu
 import { queryKeys } from '@/app/queryKeys'
 import { useUiStore } from '@/app/uiStore'
 import { setToken } from '@/lib/storage'
-import * as recurringApi from '@/api/recurring'
 import type { RecurringDto } from '@/api/dto/recurring'
 import type { TransactionPrefill } from '@/api/dto/transaction'
 import { RecurringDialog } from './RecurringDialog'
@@ -334,28 +333,34 @@ it('an amount typed invalid while the check runs reopens with the raw text inste
 it('a list read already in flight when the replay arrives does not stand in for the fresh one', async () => {
   const srv = serveCreates('lose')
   const stale = deferred()
+  const after = deferred()
   const user = userEvent.setup()
   const queryClient = renderDialog()
   await openNew(user)
   await save(user)
   await waitFor(() => expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled())
-  // a read of the list from before the commit, still on its way
+  // a list query fetch from before the commit is still on its way; reads after the replay wait too
   srv.answerLists(async () => {
-    await stale.promise
-    return HttpResponse.json({ success: true, message: '', data: { items: [] } })
+    if (srv.replays === 0) {
+      await stale.promise
+      return HttpResponse.json({ success: true, message: '', data: { items: [] } })
+    }
+    await after.promise
+    return srv.liveList()
   })
-  const before = recurringApi.getRecurringList()
   void queryClient.refetchQueries({ queryKey: queryKeys.recurring })
   await act(async () => {
     await new Promise((r) => setTimeout(r, 20))
   })
-  srv.answerLists(null)
 
   await user.type(notes(), 'gym')
   await save(user)
+  // the replay's refresh of the list query and the dialog's own read are two
+  // requests: a read joined to the query would be one
+  await waitFor(() => expect(srv.readsSinceReplay).toBe(2))
+  after.resolve()
   await screen.findByRole('button', { name: 'Update' })
   stale.resolve()
-  expect(await before).toEqual([])
 })
 
 it('a replay whose template is gone says so and keeps the values and the key; a failed check asks to retry', async () => {

@@ -333,6 +333,101 @@ describe.each<Flow>(['post', 'import'])('%s dialog', (flow) => {
     expect(srv.posts).toHaveLength(3)
     expect(new Set(srv.posts.map((p) => p.key)).size).toBe(1)
   })
+
+  it('an amount typed invalid while the check runs reopens with the raw text', async () => {
+    const srv = serveCreates(flow, 'lose')
+    const held = deferred()
+    const user = userEvent.setup()
+    renderDialog()
+    await lostSave(user, flow, { amount: '12' })
+    srv.answerLists(async () => {
+      await held.promise
+      return srv.liveList()
+    })
+    await user.click(add())
+    await waitFor(() => expect(srv.readsSinceReplay).toBeGreaterThan(0))
+    await retype(user, amount(), '12abc')
+    held.resolve()
+
+    await screen.findByRole('heading', { name: 'Edit transaction' })
+    expect(amount()).toHaveValue('12abc')
+  })
+
+  it('after another user signs in, Save sends nothing and a late replay result is not applied', async () => {
+    const srv = serveCreates(flow, 'lose')
+    const held = deferred()
+    const user = userEvent.setup()
+    renderDialog()
+    await lostSave(user, flow)
+    await retype(user, notes(), 'groceries')
+    srv.answerLists(async () => {
+      await held.promise
+      return srv.liveList()
+    })
+    await user.click(add())
+    await waitFor(() => expect(srv.readsSinceReplay).toBeGreaterThan(0))
+    setToken('eco_ses_other', 'u2')
+    let shown = retryToasts()
+    held.resolve()
+    await waitFor(() => expect(retryToasts()).toBeGreaterThan(shown))
+    expect(screen.queryByRole('heading', { name: 'Edit transaction' })).toBeNull()
+    await waitFor(() => expect(add()).toBeEnabled())
+
+    shown = retryToasts()
+    await user.click(add())
+    await waitFor(() => expect(retryToasts()).toBeGreaterThan(shown))
+    expect(srv.posts).toHaveLength(2)
+  })
+
+  it('a late check after Cancel leaves the form opened since alone', async () => {
+    const srv = serveCreates(flow, 'lose')
+    const held = deferred()
+    const user = userEvent.setup()
+    renderDialog()
+    await lostSave(user, flow)
+    await retype(user, notes(), 'groceries')
+    srv.answerLists(async () => {
+      await held.promise
+      return srv.liveList()
+    })
+    await user.click(add())
+    await waitFor(() => expect(srv.readsSinceReplay).toBeGreaterThan(0))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    useUiStore.getState().openTransactionModal({ type: 'expense', accountId: 'a2' })
+    await screen.findByRole('heading', { name: 'Add transaction' })
+    await user.type(amount(), '33')
+    const second = useUiStore.getState().transactionModal
+    held.resolve()
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    expect(useUiStore.getState().transactionModal).toBe(second)
+    expect(amount()).toHaveValue('33')
+  })
+
+  it('a late same-key resend that saves leaves a second form of the same dialog open with its edits', async () => {
+    const resend = deferred<'ok'>()
+    const srv = serveCreates(flow, 'drop', 'refuse', resend.promise)
+    const user = userEvent.setup()
+    const queryClient = renderDialog()
+    await lostSave(user, flow)
+    await user.click(add())
+    await waitFor(() => expect(srv.posts).toHaveLength(3))
+    // fresh again after whatever the refusal refreshed
+    queryClient.setQueryData(queryKeys.budget, { fresh: true })
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    open(flow, flow === 'post' ? { id: 'r2', description: 'gym' } : { linkId: 'l2', payee: 'Corner Shop' })
+    await screen.findByRole('heading', { name: 'Add transaction' })
+    await retype(user, notes(), 'second')
+    const second = useUiStore.getState().transactionModal
+    resend.resolve('ok')
+    await waitFor(() => expect(queryClient.getQueryState(queryKeys.budget)?.isInvalidated).toBe(true))
+    expect(useUiStore.getState().transactionModal).toBe(second)
+    expect(notes()).toHaveValue('second')
+    expect(new Set(srv.posts.map((p) => p.key)).size).toBe(1)
+  })
 })
 
 it('post dialog: classification cleared by data loading is not an edit', async () => {
@@ -358,6 +453,8 @@ it('post dialog: classification cleared by data loading is not an edit', async (
 
   await user.click(add())
   await waitFor(() => expect(useUiStore.getState().transactionModal).toBeNull())
+  expect(srv.rows.size).toBe(1)
+  expect(srv.posts.map((p) => p.key)).toEqual([srv.posts[0].key, srv.posts[0].key])
 })
 
 it('post dialog: a stale occurrence is shown in the form, not as a toast', async () => {
@@ -394,13 +491,30 @@ it('post dialog: a cross-currency edit of the amount alone keeps the server reci
 })
 
 it('post dialog: a calculator amount equal to the saved one closes', async () => {
-  serveCreates('post', 'lose')
+  const srv = serveCreates('post', 'lose')
   const user = userEvent.setup()
   renderDialog()
   await lostSave(user, 'post', { amount: '10' })
   await retype(user, amount(), '5+5')
   await user.click(add())
   await waitFor(() => expect(useUiStore.getState().transactionModal).toBeNull())
+  expect(srv.rows.size).toBe(1)
+  expect(srv.posts.map((p) => p.key)).toEqual([srv.posts[0].key, srv.posts[0].key])
+})
+
+it('post dialog: a same-currency transfer reopened after an amount edit sends the recipient amount along', async () => {
+  const srv = serveCreates('post', 'lose')
+  const user = userEvent.setup()
+  renderDialog()
+  await lostSave(user, 'post', { type: 'transfer', accountRecipientId: 'a2', categoryId: null, amount: '100' })
+  expect(srv.posts[0].body).toMatchObject({ amount: '100', amountRecipient: '100' })
+  await retype(user, amount(), '110')
+  await user.click(add())
+
+  await screen.findByRole('heading', { name: 'Edit transaction' })
+  await user.click(screen.getByRole('button', { name: 'Update' }))
+  await waitFor(() => expect(srv.updates).toHaveLength(1))
+  expect(srv.updates[0].body).toMatchObject({ amount: '110', amountRecipient: '110' })
 })
 
 it('queued import: a different calculator amount reopens with the formula; a recovered category still prompts for a rule', async () => {
@@ -430,96 +544,6 @@ it('queued import: a different calculator amount reopens with the formula; a rec
   await waitFor(() => expect(useUiStore.getState().rulePrompt).toMatchObject({ kind: 'edit', diff: { categoryId: 'cat-food' } }))
 })
 
-it('queued import: an amount typed invalid while the check runs reopens with the raw text', async () => {
-  const srv = serveCreates('import', 'lose')
-  const held = deferred()
-  const user = userEvent.setup()
-  renderDialog()
-  await lostSave(user, 'import', { amount: '12' })
-  srv.answerLists(async () => {
-    await held.promise
-    return srv.liveList()
-  })
-  await user.click(add())
-  await waitFor(() => expect(srv.readsSinceReplay).toBeGreaterThan(0))
-  await retype(user, amount(), '12abc')
-  held.resolve()
 
-  await screen.findByRole('heading', { name: 'Edit transaction' })
-  expect(amount()).toHaveValue('12abc')
-})
 
-it('queued import: after another user signs in, Save sends nothing and a late replay result is not applied', async () => {
-  const srv = serveCreates('import', 'lose')
-  const held = deferred()
-  const user = userEvent.setup()
-  renderDialog()
-  await lostSave(user, 'import')
-  await retype(user, notes(), 'groceries')
-  srv.answerLists(async () => {
-    await held.promise
-    return srv.liveList()
-  })
-  await user.click(add())
-  await waitFor(() => expect(srv.readsSinceReplay).toBeGreaterThan(0))
-  setToken('eco_ses_other', 'u2')
-  let shown = retryToasts()
-  held.resolve()
-  await waitFor(() => expect(retryToasts()).toBeGreaterThan(shown))
-  expect(screen.queryByRole('heading', { name: 'Edit transaction' })).toBeNull()
-  await waitFor(() => expect(add()).toBeEnabled())
 
-  shown = retryToasts()
-  await user.click(add())
-  await waitFor(() => expect(retryToasts()).toBeGreaterThan(shown))
-  expect(srv.posts).toHaveLength(2)
-})
-
-it('post dialog: a late check after Cancel leaves the form opened since alone', async () => {
-  const srv = serveCreates('post', 'lose')
-  const held = deferred()
-  const user = userEvent.setup()
-  renderDialog()
-  await lostSave(user, 'post')
-  await retype(user, notes(), 'groceries')
-  srv.answerLists(async () => {
-    await held.promise
-    return srv.liveList()
-  })
-  await user.click(add())
-  await waitFor(() => expect(srv.readsSinceReplay).toBeGreaterThan(0))
-  await user.click(screen.getByRole('button', { name: 'Cancel' }))
-
-  useUiStore.getState().openTransactionModal({ type: 'expense', accountId: 'a2' })
-  await screen.findByRole('heading', { name: 'Add transaction' })
-  await user.type(amount(), '33')
-  const second = useUiStore.getState().transactionModal
-  held.resolve()
-  await act(async () => {
-    await new Promise((r) => setTimeout(r, 50))
-  })
-  expect(useUiStore.getState().transactionModal).toBe(second)
-  expect(amount()).toHaveValue('33')
-})
-
-it('queued import: a late same-key resend that saves leaves a second import form open with its edits', async () => {
-  const resend = deferred<'ok'>()
-  const srv = serveCreates('import', 'drop', 'refuse', resend.promise)
-  const user = userEvent.setup()
-  const queryClient = renderDialog()
-  queryClient.setQueryData(queryKeys.importSuggestions, [])
-  await lostSave(user, 'import')
-  await user.click(add())
-  await waitFor(() => expect(srv.posts).toHaveLength(3))
-  await user.click(screen.getByRole('button', { name: 'Cancel' }))
-
-  open('import', { linkId: 'l2', payee: 'Corner Shop' })
-  await screen.findByRole('heading', { name: 'Add transaction' })
-  await retype(user, notes(), 'second')
-  const second = useUiStore.getState().transactionModal
-  resend.resolve('ok')
-  await waitFor(() => expect(queryClient.getQueryState(queryKeys.importSuggestions)?.isInvalidated).toBe(true))
-  expect(useUiStore.getState().transactionModal).toBe(second)
-  expect(notes()).toHaveValue('second')
-  expect(new Set(srv.posts.map((p) => p.key)).size).toBe(1)
-})

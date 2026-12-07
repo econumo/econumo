@@ -236,7 +236,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
     }
     settleSave(outcome, t, {
       saved: onDone,
-      reopen: (saved) => openTransactionModal({ transaction: saved, overlay: transactionOverlay(current(), saved, kk.edited()) }),
+      reopen: (saved) => openTransactionModal({ transaction: saved, overlay: transactionOverlay(current(), saved, kk.edited(), accounts) }),
       refused: showRefusal,
     })
   }
