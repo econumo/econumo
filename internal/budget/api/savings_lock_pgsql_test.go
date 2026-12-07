@@ -19,7 +19,6 @@ import (
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	domcurrency "github.com/econumo/econumo/internal/currency"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/model"
@@ -90,7 +89,6 @@ func newBudgetServiceOn(tdb *dbtest.DB, repo *hookedBudgetRepo) *appbudget.Servi
 			server.NewBudgetTagMetadataLookup(tagrepo.NewRepo(eng, txm)),
 			server.NewBudgetPayeeMetadataLookup(payeerepo.NewRepo(eng, txm))),
 		connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(eng, txm)),
-		operationrepo.NewGuard(eng, txm),
 		txm, clk,
 	)
 }

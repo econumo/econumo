@@ -13,7 +13,6 @@ import (
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	domcurrency "github.com/econumo/econumo/internal/currency"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	labelrepo "github.com/econumo/econumo/internal/label/repo"
 	"github.com/econumo/econumo/internal/model"
 	payeerepo "github.com/econumo/econumo/internal/payee/repo"
@@ -71,7 +70,6 @@ func newReportHarnessAt(t *testing.T, now time.Time) *reportHarness {
 		server.NewBudgetCurrencyLookup(currencyLookup),
 		budgetrepo.NewMetadataLookup(server.NewBudgetCategoryMetadataLookup(categoryRepo), server.NewBudgetTagMetadataLookup(tagRepo), server.NewBudgetPayeeMetadataLookup(payeeRepo)),
 		connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(eng, txm)),
-		operationrepo.NewGuard(eng, txm),
 		txm, clk,
 	)
 	svc.SetReportLabels(labelrepo.NewReadRepo(eng, txm))

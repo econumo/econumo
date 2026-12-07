@@ -1,7 +1,4 @@
 // Package repo implements payee.Repository.
-//
-// Idempotency for create-payee is NOT here — it is the shared
-// internal/infra/operation.Guard, wired alongside this repo.
 package repo
 
 import (

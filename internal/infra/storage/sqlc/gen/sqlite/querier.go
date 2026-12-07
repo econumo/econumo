@@ -346,7 +346,6 @@ type Querier interface {
 	GetOAuthGrantBySpentRefreshHash(ctx context.Context, tokenHash string) (OauthGrant, error)
 	GetOAuthHandoff(ctx context.Context, codeHash string) (OauthHandoff, error)
 	GetOAuthState(ctx context.Context, stateHash string) (OauthState, error)
-	GetOperationId(ctx context.Context, id string) (OperationRequestsID, error)
 	// Write-side queries for the payee module. The read-side query lives in
 	// payee_read.sql to keep the CQRS boundary visible (matching tags.sql vs
 	// tag_read.sql). The payees table has the same shape as tags (no type/icon
@@ -490,12 +489,6 @@ type Querier interface {
 	InsertOAuthHandoff(ctx context.Context, arg InsertOAuthHandoffParams) error
 	InsertOAuthSpentRefreshHash(ctx context.Context, arg InsertOAuthSpentRefreshHashParams) error
 	InsertOAuthState(ctx context.Context, arg InsertOAuthStateParams) error
-	// Idempotency queries over operation_requests_ids, shared by every module whose
-	// create endpoint takes a client-supplied operation id (category, tag, ...). The
-	// shared OperationGuard (internal/infra/operation) is built on these.
-	// Claim a request id. The PK conflict is detected by the caller via a pre-check
-	// (GetOperationId) so a duplicate create is rejected.
-	InsertOperationId(ctx context.Context, arg InsertOperationIdParams) error
 	InsertRecurringLabel(ctx context.Context, arg InsertRecurringLabelParams) error
 	InsertTransactionLabel(ctx context.Context, arg InsertTransactionLabelParams) error
 	InsertUser(ctx context.Context, arg InsertUserParams) error
@@ -721,7 +714,6 @@ type Querier interface {
 	LockUserRow(ctx context.Context, id string) error
 	MakeOAuthClientGlobal(ctx context.Context, id string) (int64, error)
 	MarkOAuthClientUsed(ctx context.Context, arg MarkOAuthClientUsedParams) error
-	MarkOperationHandled(ctx context.Context, arg MarkOperationHandledParams) error
 	MoveDebtsToElement(ctx context.Context, arg MoveDebtsToElementParams) error
 	// Deleted customs release their code, so they must not block a re-create.
 	OwnerCurrencyCodeExists(ctx context.Context, arg OwnerCurrencyCodeExistsParams) (int64, error)
@@ -730,8 +722,6 @@ type Querier interface {
 	PurgeIdempotencyKeys(ctx context.Context, createdAt time.Time) error
 	PurgeUnusedOAuthClients(ctx context.Context, createdAt time.Time) (int64, error)
 	PutNotificationCursor(ctx context.Context, arg PutNotificationCursorParams) error
-	// The operation_requests_ids idempotency queries moved to operations.sql (shared
-	// across modules that take a client-supplied operation id).
 	// The recurring half of ReassignCategoryTransactions. Its absence is what made
 	// the old delete-category replace mode lossy: templates were left pointing at a
 	// category about to be deleted, and the FK silently nulled them.

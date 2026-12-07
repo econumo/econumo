@@ -9,7 +9,6 @@ import (
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -28,14 +27,14 @@ func newReadService(t *testing.T, db *dbtest.DB) *apptransaction.Service {
 		accountrepo.NewRepo(db.Engine, txm), accountrepo.NewFolderRepo(db.Engine, txm),
 		accountrepo.NewAccessRepo(db.Engine, txm),
 		server.NewAccountCurrencyLookup(curLookup), server.NewUserOwnerLookup(userrepo.NewRepo(db.Engine, txm)),
-		nil, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(),
+		nil, txm, clock.New(),
 	)
 	txRepo := transactionrepo.NewRepo(db.Engine, txm)
 	accessResolver := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(db.Engine, txm))
 	return apptransaction.NewService(
 		txRepo, accSvc, accessResolver, accSvc,
 		server.NewUserOwnerLookup(userrepo.NewRepo(db.Engine, txm)),
-		nil, nil, nil, server.NewTransactionAccountZeroer(accSvc), txm, operationrepo.NewGuard(db.Engine, txm), clock.New(),
+		nil, nil, nil, server.NewTransactionAccountZeroer(accSvc), txm, clock.New(),
 	)
 }
 

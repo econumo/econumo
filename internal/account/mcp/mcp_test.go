@@ -10,7 +10,6 @@ import (
 	accountrepo "github.com/econumo/econumo/internal/account/repo"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
@@ -27,8 +26,7 @@ func newAccountService(t *testing.T, db *dbtest.DB) *appaccount.Service {
 	accCur := server.NewAccountCurrencyLookup(curLookup)
 	accUser := server.NewUserOwnerLookup(userrepo.NewRepo(db.Engine, txm))
 	accessRepo := accountrepo.NewAccessRepo(db.Engine, txm)
-	opGuard := operationrepo.NewGuard(db.Engine, txm)
-	return appaccount.NewService(repo, folderRepo, accessRepo, accCur, accUser, nil, txm, opGuard, clock.New())
+	return appaccount.NewService(repo, folderRepo, accessRepo, accCur, accUser, nil, txm, clock.New())
 }
 
 func TestListAccountsTool(t *testing.T) {

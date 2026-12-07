@@ -47,7 +47,6 @@ type ProfileCurrency interface {
 type ManageService struct {
 	repo    ManageModel
 	tx      port.TxRunner
-	ops     port.OperationGuard
 	clock   port.Clock
 	profile ProfileCurrency
 	base    model.BaseCurrency
@@ -56,8 +55,8 @@ type ManageService struct {
 
 // NewManageService wires the currency manage service. base is the
 // boot-resolved instance base currency; rate rows are denominated against it.
-func NewManageService(repo ManageModel, tx port.TxRunner, ops port.OperationGuard, clock port.Clock, profile ProfileCurrency, base model.BaseCurrency) *ManageService {
-	return &ManageService{repo: repo, tx: tx, ops: ops, clock: clock, profile: profile, base: base, nextID: vo.NewId}
+func NewManageService(repo ManageModel, tx port.TxRunner, clock port.Clock, profile ProfileCurrency, base model.BaseCurrency) *ManageService {
+	return &ManageService{repo: repo, tx: tx, clock: clock, profile: profile, base: base, nextID: vo.NewId}
 }
 
 // rateShape: scale-8 positive decimal string, no sign, no exponent.

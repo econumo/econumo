@@ -11,7 +11,6 @@ import (
 
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/model"
@@ -40,7 +39,7 @@ func (r *saveHookRepo) Save(ctx context.Context, p *model.Payee) error {
 
 func newPayeeService(db *dbtest.DB, repo apppayee.Repository) *apppayee.Service {
 	access := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(db.Engine, db.TX))
-	return apppayee.NewService(repo, db.TX, operationrepo.NewGuard(db.Engine, db.TX), clock.New(), payeerepo.NewReadRepo(db.Engine, db.TX), access)
+	return apppayee.NewService(repo, db.TX, clock.New(), payeerepo.NewReadRepo(db.Engine, db.TX), access)
 }
 
 // Two creates of one name for one owner (the AI import job and the SPA's Save)

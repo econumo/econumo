@@ -61,7 +61,6 @@ type AttemptLimiter interface {
 // use case; a step's writes run inside the step's one transaction.
 type Steps struct {
 	Tx         port.TxRunner
-	Ops        port.OperationGuard
 	Clock      port.Clock
 	Users      UserSteps
 	Categories CategorySteps

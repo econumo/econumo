@@ -10,7 +10,6 @@ import (
 
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -26,9 +25,8 @@ func newTagSvc(t *testing.T, db *dbtest.DB) *apptag.Service {
 	t.Helper()
 	repo := tagrepo.NewRepo(db.Engine, db.TX)
 	readRepo := tagrepo.NewReadRepo(db.Engine, db.TX)
-	opGuard := operationrepo.NewGuard(db.Engine, db.TX)
 	access := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(db.Engine, db.TX))
-	return apptag.NewService(repo, db.TX, opGuard, clock.New(), readRepo, access, wiring.BudgetMerger(db.Engine, db.TX, clock.New()))
+	return apptag.NewService(repo, db.TX, clock.New(), readRepo, access, wiring.BudgetMerger(db.Engine, db.TX, clock.New()))
 }
 
 // tagFixture seeds an owner. Returns the builder.

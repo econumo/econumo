@@ -11,7 +11,6 @@ import (
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	applabel "github.com/econumo/econumo/internal/label"
 	labelrepo "github.com/econumo/econumo/internal/label/repo"
 	"github.com/econumo/econumo/internal/model"
@@ -49,18 +48,18 @@ func newWriteServiceWithRepo(t *testing.T, db *dbtest.DB, wrap func(apptransacti
 	accSvc := appaccount.NewService(
 		accountrepo.NewRepo(db.Engine, txm), accountrepo.NewFolderRepo(db.Engine, txm), accountrepo.NewAccessRepo(db.Engine, txm),
 		server.NewAccountCurrencyLookup(curLookup), server.NewUserOwnerLookup(userrepo.NewRepo(db.Engine, txm)),
-		accessResolver, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(),
+		accessResolver, txm, clock.New(),
 	)
 	txRepo := transactionrepo.NewRepo(db.Engine, txm)
 	catRepo := categoryrepo.NewRepo(db.Engine, txm)
 	tgRepo := tagrepo.NewRepo(db.Engine, txm)
 	pyRepo := payeerepo.NewRepo(db.Engine, txm)
 	labelRepo := labelrepo.NewRepo(db.Engine, txm)
-	labelSvc := applabel.NewService(labelRepo, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(), labelrepo.NewReadRepo(db.Engine, txm), accessResolver)
+	labelSvc := applabel.NewService(labelRepo, txm, clock.New(), labelrepo.NewReadRepo(db.Engine, txm), accessResolver)
 	txExport := transactionrepo.NewExportLookup(txRepo, server.NewTransactionCategoryNameLookup(catRepo), server.NewTransactionTagNameLookup(tgRepo), server.NewTransactionPayeeNameLookup(pyRepo), server.NewTransactionLabelNameLookup(labelRepo))
-	catSvc := appcategory.NewService(catRepo, txm, catRepo, clock.New(), categoryrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
-	tgSvc := apptag.NewService(tgRepo, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(), tagrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
-	pySvc := apppayee.NewService(pyRepo, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(), payeerepo.NewReadRepo(db.Engine, txm), accessResolver)
+	catSvc := appcategory.NewService(catRepo, txm, clock.New(), categoryrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
+	tgSvc := apptag.NewService(tgRepo, txm, clock.New(), tagrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
+	pySvc := apppayee.NewService(pyRepo, txm, clock.New(), payeerepo.NewReadRepo(db.Engine, txm), accessResolver)
 	txImportAccounts := server.NewTransactionImportAccounts(accSvc, accountrepo.NewRepo(db.Engine, txm), accountrepo.NewFolderRepo(db.Engine, txm), curLookup, "USD")
 	txImportCategories := server.NewTransactionImportCategories(catSvc, catRepo)
 	txImportTags := server.NewTransactionImportTags(tgSvc, tgRepo)
@@ -74,7 +73,7 @@ func newWriteServiceWithRepo(t *testing.T, db *dbtest.DB, wrap func(apptransacti
 	return apptransaction.NewService(
 		repo, accSvc, accessResolver, accSvc,
 		server.NewUserOwnerLookup(userrepo.NewRepo(db.Engine, txm)),
-		txExport, txImport, server.NewTransactionLabelOwnership(labelRepo), server.NewTransactionAccountZeroer(accSvc), txm, operationrepo.NewGuard(db.Engine, txm), clock.New(),
+		txExport, txImport, server.NewTransactionLabelOwnership(labelRepo), server.NewTransactionAccountZeroer(accSvc), txm, clock.New(),
 	)
 }
 

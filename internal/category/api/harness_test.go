@@ -70,7 +70,7 @@ func newHarness(t *testing.T) *harness {
 
 	cfg := config.Config{CORSAllowedOrigins: []string{"*"}}
 	accountAccess := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm))
-	svc := appcategory.NewService(repo, txm, repo, clk, readRepo, accountAccess, wiring.BudgetMerger("sqlite", txm, clk))
+	svc := appcategory.NewService(repo, txm, clk, readRepo, accountAccess, wiring.BudgetMerger("sqlite", txm, clk))
 	readSvc := appcategory.NewReadService(readRepo)
 	handlers := handlercategory.NewHandlers(svc, readSvc)
 

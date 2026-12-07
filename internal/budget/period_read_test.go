@@ -15,7 +15,6 @@ import (
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	domcurrency "github.com/econumo/econumo/internal/currency"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/model"
 	payeerepo "github.com/econumo/econumo/internal/payee/repo"
 	"github.com/econumo/econumo/internal/server"
@@ -105,7 +104,6 @@ func newPeriodService(tdb *dbtest.DB, clk fixedClock, rates *currencyrepo.RatePr
 			server.NewBudgetTagMetadataLookup(tagrepo.NewRepo(eng, txm)),
 			server.NewBudgetPayeeMetadataLookup(payeerepo.NewRepo(eng, txm))),
 		connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(eng, txm)),
-		operationrepo.NewGuard(eng, txm),
 		txm, clk,
 	)
 }
