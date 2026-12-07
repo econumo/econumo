@@ -1,6 +1,6 @@
 import { api, apiUrl } from './client'
 import type { Id } from './types'
-import type { ChannelLinkDto, NotificationDto, NotificationSettingsDto, UpdateNotificationSettingsDto } from './dto/notification'
+import type { AddChannelDeviceBody, AddChannelDeviceResult, ChannelLinkDto, NotificationDto, NotificationSettingsDto, UpdateNotificationSettingsDto } from './dto/notification'
 
 interface Envelope<T> {
   data: T
@@ -40,4 +40,23 @@ export async function getNotificationList(): Promise<NotificationDto[]> {
 
 export async function dismissNotification(id: Id): Promise<void> {
   await api.post(apiUrl('/api/v1/notification/dismiss-notification'), { id })
+}
+
+/** the token a push call was decided under: the client refuses to send it as any other session */
+export interface PushAuth {
+  token: string
+}
+
+export async function addChannelDevice(auth: PushAuth, body: AddChannelDeviceBody): Promise<AddChannelDeviceResult> {
+  const response = await api.post<Envelope<AddChannelDeviceResult>>(apiUrl('/api/v1/notification/add-channel-device'), body, { pushToken: auth.token })
+  return response.data.data
+}
+
+export async function removeChannelDevice(auth: PushAuth, body: { provider: 'webpush'; deviceId: Id }): Promise<void> {
+  await api.post(apiUrl('/api/v1/notification/remove-channel-device'), body, { pushToken: auth.token })
+}
+
+export async function getPushSettings(auth: PushAuth): Promise<NotificationSettingsDto> {
+  const response = await api.get<Envelope<NotificationSettingsDto>>(apiUrl('/api/v1/notification/get-settings'), { pushToken: auth.token })
+  return response.data.data
 }

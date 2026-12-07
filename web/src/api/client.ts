@@ -9,6 +9,13 @@ import { queryKeys } from '@/app/queryKeys'
 import { navigateTo } from '@/app/routerRef'
 import { resetAnalyticsIdentity } from '@/lib/analytics'
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** a push enrollment call: sent only as the session it was decided under, to this page's own origin */
+    pushToken?: string
+  }
+}
+
 export const api = axios.create()
 
 export interface WriteOptions {
@@ -24,10 +31,26 @@ export function writeConfig(opts?: WriteOptions): AxiosRequestConfig {
   }
 }
 
+function pushOriginOk(config: AxiosRequestConfig): boolean {
+  try {
+    const target = new URL(config.url ?? '', config.baseURL ?? window.location.href).origin
+    return target === window.location.origin && new URL(backendHost()).origin === window.location.origin
+  } catch {
+    return false
+  }
+}
+
 api.interceptors.request.use((config) => {
   config.headers.Accept = 'application/json'
   const token = getToken()
-  if (token) {
+  if (config.pushToken !== undefined) {
+    // a push subscription is bound to this origin and this session, and both can change while the
+    // browser's permission and subscribe steps run
+    if (!config.pushToken || token !== config.pushToken || !pushOriginOk(config)) {
+      return Promise.reject(new axios.CanceledError('push request no longer matches its session', undefined, config))
+    }
+    config.headers.Authorization = `Bearer ${config.pushToken}`
+  } else if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
   config.headers['Accept-Language'] = locale()
