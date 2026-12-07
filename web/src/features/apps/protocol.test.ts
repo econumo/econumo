@@ -13,7 +13,7 @@ import {
   readAppPath,
 } from './protocol'
 
-// The vectors of TestValidAppPath in internal/model/app_test.go, verbatim.
+// The vectors of TestValidAppPath in internal/model/app_test.go, plus a multibyte path over the byte limit.
 const okPaths = ['/', '/embed', '/embed?x=1#y', '/a/b.c/d', '/embed?next=/a/../b', '/a%20b', '/100%25', '/' + 'a'.repeat(199)]
 const badPaths = ['', 'x', '//h', '/..', '/a/..', '/../a', '/\\', '/a\tb', '/a‮b', '/%2E%2E', '/a/%2e%2e/b',
   '/a%zz', 'https://h.test/x', '/%00', '/a%E2%80%AEb', '/%252e%252e/x', '/a/%252E%252E', '/' + 'a'.repeat(200),
@@ -141,6 +141,7 @@ test('acceptAppMessage needs the expected origin and the same window', () => {
   expect(acceptAppMessage({ data, origin: 'https://app.test', source: other }, expected)).toBeNull()
   expect(acceptAppMessage({ data, origin: 'https://app.test', source: null }, { origin: 'https://app.test', source: null })).toBeNull()
   expect(acceptAppMessage({ data: { type: 'ready' }, origin: 'https://app.test', source: frame }, expected)).toBeNull()
+  expect(acceptAppMessage({ data, origin: '', source: frame }, { origin: '', source: frame })).toBeNull()
 })
 
 test.each(['/', '/budget', '/plan', '/reports', '/inbox', '/account/0190c4c2-7a3b-7c8d-9e0f-123456789abc',
