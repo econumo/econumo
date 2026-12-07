@@ -11,7 +11,7 @@ import (
 
 func TestLoadDotEnv_ParseErrorIsValueFree(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("ECONUMO_NOTIFY_URL=\"telegram://123:SENTINELSECRET@telegram\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("ECONUMO_NOTIFY_TELEGRAM_TOKEN=\"123:SENTINELSECRET\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(dir)

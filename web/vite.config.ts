@@ -64,12 +64,23 @@ function serviceWorker(): Plugin {
   }
 }
 
+// An unset variable stays `undefined` in the bundle so the callers' fallbacks apply.
+function defineValue(v: string | undefined): string {
+  return v === undefined ? 'undefined' : JSON.stringify(v)
+}
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), serviceWorker()],
   resolve: {
     alias: { '@': path.resolve(import.meta.dirname, 'src') },
   },
-  envPrefix: ['VITE_', 'ECONUMO_', 'WEBSITE_'],
+  // ECONUMO_ is not an env prefix: it would ship server credentials in the
+  // dev shell (ECONUMO_NOTIFY_*, ECONUMO_AI_DSN) into client modules.
+  envPrefix: ['VITE_', 'WEBSITE_'],
+  define: {
+    'import.meta.env.ECONUMO_VERSION': defineValue(process.env.ECONUMO_VERSION),
+    'import.meta.env.ECONUMO_COMMIT': defineValue(process.env.ECONUMO_COMMIT),
+  },
   server: {
     port: 9000,
     fs: { allow: ['..'] },

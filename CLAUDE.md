@@ -311,9 +311,11 @@ the quick-start subset. Non-obvious points:
   all-or-nothing. Apple's key is a file path (`_PRIVATE_KEY_FILE`).
   `ECONUMO_OIDC_TRUST_EMAIL` treats the custom issuer's email as verified. See
   `docs/oidc-setup.md`.
-- `ECONUMO_NOTIFY_URL`: the installation's one external notification channel, a
-  shoutrrr-style URL; only `telegram://<bot-token>@telegram` is built (no `chats`: users link
-  their own chat in Settings), any other scheme fails boot; unset = Inbox only. Telegram is
+- `ECONUMO_NOTIFY_TELEGRAM_TOKEN` (BotFather token) and `ECONUMO_NOTIFY_WEBPUSH_KEY` (VAPID
+  private key from `econumo notify:webpush-key`; needs an `https://` `ECONUMO_URL` origin,
+  ignored in desktop mode) switch the external channels on, independently; both unset = Inbox
+  only. A non-empty `ECONUMO_NOTIFY_URL` fails boot (replaced). Guide `docs/webpush-setup.md`.
+  Telegram is
   polling only (a bot with a webhook answers 409 and linking becomes unavailable), private
   chats only; one worker per database under a 2-minute lease, released on shutdown; every
   account is re-checked each `ECONUMO_NOTIFY_CHECK_INTERVAL` (default `1h`, 1m to 1h: the narrowest range is one hour). Guide `docs/telegram-setup.md`.
@@ -559,9 +561,9 @@ Inbox switch (`notify_inbox`: off hides the list only), timezone, dismissal and 
 the look-ahead is fixed at 3 days; a share revoked or
 made read-only resolves that member's rows. A warning needs two checks at least 4 minutes
 apart; it lands in the Inbox "Low balance" section and, when linked, as at most one Telegram
-message (an ambiguous send is never retried). One external channel per installation, chosen
-by the operator (`ECONUMO_NOTIFY_URL`, Telegram only so far; the cloud will use web push, not
-Telegram). Notification copy is channel-neutral: a channel is named only in its own row and
+message (an ambiguous send is never retried). External channels are chosen by the
+operator (`ECONUMO_NOTIFY_TELEGRAM_TOKEN`, `ECONUMO_NOTIFY_WEBPUSH_KEY`; the cloud will use web
+push, not Telegram). Notification copy is channel-neutral: a channel is named only in its own row and
 messages (the Telegram message links the Inbox only while that user's Inbox switch is on).
 Telegram linking is a 6-digit code and
 needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it. Readonly
