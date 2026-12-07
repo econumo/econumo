@@ -386,7 +386,7 @@ describe('editing a row', () => {
     await closed()
     expect(rowOf('Birthday cake')).toHaveTextContent('Treats')
     await user.click(screen.getByRole('button', { name: /^Amount/ }))
-    await user.click(await screen.findByRole('switch', { name: 'Flip the signs' }))
+    await user.click(await screen.findByRole('radio', { name: /Without a minus/ }))
     await user.click(screen.getByRole('button', { name: /^Check/ }))
     await screen.findByRole('heading', { name: 'Here is what will be added' })
     expect(rowOf('Birthday cake')).toHaveTextContent(/Edited.*\+2\.00/)
