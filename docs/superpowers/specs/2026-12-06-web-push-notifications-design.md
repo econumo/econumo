@@ -121,7 +121,7 @@ spec's rule: a send that may have reached the push service is never retried.
   `ECONUMO_URL` to be a credential-free `https://` origin (VAPID's `sub` claim
   is that URL; push needs a secure context); otherwise boot fails naming both
   variables. No error repeats a value.
-- `ECONUMO_NOTIFY_URL` was never released. If it is set, boot fails with
+- `ECONUMO_NOTIFY_URL` was never released. If it is set to a non-empty value (an empty one counts as unset), boot fails with
   "ECONUMO_NOTIFY_URL was replaced by ECONUMO_NOTIFY_TELEGRAM_TOKEN" (no value
   echoed). Edge installations that set it must be updated when this ships.
 - Desktop mode (`config.ApplyDesktopMode`) clears the web push key.
