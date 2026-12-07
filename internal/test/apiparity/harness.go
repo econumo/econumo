@@ -344,6 +344,8 @@ func (h *Harness) Replay(t *testing.T, calls []Call) ([]int, [][]byte) {
 			tok = IngestToken
 		case "read":
 			tok = ReadToken
+		case "appwrite":
+			tok = AppWriteToken
 		case "":
 			tok = ""
 		default:

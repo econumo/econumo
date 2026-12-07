@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/web/endpoint"
 	"github.com/econumo/econumo/internal/web/middleware"
@@ -177,5 +178,30 @@ func (h *Handlers) SetAppOrder(w http.ResponseWriter, r *http.Request) {
 func (h *Handlers) IssueAppCode(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.IssueAppCodeRequest) (model.IssueAppCodeResult, error) {
 		return h.svc.IssueAppCode(ctx, userID, tokenID(ctx), req)
+	})
+}
+
+// SetAppLauncher handles POST /api/v1/authserver/set-app-launcher.
+//
+// @Summary     Set an app's launcher text
+// @Description Called by an embedded app with its own read or write app token (never a session) to set the short text under its own launcher entry; an empty text clears it. Invisible and control characters are removed. Refused with authserver.app_not_approved when the app's install is not approved.
+// @Tags        AuthServer
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.SetAppLauncherRequest true "Launcher text, at most 40 characters"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.AppEmptyResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     429     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/authserver/set-app-launcher [post]
+func (h *Handlers) SetAppLauncher(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.SetAppLauncherRequest) (model.AppEmptyResult, error) {
+		clientID, ok := middleware.ClientIDFromCtx(ctx)
+		if !ok {
+			return model.AppEmptyResult{}, errs.NewUnauthorized("Invalid access token")
+		}
+		return h.svc.SetAppLauncher(ctx, userID, clientID, req)
 	})
 }

@@ -379,6 +379,17 @@ func TestAuth_WriteTokenOfReadonlyUserGets402(t *testing.T) {
 	}
 }
 
+func TestAuth_ReadonlyUsersAppTokensReachTheLauncher(t *testing.T) {
+	for _, scope := range []model.TokenScope{model.TokenScopeRead, model.TokenScopeWrite} {
+		a := appToken(scope, notesOrigin)
+		a.level = model.AccessLevelReadonly
+		rec, _ := serveApp(t, a, appCall{method: http.MethodPost, path: middleware.AppLauncherPath})
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s: status = %d; body %s", scope, rec.Code, rec.Body.String())
+		}
+	}
+}
+
 type idemScopedAuthn struct {
 	scopedAuthn
 	store middleware.IdempotencyStore

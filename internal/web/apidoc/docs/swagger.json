@@ -1895,6 +1895,81 @@
                 }
             }
         },
+        "/api/v1/authserver/set-app-launcher": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Called by an embedded app with its own read or write app token (never a session) to set the short text under its own launcher entry; an empty text clears it. Invisible and control characters are removed. Refused with authserver.app_not_approved when the app's install is not approved.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AuthServer"
+                ],
+                "summary": "Set an app's launcher text",
+                "parameters": [
+                    {
+                        "description": "Launcher text, at most 40 characters",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.SetAppLauncherRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.AppEmptyResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/authserver/set-app-order": {
             "post": {
                 "security": [
@@ -22314,6 +22389,14 @@
                 },
                 "userAgent": {
                     "description": "\"\" when the login sent no User-Agent",
+                    "type": "string"
+                }
+            }
+        },
+        "model.SetAppLauncherRequest": {
+            "type": "object",
+            "properties": {
+                "text": {
                     "type": "string"
                 }
             }

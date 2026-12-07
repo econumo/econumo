@@ -1,0 +1,107 @@
+package authserver
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/econumo/econumo/internal/infra/ratelimit"
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/vo"
+	"github.com/econumo/econumo/internal/test/fixture"
+)
+
+func launcherText(t *testing.T, a appsFixture, id vo.Id) string {
+	t.Helper()
+	views, err := a.s.ListUserApps(ctx, a.user, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := viewByID(views, id)
+	if v == nil {
+		t.Fatalf("app %s is not listed", id)
+	}
+	return v.LauncherText
+}
+
+func TestSetAppLauncher_StoresCleanText(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.approvedNotes(t)
+	if _, err := a.s.SetAppLauncher(ctx, a.user, notes, model.SetAppLauncherRequest{Text: "Dinner‮ tonight\n"}); err != nil {
+		t.Fatal(err)
+	}
+	in, err := a.s.repo.GetInstall(ctx, a.user, notes)
+	if err != nil || in.LauncherText != "Dinner tonight" {
+		t.Fatalf("%+v %v", in, err)
+	}
+	if got := launcherText(t, a, notes); got != "Dinner tonight" {
+		t.Fatalf("listed %q", got)
+	}
+}
+
+func TestSetAppLauncher_NotApproved(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.globalNotes(t)
+	_, err := a.s.SetAppLauncher(ctx, a.user, notes, model.SetAppLauncherRequest{Text: "Hi"})
+	if !hasCode(err, errs.CodeAuthServerAppNotApproved) {
+		t.Fatalf("%v", err)
+	}
+	if _, err := a.s.repo.GetInstall(ctx, a.user, notes); err == nil {
+		t.Fatal("an install row was written")
+	}
+}
+
+func TestSetAppLauncher_OtherUsersInstallUntouched(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.approvedNotes(t)
+	other := newUser(t, a.db, fixture.User{})
+	_, err := a.s.SetAppLauncher(ctx, other, notes, model.SetAppLauncherRequest{Text: "Hi"})
+	if !hasCode(err, errs.CodeAuthServerAppNotApproved) {
+		t.Fatalf("%v", err)
+	}
+	if got := launcherText(t, a, notes); got != "" {
+		t.Fatalf("the approver's text became %q", got)
+	}
+}
+
+func TestSetAppLauncher_RateLimited(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.approvedNotes(t)
+	limited := errs.NewTooManyRequestsRetryAfter(ratelimit.Message, 30)
+	l := &countingLimiter{err: limited}
+	a.s.limiter = l
+	_, err := a.s.SetAppLauncher(ctx, a.user, notes, model.SetAppLauncherRequest{Text: "Hi"})
+	if !errors.Is(err, limited) {
+		t.Fatalf("%v", err)
+	}
+	if len(l.calls) != 1 || l.calls[0] != RateScopeAppLauncher+":"+a.user.String()+":"+notes.String() {
+		t.Fatalf("%v", l.calls)
+	}
+	if got := launcherText(t, a, notes); got != "" {
+		t.Fatalf("text stored: %q", got)
+	}
+}
+
+func TestSetAppLauncher_ClearedByUninstall(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.approvedNotes(t)
+	if _, err := a.s.SetAppLauncher(ctx, a.user, notes, model.SetAppLauncherRequest{Text: "Hi"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.s.UninstallApp(ctx, a.user, session, model.AppIDRequest{ID: notes.String()}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := a.s.SetAppLauncher(ctx, a.user, notes, model.SetAppLauncherRequest{Text: "Again"})
+	if !hasCode(err, errs.CodeAuthServerAppNotApproved) {
+		t.Fatalf("after uninstall: %v", err)
+	}
+	if _, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{ID: notes.String()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval())); err != nil {
+		t.Fatal(err)
+	}
+	if got := launcherText(t, a, notes); got != "" {
+		t.Fatalf("reinstalled with %q", got)
+	}
+}

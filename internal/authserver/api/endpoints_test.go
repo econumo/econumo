@@ -283,6 +283,7 @@ var appRoutes = []struct{ method, path string }{
 	{"POST", "/api/v1/authserver/uninstall-app"},
 	{"POST", "/api/v1/authserver/approve-app"},
 	{"POST", "/api/v1/authserver/set-app-order"},
+	{"POST", "/api/v1/authserver/set-app-launcher"},
 }
 
 func TestAppEndpoints_RequireAuth(t *testing.T) {
@@ -316,5 +317,13 @@ func TestAppEndpoints_RefusePersonalToken(t *testing.T) {
 		if status != 401 || env.Message != "Invalid access token" {
 			t.Errorf("%s: %d %s", c.path, status, env.raw)
 		}
+	}
+}
+
+func TestSetAppLauncher_SessionRefused(t *testing.T) {
+	h := newHarness(t, appURL)
+	status, env := h.do(t, "POST", "/api/v1/authserver/set-app-launcher", h.user, map[string]any{"text": "Hi"})
+	if status != 401 || env.Message != "Invalid access token" {
+		t.Fatalf("%d %s", status, env.raw)
 	}
 }

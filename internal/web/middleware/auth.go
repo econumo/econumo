@@ -103,7 +103,8 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // too: approving an official app, removing an app's access and ordering the
 // launcher add no data. authserver/issue-app-code joins so a restricted user
 // can still open an approved app: the token it leads to carries the approved
-// access, and a write token's writes still get the 402. desktop/set-password and desktop/remove-password join as the
+// access, and a write token's writes still get the 402. authserver/set-app-launcher
+// joins too: the app's text under its own icon adds no data. desktop/set-password and desktop/remove-password join as the
 // profile's own credential operations, like update-password: a database
 // copied from a server may hold a lapsed trial. notification/update-settings joins too: readonly users keep
 // receiving low balance warnings, which change no data, so they keep control
@@ -147,6 +148,7 @@ var ReadonlyAllowedPaths = map[string]bool{
 	"/api/v1/authserver/uninstall-app":          true,
 	"/api/v1/authserver/set-app-order":          true,
 	"/api/v1/authserver/issue-app-code":         true,
+	"/api/v1/authserver/set-app-launcher":       true,
 	"/api/v1/notification/update-settings":      true,
 	"/api/v1/notification/start-channel-link":   true,
 	"/api/v1/notification/confirm-channel-link": true,

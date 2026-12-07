@@ -10,6 +10,7 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/fixture"
+	appuser "github.com/econumo/econumo/internal/user"
 )
 
 const (
@@ -21,6 +22,19 @@ const (
 
 	AppOwnerApprovalID    = "e3000000-0000-0000-0000-000000000001"
 	AppReadonlyApprovalID = "e3000000-0000-0000-0000-000000000002"
+
+	// The owner's write grant on the approved Notes app and its access token.
+	AppWriteGrantID = "e2000000-0000-0000-0000-000000000002"
+	AppWriteToken   = "eco_oat_owner-app-write-token-000000000000000000000"
+	AppWriteTokenID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+
+	// The same for the readonly user, whose writes still get the 402.
+	AppReadonlyWriteGrantID = "e2000000-0000-0000-0000-000000000003"
+	AppReadonlyWriteToken   = "eco_oat_readonly-app-write-token-000000000000000000"
+	AppReadonlyWriteTokenID = "cccccccc-cccc-cccc-cccc-cccccccccccc"
+
+	// An owner account in no budget: the account an app would add to share it.
+	AppOwnerPrivateAccount = "a0000000-0000-0000-0000-000000000003"
 )
 
 var appNotesLogo = &model.AppLogo{Type: model.AppLogoPNG, Data: append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0}, 59)...)}
@@ -70,4 +84,26 @@ func SeedApprovedEmbeddedApp(t *testing.T, h *Harness) {
 		f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: in[0], ClientID: AppGlobalClientID, Origin: AppNotesOrigin,
 			Access: string(model.TokenScopeWrite), ApprovalID: in[1]})
 	}
+}
+
+// SeedAppWriteTokens adds the approved Notes app, a write grant and token on it
+// for the owner and for the readonly user, and an owner account in no budget.
+func SeedAppWriteTokens(t *testing.T, h *Harness) {
+	t.Helper()
+	SeedApprovedEmbeddedApp(t, h)
+	f := fixture.New(t, h.db)
+	exp := ClockTime.AddDate(1, 0, 0)
+	for _, g := range []struct{ user, grant, token, tokenID string }{
+		{OwnerID, AppWriteGrantID, AppWriteToken, AppWriteTokenID},
+		{ReadonlyID, AppReadonlyWriteGrantID, AppReadonlyWriteToken, AppReadonlyWriteTokenID},
+	} {
+		f.OAuthGrant(fixture.OAuthGrant{ID: g.grant, UserID: g.user, ClientID: AppGlobalClientID,
+			RefreshHash: "seeded-refresh-" + g.grant, Scope: string(model.TokenScopeWrite)})
+		f.AccessToken(fixture.AccessToken{ID: g.tokenID, UserID: g.user, Kind: model.TokenKindOAuth,
+			TokenHash: appuser.HashAccessToken(g.token), Name: "Notes", Scope: string(model.TokenScopeWrite),
+			ExpiresAt: &exp, GrantID: g.grant})
+	}
+	f.Account(fixture.Account{ID: AppOwnerPrivateAccount, UserID: OwnerID, CurrencyID: USD, Name: "Private"})
+	f.AccountInFolder(OwnerFolder, AppOwnerPrivateAccount)
+	f.AccountOption(AppOwnerPrivateAccount, OwnerID, 1)
 }

@@ -1,5 +1,7 @@
 package apiparity
 
+import "strings"
+
 // Embedded apps: the install lifecycle against the seeded global Notes app and
 // the stub fetcher's Calendar app, which the owner installs by address.
 func init() {
@@ -64,6 +66,41 @@ func init() {
 			{Label: "err:preview-app-disabled", Method: "POST", Path: base + "preview-app", Auth: "owner", Body: map[string]any{"url": AppCalendarOrigin}},
 			{Label: "err:install-app-disabled", Method: "POST", Path: base + "install-app", Auth: "owner",
 				Body: map[string]any{"url": AppCalendarOrigin, "access": "read"}},
+		}
+	}})
+
+	register(Scenario{Name: "apps_launcher", Calls: func() []Call {
+		return []Call{
+			{Label: "set-app-launcher", Method: "POST", Path: base + "set-app-launcher", Auth: "appwrite", Setup: SeedAppWriteTokens,
+				Body: map[string]any{"text": "Dinner tonight"}},
+			{Label: "get-app-list", Method: "GET", Path: base + "get-app-list", Auth: "owner"},
+			{Label: "err:set-app-launcher-session", Method: "POST", Path: base + "set-app-launcher", Auth: "owner",
+				Body: map[string]any{"text": "Dinner tonight"}},
+			{Label: "err:set-app-launcher-too-long", Method: "POST", Path: base + "set-app-launcher", Auth: "appwrite",
+				Body: map[string]any{"text": strings.Repeat("a", 41)}},
+		}
+	}})
+
+	// A write token reaches ordinary data routes only: no account security, no
+	// sharing, no app routes, and no budget change that shares an account.
+	register(Scenario{Name: "app_write_scope", Calls: func() []Call {
+		return []Call{
+			{Label: "get-account-list", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "appwrite", Setup: SeedAppWriteTokens},
+			{Label: "get-user-data", Method: "GET", Path: "/api/v1/user/get-user-data", Auth: "appwrite"},
+			{Label: "create-tag", Method: "POST", Path: "/api/v1/tag/create-tag", Auth: "appwrite",
+				Body: map[string]any{"id": "10000000-0000-0000-0000-0000000000fd", "name": "From app"}},
+			{Label: "err:get-session-list", Method: "GET", Path: "/api/v1/user/get-session-list", Auth: "appwrite"},
+			{Label: "err:update-password", Method: "POST", Path: "/api/v1/user/update-password", Auth: "appwrite",
+				Body: map[string]any{"oldPassword": SeedPassword, "newPassword": "another-secret-pw"}},
+			{Label: "err:generate-invite", Method: "POST", Path: "/api/v1/connection/generate-invite", Auth: "appwrite", Body: map[string]any{}},
+			{Label: "err:get-app-list", Method: "GET", Path: base + "get-app-list", Auth: "appwrite"},
+			{Label: "err:issue-app-code", Method: "POST", Path: base + "issue-app-code", Auth: "appwrite",
+				Body: map[string]any{"id": AppGlobalClientID, "codeChallenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "origin": AppNotesOrigin}},
+			{Label: "err:update-budget-with-account-ids", Method: "POST", Path: "/api/v1/budget/update-budget", Auth: "appwrite",
+				Body: map[string]any{"id": Budget, "name": "Budget", "currencyId": USD, "accountIds": []any{OwnerAccount, AppOwnerPrivateAccount}}},
+			{Label: "err:clone-budget", Method: "POST", Path: "/api/v1/budget/clone-budget", Auth: "appwrite",
+				Body: map[string]any{"id": Budget, "newId": "b0000000-0000-0000-0000-0000000000fd", "name": "Copy", "startDate": "2024-04-01"}},
+			{Label: "get-budget-after", Method: "GET", Path: "/api/v1/budget/get-budget?id=" + Budget, Auth: "owner"},
 		}
 	}})
 }
