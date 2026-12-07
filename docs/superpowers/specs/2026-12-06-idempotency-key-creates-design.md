@@ -1,6 +1,6 @@
 # Idempotency-Key on every create; retire operation_requests_ids (#461) — design
 
-Status: design, round 8 (after Codex review rounds 1-7). Frontend and backend always ship together. Issue: econumo/econumo#461.
+Status: design, round 9 (after Codex review rounds 1-8). Frontend and backend always ship together. Issue: econumo/econumo#461.
 
 ## Goal
 
@@ -153,14 +153,20 @@ operation (`writeConfig({ idempotencyKey })`), and treats a 409 replay as succes
   - every Save sends the CURRENT form under the kept key. A 2xx saved exactly that payload.
   - a 409 replay means an earlier attempt under the key committed, with whatever payload it
     carried. The SPA fetches the committed entity fresh by `resourceId` (the recurring template,
-    or the created transaction). Form equal to it → success. Otherwise it never writes the
-    difference behind the user's back: it tells them an earlier save went through and reopens that
-    entity in its edit form with the form's differing fields filled in on top of the fresh values;
-    saving that is an ordinary update with its own key.
+    or the created transaction). The form records which fields the user edited after the first
+    unanswered attempt. Form equal to the entity on those fields → success. Otherwise it never
+    writes the difference behind the user's back: it tells them an earlier save went through and
+    reopens that entity in its edit form with ONLY those edited fields filled in on top of the
+    fresh values (every untouched field, `nextPaymentAt` included, keeps the fresh server value,
+    so a payment posted meanwhile is never rewound); saving that is an ordinary update with its
+    own key.
+  - the fetch finds no entity (deleted meanwhile, e.g. from another session): the user is told the
+    save went through and the item has since been deleted; the key is dropped and the form keeps
+    its values, so the next Save creates a new one under a new key.
   - a handler refusal under a kept key may be caused by the earlier attempt having landed while
     this one waited on a lock (`import.link_not_queued`, `recurring.occurrence_moved`), so the
-    SPA makes ONE automatic resend under the same key: a 409 follows the replay rule; otherwise
-    the refusal is shown, and the key is still kept.
+    SPA makes ONE automatic resend under the same key: a 2xx finishes the Save as a success, a
+    409 follows the replay rule; otherwise the refusal is shown, and the key is still kept.
   - the kept key lives as long as the form; a form closed by navigation loses it (accepted risk
     below).
   - either way run the SAME invalidations as the acknowledged success path (recurring, budget
@@ -257,6 +263,8 @@ refusing a mismatched migration set, then importing a migrated copy.
 
 ## Accepted risks
 
+- A form left open with a kept key for longer than the server's 90-day key retention can, on its
+  next Save, duplicate an entity whose earlier save had landed.
 - A form's kept key does not outlive the form: a session expiring mid-save (the 401
   redirects to sign-in) or a page reload, followed by a fresh Save of the same form, can duplicate
   a recurring template or a comment whose first save had landed. Recurring posts and queued
