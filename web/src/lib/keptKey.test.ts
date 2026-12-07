@@ -178,9 +178,12 @@ it('checks the user again before the automatic resend', async () => {
     }),
   )
   const kk = new KeptKey()
+  const first = kk.key()
   await sendWithKeptKey(kk, send)
   expect(await sendWithKeptKey(kk, send)).toEqual({ kind: 'user_changed' })
-  expect(keys).toHaveLength(2)
+  expect(keys).toEqual([first, first])
+  expect(kk.key()).toBe(first)
+  expect(kk.kept).toBe(true)
 })
 
 it('classify reads the status only', () => {

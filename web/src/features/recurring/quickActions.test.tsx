@@ -100,6 +100,9 @@ const handledKeys = [
   queryKeys.recurring, queryKeys.budget, queryKeys.notifications, queryKeys.transactions, queryKeys.accounts,
   queryKeys.reportFlow, queryKeys.reportNetWorth, queryKeys.importSuggestions,
 ].map((k) => JSON.stringify(k))
+// a skip writes no transaction and moves no balance
+const ledgerKeys = [queryKeys.transactions, queryKeys.accounts].map((k) => JSON.stringify(k))
+const handledSkipKeys = handledKeys.filter((k) => !ledgerKeys.includes(k))
 
 beforeEach(() => {
   localStorage.clear()
@@ -162,17 +165,21 @@ describe.each([
   })
 })
 
-it('a stale Account preview restored after a remount posts nothing more', async () => {
-  const occ = serveRecurringOccurrences([due()])
+it.each([
+  ['an ongoing series', {}],
+  ['the final payment', { endsAt: atNoon(-5) }],
+])('a stale Account preview of %s restored after a remount posts nothing more', async (_label, over) => {
+  const occ = serveRecurringOccurrences([due(over)])
   renderInbox()
   await tapFromInbox('Post')
   await waitFor(() => expect(occ.transactions).toHaveLength(1))
   cleanup()
 
-  renderAccount(client([due()]))
+  renderAccount(client([due(over)]))
   await tapFromAccount('Post')
   await waitFor(() => expect(occ.requests).toHaveLength(2))
   expect(occ.requests[1].status).toBe(400)
+  expect(occ.requests[1].expectedNextPaymentAt).toBe(occ.requests[0].expectedNextPaymentAt)
   expect(occ.transactions).toHaveLength(1)
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Post' })).toBeNull())
   expect(toast.error).not.toHaveBeenCalled()
@@ -211,7 +218,9 @@ it('a quick Skip from a stale Inbox skips nothing more and closes quietly', asyn
   expect(occ.template('r1').nextPaymentAt).toBe(advanced)
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull())
   expect(toast.error).not.toHaveBeenCalled()
-  expect(keys()).toEqual(expect.arrayContaining(handledKeys))
+  expect(keys()).toEqual(expect.arrayContaining(handledSkipKeys))
+  expect(keys()).not.toEqual(expect.arrayContaining([ledgerKeys[0]]))
+  expect(keys()).not.toEqual(expect.arrayContaining([ledgerKeys[1]]))
 })
 
 it('a stale Global Search Skip skips nothing more and closes quietly', async () => {

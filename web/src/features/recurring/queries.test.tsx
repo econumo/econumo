@@ -348,6 +348,7 @@ describe('handled occurrences', () => {
     queryKeys.recurring, queryKeys.budget, queryKeys.budgetPlan, queryKeys.notifications, queryKeys.transactions, queryKeys.accounts,
     queryKeys.reportFlow, queryKeys.reportNetWorth, queryKeys.importSuggestions,
   ].map((k) => JSON.stringify(k))
+  const ledgerKeys = [queryKeys.transactions, queryKeys.accounts].map((k) => JSON.stringify(k))
 
   beforeEach(() => vi.mocked(toast.error).mockClear())
 
@@ -368,7 +369,30 @@ describe('handled occurrences', () => {
     const { result } = renderHook(() => useSkipRecurring(), { wrapper })
     await expect(result.current.mutateAsync({ payload: { id: 'r1', expectedNextPaymentAt: '2026-08-31 00:00:00' } })).rejects.toBeTruthy()
     expect(toast.error).not.toHaveBeenCalled()
-    expect(invalidatedKeys(spy)).toEqual(expect.arrayContaining(handledKeys))
+    expect(invalidatedKeys(spy)).toEqual(expect.arrayContaining(handledKeys.filter((k) => !ledgerKeys.includes(k))))
+    expect(invalidatedKeys(spy).filter((k) => ledgerKeys.includes(k))).toEqual([])
+  })
+
+  it('skip success refreshes the template and upcoming money, not transactions or accounts', async () => {
+    server.use(http.post('*/api/v1/recurring/skip-recurring-transaction', () =>
+      HttpResponse.json({ success: true, message: '', data: { item: { ...wireRecurring, nextPaymentAt: '2026-09-30 00:00:00' } } })))
+    const { queryClient, wrapper } = makeWrapper()
+    const spy = vi.spyOn(queryClient, 'invalidateQueries')
+    const { result } = renderHook(() => useSkipRecurring(), { wrapper })
+    await result.current.mutateAsync({ payload: { id: 'r1', expectedNextPaymentAt: '2026-08-31 00:00:00' } })
+    expect(invalidatedKeys(spy)).toEqual(expect.arrayContaining([JSON.stringify(queryKeys.recurring), ...budgetKeys, JSON.stringify(queryKeys.notifications)]))
+    expect(invalidatedKeys(spy).filter((k) => ledgerKeys.includes(k))).toEqual([])
+  })
+
+  it('post success refreshes transactions and accounts too', async () => {
+    const wireTx = { id: 't1', author: { id: 'u1', name: 'U', avatar: 'face:fuchsia' }, type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '50.5', amountRecipient: null, categoryId: 'c1', description: 'rent', payeeId: null, tagId: null, date: '2026-08-31 00:00:00' }
+    server.use(http.post('*/api/v1/recurring/post-recurring-transaction', () =>
+      HttpResponse.json({ success: true, message: '', data: { item: wireTx, accounts: [], nextPaymentAt: '2026-09-30 00:00:00' } })))
+    const { queryClient, wrapper } = makeWrapper()
+    const spy = vi.spyOn(queryClient, 'invalidateQueries')
+    const { result } = renderHook(() => usePostRecurring(), { wrapper })
+    await result.current.mutateAsync({ payload })
+    expect(invalidatedKeys(spy)).toEqual(expect.arrayContaining(ledgerKeys))
   })
 
   it('sends the given Idempotency-Key on post, skip and create', async () => {

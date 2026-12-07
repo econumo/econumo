@@ -66,6 +66,8 @@ export class KeptKey {
 
   // A session that no longer belongs to the user of the first attempt must not
   // send under this key, nor apply a replay's result to the form.
+  // Strict on purpose: a legacy session bound while its user id was still unknown
+  // (null) reads as changed once rememberSessionUser fills it in.
   userChanged(): boolean {
     return this.boundUser !== undefined && getSessionUserId() !== this.boundUser
   }

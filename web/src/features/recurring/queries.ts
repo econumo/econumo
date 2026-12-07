@@ -43,22 +43,34 @@ export interface Keyed<T> {
   idempotencyKey?: string
 }
 
-// What a create, post or skip may have changed: the templates, the upcoming money
-// in budget and plan figures, the low balance warnings, and the posted row with its
-// accounts. Shared by the success path and the replay path, which has no result to patch in.
-export function invalidateAfterRecurringWrite(queryClient: QueryClient): void {
-  for (const key of [
-    queryKeys.recurring,
-    queryKeys.budget,
-    queryKeys.debts,
-    queryKeys.budgetPlan,
-    queryKeys.budgetTransactions,
-    queryKeys.notifications,
-    queryKeys.transactions,
-    queryKeys.accounts,
-  ]) {
+// Every template change moves the upcoming money the budget and plan figures
+// include, the budget transaction list's upcoming rows and the low balance warnings.
+const BUDGET_UPCOMING_KEYS = [
+  queryKeys.budget,
+  queryKeys.debts,
+  queryKeys.budgetPlan,
+  queryKeys.budgetTransactions,
+  queryKeys.notifications,
+] as const
+
+function invalidateKeys(queryClient: QueryClient, keys: readonly (readonly unknown[])[]): void {
+  for (const key of keys) {
     void queryClient.invalidateQueries({ queryKey: key })
   }
+}
+
+// A skip moves the template and the upcoming money, but writes no transaction
+// and moves no balance.
+export function invalidateAfterRecurringSkip(queryClient: QueryClient): void {
+  invalidateKeys(queryClient, [queryKeys.recurring, ...BUDGET_UPCOMING_KEYS])
+}
+
+// What a create or post may have changed: a skip's set plus the posted row and
+// its accounts. Shared by the success path and the replay path, which has no
+// result to patch in.
+export function invalidateAfterRecurringWrite(queryClient: QueryClient): void {
+  invalidateAfterRecurringSkip(queryClient)
+  invalidateKeys(queryClient, [queryKeys.transactions, queryKeys.accounts])
 }
 
 // A replay (an earlier request under the same key committed) or a stale
@@ -70,22 +82,14 @@ export function isOccurrenceHandled(err: unknown): boolean {
 
 // The handled outcomes reject the mutation, which skips the app-wide
 // after-write invalidation, so they run it here.
-function refreshHandledOccurrence(queryClient: QueryClient): void {
-  invalidateAfterRecurringWrite(queryClient)
+function refreshHandledOccurrence(queryClient: QueryClient, invalidateFeature: (queryClient: QueryClient) => void): void {
+  invalidateFeature(queryClient)
   invalidateAfterWrite(queryClient)
 }
 
-// every template change moves the upcoming money the budget and plan figures
-// include, the budget transaction list's upcoming rows and the low balance warnings
 function useInvalidateBudgetUpcoming() {
   const queryClient = useQueryClient()
-  return () => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.budgetPlan })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.budgetTransactions })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
-  }
+  return () => invalidateKeys(queryClient, BUDGET_UPCOMING_KEYS)
 }
 
 function useReplaceRecurring() {
@@ -153,11 +157,11 @@ export function useSkipRecurring() {
     mutationFn: ({ payload, idempotencyKey }: Keyed<SkipRecurringPayload>) => recurringApi.skipRecurring(payload, { idempotencyKey }),
     onSuccess: (item) => {
       replace(item)
-      invalidateAfterRecurringWrite(queryClient)
+      invalidateAfterRecurringSkip(queryClient)
     },
     onError: (err) => {
       if (isOccurrenceHandled(err)) {
-        refreshHandledOccurrence(queryClient)
+        refreshHandledOccurrence(queryClient, invalidateAfterRecurringSkip)
         return
       }
       toastRefusal(err)
@@ -230,7 +234,7 @@ export function usePostRecurring({ toastRefusals = true }: { toastRefusals?: boo
     },
     onError: (err) => {
       if (isOccurrenceHandled(err)) {
-        refreshHandledOccurrence(queryClient)
+        refreshHandledOccurrence(queryClient, invalidateAfterRecurringWrite)
         return
       }
       if (toastRefusals) toastRefusal(err)
