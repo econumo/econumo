@@ -790,25 +790,66 @@ func TestImportTransactionListFailureRollsBackItsNestedCreates(t *testing.T) {
 	}
 }
 
+const createCommentPath = "/api/v1/budget/create-comment"
+
+func (h idempotencyHarness) seedBudgetElement(userID string) (budgetID, element string) {
+	h.t.Helper()
+	started := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
+	budgetID = h.f.Budget(fixture.Budget{UserID: userID, StartedAt: &started})
+	element = uuid.NewString()
+	h.f.BudgetElement(fixture.BudgetElement{BudgetID: budgetID, ExternalID: element, Type: int(model.ElementCategory)})
+	return budgetID, element
+}
+
+func commentBody(bodyID, budgetID, element, text string) string {
+	return fmt.Sprintf(`{"id":%q,"budgetId":%q,"elementId":%q,"period":"2026-05-01","comment":%q}`, bodyID, budgetID, element, text)
+}
+
 func TestCreateCommentReplayNamesTheComment(t *testing.T) {
 	h := newIdempotencyHarness(t)
 	token, userID, _ := h.seedUser()
-	started := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
-	budgetID := h.f.Budget(fixture.Budget{UserID: userID, StartedAt: &started})
-	element := uuid.NewString()
-	h.f.BudgetElement(fixture.BudgetElement{BudgetID: budgetID, ExternalID: element, Type: int(model.ElementCategory)})
-	path := "/api/v1/budget/create-comment"
-	body := fmt.Sprintf(`{"id":%q,"budgetId":%q,"elementId":%q,"period":"2026-05-01","comment":"note"}`, uuid.NewString(), budgetID, element)
+	budgetID, element := h.seedBudgetElement(userID)
+	bodyID := uuid.NewString()
+	body := commentBody(bodyID, budgetID, element, "note")
 	key := newKey(t)
 
-	status, first := h.do(http.MethodPost, path, token, key, body)
+	status, first := h.do(http.MethodPost, createCommentPath, token, key, body)
 	wantStatus(t, status, first, http.StatusOK)
-	status, resp := h.do(http.MethodPost, path, token, key, body)
+	if itemID(t, first) == bodyID {
+		t.Fatalf("comment id = the body id %s", bodyID)
+	}
+	status, resp := h.do(http.MethodPost, createCommentPath, token, key, body)
 	wantReplay(t, status, resp)
 	if resp["resourceId"] != itemID(t, first) {
 		t.Fatalf("resourceId = %v, want %s", resp["resourceId"], itemID(t, first))
 	}
 	if n := h.count("SELECT COUNT(*) FROM budgets_elements_comments WHERE user_id = ?", userID); n != 1 {
 		t.Fatalf("comment rows = %d, want 1", n)
+	}
+}
+
+// #443: a body id never becomes the comment id, even when it names another
+// author's comment, whose row stays as it was.
+func TestCreateCommentIgnoresTheBodyId(t *testing.T) {
+	h := newIdempotencyHarness(t)
+	token, userID, _ := h.seedUser()
+	budgetID, element := h.seedBudgetElement(userID)
+
+	status, own := h.do(http.MethodPost, createCommentPath, token, newKey(t), commentBody(uuid.NewString(), budgetID, element, "owner's"))
+	wantStatus(t, status, own, http.StatusOK)
+	ownerComment := itemID(t, own)
+
+	for _, bodyID := range []string{uuid.NewString(), ownerComment} {
+		status, resp := h.do(http.MethodPost, createCommentPath, token, newKey(t), commentBody(bodyID, budgetID, element, "second"))
+		wantStatus(t, status, resp, http.StatusOK)
+		if id := itemID(t, resp); id == bodyID || id == ownerComment {
+			t.Fatalf("comment id = %s, want a fresh id (body id %s)", id, bodyID)
+		}
+	}
+	if n := h.count("SELECT COUNT(*) FROM budgets_elements_comments WHERE user_id = ?", userID); n != 3 {
+		t.Fatalf("comment rows = %d, want 3", n)
+	}
+	if n := h.count("SELECT COUNT(*) FROM budgets_elements_comments WHERE id = ? AND comment = ?", ownerComment, "owner's"); n != 1 {
+		t.Fatalf("the first comment changed")
 	}
 }

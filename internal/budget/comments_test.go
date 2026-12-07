@@ -501,26 +501,22 @@ func TestCreateComment_GuestMayPost(t *testing.T) {
 	}
 }
 
-// #443: a client-supplied id never becomes the comment's id, and a body id
-// equal to another author's comment leaves that row untouched.
-func TestCreateComment_IgnoresTheBodyId(t *testing.T) {
+// The body-id cases (#443) live in internal/server, where the id can travel
+// in JSON; here a second post never touches the first author's row.
+func TestCreateComment_SecondPostLeavesTheFirstUntouched(t *testing.T) {
 	h := newCommentHarness(t)
 	other := h.mustCreate(t, h.owner, "cat-food", "2026-05-01", "owner's")
 
-	for _, bodyID := range []string{h.newID().String(), other.Item.Id} {
-		res, err := h.svc.CreateComment(h.ctx, h.guest, model.CreateCommentRequest{
-			BudgetId: h.budgetID.String(), ElementId: h.catFood, Period: "2026-05-01", Comment: "guest's",
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if res.Item.Id == bodyID || res.Item.Id == other.Item.Id {
-			t.Fatalf("comment id = %s, want a fresh server id", res.Item.Id)
-		}
+	res, err := h.create(t, h.guest, "cat-food", "2026-05-01", "guest's")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Item.Id == other.Item.Id {
+		t.Fatalf("comment id = %s, want a new comment", res.Item.Id)
 	}
 	list := h.list(t, h.owner, "2026-05-01", "1")
-	if len(list.Items) != 3 {
-		t.Fatalf("items=%d want 3", len(list.Items))
+	if len(list.Items) != 2 {
+		t.Fatalf("items=%d want 2", len(list.Items))
 	}
 	for _, it := range list.Items {
 		if it.Id == other.Item.Id && (it.Comment != "owner's" || it.Author.Id != h.owner.String()) {
