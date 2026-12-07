@@ -154,7 +154,9 @@ func classifyGroups(rows []model.ClassifyRowInput, results []model.ClassifyRowRe
 			continue
 		}
 		source := row.Text
-		if row.Payee != nil && strings.TrimSpace(*row.Payee) != "" {
+		// the payee column is the merchant text only when the payees are
+		// matched; otherwise it is plain payee names and rules alone read it
+		if opts.AIPayees && row.Payee != nil && strings.TrimSpace(*row.Payee) != "" {
 			source = *row.Payee
 		}
 		text := merchantText(source)

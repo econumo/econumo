@@ -1021,3 +1021,17 @@ func (brokenClassifyLimiter) Allow(context.Context, string, string) error {
 	return errors.New("limiter down")
 }
 func (brokenClassifyLimiter) Reserve(string, string) error { return nil }
+
+func TestClassify_PayeeCellIsMerchantTextOnlyWhenMatchingPayees(t *testing.T) {
+	h, f, _ := classifyAISetup(t)
+	seedVocab(h, userA)
+	row := model.ClassifyRowInput{Key: "0", Type: "expense", Text: "PHILZ COFFEE 1234567", Payee: strp("My Favourite Cafe")}
+	classifyWith(t, h, userA, nil, aiCategories, row)
+	if len(f.calls) != 1 || !strings.Contains(f.calls[0].user, `"text":"PHILZ COFFEE"`) || strings.Contains(f.calls[0].user, "Favourite") {
+		t.Fatalf("categories only: %+v", f.calls)
+	}
+	classifyWith(t, h, userA, nil, model.ClassifyOptions{AICategories: true, AIPayees: true}, row)
+	if len(f.calls) != 2 || !strings.Contains(f.calls[1].user, `"text":"My Favourite Cafe"`) || strings.Contains(f.calls[1].user, "PHILZ") {
+		t.Fatalf("matching payees: %+v", f.calls[1])
+	}
+}
