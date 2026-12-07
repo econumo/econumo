@@ -23,6 +23,17 @@ func TestMerchantText(t *testing.T) {
 		{"symbol-only bracket", "(€12.50)", ""},
 		{"bracket with a word stays", "COFFEE (Main St)", "COFFEE (Main St)"},
 		{"only numbers", "123456 12.50", ""},
+		{"integer before a code", "COFFEE 12 USD", "COFFEE"},
+		{"amount mid-text", "Transfer 500 EUR to John", "Transfer to John"},
+		{"symbol before", "$45 Uber", "Uber"},
+		{"symbol after", "Uber 45$", "Uber"},
+		{"code before, no space", "Taxi EUR45 Paris", "Taxi Paris"},
+		{"code after a decimal", "Market 12.50 USD", "Market"},
+		{"lower-case code", "coffee 12 usd", "coffee"},
+		{"thousands group", "Rent 1 200 RUB May", "Rent May"},
+		{"symbol and decimals", "Cafe €3,40", "Cafe"},
+		{"no currency next to it", "Route 66 Inn", "Route 66 Inn"},
+		{"code word without a number", "USD Exchange", "USD Exchange"},
 	}
 	for _, tc := range cases {
 		if got := merchantText(tc.in); got != tc.want {
