@@ -142,7 +142,7 @@ later. Per account is ruled out for now.
 Every embeddable app serves its manifest at a fixed address for as long as it exists:
 
 ```
-https://<app origin>/.well-known/econumo-app.json
+https://<app origin>/.well-known/econumo.json
 ```
 
 ```json
