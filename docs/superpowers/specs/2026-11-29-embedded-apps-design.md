@@ -29,8 +29,9 @@ Two steps were agreed:
   apps whose approval was lost or revoked.
 - An app has three surfaces: a **launcher** (sidebar entry), a **page** (frame) and a
   **settings** view (frame).
-- The launcher is drawn by Econumo, never framed: the logo, the name, an optional
-  notification mark and an optional short text. Tapping it loads the app's frame.
+- The launcher is drawn by Econumo, never framed: the logo, the name, an optional short
+  text, and the number of the app's notifications on the logo. Tapping it loads the app's
+  frame.
 - When a user connects an app, the app asks for access: **read-only or full write**. Start
   with these two levels; move to per-area permissions later.
 - Apps may call Econumo's API from their server and from the browser.
@@ -48,8 +49,9 @@ Two steps were agreed:
 - There is an audit log so the user can see what apps do. Everything is stored, reads
   included; the user is shown each write and a daily summary of reads.
 - An app can send the user notifications, delivered through the channels the user set up
-  for Econumo's own notifications. The user can stop an app's notifications on that app's
-  settings page in Econumo.
+  for Econumo's own notifications. On that app's settings page in Econumo the user controls
+  two things separately: whether the app's notifications are sent, and whether their number
+  is shown on the launcher.
 - Shares are created from inside Econumo (share's page surface).
 - An app uses its own token. The frame is given something by the shell that the app
   validates on its end; the choice made is a one-time code the app redeems with Econumo
@@ -374,17 +376,30 @@ and a leased worker that delivers inside the user's time range).
   connected external channel, sent only inside their time range, as plain text with the
   app's name and a link to Econumo. The Inbox switch on the Notifications page applies to
   app notifications as it does to low-balance warnings.
-- **The user's control.** Each app's settings page in Econumo has a "Notifications" switch,
-  on by default. Off: `send-app-notification` is accepted and dropped (the app is not told,
-  so it cannot nag about it), and that app's entries leave the Inbox. The Notifications
-  page lists the apps that may notify, each linking to its switch.
+- **The user's control.** Each app's settings page in Econumo has two switches, both on by
+  default:
+  - "Send notifications": the app's notifications appear in the Inbox and go to the
+    external channel. Off: they do neither, and that app's entries leave the Inbox.
+  - "Show the number on the icon": the launcher shows how many notifications the app has
+    waiting. Off: no number.
+  A notification is stored while either switch is on, and dropped when both are off. In
+  every case the route answers the app the same way, so an app cannot tell what the user
+  chose and nag about it. The Notifications page lists the apps that may notify, each
+  linking to its switches.
+- **The number on the launcher.** It is the count of the app's notifications that are not
+  dismissed, withdrawn or expired, computed by Econumo and returned with `get-app-list`:
+  a small badge on the logo's corner, "9+" above nine, in the sidebar row, the phone tile
+  and the rail. It replaces the app-pushed mark of earlier drafts: an app raises the number
+  by sending a notification and lowers it with `clear-app-notification`, typically when the
+  user has seen the thing inside the app. Dismissing in the Inbox lowers it too. With
+  sending off and the number on, the app's own page is where the user reads them.
 - **Asked for up front.** The manifest gains `"notifications": true`; only such an app may
   send, and the approval screen then adds "Send you notifications". A manifest refresh
   that turns it on asks the user again, like an access change.
 - **Limits.** A per-user, per-app rate limit on sends (own scope); at most 20 undismissed
   notifications per user per app, the oldest dropped; a default lifetime of 7 days, at most
   30. Uninstalling an app removes its notifications. A notification never reorders
-  launchers and does not set the launcher mark; the app pushes that itself.
+  launchers.
 - **Readonly users** keep receiving them; the two routes join `ReadonlyAllowedPaths`.
 - **Storage and delivery.** The branch's `notifications` rows are specific to low-balance
   warnings (account and payment columns, text computed at send time), while an app
@@ -400,7 +415,7 @@ and a leased worker that delivers inside the user's time range).
 
 | Route | Purpose |
 |---|---|
-| `GET get-app-list` | the caller's apps (global and own): id, localized name and description, logo (Econumo's copy, inline as a data URL) or icon, origin, surfaces, launcher mark and text, access, `isGlobal`, `isInstalled`, `isApproved` |
+| `GET get-app-list` | the caller's apps (global and own): id, localized name and description, logo (Econumo's copy, inline as a data URL) or icon, origin, surfaces, launcher text and notification count, access, `isGlobal`, `isInstalled`, `isApproved` |
 | `POST preview-app` | fetch a manifest from an address and return it; stores nothing |
 | `POST install-app` | by address: fetch again, refuse if origin or access differ from what was previewed, store the client and its approved install record. By id: put a global app back |
 | `POST update-app` | refetch an app's manifest now ("Check for updates"; user-installed apps, owner only) |
@@ -408,7 +423,8 @@ and a leased worker that delivers inside the user's time range).
 | `POST set-app-order` | the caller's order of launchers |
 | `POST approve-app` | record the approval of an installed app (idempotent) |
 | `POST issue-app-code` | `{id, codeChallenge}` → `{code}` for an approved install; a coded error when there is no valid approval, which the shell answers with the approval screen |
-| `POST set-app-launcher` | called by the APP with its own token: `{mark, text}` for the token's user and client |
+| `POST set-app-launcher` | called by the APP with its own token: `{text}` for the token's user and client |
+| `POST set-app-notifications` | the caller's two notification switches for one app |
 
 - Every route in the table except `set-app-launcher` accepts only a `session` token of
   scope `full`; a PAT or an OAuth token gets the frozen 401. `model.Principal` carries no
@@ -420,9 +436,10 @@ and a leased worker that delivers inside the user's time range).
   takes the user row lock and captures the generation like `approve-authorization`.
 - `set-app-launcher` is admitted for a `read` or `write` token of an embeddable app and for
   nothing else (not a session): an explicit exception in the scope gate, since `read`
-  otherwise admits only `GET`, and in the app-denied rule for `authserver`. It writes only the caller's own launcher state: `mark`
-  boolean, `text` up to 40 characters, plain text. It is allowed for a readonly user.
-- `approve-app`, `uninstall-app`, `issue-app-code`, `set-app-order` and `set-app-launcher`
+  otherwise admits only `GET`, and in the app-denied rule for `authserver`. It writes only the caller's own launcher text: up to 40
+  characters, plain text. It is allowed for a readonly user.
+- `approve-app`, `uninstall-app`, `issue-app-code`, `set-app-order`, `set-app-notifications`
+  and `set-app-launcher`
   join `ReadonlyAllowedPaths`
   unconditionally, so an expired trial keeps its apps and can still approve one. A `write`
   token held for a readonly user is harmless: the middleware answers its POSTs with 402.
@@ -452,7 +469,8 @@ and a leased worker that delivers inside the user's time range).
   no total. Absent when the user has no installed apps.
   - Desktop: each app is a row like an account row: the logo in the 36px square, the name,
     and the pushed text on the second line where a balance sits (one line, truncated; the
-    row is one line when there is no text). The mark is a dot on the logo's corner. The open
+    row is one line when there is no text). The notification count is a badge on the logo's
+    corner. The open
     app's row has the selected-account look.
   - Phone (the sidebar is the home screen): each app is a tile in the same grid as account
     tiles: logo, name, the pushed text where the balance sits.
@@ -460,9 +478,9 @@ and a leased worker that delivers inside the user's time range).
     separator, with the dot; name and text in the tooltip. Collapsing the Apps group does
     not remove them from the rail.
   - Order is the user's, set by dragging on Settings → Apps (the existing `SortableList`),
-    stored in a user option; new apps go to the end. A mark never reorders.
+    stored in a user option; new apps go to the end. A badge never reorders.
   - Every launcher is Econumo's own component; nothing in it comes from the app but the
-    name, the logo copy, the mark and the text.
+    name, the logo copy, the text and the count Econumo computes.
 - **Page.** `/apps/:appId/*` renders, inside the normal layout, a slim Econumo header (the
   app's logo and name, a gear linking to its settings page; on phones also the usual back
   arrow) and the frame filling the rest. The rest of the
@@ -493,7 +511,7 @@ origin and accepts messages only from the frame's own window with that origin.
 | shell | `route` | `path`, when the user navigates the shell (back/forward) |
 | app | `route` | `path`; the shell replaces its own URL |
 | app | `navigate` | `to`: an Econumo path such as `/budget`; the shell routes there |
-| app | `launcher` | `mark`, `text`; updates the sidebar row at once |
+| app | `launcher` | `text`; updates the sidebar row at once |
 | app | `authorize` | `codeChallenge` (PKCE S256); asks for a one-time code |
 | shell | `code` | `code`, or `error` when the approval is gone (the shell then shows the approval screen) |
 
@@ -516,13 +534,14 @@ This goes in `docs/apps.md`.
 
 ### Launcher content
 
-- The mark and the text are pushed by the app: its server calls `set-app-launcher` with its
-  own token whenever they change, and Econumo stores them per user and app (on the install
-  record). `get-app-list` returns them, so the sidebar makes no request to any app, shows
-  them offline from the cached list, and shows nothing before approval.
+- The text is pushed by the app: its server calls `set-app-launcher` with its
+  own token whenever it changes, and Econumo stores it per user and app (on the install
+  record). `get-app-list` returns it with the notification count, so the sidebar makes no request to
+  any app, shows both offline from the cached list, and shows nothing before approval. The
+  SPA refetches the list on the Inbox's schedule so the count stays current.
 - Time-based text ("Dinner tonight") is the app's job to refresh on its own schedule.
 - An open frame's `launcher` message updates the row at once for this tab; it is not
-  stored. The app is expected to push the same values.
+  stored. The app is expected to push the same value.
 - Uninstall and a cleared approval drop the stored values.
 
 ### Rules of the repository
@@ -533,7 +552,7 @@ This goes in `docs/apps.md`.
   show `OfflineNotice`.
 - Regression plan: new section for Apps (global app appears, first-run approval for read
   and for write, approval asked again after an access change, launcher on desktop, rail and phone, page, settings,
-  install by address with approval, uninstall of a custom and of a global app, reinstall, an app notification in the Inbox and in the external channel and the per-app switch, the activity list after an app's write and after its reads, offline, readonly, app lock, phone 📱).
+  install by address with approval, uninstall of a custom and of a global app, reinstall, an app notification in the Inbox and in the external channel, the number on the launcher and the two per-app switches, the activity list after an app's write and after its reads, offline, readonly, app lock, phone 📱).
 - `CLAUDE.md`: the MCP/OAuth section gains the install record, silent sign-in, the `write` scope and its
   route classification and the manifest; Configuration gains the new variable.
 - Logging: `client_id` and `grant_id` on the operation line; never the origin's query or the
