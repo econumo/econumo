@@ -34,6 +34,9 @@ Two steps were agreed:
   format must leave room for more customization later. Tapping it loads the app's frame.
 - When a user connects an app, the app asks for access: **read-only or full write**. Start
   with these two levels; move to per-area permissions later.
+- Apps may call Econumo's API from their server and from the browser.
+- There is a contract for apps: a manifest the app keeps available at all times, from which
+  Econumo loads its URLs, logo and the rest.
 - Shares are created from inside Econumo (share's page surface).
 - An app uses its own token. The frame is given something by the shell that the app
   validates on its end; the choice made is a one-time code the app redeems with Econumo
@@ -74,7 +77,8 @@ Everything else in this document is the designer's call unless marked otherwise.
 ## Anti-goals
 
 - App code never runs on Econumo's origin and never sees the session token.
-- The sidebar never shows app-supplied markup or images, and never waits on an app's server.
+- The sidebar never shows app-supplied markup, never loads anything from an app's server
+  (logos are copies Econumo keeps), and never waits on one.
 - An app cannot widen its own access: access comes from the manifest the user approved.
 - No app, whatever it was granted, reaches account-security routes.
 - No new top banner; no code or token is issued for an app before the user approved it.
@@ -85,8 +89,9 @@ Everything else in this document is the designer's call unless marked otherwise.
   apps: the Settings entry and the sidebar section are absent.
 - Econumo answers `frame-ancestors 'none'`; that stays. Econumo frames apps, never the
   reverse, and consent is never shown inside a frame.
-- CORS is same-origin by default (`ECONUMO_CORS_ALLOW_ORIGIN`). This design does not change
-  it: an app calls Econumo's API from its own server, not from the frame.
+- CORS is same-origin by default (`ECONUMO_CORS_ALLOW_ORIGIN`), with frozen method, header
+  and max-age values. The API authenticates by bearer token only, never by cookie, so
+  letting another origin read responses gives it nothing it has no token for.
 - A grant holds one scope. `read` admits `GET` on `middleware.ReadScopePaths` only; `mcp`
   only `/mcp`. Nothing outside `/mcp` can write with an OAuth token today.
 - Credential mints follow the repo rule: user row lock first, insert fenced by
@@ -132,57 +137,80 @@ later. Per account is ruled out for now.
 
 ## Design
 
-### Manifest
+### Manifest: the app contract
 
-An embeddable app is an OAuth app carrying a manifest, stored as one JSON text column on
-`oauth_clients` (both engines, new migration).
+Every embeddable app serves its manifest at a fixed address for as long as it exists:
+
+```
+https://<app origin>/.well-known/econumo-app.json
+```
 
 ```json
 {
   "version": 1,
   "name": "Share",
   "names": { "ru": "..." },
-  "icon": "<a name from icons/icons.json>",
-  "origin": "https://share.econumo.com",
+  "description": "Publish a page from your Econumo data.",
+  "descriptions": { "ru": "..." },
+  "logo": "/static/logo.svg",
+  "icon": "<fallback: a name from icons/icons.json>",
+  "website": "https://share.econumo.com",
   "access": "read",
   "page": "/embed",
   "settings": "/embed/settings",
-  "launcher": { "display": "full", "url": "/embed/launcher" }
+  "launcher": { "display": "full" }
 }
 ```
 
-- `origin` is an https origin (http only on loopback); `page`, `settings` and
-  `launcher.url` are paths on it. `page` is required; the rest is optional.
-- `icon` is a name from the shared catalogue `icons/icons.json`. No remote images.
-- `access` is `read` or `write`. An unknown value or version is refused. The field is a
-  single word now; the per-area step replaces it with a list under a new manifest version.
+- The app's **origin is the address the manifest was fetched from**; it is not a field.
+  `logo`, `page` and `settings` are paths on that origin. `page` is required. Origins are
+  https (http only on loopback).
+- `logo` is an SVG or PNG. Econumo's server downloads it with the manifest (size and type
+  limits), keeps a copy and serves that copy from its own origin as an image with a strict
+  content type, so the browser never contacts the app for it and an SVG cannot run script.
+  `icon` (a catalogue name) is used when there is no usable logo.
+- `description` appears on the approval screen and on Settings → Apps.
+- `access` is `read` or `write`. An unknown value or version is refused. It is a single
+  word now; the per-area step replaces it with a list under a new manifest version.
 - `launcher` is an object so customization can grow without a new version. `display` is
-  `full` (icon and name, the default) or `icon` (icon alone, name as the tooltip and
-  accessible label). `url`, if present, serves the live mark and text (see Launcher content).
+  `full` (logo and name, the default) or `icon` (logo alone, name as the tooltip and
+  accessible label). The live mark and text are pushed (see Launcher content).
+- Unknown fields are ignored, so an app can serve a newer manifest to an older Econumo.
 
-**Global apps** get their manifest from the operator:
+**Econumo keeps a copy and refreshes it.** The stored copy (one JSON column on
+`oauth_clients`, plus the logo, both engines, new migration) is what every request uses;
+the app's server is never on the path of rendering the shell. Econumo refetches each
+embeddable app's manifest about once a day in the background, on "Check for updates", and
+on `app:update <id> --refresh`. A failed or invalid fetch keeps the previous copy and logs a
+WARN with the client id; it never disables the app.
+
+**Global apps** are tied to their address by the operator:
 
 ```
-app:update <id> --manifest <file|https-url>     # validates, stores a copy
-app:update <id> --no-manifest                   # the app stops being embeddable
+app:register --app-url <https origin> ...     # fetches the manifest, registers a global app
+app:update <id> --app-url <https origin>      # make an existing app embeddable, or move it
+app:update <id> --refresh
+app:update <id> --no-app-url                  # the app stops being embeddable
 ```
 
-`app:show` and `app:list` print whether an app is embeddable and its access.
+`app:show` and `app:list` print whether an app is embeddable, its origin, its access and
+when the manifest was last fetched. Operator-registered addresses are trusted and skip the
+private-address guard, so a self-hoster can run an app on their LAN.
 
 **User-installed apps.** On Settings → Apps the user enters an address. Econumo's server
-fetches `https://<host>/.well-known/econumo-app.json` through the SSRF guard (https only,
-size and time limits, no redirects to another host), validates it and requires its `origin`
-to equal the address's origin. The user is shown the approval screen for what was fetched;
-approving stores a non-global client owned by that user, visible only to them, together
-with its approved install record, in one transaction. Declining stores nothing. Installing an app the
-user already has returns the existing one. "Check for updates" refetches. Installs are
-rate-limited per user, and gated by `ECONUMO_APPS_USER_INSTALL` (default on; off leaves only
-global apps), documented in `docs/full.env.example`.
+fetches its manifest through the SSRF guard (https only, size and time limits, no redirects
+to another host) and validates it. The user is shown the approval screen for what was
+fetched; approving stores a non-global client owned by that user, visible only to them,
+together with its approved install record, in one transaction. Declining stores nothing.
+Installing an app the user already has returns the existing one. Background refreshes of
+user-installed apps go through the same guard. Installs are rate-limited per user, and
+gated by `ECONUMO_APPS_USER_INSTALL` (default on; off leaves only global apps), documented
+in `docs/full.env.example`.
 
-**Manifest changes.** Econumo never refetches on its own. A change that alters `origin` or
-`access` (by `app:update` or "Check for updates"), and `--no-manifest`, clear every user's
-approval of the app and revoke its grants in the same transaction: the next tap asks again
-with the new facts. Other changes keep both. The shell therefore never posts a code to an
+**Manifest changes.** A refresh that changes `access`, moving an app with `--app-url`, and
+`--no-app-url` clear every user's approval of the app and revoke its grants in the same
+transaction: the next tap asks again with the new facts. Every other change (names, logo,
+paths, launcher display) applies silently. The shell therefore never posts a code to an
 origin, or for an access, the user did not approve.
 
 ### Installed, initialized, uninstalled
@@ -197,7 +225,7 @@ origin, or for an access, the user did not approve.
   the frame**, whatever the reason: a global app never run, an approval cleared by a manifest
   change, by revoking the app on the Connected apps page or by a reclaim. The screen
   shows the name, "Official" for a global app or the origin's host for a user-installed
-  one, and what the access means in words (read: accounts, transactions, categories, tags,
+  one, the description, and what the access means in words (read: accounts, transactions, categories, tags,
   payees, currencies and your profile; write: everything you can do in Econumo except your
   sign-in and security settings). Approve records the approval and loads the frame; Not now
   returns to the previous page. There is no redirect and no code exchange, because the
@@ -255,10 +283,11 @@ origin, or for an access, the user did not approve.
 
 | Route | Purpose |
 |---|---|
-| `GET get-app-list` | the caller's apps (global and own): id, localized name, icon, origin, surfaces, launcher display, access, `isGlobal`, `isInstalled`, `isApproved` |
+| `GET get-app-list` | the caller's apps (global and own): id, localized name and description, logo URL (Econumo's copy) or icon, origin, surfaces, launcher display, launcher mark and text, access, `isGlobal`, `isInstalled`, `isApproved` |
 | `POST preview-app` | fetch a manifest from an address and return it; stores nothing |
 | `POST install-app` | by address: fetch again, refuse if origin or access differ from what was previewed, store the client and its approved install record. By id: put a global app back |
-| `POST update-app` | refetch a user-installed app's manifest |
+| `POST update-app` | refetch an app's manifest now ("Check for updates"; user-installed apps, owner only) |
+| `GET get-app-logo` | Econumo's copy of an app's logo, as an image |
 | `POST uninstall-app` | revoke the user's grants and tokens for the app; delete a user-installed client, or mark a global app uninstalled for the caller |
 | `POST approve-app` | record the approval of an installed app (idempotent) |
 | `POST issue-app-code` | `{id, codeChallenge}` → `{code}` for an approved install; a coded error when there is no valid approval, which the shell answers with the approval screen |
@@ -283,10 +312,23 @@ origin, or for an access, the user did not approve.
   scopes).
 - Every new route gets apiparity scenarios, error codes in the catalogue and all 11 locales.
 
+### Browser calls from apps (CORS)
+
+- A request to `/api/v1/*` whose `Origin` is the origin of an
+  embeddable app (global, or installed by anyone) gets the same CORS answer a configured
+  `ECONUMO_CORS_ALLOW_ORIGIN` entry gets today: the origin reflected with `Vary: Origin`
+  and the frozen method, header and max-age values. Preflights carry no token, so the
+  decision is by origin alone, from an in-memory set kept in step with the manifests.
+- This grants no access by itself: every route still needs a bearer token, and an app
+  token is still limited by its scope and the app-denied list.
+- Defence in depth: a request made with an app token that carries an `Origin` header other
+  than that app's origin is refused with the frozen 401.
+- `/oauth/token` already answers any origin, so a frame can redeem its code directly.
+
 ### Shell
 
 - **Sidebar.** A section below the main navigation and above the account tree lists the
-  user's installed apps. Each row is Econumo's own component: icon,
+  user's installed apps. Each row is Econumo's own component: logo or icon,
   name (omitted for `display: icon`; such rows sit side by side), optional mark (a dot),
   optional short text (one line, truncated by the shell, at most 40 characters kept, `full`
   rows only). In the collapsed rail: icon with the dot. The user can reorder rows; stored in
@@ -374,13 +416,9 @@ register the app and assert its own user ids. This goes in `docs/apps.md`.
 
 ## Open questions for Dmitry
 
-1. Do apps call Econumo's API from their server or from the browser? The token endpoint
-   already answers cross-origin, so a frame can redeem a code itself, but the API does not:
-   this design assumes API calls come from the app's server. Calls from a frame would mean
-   opening CORS to registered app origins on the routes their access admits.
-2. Uninstalling an embedded app also ends a standalone connection to the same app, because
+1. Uninstalling an embedded app also ends a standalone connection to the same app, because
    there is one grant per user per app. Say so if share's standalone site should survive it.
-3. Sidebar placement: below navigation and above accounts is a guess.
-4. User installs on the cloud instance: on by default here. A user-installed app can ask for
+2. Sidebar placement: below navigation and above accounts is a guess.
+3. User installs on the cloud instance: on by default here. A user-installed app can ask for
    write access to that user's own data after their approval; turn the default off if the
    cloud should carry only your apps at first.
