@@ -653,6 +653,19 @@ apply to apps.
   shape does not change.
 - The launcher order is the `apps_order` user option; `users_options.value` becomes `TEXT`
   on PostgreSQL to hold it.
+- Attaching an app address to an existing client that had none revokes nothing: nobody has
+  approved an embedded app yet, and the connections users already have (share, Claude) were
+  approved on their own terms. Only a change of an already approved permission snapshot
+  invalidates. A move to a new origin still does.
+- Grants of an embeddable client share one cap per user (`MaxGlobalGrantsPerUser`):
+  redirect-flow grants and embedded sign-ins count together, least recently used retired.
+- A manifest that drops its logo clears the stored one; a logo that merely failed to
+  download keeps the previous copy.
+- The app-origin set for CORS reloads at most once a minute with a five-second limit; a
+  failed or timed-out reload keeps the previous set, and before the first load no app
+  origin is allowed.
+- App paths are validated after percent-decoding as well (control and format characters,
+  double-encoded dot segments).
 - The CLI's `user:change-password` and `user:deactivate` did not revoke OAuth grants (the
   CLI container never wired the grant revoker), contrary to the documented behaviour. PR 1
   fixes that, because those commands must also clear app approvals.
