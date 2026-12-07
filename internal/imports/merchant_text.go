@@ -10,7 +10,7 @@ const merchantTextMaxRunes = 100
 var (
 	trailingAmount = regexp.MustCompile(`\(\s*(?:[A-Za-z]{3}\s*\p{Nd}[\p{Nd}.,]*|\p{Nd}[\p{Nd}.,]*\s*[A-Za-z]{3})\s*\)\s*$`)
 	emailAddress   = regexp.MustCompile(`[^\s@]+@[^\s@]+`)
-	isoDate        = regexp.MustCompile(`\p{Nd}{4}-\p{Nd}{1,2}-\p{Nd}{1,2}|\p{Nd}{1,2}[./]\p{Nd}{1,2}[./]\p{Nd}{2,4}`)
+	isoDate        = regexp.MustCompile(`\p{Nd}{4}-\p{Nd}{1,2}-\p{Nd}{1,2}|\p{Nd}{1,2}[-./]\p{Nd}{1,2}[-./]\p{Nd}{2,4}`)
 	emptyBrackets  = regexp.MustCompile(`[(\[][^\p{L}\p{Nd}()\[\]]*[)\]]`)
 	decimalNumber  = regexp.MustCompile(`\p{Nd}[\p{Nd}.,]*[.,]\p{Nd}+`)
 	longDigitRun   = regexp.MustCompile(`\p{Nd}{4,}`)

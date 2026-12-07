@@ -19,6 +19,8 @@ func TestMerchantText(t *testing.T) {
 		{"fullwidth digit run", "Shop １２３４５ Tokyo", "Shop Tokyo"},
 		{"iso date", "Shop 2024-05-01 Oslo", "Shop Oslo"},
 		{"dotted date", "Shop 01.05.2024 Oslo", "Shop Oslo"},
+		{"hyphenated short-year date", "CARD PURCHASE 12-06-26 SHOP", "CARD PURCHASE SHOP"},
+		{"hyphenated long-year date", "Shop 01-05-2024 Oslo", "Shop Oslo"},
 		{"bracket emptied by stripping", "COFFEE (12.50)", "COFFEE"},
 		{"symbol-only bracket", "(€12.50)", ""},
 		{"bracket with a word stays", "COFFEE (Main St)", "COFFEE (Main St)"},
