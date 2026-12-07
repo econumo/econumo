@@ -290,7 +290,6 @@ func (s *Service) insertUserApp(ctx context.Context, userID vo.Id, origin string
 		Approved: &perms, ApprovalID: &approval, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now})
 }
 
-// putBackGlobal drops the user's uninstalled mark of a global app.
 func (s *Service) putBackGlobal(ctx context.Context, userID, tokenID, id vo.Id) error {
 	return s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if _, err := s.lockLiveSession(ctx, userID, tokenID); err != nil {
@@ -439,7 +438,7 @@ func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req mod
 	return s.viewApp(ctx, userID, id)
 }
 
-// SetAppOrder stores the launcher order, keeping only apps the user sees.
+// SetAppOrder drops the ids of apps the user does not see.
 func (s *Service) SetAppOrder(ctx context.Context, userID, tokenID vo.Id, req model.SetAppOrderRequest) (model.AppEmptyResult, error) {
 	if err := s.appRoute(ctx, userID, tokenID); err != nil {
 		return model.AppEmptyResult{}, err

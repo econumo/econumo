@@ -31,12 +31,17 @@ type fakeCreds struct {
 	scopes     map[string]model.TokenScope // issued token -> scope
 	// liveSessions holds the token ids IsLiveSession accepts.
 	liveSessions map[vo.Id]bool
+	// onLock runs inside LockForOAuth, like a reclaim committing just before.
+	onLock func()
 }
 
 func (f *fakeCreds) LockForOAuth(_ context.Context, u vo.Id) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.locked = append(f.locked, u)
+	if f.onLock != nil {
+		f.onLock()
+	}
 	return f.gen, nil
 }
 func (f *fakeCreds) IsTokenLive(_ context.Context, _, tokenID vo.Id) (bool, error) {

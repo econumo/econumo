@@ -595,3 +595,51 @@ func TestSetAppOrder_KeepsVisibleOnly(t *testing.T) {
 		t.Fatalf("stored %v, want %v", got, want)
 	}
 }
+
+// The session is checked again under the user row lock: a reclaim that
+// commits between the first check and the lock leaves nothing written.
+func TestAppWrites_RecheckSessionUnderTheLock(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.globalNotes(t)
+	calendar := a.installCalendar(t, a.user)
+	if err := a.s.repo.SetInstallUninstalled(ctx, a.user, notes, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	other := a.globalNotesAt(t, "https://other.example.test")
+	a.f.serve("https://new.example.test", notesManifest("New", model.TokenScopeRead, false), nil)
+	clients := clientCount(t, a.db)
+	a.creds.onLock = func() { delete(a.creds.liveSessions, session) }
+	for name, call := range map[string]func() error{
+		"approve": func() error {
+			_, err := a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: other.String(), Origin: "https://other.example.test", Access: "read"})
+			return err
+		},
+		"install-by-id": func() error {
+			_, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{ID: notes.String()})
+			return err
+		},
+		"install-by-address": func() error {
+			_, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: "https://new.example.test", Access: "read"})
+			return err
+		},
+		"uninstall": func() error {
+			_, err := a.s.UninstallApp(ctx, a.user, session, model.AppIDRequest{ID: calendar.String()})
+			return err
+		},
+	} {
+		a.creds.liveSessions[session] = true
+		err := call()
+		if u, ok := errs.AsUnauthorized(err); !ok || u.Msg != "Invalid access token" {
+			t.Errorf("%s: %v, want the frozen 401", name, err)
+		}
+	}
+	if isApproved(t, a.s, a.user, other) {
+		t.Fatal("approved")
+	}
+	if in, err := a.s.repo.GetInstall(ctx, a.user, notes); err != nil || in.State != model.AppInstallUninstalled {
+		t.Fatalf("uninstalled mark dropped: %+v %v", in, err)
+	}
+	if clientCount(t, a.db) != clients || !isApproved(t, a.s, a.user, calendar) {
+		t.Fatal("a client was stored or deleted, or the approval dropped")
+	}
+}
