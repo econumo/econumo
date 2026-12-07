@@ -539,3 +539,31 @@ func TestAppConnections(t *testing.T) {
 		t.Errorf("owner only: %q", got)
 	}
 }
+
+func TestCLIReclaimAndDeactivateRevokeOAuthGrants(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	a := createCLIUser(t, db, "a@example.test")
+	b := createCLIUser(t, db, "b@example.test")
+	seedUserApp(t, db, a, nil, a, b)
+	revoked := func(grant string) bool {
+		t.Helper()
+		var at sql.NullString
+		if err := db.QueryRow(`SELECT revoked_at FROM oauth_grants WHERE id = ?`, grant).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at.Valid
+	}
+
+	if code, _, stderr := runApp(t, "user:change-password", "a@example.test", "new-pw-123456"); code != 0 {
+		t.Fatalf("user:change-password = %d: %s", code, stderr)
+	}
+	if !revoked(seedGrantA) || revoked(seedGrantB) {
+		t.Fatal("the reclaim must revoke the reclaimed user's grant only")
+	}
+	if code, _, stderr := runApp(t, "user:deactivate", "b@example.test"); code != 0 {
+		t.Fatalf("user:deactivate = %d: %s", code, stderr)
+	}
+	if !revoked(seedGrantB) {
+		t.Fatal("deactivate must revoke the user's grant")
+	}
+}
