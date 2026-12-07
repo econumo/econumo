@@ -70,13 +70,15 @@ func (s *Service) listItems(ctx context.Context, userID vo.Id) ([]model.Notifica
 		}
 		uncovered, done := projected[n.AccountID]
 		if !done {
-			in, err := s.readAccount(ctx, n.AccountID, view)
+			in, due, err := s.readAccount(ctx, n.AccountID, view)
 			if err != nil {
 				return items, err
 			}
 			uncovered = map[identity]Uncovered{}
-			for _, u := range Project(in) {
-				uncovered[identity{kind: u.Kind, id: u.ID, dueAtKey: u.DueAtKey}] = u
+			if due {
+				for _, u := range Project(in) {
+					uncovered[identity{kind: u.Kind, id: u.ID, dueAtKey: u.DueAtKey}] = u
+				}
 			}
 			projected[n.AccountID] = uncovered
 		}

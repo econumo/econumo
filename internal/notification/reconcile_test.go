@@ -683,3 +683,45 @@ func TestReconcile_RekeyBetweenReadAndWriteIsLeftForNextPass(t *testing.T) {
 		t.Fatalf("row = %+v", got)
 	}
 }
+
+func (h *harness) expenseTemplate(next time.Time) {
+	created := date(2026, 11, 1)
+	h.facts.templates[h.account] = append(h.facts.templates[h.account], model.NewRecurringTransaction(model.RecurringNewState{
+		ID: vo.NewId(), UserID: h.user, Type: model.TransactionTypeExpense, AccountID: h.account,
+		Amount: "10", Schedule: model.RecurringScheduleMonthly,
+		NextPaymentAt: next, ScheduledDay: int16(next.Day()), CreatedAt: created, UpdatedAt: created,
+	}))
+}
+
+func TestReconcile_NothingLeavingSkipsTheOpeningBalance(t *testing.T) {
+	now := func(h *harness) time.Time { return h.at(2026, 12, 5, 10, 0) }
+	cases := []struct {
+		name  string
+		setup func(h *harness)
+		reads int
+	}{
+		{"empty account", func(h *harness) {}, 0},
+		{"income in the window", func(h *harness) {
+			h.addTx(model.TransactionTypeIncome, "50", date(2026, 12, 7), date(2026, 12, 1))
+		}, 0},
+		{"debit past the window", func(h *harness) {
+			h.addTx(model.TransactionTypeExpense, "50", date(2027, 3, 1), date(2026, 12, 1))
+		}, 0},
+		{"template past the window", func(h *harness) { h.expenseTemplate(date(2027, 3, 1)) }, 0},
+		{"future-dated debit", func(h *harness) {
+			h.addTx(model.TransactionTypeExpense, "50", date(2026, 12, 7), date(2026, 12, 1))
+		}, 1},
+		{"only an overdue template", func(h *harness) { h.expenseTemplate(date(2026, 12, 1)) }, 1},
+		{"template due in the window", func(h *harness) { h.expenseTemplate(date(2026, 12, 8)) }, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t, "UTC")
+			c.setup(h)
+			h.reconcile(now(h))
+			if len(h.facts.befores) != c.reads {
+				t.Fatalf("opening balance read %d times, want %d", len(h.facts.befores), c.reads)
+			}
+		})
+	}
+}

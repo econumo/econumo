@@ -182,35 +182,44 @@ func (s *Service) readInputs(ctx context.Context, userID vo.Id, now time.Time, o
 		if only != nil && !a.ID.Equal(*only) {
 			continue
 		}
-		in, err := s.readAccount(ctx, a.ID, view)
+		in, due, err := s.readAccount(ctx, a.ID, view)
 		if err != nil {
 			return view, nil, err
 		}
-		inputs = append(inputs, in)
+		if due {
+			inputs = append(inputs, in)
+		}
 	}
 	return view, inputs, nil
 }
 
-func (s *Service) readAccount(ctx context.Context, accountID vo.Id, view recipientView) (ProjectionInput, error) {
-	opening, err := s.accounts.OpeningBalance(ctx, accountID, view.today)
-	if err != nil {
-		return ProjectionInput{}, err
-	}
+// readAccount answers false, without the full-history balance sum, when
+// nothing leaves the account in the window: such an account cannot have an
+// uncovered payment.
+func (s *Service) readAccount(ctx context.Context, accountID vo.Id, view recipientView) (ProjectionInput, bool, error) {
 	txs, err := s.transactions.InWindow(ctx, accountID, view.today, view.until)
 	if err != nil {
-		return ProjectionInput{}, err
+		return ProjectionInput{}, false, err
 	}
 	for i := range txs {
 		txs[i].CreatedAt = localWallClock(txs[i].CreatedAt, view.loc)
 	}
 	templates, err := s.recurring.OutgoingTemplates(ctx, accountID)
 	if err != nil {
-		return ProjectionInput{}, err
+		return ProjectionInput{}, false, err
 	}
-	return ProjectionInput{
-		Opening: opening, Today: view.today, Until: view.until,
+	in := ProjectionInput{
+		Today: view.today, Until: view.until,
 		Real: txs, Templates: templates, AccountID: accountID,
-	}, nil
+	}
+	if !slices.ContainsFunc(projectEvents(in), func(e ProjectedEvent) bool { return e.Delta.IsNegative() }) {
+		return ProjectionInput{}, false, nil
+	}
+	in.Opening, err = s.accounts.OpeningBalance(ctx, accountID, view.today)
+	if err != nil {
+		return ProjectionInput{}, false, err
+	}
+	return in, true, nil
 }
 
 type transition int
