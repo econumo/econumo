@@ -4581,7 +4581,12 @@ the `/oauth/token` exchange. There is no app UI in this release.
       approval before it can open." and the app's existing tokens answer 401.
 - [ ] `app:update <id> --app-url` on an MCP client that had no app URL keeps
       its connected apps working; `app:update <id> --redirect-uri ...` on an
-      embeddable app keeps its origin among the redirect URIs.
+      embeddable app keeps its origin among the redirect URIs; ten
+      `--redirect-uri` values that leave the origin out are refused
+      ("between 1 and 10 redirect_uris are required") and change nothing.
+- [ ] `app:register Notes --app-url https://<app>:0443` stores the origin
+      `https://<app>` (no port), and the app's CORS preflight and code exchange
+      work.
 - [ ] With `ECONUMO_APPS_USER_INSTALL` unset, `POST /api/v1/authserver/preview-app`
       answers "Installing apps by address is not available on this server.";
       with it `true`, an address on a private network (for example
@@ -4607,10 +4612,11 @@ the `/oauth/token` exchange. There is no app UI in this release.
       The app's earlier tokens answer 401.
 - [ ] A `write` app token answers 401 on `user/update-password`,
       `user/get-session-list`, `connection/generate-invite`,
-      `import/suggest-match-text`, `transaction/suggest-import-columns` (both
-      spend the user's AI allowance) and `/mcp`, and 200 on `tag/create-tag`; with an `Origin` header other than the app's origin
+      `import/suggest-match-text`, `transaction/suggest-import-columns` and
+      `/mcp`, and 200 on `tag/create-tag`; with an `Origin` header other than the app's origin
       it answers 401 everywhere; for a user whose trial lapsed its writes answer
-      402.
+      402. A request with a `write` app token and an `X-Timezone` header, admitted
+      or refused, leaves the user's stored timezone unchanged.
 - [ ] A CORS preflight to `/api/v1/...` from the app's origin is answered with
       that origin reflected (and `Vary: Origin`); from any other origin it is
       not; an origin listed in `ECONUMO_CORS_ALLOW_ORIGIN` behaves as before. A
