@@ -136,10 +136,11 @@ spec's rule: a send that may have reached the push service is never retried.
   offered provider. It lists only destination ids and providers
   (`DestinationRefs`), never decodes destination `data`, so one unreadable
   record cannot roll back an activation.
-- **Dispatch**: one non-overlapping loop per configured sender, all under the
-  same worker lease and cancelled together on lease loss. Each pass first does
-  its maintenance (claim expiry, outcome retries for its provider), then, if
-  its sender instance is not known yet (Telegram before `getMe`), idles
+- **Dispatch**: one non-overlapping loop per configured sender plus one
+  maintenance loop (claim expiry for every provider, outcome retries), all
+  under the same worker lease and cancelled together on lease loss; the
+  maintenance loop runs even with no sender configured. A sender whose
+  instance is not known yet (Telegram before `getMe`) idles its own loop
   without blocking the others. `getMe`, the update cursor and polling stay
   Telegram-only. `multidest_test.go`'s mixed case changes to expect a delivery
   for Telegram and for each push device.
@@ -359,8 +360,9 @@ with its own settings entry and routes; the pairing routes
     `expired` and `inactiveSince` reset), same id; otherwise the old row of
     that endpoint (if any) and the `replaces` device are removed and a new one
     inserted (cap applied after the removals).
-  Order inside the transaction: if this user already holds the endpoint
-  (read under the user row lock), that row is deleted first; then the new row
+  Order inside the transaction (when it is not the in-place case): if this
+  user already holds the endpoint (read under the user row lock), that row is
+  deleted first; then the new row
   is inserted (`ON CONFLICT DO NOTHING RETURNING id`); only when it returned
   an id are `replaces` and a cap victim removed. Zero rows (another user's
   enrollment won the endpoint between the check and the insert) rolls the
@@ -401,9 +403,13 @@ Settings -> Profile -> Notifications
     Telegram   Connected - Dmitry   [Disconnect]
 ```
 
-- Push UI runs only when the channel is `available`, the page is a secure
-  context, and the service worker registration is active with the
-  Notification and Push APIs present.
+- Enrollment (Turn on, the prompt, silent re-enrollment) runs only when the
+  channel is `available`, the page is a secure context, and the service
+  worker registration is active with the Notification and Push APIs present.
+  Removal (Turn off, Remove, a pending removal's retry) needs only a
+  successful settings read for this session and a connection: it works
+  while the operator has push turned off, so a listed device can always be
+  removed.
 - "Turn on": `Notification.requestPermission()` directly in the tap handler,
   then `pushManager.subscribe({userVisibleOnly: true, applicationServerKey:
   publicKey})`, then `add-channel-device`. Permission denied: the row explains how to allow
@@ -456,8 +462,9 @@ password change elsewhere, a reclaim. On top of that:
 
 Push runs only when the API backend is the page's own origin (not a custom
 backend chosen in the SPA), so one browser subscription is never offered to
-two servers. Push state (remembered and pending enrollments, pending removal,
-the offered flag) is keyed by the PAGE origin and user. Turn on, turn off and
+two servers. Push state (remembered and pending enrollments, pending removal)
+is keyed by the PAGE origin and user; the offered flag is one per browser
+profile (see Prompt). Turn on, turn off and
 Subscription health each run under one Web Lock (`econumo-push`), taken once
 per operation. Every push request carries the token it was decided under and
 is refused at the request boundary when that is no longer the stored token or
@@ -478,8 +485,9 @@ off only when no enrollment is pending.
 
 ### Subscription health (after sign-in/app start, and on opening Settings)
 
-Runs only with push available (as above) and a FRESH `get-settings`
-response (not the persisted cache). Order: a pending removal is retried
+Runs with a FRESH `get-settings` response (not the persisted cache); the
+steps that enroll also need push available (as above). Order: a pending
+removal is retried
 first (whatever the permission or availability; that device is never
 re-enrolled or adopted), then a pending enrollment is replayed or dropped,
 then the rules below. Silent re-enrollment (rule 3) also needs permission
@@ -519,12 +527,12 @@ remains).
 
 ## Accepted edge cases (from review)
 
-Accepted by the builder (Codex plan round 5), because each ends in a
+Accepted by the builder (Codex plan rounds 5-6), because each ends in a
 server row that is not delivered to (its subscription was unsubscribed, so
-the next send gets 410, or its session is dead), shown as "Not reachable" or
-"Needs to be turned on again", removable, and swept after 90 days; none
-delivers a notification to a device whose user signed out or turned push
-off:
+the next send gets 410 and marks it, or its session is dead), listed with its
+state (it can read active until a send fails), removable, and swept 90 days
+after it is first seen inactive; none delivers a notification to a device
+whose user signed out or turned push off:
 - a key rotation between a lost replacement answer and its replay leaves the
   committed replacement listed until it ages out;
 - Turn off when the pending enrollment is over an hour old or its
@@ -540,8 +548,10 @@ off:
 - A first Turn on whose answer was lost, and whose device was removed from
   another device within the hour before this device replayed it, comes back
   (the replay cannot tell it from a new opt-in); the user removes it again.
-- A push the push service already accepted before a sign-out can still be
-  delivered and shown afterwards (the server cannot recall it).
+- A push already in flight at a sign-out or a Turn off (claimed by the
+  server before the session ended, or already received by the service
+  worker) can still be delivered and shown afterwards; neither the server
+  nor the page can recall it.
 - Shared browser: while user A's session is still live (A did not sign out,
   e.g. B signed in over it or A's sign-out could not reach the server), A's
   warnings can reach and show on that browser, whoever is signed in. Accepted
