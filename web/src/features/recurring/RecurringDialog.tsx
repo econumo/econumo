@@ -108,9 +108,9 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
     const payload = buildRecurringPayload(form)
     try {
       if (form.isNew) {
-        await createRecurring.mutateAsync(payload)
+        await createRecurring.mutateAsync({ payload })
       } else {
-        await updateRecurring.mutateAsync(payload)
+        await updateRecurring.mutateAsync({ payload: { ...payload, id: form.id } })
       }
       onDone()
     } catch (err) {

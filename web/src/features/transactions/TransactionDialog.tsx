@@ -34,6 +34,8 @@ import { canWriteToAccount } from '@/features/connections/shared'
 import { useExchange } from '@/features/currencies/useExchange'
 import { usePendingOpForTransaction } from '@/features/pendingWrites/hooks'
 import { usePostRecurring } from '@/features/recurring/queries'
+import { dialogPostPayload } from '@/features/recurring/postPayload'
+import { transactionBody } from '@/api/transaction'
 import { useImportQueuedEvent, useTransactionImportLinks } from '@/features/imports/queries'
 import { latestImportLink, ruleDiff } from '@/lib/importMatch'
 import { useUserData } from '@/features/user/queries'
@@ -223,9 +225,9 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
     const payload = buildPayload(form)
     try {
       if (params.importQueued) {
-        await importQueued.mutateAsync({ linkId: params.importQueued.linkId, transaction: payload })
+        await importQueued.mutateAsync({ payload: { linkId: params.importQueued.linkId, transaction: transactionBody(payload) } })
       } else if (params.postRecurring) {
-        await postRecurring.mutateAsync({ ...payload, recurringId: params.postRecurring.id })
+        await postRecurring.mutateAsync({ payload: dialogPostPayload(payload, params.postRecurring) })
       } else if (form.isNew) {
         await createTransaction.mutateAsync(payload)
         clearTransactionDraftOf(form.id)

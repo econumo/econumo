@@ -1,5 +1,6 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
+import { toast } from 'sonner'
 import { v7 as uuidv7 } from 'uuid'
 import * as importsApi from '@/api/imports'
 import * as payeeApi from '@/api/payee'
@@ -18,8 +19,11 @@ import type {
 } from '@/api/dto/imports'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { apiErrorMessage } from '@/lib/apiError'
 import { useApplyTransactionItem } from '@/features/transactions/queries'
-import { retryPolicy, type OwnErrorHandling } from '@/lib/appQueryClient'
+import { invalidateAfterWrite, retryPolicy, type OwnErrorHandling } from '@/lib/appQueryClient'
+import { classify } from '@/lib/keptKey'
+import { invalidateAfterRecurringWrite, type Keyed } from '@/features/recurring/queries'
 import { afterFailedPullSync, afterPullSync } from './sidebarSync'
 import { resolveSuggestedPayee } from './suggestionRule'
 import { refetchPayeesIfUnknown } from '@/features/classifications/unknownPayees'
@@ -364,22 +368,41 @@ export function useUnlinkImportAccount() {
   })
 }
 
+// What importing a queued row may have changed: everything a posted transaction
+// touches, and the queue, the sources and their history, and the suggestions.
+// Shared by the success path and the replay path, which has no result to patch in.
+export function invalidateAfterQueuedImport(queryClient: QueryClient): void {
+  invalidateAfterRecurringWrite(queryClient)
+  for (const key of [queryKeys.importQueue, ['importSourceHistory'], queryKeys.importSources, queryKeys.importSuggestions]) {
+    void queryClient.invalidateQueries({ queryKey: key })
+  }
+}
+
 export function useImportQueuedEvent() {
   const queryClient = useQueryClient()
   const apply = useApplyTransactionItem()
   return useMutation({
-    mutationFn: (payload: ImportQueuedEventPayload) => importsApi.importQueuedEvent(payload),
-    onSuccess: (result, payload) => {
+    mutationFn: ({ payload, idempotencyKey }: Keyed<ImportQueuedEventPayload>) => importsApi.importQueuedEvent(payload, { idempotencyKey }),
+    onSuccess: (result, { payload }) => {
       apply(result, 'add')
       // a skipped row can be imported too (from the import history)
       queryClient.setQueryData<ImportQueueDto>(queryKeys.importQueue, (prev) =>
         prev
           ? { ...prev, queued: prev.queued.filter((q) => q.linkId !== payload.linkId), skipped: prev.skipped.filter((q) => q.linkId !== payload.linkId) }
           : prev)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.importSources })
-      void queryClient.invalidateQueries({ queryKey: ['importSourceHistory'] })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
+      invalidateAfterQueuedImport(queryClient)
       trackEvent(METRICS.IMPORT_QUEUE_IMPORT)
+    },
+    // A replay rejects the mutation, which skips the app-wide after-write
+    // invalidation. Having an onError also turns off the app-wide no-response
+    // toast, which the dialog (it toasts only answered refusals) relies on.
+    onError: (err) => {
+      if (classify(err) === 'replay') {
+        invalidateAfterQueuedImport(queryClient)
+        invalidateAfterWrite(queryClient)
+      } else if (isAxiosError(err) && !err.response) {
+        toast.error(apiErrorMessage(err), { id: 'no-response' })
+      }
     },
   })
 }

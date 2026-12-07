@@ -154,13 +154,31 @@ it('useImportQueuedEvent prepends the transaction and drops the queue row', asyn
   queryClient.setQueryData<ImportQueueDto>(queryKeys.importQueue, wireQueue)
   queryClient.setQueryData<TransactionDto[]>(queryKeys.transactions, [])
   const { result } = renderHook(() => useImportQueuedEvent(), { wrapper })
-  result.current.mutate({
+  result.current.mutate({ payload: {
     linkId: 'l1',
-    transaction: { id: 't1', type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '4.75', amountRecipient: null, categoryId: 'c1', description: 'Blue Bottle', payeeId: null, tagId: null, labelIds: [], date: '2026-08-20 17:42:03' },
-  })
+    transaction: { type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '4.75', amountRecipient: null, categoryId: 'c1', description: 'Blue Bottle', payeeId: null, tagId: null, labelIds: [], date: '2026-08-20 17:42:03' },
+  } })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
   expect(queryClient.getQueryData<TransactionDto[]>(queryKeys.transactions)![0].id).toBe('t1')
   expect(queryClient.getQueryData<ImportQueueDto>(queryKeys.importQueue)!.queued).toHaveLength(0)
+})
+
+it('useImportQueuedEvent: a replay refreshes what a success would, and the app-wide after-write set', async () => {
+  server.use(http.post('*/api/v1/import/import-queued-event', () =>
+    HttpResponse.json({ success: false, message: 'Этот запрос уже выполнен.', code: 409, errors: {}, resourceId: 't1' }, { status: 409 })))
+  const { queryClient, wrapper } = makeWrapper()
+  const spy = vi.spyOn(queryClient, 'invalidateQueries')
+  const { result } = renderHook(() => useImportQueuedEvent(), { wrapper })
+  await expect(result.current.mutateAsync({ payload: {
+    linkId: 'l1',
+    transaction: { type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '4.75', amountRecipient: null, categoryId: 'c1', description: 'Blue Bottle', payeeId: null, tagId: null, labelIds: [], date: '2026-08-20 17:42:03' },
+  } })).rejects.toBeTruthy()
+  const keys = spy.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown[] }).queryKey))
+  expect(keys).toEqual(expect.arrayContaining([
+    queryKeys.importQueue, ['importSourceHistory'], queryKeys.importSources, queryKeys.importSuggestions,
+    queryKeys.recurring, queryKeys.budget, queryKeys.notifications, queryKeys.transactions, queryKeys.accounts,
+    queryKeys.reportFlow, queryKeys.reportNetWorth,
+  ].map((k) => JSON.stringify(k))))
 })
 
 it('useSkipQueuedEvent replaces the whole queue from the response', async () => {

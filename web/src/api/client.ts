@@ -24,6 +24,10 @@ export function writeConfig(opts?: WriteOptions): AxiosRequestConfig {
   }
 }
 
+export function mintIdempotencyKey(): string {
+  return uuidv7()
+}
+
 api.interceptors.request.use((config) => {
   config.headers.Accept = 'application/json'
   const token = getToken()
@@ -33,7 +37,7 @@ api.interceptors.request.use((config) => {
   config.headers['Accept-Language'] = locale()
   config.headers['X-Timezone'] = Intl.DateTimeFormat().resolvedOptions().timeZone
   if (config.method === 'post' && !config.headers.has('Idempotency-Key')) {
-    config.headers.set('Idempotency-Key', uuidv7())
+    config.headers.set('Idempotency-Key', mintIdempotencyKey())
   }
   return config
 })

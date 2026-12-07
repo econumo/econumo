@@ -140,7 +140,6 @@ export function initialRecurringFormState(params: OpenRecurringParams, accounts:
 export function buildRecurringPayload(form: RecurringFormState): CreateRecurringDto {
   const isTransfer = form.type === 'transfer'
   return {
-    id: form.id,
     type: form.type,
     accountId: form.accountId as Id,
     accountRecipientId: isTransfer ? form.accountRecipientId : null,
