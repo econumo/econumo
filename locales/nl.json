@@ -503,7 +503,6 @@
         "kind_expense": "uitgave",
         "kind_income": "inkomsten",
         "kind_both": "inkomsten en uitgave",
-        "ai_label": "Hoe krijgen de transacties een categorie?",
         "ai_leave_empty": "Leeg laten",
         "ai_match": "Aan mijn categorieën koppelen met AI",
         "ai_create": "Nieuwe categorieën aanmaken als er geen past"
@@ -596,7 +595,8 @@
         "by_rules": "{count} door uw regels",
         "by_ai": "{count} door AI",
         "rule_mark": "Ingesteld door uw regel",
-        "import_anyway": "Toch importeren"
+        "import_anyway": "Toch importeren",
+        "skip_again": "Weer overslaan"
       },
       "skipped": {
         "no_date": "Geen leesbare datum",

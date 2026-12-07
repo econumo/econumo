@@ -503,9 +503,8 @@
         "kind_expense": "Ausgabe",
         "kind_income": "Einnahme",
         "kind_both": "Einnahme und Ausgabe",
-        "ai_label": "Wie sollen die Buchungen Kategorien erhalten?",
         "ai_leave_empty": "Leer lassen",
-        "ai_match": "Meinen Kategorien per KI zuordnen",
+        "ai_match": "Kategorien per KI zuordnen",
         "ai_create": "Neue Kategorien anlegen, wenn keine passt"
       },
       "description": {
@@ -522,7 +521,7 @@
         "found": "Empfänger in Ihrer Datei",
         "status_new": "Neuer Empfänger",
         "status_existing": "Ihr bestehender Empfänger",
-        "ai_match": "Meinen Empfängern per KI zuordnen",
+        "ai_match": "Empfänger per KI zuordnen",
         "ai_create": "Neue Empfänger für bekannte Händler anlegen",
         "ai_column_hint": "Der Text der Spalte wird Ihren Empfängern zugeordnet"
       },
@@ -596,7 +595,8 @@
         "by_rules": "{count} durch Ihre Regeln",
         "by_ai": "{count} durch KI",
         "rule_mark": "Durch Ihre Regel festgelegt",
-        "import_anyway": "Trotzdem importieren"
+        "import_anyway": "Trotzdem importieren",
+        "skip_again": "Wieder überspringen"
       },
       "skipped": {
         "no_date": "Kein lesbares Datum",

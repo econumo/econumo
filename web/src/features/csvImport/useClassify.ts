@@ -14,11 +14,17 @@ import type { ClassifyOverlay, RowFix, WizardAnswers } from './prepare'
 // Auto-categorize off. New names need the right to add to the account owner's lists.
 export function useClassifyOffered(answers: WizardAnswers | null): ClassifyOffered {
   const online = useOnline()
+  const offered = useOfferedOnline(answers)
+  return useMemo(() => (online ? offered : { ...offered, ai: false }), [online, offered])
+}
+
+// what is offered with a connection: a classification asked online keeps its options while offline
+function useOfferedOnline(answers: WizardAnswers | null): ClassifyOffered {
   const { data: user } = useUserData()
   const { data: accounts } = useAccounts()
   const account = answers?.account ?? null
   const rules = account?.kind === 'new' || account?.kind === 'existing'
-  const ai = rules && online && isAiEnabled() && user !== undefined && userAiActive(user) && userAiSuggestFill(user)
+  const ai = rules && isAiEnabled() && user !== undefined && userAiActive(user) && userAiSuggestFill(user)
   let create = account?.kind === 'new'
   if (account?.kind === 'existing' && user !== undefined) {
     const target = accounts?.find((a) => a.id === account.accountId)
@@ -44,9 +50,18 @@ type Settled = { file: ParsedFile; key: string; attempt: number; status: 'done' 
 
 /** The rules' and the AI's answers for the file's rows, asked again only when what the server
     reads changes. One run sends its chunks one after another under one runId; a run whose inputs
-    changed is stopped and its answers never land. */
-export function useClassify(file: ParsedFile | null, answers: WizardAnswers | null, fixes: ReadonlyMap<number, RowFix>): ClassifyState {
-  const offered = useClassifyOffered(answers)
+    changed is stopped and its answers never land. `paused` asks nothing new but keeps an answer
+    that still matches the inputs, and lets a run already sent for them finish. */
+export function useClassify(
+  file: ParsedFile | null,
+  answers: WizardAnswers | null,
+  fixes: ReadonlyMap<number, RowFix>,
+  pausedByCaller = false,
+): ClassifyState {
+  const offered = useOfferedOnline(answers)
+  // offline nothing is asked; the answer already there stays
+  const online = useOnline()
+  const paused = pausedByCaller || !online
   // what is offered is known once the user and the accounts are read: asking before that would
   // ask once without the AI and again with it
   const userPending = useUserData().isPending
@@ -66,14 +81,28 @@ export function useClassify(file: ParsedFile | null, answers: WizardAnswers | nu
   chunksRef.current = chunks
   const settledRef = useRef(settled)
   settledRef.current = settled
+  const running = useRef<{ file: ParsedFile; key: string; attempt: number; controller: AbortController } | null>(null)
+
+  useEffect(
+    () => () => {
+      running.current?.controller.abort()
+      running.current = null
+    },
+    [],
+  )
 
   useEffect(() => {
-    if (key === '' || file === null) return
+    const matches = (run: { file: ParsedFile; key: string; attempt: number } | null) => run !== null && run.file === file && run.key === key && run.attempt === attempt
+    if (running.current && !matches(running.current)) {
+      running.current.controller.abort()
+      running.current = null
+    }
+    if (key === '' || file === null || paused) return
     // inputs that went away and came back unchanged (Check left and opened again) keep their answer
-    const same = settledRef.current
-    if (same?.file === file && same.key === key && same.attempt === attempt) return
+    if (matches(settledRef.current) || running.current) return
     const controller = new AbortController()
     const runId = uuidv7()
+    running.current = { file, key, attempt, controller }
     const run = async () => {
       const results: ClassifyRowsResultDto[] = []
       try {
@@ -84,16 +113,18 @@ export function useClassify(file: ParsedFile | null, answers: WizardAnswers | nu
       } catch {
         if (!controller.signal.aborted) setSettled({ file, key, attempt, status: 'failed' })
         return
+      } finally {
+        if (running.current?.controller === controller) running.current = null
       }
       setSettled({ file, key, attempt, status: 'done', data: mergeClassifications(results) })
     }
     void run()
-    return () => controller.abort()
-  }, [file, key, attempt])
+  }, [file, key, attempt, paused])
 
   const retry = useMemo(() => () => setAttempt((n) => n + 1), [])
   const current = settled !== null && settled.file === file && settled.key === key && settled.attempt === attempt ? settled : null
-  const status: ClassifyState['status'] = waiting && offered.rules ? 'loading' : key === '' ? 'idle' : (current?.status ?? 'loading')
+  const status: ClassifyState['status'] =
+    waiting && offered.rules && !paused ? 'loading' : key === '' ? 'idle' : (current?.status ?? (paused ? 'idle' : 'loading'))
   const data = key === '' ? undefined : current?.data
   const overlay = useMemo(
     () => (answers && offered.rules ? { ai: effectiveAi(answers, offered), result: data } : undefined),

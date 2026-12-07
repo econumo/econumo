@@ -1250,12 +1250,15 @@ navigation (single-pane vs sidebar).
       Econumo export's transfers re-imported into one account) lists them on Check
       as left out with "Skipped by your rule" and "Import anyway"; the Import count
       leaves them out and they are not imported. "Import anyway" on one brings that
-      row into the list and the count, and it is imported. The result dialog does
+      row into the list and the count, and it is imported; "Skip again" on that
+      row puts it back under the rule. Leaving Check for another step keeps the
+      step list's "N transactions ready · M left out" equal to Check's. The result dialog does
       not count rule-skipped rows as failed.
 - [ ] **AI on a file import** 📱 (server with `ECONUMO_AI_DSN`, "Auto-categorize"
-      on, online, file into one account, no category column): the Category step
-      offers "Leave empty" (default) / "Match my categories with AI" and, under it,
-      "Create new categories when none fits" (off, usable only with Match). The
+      on, online, file into one account, no category column): in the Category
+      step's list "The file has no category" is replaced by "Leave empty" (default)
+      and "Match my categories with AI"; choosing Match reveals "Create new
+      categories when none fits" (off). The
       Payee step offers "Match my payees with AI" (on) and "Create new payees for
       well-known merchants" (off). Nothing is sent before Check opens; Check shows
       "Filling in categories and payees…" with Import disabled, then rows with the
@@ -1283,8 +1286,10 @@ navigation (single-pane vs sidebar).
       too many different merchants."
 - [ ] **AI options off** 📱: offline, with AI off in Settings, with
       "Auto-categorize" off, for a read-only user, or for a file whose accounts
-      come from a column, the Category and Payee steps show no AI options and the
-      step list reads "None"; for accounts from a column Check sends no
+      come from a column, or with neither a description nor a payee column chosen,
+      the Category and Payee steps show no AI options and the step list reads
+      "None" (never "Matched with AI"). Going offline on Check keeps its answer and
+      disables Retry; for accounts from a column Check sends no
       `classify-rows` request (network tab).
 - [ ] **Shared account file import** 📱: importing into an account another user
       owns applies the OWNER's rules and matches the owner's categories/payees; a

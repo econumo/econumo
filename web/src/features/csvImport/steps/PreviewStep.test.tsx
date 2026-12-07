@@ -591,6 +591,39 @@ describe('rules and AI on Check', () => {
     expect(seen).toHaveLength(1)
   })
 
+  it('Skip again puts a row imported anyway back under its rule', async () => {
+    const file = 'Date,Amount,Details\n2026-01-02,-5.50,"Coffee\nshop"\n2026-01-03,-3.00,Transfer from savings\n2026-01-04,-1.00,Gum\n'
+    onClassify(answerBy({ 'Transfer from savings': { skip: true, skipRuleId: 'r1' } }))
+    renderWizard(file)
+    const user = userEvent.setup()
+    await openCheck(user)
+    await user.click(within(problemRow('Transfer from savings')).getByRole('button', { name: 'Import anyway' }))
+    const restored = screen.getByRole('button', { name: 'Transfer from savings' }).closest('li') as HTMLElement
+    await user.click(within(restored).getByRole('button', { name: 'Skip again' }))
+    expect(problemRow('Transfer from savings')).toHaveTextContent('Skipped by your rule')
+    expect(importButton()).toHaveTextContent('Import 2 transactions')
+  })
+
+  it('off Check, the counts still leave out what a rule skipped', async () => {
+    onClassify(answerBy({ 'UBER TRIP': { skip: true, skipRuleId: 'r1' } }))
+    renderWizard(BANK)
+    const user = userEvent.setup()
+    await openCheck(user)
+    expect(screen.getByText('2 transactions ready · 1 left out')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^Date/ }))
+    expect(screen.getByText('2 transactions ready · 1 left out')).toBeInTheDocument()
+  })
+
+  it('offline, Retry is disabled', async () => {
+    onClassify(answerBy({}, { aiSkipped: 'failed' }))
+    renderWizard(BANK)
+    const user = userEvent.setup()
+    await openCheck(user)
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled()
+    act(() => onlineManager.setOnline(false))
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled()
+  })
+
   it('failure keeps rules and offers retry', async () => {
     const seen = onClassify(
       answerBy({ 'COFFEE SHOP': { category: { id: 'c1', name: 'Food', by: 'rule', isNew: false } } }, { aiSkipped: 'failed' }),

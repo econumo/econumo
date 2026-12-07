@@ -119,12 +119,13 @@ describe('useClassifyOffered', () => {
 
 describe('useClassify', () => {
   const render = (initial: { file?: ParsedFile; answers?: WizardAnswers } = {}) => {
-    let props: { file: ParsedFile | null; answers: WizardAnswers; fixes: ReadonlyMap<number, RowFix> } = {
+    let props: { file: ParsedFile | null; answers: WizardAnswers; fixes: ReadonlyMap<number, RowFix>; paused: boolean } = {
       file: initial.file ?? FILE,
       answers: initial.answers ?? answers(),
       fixes: noFixes,
+      paused: false,
     }
-    const hook = renderHook(() => useClassify(props.file, props.answers, props.fixes), { wrapper: wrapper() })
+    const hook = renderHook(() => useClassify(props.file, props.answers, props.fixes, props.paused), { wrapper: wrapper() })
     return {
       ...hook,
       update: (next: Partial<typeof props>) => {
@@ -176,6 +177,37 @@ describe('useClassify', () => {
     expect(hook.result.current.status).toBe('idle')
     hook.update({ file: FILE })
     expect(hook.result.current.status).toBe('done')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(seen).toHaveLength(1)
+  })
+
+  it('paused, it asks nothing new and keeps an answer only while the inputs still match it', async () => {
+    const seen = recordRequests()
+    const hook = render({})
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    hook.update({ paused: true })
+    expect(hook.result.current.data?.byKey.get('0')?.category?.name).toBe('Coffee')
+    hook.update({ answers: answers({ description: 3 }) })
+    expect(hook.result.current.status).toBe('idle')
+    expect(hook.result.current.data).toBeUndefined()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(seen).toHaveLength(1)
+    hook.update({ answers: answers() })
+    expect(hook.result.current.status).toBe('done')
+    hook.update({ answers: answers({ description: 3 }), paused: false })
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    expect(seen).toHaveLength(2)
+  })
+
+  it('a run already sent finishes while paused and is not sent again', async () => {
+    let release: () => void = () => {}
+    const seen = recordRequests((req) => new Promise((resolve) => (release = () => resolve(ok(resultOf(req))))))
+    const hook = render({})
+    await waitFor(() => expect(seen).toHaveLength(1))
+    hook.update({ paused: true })
+    act(() => release())
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    hook.update({ paused: false })
     await new Promise((r) => setTimeout(r, 20))
     expect(seen).toHaveLength(1)
   })

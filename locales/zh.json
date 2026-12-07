@@ -503,7 +503,6 @@
         "kind_expense": "支出",
         "kind_income": "收入",
         "kind_both": "收入和支出",
-        "ai_label": "交易如何获得分类？",
         "ai_leave_empty": "留空",
         "ai_match": "用 AI 匹配我的分类",
         "ai_create": "没有合适的分类时创建新分类"
@@ -596,7 +595,8 @@
         "by_rules": "{count} 笔由您的规则",
         "by_ai": "{count} 笔由 AI",
         "rule_mark": "由您的规则设置",
-        "import_anyway": "仍然导入"
+        "import_anyway": "仍然导入",
+        "skip_again": "重新跳过"
       },
       "skipped": {
         "no_date": "没有可识别的日期",

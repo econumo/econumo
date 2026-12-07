@@ -503,7 +503,6 @@
         "kind_expense": "despesa",
         "kind_income": "receita",
         "kind_both": "receita e despesa",
-        "ai_label": "Como devem as transações receber uma categoria?",
         "ai_leave_empty": "Deixar vazio",
         "ai_match": "Associar às minhas categorias com IA",
         "ai_create": "Criar novas categorias quando nenhuma servir"
@@ -596,7 +595,8 @@
         "by_rules": "{count} pelas suas regras",
         "by_ai": "{count} pela IA",
         "rule_mark": "Definido pela sua regra",
-        "import_anyway": "Importar mesmo assim"
+        "import_anyway": "Importar mesmo assim",
+        "skip_again": "Voltar a ignorar"
       },
       "skipped": {
         "no_date": "Sem data legível",

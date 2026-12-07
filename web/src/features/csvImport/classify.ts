@@ -26,11 +26,16 @@ const MAX_PAYEE = 200
 // what a runId takes in the encoded request, filled in per run
 const RUN_ID_PLACEHOLDER = '00000000-0000-0000-0000-000000000000'
 
+/** the AI can be asked: it is offered and the file has a merchant text to read, a description or a payee column */
+export const aiAvailable = (answers: WizardAnswers, offered: ClassifyOffered) =>
+  offered.ai && (answers.description !== null || answers.extras.payee !== null)
+
 /** the user's AI choices as they can be asked: nothing the import does not offer, no category
     question for a file with a category column, nothing new without matching */
 export function effectiveAi(answers: WizardAnswers, offered: ClassifyOffered): AiChoices {
-  const categories = offered.ai && answers.extras.category === null && answers.ai.categories
-  const payees = offered.ai && answers.ai.payees
+  const ai = aiAvailable(answers, offered)
+  const categories = ai && answers.extras.category === null && answers.ai.categories
+  const payees = ai && answers.ai.payees
   return {
     categories,
     newCategories: categories && offered.create && answers.ai.newCategories,

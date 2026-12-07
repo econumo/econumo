@@ -81,6 +81,13 @@ describe('classifyChunks', () => {
     expect(effectiveAi({ ...asked, ai: { ...asked.ai, payees: false } }, all).newPayees).toBe(false)
   })
 
+  it('asks the AI nothing without a merchant text: no description and no payee column', () => {
+    const asked = answers({ ai: { categories: true, newCategories: true, payees: true, newPayees: true } })
+    const none = { categories: false, newCategories: false, payees: false, newPayees: false }
+    expect(effectiveAi({ ...asked, description: null }, all)).toEqual(none)
+    expect(effectiveAi({ ...asked, description: null, extras: { ...asked.extras, payee: 3 } }, all)).toEqual({ categories: true, newCategories: true, payees: true, newPayees: true })
+  })
+
   it('asks nothing for accounts from a column, nor without an account', () => {
     const file = parseCsvText('Date,Amount,Details,Acc\n2026-01-02,-5.50,Coffee,Cash\n')
     const column = answers({ account: { kind: 'column', column: 3, currencyColumn: null, currencyId: 'c', overrides: {}, currencies: {} } })

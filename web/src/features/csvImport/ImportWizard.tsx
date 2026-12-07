@@ -295,8 +295,9 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
 
   // what the file says under the answers: the steps before Check show it
   const fileRows = useMemo(() => (loaded && answers ? prepareRows(loaded.file, answers, fixes) : []), [loaded, answers, fixes])
-  // asked when Check is open, so nothing of the file goes to the server before the user has seen the options
-  const classify = useClassify(step === 'preview' ? (loaded?.file ?? null) : null, answers, fixes)
+  // asked when Check is open, so nothing of the file goes to the server before the user has seen the
+  // options; off Check an answer that still matches stays, so every count agrees with Check
+  const classify = useClassify(loaded?.file ?? null, answers, fixes, step !== 'preview')
   // what Check shows and the upload sends, from the same classification
   const rows = useMemo(
     () => (loaded && answers && classify.overlay ? prepareRows(loaded.file, answers, fixes, classify.overlay) : fileRows),

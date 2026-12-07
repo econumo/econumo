@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAccounts } from '@/features/accounts/queries'
 import { useUserData } from '@/features/user/queries'
+import { useOnline } from '@/hooks/useOnline'
 import { pluralPick } from '@/lib/plural'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { cn } from '@/lib/utils'
@@ -46,15 +47,24 @@ function StepLink({ step, goTo, className, label, children }: { step: StepId; go
   )
 }
 
-function TransactionRow({ row, names, account, perRow, goTo }: {
+function TransactionRow({ row, names, account, perRow, goTo, setFix }: {
   row: PreparedRow
   /** what of the row's names lands: a name the import leaves out is not shown */
   names: ResolvedNames | undefined
   account: AccountView
   perRow: boolean
   goTo: (step: StepId) => void
+  setFix: SetFix
 }) {
   const { t, i18n } = useTranslation()
+  // back under the skip rule; a typed date or amount stays
+  const skipAgain = () =>
+    setFix((fix) => {
+      if (fix === undefined || fix === 'skip') return fix
+      const rest = { ...fix }
+      delete rest.importAnyway
+      return rest.date || rest.amount ? rest : undefined
+    })
   const signed = row.amount === null ? null : formatSigned(row.amount, account.currency)
   // each value opens the step that shapes it
   const details: { step: StepId; text: string; by?: ClassifyBy }[] = [
@@ -92,6 +102,11 @@ function TransactionRow({ row, names, account, perRow, goTo }: {
           </span>
         ) : null}
       </div>
+      {row.importedAnyway ? (
+        <Button type="button" variant="ghost" className="h-8 shrink-0 px-2 text-xs" onClick={skipAgain}>
+          {t('transactions.import_wizard.preview.skip_again')}
+        </Button>
+      ) : null}
       {signed ? (
         <StepLink step="amount" goTo={goTo} className={cn('shrink-0 text-sm tabular-nums', signed.income && 'text-income')}>
           {signed.text}
@@ -203,9 +218,10 @@ function ProblemRow({ row, sep, setFix }: { row: PreparedRow; sep: DecimalSepara
 
 function ClassifyNotices({ classify, rows }: { classify: NonNullable<LoadedWizardState['classify']>; rows: PreparedRow[] }) {
   const { t, i18n } = useTranslation()
+  const online = useOnline()
   const k = (key: string) => t(`transactions.import_wizard.preview.${key}`)
   const retry = (
-    <Button type="button" variant="link" className="h-auto p-0 align-baseline" onClick={classify.retry}>
+    <Button type="button" variant="link" className="h-auto p-0 align-baseline" disabled={!online} onClick={classify.retry}>
       {k('retry')}
     </Button>
   )
@@ -340,6 +356,7 @@ export function PreviewStep({ state, setFixes, goTo }: StepBodyProps) {
                 account={accountView(row)}
                 perRow={perRow}
                 goTo={goTo}
+                setFix={setFix(row.fileRow)}
               />
             ) : (
               <ProblemRow key={row.fileRow} row={row} sep={answers.amount.sep} setFix={setFix(row.fileRow)} />

@@ -503,7 +503,6 @@
         "kind_expense": "wydatek",
         "kind_income": "przychód",
         "kind_both": "przychód i wydatek",
-        "ai_label": "Jak transakcje mają otrzymać kategorie?",
         "ai_leave_empty": "Zostaw puste",
         "ai_match": "Dopasuj do moich kategorii za pomocą AI",
         "ai_create": "Twórz nowe kategorie, gdy żadna nie pasuje"
@@ -596,7 +595,8 @@
         "by_rules": "{count} według Twoich reguł",
         "by_ai": "{count} przez AI",
         "rule_mark": "Ustawione przez Twoją regułę",
-        "import_anyway": "Importuj mimo to"
+        "import_anyway": "Importuj mimo to",
+        "skip_again": "Pomiń ponownie"
       },
       "skipped": {
         "no_date": "Brak czytelnej daty",

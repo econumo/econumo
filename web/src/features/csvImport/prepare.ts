@@ -95,6 +95,8 @@ export interface PreparedRow {
   /** labels a rule gave a row of a file without a labels column; kept as a list so no name is split */
   labelRefs?: ClassifyRefDto[]
   filledBy?: { category?: ClassifyBy; payee?: ClassifyBy; tag?: 'rule'; labels?: 'rule' }
+  /** a skip rule matched the row and the user imports it all the same */
+  importedAnyway?: true
 }
 
 /** a row left out the import reports as failed: neither the user nor one of their skip rules chose to leave it out */
@@ -208,6 +210,7 @@ export function prepareRows(
       tag: cell(row, answers.extras.tag),
       labels,
     }
+    if (reason === null && classified?.skip) prepared.importedAnyway = true
     if (classification) applyClassification(prepared, classified, extras, merchantPayee, classification.result?.canCreate ?? false)
     result.push(prepared)
   })

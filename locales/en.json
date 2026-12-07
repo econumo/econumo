@@ -503,7 +503,6 @@
         "kind_expense": "expense",
         "kind_income": "income",
         "kind_both": "income and expense",
-        "ai_label": "How should the transactions get categories?",
         "ai_leave_empty": "Leave empty",
         "ai_match": "Match my categories with AI",
         "ai_create": "Create new categories when none fits"
@@ -596,7 +595,8 @@
         "by_rules": "{count} by your rules",
         "by_ai": "{count} by AI",
         "rule_mark": "Set by your rule",
-        "import_anyway": "Import anyway"
+        "import_anyway": "Import anyway",
+        "skip_again": "Skip again"
       },
       "skipped": {
         "no_date": "No readable date",

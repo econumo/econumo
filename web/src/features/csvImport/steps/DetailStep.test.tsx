@@ -248,19 +248,45 @@ describe('AI options', () => {
     window.econumoConfig = { AI_ENABLED: true }
   })
 
-  it('a file without a category column offers to leave it empty or match with AI, empty by default', async () => {
+  it('without a category column, "no category" is the choice to leave it empty or match with AI, empty by default', async () => {
     renderStep({ step: 'category', text: NO_CATEGORY, description: 2 })
     const user = userEvent.setup()
-    const group = await screen.findByRole('radiogroup', { name: 'How should the transactions get categories?' })
+    const group = await screen.findByRole('radiogroup', { name: 'Which of these is the category?' })
     expect(within(group).getByRole('radio', { name: 'Leave empty' })).toBeChecked()
-    const create = screen.getByRole('checkbox', { name: 'Create new categories when none fits' })
-    expect(create).toBeDisabled()
+    expect(within(group).queryByRole('radio', { name: 'The file has no category' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Create new categories when none fits' })).not.toBeInTheDocument()
     await user.click(within(group).getByRole('radio', { name: 'Match my categories with AI' }))
-    expect(answersOf().ai).toMatchObject({ categories: true, newCategories: false })
+    expect(answersOf()).toMatchObject({ category: null, ai: { categories: true, newCategories: false } })
     expect(screen.getByText('Matched with AI')).toBeInTheDocument()
-    expect(create).toBeEnabled()
-    await user.click(create)
+    await user.click(screen.getByRole('checkbox', { name: 'Create new categories when none fits' }))
     expect(answersOf().ai).toMatchObject({ categories: true, newCategories: true })
+    await user.click(screen.getByRole('button', { name: 'Change' }))
+    await user.click(screen.getByRole('radio', { name: 'Leave empty' }))
+    expect(answersOf().ai).toMatchObject({ categories: false })
+    expect(screen.queryByRole('checkbox', { name: 'Create new categories when none fits' })).not.toBeInTheDocument()
+  })
+
+  it('Match picked over a category column clears the column', async () => {
+    renderStep({ step: 'category', text: GROUPS, extras: { ...noExtras, category: 3 }, description: 2 })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Change' }))
+    await user.click(screen.getByRole('radio', { name: 'Match my categories with AI' }))
+    expect(answersOf()).toMatchObject({ category: null, ai: { categories: true } })
+  })
+
+  it('with nothing to read a merchant from (no description, no payee column), no AI is offered', async () => {
+    renderStep({ step: 'category', text: NO_CATEGORY })
+    await screen.findByRole('radiogroup', { name: 'Which of these is the category?' })
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByRole('radio', { name: 'Match my categories with AI' })).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'The file has no category' })).toBeInTheDocument()
+  })
+
+  it('payees: nothing to read a merchant from means no options and no "Matched with AI"', async () => {
+    renderStep({ step: 'payee', text: NO_CATEGORY })
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByRole('checkbox', { name: 'Match my payees with AI' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Matched with AI')).not.toBeInTheDocument()
   })
 
   it('a chosen category column is used as it is: no AI options', async () => {
