@@ -32,12 +32,17 @@ const RUN_ID_PLACEHOLDER = '00000000-0000-0000-0000-000000000000'
 export const aiAvailable = (answers: WizardAnswers, offered: ClassifyOffered) =>
   offered.ai && (answers.description !== null || answers.extras.payee !== null)
 
+/** categories can be matched: the merchant text is the description, or a payee column read as
+    merchant text (the server reads a payee column only while the payees are matched) */
+export const categoryAiAvailable = (answers: WizardAnswers, offered: ClassifyOffered) =>
+  aiAvailable(answers, offered) && (answers.description !== null || (offered.payees && answers.ai.payees))
+
 /** the user's AI choices as they can be asked: nothing the import does not offer, no category
     question for a file with a category column, nothing new without matching */
 export function effectiveAi(answers: WizardAnswers, offered: ClassifyOffered): AiChoices {
   const ai = aiAvailable(answers, offered)
-  const categories = ai && answers.extras.category === null && answers.ai.categories
   const payees = ai && offered.payees && answers.ai.payees
+  const categories = categoryAiAvailable(answers, offered) && answers.extras.category === null && answers.ai.categories
   return {
     categories,
     newCategories: categories && offered.create && answers.ai.newCategories,
@@ -109,15 +114,17 @@ export function splitChunks(base: Omit<ClassifyRowsRequestDto, 'rows'>, inputs: 
 const SKIPPED_ORDER: ClassifyAiSkipped[] = ['failed', 'limited', 'off']
 
 /** one classification of a file sent in chunks (added to `earlier`, the answers its run already
-    has): the AI counts as skipped for the whole file by the worst reason any chunk gave */
-export function mergeClassifications(results: ClassifyRowsResultDto[], earlier?: Classification): Classification {
+    has): the AI counts as skipped for the whole file by the worst reason any chunk gave. `fresh`:
+    every earlier row was asked again, so the earlier notices no longer hold */
+export function mergeClassifications(results: ClassifyRowsResultDto[], earlier?: Classification, fresh = false): Classification {
   const byKey = new Map(earlier?.byKey)
   for (const result of results) for (const row of result.rows) byKey.set(row.key, { ...row, labels: row.labels ?? [] })
-  const skipped = [earlier?.aiSkipped, ...results.map((r) => r.aiSkipped)]
+  const notices = fresh ? undefined : earlier
+  const skipped = [notices?.aiSkipped, ...results.map((r) => r.aiSkipped)]
   return {
     byKey,
     aiSkipped: SKIPPED_ORDER.find((reason) => skipped.includes(reason)) ?? '',
-    aiCapped: results.reduce((sum, r) => sum + r.aiCapped, earlier?.aiCapped ?? 0),
+    aiCapped: results.reduce((sum, r) => sum + r.aiCapped, notices?.aiCapped ?? 0),
     canCreate: results.every((r) => r.canCreate) && (earlier ? earlier.canCreate : results.length > 0),
   }
 }

@@ -8,7 +8,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { isAiDecisionsEnabled, isAiEnabled } from '@/lib/config'
 import { classifyChunks, effectiveAi, mergeClassifications, splitChunks, type Classification, type ClassifyOffered } from './classify'
 import type { ParsedFile } from './parse'
-import type { ClassifyOverlay, RowFix, WizardAnswers } from './prepare'
+import type { AiChoices, ClassifyOverlay, RowFix, WizardAnswers } from './prepare'
 
 // An unknown user (the read still pending, or failed) gets no AI: they may have switched
 // Auto-categorize off. New names need the right to add to the account owner's lists.
@@ -48,12 +48,15 @@ export interface ClassifyState {
   /** asks again, as a new run */
   retry: () => void
   offered: ClassifyOffered
+  /** what the AI is asked for, as the import offers it; `overlay.ai` is what the answer lets apply */
+  asked?: AiChoices
   /** what `prepareRows` and the upload apply; undefined when the import offers no classification */
   overlay?: ClassifyOverlay
 }
 
 // `file`: a file picked again is a new read, asked anew even with the same rows (the rules may have changed meanwhile)
 type Base = { file: ParsedFile; key: string; attempt: number }
+const NO_AI: AiChoices = { categories: false, newCategories: false, payees: false, newPayees: false }
 const sameBase = (a: Base | null, b: Base | null): boolean => a !== null && b !== null && a.file === b.file && a.key === b.key && a.attempt === b.attempt
 // `inputs`: each answered row's input as sent, by key
 type Answered = Base & { runId: string; inputs: ReadonlyMap<string, string>; data: Classification }
@@ -128,7 +131,6 @@ export function useClassify(
     const flight: InFlight = { ...target, controller, sent, done: 0, total: requests.length }
     running.current = flight
     setInFlight(flight)
-    const sentDelta = now.delta
     const go = async () => {
       const results: ClassifyRowsResultDto[] = []
       try {
@@ -138,7 +140,8 @@ export function useClassify(
           setInFlight((cur) => (cur?.controller === controller ? { ...cur, done: results.length } : cur))
         }
       } catch {
-        if (!controller.signal.aborted) setFailure({ ...target, delta: sentDelta })
+        // under the rows as they are now: a row fixed meanwhile must not leave Check waiting for a run that ended
+        if (!controller.signal.aborted) setFailure({ ...target, delta: latest.current.delta })
         return
       } finally {
         if (running.current?.controller === controller) running.current = null
@@ -146,7 +149,9 @@ export function useClassify(
       }
       setAnswered((prev) => {
         const earlier = sameBase(prev, target) ? prev : null
-        return { ...target, runId, inputs: new Map([...(earlier?.inputs ?? []), ...sent]), data: mergeClassifications(results, earlier?.data) }
+        // every row asked again: the notices are this answer's alone, not added to the earlier ones
+        const fresh = earlier !== null && [...earlier.inputs.keys()].every((key) => sent.has(key))
+        return { ...target, runId, inputs: new Map([...(earlier?.inputs ?? []), ...sent]), data: mergeClassifications(results, earlier?.data, fresh) }
       })
     }
     void go()
@@ -168,9 +173,11 @@ export function useClassify(
   else if (flying) status = 'loading'
   else status = paused ? 'idle' : 'loading'
   const progress = flying && flying.total > 1 ? { done: flying.done, total: flying.total } : undefined
-  const overlay = useMemo(
-    () => (answers && offered.rules ? { ai: effectiveAi(answers, offered), result: data } : undefined),
-    [answers, offered, data],
-  )
-  return { status, data, runId: ans?.runId, progress, retry, offered, overlay }
+  // offline with no answer nothing is asked: the AI is not in play
+  const askable = useMemo(() => (online || data ? offered : { ...offered, ai: false, payees: false }), [online, data, offered])
+  const asked = useMemo(() => (answers && offered.rules ? effectiveAi(answers, askable) : undefined), [answers, offered.rules, askable])
+  // the server not using the AI for the account (aiSkipped "off"): rules only, and a payee column is read as names again
+  const off = data?.aiSkipped === 'off'
+  const overlay = useMemo(() => (asked ? { ai: off ? NO_AI : asked, result: data } : undefined), [asked, off, data])
+  return { status, data, runId: ans?.runId, progress, retry, offered, asked, overlay }
 }

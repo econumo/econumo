@@ -22,7 +22,7 @@ export interface LoadedWizardState {
   /** read from a statement file through AI, not from a CSV */
   statement?: StatementInfo
   /** the rules' and the AI's answers Check shows; absent while the import asks none */
-  classify?: Pick<ClassifyState, 'status' | 'data' | 'retry' | 'progress' | 'overlay'>
+  classify?: Pick<ClassifyState, 'status' | 'data' | 'retry' | 'progress' | 'asked' | 'overlay'>
 }
 
 export interface StepBodyProps {

@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { delay, http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
 import type { ClassifyRowsRequestDto, ClassifyRowsResultDto } from '@/api/dto/imports'
@@ -328,6 +328,59 @@ describe('useClassify', () => {
     act(() => releases[1]())
     await waitFor(() => expect(hook.result.current.status).toBe('done'))
     expect(seen.map((r) => r.runId)).toEqual([seen[0].runId, seen[0].runId, seen[0].runId])
+  })
+
+  it('a request that fails after another row was fixed meanwhile is failed, not left loading', async () => {
+    let fail: () => void = () => {}
+    let n = 0
+    const seen = recordRequests((req) => {
+      n++
+      if (n === 1) return ok(resultOf(req))
+      return new Promise((resolve) => (fail = () => resolve(HttpResponse.json({ success: false, message: 'boom', code: 0 }, { status: 500 }))))
+    })
+    const file = parseCsvText('Date,Amount,Details,Memo\n2026-01-02,-5.50,Coffee,a\n2026-01-03,,Rent,b\n2026-01-04,,Gym,c\n')
+    const hook = render({ file })
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    hook.update({ fixes: new Map([[3, { amount: '-1' }]]) })
+    await waitFor(() => expect(seen).toHaveLength(2))
+    hook.update({ fixes: new Map<number, RowFix>([[3, { amount: '-1' }], [4, { amount: '-2' }]]) })
+    act(() => fail())
+    await waitFor(() => expect(hook.result.current.status).toBe('failed'))
+    expect(hook.result.current.data?.byKey.get('0')?.category?.name).toBe('Coffee')
+  })
+
+  it('the server not using the AI reads a payee column as names again', async () => {
+    recordRequests((req) => ok(resultOf(req, { aiSkipped: 'off' })))
+    const file = parseCsvText('Date,Amount,Details,Shop\n2026-01-02,-5.50,Coffee,Starbucks\n')
+    const hook = render({ file, answers: answers({ extras: { payee: 3, category: null, tag: null, labels: null, labelsSeparator: ';' } }) })
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    expect(hook.result.current.asked?.payees).toBe(true)
+    expect(hook.result.current.overlay?.ai).toEqual({ categories: false, newCategories: false, payees: false, newPayees: false })
+  })
+
+  it('every row asked again under the same run: the notices are the new answer’s, not added up', async () => {
+    let n = 0
+    recordRequests((req) => {
+      n++
+      return ok(resultOf(req, n === 1 ? { aiCapped: 2, aiSkipped: 'failed' } : { aiCapped: 2 }))
+    })
+    const hook = render()
+    await waitFor(() => expect(hook.result.current.data?.aiCapped).toBe(2))
+    hook.update({ answers: answers({ description: 3 }) })
+    await waitFor(() => expect(hook.result.current.data?.byKey.get('0')?.category?.name).toBe('a'))
+    expect(hook.result.current.data).toMatchObject({ aiCapped: 2, aiSkipped: '' })
+  })
+
+  it('offline with no answer, the AI is not in play', async () => {
+    onlineManager.setOnline(false)
+    try {
+      const hook = render()
+      await new Promise((r) => setTimeout(r, 30))
+      expect(hook.result.current.overlay?.ai.payees).toBe(false)
+      expect(hook.result.current.asked?.payees).toBe(false)
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   it('leaving Check mid-run and coming back starts no new run', async () => {

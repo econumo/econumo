@@ -500,8 +500,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
             : stepSummary(id, {
                 answers: state.answers,
                 rows: id === 'preview' ? rows : fileRows,
-                // the server not using the AI for this account: the step list says nothing of it
-                ai: classify.data?.aiSkipped === 'off' ? undefined : classify.overlay?.ai,
+                ai: classify.overlay?.ai,
                 account: (accountId) => {
                   const found = allAccounts.find((a) => a.id === accountId)
                   return found ? { name: found.name, code: found.currency.code } : null

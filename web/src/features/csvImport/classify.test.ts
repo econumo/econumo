@@ -75,6 +75,11 @@ describe('classifyChunks', () => {
     expect(options(asked, all)).toEqual({ aiCategories: true, newCategories: true, aiPayees: true, newPayees: true })
     expect(options(asked, { ...all, create: false })).toEqual({ aiCategories: true, newCategories: false, aiPayees: true, newPayees: false })
     expect(options(asked, { ...all, ai: false })).toEqual({ aiCategories: false, newCategories: false, aiPayees: false, newPayees: false })
+    // a payee column without a description is merchant text only while the payees are matched
+    const payeeOnly = answers({ description: null, extras: { payee: 3, category: null, tag: null, labels: null, labelsSeparator: ';' }, ai: { categories: true, newCategories: false, payees: false, newPayees: false } })
+    expect(effectiveAi(payeeOnly, all).categories).toBe(false)
+    expect(effectiveAi({ ...payeeOnly, ai: { ...payeeOnly.ai, payees: true } }, all).categories).toBe(true)
+    expect(effectiveAi({ ...payeeOnly, ai: { ...payeeOnly.ai, payees: true } }, { ...all, payees: false }).categories).toBe(false)
     // no decision model: the payees are not matched, the categories still are
     expect(options(asked, { ...all, payees: false })).toEqual({ aiCategories: true, newCategories: true, aiPayees: false, newPayees: false })
     // a category column is used as it is: nothing to ask about categories
