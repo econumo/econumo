@@ -480,7 +480,7 @@ function RowEditor({ row, rows, resolution, state, ownerOf, keepLabel, setFix, o
       initial,
       accounts: writableAccounts(accounts, user?.id),
       keepAccount: {
-        label: t('transactions.import_wizard.preview.keep_account', { name: keepLabel(home) ?? '' }),
+        label: t('transactions.import_wizard.preview.keep_account', { name: keepLabel(home) ?? t('transactions.import_wizard.preview.no_account') }),
         ownerUserId: homeOwner.ownerId,
         canCreate: !homeOwner.readOnly,
       },

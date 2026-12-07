@@ -26,7 +26,7 @@ import { prepareStatementUpload, readsAsTable, routeFile, STATEMENT_ACCEPT, TABL
 import { StatementConsent } from './StatementConsent'
 import { useStatementRead } from './useStatementRead'
 import { useStatementsOffered } from './useStatementsOffered'
-import { buildUpload, countsAsFailed, prepareRows, pruneFixes, type RowFix, type StepId, type WizardAnswers } from './prepare'
+import { buildUpload, countsAsFailed, prepareRows, pruneFixes, withoutEdits, type RowFix, type StepId, type WizardAnswers } from './prepare'
 import { countBucket, filledCounts } from './classify'
 import { useClassify } from './useClassify'
 import { newAccountIconSuggester } from '@/features/iconSuggestion/newAccount'
@@ -294,17 +294,14 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     if (loaded && answers) setFixes((prev) => pruneFixes(loaded.file, answers, prev))
   }, [loaded, answers])
 
-  // what the file says under the answers: the steps before Check show it
-  const fileRows = useMemo(() => (loaded && answers ? prepareRows(loaded.file, answers, fixes) : []), [loaded, answers, fixes])
+  // what the file says under the answers: the steps before Check show it, without the user's row edits
+  const fileRows = useMemo(() => (loaded && answers ? prepareRows(loaded.file, answers, withoutEdits(fixes)) : []), [loaded, answers, fixes])
   // asked when Check is open, so nothing of the file goes to the server before the user has seen the
   // options; off Check an answer that still matches stays, so every count agrees with Check
   // a closed wizard asks nothing and stops what it sent (the dialog stays mounted while closed)
   const classify = useClassify(open ? (loaded?.file ?? null) : null, answers, fixes, step !== 'preview')
   // what Check shows and the upload sends, from the same classification
-  const rows = useMemo(
-    () => (loaded && answers && classify.overlay ? prepareRows(loaded.file, answers, fixes, classify.overlay) : fileRows),
-    [loaded, answers, fixes, classify.overlay, fileRows],
-  )
+  const rows = useMemo(() => (loaded && answers ? prepareRows(loaded.file, answers, fixes, classify.overlay) : []), [loaded, answers, fixes, classify.overlay])
   // once per run, on its first full answer: a fixed row asked later is not a new classification
   const tracked = useRef<string | undefined>(undefined)
   useEffect(() => {

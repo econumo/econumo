@@ -573,6 +573,15 @@ describe('row edits', () => {
     expect(prepareRows(file, flipped, editOf({ category: { newName: 'Treats', kind: 'expense' } }))[0].category).toBe('')
   })
 
+  it('a row moved to another owner shows none of the import account rules, on Check and in the upload', () => {
+    const moved: RowEdit = { accountId: 'acc-9', category: null, payee: null, tag: null, labels: [] }
+    const rows = prepareRows(file, answers(), editOf(moved), rules)
+    expect(rows[0]).toMatchObject({ accountId: 'acc-9', category: '', payee: '', tag: '', labels: '', edited: true })
+    for (const key of ['categoryId', 'payeeId', 'tagId', 'labelRefs', 'filledBy'] as const) expect(rows[0][key]).toBeUndefined()
+    const upload = buildUpload(rows, answers())
+    expect(upload.header).toEqual(['date', 'amount', 'description', 'accountId'])
+  })
+
   it('leaves a row that is left out to the inline fixes', () => {
     const broken = parseCsvText('Datum;Betrag;Text\nirgendwann;-4,50;Kaffee\n')
     const [row] = prepareRows(broken, answers(), editOf({ description: 'Mine' }))

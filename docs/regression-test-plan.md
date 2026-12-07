@@ -1234,8 +1234,10 @@ navigation (single-pane vs sidebar).
       moves the row in the list, the Import count is unchanged, and nothing is sent to the server
       (no request in DevTools → Network until Import; the edited description never goes to
       classify-rows). Saving without a change marks nothing. Opening the row again offers "Undo edit",
-      which gives back the row exactly as before. After Import the transaction has the edited
-      values; the other rows are unchanged and keep the file's order.
+      which gives back the row exactly as before. The steps before Check (their examples and the
+      step list's answers) keep showing what the file says. After Import the transaction has the
+      edited values; the other rows are unchanged and keep the file's order. Escape in the editor
+      leaves the wizard on Check.
 - [ ] **Edit a row: account and type** 📱: moving a row to another account shows that account's
       name on the row and its currency on the amount, counts it in the Accounts tile, clears the
       category, payee, tag and labels when the account belongs to someone else (pick new ones from

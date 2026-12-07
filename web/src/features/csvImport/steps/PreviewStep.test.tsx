@@ -331,7 +331,9 @@ describe('editing a row', () => {
     expect(screen.getByRole('heading', { name: 'Here is what will be added' })).toBeInTheDocument()
     expect(rowOf('Morning latte')).toHaveTextContent(/Jan 20.*Morning latte\s*Edited.*−7\.25/)
     expect(listItems()[0]).toBe(rowOf('Morning latte'))
-    expect(screen.queryByText('Coffee')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Transactions to add' })).queryByText('Coffee')).not.toBeInTheDocument()
+    // the steps before Check show what the file says
+    expect(screen.getByRole('button', { name: /^Description/ })).toHaveAccessibleDescription(/Coffee/)
     expect(rowEdits()).toHaveLength(1)
     // saved again without a change: no edit, no metric
     await user.click(rowButton('Morning latte'))
@@ -395,6 +397,58 @@ describe('editing a row', () => {
     expect(cellOf(posted[0], 'Birthday cake', 'amount')).toBe('2.00')
     expect(posted[0]).not.toContain('Treats')
   }, 20000)
+
+  it('Escape in the editor leaves the wizard on Check', async () => {
+    renderWizard(PROBLEMS)
+    const user = userEvent.setup()
+    await openCheck(user)
+    await user.click(rowButton('Coffee'))
+    await editor()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('heading', { name: 'Here is what will be added' })).toBeInTheDocument()
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_CLOSE, expect.anything())
+  })
+
+  it('with A new account and every row moved, no account is made; the rows show and go up with the account they moved to', async () => {
+    server.use(...coreHandlers({ accounts: [fixtureAccounts[0], fixtureAccounts[2]] }))
+    const made: unknown[] = []
+    const forms: FormData[] = []
+    const posted = onUpload(forms)
+    server.use(
+      http.post('*/api/v1/account/create-account', async ({ request }) => {
+        made.push(await request.json())
+        return ok({ item: { id: 'made' } })
+      }),
+    )
+    renderWizard('Date,Amount,Details\n2026-01-02,-5.50,Coffee\n2026-01-03,-3.00,Tea\n')
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: /Which account/ })
+    await user.click(screen.getByRole('radio', { name: 'A new account' }))
+    await user.type(screen.getByLabelText('Account name'), 'statement')
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    await screen.findByRole('heading', { name: 'Here is what will be added' })
+    await waitFor(() => expect(screen.queryByText(/^Finding categories and payees/)).not.toBeInTheDocument())
+    for (const text of ['Coffee', 'Tea']) {
+      await user.click(rowButton(text))
+      await editor()
+      await createRight()
+      await user.click(screen.getByRole('combobox', { name: 'account' }))
+      expect(await screen.findByRole('option', { name: 'Keep this row’s account (statement)' })).toBeInTheDocument()
+      await user.click(screen.getByRole('option', { name: /^Euro Stash/ }))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await closed()
+    }
+    // the account's currency, and one existing account where a new one would have been
+    expect(rowOf('Coffee')).toHaveTextContent(/Euro Stash.*−5\.50 €/)
+    const tile = screen.getByText('Accounts', { selector: 'div' }).parentElement as HTMLElement
+    expect(within(tile).getByText('1')).toBeInTheDocument()
+    expect(within(tile).getByText('all existing')).toBeInTheDocument()
+    await user.click(importButton())
+    await waitFor(() => expect(posted).toHaveLength(1))
+    expect(made).toEqual([])
+    expect(forms[0].get('accountId')).toBeNull()
+    expect([cellOf(posted[0], 'Coffee', 'accountId'), cellOf(posted[0], 'Tea', 'accountId')]).toEqual(['a3', 'a3'])
+  }, 30000)
 
   it('a row moved to another account goes up with that account id; the other rows keep the import account', async () => {
     server.use(...coreHandlers({ accounts: [fixtureAccounts[0], fixtureAccounts[1]] }))
