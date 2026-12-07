@@ -85,6 +85,9 @@ type Config struct {
 	AppURL     string                  // ECONUMO_URL: this instance's public URL; when set, appended as a link to every email
 
 	Notify Notify // ECONUMO_NOTIFY_URL: the one external notification channel; zero = Inbox only
+	// NotifyCheckInterval is ECONUMO_NOTIFY_CHECK_INTERVAL, how often the worker
+	// re-checks every user's accounts; zero (a hand-built Config) means the default.
+	NotifyCheckInterval time.Duration
 
 	// OAuth / OIDC provider slots (see docs/superpowers/specs/2026-09-07-oauth-login-design.md §3).
 	// A slot is enabled when every required variable is set; a partial slot fails at boot.
@@ -401,6 +404,9 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	c.Notify = n
+	if c.NotifyCheckInterval, err = parseNotifyCheckInterval(os.Getenv("ECONUMO_NOTIFY_CHECK_INTERVAL")); err != nil {
+		return Config{}, err
+	}
 
 	if err := loadOAuth(&c); err != nil {
 		return Config{}, err

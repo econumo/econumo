@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	reconcileEvery  = 5 * time.Minute
+	reconcileEvery  = time.Hour
 	purgeEvery      = 24 * time.Hour
 	dispatchEvery   = 5 * time.Second
 	renewEvery      = 30 * time.Second
@@ -57,6 +57,14 @@ func NewWorker(svc *Service, lease Lease, poller *Poller, clock port.Clock, owne
 		conflictBackoff: conflictBackoff, botUnknownWait: botUnknownWait, minPollGap: minPollGap,
 		backoff: workerBackoff, getMeTimeout: getMeTimeout, leaseDuration: LeaseDuration,
 		pollSleep: sleep,
+	}
+}
+
+// SetCheckInterval sets how often every user is re-checked; the first check
+// still runs when the worker starts.
+func (w *Worker) SetCheckInterval(d time.Duration) {
+	if d > 0 {
+		w.reconcileEvery = d
 	}
 }
 

@@ -476,3 +476,36 @@ func TestWorker_ReleasesTheLeaseOnStop(t *testing.T) {
 		t.Fatalf("generation %d did not increase past w1's", gen)
 	}
 }
+
+func TestWorker_ReconcilesAtTheConfiguredInterval(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		interval time.Duration
+		many     bool
+	}{{"hourly: only the first pass", time.Hour, false}, {"short: keeps ticking", 10 * time.Millisecond, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := dbtest.New(t)
+			users := newFakeUsers()
+			svc := notification.NewService(notification.Deps{
+				Repo:         notificationrepo.NewRepo(db.Engine, db.TX),
+				Destinations: notificationrepo.NewDestinationRepo(db.Engine, db.TX),
+				Users:        users, Tx: db.TX, Clock: fixedClock{tgNow},
+			})
+			w := notification.NewWorker(svc, &fakeLease{}, nil, fixedClock{tgNow}, "w1")
+			w.SetTimingsForTest(5*time.Millisecond, time.Minute)
+			w.SetCheckInterval(tc.interval)
+			ctx, cancel := context.WithCancel(context.Background())
+			done := w.Start(ctx)
+			defer func() { cancel(); <-done }()
+			eventually(t, "the first pass", func() bool { return users.reconcileLists.Load() >= 1 })
+			if tc.many {
+				eventually(t, "a second pass", func() bool { return users.reconcileLists.Load() >= 3 })
+				return
+			}
+			time.Sleep(150 * time.Millisecond)
+			if n := users.reconcileLists.Load(); n != 1 {
+				t.Fatalf("reconcile passes = %d, want 1 within the interval", n)
+			}
+		})
+	}
+}

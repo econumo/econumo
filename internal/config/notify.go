@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // NotifyTelegram is the only external channel built so far; smtp, whatsapp
@@ -73,4 +74,26 @@ func quoteScheme(s string) string {
 
 func notifyErr(problem string) error {
 	return errors.New("ECONUMO_NOTIFY_URL: " + problem)
+}
+
+const (
+	DefaultNotifyCheckInterval = time.Hour
+	MinNotifyCheckInterval     = time.Minute
+	MaxNotifyCheckInterval     = 24 * time.Hour
+)
+
+// parseNotifyCheckInterval reads a Go duration; errors never echo the value.
+func parseNotifyCheckInterval(raw string) (time.Duration, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return DefaultNotifyCheckInterval, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, errors.New("ECONUMO_NOTIFY_CHECK_INTERVAL: not a Go duration (e.g. \"1h\", \"15m\")")
+	}
+	if d < MinNotifyCheckInterval || d > MaxNotifyCheckInterval {
+		return 0, errors.New("ECONUMO_NOTIFY_CHECK_INTERVAL: must be between 1m and 24h")
+	}
+	return d, nil
 }

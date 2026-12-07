@@ -1278,3 +1278,41 @@ func TestLoad_AppURLErrorIsValueFree(t *testing.T) {
 		t.Fatalf("error leaks the value: %v", err)
 	}
 }
+
+func TestLoad_NotifyCheckInterval(t *testing.T) {
+	for _, tc := range []struct {
+		name, value string
+		want        time.Duration
+		wantErr     bool
+	}{
+		{name: "default", value: "", want: time.Hour},
+		{name: "blank", value: "  ", want: time.Hour},
+		{name: "minutes", value: "15m", want: 15 * time.Minute},
+		{name: "minimum", value: "1m", want: time.Minute},
+		{name: "maximum", value: "24h", want: 24 * time.Hour},
+		{name: "below minimum", value: "59s", wantErr: true},
+		{name: "zero", value: "0s", wantErr: true},
+		{name: "negative", value: "-5m", wantErr: true},
+		{name: "above maximum", value: "25h", wantErr: true},
+		{name: "malformed", value: "SENTINEL", wantErr: true},
+		{name: "bare number", value: "60", wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+			t.Setenv("ECONUMO_NOTIFY_CHECK_INTERVAL", tc.value)
+			c, err := Load()
+			if !tc.wantErr {
+				if err != nil || c.NotifyCheckInterval != tc.want {
+					t.Fatalf("interval = %v, err = %v, want %v", c.NotifyCheckInterval, err, tc.want)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("accepted")
+			}
+			if !strings.Contains(err.Error(), "ECONUMO_NOTIFY_CHECK_INTERVAL") || strings.Contains(err.Error(), tc.value) {
+				t.Fatalf("error = %q, want the variable name and no value", err)
+			}
+		})
+	}
+}

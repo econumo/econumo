@@ -4522,7 +4522,8 @@ items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no
       Connected.
 - [ ] An account the user can write to that cannot cover an unposted recurring payment (or a
       transaction entered in advance) due today or in the next 3 days gets an
-      Inbox "Low balance" warning after two checks at least 4 minutes apart,
+      Inbox "Low balance" warning after two checks at least 4 minutes apart (the checks run every
+      `ECONUMO_NOTIFY_CHECK_INTERVAL`, 1 h by default, so allow up to two intervals),
       above Due, counted in the Inbox badge, with the needed amount in red.
 - [ ] Every payment after which the balance is below zero warns, with what
       must be moved in to cover it and everything before it: an account at 60

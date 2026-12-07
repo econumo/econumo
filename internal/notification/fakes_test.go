@@ -2,6 +2,7 @@ package notification_test
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
@@ -22,8 +23,10 @@ type fakeUsers struct {
 	locs     map[vo.Id]*time.Location
 	inactive map[vo.Id]bool
 	owners   []vo.Id
-	gens     map[vo.Id]int64
-	langs    map[vo.Id]string
+	// reconcileLists counts the worker's reconcile passes.
+	reconcileLists atomic.Int32
+	gens           map[vo.Id]int64
+	langs          map[vo.Id]string
 	// sessions maps a live session token id to its user.
 	sessions map[vo.Id]vo.Id
 	genErr   error
@@ -72,7 +75,10 @@ func (f *fakeUsers) IsActive(_ context.Context, userID vo.Id) (bool, error) {
 	return !f.inactive[userID], nil
 }
 
-func (f *fakeUsers) UsersToReconcile(context.Context) ([]vo.Id, error) { return f.owners, nil }
+func (f *fakeUsers) UsersToReconcile(context.Context) ([]vo.Id, error) {
+	f.reconcileLists.Add(1)
+	return f.owners, nil
+}
 
 func (f *fakeUsers) NotifySettings(_ context.Context, userID vo.Id) (model.NotifySettings, error) {
 	s, ok := f.settings[userID]
