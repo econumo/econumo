@@ -8,7 +8,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import type { InboxChannelDto, NotificationChannelDto, NotificationSettingsDto, TelegramChannelDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import { queryKeys } from '@/app/queryKeys'
 import { rangeValid } from './queries'
-import { NotificationsPage } from './NotificationsPage'
+import { NotificationsPage, formatHour } from './NotificationsPage'
 
 vi.mock('@/lib/metrics', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/metrics')>()
@@ -102,8 +102,8 @@ beforeEach(() => {
 it('NotificationsPage shows the range, the Low balance toggle and the channels, without a look-ahead', async () => {
   renderPage()
   expect(await screen.findByText('Send notifications between')).toBeInTheDocument()
-  expect(screen.getByRole('combobox', { name: 'Start time' })).toHaveTextContent('09:00')
-  expect(screen.getByRole('combobox', { name: 'End time' })).toHaveTextContent('22:00')
+  expect(screen.getByRole('combobox', { name: 'Start time' })).toHaveTextContent(formatHour(9))
+  expect(screen.getByRole('combobox', { name: 'End time' })).toHaveTextContent(formatHour(22))
   expect(screen.getByText('What to notify about')).toBeInTheDocument()
   const lowBalance = screen.getByRole('switch', lowBalanceSwitch)
   expect(lowBalance).toBeChecked()
@@ -123,8 +123,8 @@ it('reflects stored settings', async () => {
   renderPage()
   expect(await screen.findByRole('switch', lowBalanceSwitch)).not.toBeChecked()
   expect(screen.getByRole('switch', { name: 'Inbox' })).not.toBeChecked()
-  expect(screen.getByRole('combobox', { name: 'Start time' })).toHaveTextContent('07:00')
-  expect(screen.getByRole('combobox', { name: 'End time' })).toHaveTextContent('20:00')
+  expect(screen.getByRole('combobox', { name: 'Start time' })).toHaveTextContent(formatHour(7))
+  expect(screen.getByRole('combobox', { name: 'End time' })).toHaveTextContent(formatHour(20))
 })
 
 it('NotificationsPage hides Telegram when unavailable', async () => {
@@ -338,11 +338,11 @@ it('saves the settings as a whole and fires appNotificationSettingsUpdated', asy
   const user = userEvent.setup()
   renderPage()
   await user.click(await screen.findByRole('combobox', { name: 'Start time' }))
-  await user.click(await screen.findByRole('option', { name: '07:00' }))
+  await user.click(await screen.findByRole('option', { name: formatHour(7) }))
   await waitFor(() => expect(bodies).toEqual([{ from: 7, to: 22, lowBalance: true, inbox: true }]))
 
   await user.click(screen.getByRole('combobox', { name: 'End time' }))
-  await user.click(await screen.findByRole('option', { name: '20:00' }))
+  await user.click(await screen.findByRole('option', { name: formatHour(20) }))
   await waitFor(() => expect(bodies).toHaveLength(2))
   expect(bodies[1]).toEqual({ from: 7, to: 20, lowBalance: true, inbox: true })
 
@@ -371,17 +371,17 @@ it('offers only end hours after the start and moves the end past a later start',
   renderPage()
   await user.click(await screen.findByRole('combobox', { name: 'Start time' }))
   const starts = (await screen.findAllByRole('option')).map((o) => o.textContent)
-  expect(starts[0]).toBe('05:00')
-  expect(starts.at(-1)).toBe('22:00')
+  expect(starts[0]).toBe(formatHour(5))
+  expect(starts.at(-1)).toBe(formatHour(22))
   expect(starts).toHaveLength(18)
-  await user.click(screen.getByRole('option', { name: '15:00' }))
+  await user.click(screen.getByRole('option', { name: formatHour(15) }))
   await waitFor(() => expect(bodies).toEqual([{ from: 15, to: 16, lowBalance: true, inbox: true }]))
-  await waitFor(() => expect(screen.getByRole('combobox', { name: 'End time' })).toHaveTextContent('16:00'))
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'End time' })).toHaveTextContent(formatHour(16)))
 
   await user.click(screen.getByRole('combobox', { name: 'End time' }))
   const ends = (await screen.findAllByRole('option')).map((o) => o.textContent)
-  expect(ends[0]).toBe('16:00')
-  expect(ends.at(-1)).toBe('23:00')
+  expect(ends[0]).toBe(formatHour(16))
+  expect(ends.at(-1)).toBe(formatHour(23))
   expect(ends).toHaveLength(8)
 })
 

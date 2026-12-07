@@ -231,6 +231,13 @@ export function ProfilePage() {
           <ChevronRight className="size-4 text-muted-foreground" />
         </button>
       ) : null}
+      <Link
+        to={RouterPage.SETTINGS_NOTIFICATIONS}
+        className="mt-2 flex w-full max-w-md items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
+      >
+        {t('notifications.settings.menu_item')}
+        <ChevronRight className="size-4 text-muted-foreground" />
+      </Link>
 
       <p className="px-1 pb-1 pt-4 text-xs font-medium uppercase text-muted-foreground">
         {t('user.page.settings.profile.groups.security')}
@@ -324,13 +331,6 @@ export function ProfilePage() {
             </span>
           </Link>
         )}
-        <Link
-          to={RouterPage.SETTINGS_NOTIFICATIONS}
-          className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
-        >
-          {t('notifications.settings.menu_item')}
-          <ChevronRight className="size-4 text-muted-foreground" />
-        </Link>
         <Link
           to={RouterPage.SETTINGS_TOKENS}
           className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"

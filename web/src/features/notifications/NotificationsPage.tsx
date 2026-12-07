@@ -23,10 +23,17 @@ import { ChannelsSection } from './ChannelsSection'
 const rowClass = 'flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5'
 const groupClass = 'px-1 pb-1 pt-4 text-xs font-medium uppercase text-muted-foreground'
 
+// The browser's own clock style: "5 PM" where 12-hour time is the norm, "17" elsewhere.
+const hourFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric' })
+
+export function formatHour(hour: number): string {
+  return hourFormat.format(new Date(2000, 0, 1, hour))
+}
+
 function hourOptions(from: number, to: number) {
   return Array.from({ length: to - from + 1 }, (_, i) => {
-    const hour = String(from + i)
-    return { value: hour, label: `${hour.padStart(2, '0')}:00` }
+    const hour = from + i
+    return { value: String(hour), label: formatHour(hour) }
   })
 }
 

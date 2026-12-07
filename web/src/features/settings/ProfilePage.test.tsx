@@ -449,6 +449,18 @@ it('offline the name reads as plain text in its card: read-only, no grey bar beh
   expect(nameInput.className).toContain('dark:disabled:bg-transparent')
 })
 
+describe('Notifications row', () => {
+  it('sits in Preferences, before the Security group', async () => {
+    signIn('u1')
+    renderPage()
+    const row = await screen.findByRole('link', { name: 'Notifications' })
+    expect(row).toHaveAttribute('href', '/settings/profile/notifications')
+    const security = screen.getByText('Security')
+    // DOCUMENT_POSITION_FOLLOWING: the Security heading comes after the row
+    expect(row.compareDocumentPosition(security) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
 describe('App lock row', () => {
   it('sits between Sessions and API tokens and says whether the lock is on', async () => {
     signIn('u1')
@@ -459,14 +471,7 @@ describe('App lock row', () => {
     const links = screen.getAllByRole('link').map((l) => l.getAttribute('href'))
     const at = links.indexOf('/settings/profile/app-lock')
     expect(links[at - 1]).toBe('/settings/profile/sessions')
-    expect(links[at + 1]).toBe('/settings/profile/notifications')
-    expect(links[at + 2]).toBe('/settings/profile/tokens')
-  })
-
-  it('is followed by the Notifications row', async () => {
-    signIn('u1')
-    renderPage()
-    expect(await screen.findByRole('link', { name: 'Notifications' })).toHaveAttribute('href', '/settings/profile/notifications')
+    expect(links[at + 1]).toBe('/settings/profile/tokens')
   })
 
   it('reads On for the signed-in user’s lock', async () => {
