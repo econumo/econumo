@@ -7,9 +7,13 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/econumo/econumo/internal/infra/ai"
+	"github.com/econumo/econumo/internal/infra/ratelimit"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -350,27 +354,59 @@ func TestCheckStatementAccess(t *testing.T) {
 	if err := statementService(&statementCompleter{}, apptransaction.AIFactsInfo{}, limiter).CheckStatementAccess(ctx, columnsUser); err != nil {
 		t.Fatal(err)
 	}
-	if limiter.reserved != 0 {
-		t.Fatalf("reserved = %d, want 0: the gate only asks", limiter.reserved)
+	if limiter.reserved != 1 {
+		t.Fatalf("reserved = %d, want 1: the gate takes the slot", limiter.reserved)
 	}
 }
 
-func TestReadStatement_ReservesOncePerProviderCall(t *testing.T) {
+func TestReadStatement_TheGateTakesTheOnlySlot(t *testing.T) {
+	ctx := context.Background()
 	limiter := &countingLimiter{}
 	c := &statementCompleter{reply: stopReply(`{"rows":[` + oneRow + `]}`)}
-	if _, err := readStatement(statementService(c, apptransaction.AIFactsInfo{}, limiter), []byte("text")); err != nil {
+	svc := statementService(c, apptransaction.AIFactsInfo{}, limiter)
+	if err := svc.CheckStatementAccess(ctx, columnsUser); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readStatement(svc, []byte("text")); err != nil {
 		t.Fatal(err)
 	}
 	if limiter.reserved != 1 {
-		t.Fatalf("reserved = %d, want 1", limiter.reserved)
+		t.Fatalf("reserved = %d, want 1 per request", limiter.reserved)
 	}
+	// an upload that turns out unsupported has used its slot all the same
 	limiter = &countingLimiter{}
-	_, err := readStatement(statementService(c, apptransaction.AIFactsInfo{}, limiter), []byte("PK\x03\x04zip"))
+	svc = statementService(c, apptransaction.AIFactsInfo{}, limiter)
+	if err := svc.CheckStatementAccess(ctx, columnsUser); err != nil {
+		t.Fatal(err)
+	}
+	_, err := readStatement(svc, []byte("PK\x03\x04zip"))
 	requireCode(t, err, errs.CodeTransactionStatementUnsupported)
-	if limiter.reserved != 0 {
-		t.Fatalf("unsupported bytes reserved %d", limiter.reserved)
+	if limiter.reserved != 1 {
+		t.Fatalf("unsupported upload: reserved %d, want 1", limiter.reserved)
 	}
 }
+
+func TestCheckStatementAccess_ABurstCannotPassTheLimit(t *testing.T) {
+	limiter := ratelimit.New(ratelimit.Config{Limits: map[string]int{apptransaction.RateScopeImportStatement: 3}}, statementClock{})
+	svc := statementService(&statementCompleter{}, apptransaction.AIFactsInfo{}, limiter)
+	var passed atomic.Int32
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(func() {
+			if svc.CheckStatementAccess(context.Background(), columnsUser) == nil {
+				passed.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if passed.Load() != 3 {
+		t.Fatalf("%d simultaneous requests passed the gate, want the limit of 3", passed.Load())
+	}
+}
+
+type statementClock struct{}
+
+func (statementClock) Now() time.Time { return time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC) }
 
 func TestReadStatement_NoRows(t *testing.T) {
 	for name, c := range map[string]*statementCompleter{

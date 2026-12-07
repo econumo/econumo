@@ -105,8 +105,10 @@ func DetectStatementKind(data []byte) (kind, mime string, ok bool) {
 }
 
 // CheckStatementAccess is the gate the handler runs before it reads the
-// upload, so a refused caller never costs a transfer. It only asks the rate
-// limit; ReadStatement takes the slot once the upload proved readable.
+// upload, so a refused caller never costs a transfer. It takes the caller's
+// rate-limit slot here, in one step with the check (Reserve), so neither an
+// upload that turns out unreadable nor a burst of simultaneous requests gets
+// past the limit; an opted-out caller is refused before and reserves nothing.
 func (s *Service) CheckStatementAccess(ctx context.Context, userID vo.Id) error {
 	if s.statementAI == nil || s.statementFacts == nil {
 		reqctx.AddLogAttr(ctx, "outcome", "no_ai")
@@ -122,7 +124,11 @@ func (s *Service) CheckStatementAccess(ctx context.Context, userID vo.Id) error 
 		return errStatementUnavailable
 	}
 	if s.statementLimiter != nil {
-		if err := s.statementLimiter.Allow(ctx, RateScopeImportStatement, userID.String()); err != nil {
+		err := s.statementLimiter.Allow(ctx, RateScopeImportStatement, userID.String())
+		if err == nil {
+			err = s.statementLimiter.Reserve(RateScopeImportStatement, userID.String())
+		}
+		if err != nil {
 			reqctx.AddLogAttr(ctx, "outcome", "rate_limited")
 			return err
 		}
@@ -130,8 +136,9 @@ func (s *Service) CheckStatementAccess(ctx context.Context, userID vo.Id) error 
 	return nil
 }
 
-// ReadStatement turns a statement file into rows through the AI. Only the
-// language and the file go out. Every error is fixed text: neither the file,
+// ReadStatement turns a statement file into rows through the AI, after
+// CheckStatementAccess took the caller's slot. Only the language and the file
+// go out. Every error is fixed text: neither the file,
 // the reply nor a provider message can reach an error or a log.
 func (s *Service) ReadStatement(ctx context.Context, userID vo.Id, req model.ReadStatementRequest) (*model.ReadStatementResult, error) {
 	if s.statementAI == nil || s.statementFacts == nil {
@@ -176,13 +183,6 @@ func (s *Service) ReadStatement(ctx context.Context, userID vo.Id, req model.Rea
 		parts = append(parts, ai.Part{ImageURL: "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(req.Data)})
 	default:
 		parts = append(parts, ai.Part{Text: string(req.Data)})
-	}
-
-	if s.statementLimiter != nil {
-		if err := s.statementLimiter.Reserve(RateScopeImportStatement, userID.String()); err != nil {
-			reqctx.AddLogAttr(ctx, "outcome", "rate_limited")
-			return nil, err
-		}
 	}
 
 	callCtx, cancel := context.WithTimeout(ctx, readStatementTimeout)
