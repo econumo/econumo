@@ -15,7 +15,9 @@ var (
 	decimalNumber  = regexp.MustCompile(`\p{Nd}[\p{Nd}.,]*[.,]\p{Nd}+`)
 	longDigitRun   = regexp.MustCompile(`\p{Nd}{4,}`)
 	cjkDate        = regexp.MustCompile(`\p{Nd}{2,4}\s*年|\p{Nd}{1,2}\s*月(?:\s*\p{Nd}{1,2}\s*[日号])?|\p{Nd}{1,2}\s*[日号]`)
-	numberToken    = regexp.MustCompile(`(?i)^[#№(]?\p{Nd}+(?:st|nd|rd|th|er|e|º|ª)?[.,:;)]?$`)
+	// a word that is only a number: signed or not, with decimals, an ordinal
+	// ending, or a day and month without a year ("12/06", "06.12")
+	numberToken    = regexp.MustCompile(`(?i)^[#№(+\-−]?(?:\p{Nd}+(?:[.,]\p{Nd}+)*(?:st|nd|rd|th|er|e|º|ª)?|\p{Nd}{1,2}[-./]\p{Nd}{1,2})[.,:;)]?$`)
 	currencyAmount = regexp.MustCompile(`(?i)\p{Sc}\s*` + amountNumber + `|` + amountNumber + `\s*\p{Sc}|\b(?:` + currencyCodes + `)\s*` + amountNumber + `|` + amountNumber + `\s*(?:` + currencyCodes + `)\b`)
 )
 
@@ -62,8 +64,8 @@ func merchantText(s string) string {
 	return s
 }
 
-// dropNumbersAndDates removes every word that is only a number ("50", "#12",
-// "6th", "26.") and every month name next to one ("Nov 26", "6 декабря",
+// dropNumbersAndDates removes every word that is only a number ("50", "-12.50",
+// "#12", "6th", "26.", "12/06") and every month name next to one ("Nov 26", "6 декабря",
 // "December 6, 2026"): an amount or a date never reaches the AI, even without
 // a currency or a year next to it.
 func dropNumbersAndDates(s string) string {
