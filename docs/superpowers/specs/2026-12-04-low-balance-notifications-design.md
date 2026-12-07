@@ -564,7 +564,9 @@ the list is the Inbox plus at most one external channel (the installation's
     `checking` is true while a token is configured but the bot is not known yet
     (`getMe` has not answered) or `getUpdates` answers 409: `available` is then
     false and `reconnectNeeded` is not computed, so the SPA polls every 10 s
-    until `checking` clears.
+    until `checking` clears. Otherwise the open Settings page refetches every
+    30 s (faster while a link or pairing is under way), so a bot change or a
+    newly configured bot shows without a reload.
   - An external channel is listed when the installation offers it (its
     provider is configured, even while `checking`) or the user still has a
     stored destination of it (so it can be disconnected); otherwise it is
