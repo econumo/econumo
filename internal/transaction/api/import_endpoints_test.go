@@ -1069,3 +1069,31 @@ func TestImport_RowRedirectedByIdDropsTheOverridesOfTheDefaultAccount(t *testing
 		t.Fatalf("default-account row = %+v, want the overrides", own)
 	}
 }
+
+func TestImport_RowRedirectedByIdDropsThePayeeAndTagOverridesOfTheDefaultAccount(t *testing.T) {
+	h := newHarness(t)
+	h.shareAccount(t, roleUser, true)
+	f := fixture.New(t, &dbtest.DB{Raw: h.db, Engine: "sqlite", TX: backend.NewTxManager(h.db)}).WithCrypto(testDataSalt)
+	payeeID := f.Payee(fixture.Payee{UserID: seedUserID, Name: "Corner Shop"})
+	tagID := f.Tag(fixture.Tag{UserID: seedUserID, Name: "Trip"})
+	tok := h.token(t)
+	csv := "Date,Amount,AcctId\n2024-03-01,-10," + sharedAcctID + "\n2024-03-02,-20,\n"
+	status, env := h.doImport(t, tok, csv, accountIDMapping, map[string]string{
+		"accountId": accountID, "payeeId": payeeID, "tagId": tagID,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("status=%d; body=%s", status, env.raw)
+	}
+	res := mustUnmarshal[importResult](t, env.Data)
+	if res.Imported != 2 || res.Skipped != 0 {
+		t.Fatalf("imported=%d skipped=%d errors=%v", res.Imported, res.Skipped, res.Errors)
+	}
+	shared := h.importedItems(t, tok, sharedAcctID)
+	if len(shared) != 1 || shared[0].PayeeID != nil || shared[0].TagID != nil {
+		t.Fatalf("redirected row = %+v, want no payee or tag of the default account's owner", shared)
+	}
+	own := h.importedItems(t, tok, accountID)
+	if len(own) != 1 || own[0].PayeeID == nil || *own[0].PayeeID != payeeID || own[0].TagID == nil || *own[0].TagID != tagID {
+		t.Fatalf("default-account row = %+v, want the payee and tag overrides", own)
+	}
+}
