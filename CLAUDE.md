@@ -224,7 +224,8 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
 - **CSV import** (`web/src/features/csvImport`, spec `2026-11-16-csv-import-wizard-design.md`):
   the step wizard behind Getting started's Import step and Settings → Data; `prepareRows` builds
   both the preview and the upload. With AI on it also reads a PDF, photo or text statement
-  (spec `2026-12-01-statement-file-import-design.md`) after a per-file consent dialog.
+  (spec `2026-12-01-statement-file-import-design.md`) after a per-file consent dialog. The mapping also takes `categoryId`, `payeeId`, `tagId` and
+  `labelIds` keys, which carry `classify-rows`' answers into the upload.
 - **Analytics** (`web/src/lib/analytics.ts`, the only file naming the vendor): identified
   only (nothing is sent without a session), hashed user id, synthetic `$host` so a
   self-hosted hostname never appears in a payload. Gated by the per-user `analytics` option
@@ -568,7 +569,9 @@ surface.
 Two kinds of call, each with its own model (`model=` chat, `decision_model=` decisions, via
 OpenRouter). **Chat** (completions): step 1 of the import job (rule suggestions and automatic
 category/payee assignment), `suggest-match-text`, the CSV import wizard's
-`suggest-import-columns` and `read-statement`. **Decisions** (`/api/alpha/decisions`, one yes/no or pick-one answer
+`suggest-import-columns`, `read-statement` and `import/classify-rows` (rules plus AI category/payee
+for the rows of a file import; Auto-categorize also covers file imports, and the `ai` and
+`ai_suggest_fill` options gate it as they gate the import job). **Decisions** (`/api/alpha/decisions`, one yes/no or pick-one answer
 per question with a confidence): onboarding savings detection (one 0-1 yes/no probability per
 account, threshold 0.5), icon suggestions while typing plus the onboarding/import icon review
 (one choice per item over the 255-icon catalogue, described in `icons/descriptions.json`,
@@ -578,7 +581,8 @@ files in the top-level `prompts/`; reply schemas live in `internal/{imports,onbo
 and `internal/transaction/suggest_columns.go`.
 
 - **Data allowlist, every prompt**: category names and types; payee, tag, label, envelope and
-  account names; currency codes; language; timezone; a transaction's type and the bank's payee text;
+  account names; currency codes; language; timezone; a transaction's type and the bank's payee text (for file imports, the row's merchant text from
+  `classify-rows`, sanitized by `merchantText`: amounts, emails, dates and long digit runs removed);
   opaque per-request keys (`a1`, `c1`, `p1`); CSV column header names and browser-computed
   column types (accepted exception, decided 2026-11-27: with no header row, first-row cells may
   reach the AI when they read as neither dates nor numbers; the content check in

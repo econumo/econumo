@@ -6682,6 +6682,87 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/import/classify-rows": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Answers, for each row, whether the account owner's import rules skip it and which category, payee, tag and labels they or (when the caller opted in and AI is on) the AI assign. POST because the rows travel in the body. Sends only the sanitized merchant text, type and the owner's names to the AI provider; AI never fails the request: data.aiSkipped says why it was not used.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Import"
+                ],
+                "summary": "Classify the rows of a file import",
+                "parameters": [
+                    {
+                        "description": "Rows and options",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.ClassifyRowsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.ClassifyRowsResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/import/create-rule": {
             "post": {
                 "security": [
@@ -16317,6 +16398,137 @@ const docTemplate = `{
             "properties": {
                 "accessUrl": {
                     "type": "string"
+                }
+            }
+        },
+        "model.ClassifyEntity": {
+            "type": "object",
+            "properties": {
+                "by": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isNew": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ClassifyOptions": {
+            "type": "object",
+            "properties": {
+                "aiCategories": {
+                    "type": "boolean"
+                },
+                "aiPayees": {
+                    "type": "boolean"
+                },
+                "newCategories": {
+                    "type": "boolean"
+                },
+                "newPayees": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "model.ClassifyRef": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ClassifyRowInput": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string"
+                },
+                "payee": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ClassifyRowResult": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "$ref": "#/definitions/model.ClassifyEntity"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "labels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ClassifyRef"
+                    }
+                },
+                "payee": {
+                    "$ref": "#/definitions/model.ClassifyEntity"
+                },
+                "skip": {
+                    "type": "boolean"
+                },
+                "skipRuleId": {
+                    "type": "string"
+                },
+                "tag": {
+                    "$ref": "#/definitions/model.ClassifyRef"
+                }
+            }
+        },
+        "model.ClassifyRowsRequest": {
+            "type": "object",
+            "properties": {
+                "accountId": {
+                    "type": "string"
+                },
+                "options": {
+                    "$ref": "#/definitions/model.ClassifyOptions"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ClassifyRowInput"
+                    }
+                },
+                "runId": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ClassifyRowsResult": {
+            "type": "object",
+            "properties": {
+                "aiCapped": {
+                    "type": "integer"
+                },
+                "aiSkipped": {
+                    "type": "string"
+                },
+                "canCreate": {
+                    "type": "boolean"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ClassifyRowResult"
+                    }
                 }
             }
         },

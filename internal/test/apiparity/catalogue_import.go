@@ -360,4 +360,31 @@ func init() {
 				Body: map[string]any{"linkId": ImportLinkTxn2}},
 		}
 	}})
+
+	register(Scenario{Name: "import_classify_rows", Calls: func() []Call {
+		const (
+			path     = "/api/v1/import/classify-rows"
+			runID    = "0192b1e4-0000-7000-8000-00000000c020"
+			skipRule = "0192b1e4-0000-7000-8000-00000000c021"
+			payeeRul = "0192b1e4-0000-7000-8000-00000000c022"
+		)
+		rows := []map[string]any{
+			{"key": "r1", "type": "expense", "text": "Transfer to savings", "payee": nil},
+			{"key": "r2", "type": "expense", "text": "Corner shop", "payee": nil},
+			{"key": "r3", "type": "income", "text": "Unmatched", "payee": nil},
+		}
+		options := map[string]any{"aiCategories": false, "newCategories": false, "aiPayees": false, "newPayees": false}
+		return []Call{
+			{Label: "create-rule-skip", Method: "POST", Path: "/api/v1/import/create-rule", Auth: "owner",
+				Body: map[string]any{"id": skipRule, "action": "skip", "matchField": "external_payee", "matchType": "contains", "matchValue": "Transfer to savings"}},
+			{Label: "create-rule-payee", Method: "POST", Path: "/api/v1/import/create-rule", Auth: "owner",
+				Body: map[string]any{"id": payeeRul, "action": "classify", "matchField": "external_payee", "matchType": "contains", "matchValue": "Corner shop", "payeeId": PayeeShop}},
+			{Label: "classify-rows", Method: "POST", Path: path, Auth: "owner",
+				Body: map[string]any{"runId": runID, "options": options, "rows": rows}},
+			{Label: "err:classify-rows-invalid", Method: "POST", Path: path, Auth: "owner",
+				Body: map[string]any{"runId": "nope", "options": options, "rows": rows}},
+			{Label: "err:classify-rows-readonly", Method: "POST", Path: path, Auth: "readonly",
+				Body: map[string]any{"runId": runID, "options": options, "rows": rows}},
+		}
+	}})
 }
