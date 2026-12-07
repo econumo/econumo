@@ -46,8 +46,8 @@ into; it builds none of the registered-account tracking.
 ## Anti-goals
 
 - Anything visible changing for a user who never picks a kind: same warnings, same
-  wire values, same screens apart from the new field.
-- Breaking the frozen int `type` on the wire.
+  screens apart from the new field.
+- Removing the int `type` field from the wire (its value changes, see API).
 - Storing per-person facts (contribution room) on an account.
 
 ## Approaches considered
@@ -114,9 +114,14 @@ from inputs the account port provides; `WatchedAccount` gains `Kind` and `Limit`
 ### API
 
 - `get-account-list` and every account result: additive `kind` (string) and
-  `negativeLimit` (decimal string or `null`). The int `type` keeps coming from the
-  stored `accounts.type` column (old rows may hold 1 = cash); picking a kind never
-  rewrites it (builder's call, keeps the frozen wire value).
+  `negativeLimit` (decimal string or `null`).
+- The int `type` is retired (owner decision, 2026-12-07): the field stays on the wire
+  so strict parsers keep working, but is always `0`. The migration sets
+  `accounts.type = 0` on every row and new rows write 0 (column kept, no table
+  rebuild); `model.AccountType` and its constants go away, and the SPA's
+  `AccountType` DTO becomes a plain `type: number` marked deprecated. Nothing reads
+  it today. `upgradetest` lists the value change under `intended`. Create/update
+  ignore any `type` a client sends.
 - `create-account` and `update-account`: optional `kind` and `negativeLimit`.
   Absent `kind` on create = `none`; absent on update = unchanged (old clients keep
   working). Likewise an absent `negativeLimit` on update keeps the stored one and
