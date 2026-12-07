@@ -12,12 +12,14 @@ import { setRouter } from '@/app/routerRef'
 import { registerServiceWorker } from '@/lib/serviceWorker'
 import { listenForInstallPrompt } from '@/features/install/installPrompt'
 import { initAppLock } from '@/features/appLock/lockStore'
+import { installAppsSessionListener } from '@/features/apps/session'
 import { captureDesktopKey } from '@/lib/desktopKey'
 
 captureDesktopKey()
 registerServiceWorker()
 listenForInstallPrompt()
 
+installAppsSessionListener(queryClient)
 initAppLock()
 const router = createRouter()
 setRouter(router)

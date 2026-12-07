@@ -376,6 +376,34 @@ function signInWithLock(): void {
   writeConfig(testConfig({ userId: 'u1' }))
 }
 
+test('the storage handler itself disposes: a code pending across a session switch and back is never delivered', () => {
+  const settle: Array<(v: IssueAppCodeResultDto) => void> = []
+  vi.mocked(issueAppCode).mockImplementation(() => ({
+    then: (ok: (v: IssueAppCodeResultDto) => void) => { settle.push(ok) },
+  }) as unknown as Promise<IssueAppCodeResultDto>)
+  renderHost()
+  const post = spyPost()
+  fromFrame({ type: 'ready' })
+  fromFrame({ type: 'authorize', codeChallenge: C1 })
+  post.mockClear()
+  // The code lands synchronously between the switch and the switch back, before
+  // React re-renders: the frame is still mounted and the live token is t1 again,
+  // so only the handler's own dispose stops it.
+  act(() => {
+    localStorage.setItem('token', 't2')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'token', oldValue: 't1', newValue: 't2', storageArea: localStorage }))
+    localStorage.setItem('token', 't1')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'token', oldValue: 't2', newValue: 't1', storageArea: localStorage }))
+    expect(document.querySelector('iframe')).not.toBeNull()
+    for (const ok of settle) {
+      ok({ code: 'k' })
+    }
+  })
+  expect(post).not.toHaveBeenCalled()
+  expect(document.querySelector('iframe')).toBeNull()
+  expect(screen.getByText('You signed in or out in another tab.')).toBeInTheDocument()
+})
+
 test('with the app lock configured, a session change disposes the frame before the lock store reloads', async () => {
   signInWithLock()
   initAppLock()

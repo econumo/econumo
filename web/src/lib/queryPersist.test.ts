@@ -11,7 +11,7 @@ import { rememberedEmail } from './config'
 import { createKey, loadStoredKey } from './importCrypto'
 import { QUERY_CACHE_KEY, clearPersistedQueryCache, createPersistOptions } from './queryPersist'
 import { removeToken } from './storage'
-import { endAppsSession } from '@/features/apps/session'
+import { endAppsSession, installAppsSessionListener, uninstallAppsSessionListenerForTests } from '@/features/apps/session'
 import { STORE_TIMEOUT_MS, loadBuckets, putBuckets, putSnapshot, resetTransactionStoreForTests, storeBuster, tryLoadStored, type Bucket } from './transactionStore'
 
 function defaultRetry(): (failureCount: number, error: unknown) => boolean {
@@ -444,6 +444,28 @@ describe('the apps list in the persisted snapshot', () => {
 
     expect(roots(fromLocalStorage())).toEqual(['user'])
     await waitFor(async () => expect(roots((await tryLoadStored())?.snapshot as Stored | undefined)).toEqual(['user']))
+  })
+
+  it('a persist queued before another tab switched the session user writes no apps, with no frame mounted', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['apps'], apps)
+    queryClient.setQueryData(['user'], fixtureUser)
+    installAppsSessionListener(queryClient)
+    try {
+      const options = createPersistOptions({ throttleTime: 1000 })
+      await options.persister.persistClient(snapshotOf(options, queryClient))
+
+      window.dispatchEvent(new StorageEvent('storage', { key: 'sessionUserId', oldValue: 'u1', newValue: 'u2', storageArea: localStorage }))
+      expect(queryClient.getQueryCache().findAll({ queryKey: ['apps'] })).toEqual([])
+      vi.advanceTimersByTime(1500)
+      vi.useRealTimers()
+
+      expect(roots(fromLocalStorage())).toEqual(['user'])
+      await waitFor(async () => expect(roots((await tryLoadStored())?.snapshot as Stored | undefined)).toEqual(['user']))
+    } finally {
+      uninstallAppsSessionListenerForTests()
+    }
   })
 
   it('a persist queued under one user is not written with its apps after a switch to another', async () => {
