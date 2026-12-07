@@ -69,7 +69,7 @@ function recordRequests(answer: (req: ClassifyRowsRequestDto, n: number) => Prom
 }
 
 beforeEach(() => {
-  window.econumoConfig = { AI_ENABLED: true }
+  window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
   server.use(...coreHandlers({ accounts: [...fixtureAccounts, shared('s-user', 'user'), shared('s-admin', 'admin')] }))
 })
 
@@ -77,11 +77,11 @@ describe('useClassifyOffered', () => {
   it('offers nothing for accounts from a column, rules alone without AI', async () => {
     const column = answers({ account: { kind: 'column', column: 3, currencyColumn: null, currencyId: 'cur-usd', overrides: {}, currencies: {} } })
     const { result } = renderHook(() => useClassifyOffered(column), { wrapper: wrapper() })
-    await waitFor(() => expect(result.current).toEqual({ rules: false, ai: false, create: false }))
+    await waitFor(() => expect(result.current).toEqual({ rules: false, ai: false, payees: false, create: false }))
 
     window.econumoConfig = {}
     const { result: noAi } = renderHook(() => useClassifyOffered(answers()), { wrapper: wrapper() })
-    await waitFor(() => expect(noAi.current).toEqual({ rules: true, ai: false, create: true }))
+    await waitFor(() => expect(noAi.current).toEqual({ rules: true, ai: false, payees: false, create: true }))
   })
 
   it('asks no AI while the user is unknown, nor with Auto-categorize off', async () => {
@@ -92,7 +92,7 @@ describe('useClassifyOffered', () => {
       }),
     )
     const { result } = renderHook(() => useClassifyOffered(answers({ account: { kind: 'new', name: 'X', currencyId: 'cur-usd' } })), { wrapper: wrapper() })
-    expect(result.current).toEqual({ rules: true, ai: false, create: true })
+    expect(result.current).toEqual({ rules: true, ai: false, payees: false, create: true })
 
     server.use(
       http.get('*/api/v1/user/get-user-data', () =>
@@ -107,13 +107,13 @@ describe('useClassifyOffered', () => {
   it('creates nothing on an account shared with a user role, and does as its admin', async () => {
     let current = answers()
     const { result, rerender } = renderHook(() => useClassifyOffered(current), { wrapper: wrapper() })
-    await waitFor(() => expect(result.current).toEqual({ rules: true, ai: true, create: true }))
+    await waitFor(() => expect(result.current).toEqual({ rules: true, ai: true, payees: true, create: true }))
     current = answers({ account: { kind: 'existing', accountId: 's-user' } })
     rerender()
-    expect(result.current).toEqual({ rules: true, ai: true, create: false })
+    expect(result.current).toEqual({ rules: true, ai: true, payees: true, create: false })
     current = answers({ account: { kind: 'existing', accountId: 's-admin' } })
     rerender()
-    expect(result.current).toEqual({ rules: true, ai: true, create: true })
+    expect(result.current).toEqual({ rules: true, ai: true, payees: true, create: true })
   })
 })
 
@@ -152,7 +152,8 @@ describe('useClassify', () => {
     expect(hook.result.current.status).toBe('loading')
     await waitFor(() => expect(seen).toHaveLength(2))
     expect(seen[1].rows.map((r) => r.text)).toEqual(['a', 'b'])
-    expect(seen[1].runId).not.toBe(seen[0].runId)
+    // the same file, account and options: still the same run
+    expect(seen[1].runId).toBe(seen[0].runId)
 
     // the superseded answer lands late and is never applied
     act(() => releases[0]())
@@ -287,6 +288,77 @@ describe('useClassify', () => {
     expect(result.current.data?.byKey.get('0')?.category?.id).toBe('cat-Coffee')
     act(() => result.current.retry())
     await waitFor(() => expect(seen).toHaveLength(2))
+  })
+
+  it('payees are not offered to the AI without the decision model', async () => {
+    window.econumoConfig = { AI_ENABLED: true }
+    const { result } = renderHook(() => useClassifyOffered(answers()), { wrapper: wrapper() })
+    await waitFor(() => expect(result.current).toEqual({ rules: true, ai: true, payees: false, create: true }))
+  })
+
+  it('a fixed row is asked alone under the same run, the other rows keeping their answers', async () => {
+    let hold = false
+    const releases: (() => void)[] = []
+    const seen = recordRequests((req) => (hold ? new Promise((resolve) => releases.push(() => resolve(ok(resultOf(req))))) : ok(resultOf(req))))
+    const file = parseCsvText('Date,Amount,Details,Memo\n2026-01-02,-5.50,Coffee,a\n2026-01-03,100.00,Salary,b\n2026-01-04,,Rent,c\n')
+    const hook = render({ file })
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    expect(seen[0].rows.map((r) => r.text)).toEqual(['Coffee', 'Salary'])
+
+    hold = true
+    // row 3 of the file (line 4) gets its amount typed in
+    hook.update({ fixes: new Map([[4, { amount: '-700' }]]) })
+    await waitFor(() => expect(seen).toHaveLength(2))
+    expect(seen[1].rows.map((r) => r.text)).toEqual(['Rent'])
+    expect(seen[1].runId).toBe(seen[0].runId)
+    // pending: Import waits, but the answered rows keep showing their answers
+    expect(hook.result.current.status).toBe('loading')
+    expect(hook.result.current.data?.byKey.get('0')?.category?.name).toBe('Coffee')
+    expect(hook.result.current.overlay?.result?.byKey.get('1')?.category?.name).toBe('Salary')
+    act(() => releases[0]())
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    expect(hook.result.current.data?.byKey.get('2')?.category?.name).toBe('Rent')
+    expect(hook.result.current.data?.byKey.size).toBe(3)
+
+    // a changed row loses its old answer at once and only it is asked again
+    hook.update({ fixes: new Map([[4, { amount: '700' }]]) })
+    expect(hook.result.current.data?.byKey.has('2')).toBe(false)
+    await waitFor(() => expect(seen).toHaveLength(3))
+    expect(seen[2].rows).toEqual([{ key: '2', type: 'income', text: 'Rent', payee: null }])
+    act(() => releases[1]())
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    expect(seen.map((r) => r.runId)).toEqual([seen[0].runId, seen[0].runId, seen[0].runId])
+  })
+
+  it('leaving Check mid-run and coming back starts no new run', async () => {
+    let release: () => void = () => {}
+    const seen = recordRequests((req) => new Promise((resolve) => (release = () => resolve(ok(resultOf(req))))))
+    const hook = render()
+    await waitFor(() => expect(seen).toHaveLength(1))
+    hook.update({ paused: true })
+    hook.update({ paused: false })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(seen).toHaveLength(1)
+    act(() => release())
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(seen).toHaveLength(1)
+  })
+
+  it('reports progress for a request sent in chunks', async () => {
+    const lines = Array.from({ length: 501 }, (_, i) => `2026-01-02,-1.00,Shop ${i},m`).join('\n')
+    const file = parseCsvText(`Date,Amount,Details,Memo\n${lines}\n`)
+    const releases: (() => void)[] = []
+    recordRequests((req) => new Promise((resolve) => releases.push(() => resolve(ok(resultOf(req))))))
+    const hook = render({ file })
+    await waitFor(() => expect(releases).toHaveLength(1))
+    expect(hook.result.current.progress).toEqual({ done: 0, total: 2 })
+    act(() => releases[0]())
+    await waitFor(() => expect(hook.result.current.progress).toEqual({ done: 1, total: 2 }))
+    await waitFor(() => expect(releases).toHaveLength(2))
+    act(() => releases[1]())
+    await waitFor(() => expect(hook.result.current.status).toBe('done'))
+    expect(hook.result.current.progress).toBeUndefined()
   })
 
   it('asks nothing for accounts from a column', async () => {

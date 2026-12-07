@@ -5,8 +5,8 @@ import type { ClassifyRowsResultDto } from '@/api/dto/imports'
 import { useAccounts } from '@/features/accounts/queries'
 import { useUserData, userAiActive, userAiSuggestFill } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
-import { isAiEnabled } from '@/lib/config'
-import { classifyChunks, effectiveAi, mergeClassifications, type Classification, type ClassifyOffered } from './classify'
+import { isAiDecisionsEnabled, isAiEnabled } from '@/lib/config'
+import { classifyChunks, effectiveAi, mergeClassifications, splitChunks, type Classification, type ClassifyOffered } from './classify'
 import type { ParsedFile } from './parse'
 import type { ClassifyOverlay, RowFix, WizardAnswers } from './prepare'
 
@@ -15,7 +15,7 @@ import type { ClassifyOverlay, RowFix, WizardAnswers } from './prepare'
 export function useClassifyOffered(answers: WizardAnswers | null): ClassifyOffered {
   const online = useOnline()
   const offered = useOfferedOnline(answers)
-  return useMemo(() => (online ? offered : { ...offered, ai: false }), [online, offered])
+  return useMemo(() => (online ? offered : { ...offered, ai: false, payees: false }), [online, offered])
 }
 
 // what is offered with a connection: a classification asked online keeps its options while offline
@@ -32,12 +32,19 @@ function useOfferedOnline(answers: WizardAnswers | null): ClassifyOffered {
       target !== undefined &&
       (target.owner.id === user.id || target.sharedAccess.some((g) => g.user.id === user.id && g.isAccepted === 1 && g.role === 'admin'))
   }
-  return useMemo(() => ({ rules, ai, create }), [rules, ai, create])
+  // payees are matched by the decision model: without it the AI is not offered for them
+  const payees = ai && isAiDecisionsEnabled()
+  return useMemo(() => ({ rules, ai, payees, create }), [rules, ai, payees, create])
 }
 
 export interface ClassifyState {
   status: 'idle' | 'loading' | 'done' | 'failed'
+  /** the answers for the rows as they are now; while rows added or changed are pending, the others' */
   data?: Classification
+  /** the run the answers come from: one per file, account and options, until Retry */
+  runId?: string
+  /** a request sent in several chunks: how many came back of how many */
+  progress?: { done: number; total: number }
   /** asks again, as a new run */
   retry: () => void
   offered: ClassifyOffered
@@ -46,12 +53,18 @@ export interface ClassifyState {
 }
 
 // `file`: a file picked again is a new read, asked anew even with the same rows (the rules may have changed meanwhile)
-type Settled = { file: ParsedFile; key: string; attempt: number; status: 'done' | 'failed'; data?: Classification }
+type Base = { file: ParsedFile; key: string; attempt: number }
+const sameBase = (a: Base | null, b: Base | null): boolean => a !== null && b !== null && a.file === b.file && a.key === b.key && a.attempt === b.attempt
+// `inputs`: each answered row's input as sent, by key
+type Answered = Base & { runId: string; inputs: ReadonlyMap<string, string>; data: Classification }
+type InFlight = Base & { controller: AbortController; sent: ReadonlyMap<string, string>; done: number; total: number }
 
-/** The rules' and the AI's answers for the file's rows, asked again only when what the server
-    reads changes. One run sends its chunks one after another under one runId; a run whose inputs
-    changed is stopped and its answers never land. `paused` asks nothing new but keeps an answer
-    that still matches the inputs, and lets a run already sent for them finish. */
+/** The rules' and the AI's answers for the file's rows, asked only for rows without an answer.
+    A run (one runId) lasts while the file, the account and the options stay, until Retry; a row
+    added or changed later (a fixed row) is asked alone under the same run and its answer merged,
+    the other rows keeping theirs. Chunks go one after another; a request whose rows changed or
+    whose run ended is stopped and its answers never land. `paused` asks nothing new but keeps
+    the answers that still match the rows, and lets a request already sent finish. */
 export function useClassify(
   file: ParsedFile | null,
   answers: WizardAnswers | null,
@@ -71,17 +84,21 @@ export function useClassify(
     () => (file && answers && !waiting ? classifyChunks(file, answers, fixes, offered) : []),
     [file, answers, fixes, offered, waiting],
   )
-  const key = useMemo(
-    () => (chunks.length === 0 ? '' : JSON.stringify([chunks[0].accountId, chunks[0].options, chunks.flatMap((chunk) => chunk.rows)])),
-    [chunks],
-  )
+  const baseKey = chunks.length === 0 ? '' : JSON.stringify([chunks[0].accountId, chunks[0].options])
+  const rows = useMemo(() => chunks.flatMap((chunk) => chunk.rows), [chunks])
+  const inputs = useMemo(() => new Map(rows.map((row) => [row.key, JSON.stringify(row)])), [rows])
   const [attempt, setAttempt] = useState(0)
-  const [settled, setSettled] = useState<Settled | null>(null)
-  const chunksRef = useRef(chunks)
-  chunksRef.current = chunks
-  const settledRef = useRef(settled)
-  settledRef.current = settled
-  const running = useRef<{ file: ParsedFile; key: string; attempt: number; controller: AbortController } | null>(null)
+  const base = useMemo<Base | null>(() => (file && baseKey !== '' ? { file, key: baseKey, attempt } : null), [file, baseKey, attempt])
+  const [answered, setAnswered] = useState<Answered | null>(null)
+  const [failure, setFailure] = useState<(Base & { delta: string }) | null>(null)
+  const [inFlight, setInFlight] = useState<InFlight | null>(null)
+  const ans = sameBase(answered, base) ? answered : null
+  const pending = useMemo(() => rows.filter((row) => ans?.inputs.get(row.key) !== inputs.get(row.key)), [rows, inputs, ans])
+  const delta = useMemo(() => JSON.stringify(pending), [pending])
+  const latest = useRef({ base, pending, inputs, chunks, delta, failure })
+  latest.current = { base, pending, inputs, chunks, delta, failure }
+  const running = useRef<InFlight | null>(null)
+  const runIdOf = useRef<(Base & { runId: string }) | null>(null)
 
   useEffect(
     () => () => {
@@ -92,43 +109,68 @@ export function useClassify(
   )
 
   useEffect(() => {
-    const matches = (run: { file: ParsedFile; key: string; attempt: number } | null) => run !== null && run.file === file && run.key === key && run.attempt === attempt
-    if (running.current && !matches(running.current)) {
-      running.current.controller.abort()
+    const now = latest.current
+    const run = running.current
+    // a request for another run, or for rows that changed since, is stale
+    if (run && (!sameBase(run, now.base) || [...run.sent].some(([key, input]) => now.inputs.get(key) !== input))) {
+      run.controller.abort()
       running.current = null
+      setInFlight(null)
     }
-    if (key === '' || file === null || paused) return
-    // inputs that went away and came back unchanged (Check left and opened again) keep their answer
-    if (matches(settledRef.current) || running.current) return
+    const target = now.base
+    if (target === null || paused || now.pending.length === 0 || running.current) return
+    if (sameBase(now.failure, target) && now.failure?.delta === now.delta) return
+    const runId = sameBase(runIdOf.current, target) && runIdOf.current ? runIdOf.current.runId : uuidv7()
+    runIdOf.current = { ...target, runId }
+    const sent = new Map(now.pending.map((row) => [row.key, now.inputs.get(row.key) ?? '']))
+    const requests = splitChunks({ accountId: now.chunks[0].accountId, runId, options: now.chunks[0].options }, now.pending)
     const controller = new AbortController()
-    const runId = uuidv7()
-    running.current = { file, key, attempt, controller }
-    const run = async () => {
+    const flight: InFlight = { ...target, controller, sent, done: 0, total: requests.length }
+    running.current = flight
+    setInFlight(flight)
+    const sentDelta = now.delta
+    const go = async () => {
       const results: ClassifyRowsResultDto[] = []
       try {
-        for (const chunk of chunksRef.current) {
-          results.push(await classifyRows({ ...chunk, runId }, { signal: controller.signal }))
+        for (const request of requests) {
+          results.push(await classifyRows(request, { signal: controller.signal }))
           if (controller.signal.aborted) return
+          setInFlight((cur) => (cur?.controller === controller ? { ...cur, done: results.length } : cur))
         }
       } catch {
-        if (!controller.signal.aborted) setSettled({ file, key, attempt, status: 'failed' })
+        if (!controller.signal.aborted) setFailure({ ...target, delta: sentDelta })
         return
       } finally {
         if (running.current?.controller === controller) running.current = null
+        setInFlight((cur) => (cur?.controller === controller ? null : cur))
       }
-      setSettled({ file, key, attempt, status: 'done', data: mergeClassifications(results) })
+      setAnswered((prev) => {
+        const earlier = sameBase(prev, target) ? prev : null
+        return { ...target, runId, inputs: new Map([...(earlier?.inputs ?? []), ...sent]), data: mergeClassifications(results, earlier?.data) }
+      })
     }
-    void run()
-  }, [file, key, attempt, paused])
+    void go()
+  }, [base, delta, paused])
 
   const retry = useMemo(() => () => setAttempt((n) => n + 1), [])
-  const current = settled !== null && settled.file === file && settled.key === key && settled.attempt === attempt ? settled : null
-  const status: ClassifyState['status'] =
-    waiting && offered.rules && !paused ? 'loading' : key === '' ? 'idle' : (current?.status ?? (paused ? 'idle' : 'loading'))
-  const data = key === '' ? undefined : current?.data
+  const data = useMemo(() => {
+    if (!ans) return undefined
+    const byKey = new Map([...ans.data.byKey].filter(([key]) => inputs.has(key) && ans.inputs.get(key) === inputs.get(key)))
+    if (byKey.size === 0) return undefined
+    return byKey.size === ans.data.byKey.size ? ans.data : { ...ans.data, byKey }
+  }, [ans, inputs])
+  const flying = inFlight !== null && sameBase(inFlight, base) ? inFlight : null
+  let status: ClassifyState['status']
+  if (waiting && offered.rules && !paused) status = 'loading'
+  else if (base === null) status = 'idle'
+  else if (pending.length === 0) status = 'done'
+  else if (sameBase(failure, base) && failure?.delta === delta) status = 'failed'
+  else if (flying) status = 'loading'
+  else status = paused ? 'idle' : 'loading'
+  const progress = flying && flying.total > 1 ? { done: flying.done, total: flying.total } : undefined
   const overlay = useMemo(
     () => (answers && offered.rules ? { ai: effectiveAi(answers, offered), result: data } : undefined),
     [answers, offered, data],
   )
-  return { status, data, retry, offered, overlay }
+  return { status, data, runId: ans?.runId, progress, retry, offered, overlay }
 }

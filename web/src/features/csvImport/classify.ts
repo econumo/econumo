@@ -8,6 +8,8 @@ import { classifyKey, isBlankRow, prepareRows, type AiChoices, type PreparedRow,
 export interface ClassifyOffered {
   rules: boolean
   ai: boolean
+  /** payees can be matched by the AI: it needs the server's decision model as well */
+  payees: boolean
   create: boolean
 }
 
@@ -35,7 +37,7 @@ export const aiAvailable = (answers: WizardAnswers, offered: ClassifyOffered) =>
 export function effectiveAi(answers: WizardAnswers, offered: ClassifyOffered): AiChoices {
   const ai = aiAvailable(answers, offered)
   const categories = ai && answers.extras.category === null && answers.ai.categories
-  const payees = ai && answers.ai.payees
+  const payees = ai && offered.payees && answers.ai.payees
   return {
     categories,
     newCategories: categories && offered.create && answers.ai.newCategories,
@@ -71,13 +73,19 @@ export function classifyChunks(
     if (text === '' && payee === null) return
     inputs.push({ key: classifyKey(indices[k]), type: isNegative(row.amount) ? 'expense' : 'income', text, payee })
   })
-  if (inputs.length === 0) return []
+  return splitChunks(
+    {
+      accountId: answers.account.kind === 'existing' ? answers.account.accountId : null,
+      runId: '',
+      options: { aiCategories: ai.categories, newCategories: ai.newCategories, aiPayees: ai.payees, newPayees: ai.newPayees },
+    },
+    inputs,
+  )
+}
 
-  const base = {
-    accountId: answers.account.kind === 'existing' ? answers.account.accountId : null,
-    runId: '',
-    options: { aiCategories: ai.categories, newCategories: ai.newCategories, aiPayees: ai.payees, newPayees: ai.newPayees },
-  }
+/** rows split into requests within the server's per-request limits, all on one base */
+export function splitChunks(base: Omit<ClassifyRowsRequestDto, 'rows'>, inputs: ClassifyRowInputDto[]): ClassifyRowsRequestDto[] {
+  if (inputs.length === 0) return []
   // the empty rows array's "[]" stands in for the brackets every chunk has
   const baseSize = encodedSize({ ...base, runId: RUN_ID_PLACEHOLDER, rows: [] })
   const chunks: ClassifyRowsRequestDto[] = []
@@ -100,16 +108,17 @@ export function classifyChunks(
 
 const SKIPPED_ORDER: ClassifyAiSkipped[] = ['failed', 'limited', 'off']
 
-/** one classification of a file sent in chunks: the AI counts as skipped for the whole file by
-    the worst reason any chunk gave */
-export function mergeClassifications(results: ClassifyRowsResultDto[]): Classification {
-  const byKey = new Map<string, ClassifyRowResultDto>()
+/** one classification of a file sent in chunks (added to `earlier`, the answers its run already
+    has): the AI counts as skipped for the whole file by the worst reason any chunk gave */
+export function mergeClassifications(results: ClassifyRowsResultDto[], earlier?: Classification): Classification {
+  const byKey = new Map(earlier?.byKey)
   for (const result of results) for (const row of result.rows) byKey.set(row.key, { ...row, labels: row.labels ?? [] })
+  const skipped = [earlier?.aiSkipped, ...results.map((r) => r.aiSkipped)]
   return {
     byKey,
-    aiSkipped: SKIPPED_ORDER.find((reason) => results.some((r) => r.aiSkipped === reason)) ?? '',
-    aiCapped: results.reduce((sum, r) => sum + r.aiCapped, 0),
-    canCreate: results.length > 0 && results.every((r) => r.canCreate),
+    aiSkipped: SKIPPED_ORDER.find((reason) => skipped.includes(reason)) ?? '',
+    aiCapped: results.reduce((sum, r) => sum + r.aiCapped, earlier?.aiCapped ?? 0),
+    canCreate: results.every((r) => r.canCreate) && (earlier ? earlier.canCreate : results.length > 0),
   }
 }
 

@@ -16,7 +16,7 @@ function answers(overrides: Partial<WizardAnswers> = {}): WizardAnswers {
   }
 }
 
-const all: ClassifyOffered = { rules: true, ai: true, create: true }
+const all: ClassifyOffered = { rules: true, ai: true, payees: true, create: true }
 const noFixes = new Map<number, RowFix>()
 
 describe('classifyChunks', () => {
@@ -75,6 +75,8 @@ describe('classifyChunks', () => {
     expect(options(asked, all)).toEqual({ aiCategories: true, newCategories: true, aiPayees: true, newPayees: true })
     expect(options(asked, { ...all, create: false })).toEqual({ aiCategories: true, newCategories: false, aiPayees: true, newPayees: false })
     expect(options(asked, { ...all, ai: false })).toEqual({ aiCategories: false, newCategories: false, aiPayees: false, newPayees: false })
+    // no decision model: the payees are not matched, the categories still are
+    expect(options(asked, { ...all, payees: false })).toEqual({ aiCategories: true, newCategories: true, aiPayees: false, newPayees: false })
     // a category column is used as it is: nothing to ask about categories
     const withCategory = { ...asked, extras: { ...asked.extras, category: 3 } }
     expect(options(withCategory, all)).toEqual({ aiCategories: false, newCategories: false, aiPayees: true, newPayees: true })
@@ -91,7 +93,7 @@ describe('classifyChunks', () => {
   it('asks nothing for accounts from a column, nor without an account', () => {
     const file = parseCsvText('Date,Amount,Details,Acc\n2026-01-02,-5.50,Coffee,Cash\n')
     const column = answers({ account: { kind: 'column', column: 3, currencyColumn: null, currencyId: 'c', overrides: {}, currencies: {} } })
-    expect(classifyChunks(file, column, noFixes, { rules: false, ai: true, create: true })).toEqual([])
+    expect(classifyChunks(file, column, noFixes, { rules: false, ai: true, payees: true, create: true })).toEqual([])
     expect(classifyChunks(file, answers({ account: null }), noFixes, all)).toEqual([])
   })
 

@@ -31,6 +31,11 @@ function withAi(roles: Record<string, string>) {
   window.econumoConfig = { AI_ENABLED: true }
   server.use(http.get('*/api/v1/transaction/suggest-import-columns', () => HttpResponse.json({ success: true, message: '', data: { roles } })))
 }
+// payees are matched by the decision model: AI payee matching needs it too
+function withAiDecisions(roles: Record<string, string>) {
+  withAi(roles)
+  window.econumoConfig = { ...window.econumoConfig, AI_DECISIONS_ENABLED: true }
+}
 const BANK_ROLES = { date: 'Booking date', amount: 'Amount', description: 'Details' }
 
 function renderWizard(props: { initialFile?: File; onClose?: () => void; client?: QueryClient } = {}) {
@@ -1397,7 +1402,7 @@ describe('rules and AI', () => {
   })
 
   it('the metric counts what Check applies, once per landed answer', async () => {
-    withAi(BANK_ROLES)
+    withAiDecisions(BANK_ROLES)
     onClassify((req) => answerRows(req, { Coffee: rule('Food'), Salary: { payee: { id: 'p1', name: 'Acme', by: 'ai', isNew: false } } }))
     renderWizard({ initialFile: csv(BANK) })
     const user = userEvent.setup()
@@ -1432,7 +1437,7 @@ describe('rules and AI', () => {
   })
 
   it('choosing AI for categories asks for it, and says so in the step list', async () => {
-    withAi(BANK_ROLES)
+    withAiDecisions(BANK_ROLES)
     const seen = onClassify((req) => answerRows(req))
     renderWizard({ initialFile: csv(BANK) })
     const user = userEvent.setup()

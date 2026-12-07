@@ -27,7 +27,7 @@ import { StatementConsent } from './StatementConsent'
 import { useStatementRead } from './useStatementRead'
 import { useStatementsOffered } from './useStatementsOffered'
 import { buildUpload, countsAsFailed, prepareRows, pruneFixes, type RowFix, type StepId, type WizardAnswers } from './prepare'
-import { countBucket, filledCounts, type Classification } from './classify'
+import { countBucket, filledCounts } from './classify'
 import { useClassify } from './useClassify'
 import { newAccountIconSuggester } from '@/features/iconSuggestion/newAccount'
 import { ensureAccounts, mergeRetry, runChunks, type ImportResult } from './upload'
@@ -303,11 +303,12 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     () => (loaded && answers && classify.overlay ? prepareRows(loaded.file, answers, fixes, classify.overlay) : fileRows),
     [loaded, answers, fixes, classify.overlay, fileRows],
   )
-  const tracked = useRef<Classification | undefined>(undefined)
+  // once per run, on its first full answer: a fixed row asked later is not a new classification
+  const tracked = useRef<string | undefined>(undefined)
   useEffect(() => {
     const data = classify.data
-    if (!data || tracked.current === data) return
-    tracked.current = data
+    if (!data || classify.status !== 'done' || tracked.current === classify.runId) return
+    tracked.current = classify.runId
     const counts = filledCounts(rows)
     const asked = classify.overlay !== undefined && (classify.overlay.ai.categories || classify.overlay.ai.payees)
     trackEvent(METRICS.TRANSACTION_IMPORT_CLASSIFY, {
@@ -316,7 +317,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
       rulesCount: countBucket(counts.rules),
       aiCount: countBucket(counts.ai),
     })
-  }, [classify.data, classify.overlay, rows])
+  }, [classify.data, classify.status, classify.runId, classify.overlay, rows])
   const steps = visibleSteps(answers, loaded?.profiles ?? [], step)
   const position = steps.indexOf(step)
   const listed = steps.filter((s): s is Exclude<StepId, 'file'> => s !== 'file')
@@ -499,7 +500,8 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
             : stepSummary(id, {
                 answers: state.answers,
                 rows: id === 'preview' ? rows : fileRows,
-                ai: classify.overlay?.ai,
+                // the server not using the AI for this account: the step list says nothing of it
+                ai: classify.data?.aiSkipped === 'off' ? undefined : classify.overlay?.ai,
                 account: (accountId) => {
                   const found = allAccounts.find((a) => a.id === accountId)
                   return found ? { name: found.name, code: found.currency.code } : null
