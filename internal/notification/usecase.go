@@ -1,13 +1,15 @@
 // Package notification warns a user before an upcoming payment would take an
-// account below zero, in the Inbox and over Telegram.
+// account below zero, in the Inbox, over Telegram and as web push.
 package notification
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"slices"
 	"sync"
 
 	"github.com/econumo/econumo/internal/infra/telegram"
+	"github.com/econumo/econumo/internal/infra/webpush"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/port"
 )
@@ -32,6 +34,11 @@ type Deps struct {
 	TelegramAvailable bool
 	// TelegramClient is nil when no token is configured.
 	TelegramClient telegram.Client
+	// WebPush and WebPushKey are nil when no VAPID key is configured.
+	WebPush    webpush.Client
+	WebPushKey *ecdsa.PrivateKey
+	// Desktop: the desktop app, which never offers web push.
+	Desktop bool
 	// Background runs work the request does not wait for; nil = a goroutine.
 	Background func(func())
 	// AppURL is ECONUMO_URL; messages link to its Inbox when it is set.
@@ -89,6 +96,9 @@ func NewService(d Deps) *Service {
 	s.linkers = map[string]channelLinker{model.ProviderTelegram: telegramLinker{s}}
 	if d.TelegramClient != nil {
 		s.senders[model.ProviderTelegram] = newTelegramSender(d.TelegramClient, s.currentBot)
+	}
+	if d.WebPush != nil && d.WebPushKey != nil && !d.Desktop {
+		s.senders[model.ProviderWebPush] = newWebpushSender(d.WebPush, d.WebPushKey)
 	}
 	if s.background == nil {
 		s.background = func(f func()) { go f() }

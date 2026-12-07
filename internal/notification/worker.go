@@ -71,6 +71,9 @@ func (w *Worker) SetCheckInterval(d time.Duration) {
 
 func (w *Worker) PollsTelegram() bool { return w.poller != nil }
 
+// Providers are the senders the worker runs a dispatch loop for.
+func (w *Worker) Providers() []string { return w.svc.Providers() }
+
 // Start runs the worker in the background; the returned channel closes once
 // every loop has stopped after ctx is done, so the caller can close the
 // database only after that.

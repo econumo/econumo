@@ -3189,6 +3189,9 @@
         "dec": "dic"
       }
     },
+    "push": {
+      "title": "Saldo basso"
+    },
     "settings": {
       "menu_item": "Notifiche",
       "title": "Notifiche",

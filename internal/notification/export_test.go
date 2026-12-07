@@ -46,3 +46,5 @@ func (s *Service) UseSenderForTest(snd Sender) {
 func (s *Service) AddSenderForTest(snd Sender) { s.senders[snd.Provider()] = snd }
 
 var NewTelegramSenderForTest = newTelegramSender
+
+var NewWebpushSenderForTest = newWebpushSender

@@ -3189,6 +3189,9 @@
         "dec": "12月"
       }
     },
+    "push": {
+      "title": "余额不足"
+    },
     "settings": {
       "menu_item": "通知",
       "title": "通知",

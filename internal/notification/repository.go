@@ -50,6 +50,13 @@ type DestinationRepository interface {
 	// instance or user), then inserts d, all in one transaction.
 	ConnectDestination(ctx context.Context, d model.Destination, displaced []vo.Id) error
 	RemoveDestination(ctx context.Context, id vo.Id) error
+	// UpdateDestinationData rewrites the data (and, with a label, the display
+	// name) of the destination from fn's answer to the stored row, as a
+	// compare-and-set retried a few times against a newer value. fn gets a
+	// zero value and corrupt=true for data that does not decode; write=false
+	// writes nothing. updated is false when the row is gone or nothing was
+	// written.
+	UpdateDestinationData(ctx context.Context, id vo.Id, fn func(d model.DestinationData, corrupt bool) (next model.DestinationData, label *string, write bool)) (updated bool, err error)
 	// PutVerification replaces the user's verification of the same provider
 	// and stage only.
 	PutVerification(ctx context.Context, v model.Verification) error

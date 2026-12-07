@@ -3189,6 +3189,9 @@
         "dec": "gru"
       }
     },
+    "push": {
+      "title": "Niskie saldo"
+    },
     "settings": {
       "menu_item": "Powiadomienia",
       "title": "Powiadomienia",

@@ -8,6 +8,7 @@ package server
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"database/sql"
 	"fmt"
 	"log/slog"
@@ -61,6 +62,7 @@ import (
 	"github.com/econumo/econumo/internal/infra/ratelimit"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/infra/telegram"
+	"github.com/econumo/econumo/internal/infra/webpush"
 	applabel "github.com/econumo/econumo/internal/label"
 	handlerlabel "github.com/econumo/econumo/internal/label/api"
 	labelmcp "github.com/econumo/econumo/internal/label/mcp"
@@ -158,6 +160,11 @@ type Seams struct {
 	// so tests can connect a chat without the network or the worker.
 	Telegram    telegram.Client
 	TelegramBot *telegram.Bot
+	// WebPush replaces the push client (nil = the real client when a VAPID
+	// key is configured, outside desktop mode) and WebPushKey the VAPID key
+	// (nil = the configured one).
+	WebPush    webpush.Client
+	WebPushKey *ecdsa.PrivateKey
 }
 
 type Workers struct {
@@ -638,6 +645,15 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if telegramClient == nil && cfg.Notify.Telegram() {
 		telegramClient = telegram.New(cfg.Notify.TelegramToken, nil, "")
 	}
+	webPushKey := seams.WebPushKey
+	if webPushKey == nil {
+		webPushKey = cfg.Notify.WebPushKey
+	}
+	webPushClient := seams.WebPush
+	// ECONUMO_URL is the VAPID subject; config requires it with a key.
+	if webPushClient == nil && cfg.Notify.WebPush() && !cfg.Desktop() && cfg.AppURL != "" {
+		webPushClient = webpush.New(webpush.NewSigner(cfg.Notify.WebPushKey, cfg.AppURL, clk.Now), clk.Now)
+	}
 	notificationNames := NewNotificationNames(payeeRepo, categoryRepo, accountRepo, accountSvc)
 	notificationSvc := appnotification.NewService(appnotification.Deps{
 		Repo:              notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
@@ -650,6 +666,9 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		Clock:             clk,
 		TelegramAvailable: telegramClient != nil,
 		TelegramClient:    telegramClient,
+		WebPush:           webPushClient,
+		WebPushKey:        webPushKey,
+		Desktop:           cfg.Desktop(),
 		AppURL:            cfg.AppURL,
 	})
 	if seams.TelegramBot != nil {

@@ -114,9 +114,19 @@ type Destination struct {
 	Corrupt bool
 }
 
-// DestinationData holds a provider's extras for one destination. Telegram
-// has none; it is stored as a JSON object and decoded strictly.
-type DestinationData struct{}
+// DestinationData holds a provider's extras for one destination, stored as a
+// JSON object and decoded strictly. Telegram has none. A web push device keeps
+// its subscription keys (base64url), the access token row id of the session
+// it is bound to, its consecutive 403 outcomes, whether the push service
+// answered 404/410, and when it was first seen inactive.
+type DestinationData struct {
+	P256dh        string     `json:"p256dh,omitempty"`
+	Auth          string     `json:"auth,omitempty"`
+	SessionID     string     `json:"sessionId,omitempty"`
+	Failures      int        `json:"failures,omitempty"`
+	Expired       bool       `json:"expired,omitempty"`
+	InactiveSince *time.Time `json:"inactiveSince,omitempty"`
+}
 
 type VerificationStage string
 

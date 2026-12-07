@@ -196,6 +196,10 @@ func (pgsqlQuerier) InsertNotificationDestination(ctx context.Context, db backen
 	return pgsqlgen.New(db).InsertNotificationDestination(ctx, pgsqlgen.InsertNotificationDestinationParams(p))
 }
 
+func (pgsqlQuerier) UpdateNotificationDestinationData(ctx context.Context, db backend.DBTX, p sqlitegen.UpdateNotificationDestinationDataParams) (int64, error) {
+	return pgsqlgen.New(db).UpdateNotificationDestinationData(ctx, pgsqlgen.UpdateNotificationDestinationDataParams(p))
+}
+
 func (pgsqlQuerier) DeleteNotificationDestination(ctx context.Context, db backend.DBTX, v string) error {
 	return pgsqlgen.New(db).DeleteNotificationDestination(ctx, v)
 }

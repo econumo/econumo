@@ -25,6 +25,9 @@ const (
 	// often, so an earlier range start takes effect.
 	windowRecheck       = time.Hour
 	outcomeWriteTimeout = 5 * time.Second
+	// A push device refused by its push service this many times in a row
+	// needs repair and is not sent to.
+	pushRepairFailures = 3
 )
 
 var sendBackoff = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour}
@@ -170,6 +173,9 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance strin
 	case sendErr == nil:
 		sentAt := now
 		o.d.Status, o.d.SentAt, o.d.ErrorKind = model.DeliverySent, &sentAt, ""
+		if job.r.Provider == model.ProviderWebPush && job.r.Data.Failures > 0 {
+			o.effect = effectResetFailures
+		}
 	case errors.As(sendErr, &retryAfter):
 		retryLater(&o, job.msg, now, retryAfter.After)
 		stop = true
@@ -378,6 +384,27 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 	if dest == nil || !dest.UserID.Equal(n.UserID) || dest.Provider != d.Provider || dest.SenderInstanceID != instance {
 		return skip("destination")
 	}
+	if dest.Provider == model.ProviderWebPush {
+		if dest.Corrupt {
+			return settle(model.DeliveryFailed, d.NextAttemptAt, "data")
+		}
+		// The token row read here is the cutoff: a sign-out that commits after
+		// it does not stop this one send.
+		live := false
+		if session, err := vo.ParseId(dest.Data.SessionID); err == nil {
+			if live, err = s.users.PresenterIsLiveSession(ctx, n.UserID, session); err != nil {
+				return nil, err
+			}
+		}
+		switch {
+		case !live:
+			return skip("signedOut")
+		case dest.Data.Expired:
+			return skip("expired")
+		case dest.Data.Failures >= pushRepairFailures || dest.Data.P256dh == "" || dest.Data.Auth == "":
+			return skip("repair")
+		}
+	}
 	// A rekey or a move committed after the snapshot: project again next time
 	// rather than judge this row by another payment or account.
 	if snap == nil || !snap.userID.Equal(n.UserID) || !snap.accountID.Equal(n.AccountID) || snap.key != identityOf(n) {
@@ -428,23 +455,40 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 		return wait(now.Add(parkRecheck))
 	}
 
+	lifetime := n.ActivatedAt.Add(deliveryLifetime)
+	msg := Message{Lifetime: lifetime, Deadline: lifetime}
+	if dest.Provider == model.ProviderWebPush {
+		local := now.In(view.loc)
+		if closes := time.Date(local.Year(), local.Month(), local.Day(), view.to, 0, 0, 0, view.loc); closes.Before(lifetime) {
+			msg.Deadline = closes
+		}
+		if _, ok := pushTTL(now, msg.Deadline); !ok {
+			return wait(msg.Deadline)
+		}
+	}
+
 	facts, err := s.messageFacts(ctx, n, view)
 	if err != nil {
 		return nil, err
 	}
-	inboxURL := s.inboxURL
-	if !view.inbox {
-		inboxURL = ""
+	lang := s.language(ctx, n.UserID)
+	if dest.Provider == model.ProviderWebPush {
+		push := RenderPush(lang, facts, n.ID, n.AccountID, msg.Deadline)
+		msg.Push = &push
+	} else {
+		inboxURL := s.inboxURL
+		if !view.inbox {
+			inboxURL = ""
+		}
+		msg.Text = RenderLowBalance(lang, facts, inboxURL)
 	}
-	text := RenderLowBalance(s.language(ctx, n.UserID), facts, inboxURL)
-	lifetime := n.ActivatedAt.Add(deliveryLifetime)
 	return &sendJob{
 		d: d,
 		r: Recipient{
 			UserID: n.UserID, DestinationID: dest.ID, Provider: dest.Provider,
 			Address: dest.Address, SenderInstanceID: dest.SenderInstanceID, Data: dest.Data,
 		},
-		msg: Message{Text: text, Lifetime: lifetime, Deadline: lifetime},
+		msg: msg,
 	}, nil
 }
 
@@ -548,9 +592,34 @@ func (s *Service) applyEffect(ctx context.Context, o outcome) error {
 	if o.effect == effectRemove {
 		return s.destinations.RemoveDestination(ctx, dest.ID)
 	}
-	// effectMarkExpired, effectBumpFailures and effectResetFailures change
-	// the web push device's data, which no destination carries yet.
-	return nil
+	if dest.Provider != model.ProviderWebPush {
+		return nil
+	}
+	// Computed from the row as stored now, never from the data the send was
+	// claimed with: another outcome may have landed since.
+	_, err = s.destinations.UpdateDestinationData(ctx, dest.ID, func(data model.DestinationData, corrupt bool) (model.DestinationData, *string, bool) {
+		if corrupt {
+			return data, nil, false
+		}
+		switch o.effect {
+		case effectMarkExpired:
+			if data.Expired {
+				return data, nil, false
+			}
+			data.Expired = true
+		case effectBumpFailures:
+			data.Failures++
+		case effectResetFailures:
+			if data.Failures == 0 {
+				return data, nil, false
+			}
+			data.Failures = 0
+		default:
+			return data, nil, false
+		}
+		return data, nil, true
+	})
+	return err
 }
 
 // retryOutcomes writes the results whose first write failed, in the order

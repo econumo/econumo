@@ -26,6 +26,12 @@ WHERE provider = $1 AND sender_instance_id = $2 AND address = $3;
 -- Every sender instance and user: an address belongs to one destination.
 SELECT id FROM notification_destinations WHERE provider = $1 AND address = $2 ORDER BY id;
 
+-- name: UpdateNotificationDestinationData :execrows
+-- A compare-and-set on the mutable fields: a row whose data or display name
+-- changed since it was read is left alone and nothing is written.
+UPDATE notification_destinations SET data = sqlc.arg(new_data), display_name = sqlc.arg(new_display_name)
+WHERE id = sqlc.arg(id) AND data = sqlc.arg(old_data) AND display_name = sqlc.arg(old_display_name);
+
 -- name: InsertNotificationDestination :exec
 INSERT INTO notification_destinations (id, user_id, provider, address, sender_instance_id, display_name, data, connected_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8);

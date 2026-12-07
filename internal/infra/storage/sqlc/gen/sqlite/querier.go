@@ -829,6 +829,9 @@ type Querier interface {
 	UpdateImportSource(ctx context.Context, arg UpdateImportSourceParams) error
 	UpdateImportTransactionLink(ctx context.Context, arg UpdateImportTransactionLinkParams) error
 	UpdateNotification(ctx context.Context, arg UpdateNotificationParams) (int64, error)
+	// A compare-and-set on the mutable fields: a row whose data or display name
+	// changed since it was read is left alone and nothing is written.
+	UpdateNotificationDestinationData(ctx context.Context, arg UpdateNotificationDestinationDataParams) (int64, error)
 	// The confirm-email-change path writes ONLY the email columns, under the
 	// generation it read after taking the user row's lock, so a stale aggregate can
 	// never be saved over an account a reset has just reclaimed.

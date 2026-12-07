@@ -144,6 +144,10 @@ func (sqliteQuerier) InsertNotificationDestination(ctx context.Context, db backe
 	return sqlitegen.New(db).InsertNotificationDestination(ctx, p)
 }
 
+func (sqliteQuerier) UpdateNotificationDestinationData(ctx context.Context, db backend.DBTX, p sqlitegen.UpdateNotificationDestinationDataParams) (int64, error) {
+	return sqlitegen.New(db).UpdateNotificationDestinationData(ctx, p)
+}
+
 func (sqliteQuerier) DeleteNotificationDestination(ctx context.Context, db backend.DBTX, v string) error {
 	return sqlitegen.New(db).DeleteNotificationDestination(ctx, v)
 }

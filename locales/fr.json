@@ -3189,6 +3189,9 @@
         "dec": "décembre"
       }
     },
+    "push": {
+      "title": "Solde bas"
+    },
     "settings": {
       "menu_item": "Notifications",
       "title": "Notifications",

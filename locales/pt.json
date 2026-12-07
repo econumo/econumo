@@ -3189,6 +3189,9 @@
         "dec": "dezembro"
       }
     },
+    "push": {
+      "title": "Saldo baixo"
+    },
     "settings": {
       "menu_item": "Notificações",
       "title": "Notificações",

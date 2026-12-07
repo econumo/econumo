@@ -461,3 +461,32 @@ func (q *Queries) PutNotificationCursor(ctx context.Context, arg PutNotification
 	)
 	return err
 }
+
+const updateNotificationDestinationData = `-- name: UpdateNotificationDestinationData :execrows
+UPDATE notification_destinations SET data = $1, display_name = $2
+WHERE id = $3 AND data = $4 AND display_name = $5
+`
+
+type UpdateNotificationDestinationDataParams struct {
+	NewData        string
+	NewDisplayName string
+	ID             string
+	OldData        string
+	OldDisplayName string
+}
+
+// A compare-and-set on the mutable fields: a row whose data or display name
+// changed since it was read is left alone and nothing is written.
+func (q *Queries) UpdateNotificationDestinationData(ctx context.Context, arg UpdateNotificationDestinationDataParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateNotificationDestinationData,
+		arg.NewData,
+		arg.NewDisplayName,
+		arg.ID,
+		arg.OldData,
+		arg.OldDisplayName,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}

@@ -380,3 +380,133 @@ func TestDestinations_CorruptPushRowListed(t *testing.T) {
 		t.Fatalf("destination = %+v", one)
 	}
 }
+
+func (e env) pushDevice(t *testing.T, data model.DestinationData) model.Destination {
+	t.Helper()
+	d := e.destination(e.userID, model.ProviderWebPush, "https://push.example/"+vo.NewId().String(), "v1:x")
+	d.Data = data
+	mustNoErr(t, e.dest.ConnectDestination(context.Background(), d, nil))
+	return d
+}
+
+func (e env) setRawData(t *testing.T, id vo.Id, data string) {
+	t.Helper()
+	if _, err := e.db.Raw.ExecContext(context.Background(), e.db.Rebind("UPDATE notification_destinations SET data = ? WHERE id = ?"), data, id.String()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A write that lands between the read and the update is not lost: the update
+// is tried again against the new value.
+func TestUpdateDestinationData_CAS(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	d := e.pushDevice(t, model.DestinationData{P256dh: "p", Auth: "a", SessionID: "s", Failures: 1})
+	var seen []model.DestinationData
+	updated, err := e.dest.UpdateDestinationData(ctx, d.ID, func(cur model.DestinationData, corrupt bool) (model.DestinationData, *string, bool) {
+		if corrupt {
+			t.Fatal("healthy row read as corrupt")
+		}
+		seen = append(seen, cur)
+		if len(seen) == 1 {
+			e.setRawData(t, d.ID, `{"p256dh":"p","auth":"a","sessionId":"s","failures":1,"expired":true}`)
+		}
+		cur.Failures++
+		return cur, nil, true
+	})
+	mustNoErr(t, err)
+	if !updated || len(seen) != 2 || !seen[1].Expired {
+		t.Fatalf("updated=%v seen=%+v, want a second try against the expired row", updated, seen)
+	}
+	got, err := e.dest.Destination(ctx, d.ID)
+	mustNoErr(t, err)
+	want := model.DestinationData{P256dh: "p", Auth: "a", SessionID: "s", Failures: 2, Expired: true}
+	if got == nil || got.Data != want || got.DisplayName != "name" {
+		t.Fatalf("destination = %+v, want data %+v and the label kept", got, want)
+	}
+}
+
+func TestUpdateDestinationData_GivesUpAfterThreeTries(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	d := e.pushDevice(t, model.DestinationData{SessionID: "s"})
+	calls := 0
+	updated, err := e.dest.UpdateDestinationData(ctx, d.ID, func(cur model.DestinationData, _ bool) (model.DestinationData, *string, bool) {
+		calls++
+		e.setRawData(t, d.ID, `{"sessionId":"s","failures":`+string(rune('0'+calls))+`}`)
+		cur.Expired = true
+		return cur, nil, true
+	})
+	if err == nil || updated || calls != 3 {
+		t.Fatalf("updated=%v err=%v calls=%d, want an error after 3 tries", updated, err, calls)
+	}
+	got, _ := e.dest.Destination(ctx, d.ID)
+	if got == nil || got.Data != (model.DestinationData{SessionID: "s", Failures: 3}) {
+		t.Fatalf("destination = %+v, want the other writer's value", got)
+	}
+}
+
+func TestUpdateDestinationData_NoWriteAndMissing(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	bad := e.corruptPushRow(t)
+	updated, err := e.dest.UpdateDestinationData(ctx, bad.ID, func(cur model.DestinationData, corrupt bool) (model.DestinationData, *string, bool) {
+		if !corrupt || cur != (model.DestinationData{}) {
+			t.Fatalf("corrupt=%v data=%+v, want a corrupt zero read", corrupt, cur)
+		}
+		return model.DestinationData{Expired: true}, nil, false
+	})
+	if err != nil || updated {
+		t.Fatalf("write=false: updated=%v err=%v", updated, err)
+	}
+	var raw string
+	mustNoErr(t, e.db.Raw.QueryRowContext(ctx, e.db.Rebind("SELECT data FROM notification_destinations WHERE id = ?"), bad.ID.String()).Scan(&raw))
+	if raw != "not json" {
+		t.Fatalf("data = %q, want untouched", raw)
+	}
+
+	called := false
+	updated, err = e.dest.UpdateDestinationData(ctx, vo.NewId(), func(cur model.DestinationData, _ bool) (model.DestinationData, *string, bool) {
+		called = true
+		return cur, nil, true
+	})
+	if err != nil || updated || called {
+		t.Fatalf("missing row: updated=%v err=%v called=%v", updated, err, called)
+	}
+}
+
+// A label is written together with the data, in the same compare-and-set.
+func TestUpdateDestinationData_Label(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	d := e.pushDevice(t, model.DestinationData{P256dh: "p", Auth: "a", SessionID: "s", Failures: 2})
+	label := "iPhone"
+	updated, err := e.dest.UpdateDestinationData(ctx, d.ID, func(cur model.DestinationData, _ bool) (model.DestinationData, *string, bool) {
+		cur.Failures = 0
+		return cur, &label, true
+	})
+	mustNoErr(t, err)
+	got, _ := e.dest.Destination(ctx, d.ID)
+	if !updated || got == nil || got.DisplayName != "iPhone" || got.Data.Failures != 0 || got.Data.SessionID != "s" {
+		t.Fatalf("updated=%v destination=%+v", updated, got)
+	}
+
+	// A label changed by another writer between the read and a data-only
+	// update survives it.
+	calls := 0
+	_, err = e.dest.UpdateDestinationData(ctx, d.ID, func(cur model.DestinationData, _ bool) (model.DestinationData, *string, bool) {
+		calls++
+		if calls == 1 {
+			if _, err := e.db.Raw.ExecContext(ctx, e.db.Rebind("UPDATE notification_destinations SET display_name = ? WHERE id = ?"), "Mac", d.ID.String()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cur.Expired = true
+		return cur, nil, true
+	})
+	mustNoErr(t, err)
+	got, _ = e.dest.Destination(ctx, d.ID)
+	if got == nil || got.DisplayName != "Mac" || !got.Data.Expired || calls != 2 {
+		t.Fatalf("destination = %+v, calls = %d", got, calls)
+	}
+}

@@ -114,6 +114,53 @@ func (r *DestinationRepo) ConnectDestination(ctx context.Context, d model.Destin
 	})
 }
 
+// dataTries bounds UpdateDestinationData's compare-and-set loop.
+const dataTries = 3
+
+// ErrDataContended: the destination's data changed between every read and
+// write.
+var ErrDataContended = errors.New("notification destination data changed on every try")
+
+func (r *DestinationRepo) UpdateDestinationData(ctx context.Context, id vo.Id, fn func(d model.DestinationData, corrupt bool) (model.DestinationData, *string, bool)) (bool, error) {
+	db := r.db(ctx)
+	for range dataTries {
+		row, err := r.q.GetNotificationDestination(ctx, db, id.String())
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		cur, err := decodeDestinationData(row.Data)
+		corrupt := err != nil
+		if corrupt {
+			cur = model.DestinationData{}
+		}
+		next, label, write := fn(cur, corrupt)
+		if !write {
+			return false, nil
+		}
+		data, err := encodeDestinationData(next)
+		if err != nil {
+			return false, err
+		}
+		name := row.DisplayName
+		if label != nil {
+			name = *label
+		}
+		n, err := r.q.UpdateNotificationDestinationData(ctx, db, sqlitegen.UpdateNotificationDestinationDataParams{
+			NewData: data, NewDisplayName: name, ID: row.ID, OldData: row.Data, OldDisplayName: row.DisplayName,
+		})
+		if err != nil {
+			return false, err
+		}
+		if n > 0 {
+			return true, nil
+		}
+	}
+	return false, ErrDataContended
+}
+
 func (r *DestinationRepo) RemoveDestination(ctx context.Context, id vo.Id) error {
 	return r.tx.WithTx(ctx, func(ctx context.Context) error {
 		return r.remove(ctx, r.db(ctx), id.String())

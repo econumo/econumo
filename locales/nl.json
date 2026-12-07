@@ -3189,6 +3189,9 @@
         "dec": "dec"
       }
     },
+    "push": {
+      "title": "Laag saldo"
+    },
     "settings": {
       "menu_item": "Meldingen",
       "title": "Meldingen",

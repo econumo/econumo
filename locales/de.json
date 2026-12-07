@@ -3189,6 +3189,9 @@
         "dec": "Dez"
       }
     },
+    "push": {
+      "title": "Niedriger Kontostand"
+    },
     "settings": {
       "menu_item": "Benachrichtigungen",
       "title": "Benachrichtigungen",

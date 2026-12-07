@@ -65,10 +65,14 @@ func (p *pushSender) attempts() int {
 	return p.calls
 }
 
-// connectDevice stores a destination of provider for the env's user.
+// connectDevice stores a destination of provider for the env's user; a web
+// push one gets keys and a live session.
 func (e *dispatchEnv) connectDevice(provider, address string) model.Destination {
 	e.t.Helper()
 	d := model.Destination{ID: vo.NewId(), UserID: e.user, Provider: provider, Address: address, ConnectedAt: date(2026, 12, 1)}
+	if provider == model.ProviderWebPush {
+		d.Data = livePushData(e)
+	}
 	if err := e.tg.r.ConnectDestination(e.ctx, d, nil); err != nil {
 		e.t.Fatal(err)
 	}
