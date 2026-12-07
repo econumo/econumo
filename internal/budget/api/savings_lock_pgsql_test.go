@@ -238,7 +238,7 @@ var savingsWriters = []savingsWriter{
 		name: "create-comment",
 		run: func(ctx context.Context, svc *appbudget.Service, userID vo.Id) error {
 			_, err := svc.CreateComment(ctx, userID, model.CreateCommentRequest{
-				Id: vo.NewId().String(), BudgetId: budgetID1, ElementId: accountID2, Period: "2026-08-01", Comment: "for the trip",
+				BudgetId: budgetID1, ElementId: accountID2, Period: "2026-08-01", Comment: "for the trip",
 			})
 			return err
 		},

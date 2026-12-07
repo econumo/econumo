@@ -368,7 +368,7 @@ func TestCommentListShiftedDefaultPeriod(t *testing.T) {
 	ctx := context.Background()
 	for _, period := range []string{"2026-09-01", "2026-10-01"} {
 		if _, err := h.svc.CreateComment(ctx, h.owner, model.CreateCommentRequest{
-			Id: vo.NewId().String(), BudgetId: h.budgetID, ElementId: h.category, Period: period, Comment: period,
+			BudgetId: h.budgetID, ElementId: h.category, Period: period, Comment: period,
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -443,7 +443,7 @@ func (h *periodHarness) setLimit(budgetID, period, amount string) {
 func (h *periodHarness) comment(budgetID, period, text string) {
 	h.t.Helper()
 	if _, err := h.svc.CreateComment(context.Background(), h.owner, model.CreateCommentRequest{
-		Id: vo.NewId().String(), BudgetId: budgetID, ElementId: h.category, Period: period, Comment: text,
+		BudgetId: budgetID, ElementId: h.category, Period: period, Comment: text,
 	}); err != nil {
 		h.t.Fatalf("comment on %s: %v", period, err)
 	}

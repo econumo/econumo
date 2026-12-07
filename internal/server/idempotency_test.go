@@ -789,3 +789,26 @@ func TestImportTransactionListFailureRollsBackItsNestedCreates(t *testing.T) {
 		t.Fatal("want one category and one transaction")
 	}
 }
+
+func TestCreateCommentReplayNamesTheComment(t *testing.T) {
+	h := newIdempotencyHarness(t)
+	token, userID, _ := h.seedUser()
+	started := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
+	budgetID := h.f.Budget(fixture.Budget{UserID: userID, StartedAt: &started})
+	element := uuid.NewString()
+	h.f.BudgetElement(fixture.BudgetElement{BudgetID: budgetID, ExternalID: element, Type: int(model.ElementCategory)})
+	path := "/api/v1/budget/create-comment"
+	body := fmt.Sprintf(`{"id":%q,"budgetId":%q,"elementId":%q,"period":"2026-05-01","comment":"note"}`, uuid.NewString(), budgetID, element)
+	key := newKey(t)
+
+	status, first := h.do(http.MethodPost, path, token, key, body)
+	wantStatus(t, status, first, http.StatusOK)
+	status, resp := h.do(http.MethodPost, path, token, key, body)
+	wantReplay(t, status, resp)
+	if resp["resourceId"] != itemID(t, first) {
+		t.Fatalf("resourceId = %v, want %s", resp["resourceId"], itemID(t, first))
+	}
+	if n := h.count("SELECT COUNT(*) FROM budgets_elements_comments WHERE user_id = ?", userID); n != 1 {
+		t.Fatalf("comment rows = %d, want 1", n)
+	}
+}

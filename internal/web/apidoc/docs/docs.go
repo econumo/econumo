@@ -17549,9 +17549,6 @@ const docTemplate = `{
                 "elementId": {
                     "type": "string"
                 },
-                "id": {
-                    "type": "string"
-                },
                 "period": {
                     "type": "string"
                 }

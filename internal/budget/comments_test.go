@@ -154,17 +154,17 @@ func (h *commentHarness) elementExternalID(t *testing.T, slug string) string {
 }
 
 // create posts a comment through the CreateComment use case.
-func (h *commentHarness) create(t *testing.T, userID, id vo.Id, slug, period, text string) (*model.CreateCommentResult, error) {
+func (h *commentHarness) create(t *testing.T, userID vo.Id, slug, period, text string) (*model.CreateCommentResult, error) {
 	t.Helper()
 	return h.svc.CreateComment(h.ctx, userID, model.CreateCommentRequest{
-		Id: id.String(), BudgetId: h.budgetID.String(), ElementId: h.elementExternalID(t, slug), Period: period, Comment: text,
+		BudgetId: h.budgetID.String(), ElementId: h.elementExternalID(t, slug), Period: period, Comment: text,
 	})
 }
 
 // mustCreate posts a comment (with a fresh id) and fails the test on error.
 func (h *commentHarness) mustCreate(t *testing.T, userID vo.Id, slug, period, text string) *model.CreateCommentResult {
 	t.Helper()
-	res, err := h.create(t, userID, h.newID(), slug, period, text)
+	res, err := h.create(t, userID, slug, period, text)
 	if err != nil {
 		t.Fatalf("CreateComment: %v", err)
 	}
@@ -176,7 +176,7 @@ func (h *commentHarness) mustCreate(t *testing.T, userID vo.Id, slug, period, te
 // because CreateComment did not exist yet.
 func (h *commentHarness) postComment(t *testing.T, userID vo.Id, slug, period, text string) {
 	t.Helper()
-	if _, err := h.create(t, userID, h.newID(), slug, period, text); err != nil {
+	if _, err := h.create(t, userID, slug, period, text); err != nil {
 		t.Fatalf("CreateComment: %v", err)
 	}
 }
@@ -216,7 +216,7 @@ func (h *commentHarness) commentInAnotherBudget(t *testing.T) string {
 	})
 
 	res, err := h.svc.CreateComment(h.ctx, foreignOwner, model.CreateCommentRequest{
-		Id: h.newID().String(), BudgetId: foreignBudgetID.String(), ElementId: externalID,
+		BudgetId: foreignBudgetID.String(), ElementId: externalID,
 		Period: "2026-05-01", Comment: "foreign budget comment",
 	})
 	if err != nil {
@@ -486,7 +486,7 @@ func TestGetCommentList_EmptyMonthsDefaultsToOne(t *testing.T) {
 func TestCreateComment_GuestMayPost(t *testing.T) {
 	h := newCommentHarness(t)
 
-	res, err := h.create(t, h.guest, h.newID(), "cat-food", "2026-05-01", "  Trip to Lisbon  ")
+	res, err := h.create(t, h.guest, "cat-food", "2026-05-01", "  Trip to Lisbon  ")
 	if err != nil {
 		t.Fatalf("guest post: %v", err)
 	}
@@ -501,25 +501,31 @@ func TestCreateComment_GuestMayPost(t *testing.T) {
 	}
 }
 
-// Review Focus 4: the same client id posted twice leaves one row.
-func TestCreateComment_IdempotentOnClientId(t *testing.T) {
+// #443: a client-supplied id never becomes the comment's id, and a body id
+// equal to another author's comment leaves that row untouched.
+func TestCreateComment_IgnoresTheBodyId(t *testing.T) {
 	h := newCommentHarness(t)
-	id := h.newID()
+	other := h.mustCreate(t, h.owner, "cat-food", "2026-05-01", "owner's")
 
-	first, err := h.create(t, h.owner, id, "cat-food", "2026-05-01", "double tap")
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := h.create(t, h.owner, id, "cat-food", "2026-05-01", "double tap")
-	if err != nil {
-		t.Fatalf("retry rejected: %v", err)
-	}
-	if first.Item.Id != second.Item.Id {
-		t.Fatalf("ids differ: %q vs %q", first.Item.Id, second.Item.Id)
+	for _, bodyID := range []string{h.newID().String(), other.Item.Id} {
+		res, err := h.svc.CreateComment(h.ctx, h.guest, model.CreateCommentRequest{
+			BudgetId: h.budgetID.String(), ElementId: h.catFood, Period: "2026-05-01", Comment: "guest's",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Item.Id == bodyID || res.Item.Id == other.Item.Id {
+			t.Fatalf("comment id = %s, want a fresh server id", res.Item.Id)
+		}
 	}
 	list := h.list(t, h.owner, "2026-05-01", "1")
-	if len(list.Items) != 1 {
-		t.Fatalf("items=%d want exactly one row", len(list.Items))
+	if len(list.Items) != 3 {
+		t.Fatalf("items=%d want 3", len(list.Items))
+	}
+	for _, it := range list.Items {
+		if it.Id == other.Item.Id && (it.Comment != "owner's" || it.Author.Id != h.owner.String()) {
+			t.Fatalf("the other author's comment changed: %+v", it)
+		}
 	}
 }
 
@@ -528,14 +534,14 @@ func TestCreateComment_PeriodBounds(t *testing.T) {
 
 	// Asserting the field, not just err != nil: an unrelated failure (e.g. a
 	// broken element lookup) must not masquerade as a period-bounds rejection.
-	_, err := h.create(t, h.owner, h.newID(), "cat-food", "2026-03-01", "too early")
+	_, err := h.create(t, h.owner, "cat-food", "2026-03-01", "too early")
 	ve, ok := errs.AsValidation(err)
 	if !ok || len(ve.Fields) != 1 || ve.Fields[0].Key != "period" {
 		t.Fatalf("err=%+v want a validation error on field period", ve)
 	}
 
 	h.setEndMonth(t, "2026-07-01")
-	_, err = h.create(t, h.owner, h.newID(), "cat-food", "2026-08-01", "too late")
+	_, err = h.create(t, h.owner, "cat-food", "2026-08-01", "too late")
 	ve, ok = errs.AsValidation(err)
 	if !ok || len(ve.Fields) != 1 || ve.Fields[0].Key != "period" {
 		t.Fatalf("err=%+v want a validation error on field period", ve)
@@ -545,11 +551,11 @@ func TestCreateComment_PeriodBounds(t *testing.T) {
 func TestCreateComment_ArchivedAndUncategorized(t *testing.T) {
 	h := newCommentHarness(t)
 
-	if _, err := h.create(t, h.owner, h.newID(), model.UncategorizedID, "2026-05-01", "nope"); err == nil {
+	if _, err := h.create(t, h.owner, model.UncategorizedID, "2026-05-01", "nope"); err == nil {
 		t.Fatal("uncategorized accepted a comment")
 	}
 	h.archive(t)
-	_, err := h.create(t, h.owner, h.newID(), "cat-food", "2026-05-01", "nope")
+	_, err := h.create(t, h.owner, "cat-food", "2026-05-01", "nope")
 	ae, ok := errs.AsAccessDenied(err)
 	if !ok || ae.Code != errs.CodeBudgetArchived {
 		t.Fatalf("err=%v want budget.archived", err)
@@ -592,10 +598,10 @@ func TestDeleteComment_Archived(t *testing.T) {
 func TestCreateComment_PermissionDenied(t *testing.T) {
 	h := newCommentHarness(t)
 
-	if _, err := h.create(t, h.pending, h.newID(), "cat-food", "2026-05-01", "nope"); err == nil {
+	if _, err := h.create(t, h.pending, "cat-food", "2026-05-01", "nope"); err == nil {
 		t.Fatal("a pending invitee posted a comment")
 	}
-	if _, err := h.create(t, h.stranger, h.newID(), "cat-food", "2026-05-01", "nope"); err == nil {
+	if _, err := h.create(t, h.stranger, "cat-food", "2026-05-01", "nope"); err == nil {
 		t.Fatal("a stranger posted a comment")
 	}
 }
@@ -656,16 +662,6 @@ func TestUpdateDeleteComment_ForeignBudgetLooksAbsent(t *testing.T) {
 		{"update", errs.CodeBudgetCommentNotFound, func() error { _, err := h.update(h.owner, foreign, "peek"); return err }},
 		{"delete", errs.CodeBudgetCommentNotFound, func() error { _, err := h.remove(h.owner, foreign); return err }},
 		{"unknown-id", errs.CodeBudgetCommentNotFound, func() error { _, err := h.update(h.owner, h.newID().String(), "peek"); return err }},
-		// CRITICAL 1: the operation guard's claimed-id table is global and
-		// keyed on id alone, so "retrying" a create with someone else's
-		// comment id (seen, say, in a get-comment-list response before access
-		// was revoked) must not echo their row back just because the caller
-		// now names their own budget/element/period. It must fail closed as a
-		// locked operation, disclosing nothing about the foreign row.
-		{"create-retry", errs.CodeOperationLocked, func() error {
-			_, err := h.create(t, h.owner, vo.MustParseId(foreign), "cat-food", "2026-05-01", "peek")
-			return err
-		}},
 	} {
 		ve, ok := errs.AsValidation(tc.run())
 		if !ok || ve.MsgCode != tc.wantCode {
