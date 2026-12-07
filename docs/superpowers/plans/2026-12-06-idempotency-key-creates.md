@@ -66,7 +66,7 @@ Task 6 (the table drop) ships as a follow-up PR after this one has run on edge.
 
 - Never let a client-supplied id become an entity id (the #443 IDOR).
 - `make test-upgrade` stays green; older databases still hold `operation_requests_ids` rows.
-- New migration version above every released one and above main's `20261206000000`.
+- New migration version above every released one and above main's latest (`20261207000000` after #552).
 - apiparity/mcpparity scenario counts never shrink: convert scenarios, don't delete them.
 - Goldens only via `UPDATE_GOLDEN=1`; inspect the diff.
 - Comments: only the why (CLAUDE.md rule); keep swag blocks accurate, then `make swagger`.
