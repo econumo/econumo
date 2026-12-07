@@ -3235,6 +3235,19 @@
       "sessionChanged": "U bent in een ander tabblad in- of uitgelogd.",
       "reload": "Opnieuw laden",
       "sameOrigin": "Deze app kan niet worden geopend: hij gebruikt het adres van Econumo zelf."
+    },
+    "approval": {
+      "title": "Een app openen in Econumo",
+      "official": "Officieel",
+      "from": "Van {host}",
+      "unverified": "Geïnstalleerd via het adres. Econumo controleert niet wat deze app doet.",
+      "readAccess": "De app kan uw rekeningen, transacties, categorieën, tags, labels, valuta's en uw profiel lezen. Er kan niets worden gewijzigd.",
+      "writeAccess": "De app kan alles doen wat u in Econumo kunt doen, behalve wijzigen hoe u inlogt en uw beveiligingsinstellingen.",
+      "allow": "Toestaan",
+      "install": "Installeren",
+      "notNow": "Niet nu",
+      "changed": "Deze app is gewijzigd sinds u ernaar keek. Controleer opnieuw wat de app vraagt.",
+      "readonly": "Uw account is alleen-lezen, dus deze app kan voorlopig niets wijzigen."
     }
   }
 }

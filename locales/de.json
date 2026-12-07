@@ -3235,6 +3235,19 @@
       "sessionChanged": "Sie haben sich in einem anderen Tab an- oder abgemeldet.",
       "reload": "Neu laden",
       "sameOrigin": "Diese App kann nicht geöffnet werden: Sie verwendet die Adresse von Econumo selbst."
+    },
+    "approval": {
+      "title": "Eine App in Econumo öffnen",
+      "official": "Offiziell",
+      "from": "Von {host}",
+      "unverified": "Über ihre Adresse installiert. Econumo prüft nicht, was diese App tut.",
+      "readAccess": "Sie kann Ihre Konten, Transaktionen, Kategorien, Tags, Labels, Währungen und Ihr Profil lesen. Ändern kann sie nichts.",
+      "writeAccess": "Sie kann alles tun, was Sie in Econumo tun können, außer Ihre Anmeldung und Ihre Sicherheitseinstellungen zu ändern.",
+      "allow": "Erlauben",
+      "install": "Installieren",
+      "notNow": "Nicht jetzt",
+      "changed": "Diese App hat sich geändert, seit Sie sie angesehen haben. Prüfen Sie erneut, was sie anfordert.",
+      "readonly": "Ihr Konto ist schreibgeschützt, daher kann diese App vorerst nichts ändern."
     }
   }
 }

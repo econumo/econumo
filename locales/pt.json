@@ -3235,6 +3235,19 @@
       "sessionChanged": "Iniciou ou terminou sessão noutro separador.",
       "reload": "Recarregar",
       "sameOrigin": "Este aplicativo não pode ser aberto: usa o próprio endereço do Econumo."
+    },
+    "approval": {
+      "title": "Abrir uma aplicação no Econumo",
+      "official": "Oficial",
+      "from": "De {host}",
+      "unverified": "Instalada pelo seu endereço. O Econumo não verifica o que esta aplicação faz.",
+      "readAccess": "Poderá ler as suas contas, transações, categorias, tags, etiquetas, moedas e o seu perfil. Não poderá alterar nada.",
+      "writeAccess": "Poderá fazer tudo o que pode fazer no Econumo, exceto alterar a forma como inicia sessão e as suas definições de segurança.",
+      "allow": "Permitir",
+      "install": "Instalar",
+      "notNow": "Agora não",
+      "changed": "Esta aplicação mudou desde que a viu. Reveja novamente o que ela pede.",
+      "readonly": "A sua conta é só de leitura, por isso esta aplicação não pode alterar nada por agora."
     }
   }
 }

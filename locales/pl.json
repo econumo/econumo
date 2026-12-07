@@ -3235,6 +3235,19 @@
       "sessionChanged": "Zalogowano się lub wylogowano w innej karcie.",
       "reload": "Odśwież",
       "sameOrigin": "Tej aplikacji nie można otworzyć: używa adresu samego Econumo."
+    },
+    "approval": {
+      "title": "Otwórz aplikację w Econumo",
+      "official": "Oficjalna",
+      "from": "Źródło: {host}",
+      "unverified": "Zainstalowana z adresu. Econumo nie sprawdza, co robi ta aplikacja.",
+      "readAccess": "Będzie mogła odczytywać Twoje konta, transakcje, kategorie, tagi, etykiety, waluty i Twój profil. Niczego nie zmieni.",
+      "writeAccess": "Będzie mogła robić wszystko, co Ty możesz robić w Econumo, z wyjątkiem zmiany sposobu logowania i ustawień bezpieczeństwa.",
+      "allow": "Zezwól",
+      "install": "Zainstaluj",
+      "notNow": "Nie teraz",
+      "changed": "Ta aplikacja zmieniła się od Twojego ostatniego przeglądu. Sprawdź ponownie, o co prosi.",
+      "readonly": "Twoje konto jest tylko do odczytu, więc na razie ta aplikacja niczego nie zmieni."
     }
   }
 }

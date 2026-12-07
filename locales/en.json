@@ -3235,6 +3235,19 @@
       "sessionChanged": "You signed in or out in another tab.",
       "reload": "Reload",
       "sameOrigin": "This app can't be opened: it uses Econumo's own address."
+    },
+    "approval": {
+      "title": "Open an app in Econumo",
+      "official": "Official",
+      "from": "From {host}",
+      "unverified": "Installed by its address. Econumo doesn't check what this app does.",
+      "readAccess": "It will be able to read your accounts, transactions, categories, tags, labels, currencies and your profile. It can't change anything.",
+      "writeAccess": "It will be able to do everything you can do in Econumo, except change how you sign in and your security settings.",
+      "allow": "Allow",
+      "install": "Install",
+      "notNow": "Not now",
+      "changed": "This app changed since you looked at it. Review what it asks for again.",
+      "readonly": "Your account is read-only, so this app can't change anything for now."
     }
   }
 }

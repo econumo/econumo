@@ -3235,6 +3235,19 @@
       "sessionChanged": "您在另一个标签页中登录或退出了。",
       "reload": "重新加载",
       "sameOrigin": "无法打开此应用：它使用的是 Econumo 自己的地址。"
+    },
+    "approval": {
+      "title": "在 Econumo 中打开应用",
+      "official": "官方",
+      "from": "来自 {host}",
+      "unverified": "通过地址安装。Econumo 不检查此应用的行为。",
+      "readAccess": "它将能够读取您的账户、交易、分类、标签、标记、货币和个人资料。它无法更改任何内容。",
+      "writeAccess": "它将能够执行您在 Econumo 中可以执行的所有操作，但不能更改您的登录方式和安全设置。",
+      "allow": "允许",
+      "install": "安装",
+      "notNow": "暂不",
+      "changed": "此应用在您查看后已更改。请重新查看它请求的内容。",
+      "readonly": "您的账户为只读，因此此应用暂时无法更改任何内容。"
     }
   }
 }
