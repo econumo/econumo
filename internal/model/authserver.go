@@ -15,6 +15,7 @@ type OAuthClient struct {
 	LastUsedAt   *time.Time
 	OwnerUserID  *vo.Id
 	IsGlobal     bool
+	App          *OAuthClientApp // nil = not embeddable
 }
 
 // OAuthApp is a client with its live grants, for the operator commands.
@@ -32,6 +33,9 @@ type OAuthAuthorizationCode struct {
 	CredentialsGeneration int64
 	CreatedAt, ExpiresAt  time.Time
 	Scope                 TokenScope
+	// ApprovalID is the app approval the code was issued under; the exchange
+	// refuses it once that approval is no longer current.
+	ApprovalID *vo.Id
 }
 
 // OAuthGrant is one user approval of one client; it holds the rotating refresh

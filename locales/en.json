@@ -3044,7 +3044,15 @@
       "client_not_found": "This app's registration has expired or is unknown. Remove Econumo from the app and add it again.",
       "redirect_uri_mismatch": "This sign-in link is not valid for this app. Start the connection again from the app.",
       "grant_not_found": "Connected app not found.",
-      "app_not_yours": "This app is connected to a different Econumo account. Remove Econumo from the app and add it again."
+      "app_not_yours": "This app is connected to a different Econumo account. Remove Econumo from the app and add it again.",
+      "app_not_found": "App not found.",
+      "app_not_approved": "This app needs your approval before it can open.",
+      "app_not_installed": "Install this app first.",
+      "app_global": "Official apps are updated by the server.",
+      "app_install_disabled": "Installing apps by address is not available on this server.",
+      "manifest_unavailable": "Econumo couldn't load this app. Check the address and try again.",
+      "manifest_invalid": "This address doesn't serve a valid Econumo app.",
+      "manifest_changed": "The app changed since you looked at it. Review it again."
     },
     "oauth": {
       "provider_not_configured": "Sign-in provider is not configured",

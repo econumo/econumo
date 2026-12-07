@@ -3044,7 +3044,15 @@
       "client_not_found": "Rejestracja tej aplikacji wygasła lub jest nieznana. Usuń Econumo z aplikacji i dodaj je ponownie.",
       "redirect_uri_mismatch": "Ten link logowania jest nieprawidłowy dla tej aplikacji. Rozpocznij połączenie ponownie z poziomu aplikacji.",
       "grant_not_found": "Nie znaleziono połączonej aplikacji.",
-      "app_not_yours": "Ta aplikacja jest połączona z innym kontem Econumo. Usuń Econumo z aplikacji i dodaj je ponownie."
+      "app_not_yours": "Ta aplikacja jest połączona z innym kontem Econumo. Usuń Econumo z aplikacji i dodaj je ponownie.",
+      "app_not_found": "Nie znaleziono aplikacji.",
+      "app_not_approved": "Ta aplikacja wymaga Twojej zgody, zanim będzie mogła się otworzyć.",
+      "app_not_installed": "Najpierw zainstaluj tę aplikację.",
+      "app_global": "Oficjalne aplikacje są aktualizowane przez serwer.",
+      "app_install_disabled": "Instalowanie aplikacji według adresu nie jest dostępne na tym serwerze.",
+      "manifest_unavailable": "Econumo nie może załadować tej aplikacji. Sprawdź adres i spróbuj ponownie.",
+      "manifest_invalid": "Pod tym adresem nie ma prawidłowej aplikacji Econumo.",
+      "manifest_changed": "Aplikacja zmieniła się od ostatniego przeglądu. Przejrzyj ją ponownie."
     },
     "oauth": {
       "provider_not_configured": "Dostawca logowania nie jest skonfigurowany",

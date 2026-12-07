@@ -3044,7 +3044,15 @@
       "client_not_found": "El registro de esta aplicación ha caducado o es desconocido. Quita Econumo de la aplicación y vuelve a añadirlo.",
       "redirect_uri_mismatch": "Este enlace de inicio de sesión no es válido para esta aplicación. Inicia la conexión de nuevo desde la aplicación.",
       "grant_not_found": "Aplicación conectada no encontrada.",
-      "app_not_yours": "Esta aplicación está conectada a otra cuenta de Econumo. Quita Econumo de la aplicación y vuelve a añadirlo."
+      "app_not_yours": "Esta aplicación está conectada a otra cuenta de Econumo. Quita Econumo de la aplicación y vuelve a añadirlo.",
+      "app_not_found": "Aplicación no encontrada.",
+      "app_not_approved": "Esta aplicación necesita tu aprobación antes de poder abrirse.",
+      "app_not_installed": "Instala esta aplicación primero.",
+      "app_global": "Las aplicaciones oficiales las actualiza el servidor.",
+      "app_install_disabled": "La instalación de aplicaciones por dirección no está disponible en este servidor.",
+      "manifest_unavailable": "Econumo no ha podido cargar esta aplicación. Comprueba la dirección e inténtalo de nuevo.",
+      "manifest_invalid": "Esta dirección no ofrece una aplicación de Econumo válida.",
+      "manifest_changed": "La aplicación ha cambiado desde que la revisaste. Revísala de nuevo."
     },
     "oauth": {
       "provider_not_configured": "El proveedor de inicio de sesión no está configurado",

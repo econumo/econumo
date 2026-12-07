@@ -3044,7 +3044,15 @@
       "client_not_found": "L'enregistrement de cette application a expiré ou est inconnu. Retirez Econumo de l'application, puis ajoutez-le à nouveau.",
       "redirect_uri_mismatch": "Ce lien de connexion n'est pas valide pour cette application. Relancez la connexion depuis l'application.",
       "grant_not_found": "Application connectée introuvable.",
-      "app_not_yours": "Cette application est connectée à un autre compte Econumo. Retirez Econumo de l'application, puis ajoutez-le à nouveau."
+      "app_not_yours": "Cette application est connectée à un autre compte Econumo. Retirez Econumo de l'application, puis ajoutez-le à nouveau.",
+      "app_not_found": "Application introuvable.",
+      "app_not_approved": "Cette application a besoin de votre approbation avant de pouvoir s'ouvrir.",
+      "app_not_installed": "Installez d'abord cette application.",
+      "app_global": "Les applications officielles sont mises à jour par le serveur.",
+      "app_install_disabled": "L'installation d'applications par adresse n'est pas disponible sur ce serveur.",
+      "manifest_unavailable": "Econumo n'a pas pu charger cette application. Vérifiez l'adresse et réessayez.",
+      "manifest_invalid": "Cette adresse ne fournit pas d'application Econumo valide.",
+      "manifest_changed": "L'application a changé depuis que vous l'avez consultée. Vérifiez-la à nouveau."
     },
     "oauth": {
       "provider_not_configured": "Le fournisseur de connexion n'est pas configuré",

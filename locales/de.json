@@ -3044,7 +3044,15 @@
       "client_not_found": "Die Registrierung dieser App ist abgelaufen oder unbekannt. Entfernen Sie Econumo aus der App und fügen Sie es erneut hinzu.",
       "redirect_uri_mismatch": "Dieser Anmeldelink ist für diese App nicht gültig. Starten Sie die Verbindung erneut in der App.",
       "grant_not_found": "Verbundene App nicht gefunden.",
-      "app_not_yours": "Diese App ist mit einem anderen Econumo-Konto verbunden. Entfernen Sie Econumo aus der App und fügen Sie es erneut hinzu."
+      "app_not_yours": "Diese App ist mit einem anderen Econumo-Konto verbunden. Entfernen Sie Econumo aus der App und fügen Sie es erneut hinzu.",
+      "app_not_found": "App nicht gefunden.",
+      "app_not_approved": "Diese App benötigt Ihre Zustimmung, bevor sie geöffnet werden kann.",
+      "app_not_installed": "Installieren Sie diese App zuerst.",
+      "app_global": "Offizielle Apps werden vom Server aktualisiert.",
+      "app_install_disabled": "Das Installieren von Apps über eine Adresse ist auf diesem Server nicht verfügbar.",
+      "manifest_unavailable": "Econumo konnte diese App nicht laden. Prüfen Sie die Adresse und versuchen Sie es erneut.",
+      "manifest_invalid": "Unter dieser Adresse ist keine gültige Econumo-App verfügbar.",
+      "manifest_changed": "Die App hat sich geändert, seit Sie sie angesehen haben. Prüfen Sie sie erneut."
     },
     "oauth": {
       "provider_not_configured": "Der Anbieter für die Anmeldung ist nicht konfiguriert",

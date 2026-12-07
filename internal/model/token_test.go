@@ -110,3 +110,9 @@ func TestParseTokenScope_RejectsRead(t *testing.T) {
 		t.Fatal("read must not be user-selectable")
 	}
 }
+
+func TestParseTokenScope_RejectsWrite(t *testing.T) {
+	if _, err := ParseTokenScope(string(TokenScopeWrite)); err == nil {
+		t.Fatal("write must not be user-selectable")
+	}
+}

@@ -1,0 +1,337 @@
+package model
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+const (
+	AppManifestVersion  = 1
+	AppNameMax          = 60
+	AppDescriptionMax   = 200
+	AppManifestMaxBytes = 64 << 10
+	AppLogoMaxBytes     = 64 << 10
+	AppPathMax          = 200
+	AppLauncherTextMax  = 40
+	AppOrderMax         = 50
+
+	AppLogoSVG = "image/svg+xml"
+	AppLogoPNG = "image/png"
+
+	AppInstallApproved    = "approved"
+	AppInstallUninstalled = "uninstalled"
+
+	AppManifestPath = "/.well-known/econumo.json"
+)
+
+// AppManifestLanguages mirrors i18n.Supported (model may not import infra);
+// i18ntest keeps the two sets equal.
+var AppManifestLanguages = []string{"en", "ru", "de", "fr", "it", "pt", "pl", "nl", "uk", "es", "zh"}
+
+var (
+	ErrAppManifestInvalid = errors.New("invalid app manifest")
+	errAppOriginInvalid   = errors.New("invalid app origin")
+)
+
+var appIconPattern = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+
+type AppManifest struct {
+	Version       int               `json:"version"`
+	Name          string            `json:"name"`
+	Names         map[string]string `json:"names,omitempty"`
+	Description   string            `json:"description,omitempty"`
+	Descriptions  map[string]string `json:"descriptions,omitempty"`
+	Logo          string            `json:"logo,omitempty"`
+	Icon          string            `json:"icon,omitempty"`
+	Website       string            `json:"website,omitempty"`
+	Access        TokenScope        `json:"access"`
+	Page          string            `json:"page"`
+	Settings      string            `json:"settings,omitempty"`
+	Notifications bool              `json:"notifications,omitempty"`
+}
+
+// ParseAppManifest is lenient where forward compatibility needs it (unknown
+// fields, translations for languages Econumo does not ship, an icon it cannot
+// show are dropped) and strict on everything that reaches consent or a URL.
+func ParseAppManifest(data []byte) (AppManifest, error) {
+	if len(data) > AppManifestMaxBytes {
+		return AppManifest{}, fmt.Errorf("%w: document too large", ErrAppManifestInvalid)
+	}
+	var m AppManifest
+	if err := json.Unmarshal(data, &m); err != nil {
+		return AppManifest{}, fmt.Errorf("%w: %v", ErrAppManifestInvalid, err)
+	}
+	m.Name = CleanAppText(m.Name)
+	m.Description = CleanAppText(m.Description)
+	m.Names = cleanAppTranslations(m.Names)
+	m.Descriptions = cleanAppTranslations(m.Descriptions)
+	if !appIconPattern.MatchString(m.Icon) {
+		m.Icon = ""
+	}
+	if err := m.Validate(); err != nil {
+		return AppManifest{}, err
+	}
+	return m, nil
+}
+
+func cleanAppTranslations(in map[string]string) map[string]string {
+	var out map[string]string
+	for lang, v := range in {
+		v = CleanAppText(v)
+		if v == "" || !slices.Contains(AppManifestLanguages, lang) {
+			continue
+		}
+		if out == nil {
+			out = make(map[string]string, len(in))
+		}
+		out[lang] = v
+	}
+	return out
+}
+
+func (m AppManifest) Validate() error {
+	invalid := func(what string) error { return fmt.Errorf("%w: %s", ErrAppManifestInvalid, what) }
+	if m.Version != AppManifestVersion {
+		return invalid("version")
+	}
+	if m.Name == "" || utf8.RuneCountInString(m.Name) > AppNameMax {
+		return invalid("name")
+	}
+	for _, v := range m.Names {
+		if utf8.RuneCountInString(v) > AppNameMax {
+			return invalid("names")
+		}
+	}
+	if utf8.RuneCountInString(m.Description) > AppDescriptionMax {
+		return invalid("description")
+	}
+	for _, v := range m.Descriptions {
+		if utf8.RuneCountInString(v) > AppDescriptionMax {
+			return invalid("descriptions")
+		}
+	}
+	if m.Access != TokenScopeRead && m.Access != TokenScopeWrite {
+		return invalid("access")
+	}
+	if !ValidAppPath(m.Page) {
+		return invalid("page")
+	}
+	if m.Settings != "" && !ValidAppPath(m.Settings) {
+		return invalid("settings")
+	}
+	if m.Logo != "" && !ValidAppPath(m.Logo) {
+		return invalid("logo")
+	}
+	if m.Website != "" && !validAppWebsite(m.Website) {
+		return invalid("website")
+	}
+	return nil
+}
+
+func validAppWebsite(raw string) bool {
+	if strings.ContainsFunc(raw, isAppInvisible) || strings.Contains(raw, `\`) {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || u.Host == "" {
+		return false
+	}
+	switch u.Scheme {
+	case "https":
+		return true
+	case "http":
+		return isAppLoopbackHost(u.Hostname())
+	}
+	return false
+}
+
+func (m AppManifest) LocalizedName(lang string) string {
+	if v := m.Names[lang]; v != "" {
+		return v
+	}
+	return m.Name
+}
+
+func (m AppManifest) LocalizedDescription(lang string) string {
+	if v := m.Descriptions[lang]; v != "" {
+		return v
+	}
+	return m.Description
+}
+
+func (m AppManifest) Permissions(origin string) AppPermissions {
+	return AppPermissions{Origin: origin, Access: m.Access, Notifications: m.Notifications}
+}
+
+// ValidAppPath accepts a path on the app's own origin: it must not be able to
+// name another host, climb out of its directory (also when percent-encoded) or
+// smuggle control or bidi characters into the URL the shell builds.
+func ValidAppPath(p string) bool {
+	if len(p) > AppPathMax || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") {
+		return false
+	}
+	if strings.Contains(p, `\`) || strings.ContainsFunc(p, isAppInvisible) {
+		return false
+	}
+	path := p
+	if i := strings.IndexAny(path, "?#"); i >= 0 {
+		path = path[:i]
+	}
+	unescaped, err := url.PathUnescape(path)
+	if err != nil {
+		return false
+	}
+	return !hasDotDotSegment(path) && !hasDotDotSegment(unescaped) && !strings.Contains(unescaped, `\`)
+}
+
+func hasDotDotSegment(p string) bool {
+	return slices.Contains(strings.Split(p, "/"), "..")
+}
+
+// NormalizeAppOrigin turns what a user typed (an https URL or a bare host)
+// into the canonical origin an app is keyed by.
+func NormalizeAppOrigin(raw string) (string, error) {
+	invalid := errAppOriginInvalid
+	s := strings.TrimSpace(raw)
+	if s == "" || strings.ContainsFunc(s, isAppInvisible) || strings.Contains(s, `\`) {
+		return "", invalid
+	}
+	if !strings.Contains(s, "://") {
+		s = "https://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.User != nil || u.Opaque != "" {
+		return "", invalid
+	}
+	host := strings.ToLower(u.Hostname())
+	if !validAppHost(host) {
+		return "", invalid
+	}
+	var defaultPort string
+	switch u.Scheme {
+	case "https":
+		defaultPort = "443"
+	case "http":
+		if !isAppLoopbackHost(host) {
+			return "", invalid
+		}
+		defaultPort = "80"
+	default:
+		return "", invalid
+	}
+	hostPort := host
+	if strings.Contains(host, ":") {
+		hostPort = "[" + host + "]"
+	}
+	if port := u.Port(); port != "" {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 {
+			return "", invalid
+		}
+		if port != defaultPort {
+			hostPort += ":" + strconv.Itoa(n)
+		}
+	} else if strings.HasSuffix(u.Host, ":") {
+		return "", invalid
+	}
+	return u.Scheme + "://" + hostPort, nil
+}
+
+func validAppHost(host string) bool {
+	if host == "" {
+		return false
+	}
+	if net.ParseIP(host) != nil {
+		return true
+	}
+	for label := range strings.SplitSeq(host, ".") {
+		if label == "" || len(label) > 63 || strings.HasPrefix(label, "-") || strings.HasSuffix(label, "-") {
+			return false
+		}
+		for _, r := range label {
+			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func isAppLoopbackHost(h string) bool { return h == "localhost" || h == "127.0.0.1" || h == "::1" }
+
+func isAppInvisible(r rune) bool { return unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r) }
+
+// CleanAppText strips control and format runes (bidi overrides, zero-width
+// characters) so an app cannot disguise its name on the consent screen.
+func CleanAppText(s string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if isAppInvisible(r) {
+			return -1
+		}
+		return r
+	}, s))
+}
+
+// AppPermissions is the consent-bearing part of a manifest: the snapshot a
+// user approves and every later check compares against.
+type AppPermissions struct {
+	Origin        string
+	Access        TokenScope
+	Notifications bool
+}
+
+type AppLogo struct {
+	Type string
+	Data []byte
+}
+
+func (l AppLogo) DataURL() string {
+	return "data:" + l.Type + ";base64," + base64.StdEncoding.EncodeToString(l.Data)
+}
+
+type OAuthClientApp struct {
+	Origin    string
+	Manifest  AppManifest
+	HasLogo   bool
+	FetchedAt time.Time
+	CheckedAt *time.Time
+}
+
+type FetchedApp struct {
+	Origin   string
+	Manifest AppManifest
+	Logo     *AppLogo
+}
+
+type OAuthAppInstall struct {
+	UserID, ClientID     vo.Id
+	State                string
+	Approved             *AppPermissions // set iff State == AppInstallApproved
+	ApprovalID           *vo.Id
+	ApprovedAt           *time.Time
+	LauncherText         string
+	CreatedAt, UpdatedAt time.Time
+}
+
+func (i *OAuthAppInstall) IsApprovedFor(p AppPermissions) bool {
+	return i != nil && i.State == AppInstallApproved && i.Approved != nil && *i.Approved == p
+}
+
+type VisibleApp struct {
+	Client  OAuthClient
+	Logo    *AppLogo
+	Install *OAuthAppInstall
+}

@@ -3044,7 +3044,15 @@
       "client_not_found": "De registratie van deze app is verlopen of onbekend. Verwijder Econumo uit de app en voeg het opnieuw toe.",
       "redirect_uri_mismatch": "Deze inloglink is niet geldig voor deze app. Start de koppeling opnieuw vanuit de app.",
       "grant_not_found": "Gekoppelde app niet gevonden.",
-      "app_not_yours": "Deze app is gekoppeld aan een ander Econumo-account. Verwijder Econumo uit de app en voeg het opnieuw toe."
+      "app_not_yours": "Deze app is gekoppeld aan een ander Econumo-account. Verwijder Econumo uit de app en voeg het opnieuw toe.",
+      "app_not_found": "App niet gevonden.",
+      "app_not_approved": "Deze app heeft uw goedkeuring nodig voordat hij kan worden geopend.",
+      "app_not_installed": "Installeer deze app eerst.",
+      "app_global": "Officiële apps worden bijgewerkt door de server.",
+      "app_install_disabled": "Apps installeren via een adres is niet beschikbaar op deze server.",
+      "manifest_unavailable": "Econumo kon deze app niet laden. Controleer het adres en probeer het opnieuw.",
+      "manifest_invalid": "Dit adres biedt geen geldige Econumo-app.",
+      "manifest_changed": "De app is gewijzigd sinds u hem hebt bekeken. Bekijk hem opnieuw."
     },
     "oauth": {
       "provider_not_configured": "De aanmeldprovider is niet geconfigureerd",
