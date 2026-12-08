@@ -286,6 +286,9 @@ Text under the app's sidebar entry, at most 40 characters of plain text:
   and format characters are removed; longer text is refused with a validation error. Empty
   text clears it.
 - The `launcher` message: this tab only, gone on reload.
+- Text stored with `set-app-launcher` reaches a tab that is already open on the shell's next
+  list refresh (up to a minute) or on reload; send the `launcher` message as well to change
+  the current tab at once.
 - The reference client's `frame.setLauncherText(accessToken, text)` does both: the message
   for this tab at once, and `set-app-launcher` for every device.
 
@@ -295,11 +298,38 @@ Text under the app's sidebar entry, at most 40 characters of plain text:
   `econumo app:register "Savings goals" --app-url https://goals.example.com` (add
   `--confidential` for a client secret, printed once). Every user sees the app and approves
   it before first use. The address is trusted, so a private or loopback address works,
-  which is how you develop locally (`--app-url http://localhost:5173`).
+  which is how you develop locally (see [Developing locally](#developing-locally)).
   `econumo app:update <id> --refresh` fetches the manifest at once.
 - **By address**, by a user: Settings > Apps > install, with the app's https address. Needs
   `ECONUMO_APPS_USER_INSTALL` (on by default) and a public address; at most 50 installed
   apps per user. The user approves while installing.
+
+## Developing locally
+
+Installing by address needs an https app on a public address, with no override. During
+development, register the app as an official app instead:
+
+1. Run Econumo with `ECONUMO_URL=http://localhost:<port>` (its own port) and open the
+   browser at exactly that address, not `127.0.0.1` or a LAN name.
+2. Register your dev server: `econumo app:register "My app" --app-url http://localhost:5173`.
+   An address the operator registers skips the private-address check, and plain http is
+   allowed on loopback.
+3. Open the app from the sidebar's Apps group and approve it.
+
+## Headers on the app's side
+
+Your app needs no CORS headers and no frame headers for Econumo to frame it or for its
+calls to Econumo to work. Sending `Content-Security-Policy: frame-ancestors` with the
+Econumo origins you trust is recommended, so no other page can frame the app.
+
+## Browser limits
+
+Chromium's Local Network Access checks can block a page served from a public address from
+calling an Econumo instance on a private or loopback address: the token exchange and the
+API calls from the frame fail with a permission error, and the user is not asked, because
+the frame has no delegated permission. An app served from a public address works with
+instances on public addresses. For an instance on a LAN, on Tailscale or on localhost, serve
+the app from the same kind of network.
 
 ## Limits
 
